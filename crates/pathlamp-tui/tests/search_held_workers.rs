@@ -27,7 +27,10 @@ fn a_pattern_is_compiled_on_the_worker() {
     twin.type_keys("(");
     twin.key("enter");
     let wanted = (twin.seen(), twin.status());
-    assert!(wanted.1.trim_start().starts_with("/("), "the fixture: refused {wanted:?}");
+    assert!(
+        wanted.1.trim_start().starts_with("/("),
+        "the fixture: refused {wanted:?}"
+    );
 
     let mut view = opened_then_held();
     let held = view.gate().arrived();
@@ -104,14 +107,22 @@ fn four_searches_at_most_are_stuck_and_the_last_one_typed_is_answered() {
     twin.key("/");
     twin.type_keys(PATTERN);
     let wanted = (twin.seen(), twin.status());
-    assert_eq!(twin.line(), 7, "the fixture: only the last line matches all");
+    assert_eq!(
+        twin.line(),
+        7,
+        "the fixture: only the last line matches all"
+    );
 
     let mut view = four_stuck();
     let arrived = view.gate().arrived();
     for ch in PATTERN.chars().skip(4) {
         view.key(&ch.to_string());
     }
-    assert!(view.prompt().starts_with("/abcdefghijkl"), "{:?}", view.prompt());
+    assert!(
+        view.prompt().starts_with("/abcdefghijkl"),
+        "{:?}",
+        view.prompt()
+    );
     // Long for a thread to start in, so a fifth that was allowed is here.
     assert!(
         !view.gate().reaches(arrived + 1, Duration::from_millis(300)),

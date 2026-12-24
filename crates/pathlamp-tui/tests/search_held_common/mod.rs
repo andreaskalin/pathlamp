@@ -36,6 +36,10 @@ const HOLD_LIMIT: Duration = Duration::from_secs(20);
 /// How long anything may take that only a fault delays.
 pub const DEADLINE: Duration = Duration::from_secs(10);
 
+/// How long a search that is not held may take to its end: some of them
+/// are long on purpose.
+const SEARCH_LIMIT: Duration = Duration::from_secs(60);
+
 #[derive(Default)]
 struct State {
     closed: bool,
@@ -114,7 +118,9 @@ impl Gate {
 
     /// Waits until `count` searches have come to the gate.
     pub fn wait_arrived(&self, count: usize) {
-        if std::env::var_os("PROBE").is_some() { return; }
+        if std::env::var_os("PROBE").is_some() {
+            return;
+        }
         assert!(
             self.reaches(count, DEADLINE),
             "the search was not held: {} came to the hook of the search worker, not {count}",
@@ -266,7 +272,7 @@ impl Viewer {
                 break;
             }
             assert!(
-                started.elapsed() < DEADLINE,
+                started.elapsed() < SEARCH_LIMIT,
                 "the search never came to its end"
             );
             std::thread::yield_now();
