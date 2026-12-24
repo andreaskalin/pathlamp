@@ -63,6 +63,21 @@ a jump taken for the end of a search, and all matches read on the main loop;
 the session now numbers its searches). Twice an implementer stopped at a wrong
 acceptance test, rightly.
 
+**2026-12-24.** The night went on. The parser: **escaped-pipe-above-table**,
+**cells-without-leading-pipe**, **front-matter-after-bom**; every known
+misplacement but three contrived ones is gone, and no file made the parser
+panic in some 100 million documents. Layout: **table-bars-ambiguous-wide**,
+**frozen-column-in-container** (the orchestrator found by reading that a task
+item starting with a heading lost its box). Search: **search-place-mode-off**
+(one rule for the place a search began at) and **search-prompt-gives-back**
+(only an accepted search is the last one). **reload-then-command** with
+**reopen-in-one-request-stale**: commands of one request behave as sent one at
+a time (`docs/command-api.md`). **smoke-test-busy**: a flaky test of xtask, 18
+of 7,552 runs, now none. Each of the four reviews before a merge found
+something that the implementer's own comparison had not: compare by
+invariants (a twin viewer) as well as with `main`. The red check once ran past
+ten minutes and overlapped an implementer started too early: wait for its end.
+
 **2026-12-22.** The first session in the incus container (Ubuntu 26.04.1,
 kernel 7.0.0-48, rustc 1.98.1, 30 CPUs already pinned to 0-7,10-31). The
 checks of the handoff passed; tmux was missing (Andreas installed it) and the
