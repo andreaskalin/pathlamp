@@ -77,10 +77,11 @@ use crate::{mouse, panics, suspend, title};
 /// suspend and is to be taken back on resume, whether the session uses
 /// the mouse and whether reporting is wanted now (see [`crate::mouse`]),
 /// which modes [`configure`] wants and which the last take-over wrote
-/// (restoring undoes those), raw mode with the modes to give back, which thread first called [`enter`] (only
-/// its panic restores the terminal), and whether the panic hook and the
-/// signal thread exist yet (they are set up once, by the first
-/// [`enter`], and stay for the life of the process).
+/// (restoring undoes those), raw mode with the modes to give back, which
+/// thread first called [`enter`] (only its panic restores the terminal),
+/// and whether the panic hook and the signal thread exist yet (they are
+/// set up once, by the first [`enter`], and stay for the life of the
+/// process).
 pub(crate) struct State {
     pub(crate) entered: bool,
     pub(crate) suspended: bool,
