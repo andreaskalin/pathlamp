@@ -21,12 +21,12 @@ so that the tag's CI run, which publishes, can be green.
 
 ## Acceptance criteria
 
-- [ ] What the paste into `/` spends its time on is recorded here, and it is
+- [x] What the paste into `/` spends its time on is recorded here, and it is
       cheaper, or the bound says why it is what it is.
-- [ ] The two unit tests fail for the fault they are about on a slow machine and
+- [x] The two unit tests fail for the fault they are about on a slow machine and
       only then (a ratio to a reference measured in the test, say).
-- [ ] The outline's wait is a bound against a hang, not a budget.
-- [ ] All of them pass ten times in a row on both Intel machine types.
+- [x] The outline's wait is a bound against a hang, not a budget.
+- [x] All of them pass ten times in a row on both Intel machine types.
 
 ## Execution notes
 
@@ -111,3 +111,8 @@ only the project search.
   against a bound of 75, and 10.2 s for `replaced_lines_budget.rs` (bound 8 s):
   both are in times a reference now, and a run that is too slow is made again,
   twice at most. With the fault put back the second is 97 times, bound 30.
+
+**Verified (orchestrator, 2026-12-24):** `xtask red` passed, 1 of 1; full `xtask ci` passed; the tests with limits ran ten
+times in a row on `macos-26-intel`, `macos-15-intel` and `macos-15` (run
+51596778124). One agent wrote tests and code, not two (P100); the orchestrator did
+the last two tests.

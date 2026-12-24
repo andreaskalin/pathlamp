@@ -12,6 +12,18 @@ were open then and are done now: the plan's checkboxes and
 
 ## Sessions
 
+**2026-12-24, afternoon and evening. 0.1.0 is published.** Andreas ran the loop from
+14:23 to 17:27 UTC. macOS cost the morning: GitHub had almost no arm64 Macs, so the
+suite ran on Intel ones from temporary branches; a race in a test, time limits too
+tight for them (budgets-on-slow-macs: ratios to a reference now), and a test program
+that died once without a word (test-program-died-on-macos, 312 runs since without
+one). Merged after the publish: **resize-keeps-match**, **panes-keep-match** (one
+rule: the place in a line holds until the cursor leaves the line; a copy leaves it at
+the start of the selection, as vim), **changed-line-with-new-number**,
+**red-killed-leaves-builds**, **budgets-on-slow-macs**. Decided: P110 (`/` takes a
+regular expression, literal search to the backlog), P111 (what the parts of a version
+number mean).
+
 **2026-12-24, forenoon.** Merged: **column-kept** (command-prompt-keeps-column,
 cursor-mode-end-told), **search-repeats** (`n` in the direction of the search, an
 empty line repeats it; compared with `less` 668 and vim 9.1),

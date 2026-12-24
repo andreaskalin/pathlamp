@@ -234,7 +234,7 @@ Andreas's hands-on time: about 45 minutes, plus the waiting in step 4.
       <crate>` over the twenty names one by one, which cannot pass
       before the first publish (a crate's internal dependencies are
       not on crates.io yet; see As built).
-- [ ] ⚠️ Andreas has published 0.1.0 (step 4) and `cargo install
+- [x] ⚠️ Andreas has published 0.1.0 (step 4) and `cargo install
       pathlamp` works from crates.io (step 5); the tag `v0.1.0`
       exists; `docs/decisions.md` D4 and `HANDOFF.md` record the date.
 - [ ] ⚠️ Trusted publishing (GitHub Actions) is configured for all
@@ -307,3 +307,9 @@ criteria 5 and 6 are Andreas's.
   passes, and that is `cargo xtask publish-check`, which is the
   rehearsal. The loop's own logic is rehearsed with the fake `cargo`
   above. The criterion text should be amended to say so.
+
+**0.1.0 is published (2026-12-24, 14:23 to 17:27 UTC):** Andreas ran the loop; 23
+crates from commit `b2bce82d`, no error but the rate limit. `cargo install
+pathlamp` in a clean `rust:1` container: `pathlamp 0.1.0`, 22 s. The tag `v0.1.0` is
+on that commit; its CI run was cancelled, since the version was up already and
+trusted publishing is not set up. Left: steps 6 and 7 of `docs/releasing.md`.

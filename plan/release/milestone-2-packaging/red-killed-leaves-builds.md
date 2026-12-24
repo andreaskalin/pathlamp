@@ -30,9 +30,9 @@ so that a test result is always about the code in the worktree.
 
 ## Acceptance criteria
 
-- [ ] After a red check killed with SIGKILL, `cargo xtask ci` tests the code of
+- [x] After a red check killed with SIGKILL, `cargo xtask ci` tests the code of
       the worktree, or says what to do and stops.
-- [ ] The execution guide says what a killed run needs (it says "nothing" now).
+- [x] The execution guide says what a killed run needs (it says "nothing" now).
 
 ## Execution notes
 
@@ -71,3 +71,6 @@ so that a test result is always about the code in the worktree.
   before the killed run. With 1 the fault did not show at all: `red` builds
   without incremental compilation, and cargo kept the two apart.
 * `red` runs its tests with a `PrivateTemp` that is dropped, never checked.
+
+**Verified (orchestrator, 2026-12-24):** `xtask red`, run with the new tool on itself, passed, 1 of 1, and left nothing in
+the temp directory; full `xtask ci` passed. The orchestrator read the diff.

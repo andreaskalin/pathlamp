@@ -14,9 +14,9 @@ so that none is skipped or repeated.
 
 ## Acceptance criteria
 
-- [ ] The cause is named here, and a test that does not depend on timing is red
+- [x] The cause is named here, and a test that does not depend on timing is red
       before the correction.
-- [ ] After a resize the session's offset is that of the match, with the cursor
+- [x] After a resize the session's offset is that of the match, with the cursor
       mode on and off.
 
 ## Execution notes
@@ -111,3 +111,8 @@ scrolls instead and keeps the cursor. There is no test for it here.
   line, so focus back from the directory pane loses the match, cursor mode off;
   opening the outline in the cursor mode ends the mode and tells the start of
   the line.
+
+**Verified (orchestrator, 2026-12-24):** `xtask red` passed, 4 of 4; full `xtask ci` passed; an opus review before the merge
+found nothing to stop it. In a reload of a changed file `nav.back` can land on the
+match and not on the row left: back-to-the-row-in-a-changed-file. A screen made so
+low that the match falls off it: lower-screen-keeps-cursor.

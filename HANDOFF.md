@@ -8,22 +8,16 @@ append to it. Keep it under 120 lines. What a session did goes to
 `plan/journal.md` as one dated entry, newest first, and leaves this
 file. Progress bars: `python3 plan/status.py`, never here.
 
-Updated 2026-12-24, before noon. Merged and pushed today: column-kept,
-search-repeats, typed-and-reloaded-place, made-with-ai (`bbc6ea02`).
+Updated 2026-12-24, evening. **pathlamp 0.1.0 is on crates.io** (23 crates, tag
+`v0.1.0` on `b2bce82d`, install tested). The day's later work was merged into
+`main` afterwards.
 
-**0.1.0: Andreas has the go-ahead (2026-12-24) and runs the publish loop
-himself** (`untracked/publish-0.1.0.sh`, the loop of `docs/releasing.md`). Until he
-says that it is done, **nothing in this checkout is changed or committed**: cargo
-refuses a dirty tree. The code is `bbc6ea02`. Checked: full suite, dry run, CI on
-Linux and Windows, and on macOS in several runs (every test program, the last
-steps, a real install). Afterwards: the install test in a container, the tag at
-his word, steps 6 and 7; delete the branches `ci-macos-probe*` on GitHub. To
-file: the 64 KiB paste budget (1.5 s) and the outline's 3 s are too tight for the
-Intel Macs of CI (2.2 to 2.6 s); the tag run needs them green.
+**Under way** in `../pathlamp-wt/search-pattern-2`: search-takes-a-pattern (`/` as a
+regular expression, P110), reviewed and corrected; red check and full suite run.
+Then merge and tick.
 
-**To merge after the publish**, in `../pathlamp-wt/`: `resize-keeps-match`
-(reviewed, nothing to stop it; red check and suite: see its story) and
-`stdin-pipe-test` (a test, and `install-smoke.sh` on macOS).
+**Before 0.2.0 is published** (the next version, P111; Andreas says when):
+search-does-not-freeze (8 points: a pattern can hold the viewer for seconds).
 
 Per story: test writer (sonnet), `xtask red`, implementer, diff read, opus
 review for the view or the history, `main` merged in, `xtask red` and full
@@ -33,27 +27,29 @@ release binary rebuilt.
 ## Now
 
 * **Phase 5 (0.3): every story done;** four milestones wait for demos.
-* **Ready to do, release 2** (filed 2026-12-24): search-takes-a-pattern (`/` as
-  a regular expression; Andreas is told and may say no), red-killed-leaves-builds,
-  long-line-reload-cost, prompt-over-several-reloads;
-  heading-letter-over-reload, changed-line-with-new-number; after
-  resize-keeps-match: panes-keep-match, back-to-the-row-in-a-changed-file,
-  lower-screen-keeps-cursor.
+* **Ready to do, release 2:** search-does-not-freeze (adjust it first: a contract
+  question), search-finds-empty-lines, test-program-died-on-macos (the first
+  criterion), version-says-the-commit, back-to-the-row-in-a-changed-file,
+  lower-screen-keeps-cursor, blank-last-line-after-reload,
+  heading-letter-over-reload, prompt-over-several-reloads,
+  long-line-reload-cost, fmt-in-parts.
 * **Waiting for CI runs (no work):** long-line-budgets-on-runners (3 of 5
   runs in a row), tags-hostile-on-runners (0 of 5). The runs of 12-22 and
   12-23 are not counted: GitHub gave no macOS machine (last run 12-21).
-* **crate-publish:** see above. Then he runs step 4 of `docs/releasing.md`.
+* **crate-publish:** left are Andreas's steps 6 and 7 of `docs/releasing.md`: revoke
+  the token, trusted publishing for 23 crates, the tag ruleset, the environment.
+* **stdin-pipe-test-macos:** ticked when CI passes it on an arm64 Mac.
 * **Waiting for Andreas ("later"):** release 2's windows-opener,
   windows-open-executables, record-view-scroll, release-builds,
   release-pipeline, packages; release 3 user-guide-install.
 
 ## Next
 
-1. The CI run, then tell Andreas the commit. After the publish: the install test,
-   the tag at his word, trusted publishing (steps 5 to 7).
+1. The branch above. Then a CI run on `main`, the first with the new time limits.
 2. The daily opus review: only what had none before its merge: the parser's
    (inline-places-parser to cells-without-leading-pipe), align-older-losses,
-   file-named-dash, follow-hit-in-stdin, marks-after-reopen.
+   file-named-dash, follow-hit-in-stdin, marks-after-reopen,
+   changed-line-with-new-number, budgets-on-slow-macs.
 3. The ready list, in its order.
 4. Weekly stress: next due 2026-12-30.
 5. A change to the view or the history is reviewed **before** its merge,
@@ -70,7 +66,7 @@ release binary rebuilt.
 * **Decided 2026-12-24:** P108, `n` after `?` and Enter on an empty `/` line as
   `less` and vim do (search-repeats-as-less). Where he has not said otherwise,
   `less` and vim behaviour is what he wants.
-* **The first publish:** he runs the loop; his token lasts to about 12-31.
+* **After the publish:** steps 6 and 7 (above), with the orchestrator's help.
 * **Decided by the orchestrator, reported to him:** a closed standard input
   opens again with all that has arrived; `-` is standard input everywhere and
   `./-` the file; an image's alt text is in its `children` (`doc.blocks`); in
@@ -114,5 +110,5 @@ release binary rebuilt.
 
 * Plan: `plan/README.md`, track READMEs, `python3 plan/status.py`,
   `python3 plan/check.py .`, each milestone's `notes.md`. Decisions:
-  `docs/decisions.md` (next P110). History: `plan/journal.md`. Method:
+  `docs/decisions.md` (next P112). History: `plan/journal.md`. Method:
   `docs/execution-guide.md`.
