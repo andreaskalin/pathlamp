@@ -125,7 +125,7 @@ pub(crate) fn resolve_path(open: &Open, typed: &str) -> PathBuf {
     }
     if typed == "~" || typed.starts_with("~/") {
         return match home_dir() {
-            Some(home) => home.join(typed.trim_start_matches('~').trim_start_matches('/')),
+            Some(home) => paths::join(&home, typed.trim_start_matches('~').trim_start_matches('/')),
             None => PathBuf::from(typed),
         };
     }
@@ -134,7 +134,7 @@ pub(crate) fn resolve_path(open: &Open, typed: &str) -> PathBuf {
         return path.to_path_buf();
     }
     let base = document_base(open);
-    let beside = base.as_deref().map(|dir| dir.join(path));
+    let beside = base.as_deref().map(|dir| paths::join(dir, typed));
     let root = match &base {
         Some(dir) => project_root(dir),
         None => fallback_root(),
@@ -142,7 +142,7 @@ pub(crate) fn resolve_path(open: &Open, typed: &str) -> PathBuf {
     let candidates = beside
         .iter()
         .cloned()
-        .chain([root.join(path), path.to_path_buf()]);
+        .chain([paths::join(&root, typed), path.to_path_buf()]);
     for candidate in candidates {
         if candidate.exists() {
             return candidate;
