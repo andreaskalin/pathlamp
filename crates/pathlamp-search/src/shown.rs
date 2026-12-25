@@ -419,13 +419,13 @@ mod tests {
             ..crate::Query::default()
         };
         let matcher = Matcher::new(&query).unwrap();
-        let cases: [(&[(usize, usize)], &[usize]); 6] = [
-            (&[(4, 4)], &[4]),
-            (&[(4, 4), (4, 5)], &[4]),
-            (&[(0, 4), (4, 4), (4, 4)], &[4]),
-            (&[(4, 4), (5, 5)], &[4, 5]),
-            (&[(0, 4), (6, 9)], &[]),
-            (&[(3, 5), (5, 6)], &[4, 5]),
+        let cases = [
+            (vec![(4, 4)], vec![4]),
+            (vec![(4, 4), (4, 5)], vec![4]),
+            (vec![(0, 4), (4, 4), (4, 4)], vec![4]),
+            (vec![(4, 4), (5, 5)], vec![4, 5]),
+            (vec![(0, 4), (6, 9)], vec![]),
+            (vec![(3, 5), (5, 6)], vec![4, 5]),
         ];
         for (ranges, wanted) in cases {
             let ranges: Vec<Span> = ranges.iter().map(|&(start, end)| start..end).collect();
