@@ -57,3 +57,17 @@ so that a repository I cloned cannot run a program that way.
 * **Crates:** pathlamp-platform (`spawn.rs`), pathlamp-core (tests, the description).
   **Split roles** (P100).
 * **Points:** 3. **Model:** opus (security). Before 0.2.0.
+
+## As built (2026-12-25)
+
+* `spawn::shell_open` makes the path absolute, asks the file system whether it is a folder,
+  and gives `ShellExecuteW` the form `spawn::shell_path` returns. A path that cannot be made
+  absolute, or is not valid Unicode, is an error and nothing is opened. The path pathlamp
+  reports is unchanged.
+* Beyond the criteria: a file's device path (`\\.\...`) is given as it is, not as
+  `\\?\UNC\.\...`. Whether Windows completes such a name (`\\.\C:\work\thing`) has not been
+  seen. A folder's gets the `\` as any folder's does.
+* The extension is found in the text, not with `Path::extension`: `.gitignore` has one, and
+  `report v1.0 final` and `a.` have none.
+* A folder named like a program type (`three.js`) is still refused with no rule, as before.
+* The Windows CI job runs `shell_open_neighbour`. The command's description did not change.
