@@ -255,6 +255,10 @@ jobs:
       - run: cargo test -p pathlamp-platform --test ipc_pipe
       # The shell's open never runs the program beside the named file.
       - run: cargo test -p pathlamp-platform --test shell_open_neighbour
+      # Programs are found by name, never in the working directory, and a
+      # `.cmd` editor gets a file name whole.
+      - run: cargo test -p pathlamp-platform --test programs_found
+      - run: cargo test -p pathlamp --test windows_programs
       # The console, each in a pseudo-console: its size and its modes,
       - run: cargo test -p pathlamp-platform --test console_modes
       # that its records are left alone or thrown away when they should be,
