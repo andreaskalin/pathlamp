@@ -316,6 +316,48 @@ impl Matcher {
 mod tests {
     use super::*;
 
+    /// What [`matches`] gives in all of `source`, and how often it asked
+    /// whether to go on.
+    fn runs(pattern: &str, source: &str) -> (Vec<Span>, usize) {
+        let text = TextStore::from_bytes(source.as_bytes());
+        let regex = regex::RegexBuilder::new(pattern)
+            .multi_line(true)
+            .crlf(true)
+            .build()
+            .unwrap();
+        let mut asked = 0;
+        let mut keep_going = || {
+            asked += 1;
+            true
+        };
+        let found = matches(&regex, &text, 0..source.len(), &mut keep_going)
+            .map(Result::unwrap)
+            .collect();
+        (found, asked)
+    }
+
+    /// The engine's own iterator gives none there.
+    #[test]
+    fn an_empty_line_counts_where_the_match_before_it_ends() {
+        for (source, wanted) in [
+            ("a\n\nb", vec![0..2, 2..2]),
+            ("a\n\n\n", vec![0..2, 2..2, 3..3]),
+            ("a\nb\n\n", vec![0..2, 4..4]),
+            ("a\n", vec![0..2]),
+        ] {
+            assert_eq!(runs(r"a\n|^$", source).0, wanted, "{source:?}");
+        }
+    }
+
+    /// It asks before each run of the engine, of which there is one for
+    /// each place, also for one that does not count.
+    #[test]
+    fn a_match_of_no_character_is_looked_for_once_at_each_place() {
+        let (found, asked) = runs("x*", "aéx\n\nb");
+        assert_eq!(found, [3..4, 5..5]);
+        assert_eq!(asked, 7);
+    }
+
     /// The two sides of the origin are then in the same piece.
     #[test]
     fn a_text_that_is_one_piece_without_a_match_is_looked_through_once() {
