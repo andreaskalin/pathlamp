@@ -23,7 +23,7 @@ so that a release is not held up by its own test.
 ## Execution notes
 
 * **Crates:** pathlamp (tests). **Split roles:** none.
-* **Points:** 1. **Model:** the orchestrator.
+* **Points:** 1. **Model:** opus (the orchestrator).
 
 **Verified (orchestrator, 2026-12-25):** by the runs above; clippy for Windows and fmt pass. The
 file is empty on other systems.
