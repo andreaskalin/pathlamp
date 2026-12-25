@@ -10,16 +10,17 @@ file. Progress bars: `python3 plan/status.py`, never here.
 
 Updated 2026-12-25, evening. **pathlamp 0.1.1 is on crates.io** (tag `v0.1.1` on `4d478d0d`),
 the first publish by GitHub. `main` has version 0.1.1 and all of the day but the two below.
-Full CI on `main` (run 51809613940): look at `macos`, `linux-musl` and `linux-no-tree-sitter`;
-the rest was green.
+Full CI on `main` (run 51809613940): all green but `macos-arm64` (no machine), `macos` (not
+ended: look) and **`linux-musl`: `a_followed_link_to_another_server_opens_the_file_there`**
+(`crates/pathlamp-core/tests/other_server.rs:410`). musl's `realpath` keeps the two slashes of
+`//tmp/x`: mend the test first, and see whether `//x` and `/x` are two documents there.
 
 **To do for 0.2.0, in this order** (P111, P113; Andreas says when to publish):
 
 1. **Branch `config-file`** (windows-config-file, 369417a5): finished, red, right on Windows (run
    51811005835), criteria ticked in its file. Left: `main` merged in, full `ci`, merge, tick.
 2. **windows-no-file-hyperlinks** (2, security, P115): not begun. `main` has the hole. The branch
-   `file-links` and its worktree wait for after 0.2.0 (P115; the review is in the story
-   windows-file-links); remove the worktree, keep the branch.
+   `file-links` waits for after 0.2.0 (the review is in windows-file-links): keep it.
 3. **windows-viewer-tried** (2): the READMEs (both), `docs/architecture.md` (platform table) and
    `docs/terminal-setup.md` still say that there is no viewer on Windows; the test of `CSI c`.
 4. **A Windows binary for Andreas** (`untracked/tools/ci-probe/build.yml`, branch
@@ -79,12 +80,8 @@ history, `main` merged in, `red` and full `ci`, merge, "Verified" paragraph, pus
   (`untracked/demos-2026-12-16.md`). The ext 3 findings of 12-15 (the
   selection lost after `user.send_panes`; two blank lines before
   `path:line`) still want his call.
-* **Decided by the orchestrator, reported to him:** a closed standard input
-  opens again with all that has arrived; `-` is standard input everywhere and
-  `./-` the file; an image's alt text is in its `children` (`doc.blocks`); in
-  lists the wheel steps entries as `j` does, and an entry taller than the
-  screen is scrolled through first; commands of one request behave as sent one
-  at a time (`docs/command-api.md`); P107.
+* **Asked when it suits:** codegraph on Windows (question 15 of code 3's notes): its risk is
+  gone since windows-cmd-finds-its-own.
 
 ## How to verify on this machine (the incus container)
 
@@ -116,8 +113,7 @@ history, `main` merged in, `red` and full `ci`, merge, "Verified" paragraph, pus
 * A killed `xtask red` leaves wrong builds: remove its checkout
   (`target/xtask-red`) and `target/debug/.fingerprint/pathlamp-*`.
 * `xtask red` never beside an implementer in the same worktree: tests that
-  run the real binary may get the fixed one. Two full builds at once can
-  fill the disk (14 GB left on 12-23).
+  run the real binary may get the fixed one.
 * Agents share the session's scratchpad: give each its own subdirectory in
   the brief (two overwrote each other's script on 12-23).
 * Kill by PID only; never SIGSTOP a background job's top process; no
