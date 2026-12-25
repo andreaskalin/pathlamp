@@ -1654,6 +1654,27 @@ written with its directory. A name that ends in one of the four is
 looked for as it is, and a file without an extension is never started.
 Unlike in `cmd`, the working directory is never searched.
 
+The same holds for what a script calls. `cmd`, which runs every `.bat`
+and `.cmd`, looks in the working directory before `PATH`, so a
+repository with a `node.exe` of its own could have it run by an editor
+that is a script. pathlamp therefore sets the environment variable
+`NoDefaultCurrentDirectoryInExePath` to `1` for each program it starts,
+and `cmd` then looks on `PATH` only. (A file that Windows itself opens
+in its associated program, for want of an `[open_with.<ext>]` rule, does
+not get the variable.)
+
+The variable reaches everything that program starts in its turn. In a
+`cmd` opened from pathlamp, a script in the working directory is run as
+`.\build`, not `build`. If you have the variable set already, pathlamp
+leaves its value alone, but no value turns it off: Windows only looks at
+whether it exists. To have the working directory searched again, remove
+the variable where you need that, in the script or at the prompt of that
+`cmd`:
+
+```bat
+set "NoDefaultCurrentDirectoryInExePath="
+```
+
 ## Hooks
 
 A hook runs a program of your own when an event happens, without
