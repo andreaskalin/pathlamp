@@ -15,6 +15,7 @@
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, Write};
 use std::os::windows::io::AsRawHandle;
+use std::path::Path;
 use std::process::{Command, Stdio};
 use std::time::Duration;
 
@@ -181,6 +182,19 @@ pub fn assert_ended_well(terminal: &Harness, document_text: &str) {
         !screen.contains(document_text),
         "the document is still on the screen:\n{screen}"
     );
+}
+
+/// The canonical path of the file or directory `path` as people write
+/// it, `C:\...`: without the `\\?\` the standard library gives it.
+#[track_caller]
+pub fn plain(path: &Path) -> String {
+    let canonical = fs::canonicalize(path).unwrap();
+    let text = canonical.to_str().unwrap();
+    let plain = text
+        .strip_prefix(r"\\?\")
+        .unwrap_or_else(|| panic!("no extended form: {text}"));
+    assert_eq!(&plain[1..3], r":\", "not on a drive: {text}");
+    plain.to_owned()
 }
 
 // The child.

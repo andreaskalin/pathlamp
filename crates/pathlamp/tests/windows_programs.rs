@@ -15,7 +15,7 @@ use std::thread;
 
 use pathlamp_ptytest::{Harness, Screen};
 use pseudo_console::{
-    DEADLINE, PATHLAMP, after, start, type_keys, wait, wait_shell_end, wait_text,
+    DEADLINE, PATHLAMP, after, plain, start, type_keys, wait, wait_shell_end, wait_text,
 };
 
 /// A variable whose value, put into a command line, ends the quotes
@@ -133,12 +133,11 @@ fn opened(screen: &Screen) -> bool {
     screen.contains("# Title") && screen.contains("the text")
 }
 
-/// `given` names the file `expected`, whole. The extended form
-/// (`\\?\C:\...`) is as good here.
+/// `given` names the file `expected`, whole, as people write a path:
+/// not every program takes the extended form (`\\?\C:\...`).
 #[track_caller]
-fn assert_same_file(given: &str, expected: &Path) {
-    let found = fs::canonicalize(given).unwrap_or_else(|error| panic!("`{given}`: {error}"));
-    assert_eq!(found, fs::canonicalize(expected).unwrap());
+fn assert_plain_path(given: &str, expected: &Path) {
+    assert_eq!(given, plain(expected));
 }
 
 /// `command`'s output, within the deadline.
@@ -168,7 +167,7 @@ fn a_cmd_editor_named_without_its_extension_gets_the_document_s_name_whole() {
     let terminal = desk.view(&[("VISUAL", "cl-editor")]);
     let [line, file] = desk.edit(&terminal);
     assert_eq!(line, "+1");
-    assert_same_file(&file, &desk.document);
+    assert_plain_path(&file, &desk.document);
 
     // The control: unquoted, such a name does run `clmark`.
     let mut command = Command::new("cmd.exe");
@@ -188,7 +187,7 @@ fn with_neither_visual_nor_editor_set_the_notepad_on_path_opens_the_document() {
     // The harness gives the viewer no variable but its own and these.
     let terminal = desk.view(&[]);
     let [file, more] = desk.edit(&terminal);
-    assert_same_file(&file, &desk.document);
+    assert_plain_path(&file, &desk.document);
     assert_eq!(more, "", "Notepad takes a file and no position");
 }
 
@@ -253,7 +252,7 @@ fn git_blame_answers_in_a_repository() {
     assert_eq!(result["kind"], "blame", "{result}");
     assert_eq!(result["blocks"], 3, "{result}");
     let blamed = result["path"].as_str().unwrap();
-    assert_same_file(blamed.strip_prefix("git:blame:").unwrap(), &file);
+    assert_plain_path(blamed.strip_prefix("git:blame:").unwrap(), &file);
 }
 
 #[test]

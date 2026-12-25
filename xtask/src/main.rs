@@ -12,6 +12,9 @@
 
 mod affected;
 mod busy;
+// Without `cfg(test)` once `ci` runs it.
+#[cfg(test)]
+mod canonicalize_grep;
 mod container;
 mod docs;
 mod fixtures;
