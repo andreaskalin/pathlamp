@@ -56,6 +56,32 @@ fn an_interrupt_while_a_program_has_the_terminal_is_not_pathlamp_s() {
     }
 }
 
+/// Whoever has the terminal, it is going away.
+#[test]
+fn the_end_of_the_console_or_the_session_always_ends_pathlamp_too() {
+    for event in [
+        ConsoleEvent::Close,
+        ConsoleEvent::LogOff,
+        ConsoleEvent::Shutdown,
+    ] {
+        for user in [TerminalUser::Viewer, TerminalUser::Program] {
+            assert_eq!(
+                answer_console_event(event, user),
+                ConsoleAnswer::End,
+                "{event:?} {user:?}"
+            );
+        }
+    }
+}
+
+/// 128 plus the numbers of `SIGHUP` and `SIGTERM`.
+#[test]
+fn the_exit_status_after_a_hangup_or_a_shutdown_is_that_of_the_signal() {
+    assert_eq!(ConsoleEvent::Close.exit_status(), 129);
+    assert_eq!(ConsoleEvent::LogOff.exit_status(), 129);
+    assert_eq!(ConsoleEvent::Shutdown.exit_status(), 143);
+}
+
 /// Windows ends the process, as it does any program that prints.
 #[test]
 fn an_event_while_nobody_has_the_terminal_is_passed_on() {

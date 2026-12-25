@@ -16,11 +16,12 @@ use std::sync::mpsc;
 use std::thread;
 use std::time::{Duration, Instant};
 
+use pathlamp_platform::signals;
 use pathlamp_ptytest::{Harness, Screen};
 use pathlamp_term::lifecycle;
 use pseudo_console::{
     DEADLINE, MARKER, PATHLAMP, SIZE, after, break_key, in_the_harness, press_break, send_break,
-    start, start_child, type_keys, wait, wait_shell_end, wait_text,
+    start, start_alone_with, start_child, type_keys, wait, wait_shell_end, wait_text,
 };
 use windows_sys::Win32::System::Console::SetConsoleCtrlHandler;
 
@@ -73,12 +74,18 @@ impl Desk {
         terminal
     }
 
+    /// A configuration that binds `E` to `user.open_editor`.
+    fn config(&self) -> String {
+        let config = self.file("config.toml");
+        fs::write(&config, "[keys.document]\n\"E\" = \"user.open_editor\"\n").unwrap();
+        config
+    }
+
     /// The viewer, once it has handed the terminal to the child test
     /// `program`, as the editor.
     #[track_caller]
     fn view_in_program(&self, program: &str) -> Harness {
-        let config = self.file("config.toml");
-        fs::write(&config, "[keys.document]\n\"E\" = \"user.open_editor\"\n").unwrap();
+        let config = self.config();
         let terminal = self.view(&["--config", &config], &[("VISUAL", &editor(program))]);
         type_keys(&terminal, "E");
         wait_text(&terminal, READY);
@@ -259,7 +266,73 @@ fn a_program_that_does_not_handle_ctrl_c_is_ended_by_it_and_the_viewer_comes_bac
     assert_given_back(&terminal, "130");
 }
 
+// The console closed.
+
+/// Closes the console; what ran in it ends in time.
+#[track_caller]
+fn close(terminal: Harness) {
+    terminal
+        .close_console(DEADLINE)
+        .unwrap_or_else(|error| panic!("it did not end with its console: {error}"));
+}
+
+#[test]
+fn closing_the_console_gives_the_terminal_back_and_runs_the_clean_up() {
+    let desk = Desk::new();
+    let cleaned = desk.file("cleaned");
+    let terminal = start_child("child_enters", &[(CLEANED, &cleaned)]);
+    wait_text(&terminal, READY);
+    close(terminal);
+    assert_eq!(wait_written(&cleaned), "entered: false");
+}
+
+#[test]
+fn closing_the_console_runs_the_clean_up_while_a_program_has_the_terminal() {
+    let desk = Desk::new();
+    let cleaned = desk.file("cleaned");
+    let terminal = start_child("child_hands_the_terminal_over", &[(CLEANED, &cleaned)]);
+    wait_text(&terminal, READY);
+    close(terminal);
+    assert_eq!(wait_written(&cleaned), "entered: false");
+}
+
+#[test]
+fn closing_the_console_ends_the_viewer_that_waits_for_a_program() {
+    let desk = Desk::new();
+    let (config, document) = (desk.config(), desk.file("doc.md"));
+    let terminal = start_alone_with(
+        &["--config", &config, &document],
+        &[("VISUAL", &editor("child_handles_nothing"))],
+    );
+    wait(&terminal, "the document", opened);
+    type_keys(&terminal, "E");
+    wait_text(&terminal, READY);
+    close(terminal);
+}
+
 // The children.
+
+#[test]
+#[ignore = "a child of the tests above"]
+fn child_enters() {
+    if enter_with_a_clean_up() {
+        println!("{READY}");
+        thread::sleep(LONGER);
+    }
+}
+
+/// As the viewer while a program runs: the terminal is given back, and
+/// interrupts are the program's.
+#[test]
+#[ignore = "a child of the tests above"]
+fn child_hands_the_terminal_over() {
+    if enter_with_a_clean_up() {
+        let _ignored = signals::ignore_interrupts().unwrap();
+        lifecycle::leave().unwrap();
+        println!("\n{READY}");
+        thread::sleep(LONGER);
+    }
+}
 
 /// The last event [`note`] was told of, and one more; 0 before any.
 static NOTED: AtomicU32 = AtomicU32::new(0);
