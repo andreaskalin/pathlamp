@@ -19,9 +19,9 @@ const STARTED: [&str; 4] = [".com", ".exe", ".bat", ".cmd"];
 /// `.com`, `.exe`, `.bat` or `.cmd`, in any case, is itself only,
 /// whatever `PATHEXT` says; any other gets those of the four that
 /// `PATHEXT` lists, in its order, or all four when it is unset or lists
-/// none of them. It is never looked for without one:
-/// Windows cannot start such a file, as the shell script `code` that
-/// VS Code has beside `code.cmd`.
+/// none of them. It is never looked for without one: Windows cannot
+/// start such a file, as the shell script `code` that VS Code has beside
+/// `code.cmd`.
 pub fn program_names_on(os: Os, program: &str, pathext: Option<&str>) -> Vec<String> {
     if os != Os::Windows {
         return vec![program.to_owned()];

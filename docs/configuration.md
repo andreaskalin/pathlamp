@@ -1467,8 +1467,9 @@ process started.
   run fails, or has none) the candidate has no `stale` field: unknown
   is not said to be stale. A stale answer is still listed, and in a list
   its line ends in ` (stale)`. pathlamp never asks codegraph to scan.
-* On Windows npm installs the program as `codegraph.cmd`, which is not
-  found: there is no `codegraph` provider, and the files answer.
+* On Windows npm installs the program as `codegraph.cmd`, a script
+  that may look for `node` in the working directory first. pathlamp does
+  not run it: there is no `codegraph` provider, and the files answer.
 * `sym.references` and `sym.search` do not use it yet; `sym.callers`
   and `sym.callees` do (below).
 
@@ -1537,7 +1538,7 @@ read cannot declare a command.
 
 | Field | Value |
 |---|---|
-| `run` | required. The program and its fixed arguments, split on whitespace: no shell, no quoting, nothing substituted. `~/` is your home directory, an absolute path is taken as written, and a bare name is looked up on `PATH`, never in the working directory or the project; a relative path such as `bin/tool` is never run. The program is looked up each time the command runs |
+| `run` | required. The program and its fixed arguments, split on whitespace: no shell, no quoting, nothing substituted. `~/` is your home directory, an absolute path is taken as written, and a bare name is looked up on `PATH`, never in the working directory or the project; a relative path such as `bin/tool` is never run. On Windows the extension may be left out ([below](#programs-on-windows)). The program is looked up each time the command runs |
 | `mode` | `async` (the default), `filter` or `foreground`. `async` and `filter` run as a job: the command returns a handle at once and the program runs on a worker, so pathlamp keeps drawing and taking keys. A `filter` is the same job with a required `timeout`; a caller that wants the result waits with `--wait` (`pathlamp ctl`, `pathlamp run`). `foreground` hands the terminal to the program, for an editor or anything interactive: pathlamp gives the terminal back as it does on Ctrl-Z, stops reading keys, and waits, drawing nothing and answering no request, until the program exits; then it takes the terminal over again and redraws in full. Every key typed meanwhile is the program's, Ctrl-C and Ctrl-\\ reach the program and never end pathlamp, and the command returns a job handle whose job has already finished, with the exit status and empty `stdout` and `stderr`. Without a terminal (`pathlamp run`, `serve --headless`) the program runs on pathlamp's own standard streams. A `foreground` program that sends a request to its own session (`pathlamp ctl …`) waits until its `timeout`, or for ever without one, since the session answers nothing while the program runs: use `async` for such a program |
 | `stdin` | `selection`, `document` or `none`. `selection` is the text of the current selection, as `sel.get` reports it, and empty without one (or without a client); `document` is the open document's text, as `doc.text` reports it (not the file's bytes read again); `none`, and the default, is a closed input. The program never reads pathlamp's terminal, except a `foreground` program that declares no `stdin`: it reads the terminal (pathlamp's own standard input when there is none) |
 | `stdout` | `commands`, `status` or `ignore` (the default): what the program's standard output does, below |
@@ -1640,6 +1641,19 @@ under that name: it is then your program, with no parameters and its
 own mode, as any user command. Once the declaration is gone from the
 file, `config.reload` brings the shipped command back.
 
+### Programs on Windows
+
+A program that pathlamp starts, be it a user command's `run`, the
+editor, an `[open_with.<ext>]` rule's or `git`, is found on Windows
+without its extension: `git` is `git.exe`, `code` is `code.cmd`. Each
+absolute directory of `PATH` is searched for the name with `.com`,
+`.exe`, `.bat` and `.cmd` before the next one is, in the order in which
+`PATHEXT` lists them; the other types in `PATHEXT` are left out, for
+Windows cannot start such a file by itself. The same goes for a program
+written with its directory. A name that ends in one of the four is
+looked for as it is, and a file without an extension is never started.
+Unlike in `cmd`, the working directory is never searched.
+
 ## Hooks
 
 A hook runs a program of your own when an event happens, without
@@ -1729,7 +1743,8 @@ when the command runs:
 2. `EDITOR`,
 3. the option `editor.command`,
 4. the platform's default editor on `PATH`: `editor`, else `vi`; on
-   Windows `notepad`.
+   Windows `notepad` ([how a program is found
+   there](#programs-on-windows)).
 
 The default is what git falls back on too. On Debian and Ubuntu,
 `editor` is the editor the system's `editor` alternative names
