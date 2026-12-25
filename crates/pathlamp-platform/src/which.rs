@@ -1,22 +1,83 @@
-//! Finding a program on `PATH`, in the one place that decides it is
-//! never found through the working directory.
+//! Finding a program by its name, in the one place that decides that it
+//! is never found through the working directory, and which files a name
+//! stands for on Windows.
 
 use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 
-/// The executable file named `program` in the absolute directories of
-/// `path` (a `PATH` value), in order. A relative or empty entry would be
-/// the working directory's: skipped. `program` is taken as a bare name;
-/// the caller has checked it.
+use crate::os::{Os, current_os};
+
+/// The extensions of the files Windows starts by themselves; any other
+/// type in `PATHEXT` needs a program to run it.
+const STARTED: [&str; 4] = [".com", ".exe", ".bat", ".cmd"];
+
+/// The file names to look for, in order, when `program` is to be run on
+/// `os`, where `PATHEXT` is `pathext`. `program` may have a directory in
+/// front, which every name then has.
+///
+/// Off Windows that is the name alone. On Windows a name that ends in
+/// `.com`, `.exe`, `.bat` or `.cmd`, in any case, is itself only; any
+/// other gets those of the four that `PATHEXT` lists, in its order, or
+/// all four when it is unset. It is never looked for without one:
+/// Windows cannot start such a file, as the shell script `code` that
+/// VS Code has beside `code.cmd`.
+pub fn program_names_on(os: Os, program: &str, pathext: Option<&str>) -> Vec<String> {
+    if os != Os::Windows {
+        return vec![program.to_owned()];
+    }
+    let extensions: Vec<String> = match pathext {
+        None | Some("") => STARTED.map(str::to_owned).to_vec(),
+        Some(listed) => listed
+            .split(';')
+            .map(str::to_ascii_lowercase)
+            .filter(|entry| STARTED.contains(&entry.as_str()))
+            .collect(),
+    };
+    let lower = program.to_ascii_lowercase();
+    if extensions
+        .iter()
+        .any(|extension| lower.ends_with(extension))
+    {
+        return vec![program.to_owned()];
+    }
+    extensions
+        .iter()
+        .map(|extension| format!("{program}{extension}"))
+        .collect()
+}
+
+/// [`program_names_on`] this system, with this process's `PATHEXT`.
+pub(crate) fn program_names(program: &str) -> Vec<String> {
+    program_names_on(current_os(), program, pathext().as_deref())
+}
+
+/// This process's `PATHEXT`.
+pub(crate) fn pathext() -> Option<String> {
+    std::env::var_os("PATHEXT").map(|value| value.to_string_lossy().into_owned())
+}
+
+/// The executable file that `program` names in the directories of
+/// `path` (a `PATH` value): each directory is searched for all of
+/// [`program_names`] before the next. A relative or empty entry would be
+/// the working directory's, and so would one on Windows without its
+/// drive or without its root: skipped. `program` is taken as a bare
+/// name; the caller has checked it.
 pub(crate) fn find_in_dirs(program: &str, path: &OsStr) -> Option<PathBuf> {
+    let names = program_names(program);
     std::env::split_paths(path)
         .filter(|dir| dir.is_absolute())
-        .map(|dir| dir.join(program))
+        .find_map(|dir| first_executable(names.iter().map(|name| dir.join(name))))
+}
+
+/// The first of `candidates` that is a file this process may run.
+pub(crate) fn first_executable(candidates: impl IntoIterator<Item = PathBuf>) -> Option<PathBuf> {
+    candidates
+        .into_iter()
         .find(|candidate| is_executable(candidate))
 }
 
 /// Whether `path` is a file this process may run.
-pub(crate) fn is_executable(path: &Path) -> bool {
+fn is_executable(path: &Path) -> bool {
     let Ok(metadata) = std::fs::metadata(path) else {
         return false;
     };

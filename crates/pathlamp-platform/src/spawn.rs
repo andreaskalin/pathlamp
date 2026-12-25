@@ -9,6 +9,9 @@ use std::path::{Path, PathBuf};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
+pub use crate::which::program_names_on;
+use crate::which::{find_in_dirs, first_executable, program_names};
+
 /// How often [`Running::wait_timeout`] looks.
 const POLL: Duration = Duration::from_millis(5);
 
@@ -187,9 +190,7 @@ pub fn runs_as_program_on(os: crate::os::Os, name: &str, pathext: Option<&str>) 
 pub fn runs_as_program(path: &Path) -> Option<String> {
     let os = crate::os::current_os();
     let name = path.file_name()?.to_string_lossy();
-    let pathext = std::env::var_os("PATHEXT");
-    let pathext = pathext.as_ref().map(|value| value.to_string_lossy());
-    runs_as_program_on(os, &name, pathext.as_deref())
+    runs_as_program_on(os, &name, crate::which::pathext().as_deref())
 }
 
 /// What `ShellExecuteW` returning `returned` means: success for a
@@ -681,28 +682,21 @@ fn capture(mut stream: impl io::Read, limit: usize) -> Captured {
     captured
 }
 
-/// The file names to look for, in order, when `program` is to be run on
-/// `os`, where `PATHEXT` is `pathext`. A stub: the name alone.
-pub fn program_names_on(os: crate::os::Os, program: &str, pathext: Option<&str>) -> Vec<String> {
-    let _ = (os, pathext);
-    vec![program.to_owned()]
-}
-
 /// Finds the program `run` names: `~/…` under `home`, an absolute path
 /// as written, and a bare name in the absolute directories of `path` in
 /// order. A relative path with a directory in it, and a relative or
 /// empty entry of `path`, would be the working directory's: never
-/// searched. `None` when no executable file is found.
+/// searched. On Windows each of these is looked for under the names of
+/// [`program_names_on`], with this process's `PATHEXT`. `None` when no
+/// executable file is found.
 pub fn resolve(program: &str, home: Option<&Path>, path: Option<&OsStr>) -> Option<PathBuf> {
     if let Some(rest) = program.strip_prefix("~/") {
-        return home
-            .filter(|home| home.is_absolute())
-            .map(|home| home.join(rest))
-            .filter(|candidate| crate::which::is_executable(candidate));
+        let home = home.filter(|home| home.is_absolute())?;
+        return first_executable(program_names(rest).iter().map(|name| home.join(name)));
     }
     let as_written = Path::new(program);
     if as_written.is_absolute() {
-        return crate::which::is_executable(as_written).then(|| as_written.to_path_buf());
+        return first_executable(program_names(program).into_iter().map(PathBuf::from));
     }
     let mut components = as_written.components();
     let bare = matches!(
@@ -712,7 +706,7 @@ pub fn resolve(program: &str, home: Option<&Path>, path: Option<&OsStr>) -> Opti
     if !bare {
         return None;
     }
-    crate::which::find_in_dirs(program, path?)
+    find_in_dirs(program, path?)
 }
 
 /// Makes the program `command` starts end with SIGKILL when the thread
