@@ -91,3 +91,18 @@ For the implementer:
   (`PositionMap::drawn_above`, `drawn_below`), so that a run of empty lines in a code
   block, however long, is gone over at one step, by the marks and by the cursor. Without
   a search the view asks for no matches (`Session::may_have_matches`).
+
+## Review before the merge (2026-12-25)
+
+An opus review: 257,000 random steps compared with `main` for patterns that need a character,
+28,000 sequences by rules of its own for the others, and 56,000 searches of the engine: the same,
+and right. Its two findings:
+
+1. **A long run of empty lines in a code block made every key slow**, also without a search
+   (10,000 lines: 50 ms, 200,000: 2 s). Corrected, red tests first: about 1 ms whatever the length.
+2. **An empty entry in the results of `search.filter_lines` cannot be opened.** Older; a story of
+   its own, empty-entry-opens.
+
+**Left as they are:** a file that begins with a byte order mark has no empty first line for `^$`;
+a million empty lines are a million results for a script; empty lines at the end of a code block
+without its closing fence have no row in rendered markdown, so they are counted and not marked.
