@@ -402,6 +402,32 @@ mod tests {
         }
     }
 
+    /// Empty ranges too, and each match once, whichever ranges share its
+    /// line.
+    #[test]
+    fn ranges_have_the_empty_places_in_them_once() {
+        let text = TextStore::from_bytes(b"foo\n\n\nbar\n");
+        let query = crate::Query {
+            pattern: "^$".into(),
+            mode: crate::Mode::Regex,
+            ..crate::Query::default()
+        };
+        let matcher = Matcher::new(&query).unwrap();
+        let cases: [(&[Span], &[usize]); 6] = [
+            (&[4..4], &[4]),
+            (&[4..4, 4..5], &[4]),
+            (&[0..4, 4..4, 4..4], &[4]),
+            (&[4..4, 5..5], &[4, 5]),
+            (&[0..4, 6..9], &[]),
+            (&[3..5, 5..6], &[4, 5]),
+        ];
+        for (ranges, wanted) in cases {
+            let found = matcher.overlapping_any(&text, ranges, || true).unwrap();
+            let places: Vec<usize> = found.iter().map(|r| r.start.offset).collect();
+            assert_eq!(places, wanted, "{ranges:?}");
+        }
+    }
+
     /// The pieces of all the lines of `text` in `direction`, as bytes.
     fn pieces(text: &TextStore, direction: Direction) -> Vec<Span> {
         let mut lines = 0..text.line_starts().len();

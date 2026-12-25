@@ -244,6 +244,28 @@ mod tests {
         assert!(touching.is_empty());
     }
 
+    #[test]
+    fn a_match_of_no_character_overlaps_the_bytes_from_its_place_on() {
+        // At 0 and 5, with `foo` between them.
+        let text = TextStore::from_bytes(b"\nfoo\n\nb");
+        let matches = find(&text, &regex("^$|foo")).unwrap();
+        for (start, end, wanted) in [
+            (0, 0, 0..1),
+            (0, 1, 0..1),
+            (0, 2, 0..2),
+            (1, 1, 1..1),
+            (4, 5, 2..2),
+            (4, 6, 2..3),
+            (5, 5, 2..3),
+            (5, 6, 2..3),
+            (6, 7, 3..3),
+        ] {
+            let found = overlapping(&matches, start, end);
+            let asked = format!("{start}..{end}");
+            assert_eq!(found, (wanted.start, &matches[wanted]), "{asked}");
+        }
+    }
+
     proptest::proptest! {
         #[test]
         fn overlapping_agrees_with_a_scan(a in 0usize..45, b in 0usize..45) {
