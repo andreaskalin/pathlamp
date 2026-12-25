@@ -25,11 +25,11 @@ so that I can read a path, copy it and give it to another program.
 
 ## Acceptance criteria
 
-- [ ] The pure function: a drive, a network path, a long path, reserved names, names that
+- [x] The pure function: a drive, a network path, a long path, reserved names, names that
       end in a dot or a space, and paths of other systems left as they are.
-- [ ] On the Windows runner the viewer's bar, `doc.info`, a copied path and the path an
+- [x] On the Windows runner the viewer's bar, `doc.info`, a copied path and the path an
       editor gets are in the plain form.
-- [ ] Nothing outside pathlamp-platform calls `std::fs::canonicalize` in product code, and
+- [x] Nothing outside pathlamp-platform calls `std::fs::canonicalize` in product code, and
       a check keeps it so.
 
 ## Execution notes
@@ -87,3 +87,10 @@ so that I can read a path, copy it and give it to another program.
 **For the release notes of 0.2.0:** bookmarks and the histories of searches and visited files
 are kept by a key made of the root's text, which on Windows is another one now. What 0.1.0
 kept there is not found again and is not moved: 0.1.0 had no viewer on Windows.
+
+**On Windows (orchestrator, 2026-12-25):** the writer's tests failed on the red commits (run
+51749439029) and passed with the first implementation (run 51751459209). An opus review then
+found five faults, all on Windows; their tests failed at a2a16d8e (run 51752983009) and pass
+at c10ed207, with those for the places found after them (run 51754289429, 61 tests). Older
+tests that compare with `std::fs::canonicalize`, `tests/dir.rs` in pathlamp-core for one,
+expect the extended form and fail on Windows; its CI job does not run them.
