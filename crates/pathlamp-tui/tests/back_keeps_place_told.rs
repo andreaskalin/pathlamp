@@ -305,3 +305,46 @@ fn the_mode_begins_on_the_character_left_after_back_only() {
     viewer.ok("view.column", json!({"enabled": false}));
     assert_eq!(column_of_the_mode(&mut viewer), 1, "turned off since");
 }
+
+/// Has a search begin on a character of the cursor mode, and cancels it with
+/// the mode turned off meanwhile; without `search`, only turns the mode off.
+fn end_the_mode(viewer: &mut Viewer, search: bool) {
+    viewer.column(5);
+    if search {
+        viewer.ok("search.start", json!({"pattern": "04w"}));
+    }
+    viewer.ok("view.column", json!({"enabled": false}));
+    if search {
+        viewer.ok("search.abort", json!({}));
+    }
+}
+
+/// The cursor mode was turned off, so the place left has no character: the
+/// mode begins at the start of the line, as it did before the reader left.
+#[test]
+fn after_back_the_mode_does_not_begin_where_a_cancelled_search_did() {
+    for search in [false, true] {
+        let mut viewer = Viewer::of(Kind::Text, &[2, 2, 2, 2], 40, HEIGHT);
+        viewer.walk(1, 0);
+        end_the_mode(&mut viewer, search);
+        assert_back(&mut viewer, "the screen");
+        assert_eq!(column_of_the_mode(&mut viewer), 1, "searched: {search}");
+    }
+}
+
+/// The session is told the cursor's row, which the character no longer says,
+/// and keeps the character the search began at.
+#[test]
+fn a_search_cancelled_after_the_mode_leaves_the_location_the_mode_left() {
+    let left = |search| {
+        let mut viewer = Viewer::of(Kind::Text, &MIXED, WIDTH, HEIGHT);
+        viewer.go(WALKS[0]);
+        end_the_mode(&mut viewer, search);
+        let told = location(&mut viewer);
+        (told["pos"].clone(), told["view"].clone(), viewer.shot())
+    };
+    let plain = left(false);
+    assert_eq!(plain.0["col"], 6, "the premise: {plain:#?}");
+    assert_eq!(plain.1["cursor_row"], 4, "the premise: {plain:#?}");
+    assert_eq!(left(true), plain);
+}
