@@ -241,7 +241,7 @@ fn judge(
         return Err(runs_as_program_error(path, &ext));
     }
     match canonical.ok().and_then(|file| runs(&file)) {
-        Some(ext) => Err(runs_as_program_error(path, &ext)),
+        Some(ext) => Err(leads_to_program_error(path, &ext)),
         None => Ok(()),
     }
 }
@@ -258,6 +258,25 @@ fn runs_as_program_error(path: &str, ext: &str) -> Error {
     Error::not_permitted(
         "open_with.executable",
         format!("`.{ext}` files run as programs on Windows; {advice}"),
+    )
+    .with_data("path", path.into())
+}
+
+/// 1003 `open_with.executable`: the file `path` leads to one of the type
+/// `ext`, which opening would run as a program. A rule is chosen by the
+/// typed name, so one for `ext` opens the file by its own path only.
+fn leads_to_program_error(path: &str, ext: &str) -> Error {
+    let advice = if is_extension(ext) {
+        format!(
+            "open that file by its own path, with an `[open_with.{ext}]` rule for a \
+             program of your choice"
+        )
+    } else {
+        "no rule can name the type".to_owned()
+    };
+    Error::not_permitted(
+        "open_with.executable",
+        format!("the file leads to a `.{ext}` file, which runs as a program on Windows; {advice}"),
     )
     .with_data("path", path.into())
 }
