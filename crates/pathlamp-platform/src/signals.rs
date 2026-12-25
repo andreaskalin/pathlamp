@@ -199,8 +199,24 @@ impl ConsoleEvent {
     /// The event Windows gives a control handler as `number`
     /// (`CTRL_C_EVENT` and so on); `None` for a number it does not
     /// document.
-    pub fn from_number(_number: u32) -> Option<ConsoleEvent> {
-        None
+    pub fn from_number(number: u32) -> Option<ConsoleEvent> {
+        match number {
+            0 => Some(ConsoleEvent::CtrlC),
+            1 => Some(ConsoleEvent::CtrlBreak),
+            2 => Some(ConsoleEvent::Close),
+            5 => Some(ConsoleEvent::LogOff),
+            6 => Some(ConsoleEvent::Shutdown),
+            _ => None,
+        }
+    }
+
+    /// Its counterpart on a Unix.
+    pub fn signal(self) -> Signal {
+        match self {
+            ConsoleEvent::CtrlC | ConsoleEvent::CtrlBreak => Signal::Int,
+            ConsoleEvent::Close | ConsoleEvent::LogOff => Signal::Hup,
+            ConsoleEvent::Shutdown => Signal::Term,
+        }
     }
 
     /// The exit status of a program that this event ended: what a shell
@@ -209,7 +225,7 @@ impl ConsoleEvent {
     /// `SIGINT`, the end of the console or the session `SIGHUP`, and a
     /// shutdown `SIGTERM`.
     pub fn exit_status(self) -> i32 {
-        1
+        self.signal().exit_status()
     }
 }
 
@@ -239,8 +255,14 @@ pub enum ConsoleAnswer {
 }
 
 /// What to do with `event` while `user` has the terminal.
-pub fn answer_console_event(_event: ConsoleEvent, _user: TerminalUser) -> ConsoleAnswer {
-    ConsoleAnswer::PassOn
+pub fn answer_console_event(event: ConsoleEvent, user: TerminalUser) -> ConsoleAnswer {
+    match (user, event) {
+        (TerminalUser::Nobody, _) => ConsoleAnswer::PassOn,
+        (TerminalUser::Program, ConsoleEvent::CtrlC | ConsoleEvent::CtrlBreak) => {
+            ConsoleAnswer::Swallow
+        }
+        _ => ConsoleAnswer::End,
+    }
 }
 
 /// The signal numbers [`ignore_interrupts`] ignores, for
@@ -436,9 +458,15 @@ mod imp {
         )
     }
 
-    /// Never reached: no signal arrives on Windows. A generic failure.
-    pub fn exit_status(_signal: Signal) -> i32 {
-        1
+    /// 128 plus the number the signal has on a Unix, for those a
+    /// console event stands for; a generic failure for the rest.
+    pub fn exit_status(signal: Signal) -> i32 {
+        match signal {
+            Signal::Hup => 129,
+            Signal::Int => 130,
+            Signal::Term => 143,
+            _ => 1,
+        }
     }
 
     pub fn send(_pid: u32, _signal: Signal) -> io::Result<()> {
@@ -497,7 +525,6 @@ mod tests {
     }
 
     #[test]
-    #[cfg_attr(windows, ignore = "signals are unsupported on Windows")]
     fn the_exit_status_for_a_signal_is_128_plus_its_number() {
         assert_eq!(Signal::Hup.exit_status(), 129);
         assert_eq!(Signal::Int.exit_status(), 130);
