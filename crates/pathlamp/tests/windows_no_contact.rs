@@ -372,8 +372,12 @@ fn run(requests: &[(&str, Value)]) -> Vec<Value> {
             format!("{request}\n")
         })
         .collect();
+    // Never the configuration of the machine that runs the tests.
+    let appdata = tempfile::tempdir().unwrap();
     let mut command = Command::new(PATHLAMP);
-    command.args(["run", "--batch"]);
+    command
+        .args(["run", "--batch"])
+        .env("APPDATA", appdata.path());
     let output = output_of(command, input);
     let text = String::from_utf8(output.stdout).unwrap();
     let answers: Vec<Value> = text
@@ -447,8 +451,9 @@ fn printing_contacts_nobody() {
         vec!["--color=always", "render", &desk.document],
         vec!["-F", &desk.document],
     ] {
+        let appdata = tempfile::tempdir().unwrap();
         let mut command = Command::new(PATHLAMP);
-        command.args(&args);
+        command.args(&args).env("APPDATA", appdata.path());
         let output = output_of(command, String::new());
         let text = String::from_utf8_lossy(&output.stdout).into_owned();
         assert!(text.contains("there.md"), "{args:?}: {output:?}");

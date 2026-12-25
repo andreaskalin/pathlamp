@@ -239,6 +239,8 @@ fn git_blame_answers_in_a_repository() {
 
     let mut command = Command::new(PATHLAMP);
     with_own_git(&mut command, &home);
+    // Never the configuration of the machine that runs the tests.
+    command.env("APPDATA", home.join("appdata"));
     // Not in the repository: the file's directory is what counts.
     command.current_dir(&home).args([
         "run",
