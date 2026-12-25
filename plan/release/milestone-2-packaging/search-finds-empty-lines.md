@@ -69,3 +69,20 @@ For the implementer:
   when `a` and `b` are both `p`. So bytes that begin between the CR and the LF do not hold it.
 * The rows between blocks of rendered markdown get no mark; an empty line in a code block does.
 * The orchestrator changed `space_at_the_end_of_a_line_stops_there`, which pinned the old rule.
+
+## Implementer's notes (2026-12-25)
+
+* `matches` in `pathlamp-search/src/shown.rs` alone decides which matches of no
+  character count; `find`, the piecewise functions and the tree search all go through
+  it. It runs the engine from place to place itself, because of `foo\n|^$`; that is
+  one run for each place, where `find_iter` made two.
+* The view asks for the line end of each empty line it shows, and marks the cell where
+  the column cursor stands on an empty line (`DocView::empty_line`, `empty_cell`).
+* A blank row stands for an empty source line also between blocks of markdown. It is
+  told from a real one by the document: the place is in a block that has no blocks in
+  it. So the empty lines of an HTML block are marked, as those of a code block are.
+* Formatted JSON Lines have a blank row above each line. For an empty line only the
+  second of the two rows is marked.
+* A `results` document whose last entry is empty ends with a line end, so that the
+  entry is a line.
+* A match with a character in it, such as `\n`, still marks nothing on an empty row.
