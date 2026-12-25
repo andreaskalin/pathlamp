@@ -16,9 +16,10 @@ so that I know what to expect.
       were tried.
 - [ ] ⚠️ Andreas has read a real document on Windows 11: keys with å ä ö, the mouse,
       copying, resizing, search, an editor and back. What he found is mended or filed.
-- [ ] `the_viewer_asks_the_terminal_what_it_can_do` waits for the query itself (`CSI c`)
-      in the output: it accepts `pending`, which is also said of a batch never sent
-      (found 2026-12-25 by the review of the merge).
+- [ ] `the_viewer_asks_the_terminal_what_it_can_do` fails when the query was never sent: it
+      accepted `pending`, which is also said then (found 2026-12-25 by the review of the
+      merge). It waits for the answer to `CSI c` in the report. The query itself is not in the
+      output: the Windows console answers it and passes only the others on (tried 2026-12-25).
 
 ## Execution notes
 

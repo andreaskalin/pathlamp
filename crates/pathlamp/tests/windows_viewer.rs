@@ -15,6 +15,7 @@ use std::path::PathBuf;
 use std::process::{Command, Output, Stdio};
 use std::sync::mpsc;
 use std::thread;
+use std::time::{Duration, Instant};
 
 use pathlamp_ptytest::{Harness, Screen, Size};
 use pseudo_console::{
@@ -339,23 +340,29 @@ fn output_of(mut command: Command) -> Output {
 }
 
 /// `term.caps` of the running viewer, over its control pipe.
+/// The console answers `CSI c` itself and does not pass it on, so it is
+/// not in the output. The attributes in the report are that answer: they
+/// are there only when the question was sent.
 #[test]
 fn the_viewer_asks_the_terminal_what_it_can_do() {
     let file = Document::new();
     let session = format!("cl-win-{}", std::process::id());
     let terminal = start(&["--session", &session, file.path()], &[], None);
     wait_opened(&terminal);
-    let mut ctl = Command::new(PATHLAMP);
-    ctl.args(["ctl", "--session", &session, "term.caps"]);
-    let output = output_of(ctl);
-    assert!(output.status.success(), "{output:?}");
-    let report: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+    let deadline = Instant::now() + DEADLINE;
+    let report = loop {
+        let mut ctl = Command::new(PATHLAMP);
+        ctl.args(["ctl", "--session", &session, "term.caps"]);
+        let output = output_of(ctl);
+        assert!(output.status.success(), "{output:?}");
+        let report: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+        if report["query"]["primary_attributes"].is_array() {
+            break report;
+        }
+        assert!(Instant::now() < deadline, "nothing was asked: {report}");
+        thread::sleep(Duration::from_millis(50));
+    };
     assert_eq!(report["caps"]["color"], "rgb", "{report}");
-    let state = report["query"]["state"].as_str().unwrap();
-    assert!(
-        ["pending", "answered", "timed_out"].contains(&state),
-        "nothing was asked: {report}"
-    );
     quit(&terminal);
 }
 
