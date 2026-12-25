@@ -737,7 +737,7 @@ impl Open {
     /// [`highlights`](Open::highlights), or a search in progress that a
     /// command would wait for.
     pub(crate) fn may_have_matches(&self) -> bool {
-        true
+        self.search.is_some() || self.highlighted().is_some()
     }
 
     /// The matches to highlight that have to do with the bytes `range` of

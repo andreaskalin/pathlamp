@@ -87,3 +87,7 @@ For the implementer:
 * A `results` document whose last entry is empty ends with a line end, so that the
   entry is a line.
 * A match with a character in it, such as `\n`, still marks nothing on an empty row.
+* After the review: the position map lists the lines that show source
+  (`PositionMap::drawn_above`, `drawn_below`), so that a run of empty lines in a code
+  block, however long, is gone over at one step, by the marks and by the cursor. Without
+  a search the view asks for no matches (`Session::may_have_matches`).

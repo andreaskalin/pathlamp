@@ -27,17 +27,20 @@ use crate::view::ViewState;
 
 /// Asks the session for the matches in the source the view shows and
 /// keeps them for [`paint`]. None while no document is shown or no
-/// search has matches. A view that waits for a match in a reloaded text
+/// search has matches; without a search nothing is asked. A view that waits for a match in a reloaded text
 /// ([`crate::search_mode::waits`]) keeps those of the text it shows.
 pub(crate) fn refresh(session: &mut Session) {
     if crate::search_mode::waits(session) {
         return;
     }
-    let Some(shown) = session
-        .state_mut::<ViewState>()
-        .map(|view| shown_source(view))
-    else {
+    let searched = session.may_have_matches();
+    let Some(view) = session.state_mut::<ViewState>() else {
         return;
+    };
+    let shown = if searched {
+        shown_source(view)
+    } else {
+        Vec::new()
     };
     let ask = |shown: &Range<usize>| json!({ "start": { "offset": shown.start }, "end": { "offset": shown.end } });
     let found = (!shown.is_empty()).then(|| {
