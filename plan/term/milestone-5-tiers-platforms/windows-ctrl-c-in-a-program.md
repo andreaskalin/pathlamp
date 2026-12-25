@@ -26,3 +26,11 @@ so that the viewer is there when I come back.
 
 * **Crates:** pathlamp-platform, pathlamp-core. **Split roles** (P100).
 * **Points:** 2. **Model:** sonnet (writer), opus (implementer). Before 0.2.0.
+
+## As built (2026-12-25)
+
+* `signals::ignore_interrupts` works on Windows: while its guard is held the handler of
+  windows-ctrl-break (that story's file has the design) swallows Ctrl-C and Ctrl-Break.
+  `commands/user.rs` needed no change but a comment.
+* The guard's drop waits 50 ms: Windows starts a thread in each process for one Ctrl-C, and
+  pathlamp's may come after the program it ended is seen to be gone.

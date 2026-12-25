@@ -27,3 +27,15 @@ so that I do not have to close the window.
 
 * **Crates:** pathlamp-platform, pathlamp-term. **Split roles** (P100).
 * **Points:** 2. **Model:** sonnet (writer), opus (implementer). After windows-viewer.
+
+## As built (2026-12-25)
+
+* One control handler per process (`pathlamp-platform`, `signals.rs`), which follows
+  `answer_console_event`; `tty::output_sequences` uses it too. In the viewer it hands the
+  event, as `SIGINT`, `SIGHUP` or `SIGTERM`, to the thread that receives the signals on a
+  Unix (`signals::listen`, `lifecycle::guard`), waits four seconds and then ends the process
+  itself. A headless server and printed output leave the events to Windows, as before.
+* The end is the same code on every system (`lifecycle::end`), so it is tested on Linux too
+  (`crates/pathlamp-term/tests/ending.rs`). New there: it waits at most two seconds for the
+  lock, then gives the terminal back past it; and once the process is ending, a thread that
+  enters, leaves or panics as the owner of the terminal waits for the end.
