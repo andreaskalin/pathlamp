@@ -248,8 +248,9 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             "Returns the matches of the search most recently started or \
              updated, as `matches`: each a `range` and its `index` in the \
              ordered list of all matches, so a client can label \"match 3 \
-             of 12\". With `range` only those intersecting it; omitted, \
-             all. The `index` counts every match before, so the whole \
+             of 12\". With `range` only those intersecting it, and those \
+             of no character, on an empty line, whose line end starts in it \
+             or whose place it is; omitted, all. The `index` counts every match before, so the whole \
              document is searched, also with `range`. With `index=false` \
              only the matches in `range` are looked for, and they have \
              no `index`: for a client that shows a part of a large \
@@ -302,7 +303,9 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              results document becomes the current document, a jump \
              pushed onto the history, and a new call replaces it. The \
              file is never written. `-` is standard input, read as \
-             `doc.text` reads it. No line matching is an empty \
+             `doc.text` reads it. A pattern that can match no character, \
+             such as `^$` with `mode=regex`, gives the empty lines too, \
+             each as an empty line with its link. No line matching is an empty \
              document, not an error. A pattern that does not compile is \
              error -32602 `search.invalid_pattern`; no `path` and no \
              document open, error 1001. Returns the `document`.",
@@ -700,7 +703,12 @@ pub(super) fn flat(text: &str) -> String {
 /// line, each block linking to its entry's target if it has one.
 pub(super) fn results_document(id: String, entries: &[Entry]) -> Document {
     let shown: Vec<String> = entries.iter().map(|entry| flat(&entry.text)).collect();
-    let text = TextStore::from_bytes(shown.join("\n").as_bytes());
+    let mut lines = shown.join("\n");
+    // What follows the last line end is no line.
+    if shown.last().is_some_and(String::is_empty) {
+        lines.push('\n');
+    }
+    let text = TextStore::from_bytes(lines.as_bytes());
     let mut blocks = Document::from_text(&id, text.clone()).blocks;
     blocks.truncate(entries.len());
     for ((block, entry), shown) in blocks.iter_mut().zip(entries).zip(shown) {

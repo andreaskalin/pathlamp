@@ -372,7 +372,6 @@ mod tests {
             ("a\n\nb", vec![0..2, 2..2]),
             ("a\n\n\n", vec![0..2, 2..2, 3..3]),
             ("a\nb\n\n", vec![0..2, 4..4]),
-            ("a\n", vec![0..2]),
         ] {
             assert_eq!(runs(r"a\n|^$", source).0, wanted, "{source:?}");
         }

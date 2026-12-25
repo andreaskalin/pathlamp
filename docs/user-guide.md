@@ -108,7 +108,10 @@ too.
   on the screen, also for `\s` and `[^x]`. To go over the end of the line,
   name it, as in `foo\nbar` (`foo\r\nbar` in a file with CRLF), or use
   `[\s\S]`, which is any character.
-* A pattern that matches no character, such as `^$`, finds nothing yet.
+* `^$` goes to the empty lines, and `^\s*$` to those that have only blanks
+  as well. The row of an empty line has one marked cell; the space between
+  the blocks of rendered markdown has none. Every other pattern that can
+  match no character, such as `x*`, finds the empty lines too.
 * While what you have typed is not a valid pattern yet, as `foo(`, the last
   valid one stays shown. `enter` then says what is wrong and leaves the
   line for you to correct.
