@@ -110,8 +110,9 @@ pub fn opener_for(os: crate::os::Os) -> Vec<String> {
 /// script, whatever `PATHEXT` says: lower case, without the dot.
 /// Programs and installers, Windows Script Host's scripts (run with the
 /// reader's rights), PowerShell, HTML applications, control panel and
-/// console files, screen savers, shortcuts, registry files and
-/// ClickOnce applications (P85).
+/// console files, screen savers, shortcuts, registry files, ClickOnce
+/// applications, compiled help and troubleshooting packs; and the
+/// scripts that an installed Python, Git, Ruby or Perl runs (P85).
 pub const RUN_BY_OPEN: &[&str] = &[
     "exe",
     "com",
@@ -140,6 +141,17 @@ pub const RUN_BY_OPEN: &[&str] = &[
     "application",
     "appref-ms",
     "settingcontent-ms",
+    "py",
+    "pyw",
+    "pyz",
+    "pyc",
+    "sh",
+    "rb",
+    "pl",
+    "chm",
+    "appinstaller",
+    "msix",
+    "diagcab",
 ];
 
 /// The extension of the file `name` (lower case, without the dot) when
