@@ -20,11 +20,11 @@ so that my settings work with no variable set.
 
 ## Acceptance criteria
 
-- [ ] The choice is a pure function of the system and the variables, tested for each; Unix as
+- [x] The choice is a pure function of the system and the variables, tested for each; Unix as
       before.
-- [ ] On the Windows runner: an option and a user command in `%APPDATA%\pathlamp\config.toml`
+- [x] On the Windows runner: an option and a user command in `%APPDATA%\pathlamp\config.toml`
       work with `HOME` unset, and with `HOME` set to another directory.
-- [ ] The documentation is true for Windows.
+- [x] The documentation is true for Windows.
 
 ## Execution notes
 
@@ -49,3 +49,6 @@ so that my settings work with no variable set.
 * For the release notes: on Windows the configuration is `%APPDATA%\pathlamp`. A file
   under `HOME\.config` that pathlamp found through Git Bash's `HOME` is no longer read
   there; move it, or set `XDG_CONFIG_HOME` to that `.config`.
+
+**On Windows (orchestrator, 2026-12-25):** the tests failed on the red commits (run 51810163055)
+and pass with the implementation; run 51811005835, `cargo xtask smoke` too.
