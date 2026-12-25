@@ -419,7 +419,7 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             let document = open
                 .current()
                 .ok_or_else(|| Error::not_found("dir.no_directory", "no document is open"))?;
-            let parent = pathlamp_nav::parent_directory(&document.path).ok_or_else(|| {
+            let parent = parent_directory(&document.path).ok_or_else(|| {
                 Error::nothing_to_do("dir.at_root", "the directory is the filesystem root")
             })?;
             let left = std::path::Path::new(&document.path)
@@ -699,6 +699,13 @@ fn resize(open: &mut Open, path: Option<&str>, expand: bool) -> Result<Empty, Er
     Ok(Empty {})
 }
 
+/// The parent directory of `path`, in the form the directory has as a
+/// document; `None` at the filesystem root.
+fn parent_directory(path: &str) -> Option<String> {
+    let parent = pathlamp_nav::parent_directory(path)?;
+    Some(paths::plain(parent.into()).to_string_lossy().into_owned())
+}
+
 /// Whether `entry` opens as a document: a file that is neither an image
 /// nor binary (an unreadable one is tried, and reports itself).
 fn opens(entry: &pathlamp_fs::Entry) -> bool {
@@ -749,7 +756,7 @@ fn sibling(open: &mut Open, threshold: usize, way: Way) -> Result<Location, Erro
         return Err(not_a_file());
     }
     let (Some(parent), Some(name)) = (
-        pathlamp_nav::parent_directory(&document.path),
+        parent_directory(&document.path),
         Path::new(&document.path)
             .file_name()
             .map(|n| n.to_string_lossy().into_owned()),
