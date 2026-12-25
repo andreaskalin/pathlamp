@@ -15,11 +15,21 @@ so that I can trust what I install.
 
 ## Acceptance criteria
 
-- [ ] `Cargo.lock` has no yanked crate; the three are at 1.0.230 or later.
-- [ ] `cargo deny check` fails on a yanked crate, shown once with the old lock file,
+- [x] `Cargo.lock` has no yanked crate; the three are at 1.0.230 or later.
+- [x] `cargo deny check` fails on a yanked crate, shown once with the old lock file,
       and the comment in `deny.toml` is true.
 
 ## Execution notes
 
 * **Files:** `Cargo.lock`, `deny.toml`. No split roles; full `xtask ci`.
 * **Points:** 1. **Model:** haiku. Before 0.2.0.
+
+## As built (2026-12-25)
+
+* serde, serde_core and serde_derive went from 1.0.229 to 1.0.230 in `Cargo.lock` and
+  `THIRD-PARTY.md`; nothing else in the lock file moved.
+* With `yanked = "deny"` and the old lock file `cargo deny check` ends with 1: "detected
+  yanked crate" for each of the three. With the new one it passes.
+* crates.io gives no reason for the yank, and neither do serde's release notes.
+* From now on a crate withdrawn by its author makes the daily CI run red, with no change
+  of ours: update it, or name it under `ignore` with a reason.

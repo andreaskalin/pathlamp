@@ -43,7 +43,9 @@ skip = [
 ]
 
 [advisories]
-# Defaults: vulnerabilities, unmaintained and yanked crates fail.
+# Vulnerabilities and unmaintained crates fail by default. A yanked crate
+# only warns by default, so it is asked for.
+yanked = "deny"
 ignore = [
     # bincode 1.3.3 is unmaintained, not vulnerable. syntect's `parsing`
     # stores every syntax's contexts as bincode, and two-face's embedded
