@@ -4,7 +4,7 @@
 //!    the glyph set is theirs (`caps.glyphs`). They become the
 //!    process's (`term.caps`), and unless `--no-query` was given, or
 //!    `TERM` names a terminal not worth asking (`query::asks`), the
-//!    query batch is armed: it goes out after the first frame, and the
+//!    query batch is armed: it goes out before the first frame, and the
 //!    replies upgrade them (`pathlamp_term::query`). The built-in theme
 //!    for the background (`caps.background`: `--background`, else the
 //!    OSC 11 reply, else dark) is the view's; a reply that comes after

@@ -2,8 +2,12 @@
 //! answers (research `terminal-compatibility.md`, section 0's query
 //! strategy).
 //!
-//! * The first frame renders from the environment. The batch goes out
-//!   once, after that frame ([`crate::frame::draw_terminal`] sends it),
+//! * The first frame renders from the environment and waits for no
+//!   reply. The batch goes out once, right before that frame
+//!   ([`crate::frame::draw_terminal`] sends it), which erases what a
+//!   terminal prints of a query it does not know: Apple's Terminal
+//!   prints the `p` of DECRQM, which after a frame, in the bottom right
+//!   corner, scrolled the screen by a row. The batch is sent with
 //!   every query at once and DA1 last: DA1 is the fence, its reply
 //!   says no more replies are coming for the queries before it.
 //! * Replies are matched by content, not by the order they were sent
@@ -444,7 +448,7 @@ fn engine() -> MutexGuard<'static, Option<Engine>> {
 }
 
 /// Makes `report` the process's capabilities, to be upgraded by
-/// `queries` (and DA1): the batch goes out after the next frame drawn
+/// `queries` (and DA1): the batch goes out before the next frame drawn
 /// on the terminal, and replies are taken for `timeout` from then.
 pub fn arm(report: CapsReport, queries: Vec<Query>, timeout: Duration) {
     *engine() = Some(Engine::new(report, queries, timeout));
@@ -506,7 +510,7 @@ pub fn settle() {
 }
 
 /// Sends the batch on `out`, if one is armed and not yet sent. Called
-/// after a frame, holding the terminal lock, so it never interleaves
+/// before a frame, holding the terminal lock, so it never interleaves
 /// with one.
 pub(crate) fn send_armed(out: &mut impl Write) -> io::Result<()> {
     let bytes = engine()

@@ -29,7 +29,7 @@
 //! [`draw_terminal`] draws on standard output while holding the
 //! terminal lock of [`crate::lifecycle`], so a frame never interleaves
 //! with suspending, resuming or restoring, and draws nothing while the
-//! terminal is not entered (suspended, or given back). After the first
+//! terminal is not entered (suspended, or given back). Before the first
 //! frame it draws, it sends the query batch [`crate::query::arm`]
 //! armed, under the same lock.
 
@@ -129,7 +129,9 @@ pub fn draw<W: Write>(
 }
 
 /// Draws one frame on standard output, as [`draw`], holding the
-/// terminal lock, then sends an armed query batch. Returns `false`,
+/// terminal lock, after sending an armed query batch: a terminal may
+/// print the letters of a query it does not know, and the first frame,
+/// which begins by erasing the screen, wipes them. Returns `false`,
 /// without calling `paint`, when the terminal is not entered: there is
 /// no screen to draw on, and the client redraws everything on resume.
 pub fn draw_terminal(
@@ -141,8 +143,8 @@ pub fn draw_terminal(
         return Ok(false);
     }
     let mut out = io::stdout().lock();
-    draw(&mut out, caps, paint)?;
     query::send_armed(&mut out)?;
+    draw(&mut out, caps, paint)?;
     Ok(true)
 }
 
