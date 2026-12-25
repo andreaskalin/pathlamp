@@ -20,7 +20,8 @@ not open; tried again since pty-open-again-macos (likely, not shown, to be enoug
 1. Push `main` with today's stories, then a full CI run of it that is green, `macos` too (hours;
    `macos-arm64` often gets no machine and is not waited for).
 2. Andreas tried the Windows binary on 12-25: all as expected, nothing left there.
-3. His word, then `docs/releasing.md`.
+3. **He gave his word on 12-25, 20:50 UTC, before the night: publish when the points above are
+   met.** Then the version, a green full run of that commit, and the tag (`docs/releasing.md`, step 8).
 
 A newer cargo warned of the manifests' `homepage`: gone from `main`; `release-0.1.1` still warns.
 
