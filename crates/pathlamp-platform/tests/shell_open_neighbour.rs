@@ -52,6 +52,12 @@ impl Case {
             marker,
         }
     }
+
+    /// The same, with `prefix` before the path that is opened.
+    fn typed_after(mut self, prefix: &str) -> Case {
+        self.open = PathBuf::from(format!("{prefix}{}", self.open.display()));
+        self
+    }
 }
 
 /// Writes `<name>.cmd` in `dir`; its path and its marker's. `%~dp0` is
@@ -110,6 +116,9 @@ fn what_is_opened_never_runs_the_cmd_beside_it() {
         Case::new(root, "4", "a name with a trailing dot", "a", r"\a."),
         Case::new(root, "5", "a name after a slash", "a", "/a"),
         Case::new(root, "6", "a dotfile", ".gitignore", r"\.gitignore"),
+        Case::new(root, "7", "a device path", "a", r"\a").typed_after(r"\\.\"),
+        Case::new(root, "8", "a folder by its device path", "a", r"\a").typed_after(r"\\.\"),
+        Case::new(root, "9", "a folder in the extended form", "a", r"\a").typed_after(r"\\?\"),
     ];
 
     for case in &cases {
