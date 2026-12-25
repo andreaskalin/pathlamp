@@ -11,7 +11,7 @@ use proptest::prelude::*;
 /// The wire form of the candidate of `target`, written in a document in a
 /// directory that is absolute on the system that runs the test.
 fn of_target(os: Os, target: &str) -> Option<String> {
-    let uri = candidate(target, &std::env::temp_dir(), "box").expect("a candidate");
+    let uri = candidate(target, &std::env::current_dir().unwrap(), "box").expect("a candidate");
     wire_on(os, &uri)
 }
 
