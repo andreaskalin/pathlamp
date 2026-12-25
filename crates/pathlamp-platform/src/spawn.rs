@@ -149,9 +149,10 @@ pub fn opener_for(os: crate::os::Os) -> Vec<String> {
 /// console files, screen savers, shortcuts, registry files, ClickOnce
 /// applications, compiled help and troubleshooting packs; the scripts
 /// that an installed Python, Git, Ruby or Perl runs (P85); app packages,
-/// Java Web Start files and Excel add-ins; libraries, searches, pinned
-/// sites, themes and remote desktop connections, which may name a
-/// server; and disk images.
+/// Java Web Start files, Excel and Office add-ins, Windows updates,
+/// provisioning packages and Windows Sandbox configurations; libraries,
+/// searches, pinned sites, themes, theme packs and remote desktop
+/// connections, which may name a server; and disk images.
 pub const RUN_BY_OPEN: &[&str] = &[
     "exe",
     "com",
@@ -208,6 +209,13 @@ pub const RUN_BY_OPEN: &[&str] = &[
     "img",
     "vhd",
     "vhdx",
+    "wsb",
+    "vsto",
+    "ppkg",
+    "msu",
+    "themepack",
+    "deskthemepack",
+    "diagcfg",
 ];
 
 /// The extension of the file `name` (lower case, without the dot) when
