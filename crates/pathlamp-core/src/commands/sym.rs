@@ -1527,6 +1527,8 @@ mod tests {
     use pathlamp_platform::sight::{Look, Sight};
 
     use super::*;
+    #[cfg(unix)]
+    use crate::commands::jump_list;
 
     /// Two project roots, canonical, each with a `.git` and one file.
     struct Trees {
@@ -1616,6 +1618,21 @@ mod tests {
         open.set_sight(windows_sight());
         let last = trees.root("two");
         assert_eq!(root_here(&open, Some(1), Some(&last)), last);
+    }
+
+    /// The reader named the files of the command line. To Windows
+    /// `//tmp/...` is on the server `tmp`; here it is the file.
+    #[cfg(unix)]
+    #[test]
+    fn a_file_the_reader_named_gives_its_own_root_also_on_another_server() {
+        let trees = Trees::new("named");
+        let target = format!("/{}", trees.target("one"));
+        let last = trees.root("two");
+        let mut open = listed(&[("one", Some(target.clone()))]);
+        open.set_sight(windows_sight());
+        assert_eq!(root_here(&open, Some(1), Some(&last)), last);
+        jump_list(&mut open, "results:args", &[("one".to_owned(), target)]);
+        assert_eq!(root_here(&open, Some(1), Some(&last)), trees.root("one"));
     }
 
     #[test]

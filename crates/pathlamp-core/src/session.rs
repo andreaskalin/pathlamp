@@ -862,6 +862,23 @@ mod tests {
         assert_eq!(state.project_of("results:list"), None);
     }
 
+    /// The files of the command line are the reader's own words, whatever
+    /// server they are on; those of a list made in its place are not.
+    #[test]
+    fn the_files_the_reader_named_are_looked_at_on_every_server() {
+        let mut session = Session::new();
+        session.set_sight(Sight::new(Os::Windows, Arc::new(Everything)));
+        let target = "//evil/proj/a.md:3".to_owned();
+        session.open_list("results:list", &[("a.md".to_owned(), target)]);
+        let params = json!({"path": "results:list", "check": true});
+        let result = session.dispatch("doc.links", params).unwrap();
+        assert_eq!(result["links"][0]["broken"], false, "{result}");
+        assert!(result["links"][0].get("unchecked").is_none(), "{result}");
+        let open = session.registry.state_mut::<Open>().unwrap();
+        open.jump_derived(list(&["//evil/proj/a.md:3"]));
+        assert_eq!(unchecked(&mut session), [true]);
+    }
+
     #[test]
     fn the_commands_that_make_a_list_say_what_it_is_made_for() {
         let temp = tempfile::tempdir().unwrap();
