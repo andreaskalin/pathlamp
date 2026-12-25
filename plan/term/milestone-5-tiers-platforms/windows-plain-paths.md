@@ -14,6 +14,8 @@ so that I can read a path, copy it and give it to another program.
   pathlamp-platform takes its place everywhere: the plain form where it names the same
   file, else the extended one (a path over 260 characters, a reserved name, a name that
   ends in a dot or a space). A network path is `\\server\share`, not `\\?\UNC\...`.
+* **After windows-open-runs-nothing**: Windows completes a plain path without an extension
+  to a program beside it, and the extended form is what prevents that today.
 * The rule is a pure function of the text and is tested on every system.
 
 ## Acceptance criteria

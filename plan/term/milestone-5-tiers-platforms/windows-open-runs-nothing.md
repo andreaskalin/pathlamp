@@ -6,33 +6,54 @@ so that a repository I cloned cannot run a program that way.
 
 ## Refinement
 
-* **Found 2026-12-25** by the review of the Windows viewer's merge (31f5db72), by reading;
-  our side is confirmed, Windows' is not tried.
-* Windows' shell completes a name without an extension. With `docs` and `docs.exe` side by
-  side, opening the folder `docs` can run `docs.exe` (Raymond Chen, 2004-11-18; Mozilla
-  bug 211894). For a plain file (`LICENSE` beside `LICENSE.exe`) the only source is Wine's
-  `SHELL_FindExecutable`: try it on the runner. `spawn::runs_as_program_on` passes every
-  name without an extension, and folders.
-* Direction: refuse when a file of the same name with an extension that runs lies beside
-  it, with P85's error in words that name that file; a trailing `\` for a folder. The look
-  in the directory is I/O; the decision on the names found is a pure function.
+* **Found 2026-12-25** by the review of the Windows viewer's merge (31f5db72), and seen the
+  same day on GitHub's Windows (run 51742111687, `ShellExecuteW` with `open`): given `thing`,
+  Windows runs `thing.pif`, `.com`, `.exe`, `.bat`, `.cmd` or `.lnk` from the same directory,
+  also when a file or a folder `thing` is there. So `LICENSE` beside `LICENSE.exe` runs a
+  program. `spawn::runs_as_program_on` passes every name without an extension, and folders.
+* The same run, what does not run the neighbour:
+
+  | Given | Neighbour run |
+  |---|---|
+  | `thing`, or `thing.` (a trailing dot) | yes, the six types |
+  | `thing` beside `thing.js`, `.vbs`, `.py`, `.scr` | no |
+  | `thing\` for a folder | no |
+  | `\\?\C:\...\thing`, a file or a folder | no |
+  | `notes.txt` beside `notes.txt.exe`, a file or a folder | no |
+
+* **So nothing is refused; the path is given in a form that Windows does not complete.** A
+  folder `build` beside `build.js` opens as before. In `spawn::shell_open`, after the path is
+  made absolute (`std::path::absolute`: no `/`, `.`, `..` or trailing dots left): a folder
+  ends in `\`; a file whose name has no extension as Windows sees it gets the extended form
+  (`\\?\C:\...`, `\\?\UNC\server\share\...`); any other file is given as it is, since
+  some programs do not take the extended form.
+* Windows sees no extension in a name whose last dot is followed by a space
+  (`report v1.0 final`), by the documentation of `PathFindExtension`: such a name counts as
+  having none.
+* The form is a pure function: `spawn::shell_path(path: &str, is_dir: bool) -> String`,
+  tested on every system.
+* **windows-plain-paths comes after this story:** where the viewer's path has the extended
+  form today it happens to be safe, and the plain form would not be.
 * **More types in `RUN_BY_OPEN`** (P85's "script and shortcut types"): `.py`, `.pyw`,
-  `.pyz`, `.pyc` (the Python launcher), `.sh` (Git for Windows), `.rb`, `.pl`, `.chm`,
-  `.appinstaller`, `.msix`, `.diagcab`. A rule `[open_with.py]` opens them. The test in
-  `tests/spawn_opener.rs` that has `script.py` opened changes with it. Taken by the
-  orchestrator under P85, reported to Andreas.
+  `.pyz`, `.pyc` (the Python launcher; the runner has the association), `.sh` (Git for
+  Windows), `.rb`, `.pl`, `.chm`, `.appinstaller`, `.msix`, `.diagcab`. A rule
+  `[open_with.py]` opens them. The tests in `tests/spawn_opener.rs` that have `script.py`
+  opened change with it. Taken by the orchestrator under P85, reported to Andreas.
 
 ## Acceptance criteria
 
-- [ ] The pure function: a name with no extension, also with trailing dots, and a folder,
-      each beside every kind of type that runs; siblings that do not run change nothing;
-      other systems never refuse.
-- [ ] On the Windows runner: `a` and a folder `b` beside an `a.cmd` and a `b.cmd` that
-      write a marker file; opening them leaves no marker.
+- [ ] `shell_path`: a folder; a folder that ends in `\` already; the root of a drive; a file
+      with no extension, with a space after its last dot, with an extension, `.gitignore`;
+      a network path; a path that has the extended form already.
+- [ ] On the Windows runner, through `spawn::shell_open`: a file `a`, a file `b v1.0 x`, a
+      folder `c` and the name `a.`, each beside a `.cmd` of the same name that writes a
+      marker file, leave no marker; the same `.cmd` opened by its own name does (so the test
+      can fail).
 - [ ] The new types are refused with no rule and open with one; `docs/configuration.md`
       is true.
 
 ## Execution notes
 
-* **Crates:** pathlamp-platform, pathlamp-core. **Split roles** (P100).
+* **Crates:** pathlamp-platform (`spawn.rs`), pathlamp-core (tests, the description).
+  **Split roles** (P100).
 * **Points:** 3. **Model:** opus (security). Before 0.2.0.
