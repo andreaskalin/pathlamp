@@ -268,7 +268,8 @@ fn on_windows_a_rule_for_a_program_type_opens_it_as_the_rule_says() {
 }
 
 /// Types that are not in `PATHEXT` as Windows sets it: what runs them is
-/// a program installed later (Python, Git, Ruby, Perl) or Windows itself.
+/// a program installed later (Python, Git, Ruby, Perl) or Windows itself,
+/// which for some contacts a server or mounts a disk image.
 const RUN_BY_AN_INSTALLED_PROGRAM: &[&str] = &[
     "py",
     "pyw",
@@ -281,6 +282,23 @@ const RUN_BY_AN_INSTALLED_PROGRAM: &[&str] = &[
     "appinstaller",
     "msix",
     "diagcab",
+    "library-ms",
+    "searchconnector-ms",
+    "search-ms",
+    "website",
+    "theme",
+    "rdp",
+    "pyzw",
+    "rbw",
+    "appx",
+    "appxbundle",
+    "msixbundle",
+    "jnlp",
+    "xll",
+    "iso",
+    "img",
+    "vhd",
+    "vhdx",
 ];
 
 #[test]
@@ -312,14 +330,21 @@ fn on_windows_a_type_an_installed_program_runs_is_refused_with_no_rule() {
 fn on_windows_a_rule_opens_a_type_an_installed_program_runs() {
     let config = Config::new("installed-ruled");
     let stub = config.stub("editor", 0, "");
-    let rules: String = RUN_BY_AN_INSTALLED_PROGRAM
+    // A rule is keyed by letters and digits only, so a type with a `-`
+    // in it cannot be named by one.
+    let ruled: Vec<&str> = RUN_BY_AN_INSTALLED_PROGRAM
+        .iter()
+        .copied()
+        .filter(|ext| !ext.contains('-'))
+        .collect();
+    let rules: String = ruled
         .iter()
         .map(|ext| format!("[open_with.{ext}]\nrun = \"{stub}\"\n"))
         .collect();
     let mut session = config.session(&rules);
     assert_eq!(session.config_issues(), []);
     as_on_windows(&mut session);
-    for ext in RUN_BY_AN_INSTALLED_PROGRAM {
+    for ext in ruled {
         let file = config.file(&format!("tool.{ext}"));
         let result = open_with(&mut session, json!({"path": file})).unwrap();
         assert_eq!(result["exit"], 0, "{result}");
