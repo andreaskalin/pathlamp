@@ -246,9 +246,13 @@ fn has_windows_extension(path: &str) -> bool {
 /// Opens `path` in the program Windows associates with it: the shell's
 /// `open` (`ShellExecuteW`), which starts that program itself. No
 /// command line is built and no shell parses one, so nothing in the
-/// path can run as a command. Returns once the shell has handed the
-/// file on; the error is [`shell_execute_result`]'s reason. Elsewhere
-/// there is no shell's open: an [`opener`] program opens a file.
+/// path can run as a command. The shell is given the absolute path in
+/// [`shell_path`]'s form, so a program beside the file is not run in its
+/// place. Returns once the shell has handed the file on; the error is
+/// [`shell_execute_result`]'s reason, or that the path cannot be made
+/// absolute or is not valid Unicode: such a path is never opened as
+/// typed. Elsewhere there is no shell's open: an [`opener`] program
+/// opens a file.
 pub fn shell_open(path: &Path) -> Result<(), String> {
     #[cfg(windows)]
     {
@@ -283,7 +287,11 @@ mod windows {
     }
 
     pub(super) fn shell_open(path: &Path) -> Result<(), String> {
-        let file = wide(path.as_os_str()).ok_or("the path holds a NUL character")?;
+        let path = std::path::absolute(path)
+            .map_err(|error| format!("the path cannot be made absolute: {error}"))?;
+        let text = path.to_str().ok_or("the path is not valid Unicode")?;
+        let given = super::shell_path(text, path.is_dir());
+        let file = wide(given.as_ref()).ok_or("the path holds a NUL character")?;
         let verb = wide("open".as_ref()).expect("no NUL in `open`");
         // The shell may hand the file to an extension that COM
         // activates: COM is initialised on this thread first, as
