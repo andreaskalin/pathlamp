@@ -7,7 +7,7 @@ never a replacement for it — a reader with nothing but the bundled
 grammars still gets an immediate answer, and a language server only
 ever improves on it in place.
 
-Phase: 6
+Phase: 6 (0.4: Andreas, 2026-12-25, P116)
 Depends on: code/milestone-3.
 
 Demo: in a Rust project with rust-analyzer on the path, go to
@@ -57,5 +57,6 @@ precise one, upgraded in place, once rust-analyzer has indexed.
 * [ ] [Symbols from the server](milestone-4-language-servers/lsp-symbols.md) — 5 pts
 * [ ] [Hover](milestone-4-language-servers/lsp-hover.md) — 3 pts
 * [ ] [Progress and upgraded answers](milestone-4-language-servers/progress-and-upgrade.md) — 5 pts
+* [ ] [Reading an Emacs `TAGS` file](milestone-4-language-servers/emacs-tags.md) — 3 pts (Andreas, 2026-12-25, P116)
 
-Total: 34 pts
+Total: 37 pts

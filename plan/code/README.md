@@ -122,7 +122,7 @@ Design stances:
   already has: `tags` or `.codegraph/`.
   Demo: in a project with a `.codegraph/` directory,
   `pathlamp ctl sym.callers name=dispatch --wait` lists real callers.
-* [ ] **Milestone 4 — Language servers** ([milestone-4-language-servers.md](milestone-4-language-servers.md)) — 34 pts
+* [ ] **Milestone 4 — Language servers** ([milestone-4-language-servers.md](milestone-4-language-servers.md)) — 37 pts
   A read-only LSP client that upgrades navigation answers in place
   once a server on `$PATH` has indexed, and adds hover.
   Demo: go to definition in a Rust project shows the name-based
@@ -140,4 +140,4 @@ Design stances:
   Demo: `pathlamp response.json` (one line) opens indented; a selection
   copies the original text.
 
-Total: 214 pts across 6 milestones.
+Total: 217 pts across 6 milestones.

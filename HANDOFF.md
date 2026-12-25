@@ -8,21 +8,36 @@ append to it. Keep it under 120 lines. What a session did goes to
 `plan/journal.md` as one dated entry, newest first, and leaves this
 file. Progress bars: `python3 plan/status.py`, never here.
 
-Updated 2026-12-25, 14:30 UTC. **pathlamp 0.1.1 is on crates.io** (23 crates, tag `v0.1.1`
-on `4d478d0d`, a branch from `v0.1.0`), published by GitHub (run 51788077953); no rehearsal
-is needed any more. `main` has version 0.1.1 and everything of the day.
+Updated 2026-12-25, evening. **pathlamp 0.1.1 is on crates.io** (tag `v0.1.1` on `4d478d0d`),
+the first publish by GitHub. `main` has version 0.1.1 and all of the day but the two below.
+Full CI on `main` (run 51809613940): look at `macos`, `linux-musl` and `linux-no-tree-sitter`;
+the rest was green.
 
-**Under way: `../pathlamp-wt/file-links`**, branch `file-links` (windows-file-links): tests written
-and red, to be implemented on top of windows-no-uninvited-contact, which is in `main`.
+**To do for 0.2.0, in this order** (P111, P113; Andreas says when to publish):
 
-**Before 0.2.0 is published** (P111, P113; Andreas says when):
-windows-file-links (2, `../pathlamp-wt/file-links`), windows-config-file (2), windows-viewer-tried (2: docs, README, his findings). For the release
-notes: bookmarks and search history of 0.1.x on Windows are not found again
-(windows-plain-paths); more file types are refused by `user.open_with` there.
+1. **Branch `config-file`** (windows-config-file, 369417a5): finished, red, right on Windows (run
+   51811005835), criteria ticked in its file. Left: `main` merged in, full `ci`, merge, tick.
+2. **windows-no-file-hyperlinks** (2, security, P115): not begun. `main` has the hole. The branch
+   `file-links` and its worktree wait for after 0.2.0 (P115; the review is in the story
+   windows-file-links); remove the worktree, keep the branch.
+3. **windows-viewer-tried** (2): the READMEs (both), `docs/architecture.md` (platform table) and
+   `docs/terminal-setup.md` still say that there is no viewer on Windows; the test of `CSI c`.
+4. **A Windows binary for Andreas** (`untracked/tools/ci-probe/build.yml`, branch
+   `ci-windows-binary`) to `untracked/windows/`, and his guide
+   `untracked/demos-2026-12-25-windows.md` brought up to date: the warning and the
+   `PATHLAMP_CONFIG` steps go, `%APPDATA%\pathlamp\config.toml` comes in. The binary there now
+   has the hole that windows-no-uninvited-contact closed: he waits for the new one.
+5. Full CI on GitHub green (three more of five for long-line-budgets-on-runners), his word.
 
-**Windows:** Windows-only tests come from temporary branches on GitHub with one small
-workflow: `untracked/tools/ci-probe` (probe2.sh pushes, probe-wait2.sh reads). GitHub's Macs
-run Apple's Terminal on macOS 15 only, with a light background: use `--background dark`.
+Release notes of 0.2.0: bookmarks and search history of 0.1.x on Windows are not found again; a
+configuration under `HOME\.config` there moves to `%APPDATA%\pathlamp`; more file types are
+refused by `user.open_with` there; the fault in 0.1.0 that windows-open-runs-nothing mended.
+
+**0.4** (P116): language servers and Emacs's `TAGS`.
+
+**Windows and Macs:** tests that need them come from temporary branches on GitHub with one small
+workflow: `untracked/tools/ci-probe` (probe2.sh pushes, probe-wait2.sh reads; `example-*.yml`,
+one of them runs Apple's Terminal and takes pictures: macOS 15 only, `--background dark`).
 
 Per story: writer, `xtask red`, implementer, diff read, opus review for the view or the
 history, `main` merged in, `red` and full `ci`, merge, "Verified" paragraph, push.
@@ -82,8 +97,8 @@ history, `main` merged in, `red` and full `ci`, merge, "Verified" paragraph, pus
 * At most two story worktrees, in `../pathlamp-wt/`; keep 60 GB free. A
   worktree's `target/` grows to 70-110 GB; `main`'s `target/debug` (50 GB
   after a full run) may be deleted when the disk is low. Three builds at once took the disk
-  to 31 GB on 12-24, and a full `ci` beside a stress run filled it on 12-25: one full build at
-  a time, and never beside a stress run.
+  to 31 GB on 12-24, and a full `ci` beside a stress run filled it on 12-25, which stops the
+  host too: one full build at a time, and never beside a stress run.
 * `python3 untracked/tools/prune.py <worktree>` deletes superseded test programs
   (20 to 50 GB each time): between a red check and the suite, never during a stress run
   (it took a program from one on 12-25).
@@ -112,5 +127,5 @@ history, `main` merged in, `red` and full `ci`, merge, "Verified" paragraph, pus
 
 * Plan: `plan/README.md`, track READMEs, `python3 plan/status.py`,
   `python3 plan/check.py .`, each milestone's `notes.md`. Decisions:
-  `docs/decisions.md` (next P115). History: `plan/journal.md`. Method:
+  `docs/decisions.md` (next P117). History: `plan/journal.md`. Method:
   `docs/execution-guide.md`.
