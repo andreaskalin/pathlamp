@@ -40,3 +40,28 @@ so that a pattern does what it does there.
 
 * **Crates:** pathlamp-search, pathlamp-core, pathlamp-tui. **Split roles** (P100).
 * **Points:** 2. **Model:** sonnet (writer), opus (implementer).
+
+## Test writer's notes (2026-12-25)
+
+Red tests: `matches_of_no_character.rs` (pathlamp-search: the list and every
+answer against a model that splits lines itself, also in texts of many pieces),
+`search_blank_lines.rs` (pathlamp-core: the commands; pathlamp-tui: the screen) and
+`search_blank_lines_described.rs` (the descriptions). Guards:
+`matches_of_no_character_guards.rs`.
+
+For the implementer:
+
+* The `find_iter` of the `regex` crate gives no empty match where the match before
+  it ends. `foo\n|^$` must still find the empty line after `foo`.
+* The descriptions of `text.search`, `search.filter_lines` and `search.tree` have to
+  hold the words "empty line", and no description "non-empty match".
+* `search.filter_lines` loses the link of the last line when that line is empty
+  (`results_document`): a test has it.
+* The sentence in `docs/user-guide.md` that `^$` finds nothing yet is to be changed.
+* `space_at_the_end_of_a_line_stops_there` (`pattern_within_a_line.rs`) pins the old
+  answer for `\s*$`: the empty line of its text is now a match too. The
+  orchestrator's to change.
+
+Not settled, and no test: whether `word=true` finds an empty line (with the
+`\b` around the pattern it does not), and whether a range that begins between the
+CR and the LF of an empty line holds its line end.
