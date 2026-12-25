@@ -235,8 +235,67 @@ pub fn typed_on(os: Os, dir: &Path, path: &str) -> PathBuf {
 /// the text is read, `/` and `\` alike and in any case. Of the paths that
 /// begin with `\\?\` or `\\.\` only a drive, and the server of `base`, are
 /// not. It is never so off Windows.
-pub fn other_server_on(_os: Os, _path: &Path, _base: &Path) -> bool {
-    false
+///
+/// Where the text does not tell, the answer is true: for a device that is
+/// no drive, and for a path that leaves its drive or its server with `..`.
+pub fn other_server_on(os: Os, path: &Path, base: &Path) -> bool {
+    if os != Os::Windows {
+        return false;
+    }
+    match host_of(path) {
+        Host::This => false,
+        Host::Unknown => true,
+        Host::Server(server) => match host_of(base) {
+            Host::Server(own) => !server.eq_ignore_ascii_case(&own),
+            Host::This | Host::Unknown => true,
+        },
+    }
+}
+
+/// Where a Windows path leads, by its text.
+enum Host {
+    /// This machine, or wherever the directory it is relative to is.
+    This,
+    Server(String),
+    /// The text does not tell.
+    Unknown,
+}
+
+fn host_of(path: &Path) -> Host {
+    let text = path.to_string_lossy().replace('/', r"\");
+    let device = [EXTENDED, r"\\.\", r"\??\"]
+        .iter()
+        .find_map(|prefix| text.strip_prefix(prefix));
+    let Some(rest) = device.or_else(|| text.strip_prefix(r"\\")) else {
+        return Host::This;
+    };
+    let mut names = rest.split('\\');
+    let first = names.next().unwrap_or_default();
+    let host = if device.is_none() {
+        Host::Server(first.to_owned())
+    } else if first.eq_ignore_ascii_case("UNC") {
+        let server = names.next().unwrap_or_default();
+        Host::Server(server.to_owned())
+    } else if is_drive(first) {
+        Host::This
+    } else {
+        return Host::Unknown;
+    };
+    let mut depth = 0;
+    for name in names {
+        match name {
+            "" | "." => {}
+            ".." if depth == 0 => return Host::Unknown,
+            ".." => depth -= 1,
+            _ => depth += 1,
+        }
+    }
+    host
+}
+
+/// Whether `name` is a drive's, `C:`.
+fn is_drive(name: &str) -> bool {
+    matches!(name.as_bytes(), [letter, b':'] if letter.is_ascii_alphabetic())
 }
 
 #[cfg(test)]
