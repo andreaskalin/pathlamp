@@ -50,7 +50,8 @@ fn document() -> (tempfile::TempDir, String) {
     fs::write(
         &document,
         format!(
-            "[relative](there.md)\n\n\
+            "The cursor's line, where a link is drawn bold.\n\n\
+             [relative](there.md)\n\n\
              [absolute](<{plain}>)\n\n\
              [folder](sub)\n\n\
              [own](file:///{encoded})\n\n\

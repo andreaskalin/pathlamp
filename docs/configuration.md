@@ -620,9 +620,9 @@ What becomes a hyperlink:
 
 On Windows only `http`, `https` and `mailto` links become hyperlinks. A
 terminal there opens what you click through Windows, which may run a
-program or contact a server. A link to a file, and a `file://` address,
-is text in the style of a link, and you follow it in pathlamp as
-elsewhere.
+program or contact a server. A link to a file is text in the style of a
+link, and you follow it in pathlamp as elsewhere. So is a link to a
+`file://` address, which pathlamp does not open itself.
 
 Everything else stays plain text: links with any other scheme
 (`javascript:`, `data:`, `ssh:` and so on), links to a heading of the

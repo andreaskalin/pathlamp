@@ -80,7 +80,20 @@ fn is_device(name: &str) -> bool {
 /// `std::fs::canonicalize` with its result in the plain form
 /// ([`plain_on`]). A path that is not text is left as it is.
 pub fn canonicalize(path: impl AsRef<Path>) -> io::Result<PathBuf> {
-    std::fs::canonicalize(path).map(plain)
+    std::fs::canonicalize(path).map(plain).map(one_slash)
+}
+
+/// The canonical `path` with one slash before it. POSIX lets a system
+/// give two slashes a meaning of their own, and musl's `realpath` keeps
+/// them; no Unix we run on gives them one, and `//x` and `/x` are to be
+/// one document. On Windows two begin a server's name, and stay.
+fn one_slash(path: PathBuf) -> PathBuf {
+    if cfg!(unix) && path.as_os_str().as_encoded_bytes().starts_with(b"//") {
+        // The components have one root, however it was written.
+        path.components().collect()
+    } else {
+        path
+    }
 }
 
 /// The extended form of the absolute Windows path `path`; `None` for a
@@ -309,6 +322,33 @@ mod tests {
     /// The rest of the Windows path `path` below `dir`.
     fn rest<'a>(path: &'a str, dir: &str) -> Option<&'a str> {
         below_on(Os::Windows, Path::new(path), Path::new(dir)).map(|rest| rest.to_str().unwrap())
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_canonical_path_begins_with_one_slash() {
+        use std::ffi::OsStr;
+        use std::os::unix::ffi::OsStrExt;
+
+        let one = |path: &[u8]| one_slash(OsStr::from_bytes(path).into()).into_os_string();
+        for (path, expected) in [
+            (&b"//tmp/x.md"[..], &b"/tmp/x.md"[..]),
+            (b"//", b"/"),
+            (b"//tmp/\xff", b"/tmp/\xff"),
+            (b"/tmp/x.md", b"/tmp/x.md"),
+            (b"/", b"/"),
+        ] {
+            assert_eq!(one(path).as_bytes(), expected);
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_file_named_with_two_slashes_is_the_same_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let one = canonicalize(dir.path()).unwrap();
+        let two = canonicalize(format!("/{}", one.display())).unwrap();
+        assert_eq!(two.as_os_str(), one.as_os_str());
     }
 
     /// Windows may drop dots and spaces at the end of a name.
