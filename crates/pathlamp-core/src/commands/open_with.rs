@@ -436,4 +436,38 @@ mod tests {
             json!({"exit": 1, "stdout": "", "stderr": reason, "truncated": false})
         );
     }
+
+    /// [`judge`] of `path` with `js` and `search-ms` files the ones that
+    /// run.
+    fn judged(path: &str, canonical: io::Result<&str>) -> Result<(), Error> {
+        let runs = |path: &Path| {
+            let ext = path.extension()?.to_str()?;
+            ["js", "search-ms"].contains(&ext).then(|| ext.to_owned())
+        };
+        judge(path, &runs, canonical.map(PathBuf::from))
+    }
+
+    #[test]
+    fn a_link_to_a_type_that_runs_is_told_to_open_the_file_by_its_own_path() {
+        // A rule is chosen by the typed name: `[open_with.js]` would not
+        // open `note.txt`.
+        let error = judged("/a/note.txt", Ok("/a/x.js")).unwrap_err();
+        assert_eq!(error.kind(), "open_with.executable");
+        assert_eq!(
+            error.message(),
+            "the file leads to a `.js` file, which runs as a program on Windows; \
+             open that file by its own path, with an `[open_with.js]` rule for a \
+             program of your choice"
+        );
+    }
+
+    #[test]
+    fn a_link_to_a_type_no_rule_can_name_is_not_told_to_add_one() {
+        let error = judged("/a/note.txt", Ok("/a/x.search-ms")).unwrap_err();
+        assert_eq!(
+            error.message(),
+            "the file leads to a `.search-ms` file, which runs as a program on Windows; \
+             no rule can name the type"
+        );
+    }
 }
