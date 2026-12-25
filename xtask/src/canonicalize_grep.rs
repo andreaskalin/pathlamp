@@ -2,14 +2,152 @@
 //! asks the standard library for a canonical path, which on Windows has
 //! the extended form (`\\?\C:\...`). `pathlamp_platform::paths::canonicalize`
 //! gives the form people write.
+//!
+//! It reads lines, as rustfmt leaves them: a comment line is no code, and
+//! a test module ends at the brace in the column it began in.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
+
+use crate::temp_grep::collect;
+
+/// The function no product code may use but as [`ALLOWED`].
+const NAME: &str = "canonicalize";
+
+/// What comes before [`NAME`] where it is the platform's own.
+const ALLOWED: &str = "paths::";
 
 /// Checks the product code under `root`: `crates/*/src` but
 /// pathlamp-platform's, without its test code. `Err` names every
 /// offending file and line.
-pub fn check(_root: &Path) -> Result<(), String> {
-    Err("canonicalize-grep: not written yet".to_owned())
+pub fn check(root: &Path) -> Result<(), String> {
+    let mut files = Vec::new();
+    if let Ok(crates) = std::fs::read_dir(root.join("crates")) {
+        for krate in crates.flatten() {
+            if krate.file_name() != "pathlamp-platform" {
+                collect(&krate.path().join("src"), &mut files);
+            }
+        }
+    }
+    files.sort();
+    let sources: Vec<(PathBuf, Source)> = files
+        .into_iter()
+        .filter_map(|file| {
+            let source = read(&std::fs::read_to_string(&file).ok()?);
+            Some((file, source))
+        })
+        .collect();
+    let test_files: Vec<PathBuf> = sources
+        .iter()
+        .flat_map(|(file, source)| {
+            let dir = directory_of_modules(file);
+            source.test_modules.iter().map(move |name| dir.join(name))
+        })
+        .collect();
+    let mut problems = Vec::new();
+    for (file, source) in &sources {
+        // `checks` is in `checks.rs`, or in `checks/`.
+        let is_test =
+            |module: &PathBuf| file.starts_with(module) || *file == module.with_extension("rs");
+        if test_files.iter().any(is_test) {
+            continue;
+        }
+        let name = file.strip_prefix(root).unwrap_or(file);
+        let name = name.to_string_lossy().replace('\\', "/");
+        problems.extend(source.uses.iter().map(|line| format!("{name}:{line}")));
+    }
+    if problems.is_empty() {
+        return Ok(());
+    }
+    Err(format!(
+        "canonicalize-grep: on Windows the standard library gives a path the form \
+         `\\\\?\\C:\\...`; call `pathlamp_platform::paths::canonicalize` instead:\n  {}",
+        problems.join("\n  ")
+    ))
+}
+
+/// What the check needs of one file.
+struct Source {
+    /// The lines of product code that use the standard library's function.
+    uses: Vec<usize>,
+    /// The test modules that are in files of their own.
+    test_modules: Vec<String>,
+}
+
+fn read(text: &str) -> Source {
+    let mut source = Source {
+        uses: Vec::new(),
+        test_modules: Vec::new(),
+    };
+    // After the attribute of a test, until the item it belongs to.
+    let mut for_test = false;
+    // The line that ends the test module being passed over.
+    let mut end: Option<String> = None;
+    for (number, line) in (1..).zip(text.lines()) {
+        if let Some(last) = &end {
+            if line == last {
+                end = None;
+            }
+            continue;
+        }
+        let code = line.trim_start();
+        if code.starts_with("//") {
+            continue;
+        }
+        if code.starts_with("#[cfg(test)]") || code.starts_with("#[cfg(all(test,") {
+            for_test = true;
+            continue;
+        }
+        if for_test && code.starts_with("#[") {
+            continue;
+        }
+        if std::mem::take(&mut for_test)
+            && let Some(module) = module_of(code)
+        {
+            if let Some(name) = module.strip_suffix(';') {
+                source.test_modules.push(name.to_owned());
+                continue;
+            }
+            if module.ends_with('{') {
+                let indent = &line[..line.len() - code.len()];
+                end = Some(format!("{indent}}}"));
+                continue;
+            }
+        }
+        if uses(code) {
+            source.uses.push(number);
+        }
+    }
+    source
+}
+
+/// What follows `mod` in a line that begins a module.
+fn module_of(code: &str) -> Option<&str> {
+    let item = match code.strip_prefix("pub") {
+        Some(rest) => rest.split_once(' ')?.1,
+        None => code,
+    };
+    item.strip_prefix("mod ").map(str::trim_end)
+}
+
+/// Whether `code` has [`NAME`] as a whole word that is not the
+/// platform's.
+fn uses(code: &str) -> bool {
+    let in_a_word = |c: char| c.is_alphanumeric() || c == '_';
+    code.match_indices(NAME).any(|(at, _)| {
+        let (before, after) = (&code[..at], &code[at + NAME.len()..]);
+        !before.ends_with(in_a_word) && !after.starts_with(in_a_word) && !before.ends_with(ALLOWED)
+    })
+}
+
+/// The directory in which the modules declared in `file` have their
+/// files.
+fn directory_of_modules(file: &Path) -> PathBuf {
+    let names_its_directory = ["lib.rs", "main.rs", "mod.rs"];
+    if names_its_directory.iter().any(|name| file.ends_with(name)) {
+        file.parent().unwrap_or(file).to_owned()
+    } else {
+        file.with_extension("")
+    }
 }
 
 #[cfg(test)]

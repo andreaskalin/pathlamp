@@ -12,8 +12,6 @@
 
 mod affected;
 mod busy;
-// Without `cfg(test)` once `ci` runs it.
-#[cfg(test)]
 mod canonicalize_grep;
 mod container;
 mod docs;
@@ -35,7 +33,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode, Stdio};
 use std::time::Duration;
 
-const USAGE: &str = "usage: xtask <fmt|clippy|windows-lint|test|temp-grep|deny|no-c|third-party|publish-metadata|scripts|docs|ci> \
+const USAGE: &str = "usage: xtask <fmt|clippy|windows-lint|test|temp-grep|canonicalize-grep|deny|no-c|third-party|publish-metadata|scripts|docs|ci> \
      [--target <triple>] [--features <name,...>] [--no-default-features] [--root <dir>] [--deny-checks <check,...>] \
      [--bin <pathlamp>] [--script-timeout <secs>] [--check (docs)] [--affected <range> (ci)]\n       \
      xtask stress [--runs <N>] [--packages <name,...>] [--features <name,...>] [--root <dir>]\n       \
@@ -62,12 +60,13 @@ const STRESS_PACKAGES: [&str; 7] = [
 ];
 
 /// Sub-tasks in the order `ci` runs them.
-const CI_ORDER: [&str; 11] = [
+const CI_ORDER: [&str; 12] = [
     "fmt",
     "clippy",
     "windows-lint",
     "test",
     "temp-grep",
+    "canonicalize-grep",
     "deny",
     "no-c",
     "third-party",
@@ -149,8 +148,10 @@ fn main() -> ExitCode {
             .then_some(())
             .ok_or_else(|| task.clone()),
         "mux-smoke" => mux::run(&options).then_some(()).ok_or_else(|| task.clone()),
-        "fmt" | "clippy" | "windows-lint" | "test" | "temp-grep" | "deny" | "no-c"
-        | "third-party" | "publish-metadata" | "scripts" | "docs" => run_named(&task, &options),
+        "fmt" | "clippy" | "windows-lint" | "test" | "temp-grep" | "canonicalize-grep" | "deny"
+        | "no-c" | "third-party" | "publish-metadata" | "scripts" | "docs" => {
+            run_named(&task, &options)
+        }
         _ => {
             eprintln!("unknown sub-command `{task}`\n{USAGE}");
             return ExitCode::FAILURE;
@@ -312,6 +313,7 @@ fn run_named(name: &str, options: &Options) -> Result<(), String> {
         // fresh checkout has only partly downloaded.
         "test" => cargo(options, &["fetch", "--locked"], false) && test(options),
         "temp-grep" => temp_grep(options),
+        "canonicalize-grep" => canonicalize_grep(options),
         "deny" => deny(options),
         "no-c" => no_c(options),
         "third-party" => third_party(options),
@@ -576,6 +578,16 @@ fn no_c(options: &Options) -> bool {
 
 fn temp_grep(options: &Options) -> bool {
     match temp_grep::check(&options.root) {
+        Ok(()) => true,
+        Err(problems) => {
+            eprintln!("{problems}");
+            false
+        }
+    }
+}
+
+fn canonicalize_grep(options: &Options) -> bool {
+    match canonicalize_grep::check(&options.root) {
         Ok(()) => true,
         Err(problems) => {
             eprintln!("{problems}");

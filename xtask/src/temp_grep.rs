@@ -4,7 +4,7 @@
 //! it. A file that must name one is listed in [`EXCEPTIONS`], with its
 //! reason.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 /// Files that may name the temp directory, relative to the workspace root,
 /// each with its reason.
@@ -65,7 +65,7 @@ pub fn check_with(root: &Path, exceptions: &[(&str, &str)]) -> Result<(), String
 }
 
 /// The `.rs` files under `dir`, all levels down.
-fn collect(dir: &Path, files: &mut Vec<std::path::PathBuf>) {
+pub(crate) fn collect(dir: &Path, files: &mut Vec<PathBuf>) {
     let Ok(entries) = std::fs::read_dir(dir) else {
         return;
     };
