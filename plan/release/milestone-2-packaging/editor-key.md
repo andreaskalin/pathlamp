@@ -18,11 +18,11 @@ so that I need no configuration for the most common way out of a read-only viewe
 
 ## Acceptance criteria
 
-- [ ] `E` runs `user.open_editor` in every shipped profile, and the viewer is there again after
+- [x] `E` runs `user.open_editor` in every shipped profile, and the viewer is there again after
       it at the same place (the real binary, with an editor of the test's own).
-- [ ] It is on the key sheet and in `docs/keys.md` in every profile; `keys.lint` passes.
-- [ ] A prompt takes `E` as text, and a configuration that binds `E` to something else wins.
-- [ ] `docs/configuration.md` no longer says that no key is bound; the user guide says how to
+- [x] It is on the key sheet and in `docs/keys.md` in every profile; `keys.lint` passes.
+- [x] A prompt takes `E` as text, and a configuration that binds `E` to something else wins.
+- [x] `docs/configuration.md` no longer says that no key is bound; the user guide says how to
       get to the editor.
 
 ## Execution notes
@@ -50,3 +50,8 @@ so that I need no configuration for the most common way out of a read-only viewe
   binding makes redundant but does not break.
 * A key's error is in the `dispatched` entry of `keys.feed`; the virtual client's status line
   does not show it, so the help test compares that entry.
+
+**Verified (orchestrator, 2026-12-25):** `xtask red` passed, 1 of 1. Full `xtask ci`: 975 of
+975 groups of tests and every step. The tests of the writer are unchanged. Four older tests that
+count the entries of the key sheet were corrected for the one new entry. A random test failed once
+on the way, on something else: window-keeps-cursor-row.

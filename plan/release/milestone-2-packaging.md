@@ -321,7 +321,7 @@ is `pathlamp`, P94, Andreas 2026-12-13):
 * [x] [A yanked crate in the lock file fails the check](milestone-2-packaging/yanked-crates-fail.md) — 1 pts (Andreas, 2026-12-24, installing 0.1.0; before 0.2.0; no behaviour)
 * [ ] [The daily CI run is skipped when nothing has changed](milestone-2-packaging/daily-ci-only-after-a-change.md) — 2 pts (Andreas, 2026-12-25, P114; no behaviour)
 * [x] [`cargo xtask ci` lints for macOS when it can](milestone-2-packaging/ci-mac-lint.md) — 1 pts (found 2026-12-25)
-* [ ] [`E` opens the document in the editor](milestone-2-packaging/editor-key.md) — 1 pts (Andreas, 2026-12-25, P117; before 0.2.0; split roles)
+* [x] [`E` opens the document in the editor](milestone-2-packaging/editor-key.md) — 1 pts (Andreas, 2026-12-25, P117; before 0.2.0; split roles)
 * [ ] [The row of the cursor is kept in a large file as in a small one](milestone-2-packaging/window-keeps-cursor-row.md) — 2 pts (found 2026-12-25 by a random test; split roles)
 * [ ] [A link to a named pipe or a device does not hold pathlamp](milestone-2-packaging/links-to-a-pipe.md) — 2 pts (found 2026-12-25; split roles)
 * [ ] [A code span over lines that end in CRLF maps back right](milestone-2-packaging/code-span-places-crlf.md) — 2 pts (found 2026-12-24 by narrow-quoted-code-cell; older; split roles)

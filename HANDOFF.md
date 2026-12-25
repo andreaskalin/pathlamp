@@ -23,12 +23,11 @@ a hang in `notify` 8.2.0, mended by 8.2.2 (notify-closed-handle).
    `untracked/demos-2026-12-25-windows.md`: copying and dragging, an editor and back. It is the
    last criterion of **windows-viewer-tried**; what he finds is mended or filed.
    He has no time now and is in no hurry (12-25).
-3. **editor-key** (`E` in every profile, P117), under way.
-4. His word, then `docs/releasing.md`.
+3. His word, then `docs/releasing.md`.
 
 A newer cargo warned of the manifests' `homepage`: gone from `main`; `release-0.1.1` still warns.
 
-Release notes of 0.2.0: bookmarks and search history of 0.1.x on Windows are not found again; a
+Release notes of 0.2.0: `E` opens the editor (P117); bookmarks and search history of 0.1.x on Windows are not found again; a
 configuration under `HOME\.config` there moves to `%APPDATA%\pathlamp`; more file types are
 refused by `user.open_with` there, and a link or a short name to one; links to files are no
 longer the terminal's there (P115); the fault in 0.1.0 that windows-open-runs-nothing mended.
