@@ -52,3 +52,6 @@ so that my settings work with no variable set.
 
 **On Windows (orchestrator, 2026-12-25):** the tests failed on the red commits (run 51810163055)
 and pass with the implementation; run 51811005835, `cargo xtask smoke` too.
+
+**Verified (orchestrator, 2026-12-25):** `xtask red` passed on the branch; full `xtask ci`
+passed on 74999402, with `main` merged in.
