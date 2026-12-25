@@ -16,29 +16,28 @@ const STARTED: [&str; 4] = [".com", ".exe", ".bat", ".cmd"];
 /// front, which every name then has.
 ///
 /// Off Windows that is the name alone. On Windows a name that ends in
-/// `.com`, `.exe`, `.bat` or `.cmd`, in any case, is itself only; any
-/// other gets those of the four that `PATHEXT` lists, in its order, or
-/// all four when it is unset. It is never looked for without one:
+/// `.com`, `.exe`, `.bat` or `.cmd`, in any case, is itself only,
+/// whatever `PATHEXT` says; any other gets those of the four that
+/// `PATHEXT` lists, in its order, or all four when it is unset or lists
+/// none of them. It is never looked for without one:
 /// Windows cannot start such a file, as the shell script `code` that
 /// VS Code has beside `code.cmd`.
 pub fn program_names_on(os: Os, program: &str, pathext: Option<&str>) -> Vec<String> {
     if os != Os::Windows {
         return vec![program.to_owned()];
     }
-    let extensions: Vec<String> = match pathext {
-        None | Some("") => STARTED.map(str::to_owned).to_vec(),
-        Some(listed) => listed
-            .split(';')
-            .map(str::to_ascii_lowercase)
-            .filter(|entry| STARTED.contains(&entry.as_str()))
-            .collect(),
-    };
     let lower = program.to_ascii_lowercase();
-    if extensions
-        .iter()
-        .any(|extension| lower.ends_with(extension))
-    {
+    if STARTED.iter().any(|extension| lower.ends_with(extension)) {
         return vec![program.to_owned()];
+    }
+    let mut extensions: Vec<String> = pathext
+        .unwrap_or_default()
+        .split(';')
+        .map(|entry| entry.trim().to_ascii_lowercase())
+        .filter(|entry| STARTED.contains(&entry.as_str()))
+        .collect();
+    if extensions.is_empty() {
+        extensions = STARTED.map(str::to_owned).to_vec();
     }
     extensions
         .iter()
