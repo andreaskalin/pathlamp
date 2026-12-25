@@ -21,3 +21,6 @@ so that its bookmarks and history are found however I name it.
 
 * **Crates:** pathlamp-platform. By the orchestrator, one agent.
 * **Points:** 1. **Model:** opus. Before 0.2.0.
+
+**Verified (orchestrator, 2026-12-25):** `other_server` passes on a musl build here; `xtask red`
+passed; full `xtask ci` passed on 85c986ce.

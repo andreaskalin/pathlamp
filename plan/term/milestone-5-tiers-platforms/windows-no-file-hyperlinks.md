@@ -21,15 +21,29 @@ so that I can read a document I do not trust.
 
 ## Acceptance criteria
 
-- [ ] On Windows, by the system as a parameter: no `file:` URI is written, for a relative and an
+- [x] On Windows, by the system as a parameter: no `file:` URI is written, for a relative and an
       absolute target, a folder, and a document's own in any case and spelling; web links are.
-- [ ] On the Windows runner the viewer and `pathlamp render` write none.
-- [ ] The new types are refused with no rule and open with one. A type with a `-` cannot be
+- [x] On the Windows runner the viewer and `pathlamp render` write none.
+- [x] The new types are refused with no rule and open with one. A type with a `-` cannot be
       named by a rule (an extension there is letters and digits), as `.appref-ms` before: it is
       always refused.
-- [ ] `docs/terminal-setup.md` and `docs/configuration.md` say it.
+- [x] `docs/terminal-setup.md` and `docs/configuration.md` say it.
 
 ## Execution notes
 
 * **Crates:** pathlamp-term (`hyperlink.rs`), pathlamp-platform. **Split roles** (P100).
 * **Points:** 2. **Model:** sonnet (writer), opus (implementer). Before 0.2.0.
+
+## As built (2026-12-25)
+
+* `hyperlink::wire_on(os, uri)` is the only way to a hyperlink, and refuses `file:` on Windows.
+* The refusal of a type with a `-` no longer advises a rule that the configuration refuses.
+* **Windows Terminal finds written-out `file://` text by itself** (`experimental.detectURLs`, on
+  by default; read in its source): a click on such text is the terminal's, whatever we write.
+  `docs/terminal-setup.md` says how to turn it off.
+* The orchestrator corrected a premise in `windows_links`: a link on the cursor's line is bold.
+
+**Verified (orchestrator, 2026-12-25):** on GitHub's Windows the tests that no `file:` link is
+written failed on the red commit (run 51816888280) and pass (run 51817269941). An opus security
+review could not get a `file:` link through; what it found about `user.open_with` is
+windows-open-judges-the-file. `xtask red` passed; full `xtask ci` passed on 85c986ce.
