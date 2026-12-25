@@ -1523,6 +1523,9 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
 
 #[cfg(test)]
 mod tests {
+    use pathlamp_platform::os::Os;
+    use pathlamp_platform::sight::{Look, Sight};
+
     use super::*;
 
     /// Two project roots, canonical, each with a `.git` and one file.
@@ -1589,6 +1592,30 @@ mod tests {
         let last = trees.root("two");
         assert_eq!(root_here(&open, Some(1), Some(&last)), last);
         assert_eq!(root_here(&open, Some(1), None), default_root(&open));
+    }
+
+    /// The disk, by Windows' rules for paths.
+    fn windows_sight() -> Sight {
+        struct Disk;
+        impl Look for Disk {
+            fn exists(&self, path: &Path) -> bool {
+                path.exists()
+            }
+
+            fn canonicalize(&self, path: &Path) -> std::io::Result<PathBuf> {
+                paths::canonicalize(path)
+            }
+        }
+        Sight::new(Os::Windows, Arc::new(Disk))
+    }
+
+    #[test]
+    fn a_line_on_another_server_takes_the_last_indexed_root() {
+        let trees = Trees::new("other-server");
+        let mut open = listed(&[("evil", Some("//evil/share/a.rs:1".to_owned()))]);
+        open.set_sight(windows_sight());
+        let last = trees.root("two");
+        assert_eq!(root_here(&open, Some(1), Some(&last)), last);
     }
 
     #[test]
