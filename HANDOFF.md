@@ -8,7 +8,7 @@ append to it. Keep it under 120 lines. What a session did goes to
 `plan/journal.md` as one dated entry, newest first, and leaves this
 file. Progress bars: `python3 plan/status.py`, never here.
 
-Updated 2026-12-24, 22:35 UTC. **pathlamp 0.1.0 is on crates.io** (23 crates, tag
+Updated 2026-12-25, 06:15 UTC. **pathlamp 0.1.0 is on crates.io** (23 crates, tag
 `v0.1.0` on `b2bce82d`). Merged since: the search stories but one, Ptyxis, the
 **viewer on Windows**.
 
@@ -19,7 +19,9 @@ Updated 2026-12-24, 22:35 UTC. **pathlamp 0.1.0 is on crates.io** (23 crates, ta
    `xtask red`, full `ci`, **stress**, merge.
 2. **`../pathlamp-wt/narrow-code`** (narrow-quoted-code-cell): fixed, read, `main` merged
    in. Left: `xtask red`, full `ci`, merge. For both, `red` and `ci` start by themselves at
-   08:30 UTC on 12-25 if the session lives; else run them.
+   08:30 UTC on 12-25 (`untracked/tools/ci-probe/morning.sh`); see `ps`, and the results in
+   `/tmp/claude-1000/s/560422339438/scratchpad/{narrow-code,keys-never-wait}-{red,ci}.log`,
+   with `done-narrow` and `done-keys` beside them at the end. Lost: run them again.
 3. **The publish rehearsal is held:** Andreas's yes (2026-12-24) was for the tag
    `v0.1.0-rehearsal` on `741926c9` after its CI run; the Intel Mac failed there on a time
    limit. Mend long-line-budgets-on-runners (a bound in times a reference), run CI on `main`,
@@ -32,8 +34,8 @@ windows-ctrl-break (2), windows-viewer-tried (2: docs, README, his findings).
 
 **Windows (P113):** Andreas tried the viewer on Windows 11 on 2026-12-25, all right: it
 goes into 0.2.0. Windows-only
-tests run in a minute on GitHub from a temporary branch whose only workflow is a small
-probe (push the commit with that file in place of `.github/workflows`; delete it after).
+tests, a Mac's terminal tests and a Windows binary come from temporary branches on GitHub
+with one small workflow: `untracked/tools/ci-probe` (probe2.sh pushes, probe-wait2.sh reads).
 
 Per story: writer, `xtask red`, implementer, diff read, opus review for the view or the
 history, `main` merged in, `red` and full `ci`, merge, "Verified" paragraph, push.
