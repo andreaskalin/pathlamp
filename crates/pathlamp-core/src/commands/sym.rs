@@ -46,7 +46,7 @@ use serde_json::{Value, json};
 use super::doc::{current, load_noted, long_line_threshold, parse, read, resolve_lenient};
 use super::fs::{canonical_root, default_root, resolve_written};
 use super::nav::{START, position};
-use super::open::{Open, Written};
+use super::open::Open;
 use super::providers::{Hints, Providers, Ran, Said, Texts, locate, run_later};
 use super::search::{Entry, flat, results_document};
 use crate::config_files::ConfigLoad;
@@ -330,14 +330,7 @@ fn root_here(open: &Open, line: Option<usize>, last_indexed: Option<&Path>) -> P
         .and_then(|line| document.blocks.get(line.checked_sub(1)?))
         .and_then(|block| block.spans.iter().find_map(|span| span.link.as_ref()))
         .map(|link| link.target.as_str());
-    let file = match target {
-        Some(target) => {
-            let project = open.project_of(&document.path);
-            let written = Written { document, project };
-            Some(resolve_written(open.sight(), target, written))
-        }
-        None => None,
-    };
+    let file = target.map(|target| resolve_written(open.sight(), target, open.written(document)));
     // To find the root of a file is to look at it.
     match file.filter(|file| !file.unchecked) {
         Some(file) => canonical_root(&file.path),

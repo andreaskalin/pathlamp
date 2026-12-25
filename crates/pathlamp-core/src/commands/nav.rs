@@ -689,8 +689,10 @@ fn several(
 /// Makes the `results` document `id` current as a jump: one line per
 /// `(text, target)` entry, each a link to its target, a path as
 /// `nav.follow` reads it (`:LINE[:COL]` allowed). For a client that has
-/// a list of names to offer, such as the files on the command line; not
-/// a command.
+/// a list of names the reader gave, the files on the command line, which
+/// are looked at as such ([`Origin::Reader`]); not a command.
+///
+/// [`Origin::Reader`]: super::open::Origin::Reader
 pub(crate) fn jump_list(open: &mut Open, id: &str, entries: &[(String, String)]) {
     let entries: Vec<Entry> = entries
         .iter()
@@ -699,7 +701,7 @@ pub(crate) fn jump_list(open: &mut Open, id: &str, entries: &[(String, String)])
             target: Some(pathlamp_nav::encode_path(target)),
         })
         .collect();
-    open.jump_derived(results_document(id.to_owned(), &entries));
+    open.jump_named(results_document(id.to_owned(), &entries));
 }
 
 /// What a local file is, for opening it.
@@ -876,11 +878,7 @@ mod tests {
             let open = generated(kind, "#L3");
             let document = open.current().unwrap();
             let link = document.links().next().unwrap();
-            let written = Written {
-                document,
-                project: None,
-            };
-            assert!(resolve_link(open.sight(), link, written).exists);
+            assert!(resolve_link(open.sight(), link, open.written(document)).exists);
         }
     }
 }

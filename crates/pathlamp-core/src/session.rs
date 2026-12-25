@@ -210,7 +210,8 @@ impl Session {
     /// Makes the `results` document `id` current as a jump: one line per
     /// `(text, target)` entry, each a link to its target, a path as
     /// `nav.follow` reads it (`:LINE[:COL]` allowed). For a client with
-    /// a list of names to offer, such as the files on the command line.
+    /// a list of names the reader gave, the files on the command line:
+    /// they are looked at on every server, so none may come from a file.
     /// Not a command.
     pub fn open_list(&mut self, id: &str, entries: &[(String, String)]) {
         let open = self

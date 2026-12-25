@@ -11,7 +11,7 @@ use pathlamp_platform::sight::Sight;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use super::open::{Open, Written};
+use super::open::{Open, Origin, Written};
 
 /// The environment variable that names the project root when the
 /// document is in no git work tree.
@@ -87,12 +87,13 @@ pub(super) fn resolve_target(sight: &Sight, ask: Ask, target: &str, from: &Path)
     pathlamp_fs::resolve_in(sight, ask, target, from, &fallback_root())
 }
 
-/// [`resolve_target`] of a target that only the text of a document asks
-/// for, from where it is `written`.
+/// [`resolve_target`] of a target from where it is `written`: only the
+/// text asks for it, unless the reader named it.
 pub(super) fn resolve_written(sight: &Sight, target: &str, written: Written<'_>) -> Resolved {
     let from = Path::new(&written.document.path);
-    match written.project {
-        Some(project) => {
+    match written.origin {
+        Some(Origin::Reader) => resolve_target(sight, Ask::Reader, target, from),
+        Some(Origin::Project(project)) => {
             pathlamp_fs::resolve_for(sight, Ask::Text, target, from, project, &fallback_root())
         }
         None => resolve_target(sight, Ask::Text, target, from),

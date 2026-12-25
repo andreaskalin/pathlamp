@@ -36,8 +36,17 @@ pub(crate) type LinkResolver = Box<dyn Fn(&Link, Written<'_>) -> Resolution + Se
 #[derive(Clone, Copy)]
 pub(crate) struct Written<'a> {
     pub(crate) document: &'a Document,
-    /// What a generated document was made for ([`Open::project_of`]).
-    pub(crate) project: Option<&'a Path>,
+    /// Whose words a generated document's targets are, when known.
+    pub(crate) origin: Option<&'a Origin>,
+}
+
+/// Whose words the targets of a generated document are. It has no
+/// directory that says which server is its own.
+pub(crate) enum Origin {
+    /// Found in the project, or a directory of it, at this path.
+    Project(PathBuf),
+    /// Named by the reader, as the files on the command line are.
+    Reader,
 }
 
 /// What a directory document was built from and how: the session state
@@ -168,9 +177,8 @@ pub(crate) struct Open {
     marks: Marks,
     /// The view state of each open directory document, by path.
     directories: HashMap<String, DirView>,
-    /// What generated documents were made for, by path; see
-    /// [`project_of`](Open::project_of).
-    projects: HashMap<String, PathBuf>,
+    /// The origins of generated documents, by path.
+    origins: HashMap<String, Origin>,
     /// The entry each directory was left through by `dir.enter`.
     cursor_memory: CursorMemory,
     /// The incremental search in progress, if any.
@@ -318,7 +326,7 @@ impl Open {
     pub(crate) fn jump_derived(&mut self, document: Document) -> &Location {
         self.documents.retain(|d| d.path != document.path);
         self.openings.remove(&document.path);
-        self.projects.remove(&document.path);
+        self.origins.remove(&document.path);
         self.searched.remove(&document.path);
         self.jump(document, START)
     }
@@ -326,18 +334,39 @@ impl Open {
     /// [`jump_derived`](Open::jump_derived) to a document made for the
     /// project, or a directory of it, at `project`.
     pub(crate) fn jump_derived_for(&mut self, document: Document, project: &Path) -> &Location {
+        self.jump_from(document, Origin::Project(project.to_owned()))
+    }
+
+    /// [`jump_derived`](Open::jump_derived) to a list of files that the
+    /// reader named.
+    pub(crate) fn jump_named(&mut self, document: Document) -> &Location {
+        self.jump_from(document, Origin::Reader)
+    }
+
+    fn jump_from(&mut self, document: Document, origin: Origin) -> &Location {
         let path = document.path.clone();
         self.jump_derived(document);
-        self.projects.insert(path, project.to_owned());
+        self.origins.insert(path, origin);
         self.location
             .as_ref()
             .expect("a jump makes a location current")
     }
 
-    /// What the generated document at `path` was made for, when that is
-    /// known: which server is its own, as it has no directory.
+    /// The project the generated document at `path` was made for, when
+    /// that is known.
     pub(crate) fn project_of(&self, path: &str) -> Option<&Path> {
-        self.projects.get(path).map(PathBuf::as_path)
+        match self.origins.get(path)? {
+            Origin::Project(project) => Some(project),
+            Origin::Reader => None,
+        }
+    }
+
+    /// `document` as the place a link is written in.
+    pub(crate) fn written<'a>(&'a self, document: &'a Document) -> Written<'a> {
+        Written {
+            document,
+            origin: self.origins.get(&document.path),
+        }
     }
 
     /// Replaces the open document that has `document`'s path by
@@ -1053,7 +1082,7 @@ impl Open {
             self.history.remove_path(path);
         }
         self.directories.remove(path);
-        self.projects.remove(path);
+        self.origins.remove(path);
         self.searched.remove(path);
         self.highlights = None;
         if self.current.as_deref() == Some(path) {
