@@ -188,9 +188,8 @@ pub fn wait_until_stopped(pid: u32) -> io::Result<()> {
 /// ([`spawn::run`](crate::spawn::run)).
 ///
 /// On Windows it is Ctrl-C and Ctrl-Break, and the program started
-/// meanwhile inherits nothing of it. The drop waits a moment there: an
-/// interrupt that ended the program reaches this process on a thread
-/// that may start after the program's end is seen.
+/// meanwhile inherits nothing of it. One that comes just after the drop
+/// may still be the program's ([`terminal_user`]).
 pub fn ignore_interrupts() -> io::Result<Interrupts> {
     imp::ignore_interrupts().map(|restore| Interrupts {
         _restore_on_drop: restore,
@@ -275,16 +274,30 @@ pub enum Listening {
 /// Who uses the terminal when `event` comes: whether interrupts are
 /// ignored now ([`ignore_interrupts`]), whether the viewer is there, and
 /// how long ago they were last ignored, if ever.
+///
+/// An interrupt that ended the program reaches this process on a thread
+/// of its own, which may start after the program's end is seen. So in
+/// the viewer one that comes just after is the program's as well: Ctrl-C
+/// for a second, since it is a key there and nobody's event, and
+/// Ctrl-Break, which may be meant for the viewer, for a tenth of one.
 pub fn terminal_user(
-    _event: ConsoleEvent,
+    event: ConsoleEvent,
     ignoring: bool,
     listening: Listening,
-    _ignored_ago: Option<Duration>,
+    ignored_ago: Option<Duration>,
 ) -> TerminalUser {
+    let late = match event {
+        ConsoleEvent::CtrlC => Duration::from_secs(1),
+        ConsoleEvent::CtrlBreak => Duration::from_millis(100),
+        ConsoleEvent::Close | ConsoleEvent::LogOff | ConsoleEvent::Shutdown => Duration::ZERO,
+    };
     match (ignoring, listening) {
         (true, _) => TerminalUser::Program,
-        (false, Listening::Yes) => TerminalUser::Viewer,
         (false, Listening::No) => TerminalUser::Nobody,
+        (false, Listening::Yes) if ignored_ago.is_some_and(|ago| ago < late) => {
+            TerminalUser::Program
+        }
+        (false, Listening::Yes) => TerminalUser::Viewer,
     }
 }
 
@@ -505,7 +518,7 @@ mod imp {
     use std::sync::mpsc::{self, Receiver, Sender};
     use std::sync::{Mutex, MutexGuard};
     use std::thread;
-    use std::time::Duration;
+    use std::time::{Duration, Instant};
 
     use windows_sys::Win32::System::Console::{
         self, CTRL_BREAK_EVENT, CTRL_C_EVENT, CTRL_CLOSE_EVENT, CTRL_LOGOFF_EVENT,
@@ -514,7 +527,10 @@ mod imp {
     use windows_sys::Win32::System::Threading::{GetCurrentProcess, TerminateProcess};
     use windows_sys::core::BOOL;
 
-    use super::{ConsoleAnswer, ConsoleEvent, Signal, TerminalUser, answer_console_event};
+    use super::{
+        ConsoleAnswer, ConsoleEvent, Listening, Signal, TerminalUser, answer_console_event,
+        terminal_user,
+    };
     use crate::tty;
 
     // The numbers `ConsoleEvent::from_number` writes out are those of
@@ -599,20 +615,23 @@ mod imp {
         Ok(())
     }
 
-    fn terminal_user() -> TerminalUser {
-        if IGNORING.load(Ordering::SeqCst) > 0 {
-            TerminalUser::Program
-        } else if listener().is_some() {
-            TerminalUser::Viewer
+    fn user(event: ConsoleEvent) -> TerminalUser {
+        // In this order: a drop meanwhile says when it was before it
+        // says that it is.
+        let ignoring = IGNORING.load(Ordering::SeqCst) > 0;
+        let ignored_ago = ignored_until().map(|then| then.elapsed());
+        let listening = if listener().is_some() {
+            Listening::Yes
         } else {
-            TerminalUser::Nobody
-        }
+            Listening::No
+        };
+        terminal_user(event, ignoring, listening, ignored_ago)
     }
 
     /// An event of the console, on a thread Windows starts for it.
     unsafe extern "system" fn on_event(number: u32) -> BOOL {
         let answer = ConsoleEvent::from_number(number)
-            .map(|event| (event, answer_console_event(event, terminal_user())));
+            .map(|event| (event, answer_console_event(event, user(event))));
         match answer {
             Some((_, ConsoleAnswer::Swallow)) => 1,
             Some((event, ConsoleAnswer::End)) => end(event),
@@ -672,9 +691,13 @@ mod imp {
     /// How many [`Interrupts`] there are.
     static IGNORING: AtomicUsize = AtomicUsize::new(0);
 
-    /// How long the drop of [`Interrupts`] waits for the thread of an
-    /// interrupt that the program has already had.
-    const LATE: Duration = Duration::from_millis(50);
+    /// When the last [`Interrupts`] was dropped. Locked only to read or
+    /// set it.
+    static IGNORED_UNTIL: Mutex<Option<Instant>> = Mutex::new(None);
+
+    fn ignored_until() -> MutexGuard<'static, Option<Instant>> {
+        IGNORED_UNTIL.lock().unwrap_or_else(|e| e.into_inner())
+    }
 
     pub struct Interrupts(());
 
@@ -688,7 +711,7 @@ mod imp {
 
     impl Drop for Interrupts {
         fn drop(&mut self) {
-            thread::sleep(LATE);
+            *ignored_until() = Some(Instant::now());
             IGNORING.fetch_sub(1, Ordering::SeqCst);
         }
     }
