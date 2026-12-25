@@ -19,10 +19,10 @@ so that a repository I cloned cannot give it a `node.exe` of its own.
 
 ## Acceptance criteria
 
-- [ ] On the Windows runner: a `.cmd` on `PATH` that calls `tool`, started by pathlamp with a
+- [x] On the Windows runner: a `.cmd` on `PATH` that calls `tool`, started by pathlamp with a
       `tool.cmd` in the working directory and another on `PATH`, runs the one on `PATH`; the
       control, without the variable, runs the other.
-- [ ] The same for each way pathlamp starts a program: `async`, `filter`, `foreground`, the
+- [x] The same for each way pathlamp starts a program: `async`, `filter`, `foreground`, the
       editor, git.
 
 ## Execution notes
@@ -44,3 +44,7 @@ so that a repository I cloned cannot give it a `node.exe` of its own.
   Accepted by the orchestrator: that program is the reader's association, not a script
   pathlamp starts.
 * The Windows CI job runs `cmd_finds_its_own`.
+
+**On Windows (orchestrator, 2026-12-25):** on the red commits the script ran the working
+directory's tool with every form of the call and every way to start it (run 51747980607);
+with the variable it runs the one on `PATH` (run 51748164966).
