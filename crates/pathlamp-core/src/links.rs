@@ -33,7 +33,7 @@ use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, Weak};
 
-use pathlamp_fs::WalkOptions;
+use pathlamp_fs::{Ask, WalkOptions};
 use pathlamp_index::{Index, Match};
 use pathlamp_model::{Document, SymbolRole};
 use pathlamp_nav::Found;
@@ -413,7 +413,8 @@ impl Project<'_> {
 }
 
 /// How `candidate` (a target, with its position) names a file: as
-/// written, as `fs.resolve` finds it, or else by suffix.
+/// written, as `fs.resolve` finds it, or else by suffix. One on another
+/// server than the document names none: it is not looked at.
 fn check(
     target: &str,
     from: &Path,
@@ -421,8 +422,12 @@ fn check(
     project: &mut Project<'_>,
     sight: &Sight,
 ) -> Check {
-    if pathlamp_fs::resolve_in(sight, pathlamp_fs::Ask::Text, target, from, root).exists {
+    let resolved = pathlamp_fs::resolve_in(sight, Ask::Text, target, from, root);
+    if resolved.exists {
         return Check::Exists;
+    }
+    if resolved.unchecked {
+        return Check::None;
     }
     let (name, position) = pathlamp_nav::split_position(target);
     let mut matches = pathlamp_nav::suffix_matches(name, project.files());

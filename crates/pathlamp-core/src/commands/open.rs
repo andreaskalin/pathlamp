@@ -22,6 +22,9 @@ use crate::watch::has_file;
 pub(crate) struct Resolution {
     /// The target exists: its file, and the heading its `#slug` names.
     pub(crate) exists: bool,
+    /// The target was not looked at, as it is on another server than the
+    /// document, so `exists` says nothing.
+    pub(crate) unchecked: bool,
 }
 
 /// The extension point of `docs/architecture.md`, "Links come from

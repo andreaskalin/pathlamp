@@ -5,6 +5,7 @@
 use pathlamp_command::{
     CommandSpec, Context, Empty, Error, Layer, NoParams, RegisterError, Registry, Stability,
 };
+use pathlamp_fs::Ask;
 use pathlamp_model::{Document, DocumentKind, Link, LinkKind, Location};
 use pathlamp_platform::paths;
 use pathlamp_platform::sight::Sight;
@@ -409,7 +410,8 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
 /// The link resolver navigation registers (`doc.links check=true`): a
 /// target exists when `fs.resolve` finds it and, for a `#slug`, when
 /// the target markdown document has such a heading. External URLs are
-/// never looked up, and a footnote's target is an id, not a path.
+/// never looked up, and a footnote's target is an id, not a path. A
+/// target on another server than the document is not looked at.
 fn resolve_link(sight: &Sight, link: &Link, document: &Document) -> Resolution {
     // An implicit link was verified when it was made, and a hit in standard
     // input was found there.
@@ -419,15 +421,28 @@ fn resolve_link(sight: &Sight, link: &Link, document: &Document) -> Resolution {
     ) || pathlamp_nav::is_external_url(&link.target)
         || hit_in_stdin(document, link)
     {
-        return Resolution { exists: true };
+        return Resolution {
+            exists: true,
+            unchecked: false,
+        };
     }
-    let resolved = resolve_target(sight, &link.target, std::path::Path::new(&document.path));
+    let from = std::path::Path::new(&document.path);
+    let resolved = resolve_target(sight, Ask::Text, &link.target, from);
+    if resolved.unchecked {
+        return Resolution {
+            exists: false,
+            unchecked: true,
+        };
+    }
     let exists = (resolved.exists || in_document(&resolved, &document.path))
         && resolved
             .anchor
             .as_ref()
             .is_none_or(|slug| has_heading(&resolved.path, document, slug));
-    Resolution { exists }
+    Resolution {
+        exists,
+        unchecked: false,
+    }
 }
 
 /// Whether `resolved` is the document at `path` itself: such a target
@@ -556,6 +571,7 @@ fn follow(
     }
     let resolved = resolve_target(
         open.sight(),
+        Ask::Reader,
         &link.target,
         std::path::Path::new(&current.path),
     );

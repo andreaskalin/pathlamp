@@ -5,6 +5,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 
 use pathlamp_command::{CommandSpec, Context, Error, Layer, RegisterError, Registry, Stability};
+use pathlamp_fs::{Ask, Resolved};
 use pathlamp_platform::paths;
 use pathlamp_platform::sight::Sight;
 use schemars::JsonSchema;
@@ -81,15 +82,9 @@ pub(crate) fn fallback_root() -> std::path::PathBuf {
 /// Resolves `target` written in `from` against the project root as
 /// `fs.resolve` does: `PATHLAMP_ROOT`, else the working directory, is
 /// the root when `from` is in no git work tree. It is looked at in
-/// `sight`.
-pub(super) fn resolve_target(sight: &Sight, target: &str, from: &Path) -> pathlamp_fs::Resolved {
-    pathlamp_fs::resolve_in(
-        sight,
-        pathlamp_fs::Ask::Text,
-        target,
-        from,
-        &fallback_root(),
-    )
+/// `sight`, and on another server only when the reader asks.
+pub(super) fn resolve_target(sight: &Sight, ask: Ask, target: &str, from: &Path) -> Resolved {
+    pathlamp_fs::resolve_in(sight, ask, target, from, &fallback_root())
 }
 
 /// The user's home directory, from the process environment (`HOME`;
@@ -179,7 +174,7 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              not an error: `exists` is false.",
         ),
         |open: &mut Open, p: ResolveParams| {
-            let resolved = resolve_target(open.sight(), &p.target, Path::new(&p.from));
+            let resolved = resolve_target(open.sight(), Ask::Reader, &p.target, Path::new(&p.from));
             Ok::<ResolveResult, Error>(ResolveResult {
                 path: resolved.path.to_string_lossy().into_owned(),
                 exists: resolved.exists,

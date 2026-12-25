@@ -31,6 +31,7 @@ use std::sync::{Arc, Mutex};
 
 use pathlamp_command::{CommandSpec, Context, Error, Layer, RegisterError, Registry, Stability};
 use pathlamp_data::Kind;
+use pathlamp_fs::Ask;
 use pathlamp_highlight::resolve_language;
 use pathlamp_index::codegraph::Direction;
 use pathlamp_index::{
@@ -317,7 +318,8 @@ fn index_root(open: &Open, path: Option<&str>) -> Result<PathBuf, Error> {
 
 /// The project root for a name looked up with no file given. On a
 /// line of a `results` document (that of `line`, else the cursor's)
-/// which links to a file, that of the file; on a line with no target,
+/// which links to a file, that of the file; on a line with no target, or
+/// one on another server than the list is about,
 /// the root of the last `sym.index` started, if any; anywhere else,
 /// [`default_root`].
 fn root_here(open: &Open, line: Option<usize>, last_indexed: Option<&Path>) -> PathBuf {
@@ -329,11 +331,16 @@ fn root_here(open: &Open, line: Option<usize>, last_indexed: Option<&Path>) -> P
         .and_then(|line| document.blocks.get(line.checked_sub(1)?))
         .and_then(|block| block.spans.iter().find_map(|span| span.link.as_ref()))
         .map(|link| link.target.as_str());
-    match target {
+    let file = match target {
         Some(target) => {
-            let file = resolve_target(open.sight(), target, Path::new(&document.path)).path;
-            canonical_root(&file)
+            let from = Path::new(&document.path);
+            Some(resolve_target(open.sight(), Ask::Text, target, from))
         }
+        None => None,
+    };
+    // To find the root of a file is to look at it.
+    match file.filter(|file| !file.unchecked) {
+        Some(file) => canonical_root(&file.path),
         None => last_indexed.map_or_else(|| default_root(open), Path::to_path_buf),
     }
 }
