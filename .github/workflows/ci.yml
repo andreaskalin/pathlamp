@@ -255,6 +255,9 @@ jobs:
       - run: cargo test -p pathlamp-platform --test ipc_pipe
       # The shell's open never runs the program beside the named file.
       - run: cargo test -p pathlamp-platform --test shell_open_neighbour
+      # A canonical path has the form people write, where that names the
+      # same file.
+      - run: cargo test -p pathlamp-platform --test canonical_paths
       # Programs are found by name, never in the working directory, and a
       # `.cmd` editor gets a file name whole.
       - run: cargo test -p pathlamp-platform --test programs_found
@@ -275,6 +278,8 @@ jobs:
       # viewer in it.
       - run: cargo test -p pathlamp --test windows_caps
       - run: cargo test -p pathlamp --test windows_viewer
+      # The paths it shows, reports and copies.
+      - run: cargo test -p pathlamp --test windows_paths
       - run: cargo xtask smoke
 
   # The two jobs below run on version tags only (`v*`; a repository
