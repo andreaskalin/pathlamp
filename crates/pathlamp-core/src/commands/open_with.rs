@@ -32,6 +32,7 @@ use std::sync::Arc;
 use pathlamp_command::{CommandSpec, Context, Error, Layer, RegisterError, Registry, Stability};
 use pathlamp_ext::open_with::parse;
 use pathlamp_ext::{Declaration, Mode};
+use pathlamp_platform::paths;
 use pathlamp_platform::spawn::{Captured, Finished, opener, runs_as_program, shell_open};
 use schemars::JsonSchema;
 use serde::Deserialize;
@@ -293,7 +294,7 @@ fn target(registry: &Registry, typed: Option<&str>) -> Result<String, Error> {
         let resolved = if resolved.is_absolute() || typed == "-" {
             resolved
         } else {
-            fallback_root().join(resolved)
+            paths::join(&fallback_root(), &resolved.to_string_lossy())
         };
         return Ok(resolved.to_string_lossy().into_owned());
     }

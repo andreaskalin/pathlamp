@@ -115,7 +115,8 @@ pub(crate) fn document_base(open: &Open) -> Option<PathBuf> {
 /// document, so that an error names a sensible path. With no document
 /// open the order is the root (`PATHLAMP_ROOT`, else the working
 /// directory), then the working directory, and a path that exists
-/// nowhere stays as typed. `-` (standard input) stays as typed.
+/// nowhere stays as typed, in the form of [`paths::typed`]. `-` (standard
+/// input) stays as typed.
 ///
 /// Public to the crate so that every command that takes a typed path
 /// (`nav.goto`, bookmarks) resolves it the same way.
@@ -133,6 +134,7 @@ pub(crate) fn resolve_path(open: &Open, typed: &str) -> PathBuf {
     if path.is_absolute() {
         return path.to_path_buf();
     }
+    let here = paths::typed(&std::env::current_dir().unwrap_or_default(), typed);
     let base = document_base(open);
     let beside = base.as_deref().map(|dir| paths::join(dir, typed));
     let root = match &base {
@@ -142,13 +144,13 @@ pub(crate) fn resolve_path(open: &Open, typed: &str) -> PathBuf {
     let candidates = beside
         .iter()
         .cloned()
-        .chain([paths::join(&root, typed), path.to_path_buf()]);
+        .chain([paths::join(&root, typed), here.clone()]);
     for candidate in candidates {
         if candidate.exists() {
             return candidate;
         }
     }
-    beside.unwrap_or_else(|| path.to_path_buf())
+    beside.unwrap_or(here)
 }
 
 pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {

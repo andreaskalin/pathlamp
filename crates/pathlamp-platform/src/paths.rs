@@ -219,7 +219,10 @@ pub fn typed(dir: &Path, path: &str) -> PathBuf {
 
 /// [`typed`] on `os`.
 pub fn typed_on(os: Os, dir: &Path, path: &str) -> PathBuf {
-    let _ = (os, dir);
+    let file = join_on(os, dir, path);
+    if os == Os::Windows && file.to_str().is_some_and(|file| file.starts_with(EXTENDED)) {
+        return file;
+    }
     path.into()
 }
 
