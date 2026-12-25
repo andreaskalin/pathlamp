@@ -1,8 +1,11 @@
-# The row of the cursor is kept in a large file as in a small one
+# A search cancelled after the cursor mode ended leaves no trace of the mode
 
-As a reader who goes back to a place in a large file
-I want the cursor on the row I left it on
-so that the size of the file makes no difference.
+As a reader who goes back to a place
+I want the cursor mode to begin at the start of the line, where I left without it
+so that a search I cancelled does not decide where it begins.
+
+(Filed as "The row of the cursor is kept in a large file as in a small one": the size of the
+file turned out to have nothing to do with it.)
 
 ## Refinement
 

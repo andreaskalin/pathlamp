@@ -2320,8 +2320,10 @@ pub fn follow(session: &mut Session) {
                 moved.origin = Some(origin);
             }
             // The cursor mode was turned on since: the session is told its
-            // character. Turned off, it leaves the session where it is.
+            // character. Turned off, it leaves the session where it is, and
+            // only the rows are told, which the mode's place did not have.
             untold |= !origin.has_column() && view.active().column.is_some();
+            rows_moved |= origin.has_column() && view.active().column.is_none();
             kept = view.active().keep_for_search(moved);
         }
     }
