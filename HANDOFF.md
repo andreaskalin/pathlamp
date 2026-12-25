@@ -48,8 +48,8 @@ history, `main` merged in, `red` and full `ci`, merge, "Verified" paragraph, pus
   heading-letter-over-reload, prompt-over-several-reloads, long-line-reload-cost, fmt-in-parts.
 * **Waiting for CI runs:** tags-hostile-on-runners (five in a row, from run 51637303209);
   stdin-pipe-test-macos (one on an arm64 Mac).
-* **Waiting for Andreas ("later"):** release 2's windows-opener,
-  windows-open-executables, record-view-scroll, release-builds,
+* **Waiting for Andreas ("later"):** release 2's windows-open-executables (only the case
+  with a rule is left), record-view-scroll, release-builds,
   release-pipeline, packages; release 3 user-guide-install; the try in Ptyxis.
 
 ## Next

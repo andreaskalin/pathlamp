@@ -87,3 +87,7 @@ so that opening `build.js` from a repository I cloned never runs it.
   and the error; `docs/commands.md` regenerated.
 * **Windows check.** `cargo check --target x86_64-pc-windows-gnu -p
   pathlamp-platform -p pathlamp-core` passes.
+
+**Tried by Andreas, 2026-12-25,** on Windows 11 with a binary of 6461f1ba:
+`user.open_with path=build.js` was refused with 1003 `open_with.executable`, and the script
+did not run. Left of the criterion: the same with an `[open_with.js]` rule.

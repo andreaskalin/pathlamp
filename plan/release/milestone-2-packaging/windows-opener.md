@@ -66,7 +66,7 @@ so that a file name in a repository I cloned can never run a command.
       `crates/pathlamp/tests/open_with.rs` passes unchanged).
 - [x] `cargo check --target x86_64-pc-windows-gnu` passes, or the
       story says why the target could not be added.
-- [ ] ⚠️ Andreas, on Windows: `user.open_with path=a&calc.txt` opens
+- [x] ⚠️ Andreas, on Windows: `user.open_with path=a&calc.txt` opens
       the file and starts no calculator.
 
 ## Execution notes
@@ -137,3 +137,7 @@ this story's: `cargo clippy --target x86_64-pc-windows-gnu -p
 pathlamp-core` fails on `drop(ignored)` in `commands/user.rs`
 (`clippy::drop_non_drop`: `Interrupts` has no `Drop` on Windows); it
 fails the same on `main` and is for term 5's Windows stories.
+
+**Tried by Andreas, 2026-12-25,** on Windows 11 with a binary of 6461f1ba:
+`pathlamp run --wait user.open_with 'path=a&calc.txt'` opened the file in a new tab of
+Notepad, answered `exit` 0, and no calculator started.
