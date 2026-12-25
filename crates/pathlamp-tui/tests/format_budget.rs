@@ -15,6 +15,7 @@
 //! until the job is done.
 
 mod mouse_common;
+mod turn_budget;
 
 use std::time::{Duration, Instant};
 
@@ -23,28 +24,19 @@ use pathlamp_core::Session;
 use pathlamp_layout::Glyphs;
 use pathlamp_tui::{Client, EventLoop, Size, Viewing};
 use serde_json::{Value, json};
+use turn_budget::{Turns, within};
 
-/// The bound on one turn, in a debug build on a loaded machine and in a
-/// release build. The slowest turn is `view.format` of a one-line file at
-/// the cap: here 72 to 77 ms in debug and 20 ms in release, of which the
-/// layout of the line as one block is 62 ms and 17 ms. On the hosted
-/// runners it took 218 to 427 ms in debug (3 to 6 times here), so the
-/// debug bound is 800 ms, not 400; the release bound is 100 ms.
-const BUDGET: Duration = if cfg!(debug_assertions) {
-    Duration::from_millis(800)
-} else {
-    Duration::from_millis(100)
-};
+/// The bound on one turn, in times a reference measured beside the turns
+/// (`turn_budget`). The slowest turns are `view.format` of a one-line file
+/// at the cap, nearly all of it the layout of the line as one block (2.6 in
+/// a debug build, 4.1 in a release build), and the slowest turn while the
+/// job runs (1.5 and 4.9; once 6.8 on an Intel Mac at GitHub, in debug). The
+/// plan of the 24 MiB file made on the main thread is 19 and 17 (2026-12-25).
+const BOUND: f64 = if cfg!(debug_assertions) { 10.0 } else { 9.0 };
 
 const SIZE: Size = Size {
     width: 100,
     height: 30,
-};
-
-const BUILD: &str = if cfg!(debug_assertions) {
-    "debug"
-} else {
-    "release"
 };
 
 /// The cap the one-line test sets, in bytes.
@@ -115,12 +107,18 @@ fn viewing(name: &str, text: &str, options: &[(&str, Value)]) -> (EventLoop, tem
     (view, dir)
 }
 
-fn timed(view: &mut EventLoop, method: &str, params: Value) -> (Value, Duration) {
+/// Dispatches `method`, one of `turns`; its result.
+fn turn(turns: &mut Turns, view: &mut EventLoop, method: &str, params: Value) -> Value {
     let started = Instant::now();
     let result = ok(view, method, params);
-    let took = started.elapsed();
-    println!("{method}: {} ms, {BUILD}", took.as_millis());
-    (result, took)
+    turns.took(method, started.elapsed());
+    result
+}
+
+/// A scroll by 40 lines, one of `turns`.
+fn scroll(turns: &mut Turns, view: &mut EventLoop) {
+    let lines = json!({"unit": "line", "count": 40});
+    turn(turns, view, "view.scroll", lines);
 }
 
 fn never() -> (&'static str, Value) {
@@ -130,76 +128,56 @@ fn never() -> (&'static str, Value) {
 #[test]
 fn the_turns_of_formatting_an_indented_file_of_24_mib_stay_within_the_budget() {
     let text = indented(24 * 1024 * 1024);
-    let (mut view, _dir) = viewing("big.json", &text, &[never()]);
-    let (result, took) = timed(&mut view, "view.format", json!({"enabled": true}));
-    assert_eq!(result["reason"], json!("pending"), "{result}");
-    assert!(took < BUDGET, "{took:?} to start formatting, {BUILD}");
-    let mut slowest = Duration::ZERO;
-    let waiting = Instant::now();
-    loop {
-        let started = Instant::now();
-        let info = ok(&mut view, "view.info", json!({}));
-        let took = started.elapsed();
-        slowest = slowest.max(took);
-        if info["format"]["formatted"] == json!(true) {
-            break;
+    within(BOUND, |turns| {
+        let (mut view, _dir) = viewing("big.json", &text, &[never()]);
+        let result = turn(turns, &mut view, "view.format", json!({"enabled": true}));
+        assert_eq!(result["reason"], json!("pending"), "{result}");
+        let mut slowest = Duration::ZERO;
+        let waiting = Instant::now();
+        loop {
+            let started = Instant::now();
+            let info = ok(&mut view, "view.info", json!({}));
+            slowest = slowest.max(started.elapsed());
+            if info["format"]["formatted"] == json!(true) {
+                break;
+            }
+            assert!(
+                waiting.elapsed() < Duration::from_secs(60),
+                "the view never switched: {info}"
+            );
+            std::thread::sleep(Duration::from_millis(1));
         }
-        assert!(
-            waiting.elapsed() < Duration::from_secs(60),
-            "the view never switched: {info}"
-        );
-        std::thread::sleep(Duration::from_millis(1));
-    }
-    println!("slowest turn while the job ran: {slowest:?}, {BUILD}");
-    assert!(
-        slowest < BUDGET,
-        "{slowest:?} for the slowest turn while formatting, {BUILD}"
-    );
-    let (_, scrolled) = timed(
-        &mut view,
-        "view.scroll",
-        json!({"unit": "line", "count": 40}),
-    );
-    assert!(scrolled < BUDGET, "{scrolled:?} for a scroll, {BUILD}");
+        turns.took("the slowest turn while the job ran", slowest);
+        scroll(turns, &mut view);
+    });
 }
 
 #[test]
 fn formatting_a_one_line_file_at_the_cap_stays_within_the_budget() {
     let text = one_line(CAP - 1_000);
     assert!(text.len() < CAP);
-    let (mut view, _dir) = viewing(
-        "big.json",
-        &text,
-        &[never(), ("format.max_line", json!(CAP))],
-    );
-    let (result, took) = timed(&mut view, "view.format", json!({"enabled": true}));
-    assert_eq!(result["formatted"], json!(true), "{result}");
-    assert!(
-        took < BUDGET,
-        "{took:?} to format a line at the cap, {BUILD}"
-    );
-    let (_, scrolled) = timed(
-        &mut view,
-        "view.scroll",
-        json!({"unit": "line", "count": 40}),
-    );
-    assert!(scrolled < BUDGET, "{scrolled:?} for a scroll, {BUILD}");
+    within(BOUND, |turns| {
+        let (mut view, _dir) = viewing(
+            "big.json",
+            &text,
+            &[never(), ("format.max_line", json!(CAP))],
+        );
+        let result = turn(turns, &mut view, "view.format", json!({"enabled": true}));
+        assert_eq!(result["formatted"], json!(true), "{result}");
+        scroll(turns, &mut view);
+    });
 }
 
 #[test]
 fn a_json_lines_file_of_20_mib_is_formatted_with_no_job_and_scrolls_within_the_budget() {
     let text = log(20 * 1024 * 1024);
-    let (mut view, _dir) = viewing("big.jsonl", &text, &[never()]);
-    let (result, took) = timed(&mut view, "view.format", json!({"enabled": true}));
-    assert_eq!(result["formatted"], json!(true), "{result}");
-    assert_eq!(result.get("job"), None, "no job: {result}");
-    assert!(took < BUDGET, "{took:?} to format the log, {BUILD}");
-    for _ in 0..5 {
-        let (_, took) = timed(
-            &mut view,
-            "view.scroll",
-            json!({"unit": "line", "count": 40}),
-        );
-        assert!(took < BUDGET, "{took:?} for a scroll, {BUILD}");
-    }
+    within(BOUND, |turns| {
+        let (mut view, _dir) = viewing("big.jsonl", &text, &[never()]);
+        let result = turn(turns, &mut view, "view.format", json!({"enabled": true}));
+        assert_eq!(result["formatted"], json!(true), "{result}");
+        assert_eq!(result.get("job"), None, "no job: {result}");
+        for _ in 0..5 {
+            scroll(turns, &mut view);
+        }
+    });
 }
