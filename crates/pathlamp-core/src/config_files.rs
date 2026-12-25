@@ -14,6 +14,7 @@ use pathlamp_highlight::{RuleSet, resolve_language};
 use pathlamp_index::READS_QUERIES;
 pub use pathlamp_index::UserQuery;
 use pathlamp_keymap::PROFILE_NAMES;
+use pathlamp_platform::paths;
 use serde_json::json;
 
 /// One problem found while loading a configuration file.
@@ -272,10 +273,10 @@ fn load_rules(dir: Option<&Path>, issues: &mut Vec<ConfigIssue>) -> RuleSet {
     let Some(dir) = dir.map(|d| d.join("rules")) else {
         return rules;
     };
-    let mut files: Vec<PathBuf> = match fs::read_dir(&dir) {
+    let mut files: Vec<PathBuf> = match fs::read_dir(paths::literal(&dir)) {
         Ok(entries) => entries
             .filter_map(Result::ok)
-            .map(|entry| entry.path())
+            .map(|entry| paths::plain(entry.path()))
             .filter(|path| path.extension().is_some_and(|ext| ext == "toml"))
             .collect(),
         Err(error) if error.kind() == ErrorKind::NotFound => return rules,
@@ -357,10 +358,10 @@ fn load_queries(dir: Option<&Path>, issues: &mut Vec<ConfigIssue>) -> Vec<UserQu
     let Some(dir) = dir.map(|d| d.join("queries")).filter(|_| READS_QUERIES) else {
         return Vec::new();
     };
-    let mut directories: Vec<PathBuf> = match fs::read_dir(&dir) {
+    let mut directories: Vec<PathBuf> = match fs::read_dir(paths::literal(&dir)) {
         Ok(entries) => entries
             .filter_map(Result::ok)
-            .map(|entry| entry.path())
+            .map(|entry| paths::plain(entry.path()))
             .filter(|path| path.is_dir())
             .collect(),
         Err(error) if error.kind() == ErrorKind::NotFound => return Vec::new(),
@@ -376,7 +377,7 @@ fn load_queries(dir: Option<&Path>, issues: &mut Vec<ConfigIssue>) -> Vec<UserQu
     directories.sort();
     let mut queries = Vec::new();
     for directory in directories {
-        let path = directory.join("tags.scm");
+        let path = paths::join(&directory, "tags.scm");
         if !path.is_file() {
             continue;
         }
@@ -461,7 +462,7 @@ pub fn load(spec: ConfigSpec) -> ConfigLoad {
                 "no configuration directory for profile `{name}`"
             ))),
             Some(dir) => {
-                let path = dir.join("profiles").join(format!("{name}.toml"));
+                let path = paths::join(&dir.join("profiles"), &format!("{name}.toml"));
                 if path.is_file() {
                     read(
                         &path,

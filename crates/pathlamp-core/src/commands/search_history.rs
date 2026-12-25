@@ -206,7 +206,7 @@ fn recall(context: &mut Context<'_, Open>, p: RecallParams) -> Result<Value, Err
     if entry.scope != "visited" {
         let searched = entry
             .path
-            .map_or_else(|| root.clone(), |path| root.join(path));
+            .map_or_else(|| root.clone(), |path| paths::join(&root, &path));
         params["path"] = searched.to_string_lossy().into_owned().into();
     }
     if let Some(types) = entry.types {
