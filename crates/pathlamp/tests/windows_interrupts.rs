@@ -8,8 +8,10 @@
 mod pseudo_console;
 
 use std::fs;
+use std::io;
 use std::path::PathBuf;
 use std::process::{Command, ExitStatus, Stdio};
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::mpsc;
 use std::thread;
 use std::time::{Duration, Instant};
@@ -18,8 +20,9 @@ use pathlamp_ptytest::{Harness, Screen};
 use pathlamp_term::lifecycle;
 use pseudo_console::{
     DEADLINE, MARKER, PATHLAMP, SIZE, after, break_key, in_the_harness, press_break, send_break,
-    start, start_child, wait, wait_shell_end,
+    start, start_child, type_keys, wait, wait_shell_end, wait_text,
 };
+use windows_sys::Win32::System::Console::SetConsoleCtrlHandler;
 
 /// Where a child writes that its clean-up ran.
 const CLEANED: &str = "INTERRUPT_TEST_CLEANED";
@@ -27,6 +30,9 @@ const CLEANED: &str = "INTERRUPT_TEST_CLEANED";
 /// How long a child waits for what ends it: longer than the test waits
 /// for it to be ended.
 const LONGER: Duration = Duration::from_secs(60);
+
+/// What the programs started by the viewer write once they are there.
+const READY: &str = "program-ready";
 
 /// A document, and names for files beside it.
 struct Desk {
@@ -67,6 +73,18 @@ impl Desk {
         terminal
     }
 
+    /// The viewer, once it has handed the terminal to the child test
+    /// `program`, as the editor.
+    #[track_caller]
+    fn view_in_program(&self, program: &str) -> Harness {
+        let config = self.file("config.toml");
+        fs::write(&config, "[keys.document]\n\"E\" = \"user.open_editor\"\n").unwrap();
+        let terminal = self.view(&["--config", &config], &[("VISUAL", &editor(program))]);
+        type_keys(&terminal, "E");
+        wait_text(&terminal, READY);
+        terminal
+    }
+
     #[track_caller]
     fn press_break(&self) {
         press_break(&self.file("break"));
@@ -76,6 +94,38 @@ impl Desk {
 /// The start of the document is on the screen, under the bar at the top.
 fn opened(screen: &Screen) -> bool {
     screen.rows()[1] == "# Title" && screen.contains("item 010")
+}
+
+/// The command line of the child test `program`; what the viewer adds
+/// (`+LINE FILE`) names no test.
+fn editor(program: &str) -> String {
+    let executable = std::env::current_exe().unwrap();
+    let executable = executable.to_str().unwrap();
+    assert!(
+        !executable.contains(char::is_whitespace),
+        "`VISUAL` is cut at spaces: {executable}"
+    );
+    format!("{executable} {program} --exact --ignored --nocapture")
+}
+
+/// Waits until the viewer has the terminal again.
+#[track_caller]
+fn wait_viewer_back(terminal: &Harness) {
+    wait(terminal, "the viewer drawn again", |screen| {
+        !screen.contains(READY) && opened(screen)
+    });
+}
+
+/// Ctrl-C does nothing to the viewer, which still takes keys after it.
+/// Several lines down, since the heading held at the top covers what
+/// the first ones would change.
+#[track_caller]
+fn assert_ctrl_c_is_a_key(terminal: &Harness) {
+    type_keys(terminal, "\x03");
+    type_keys(terminal, "jjjjj");
+    wait(terminal, "the view further down", |screen| {
+        !screen.contains("item 001")
+    });
 }
 
 /// The viewer ended with `status` and the shell has its console back:
@@ -169,7 +219,93 @@ fn ctrl_break_runs_the_clean_up_once_the_terminal_is_given_back() {
     assert_eq!(wait_written(&cleaned), "entered: false");
 }
 
+// Ctrl-C and Ctrl-Break in a program the viewer started.
+
+#[test]
+fn a_program_that_handles_ctrl_c_goes_on_and_then_the_viewer_comes_back() {
+    let desk = Desk::new();
+    let terminal = desk.view_in_program("child_handles_interrupts");
+    type_keys(&terminal, "\x03");
+    wait_text(&terminal, "program-got: Ctrl-C");
+    type_keys(&terminal, "\r");
+    wait_viewer_back(&terminal);
+    assert_ctrl_c_is_a_key(&terminal);
+    type_keys(&terminal, "q");
+    assert_given_back(&terminal, "0");
+}
+
+#[test]
+fn a_program_that_handles_ctrl_break_goes_on_and_then_the_viewer_comes_back() {
+    let desk = Desk::new();
+    let terminal = desk.view_in_program("child_handles_interrupts");
+    desk.press_break();
+    wait_text(&terminal, "program-got: Ctrl-Break");
+    type_keys(&terminal, "\r");
+    wait_viewer_back(&terminal);
+    type_keys(&terminal, "q");
+    assert_given_back(&terminal, "0");
+}
+
+/// Ctrl-Break ends the viewer again once it is back.
+#[test]
+fn a_program_that_does_not_handle_ctrl_c_is_ended_by_it_and_the_viewer_comes_back() {
+    let desk = Desk::new();
+    let terminal = desk.view_in_program("child_handles_nothing");
+    type_keys(&terminal, "\x03");
+    // Before the program would have ended by itself.
+    wait_viewer_back(&terminal);
+    assert_ctrl_c_is_a_key(&terminal);
+    desk.press_break();
+    assert_given_back(&terminal, "130");
+}
+
 // The children.
+
+/// The last event [`note`] was told of, and one more; 0 before any.
+static NOTED: AtomicU32 = AtomicU32::new(0);
+
+unsafe extern "system" fn note(event: u32) -> windows_sys::core::BOOL {
+    NOTED.store(event + 1, Ordering::SeqCst);
+    1
+}
+
+/// A program with a use of its own for Ctrl-C, as an editor has: says
+/// which event came, and ends at the next Enter.
+#[test]
+#[ignore = "a child of the tests above"]
+fn child_handles_interrupts() {
+    if !in_the_harness() {
+        return;
+    }
+    // SAFETY: the function is there for as long as the process.
+    assert_ne!(unsafe { SetConsoleCtrlHandler(Some(note), 1) }, 0);
+    println!("\n{READY}");
+    let end = Instant::now() + LONGER;
+    while NOTED.load(Ordering::SeqCst) == 0 && Instant::now() < end {
+        thread::sleep(Duration::from_millis(20));
+    }
+    let got = match NOTED.load(Ordering::SeqCst) {
+        0 => "nothing",
+        1 => "Ctrl-C",
+        2 => "Ctrl-Break",
+        _ => "another event",
+    };
+    println!("program-got: {got}");
+    let mut line = String::new();
+    io::stdin().read_line(&mut line).unwrap();
+}
+
+/// A program that leaves Ctrl-C to Windows, which ends it. It inherits
+/// no wish of pathlamp's to ignore it.
+#[test]
+#[ignore = "a child of the tests above"]
+fn child_handles_nothing() {
+    if !in_the_harness() {
+        return;
+    }
+    println!("\n{READY}");
+    thread::sleep(LONGER);
+}
 
 /// Takes the terminal as the viewer does, with a clean-up that writes to
 /// the file [`CLEANED`] names. `false`, and nothing done, outside the

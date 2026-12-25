@@ -44,6 +44,18 @@ fn the_exit_status_after_an_interrupt_is_that_of_sigint() {
     assert_eq!(ConsoleEvent::CtrlBreak.exit_status(), 130);
 }
 
+/// The program gets the event as well, and does with it what it likes.
+#[test]
+fn an_interrupt_while_a_program_has_the_terminal_is_not_pathlamp_s() {
+    for event in [ConsoleEvent::CtrlC, ConsoleEvent::CtrlBreak] {
+        assert_eq!(
+            answer_console_event(event, TerminalUser::Program),
+            ConsoleAnswer::Swallow,
+            "{event:?}"
+        );
+    }
+}
+
 /// Windows ends the process, as it does any program that prints.
 #[test]
 fn an_event_while_nobody_has_the_terminal_is_passed_on() {
