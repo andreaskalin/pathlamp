@@ -247,6 +247,53 @@ fn on_other_systems_appdata_is_not_asked() {
     assert!(!asked.iter().any(|name| name == "APPDATA"), "{asked:?}");
 }
 
+/// Absolute is what the system asked about calls absolute, wherever
+/// this test runs.
+#[test]
+fn on_windows_a_drive_or_a_share_makes_xdg_config_home_and_appdata_absolute() {
+    for base in [r"D:\dir", "D:/dir", r"\\server\share\dir"] {
+        for name in ["XDG_CONFIG_HOME", "APPDATA"] {
+            assert_eq!(
+                chosen(System::Windows, &[(name, base)]).0,
+                under(base),
+                "{name}={base:?}"
+            );
+        }
+    }
+}
+
+/// `/dir` and `\dir` are on whatever drive is current, and `C:dir` in
+/// whatever directory is current there.
+const NOT_ABSOLUTE_ON_WINDOWS: [&str; 5] = ["", "Roaming", "/dir", r"\dir", "C:dir"];
+
+#[test]
+fn on_windows_an_empty_or_relative_appdata_counts_as_unset() {
+    for value in NOT_ABSOLUTE_ON_WINDOWS {
+        let pairs = [("APPDATA", value), ("HOME", r"C:\Users\u")];
+        assert_eq!(chosen(System::Windows, &pairs).0, None, "{value:?}");
+    }
+    let pairs = [("HOME", r"C:\Users\u")];
+    assert_eq!(chosen(System::Windows, &pairs).0, None);
+}
+
+#[test]
+fn on_windows_an_empty_or_relative_xdg_config_home_gives_way_to_appdata() {
+    for value in NOT_ABSOLUTE_ON_WINDOWS {
+        let pairs = [("XDG_CONFIG_HOME", value), ("APPDATA", APPDATA)];
+        assert_eq!(
+            chosen(System::Windows, &pairs).0,
+            under(APPDATA),
+            "{value:?}"
+        );
+    }
+}
+
+#[test]
+fn on_windows_an_empty_pathlamp_config_counts_as_unset() {
+    let pairs = [("PATHLAMP_CONFIG", ""), ("APPDATA", APPDATA)];
+    assert_eq!(chosen(System::Windows, &pairs).0, under(APPDATA));
+}
+
 proptest! {
     #[test]
     fn arbitrary_text_never_panics_and_never_breaks_the_defaults(text in "\\PC{0,200}") {
