@@ -201,6 +201,17 @@ fn linux_glibc_leaves_the_cross_target_checks_to_xtask_ci() {
     );
 }
 
+/// The lints for Windows and macOS are left out, and pass, where their
+/// target is not installed, so the toolchain file has to list both.
+#[test]
+fn the_toolchain_lists_the_targets_of_the_cross_lints() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
+    let toolchain = std::fs::read_to_string(root.join("rust-toolchain.toml")).unwrap();
+    for target in ["x86_64-pc-windows-msvc", "aarch64-apple-darwin"] {
+        assert!(toolchain.contains(&format!("\"{target}\"")), "{toolchain}");
+    }
+}
+
 /// The smoke is portable, so the Linux job runs it too, after `ci`
 /// has built the binary: it passes on Linux, not only on Windows.
 #[test]
