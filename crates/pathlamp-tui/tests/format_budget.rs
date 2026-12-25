@@ -30,9 +30,9 @@ use turn_budget::{Turns, within};
 /// (`turn_budget`). The slowest turns are `view.format` of a one-line file
 /// at the cap, nearly all of it the layout of the line as one block (2.6 in
 /// a debug build, 4.1 in a release build), and the slowest turn while the
-/// job runs (1.5 and 4.9). The plan of the 24 MiB file made on the main
-/// thread is 19 and 17 (2026-12-25).
-const BOUND: f64 = if cfg!(debug_assertions) { 7.0 } else { 9.0 };
+/// job runs (1.5 and 4.9; once 6.8 on an Intel Mac at GitHub, in debug). The
+/// plan of the 24 MiB file made on the main thread is 19 and 17 (2026-12-25).
+const BOUND: f64 = if cfg!(debug_assertions) { 10.0 } else { 9.0 };
 
 const SIZE: Size = Size {
     width: 100,

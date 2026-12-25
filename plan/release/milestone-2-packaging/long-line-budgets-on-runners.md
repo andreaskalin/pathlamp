@@ -161,3 +161,16 @@ the old bounds (800 and 100 ms) did not catch it by time.
   scales as here, 16 times, the bound is about 10.8 s there: 2.5 times room.
 * **The thinnest is `format_budget.rs` in release:** 1.8 times room and 1.9 times to
   the fault. CI runs debug, with 2.7 times on each side.
+
+**Intel Macs, 2026-12-25** (run 51742016928, debug, ten rounds each on `macos-26-intel` and
+`macos-15-intel`): every test passed every time, and no run was made again. The reference
+took 99 to 239 ms there, 31 ms here.
+
+| | Slowest ratio | Median | Bound |
+|---|---|---|---|
+| First sideways scroll | 31.1 | 16 and 21 | 40 |
+| Reload at the end of the line | 25.0 | | 40 |
+| Slowest turn while the formatting job ran | 6.8 | 1.2 and 2.0 | 7, now 10 |
+| `view.format` | 5.3 | 1.5 and 2.0 | 7, now 10 |
+
+The debug bound of `format_budget.rs` went from 7 to 10 for the third row; the fault is 19.
