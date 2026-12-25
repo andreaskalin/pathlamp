@@ -42,14 +42,14 @@ so that a repository I cloned cannot run a program that way.
 
 ## Acceptance criteria
 
-- [ ] `shell_path`: a folder; a folder that ends in `\` already; the root of a drive; a file
+- [x] `shell_path`: a folder; a folder that ends in `\` already; the root of a drive; a file
       with no extension, with a space after its last dot, with an extension, `.gitignore`;
       a network path; a path that has the extended form already.
-- [ ] On the Windows runner, through `spawn::shell_open`: a file `a`, a file `b v1.0 x`, a
+- [x] On the Windows runner, through `spawn::shell_open`: a file `a`, a file `b v1.0 x`, a
       folder `c` and the name `a.`, each beside a `.cmd` of the same name that writes a
       marker file, leave no marker; the same `.cmd` opened by its own name does (so the test
       can fail).
-- [ ] The new types are refused with no rule and open with one; `docs/configuration.md`
+- [x] The new types are refused with no rule and open with one; `docs/configuration.md`
       is true.
 
 ## Execution notes
@@ -71,3 +71,13 @@ so that a repository I cloned cannot run a program that way.
   `report v1.0 final` and `a.` have none.
 * A folder named like a program type (`three.js`) is still refused with no rule, as before.
 * The Windows CI job runs `shell_open_neighbour`. The command's description did not change.
+
+**On Windows (orchestrator, 2026-12-25):** the test failed on the red commit (run
+51742871463: the `.cmd` beside five of the six names ran, not the one beside `.gitignore`)
+and passes with the fix (run 51743619148), with three cases more: a device path
+(`\\.\C:\...`) of a file and of a folder, which Windows refuses with "access denied",
+and a folder in the extended form, which opens.
+
+**0.1.0 has the fault,** where a reader on Windows types the path
+(`pathlamp run user.open_with path=C:\repo\LICENSE`). The current document's own path has
+the extended form there and is safe, by reading. For the release notes of 0.2.0.
