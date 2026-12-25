@@ -80,6 +80,10 @@ pub enum Ask {
 /// `.git`, else `fallback_root`. The target is percent-decoded, then a
 /// `#L<n>`, `#<slug>` or `:<line>[:<col>]` suffix is split off. A target
 /// that matches nothing is still returned, with `exists` false.
+///
+/// A target on another server than `from`'s directory is not looked at
+/// and comes back `unchecked`: on Windows a look alone contacts that
+/// server. [`resolve_in`] looks when the reader asks.
 pub fn resolve(target: &str, from: &Path, fallback_root: &Path) -> Resolved {
     resolve_in(&Sight::default(), Ask::Text, target, from, fallback_root)
 }
@@ -87,7 +91,7 @@ pub fn resolve(target: &str, from: &Path, fallback_root: &Path) -> Resolved {
 /// [`resolve`] in `sight`, for `ask`: nothing else looks at the disk.
 pub fn resolve_in(
     sight: &Sight,
-    _ask: Ask,
+    ask: Ask,
     target: &str,
     from: &Path,
     fallback_root: &Path,
@@ -96,25 +100,43 @@ pub fn resolve_in(
     let (name, anchor, pos) = split_suffix(&decoded);
 
     let from_abs = absolute(from);
-    let root = project_root(sight, &from_abs).unwrap_or_else(|| absolute(fallback_root));
     let from_dir = from.parent().unwrap_or(Path::new(""));
+    let refused = |path: &Path, base: &Path| {
+        ask == Ask::Text && paths::other_server_on(sight.os(), path, base)
+    };
 
-    let path = if name.is_empty() {
+    let is_relative = !name.is_empty() && !Path::new(name).is_absolute();
+    let beside = if name.is_empty() {
         from.to_path_buf()
-    } else if Path::new(name).is_absolute() {
-        PathBuf::from(name)
+    } else if is_relative {
+        paths::join_on(sight.os(), from_dir, name)
     } else {
-        let beside = paths::join_on(sight.os(), from_dir, name);
-        if sight.exists(&beside) {
-            beside
+        PathBuf::from(name)
+    };
+    // Before the first look at any part of it. The directory at the top of
+    // a drive or a share has no parent.
+    let base = from_abs.parent().unwrap_or(&from_abs);
+    if !name.is_empty() && (refused(Path::new(name), base) || refused(&beside, base)) {
+        return Resolved {
+            path: beside,
+            exists: false,
+            anchor,
+            pos,
+            outside_root: true,
+            unchecked: true,
+        };
+    }
+
+    let root = project_root(sight, &from_abs).unwrap_or_else(|| absolute(fallback_root));
+    let path = if is_relative && !sight.exists(&beside) {
+        let under_root = paths::join_on(sight.os(), &root, name);
+        if !refused(&under_root, &root) && sight.exists(&under_root) {
+            under_root
         } else {
-            let under_root = paths::join_on(sight.os(), &root, name);
-            if sight.exists(&under_root) {
-                under_root
-            } else {
-                beside
-            }
+            beside
         }
+    } else {
+        beside
     };
 
     let exists = sight.exists(&path);
