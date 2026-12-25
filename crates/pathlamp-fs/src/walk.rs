@@ -112,6 +112,8 @@ pub(crate) fn builder(root: &Path, options: WalkOptions) -> ignore::WalkBuilder 
         .standard_filters(options.ignore)
         .hidden(!options.hidden)
         .git_global(false)
+        // With `true` a `.git` file is opened and its `gitdir:` followed,
+        // wherever the text of it leads, also to another server.
         .require_git(false)
         .sort_by_file_name(Ord::cmp)
         .filter_entry(|entry| entry.file_name() != ".git");

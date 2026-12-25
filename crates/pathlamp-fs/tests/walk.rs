@@ -280,3 +280,29 @@ fn unknown_type_names_are_the_error_in_the_order_given() {
     assert_eq!(error, ["nosuch", "alsonot"]);
     assert!(FileTypes::new(&names(&["rust", "markdown"])).is_ok());
 }
+
+/// A `.git` file comes with a tree somebody else made. Its `gitdir:` is not
+/// followed: what it leads to may be a pipe, or on another server.
+#[cfg(unix)]
+#[test]
+fn a_git_file_that_leads_to_a_pipe_does_not_hold_a_walk_or_a_listing() {
+    let (_dir, root) = dir("git-file");
+    let (_elsewhere, gitdir) = dir("git-file-pipe");
+    let pipe = gitdir.join("commondir");
+    let made = std::process::Command::new("mkfifo").arg(&pipe).status();
+    assert!(made.unwrap().success());
+    write(&root, "a.md", b"a\n");
+    let line = format!("gitdir: {}\n", gitdir.display());
+    write(&root, ".git", line.as_bytes());
+    let (send, done) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let options = pathlamp_fs::ListOptions {
+            ignore: true,
+            ..Default::default()
+        };
+        let listed = pathlamp_fs::list(&root, options).unwrap().len();
+        let _ = send.send((walked(&root, WalkOptions::default()), listed));
+    });
+    let found = done.recv_timeout(std::time::Duration::from_secs(20));
+    assert_eq!(found, Ok((vec!["a.md".to_owned()], 1)));
+}
