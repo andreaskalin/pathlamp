@@ -283,11 +283,15 @@ fn host_of(path: &Path) -> Host {
     };
     let mut depth = 0;
     for name in names {
-        match name {
-            "" | "." => {}
-            ".." if depth == 0 => return Host::Unknown,
-            ".." => depth -= 1,
-            _ => depth += 1,
+        // Windows may drop dots and spaces at the end of a name, so one of
+        // nothing else is no directory to go up from.
+        if !name.trim_end_matches(['.', ' ']).is_empty() {
+            depth += 1;
+        } else if name.starts_with("..") {
+            if depth == 0 {
+                return Host::Unknown;
+            }
+            depth -= 1;
         }
     }
     host
