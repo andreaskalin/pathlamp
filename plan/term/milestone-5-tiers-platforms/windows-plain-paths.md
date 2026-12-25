@@ -37,3 +37,28 @@ so that I can read a path, copy it and give it to another program.
 * **Crates:** pathlamp-platform, pathlamp-core, pathlamp-fs, pathlamp-index,
   pathlamp-tui. **Split roles** (P100).
 * **Points:** 2. **Model:** sonnet (writer), opus (implementer). After windows-viewer.
+
+## As built (2026-12-25)
+
+* `pathlamp_platform::paths` has `canonicalize` and its rule `plain_on`, and two more, each
+  with the system as a parameter in its `_on` form:
+  * `below(path, dir)` is `strip_prefix` that on Windows does not regard the extended
+    prefix, since `aux.md` keeps it in a project that has lost it. A rest with `..` is
+    outside there. It is used where a file is compared with its project: what may
+    be read under the root (the symbol providers, `tags`), `outside_root` of `fs.resolve`,
+    and the paths shown relative to the root.
+  * `join(dir, path)` gives the form `canonicalize` would, for a file that is gone and for
+    the paths git, a link and a search give with `/`: Rust's own `join` turned those into
+    `\` only while the directory had the extended form.
+* A path on Windows that is not valid Unicode keeps the extended form, and so counts as
+  outside a project that has the plain one. pathlamp cannot open such a file anyway.
+* A share's root keeps its last backslash and is plain too (`\\server\share\`).
+* Found on the way, on every system: with `PATHLAMP_ROOT` a symbolic link, the files visited
+  were kept under the link and looked for under its target, so `nav.visited` was empty.
+* `cargo xtask canonicalize-grep`, a step of `ci` after `temp-grep`, finds the standard
+  library's function in product code.
+* The Windows CI job runs `canonical_paths` and `windows_paths`.
+
+**For the release notes of 0.2.0:** bookmarks and the histories of searches and visited files
+are kept by a key made of the root's text, which on Windows is another one now. What 0.1.0
+kept there is not found again and is not moved: 0.1.0 had no viewer on Windows.
