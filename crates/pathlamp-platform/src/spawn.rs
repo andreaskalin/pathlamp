@@ -745,6 +745,18 @@ fn group_already_gone(error: &io::Error, leader_reaped: bool) -> bool {
     }
 }
 
+#[cfg(test)]
+mod shell_path_tests {
+    use super::shell_path;
+
+    #[test]
+    fn a_device_path_is_no_network_path() {
+        for path in [r"\\.\NUL", r"\\.\C:\work\LICENSE", r"\\.\pipe\a"] {
+            assert_eq!(shell_path(path, false), path);
+        }
+    }
+}
+
 #[cfg(all(test, unix))]
 mod tests {
     use super::*;
