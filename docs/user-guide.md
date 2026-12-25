@@ -482,12 +482,24 @@ apart.
 
 ## Editing
 
-pathlamp does not edit. It hands the file to a program that does, and
-that is a user command in `foreground` mode: pathlamp gives the terminal
-to the program, waits until it ends, and then takes the screen back. The
-live reload (see "When a file changes") shows what you changed. Write a
-small script, say `~/.config/pathlamp/bin/edit.sh`, and make it
-executable:
+pathlamp does not edit. It hands the file to a program that does:
+pathlamp gives the terminal to the program, waits until it ends, and
+then takes the screen back. When the file was changed, you see it as it
+is now.
+
+<!-- keys: document -->
+| Key | What it does | Command |
+| --- | --- | --- |
+| `E` | open the file in your editor, at the line you are at | `user.open_editor` |
+
+The editor is the one `VISUAL` or `EDITOR` names, and there are
+defaults for when neither is set; "The editor" in
+[`configuration.md`](configuration.md#the-editor) tells which, and what
+a graphical editor needs.
+
+For another program, or other arguments, declare a user command in
+`foreground` mode. Write a small script, say
+`~/.config/pathlamp/bin/edit.sh`, and make it executable:
 
 ```bash
 #!/bin/sh
@@ -509,7 +521,6 @@ mode = "foreground"
 which line you were at. The program runs with your own authority, so
 declare only programs you trust. The fields of a user command, and the
 other variables, are in `docs/configuration.md` under "User commands".
-A key for editing that is built in is planned and does not exist yet.
 
 ## Words used
 
