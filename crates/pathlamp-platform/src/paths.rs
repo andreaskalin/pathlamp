@@ -307,6 +307,24 @@ mod tests {
         below_on(Os::Windows, Path::new(path), Path::new(dir)).map(|rest| rest.to_str().unwrap())
     }
 
+    /// Windows may drop dots and spaces at the end of a name.
+    #[test]
+    fn a_name_of_dots_and_spaces_hides_no_way_out_of_a_drive() {
+        let is_other =
+            |path: &str| other_server_on(Os::Windows, Path::new(path), Path::new(r"\\corp\docs"));
+        for path in [
+            r"\\.\C:\.. \UNC\evil\x.md",
+            r"\\.\C:\ \..\UNC\evil\x.md",
+            r"\\.\UNC\corp\. \..\evil\x.md",
+            r"\\corp\...\evil\x.md",
+        ] {
+            assert!(is_other(path), "{path}");
+        }
+        for path in [r"\\.\C:\a. \..\x.md", r"\\corp\docs\ \x.md"] {
+            assert!(!is_other(path), "{path}");
+        }
+    }
+
     #[test]
     fn a_path_is_below_its_directory_whichever_of_them_has_the_prefix() {
         for (path, dir) in [
