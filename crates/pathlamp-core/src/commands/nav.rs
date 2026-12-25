@@ -17,8 +17,8 @@ use super::doc::{
     STDIN, load_noted, long_line_threshold, markdown_of, opens_by_name, parse_file, stored_links,
     woven,
 };
-use super::fs::{project_root, resolve_path, resolve_target};
-use super::open::{Open, Resolution};
+use super::fs::{project_root, resolve_path, resolve_target, resolve_written};
+use super::open::{Open, Resolution, Written};
 use super::search::{Entry, flat, results_document};
 
 #[derive(Deserialize, JsonSchema)]
@@ -170,8 +170,8 @@ pub(crate) fn see_with(registry: &mut Registry, sight: Sight) {
         .state_mut::<Open>()
         .expect("doc registers the Open slot before nav");
     open.set_sight(sight.clone());
-    open.set_link_resolver(Box::new(move |link, document| {
-        resolve_link(&sight, link, document)
+    open.set_link_resolver(Box::new(move |link, written| {
+        resolve_link(&sight, link, written)
     }));
 }
 
@@ -412,7 +412,8 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
 /// the target markdown document has such a heading. External URLs are
 /// never looked up, and a footnote's target is an id, not a path. A
 /// target on another server than the document is not looked at.
-fn resolve_link(sight: &Sight, link: &Link, document: &Document) -> Resolution {
+fn resolve_link(sight: &Sight, link: &Link, written: Written<'_>) -> Resolution {
+    let document = written.document;
     // An implicit link was verified when it was made, and a hit in standard
     // input was found there.
     if matches!(
@@ -426,8 +427,7 @@ fn resolve_link(sight: &Sight, link: &Link, document: &Document) -> Resolution {
             unchecked: false,
         };
     }
-    let from = std::path::Path::new(&document.path);
-    let resolved = resolve_target(sight, Ask::Text, &link.target, from);
+    let resolved = resolve_written(sight, &link.target, written);
     if resolved.unchecked {
         return Resolution {
             exists: false,
@@ -677,7 +677,9 @@ fn several(
         })
         .collect();
     let id = format!("results:nav.follow:{}", flat(name));
-    let location = open.jump_derived(results_document(id, &entries)).clone();
+    let location = open
+        .jump_derived_for(results_document(id, &entries), &root)
+        .clone();
     Some(FollowResult {
         location: Some(location),
         ..FollowResult::new("location")
@@ -874,7 +876,11 @@ mod tests {
             let open = generated(kind, "#L3");
             let document = open.current().unwrap();
             let link = document.links().next().unwrap();
-            assert!(resolve_link(open.sight(), link, document).exists);
+            let written = Written {
+                document,
+                project: None,
+            };
+            assert!(resolve_link(open.sight(), link, written).exists);
         }
     }
 }

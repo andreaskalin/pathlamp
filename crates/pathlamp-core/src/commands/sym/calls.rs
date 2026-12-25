@@ -337,7 +337,7 @@ fn calls(
     if !indexed {
         ensure_index(context, &named.root);
     }
-    let from = named.from.clone();
+    let (from, root) = (named.from.clone(), named.root.clone());
     let mut awaited = None;
     if !later.is_empty() {
         result
@@ -356,7 +356,7 @@ fn calls(
     let open = context.state_mut();
     let shown = open.current().is_some();
     if shown {
-        open.jump_derived(result.document.clone());
+        open.jump_derived_for(result.document.clone(), &root);
     }
     let path = result.document.path.clone();
     providers(context).show(&path, awaited.filter(|_| shown).map(|job| (job, from)));

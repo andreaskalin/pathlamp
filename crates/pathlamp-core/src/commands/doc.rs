@@ -22,7 +22,7 @@ use pathlamp_platform::paths;
 
 use super::changes::Changes;
 use super::fallback_root;
-use super::open::{Open, Resolution};
+use super::open::{Open, Resolution, Written};
 use super::sym::{Asked, Data, asked};
 use crate::config_files::ConfigLoad;
 use crate::data_outline::{
@@ -339,8 +339,11 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
                 None
             };
             let mut links = Vec::new();
-            let in_document = &document;
-            let check = resolver.map(|r| move |link: &Link| r(link, in_document));
+            let written = Written {
+                document: &document,
+                project: open.project_of(&document.path),
+            };
+            let check = resolver.map(|r| move |link: &Link| r(link, written));
             collect_blocks(
                 &document.blocks,
                 check.as_ref().map(|c| c as Check<'_>),

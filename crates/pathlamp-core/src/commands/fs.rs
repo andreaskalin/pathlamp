@@ -11,7 +11,7 @@ use pathlamp_platform::sight::Sight;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use super::open::Open;
+use super::open::{Open, Written};
 
 /// The environment variable that names the project root when the
 /// document is in no git work tree.
@@ -85,6 +85,18 @@ pub(crate) fn fallback_root() -> std::path::PathBuf {
 /// `sight`, and on another server only when the reader asks.
 pub(super) fn resolve_target(sight: &Sight, ask: Ask, target: &str, from: &Path) -> Resolved {
     pathlamp_fs::resolve_in(sight, ask, target, from, &fallback_root())
+}
+
+/// [`resolve_target`] of a target that only the text of a document asks
+/// for, from where it is `written`.
+pub(super) fn resolve_written(sight: &Sight, target: &str, written: Written<'_>) -> Resolved {
+    let from = Path::new(&written.document.path);
+    match written.project {
+        Some(project) => {
+            pathlamp_fs::resolve_for(sight, Ask::Text, target, from, project, &fallback_root())
+        }
+        None => resolve_target(sight, Ask::Text, target, from),
+    }
 }
 
 /// The user's home directory, from the process environment (`HOME`;

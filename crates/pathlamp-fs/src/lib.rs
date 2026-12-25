@@ -96,10 +96,25 @@ pub fn resolve_in(
     from: &Path,
     fallback_root: &Path,
 ) -> Resolved {
+    let from_abs = absolute(from);
+    // The directory at the top of a drive or a share has no parent.
+    let base = from_abs.parent().unwrap_or(&from_abs);
+    resolve_for(sight, ask, target, from, base, fallback_root)
+}
+
+/// [`resolve_in`] for a document whose own server is not that of its
+/// path, as a generated one has no directory: it is that of `base`.
+pub fn resolve_for(
+    sight: &Sight,
+    ask: Ask,
+    target: &str,
+    from: &Path,
+    base: &Path,
+    fallback_root: &Path,
+) -> Resolved {
     let decoded = percent_decode(target);
     let (name, anchor, pos) = split_suffix(&decoded);
 
-    let from_abs = absolute(from);
     let from_dir = from.parent().unwrap_or(Path::new(""));
     let refused = |path: &Path, base: &Path| {
         ask == Ask::Text && paths::other_server_on(sight.os(), path, base)
@@ -113,9 +128,7 @@ pub fn resolve_in(
     } else {
         PathBuf::from(name)
     };
-    // Before the first look at any part of it. The directory at the top of
-    // a drive or a share has no parent.
-    let base = from_abs.parent().unwrap_or(&from_abs);
+    // Before the first look at any part of it.
     if !name.is_empty() && (refused(Path::new(name), base) || refused(&beside, base)) {
         return Resolved {
             path: beside,
@@ -127,7 +140,7 @@ pub fn resolve_in(
         };
     }
 
-    let root = project_root(sight, &from_abs).unwrap_or_else(|| absolute(fallback_root));
+    let root = project_root(sight, &absolute(from)).unwrap_or_else(|| absolute(fallback_root));
     let path = if is_relative && !sight.exists(&beside) {
         let under_root = paths::join_on(sight.os(), &root, name);
         if !refused(&under_root, &root) && sight.exists(&under_root) {

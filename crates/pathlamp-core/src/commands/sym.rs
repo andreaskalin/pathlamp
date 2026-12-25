@@ -31,7 +31,6 @@ use std::sync::{Arc, Mutex};
 
 use pathlamp_command::{CommandSpec, Context, Error, Layer, RegisterError, Registry, Stability};
 use pathlamp_data::Kind;
-use pathlamp_fs::Ask;
 use pathlamp_highlight::resolve_language;
 use pathlamp_index::codegraph::Direction;
 use pathlamp_index::{
@@ -45,9 +44,9 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use super::doc::{current, load_noted, long_line_threshold, parse, read, resolve_lenient};
-use super::fs::{canonical_root, default_root, resolve_target};
+use super::fs::{canonical_root, default_root, resolve_written};
 use super::nav::{START, position};
-use super::open::Open;
+use super::open::{Open, Written};
 use super::providers::{Hints, Providers, Ran, Said, Texts, locate, run_later};
 use super::search::{Entry, flat, results_document};
 use crate::config_files::ConfigLoad;
@@ -333,8 +332,9 @@ fn root_here(open: &Open, line: Option<usize>, last_indexed: Option<&Path>) -> P
         .map(|link| link.target.as_str());
     let file = match target {
         Some(target) => {
-            let from = Path::new(&document.path);
-            Some(resolve_target(open.sight(), Ask::Text, target, from))
+            let project = open.project_of(&document.path);
+            let written = Written { document, project };
+            Some(resolve_written(open.sight(), target, written))
         }
         None => None,
     };
@@ -1049,7 +1049,8 @@ fn follow(
             position(&document.text, None, Some(at.pos.line), Some(at.pos.col))?.unwrap_or(START);
         open.jump(document, pos);
     } else if open.current().is_some() {
-        open.jump_derived(definitions_document(name, &checked, &named.root, unread));
+        let document = definitions_document(name, &checked, &named.root, unread);
+        open.jump_derived_for(document, &named.root);
         listed = true;
     }
     providers(context).show(
@@ -1286,7 +1287,7 @@ fn references(context: &mut Context<'_, Open>, p: &NameParams) -> Result<Referen
     let document = results_document(format!("results:sym.references:{name}"), &entries);
     let open = context.state_mut();
     if open.current().is_some() {
-        open.jump_derived(document.clone());
+        open.jump_derived_for(document.clone(), &root);
     }
     Ok(ReferencesResult {
         name,
