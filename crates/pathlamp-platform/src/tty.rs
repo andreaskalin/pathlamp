@@ -69,6 +69,12 @@ pub fn unlocked_output() -> io::Result<File> {
     imp::unlocked_output()
 }
 
+/// For the handler of the console's events
+/// ([`crate::signals::ConsoleEvent`]), which end the process without a
+/// drop.
+#[cfg(windows)]
+pub(crate) use imp::give_back_output;
+
 /// The title of the Windows console, in UTF-16; `None` on a Unix, whose
 /// terminals keep theirs on a stack of their own, and without a console.
 pub fn console_title() -> Option<Vec<u16>> {
@@ -504,20 +510,20 @@ mod imp {
     use std::fs::File;
     use std::io;
     use std::os::windows::io::{AsHandle, AsRawHandle};
-    use std::sync::{Mutex, Once};
+    use std::sync::Mutex;
     use std::time::Duration;
 
     use windows_sys::Win32::Foundation::{self, WAIT_FAILED, WAIT_OBJECT_0};
     use windows_sys::Win32::System::Console::{
         self, CONSOLE_SCREEN_BUFFER_INFO, FlushConsoleInputBuffer, GetConsoleMode,
         GetConsoleScreenBufferInfo, GetConsoleTitleW, GetNumberOfConsoleInputEvents, INPUT_RECORD,
-        KEY_EVENT, ReadConsoleInputW, SetConsoleCtrlHandler, SetConsoleMode, SetConsoleTitleW,
-        WINDOW_BUFFER_SIZE_EVENT,
+        KEY_EVENT, ReadConsoleInputW, SetConsoleMode, SetConsoleTitleW, WINDOW_BUFFER_SIZE_EVENT,
     };
     use windows_sys::Win32::System::Threading::{INFINITE, WaitForSingleObject};
 
     use super::Size;
     use crate::console::{self, Key, Modal, Output, Record, Sequences, Translator};
+    use crate::signals;
 
     // The numbers `crate::console` writes out are those of Windows.
     const _: () = {
@@ -726,7 +732,6 @@ mod imp {
     static OUTPUT: Mutex<Option<Sequences<File>>> = Mutex::new(None);
 
     pub fn take_output() -> io::Result<()> {
-        static WATCHED: Once = Once::new();
         let Ok(output) = unlocked_output() else {
             return Ok(());
         };
@@ -734,11 +739,8 @@ mod imp {
             // Not a console: whoever reads it is given what is written.
             return Ok(());
         }
-        WATCHED.call_once(|| {
-            // SAFETY: the handler is a function, there for as long as the
-            // process. Without it only an interrupt leaves the mode.
-            unsafe { SetConsoleCtrlHandler(Some(on_interrupt), 1) };
-        });
+        // Without the handler only an interrupt leaves the mode.
+        let _ = signals::handle_console_events();
         let mut held = OUTPUT.lock().unwrap_or_else(|e| e.into_inner());
         // An older one first, or its mode would be saved as the shell's.
         *held = None;
@@ -748,14 +750,6 @@ mod imp {
 
     pub fn give_back_output() {
         OUTPUT.lock().unwrap_or_else(|e| e.into_inner()).take();
-    }
-
-    /// Ctrl-C, Ctrl-Break or the console closing, on a thread Windows
-    /// starts for it. It does not handle them (0): the next handler,
-    /// which is the default one, ends the process as it would have.
-    unsafe extern "system" fn on_interrupt(_event: u32) -> windows_sys::core::BOOL {
-        give_back_output();
-        0
     }
 
     /// How much of a title is read, in UTF-16 units; the rest of a longer

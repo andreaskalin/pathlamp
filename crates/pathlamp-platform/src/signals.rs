@@ -1,7 +1,13 @@
 //! Signals: sending one to a process, and receiving them in this one.
 //!
-//! On Windows none of this exists; every function returns an
-//! [`io::ErrorKind::Unsupported`] error.
+//! Windows has no signals to send, and no job control: those functions
+//! return an [`io::ErrorKind::Unsupported`] error there. What it has is
+//! the events of the console ([`ConsoleEvent`]), which end a program that
+//! does nothing about them. One handler takes them for the whole process
+//! and does what [`answer_console_event`] says: whoever took the terminal
+//! gets them from [`listen`] as the signals they stand for, and
+//! [`ignore_interrupts`] leaves Ctrl-C and Ctrl-Break to the program
+//! that has it meanwhile.
 
 use std::io;
 
@@ -62,9 +68,20 @@ pub fn send_to_group(group: u32, signal: Signal) -> io::Result<()> {
     imp::send_to_group(group, signal)
 }
 
+/// What the one who takes the terminal listens for: the signals that end
+/// the process and, on a Unix, those that stop and continue it.
+pub const OF_THE_TERMINAL: &[Signal] = imp::OF_THE_TERMINAL;
+
 /// Starts receiving `signals` in this process. Until the listener is
 /// dropped they no longer have their default effect; they are queued
 /// for [`Listener`] instead.
+///
+/// On Windows only [`OF_THE_TERMINAL`] can be listened for, by one
+/// listener at a time, which counts as the [`TerminalUser::Viewer`]; an
+/// [`io::ErrorKind::Unsupported`] error for anything else. Each of them
+/// is the last: whoever receives it gives the terminal back and ends the
+/// process, and if that takes longer than some seconds, Windows' limit
+/// for a console that closes, the process is ended all the same.
 pub fn listen(signals: &[Signal]) -> io::Result<Listener> {
     imp::listen(signals).map(Listener)
 }
@@ -168,6 +185,11 @@ pub fn wait_until_stopped(pid: u32) -> io::Result<()> {
 /// holding the terminal does not end pathlamp too. A program started
 /// meanwhile in this process's group gets their default action back
 /// ([`spawn::run`](crate::spawn::run)).
+///
+/// On Windows it is Ctrl-C and Ctrl-Break, and the program started
+/// meanwhile inherits nothing of it. The drop waits a moment there: an
+/// interrupt that ended the program reaches this process on a thread
+/// that may start after the program's end is seen.
 pub fn ignore_interrupts() -> io::Result<Interrupts> {
     imp::ignore_interrupts().map(|restore| Interrupts {
         _restore_on_drop: restore,
@@ -270,6 +292,11 @@ pub fn answer_console_event(event: ConsoleEvent, user: TerminalUser) -> ConsoleA
 #[cfg(unix)]
 pub(crate) use imp::INTERRUPTS as INTERRUPT_NUMBERS;
 
+/// For [`tty::output_sequences`](crate::tty::output_sequences), whose
+/// mode the handler gives back.
+#[cfg(windows)]
+pub(crate) use imp::handle_console_events;
+
 #[cfg(unix)]
 mod imp {
     use std::io;
@@ -356,6 +383,8 @@ mod imp {
             super::JobControl::Available
         }
     }
+
+    pub const OF_THE_TERMINAL: &[Signal] = &[Signal::Term, Signal::Hup, Signal::Tstp, Signal::Cont];
 
     pub struct Listener(Signals);
 
@@ -446,10 +475,32 @@ mod imp {
 
 #[cfg(windows)]
 mod imp {
-    use std::convert::Infallible;
     use std::io;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::sync::mpsc::{self, Receiver, Sender};
+    use std::sync::{Mutex, MutexGuard};
+    use std::thread;
+    use std::time::Duration;
 
-    use super::Signal;
+    use windows_sys::Win32::System::Console::{
+        self, CTRL_BREAK_EVENT, CTRL_C_EVENT, CTRL_CLOSE_EVENT, CTRL_LOGOFF_EVENT,
+        CTRL_SHUTDOWN_EVENT,
+    };
+    use windows_sys::Win32::System::Threading::{GetCurrentProcess, TerminateProcess};
+    use windows_sys::core::BOOL;
+
+    use super::{ConsoleAnswer, ConsoleEvent, Signal, TerminalUser, answer_console_event};
+    use crate::tty;
+
+    // The numbers `ConsoleEvent::from_number` writes out are those of
+    // Windows.
+    const _: () = {
+        assert!(CTRL_C_EVENT == 0);
+        assert!(CTRL_BREAK_EVENT == 1);
+        assert!(CTRL_CLOSE_EVENT == 2);
+        assert!(CTRL_LOGOFF_EVENT == 5);
+        assert!(CTRL_SHUTDOWN_EVENT == 6);
+    };
 
     fn unsupported() -> io::Error {
         io::Error::new(
@@ -473,16 +524,104 @@ mod imp {
         Err(unsupported())
     }
 
-    pub struct Listener(Infallible);
+    pub const OF_THE_TERMINAL: &[Signal] = &[Signal::Int, Signal::Hup, Signal::Term];
 
-    pub fn listen(_signals: &[Signal]) -> io::Result<Listener> {
-        Err(unsupported())
+    /// Where the handler sends what the one who took the terminal is to
+    /// end with. Locked only to set it or to send, neither of which waits.
+    static LISTENER: Mutex<Option<Sender<Signal>>> = Mutex::new(None);
+
+    fn listener() -> MutexGuard<'static, Option<Sender<Signal>>> {
+        LISTENER.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    pub struct Listener(Receiver<Signal>);
+
+    pub fn listen(signals: &[Signal]) -> io::Result<Listener> {
+        if signals != OF_THE_TERMINAL {
+            return Err(unsupported());
+        }
+        handle_console_events()?;
+        let (sender, receiver) = mpsc::channel();
+        *listener() = Some(sender);
+        Ok(Listener(receiver))
     }
 
     impl Listener {
         pub fn next(&mut self) -> Option<Signal> {
-            match self.0 {}
+            self.0.recv().ok()
         }
+    }
+
+    impl Drop for Listener {
+        fn drop(&mut self) {
+            *listener() = None;
+        }
+    }
+
+    /// Installs the one handler of this process, once. Until then an
+    /// event ends the process, as Windows does it.
+    pub fn handle_console_events() -> io::Result<()> {
+        static INSTALLED: Mutex<bool> = Mutex::new(false);
+        let mut installed = INSTALLED.lock().unwrap_or_else(|e| e.into_inner());
+        if !*installed {
+            // SAFETY: the handler is a function, there for as long as the
+            // process.
+            if unsafe { Console::SetConsoleCtrlHandler(Some(on_event), 1) } == 0 {
+                return Err(io::Error::last_os_error());
+            }
+            *installed = true;
+        }
+        Ok(())
+    }
+
+    fn terminal_user() -> TerminalUser {
+        if IGNORING.load(Ordering::SeqCst) > 0 {
+            TerminalUser::Program
+        } else if listener().is_some() {
+            TerminalUser::Viewer
+        } else {
+            TerminalUser::Nobody
+        }
+    }
+
+    /// An event of the console, on a thread Windows starts for it.
+    unsafe extern "system" fn on_event(number: u32) -> BOOL {
+        let answer = ConsoleEvent::from_number(number)
+            .map(|event| (event, answer_console_event(event, terminal_user())));
+        match answer {
+            Some((_, ConsoleAnswer::Swallow)) => 1,
+            Some((event, ConsoleAnswer::End)) => end(event),
+            // Not handled (0): the next handler, which is the default
+            // one, ends the process as it would have.
+            Some((_, ConsoleAnswer::PassOn)) | None => {
+                tty::give_back_output();
+                0
+            }
+        }
+    }
+
+    /// How long the listener has to give the terminal back and end the
+    /// process: less than the five seconds after which Windows does it
+    /// for a console that closes.
+    const PATIENCE: Duration = Duration::from_secs(4);
+
+    /// Ends the process for `event`, through the listener if there is
+    /// one. This thread takes no part in it, and so can wait for nothing
+    /// that the others hold; it only sees to it that there is an end.
+    fn end(event: ConsoleEvent) -> ! {
+        tty::give_back_output();
+        let status = event.exit_status();
+        let told = listener()
+            .as_ref()
+            .is_some_and(|listener| listener.send(event.signal()).is_ok());
+        if told {
+            thread::sleep(PATIENCE);
+            // Not `exit`, which runs what may be what is stuck.
+            // SAFETY: no memory is passed, and the handle is this
+            // process's own.
+            unsafe { TerminateProcess(GetCurrentProcess(), status as u32) };
+        }
+        std::process::exit(status)
     }
 
     pub fn stop_self() -> io::Result<()> {
@@ -505,10 +644,28 @@ mod imp {
         Err(unsupported())
     }
 
-    pub struct Interrupts(Infallible);
+    /// How many [`Interrupts`] there are.
+    static IGNORING: AtomicUsize = AtomicUsize::new(0);
 
+    /// How long the drop of [`Interrupts`] waits for the thread of an
+    /// interrupt that the program has already had.
+    const LATE: Duration = Duration::from_millis(50);
+
+    pub struct Interrupts(());
+
+    /// By the handler function, and not by `SetConsoleCtrlHandler(NULL,
+    /// TRUE)`, which the program started meanwhile would inherit.
     pub fn ignore_interrupts() -> io::Result<Interrupts> {
-        Err(unsupported())
+        handle_console_events()?;
+        IGNORING.fetch_add(1, Ordering::SeqCst);
+        Ok(Interrupts(()))
+    }
+
+    impl Drop for Interrupts {
+        fn drop(&mut self) {
+            thread::sleep(LATE);
+            IGNORING.fetch_sub(1, Ordering::SeqCst);
+        }
     }
 }
 
