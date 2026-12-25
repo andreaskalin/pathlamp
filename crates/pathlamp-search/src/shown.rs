@@ -11,10 +11,11 @@ use std::collections::VecDeque;
 use pathlamp_text::{Range, TextStore};
 use regex::Regex;
 
+use crate::session::has_to_do;
 use crate::{Direction, Matcher, with_positions};
 
 /// Of bytes, or of lines.
-type Span = std::ops::Range<usize>;
+pub(crate) type Span = std::ops::Range<usize>;
 
 /// The search was told to stop before it knew the answer. It says nothing
 /// about what matches.
@@ -63,27 +64,50 @@ fn bytes_of(text: &TextStore, lines: &Span) -> Span {
     start(lines.start).unwrap_or(len)..start(lines.end).unwrap_or(len)
 }
 
-/// The non-empty matches in `bytes` of `text`, in order. `keep_going` is
-/// asked before each run of the engine; after [`Stopped`] there is no more
-/// to ask for.
-fn matches(
+/// The matches in `bytes` of `text`, whole lines, in order: those with a
+/// character in them, and those of no character that are an empty line.
+/// `keep_going` is asked before each run of the engine; after [`Stopped`]
+/// there is no more to ask for.
+///
+/// The engine is run from place to place here, since the `find_iter` of a
+/// [`Regex`] gives no match of no character where the one before it ends.
+pub(crate) fn matches(
     regex: &Regex,
     text: &TextStore,
     bytes: Span,
     keep_going: &mut impl FnMut() -> bool,
 ) -> impl Iterator<Item = Result<Span, Stopped>> {
-    let mut found = regex.find_iter(&text.text()[bytes.clone()]);
+    let lines = &text.text()[bytes.clone()];
+    let mut from = 0;
     std::iter::from_fn(move || {
-        loop {
+        while from <= lines.len() {
             if !keep_going() {
                 return Some(Err(Stopped));
             }
-            let found = found.next()?;
-            if !found.is_empty() {
+            let found = regex.find_at(lines, from)?;
+            from = found.end();
+            if found.is_empty() {
+                from += lines[from..].chars().next().map_or(1, char::len_utf8);
+            }
+            if !found.is_empty() || is_empty_line(lines, found.start()) {
                 return Some(Ok(bytes.start + found.start()..bytes.start + found.end()));
             }
         }
+        None
     })
+}
+
+/// Whether an empty line starts at the byte offset `at` of `lines`, which
+/// are whole: a line end is there, and before it another or nothing. Not so
+/// between a CR and its LF, nor after the last line end.
+fn is_empty_line(lines: &str, at: usize) -> bool {
+    let bytes = lines.as_bytes();
+    let before = at.checked_sub(1).map(|before| bytes[before]);
+    match bytes.get(at) {
+        Some(b'\n') => matches!(before, None | Some(b'\n')),
+        Some(b'\r') => matches!(before, None | Some(b'\n' | b'\r')),
+        _ => false,
+    }
 }
 
 impl Matcher {
@@ -122,7 +146,8 @@ impl Matcher {
     /// The matches that [`overlapping`](crate::overlapping) picks from
     /// the full list for the byte range `start..end`, in order. One that
     /// only touches an end of the range, ending at `start` or starting at
-    /// `end`, has no byte in it and is not one of them.
+    /// `end`, has no byte in it and is not one of them; one of no character
+    /// is, when it is at `start`.
     pub fn overlapping(
         &self,
         text: &TextStore,
@@ -147,21 +172,25 @@ impl Matcher {
             return Ok(Vec::new());
         };
         let mut shown = Vec::new();
-        let line_in_common =
-            |a: &Span, b: &Span| self.lines_with(text, b).start < self.lines_with(text, a).end;
+        // An empty range at the start of a line is in that line.
+        let with_a_byte = |range: &Span| range.start..range.end.max(range.start.saturating_add(1));
+        let line_in_common = |a: &Span, b: &Span| {
+            self.lines_with(text, b).start < self.lines_with(text, &with_a_byte(a)).end
+        };
         for together in ranges.chunk_by(line_in_common) {
             // The ranges that end after the last match.
             let mut left = together;
-            let wanted = together[0].start..together[together.len() - 1].end;
+            let wanted = together[0].start..with_a_byte(&together[together.len() - 1]).end;
             for piece in self.pieces(text, &wanted, Direction::Forward) {
                 for found in matches(regex, text, piece, &mut keep_going) {
                     let found = found?;
-                    let past = left.partition_point(|range| range.end <= found.start);
-                    left = &left[past..];
+                    let is_past =
+                        |range: &Span| range.end <= found.start && !has_to_do(&found, range);
+                    left = &left[left.partition_point(is_past)..];
                     let Some(next) = left.first() else {
                         break;
                     };
-                    if found.end > next.start {
+                    if has_to_do(&found, next) {
                         shown.push(found);
                     }
                 }
@@ -316,6 +345,47 @@ impl Matcher {
 mod tests {
     use super::*;
 
+    /// What [`matches`] gives in all of `source`, and how often it asked
+    /// whether to go on.
+    fn runs(pattern: &str, source: &str) -> (Vec<Span>, usize) {
+        let text = TextStore::from_bytes(source.as_bytes());
+        let regex = regex::RegexBuilder::new(pattern)
+            .multi_line(true)
+            .crlf(true)
+            .build()
+            .unwrap();
+        let mut asked = 0;
+        let mut keep_going = || {
+            asked += 1;
+            true
+        };
+        let found = matches(&regex, &text, 0..source.len(), &mut keep_going)
+            .map(Result::unwrap)
+            .collect();
+        (found, asked)
+    }
+
+    /// The engine's own iterator gives none there.
+    #[test]
+    fn an_empty_line_counts_where_the_match_before_it_ends() {
+        for (source, wanted) in [
+            ("a\n\nb", vec![0..2, 2..2]),
+            ("a\n\n\n", vec![0..2, 2..2, 3..3]),
+            ("a\nb\n\n", vec![0..2, 4..4]),
+        ] {
+            assert_eq!(runs(r"a\n|^$", source).0, wanted, "{source:?}");
+        }
+    }
+
+    /// It asks before each run of the engine, of which there is one for
+    /// each place, also for one that does not count.
+    #[test]
+    fn a_match_of_no_character_is_looked_for_once_at_each_place() {
+        let (found, asked) = runs("x*", "aéx\n\nb");
+        assert_eq!(found, [3..4, 5..5]);
+        assert_eq!(asked, 7);
+    }
+
     /// The two sides of the origin are then in the same piece.
     #[test]
     fn a_text_that_is_one_piece_without_a_match_is_looked_through_once() {
@@ -334,6 +404,33 @@ mod tests {
                 });
                 assert_eq!((answer, asked), (Ok(None), 1), "{pattern:?} {direction:?}");
             }
+        }
+    }
+
+    /// Empty ranges too, and each match once, whichever ranges share its
+    /// line.
+    #[test]
+    fn ranges_have_the_empty_places_in_them_once() {
+        let text = TextStore::from_bytes(b"foo\n\n\nbar\n");
+        let query = crate::Query {
+            pattern: "^$".into(),
+            mode: crate::Mode::Regex,
+            ..crate::Query::default()
+        };
+        let matcher = Matcher::new(&query).unwrap();
+        let cases = [
+            (vec![(4, 4)], vec![4]),
+            (vec![(4, 4), (4, 5)], vec![4]),
+            (vec![(0, 4), (4, 4), (4, 4)], vec![4]),
+            (vec![(4, 4), (5, 5)], vec![4, 5]),
+            (vec![(0, 4), (6, 9)], vec![]),
+            (vec![(3, 5), (5, 6)], vec![4, 5]),
+        ];
+        for (ranges, wanted) in cases {
+            let ranges: Vec<Span> = ranges.iter().map(|&(start, end)| start..end).collect();
+            let found = matcher.overlapping_any(&text, &ranges, || true).unwrap();
+            let places: Vec<usize> = found.iter().map(|r| r.start.offset).collect();
+            assert_eq!(places, wanted, "{ranges:?}");
         }
     }
 

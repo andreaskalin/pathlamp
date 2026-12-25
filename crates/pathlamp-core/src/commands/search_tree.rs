@@ -793,7 +793,8 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             Stability::Unstable,
             "Searches the text files under the directory `path` for \
              `pattern`, with `mode`, `case` and `word` as `text.search` \
-             takes them, as a job: it returns the job's handle at once. \
+             takes them (an empty line is found as there), as a job: it \
+             returns the job's handle at once. \
              Without `path` the project root of the current document is \
              searched, else that of the working directory; from the \
              results document of the last search, the project that \

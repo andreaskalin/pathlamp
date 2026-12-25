@@ -3,6 +3,7 @@
 
 use pathlamp_text::{Range, TextStore};
 
+use crate::shown::Span;
 use crate::{Matcher, PatternError, Query, Reached, Stopped};
 
 /// Which match counts as the first one from the origin.
@@ -162,12 +163,36 @@ pub fn step(
 }
 
 /// The matches that intersect the byte range `start..end`, with the
-/// index in `matches` of the first. `matches` must be ordered and
-/// non-overlapping, as [`find`] returns them; a lookup, not a scan.
+/// index in `matches` of the first. One of no character is in the range
+/// when its place is at `start` or after it and before `end`, or when the
+/// range is that place. `matches` must be ordered and non-overlapping, as
+/// [`find`](crate::find) returns them; a lookup, not a scan.
 pub fn overlapping(matches: &[Range], start: usize, end: usize) -> (usize, &[Range]) {
-    let first = matches.partition_point(|r| r.end.offset <= start);
-    let last = matches.partition_point(|r| r.start.offset < end);
+    let first = matches.partition_point(|r| is_before(&offsets(r), start));
+    let last = matches.partition_point(|r| begins_by(&offsets(r), &(start..end)));
     (first, &matches[first..last.max(first)])
+}
+
+fn offsets(range: &Range) -> Span {
+    range.start.offset..range.end.offset
+}
+
+/// Whether the match `found` has nothing at the byte offset `start` or after
+/// it.
+fn is_before(found: &Span, start: usize) -> bool {
+    found.end < start || (found.end == start && !found.is_empty())
+}
+
+/// Whether the match `found` starts before the end of `range`, or is the
+/// place that `range` is.
+fn begins_by(found: &Span, range: &Span) -> bool {
+    found.start < range.end || (found.is_empty() && *found == *range)
+}
+
+/// Whether the match `found` is one of those [`overlapping`] gives for
+/// `range`.
+pub(crate) fn has_to_do(found: &Span, range: &Span) -> bool {
+    !is_before(found, range.start) && begins_by(found, range)
 }
 
 #[cfg(test)]
@@ -242,6 +267,28 @@ mod tests {
         assert!(none.is_empty());
         let (_, touching) = overlapping(&matches, matches[0].end.offset, second.start.offset);
         assert!(touching.is_empty());
+    }
+
+    #[test]
+    fn a_match_of_no_character_overlaps_the_bytes_from_its_place_on() {
+        // At 0 and 5, with `foo` between them.
+        let text = TextStore::from_bytes(b"\nfoo\n\nb");
+        let matches = find(&text, &regex("^$|foo")).unwrap();
+        for (start, end, wanted) in [
+            (0, 0, 0..1),
+            (0, 1, 0..1),
+            (0, 2, 0..2),
+            (1, 1, 1..1),
+            (4, 5, 2..2),
+            (4, 6, 2..3),
+            (5, 5, 2..3),
+            (5, 6, 2..3),
+            (6, 7, 3..3),
+        ] {
+            let found = overlapping(&matches, start, end);
+            let asked = format!("{start}..{end}");
+            assert_eq!(found, (wanted.start, &matches[wanted]), "{asked}");
+        }
     }
 
     proptest::proptest! {

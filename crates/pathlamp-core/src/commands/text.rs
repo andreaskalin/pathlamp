@@ -50,7 +50,8 @@ struct SearchParams {
 
 #[derive(Serialize, JsonSchema)]
 struct SearchResult {
-    /// Every non-empty match, in order; `end` is exclusive.
+    /// Every match, in order; `end` is exclusive. For a match of no
+    /// character, on an empty line, `start` and `end` are the same.
     ranges: Vec<Range>,
 }
 
@@ -123,9 +124,12 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              empty `()`. A match stays within its line, which ends \
              at LF, CRLF or a lone CR, unless the pattern names a line end: \
              `\\n` or `\\r`, also in a class, `(?s)` with a dot, or a class of every \
-             character, `[\\s\\S]`. `case=smart` is \
-             insensitive unless the pattern has an upper-case letter. \
-             `word=true` requires word boundaries around the match.",
+             character, `[\\s\\S]`. A pattern that can match no \
+             character, such as `^$` or `x*`, finds each empty line, at \
+             its start; on a line with text such a match does not count. \
+             `case=smart` is insensitive unless the pattern has an \
+             upper-case letter. `word=true` requires word boundaries around \
+             the match, so that no empty line is found.",
         ),
         |open: &mut Open, p: SearchParams| {
             let text = doc::read(open, &p.path)?;

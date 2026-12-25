@@ -733,6 +733,13 @@ impl Open {
         (searched.highlighted == Some(document.revision)).then_some(&searched.query)
     }
 
+    /// Whether there is anything to look for in
+    /// [`highlights`](Open::highlights), or a search in progress that a
+    /// command would wait for.
+    pub(crate) fn may_have_matches(&self) -> bool {
+        self.search.is_some() || self.highlighted().is_some()
+    }
+
     /// The matches to highlight that have to do with the bytes `range` of
     /// the current document, in order. The last ones are kept, and not
     /// looked for again while the query, the text and the range are the same.
@@ -1761,6 +1768,24 @@ mod tests {
             kept.matches.clear();
         }
         starts
+    }
+
+    #[test]
+    fn there_may_be_matches_while_a_search_is_on_or_highlighted() {
+        let mut open = Open::default();
+        open.open(revised("/f", "ab"));
+        assert!(!open.may_have_matches(), "no search");
+
+        let mut open = searching("/f");
+        assert!(open.may_have_matches(), "a search in progress");
+        open.highlight(false);
+        assert!(open.may_have_matches(), "it may be waited for");
+        let live = open.end_search().unwrap();
+        open.accepted(live);
+        open.highlight(false);
+        assert!(!open.may_have_matches(), "cleared");
+        open.highlight(true);
+        assert!(open.may_have_matches(), "highlighted");
     }
 
     #[test]

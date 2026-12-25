@@ -404,6 +404,14 @@ impl Session {
         self.open().search_location()
     }
 
+    /// Whether `search.matches` may have a match to return: a search is in
+    /// progress, or the matches of the last one are highlighted in the
+    /// current document. Not part of the command API.
+    #[doc(hidden)]
+    pub fn may_have_matches(&self) -> bool {
+        self.open().may_have_matches()
+    }
+
     /// The number of the search in progress, which stands for the place it
     /// began at: `search.start` over a search in progress goes on from that
     /// one's place and has its number. Not part of the command API.

@@ -202,6 +202,8 @@ pub struct PositionMap {
     /// For each linear entry, the furthest end of it and every entry
     /// before it.
     reach: Vec<usize>,
+    /// The lines with a cell that shows source, in order.
+    drawn: Vec<usize>,
 }
 
 impl PositionMap {
@@ -234,11 +236,16 @@ impl PositionMap {
                 Some(*far)
             })
             .collect();
+        let shows = |unit: &Unit| unit.width > 0 && unit.source.is_some();
+        let drawn = (0..lines.len())
+            .filter(|&line| lines[line].iter().any(shows))
+            .collect();
         PositionMap {
             lines,
             index,
             linear,
             reach,
+            drawn,
         }
     }
 
@@ -270,6 +277,19 @@ impl PositionMap {
                     offset: start + i,
                 })
             })
+    }
+
+    /// The lines above line `line` that have a cell that shows source, the
+    /// nearest first. Those without one cost nothing, however many they are.
+    pub fn drawn_above(&self, line: usize) -> impl Iterator<Item = usize> + '_ {
+        let end = self.drawn.partition_point(|&drawn| drawn < line);
+        self.drawn[..end].iter().rev().copied()
+    }
+
+    /// [`drawn_above`](PositionMap::drawn_above) for the lines below.
+    pub fn drawn_below(&self, line: usize) -> impl Iterator<Item = usize> + '_ {
+        let start = self.drawn.partition_point(|&drawn| drawn <= line);
+        self.drawn[start..].iter().copied()
     }
 
     /// The source ranges the columns `cols` of line `line` show, in column
@@ -365,5 +385,29 @@ impl PositionMap {
         } else {
             start
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_lines_that_show_source_are_found_from_any_line() {
+        let shows = || vec![Unit::single(0, 1, Some(0..1))];
+        let map = PositionMap::new(vec![
+            shows(),
+            Vec::new(),
+            vec![Unit::single(0, 1, None)],
+            vec![Unit::single(0, 0, Some(1..4))],
+            shows(),
+            shows(),
+        ]);
+        let above = |line| map.drawn_above(line).collect::<Vec<_>>();
+        let below = |line| map.drawn_below(line).collect::<Vec<_>>();
+        assert_eq!((above(0), below(0)), (vec![], vec![4, 5]));
+        assert_eq!((above(3), below(3)), (vec![0], vec![4, 5]));
+        assert_eq!((above(5), below(5)), (vec![4, 0], vec![]));
+        assert_eq!((above(9), below(9)), (vec![5, 4, 0], vec![]));
     }
 }

@@ -62,8 +62,8 @@ use std::ops::Range;
 use pathlamp_core::command::{
     CommandSpec, Context, Error, Layer, RegisterError, Registry, Stability,
 };
-use pathlamp_core::highlight_starting_in;
-use pathlamp_layout::{Layout, LineUnit};
+use pathlamp_core::{Document, highlight_starting_in};
+use pathlamp_layout::{Layout, Line, LineUnit};
 use ratatui::buffer::Buffer;
 use ratatui::style::Modifier;
 use schemars::JsonSchema;
@@ -103,6 +103,24 @@ pub(crate) fn places_in(layout: &Layout, index: usize) -> impl Iterator<Item = L
         .filter(move |unit| text && unit.width > 0)
 }
 
+/// Whether the source offset `at` is in a block of `document` and not in
+/// the space between two, at any depth.
+fn in_a_block(document: &Document, at: usize) -> bool {
+    let mut blocks = &document.blocks;
+    loop {
+        let after = blocks.partition_point(|block| block.source.start.offset <= at);
+        let Some(last) = after.checked_sub(1) else {
+            return false;
+        };
+        let block = &blocks[last];
+        let within = at < block.source.end.offset || at == block.source.start.offset;
+        if !within || block.children.is_empty() {
+            return within;
+        }
+        blocks = &block.children;
+    }
+}
+
 impl DocView {
     /// The places of layout line `index`, in column order
     /// ([`places_in`]).
@@ -117,13 +135,17 @@ impl DocView {
     /// the source line it stands for ([`DocView::stands_for`]): the
     /// empty line of a code block or of a quote.
     pub(crate) fn empty_row(&self, index: usize) -> bool {
-        let Some(line) = self.layout.lines.get(index) else {
-            return false;
-        };
+        self.without_text(index)
+            .is_some_and(|line| line.runs.is_empty() || !self.drawn_below(index))
+    }
+
+    /// Layout line `index` when it has no place and is no frame row and no
+    /// rule.
+    fn without_text(&self, index: usize) -> Option<&Line> {
+        let line = self.layout.lines.get(index)?;
         let rule = !line.runs.is_empty() && line.runs.iter().all(|run| run.class == "rule");
         let marks = markup_only(line) || rule;
-        let blank = line.runs.is_empty() || !self.drawn_below(index);
-        !marks && self.places(index).next().is_none() && blank
+        (!marks && self.places(index).next().is_none()).then_some(line)
     }
 
     /// Whether layout line `index` is a spacer: a blank line the layout
@@ -138,13 +160,30 @@ impl DocView {
         blank && self.drawn_below(index)
     }
 
+    /// Where the empty source line starts that layout line `index` shows;
+    /// `None` for any other line, and for the space the layout puts between
+    /// blocks or above a formatted line, also where it stands for an empty
+    /// source line. No other line can show anything of an empty one, so none
+    /// but the next is looked at.
+    pub(crate) fn empty_line(&self, index: usize) -> Option<usize> {
+        let stands_at = |index| {
+            self.without_text(index)?;
+            Some(self.stands_for(index)?.1)
+        };
+        let at = stands_at(index)?;
+        let source = self.text.as_ref()?;
+        let empty = at < source.text().len() && source.line_around(at).is_empty();
+        let shown = empty && in_a_block(self.shown.as_deref()?, at);
+        (shown && stands_at(index + 1) != Some(at)).then_some(at)
+    }
+
     /// Whether a line below layout line `index` shows the source line it
     /// stands for ([`DocView::stands_for`]).
     fn drawn_below(&self, index: usize) -> bool {
         let found = || {
             let end = self.text.as_ref()?.line_end(self.stands_for(index)?.0)?;
-            let mut below =
-                (index + 1..self.layout.lines.len()).filter_map(|i| self.places(i).next());
+            let lines = self.layout.map.drawn_below(index);
+            let mut below = lines.filter_map(|i| self.places(i).next());
             Some(below.next().is_some_and(|unit| unit.offset < end))
         };
         found().unwrap_or(false)
@@ -162,8 +201,9 @@ impl DocView {
             return 0;
         };
         let of_block = |i: &usize| lines[*i].block == line.block;
-        let above = (0..index).rev().take_while(of_block);
-        let below = (index + 1..lines.len()).take_while(of_block);
+        let map = &self.layout.map;
+        let above = map.drawn_above(index).take_while(of_block);
+        let below = map.drawn_below(index).take_while(of_block);
         let text = above.chain(below).find_map(|i| self.places(i).next());
         text.map_or_else(
             || {
@@ -175,6 +215,22 @@ impl DocView {
             },
             |unit| unit.col,
         )
+    }
+
+    /// The cell of `buffer` that stands for the text of the empty line
+    /// `index` ([`DocView::empty_col`]), where the document starts at column
+    /// `left`, `rows` rows from row 0; `None` when it is not on the screen.
+    pub(crate) fn empty_cell<'b>(
+        &self,
+        buffer: &'b mut Buffer,
+        left: u16,
+        rows: u16,
+        index: usize,
+    ) -> Option<&'b mut ratatui::buffer::Cell> {
+        let y = u16::try_from(index.checked_sub(self.top)?).ok()?;
+        let x = u16::try_from(self.empty_col(index)).ok()?;
+        let at = (left.saturating_add(x), y);
+        (y < rows).then(|| buffer.cell_mut(at)).flatten()
     }
 
     /// Whether the column cursor may stand on layout line `index`, for
@@ -571,12 +627,9 @@ pub(crate) fn paint(view: &ViewState, buffer: &mut Buffer, left: u16, rows: u16)
     } else if place.drawn {
         let shows = |offset| offset == place.offset;
         crate::search_marks::paint_cells(view, buffer, left, rows, shows, lit);
-    } else if area.empty_row(area.cursor) {
-        let x = u16::try_from(area.empty_col(area.cursor)).ok();
-        let y = area.cursor.checked_sub(area.top).map(u16::try_from);
-        let cell = x.zip(y.and_then(Result::ok)).filter(|&(_, y)| y < rows);
-        if let Some(cell) = cell.and_then(|(x, y)| buffer.cell_mut((left.saturating_add(x), y))) {
-            lit(cell);
-        }
+    } else if area.empty_row(area.cursor)
+        && let Some(cell) = area.empty_cell(buffer, left, rows, area.cursor)
+    {
+        lit(cell);
     }
 }

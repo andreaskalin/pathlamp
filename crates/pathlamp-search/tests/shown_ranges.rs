@@ -113,7 +113,13 @@ proptest! {
         let ranges: Vec<_> = ends.as_chunks().0.iter().map(|&[start, end]| start..end).collect();
         let text = TextStore::from_bytes(source.as_bytes());
         let shown = |m: &Range<usize>| {
-            ranges.iter().any(|range| m.start < range.end && m.end > range.start)
+            ranges.iter().any(|range| {
+                if m.is_empty() {
+                    range.contains(&m.start) || range == m
+                } else {
+                    m.start < range.end && m.end > range.start
+                }
+            })
         };
         let all = regex(pattern).find(&text).into_iter();
         let expected: Vec<_> = all

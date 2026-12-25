@@ -60,7 +60,8 @@ fn a_repeated_class_stops_at_each_end_of_a_line() {
 
 #[test]
 fn space_at_the_end_of_a_line_stops_there() {
-    assert_eq!(found("a  \nb \n\nc", r"\s*$"), ["  ", " "]);
+    // The empty line is a match too, of no character.
+    assert_eq!(found("a  \nb \n\nc", r"\s*$"), ["  ", " ", ""]);
     assert_eq!(found("a  \nfoo \nbar", r"foo\s+"), ["foo "]);
     for end in ["\r\n", "\r"] {
         let text = format!("a  {end}{end}b");
