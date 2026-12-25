@@ -17,8 +17,9 @@ fn a_path_to_nothing_is_the_error_of_the_file_system() {
 
 #[cfg(unix)]
 mod unix {
-    use std::ffi::OsStr;
-    use std::os::unix::ffi::OsStrExt;
+    #[cfg(target_os = "linux")]
+    use std::{ffi::OsStr, os::unix::ffi::OsStrExt};
+
     use std::path::PathBuf;
 
     use super::*;
