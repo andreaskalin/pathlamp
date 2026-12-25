@@ -333,7 +333,7 @@ fn off_windows_every_answer_is_as_it_was() {
     }
 }
 
-/// `//tmp/...` is a file here and a share of the server `tmp` to Windows.
+/// `//a/b/...` is a file here and a share of the server `a` to Windows.
 #[cfg(unix)]
 #[test]
 fn a_file_that_is_there_is_not_found_on_another_server() {

@@ -145,7 +145,7 @@ fn a_file_of_the_project_is_looked_at_and_read() {
     }
 }
 
-/// `//tmp/...` is a file here and a share of the server `tmp` to Windows.
+/// `//a/b/...` is a file here and a share of the server `a` to Windows.
 #[cfg(unix)]
 #[test]
 fn a_file_with_two_slashes_is_read_here_and_not_as_on_windows() {
