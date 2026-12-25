@@ -22,7 +22,9 @@ a hang in `notify` 8.2.0, mended by 8.2.2 (notify-closed-handle).
 2. ⚠️ **Andreas tries the Windows binary** (`untracked/windows/pathlamp.exe`, 108d807a) by
    `untracked/demos-2026-12-25-windows.md`: copying and dragging, an editor and back. It is the
    last criterion of **windows-viewer-tried**; what he finds is mended or filed.
-3. His word, then `docs/releasing.md`.
+   He has no time now and is in no hurry (12-25).
+3. **editor-key** (`E` in every profile, P117), under way.
+4. His word, then `docs/releasing.md`.
 
 A newer cargo warned of the manifests' `homepage`: gone from `main`; `release-0.1.1` still warns.
 
@@ -76,7 +78,6 @@ history, `main` merged in, `red` and full `ci`, merge, "Verified" paragraph, pus
   (`untracked/demos-2026-12-16.md`). The ext 3 findings of 12-15 (the
   selection lost after `user.send_panes`; two blank lines before
   `path:line`) still want his call.
-* **Asked 12-25, before 0.2.0:** `E` (free) for `user.open_editor` in every profile? Recommended: yes.
 * **Asked when it suits:** codegraph on Windows (question 15 of code 3's notes): its risk is
   gone since windows-cmd-finds-its-own.
 
@@ -115,5 +116,5 @@ history, `main` merged in, `red` and full `ci`, merge, "Verified" paragraph, pus
 
 * Plan: `plan/README.md`, track READMEs, `python3 plan/status.py`,
   `python3 plan/check.py .`, each milestone's `notes.md`. Decisions:
-  `docs/decisions.md` (next P117). History: `plan/journal.md`. Method:
+  `docs/decisions.md` (next P118). History: `plan/journal.md`. Method:
   `docs/execution-guide.md`.
