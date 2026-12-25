@@ -87,7 +87,7 @@ Adjustment reports, review findings and milestone-end results are in
 * [ ] [Links to files work in Windows Terminal](milestone-5-tiers-platforms/windows-file-links.md) — 2 pts (found 2026-12-25 by the review of the Windows viewer; after 0.2.0, P115; after windows-open-runs-nothing; split roles)
 * [x] [A script pathlamp starts on Windows runs nothing from the project](milestone-5-tiers-platforms/windows-cmd-finds-its-own.md) — 2 pts (found 2026-12-25 by windows-programs-found; security; before 0.2.0; split roles)
 * [ ] [A program ended on Windows takes what it started with it](milestone-5-tiers-platforms/windows-ends-the-whole-tree.md) — 3 pts (found 2026-12-25 by windows-programs-found; split roles)
-* [ ] [pathlamp finds its configuration file on Windows](milestone-5-tiers-platforms/windows-config-file.md) — 2 pts (found 2026-12-25; before 0.2.0; split roles)
+* [x] [pathlamp finds its configuration file on Windows](milestone-5-tiers-platforms/windows-config-file.md) — 2 pts (found 2026-12-25; before 0.2.0; split roles)
 * [ ] [A device's name typed as a file is a file, or is not there](milestone-5-tiers-platforms/windows-device-names-typed.md) — 1 pt (found 2026-12-25 by windows-plain-paths; split roles)
 * [x] [What a terminal prints of a question does not move the screen](milestone-5-tiers-platforms/questions-before-the-frame.md) — 2 pts (found 2026-12-25 by Andreas's brother in Apple's Terminal; before 0.2.0; split roles)
 * [ ] [An emoji the terminal draws at another width does not shift the row](milestone-5-tiers-platforms/disputed-width-in-a-row.md) — 2 pts (seen 2026-12-25 in Apple's Terminal; split roles)
