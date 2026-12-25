@@ -10,6 +10,7 @@
 //! that has it meanwhile.
 
 use std::io;
+use std::time::Duration;
 
 /// The signals pathlamp sends or handles, named without the `SIG`
 /// prefix and without leaking platform numbers.
@@ -261,6 +262,30 @@ pub enum TerminalUser {
     /// A program pathlamp started and waits for
     /// ([`ignore_interrupts`]).
     Program,
+}
+
+/// Whether there is a [`Listener`] for [`OF_THE_TERMINAL`]: whether the
+/// viewer has taken the terminal at some time.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Listening {
+    Yes,
+    No,
+}
+
+/// Who uses the terminal when `event` comes: whether interrupts are
+/// ignored now ([`ignore_interrupts`]), whether the viewer is there, and
+/// how long ago they were last ignored, if ever.
+pub fn terminal_user(
+    _event: ConsoleEvent,
+    ignoring: bool,
+    listening: Listening,
+    _ignored_ago: Option<Duration>,
+) -> TerminalUser {
+    match (ignoring, listening) {
+        (true, _) => TerminalUser::Program,
+        (false, Listening::Yes) => TerminalUser::Viewer,
+        (false, Listening::No) => TerminalUser::Nobody,
+    }
 }
 
 /// What pathlamp's control handler does with a [`ConsoleEvent`].
