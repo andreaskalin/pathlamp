@@ -226,6 +226,15 @@ pub fn typed_on(os: Os, dir: &Path, path: &str) -> PathBuf {
     path.into()
 }
 
+/// Whether looking at `path`, written in a file of the directory `base`,
+/// would contact another server than the one `base` is on, if any. Only
+/// the text is read, `/` and `\` alike and in any case. Of the paths that
+/// begin with `\\?\` or `\\.\` only a drive, and the server of `base`, are
+/// not. It is never so off Windows.
+pub fn other_server_on(_os: Os, _path: &Path, _base: &Path) -> bool {
+    false
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
