@@ -29,3 +29,24 @@ so that I need no configuration for the most common way out of a read-only viewe
 
 * **Crates:** pathlamp-keymap, pathlamp (tests). **Split roles** (P100).
 * **Points:** 1. **Model:** sonnet.
+
+## Test writer's notes (2026-12-25)
+
+* The binding goes in `base.toml`; the label is `"user.open_editor" = ["session", "open in
+  editor"]` in `labels.toml`. With it, the new tests passed.
+* The sheet of the vi document keys gets a 57th entry, so these existing tests fail with the
+  binding and their counts (and the comments on them) have to change, by someone allowed to:
+  * `crates/pathlamp-core/tests/help.rs`, `three_columns_of_the_vi_document_keys_are_twenty_four_lines`
+    (24 lines becomes 25; the name and comment say 24 and 56 too);
+  * `crates/pathlamp/tests/run.rs`, `help_open_with_three_columns_and_with_one_holds_the_same_entries_in_the_same_group_order`
+    (`56 + 7`);
+  * `crates/pathlamp-tui/tests/help.rs`, `at_80x24_..._all_but_seventeen_entries...` (`56 + 7`,
+    then possibly the list of keys below the screen) and `at_80x26_..._all_but_fourteen_entries...`
+    (the sheet's layout changes; the list of keys below the screen).
+
+  Only the first failing assertion of each was seen.
+* No existing test uses `E` as an unbound key. `windows_viewer.rs`, `windows_programs.rs` and
+  `windows_interrupts.rs` bind `E` to `user.open_editor` in a configuration file, which the
+  binding makes redundant but does not break.
+* A key's error is in the `dispatched` entry of `keys.feed`; the virtual client's status line
+  does not show it, so the help test compares that entry.
