@@ -124,6 +124,10 @@ pub fn suspend() -> Result<(), SuspendError> {
         }
         give_back(&mut state).map_err(SuspendError::Io)?;
     }
+    if lifecycle::ending() {
+        // Not stopped in the middle of the end.
+        lifecycle::wait_for_the_end();
+    }
     // Stopped outside the lock, so that the signal thread can resume.
     signals::stop_process_group().map_err(SuspendError::Io)
 }
