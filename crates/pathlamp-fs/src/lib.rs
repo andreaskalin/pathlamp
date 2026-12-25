@@ -205,6 +205,8 @@ fn canonical_lossy(path: &Path) -> PathBuf {
                 current.pop();
             }
             Component::CurDir => {}
+            // `C:` alone is the current directory of that drive.
+            Component::Prefix(_) => current.push(component),
             other => {
                 current.push(other);
                 if let Ok(real) = paths::canonicalize(&current) {
