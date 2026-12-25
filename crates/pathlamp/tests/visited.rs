@@ -104,3 +104,47 @@ fn ctl_style_listing_is_the_entries_array() {
     let list = sandbox.run("one", Some("state"), &["nav.visited"]);
     assert!(list["entries"][0]["last_visited_at"].as_u64().unwrap() > 0);
 }
+
+/// The list is found by the root's canonical path, and so is the list a
+/// file is put on.
+#[cfg(unix)]
+#[test]
+fn a_file_is_on_the_list_of_a_root_named_by_a_link() {
+    let sandbox = Sandbox::new();
+    let link = sandbox.root.join("link");
+    std::os::unix::fs::symlink(sandbox.root.join("home"), &link).unwrap();
+    let file = sandbox.root.join("home/a.md");
+    fs::write(&file, "# t\n").unwrap();
+    let mut command = common::pathlamp();
+    let output = command
+        .args(["run", "--batch"])
+        .current_dir(&sandbox.root)
+        .env("PATHLAMP_ROOT", &link)
+        .env("HOME", sandbox.root.join("home"))
+        .env_remove("XDG_STATE_HOME")
+        .env_remove("PATHLAMP_CONFIG")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .and_then(|mut child| {
+            let open = serde_json::json!({"jsonrpc": "2.0", "id": 1, "method": "doc.open",
+                "params": {"path": file}});
+            let list = serde_json::json!({"jsonrpc": "2.0", "id": 2, "method": "nav.visited"});
+            let mut stdin = child.stdin.take().unwrap();
+            std::io::Write::write_all(&mut stdin, format!("{open}\n{list}\n").as_bytes())?;
+            drop(stdin);
+            child.wait_with_output()
+        })
+        .unwrap();
+    let text = String::from_utf8(output.stdout).unwrap();
+    let answers: Vec<Value> = text
+        .lines()
+        .map(|line| serde_json::from_str(line).unwrap())
+        .collect();
+    let listed = answers.iter().find(|answer| answer["id"] == 2).unwrap();
+    assert_eq!(
+        listed["result"]["entries"][0]["path"],
+        file.to_str().unwrap(),
+        "{text}"
+    );
+}
