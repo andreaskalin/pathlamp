@@ -231,9 +231,16 @@ fn ci(options: &Options) -> Result<(), String> {
         test_only,
         ..options.clone()
     };
-    let ran = CI_ORDER
-        .iter()
-        .try_for_each(|name| run_named(name, &options));
+    let cross = cross_lints_in_ci(std::env::consts::OS, std::env::consts::ARCH, &options);
+    let ran = CI_ORDER.iter().try_for_each(|name| {
+        match (matches!(*name, "windows-lint" | "mac-lint"), &cross) {
+            (true, Err(reason)) => {
+                println!("xtask: {name}: skipped, {reason}");
+                Ok(())
+            }
+            _ => run_named(name, &options),
+        }
+    });
     // Checked after the whole run, on a pass and on a failure, so that the
     // directory is removed either way.
     match (ran, private.finish()) {
@@ -412,9 +419,26 @@ const MAC_TARGETS: [&str; 1] = ["aarch64-apple-darwin"];
 /// Whether `cargo xtask ci` runs the cross-target lints (`windows-lint`
 /// and `mac-lint`) on a host of `host_os` and `host_arch`, with `options`.
 /// `Err` gives the reason they are left out. They run only on x86_64 Linux
-/// and with the fixed command, so no other job repeats them.
+/// and in a run with no flags that change the build, since their command
+/// is fixed: any other run would only build the workspace again. Each lint
+/// run by name always runs, where its target is installed.
 fn cross_lints_in_ci(host_os: &str, host_arch: &str, options: &Options) -> Result<(), String> {
-    let _ = (host_os, host_arch, options);
+    if (host_os, host_arch) != ("linux", "x86_64") {
+        return Err(format!(
+            "they run only on x86_64 Linux, and the host is {host_os} {host_arch}"
+        ));
+    }
+    if options.target.is_some() {
+        return Err("--target is given, and the lints use their own targets".to_string());
+    }
+    if options.no_default_features {
+        return Err(
+            "--no-default-features is given, and the lints use their own flags".to_string(),
+        );
+    }
+    if !options.features.is_empty() {
+        return Err("--features is given, and the lints use their own flags".to_string());
+    }
     Ok(())
 }
 
@@ -429,13 +453,15 @@ fn first_installed_target<'a>(installed: &str, targets: &[&'a str]) -> Option<&'
 
 /// Lints every target of the workspace for Windows, so that Windows-only
 /// compile errors (mostly in test code) show up here and not in a CI run.
-/// Where no Windows target is installed it says so and passes.
+/// Where no Windows target is installed it says so and passes. `ci` runs it
+/// only where [`cross_lints_in_ci`] allows.
 fn windows_lint(options: &Options) -> bool {
     target_lint(options, "windows-lint", &WINDOWS_TARGETS, "target/win")
 }
 
 /// Lints every target of the workspace for macOS on Apple silicon, the way
 /// `windows-lint` does. Without the target installed it says so and passes.
+/// `ci` runs it only where [`cross_lints_in_ci`] allows.
 fn mac_lint(options: &Options) -> bool {
     target_lint(options, "mac-lint", &MAC_TARGETS, "target/mac")
 }
@@ -444,8 +470,8 @@ fn mac_lint(options: &Options) -> bool {
 /// first of `targets` that is installed, in its own `target_dir`, so the
 /// host build stays valid. It is without default features, as the
 /// grammars are C that a cross compiler may not have. The command is
-/// fixed: `--target` and `--features` of this run do not apply. Where
-/// none of `targets` is installed it says so and passes.
+/// fixed: `--target` and `--features` of this run do not apply. Where none
+/// of `targets` is installed it says so and passes.
 fn target_lint(options: &Options, step: &str, targets: &[&str], target_dir: &str) -> bool {
     let installed = Command::new("rustup")
         .args(["target", "list", "--installed"])
