@@ -41,7 +41,7 @@ history, `main` merged in, `red` and full `ci`, merge, "Verified" paragraph, pus
 ## Now
 
 * **Phase 5 (0.3): every story done;** four milestones wait for demos.
-* **Ready to do, release 2:** empty-entry-opens, test-program-died-on-macos (the first
+* **Ready to do, release 2:** empty-entry-opens, ansi-ratio-on-runners, test-program-died-on-macos (the first
   criterion), copy-refused-in-vte, daily-ci-only-after-a-change, links-to-a-pipe, blank-past-column-65535,
   code-span-places-crlf, back-to-the-row-in-a-changed-file,
   lower-screen-keeps-cursor, blank-last-line-after-reload,
