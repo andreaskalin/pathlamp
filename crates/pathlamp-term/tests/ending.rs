@@ -31,6 +31,15 @@ fn ended(steps: &[&str]) -> Harness {
     harness
 }
 
+/// On a Unix, whatever time it takes: a terminal that is not read would
+/// not take what gives it back either.
+#[test]
+fn a_frame_the_terminal_is_slow_to_take_is_waited_for_and_everything_given_back() {
+    let harness = ended(&["mouse", "title-allow", "enter", "held-frame=4000"]);
+    let output = String::from_utf8_lossy(&harness.output()).into_owned();
+    assert!(output.contains("held frame over"), "{output:?}");
+}
+
 #[test]
 fn a_frame_that_never_ends_does_not_keep_the_terminal_from_being_given_back() {
     let harness = ended(&["mouse", "title-allow", "enter", "stuck-frame"]);

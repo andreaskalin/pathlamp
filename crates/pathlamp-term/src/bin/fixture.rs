@@ -18,7 +18,9 @@
 //! input is not a terminal, what it holds) and `keys-beside-a-document`
 //! (this program again with `keys`, its standard input a pipe with
 //! [`DOCUMENT`]); `stuck-frame` (this process is sent `SIGTERM` in the
-//! middle of a frame that never ends) and `slow-end` (it is sent
+//! middle of a frame that never ends), `held-frame=MS` (the same with a
+//! frame that ends after that time, and more use of the terminal after
+//! it) and `slow-end` (it is sent
 //! `SIGTERM`, with a clean-up that takes a while, and the next step
 //! runs meanwhile); then prints `done` and exits.
 //! It accepts `--no-query`, which the harness passes by default, and
@@ -35,7 +37,8 @@ use pathlamp_platform::signals::{self, Signal};
 use pathlamp_platform::tty;
 use pathlamp_term::input::{Input, Reader};
 use pathlamp_term::{Overrides, detect};
-use pathlamp_term::{frame, lifecycle, mouse, title};
+use pathlamp_term::{clipboard, frame, lifecycle, mouse, suspend, title};
+use pathlamp_theme::Style;
 
 /// The hostile part of a panic message: an OSC that would set the
 /// window title (ESC, BEL) and a CSI introduced by the C1 byte U+009B.
@@ -156,6 +159,39 @@ fn draw_stuck_frame() -> io::Result<()> {
     .map(drop)
 }
 
+/// Draws a frame that takes `hold`, as one the terminal does not take
+/// for that long, and sends this process `SIGTERM` in it. Then uses the
+/// terminal in every way a viewer does, for longer than the clean-up of
+/// that end takes.
+fn draw_held_frame(hold: Duration) -> io::Result<()> {
+    lifecycle::on_signal_exit(|| thread::sleep(Duration::from_millis(1000)));
+    let caps = detect(&|_| None, &Overrides::default()).caps;
+    frame::draw_terminal(&caps, |frame| {
+        signals::send(std::process::id(), Signal::Term)?;
+        thread::sleep(hold);
+        frame.put(0, 0, "held frame over", &Style::default())
+    })?;
+    let end = Instant::now() + Duration::from_secs(4);
+    let mut said = false;
+    while Instant::now() < end {
+        frame::draw_terminal(&caps, |frame| {
+            frame.put(0, 1, "late frame", &Style::default())
+        })?;
+        let _ = mouse::set(false);
+        let _ = mouse::set(true);
+        title::set("late title")?;
+        let _ = clipboard::copy("late copy", false);
+        let _ = suspend::suspend();
+        if !said {
+            // Past the lock, which is not what this is about.
+            tty::unlocked_output()?.write_all(b"used it all\r\n")?;
+            said = true;
+        }
+        thread::sleep(Duration::from_millis(5));
+    }
+    Ok(())
+}
+
 /// Whether the main thread has gone on during the clean-up of
 /// [`end_slowly`].
 static WENT_ON: AtomicBool = AtomicBool::new(false);
@@ -178,6 +214,11 @@ fn end_slowly() -> io::Result<()> {
     say("going on")?;
     WENT_ON.store(true, Ordering::SeqCst);
     Ok(())
+}
+
+/// The `MS` of a step.
+fn millis(text: &str) -> Duration {
+    Duration::from_millis(text.parse().expect("a number of milliseconds"))
 }
 
 fn main() -> ExitCode {
@@ -225,10 +266,13 @@ fn main() -> ExitCode {
             "hold" => lifecycle::hold(HOLDING, 'q'),
             "keys" => report_keys(),
             "keys-beside-a-document" => report_keys_beside_a_document(),
+            _ if step.starts_with("held-frame=") => {
+                draw_held_frame(millis(&step["held-frame=".len()..]))
+            }
             _ if step.starts_with("title=") => title::set(&step["title=".len()..]),
             _ => {
                 eprintln!(
-                    "usage: pathlamp-term-fixture [--no-query] [enter|leave|mouse|mouse-on|mouse-off|in-place|no-paste|print|frame|worker-panic|panic|hostile-worker-panic|hostile-panic|title-allow|title=TEXT|stuck-frame|slow-end|hold|keys|keys-beside-a-document]..."
+                    "usage: pathlamp-term-fixture [--no-query] [enter|leave|mouse|mouse-on|mouse-off|in-place|no-paste|print|frame|worker-panic|panic|hostile-worker-panic|hostile-panic|title-allow|title=TEXT|stuck-frame|held-frame=MS|slow-end|hold|keys|keys-beside-a-document]..."
                 );
                 return ExitCode::from(2);
             }
