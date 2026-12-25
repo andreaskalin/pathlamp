@@ -223,28 +223,28 @@ pub const RUN_BY_OPEN: &[&str] = &[
 /// else [`RUN_BY_OPEN`] is about, with `pathext` the value of
 /// `PATHEXT`; `None` when it would not.
 ///
-/// Only Windows runs a file it is asked to open. There, the type is the
-/// name's last extension as Windows sees it: trailing dots and spaces
-/// dropped, and what follows a `:` (a stream of the file) ignored, so
-/// that `build.js.` or `build.js::$DATA` is `.js`. It runs when it is in
+/// Only Windows runs a file it is asked to open. There, a `:` in the
+/// name sets off a stream of the file, and each part between the `:` is
+/// judged: one that would run is enough, and the first such is returned,
+/// so that `build.js::$DATA` and `notes:build.js` are both `.js`. The
+/// type of a part is its last extension as Windows sees it, trailing
+/// dots and spaces dropped (`build.js.` is `.js`). It runs when it is in
 /// [`RUN_BY_OPEN`] or in `pathext`, compared without regard to case. A
-/// name with no extension never runs.
+/// part with no extension never runs.
 pub fn runs_as_program_on(os: crate::os::Os, name: &str, pathext: Option<&str>) -> Option<String> {
     if os != crate::os::Os::Windows {
         return None;
     }
-    let name = name.split(':').next().unwrap_or_default();
-    let name = name.trim_end_matches(['.', ' ']);
-    let (_, ext) = name.rsplit_once('.')?;
-    let ext = ext.to_lowercase();
-    if ext.is_empty() {
-        return None;
-    }
-    let in_pathext = pathext.unwrap_or_default().split(';').any(|entry| {
-        let entry = entry.trim();
-        entry.strip_prefix('.').unwrap_or(entry).to_lowercase() == ext
-    });
-    (in_pathext || RUN_BY_OPEN.contains(&ext.as_str())).then_some(ext)
+    name.split(':').find_map(|part| {
+        let part = part.trim_end_matches(['.', ' ']);
+        let (_, ext) = part.rsplit_once('.')?;
+        let ext = ext.to_lowercase();
+        let in_pathext = pathext.unwrap_or_default().split(';').any(|entry| {
+            let entry = entry.trim();
+            entry.strip_prefix('.').unwrap_or(entry).to_lowercase() == ext
+        });
+        (in_pathext || RUN_BY_OPEN.contains(&ext.as_str())).then_some(ext)
+    })
 }
 
 /// [`runs_as_program_on`] for the file `path` on this platform, with
