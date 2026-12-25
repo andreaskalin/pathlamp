@@ -34,6 +34,8 @@
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
+use pathlamp_platform::os::Os;
+
 use crate::Caps;
 
 /// The longest URI, in bytes as written, that becomes a hyperlink.
@@ -62,6 +64,13 @@ pub(crate) fn enclose(text: &str, uri: Option<&str>, caps: &Caps) -> String {
         Some(uri) => format!("\x1b]8;;{uri}\x1b\\{text}{CLOSER}"),
         None => text.to_owned(),
     }
+}
+
+/// The wire form of `uri` on `os`, or `None` when it may not be a
+/// hyperlink there.
+pub fn wire_on(os: Os, uri: &str) -> Option<String> {
+    let _ = os;
+    wire(uri)
 }
 
 /// The wire form of `uri`, or `None` when it may not be a hyperlink;
