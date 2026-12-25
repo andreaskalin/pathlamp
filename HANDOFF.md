@@ -9,9 +9,8 @@ append to it. Keep it under 120 lines. What a session did goes to
 file. Progress bars: `python3 plan/status.py`, never here.
 
 Updated 2026-12-25, night. **pathlamp 0.1.1 is on crates.io** (tag `v0.1.1` on `4d478d0d`),
-the first publish by GitHub. `main` has version 0.1.1 and all of the day. Story branches open:
-`search-finds-empty-lines` (reviewed and corrected; `red`, `ci`, merge left) and `file-links`
-(kept for after 0.2.0; the review is in windows-file-links).
+the first publish by GitHub. `main` has version 0.1.1 and all of the day. Story branch open:
+`file-links` (kept for after 0.2.0; the review is in windows-file-links).
 Full CI at 108d807a (run 51825672900): every job green but `macos`, where one test's terminal did
 not open; tried again since pty-open-again-macos (likely, not shown, to be enough).
 
@@ -42,7 +41,7 @@ history, `main` merged in, `red` and full `ci`, merge, "Verified" paragraph, pus
 ## Now
 
 * **Phase 5 (0.3): every story done;** four milestones wait for demos.
-* **Ready to do, release 2:** search-finds-empty-lines (under way), empty-entry-opens, test-program-died-on-macos (the first
+* **Ready to do, release 2:** empty-entry-opens, test-program-died-on-macos (the first
   criterion), copy-refused-in-vte, daily-ci-only-after-a-change, links-to-a-pipe, blank-past-column-65535,
   code-span-places-crlf, back-to-the-row-in-a-changed-file,
   lower-screen-keeps-cursor, blank-last-line-after-reload,

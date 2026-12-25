@@ -313,7 +313,7 @@ is `pathlamp`, P94, Andreas 2026-12-13):
 * [x] [Keys never wait for a search](milestone-2-packaging/keys-never-wait-for-a-search.md) — 8 pts (split from search-does-not-freeze, 2026-12-24; before 0.2.0; after search-only-what-is-shown; split roles)
 * [ ] [A request that searches does not hold the viewer](milestone-2-packaging/requests-never-hold-the-viewer.md) — 5 pts (split from search-does-not-freeze, 2026-12-24; after 0.2.0; after keys-never-wait-for-a-search; split roles)
 * [ ] [`search.matches` has a limit and says so](milestone-2-packaging/search-matches-limit.md) — 2 pts (split from search-does-not-freeze, 2026-12-24; after 0.2.0; split roles)
-* [ ] [`/^$` goes to the empty lines](milestone-2-packaging/search-finds-empty-lines.md) — 2 pts (found 2026-12-24 by the review of search-takes-a-pattern; split roles)
+* [x] [`/^$` goes to the empty lines](milestone-2-packaging/search-finds-empty-lines.md) — 2 pts (found 2026-12-24 by the review of search-takes-a-pattern; split roles)
 * [ ] [An empty line in a list of results can be opened](milestone-2-packaging/empty-entry-opens.md) — 2 pts (found 2026-12-25 by the review of search-finds-empty-lines; older; split roles)
 * [ ] [The format check does not grow out of a Windows command line](milestone-2-packaging/fmt-in-parts.md) — 1 pts (found 2026-12-24; split roles)
 * [ ] [Ptyxis, GNOME Terminal and other VTE terminals show what they can](milestone-2-packaging/vte-terminals.md) — 2 pts (Andreas, 2026-12-24; split roles)

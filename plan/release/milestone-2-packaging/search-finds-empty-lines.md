@@ -31,9 +31,9 @@ so that a pattern does what it does there.
 
 ## Acceptance criteria
 
-- [ ] `^$` and `^\s*$` go to empty lines, with `n`, `N`, a count and wrapping, with
+- [x] `^$` and `^\s*$` go to empty lines, with `n`, `N`, a count and wrapping, with
       LF and CRLF, and the reader sees where the cursor is.
-- [ ] `text.search`, `search.filter_lines` and the tree search give those lines; the
+- [x] `text.search`, `search.filter_lines` and the tree search give those lines; the
       descriptions say so.
 
 ## Execution notes
@@ -106,3 +106,7 @@ and right. Its two findings:
 **Left as they are:** a file that begins with a byte order mark has no empty first line for `^$`;
 a million empty lines are a million results for a script; empty lines at the end of a code block
 without its closing fence have no row in rendered markdown, so they are counted and not marked.
+
+**Verified (orchestrator, 2026-12-25):** `xtask red` passed, 12 of 12. Full `xtask ci`: 982 of
+982 groups of tests and every step. The orchestrator changed two older tests that pinned the old
+rule; the writer's are unchanged.
