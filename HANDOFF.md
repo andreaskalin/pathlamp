@@ -30,9 +30,8 @@ Updated 2026-12-24, 22:35 UTC. **pathlamp 0.1.0 is on crates.io** (23 crates, ta
 long-line-budgets-on-runners, yanked-crates-fail (1), windows-plain-paths (2),
 windows-ctrl-break (2), windows-viewer-tried (2: docs, README, his findings).
 
-**Windows (P113):** Andreas tries the viewer on Windows 11 from the branch
-`windows-viewer` (d75caa5a), perhaps on 2026-12-25; that is the open criterion of
-windows-viewer. If it goes badly the viewer is refused there again for 0.2.0. Windows-only
+**Windows (P113):** Andreas tried the viewer on Windows 11 on 2026-12-25, all right: it
+goes into 0.2.0. Windows-only
 tests run in a minute on GitHub from a temporary branch whose only workflow is a small
 probe (push the commit with that file in place of `.github/workflows`; delete it after).
 
