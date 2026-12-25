@@ -21,13 +21,13 @@ so that the editor and git work with no configuration.
 
 ## Acceptance criteria
 
-- [ ] The candidate names are a pure function of the name, `PATHEXT` and the system.
-- [ ] On the Windows runner: `notepad` and `git` are found; a program in the working
+- [x] The candidate names are a pure function of the name, `PATHEXT` and the system.
+- [x] On the Windows runner: `notepad` and `git` are found; a program in the working
       directory is not; a `.cmd` editor gets a file name with `&`, `%` and spaces whole,
       or a clear error, and runs nothing else.
-- [ ] On the Windows runner: `user.open_editor` with neither `VISUAL` nor `EDITOR` set
+- [x] On the Windows runner: `user.open_editor` with neither `VISUAL` nor `EDITOR` set
       starts Notepad, or a stand-in found by name.
-- [ ] `git.blame` answers in a repository on the Windows runner.
+- [x] `git.blame` answers in a repository on the Windows runner.
 
 ## Execution notes
 
@@ -52,3 +52,7 @@ so that the editor and git work with no configuration.
   weakness, by the reader's own choice of program.
 * The Windows CI job runs `programs_found` and `windows_programs`. No command's description
   changed.
+
+**On Windows (orchestrator, 2026-12-25):** on the red commits neither `git` nor `notepad` was
+found and `git.blame` failed (run 51744988950); with the implementation every test passes
+(run 51746240227), `git.blame` too: Git for Windows takes `-C` with the extended form of a path.
