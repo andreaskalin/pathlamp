@@ -139,13 +139,19 @@ pub fn opener_for(os: crate::os::Os) -> Vec<String> {
     words.iter().map(|word| (*word).to_owned()).collect()
 }
 
-/// The types the shell's `open` runs on Windows as a program or a
-/// script, whatever `PATHEXT` says: lower case, without the dot.
+/// The types that `user.open_with` does not give to the shell's `open`
+/// on Windows without a rule, whatever `PATHEXT` says: lower case,
+/// without the dot. Most are run as a program or a script; opening the
+/// others contacts a server or mounts a disk image.
+///
 /// Programs and installers, Windows Script Host's scripts (run with the
 /// reader's rights), PowerShell, HTML applications, control panel and
 /// console files, screen savers, shortcuts, registry files, ClickOnce
-/// applications, compiled help and troubleshooting packs; and the
-/// scripts that an installed Python, Git, Ruby or Perl runs (P85).
+/// applications, compiled help and troubleshooting packs; the scripts
+/// that an installed Python, Git, Ruby or Perl runs (P85); app packages,
+/// Java Web Start files and Excel add-ins; libraries, searches, pinned
+/// sites, themes and remote desktop connections, which may name a
+/// server; and disk images.
 pub const RUN_BY_OPEN: &[&str] = &[
     "exe",
     "com",
@@ -185,11 +191,29 @@ pub const RUN_BY_OPEN: &[&str] = &[
     "appinstaller",
     "msix",
     "diagcab",
+    "library-ms",
+    "searchconnector-ms",
+    "search-ms",
+    "website",
+    "theme",
+    "rdp",
+    "pyzw",
+    "rbw",
+    "appx",
+    "appxbundle",
+    "msixbundle",
+    "jnlp",
+    "xll",
+    "iso",
+    "img",
+    "vhd",
+    "vhdx",
 ];
 
 /// The extension of the file `name` (lower case, without the dot) when
-/// opening it with the shell's `open` on `os` would run it, with
-/// `pathext` the value of `PATHEXT`; `None` when it would not.
+/// opening it with the shell's `open` on `os` would run it, or do what
+/// else [`RUN_BY_OPEN`] is about, with `pathext` the value of
+/// `PATHEXT`; `None` when it would not.
 ///
 /// Only Windows runs a file it is asked to open. There, the type is the
 /// name's last extension as Windows sees it: trailing dots and spaces
