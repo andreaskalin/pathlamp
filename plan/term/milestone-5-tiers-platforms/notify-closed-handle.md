@@ -20,10 +20,15 @@ so that nothing in pathlamp stands still because of it.
 
 ## Acceptance criteria
 
-- [ ] The three tests side by side on GitHub's Windows, as often as they failed before: no hang.
-- [ ] The full suite passes with 8.2.2, and `cargo deny check`.
+- [x] The three tests side by side on GitHub's Windows, as often as they failed before: no hang.
+- [x] The full suite passes with 8.2.2, and `cargo deny check`.
 
 ## Execution notes
 
 * **Crates:** the workspace manifest. No behaviour of ours (`--allow-none`).
 * **Points:** 1. **Model:** opus. Before 0.2.0.
+
+**Verified (orchestrator, 2026-12-25):** 5,578 runs on GitHub's Windows without a hang (run
+51824772507), where 8.2.0 hung on each of four machines (run 51824240036, after 9 to 590). On macOS,
+where 8.2.2 has another binding to the system, pathlamp-fs passes on Intel and arm64 (run
+51824776721). Full `xtask ci` passed on b984ebea.
