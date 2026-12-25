@@ -5,8 +5,8 @@
 //! reading them took more than ten times as long as the rest of the
 //! command.
 //!
-//! The bound is a ratio of two medians on the same machine, so it holds
-//! for any build and a loaded machine.
+//! The bound is a ratio of two times on the same machine, each the fastest
+//! of some runs, so it holds for any build and a loaded machine.
 
 mod mouse_common;
 
@@ -37,27 +37,26 @@ fn searching(first: &str) -> (EventLoop, TempDir) {
     (view, tmp)
 }
 
-/// The median time of `command` over some runs, each after `before`.
-fn median(view: &mut EventLoop, before: &(&str, Value), command: &(&str, Value)) -> Duration {
-    let mut times: Vec<Duration> = (0..5)
+/// The fastest time of `command` over some runs, each after `before`.
+fn fastest(view: &mut EventLoop, before: &(&str, Value), command: &(&str, Value)) -> Duration {
+    (0..5)
         .map(|_| {
             ok(view, before.0, before.1.clone());
             let started = Instant::now();
             ok(view, command.0, command.1.clone());
             started.elapsed()
         })
-        .collect();
-    times.sort();
-    times[times.len() / 2]
+        .min()
+        .unwrap()
 }
 
 fn assert_costs_the_same(before: (&str, Value), command: (&str, Value)) {
     let (mut on, _on) = searching("x");
     let (mut beside, _beside) = searching("y x");
-    let at_start = median(&mut on, &before, &command);
+    let at_start = fastest(&mut on, &before, &command);
     let line = ok(&mut on, "view.cursor", json!({}))["line"].clone();
     assert_eq!(line, 1, "the premise: on the match it began at");
-    let elsewhere = median(&mut beside, &before, &command);
+    let elsewhere = fastest(&mut beside, &before, &command);
     println!("{}: {at_start:?} against {elsewhere:?}", command.0);
     assert!(
         at_start < elsewhere * RATIO,
