@@ -489,4 +489,17 @@ mod tests {
              no rule can name the type"
         );
     }
+
+    #[test]
+    fn a_file_whose_own_path_is_not_known_is_refused() {
+        let unknown = io::Error::other("incorrect function");
+        let error = judged("/a/note.txt", Err(unknown)).unwrap_err();
+        assert_eq!(error.code(), 1003);
+        assert_eq!(error.kind(), "fs.unreadable");
+        assert_eq!(
+            error.message(),
+            "cannot tell which file `/a/note.txt` leads to, and so whether it would run \
+             as a program: incorrect function"
+        );
+    }
 }
