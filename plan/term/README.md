@@ -108,10 +108,10 @@ Design stances:
   and a runtime toggle that gives the mouse back.
   Demo: click and scroll inside pathlamp in a zellij pane, then toggle
   the mouse off and select text with zellij's own selection.
-* [ ] **Milestone 5 — Tiers and platforms** ([milestone-5-tiers-platforms.md](milestone-5-tiers-platforms.md)) — 98 pts
+* [ ] **Milestone 5 — Tiers and platforms** ([milestone-5-tiers-platforms.md](milestone-5-tiers-platforms.md)) — 100 pts
   Plain output when there is no terminal, old-terminal support down to
   vt100, multiplexer smoke tests, and macOS and best-effort Windows.
   Demo: `TERM=vt100 pathlamp README.md` renders mono, ASCII, keyboard
   only.
 
-Total: 173 pts across 5 milestones.
+Total: 175 pts across 5 milestones.

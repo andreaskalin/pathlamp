@@ -18,7 +18,7 @@ two stress rounds run last (`keys-final.sh`, logs `keys-ci2.log` and `keys-stres
 `/tmp/claude-1000/s/183679080781/scratchpad`). Then merge.
 
 **Before 0.2.0 is published** (P111, P113; Andreas says when): keys-never-wait,
-windows-file-links (2), windows-viewer-tried (2: docs, README, his findings). For the release
+windows-file-links (2, `../pathlamp-wt/file-links`), windows-config-file (2), windows-viewer-tried (2: docs, README, his findings). For the release
 notes: bookmarks and search history of 0.1.x on Windows are not found again
 (windows-plain-paths); more file types are refused by `user.open_with` there.
 
