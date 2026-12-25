@@ -63,27 +63,50 @@ fn bytes_of(text: &TextStore, lines: &Span) -> Span {
     start(lines.start).unwrap_or(len)..start(lines.end).unwrap_or(len)
 }
 
-/// The non-empty matches in `bytes` of `text`, in order. `keep_going` is
-/// asked before each run of the engine; after [`Stopped`] there is no more
-/// to ask for.
-fn matches(
+/// The matches in `bytes` of `text`, whole lines, in order: those with a
+/// character in them, and those of no character that are an empty line.
+/// `keep_going` is asked before each run of the engine; after [`Stopped`]
+/// there is no more to ask for.
+///
+/// The engine is run from place to place here, since the `find_iter` of a
+/// [`Regex`] gives no match of no character where the one before it ends.
+pub(crate) fn matches(
     regex: &Regex,
     text: &TextStore,
     bytes: Span,
     keep_going: &mut impl FnMut() -> bool,
 ) -> impl Iterator<Item = Result<Span, Stopped>> {
-    let mut found = regex.find_iter(&text.text()[bytes.clone()]);
+    let lines = &text.text()[bytes.clone()];
+    let mut from = 0;
     std::iter::from_fn(move || {
-        loop {
+        while from <= lines.len() {
             if !keep_going() {
                 return Some(Err(Stopped));
             }
-            let found = found.next()?;
-            if !found.is_empty() {
+            let found = regex.find_at(lines, from)?;
+            from = found.end();
+            if found.is_empty() {
+                from += lines[from..].chars().next().map_or(1, char::len_utf8);
+            }
+            if !found.is_empty() || is_empty_line(lines, found.start()) {
                 return Some(Ok(bytes.start + found.start()..bytes.start + found.end()));
             }
         }
+        None
     })
+}
+
+/// Whether an empty line starts at the byte offset `at` of `lines`, which
+/// are whole: a line end is there, and before it another or nothing. Not so
+/// between a CR and its LF, nor after the last line end.
+fn is_empty_line(lines: &str, at: usize) -> bool {
+    let bytes = lines.as_bytes();
+    let before = at.checked_sub(1).map(|before| bytes[before]);
+    match bytes.get(at) {
+        Some(b'\n') => matches!(before, None | Some(b'\n')),
+        Some(b'\r') => matches!(before, None | Some(b'\n' | b'\r')),
+        _ => false,
+    }
 }
 
 impl Matcher {

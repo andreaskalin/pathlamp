@@ -64,10 +64,11 @@ impl std::fmt::Display for PatternError {
 
 impl std::error::Error for PatternError {}
 
-/// Every non-empty, non-overlapping match of `query` in `text`, in order.
-/// An empty pattern matches nothing. In regex mode `^` and `$` match at
-/// line boundaries, and a match stays within its line unless the pattern
-/// names a line end.
+/// Every match of `query` in `text`, in order; they do not overlap. A match
+/// of no character counts on an empty line only, and is the place where the
+/// line starts. An empty pattern matches nothing. In regex mode `^` and `$`
+/// match at line boundaries, and a match stays within its line unless the
+/// pattern names a line end.
 pub fn find(text: &TextStore, query: &Query) -> Result<Vec<Range>, PatternError> {
     Ok(Matcher::for_text(query, text)?.find(text))
 }
@@ -216,10 +217,12 @@ impl Matcher {
     }
 }
 
-/// Every non-empty match of `regex` in `text`.
+/// Every match of `regex` in `text`.
 fn ranges(regex: &regex::Regex, text: &TextStore) -> Vec<Range> {
-    let matches = regex.find_iter(text.text()).filter(|m| !m.is_empty());
-    with_positions(text, matches.map(|m| m.range()))
+    let all = 0..text.text().len();
+    let mut never_stop = || true;
+    let matches = shown::matches(regex, text, all, &mut never_stop);
+    with_positions(text, matches.map_while(Result::ok))
 }
 
 /// The ranges of `spans`, byte offsets in `text` in their order. Each
