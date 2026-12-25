@@ -70,4 +70,4 @@ Design stances:
   Demo: the terminal set-up guide, followed on a fresh zellij
   configuration, gives working clipboard and colours.
 
-Total: 725 pts across 3 milestones.
+Total: 726 pts across 3 milestones.
