@@ -6,6 +6,7 @@
 //! compared in lower case.
 
 use pathlamp_platform::clipboard::Os;
+use pathlamp_platform::editor::default_editors_for;
 use pathlamp_platform::spawn::program_names_on;
 
 /// `PATHEXT` as Windows sets it.
@@ -103,4 +104,19 @@ fn an_editor_that_is_a_cmd_is_looked_for_as_one_and_never_as_the_script_beside_i
     let names = on_windows("code", Some(USUAL));
     assert!(names.contains(&"code.cmd".to_owned()), "{names:?}");
     assert!(!names.contains(&"code".to_owned()), "{names:?}");
+}
+
+/// What pathlamp starts by itself: the default editor, git and the
+/// clipboard's program.
+#[test]
+fn the_programs_pathlamp_names_itself_are_looked_for_as_the_files_windows_has() {
+    let mut names = default_editors_for(Os::Windows);
+    names.push("git");
+    for name in names {
+        for pathext in [None, Some(USUAL)] {
+            let files = on_windows(name, pathext);
+            assert!(files.contains(&format!("{name}.exe")), "{files:?}");
+        }
+    }
+    assert_eq!(on_windows("clip.exe", Some(USUAL)), ["clip.exe"]);
 }

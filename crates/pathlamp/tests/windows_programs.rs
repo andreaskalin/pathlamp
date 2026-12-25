@@ -14,7 +14,9 @@ use std::sync::mpsc;
 use std::thread;
 
 use pathlamp_ptytest::{Harness, Screen};
-use pseudo_console::{DEADLINE, after, start, type_keys, wait, wait_shell_end, wait_text};
+use pseudo_console::{
+    DEADLINE, PATHLAMP, after, start, type_keys, wait, wait_shell_end, wait_text,
+};
 
 /// A variable whose value, put into a command line, ends the quotes
 /// around it and runs `clmark`.
@@ -175,6 +177,83 @@ fn a_cmd_editor_named_without_its_extension_gets_the_document_s_name_whole() {
         .env("PATH", desk.dir.join("bin"));
     let output = output_of(&mut command);
     assert!(desk.bin("marker").exists(), "{output:?}");
+}
+
+// The default editor.
+
+#[test]
+fn with_neither_visual_nor_editor_set_the_notepad_on_path_opens_the_document() {
+    let desk = Desk::new("doc.md");
+    desk.editor("notepad");
+    // The harness gives the viewer no variable but its own and these.
+    let terminal = desk.view(&[]);
+    let [file, more] = desk.edit(&terminal);
+    assert_same_file(&file, &desk.document);
+    assert_eq!(more, "", "Notepad takes a file and no position");
+}
+
+// Git.
+
+/// Git's own variables: the repository and the configuration are the
+/// test's.
+fn with_own_git(command: &mut Command, home: &Path) {
+    for (name, _) in std::env::vars_os() {
+        if name.to_string_lossy().to_uppercase().starts_with("GIT_") {
+            command.env_remove(name);
+        }
+    }
+    command
+        .env("GIT_CONFIG_NOSYSTEM", "1")
+        .env("HOME", home)
+        .env("USERPROFILE", home)
+        .env_remove("XDG_CONFIG_HOME");
+}
+
+#[test]
+fn git_blame_answers_in_a_repository() {
+    let temp = tempfile::tempdir().unwrap();
+    let home = temp.path().join("home");
+    let repo = temp.path().join("repo");
+    for dir in [&home, &repo] {
+        fs::create_dir(dir).unwrap();
+    }
+    let file = repo.join("notes.txt");
+    fs::write(&file, "one\ntwo\nthree\n").unwrap();
+    let git = |args: &[&str]| {
+        let mut command = Command::new("git");
+        with_own_git(&mut command, &home);
+        command
+            .args([
+                "-c",
+                "user.name=Alice",
+                "-c",
+                "user.email=alice@example.com",
+            ])
+            .args(args)
+            .current_dir(&repo);
+        let output = output_of(&mut command);
+        assert!(output.status.success(), "git {args:?}: {output:?}");
+    };
+    git(&["init", "-q"]);
+    git(&["add", "notes.txt"]);
+    git(&["commit", "-q", "-m", "Add notes"]);
+
+    let mut command = Command::new(PATHLAMP);
+    with_own_git(&mut command, &home);
+    // Not in the repository: the file's directory is what counts.
+    command.current_dir(&home).args([
+        "run",
+        "git.blame",
+        &format!("path={}", file.display()),
+        "--wait",
+    ]);
+    let output = output_of(&mut command);
+    assert!(output.status.success(), "{output:?}");
+    let result: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(result["kind"], "blame", "{result}");
+    assert_eq!(result["blocks"], 3, "{result}");
+    let blamed = result["path"].as_str().unwrap();
+    assert_same_file(blamed.strip_prefix("git:blame:").unwrap(), &file);
 }
 
 #[test]
