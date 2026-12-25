@@ -619,9 +619,9 @@ pub(crate) fn paint(view: &ViewState, buffer: &mut Buffer, left: u16, rows: u16)
     } else if place.drawn {
         let shows = |offset| offset == place.offset;
         crate::search_marks::paint_cells(view, buffer, left, rows, shows, lit);
-    } else if area.empty_row(area.cursor) {
-        if let Some(cell) = area.empty_cell(buffer, left, rows, area.cursor) {
-            lit(cell);
-        }
+    } else if area.empty_row(area.cursor)
+        && let Some(cell) = area.empty_cell(buffer, left, rows, area.cursor)
+    {
+        lit(cell);
     }
 }
