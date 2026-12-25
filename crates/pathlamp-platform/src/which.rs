@@ -91,3 +91,24 @@ fn is_executable(path: &Path) -> bool {
         metadata.is_file()
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_odd_pathext_changes_neither_a_whole_name_nor_the_types() {
+        let names = |program, pathext| program_names_on(Os::Windows, program, Some(pathext));
+        for pathext in [".CMD", ".JS;.VBS", ";", "exe"] {
+            assert_eq!(names("clip.exe", pathext), ["clip.exe"], "{pathext}");
+        }
+        for pathext in [".JS;.VBS", ";", "exe"] {
+            assert_eq!(
+                names("git", pathext),
+                ["git.com", "git.exe", "git.bat", "git.cmd"],
+                "{pathext}"
+            );
+        }
+        assert_eq!(names("git", ";.Exe; .CMD ;"), ["git.exe", "git.cmd"]);
+    }
+}
