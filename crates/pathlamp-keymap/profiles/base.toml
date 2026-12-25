@@ -26,6 +26,7 @@ document = [
     ["x", "view.record"],
     ["W", "view.wrap"],
     ["=", "view.format"],
+    ["E", "user.open_editor"],
     ["f1", "help.open"],
     ["q", "session.close"],
 ]

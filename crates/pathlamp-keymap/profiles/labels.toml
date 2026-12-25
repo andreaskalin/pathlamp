@@ -119,6 +119,7 @@ links = "Links & history"
 
 # session
 "prompt.open kind=command" = ["session", "command prompt"]
+"user.open_editor" = ["session", "open in editor"]
 "term.suspend" = ["session", "suspend"]
 "session.close" = ["session", "quit"]
 "help.open" = ["session", "help"]
