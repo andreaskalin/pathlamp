@@ -388,10 +388,21 @@ fn give_back_screen(out: &mut impl Write, taken: Screen) -> io::Result<()> {
 }
 
 /// How long the end of the process waits for the lock and for the
-/// terminal to be given back, and then for the terminal to take what
-/// [`force_back`] writes. Together well below the five seconds Windows
+/// terminal to be given back, before [`force_back`]; for ever if `None`.
+static END_LIMIT: Mutex<Option<Duration>> = Mutex::new(signals::END_LIMIT);
+
+/// Sets how long the end of the process waits before it forces the
+/// terminal back, which otherwise is the system's
+/// ([`signals::END_LIMIT`]): for the tests of the forced end on a system
+/// that has none.
+#[doc(hidden)]
+pub fn limit_end(limit: Option<Duration>) {
+    *END_LIMIT.lock().unwrap_or_else(|e| e.into_inner()) = limit;
+}
+
+/// How long [`force_back`] waits for the terminal to take what it
+/// writes. With the limit before it well below the five seconds Windows
 /// gives a program whose console closes.
-const PATIENCE: Duration = Duration::from_secs(2);
 const FORCED_PATIENCE: Duration = Duration::from_millis(500);
 
 /// Gives the terminal back past every lock that is held while it is
@@ -552,26 +563,37 @@ fn guard() -> io::Result<()> {
     Ok(())
 }
 
+/// Gives the terminal back for the end of the process, once the lock is
+/// free. Too late, if it is [`ENDING`] by then: forced.
+fn restore_for_the_end() {
+    let mut state = lock();
+    if !ENDING.swap(true, Ordering::SeqCst) {
+        state.suspended = false;
+        let _ = restore(&mut state);
+    }
+}
+
 /// Ends the process for `signal`: gives the terminal back, runs the
 /// [`on_signal_exit`] cleanup and exits. Another thread may hold the lock
 /// for as long as the terminal takes nothing, and giving it back writes
-/// too, so that is done on a thread of its own, and past the lock when
-/// it has not happened within [`PATIENCE`].
+/// too. Where that may not last ([`END_LIMIT`]) it is done on a thread of
+/// its own, and past the lock when it has not happened in time.
 fn end(signal: Signal) -> ! {
-    let (restored, wait) = mpsc::channel();
-    // Without the thread the wait is over at once.
-    let _ = thread::Builder::new().spawn(move || {
-        let mut state = lock();
-        // Too late, if it is ending already: forced.
-        if !ENDING.swap(true, Ordering::SeqCst) {
-            state.suspended = false;
-            let _ = restore(&mut state);
-            let _ = restored.send(());
+    let limit = *END_LIMIT.lock().unwrap_or_else(|e| e.into_inner());
+    match limit {
+        None => restore_for_the_end(),
+        Some(limit) => {
+            let (restored, wait) = mpsc::channel();
+            // Without the thread the wait is over at once.
+            let _ = thread::Builder::new().spawn(move || {
+                restore_for_the_end();
+                let _ = restored.send(());
+            });
+            if wait.recv_timeout(limit).is_err() {
+                ENDING.store(true, Ordering::SeqCst);
+                force_back();
+            }
         }
-    });
-    if wait.recv_timeout(PATIENCE).is_err() {
-        ENDING.store(true, Ordering::SeqCst);
-        force_back();
     }
     if let Some(cleanup) = ON_SIGNAL_EXIT
         .lock()

@@ -40,9 +40,10 @@ fn a_frame_the_terminal_is_slow_to_take_is_waited_for_and_everything_given_back(
     assert!(output.contains("held frame over"), "{output:?}");
 }
 
+/// Where the end has a limit, as on Windows.
 #[test]
 fn a_frame_that_never_ends_does_not_keep_the_terminal_from_being_given_back() {
-    let harness = ended(&["mouse", "title-allow", "enter", "stuck-frame"]);
+    let harness = ended(&["mouse", "title-allow", "enter", "limit=200", "stuck-frame"]);
     let output = String::from_utf8_lossy(&harness.output()).into_owned();
     for off in ["\x1b[?1006l\x1b[?1002l\x1b[?1000l", "\x1b[23;2t"] {
         assert!(output.contains(off), "no {off:?} in {output:?}");

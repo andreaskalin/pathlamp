@@ -73,6 +73,13 @@ pub fn send_to_group(group: u32, signal: Signal) -> io::Result<()> {
 /// the process and, on a Unix, those that stop and continue it.
 pub const OF_THE_TERMINAL: &[Signal] = imp::OF_THE_TERMINAL;
 
+/// How long an end by one of [`OF_THE_TERMINAL`] may wait for the
+/// terminal to take what is written to it, before it is given back
+/// without that. `None` on a Unix: a terminal that takes nothing would
+/// not take what gives it back either, and nobody but the sender of the
+/// signal waits. Windows ends the process after five seconds.
+pub const END_LIMIT: Option<Duration> = imp::END_LIMIT;
+
 /// Starts receiving `signals` in this process. Until the listener is
 /// dropped they no longer have their default effect; they are queued
 /// for [`Listener`] instead.
@@ -338,6 +345,7 @@ pub(crate) use imp::handle_console_events;
 #[cfg(unix)]
 mod imp {
     use std::io;
+    use std::time::Duration;
 
     use signal_hook::consts::signal::{
         SIGCONT, SIGHUP, SIGINT, SIGKILL, SIGTERM, SIGTSTP, SIGWINCH,
@@ -423,6 +431,8 @@ mod imp {
     }
 
     pub const OF_THE_TERMINAL: &[Signal] = &[Signal::Term, Signal::Hup, Signal::Tstp, Signal::Cont];
+
+    pub const END_LIMIT: Option<Duration> = None;
 
     pub struct Listener(Signals);
 
@@ -566,6 +576,8 @@ mod imp {
     }
 
     pub const OF_THE_TERMINAL: &[Signal] = &[Signal::Int, Signal::Hup, Signal::Term];
+
+    pub const END_LIMIT: Option<Duration> = Some(Duration::from_secs(2));
 
     /// Where the handler sends what the one who took the terminal is to
     /// end with. Locked only to set it or to send, neither of which waits.
