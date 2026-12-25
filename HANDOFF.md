@@ -28,7 +28,7 @@ ended: look) and **`linux-musl`: `a_followed_link_to_another_server_opens_the_fi
    `untracked/demos-2026-12-25-windows.md` brought up to date: the warning and the
    `PATHLAMP_CONFIG` steps go, `%APPDATA%\pathlamp\config.toml` comes in. The binary there now
    has the hole that windows-no-uninvited-contact closed: he waits for the new one.
-5. Full CI on GitHub green (three more of five for long-line-budgets-on-runners), his word.
+5. Full CI on GitHub green, his word.
 
 Release notes of 0.2.0: bookmarks and search history of 0.1.x on Windows are not found again; a
 configuration under `HOME\.config` there moves to `%APPDATA%\pathlamp`; more file types are
@@ -73,7 +73,6 @@ history, `main` merged in, `red` and full `ci`, merge, "Verified" paragraph, pus
    with random sequences compared with `main`: each has found something.
 
 ## Waiting on Andreas
-
 * **Demos, when he has time:** code 3 and git 2
   (`untracked/demos-2026-12-11.md`), code 6
   (`untracked/demos-2026-12-14.md`), ext 3
@@ -86,15 +85,13 @@ history, `main` merged in, `red` and full `ci`, merge, "Verified" paragraph, pus
 ## How to verify on this machine (the incus container)
 
 * Run cargo and tests as `nice -n 19 ionice -c3 taskset -c 0-7,10-31`,
-  with `TMPDIR=/var/tmp` in front. The container already has only those
-  CPUs; the prefix stays, for the host's faulty CPUs 8 and 9. Brief agents
-  the same.
+  with `TMPDIR=/var/tmp` in front. The prefix keeps
+  off the host's faulty CPUs 8 and 9. Brief agents the same.
 * Andreas's `pathlamp` runs `~/devel/pathlamp/target/release/pathlamp`, the
   same path on the host: rebuild it here after merges.
 * At most two story worktrees, in `../pathlamp-wt/`; keep 60 GB free. A
   worktree's `target/` grows to 70-110 GB; `main`'s `target/debug` (50 GB
-  after a full run) may be deleted when the disk is low. Three builds at once took the disk
-  to 31 GB on 12-24, and a full `ci` beside a stress run filled it on 12-25, which stops the
+  after a full run) may be deleted when the disk is low. A full `ci` beside a stress run filled it on 12-25, which stops the
   host too: one full build at a time, and never beside a stress run.
 * `python3 untracked/tools/prune.py <worktree>` deletes superseded test programs
   (20 to 50 GB each time): between a red check and the suite, never during a stress run
@@ -110,12 +107,9 @@ history, `main` merged in, `red` and full `ci`, merge, "Verified" paragraph, pus
 * Pushing: `git push origin main` over ssh (`github-private`); the key has
   no passphrase now, no `ssh-add` needed. `gh auth status` shows only
   `andreaskalin`; check it before every `gh` call.
-* A killed `xtask red` leaves wrong builds: remove its checkout
-  (`target/xtask-red`) and `target/debug/.fingerprint/pathlamp-*`.
 * `xtask red` never beside an implementer in the same worktree: tests that
   run the real binary may get the fixed one.
-* Agents share the session's scratchpad: give each its own subdirectory in
-  the brief (two overwrote each other's script on 12-23).
+* Agents share the session's scratchpad: give each its own subdirectory.
 * Kill by PID only; never SIGSTOP a background job's top process; no
   stress, soak or mutants runs overnight.
 
