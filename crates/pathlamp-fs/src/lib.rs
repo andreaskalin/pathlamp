@@ -57,6 +57,20 @@ pub struct Resolved {
     /// The resolved path, with symbolic links followed, is not inside the
     /// project root.
     pub outside_root: bool,
+    /// The target is on another server than the document and nobody asked
+    /// for it, so it was not looked at: `exists` is then false and
+    /// `outside_root` true.
+    pub unchecked: bool,
+}
+
+/// Who asks what a target is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Ask {
+    /// The text it is written in, which is only shown: another server
+    /// than the document's is not contacted.
+    Text,
+    /// The reader, who follows it or names it in a command.
+    Reader,
 }
 
 /// Resolves `target`, as written in the document `from`.
@@ -67,11 +81,17 @@ pub struct Resolved {
 /// `#L<n>`, `#<slug>` or `:<line>[:<col>]` suffix is split off. A target
 /// that matches nothing is still returned, with `exists` false.
 pub fn resolve(target: &str, from: &Path, fallback_root: &Path) -> Resolved {
-    resolve_in(&Sight::default(), target, from, fallback_root)
+    resolve_in(&Sight::default(), Ask::Text, target, from, fallback_root)
 }
 
-/// [`resolve`] in `sight`: nothing else looks at the disk.
-pub fn resolve_in(sight: &Sight, target: &str, from: &Path, fallback_root: &Path) -> Resolved {
+/// [`resolve`] in `sight`, for `ask`: nothing else looks at the disk.
+pub fn resolve_in(
+    sight: &Sight,
+    _ask: Ask,
+    target: &str,
+    from: &Path,
+    fallback_root: &Path,
+) -> Resolved {
     let decoded = percent_decode(target);
     let (name, anchor, pos) = split_suffix(&decoded);
 
@@ -110,6 +130,7 @@ pub fn resolve_in(sight: &Sight, target: &str, from: &Path, fallback_root: &Path
         anchor,
         pos,
         outside_root,
+        unchecked: false,
     }
 }
 

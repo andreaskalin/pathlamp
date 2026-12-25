@@ -178,6 +178,10 @@ pub fn join(dir: &Path, path: &str) -> PathBuf {
 /// [`join`] on `os`.
 pub fn join_on(os: Os, dir: &Path, path: &str) -> PathBuf {
     let joined = match os {
+        // Off Windows `Path::join` takes a path on a server for a name.
+        Os::Windows if !cfg!(windows) && path.replace('/', r"\").starts_with(r"\\") => {
+            return path.into();
+        }
         Os::Windows => dir.to_str().and_then(|dir| join_extended(dir, path)),
         Os::Unix | Os::MacOs => None,
     };

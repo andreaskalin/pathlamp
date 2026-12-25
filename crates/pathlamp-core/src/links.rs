@@ -421,7 +421,7 @@ fn check(
     project: &mut Project<'_>,
     sight: &Sight,
 ) -> Check {
-    if pathlamp_fs::resolve_in(sight, target, from, root).exists {
+    if pathlamp_fs::resolve_in(sight, pathlamp_fs::Ask::Text, target, from, root).exists {
         return Check::Exists;
     }
     let (name, position) = pathlamp_nav::split_position(target);

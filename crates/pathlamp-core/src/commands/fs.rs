@@ -83,7 +83,13 @@ pub(crate) fn fallback_root() -> std::path::PathBuf {
 /// the root when `from` is in no git work tree. It is looked at in
 /// `sight`.
 pub(super) fn resolve_target(sight: &Sight, target: &str, from: &Path) -> pathlamp_fs::Resolved {
-    pathlamp_fs::resolve_in(sight, target, from, &fallback_root())
+    pathlamp_fs::resolve_in(
+        sight,
+        pathlamp_fs::Ask::Text,
+        target,
+        from,
+        &fallback_root(),
+    )
 }
 
 /// The user's home directory, from the process environment (`HOME`;
