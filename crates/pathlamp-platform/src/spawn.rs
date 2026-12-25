@@ -40,21 +40,39 @@ impl std::fmt::Display for StartError {
 
 impl std::error::Error for StartError {}
 
+/// The variable that keeps Windows' `cmd` from looking in the working
+/// directory for a program called by its bare name. It counts as set
+/// whatever its value.
+const PATH_ONLY: &str = "NoDefaultCurrentDirectoryInExePath";
+
 /// The variables a program started on `os` gets beside those of `env`,
 /// where `inherited` says whether pathlamp's own environment has a
 /// variable.
+///
+/// On Windows it is the one that has a script find the programs it calls
+/// on `PATH` only: the working directory may be a repository somebody
+/// else wrote. It is left out when it is inherited, or when `env` sets
+/// or removes it.
 pub fn added_env_on(
     os: crate::os::Os,
     inherited: &dyn Fn(&str) -> bool,
     env: &[(OsString, Option<OsString>)],
 ) -> Vec<(OsString, OsString)> {
-    let _ = (os, inherited, env);
-    Vec::new()
+    let named = env
+        .iter()
+        .any(|(name, _)| name.eq_ignore_ascii_case(PATH_ONLY));
+    if os != crate::os::Os::Windows || named || inherited(PATH_ONLY) {
+        return Vec::new();
+    }
+    vec![(PATH_ONLY.into(), "1".into())]
 }
 
 /// Sets (`Some`) or removes (`None`) each variable of `env` in the
-/// environment `command` inherits from pathlamp.
+/// environment `command` inherits from pathlamp, and adds those of
+/// [`added_env_on`]. Every program pathlamp starts goes through here.
 pub(crate) fn apply_env(command: &mut std::process::Command, env: &[(OsString, Option<OsString>)]) {
+    let inherited = |name: &str| std::env::var_os(name).is_some();
+    command.envs(added_env_on(crate::os::current_os(), &inherited, env));
     for (name, value) in env {
         match value {
             Some(value) => command.env(name, value),
