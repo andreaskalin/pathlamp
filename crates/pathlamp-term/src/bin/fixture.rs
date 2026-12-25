@@ -26,9 +26,9 @@
 
 use std::io::{self, IsTerminal, Write};
 use std::process::{Command, ExitCode, Stdio};
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use crossterm::event::{DisableBracketedPaste, EnableBracketedPaste, Event, KeyCode, KeyModifiers};
 use pathlamp_platform::signals::{self, Signal};
@@ -156,14 +156,27 @@ fn draw_stuck_frame() -> io::Result<()> {
     .map(drop)
 }
 
+/// Whether the main thread has gone on during the clean-up of
+/// [`end_slowly`].
+static WENT_ON: AtomicBool = AtomicBool::new(false);
+
 /// Sends this process `SIGTERM` and returns once the terminal is given
-/// back, while the clean-up still runs.
+/// back, while the clean-up still runs: it waits until this has written
+/// `going on` and returned, and then for the next step to do its harm.
 fn end_slowly() -> io::Result<()> {
-    lifecycle::on_signal_exit(|| thread::sleep(Duration::from_millis(500)));
+    lifecycle::on_signal_exit(|| {
+        let limit = Instant::now() + Duration::from_secs(10);
+        while !WENT_ON.load(Ordering::SeqCst) && Instant::now() < limit {
+            thread::sleep(Duration::from_millis(1));
+        }
+        thread::sleep(Duration::from_millis(300));
+    });
     signals::send(std::process::id(), Signal::Term)?;
     while lifecycle::entered() {
         thread::sleep(Duration::from_millis(1));
     }
+    say("going on")?;
+    WENT_ON.store(true, Ordering::SeqCst);
     Ok(())
 }
 

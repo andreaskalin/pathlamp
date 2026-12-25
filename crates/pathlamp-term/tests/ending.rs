@@ -40,16 +40,25 @@ fn a_frame_that_never_ends_does_not_keep_the_terminal_from_being_given_back() {
     }
 }
 
+/// The fixture's main thread went on to the step after `slow-end`, and
+/// did not come back from it.
+#[track_caller]
+fn assert_stayed_in_the_last_step(harness: &Harness) {
+    let output = String::from_utf8_lossy(&harness.output()).into_owned();
+    assert!(output.contains("going on"), "it did not run: {output:?}");
+    assert!(!output.contains("done"), "{output:?}");
+}
+
 /// As the viewer does when the program it waited for ended as well.
 #[test]
 fn a_terminal_given_back_for_the_end_is_not_taken_again() {
     let harness = ended(&["enter", "slow-end", "enter"]);
-    assert!(!harness.screen().contains("done"), "{}", harness.screen());
+    assert_stayed_in_the_last_step(&harness);
 }
 
 /// The exit status is that of the signal, whatever ends meanwhile.
 #[test]
 fn a_thread_that_leaves_during_the_end_does_not_end_the_process_first() {
     let harness = ended(&["enter", "slow-end", "leave"]);
-    assert!(!harness.screen().contains("done"), "{}", harness.screen());
+    assert_stayed_in_the_last_step(&harness);
 }
