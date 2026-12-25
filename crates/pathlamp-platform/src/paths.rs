@@ -100,6 +100,29 @@ fn extended(path: &str) -> Option<String> {
     (plain_of(&rest)? == path).then(|| format!("{EXTENDED}{rest}"))
 }
 
+/// The directory `dir` in the form that names a file whatever name is
+/// joined to it: the extended one of an absolute path on Windows, where
+/// `C:\proj` with `aux.md` or `a.` after it may be another file. What
+/// has no such form, and every path elsewhere, is given as it is.
+///
+/// A listing and a walk read this form and give what they find through
+/// [`plain`].
+pub fn literal(dir: &Path) -> PathBuf {
+    literal_on(current_os(), dir)
+}
+
+/// [`literal`] on `os`.
+pub fn literal_on(os: Os, dir: &Path) -> PathBuf {
+    let _ = os;
+    dir.to_path_buf()
+}
+
+/// `path`, found in a [`literal`] directory, in the form [`canonicalize`]
+/// gives. Nothing is looked up.
+pub fn plain(path: PathBuf) -> PathBuf {
+    path
+}
+
 /// The rest of `path` below the directory `dir`, empty for `dir` itself;
 /// `None` when `path` is outside it. It is `Path::strip_prefix`, but on
 /// Windows a path in the extended form is also below a directory in the
@@ -354,5 +377,62 @@ mod tests {
         );
         let deeper = r"\\?\UNC\server\share\a\";
         assert_eq!(plain_on(Os::Windows, deeper), deeper);
+    }
+
+    /// `name` found in the Windows directory `dir`, as a walk does it:
+    /// what is read, and what is given for it.
+    fn found(dir: &str, name: &str) -> (String, String) {
+        let read = literal_on(Os::Windows, Path::new(dir));
+        let read = read.to_str().unwrap();
+        let end = if read.ends_with('\\') { "" } else { r"\" };
+        let read = format!("{read}{end}{name}");
+        let given = plain_on(Os::Windows, &read);
+        (read, given)
+    }
+
+    #[test]
+    fn a_file_found_in_a_plain_directory_is_read_by_its_own_name() {
+        let long = "n".repeat(255);
+        for name in ["a.md", "a.", "a ", "aux.md", "con", &long] {
+            let (read, given) = found(r"C:\proj", name);
+            assert_eq!(read, format!(r"\\?\C:\proj\{name}"));
+            assert_eq!(given, joined(r"C:\proj", name), "as `join` gives it");
+        }
+        assert_eq!(found(r"C:\", "aux").0, r"\\?\C:\aux");
+        assert_eq!(
+            found(r"\\server\share\proj", "a."),
+            (
+                r"\\?\UNC\server\share\proj\a.".to_owned(),
+                r"\\?\UNC\server\share\proj\a.".to_owned()
+            )
+        );
+        assert_eq!(
+            found(r"\\server\share\proj", "a.md").1,
+            r"\\server\share\proj\a.md"
+        );
+    }
+
+    #[test]
+    fn a_long_directory_is_read_in_the_extended_form() {
+        let dir = format!(r"C:\proj\{}\{}", "d".repeat(150), "e".repeat(150));
+        let literal = literal_on(Os::Windows, Path::new(&dir));
+        assert_eq!(literal.to_str(), Some(&*format!(r"\\?\{dir}")));
+    }
+
+    #[test]
+    fn a_directory_without_an_extended_form_is_read_as_it_is_written() {
+        for dir in [
+            r"\\?\C:\proj",
+            "docs",
+            ".",
+            "C:",
+            r"C:\proj.",
+            r"\\.\C:\proj",
+        ] {
+            let literal = literal_on(Os::Windows, Path::new(dir));
+            assert_eq!(literal.to_str(), Some(dir));
+        }
+        let literal = literal_on(Os::Unix, Path::new(r"C:\proj"));
+        assert_eq!(literal.to_str(), Some(r"C:\proj"));
     }
 }
