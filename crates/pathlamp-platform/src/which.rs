@@ -110,4 +110,22 @@ mod tests {
         }
         assert_eq!(names("git", ";.Exe; .CMD ;"), ["git.exe", "git.cmd"]);
     }
+
+    /// On Windows a directory joined with `c:tool` is `c:tool`, a file
+    /// of the working directory.
+    #[test]
+    fn a_candidate_that_is_not_absolute_is_passed_over() {
+        let exe = std::env::current_exe().unwrap();
+        let here = std::env::current_dir().unwrap();
+        let mut relative = PathBuf::new();
+        for _ in here.ancestors().skip(1) {
+            relative.push("..");
+        }
+        relative.extend(
+            exe.components()
+                .filter(|component| matches!(component, std::path::Component::Normal(_))),
+        );
+        assert!(is_executable(&relative), "{relative:?}");
+        assert_eq!(first_executable([relative, exe.clone()]), Some(exe));
+    }
 }
