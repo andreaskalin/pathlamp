@@ -323,7 +323,7 @@ is `pathlamp`, P94, Andreas 2026-12-13):
 * [x] [`cargo xtask ci` lints for macOS when it can](milestone-2-packaging/ci-mac-lint.md) — 1 pts (found 2026-12-25)
 * [x] [`E` opens the document in the editor](milestone-2-packaging/editor-key.md) — 1 pts (Andreas, 2026-12-25, P117; before 0.2.0; split roles)
 * [ ] [The row of the cursor is kept in a large file as in a small one](milestone-2-packaging/window-keeps-cursor-row.md) — 2 pts (found 2026-12-25 by a random test; split roles)
-* [ ] [The PTY harness opens a terminal although macOS says no the first time](milestone-2-packaging/pty-open-again-macos.md) — 1 pts (found 2026-12-25 in CI; before 0.2.0; no split roles)
+* [x] [The PTY harness opens a terminal although macOS says no the first time](milestone-2-packaging/pty-open-again-macos.md) — 1 pts (found 2026-12-25 in CI; before 0.2.0; no split roles)
 * [ ] [A link to a named pipe or a device does not hold pathlamp](milestone-2-packaging/links-to-a-pipe.md) — 2 pts (found 2026-12-25; split roles)
 * [ ] [A code span over lines that end in CRLF maps back right](milestone-2-packaging/code-span-places-crlf.md) — 2 pts (found 2026-12-24 by narrow-quoted-code-cell; older; split roles)
 * [ ] [A row scrolled past column 65,535 shows its text](milestone-2-packaging/blank-past-column-65535.md) — 2 pts (found 2026-12-24 by marks-of-a-chopped-long-line; older; split roles)

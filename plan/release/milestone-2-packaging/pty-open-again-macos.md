@@ -19,9 +19,9 @@ so that a release does not stop for a fault that is not pathlamp's.
 
 ## Acceptance criteria
 
-- [ ] A unit test, on every platform: an open that fails a few times and then succeeds gives the
+- [x] A unit test, on every platform: an open that fails a few times and then succeeds gives the
       terminal; one that always fails gives its last error, after the bound.
-- [ ] On GitHub's Intel Mac the test runs some hundred times beside a copy of itself without
+- [x] On GitHub's Intel Mac the test runs some hundred times beside a copy of itself without
       failing; without the change it fails there, or the story says that it did not.
 
 ## Execution notes
@@ -37,3 +37,6 @@ change and with it (runs 51836485209 and 51836489190): no failure in either. So 
 passes within 2 seconds. In CI the test had run beside other tests, on a busier machine. If
 "failed to openpty" is seen again with this change in place, the error is one that stays, and the
 cause is to be looked for in the number of terminals the machine has open.
+
+**Verified (orchestrator, 2026-12-25):** `xtask red` passed, 1 of 1. `xtask ci --affected`: 769 of
+769 groups of tests and every step.
