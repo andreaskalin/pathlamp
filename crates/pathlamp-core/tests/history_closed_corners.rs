@@ -297,6 +297,7 @@ fn entries_about_to_move(files: &Files) -> Session {
 
 /// Every entry that moved to `f3` is a place in `f3`: no anchor taken
 /// from `f1`, and a view whose top line `f3` has.
+#[cfg(unix)]
 fn assert_moved_entries_are_of_the_new_file(session: &mut Session, files: &Files) {
     let moved = entries_of(session, &files.paths[3]);
     assert_eq!(moved.len(), 2, "{moved:?}");
