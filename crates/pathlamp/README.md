@@ -20,10 +20,11 @@ cargo install pathlamp
 Requires Rust 1.88 or newer. Then `pathlamp README.md` or
 `pathlamp src/` to read.
 
-**Platforms:** Linux and macOS. On Windows itself there is no
-interactive viewer yet: `pathlamp render FILE` prints a file, and the
-command API works. To read interactively on Windows, install pathlamp
-in WSL.
+**Platforms:** Linux, macOS and Windows. On Windows, use Windows
+Terminal. The viewer is new there: it cannot be suspended with `Ctrl-Z`,
+and a link to a file is followed in pathlamp, not by the terminal.
+What differs there is in the
+[terminal guide](https://github.com/andreaskalin/pathlamp/blob/main/docs/terminal-setup.md#windows-terminal).
 
 ## The pathlamp-* crates
 

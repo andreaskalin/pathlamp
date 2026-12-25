@@ -441,7 +441,7 @@ Platforms:
 | Linux x86_64 and aarch64 (glibc and static musl) | First-class, tested in CI |
 | macOS x86_64 | First-class, tested in CI before each release |
 | macOS aarch64 | First-class, tested in CI when GitHub has a machine |
-| Windows (Windows Terminal) | Best-effort: builds and passes a smoke test; no suspend |
+| Windows (Windows Terminal) | Best-effort: the viewer and the command API, tested in CI; no suspend |
 | FreeBSD, OpenBSD | Best-effort: builds |
 
 ## Keys
