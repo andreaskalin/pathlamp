@@ -12,12 +12,10 @@ Updated 2026-12-25, 14:30 UTC. **pathlamp 0.1.1 is on crates.io** (23 crates, ta
 on `4d478d0d`, a branch from `v0.1.0`), published by GitHub (run 51788077953); no rehearsal
 is needed any more. `main` has version 0.1.1 and everything of the day.
 
-**Under way: `../pathlamp-wt/file-links`**, first the branch `no-contact`
-(windows-no-uninvited-contact): implemented, reviewed, right on Windows; left: full `ci` with
-`main` merged in, merge. Then the branch `file-links` (tests written, red) on top of it.
+**Under way: `../pathlamp-wt/file-links`**, branch `file-links` (windows-file-links): tests written
+and red, to be implemented on top of windows-no-uninvited-contact, which is in `main`.
 
 **Before 0.2.0 is published** (P111, P113; Andreas says when): keys-never-wait,
-windows-no-uninvited-contact (5, security, first; branch `no-contact`),
 windows-file-links (2, `../pathlamp-wt/file-links`), windows-config-file (2), windows-viewer-tried (2: docs, README, his findings). For the release
 notes: bookmarks and search history of 0.1.x on Windows are not found again
 (windows-plain-paths); more file types are refused by `user.open_with` there.

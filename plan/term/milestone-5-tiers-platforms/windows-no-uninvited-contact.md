@@ -55,19 +55,26 @@ so that it cannot learn that I read it, or get a hash of my password.
 
 ## Acceptance criteria
 
-- [ ] The rule, tested for every form above, for a base on a drive, on the same server and on
+- [x] The rule, tested for every form above, for a base on a drive, on the same server and on
       another one, and off Windows.
-- [ ] No file system call is made for such a path, shown with a look that records or fails:
+- [x] No file system call is made for such a path, shown with a look that records or fails:
       implicit links, `doc.links` with and without `check`, a heading in such a target, a
       `tags` file with a pattern and with a line number.
-- [ ] On the Windows runner: a document with every form, opened in the viewer, printed and
+- [x] On the Windows runner: a document with every form, opened in the viewer, printed and
       asked for its links, makes no connection to a listener that the paths name
       (`\\127.0.0.1@<port>\...` or another way that shows one); the control, a followed link,
       does, or the test says that it could not show one.
-- [ ] A followed explicit link is opened as before, and `docs/` say what is not looked at.
+- [x] A followed explicit link is opened as before, and `docs/` say what is not looked at.
 
 ## Execution notes
 
 * **Crates:** pathlamp-platform, pathlamp-fs, pathlamp-index, pathlamp-core. **Split roles**
   (P100). Opus review before the merge.
 * **Points:** 5. **Model:** opus (security). Before 0.2.0, and before windows-file-links.
+
+**Verified (orchestrator, 2026-12-25):** on GitHub's Windows the viewer connected to every
+form of path but `@port`, up to 16 times each, on the red commits (run 51803124663), and to
+none with the fix (run 51808867470, 70 tests); the control, a followed link, is seen. The
+`@port` form could not be shown, since the WebClient service does not run there; the rule
+refuses it. An opus security review could not break the rule. `xtask red` passed; full
+`xtask ci` passed on 78ae031b.
