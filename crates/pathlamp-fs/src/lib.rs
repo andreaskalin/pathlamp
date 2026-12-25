@@ -276,7 +276,7 @@ fn canonical_lossy(sight: &Sight, path: &Path) -> PathBuf {
             Component::Prefix(_) => current.push(component),
             other => {
                 current.push(other);
-                if let Ok(real) = sight.canonicalize(&current) {
+                if let Ok(real) = sight.canonical(&current) {
                     current = real;
                 }
             }

@@ -60,7 +60,8 @@ impl Sight {
         self.look.exists(path)
     }
 
-    pub fn canonicalize(&self, path: &Path) -> io::Result<PathBuf> {
+    /// The canonical path of `path`, as [`Look::canonicalize`] gives it.
+    pub fn canonical(&self, path: &Path) -> io::Result<PathBuf> {
         self.look.canonicalize(path)
     }
 
@@ -72,7 +73,7 @@ impl Sight {
         if paths::other_server_on(self.os, path, root) {
             return None;
         }
-        let path = self.canonicalize(path).ok()?;
+        let path = self.canonical(path).ok()?;
         paths::below_on(self.os, &path, root)?;
         Some(path)
     }

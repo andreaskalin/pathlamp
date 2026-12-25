@@ -549,7 +549,7 @@ impl TagsFile {
         let dir = self.path.parent().unwrap_or(Path::new(""));
         let root = self
             .sight
-            .canonicalize(if dir.as_os_str().is_empty() {
+            .canonical(if dir.as_os_str().is_empty() {
                 Path::new(".")
             } else {
                 dir
