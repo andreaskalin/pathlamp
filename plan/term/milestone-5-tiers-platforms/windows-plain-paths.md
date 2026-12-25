@@ -59,6 +59,24 @@ so that I can read a path, copy it and give it to another program.
   library's function in product code.
 * The Windows CI job runs `canonical_paths` and `windows_paths`.
 
+**After the review (2026-12-25).** A path made from a plain root by a listing, a walk or
+`Path::join` was plain too, where only the extended form names the file: `a.` was read as `a`.
+
+* `paths::literal(dir)` is the form to read a directory in (extended on Windows), and
+  `paths::plain(path)` the canonical form of what is found there. A walk and a listing use
+  them, so every path they give is as `canonicalize` gives it.
+* The tree watcher keeps its paths in the extended form, since `notify` gives them to
+  Windows as they are, and tells its changes in the canonical one. A directory with a long
+  path ended its walk before.
+* With that, a file with a long path has one spelling: its symbols are no longer doubled, and
+  a change to it is known for the open document.
+* A typed path (`resolve_path`) and `dir.expand path=` go through `paths::join`.
+  `dir.expand` remembers the path as it is listed: on every system, `path=sub/` was forgotten
+  when the directory was listed afresh.
+* `fs.resolve` does not look up `X:` alone, the current directory of that drive: on a drive
+  made with `subst` a file was outside its project.
+* The Windows CI job runs `windows_names` of pathlamp-fs and of pathlamp-core.
+
 **For the release notes of 0.2.0:** bookmarks and the histories of searches and visited files
 are kept by a key made of the root's text, which on Windows is another one now. What 0.1.0
 kept there is not found again and is not moved: 0.1.0 had no viewer on Windows.
