@@ -18,7 +18,7 @@
 //! is gone, fails, runs too long or prints what is not a list of nodes)
 //! is no answer, with the reason for `failed`.
 
-use std::ffi::OsString;
+use std::ffi::{OsStr, OsString};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -28,6 +28,7 @@ use pathlamp_index::codegraph::{
     Direction, calls_args, parse_calls, parse_query, parse_status, query_args, status_args,
 };
 use pathlamp_index::{Answer, Hint, Provider, Query, Tier};
+use pathlamp_platform::clipboard::{Os, current_os};
 use pathlamp_platform::spawn::{self, Input, Output, RunSpec};
 
 use super::super::user::{Waited, wait_for};
@@ -51,11 +52,16 @@ pub(super) fn of(root: &Path) -> Option<Arc<dyn Provider>> {
         return None;
     }
     let path = std::env::var_os("PATH");
-    let program = spawn::resolve(PROGRAM, None, path.as_deref())?;
+    let program = program_on(current_os(), path.as_deref())?;
     Some(Arc::new(Codegraph {
         root: root.to_owned(),
         program,
     }))
+}
+
+/// The program in the directories of `path`, on `os`.
+fn program_on(_os: Os, path: Option<&OsStr>) -> Option<PathBuf> {
+    spawn::resolve(PROGRAM, None, path)
 }
 
 struct Codegraph {
@@ -185,4 +191,25 @@ fn child_environment() -> Vec<(OsString, Option<OsString>)> {
         .collect();
     env.push((OsString::from("DO_NOT_TRACK"), Some(OsString::from("1"))));
     env
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// npm's `codegraph.cmd` starts `node` through `cmd`, which looks in
+    /// the working directory first: a project could bring its own.
+    #[test]
+    fn on_windows_the_program_is_not_used_even_when_it_is_there() {
+        let temp = tempfile::tempdir().unwrap();
+        // A name for each system the test may run on: a copy of this
+        // test's own executable, which is never started.
+        let exe = std::env::current_exe().unwrap();
+        for name in [PROGRAM, "codegraph.exe"] {
+            std::fs::copy(&exe, temp.path().join(name)).unwrap();
+        }
+        let path = Some(temp.path().as_os_str());
+        assert!(program_on(Os::Unix, path).is_some());
+        assert_eq!(program_on(Os::Windows, path), None);
+    }
 }
