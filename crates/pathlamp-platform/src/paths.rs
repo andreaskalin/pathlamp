@@ -82,3 +82,196 @@ pub fn canonicalize(path: impl AsRef<Path>) -> io::Result<PathBuf> {
         None => path,
     })
 }
+
+/// The rest of `path` below the directory `dir`, empty for `dir` itself;
+/// `None` when it is not below it.
+pub fn below<'a>(path: &'a Path, dir: &Path) -> Option<&'a Path> {
+    below_on(current_os(), path, dir)
+}
+
+/// [`below`] on `os`.
+pub fn below_on<'a>(_os: Os, path: &'a Path, dir: &Path) -> Option<&'a Path> {
+    path.strip_prefix(dir).ok()
+}
+
+/// `path`, a relative one, joined to the canonical directory `dir`.
+pub fn join(dir: &Path, path: &str) -> PathBuf {
+    join_on(current_os(), dir, path)
+}
+
+/// [`join`] on `os`.
+pub fn join_on(_os: Os, dir: &Path, path: &str) -> PathBuf {
+    dir.join(path)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The rest of the Windows path `path` below `dir`.
+    fn rest<'a>(path: &'a str, dir: &str) -> Option<&'a str> {
+        below_on(Os::Windows, Path::new(path), Path::new(dir)).map(|rest| rest.to_str().unwrap())
+    }
+
+    #[test]
+    fn a_path_is_below_its_directory_whichever_of_them_has_the_prefix() {
+        for (path, dir) in [
+            (r"C:\proj\sub\a.md", r"C:\proj"),
+            (r"\\?\C:\proj\sub\a.md", r"C:\proj"),
+            (r"C:\proj\sub\a.md", r"\\?\C:\proj"),
+            (r"\\?\C:\proj\sub\a.md", r"\\?\C:\proj"),
+            (r"\\server\share\proj\sub\a.md", r"\\server\share\proj"),
+            (
+                r"\\?\UNC\server\share\proj\sub\a.md",
+                r"\\server\share\proj",
+            ),
+            (
+                r"\\server\share\proj\sub\a.md",
+                r"\\?\UNC\server\share\proj",
+            ),
+        ] {
+            assert_eq!(rest(path, dir), Some(r"sub\a.md"), "{path} below {dir}");
+        }
+    }
+
+    #[test]
+    fn a_name_only_the_extended_form_can_have_is_below_a_plain_directory() {
+        assert_eq!(rest(r"\\?\C:\proj\aux.md", r"C:\proj"), Some("aux.md"));
+        assert_eq!(rest(r"\\?\C:\proj\a.", r"C:\proj"), Some("a."));
+        let long = "d".repeat(300);
+        assert_eq!(
+            rest(&format!(r"\\?\C:\proj\{long}"), r"C:\proj"),
+            Some(long.as_str())
+        );
+    }
+
+    #[test]
+    fn a_directory_is_below_itself_with_nothing_left() {
+        assert_eq!(rest(r"C:\proj", r"C:\proj"), Some(""));
+        assert_eq!(rest(r"\\?\C:\proj", r"C:\proj"), Some(""));
+        assert_eq!(rest(r"C:\proj", r"\\?\C:\proj"), Some(""));
+    }
+
+    #[test]
+    fn everything_on_a_drive_or_a_share_is_below_its_root() {
+        assert_eq!(rest(r"C:\a.md", r"C:\"), Some("a.md"));
+        assert_eq!(rest(r"\\?\C:\aux.md", r"C:\"), Some("aux.md"));
+        for root in [r"\\server\share", r"\\server\share\"] {
+            assert_eq!(rest(r"\\?\UNC\server\share\aux", root), Some("aux"));
+        }
+    }
+
+    #[test]
+    fn a_sibling_whose_name_begins_the_same_is_outside() {
+        for prefix in ["", EXTENDED] {
+            assert_eq!(rest(&format!(r"{prefix}C:\proj2\a.md"), r"C:\proj"), None);
+            assert_eq!(rest(&format!(r"{prefix}C:\proj.md"), r"C:\proj"), None);
+            assert_eq!(rest(&format!(r"{prefix}C:\pro"), r"C:\proj"), None);
+        }
+        assert_eq!(rest(r"\\?\UNC\server\share2\a.md", r"\\server\share"), None);
+        assert_eq!(rest(r"C:\proj2\a.md", r"\\?\C:\proj"), None);
+    }
+
+    #[test]
+    fn another_drive_or_server_is_outside() {
+        for path in [
+            r"D:\proj\a.md",
+            r"\\?\D:\proj\a.md",
+            r"\\C\proj\a.md",
+            r"\\?\UNC\C\proj\a.md",
+            r"\\?\Volume{0}\proj\a.md",
+            r"\\.\C:\proj\a.md",
+            r"\\?\UNC\?\C:\proj\a.md",
+        ] {
+            assert_eq!(rest(path, r"C:\proj"), None, "{path}");
+        }
+        assert_eq!(rest(r"\\?\UNC\other\share\a", r"\\server\share"), None);
+    }
+
+    /// Windows takes `..` in a plain path for the directory above, and a
+    /// program that gets the path without its prefix does too.
+    #[test]
+    fn a_path_that_goes_up_is_outside() {
+        for prefix in ["", EXTENDED] {
+            for rest_of in [
+                r"..\secret.md",
+                "..",
+                r"sub\..\..\secret.md",
+                "sub/../../secret.md",
+                "../secret.md",
+            ] {
+                let path = format!(r"{prefix}C:\proj\{rest_of}");
+                assert_eq!(rest(&path, r"C:\proj"), None, "{path}");
+            }
+        }
+        assert_eq!(rest(r"\\?\C:\proj\..a", r"C:\proj"), Some("..a"));
+    }
+
+    /// `C:\proj.` is the directory `C:\proj`; `\\?\C:\proj.` is another.
+    #[test]
+    fn a_plain_path_windows_reads_otherwise_is_not_the_extended_one() {
+        assert_eq!(rest(r"\\?\C:\proj.\a.md", r"C:\proj."), None);
+        assert_eq!(rest(r"C:\proj.\a.md", r"\\?\C:\proj."), None);
+        assert_eq!(rest(r"\\?\C:\a.md", "C:"), None);
+    }
+
+    #[test]
+    fn off_windows_the_prefix_is_part_of_a_name() {
+        let below = |path, dir| below_on(Os::Unix, Path::new(path), Path::new(dir));
+        assert_eq!(
+            below("/proj/sub/a.md", "/proj"),
+            Some(Path::new("sub/a.md"))
+        );
+        assert_eq!(below("/proj2/a.md", "/proj"), None);
+        assert_eq!(below(r"\\?\C:\proj\a.md", r"C:\proj"), None);
+    }
+
+    /// `path` joined to the Windows directory `dir`.
+    fn joined(dir: &str, path: &str) -> String {
+        let path = join_on(Os::Windows, Path::new(dir), path);
+        path.to_str().unwrap().to_owned()
+    }
+
+    #[test]
+    fn a_joined_path_has_the_form_the_canonical_path_has() {
+        assert_eq!(joined(r"C:\work", "a.md"), r"C:\work\a.md");
+        assert_eq!(joined(r"C:\", "a.md"), r"C:\a.md");
+        assert_eq!(joined(r"C:\work", "aux.md"), r"\\?\C:\work\aux.md");
+        assert_eq!(joined(r"\\server\share", "a."), r"\\?\UNC\server\share\a.");
+        // A directory that was extended for one name in it alone.
+        assert_eq!(joined(r"\\?\C:\work", "a.md"), r"C:\work\a.md");
+        assert_eq!(joined(r"\\?\C:\aux", "a.md"), r"\\?\C:\aux\a.md");
+        let long = "n".repeat(255);
+        assert_eq!(joined(r"C:\work", &long), format!(r"\\?\C:\work\{long}"));
+    }
+
+    /// As git and a link write a path.
+    #[test]
+    fn a_joined_path_has_backslashes_and_no_dots() {
+        assert_eq!(joined(r"C:\work", "src/main.rs"), r"C:\work\src\main.rs");
+        assert_eq!(joined(r"C:\work", "./src//a.rs"), r"C:\work\src\a.rs");
+        assert_eq!(joined(r"C:\work\docs", "../a.md"), r"C:\work\a.md");
+        assert_eq!(joined(r"C:\work", "../../../a.md"), r"C:\a.md");
+        assert_eq!(
+            joined(r"\\server\share\docs", "../../../a.md"),
+            r"\\server\share\a.md"
+        );
+    }
+
+    #[test]
+    fn off_windows_a_path_is_joined_as_it_is_written() {
+        let joined = join_on(Os::Unix, Path::new("/work"), r"../src/a\b.rs");
+        assert_eq!(joined, Path::new(r"/work/../src/a\b.rs"));
+    }
+
+    /// `std::fs::canonicalize` ends the root of a share so.
+    #[test]
+    fn the_root_of_a_share_has_a_plain_form_with_its_backslash() {
+        assert_eq!(
+            plain_on(Os::Windows, r"\\?\UNC\server\share\"),
+            r"\\server\share\"
+        );
+        let deeper = r"\\?\UNC\server\share\a\";
+        assert_eq!(plain_on(Os::Windows, deeper), deeper);
+    }
+}
