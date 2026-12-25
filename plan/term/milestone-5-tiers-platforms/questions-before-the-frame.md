@@ -18,19 +18,19 @@ so that I can use pathlamp in the terminal my Mac came with.
   colours, and the whole screen is drawn again. So the first pictures from GitHub's Macs
   were right. The Linux console prints the `p` too, and is not asked for that reason
   (`query::asks`).
-* **The questions go out before the first frame, not after it**: the cursor at the top left,
-  the batch, then the frame, which begins with a cleared screen. Whatever a terminal prints
+* **The questions go out before the first frame, not after it**: the batch, then the frame,
+  which begins with a cleared screen. Whatever a terminal prints
   of a question it does not know is erased. Nothing waits for a reply, so the first frame is
   as early as before. No list of terminals by name.
 
 ## Acceptance criteria
 
-- [ ] In a terminal that prints the `p` of DECRQM, with a dark background, the screen after
+- [x] In a terminal that prints the `p` of DECRQM, with a dark background, the screen after
       the first frame is the same as with `--no-query`, and so it is after the cursor has
       moved; the same for one that prints the last letter of every question.
-- [ ] The replies are taken as before, and a terminal that answers nothing gets its first
+- [x] The replies are taken as before, and a terminal that answers nothing gets its first
       frame at once.
-- [ ] A screenshot from Apple's Terminal with a dark background is right.
+- [x] A screenshot from Apple's Terminal with a dark background is right.
 - [ ] Andreas's brother sees it right on macOS 27 (a bonus, not a gate).
 
 ## Execution notes
@@ -39,3 +39,16 @@ so that I can use pathlamp in the terminal my Mac came with.
   (P100).
 * **Points:** 2. **Model:** opus. Before 0.2.0; built on the tag `v0.1.0`, so that it can be
   a 0.1.1 as well.
+
+## As built (2026-12-25)
+
+* `frame::draw_terminal` sends the armed batch before it draws, under the same lock. The
+  cursor is not moved first: the frame's own erase takes the letters wherever they are, also
+  under `-X`, which the tests show.
+* `crates/pathlamp/tests/questions_printed.rs` replaces each question in the program's output
+  with its last letter and compares every cell with `--no-query`: red on 0.1.0 with the
+  brother's screen, green with the fix.
+* **In Apple's Terminal** (macOS 15.8.3 on GitHub, `--background dark`, run 51767905417):
+  0.1.0 shows the fault, with the `p` in the bottom left corner; the fixed build is right, at
+  the start and after three lines of scrolling.
+* `xtask red` passed on the branch, 3 of 3. The branch starts at the tag `v0.1.0`.
