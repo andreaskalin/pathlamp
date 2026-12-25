@@ -19,7 +19,7 @@ use pathlamp_nav::{Visit, Visited};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use super::fs::{default_root, project_root};
+use super::fs::{canonical_root, default_root};
 use super::open::Open;
 use crate::state::{self, StateDir};
 
@@ -86,7 +86,7 @@ fn entries(list: &Visited) -> Vec<Entry> {
 fn apply(paths: Vec<String>, lists: &mut Lists, dir: Option<&Path>) {
     let at = now();
     for path in paths {
-        let key = pathlamp_fs::project_key(&project_root(Path::new(&path)));
+        let key = pathlamp_fs::project_key(&canonical_root(Path::new(&path)));
         let visited = list(lists, dir, &key);
         visited.push(&path, at);
         save(visited, dir, &key);
