@@ -28,3 +28,12 @@ so that a release does not stop for a fault that is not pathlamp's.
 
 * **Crates:** pathlamp-ptytest. **Split roles:** none (a tool of the tests).
 * **Points:** 1. **Model:** sonnet. Before 0.2.0.
+
+## Tried on GitHub's Intel Mac (2026-12-25)
+
+The test ran 1,200 times in four loops side by side, 64 terminals each time, on `main` before the
+change and with it (runs 51836485209 and 51836489190): no failure in either. So the fault was
+**not** brought about, and that the second try helps is likely, not shown: it does if the error
+passes within 2 seconds. In CI the test had run beside other tests, on a busier machine. If
+"failed to openpty" is seen again with this change in place, the error is one that stays, and the
+cause is to be looked for in the number of terminals the machine has open.
