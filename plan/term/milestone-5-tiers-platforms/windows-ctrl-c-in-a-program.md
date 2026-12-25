@@ -32,5 +32,7 @@ so that the viewer is there when I come back.
 * `signals::ignore_interrupts` works on Windows: while its guard is held the handler of
   windows-ctrl-break (that story's file has the design) swallows Ctrl-C and Ctrl-Break.
   `commands/user.rs` needed no change but a comment.
-* The guard's drop waits 50 ms: Windows starts a thread in each process for one Ctrl-C, and
-  pathlamp's may come after the program it ended is seen to be gone.
+* Windows starts a thread in each process for one Ctrl-C, and pathlamp's may come after the
+  program it ended is seen to be gone. So in the viewer Ctrl-C is still the program's for a
+  second after it, and Ctrl-Break for a tenth of one (`signals::terminal_user`, tested on
+  every system). Without a viewer both end pathlamp at once.

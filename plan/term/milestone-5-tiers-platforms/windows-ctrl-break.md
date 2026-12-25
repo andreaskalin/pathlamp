@@ -35,7 +35,11 @@ so that I do not have to close the window.
   event, as `SIGINT`, `SIGHUP` or `SIGTERM`, to the thread that receives the signals on a
   Unix (`signals::listen`, `lifecycle::guard`), waits four seconds and then ends the process
   itself. A headless server and printed output leave the events to Windows, as before.
-* The end is the same code on every system (`lifecycle::end`), so it is tested on Linux too
-  (`crates/pathlamp-term/tests/ending.rs`). New there: it waits at most two seconds for the
-  lock, then gives the terminal back past it; and once the process is ending, a thread that
-  enters, leaves or panics as the owner of the terminal waits for the end.
+* On every system: once the process is ending, a thread that enters, leaves or panics as the
+  owner of the terminal waits for the end. Before, it could take the terminal again or exit
+  first with another status.
+* On Windows only (`signals::END_LIMIT`): when a frame has held the lock for two seconds, the
+  terminal is given back past it, what else would write there is dropped, and once the frame
+  is over the terminal is given back once more. A Unix waits without a limit, since a terminal
+  that is not read takes nothing past the lock either. The forced end is tested on Linux, with
+  a limit set by the fixture (`crates/pathlamp-term/tests/ending.rs`).
