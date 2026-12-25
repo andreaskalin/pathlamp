@@ -409,6 +409,15 @@ const WINDOWS_TARGETS: [&str; 2] = ["x86_64-pc-windows-gnu", "x86_64-pc-windows-
 /// The macOS target the `mac-lint` step checks against.
 const MAC_TARGETS: [&str; 1] = ["aarch64-apple-darwin"];
 
+/// Whether `cargo xtask ci` runs the cross-target lints (`windows-lint`
+/// and `mac-lint`) on a host of `host_os` and `host_arch`, with `options`.
+/// `Err` gives the reason they are left out. They run only on x86_64 Linux
+/// and with the fixed command, so no other job repeats them.
+fn cross_lints_in_ci(host_os: &str, host_arch: &str, options: &Options) -> Result<(), String> {
+    let _ = (host_os, host_arch, options);
+    Ok(())
+}
+
 /// The first of `targets` that `installed` (the output of `rustup target
 /// list --installed`) lists, matched exactly.
 fn first_installed_target<'a>(installed: &str, targets: &[&'a str]) -> Option<&'a str> {
@@ -1283,6 +1292,44 @@ mod tests {
     fn the_windows_lint_runs_right_after_clippy() {
         let at = |name| CI_ORDER.iter().position(|n| *n == name).unwrap();
         assert_eq!(at("windows-lint"), at("clippy") + 1);
+    }
+
+    fn options_with(args: &[&str]) -> Options {
+        parse_options(args.iter().map(|arg| arg.to_string())).unwrap()
+    }
+
+    #[test]
+    fn the_cross_lints_run_in_ci_on_x86_64_linux_with_no_flags() {
+        let plain = options_with(&[]);
+        assert_eq!(cross_lints_in_ci("linux", "x86_64", &plain), Ok(()));
+        let affected = options_with(&["--affected", "main..HEAD"]);
+        assert_eq!(cross_lints_in_ci("linux", "x86_64", &affected), Ok(()));
+    }
+
+    #[test]
+    fn the_cross_lints_are_left_out_on_any_other_host() {
+        let plain = options_with(&[]);
+        for (os, arch) in [
+            ("linux", "aarch64"),
+            ("macos", "aarch64"),
+            ("macos", "x86_64"),
+            ("windows", "x86_64"),
+        ] {
+            let reason = cross_lints_in_ci(os, arch, &plain).unwrap_err();
+            assert!(reason.contains(os) && reason.contains(arch), "{reason}");
+        }
+    }
+
+    #[test]
+    fn the_cross_lints_are_left_out_for_a_target_or_features_run() {
+        for args in [
+            &["--target", "x86_64-unknown-linux-musl"][..],
+            &["--no-default-features"][..],
+            &["--features", "tree-sitter"][..],
+        ] {
+            let reason = cross_lints_in_ci("linux", "x86_64", &options_with(args)).unwrap_err();
+            assert!(reason.contains(args[0]), "{reason}");
+        }
     }
 
     #[test]

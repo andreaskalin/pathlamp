@@ -185,45 +185,19 @@ fn the_windows_job_builds_every_target_and_runs_the_smoke_not_the_suite() {
     );
 }
 
-/// The Linux job type-checks the workspace for Windows (without the
-/// default features: the grammars are C and need a Windows C compiler),
-/// against the target `rust-toolchain.toml` lists.
+/// The Linux job runs no cross-target check of its own: `cargo xtask ci`
+/// lints the workspace for Windows and macOS (clippy, with the default
+/// features off, since the grammars are C), so the job's steps must not
+/// repeat them.
 #[test]
-fn linux_glibc_type_checks_the_workspace_for_windows() {
+fn linux_glibc_leaves_the_cross_target_checks_to_xtask_ci() {
     let runs = runs(&file()["jobs"]["linux-glibc"]);
-    let check = "cargo check --workspace --all-targets --no-default-features \
-                 --target x86_64-pc-windows-msvc";
+    assert!(runs.iter().any(|r| r == "cargo xtask ci"), "{runs:?}");
     assert!(
-        runs.iter()
-            .any(|r| r.split_whitespace().eq(check.split_whitespace())),
+        !runs
+            .iter()
+            .any(|r| r.starts_with("cargo check") && r.contains("--target")),
         "{runs:?}"
-    );
-    let root = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
-    let toolchain = std::fs::read_to_string(root.join("rust-toolchain.toml")).unwrap();
-    assert!(
-        toolchain.contains("\"x86_64-pc-windows-msvc\""),
-        "{toolchain}"
-    );
-}
-
-/// The Linux job type-checks the workspace for macOS as well (without
-/// the default features: the grammars are C and need Apple's toolchain),
-/// against the target `rust-toolchain.toml` lists.
-#[test]
-fn linux_glibc_type_checks_the_workspace_for_macos() {
-    let runs = runs(&file()["jobs"]["linux-glibc"]);
-    let check = "cargo check --workspace --all-targets --no-default-features \
-                 --target aarch64-apple-darwin";
-    assert!(
-        runs.iter()
-            .any(|r| r.split_whitespace().eq(check.split_whitespace())),
-        "{runs:?}"
-    );
-    let root = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
-    let toolchain = std::fs::read_to_string(root.join("rust-toolchain.toml")).unwrap();
-    assert!(
-        toolchain.contains("\"aarch64-apple-darwin\""),
-        "{toolchain}"
     );
 }
 

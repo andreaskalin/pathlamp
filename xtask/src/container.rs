@@ -474,8 +474,6 @@ mod tests {
                 "apt-get update -qq && apt-get install -y -qq jq",
                 "cargo install --locked cargo-deny",
                 "cargo xtask ci",
-                "cargo check --workspace --all-targets --no-default-features --target x86_64-pc-windows-msvc",
-                "cargo check --workspace --all-targets --no-default-features --target aarch64-apple-darwin",
                 "cargo xtask smoke"
             ]
         );
