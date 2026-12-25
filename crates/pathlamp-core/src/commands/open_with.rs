@@ -13,8 +13,9 @@
 //! `cmd.exe`. It is called on the job's worker, and the job's result is
 //! made from what it returns, shaped as a program's: `exit` 0 when the
 //! shell opened the file, else 1 with the reason in `stderr`.
-//! Windows' `open` runs a file whose type is a program or a script, so
-//! a file of such a type (`pathlamp_platform::spawn::runs_as_program`)
+//! Windows' `open` runs a file whose type is a program or a script, and
+//! for some other types contacts a server or mounts a disk image, so a
+//! file of such a type (`pathlamp_platform::spawn::runs_as_program`)
 //! with no rule for its extension is refused before anything starts:
 //! 1003 `open_with.executable` (P85). Both the path as given and the
 //! path it leads to are judged ([`judge`]); the shell gets the path as
@@ -150,14 +151,16 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              opener (`xdg-open`, `open`), with the path as the last argument; \
              on Windows the shell's `open` (`ShellExecuteW`), whose failure \
              is exit 1 with the reason in `stderr`. On Windows a file of a \
-             type it runs as a program (in `PATHEXT`, or a script or \
-             shortcut type) is not opened without a rule for its \
-             extension. Runs `async` unless the rule says otherwise. Returns a job handle; the job's result is `exit`, \
-             `stdout`, `stderr` and `truncated`, and a nonzero exit is not \
+             type that it runs as a program (in `PATHEXT`, or a program, \
+             script or shortcut type), that may contact a server or that \
+             it mounts as a disk is not opened without a rule for its \
+             extension; a link or a short name is judged also by the file \
+             it leads to. Runs `async` unless the rule says otherwise. \
+             Returns a job handle; the job's result is `exit`, `stdout`, `stderr` and `truncated`, and a nonzero exit is not \
              an error. Error 1001 `fs.not_found`, 1003 `fs.unreadable`; \
              without a path 1001 `doc.no_current` or 1003 `doc.not_a_file`; \
-             1003 `open_with.executable` for a type Windows runs with no \
-             rule for it; 1004 `user.program_missing` for a program that \
+             1003 `open_with.executable` for a file of such a type with no \
+             rule for its extension; 1004 `user.program_missing` for a program that \
              is not there.",
         ),
         |ctx: &mut Context<'_, OpenWith>, params: Params| open_with(ctx, params),
