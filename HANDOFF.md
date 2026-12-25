@@ -8,26 +8,17 @@ append to it. Keep it under 120 lines. What a session did goes to
 `plan/journal.md` as one dated entry, newest first, and leaves this
 file. Progress bars: `python3 plan/status.py`, never here.
 
-Updated 2026-12-25, night. **pathlamp 0.1.1 is on crates.io** (tag `v0.1.1` on `4d478d0d`),
-the first publish by GitHub. `main` has version 0.1.1 and all of the day. Story branch open:
-`file-links` (kept for after 0.2.0; the review is in windows-file-links).
-Full CI at 108d807a (run 51825672900): every job green but `macos`, where one test's terminal did
-not open; tried again since pty-open-again-macos (likely, not shown, to be enough).
+Updated 2026-12-25, late night. **pathlamp 0.2.0 is on crates.io** (tag `v0.2.0` on `936a5e9e`,
+published 23:30 UTC by GitHub, run 51855329441; `cargo install` checked there). `main` has version
+0.2.0 and after the tag only a test and the plan. One story branch is open: `file-links` (the review
+is in windows-file-links); it was kept for after 0.2.0.
 
-**To do for 0.2.0** (P111, P113; Andreas says when to publish):
-
-1. Push `main` with today's stories, then a full CI run of it that is green, `macos` too (hours;
-   `macos-arm64` often gets no machine and is not waited for).
-2. Andreas tried the Windows binary on 12-25: all as expected, nothing left there.
-3. **He gave his word on 12-25, 20:50 UTC, before the night: publish when the points above are
-   met.** Then the version, a green full run of that commit, and the tag (`docs/releasing.md`, step 8).
-
-A newer cargo warned of the manifests' `homepage`: gone from `main`; `release-0.1.1` still warns.
-
-Release notes of 0.2.0: `E` opens the editor (P117); bookmarks and search history of 0.1.x on Windows are not found again; a
-configuration under `HOME\.config` there moves to `%APPDATA%\pathlamp`; more file types are
-refused by `user.open_with` there, and a link or a short name to one; links to files are no
-longer the terminal's there (P115); the fault in 0.1.0 that windows-open-runs-nothing mended.
+There are no release notes anywhere yet. For 0.2.0 they would say: a viewer on Windows; `E` opens the
+editor (P117); `/` takes a regular expression, and `/^$` finds empty lines; bookmarks and search
+history of 0.1.x on Windows are not found again; a configuration under `HOME\.config` there moves to
+`%APPDATA%\pathlamp`; more file types are refused by `user.open_with` there, and a link or a short
+name to one; links to files are no longer the terminal's there (P115); the fault in 0.1.0 that
+windows-open-runs-nothing mended.
 
 **0.4** (P116): language servers and Emacs's `TAGS`.
 

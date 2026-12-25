@@ -12,6 +12,18 @@ were open then and are done now: the plan's checkboxes and
 
 ## Sessions
 
+**2026-12-25, late night. 0.2.0 is published.** Andreas tried the Windows viewer by hand, nine steps,
+all as expected, and gave his word before the night. Merged first: **editor-key** (`E` opens the
+editor, P117), **ci-mac-lint**, **search-finds-empty-lines** (`/^$`), **pty-open-again-macos** and
+**window-keeps-cursor-row** (found by a random test; it was not about large files but about a search
+cancelled after the cursor mode ended). The opus review of the search compared 257,000 random steps
+with `main` and found that every key took up to seconds on a long run of empty lines in a code block;
+mended before the merge. The commit of 0.2.0 passed every required job, but in the run of its tag
+`windows` failed: a test read the screen twice and caught it between two drawings. Shown by 439 runs
+of the old test (25 failed) and 374 of the mended (none), then the job was run again on the same tag
+and passed, and GitHub published (**windows-viewer-test-race**). Two builds side by side took the disk
+to 13 GB once.
+
 **2026-12-25, night. The security of links on Windows, before 0.2.0.** Merged:
 **windows-config-file**; **windows-no-file-hyperlinks** (P115: no `file:` link is written there);
 **musl-two-slashes** (the musl job was right: `//x` and `/x` were two documents there); and
