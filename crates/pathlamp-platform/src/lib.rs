@@ -10,6 +10,7 @@ pub mod fs;
 pub mod host;
 pub mod ipc;
 pub mod os;
+pub mod paths;
 pub mod private;
 pub mod signals;
 pub mod spawn;

@@ -10,6 +10,7 @@ use std::sync::mpsc;
 use std::thread;
 use std::time::{Duration, Instant};
 
+use pathlamp_platform::paths::canonicalize;
 use pathlamp_platform::spawn::shell_open;
 
 /// How long a `.cmd` may take to leave its marker, a first start on a
@@ -56,6 +57,13 @@ impl Case {
     /// The same, with `prefix` before the path that is opened.
     fn typed_after(mut self, prefix: &str) -> Case {
         self.open = PathBuf::from(format!("{prefix}{}", self.open.display()));
+        self
+    }
+
+    /// The same, with the path that is opened as pathlamp keeps the path
+    /// of a document.
+    fn canonical(mut self) -> Case {
+        self.open = canonicalize(&self.open).unwrap();
         self
     }
 }
@@ -119,6 +127,8 @@ fn what_is_opened_never_runs_the_cmd_beside_it() {
         Case::new(root, "7", "a device path", "a", r"\a").typed_after(r"\\.\"),
         Case::new(root, "8", "a folder by its device path", "a", r"\a").typed_after(r"\\.\"),
         Case::new(root, "9", "a folder in the extended form", "a", r"\a").typed_after(r"\\?\"),
+        Case::new(root, "10", "a file by its canonical path", "a", r"\a").canonical(),
+        Case::new(root, "11", "a folder by its canonical path", "a", r"\a").canonical(),
     ];
 
     for case in &cases {
