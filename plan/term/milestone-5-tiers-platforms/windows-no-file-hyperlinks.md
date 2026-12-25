@@ -24,7 +24,9 @@ so that I can read a document I do not trust.
 - [ ] On Windows, by the system as a parameter: no `file:` URI is written, for a relative and an
       absolute target, a folder, and a document's own in any case and spelling; web links are.
 - [ ] On the Windows runner the viewer and `pathlamp render` write none.
-- [ ] The new types are refused with no rule and open with one.
+- [ ] The new types are refused with no rule and open with one. A type with a `-` cannot be
+      named by a rule (an extension there is letters and digits), as `.appref-ms` before: it is
+      always refused.
 - [ ] `docs/terminal-setup.md` and `docs/configuration.md` say it.
 
 ## Execution notes

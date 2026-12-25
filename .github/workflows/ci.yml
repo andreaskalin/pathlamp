@@ -289,6 +289,10 @@ jobs:
       - run: cargo test -p pathlamp --test windows_interrupts
       # The paths it shows, reports and copies.
       - run: cargo test -p pathlamp --test windows_paths
+      # The hyperlinks it writes: web links, never a file (P115).
+      - run: cargo test -p pathlamp-term --test hyperlink_windows
+      - run: cargo test -p pathlamp-tui --test windows_links
+      - run: cargo test -p pathlamp --test windows_render_links
       # The configuration is found under `APPDATA`, whatever `HOME` says.
       - run: cargo test -p pathlamp --test windows_config
       # A document that is only shown contacts no server that it names:
