@@ -284,9 +284,9 @@ pub enum Listening {
 ///
 /// An interrupt that ended the program reaches this process on a thread
 /// of its own, which may start after the program's end is seen. So in
-/// the viewer one that comes just after is the program's as well: Ctrl-C
-/// for a second, since it is a key there and nobody's event, and
-/// Ctrl-Break, which may be meant for the viewer, for a tenth of one.
+/// the viewer a Ctrl-C that comes within a second is the program's as
+/// well: it is a key there, so nobody else's event. Ctrl-Break is the
+/// reader's way to end the viewer, and is never taken for a late one.
 pub fn terminal_user(
     event: ConsoleEvent,
     ignoring: bool,
@@ -295,8 +295,10 @@ pub fn terminal_user(
 ) -> TerminalUser {
     let late = match event {
         ConsoleEvent::CtrlC => Duration::from_secs(1),
-        ConsoleEvent::CtrlBreak => Duration::from_millis(100),
-        ConsoleEvent::Close | ConsoleEvent::LogOff | ConsoleEvent::Shutdown => Duration::ZERO,
+        ConsoleEvent::CtrlBreak
+        | ConsoleEvent::Close
+        | ConsoleEvent::LogOff
+        | ConsoleEvent::Shutdown => Duration::ZERO,
     };
     match (ignoring, listening) {
         (true, _) => TerminalUser::Program,
