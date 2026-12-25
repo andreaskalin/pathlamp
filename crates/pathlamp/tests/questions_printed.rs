@@ -310,18 +310,15 @@ fn assert_the_screen_is_as_without_questions(prints: &'static Prints, replies: &
     // The replies are read before the keys that follow them.
     actual.harness.send_raw(replies).unwrap();
     for (what, keys, there) in [
-        ("the cursor moved", "jj", None),
-        ("scrolled by rows", "jjjjjj", Some("Paragraph 14.")),
-        ("scrolled by a screen", " ", Some("Paragraph 20 ")),
-        ("back at the top", "g", Some("# Notes")),
+        ("the cursor moved", "jj", " 3/122"),
+        ("scrolled by rows", "jjjjjj", " 9/122"),
+        ("scrolled by a screen", " ", " 31/122"),
+        ("back at the top", "gg", " 1/122"),
     ] {
-        let before = expected.shown();
         for viewer in [&actual, &expected] {
             viewer.harness.send_keys(keys).unwrap();
         }
-        assert_same(what, &actual, &expected, |shown| {
-            *shown != before && there.is_none_or(|text| shown.contains(text))
-        });
+        assert_same(what, &actual, &expected, |shown| shown.contains(there));
     }
     actual.assert_only_changes_were_drawn();
     expected.assert_only_changes_were_drawn();
@@ -343,10 +340,10 @@ fn the_last_letter_of_every_question_printed_does_not_move_the_screen() {
 }
 
 /// In place (`-X`) a row scrolled away is not only drawn over: it is
-/// left in the reader's scrollback. The shell leaves the cursor in the
-/// bottom right corner here, where a letter printed would scroll.
+/// left in the reader's scrollback. The shell leaves a full screen
+/// here, with the cursor in the bottom right corner.
 #[test]
-fn in_place_the_letters_printed_scroll_nothing_away() {
+fn in_place_the_letters_printed_scroll_away_none_but_the_shells_rows() {
     let document = Document::new();
     let screen = |query: &str, prints| {
         let line = format!(
@@ -373,12 +370,11 @@ fn in_place_the_letters_printed_scroll_nothing_away() {
     };
     assert_same("in place", &actual, &expected, Shown::has_the_link);
     actual.assert_was_asked();
-    assert_eq!(
-        scrolled_away(&expected),
-        0,
-        "rows scrolled away with --no-query"
-    );
-    assert_eq!(scrolled_away(&actual), 0, "rows scrolled away");
+    // Entering in place scrolls what the shell left, a whole screen here,
+    // into the scrollback; nothing may follow it.
+    let shell = usize::from(SIZE.rows);
+    assert_eq!(scrolled_away(&expected), shell, "rows with --no-query");
+    assert_eq!(scrolled_away(&actual), shell, "rows scrolled away");
 }
 
 /// The conditions the tests above need, whatever the order of questions
