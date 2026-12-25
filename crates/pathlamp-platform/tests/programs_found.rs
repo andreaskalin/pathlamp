@@ -267,3 +267,140 @@ fn child_looks_in_its_working_directory() {
     // The control: the same file by its directory's absolute path.
     assert_found("cl-here", &[&here], &here.join("cl-here.exe"));
 }
+
+// A `.cmd` and its arguments.
+
+/// An editor `cl-editor.cmd` that writes its first two arguments, each
+/// between quotes on a line of its own, to the file `args` beside it;
+/// and `clmark.cmd`, which no test means to run: it leaves the file
+/// `marker`.
+struct CmdEditor {
+    bin: PathBuf,
+    /// `PATH` with `bin` first, and the system's programs.
+    path: OsString,
+    _temp: tempfile::TempDir,
+}
+
+/// A variable whose value, put into a command line, ends the quotes
+/// around it and runs `clmark`.
+const EVIL: (&str, &str) = ("CL_EVIL", "\"&clmark&\"");
+
+impl CmdEditor {
+    fn new() -> CmdEditor {
+        let temp = tempfile::tempdir().unwrap();
+        let bin = dir_with(temp.path(), "bin", &[]);
+        fs::write(
+            bin.join("cl-editor.cmd"),
+            "@echo off\r\n\
+             >\"%~dp0args\" echo \"%~1\"\r\n\
+             >>\"%~dp0args\" echo \"%~2\"\r\n",
+        )
+        .unwrap();
+        fs::write(
+            bin.join("clmark.cmd"),
+            "@echo off\r\n>\"%~dp0marker\" echo ran\r\n",
+        )
+        .unwrap();
+        let path = [bin.as_os_str(), OsStr::new(";"), &real_path()]
+            .into_iter()
+            .collect();
+        CmdEditor {
+            bin,
+            path,
+            _temp: temp,
+        }
+    }
+
+    /// Finds the editor by its name without the extension and runs it
+    /// with the arguments `+1` and `arg`.
+    fn run(&self, arg: &str) -> Result<Finished, String> {
+        let program = resolve("cl-editor", None, Some(&self.path)).expect("`cl-editor` is found");
+        let env = [("PATH", self.path.as_os_str()), (EVIL.0, EVIL.1.as_ref())];
+        finish(program, &["+1", arg], &env)
+    }
+
+    /// Takes away what the last run left: the lines of `args`, and
+    /// whether `clmark` ran.
+    fn take(&self) -> (Vec<String>, bool) {
+        let args = self.bin.join("args");
+        let lines = fs::read_to_string(&args).unwrap_or_default();
+        let _ = fs::remove_file(args);
+        let ran = fs::remove_file(self.bin.join("marker")).is_ok();
+        (lines.lines().map(str::to_owned).collect(), ran)
+    }
+}
+
+#[test]
+fn a_cmd_editor_gets_a_file_name_whole_and_nothing_else_runs() {
+    let editor = CmdEditor::new();
+    for name in [
+        "plain.md",
+        "with a space.md",
+        "a&clmark&b.md",
+        "a & clmark & b.md",
+        "%PATH%.md",
+        "%CL_EVIL%.md",
+        "100% & %CL_EVIL% more%.md",
+        "a^b ^&clmark^& ^^.md",
+        "wow! !PATH! !CL_EVIL!.md",
+        "(a) & (clmark).md",
+        "a,b;c=d.md",
+        "it's `clmark` $(clmark).md",
+    ] {
+        let file = format!(r"C:\work\{name}");
+        let outcome = editor.run(&file);
+        let (args, ran) = editor.take();
+        assert!(!ran, "{name}: `clmark` ran");
+        let finished = outcome.unwrap_or_else(|error| panic!("{name}: {error}"));
+        assert_eq!(finished.code, Some(0), "{name}: {finished:?}");
+        assert_eq!(args, ["\"+1\"".to_owned(), format!("\"{file}\"")], "{name}");
+    }
+}
+
+/// What no file name on Windows holds, but an argument may.
+#[test]
+fn quotes_and_line_ends_run_nothing_or_are_refused_with_a_reason() {
+    let editor = CmdEditor::new();
+    for arg in [
+        "\"&clmark&\"",
+        "a\" & clmark & \"b",
+        "a\\\"&clmark&\\\"b",
+        "\"%CL_EVIL%",
+        "a\r\nclmark",
+        "a\nclmark\n",
+        "a&clmark&\\",
+    ] {
+        let outcome = editor.run(arg);
+        println!("{arg:?}: {outcome:?}");
+        let (_, ran) = editor.take();
+        assert!(!ran, "{arg:?}: `clmark` ran");
+        if let Err(reason) = outcome {
+            assert!(
+                reason.contains("cl-editor") && !reason.trim_end().ends_with(':'),
+                "{arg:?} is refused without a reason: {reason}"
+            );
+        }
+    }
+}
+
+/// The control of the two tests above: the same names on a command line
+/// that nobody quoted do run `clmark`, and leave its marker.
+#[test]
+fn unquoted_the_same_names_do_run_the_marker_s_script() {
+    use std::os::windows::process::CommandExt;
+
+    let editor = CmdEditor::new();
+    for line in [
+        "/d /c cl-editor.cmd +1 a&clmark&b.md",
+        "/d /c cl-editor.cmd +1 \"%CL_EVIL%.md\"",
+    ] {
+        let mut command = Command::new("cmd.exe");
+        command
+            .raw_arg(line)
+            .env("PATH", &editor.path)
+            .env(EVIL.0, EVIL.1);
+        let output = output_of(&mut command);
+        let (_, ran) = editor.take();
+        assert!(ran, "{line}: `clmark` did not run: {output:?}");
+    }
+}

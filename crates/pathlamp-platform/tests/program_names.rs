@@ -95,3 +95,12 @@ fn a_program_given_with_its_directory_gets_the_extensions_too() {
         [r"c:\tools\nvim.exe"]
     );
 }
+
+/// VS Code has a shell script `code` beside `code.cmd`: Windows cannot
+/// start the script, so it is never the one.
+#[test]
+fn an_editor_that_is_a_cmd_is_looked_for_as_one_and_never_as_the_script_beside_it() {
+    let names = on_windows("code", Some(USUAL));
+    assert!(names.contains(&"code.cmd".to_owned()), "{names:?}");
+    assert!(!names.contains(&"code".to_owned()), "{names:?}");
+}
