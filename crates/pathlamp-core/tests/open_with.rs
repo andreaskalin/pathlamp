@@ -267,6 +267,68 @@ fn on_windows_a_rule_for_a_program_type_opens_it_as_the_rule_says() {
     assert_eq!(config.captured("opener"), None);
 }
 
+/// Types that are not in `PATHEXT` as Windows sets it: what runs them is
+/// a program installed later (Python, Git, Ruby, Perl) or Windows itself.
+const RUN_BY_AN_INSTALLED_PROGRAM: &[&str] = &[
+    "py",
+    "pyw",
+    "pyz",
+    "pyc",
+    "sh",
+    "rb",
+    "pl",
+    "chm",
+    "appinstaller",
+    "msix",
+    "diagcab",
+];
+
+#[test]
+fn on_windows_a_type_an_installed_program_runs_is_refused_with_no_rule() {
+    let config = Config::new("installed");
+    let mut session = config.session("");
+    as_on_windows(&mut session);
+    let opened: Vec<&str> = RUN_BY_AN_INSTALLED_PROGRAM
+        .iter()
+        .copied()
+        .filter(|ext| {
+            let file = config.file(&format!("tool.{ext}"));
+            match open_with(&mut session, json!({"path": file})) {
+                Ok(_) => true,
+                Err(error) => {
+                    assert_eq!(error.code(), 1003, "{error:?}");
+                    assert_eq!(error.kind(), "open_with.executable");
+                    assert!(error.message().contains(&format!("[open_with.{ext}]")));
+                    false
+                }
+            }
+        })
+        .collect();
+    assert_eq!(opened, Vec::<&str>::new(), "these were opened");
+    assert_eq!(config.captured("opener"), None);
+}
+
+#[test]
+fn on_windows_a_rule_opens_a_type_an_installed_program_runs() {
+    let config = Config::new("installed-ruled");
+    let stub = config.stub("editor", 0, "");
+    let rules: String = RUN_BY_AN_INSTALLED_PROGRAM
+        .iter()
+        .map(|ext| format!("[open_with.{ext}]\nrun = \"{stub}\"\n"))
+        .collect();
+    let mut session = config.session(&rules);
+    assert_eq!(session.config_issues(), []);
+    as_on_windows(&mut session);
+    for ext in RUN_BY_AN_INSTALLED_PROGRAM {
+        let file = config.file(&format!("tool.{ext}"));
+        let result = open_with(&mut session, json!({"path": file})).unwrap();
+        assert_eq!(result["exit"], 0, "{result}");
+        assert_eq!(config.captured("editor").unwrap(), [file]);
+        fs::remove_file(config.path("editor.args")).unwrap();
+    }
+    assert_eq!(config.captured("opener"), None);
+}
+
 #[test]
 fn on_windows_a_document_type_or_a_file_with_no_extension_opens_as_before() {
     let config = Config::new("documents");
