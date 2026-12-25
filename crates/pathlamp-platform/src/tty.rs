@@ -63,6 +63,12 @@ impl Drop for OutputSequences {
     }
 }
 
+/// Standard output past the lock and the buffer of [`io::stdout`], for
+/// one who cannot wait for whoever holds that lock.
+pub fn unlocked_output() -> io::Result<File> {
+    imp::unlocked_output()
+}
+
 /// The title of the Windows console, in UTF-16; `None` on a Unix, whose
 /// terminals keep theirs on a stack of their own, and without a console.
 pub fn console_title() -> Option<Vec<u16>> {
@@ -224,7 +230,7 @@ mod imp {
     use std::fs::File;
     use std::io::{self, IsTerminal, Read};
     use std::mem::MaybeUninit;
-    use std::os::fd::AsRawFd;
+    use std::os::fd::{AsFd, AsRawFd};
     use std::time::Duration;
 
     use super::Size;
@@ -234,6 +240,10 @@ mod imp {
 
     pub fn open_device() -> io::Result<File> {
         File::open(INPUT_DEVICE)
+    }
+
+    pub fn unlocked_output() -> io::Result<File> {
+        Ok(File::from(io::stdout().as_fd().try_clone_to_owned()?))
     }
 
     pub fn vt_console() -> bool {
@@ -702,6 +712,10 @@ mod imp {
         }
     }
 
+    pub fn unlocked_output() -> io::Result<File> {
+        Ok(File::from(io::stdout().as_handle().try_clone_to_owned()?))
+    }
+
     pub fn vt_console() -> bool {
         open(OUTPUT_DEVICE).and_then(Sequences::take).is_ok()
     }
@@ -713,10 +727,9 @@ mod imp {
 
     pub fn take_output() -> io::Result<()> {
         static WATCHED: Once = Once::new();
-        let Ok(output) = io::stdout().as_handle().try_clone_to_owned() else {
+        let Ok(output) = unlocked_output() else {
             return Ok(());
         };
-        let output = File::from(output);
         if output.mode().is_err() {
             // Not a console: whoever reads it is given what is written.
             return Ok(());

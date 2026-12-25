@@ -54,6 +54,9 @@
 //! ends the process, a thread that would enter, leave or, as the one
 //! that entered, panic waits for that end instead ([`ENDING`]): nobody
 //! takes the terminal again or exits first with a status of its own.
+//! The end waits for the lock only so long: a frame that the terminal
+//! does not take holds it for ever, so after [`PATIENCE`] the terminal
+//! is given back past it, by [`force_back`].
 //! Locking is safe on the signal thread because it is an ordinary thread: the actual
 //! signal handler (in `pathlamp-platform`, through `signal-hook`) only
 //! queues the signal, and the thread receives it from that queue.
@@ -61,8 +64,9 @@
 use std::io::{self, Write};
 use std::panic::{self, AssertUnwindSafe};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex, MutexGuard, Once, OnceLock, TryLockError};
+use std::sync::{Arc, Mutex, MutexGuard, Once, OnceLock, TryLockError, mpsc};
 use std::thread::{self, ThreadId};
+use std::time::Duration;
 
 use crossterm::cursor::{Hide, MoveTo, Show};
 use crossterm::event::{
@@ -70,7 +74,9 @@ use crossterm::event::{
     KeyModifiers,
 };
 use crossterm::style::{Attribute, Print, SetAttribute};
-use crossterm::terminal::{Clear, ClearType, EnterAlternateScreen, LeaveAlternateScreen};
+use crossterm::terminal::{
+    Clear, ClearType, EndSynchronizedUpdate, EnterAlternateScreen, LeaveAlternateScreen,
+};
 use crossterm::{execute, queue};
 use pathlamp_platform::signals::{self, Signal};
 use pathlamp_platform::tty;
@@ -80,9 +86,8 @@ use crate::{mouse, panics, suspend, title};
 /// Whether the terminal is entered, whether it was given back by a
 /// suspend and is to be taken back on resume, whether the session uses
 /// the mouse and whether reporting is wanted now (see [`crate::mouse`]),
-/// which modes [`configure`] wants and which the last take-over wrote
-/// (restoring undoes those), raw mode with the modes to give back, and
-/// whether the panic hook and the signal thread exist yet (they are
+/// which modes [`configure`] wants (restoring undoes those in
+/// [`TAKEN`]), and whether the panic hook and the signal thread exist yet (they are
 /// set up once, by the first [`enter`], and stay for the life of the
 /// process).
 pub(crate) struct State {
@@ -91,16 +96,11 @@ pub(crate) struct State {
     pub(crate) mouse_allowed: bool,
     pub(crate) mouse: bool,
     /// Whether the session writes a window title and uses the title
-    /// stack, the last title set (as its sequence), and whether the
-    /// last take-over pushed the stack (see [`crate::title`]).
+    /// stack, and the last title set, as its sequence (see
+    /// [`crate::title`]).
     pub(crate) title_allowed: bool,
     pub(crate) title: Option<String>,
-    title_pushed: bool,
-    /// The title a Windows console had, which has no title stack.
-    console_title: Option<Vec<u16>>,
     wanted: Screen,
-    taken: Screen,
-    raw: Option<tty::RawMode>,
     guarded: bool,
 }
 
@@ -123,11 +123,7 @@ static STATE: Mutex<State> = Mutex::new(State {
     mouse: false,
     title_allowed: false,
     title: None,
-    title_pushed: false,
-    console_title: None,
     wanted: FULL,
-    taken: FULL,
-    raw: None,
     guarded: false,
 });
 
@@ -135,6 +131,39 @@ static STATE: Mutex<State> = Mutex::new(State {
 /// lock is used as it is.
 pub(crate) fn lock() -> MutexGuard<'static, State> {
     STATE
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+}
+
+/// What the last take-over took and nobody has given back. Apart from
+/// [`State`], for [`force_back`]: its lock is held only to read or set
+/// this and to switch raw mode off, never while the terminal is written
+/// to.
+struct Taken {
+    raw: Option<tty::RawMode>,
+    modes: Option<Modes>,
+}
+
+/// The modes set by writing to the terminal.
+#[derive(Clone)]
+struct Modes {
+    screen: Screen,
+    /// Whether the session uses the mouse; that it is reported now is
+    /// [`State`]'s.
+    mouse: bool,
+    /// Whether the title stack was pushed.
+    title_pushed: bool,
+    /// The title a Windows console had, which has no title stack.
+    console_title: Option<Vec<u16>>,
+}
+
+static TAKEN: Mutex<Taken> = Mutex::new(Taken {
+    raw: None,
+    modes: None,
+});
+
+fn taken() -> MutexGuard<'static, Taken> {
+    TAKEN
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner())
 }
@@ -226,12 +255,21 @@ pub(crate) fn take_over(state: &mut State) -> io::Result<()> {
     // to give back. Raw mode is taken before anything is written:
     // crossterm's first command on Windows switches virtual terminal
     // processing on, for good, and that is not the shell's mode either.
-    give_back_raw_mode(state)?;
-    state.raw = Some(tty::raw_mode()?);
+    give_back_raw_mode()?;
+    let raw = tty::raw_mode()?;
+    let screen = state.wanted;
     state.entered = true;
-    state.taken = state.wanted;
+    *taken() = Taken {
+        raw: Some(raw),
+        modes: Some(Modes {
+            screen,
+            mouse: state.mouse_allowed,
+            title_pushed: false,
+            console_title: None,
+        }),
+    };
     let mut stdout = io::stdout();
-    if state.taken.alternate_screen {
+    if screen.alternate_screen {
         queue!(stdout, EnterAlternateScreen)?;
     } else {
         // From wherever the cursor is, one newline per row scrolls every
@@ -245,14 +283,16 @@ pub(crate) fn take_over(state: &mut State) -> io::Result<()> {
         )?;
     }
     queue!(stdout, Hide)?;
-    if state.taken.bracketed_paste {
+    if screen.bracketed_paste {
         queue!(stdout, EnableBracketedPaste)?;
     }
     stdout.flush()?;
     mouse::write(mouse::transition(false, state.mouse))?;
     if state.title_allowed {
-        state.title_pushed = true;
-        state.console_title = tty::console_title();
+        if let Some(modes) = &mut taken().modes {
+            modes.title_pushed = true;
+            modes.console_title = tty::console_title();
+        }
         mouse::write(Some(title::PUSH))?;
         mouse::write(state.title.as_deref())?;
     }
@@ -267,7 +307,13 @@ pub(crate) fn take_over(state: &mut State) -> io::Result<()> {
 pub fn leave() -> io::Result<()> {
     let mut state = lock_to_switch();
     state.suspended = false;
-    restore(&mut state)
+    let restored = restore(&mut state);
+    drop(state);
+    if ending() {
+        // Forced meanwhile, past the lock.
+        wait_for_the_end();
+    }
+    restored
 }
 
 /// The one restore routine. Every exit path, and suspending, reaches it
@@ -280,51 +326,106 @@ pub(crate) fn restore(state: &mut State) -> io::Result<()> {
     // `execute!` flushes. Raw mode goes last, and goes even if writing
     // failed: a line discipline left raw is the worst outcome. Mouse
     // reporting stays wanted, for a resume or another `enter`.
-    let mouse = mouse::write(mouse::transition(state.mouse, false));
-    let popped = if std::mem::take(&mut state.title_pushed) {
-        mouse::write(Some(title::POP))
-    } else {
-        Ok(())
-    };
-    if let Some(title) = state.console_title.take() {
-        // A title that stays is no reason to say that leaving failed.
-        let _ = tty::set_console_title(&title);
-    }
-    let written = give_back_screen(state.taken);
-    let cooked = give_back_raw_mode(state);
+    let modes = taken().modes.clone();
+    let written = modes.map_or(Ok(()), |modes| give_back_modes(state.mouse, modes));
+    let cooked = give_back_raw_mode();
+    taken().modes = None;
     // The messages of panics on other threads while entered, now that
     // nothing is drawn over them.
     panics::write_kept();
-    mouse.and(popped).and(written).and(cooked)
+    written.and(cooked)
 }
 
 /// Raw mode off, if it is on. After an error it still counts as on, so
 /// that the next restore tries again.
-fn give_back_raw_mode(state: &mut State) -> io::Result<()> {
-    if let Some(raw) = &mut state.raw {
+fn give_back_raw_mode() -> io::Result<()> {
+    let mut taken = taken();
+    if let Some(raw) = &mut taken.raw {
         raw.give_back()?;
     }
-    state.raw = None;
+    taken.raw = None;
     Ok(())
 }
 
-/// The screen half of [`restore`]: undoes the modes `taken` names.
-fn give_back_screen(taken: Screen) -> io::Result<()> {
-    let mut stdout = io::stdout();
-    if taken.bracketed_paste {
-        queue!(stdout, DisableBracketedPaste)?;
+/// The half of [`restore`] that writes: undoes `modes`, and the mouse
+/// reporting if it is on. Each is undone whatever becomes of the others.
+fn give_back_modes(mouse: bool, modes: Modes) -> io::Result<()> {
+    let mouse = mouse::write(mouse::transition(mouse, false));
+    let popped = if modes.title_pushed {
+        mouse::write(Some(title::POP))
+    } else {
+        Ok(())
+    };
+    if let Some(title) = &modes.console_title {
+        // A title that stays is no reason to say that leaving failed.
+        let _ = tty::set_console_title(title);
     }
-    queue!(stdout, SetAttribute(Attribute::Reset))?;
+    let written = give_back_screen(&mut io::stdout(), modes.screen);
+    mouse.and(popped).and(written)
+}
+
+/// Undoes the modes `taken` names, on `out`, and flushes it.
+fn give_back_screen(out: &mut impl Write, taken: Screen) -> io::Result<()> {
+    if taken.bracketed_paste {
+        queue!(out, DisableBracketedPaste)?;
+    }
+    queue!(out, SetAttribute(Attribute::Reset))?;
     if taken.alternate_screen {
-        queue!(stdout, LeaveAlternateScreen)?;
+        queue!(out, LeaveAlternateScreen)?;
     } else {
         // Without a size, a row past the end: terminals put the cursor
         // on the last row.
         let last = tty::size().map_or(u16::MAX, |size| size.rows.saturating_sub(1));
-        queue!(stdout, MoveTo(0, last), Clear(ClearType::CurrentLine))?;
+        queue!(out, MoveTo(0, last), Clear(ClearType::CurrentLine))?;
     }
-    queue!(stdout, Show)?;
-    stdout.flush()
+    queue!(out, Show)?;
+    out.flush()
+}
+
+/// How long the end of the process waits for the lock and for the
+/// terminal to be given back, and then for the terminal to take what
+/// [`force_back`] writes. Together well below the five seconds Windows
+/// gives a program whose console closes.
+const PATIENCE: Duration = Duration::from_secs(2);
+const FORCED_PATIENCE: Duration = Duration::from_millis(500);
+
+/// Gives the terminal back past every lock that is held while it is
+/// written to, for the end of the process: undoes what [`TAKEN`] names,
+/// whatever another thread has undone of it. The terminal may take
+/// nothing at all, so it is written to on a thread of its own, and raw
+/// mode goes off in any case. Raw mode goes last here too: a Windows
+/// console processes sequences only with it.
+fn force_back() {
+    let modes = taken().modes.clone();
+    if let Some(modes) = modes {
+        let (written, wait) = mpsc::channel();
+        // Without the thread the wait is over at once.
+        let _ = thread::Builder::new().spawn(move || {
+            let _ = force_modes_back(&modes);
+            let _ = written.send(());
+        });
+        let _ = wait.recv_timeout(FORCED_PATIENCE);
+    }
+    let _ = give_back_raw_mode();
+}
+
+/// Undoes `modes` in one write, past the lock and the buffer of
+/// [`io::stdout`].
+fn force_modes_back(modes: &Modes) -> io::Result<()> {
+    if let Some(title) = &modes.console_title {
+        let _ = tty::set_console_title(title);
+    }
+    // ST first: the frame may have been cut off inside a string.
+    let mut sequences = b"\x1b\\".to_vec();
+    queue!(sequences, EndSynchronizedUpdate)?;
+    if modes.mouse {
+        sequences.extend_from_slice(mouse::OFF.as_bytes());
+    }
+    if modes.title_pushed {
+        sequences.extend_from_slice(title::POP.as_bytes());
+    }
+    give_back_screen(&mut sequences, modes.screen)?;
+    tty::unlocked_output()?.write_all(&sequences)
 }
 
 /// Cleanup to run when `SIGTERM` or `SIGHUP` ends the process.
@@ -455,13 +556,25 @@ fn guard() -> io::Result<()> {
 }
 
 /// Ends the process for `signal`: gives the terminal back, runs the
-/// [`on_signal_exit`] cleanup and exits.
+/// [`on_signal_exit`] cleanup and exits. Another thread may hold the lock
+/// for as long as the terminal takes nothing, and giving it back writes
+/// too, so that is done on a thread of its own, and past the lock when
+/// it has not happened within [`PATIENCE`].
 fn end(signal: Signal) -> ! {
-    {
+    let (restored, wait) = mpsc::channel();
+    // Without the thread the wait is over at once.
+    let _ = thread::Builder::new().spawn(move || {
         let mut state = lock();
+        // Too late, if it is ending already: forced.
+        if !ENDING.swap(true, Ordering::SeqCst) {
+            state.suspended = false;
+            let _ = restore(&mut state);
+            let _ = restored.send(());
+        }
+    });
+    if wait.recv_timeout(PATIENCE).is_err() {
         ENDING.store(true, Ordering::SeqCst);
-        state.suspended = false;
-        let _ = restore(&mut state);
+        force_back();
     }
     if let Some(cleanup) = ON_SIGNAL_EXIT
         .lock()
