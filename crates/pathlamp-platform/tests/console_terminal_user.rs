@@ -51,12 +51,9 @@ fn an_interrupt_just_after_the_program_is_still_the_program_s() {
         assert_eq!(user(ConsoleEvent::CtrlC, ago), TerminalUser::Program);
     }
     assert_eq!(user(ConsoleEvent::CtrlC, 1000), TerminalUser::Viewer);
-    // Shorter: Ctrl-Break is the reader's way to end the viewer, where
-    // Ctrl-C is a key.
-    for ago in [0, 99] {
-        assert_eq!(user(ConsoleEvent::CtrlBreak, ago), TerminalUser::Program);
-    }
-    assert_eq!(user(ConsoleEvent::CtrlBreak, 100), TerminalUser::Viewer);
+    // Ctrl-Break is the reader's way to end the viewer, where Ctrl-C is a
+    // key: it is never taken for a late one.
+    assert_eq!(user(ConsoleEvent::CtrlBreak, 0), TerminalUser::Viewer);
 }
 
 #[test]
