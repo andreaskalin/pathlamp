@@ -1,0 +1,30 @@
+# The PTY harness opens a terminal although macOS says no the first time
+
+As the maintainer
+I want the tests' terminals to open on a busy Mac
+so that a release does not stop for a fault that is not pathlamp's.
+
+## Refinement
+
+* **Found 2026-12-25** in `main`'s run 51825672900 (108d807a), job `macos` (Intel), the only one
+  of 972 groups of tests that failed: `harnesses_spawn_concurrently_when_the_test_process_has_no_shell`
+  (`crates/pathlamp-ptytest/tests/harness.rs`), "failed to openpty: Device not configured"
+  (`ENXIO`, 6). A publish waits for that job (P112).
+* The harness opens one terminal at a time since macos-pty-harness (term 5, 2026-12-16), but
+  only within its process, and terminals are closed at any time. What is likely: a terminal
+  that is being closed, here or in another process, is given out again before it is ready. The
+  message of 12-16, "Unknown error: -6", was then the same fault.
+* `Harness::spawn` tries again, a bounded number of times with a short pause between. The last
+  error is the one reported. Nothing in pathlamp itself opens a terminal.
+
+## Acceptance criteria
+
+- [ ] A unit test, on every platform: an open that fails a few times and then succeeds gives the
+      terminal; one that always fails gives its last error, after the bound.
+- [ ] On GitHub's Intel Mac the test runs some hundred times beside a copy of itself without
+      failing; without the change it fails there, or the story says that it did not.
+
+## Execution notes
+
+* **Crates:** pathlamp-ptytest. **Split roles:** none (a tool of the tests).
+* **Points:** 1. **Model:** sonnet. Before 0.2.0.
