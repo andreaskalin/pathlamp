@@ -1229,7 +1229,15 @@ pub fn follow(session: &mut Session) {
     view.relayout();
     if let Some(back) = back {
         let turned = view.active_mut().back_at(back);
-        view.reported = view.active().position().filter(|_| !turned);
+        let on = view.active().column.is_some();
+        // A mode turned on since tells its character. Turned off, it leaves
+        // the session on the character the search began at, and only the
+        // rows are told, as after a move (added after the freeze).
+        let now = view.active().position().filter(|_| !(turned && on));
+        view.reported = now.map(|now| Position {
+            top_row: if turned { usize::MAX } else { now.top_row },
+            ..now
+        });
         return;
     }
     if let Ok(rows) = view.active_rows() {
