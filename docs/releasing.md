@@ -17,6 +17,19 @@ the repository.
 * There is no way to reserve a name. That is why the first publish is
   the real workspace and not placeholders.
 
+## Version numbers
+
+| Part | Goes up when |
+|---|---|
+| first | 1.0, and later only for a major break |
+| second | a milestone is finished, or something breaks for scripts, keys or the configuration |
+| third | anything else worth releasing: fixes and small additions |
+
+Below 1.0 cargo reads them the same way: a new second part may break
+something, a new third part is safe to upgrade to. Every published number
+is permanent, so none is spent on a build: between releases the commit
+says which code it is. All crates of the workspace have one version.
+
 ## Rate limit
 
 crates.io lets one account publish a burst of 5 new crates, then one
@@ -190,9 +203,12 @@ and push the tag: `git tag v0.1.0 && git push origin v0.1.0`.
 
 The `publish` job of `.github/workflows/ci.yml` runs only on tags `v*`,
 after every check job of the same run (Linux glibc, musl, without
-tree-sitter, arm64, macOS, Windows, the multiplexer smoke test and
-`publish-check`), in the environment `release`: nothing is published
-before all tests have run on the tagged commit. A job marked
+tree-sitter, arm64, macOS on Intel, Windows, the multiplexer smoke test
+and `publish-check`), in the environment `release`: nothing is published
+before all tests have run on the tagged commit. The job `macos-arm64` is
+not waited for: GitHub often has no such machine, and then the run is
+marked as failed though the publish goes on; look whether it was cancelled
+or failed. A job marked
 `continue-on-error` counts as passed even when it fails, so no job
 may carry that mark when a release is tagged. It holds no secret:
 it may ask GitHub for a signed id token (`permissions: id-token: write`),
