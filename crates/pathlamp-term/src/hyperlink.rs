@@ -7,13 +7,17 @@
 //! and [`crate::sgr::line_linked`] write their text through.
 //!
 //! The URI comes from a viewed file, so every byte of it is taken to be
-//! hostile until [`wire`] has made its wire form, or refused:
+//! hostile until [`wire_on`] has made its wire form, or refused:
 //!
 //! * the scheme is one of `http`, `https`, `file` and `mailto`, written
 //!   in lower case; the first three are followed by `//` and something
 //!   more, `mailto:` by something. Anything else (`javascript:`, an
 //!   unknown scheme, a relative reference, an anchor, nothing) is no
 //!   hyperlink;
+//! * on Windows `file` is not one of them: a terminal there opens what
+//!   is clicked through the shell, which may run a program or contact a
+//!   server. A link to a file is text there, and is followed inside
+//!   pathlamp;
 //! * what follows is printable ASCII (0x21 to 0x7E) only: every other
 //!   byte of its UTF-8, the space and every control character among
 //!   them, is percent-encoded in upper-case hex. A `%` stays when two
@@ -34,6 +38,8 @@
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
+use pathlamp_platform::os::{Os, current_os};
+
 use crate::Caps;
 
 /// The longest URI, in bytes as written, that becomes a hyperlink.
@@ -42,7 +48,7 @@ use crate::Caps;
 pub const MAX_URI_BYTES: usize = 2000;
 
 /// The schemes a hyperlink may have, in the lower case they are written
-/// in, and whether `//` must follow the colon.
+/// in, and whether `//` must follow the colon. `file` is none on Windows.
 const SCHEMES: [(&str, bool); 4] = [
     ("http", true),
     ("https", true),
@@ -58,15 +64,19 @@ const CLOSER: &str = "\x1b]8;;\x1b\\";
 /// when the URI may not be a hyperlink (see the module documentation).
 /// `text` is written as it is given: the caller has sanitised it.
 pub(crate) fn enclose(text: &str, uri: Option<&str>, caps: &Caps) -> String {
-    match uri.filter(|_| caps.osc8).and_then(wire) {
+    match uri
+        .filter(|_| caps.osc8)
+        .and_then(|uri| wire_on(current_os(), uri))
+    {
         Some(uri) => format!("\x1b]8;;{uri}\x1b\\{text}{CLOSER}"),
         None => text.to_owned(),
     }
 }
 
-/// The wire form of `uri`, or `None` when it may not be a hyperlink;
-/// see the module documentation. What is returned is printable ASCII.
-fn wire(uri: &str) -> Option<String> {
+/// The wire form of `uri` on `os`, or `None` when it may not be a
+/// hyperlink there; see the module documentation. What is returned is
+/// printable ASCII.
+pub fn wire_on(os: Os, uri: &str) -> Option<String> {
     // Encoding never shortens: what is too long now stays too long.
     if uri.len() > MAX_URI_BYTES {
         return None;
@@ -75,6 +85,9 @@ fn wire(uri: &str) -> Option<String> {
     let (scheme, hierarchical) = SCHEMES
         .iter()
         .find(|(known, _)| known.eq_ignore_ascii_case(scheme))?;
+    if os == Os::Windows && *scheme == "file" {
+        return None;
+    }
     let (separator, rest) = if *hierarchical {
         ("://", rest.strip_prefix("//")?)
     } else {

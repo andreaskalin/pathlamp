@@ -30,7 +30,7 @@ use std::path::Path;
 use std::sync::Arc;
 
 use pathlamp_command::{CommandSpec, Context, Error, Layer, RegisterError, Registry, Stability};
-use pathlamp_ext::open_with::parse;
+use pathlamp_ext::open_with::{is_extension, parse};
 use pathlamp_ext::{Declaration, Mode};
 use pathlamp_platform::paths;
 use pathlamp_platform::spawn::{Captured, Finished, opener, runs_as_program, shell_open};
@@ -231,14 +231,17 @@ fn open_with(ctx: &mut Context<'_, OpenWith>, params: Params) -> Result<Handle, 
 }
 
 /// 1003 `open_with.executable`: the file `path` is of the type `ext`,
-/// which opening would run as a program, and no rule names the type.
+/// which opening would run as a program, and no rule names the type. The
+/// message advises one where the configuration takes it.
 fn runs_as_program_error(path: &str, ext: &str) -> Error {
+    let advice = if is_extension(ext) {
+        format!("add an `[open_with.{ext}]` rule to open them in a program of your choice")
+    } else {
+        "no rule can name the type".to_owned()
+    };
     Error::not_permitted(
         "open_with.executable",
-        format!(
-            "`.{ext}` files run as programs on Windows; add an `[open_with.{ext}]` rule \
-             to open them in a program of your choice"
-        ),
+        format!("`.{ext}` files run as programs on Windows; {advice}"),
     )
     .with_data("path", path.into())
 }

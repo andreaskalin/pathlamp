@@ -35,7 +35,7 @@ pub fn parse(text: &str) -> Declarations {
 
 /// Whether `key` has the shape of a rule's key: one or more lower-case
 /// ASCII letters or digits.
-fn is_extension(key: &str) -> bool {
+pub fn is_extension(key: &str) -> bool {
     !key.is_empty()
         && key
             .bytes()

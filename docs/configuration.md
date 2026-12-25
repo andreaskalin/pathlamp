@@ -618,6 +618,12 @@ What becomes a hyperlink:
   another host, and most will not open it. A `#heading` after the file
   name is left out.
 
+On Windows only `http`, `https` and `mailto` links become hyperlinks. A
+terminal there opens what you click through Windows, which may run a
+program or contact a server. A link to a file is text in the style of a
+link, and you follow it in pathlamp as elsewhere. So is a link to a
+`file://` address, which pathlamp does not open itself.
+
 Everything else stays plain text: links with any other scheme
 (`javascript:`, `data:`, `ssh:` and so on), links to a heading of the
 same document, footnotes, an address of more than 2000 bytes, and
@@ -1969,10 +1975,16 @@ Script Host, with the reader's rights), `.hta`, `.msi`, `.jar`, `.lnk`,
 `.url`, `.reg` and others, and every type in `PATHEXT`. So it does with
 the scripts of a language that is installed (Python's `.py`, `.pyw`,
 `.pyz` and `.pyc`, `.sh` with Git for Windows, `.rb`, `.pl`), app
-packages (`.msix`, `.appinstaller`), compiled help (`.chm`) and
-troubleshooting packs (`.diagcab`). Such a file is opened only when an
-`[open_with.<ext>]` rule names its type; otherwise `user.open_with`
-fails with 1003 (`open_with.executable`) and starts nothing. The type
+packages (`.msix`, `.appx`, `.appinstaller`), Java Web Start files
+(`.jnlp`), Excel add-ins (`.xll`), compiled help (`.chm`) and
+troubleshooting packs (`.diagcab`). Other types may contact a server when
+they are opened (`.rdp`, `.theme`, `.website`, `.library-ms`,
+`.search-ms`, `.searchconnector-ms`), or are mounted as a disk (`.iso`,
+`.img`, `.vhd`, `.vhdx`). A file of any of these types is opened only
+when an `[open_with.<ext>]` rule names its type; otherwise
+`user.open_with` fails with 1003 (`open_with.executable`) and starts
+nothing. A rule cannot name a type with a `-` in it, such as
+`.library-ms`, so `user.open_with` never opens such a file. The type
 is compared without regard to case, and is the one Windows sees (`build.js.` is a `.js` file). A program that lies beside
 the named file is never run in its place: `LICENSE` opens `LICENSE`,
 also when there is a `LICENSE.exe`. To read `build.js` in an editor,

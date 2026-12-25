@@ -130,6 +130,24 @@ const NAMED: &[&str] = &[
     "appinstaller",
     "msix",
     "diagcab",
+    // They contact a server, run code or are mounted.
+    "library-ms",
+    "searchconnector-ms",
+    "search-ms",
+    "website",
+    "theme",
+    "rdp",
+    "pyzw",
+    "rbw",
+    "appx",
+    "appxbundle",
+    "msixbundle",
+    "jnlp",
+    "xll",
+    "iso",
+    "img",
+    "vhd",
+    "vhdx",
 ];
 
 fn windows(name: &str, pathext: Option<&str>) -> Option<String> {
