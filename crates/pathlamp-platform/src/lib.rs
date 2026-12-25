@@ -12,6 +12,7 @@ pub mod ipc;
 pub mod os;
 pub mod paths;
 pub mod private;
+pub mod sight;
 pub mod signals;
 pub mod spawn;
 pub mod tty;

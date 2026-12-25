@@ -178,6 +178,10 @@ pub fn join(dir: &Path, path: &str) -> PathBuf {
 /// [`join`] on `os`.
 pub fn join_on(os: Os, dir: &Path, path: &str) -> PathBuf {
     let joined = match os {
+        // Off Windows `Path::join` takes a path on a server for a name.
+        Os::Windows if !cfg!(windows) && path.replace('/', r"\").starts_with(r"\\") => {
+            return path.into();
+        }
         Os::Windows => dir.to_str().and_then(|dir| join_extended(dir, path)),
         Os::Unix | Os::MacOs => None,
     };
@@ -226,6 +230,78 @@ pub fn typed_on(os: Os, dir: &Path, path: &str) -> PathBuf {
     path.into()
 }
 
+/// Whether looking at `path`, written in a file of the directory `base`,
+/// would contact another server than the one `base` is on, if any. Only
+/// the text is read, `/` and `\` alike and in any case. Of the paths that
+/// begin with `\\?\` or `\\.\` only a drive, and the server of `base`, are
+/// not. It is never so off Windows.
+///
+/// Where the text does not tell, the answer is true: for a device that is
+/// no drive, and for a path that leaves its drive or its server with `..`.
+pub fn other_server_on(os: Os, path: &Path, base: &Path) -> bool {
+    if os != Os::Windows {
+        return false;
+    }
+    match host_of(path) {
+        Host::This => false,
+        Host::Unknown => true,
+        Host::Server(server) => match host_of(base) {
+            Host::Server(own) => !server.eq_ignore_ascii_case(&own),
+            Host::This | Host::Unknown => true,
+        },
+    }
+}
+
+/// Where a Windows path leads, by its text.
+enum Host {
+    /// This machine, or wherever the directory it is relative to is.
+    This,
+    Server(String),
+    /// The text does not tell.
+    Unknown,
+}
+
+fn host_of(path: &Path) -> Host {
+    let text = path.to_string_lossy().replace('/', r"\");
+    let device = [EXTENDED, r"\\.\", r"\??\"]
+        .iter()
+        .find_map(|prefix| text.strip_prefix(prefix));
+    let Some(rest) = device.or_else(|| text.strip_prefix(r"\\")) else {
+        return Host::This;
+    };
+    let mut names = rest.split('\\');
+    let first = names.next().unwrap_or_default();
+    let host = if device.is_none() {
+        Host::Server(first.to_owned())
+    } else if first.eq_ignore_ascii_case("UNC") {
+        let server = names.next().unwrap_or_default();
+        Host::Server(server.to_owned())
+    } else if is_drive(first) {
+        Host::This
+    } else {
+        return Host::Unknown;
+    };
+    let mut depth = 0;
+    for name in names {
+        // Windows may drop dots and spaces at the end of a name, so one of
+        // nothing else is no directory to go up from.
+        if !name.trim_end_matches(['.', ' ']).is_empty() {
+            depth += 1;
+        } else if name.starts_with("..") {
+            if depth == 0 {
+                return Host::Unknown;
+            }
+            depth -= 1;
+        }
+    }
+    host
+}
+
+/// Whether `name` is a drive's, `C:`.
+fn is_drive(name: &str) -> bool {
+    matches!(name.as_bytes(), [letter, b':'] if letter.is_ascii_alphabetic())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -233,6 +309,24 @@ mod tests {
     /// The rest of the Windows path `path` below `dir`.
     fn rest<'a>(path: &'a str, dir: &str) -> Option<&'a str> {
         below_on(Os::Windows, Path::new(path), Path::new(dir)).map(|rest| rest.to_str().unwrap())
+    }
+
+    /// Windows may drop dots and spaces at the end of a name.
+    #[test]
+    fn a_name_of_dots_and_spaces_hides_no_way_out_of_a_drive() {
+        let is_other =
+            |path: &str| other_server_on(Os::Windows, Path::new(path), Path::new(r"\\corp\docs"));
+        for path in [
+            r"\\.\C:\.. \UNC\evil\x.md",
+            r"\\.\C:\ \..\UNC\evil\x.md",
+            r"\\.\UNC\corp\. \..\evil\x.md",
+            r"\\corp\...\evil\x.md",
+        ] {
+            assert!(is_other(path), "{path}");
+        }
+        for path in [r"\\.\C:\a. \..\x.md", r"\\corp\docs\ \x.md"] {
+            assert!(!is_other(path), "{path}");
+        }
     }
 
     #[test]

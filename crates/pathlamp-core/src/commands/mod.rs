@@ -74,7 +74,7 @@ pub(crate) use keys::{
     apply_user_file as apply_user_keys, awaits_prompt, contexts_mut, drop_awaiting, feed_key,
     key_timeout, pending, run_awaiting,
 };
-pub(crate) use nav::{heading_trail, jump_list};
+pub(crate) use nav::{heading_trail, jump_list, see_with};
 pub use open::Edition;
 pub(crate) use open::{Open, Patience, with_patience};
 pub use open::{held_history_entry, hold_history_entry, is_put_back, search_number};

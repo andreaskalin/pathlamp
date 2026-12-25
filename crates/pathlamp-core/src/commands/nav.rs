@@ -5,8 +5,10 @@
 use pathlamp_command::{
     CommandSpec, Context, Empty, Error, Layer, NoParams, RegisterError, Registry, Stability,
 };
+use pathlamp_fs::Ask;
 use pathlamp_model::{Document, DocumentKind, Link, LinkKind, Location};
 use pathlamp_platform::paths;
+use pathlamp_platform::sight::Sight;
 use pathlamp_text::{Pos, PosSpec, TextStore};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -15,8 +17,8 @@ use super::doc::{
     STDIN, load_noted, long_line_threshold, markdown_of, opens_by_name, parse_file, stored_links,
     woven,
 };
-use super::fs::{project_root, resolve_path, resolve_target};
-use super::open::{Open, Resolution};
+use super::fs::{project_root, resolve_path, resolve_target, resolve_written};
+use super::open::{Open, Resolution, Written};
 use super::search::{Entry, flat, results_document};
 
 #[derive(Deserialize, JsonSchema)]
@@ -161,11 +163,20 @@ struct Breadcrumbs {
     heading_trail: Vec<TrailHeading>,
 }
 
-pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
-    registry
+/// Looks at the paths written in documents and indexes in `sight`, the
+/// link resolver included.
+pub(crate) fn see_with(registry: &mut Registry, sight: Sight) {
+    let open = registry
         .state_mut::<Open>()
-        .expect("doc registers the Open slot before nav")
-        .set_link_resolver(Box::new(resolve_link));
+        .expect("doc registers the Open slot before nav");
+    open.set_sight(sight.clone());
+    open.set_link_resolver(Box::new(move |link, written| {
+        resolve_link(&sight, link, written)
+    }));
+}
+
+pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
+    see_with(registry, Sight::default());
     registry.register_with_context(
         CommandSpec::new(
             "nav.goto",
@@ -399,8 +410,10 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
 /// The link resolver navigation registers (`doc.links check=true`): a
 /// target exists when `fs.resolve` finds it and, for a `#slug`, when
 /// the target markdown document has such a heading. External URLs are
-/// never looked up, and a footnote's target is an id, not a path.
-fn resolve_link(link: &Link, document: &Document) -> Resolution {
+/// never looked up, and a footnote's target is an id, not a path. A
+/// target on another server than the document is not looked at.
+fn resolve_link(sight: &Sight, link: &Link, written: Written<'_>) -> Resolution {
+    let document = written.document;
     // An implicit link was verified when it was made, and a hit in standard
     // input was found there.
     if matches!(
@@ -409,15 +422,27 @@ fn resolve_link(link: &Link, document: &Document) -> Resolution {
     ) || pathlamp_nav::is_external_url(&link.target)
         || hit_in_stdin(document, link)
     {
-        return Resolution { exists: true };
+        return Resolution {
+            exists: true,
+            unchecked: false,
+        };
     }
-    let resolved = resolve_target(&link.target, std::path::Path::new(&document.path));
+    let resolved = resolve_written(sight, &link.target, written);
+    if resolved.unchecked {
+        return Resolution {
+            exists: false,
+            unchecked: true,
+        };
+    }
     let exists = (resolved.exists || in_document(&resolved, &document.path))
         && resolved
             .anchor
             .as_ref()
             .is_none_or(|slug| has_heading(&resolved.path, document, slug));
-    Resolution { exists }
+    Resolution {
+        exists,
+        unchecked: false,
+    }
 }
 
 /// Whether `resolved` is the document at `path` itself: such a target
@@ -544,7 +569,12 @@ fn follow(
     if let Some(listed) = several(open, &current, link, found) {
         return Ok(listed);
     }
-    let resolved = resolve_target(&link.target, std::path::Path::new(&current.path));
+    let resolved = resolve_target(
+        open.sight(),
+        Ask::Reader,
+        &link.target,
+        std::path::Path::new(&current.path),
+    );
     let path = resolved.path.to_string_lossy().into_owned();
     let document = if hit_in_stdin(&current, link) {
         load_noted(open, threshold, STDIN)?
@@ -647,7 +677,9 @@ fn several(
         })
         .collect();
     let id = format!("results:nav.follow:{}", flat(name));
-    let location = open.jump_derived(results_document(id, &entries)).clone();
+    let location = open
+        .jump_derived_for(results_document(id, &entries), &root)
+        .clone();
     Some(FollowResult {
         location: Some(location),
         ..FollowResult::new("location")
@@ -657,8 +689,10 @@ fn several(
 /// Makes the `results` document `id` current as a jump: one line per
 /// `(text, target)` entry, each a link to its target, a path as
 /// `nav.follow` reads it (`:LINE[:COL]` allowed). For a client that has
-/// a list of names to offer, such as the files on the command line; not
-/// a command.
+/// a list of names the reader gave, the files on the command line, which
+/// are looked at as such ([`Origin::Reader`]); not a command.
+///
+/// [`Origin::Reader`]: super::open::Origin::Reader
 pub(crate) fn jump_list(open: &mut Open, id: &str, entries: &[(String, String)]) {
     let entries: Vec<Entry> = entries
         .iter()
@@ -667,7 +701,7 @@ pub(crate) fn jump_list(open: &mut Open, id: &str, entries: &[(String, String)])
             target: Some(pathlamp_nav::encode_path(target)),
         })
         .collect();
-    open.jump_derived(results_document(id.to_owned(), &entries));
+    open.jump_named(results_document(id.to_owned(), &entries));
 }
 
 /// What a local file is, for opening it.
@@ -844,7 +878,7 @@ mod tests {
             let open = generated(kind, "#L3");
             let document = open.current().unwrap();
             let link = document.links().next().unwrap();
-            assert!(resolve_link(link, document).exists);
+            assert!(resolve_link(open.sight(), link, open.written(document)).exists);
         }
     }
 }

@@ -176,6 +176,13 @@ fn escape_puts_a_scrolled_view_back_also_when_the_history_is_empty() {
         assert_ne!(screen(view)[1], before[1], "{kind}: it scrolled");
         ok(view, "prompt.abort", json!({}));
 
-        assert_eq!(screen(view), before, "{kind}");
+        // The walk for the file names may be told of a moment longer.
+        let started = std::time::Instant::now();
+        let mut after = screen(view);
+        while after.to_string().contains("walking:") && started.elapsed().as_secs() < 30 {
+            view.turn().unwrap();
+            after = screen(view);
+        }
+        assert_eq!(after, before, "{kind}");
     }
 }

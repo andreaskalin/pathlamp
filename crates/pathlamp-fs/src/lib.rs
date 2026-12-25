@@ -33,6 +33,7 @@ pub use watch::{
 use std::path::{Component, Path, PathBuf};
 
 use pathlamp_platform::paths;
+use pathlamp_platform::sight::Sight;
 
 /// A line and column, both 1-based. The column is 1 when the target gave
 /// only a line.
@@ -56,6 +57,20 @@ pub struct Resolved {
     /// The resolved path, with symbolic links followed, is not inside the
     /// project root.
     pub outside_root: bool,
+    /// The target is on another server than the document and nobody asked
+    /// for it, so it was not looked at: `exists` is then false and
+    /// `outside_root` true.
+    pub unchecked: bool,
+}
+
+/// Who asks what a target is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Ask {
+    /// The text it is written in, which is only shown: another server
+    /// than the document's is not contacted.
+    Text,
+    /// The reader, who follows it or names it in a command.
+    Reader,
 }
 
 /// Resolves `target`, as written in the document `from`.
@@ -65,40 +80,94 @@ pub struct Resolved {
 /// `.git`, else `fallback_root`. The target is percent-decoded, then a
 /// `#L<n>`, `#<slug>` or `:<line>[:<col>]` suffix is split off. A target
 /// that matches nothing is still returned, with `exists` false.
+///
+/// A target on another server than `from`'s directory is not looked at
+/// and comes back `unchecked`: on Windows a look alone contacts that
+/// server. The project root's server is the reader's own as well: a name
+/// that is not found beside the document is looked for under a root on a
+/// share. [`resolve_in`] looks anywhere when the reader asks.
 pub fn resolve(target: &str, from: &Path, fallback_root: &Path) -> Resolved {
+    resolve_in(&Sight::default(), Ask::Text, target, from, fallback_root)
+}
+
+/// [`resolve`] in `sight`, for `ask`: nothing else looks at the disk.
+pub fn resolve_in(
+    sight: &Sight,
+    ask: Ask,
+    target: &str,
+    from: &Path,
+    fallback_root: &Path,
+) -> Resolved {
+    let from_abs = absolute(from);
+    // The directory at the top of a drive or a share has no parent.
+    let base = from_abs.parent().unwrap_or(&from_abs);
+    resolve_for(sight, ask, target, from, base, fallback_root)
+}
+
+/// [`resolve_in`] for a document whose own server is not that of its
+/// path, as a generated one has no directory: it is that of `base`.
+pub fn resolve_for(
+    sight: &Sight,
+    ask: Ask,
+    target: &str,
+    from: &Path,
+    base: &Path,
+    fallback_root: &Path,
+) -> Resolved {
     let decoded = percent_decode(target);
     let (name, anchor, pos) = split_suffix(&decoded);
 
-    let from_abs = absolute(from);
-    let root = project_root(&from_abs).unwrap_or_else(|| absolute(fallback_root));
     let from_dir = from.parent().unwrap_or(Path::new(""));
-
-    let path = if name.is_empty() {
-        from.to_path_buf()
-    } else if Path::new(name).is_absolute() {
-        PathBuf::from(name)
-    } else {
-        let beside = paths::join(from_dir, name);
-        if beside.exists() {
-            beside
-        } else {
-            let under_root = paths::join(&root, name);
-            if under_root.exists() {
-                under_root
-            } else {
-                beside
-            }
-        }
+    let refused = |path: &Path, base: &Path| {
+        ask == Ask::Text && paths::other_server_on(sight.os(), path, base)
     };
 
-    let exists = path.exists();
-    let outside_root = paths::below(&canonical_lossy(&path), &canonical_lossy(&root)).is_none();
+    let is_relative = !name.is_empty() && !Path::new(name).is_absolute();
+    let beside = if name.is_empty() {
+        from.to_path_buf()
+    } else if is_relative {
+        paths::join_on(sight.os(), from_dir, name)
+    } else {
+        PathBuf::from(name)
+    };
+    // Before the first look at any part of it.
+    if !name.is_empty() && (refused(Path::new(name), base) || refused(&beside, base)) {
+        return Resolved {
+            path: beside,
+            exists: false,
+            anchor,
+            pos,
+            outside_root: true,
+            unchecked: true,
+        };
+    }
+
+    let root = project_root(sight, &absolute(from)).unwrap_or_else(|| absolute(fallback_root));
+    let path = if is_relative && !sight.exists(&beside) {
+        let under_root = paths::join_on(sight.os(), &root, name);
+        if !refused(&under_root, &root) && sight.exists(&under_root) {
+            under_root
+        } else {
+            beside
+        }
+    } else {
+        beside
+    };
+
+    let exists = sight.exists(&path);
+    let outside_root = paths::below_on(
+        sight.os(),
+        &canonical_lossy(sight, &path),
+        &canonical_lossy(sight, &root),
+    )
+    .is_none();
     Resolved {
         path,
         exists,
         anchor,
         pos,
         outside_root,
+        unchecked: false,
     }
 }
 
@@ -178,15 +247,15 @@ pub fn project_root_of(path: &Path, fallback_root: &Path) -> PathBuf {
     if path.is_dir() && path.join(".git").exists() {
         return path;
     }
-    project_root(&path).unwrap_or_else(|| absolute(fallback_root))
+    project_root(&Sight::default(), &path).unwrap_or_else(|| absolute(fallback_root))
 }
 
 /// The nearest ancestor directory of `from` that contains `.git` (a
 /// directory, or a file as in worktrees and submodules).
-fn project_root(from: &Path) -> Option<PathBuf> {
+fn project_root(sight: &Sight, from: &Path) -> Option<PathBuf> {
     from.ancestors()
         .skip(1)
-        .find(|dir| dir.join(".git").exists())
+        .find(|dir| sight.exists(&dir.join(".git")))
         .map(Path::to_path_buf)
 }
 
@@ -197,7 +266,7 @@ fn absolute(path: &Path) -> PathBuf {
 /// An absolute path with symbolic links followed as far as the path
 /// exists and `..` applied; the rest, which does not exist, is kept as
 /// written.
-fn canonical_lossy(path: &Path) -> PathBuf {
+fn canonical_lossy(sight: &Sight, path: &Path) -> PathBuf {
     let mut current = PathBuf::new();
     for component in absolute(path).components() {
         match component {
@@ -209,7 +278,7 @@ fn canonical_lossy(path: &Path) -> PathBuf {
             Component::Prefix(_) => current.push(component),
             other => {
                 current.push(other);
-                if let Ok(real) = paths::canonicalize(&current) {
+                if let Ok(real) = sight.canonical(&current) {
                     current = real;
                 }
             }

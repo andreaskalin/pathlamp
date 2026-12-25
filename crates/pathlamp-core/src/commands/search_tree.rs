@@ -718,7 +718,7 @@ fn start(context: &mut Context<'_, Open>, p: TreeParams) -> Result<Handle, Error
     }
     context
         .state_mut()
-        .jump_derived(results_document(DOCUMENT.to_owned(), &[]));
+        .jump_derived_for(results_document(DOCUMENT.to_owned(), &[]), &base);
     let fallback_project = base.clone();
     let cap = context
         .other_state::<ConfigLoad>()

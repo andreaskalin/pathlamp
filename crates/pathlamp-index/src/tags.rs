@@ -23,6 +23,7 @@ use std::time::SystemTime;
 
 use pathlamp_model::{SymbolKind, SymbolRole};
 use pathlamp_platform::paths;
+use pathlamp_platform::sight::Sight;
 
 use crate::{Hint, Stamp};
 
@@ -52,6 +53,7 @@ pub struct TagsFile {
     program: Option<String>,
     /// Where the first line after the header starts.
     data: u64,
+    sight: Sight,
 }
 
 /// What a line read gave.
@@ -405,6 +407,7 @@ impl TagsFile {
             sorted,
             program,
             data,
+            sight: Sight::default(),
         })
     }
 
@@ -534,17 +537,24 @@ impl TagsFile {
         Ok(low)
     }
 
+    /// The file, with the source files it names looked at in `sight`.
+    pub fn with_sight(self, sight: Sight) -> TagsFile {
+        TagsFile { sight, ..self }
+    }
+
     /// The hints of `entries`, `limit` at most: those with a line, and
     /// those whose pattern matches a line of a file under the tags
     /// file's directory.
     fn hints(&self, entries: Vec<Entry>, limit: usize) -> Vec<Hint> {
         let dir = self.path.parent().unwrap_or(Path::new(""));
-        let root = paths::canonicalize(if dir.as_os_str().is_empty() {
-            Path::new(".")
-        } else {
-            dir
-        })
-        .ok();
+        let root = self
+            .sight
+            .canonical(if dir.as_os_str().is_empty() {
+                Path::new(".")
+            } else {
+                dir
+            })
+            .ok();
         let mut sources: HashMap<String, Option<Vec<u8>>> = HashMap::new();
         let mut hints = Vec::new();
         let mut budget = SCAN_BUDGET;
@@ -563,7 +573,7 @@ impl TagsFile {
                     }
                     let text = sources
                         .entry(entry.file.clone())
-                        .or_insert_with(|| read_under(root, dir, &entry.file))
+                        .or_insert_with(|| read_under(&self.sight, root, dir, &entry.file))
                         .as_deref()?;
                     let mut at = 0;
                     for line in text.split(|&b| b == b'\n') {
@@ -596,10 +606,9 @@ impl TagsFile {
 
 /// The text of `file`, named relative to `dir`, when it is a regular
 /// file of at most [`LARGEST_SOURCE`] bytes under the canonical `root`.
-fn read_under(root: &Path, dir: &Path, file: &str) -> Option<Vec<u8>> {
-    let path = paths::canonicalize(paths::join(dir, file)).ok()?;
+fn read_under(sight: &Sight, root: &Path, dir: &Path, file: &str) -> Option<Vec<u8>> {
     // Only a file under the root is read.
-    paths::below(&path, root)?;
+    let path = sight.canonical_under(root, &paths::join_on(sight.os(), dir, file))?;
     let metadata = path.metadata().ok()?;
     if !metadata.is_file() || metadata.len() > LARGEST_SOURCE {
         return None;

@@ -3,6 +3,8 @@
 //! location to return to is navigation's, so it is captured here and
 //! held next to the session in the [`Open`] state.
 
+use std::path::Path;
+
 use pathlamp_command::{CommandSpec, Error, Layer, NoParams, RegisterError, Registry, Stability};
 use pathlamp_model::{
     Document, DocumentKind, INITIAL_REVISION, Link, LinkKind, Location, Span, SpanKind,
@@ -665,10 +667,13 @@ fn filter_lines(open: &mut Open, p: FilterParams) -> Result<Filtered, Error> {
             target: Some(format!("{path}:{}", l.line)),
         })
         .collect();
-    open.jump_derived(results_document(
-        format!("results:filter_lines:{path}"),
-        &entries,
-    ));
+    let document = results_document(format!("results:filter_lines:{path}"), &entries);
+    // The lines of a generated document are those of what it was made for.
+    let project = open.project_of(&path).or_else(|| Path::new(&path).parent());
+    match project.map(Path::to_path_buf) {
+        Some(project) => open.jump_derived_for(document, &project),
+        None => open.jump_derived(document),
+    };
     let document = open.current().expect("a jump makes the document current");
     Ok(Filtered {
         document: document.clone(),

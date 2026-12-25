@@ -286,7 +286,7 @@ fn open(registry: &mut Registry, built: Built, dir: PathBuf) -> Value {
     let open_paths: Vec<String> = registry
         .state_mut::<Open>()
         .map(|open| {
-            open.jump_derived(document);
+            open.jump_derived_for(document, &dir);
             open.documents().iter().map(|d| d.path.clone()).collect()
         })
         .unwrap_or_default();

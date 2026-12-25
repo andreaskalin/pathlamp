@@ -128,9 +128,13 @@ fn paths_of(list: &Value) -> Vec<&str> {
         .collect()
 }
 
-/// The start of the document is on the screen, under the bar.
+/// The start of the document is on the screen, under the bar, and the
+/// status line, which is drawn last.
 fn opened(screen: &Screen) -> bool {
-    screen.rows()[1] == "# Title" && screen.contains("the text")
+    let rows = screen.rows();
+    rows[1] == "# Title"
+        && screen.contains("the text")
+        && rows.last().is_some_and(|row| row.trim_end().ends_with('%'))
 }
 
 // The viewer.

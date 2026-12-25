@@ -12,9 +12,8 @@ Updated 2026-12-25, 14:30 UTC. **pathlamp 0.1.1 is on crates.io** (23 crates, ta
 on `4d478d0d`, a branch from `v0.1.0`), published by GitHub (run 51788077953); no rehearsal
 is needed any more. `main` has version 0.1.1 and everything of the day.
 
-**Under way: `../pathlamp-wt/file-links`**, first the branch `no-contact`
-(windows-no-uninvited-contact): implemented, reviewed, right on Windows; left: full `ci` with
-`main` merged in, merge. Then the branch `file-links` (tests written, red) on top of it.
+**Under way: `../pathlamp-wt/file-links`**, branch `file-links` (windows-file-links): tests written
+and red, to be implemented on top of windows-no-uninvited-contact, which is in `main`.
 
 **Before 0.2.0 is published** (P111, P113; Andreas says when): keys-never-wait,
 windows-file-links (2, `../pathlamp-wt/file-links`), windows-config-file (2), windows-viewer-tried (2: docs, README, his findings). For the release
@@ -32,7 +31,7 @@ history, `main` merged in, `red` and full `ci`, merge, "Verified" paragraph, pus
 
 * **Phase 5 (0.3): every story done;** four milestones wait for demos.
 * **Ready to do, release 2:** search-finds-empty-lines, test-program-died-on-macos (the first
-  criterion), copy-refused-in-vte, daily-ci-only-after-a-change, ci-mac-lint, blank-past-column-65535,
+  criterion), copy-refused-in-vte, daily-ci-only-after-a-change, ci-mac-lint, links-to-a-pipe, blank-past-column-65535,
   code-span-places-crlf, back-to-the-row-in-a-changed-file,
   lower-screen-keeps-cursor, blank-last-line-after-reload,
   heading-letter-over-reload, prompt-over-several-reloads, long-line-reload-cost, fmt-in-parts.

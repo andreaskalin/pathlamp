@@ -13,6 +13,7 @@ use std::sync::Arc;
 
 use pathlamp_index::{Answer, Provider, Query, Stamp, TagsFile, Tier};
 use pathlamp_platform::paths;
+use pathlamp_platform::sight::Sight;
 
 /// The `tags` file of each project asked about.
 #[derive(Default)]
@@ -22,8 +23,9 @@ pub(super) struct Tags {
 
 impl Tags {
     /// The provider of the `tags` file in the canonical `root`, if
-    /// there is a readable one, as the file is now.
-    pub(super) fn of(&mut self, root: &Path) -> Option<Arc<dyn Provider>> {
+    /// there is a readable one, as the file is now. The files it names
+    /// are looked at in `sight`.
+    pub(super) fn of(&mut self, root: &Path, sight: &Sight) -> Option<Arc<dyn Provider>> {
         let found = Self::stamp(root).and_then(|stamp| {
             let kept = self
                 .by_root
@@ -31,9 +33,10 @@ impl Tags {
                 .filter(|kept| kept.file.stamp() == stamp);
             match kept {
                 Some(kept) => Some(Arc::clone(kept)),
-                None => TagsFile::open(&root.join("tags"))
-                    .ok()
-                    .map(|file| Arc::new(TagsProvider { file })),
+                None => TagsFile::open(&root.join("tags")).ok().map(|file| {
+                    let file = file.with_sight(sight.clone());
+                    Arc::new(TagsProvider { file })
+                }),
             }
         });
         match found {

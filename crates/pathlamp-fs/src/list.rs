@@ -103,6 +103,8 @@ fn ignored_filtered(dir: &Path) -> io::Result<Vec<PathBuf>> {
         .max_depth(Some(1))
         .hidden(false)
         .git_global(false)
+        // With `true` a `.git` file is opened and its `gitdir:` followed,
+        // wherever the text of it leads, also to another server.
         .require_git(false)
         .build();
     Ok(walk

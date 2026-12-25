@@ -44,7 +44,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use super::doc::{current, load_noted, long_line_threshold, parse, read, resolve_lenient};
-use super::fs::{canonical_root, default_root, resolve_target};
+use super::fs::{canonical_root, default_root, resolve_written};
 use super::nav::{START, position};
 use super::open::Open;
 use super::providers::{Hints, Providers, Ran, Said, Texts, locate, run_later};
@@ -317,7 +317,8 @@ fn index_root(open: &Open, path: Option<&str>) -> Result<PathBuf, Error> {
 
 /// The project root for a name looked up with no file given. On a
 /// line of a `results` document (that of `line`, else the cursor's)
-/// which links to a file, that of the file; on a line with no target,
+/// which links to a file, that of the file; on a line with no target, or
+/// one on another server than the list is about,
 /// the root of the last `sym.index` started, if any; anywhere else,
 /// [`default_root`].
 fn root_here(open: &Open, line: Option<usize>, last_indexed: Option<&Path>) -> PathBuf {
@@ -329,11 +330,10 @@ fn root_here(open: &Open, line: Option<usize>, last_indexed: Option<&Path>) -> P
         .and_then(|line| document.blocks.get(line.checked_sub(1)?))
         .and_then(|block| block.spans.iter().find_map(|span| span.link.as_ref()))
         .map(|link| link.target.as_str());
-    match target {
-        Some(target) => {
-            let file = resolve_target(target, Path::new(&document.path)).path;
-            canonical_root(&file)
-        }
+    let file = target.map(|target| resolve_written(open.sight(), target, open.written(document)));
+    // To find the root of a file is to look at it.
+    match file.filter(|file| !file.unchecked) {
+        Some(file) => canonical_root(&file.path),
         None => last_indexed.map_or_else(|| default_root(open), Path::to_path_buf),
     }
 }
@@ -573,15 +573,16 @@ fn ask_providers(
     answers: &mut Vec<Answered<Symbol>>,
 ) -> Heard {
     let has_loop = slot::<Jobs>(registry).has_loop();
+    let sight = slot::<Open>(registry).sight().clone();
     let providers = slot::<Providers>(registry);
-    let asked = providers.ask(root, query, !has_loop);
+    let asked = providers.ask(&sight, root, query, !has_loop);
     let kept = match later {
         Later::Take => providers.take(root, query),
         Later::Ran(hints) => Some(hints.clone()),
     };
     let mut waiting = Vec::new();
     let mut unlisted = HashMap::new();
-    let mut texts = Texts::new(root);
+    let mut texts = Texts::new(root, sight);
     let open = slot::<Open>(registry);
     for (provider, said) in asked {
         let (hints, more) = match said {
@@ -1041,7 +1042,8 @@ fn follow(
             position(&document.text, None, Some(at.pos.line), Some(at.pos.col))?.unwrap_or(START);
         open.jump(document, pos);
     } else if open.current().is_some() {
-        open.jump_derived(definitions_document(name, &checked, &named.root, unread));
+        let document = definitions_document(name, &checked, &named.root, unread);
+        open.jump_derived_for(document, &named.root);
         listed = true;
     }
     providers(context).show(
@@ -1278,7 +1280,7 @@ fn references(context: &mut Context<'_, Open>, p: &NameParams) -> Result<Referen
     let document = results_document(format!("results:sym.references:{name}"), &entries);
     let open = context.state_mut();
     if open.current().is_some() {
-        open.jump_derived(document.clone());
+        open.jump_derived_for(document.clone(), &root);
     }
     Ok(ReferencesResult {
         name,
@@ -1514,7 +1516,12 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
 
 #[cfg(test)]
 mod tests {
+    use pathlamp_platform::os::Os;
+    use pathlamp_platform::sight::{Look, Sight};
+
     use super::*;
+    #[cfg(unix)]
+    use crate::commands::jump_list;
 
     /// Two project roots, canonical, each with a `.git` and one file.
     struct Trees {
@@ -1580,6 +1587,45 @@ mod tests {
         let last = trees.root("two");
         assert_eq!(root_here(&open, Some(1), Some(&last)), last);
         assert_eq!(root_here(&open, Some(1), None), default_root(&open));
+    }
+
+    /// The disk, by Windows' rules for paths.
+    fn windows_sight() -> Sight {
+        struct Disk;
+        impl Look for Disk {
+            fn exists(&self, path: &Path) -> bool {
+                path.exists()
+            }
+
+            fn canonicalize(&self, path: &Path) -> std::io::Result<PathBuf> {
+                paths::canonicalize(path)
+            }
+        }
+        Sight::new(Os::Windows, Arc::new(Disk))
+    }
+
+    #[test]
+    fn a_line_on_another_server_takes_the_last_indexed_root() {
+        let trees = Trees::new("other-server");
+        let mut open = listed(&[("evil", Some("//evil/share/a.rs:1".to_owned()))]);
+        open.set_sight(windows_sight());
+        let last = trees.root("two");
+        assert_eq!(root_here(&open, Some(1), Some(&last)), last);
+    }
+
+    /// The reader named the files of the command line. To Windows
+    /// `//tmp/...` is on the server `tmp`; here it is the file.
+    #[cfg(unix)]
+    #[test]
+    fn a_file_the_reader_named_gives_its_own_root_also_on_another_server() {
+        let trees = Trees::new("named");
+        let target = format!("/{}", trees.target("one"));
+        let last = trees.root("two");
+        let mut open = listed(&[("one", Some(target.clone()))]);
+        open.set_sight(windows_sight());
+        assert_eq!(root_here(&open, Some(1), Some(&last)), last);
+        jump_list(&mut open, "results:args", &[("one".to_owned(), target)]);
+        assert_eq!(root_here(&open, Some(1), Some(&last)), trees.root("one"));
     }
 
     #[test]

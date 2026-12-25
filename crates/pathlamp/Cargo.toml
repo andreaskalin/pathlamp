@@ -52,8 +52,12 @@ vt100.workspace = true
 
 [target.'cfg(windows)'.dev-dependencies]
 # The Windows viewer tests set and read the console's modes, as the
-# shell around the viewer.
+# shell around the viewer, and serve named pipes that count who comes.
 windows-sys = { workspace = true, features = [
     "Win32_Foundation",
+    "Win32_Security",
+    "Win32_Storage_FileSystem",
     "Win32_System_Console",
+    "Win32_System_IO",
+    "Win32_System_Pipes",
 ] }

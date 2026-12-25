@@ -10,6 +10,7 @@ use pathlamp_command::{Error, Registry};
 use pathlamp_fs::{Read, SortKey};
 use pathlamp_model::{Document, DocumentKind, Link, Location, View};
 use pathlamp_nav::{CursorMemory, Heading, HistoryStack, Marks, Stage};
+use pathlamp_platform::sight::Sight;
 use pathlamp_text::{Pos, PosSpec};
 
 use super::doc::STDIN;
@@ -27,12 +28,32 @@ pub(crate) use searching::{Patience, with_patience};
 pub(crate) struct Resolution {
     /// The target exists: its file, and the heading its `#slug` names.
     pub(crate) exists: bool,
+    /// The target was not looked at, as it is on another server than the
+    /// document, so `exists` says nothing.
+    pub(crate) unchecked: bool,
 }
 
 /// The extension point of `docs/architecture.md`, "Links come from
 /// providers": a function from a link and the document it is written
 /// in to what its target is.
-pub(crate) type LinkResolver = Box<dyn Fn(&Link, &Document) -> Resolution + Send>;
+pub(crate) type LinkResolver = Box<dyn Fn(&Link, Written<'_>) -> Resolution + Send>;
+
+/// Where a link is written.
+#[derive(Clone, Copy)]
+pub(crate) struct Written<'a> {
+    pub(crate) document: &'a Document,
+    /// Whose words a generated document's targets are, when known.
+    pub(crate) origin: Option<&'a Origin>,
+}
+
+/// Whose words the targets of a generated document are. It has no
+/// directory that says which server is its own.
+pub(crate) enum Origin {
+    /// Found in the project, or a directory of it, at this path.
+    Project(PathBuf),
+    /// Named by the reader, as the files on the command line are.
+    Reader,
+}
 
 /// What a directory document was built from and how: the session state
 /// `dir.sort`, `dir.toggle_hidden`, `dir.expand` and
@@ -140,6 +161,8 @@ pub struct Edition {
 pub(crate) struct Open {
     /// The registered link resolver, at most one; see [`LinkResolver`].
     link_resolver: Option<LinkResolver>,
+    /// What looks at the paths written in a document or an index.
+    sight: Sight,
     /// In the order of last opening, so the last is the most recent.
     documents: Vec<Document>,
     /// The number of the opening of each open document, by path
@@ -160,6 +183,8 @@ pub(crate) struct Open {
     marks: Marks,
     /// The view state of each open directory document, by path.
     directories: HashMap<String, DirView>,
+    /// The origins of generated documents, by path.
+    origins: HashMap<String, Origin>,
     /// The entry each directory was left through by `dir.enter`.
     cursor_memory: CursorMemory,
     /// The incremental search in progress, if any.
@@ -323,8 +348,47 @@ impl Open {
     pub(crate) fn jump_derived(&mut self, document: Document) -> &Location {
         self.documents.retain(|d| d.path != document.path);
         self.openings.remove(&document.path);
+        self.origins.remove(&document.path);
         self.searched.remove(&document.path);
         self.jump(document, START)
+    }
+
+    /// [`jump_derived`](Open::jump_derived) to a document made for the
+    /// project, or a directory of it, at `project`.
+    pub(crate) fn jump_derived_for(&mut self, document: Document, project: &Path) -> &Location {
+        self.jump_from(document, Origin::Project(project.to_owned()))
+    }
+
+    /// [`jump_derived`](Open::jump_derived) to a list of files that the
+    /// reader named.
+    pub(crate) fn jump_named(&mut self, document: Document) -> &Location {
+        self.jump_from(document, Origin::Reader)
+    }
+
+    fn jump_from(&mut self, document: Document, origin: Origin) -> &Location {
+        let path = document.path.clone();
+        self.jump_derived(document);
+        self.origins.insert(path, origin);
+        self.location
+            .as_ref()
+            .expect("a jump makes a location current")
+    }
+
+    /// The project the generated document at `path` was made for, when
+    /// that is known.
+    pub(crate) fn project_of(&self, path: &str) -> Option<&Path> {
+        match self.origins.get(path)? {
+            Origin::Project(project) => Some(project),
+            Origin::Reader => None,
+        }
+    }
+
+    /// `document` as the place a link is written in.
+    pub(crate) fn written<'a>(&'a self, document: &'a Document) -> Written<'a> {
+        Written {
+            document,
+            origin: self.origins.get(&document.path),
+        }
     }
 
     /// Replaces the open document that has `document`'s path by
@@ -588,6 +652,16 @@ impl Open {
     /// The registered link resolver, if any.
     pub(crate) fn link_resolver(&self) -> Option<&LinkResolver> {
         self.link_resolver.as_ref()
+    }
+
+    /// What looks at the paths written in a document or an index.
+    pub(crate) fn sight(&self) -> &Sight {
+        &self.sight
+    }
+
+    /// Replaces what [`sight`](Open::sight) gives.
+    pub(super) fn set_sight(&mut self, sight: Sight) {
+        self.sight = sight;
     }
 
     /// Makes `search` the one in progress.
@@ -1067,6 +1141,7 @@ impl Open {
             self.history.remove_path(path);
         }
         self.directories.remove(path);
+        self.origins.remove(path);
         self.searched.remove(path);
         self.highlights = None;
         self.give_up_other_searches();

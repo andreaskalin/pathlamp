@@ -22,7 +22,7 @@ use pathlamp_platform::paths;
 
 use super::changes::Changes;
 use super::fallback_root;
-use super::open::Open;
+use super::open::{Open, Resolution};
 use super::sym::{Asked, Data, asked};
 use crate::config_files::ConfigLoad;
 use crate::data_outline::{
@@ -180,7 +180,8 @@ struct LinksParams {
     #[serde(default)]
     path: Option<String>,
     /// Ask the link resolver whether each link's target exists, and
-    /// report `broken` on every link. Default false.
+    /// report `broken` on every link, or `unchecked` on one that is not
+    /// looked at. Default false.
     #[serde(default)]
     check: bool,
 }
@@ -215,6 +216,10 @@ struct LinkEntry {
     /// Never true for an external URL, which is not looked up.
     #[serde(skip_serializing_if = "Option::is_none")]
     broken: Option<bool>,
+    /// True, and `broken` absent, when the target is on another server
+    /// than the document: under `check` it is not looked at.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    unchecked: Option<bool>,
 }
 
 pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
@@ -313,7 +318,11 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              index of the project is there or another. With `check`, each link also has \
              `broken`, from the registered link resolver: true when its \
              target file, or the heading its `#slug` names, does not exist. \
-             External URLs are never looked up and are never broken. Without \
+             External URLs are never looked up and are never broken. On \
+             Windows a target on another server than the document's is not \
+             looked at, as a look alone contacts that server: it has \
+             `unchecked` true and no `broken`, and `nav.follow` opens it as \
+             any other. Without \
              a link resolver, `check` is error 1004.",
         ),
         |context: &mut Context<'_, Open>, p: LinksParams| {
@@ -330,11 +339,11 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
                 None
             };
             let mut links = Vec::new();
-            let in_document = &document;
-            let check = resolver.map(|r| move |link: &Link| !r(link, in_document).exists);
+            let written = open.written(&document);
+            let check = resolver.map(|r| move |link: &Link| r(link, written));
             collect_blocks(
                 &document.blocks,
-                check.as_ref().map(|c| c as &dyn Fn(&Link) -> bool),
+                check.as_ref().map(|c| c as Check<'_>),
                 &mut links,
             );
             Ok(LinksResult { links, complete })
@@ -1306,7 +1315,12 @@ fn with_implicit_links(
         return Ok((document, true));
     }
     let known = super::sym::known(context, &document.path);
-    let found = links::extract(&document, &fallback_root(), &known);
+    let found = links::extract(
+        &document,
+        &fallback_root(),
+        &known,
+        context.state_mut().sight(),
+    );
     Ok((woven(document, &found), true))
 }
 
@@ -1344,7 +1358,12 @@ fn current_with_implicit_links(
         };
         return Ok((shown, false));
     }
-    let found = links::extract(&document, &fallback_root(), &known);
+    let found = links::extract(
+        &document,
+        &fallback_root(),
+        &known,
+        context.state_mut().sight(),
+    );
     links_of(context).store(&path, revision, found.clone(), known.index);
     Ok((woven(document, &found), true))
 }
@@ -1381,7 +1400,8 @@ fn start_detection(
     let Some(document) = context.state_mut().get(path).cloned() else {
         return;
     };
-    let plan = links_of(context).plan(document, fallback_root(), known, paths);
+    let sight = context.state_mut().sight().clone();
+    let plan = links_of(context).plan(document, fallback_root(), known, paths, sight);
     let (_, started) = plan.spawn(jobs_of(context));
     links_of(context).started(started);
 }
@@ -1680,35 +1700,37 @@ fn read_markdown(open: &Open, path: &str) -> Result<Document, Error> {
     Ok(pathlamp_markdown::parse(path, read(open, path)?))
 }
 
+/// What the link resolver says of a link of the document listed.
+type Check<'a> = &'a dyn Fn(&Link) -> Resolution;
+
 /// The links of `blocks` with their spans' ranges, in the order of
 /// [`Document::links`].
-fn collect_blocks(
-    blocks: &[Block],
-    broken: Option<&dyn Fn(&Link) -> bool>,
-    out: &mut Vec<LinkEntry>,
-) {
+fn collect_blocks(blocks: &[Block], check: Option<Check<'_>>, out: &mut Vec<LinkEntry>) {
     for b in blocks {
-        collect_spans(&b.spans, broken, out);
+        collect_spans(&b.spans, check, out);
         for cell in b.rows.iter().flatten() {
-            collect_spans(cell, broken, out);
+            collect_spans(cell, check, out);
         }
-        collect_blocks(&b.children, broken, out);
+        collect_blocks(&b.children, check, out);
     }
 }
 
-fn collect_spans(spans: &[Span], broken: Option<&dyn Fn(&Link) -> bool>, out: &mut Vec<LinkEntry>) {
+fn collect_spans(spans: &[Span], check: Option<Check<'_>>, out: &mut Vec<LinkEntry>) {
     for s in spans {
         if let Some(link) = &s.link {
+            let checked = check.map(|check| check(link));
+            let unchecked = checked.as_ref().is_some_and(|c| c.unchecked);
             out.push(LinkEntry {
                 id: link.id.clone(),
                 kind: link.kind,
                 target: link.target.clone(),
                 title: link.title.clone(),
                 source: s.source,
-                broken: broken.map(|b| b(link)),
+                broken: checked.filter(|c| !c.unchecked).map(|c| !c.exists),
+                unchecked: unchecked.then_some(true),
             });
         }
-        collect_spans(&s.children, broken, out);
+        collect_spans(&s.children, check, out);
     }
 }
 
@@ -1884,7 +1906,10 @@ mod tests {
         let counter = calls.clone();
         let mut registry = registry_with_resolver(Some(Box::new(move |_, _| {
             counter.fetch_add(1, Ordering::SeqCst);
-            super::super::open::Resolution { exists: false }
+            Resolution {
+                exists: false,
+                unchecked: false,
+            }
         })));
         let (_dir, path) = links_file("count");
         for params in [json!({"path": path}), json!({"path": path, "check": false})] {

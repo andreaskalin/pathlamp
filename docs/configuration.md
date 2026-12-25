@@ -687,6 +687,17 @@ the link's target is the name as written, so `src/main.rs:12:5` follows
 to that line. These links have the kind `implicit-path`; `doc.links`
 lists them after the written ones, whose ids do not change.
 
+On Windows a name on another server than the document's,
+`\\server\share\x.md` or `//server/share/x.md` in any form, is not looked
+up and is plain text: only to ask whether such a file exists contacts the
+server, which learns that the document was read and may get a hash of the
+user's password. For the same reason `doc.links check=true` says
+`unchecked` of a written link to another server, and a `tags` file's
+entries there are left out. A written link is still a link, and following
+it, copying its path or giving the path to a command does contact the
+server. In a document on `\\server\docs`, paths on `\\server` are looked up
+as any other; the same machine under another name is another server.
+
 A name that is not found that way, `command-api.md` or
 `commands/doc.rs`, is tried as a path suffix against the files of the
 project (the walk honours `.gitignore`, and skips dotfiles): a file

@@ -23,7 +23,7 @@
 
 use std::collections::{HashMap, VecDeque};
 use std::io;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -127,6 +127,8 @@ struct Running {
 pub(super) struct Changes {
     factory: TreeWatcherFactory,
     running: Option<Running>,
+    /// The root of the feed last started.
+    root: PathBuf,
     /// Newest first.
     entries: VecDeque<Recorded>,
     /// Changes whose event waits for a reload, in the order they came.
@@ -141,6 +143,7 @@ impl Default for Changes {
         Changes {
             factory: Box::new(system_watcher),
             running: None,
+            root: PathBuf::new(),
             entries: VecDeque::new(),
             held: Vec::new(),
             reloads: HashMap::new(),
@@ -371,6 +374,7 @@ fn start(context: &mut Context<'_, Open>) -> Result<(), Error> {
             format!("cannot watch {}: {error}", root.display()),
         )
     })?;
+    changes.root = root;
     changes.running = Some(Running {
         watcher,
         queue,
@@ -407,6 +411,7 @@ fn list(context: &mut Context<'_, Open>) {
             },
         })
         .collect();
+    let root = feed(context).root.clone();
     let open = context.state_mut();
     let mut document = results_document(DOCUMENT.to_owned(), &entries);
     document.revision = open
@@ -415,7 +420,7 @@ fn list(context: &mut Context<'_, Open>) {
     if open.current().is_some_and(|shown| shown.path == DOCUMENT) {
         open.replace_derived(document);
     } else {
-        open.jump_derived(document);
+        open.jump_derived_for(document, &root);
     }
 }
 
