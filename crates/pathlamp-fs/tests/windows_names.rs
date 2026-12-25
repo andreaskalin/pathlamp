@@ -13,7 +13,9 @@ use std::sync::mpsc::{self, Receiver};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use pathlamp_fs::{Change, ChangeKind, ListOptions, TreeWatcher, WalkOptions, list, walk};
+use pathlamp_fs::{
+    Change, ChangeKind, ListOptions, TreeWatcher, WalkOptions, ignored_ancestor, list, walk,
+};
 use pathlamp_platform::paths;
 
 /// How long a test waits: a file taken for the console is read until
@@ -141,6 +143,23 @@ fn a_listing_describes_every_file_by_its_canonical_path() {
         listed.sort();
         assert_eq!(listed, expected, "ignore: {ignore}");
     }
+}
+
+/// What the ignore rules leave out is found by its own name, and walked
+/// by the path given.
+#[test]
+fn an_ignored_directory_is_given_by_its_canonical_path() {
+    let desk = Desk::new();
+    desk.write(".gitignore", "aux/\n");
+    desk.write(r"sub.\.gitignore", "*\n");
+    for name in [r"aux\b.md", r"sub.\b.md"] {
+        let file = desk.write(name, "text");
+        let directory = ignored_ancestor(&desk.root, &file).expect(name);
+        let expected = paths::canonicalize(desk.extended.join(name).parent().unwrap()).unwrap();
+        assert_eq!(directory, expected);
+    }
+    let listed = desk.write(r"other.\b.md", "text");
+    assert_eq!(ignored_ancestor(&desk.root, &listed), None);
 }
 
 /// The changes reported until one for each of `files`.

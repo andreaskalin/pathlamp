@@ -262,6 +262,7 @@ jobs:
       # is read by its own name, `a.` not as `a`.
       - run: cargo test -p pathlamp-fs --test windows_names
       - run: cargo test -p pathlamp-core --test windows_names
+      - run: cargo test -p pathlamp-tui --test windows_names
       # Programs are found by name, never in the working directory, and a
       # `.cmd` editor gets a file name whole.
       - run: cargo test -p pathlamp-platform --test programs_found
