@@ -209,9 +209,38 @@ pub fn shell_execute_result(returned: isize) -> Result<(), String> {
 
 /// The form in which the shell's `open` is given the absolute Windows
 /// path `path`, so that it opens that and no program beside it.
+///
+/// Given `thing`, the shell's `open` completes the name: it runs
+/// `thing.exe`, `thing.cmd` or another such file in the same directory,
+/// even when a file or a folder `thing` is there. It does not for a
+/// folder that ends in `\`, for the extended form (`\\?\C:\...`,
+/// `\\?\UNC\server\share\...`) or for a name with an extension. So a
+/// folder gets the `\` and a file with no extension the extended form;
+/// any other file is given as it is, since some programs do not take
+/// the extended form.
 pub fn shell_path(path: &str, is_dir: bool) -> String {
-    let _ = is_dir;
-    path.to_owned()
+    const EXTENDED: &str = r"\\?\";
+    if is_dir {
+        let end = if path.ends_with('\\') { "" } else { r"\" };
+        return format!("{path}{end}");
+    }
+    if path.starts_with(EXTENDED) || has_windows_extension(path) {
+        return path.to_owned();
+    }
+    match path.strip_prefix(r"\\") {
+        Some(share) => format!(r"{EXTENDED}UNC\{share}"),
+        None => format!("{EXTENDED}{path}"),
+    }
+}
+
+/// Whether Windows sees an extension in the file name of `path`
+/// (`PathFindExtension`): something after the last dot, with no space in
+/// it. `.gitignore` is all extension, unlike to `Path::extension`, and
+/// `report v1.0 final` has none.
+fn has_windows_extension(path: &str) -> bool {
+    let name = path.rsplit('\\').next().unwrap_or_default();
+    name.rsplit_once('.')
+        .is_some_and(|(_, ext)| !ext.is_empty() && !ext.contains(' '))
 }
 
 /// Opens `path` in the program Windows associates with it: the shell's
