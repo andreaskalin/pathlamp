@@ -59,6 +59,61 @@ fn assert_stayed_in_the_last_step(harness: &Harness) {
     assert!(!output.contains("done"), "{output:?}");
 }
 
+/// What the terminal was sent, once the frame the forced end did not wait
+/// for has ended and the viewer went on.
+fn forced_and_gone_on() -> String {
+    let harness = ended(&[
+        "mouse",
+        "title-allow",
+        "enter",
+        "worker-panic",
+        "limit=200",
+        "held-frame=600",
+    ]);
+    let output = String::from_utf8_lossy(&harness.output()).into_owned();
+    assert!(output.contains("used it all"), "it did not run: {output:?}");
+    output
+}
+
+#[test]
+fn nothing_uses_the_terminal_any_more_once_it_was_forced_back() {
+    let output = forced_and_gone_on();
+    for late in ["held frame over", "late frame", "late title", "\x1b]52;"] {
+        assert!(!output.contains(late), "{late:?} in {output:?}");
+    }
+    let on = output.matches("\x1b[?1000h").count();
+    assert_eq!(on, 1, "the mouse is reported again: {output:?}");
+}
+
+/// The frame may have written after the terminal was forced back.
+#[test]
+fn a_forced_terminal_is_given_back_once_more_when_the_frame_is_over() {
+    let output = forced_and_gone_on();
+    let left = output.matches("\x1b[?1049l").count();
+    assert_eq!(left, 2, "{output:?}");
+    let popped = output.matches("\x1b[23;2t").count();
+    assert_eq!(
+        popped, 1,
+        "the reader's own title is popped once: {output:?}"
+    );
+}
+
+#[test]
+fn the_messages_kept_of_panics_are_written_after_a_forced_end() {
+    let output = forced_and_gone_on();
+    let left = output.find("\x1b[?1049l").unwrap();
+    let message = output.find("a worker panics");
+    assert!(message.is_some_and(|at| at > left), "{output:?}");
+}
+
+#[test]
+fn a_restore_that_is_overtaken_by_the_forced_end_does_not_pop_the_title_again() {
+    let harness = ended(&["title-allow", "enter", "limit=200", "held-output=600"]);
+    let output = String::from_utf8_lossy(&harness.output()).into_owned();
+    let popped = output.matches("\x1b[23;2t").count();
+    assert_eq!(popped, 1, "{output:?}");
+}
+
 /// As the viewer does when the program it waited for ended as well.
 #[test]
 fn a_terminal_given_back_for_the_end_is_not_taken_again() {

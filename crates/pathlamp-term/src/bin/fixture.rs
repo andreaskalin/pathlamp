@@ -21,7 +21,8 @@
 //! (`lifecycle::limit_end` with that time), `stuck-frame` (this process is sent `SIGTERM` in the
 //! middle of a frame that never ends), `held-frame=MS` (the same with a
 //! frame that ends after that time, and more use of the terminal after
-//! it) and `slow-end` (it is sent
+//! it), `held-output=MS` (the same with standard output held outside a
+//! frame) and `slow-end` (it is sent
 //! `SIGTERM`, with a clean-up that takes a while, and the next step
 //! runs meanwhile); then prints `done` and exits.
 //! It accepts `--no-query`, which the harness passes by default, and
@@ -217,6 +218,19 @@ fn end_slowly() -> io::Result<()> {
     Ok(())
 }
 
+/// Sends this process `SIGTERM` and holds standard output for `hold`, so
+/// that what gives the terminal back has the lock of the terminal but
+/// comes no further.
+fn hold_output(hold: Duration) -> io::Result<()> {
+    lifecycle::on_signal_exit(|| thread::sleep(Duration::from_millis(1000)));
+    let output = io::stdout().lock();
+    signals::send(std::process::id(), Signal::Term)?;
+    thread::sleep(hold);
+    drop(output);
+    thread::sleep(Duration::from_secs(4));
+    Ok(())
+}
+
 /// The `MS` of a step.
 fn millis(text: &str) -> Duration {
     Duration::from_millis(text.parse().expect("a number of milliseconds"))
@@ -274,10 +288,13 @@ fn main() -> ExitCode {
             _ if step.starts_with("held-frame=") => {
                 draw_held_frame(millis(&step["held-frame=".len()..]))
             }
+            _ if step.starts_with("held-output=") => {
+                hold_output(millis(&step["held-output=".len()..]))
+            }
             _ if step.starts_with("title=") => title::set(&step["title=".len()..]),
             _ => {
                 eprintln!(
-                    "usage: pathlamp-term-fixture [--no-query] [enter|leave|mouse|mouse-on|mouse-off|in-place|no-paste|print|frame|worker-panic|panic|hostile-worker-panic|hostile-panic|title-allow|title=TEXT|limit=MS|stuck-frame|held-frame=MS|slow-end|hold|keys|keys-beside-a-document]..."
+                    "usage: pathlamp-term-fixture [--no-query] [enter|leave|mouse|mouse-on|mouse-off|in-place|no-paste|print|frame|worker-panic|panic|hostile-worker-panic|hostile-panic|title-allow|title=TEXT|limit=MS|stuck-frame|held-frame=MS|held-output=MS|slow-end|hold|keys|keys-beside-a-document]..."
                 );
                 return ExitCode::from(2);
             }
