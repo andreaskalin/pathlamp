@@ -749,3 +749,42 @@ fn restore(open: &mut Open, live: LiveSearch) -> Option<u64> {
 fn no_session() -> Error {
     Error::nothing_to_do("search.no_session", "no search is in progress")
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_results_document_has_a_block_with_its_link_for_each_entry() {
+        for texts in [
+            &[][..],
+            &["a"],
+            &[""],
+            &["", ""],
+            &["a", ""],
+            &["", "a"],
+            &["a", "", ""],
+        ] {
+            let target = |line: usize| format!("/f:{line}");
+            let entries: Vec<Entry> = texts
+                .iter()
+                .enumerate()
+                .map(|(line, text)| Entry {
+                    text: (*text).to_owned(),
+                    target: Some(target(line)),
+                })
+                .collect();
+
+            let document = results_document("results:x".to_owned(), &entries);
+
+            let links: Vec<&str> = document.links().map(|link| link.target.as_str()).collect();
+            let wanted: Vec<String> = (0..texts.len()).map(target).collect();
+            assert_eq!(links, wanted, "{texts:?}");
+            assert_eq!(document.blocks.len(), texts.len(), "{texts:?}");
+            let lines: Vec<_> = (1..=texts.len())
+                .map(|line| document.text.line_text(line).unwrap())
+                .collect();
+            assert_eq!(lines, texts, "{texts:?}");
+        }
+    }
+}
