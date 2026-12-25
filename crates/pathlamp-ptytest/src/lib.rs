@@ -44,6 +44,11 @@ const BYTE_DELAY: Duration = Duration::from_millis(5);
 /// ended: nothing signals it.
 const EXIT_POLL: Duration = Duration::from_millis(20);
 
+/// How often [`Harness::spawn`] asks for a terminal before it gives up,
+/// and the pause between two calls: 1.9 s of waiting in all.
+const OPEN_ATTEMPTS: u32 = 20;
+const OPEN_PAUSE: Duration = Duration::from_millis(100);
+
 /// How the child is started, beyond its path, arguments and size.
 #[derive(Debug, Clone)]
 pub struct Options {
@@ -127,6 +132,22 @@ fn pty_error(error: impl std::fmt::Display) -> Error {
     Error::Io(io::Error::other(error.to_string()))
 }
 
+/// Calls `open` until it succeeds, at most `attempts` times, with
+/// `pause` between two calls; the error is the last one.
+fn open_again<T, E>(
+    attempts: u32,
+    mut open: impl FnMut() -> Result<T, E>,
+    mut pause: impl FnMut(),
+) -> Result<T, E> {
+    for _ in 1..attempts {
+        if let Ok(opened) = open() {
+            return Ok(opened);
+        }
+        pause();
+    }
+    open()
+}
+
 /// A child process in a pseudo-terminal, and the screen it has drawn.
 /// Dropping the harness kills and reaps the child and removes its
 /// temporary home.
@@ -193,24 +214,35 @@ impl Harness {
         let home = tempfile::Builder::new()
             .prefix("pathlamp-ptytest-")
             .tempdir()?;
-        // Two steps of `portable-pty` are not thread-safe, so one
-        // harness at a time opens its terminal and spawns:
+        // One harness at a time opens its terminal and spawns:
         //
-        // * `openpty`, on macOS: several threads opening terminals at
-        //   once failed there ("failed to openpty: Unknown error: -6").
-        //   Its libc finds the new terminal's name with `ptsname`,
-        //   which POSIX does not require to be thread-safe.
         // * Building a command reads the password database (`getpwuid`)
         //   when this process has no `SHELL`, as in a CI job, and musl's
         //   lookup shares unlocked static buffers, so two at once can
         //   corrupt the heap.
+        // * `openpty` has failed on macOS. Several threads opening at
+        //   once got "failed to openpty: Unknown error: -6", and with
+        //   this lock in place one open among many still got "Device not
+        //   configured" (`ENXIO`, 2026-12-25). Likely, but not shown: a
+        //   terminal that is being closed, in this process or another,
+        //   is given out again before it is ready. The lock cannot
+        //   prevent that, as terminals are closed at any time, so
+        //   `openpty` is also called again after an error.
+        //
+        // The lock stays held during those pauses: an open has failed,
+        // so the other threads are not to add to the opens meanwhile,
+        // and the wait is short and bounded.
         static SPAWN: Mutex<()> = Mutex::new(());
         let spawning = SPAWN
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner());
-        let pair = native_pty_system()
-            .openpty(pty_size(size))
-            .map_err(pty_error)?;
+        // Every error is tried again: `portable-pty` gives it as text.
+        let pair = open_again(
+            OPEN_ATTEMPTS,
+            || native_pty_system().openpty(pty_size(size)),
+            || std::thread::sleep(OPEN_PAUSE),
+        )
+        .map_err(pty_error)?;
         let mut command = CommandBuilder::new(bin.as_ref());
         if options.no_query {
             command.arg("--no-query");
@@ -544,5 +576,50 @@ fn read_until_closed(mut reader: Box<dyn Read + Send>, output: &Output) {
         if state.closed {
             return;
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// An open that fails `failures` times, each time with the number
+    /// of the call, and then gives `"terminal"`; and how often it was
+    /// called and paused.
+    fn open_failing(failures: u32, attempts: u32) -> (Result<&'static str, u32>, u32, u32) {
+        let (mut calls, mut pauses) = (0, 0);
+        let result = open_again(
+            attempts,
+            || {
+                calls += 1;
+                if calls > failures {
+                    Ok("terminal")
+                } else {
+                    Err(calls)
+                }
+            },
+            || pauses += 1,
+        );
+        (result, calls, pauses)
+    }
+
+    #[test]
+    fn an_open_that_succeeds_at_once_is_not_paused_for() {
+        assert_eq!(open_failing(0, 5), (Ok("terminal"), 1, 0));
+    }
+
+    #[test]
+    fn an_open_that_fails_a_few_times_gives_the_terminal() {
+        assert_eq!(open_failing(3, 5), (Ok("terminal"), 4, 3));
+    }
+
+    #[test]
+    fn an_open_that_succeeds_at_the_last_attempt_gives_the_terminal() {
+        assert_eq!(open_failing(4, 5), (Ok("terminal"), 5, 4));
+    }
+
+    #[test]
+    fn an_open_that_always_fails_gives_its_last_error_after_the_bound() {
+        assert_eq!(open_failing(u32::MAX, 5), (Err(5), 5, 4));
     }
 }
