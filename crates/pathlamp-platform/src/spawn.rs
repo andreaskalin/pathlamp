@@ -110,8 +110,9 @@ pub fn opener_for(os: crate::os::Os) -> Vec<String> {
 /// script, whatever `PATHEXT` says: lower case, without the dot.
 /// Programs and installers, Windows Script Host's scripts (run with the
 /// reader's rights), PowerShell, HTML applications, control panel and
-/// console files, screen savers, shortcuts, registry files and
-/// ClickOnce applications (P85).
+/// console files, screen savers, shortcuts, registry files, ClickOnce
+/// applications, compiled help and troubleshooting packs; and the
+/// scripts that an installed Python, Git, Ruby or Perl runs (P85).
 pub const RUN_BY_OPEN: &[&str] = &[
     "exe",
     "com",
@@ -140,6 +141,17 @@ pub const RUN_BY_OPEN: &[&str] = &[
     "application",
     "appref-ms",
     "settingcontent-ms",
+    "py",
+    "pyw",
+    "pyz",
+    "pyc",
+    "sh",
+    "rb",
+    "pl",
+    "chm",
+    "appinstaller",
+    "msix",
+    "diagcab",
 ];
 
 /// The extension of the file `name` (lower case, without the dot) when
@@ -207,12 +219,54 @@ pub fn shell_execute_result(returned: isize) -> Result<(), String> {
     Err(format!("{reason} (ShellExecuteW returned {returned})"))
 }
 
+/// The form in which the shell's `open` is given the absolute Windows
+/// path `path`, so that it opens that and no program beside it.
+///
+/// Given `thing`, the shell's `open` completes the name: it runs
+/// `thing.exe`, `thing.cmd` or another such file in the same directory,
+/// even when a file or a folder `thing` is there. It does not for a
+/// folder that ends in `\`, for the extended form (`\\?\C:\...`,
+/// `\\?\UNC\server\share\...`) or for a name with an extension. So a
+/// folder gets the `\` and a file with no extension the extended form;
+/// any other file is given as it is, since some programs do not take
+/// the extended form. A file's device path (`\\.\...`) is also given as
+/// it is: it is no network path, and has no extended form.
+pub fn shell_path(path: &str, is_dir: bool) -> String {
+    const EXTENDED: &str = r"\\?\";
+    const DEVICE: &str = r"\\.\";
+    if is_dir {
+        let end = if path.ends_with('\\') { "" } else { r"\" };
+        return format!("{path}{end}");
+    }
+    if path.starts_with(EXTENDED) || path.starts_with(DEVICE) || has_windows_extension(path) {
+        return path.to_owned();
+    }
+    match path.strip_prefix(r"\\") {
+        Some(share) => format!(r"{EXTENDED}UNC\{share}"),
+        None => format!("{EXTENDED}{path}"),
+    }
+}
+
+/// Whether Windows sees an extension in the file name of `path`
+/// (`PathFindExtension`): something after the last dot, with no space in
+/// it. `.gitignore` is all extension, unlike to `Path::extension`, and
+/// `report v1.0 final` has none.
+fn has_windows_extension(path: &str) -> bool {
+    let name = path.rsplit('\\').next().unwrap_or_default();
+    name.rsplit_once('.')
+        .is_some_and(|(_, ext)| !ext.is_empty() && !ext.contains(' '))
+}
+
 /// Opens `path` in the program Windows associates with it: the shell's
 /// `open` (`ShellExecuteW`), which starts that program itself. No
 /// command line is built and no shell parses one, so nothing in the
-/// path can run as a command. Returns once the shell has handed the
-/// file on; the error is [`shell_execute_result`]'s reason. Elsewhere
-/// there is no shell's open: an [`opener`] program opens a file.
+/// path can run as a command. The shell is given the absolute path in
+/// [`shell_path`]'s form, so a program beside the file is not run in its
+/// place. Returns once the shell has handed the file on; the error is
+/// [`shell_execute_result`]'s reason, or that the path cannot be made
+/// absolute or is not valid Unicode: such a path is never opened as
+/// typed. Elsewhere there is no shell's open: an [`opener`] program
+/// opens a file.
 pub fn shell_open(path: &Path) -> Result<(), String> {
     #[cfg(windows)]
     {
@@ -247,7 +301,11 @@ mod windows {
     }
 
     pub(super) fn shell_open(path: &Path) -> Result<(), String> {
-        let file = wide(path.as_os_str()).ok_or("the path holds a NUL character")?;
+        let path = std::path::absolute(path)
+            .map_err(|error| format!("the path cannot be made absolute: {error}"))?;
+        let text = path.to_str().ok_or("the path is not valid Unicode")?;
+        let given = super::shell_path(text, path.is_dir());
+        let file = wide(given.as_ref()).ok_or("the path holds a NUL character")?;
         let verb = wide("open".as_ref()).expect("no NUL in `open`");
         // The shell may hand the file to an extension that COM
         // activates: COM is initialised on this thread first, as
@@ -698,6 +756,18 @@ fn group_already_gone(error: &io::Error, leader_reaped: bool) -> bool {
         Some(libc::ESRCH) => true,
         Some(libc::EPERM) => leader_reaped,
         _ => false,
+    }
+}
+
+#[cfg(test)]
+mod shell_path_tests {
+    use super::shell_path;
+
+    #[test]
+    fn a_device_path_is_no_network_path() {
+        for path in [r"\\.\NUL", r"\\.\C:\work\LICENSE", r"\\.\pipe\a"] {
+            assert_eq!(shell_path(path, false), path);
+        }
     }
 }
 

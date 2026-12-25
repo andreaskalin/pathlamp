@@ -16,7 +16,9 @@
 //! Windows' `open` runs a file whose type is a program or a script, so
 //! a file of such a type (`pathlamp_platform::spawn::runs_as_program`)
 //! with no rule for its extension is refused before anything starts:
-//! 1003 `open_with.executable` (P85).
+//! 1003 `open_with.executable` (P85). A program beside the file is not
+//! run in its place: `shell_open` gives Windows a path that it does not
+//! complete (`pathlamp_platform::spawn::shell_path`).
 //!
 //! Shipped in the `user` namespace (`user::SHIPPED`): a declaration
 //! `[commands.open_with]` replaces it.
