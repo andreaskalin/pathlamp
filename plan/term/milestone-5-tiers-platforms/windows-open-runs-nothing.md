@@ -81,3 +81,6 @@ and a folder in the extended form, which opens.
 **0.1.0 has the fault,** where a reader on Windows types the path
 (`pathlamp run user.open_with path=C:\repo\LICENSE`). The current document's own path has
 the extended form there and is safe, by reading. For the release notes of 0.2.0.
+
+**Verified (orchestrator, 2026-12-25):** `xtask red` passed; full `xtask ci` passed on 3def2bd6,
+where the day's stories were merged together.

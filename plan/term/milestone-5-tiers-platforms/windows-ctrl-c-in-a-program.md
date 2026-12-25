@@ -41,3 +41,6 @@ so that the viewer is there when I come back.
 51758569778) and passed in eleven rounds of eleven (run 51764445294). A window for
 Ctrl-Break too, tried in between, kept the reader's own press from ending the viewer (run
 51763045066).
+
+**Verified (orchestrator, 2026-12-25):** `xtask red` passed; full `xtask ci` passed on 3def2bd6,
+where the day's stories were merged together.

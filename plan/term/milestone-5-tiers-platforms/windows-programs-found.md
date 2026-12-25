@@ -56,3 +56,6 @@ so that the editor and git work with no configuration.
 **On Windows (orchestrator, 2026-12-25):** on the red commits neither `git` nor `notepad` was
 found and `git.blame` failed (run 51744988950); with the implementation every test passes
 (run 51746240227), `git.blame` too: Git for Windows takes `-C` with the extended form of a path.
+
+**Verified (orchestrator, 2026-12-25):** `xtask red` passed; full `xtask ci` passed on 3def2bd6,
+where the day's stories were merged together.

@@ -33,3 +33,5 @@ so that I can trust what I install.
 * crates.io gives no reason for the yank, and neither do serde's release notes.
 * From now on a crate withdrawn by its author makes the daily CI run red, with no change
   of ours: update it, or name it under `ignore` with a reason.
+
+**Verified (orchestrator, 2026-12-25):** no behaviour; full `xtask ci` passed on 3def2bd6.

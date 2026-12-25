@@ -48,3 +48,6 @@ so that a repository I cloned cannot give it a `node.exe` of its own.
 **On Windows (orchestrator, 2026-12-25):** on the red commits the script ran the working
 directory's tool with every form of the call and every way to start it (run 51747980607);
 with the variable it runs the one on `PATH` (run 51748164966).
+
+**Verified (orchestrator, 2026-12-25):** `xtask red` passed; full `xtask ci` passed on 3def2bd6,
+where the day's stories were merged together.

@@ -94,3 +94,6 @@ found five faults, all on Windows; their tests failed at a2a16d8e (run 517529830
 at c10ed207, with those for the places found after them (run 51754289429, 61 tests). Older
 tests that compare with `std::fs::canonicalize`, `tests/dir.rs` in pathlamp-core for one,
 expect the extended form and fail on Windows; its CI job does not run them.
+
+**Verified (orchestrator, 2026-12-25):** `xtask red` passed; full `xtask ci` passed on 3def2bd6,
+where the day's stories were merged together.

@@ -47,3 +47,6 @@ so that I do not have to close the window.
 **On Windows (orchestrator, 2026-12-25):** red in run 51758569778; passed in eleven rounds of
 eleven in run 51764445294. An opus review with random signals against a pseudo-terminal
 found five faults in the forced end, mended; the forced end is for Windows only.
+
+**Verified (orchestrator, 2026-12-25):** `xtask red` passed; full `xtask ci` passed on 3def2bd6,
+where the day's stories were merged together.
