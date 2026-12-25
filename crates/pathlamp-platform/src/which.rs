@@ -68,11 +68,13 @@ pub(crate) fn find_in_dirs(program: &str, path: &OsStr) -> Option<PathBuf> {
         .find_map(|dir| first_executable(names.iter().map(|name| dir.join(name))))
 }
 
-/// The first of `candidates` that is a file this process may run.
+/// The first of `candidates` that is a file this process may run. One
+/// that is not absolute is passed over: joined to a directory, a name
+/// with a drive (`c:tool`) is the working directory's on that drive.
 pub(crate) fn first_executable(candidates: impl IntoIterator<Item = PathBuf>) -> Option<PathBuf> {
     candidates
         .into_iter()
-        .find(|candidate| is_executable(candidate))
+        .find(|candidate| candidate.is_absolute() && is_executable(candidate))
 }
 
 /// Whether `path` is a file this process may run.
