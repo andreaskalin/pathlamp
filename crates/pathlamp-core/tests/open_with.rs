@@ -380,6 +380,87 @@ fn off_windows_a_program_type_opens_as_before() {
     assert_eq!(config.captured("opener").unwrap(), [file]);
 }
 
+// The file that would be opened, not only the name typed.
+
+/// A symbolic link `name` to the fixture file `target`, which is made;
+/// the link's absolute path.
+#[cfg(unix)]
+fn link(config: &Config, name: &str, target: &str) -> String {
+    let path = config.path(name);
+    std::os::unix::fs::symlink(config.file(target), &path).unwrap();
+    path.display().to_string()
+}
+
+#[cfg(unix)]
+#[test]
+fn on_windows_a_link_to_a_program_type_is_refused_and_nothing_opens_either_way() {
+    let config = Config::new("linked");
+    let mut session = config.session("");
+    as_on_windows(&mut session);
+    let note = link(&config, "note.txt", "x.js");
+    let refused = |session: &mut Session| {
+        let outcome = open_with(session, json!({"path": note}));
+        let error = outcome.expect_err("a link to a script was opened");
+        assert_eq!(error.code(), 1003, "{error:?}");
+        assert_eq!(error.kind(), "open_with.executable");
+        assert!(error.message().contains("`.js`"), "{error:?}");
+    };
+
+    refused(&mut session);
+    assert_eq!(config.captured("opener"), None);
+
+    let called = Arc::new(Mutex::new(Vec::new()));
+    let record = Arc::clone(&called);
+    session
+        .state_mut::<Opener>()
+        .expect("the opener slot")
+        .install_shell(move |path| {
+            record.lock().unwrap().push(path.to_path_buf());
+            Ok(())
+        });
+    refused(&mut session);
+    assert_eq!(*called.lock().unwrap(), Vec::<PathBuf>::new());
+}
+
+#[cfg(unix)]
+#[test]
+fn on_windows_a_link_named_as_a_program_type_is_refused_whatever_it_leads_to() {
+    let config = Config::new("named-link");
+    let mut session = config.session("");
+    as_on_windows(&mut session);
+    let script = link(&config, "x.js", "note.txt");
+    let error = session
+        .dispatch("user.open_with", json!({"path": script}))
+        .unwrap_err();
+    assert_eq!(error.code(), 1003, "{error:?}");
+    assert_eq!(error.kind(), "open_with.executable");
+    assert_eq!(config.captured("opener"), None);
+}
+
+#[cfg(unix)]
+#[test]
+fn on_windows_a_link_to_a_document_opens_and_the_opener_gets_the_path_as_given() {
+    let config = Config::new("document-link");
+    let mut session = config.session("");
+    as_on_windows(&mut session);
+    let note = link(&config, "note.txt", "other.txt");
+    open_with(&mut session, json!({"path": note})).unwrap();
+    assert_eq!(config.captured("opener").unwrap(), [note]);
+}
+
+#[cfg(unix)]
+#[test]
+fn on_windows_the_rule_for_the_typed_name_takes_a_link_to_a_program_type() {
+    let config = Config::new("ruled-link");
+    let stub = config.stub("editor", 0, "");
+    let mut session = config.session(&format!("[open_with.txt]\nrun = \"{stub}\"\n"));
+    as_on_windows(&mut session);
+    let note = link(&config, "note.txt", "x.js");
+    open_with(&mut session, json!({"path": note})).unwrap();
+    assert_eq!(config.captured("editor").unwrap(), [note]);
+    assert_eq!(config.captured("opener"), None);
+}
+
 // The errors.
 
 #[test]
