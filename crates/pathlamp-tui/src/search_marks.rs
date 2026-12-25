@@ -14,7 +14,8 @@
 
 use std::ops::Range;
 
-use pathlamp_core::Session;
+use pathlamp_core::command::Error;
+use pathlamp_core::{Edition, Session, is_put_back};
 use pathlamp_layout::Cell;
 use ratatui::buffer::Buffer;
 use ratatui::style::Modifier;
@@ -24,8 +25,12 @@ use crate::view::ViewState;
 
 /// Asks the session for the matches in the source the view shows and
 /// keeps them for [`paint`]. None while no document is shown or no
-/// search has matches.
+/// search has matches. A view that waits for a match in a reloaded text
+/// ([`crate::search_mode::waits`]) keeps those of the text it shows.
 pub(crate) fn refresh(session: &mut Session) {
+    if crate::search_mode::waits(session) {
+        return;
+    }
     let Some(shown) = session
         .state_mut::<ViewState>()
         .map(|view| shown_source(view))
@@ -36,11 +41,28 @@ pub(crate) fn refresh(session: &mut Session) {
     let found = (!shown.is_empty()).then(|| {
         let ranges: Vec<Value> = shown.iter().map(ask).collect();
         let params = json!({ "ranges": ranges, "index": false });
-        session.dispatch("search.matches", params).ok()
+        session.drawing(|session| session.dispatch("search.matches", params))
     });
-    let found = found.flatten();
+    let edition = session.current_edition();
     if let Some(view) = session.state_mut::<ViewState>() {
-        view.marks = found.as_ref().map(ranges).unwrap_or_default();
+        view.keep_marks(found, edition);
+    }
+}
+
+impl ViewState {
+    /// Keeps the marks `found` in the document of `edition`. While they are
+    /// looked for the ones there are stay, in the same text.
+    fn keep_marks(&mut self, found: Option<Result<Value, Error>>, edition: Option<Edition>) {
+        let waits = matches!(&found, Some(Err(error)) if is_put_back(error));
+        if waits && self.marked == edition {
+            return;
+        }
+        self.marks = found
+            .and_then(Result::ok)
+            .as_ref()
+            .map(ranges)
+            .unwrap_or_default();
+        self.marked = edition;
     }
 }
 

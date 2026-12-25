@@ -1212,6 +1212,8 @@ pub struct ViewState {
     /// The search matches in the cells on the screen, as source ranges
     /// ([`crate::search_marks`]).
     pub(crate) marks: Vec<std::ops::Range<usize>>,
+    /// The edition of the document they were found in.
+    pub(crate) marked: Option<Edition>,
     /// What the history was when the location last moved.
     pub(crate) search: crate::search_mode::Moves,
     /// The place to come back to from the directory pane or the help.
@@ -1225,6 +1227,9 @@ pub struct ViewState {
     /// The message the status line shows: sanitised when it is set,
     /// and again when drawn.
     pub(crate) message: Option<String>,
+    /// Whether a key's command waits for the search worker, which the status
+    /// line says in the place of the message.
+    pub(crate) searching: bool,
     /// The question of `nav.external_open = ask`, while it waits for
     /// its answer ([`crate::external`]).
     pub(crate) question: Option<crate::external::Question>,
@@ -1308,12 +1313,14 @@ impl Default for ViewState {
             record_applied: false,
             cursor_applied: false,
             marks: Vec::new(),
+            marked: None,
             search: crate::search_mode::Moves::default(),
             away: crate::away::Away::default(),
             screens: Screens::default(),
             prompt: None,
             hint_alphabet: DEFAULT_ALPHABET.chars().collect(),
             message: None,
+            searching: false,
             question: None,
             mouse: None,
             theme: Theme::builtin("dark").expect("`dark` is a built-in theme"),
@@ -1519,6 +1526,14 @@ impl ViewState {
     /// [`ViewState::open`], says what to show.
     pub fn set_path(&mut self, path: Option<String>) {
         self.area.path = path;
+    }
+
+    /// What the message slot of the status line shows.
+    pub(crate) fn message_shown(&self) -> Option<String> {
+        if self.searching {
+            return Some(format!("searching{}", crate::status::ellipsis(self.glyphs)));
+        }
+        self.message.as_deref().map(crate::status::clean)
     }
 
     /// Sets the message the status line shows, or clears it. One
@@ -1962,10 +1977,16 @@ pub(crate) fn is_generated(document: &pathlamp_core::Document) -> bool {
 /// The outline for the `toc` pane is not read here but after the
 /// highlighting is started ([`crate::toc::refresh`]).
 ///
+/// Nothing is followed while the view waits for the match being typed in a
+/// reloaded text ([`crate::search_mode::waits`]).
+///
 /// # Panics
 ///
 /// When `session` was built without [`register`].
 pub fn follow(session: &mut Session) {
+    if crate::search_mode::waits(session) {
+        return;
+    }
     let generation = session.generation();
     let last = view_state(session).shown;
     if last == Some(generation) {

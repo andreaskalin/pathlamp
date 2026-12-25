@@ -4,7 +4,8 @@
 //! * `search` runs a search session of the core. Opening starts it
 //!   (`search.start`, after telling the session where the view is, so
 //!   that the location it returns to holds the view), every edit that
-//!   changes the line calls `search.update`, `prompt.accept` is
+//!   changes the line has it search again as `search.update` does, but
+//!   waits no longer than a turn may for the match, `prompt.accept` is
 //!   `search.accept` and `prompt.abort` is `search.abort`. The line is a
 //!   regular expression, but a long one is text ([`pattern_of`]). One
 //!   that is not valid leaves the last valid one's search shown, and is
@@ -21,7 +22,7 @@
 //!   before, so there is nothing to put back.
 
 use pathlamp_core::command::{Context, Error};
-use pathlamp_core::{pattern_fault, repeat_search, search_number};
+use pathlamp_core::{is_put_back, repeat_search, search_number, type_search, typed_fault};
 use pathlamp_platform::paths;
 use serde_json::{Value, json};
 
@@ -85,7 +86,6 @@ pub(super) fn open(
     prompt.preset = preset;
     prompt.pane = pane;
     prompt.applied_text.clear();
-    prompt.invalid = false;
     prompt.open(kind);
     prompt.candidates.clear();
     prompt.open = true;
@@ -153,9 +153,7 @@ pub(super) fn sync(ctx: &mut Context<'_, PromptState>) {
     // No match is the session's or the pane's own business.
     let _ = match kind {
         PromptKind::Search => {
-            let pattern = pattern_of(&text);
-            let found = ctx.dispatch("search.update", json!({ "pattern": pattern }));
-            ctx.state_mut().invalid = found.is_ok_and(|found| found["pattern_valid"] == false);
+            let _ = type_search(ctx.registry_mut(), &pattern_of(&text));
             return;
         }
         PromptKind::Filter => ctx.dispatch("pane.filter", json!({ "text": text, "name": pane })),
@@ -171,13 +169,10 @@ pub(super) fn accept(ctx: &mut Context<'_, PromptState>, line: &str) -> Result<A
     if !line.is_empty() {
         let pane = ctx.state_mut().pane.clone();
         let done = match kind {
-            PromptKind::Search => {
-                let invalid = ctx.state_mut().invalid;
-                match invalid.then(|| pattern_fault(&pattern_of(line))).flatten() {
-                    Some(fault) => Err(fault),
-                    None => ctx.dispatch("search.accept", json!({})),
-                }
-            }
+            PromptKind::Search => match typed_fault(ctx.registry_mut())? {
+                Some(fault) => Err(fault),
+                None => ctx.dispatch("search.accept", json!({})),
+            },
             PromptKind::Find => ctx.dispatch("pane.find", json!({ "text": line, "name": pane })),
             PromptKind::Project => {
                 let mut params = ctx.state_mut().preset.clone();
@@ -220,6 +215,7 @@ fn repeat(ctx: &mut Context<'_, PromptState>) -> Result<(), Error> {
             ctx.state_mut().searched = true;
             Ok(())
         }
+        Err(error) if is_put_back(&error) => Err(error),
         Err(error) => {
             close(ctx);
             Err(refused(ctx, error))

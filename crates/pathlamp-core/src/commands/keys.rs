@@ -4,6 +4,7 @@
 //! `keys.feed` types keys as a terminal would and runs what they are
 //! bound to; `keys.lint` checks the shipped profiles.
 
+use super::{Open, Patience, is_put_back, with_patience};
 use crate::config_files::{ConfigIssue, ConfigLoad, UserFile};
 use crate::help::code;
 use pathlamp_command::{
@@ -30,6 +31,8 @@ struct KeysState {
     /// The bindings a sequence pending at a reload started with; it
     /// resolves against them, and the next key after it sees the new map.
     in_flight: Option<Bindings>,
+    /// What a key resolved to and could not run yet.
+    awaiting: Option<Fed>,
 }
 
 impl KeysState {
@@ -46,6 +49,7 @@ impl KeysState {
             resolver: Resolver::new(),
             contexts: ContextStack::new(),
             in_flight: None,
+            awaiting: None,
         }
     }
 }
@@ -355,6 +359,14 @@ fn run_in(ctx: &mut CommandContext<'_, KeysState>, resolution: Resolution) -> Ra
     run(&|_| counted, &mut |m, p| ctx.dispatch(m, p), resolution)
 }
 
+/// Sets how the commands of a `keys.feed` wait for the search worker; how
+/// they did.
+fn set_patience(ctx: &mut CommandContext<'_, KeysState>, patience: Patience) -> Patience {
+    ctx.other_state::<Open>()
+        .map(|open| open.set_patience(patience))
+        .unwrap_or_default()
+}
+
 impl From<Ran> for Dispatched {
     fn from((command, result): Ran) -> Self {
         let outcome = match result {
@@ -381,16 +393,90 @@ pub(crate) fn feed_key(registry: &mut Registry, key: Key) -> KeyFeed {
         follow.key();
     }
     let fed = resolve(keys_state(registry), key);
+    run_fed(registry, fed)
+}
+
+/// The commands that a key does not wait for longer than a turn may: when
+/// the search worker has no answer yet they are put back
+/// ([`Patience::Key`]). Each changes nothing before it has the answer.
+/// Another command that runs one of them waits for it.
+const PUT_BACK: [&str; 8] = [
+    "prompt.accept",
+    "search.accept",
+    "search.matches",
+    "search.next",
+    "search.prev",
+    "search.start",
+    "search.update",
+    "view.column",
+];
+
+/// Runs what a key resolved to through `registry`. When a command is put
+/// back, it and those after it are kept for [`run_awaiting`].
+fn run_fed(registry: &mut Registry, fed: Fed) -> KeyFeed {
     let counted = counted_commands(registry, &fed.resolutions);
-    let mut dispatch = |method: &str, params| registry.dispatch(method, params);
-    KeyFeed {
-        dispatched: fed
-            .resolutions
-            .into_iter()
-            .map(|resolution| run(&|m| counted.contains(m), &mut dispatch, resolution))
-            .collect(),
-        pending_timeout: fed.pending_timeout,
+    let mut dispatch = |method: &str, params| {
+        if PUT_BACK.contains(&method) {
+            with_patience(registry, Patience::Key, |registry| {
+                registry.dispatch(method, params)
+            })
+        } else {
+            registry.dispatch(method, params)
+        }
+    };
+    let mut dispatched = Vec::new();
+    let mut awaiting = None;
+    let mut left = fed.resolutions.into_iter();
+    while let Some(resolution) = left.next() {
+        let ran = run(&|m| counted.contains(m), &mut dispatch, resolution.clone());
+        if ran.1.as_ref().is_err_and(is_put_back) {
+            awaiting = Some(Fed {
+                resolutions: std::iter::once(resolution).chain(left).collect(),
+                pending_timeout: fed.pending_timeout,
+            });
+            break;
+        }
+        dispatched.push(ran);
     }
+    let waits = awaiting.is_some();
+    keys_state(registry).awaiting = awaiting;
+    if let Some(open) = registry.state_mut::<Open>() {
+        open.set_awaited(waits, !dispatched.is_empty());
+    }
+    KeyFeed {
+        dispatched,
+        pending_timeout: fed.pending_timeout.filter(|_| !waits),
+    }
+}
+
+/// Runs what waits for the search worker once more, as far as it can now.
+pub(crate) fn run_awaiting(registry: &mut Registry) -> KeyFeed {
+    let awaiting = keys_state(registry).awaiting.take();
+    let nothing = Fed {
+        resolutions: Vec::new(),
+        pending_timeout: None,
+    };
+    run_fed(registry, awaiting.unwrap_or(nothing))
+}
+
+/// Whether what waits for the search worker is the end of a prompt.
+pub(crate) fn awaits_prompt(registry: &Registry) -> bool {
+    let state = registry.state::<KeysState>();
+    let awaiting = state.and_then(|state| state.awaiting.as_ref());
+    let first = awaiting.and_then(|fed| fed.resolutions.first());
+    let words = first.map(|first| parse_command_string(&first.command));
+    words.is_some_and(|words| words.is_ok_and(|(method, _)| method == "prompt.accept"))
+}
+
+/// Drops what waits for the search worker. Whether that is the end of a
+/// prompt, which is then still open.
+pub(crate) fn drop_awaiting(registry: &mut Registry) -> bool {
+    if let Some(open) = registry.state_mut::<Open>() {
+        open.stop_awaiting();
+    }
+    let accepts = awaits_prompt(registry);
+    keys_state(registry).awaiting = None;
+    accepts
 }
 
 /// The methods of `resolutions` that are registered with a `count`
@@ -412,13 +498,12 @@ fn counted_commands(registry: &Registry, resolutions: &[Resolution]) -> HashSet<
 pub(crate) fn key_timeout(registry: &mut Registry) -> Vec<Ran> {
     let state = keys_state(registry);
     state.in_flight = None;
-    let resolution: Vec<Resolution> = state.resolver.timeout().into_iter().collect();
-    let counted = counted_commands(registry, &resolution);
-    let mut dispatch = |method: &str, params| registry.dispatch(method, params);
-    resolution
-        .into_iter()
-        .map(|resolution| run(&|m| counted.contains(m), &mut dispatch, resolution))
-        .collect()
+    let resolutions = state.resolver.timeout().into_iter().collect();
+    let fed = Fed {
+        resolutions,
+        pending_timeout: None,
+    };
+    run_fed(registry, fed).dispatched
 }
 
 /// The count and keys typed so far and not yet resolved, for display
@@ -756,6 +841,8 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             {
                 follow.key();
             }
+            // Each key finds what the one before it searched for.
+            let patience = set_patience(ctx, Patience::Script);
             let mut dispatched = Vec::new();
             for key in keys {
                 // Each key is read in the key context the command or key
@@ -770,6 +857,7 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             {
                 dispatched.push(run_in(ctx, resolution).into());
             }
+            set_patience(ctx, patience);
             Ok::<_, Error>(FeedResult { dispatched })
         },
     )

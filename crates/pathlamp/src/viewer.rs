@@ -136,7 +136,7 @@ pub fn run(
     let glyphs = render::layout_glyphs(caps.glyphs);
     let background = caps.background;
     let size = tty::size()?;
-    let mut session = term_commands::session();
+    let mut session = term_commands::loop_session();
     mouse::allow(caps.mouse && uses_mouse(&mut session));
     title::allow(caps.title && writes_title(&mut session));
     lifecycle::configure(

@@ -9,7 +9,9 @@ use pathlamp_command::{CommandSpec, Error, Layer, NoParams, RegisterError, Regis
 use pathlamp_model::{
     Document, DocumentKind, INITIAL_REVISION, Link, LinkKind, Location, Span, SpanKind,
 };
-use pathlamp_search::{Direction, Matcher, Session, matching_lines, overlapping};
+use pathlamp_search::{
+    Direction, PatternError, Query, Reached, Session, matching_lines, overlapping,
+};
 use pathlamp_text::{Pos, PosSpec, Range, RangeSpec, TextError, TextStore, sanitise_line};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -17,6 +19,7 @@ use serde::{Deserialize, Serialize};
 use super::doc;
 use super::open::{LiveSearch, Open};
 use super::text::{CaseParam, ModeParam, invalid_pattern, query};
+use crate::searcher::{Question, What};
 
 /// Which match `search.start` makes current.
 #[derive(Deserialize, JsonSchema, Clone, Copy, Default)]
@@ -323,7 +326,7 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              location.",
         ),
         |open: &mut Open, _: NoParams| {
-            let live = open.set_search(None).ok_or_else(no_session)?;
+            let live = open.end_search().ok_or_else(no_session)?;
             restore(open, live);
             open.location()
                 .cloned()
@@ -333,56 +336,110 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
 }
 
 fn start(open: &mut Open, p: StartParams) -> Result<Found, Error> {
-    let mut previous = open.set_search(None);
-    let begun_on = previous.as_mut().and_then(|live| live.entry.take());
-    let number = previous.and_then(|previous| restore(open, previous));
-    let (Some(document), Some(location), Some(kept)) =
-        (open.current(), open.location(), open.leaving())
-    else {
-        return Err(Error::not_found("nav.no_document", "no document is open"));
-    };
     let direction = match p.direction {
         DirectionParam::Forward => Direction::Forward,
         DirectionParam::Backward => Direction::Backward,
     };
-    let session = Session::start(
-        &document.text,
-        query(p.pattern, p.mode, p.case, p.word),
-        location.pos.offset,
-        direction,
-    )
-    .map_err(invalid_pattern)?;
+    let query = query(p.pattern, p.mode, p.case, p.word);
+    let begins_at = open.current().zip(open.location_without_search());
+    let question = begins_at.map(|(document, location)| Question {
+        text: document.text.clone(),
+        what: What::Newest {
+            queries: vec![query.clone()],
+            origin: location.pos.offset,
+            direction,
+        },
+    });
+    let found = question.map(|question| open.newest(question)).transpose()?;
+    let mut previous = open.end_search();
+    let begun_on = previous.as_mut().and_then(|live| live.entry.take());
+    let number = previous.and_then(|previous| restore(open, previous));
+    let (Some(found), Some(location), Some(kept)) = (found, open.location(), open.leaving()) else {
+        return Err(Error::not_found("nav.no_document", "no document is open"));
+    };
+    if let Some(fault) = found.fault {
+        return Err(invalid_pattern(fault));
+    }
     let start = location.clone();
     let live = LiveSearch {
         number: number.unwrap_or_else(|| open.next_search()),
-        session,
+        session: Session::new(query, direction, found.current),
         start,
         kept,
         entry: begun_on
             .filter(|_| number.is_some())
             .or_else(|| open.entry_here()),
         cleared: false,
+        typed: Vec::new(),
+        typed_at: 0,
+        fault: None,
+        stale: false,
     };
-    Ok(show(open, live, true))
+    let location = live.location();
+    open.set_search(live);
+    open.move_to_search(location);
+    is_at(open)
 }
 
 fn update(open: &mut Open, pattern: &str) -> Result<Found, Error> {
-    let mut live = open.set_search(None).ok_or_else(no_session)?;
-    let document = open.get(&live.start.path).ok_or_else(|| {
-        Error::not_found(
-            "search.document_closed",
-            "the document searched is no longer open",
-        )
-    })?;
-    let valid = live.session.update(&document.text, pattern);
-    Ok(show(open, live, valid))
+    check_searched_is_open(open)?;
+    let question = open.update_question(pattern).ok_or_else(no_session)?;
+    let found = open.newest(question)?;
+    open.type_pattern(pattern);
+    open.settle(found);
+    is_at(open)
+}
+
+/// Error 1002 without a search in progress. One whose document is closed
+/// ends.
+fn check_searched_is_open(open: &mut Open) -> Result<(), Error> {
+    let live = open.live_search().ok_or_else(no_session)?;
+    if open.get(&live.start.path).is_some() {
+        return Ok(());
+    }
+    open.end_search();
+    Err(Error::not_found(
+        "search.document_closed",
+        "the document searched is no longer open",
+    ))
+}
+
+/// `search.update` for a pattern being typed in the client, which needs no
+/// answer: the search goes on, and is at the match when that is known. For a
+/// command handler of the client. Not part of the command API.
+#[doc(hidden)]
+pub fn type_search(registry: &mut Registry, pattern: &str) -> Result<(), Error> {
+    let open = open_of(registry)?;
+    check_searched_is_open(open)?;
+    open.type_pattern(pattern);
+    open.search_on();
+    Ok(())
+}
+
+/// What is wrong with the last pattern given to [`type_search`], as
+/// `search.start` says it; `None` when it is valid. An error when the
+/// command is put back ([`is_put_back`](super::is_put_back)). For a command
+/// handler of the client. Not part of the command API.
+#[doc(hidden)]
+pub fn typed_fault(registry: &mut Registry) -> Result<Option<Error>, Error> {
+    let open = open_of(registry)?;
+    open.settled()?;
+    let fault = open.live_search().and_then(|live| live.fault.clone());
+    Ok(fault.map(invalid_pattern))
+}
+
+fn open_of(registry: &mut Registry) -> Result<&mut Open, Error> {
+    registry
+        .state_mut::<Open>()
+        .ok_or_else(|| Error::internal("search.no_state", "the search state is missing"))
 }
 
 fn accept(open: &mut Open) -> Result<Location, Error> {
-    let live = open.set_search(None).ok_or_else(no_session)?;
+    open.settled()?;
+    let live = open.end_search().ok_or_else(no_session)?;
     let found = live.session.current();
     let Some(found) = found.filter(|_| open.get(&live.start.path).is_some()) else {
-        open.set_search(Some(live));
+        open.set_search(live);
         return Err(Error::nothing_to_do(
             "search.no_match",
             "the search has no current match",
@@ -395,7 +452,10 @@ fn accept(open: &mut Open) -> Result<Location, Error> {
 }
 
 fn step_match(open: &mut Open, direction: Direction, count: usize) -> Result<Stepped, Error> {
-    let (found, wrapped) = step_from(open, None, direction, count)?;
+    open.settled()?;
+    let place = open.current().zip(open.location());
+    let question = step_question(place, open.last_query(), None, direction, count)?;
+    let (found, wrapped) = reached(open.step_to(question)?)?;
     let path = open.current().expect("it has the match").path.clone();
     let location = Location::new(path, found);
     open.move_cursor(location.clone());
@@ -403,26 +463,37 @@ fn step_match(open: &mut Open, direction: Direction, count: usize) -> Result<Ste
     Ok(Stepped { location, wrapped })
 }
 
-/// Where the match of the last pattern in the current document starts that
-/// is `count` steps from the byte offset `from` (the cursor's when `None`)
-/// in `direction`, and whether it was reached by wrapping around.
-fn step_from(
-    open: &Open,
+/// What finds the match of `query` in the document of `place` that is
+/// `count` steps in `direction` from the byte offset `from`, the place's
+/// when `None`.
+fn step_question(
+    place: Option<(&Document, &Location)>,
+    query: Option<&Query>,
     from: Option<usize>,
     direction: Direction,
     count: usize,
-) -> Result<(Pos, bool), Error> {
-    let (Some(document), Some(location)) = (open.current(), open.location()) else {
-        return Err(Error::not_found("nav.no_document", "no document is open"));
-    };
-    let from = from.unwrap_or(location.pos.offset);
-    let query = open.last_query().ok_or_else(|| {
+) -> Result<Question, Error> {
+    let (document, location) =
+        place.ok_or_else(|| Error::not_found("nav.no_document", "no document is open"))?;
+    let query = query.ok_or_else(|| {
         Error::nothing_to_do("search.no_pattern", "no pattern has been searched for")
     })?;
-    let matcher = Matcher::for_text(query, &document.text).map_err(invalid_pattern)?;
-    let reached = matcher
-        .step(&document.text, from, direction, count, || true)
-        .expect("it is never told to stop")
+    Ok(Question {
+        text: document.text.clone(),
+        what: What::Step {
+            query: query.clone(),
+            origin: from.unwrap_or(location.pos.offset),
+            direction,
+            count,
+        },
+    })
+}
+
+/// Where the match reached starts, and whether it was reached by wrapping
+/// around.
+fn reached(answer: Result<Option<Reached>, PatternError>) -> Result<(Pos, bool), Error> {
+    let reached = answer
+        .map_err(invalid_pattern)?
         .ok_or_else(|| Error::nothing_to_do("search.no_match", "the pattern has no match"))?;
     Ok((reached.range.start, reached.wrapped))
 }
@@ -441,25 +512,28 @@ pub fn repeat_search(
     backward: bool,
     from: Option<usize>,
 ) -> Result<(), Error> {
-    let open = registry
-        .state_mut::<Open>()
-        .ok_or_else(|| Error::internal("search.no_state", "the search state is missing"))?;
-    if let Some(live) = open.set_search(None) {
-        restore(open, live);
-    }
+    let open = open_of(registry)?;
     let direction = if backward {
         Direction::Backward
     } else {
         Direction::Forward
     };
-    let here = open.current().zip(open.location());
+    let place = open.current().zip(open.location_without_search());
     let from = from.filter(|&from| {
-        here.is_some_and(|(document, location)| {
+        place.is_some_and(|(document, location)| {
             let pos = document.text.offset_to_pos(from);
             pos.is_ok_and(|pos| pos.line == location.pos.line)
         })
     });
-    let (found, _) = step_from(open, from, direction, 1)?;
+    let question = step_question(place, open.accepted_query(), from, direction, 1);
+    let answer = match question {
+        Ok(question) => reached(open.step_to(question)?),
+        Err(error) => Err(error),
+    };
+    if let Some(live) = open.end_search() {
+        restore(open, live);
+    }
+    let (found, _) = answer?;
     let path = open.current().expect("it has the match").path.clone();
     open.repeated(direction);
     open.jump_in_open(Location::new(path, found));
@@ -469,29 +543,16 @@ pub fn repeat_search(
 /// Where the match highlighted in the current document starts that is `at` a
 /// byte offset, when that is in the bytes `range`, else the first that starts
 /// in `range`; `None` without one. Unlike `search.matches` it looks for no
-/// other match. For a command handler of the client. Not part of the command
-/// API.
+/// other match. An error when the command is put back
+/// ([`is_put_back`](super::is_put_back)). For a command handler of the client.
+/// Not part of the command API.
 #[doc(hidden)]
 pub fn highlight_starting_in(
-    registry: &Registry,
+    registry: &mut Registry,
     range: std::ops::Range<usize>,
     at: Option<usize>,
-) -> Option<usize> {
-    registry.state::<Open>()?.highlight_starting_in(range, at)
-}
-
-/// What is wrong with `pattern` as a regular expression, as `search.start`
-/// says it; `None` when it is valid. For a command handler of the client,
-/// after `search.update` answered that the pattern is not valid. Not part
-/// of the command API.
-#[doc(hidden)]
-pub fn pattern_fault(pattern: &str) -> Option<Error> {
-    let query = pathlamp_search::Query {
-        pattern: pattern.to_owned(),
-        mode: pathlamp_search::Mode::Regex,
-        ..Default::default()
-    };
-    Matcher::new(&query).err().map(invalid_pattern)
+) -> Result<Option<usize>, Error> {
+    open_of(registry)?.highlight_starting_in(range, at)
 }
 
 fn matches(open: &mut Open, p: MatchesParams) -> Result<Matches, Error> {
@@ -513,10 +574,10 @@ fn matches(open: &mut Open, p: MatchesParams) -> Result<Matches, Error> {
     };
     let (first, found) = if p.index {
         let range = &ranges[0];
-        let (first, found) = overlapping(open.highlights(all), range.start, range.end);
+        let (first, found) = overlapping(open.highlights(all)?, range.start, range.end);
         (Some(first), found)
     } else {
-        (None, open.highlights_in(ranges))
+        (None, open.highlights_in(ranges)?)
     };
     Ok(Matches {
         matches: found
@@ -592,7 +653,7 @@ fn filter_lines(open: &mut Open, p: FilterParams) -> Result<Filtered, Error> {
         .filter(|live| live.start.path == path)
         .map(|live| live.session.query().clone())
         .unwrap_or_default();
-    let query = pathlamp_search::Query {
+    let query = Query {
         pattern: p.pattern,
         mode: p.mode.map_or(live.mode, Into::into),
         case: p.case.map_or(live.case, Into::into),
@@ -662,21 +723,15 @@ pub(super) fn results_document(id: String, entries: &[Entry]) -> Document {
     )
 }
 
-/// Moves the cursor to the search's current match, or to where it
-/// started when there is none, and keeps the search in progress.
-fn show(open: &mut Open, mut live: LiveSearch, pattern_valid: bool) -> Found {
-    let current = live.session.current();
-    let location = live.location();
-    let wrapped = live.session.wrapped();
-    live.cleared = false;
-    open.set_search(Some(live));
-    open.move_to_search(location.clone());
-    Found {
-        current,
-        location,
-        wrapped,
-        pattern_valid,
-    }
+/// Where the search in progress is.
+fn is_at(open: &Open) -> Result<Found, Error> {
+    let live = open.live_search().ok_or_else(no_session)?;
+    Ok(Found {
+        current: live.session.current(),
+        location: live.location(),
+        wrapped: live.session.wrapped(),
+        pattern_valid: live.fault.is_none(),
+    })
 }
 
 /// Returns to where the search `live` began, the location captured at

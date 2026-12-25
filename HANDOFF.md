@@ -12,10 +12,9 @@ Updated 2026-12-25, 14:30 UTC. **pathlamp 0.1.1 is on crates.io** (23 crates, ta
 on `4d478d0d`, a branch from `v0.1.0`), published by GitHub (run 51788077953); no rehearsal
 is needed any more. `main` has version 0.1.1 and everything of the day.
 
-**Under way: `../pathlamp-wt/keys-never-wait`** (keys-never-wait-for-a-search): red, ci and stress
-passed but for two failures that are not its own; `main`'s work is merged in. Full `ci` and
-two stress rounds run last (`keys-final.sh`, logs `keys-ci2.log` and `keys-stress2.log` in
-`/tmp/claude-1000/s/183679080781/scratchpad`). Then merge.
+**Under way: `../pathlamp-wt/file-links`**, first the branch `no-contact`
+(windows-no-uninvited-contact): implemented, reviewed, right on Windows; left: full `ci` with
+`main` merged in, merge. Then the branch `file-links` (tests written, red) on top of it.
 
 **Before 0.2.0 is published** (P111, P113; Andreas says when): keys-never-wait,
 windows-no-uninvited-contact (5, security, first; branch `no-contact`),
@@ -85,7 +84,8 @@ history, `main` merged in, `red` and full `ci`, merge, "Verified" paragraph, pus
 * At most two story worktrees, in `../pathlamp-wt/`; keep 60 GB free. A
   worktree's `target/` grows to 70-110 GB; `main`'s `target/debug` (50 GB
   after a full run) may be deleted when the disk is low. Three builds at once took the disk
-  to 31 GB on 12-24: run prune.py in a loop beside a long `red`.
+  to 31 GB on 12-24, and a full `ci` beside a stress run filled it on 12-25: one full build at
+  a time, and never beside a stress run.
 * `python3 untracked/tools/prune.py <worktree>` deletes superseded test programs
   (20 to 50 GB each time): between a red check and the suite, never during a stress run
   (it took a program from one on 12-25).

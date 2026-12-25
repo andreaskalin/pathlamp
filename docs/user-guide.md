@@ -114,6 +114,15 @@ too.
   line for you to correct.
 * A line of more than 1 KiB is searched for as text, since it is most
   likely something you pasted.
+* A search never holds up the keys. A slow one, a hard pattern in a very
+  long line, goes on beside what you type, and the match shown before stays
+  until the new one is found. After `enter`, `n` or `N` the status line says
+  `searching…` until then, and the keys you press meanwhile wait for their
+  turn.
+* `esc` ends a search at any time, also one that runs: while you type it
+  takes you back to where you began, and after `n` it leaves you where you
+  are. The keys that waited are dropped. `ctrl-c` does the same, and closes
+  a prompt as `esc` does in the vi and less profiles.
 
 The project search (`g /`) and, from a script, `search.start` look for the
 text as it is given, unless you ask for a pattern with `mode=regex`.
