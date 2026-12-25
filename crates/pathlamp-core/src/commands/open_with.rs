@@ -13,10 +13,13 @@
 //! `cmd.exe`. It is called on the job's worker, and the job's result is
 //! made from what it returns, shaped as a program's: `exit` 0 when the
 //! shell opened the file, else 1 with the reason in `stderr`.
-//! Windows' `open` runs a file whose type is a program or a script, so
-//! a file of such a type (`pathlamp_platform::spawn::runs_as_program`)
+//! Windows' `open` runs a file whose type is a program or a script, and
+//! for some other types contacts a server or mounts a disk image, so a
+//! file of such a type (`pathlamp_platform::spawn::runs_as_program`)
 //! with no rule for its extension is refused before anything starts:
-//! 1003 `open_with.executable` (P85). A program beside the file is not
+//! 1003 `open_with.executable` (P85). Both the path as given and the
+//! path it leads to are judged ([`judge`]); the shell gets the path as
+//! given, and a rule is chosen by it. A program beside the file is not
 //! run in its place: `shell_open` gives Windows a path that it does not
 //! complete (`pathlamp_platform::spawn::shell_path`).
 //!
@@ -26,12 +29,13 @@
 use std::collections::BTreeMap;
 use std::fs::File;
 use std::io;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use pathlamp_command::{CommandSpec, Context, Error, Layer, RegisterError, Registry, Stability};
 use pathlamp_ext::open_with::{is_extension, parse};
 use pathlamp_ext::{Declaration, Mode};
+use pathlamp_platform::os::{Os, current_os};
 use pathlamp_platform::paths;
 use pathlamp_platform::spawn::{Captured, Finished, opener, runs_as_program, shell_open};
 use schemars::JsonSchema;
@@ -56,13 +60,14 @@ pub(crate) struct OpenWith {
 /// The slot for the platform's opener, read at each call: by default
 /// `pathlamp_platform::spawn::opener()`, or where the platform has no
 /// opener program (Windows), `pathlamp_platform::spawn::shell_open`;
-/// and its check of a file that opening would run as a program, by
-/// default `pathlamp_platform::spawn::runs_as_program`. A test replaces
+/// and on Windows its check of a file that opening would run as a
+/// program, `pathlamp_platform::spawn::runs_as_program`. A test replaces
 /// them, so that no test starts the real opener, and a test on any
 /// platform can decide as Windows does.
 pub struct Opener {
     way: Way,
-    runs: RunsAsProgram,
+    /// `None` where opening a file never runs it: everywhere but Windows.
+    runs: Option<RunsAsProgram>,
 }
 
 /// How a file with no rule is opened.
@@ -89,7 +94,7 @@ impl Default for Opener {
             } else {
                 Way::Program(words)
             },
-            runs: Arc::new(runs_as_program),
+            runs: (current_os() == Os::Windows).then(|| Arc::new(runs_as_program) as RunsAsProgram),
         }
     }
 }
@@ -106,7 +111,7 @@ impl Opener {
         &mut self,
         runs: impl Fn(&Path) -> Option<String> + Send + Sync + 'static,
     ) {
-        self.runs = Arc::new(runs);
+        self.runs = Some(Arc::new(runs));
     }
 
     /// Makes `open` the shell's open, which opens a file where the
@@ -146,14 +151,16 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              opener (`xdg-open`, `open`), with the path as the last argument; \
              on Windows the shell's `open` (`ShellExecuteW`), whose failure \
              is exit 1 with the reason in `stderr`. On Windows a file of a \
-             type it runs as a program (in `PATHEXT`, or a script or \
-             shortcut type) is not opened without a rule for its \
-             extension. Runs `async` unless the rule says otherwise. Returns a job handle; the job's result is `exit`, \
-             `stdout`, `stderr` and `truncated`, and a nonzero exit is not \
+             type that it runs as a program (in `PATHEXT`, or a program, \
+             script or shortcut type), that may contact a server or that \
+             it mounts as a disk is not opened without a rule for its \
+             extension; a link or a short name is judged also by the file \
+             it leads to. Runs `async` unless the rule says otherwise. \
+             Returns a job handle; the job's result is `exit`, `stdout`, `stderr` and `truncated`, and a nonzero exit is not \
              an error. Error 1001 `fs.not_found`, 1003 `fs.unreadable`; \
              without a path 1001 `doc.no_current` or 1003 `doc.not_a_file`; \
-             1003 `open_with.executable` for a type Windows runs with no \
-             rule for it; 1004 `user.program_missing` for a program that \
+             1003 `open_with.executable` for a file of such a type with no \
+             rule for its extension; 1004 `user.program_missing` for a program that \
              is not there.",
         ),
         |ctx: &mut Context<'_, OpenWith>, params: Params| open_with(ctx, params),
@@ -214,10 +221,10 @@ fn open_with(ctx: &mut Context<'_, OpenWith>, params: Params) -> Result<Handle, 
                     let slot = Opener::default();
                     (slot.way, slot.runs)
                 },
-                |slot| (slot.way.clone(), Arc::clone(&slot.runs)),
+                |slot| (slot.way.clone(), slot.runs.clone()),
             );
-            if let Some(ext) = runs(Path::new(&path)) {
-                return Err(runs_as_program_error(&path, &ext));
+            if let Some(runs) = runs {
+                judge(&path, &*runs, paths::canonicalize(&path))?;
             }
             match way {
                 Way::Program(mut argv) => {
@@ -230,20 +237,75 @@ fn open_with(ctx: &mut Context<'_, OpenWith>, params: Params) -> Result<Handle, 
     }
 }
 
+/// Refuses the file `path` when `runs` says that opening it would run a
+/// program, by the name given or by `canonical`, the path it leads to:
+/// a link or a short name (Windows' `EVIL~1.THE` for `evil.theme`) hides
+/// the file's type. A file whose own path cannot be found is refused
+/// too.
+fn judge(
+    path: &str,
+    runs: &dyn Fn(&Path) -> Option<String>,
+    canonical: io::Result<PathBuf>,
+) -> Result<(), Error> {
+    if let Some(ext) = runs(Path::new(path)) {
+        return Err(runs_as_program_error(path, &ext));
+    }
+    let file = canonical.map_err(|e| unjudged_error(path, &e))?;
+    match runs(&file) {
+        Some(ext) => Err(leads_to_program_error(path, &ext)),
+        None => Ok(()),
+    }
+}
+
 /// 1003 `open_with.executable`: the file `path` is of the type `ext`,
-/// which opening would run as a program, and no rule names the type. The
-/// message advises one where the configuration takes it.
+/// which opening would run as a program, and no rule names the type.
 fn runs_as_program_error(path: &str, ext: &str) -> Error {
-    let advice = if is_extension(ext) {
-        format!("add an `[open_with.{ext}]` rule to open them in a program of your choice")
-    } else {
-        "no rule can name the type".to_owned()
-    };
+    executable_error(
+        path,
+        ext,
+        &format!("`.{ext}` files run as programs on Windows"),
+        &format!("add an `[open_with.{ext}]` rule to open them in a program of your choice"),
+    )
+}
+
+/// 1003 `fs.unreadable`: the path that `path` leads to is not known, so
+/// neither is whether opening it would run a program.
+fn unjudged_error(path: &str, e: &io::Error) -> Error {
     Error::not_permitted(
-        "open_with.executable",
-        format!("`.{ext}` files run as programs on Windows; {advice}"),
+        "fs.unreadable",
+        format!(
+            "cannot tell which file `{path}` leads to, and so whether it would run as a \
+             program: {e}"
+        ),
     )
     .with_data("path", path.into())
+}
+
+/// 1003 `open_with.executable`: the file `path` leads to one of the type
+/// `ext`, which opening would run as a program. A rule is chosen by the
+/// typed name, so one for `ext` opens the file by its own path only.
+fn leads_to_program_error(path: &str, ext: &str) -> Error {
+    executable_error(
+        path,
+        ext,
+        &format!("the file leads to a `.{ext}` file, which runs as a program on Windows"),
+        &format!(
+            "open that file by its own path, with an `[open_with.{ext}]` rule for a \
+             program of your choice"
+        ),
+    )
+}
+
+/// 1003 `open_with.executable` with the `reason` and, where the
+/// configuration takes a rule for `ext`, the `advice` to use one.
+fn executable_error(path: &str, ext: &str, reason: &str, advice: &str) -> Error {
+    let advice = if is_extension(ext) {
+        advice
+    } else {
+        "no rule can name the type"
+    };
+    Error::not_permitted("open_with.executable", format!("{reason}; {advice}"))
+        .with_data("path", path.into())
 }
 
 /// Opens `path` with the shell's `open` on a job's worker; the job's
@@ -338,7 +400,6 @@ fn unreadable(path: &str, e: &io::Error) -> Error {
 
 #[cfg(test)]
 mod tests {
-    use std::path::PathBuf;
     use std::sync::{Arc, Mutex};
     use std::time::Duration;
 
@@ -419,6 +480,53 @@ mod tests {
         assert_eq!(
             result,
             json!({"exit": 1, "stdout": "", "stderr": reason, "truncated": false})
+        );
+    }
+
+    /// [`judge`] of `path` with `js` and `search-ms` files the ones that
+    /// run.
+    fn judged(path: &str, canonical: io::Result<&str>) -> Result<(), Error> {
+        let runs = |path: &Path| {
+            let ext = path.extension()?.to_str()?;
+            ["js", "search-ms"].contains(&ext).then(|| ext.to_owned())
+        };
+        judge(path, &runs, canonical.map(PathBuf::from))
+    }
+
+    #[test]
+    fn a_link_to_a_type_that_runs_is_told_to_open_the_file_by_its_own_path() {
+        // A rule is chosen by the typed name: `[open_with.js]` would not
+        // open `note.txt`.
+        let error = judged("/a/note.txt", Ok("/a/x.js")).unwrap_err();
+        assert_eq!(error.kind(), "open_with.executable");
+        assert_eq!(
+            error.message(),
+            "the file leads to a `.js` file, which runs as a program on Windows; \
+             open that file by its own path, with an `[open_with.js]` rule for a \
+             program of your choice"
+        );
+    }
+
+    #[test]
+    fn a_link_to_a_type_no_rule_can_name_is_not_told_to_add_one() {
+        let error = judged("/a/note.txt", Ok("/a/x.search-ms")).unwrap_err();
+        assert_eq!(
+            error.message(),
+            "the file leads to a `.search-ms` file, which runs as a program on Windows; \
+             no rule can name the type"
+        );
+    }
+
+    #[test]
+    fn a_file_whose_own_path_is_not_known_is_refused() {
+        let unknown = io::Error::other("incorrect function");
+        let error = judged("/a/note.txt", Err(unknown)).unwrap_err();
+        assert_eq!(error.code(), 1003);
+        assert_eq!(error.kind(), "fs.unreadable");
+        assert_eq!(
+            error.message(),
+            "cannot tell which file `/a/note.txt` leads to, and so whether it would run \
+             as a program: incorrect function"
         );
     }
 }

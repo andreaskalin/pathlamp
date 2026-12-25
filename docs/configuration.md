@@ -670,6 +670,10 @@ option is empty, or the program cannot be started, the status line says
 so, and nothing is started or copied. For a pipeline or quoting, point
 it at a small script.
 
+Do not use a program that reads its arguments as shell syntax itself,
+such as `cmd /c start` on Windows: `cmd` would run what follows a `&` in
+the URL as a command.
+
 **Only `http`, `https` and `mailto` URLs are handed to the program**
 (in any letter case). Any other external URL, such as `ftp:`, is shown
 in the status line and nothing is started.
@@ -1976,19 +1980,32 @@ Script Host, with the reader's rights), `.hta`, `.msi`, `.jar`, `.lnk`,
 the scripts of a language that is installed (Python's `.py`, `.pyw`,
 `.pyz` and `.pyc`, `.sh` with Git for Windows, `.rb`, `.pl`), app
 packages (`.msix`, `.appx`, `.appinstaller`), Java Web Start files
-(`.jnlp`), Excel add-ins (`.xll`), compiled help (`.chm`) and
-troubleshooting packs (`.diagcab`). Other types may contact a server when
-they are opened (`.rdp`, `.theme`, `.website`, `.library-ms`,
+(`.jnlp`), Excel and Office add-ins (`.xll`, `.vsto`), compiled help
+(`.chm`), troubleshooting packs (`.diagcab`, `.diagcfg`), Windows updates
+(`.msu`), provisioning packages (`.ppkg`) and Windows Sandbox files
+(`.wsb`). Other types may contact a server when they are opened (`.rdp`,
+`.theme`, `.themepack`, `.deskthemepack`, `.website`, `.library-ms`,
 `.search-ms`, `.searchconnector-ms`), or are mounted as a disk (`.iso`,
 `.img`, `.vhd`, `.vhdx`). A file of any of these types is opened only
 when an `[open_with.<ext>]` rule names its type; otherwise
 `user.open_with` fails with 1003 (`open_with.executable`) and starts
 nothing. A rule cannot name a type with a `-` in it, such as
 `.library-ms`, so `user.open_with` never opens such a file. The type
-is compared without regard to case, and is the one Windows sees (`build.js.` is a `.js` file). A program that lies beside
-the named file is never run in its place: `LICENSE` opens `LICENSE`,
-also when there is a `LICENSE.exe`. To read `build.js` in an editor,
-add a rule:
+is compared without regard to case, and is the one Windows sees
+(`build.js.` is a `.js` file). In a name with a `:`, which names a stream
+of a file, each part is judged: `notes:build.js` is refused too.
+
+A link or a short name is judged also by the file it leads to: a link
+`note.txt` to `build.js` is refused, and so is `EVIL~1.THE`, the short
+name of `evil.theme`. The rule is still chosen by the name you give, so
+a rule for `txt` opens that link, and a rule for `js` opens `build.js`
+by its own path only. When Windows cannot tell which file a name leads
+to, the file is not opened without a rule (1003, `fs.unreadable`).
+
+A program that lies beside the named file is never run in its place:
+`LICENSE` opens `LICENSE`, also when there is a `LICENSE.exe`.
+
+To read `build.js` in an editor, add a rule:
 
 ```toml
 [open_with.js]
