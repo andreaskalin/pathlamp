@@ -176,12 +176,25 @@ impl Options {
     }
 }
 
+/// The family of systems whose places for a reader's configuration
+/// [`config_file`] knows.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum System {
+    /// Linux, macOS and the other Unixes.
+    Unix,
+    Windows,
+}
+
 /// The configuration file to read: `flag` (`--config`), else
 /// `$PATHLAMP_CONFIG`, else `$XDG_CONFIG_HOME/pathlamp/config.toml`
 /// (an absolute `XDG_CONFIG_HOME` only), else
 /// `~/.config/pathlamp/config.toml`. `env` looks a variable up; empty
 /// values count as unset. `None` when there is nowhere to look.
-pub fn config_file(flag: Option<&Path>, env: impl Fn(&str) -> Option<OsString>) -> Option<PathBuf> {
+pub fn config_file(
+    _system: System,
+    flag: Option<&Path>,
+    env: impl Fn(&str) -> Option<OsString>,
+) -> Option<PathBuf> {
     let var = |name: &str| env(name).filter(|v| !v.is_empty()).map(PathBuf::from);
     if let Some(flag) = flag {
         return Some(flag.to_path_buf());

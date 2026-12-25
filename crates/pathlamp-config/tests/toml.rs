@@ -1,9 +1,10 @@
 //! Applying TOML text to the options, and finding the file.
 
+use std::cell::RefCell;
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
-use pathlamp_config::{FileLayer, Options, Source, config_file};
+use pathlamp_config::{FileLayer, Options, Source, System, config_file};
 use proptest::prelude::*;
 use serde_json::json;
 
@@ -154,36 +155,96 @@ fn the_flag_beats_the_environment_beats_xdg_beats_home() {
         ("HOME", "/home/u"),
     ];
     assert_eq!(
-        config_file(Some(Path::new("/flag.toml")), env(&all)),
+        config_file(System::Unix, Some(Path::new("/flag.toml")), env(&all)),
         Some(PathBuf::from("/flag.toml"))
     );
     assert_eq!(
-        config_file(None, env(&all)),
+        config_file(System::Unix, None, env(&all)),
         Some(PathBuf::from("/env.toml"))
     );
     assert_eq!(
-        config_file(None, env(&all[1..])),
+        config_file(System::Unix, None, env(&all[1..])),
         Some(PathBuf::from("/xdg/pathlamp/config.toml"))
     );
     assert_eq!(
-        config_file(None, env(&all[2..])),
+        config_file(System::Unix, None, env(&all[2..])),
         Some(PathBuf::from("/home/u/.config/pathlamp/config.toml"))
     );
-    assert_eq!(config_file(None, env(&[])), None);
+    assert_eq!(config_file(System::Unix, None, env(&[])), None);
 }
 
 #[test]
 fn empty_and_relative_xdg_values_are_ignored() {
     let pairs = [("XDG_CONFIG_HOME", ""), ("HOME", "/home/u")];
     assert_eq!(
-        config_file(None, env(&pairs)),
+        config_file(System::Unix, None, env(&pairs)),
         Some(PathBuf::from("/home/u/.config/pathlamp/config.toml"))
     );
     let pairs = [("XDG_CONFIG_HOME", "rel"), ("HOME", "/home/u")];
     assert_eq!(
-        config_file(None, env(&pairs)),
+        config_file(System::Unix, None, env(&pairs)),
         Some(PathBuf::from("/home/u/.config/pathlamp/config.toml"))
     );
+}
+
+/// An `APPDATA` as Windows sets it.
+const APPDATA: &str = r"C:\Users\u\AppData\Roaming";
+
+/// The configuration file under the directory `base`.
+fn under(base: &str) -> Option<PathBuf> {
+    Some(Path::new(base).join("pathlamp").join("config.toml"))
+}
+
+/// The choice with no flag, and the variables it asked for.
+fn chosen(system: System, pairs: &[(&str, &str)]) -> (Option<PathBuf>, Vec<String>) {
+    let asked = RefCell::new(Vec::new());
+    let path = config_file(system, None, |name| {
+        asked.borrow_mut().push(name.to_owned());
+        env(pairs)(name)
+    });
+    (path, asked.into_inner())
+}
+
+#[test]
+fn on_windows_the_file_is_under_appdata_and_home_is_not_asked() {
+    let (path, asked) = chosen(
+        System::Windows,
+        &[("HOME", r"C:\Users\u"), ("APPDATA", APPDATA)],
+    );
+    assert_eq!(path, under(APPDATA));
+    assert!(!asked.iter().any(|name| name == "HOME"), "{asked:?}");
+}
+
+#[test]
+fn on_windows_the_flag_beats_the_environment_beats_xdg_beats_appdata() {
+    let all = [
+        ("PATHLAMP_CONFIG", r"C:\env.toml"),
+        ("XDG_CONFIG_HOME", r"D:\xdg"),
+        ("APPDATA", APPDATA),
+        ("HOME", r"C:\Users\u"),
+    ];
+    let flag = Path::new(r"C:\flag.toml");
+    assert_eq!(
+        config_file(System::Windows, Some(flag), env(&all)),
+        Some(flag.to_path_buf())
+    );
+    assert_eq!(
+        chosen(System::Windows, &all).0,
+        Some(PathBuf::from(r"C:\env.toml"))
+    );
+    assert_eq!(chosen(System::Windows, &all[1..]).0, under(r"D:\xdg"));
+    assert_eq!(chosen(System::Windows, &all[2..]).0, under(APPDATA));
+    assert_eq!(chosen(System::Windows, &all[3..]).0, None);
+}
+
+#[test]
+fn on_other_systems_appdata_is_not_asked() {
+    let (path, asked) = chosen(System::Unix, &[("APPDATA", APPDATA), ("HOME", "/home/u")]);
+    assert_eq!(path, under("/home/u/.config"));
+    assert!(!asked.iter().any(|name| name == "APPDATA"), "{asked:?}");
+    let (path, asked) = chosen(System::Unix, &[("APPDATA", "/appdata")]);
+    assert_eq!(path, None);
+    assert!(!asked.iter().any(|name| name == "APPDATA"), "{asked:?}");
 }
 
 proptest! {

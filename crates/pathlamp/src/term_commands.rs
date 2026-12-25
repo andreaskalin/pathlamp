@@ -13,9 +13,10 @@ use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
 use pathlamp_command::{CommandSpec, Error, Layer, NoParams, RegisterError, Registry, Stability};
-use pathlamp_config::config_file;
+use pathlamp_config::{System, config_file};
 use pathlamp_core::config_files::{ConfigSpec, load};
 use pathlamp_core::{Register, Session};
+use pathlamp_platform::os::{Os, current_os};
 use pathlamp_platform::tty;
 use pathlamp_term::mouse::{self, MouseError};
 use pathlamp_term::suspend::{self, SuspendError};
@@ -73,7 +74,11 @@ pub fn set_set_flags(assignments: Vec<String>) {
 /// directories. A broken file does not
 /// stop the session; see [`Session::config_issues`].
 pub fn session() -> Session {
-    let path = config_file(CONFIG_FLAG.get().map(PathBuf::as_path), |name| {
+    let system = match current_os() {
+        Os::Windows => System::Windows,
+        Os::Unix | Os::MacOs => System::Unix,
+    };
+    let path = config_file(system, CONFIG_FLAG.get().map(PathBuf::as_path), |name| {
         std::env::var_os(name)
     });
     let profiles = PROFILE_FLAGS.get().cloned().unwrap_or_default();
