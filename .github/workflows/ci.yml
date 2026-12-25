@@ -258,6 +258,8 @@ jobs:
       # Programs are found by name, never in the working directory, and a
       # `.cmd` editor gets a file name whole.
       - run: cargo test -p pathlamp-platform --test programs_found
+      # Nor does a script look there for the programs it calls.
+      - run: cargo test -p pathlamp-platform --test cmd_finds_its_own
       - run: cargo test -p pathlamp --test windows_programs
       # The console, each in a pseudo-console: its size and its modes,
       - run: cargo test -p pathlamp-platform --test console_modes
