@@ -640,17 +640,19 @@ fn resize(open: &mut Open, path: Option<&str>, expand: bool) -> Result<Empty, Er
     let line = open.location().map_or(1, |l| l.pos.line);
     let visible = view.visible();
     let rows = pathlamp_nav::rows(&visible);
-    let target = match path {
-        Some(p) => Path::new(&document.path).join(p),
-        None => line
-            .checked_sub(1)
-            .and_then(|i| rows.get(i))
-            .map(|r| r.1.path.clone())
-            .ok_or_else(no_entry)?,
+    let entry = match path {
+        Some(p) => {
+            let named = paths::join(Path::new(&document.path), p);
+            rows.iter().find(|(_, e)| e.path == named)
+        }
+        None => line.checked_sub(1).and_then(|i| rows.get(i)),
     };
-    if !rows.iter().any(|(_, e)| e.path == target && e.is_dir_like) {
-        return Err(no_entry());
-    }
+    // Its path as it is listed: `sub/` names `sub` too, but `grow` looks
+    // for the text.
+    let target = entry
+        .filter(|(_, e)| e.is_dir_like)
+        .map(|(_, e)| e.path.clone())
+        .ok_or_else(no_entry)?;
     let cursor_path = line
         .checked_sub(1)
         .and_then(|i| rows.get(i))
