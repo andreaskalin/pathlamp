@@ -16,6 +16,7 @@ mod index;
 pub mod jobs;
 mod links;
 pub mod runtime;
+mod searcher;
 mod session;
 mod state;
 mod stream;
@@ -26,7 +27,8 @@ pub mod wire;
 pub use commands::{
     ChangeSink, Edition, EditorEnv, Handoff, Handover, KeyFeed, Opener, Ran, Register, RenameError,
     Renamer, SendEnv, SocketSlot, TreeWatch, TreeWatcherFactory, held_history_entry,
-    highlight_starting_in, hold_history_entry, pattern_fault, repeat_search, search_number,
+    highlight_starting_in, hold_history_entry, is_put_back, repeat_search, search_number,
+    type_search, typed_fault,
 };
 pub use config_files::{ConfigIssue, ConfigLoad};
 pub use format::{Format, Formats};

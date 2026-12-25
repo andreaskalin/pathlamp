@@ -332,3 +332,35 @@ fn a_missing_directory_is_doc_not_found_in_the_viewer_too() {
     let error: Value = serde_json::from_str(text.trim()).unwrap();
     assert_eq!(error["code"], 1001, "{text}");
 }
+
+/// `name.*zzz|` matches no character at any place of the line, and reads to
+/// its end at each: that takes hours. A viewer that waited for it would not
+/// draw the prompt again, nor leave.
+#[test]
+fn a_search_that_takes_hours_does_not_hold_the_viewer() {
+    let dir = tempfile::Builder::new()
+        .prefix("pathlamp-viewer-search-")
+        .tempdir()
+        .unwrap();
+    let file = dir.path().join("line.txt");
+    std::fs::write(&file, "name v ".repeat(150_000)).unwrap();
+    let harness = Harness::spawn(
+        pathlamp(),
+        &[file.to_str().unwrap()],
+        SIZE,
+        Options::default(),
+    )
+    .unwrap();
+    let has = |text: &'static str| move |screen: &Screen| screen.contains(text);
+    harness.wait_for(has("name v name v"), TIMEOUT).unwrap();
+    harness.send_keys("/name.*zzz|").unwrap();
+    harness.wait_for(has("/name.*zzz|"), TIMEOUT).unwrap();
+    harness.send_keys("\r").unwrap();
+    harness.wait_for(has("searching…"), TIMEOUT).unwrap();
+    harness.send_keys("\x1b").unwrap();
+    harness
+        .wait_for(|screen| !screen.contains("/name.*zzz"), TIMEOUT)
+        .unwrap();
+    harness.send_keys("q").unwrap();
+    assert!(harness.wait_exit(TIMEOUT).unwrap().success());
+}

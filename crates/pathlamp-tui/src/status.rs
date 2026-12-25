@@ -100,7 +100,7 @@ pub(crate) fn draw(view: &ViewState, buffer: &mut Buffer, y: u16) {
         .or(area.path.as_deref())
         .map(clean)
         .unwrap_or_default();
-    let message = view.message.as_deref().map(clean).unwrap_or_default();
+    let message = view.message_shown().unwrap_or_default();
     let glyph = ellipsis(view.glyphs);
     let left = |room: usize| fit(&path, &view.pending, &message, room, glyph);
     // The cursor mode's word and the mouse indicator sit left of the

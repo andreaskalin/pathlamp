@@ -1,6 +1,7 @@
 //! The text store and position types.
 
 use std::fmt;
+use std::sync::Arc;
 
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -131,9 +132,16 @@ impl std::error::Error for TextError {}
 ///
 /// On the wire a store is `{ "text": ..., "replacements": [...] }`; the
 /// line index is rebuilt from the text on deserialisation.
+///
+/// It never changes, and a clone shares it: a worker thread that reads a
+/// text while the session goes on has no copy.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(from = "TextStoreWire", into = "TextStoreWire")]
-pub struct TextStore {
+pub struct TextStore(Arc<Stored>);
+
+/// What the clones of a [`TextStore`] share.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Stored {
     text: String,
     replacements: Vec<Replacement>,
     /// Byte offset of every line start. Always begins with 0. After a
@@ -159,6 +167,7 @@ impl From<TextStoreWire> for TextStore {
 
 impl From<TextStore> for TextStoreWire {
     fn from(store: TextStore) -> Self {
+        let store = Arc::unwrap_or_clone(store.0);
         TextStoreWire {
             text: store.text,
             replacements: store.replacements,
@@ -214,6 +223,20 @@ pub fn complete_prefix_len(bytes: &[u8]) -> usize {
 }
 
 impl TextStore {
+    /// Whether this is the very text of `other`: a clone of it, not one
+    /// read again.
+    pub fn is_same(&self, other: &TextStore) -> bool {
+        Arc::ptr_eq(&self.0, &other.0)
+    }
+
+    /// Whether this is `older` with text added at its end, or the same text:
+    /// each position in `older` is then the same place here.
+    pub fn extends(&self, older: &TextStore) -> bool {
+        let added = self.text().strip_prefix(older.text());
+        // A line feed after a lone CR at the end makes them one line end.
+        added.is_some_and(|added| !(older.text().ends_with('\r') && added.starts_with('\n')))
+    }
+
     /// Decode `bytes` lossily and build the line index.
     pub fn from_bytes(bytes: &[u8]) -> Self {
         let mut text = String::with_capacity(bytes.len());
@@ -271,29 +294,29 @@ impl TextStore {
         }
         endings.push(LineEnding::None);
 
-        TextStore {
+        TextStore(Arc::new(Stored {
             text,
             replacements,
             line_starts,
             endings,
-        }
+        }))
     }
 
     /// The decoded text.
     pub fn text(&self) -> &str {
-        &self.text
+        &self.0.text
     }
 
     /// Every place an invalid sequence was replaced, in order.
     pub fn replacements(&self) -> &[Replacement] {
-        &self.replacements
+        &self.0.replacements
     }
 
     /// Number of lines. A terminator at the very end does not start a new
     /// line; empty text counts as one (empty) line.
     pub fn line_count(&self) -> usize {
-        let n = self.line_starts.len();
-        if n > 1 && self.text.len() == self.line_starts[n - 1] {
+        let n = self.0.line_starts.len();
+        if n > 1 && self.0.text.len() == self.0.line_starts[n - 1] {
             n - 1
         } else {
             n
@@ -304,7 +327,7 @@ impl TextStore {
     /// first. After a line end at the very end there is one more, empty,
     /// line, which starts at the end of the text.
     pub fn line_starts(&self) -> &[usize] {
-        &self.line_starts
+        &self.0.line_starts
     }
 
     /// The length in bytes of the longest line, terminators not counted;
@@ -312,7 +335,7 @@ impl TextStore {
     /// off the line index without slicing the text.
     pub fn longest_line_len(&self) -> usize {
         (0..self.line_count())
-            .map(|idx| self.line_end(idx) - self.line_starts[idx] - self.endings[idx].len())
+            .map(|idx| self.line_end(idx) - self.0.line_starts[idx] - self.0.endings[idx].len())
             .max()
             .unwrap_or(0)
     }
@@ -321,21 +344,22 @@ impl TextStore {
     pub fn line_ending(&self, line: usize) -> Option<LineEnding> {
         (1..=self.line_count())
             .contains(&line)
-            .then(|| self.endings[line - 1])
+            .then(|| self.0.endings[line - 1])
     }
 
     /// The text of 1-based `line` without its terminator.
     pub fn line_text(&self, line: usize) -> Option<&str> {
         let ending = self.line_ending(line)?;
-        Some(&self.text[self.line_starts[line - 1]..self.line_end(line - 1) - ending.len()])
+        Some(&self.0.text[self.0.line_starts[line - 1]..self.line_end(line - 1) - ending.len()])
     }
 
     /// End (exclusive, terminator included) of 0-based line index `idx`.
     fn line_end(&self, idx: usize) -> usize {
-        self.line_starts
+        self.0
+            .line_starts
             .get(idx + 1)
             .copied()
-            .unwrap_or(self.text.len())
+            .unwrap_or(self.0.text.len())
     }
 
     /// Convert a byte offset to a full position.
@@ -352,19 +376,19 @@ impl TextStore {
     /// from `known`, a position in this text: on the same line at or after
     /// it, that costs only the characters between the two.
     pub fn offset_to_pos_from(&self, known: Pos, offset: usize) -> Result<Pos, TextError> {
-        if offset > self.text.len() {
+        if offset > self.0.text.len() {
             return Err(TextError::OffsetOutOfRange);
         }
-        if !self.text.is_char_boundary(offset) {
+        if !self.0.text.is_char_boundary(offset) {
             return Err(TextError::NotCharBoundary);
         }
-        let next_line = self.line_starts.get(known.line);
+        let next_line = self.0.line_starts.get(known.line);
         let from = if known.offset <= offset && next_line.is_none_or(|&next| offset < next) {
             known
         } else {
-            let line = self.line_starts.partition_point(|&s| s <= offset);
+            let line = self.0.line_starts.partition_point(|&s| s <= offset);
             Pos {
-                offset: self.line_starts[line - 1],
+                offset: self.0.line_starts[line - 1],
                 line,
                 col: 1,
             }
@@ -372,7 +396,7 @@ impl TextStore {
         Ok(Pos {
             offset,
             line: from.line,
-            col: from.col + self.text[from.offset..offset].chars().count(),
+            col: from.col + self.0.text[from.offset..offset].chars().count(),
         })
     }
 
@@ -408,9 +432,9 @@ impl TextStore {
             return Err(TextError::ColOutOfRange);
         }
         let end = self.line_end(from.line - 1);
-        let is_last = from.line == self.line_starts.len();
+        let is_last = from.line == self.0.line_starts.len();
         let mut offset = from.offset;
-        let mut chars = self.text[offset..end].chars();
+        let mut chars = self.0.text[offset..end].chars();
         for _ in from.col..col {
             offset += chars.next().ok_or(TextError::ColOutOfRange)?.len_utf8();
         }
@@ -429,11 +453,11 @@ impl TextStore {
     fn line_col_to_pos(&self, line: Option<usize>, col: Option<usize>) -> Result<Pos, TextError> {
         let line = line.ok_or(TextError::Incomplete)?;
         let col = col.unwrap_or(1);
-        if line == 0 || line > self.line_starts.len() {
+        if line == 0 || line > self.0.line_starts.len() {
             return Err(TextError::LineOutOfRange);
         }
         let start = Pos {
-            offset: self.line_starts[line - 1],
+            offset: self.0.line_starts[line - 1],
             line,
             col: 1,
         };
@@ -454,6 +478,34 @@ impl TextStore {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_clone_shares_the_text_and_is_the_same_one() {
+        let s = TextStore::from_bytes(b"one\ntwo");
+        let clone = s.clone();
+        assert_eq!(clone.text().as_ptr(), s.text().as_ptr());
+        assert!(clone.is_same(&s));
+        let read_again = TextStore::from_bytes(b"one\ntwo");
+        assert_eq!(read_again, s);
+        assert!(!read_again.is_same(&s));
+    }
+
+    #[test]
+    fn a_text_extends_what_it_begins_with() {
+        let store = |text: &str| TextStore::from_bytes(text.as_bytes());
+        for (old, new, extends) in [
+            ("", "a", true),
+            ("a\nb", "a\nb", true),
+            ("a\nb", "a\nbc\nd", true),
+            ("a\nb", "a\nc", false),
+            ("a\nb", "a\n", false),
+            // The end of the last line moves.
+            ("a\r", "a\r\n", false),
+            ("a\r", "a\rb", true),
+        ] {
+            assert_eq!(store(new).extends(&store(old)), extends, "{old:?} {new:?}");
+        }
+    }
 
     #[test]
     fn one_byte_order_mark_at_the_start_is_counted() {

@@ -13,6 +13,7 @@ use pathlamp_platform::spawn::Finished;
 use serde::Serialize;
 use serde_json::Value;
 
+use super::{Patience, with_patience};
 use crate::jobs::FollowUp;
 use crate::session::between_commands;
 
@@ -83,6 +84,12 @@ pub(super) fn prepare(declaration: &Declaration) -> (Interpreter, Option<FollowU
 /// results are dropped. Each runs on what the one before it left, and
 /// the first on what ran before the program ended ([`between_commands`]).
 fn run(registry: &mut Registry, lines: Vec<Line>) -> Commands {
+    with_patience(registry, Patience::Script, |registry| {
+        run_lines(registry, lines)
+    })
+}
+
+fn run_lines(registry: &mut Registry, lines: Vec<Line>) -> Commands {
     let mut commands = Commands::default();
     for line in lines {
         between_commands(registry);

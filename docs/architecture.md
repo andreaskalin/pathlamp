@@ -64,6 +64,12 @@ together, and opens a control socket.
   runs on workers. The command returns a job handle at once; progress
   and results arrive as events. No command may block the main loop for
   longer than a frame.
+- **A search in the open document** runs on a worker that is not a job:
+  nobody gets a handle. A turn of the loop waits for it a few
+  milliseconds, so an ordinary search is answered in the same frame;
+  otherwise the loop goes on, a key that needs the answer is put back
+  until it is there, and the keys after it wait behind it. A request
+  over the socket gets the finished answer, and the loop waits for it.
 - **No async runtime in v1.** Standard threads and channels. Revisit
   when the LSP client arrives; it can own a runtime inside its own
   thread without changing this model.

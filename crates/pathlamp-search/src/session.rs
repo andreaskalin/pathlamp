@@ -3,7 +3,7 @@
 
 use pathlamp_text::{Range, TextStore};
 
-use crate::{Matcher, PatternError, Query, Reached};
+use crate::{Matcher, PatternError, Query, Reached, Stopped};
 
 /// Which match counts as the first one from the origin.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -26,50 +26,24 @@ impl Direction {
     }
 }
 
-/// A live search over one text: the last valid query, where it began, and
-/// the match it is at.
+/// A live search over one text: the last valid query, and the match it is
+/// at.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Session {
     query: Query,
     direction: Direction,
-    /// The byte offset the search started from.
-    origin: usize,
     current: Option<Reached>,
 }
 
 impl Session {
-    /// Starts a search for `query` from the byte offset `origin`. An
-    /// invalid pattern is an error: there is no earlier one to keep.
-    pub fn start(
-        text: &TextStore,
-        query: Query,
-        origin: usize,
-        direction: Direction,
-    ) -> Result<Session, PatternError> {
-        let current = first(text, &query, origin, direction)?;
-        Ok(Session {
+    /// The search for `query` in `direction` that is at the match `current`
+    /// ([`newest`]).
+    pub fn new(query: Query, direction: Direction, current: Option<Reached>) -> Session {
+        Session {
             query,
             direction,
-            origin,
             current,
-        })
-    }
-
-    /// Searches again with `pattern` and the options the search started
-    /// with, from the same origin. An invalid pattern is a pattern not
-    /// finished yet: the last valid one and its match stay, and the
-    /// result is false.
-    pub fn update(&mut self, text: &TextStore, pattern: &str) -> bool {
-        let query = Query {
-            pattern: pattern.to_owned(),
-            ..self.query.clone()
-        };
-        let Ok(current) = first(text, &query, self.origin, self.direction) else {
-            return false;
-        };
-        self.query = query;
-        self.current = current;
-        true
+        }
     }
 
     /// The last valid query.
@@ -93,15 +67,51 @@ impl Session {
     }
 }
 
-/// The first match of `query` from the byte offset `origin`.
-fn first(
+/// What a search for the newest of some patterns found.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Found {
+    /// Which of the queries was searched for: the first that compiles;
+    /// `None` when none does.
+    pub valid: Option<usize>,
+    /// Its first match from the origin.
+    pub current: Option<Reached>,
+    /// What is wrong with the first of the queries, when that is not the
+    /// one searched for.
+    pub fault: Option<PatternError>,
+}
+
+/// Searches `text` from the byte offset `origin` for the first of
+/// `queries` that compiles: a pattern being typed that is not valid leaves
+/// the search that of the last valid one. `keep_going` is asked as
+/// [`Matcher::first`] asks it, and before each pattern is compiled.
+pub fn newest(
     text: &TextStore,
-    query: &Query,
+    queries: &[Query],
     origin: usize,
     direction: Direction,
-) -> Result<Option<Reached>, PatternError> {
-    let found = Matcher::for_text(query, text)?.first(text, origin, direction, || true);
-    Ok(found.expect("it is never told to stop"))
+    mut keep_going: impl FnMut() -> bool,
+) -> Result<Found, Stopped> {
+    let mut fault = None;
+    for (index, query) in queries.iter().enumerate() {
+        if !keep_going() {
+            return Err(Stopped);
+        }
+        match Matcher::for_text(query, text) {
+            Ok(matcher) => {
+                return Ok(Found {
+                    valid: Some(index),
+                    current: matcher.first(text, origin, direction, keep_going)?,
+                    fault,
+                });
+            }
+            Err(error) => fault = fault.or(Some(error)),
+        }
+    }
+    Ok(Found {
+        valid: None,
+        current: None,
+        fault,
+    })
 }
 
 /// The index of the first of `matches` from the byte offset `origin` in
@@ -179,6 +189,43 @@ mod tests {
         }
     }
 
+    /// A search for `query` from the byte offset `origin`.
+    fn start(
+        text: &TextStore,
+        query: Query,
+        origin: usize,
+        direction: Direction,
+    ) -> Result<Session, PatternError> {
+        let found = newest(
+            text,
+            std::slice::from_ref(&query),
+            origin,
+            direction,
+            || true,
+        );
+        let found = found.expect("it is never told to stop");
+        match found.fault {
+            None => Ok(Session::new(query, direction, found.current)),
+            Some(fault) => Err(fault),
+        }
+    }
+
+    /// `session`, begun at the byte offset `origin`, with `pattern` typed
+    /// after its own; whether that is valid.
+    fn update(session: &mut Session, origin: usize, pattern: &str) -> bool {
+        let typed = Query {
+            pattern: pattern.to_owned(),
+            ..session.query().clone()
+        };
+        let queries = [typed, session.query().clone()];
+        let direction = session.direction();
+        let found = newest(&store(), &queries, origin, direction, || true);
+        let found = found.expect("it is never told to stop");
+        let query = queries[found.valid.expect("the last one is")].clone();
+        *session = Session::new(query, direction, found.current);
+        found.valid == Some(0)
+    }
+
     fn line_of(session: &Session) -> Option<usize> {
         session.current().map(|r| r.start.line)
     }
@@ -217,38 +264,38 @@ mod tests {
 
     #[test]
     fn forward_finds_the_first_match_at_or_after_the_origin() {
-        let s = Session::start(&store(), query("markless"), 0, Direction::Forward).unwrap();
+        let s = start(&store(), query("markless"), 0, Direction::Forward).unwrap();
         assert_eq!(line_of(&s), Some(1));
         assert!(!s.wrapped());
-        let s = Session::start(&store(), query("markless"), 14, Direction::Forward).unwrap();
+        let s = start(&store(), query("markless"), 14, Direction::Forward).unwrap();
         assert_eq!(line_of(&s), Some(2));
-        let s = Session::start(&store(), query("markless"), 17, Direction::Forward).unwrap();
+        let s = start(&store(), query("markless"), 17, Direction::Forward).unwrap();
         assert_eq!(line_of(&s), Some(2), "a match at the origin counts");
     }
 
     #[test]
     fn backward_finds_the_nearest_match_before_the_origin() {
         let end = TEXT.len();
-        let s = Session::start(&store(), query("markless"), end, Direction::Backward).unwrap();
+        let s = start(&store(), query("markless"), end, Direction::Backward).unwrap();
         assert_eq!(line_of(&s), Some(3));
-        let s = Session::start(&store(), query("markless"), 26, Direction::Backward).unwrap();
+        let s = start(&store(), query("markless"), 26, Direction::Backward).unwrap();
         assert_eq!(line_of(&s), Some(2));
         assert!(!s.wrapped());
     }
 
     #[test]
     fn passing_the_end_wraps_and_says_so() {
-        let s = Session::start(&store(), query("one"), 5, Direction::Forward).unwrap();
+        let s = start(&store(), query("one"), 5, Direction::Forward).unwrap();
         assert_eq!(line_of(&s), Some(1));
         assert!(s.wrapped());
-        let s = Session::start(&store(), query("three"), 0, Direction::Backward).unwrap();
+        let s = start(&store(), query("three"), 0, Direction::Backward).unwrap();
         assert_eq!(line_of(&s), Some(3));
         assert!(s.wrapped());
     }
 
     #[test]
     fn no_match_has_no_current_match() {
-        let s = Session::start(&store(), query("absent"), 0, Direction::Forward).unwrap();
+        let s = start(&store(), query("absent"), 0, Direction::Forward).unwrap();
         assert_eq!(s.current(), None);
         assert!(!s.wrapped());
     }
@@ -260,7 +307,7 @@ mod tests {
             mode: Mode::Regex,
             ..Query::default()
         };
-        let e = Session::start(&store(), q, 0, Direction::Forward).unwrap_err();
+        let e = start(&store(), q, 0, Direction::Forward).unwrap_err();
         assert_eq!(e.offset, 0);
     }
 
@@ -271,15 +318,15 @@ mod tests {
             mode: Mode::Regex,
             ..Query::default()
         };
-        let mut s = Session::start(&store(), q, 14, Direction::Forward).unwrap();
+        let mut s = start(&store(), q, 14, Direction::Forward).unwrap();
         assert_eq!(s.current(), None);
-        assert!(s.update(&store(), "mark.ess"));
+        assert!(update(&mut s, 14, "mark.ess"));
         assert_eq!(line_of(&s), Some(2));
         assert_eq!(s.query().mode, Mode::Regex);
         assert_eq!(s.query().pattern, "mark.ess");
-        assert!(s.update(&store(), "t[wh]"));
+        assert!(update(&mut s, 14, "t[wh]"));
         assert_eq!(line_of(&s), Some(3), "`two` starts before the origin");
-        assert!(s.update(&store(), "one"));
+        assert!(update(&mut s, 14, "one"));
         assert_eq!(line_of(&s), Some(1));
         assert!(s.wrapped());
     }
@@ -291,10 +338,47 @@ mod tests {
             mode: Mode::Regex,
             ..Query::default()
         };
-        let mut s = Session::start(&store(), q, 14, Direction::Forward).unwrap();
+        let mut s = start(&store(), q, 14, Direction::Forward).unwrap();
         let before = s.clone();
-        assert!(!s.update(&store(), "markless("));
+        assert!(!update(&mut s, 14, "markless("));
         assert_eq!(s, before);
+    }
+
+    fn regex(pattern: &str) -> Query {
+        Query {
+            pattern: pattern.into(),
+            mode: Mode::Regex,
+            ..Query::default()
+        }
+    }
+
+    fn newest_of(patterns: &[&str], keep_going: impl FnMut() -> bool) -> Result<Found, Stopped> {
+        let queries: Vec<Query> = patterns.iter().map(|pattern| regex(pattern)).collect();
+        newest(&store(), &queries, 14, Direction::Forward, keep_going)
+    }
+
+    #[test]
+    fn the_newest_pattern_that_is_valid_is_searched_for() {
+        let line = |found: &Found| found.current.map(|reached| reached.range.start.line);
+        let found = newest_of(&["three", "one"], || true).unwrap();
+        assert_eq!((found.valid, line(&found)), (Some(0), Some(3)));
+        assert_eq!(found.fault, None);
+        let found = newest_of(&["t(", "t[", "two", "one"], || true).unwrap();
+        assert_eq!((found.valid, line(&found)), (Some(2), Some(2)));
+        assert_eq!(
+            found.fault,
+            Matcher::new(&regex("t(")).err(),
+            "the newest's"
+        );
+        let found = newest_of(&["t("], || true).unwrap();
+        assert_eq!((found.valid, found.current), (None, None));
+        assert!(found.fault.is_some());
+        assert_eq!(newest_of(&["two"], || false), Err(Stopped));
+    }
+
+    #[test]
+    fn a_search_told_to_stop_does_not_compile_the_next_pattern() {
+        assert_eq!(newest_of(&["t("], || false), Err(Stopped));
     }
 
     #[test]
