@@ -17,12 +17,15 @@ use std::io::{self, Write};
 use std::os::windows::io::AsRawHandle;
 use std::path::Path;
 use std::process::{Command, Stdio};
-use std::time::Duration;
+use std::thread;
+use std::time::{Duration, Instant};
 
 use pathlamp_ptytest::{Harness, Options, Screen, Size};
 use windows_sys::Win32::System::Console::{
-    CONSOLE_MODE, ENABLE_ECHO_INPUT, ENABLE_LINE_INPUT, ENABLE_PROCESSED_INPUT,
-    ENABLE_PROCESSED_OUTPUT, ENABLE_WRAP_AT_EOL_OUTPUT, GetConsoleMode, SetConsoleMode,
+    CONSOLE_CURSOR_INFO, CONSOLE_MODE, CTRL_BREAK_EVENT, CTRL_C_EVENT, ENABLE_ECHO_INPUT,
+    ENABLE_LINE_INPUT, ENABLE_PROCESSED_INPUT, ENABLE_PROCESSED_OUTPUT, ENABLE_WRAP_AT_EOL_OUTPUT,
+    GenerateConsoleCtrlEvent, GetConsoleCursorInfo, GetConsoleMode, SetConsoleCtrlHandler,
+    SetConsoleMode,
 };
 
 /// How long to wait for one thing, a first start on a busy runner
@@ -43,6 +46,9 @@ pub const MARKER: &str = "shell-before-pathlamp";
 const ARGS: &str = "VIEWER_TEST_ARGS";
 /// A file whose content the shell pipes to `pathlamp`.
 const PIPE: &str = "VIEWER_TEST_PIPE";
+/// A file; once it is there, the shell sends Ctrl-Break (see
+/// [`press_break`]).
+const BREAK: &str = "VIEWER_TEST_BREAK";
 const SEPARATOR: char = '\x1f';
 
 /// The options of a program in a Windows shell, with `env` added.
@@ -94,15 +100,37 @@ pub fn start_alone(args: &[&str]) -> Harness {
 /// A shell in the pseudo-console that runs `pathlamp` with `args`, `env`
 /// added, and `piped` (a file) on its standard input if given.
 pub fn start(args: &[&str], env: &[(&str, &str)], piped: Option<&str>) -> Harness {
-    let executable = std::env::current_exe().unwrap();
     let joined = args.join(&SEPARATOR.to_string());
     let mut env = env.to_vec();
     env.push((ARGS, &joined));
     if let Some(piped) = piped {
         env.push((PIPE, piped));
     }
-    let child = ["child_shell", "--exact", "--ignored", "--nocapture"];
-    spawn(executable.to_str().unwrap(), &child, &env)
+    start_child("child_shell", &env)
+}
+
+/// The child test `name` of this test executable in the pseudo-console,
+/// with `env` added.
+pub fn start_child(name: &str, env: &[(&str, &str)]) -> Harness {
+    let executable = std::env::current_exe().unwrap();
+    let args = [name, "--exact", "--ignored", "--nocapture"];
+    spawn(executable.to_str().unwrap(), &args, env)
+}
+
+/// The variable for [`start`] that lets [`press_break`] with the same
+/// `file`, not there yet, press Ctrl-Break.
+pub fn break_key(file: &str) -> (&'static str, &str) {
+    (BREAK, file)
+}
+
+/// Presses Ctrl-Break in the pseudo-console of a shell that [`start`]
+/// started with [`break_key`] of `file`. No byte a terminal sends stands
+/// for that key, so the shell asks Windows for the event. It reaches the
+/// programs of that console and no others: not this process, which is
+/// not in it.
+#[track_caller]
+pub fn press_break(file: &str) {
+    fs::write(file, "").unwrap();
 }
 
 /// Whether the shell has ended: its last line and the test runner's
@@ -233,6 +261,72 @@ fn set_mode(name: &str, mode: CONSOLE_MODE) {
     assert_ne!(done, 0, "SetConsoleMode: {}", io::Error::last_os_error());
 }
 
+/// Whether the console shows its cursor.
+fn cursor_visible() -> bool {
+    let console = console("CONOUT$");
+    let mut info = CONSOLE_CURSOR_INFO::default();
+    // SAFETY: the handle is open while `console` lives, and one
+    // `CONSOLE_CURSOR_INFO` is written through the pointer.
+    let done = unsafe { GetConsoleCursorInfo(console.as_raw_handle(), &mut info) };
+    assert_ne!(
+        done,
+        0,
+        "GetConsoleCursorInfo: {}",
+        io::Error::last_os_error()
+    );
+    info.bVisible != 0
+}
+
+unsafe extern "system" fn survive(event: u32) -> windows_sys::core::BOOL {
+    i32::from(event == CTRL_C_EVENT || event == CTRL_BREAK_EVENT)
+}
+
+/// Lets this process live through Ctrl-C and Ctrl-Break, as a shell
+/// does. Not the programs it starts: they inherit no handler function.
+/// What they would inherit is that Ctrl-C is ignored, which whatever
+/// started the tests may have asked for, so that is switched off.
+fn survive_interrupts() {
+    // SAFETY: no handler is passed in the first call; the function
+    // passed in the second is there for as long as the process.
+    let done = unsafe {
+        SetConsoleCtrlHandler(None, 0) != 0 && SetConsoleCtrlHandler(Some(survive), 1) != 0
+    };
+    assert!(
+        done,
+        "SetConsoleCtrlHandler: {}",
+        io::Error::last_os_error()
+    );
+}
+
+/// Sends Ctrl-Break to every process of the console this one is in.
+/// Only for a child in the harness: anywhere else that is the console of
+/// whoever runs the tests.
+pub fn send_break() {
+    assert!(in_the_harness());
+    // SAFETY: no memory is passed.
+    let sent = unsafe { GenerateConsoleCtrlEvent(CTRL_BREAK_EVENT, 0) };
+    assert_ne!(
+        sent,
+        0,
+        "GenerateConsoleCtrlEvent: {}",
+        io::Error::last_os_error()
+    );
+}
+
+/// Sends Ctrl-Break once `file` is there, if it is in time.
+fn send_break_when_asked(file: String) {
+    thread::spawn(move || {
+        let end = Instant::now() + 2 * DEADLINE;
+        while Instant::now() < end {
+            if Path::new(&file).exists() {
+                send_break();
+                return;
+            }
+            thread::sleep(Duration::from_millis(20));
+        }
+    });
+}
+
 fn modes() -> String {
     format!("{:x} {:x}", mode("CONIN$"), mode("CONOUT$"))
 }
@@ -247,6 +341,10 @@ pub fn shell() {
         return;
     }
     assert_eq!(std::env::var_os("TERM"), None);
+    survive_interrupts();
+    if let Ok(file) = std::env::var(BREAK) {
+        send_break_when_asked(file);
+    }
     set_mode(
         "CONIN$",
         ENABLE_PROCESSED_INPUT | ENABLE_LINE_INPUT | ENABLE_ECHO_INPUT,
@@ -275,5 +373,6 @@ pub fn shell() {
         None => println!("\nstatus: none"),
     }
     println!("modes-before: {before}");
+    println!("cursor-visible: {}", cursor_visible());
     println!("modes-after: {}", modes());
 }

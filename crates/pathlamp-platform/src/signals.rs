@@ -179,6 +179,70 @@ pub struct Interrupts {
     _restore_on_drop: imp::Interrupts,
 }
 
+/// What a Windows console tells its programs, each on a thread of its
+/// own: the counterpart of the signals a terminal sends on a Unix.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum ConsoleEvent {
+    /// Ctrl-C, where it is no key.
+    CtrlC,
+    /// Ctrl-Break, which is a key nowhere.
+    CtrlBreak,
+    /// The window of the console was closed.
+    Close,
+    /// The user is logging off.
+    LogOff,
+    /// The system is shutting down.
+    Shutdown,
+}
+
+impl ConsoleEvent {
+    /// The event Windows gives a control handler as `number`
+    /// (`CTRL_C_EVENT` and so on); `None` for a number it does not
+    /// document.
+    pub fn from_number(_number: u32) -> Option<ConsoleEvent> {
+        None
+    }
+
+    /// The exit status of a program that this event ended: what a shell
+    /// on a Unix reports for its counterpart there
+    /// ([`Signal::exit_status`]), on every system. An interrupt is
+    /// `SIGINT`, the end of the console or the session `SIGHUP`, and a
+    /// shutdown `SIGTERM`.
+    pub fn exit_status(self) -> i32 {
+        1
+    }
+}
+
+/// Who uses the terminal when a [`ConsoleEvent`] comes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum TerminalUser {
+    /// Nobody took it: pathlamp prints at most.
+    Nobody,
+    /// The viewer.
+    Viewer,
+    /// A program pathlamp started and waits for
+    /// ([`ignore_interrupts`]).
+    Program,
+}
+
+/// What pathlamp's control handler does with a [`ConsoleEvent`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum ConsoleAnswer {
+    /// Leaves it to the next handler; the last one, Windows' own, ends
+    /// the process.
+    PassOn,
+    /// Says that it is handled, and does nothing.
+    Swallow,
+    /// Gives the terminal back, cleans up and ends the process with
+    /// [`ConsoleEvent::exit_status`].
+    End,
+}
+
+/// What to do with `event` while `user` has the terminal.
+pub fn answer_console_event(_event: ConsoleEvent, _user: TerminalUser) -> ConsoleAnswer {
+    ConsoleAnswer::PassOn
+}
+
 /// The signal numbers [`ignore_interrupts`] ignores, for
 /// [`spawn::run`](crate::spawn::run) to give a child their default.
 #[cfg(unix)]
