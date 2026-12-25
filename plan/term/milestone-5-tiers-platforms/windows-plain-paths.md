@@ -75,7 +75,14 @@ so that I can read a path, copy it and give it to another program.
   when the directory was listed afresh.
 * `fs.resolve` does not look up `X:` alone, the current directory of that drive: on a drive
   made with `subst` a file was outside its project.
-* The Windows CI job runs `windows_names` of pathlamp-fs and of pathlamp-core.
+* The other joins of the same kind go through the same helpers: the file finder (in a project
+  with a long path it opened nothing), relative presets, a repeated search, path completion,
+  the configuration directory, the ignored directory a search adds, and the order of
+  definitions. `dir.up` and `dir.sibling` give the directory its canonical form in the core;
+  pathlamp-nav is unchanged.
+* `paths::typed(dir, path)` is a relative path as typed, but the extended one where Windows
+  would read it otherwise: a typed `con` that is nowhere is not found, not the console.
+* The Windows CI job runs `windows_names` of pathlamp-fs, pathlamp-core and pathlamp-tui.
 
 **For the release notes of 0.2.0:** bookmarks and the histories of searches and visited files
 are kept by a key made of the root's text, which on Windows is another one now. What 0.1.0
