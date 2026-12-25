@@ -217,14 +217,16 @@ pub fn shell_execute_result(returned: isize) -> Result<(), String> {
 /// `\\?\UNC\server\share\...`) or for a name with an extension. So a
 /// folder gets the `\` and a file with no extension the extended form;
 /// any other file is given as it is, since some programs do not take
-/// the extended form.
+/// the extended form. A file's device path (`\\.\...`) is also given as
+/// it is: it is no network path, and has no extended form.
 pub fn shell_path(path: &str, is_dir: bool) -> String {
     const EXTENDED: &str = r"\\?\";
+    const DEVICE: &str = r"\\.\";
     if is_dir {
         let end = if path.ends_with('\\') { "" } else { r"\" };
         return format!("{path}{end}");
     }
-    if path.starts_with(EXTENDED) || has_windows_extension(path) {
+    if path.starts_with(EXTENDED) || path.starts_with(DEVICE) || has_windows_extension(path) {
         return path.to_owned();
     }
     match path.strip_prefix(r"\\") {
