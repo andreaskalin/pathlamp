@@ -37,6 +37,19 @@ so that it cannot learn that I read it, or get a hash of my password.
   and no `broken`.
 * Not here: links on the disk that lead to a share (no-contact-through-links).
 
+## As built (2026-12-25)
+
+* The rule is `paths::other_server_on`. It also stops a device path that leaves its drive or
+  its server with `..`, the NT form `\??\`, and what it cannot tell from the text.
+* `pathlamp_fs::resolve` asks for the text; `resolve_in` takes `Ask::Reader` from `nav.follow`
+  and `fs.resolve` (so also the copied path of a link, and the command line). The target as
+  written and the joined path are both tried, before anything is looked at.
+* `Sight::canonical_under` is the helper for the `tags` reads.
+* A generated document has no directory. The session keeps what each was made for
+  (`Open::project_of`), and its server is the document's own; else it is that of the
+  directory pathlamp was started in.
+* `sym.*` on a line of a results list takes no project root from a file that is unchecked.
+
 ## Acceptance criteria
 
 - [ ] The rule, tested for every form above, for a base on a drive, on the same server and on
