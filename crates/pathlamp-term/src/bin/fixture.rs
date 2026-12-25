@@ -17,15 +17,19 @@
 //! a line per input [`Reader`] gives, until `q`; then, when standard
 //! input is not a terminal, what it holds) and `keys-beside-a-document`
 //! (this program again with `keys`, its standard input a pipe with
-//! [`DOCUMENT`]); then prints `done` and exits.
+//! [`DOCUMENT`]); `slow-end` (this process is sent `SIGTERM`, with a
+//! clean-up that takes a while, and the next step runs meanwhile); then prints `done` and exits.
 //! It accepts `--no-query`, which the harness passes by default, and
 //! ignores it.
 
 use std::io::{self, IsTerminal, Write};
 use std::process::{Command, ExitCode, Stdio};
 use std::sync::atomic::{AtomicUsize, Ordering};
+use std::thread;
+use std::time::Duration;
 
 use crossterm::event::{DisableBracketedPaste, EnableBracketedPaste, Event, KeyCode, KeyModifiers};
+use pathlamp_platform::signals::{self, Signal};
 use pathlamp_platform::tty;
 use pathlamp_term::input::{Input, Reader};
 use pathlamp_term::{lifecycle, mouse, title};
@@ -136,6 +140,17 @@ fn draw_frame() -> io::Result<()> {
     )
 }
 
+/// Sends this process `SIGTERM` and returns once the terminal is given
+/// back, while the clean-up still runs.
+fn end_slowly() -> io::Result<()> {
+    lifecycle::on_signal_exit(|| thread::sleep(Duration::from_millis(500)));
+    signals::send(std::process::id(), Signal::Term)?;
+    while lifecycle::entered() {
+        thread::sleep(Duration::from_millis(1));
+    }
+    Ok(())
+}
+
 fn main() -> ExitCode {
     for step in std::env::args().skip(1) {
         let result = match step.as_str() {
@@ -176,13 +191,14 @@ fn main() -> ExitCode {
                 title::allow(true);
                 Ok(())
             }
+            "slow-end" => end_slowly(),
             "hold" => lifecycle::hold(HOLDING, 'q'),
             "keys" => report_keys(),
             "keys-beside-a-document" => report_keys_beside_a_document(),
             _ if step.starts_with("title=") => title::set(&step["title=".len()..]),
             _ => {
                 eprintln!(
-                    "usage: pathlamp-term-fixture [--no-query] [enter|leave|mouse|mouse-on|mouse-off|in-place|no-paste|print|frame|worker-panic|panic|hostile-worker-panic|hostile-panic|title-allow|title=TEXT|hold|keys|keys-beside-a-document]..."
+                    "usage: pathlamp-term-fixture [--no-query] [enter|leave|mouse|mouse-on|mouse-off|in-place|no-paste|print|frame|worker-panic|panic|hostile-worker-panic|hostile-panic|title-allow|title=TEXT|slow-end|hold|keys|keys-beside-a-document]..."
                 );
                 return ExitCode::from(2);
             }
