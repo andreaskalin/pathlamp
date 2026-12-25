@@ -25,7 +25,10 @@
 //!   goes on drawing and reading keys;
 //! * `SIGTERM` and `SIGHUP` are received on a thread [`enter`] starts,
 //!   which restores the terminal and exits with 128 plus the signal's
-//!   number, as if the signal had ended the process.
+//!   number, as if the signal had ended the process. On Windows
+//!   Ctrl-Break, a Ctrl-C sent by another program, a closed console, a
+//!   log-off and a shutdown come to the same thread as the signals they
+//!   stand for ([`signals::ConsoleEvent`]).
 //!
 //! # Panic messages
 //!
@@ -52,14 +55,16 @@
 //! main thread can therefore never restore at the same time: whichever
 //! comes second finds the flag clear and writes nothing. Once a signal
 //! ends the process, a thread that would enter, leave or, as the one
-//! that entered, panic waits for that end instead ([`ENDING`]): nobody
+//! that entered, panic waits for that end instead (`ENDING`): nobody
 //! takes the terminal again or exits first with a status of its own.
 //! The end waits for the lock only so long: a frame that the terminal
-//! does not take holds it for ever, so after [`PATIENCE`] the terminal
-//! is given back past it, by [`force_back`].
-//! Locking is safe on the signal thread because it is an ordinary thread: the actual
-//! signal handler (in `pathlamp-platform`, through `signal-hook`) only
-//! queues the signal, and the thread receives it from that queue.
+//! does not take holds it for ever, so after two seconds the terminal
+//! is given back past it, by `force_back`.
+//!
+//! Locking is safe on the signal thread because it is an ordinary
+//! thread: the actual signal handler (in `pathlamp-platform`, through
+//! `signal-hook`; on Windows the console's control handler) only queues
+//! the signal, and the thread receives it from that queue.
 
 use std::io::{self, Write};
 use std::panic::{self, AssertUnwindSafe};
@@ -428,11 +433,11 @@ fn force_modes_back(modes: &Modes) -> io::Result<()> {
     tty::unlocked_output()?.write_all(&sequences)
 }
 
-/// Cleanup to run when `SIGTERM` or `SIGHUP` ends the process.
+/// Cleanup to run when a signal ends the process.
 static ON_SIGNAL_EXIT: Mutex<Option<Box<dyn Fn() + Send>>> = Mutex::new(None);
 
 /// Registers `cleanup` to run on the signal thread once the terminal is
-/// restored and before the process exits for `SIGTERM` or `SIGHUP`, so
+/// restored and before the process exits for a signal, so
 /// that what a normal exit removes (a socket file) is removed on this
 /// path too and not left to a race with another thread. One cleanup at
 /// a time; a later call replaces the earlier. It must not [`enter`] or
@@ -527,30 +532,22 @@ fn run_cleanups() {
 
 /// Installs the panic hook and starts the signal thread.
 fn guard() -> io::Result<()> {
-    let signals = [Signal::Term, Signal::Hup, Signal::Tstp, Signal::Cont];
-    let listener = match signals::listen(&signals) {
-        Ok(listener) => Some(listener),
-        // No such signals on this platform: nothing to guard against.
-        Err(error) if error.kind() == io::ErrorKind::Unsupported => None,
-        Err(error) => return Err(error),
-    };
-    if let Some(listener) = listener {
-        std::thread::Builder::new()
-            .name("pathlamp-term-signals".into())
-            .spawn(move || {
-                for signal in listener {
-                    match signal {
-                        Signal::Tstp => suspend::on_tstp(),
-                        // Nobody to report a failure to; the next
-                        // SIGCONT or key tries again.
-                        Signal::Cont => {
-                            let _ = suspend::resume();
-                        }
-                        _ => end(signal),
+    let listener = signals::listen(signals::OF_THE_TERMINAL)?;
+    std::thread::Builder::new()
+        .name("pathlamp-term-signals".into())
+        .spawn(move || {
+            for signal in listener {
+                match signal {
+                    Signal::Tstp => suspend::on_tstp(),
+                    // Nobody to report a failure to; the next
+                    // SIGCONT or key tries again.
+                    Signal::Cont => {
+                        let _ = suspend::resume();
                     }
+                    _ => end(signal),
                 }
-            })?;
-    }
+            }
+        })?;
     install_panic_hook();
     Ok(())
 }
