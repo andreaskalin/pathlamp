@@ -84,7 +84,7 @@ Adjustment reports, review findings and milestone-end results are in
 * [x] [Showing a document contacts no server that it names](milestone-5-tiers-platforms/windows-no-uninvited-contact.md) — 5 pts (found 2026-12-25 by windows-file-links; security; before 0.2.0; split roles)
 * [ ] [A link on the disk does not lead a listing to somebody's server](milestone-5-tiers-platforms/no-contact-through-links.md) — 3 pts (found 2026-12-25; security; split roles)
 * [x] [A path with two slashes before it is the same document on musl](milestone-5-tiers-platforms/musl-two-slashes.md) — 1 pt (found 2026-12-25 by the `linux-musl` job; before 0.2.0; one agent)
-* [ ] [On Windows a link to a file is opened by pathlamp, not by the terminal](milestone-5-tiers-platforms/windows-no-file-hyperlinks.md) — 2 pts (Andreas, 2026-12-25, P115; security; before 0.2.0; split roles)
+* [x] [On Windows a link to a file is opened by pathlamp, not by the terminal](milestone-5-tiers-platforms/windows-no-file-hyperlinks.md) — 2 pts (Andreas, 2026-12-25, P115; security; before 0.2.0; split roles)
 * [ ] [`user.open_with` judges the file Windows opens, not only its typed name](milestone-5-tiers-platforms/windows-open-judges-the-file.md) — 2 pts (found 2026-12-25 by the review of windows-no-file-hyperlinks; security; before 0.2.0; split roles)
 * [ ] [Links to files work in Windows Terminal](milestone-5-tiers-platforms/windows-file-links.md) — 2 pts (found 2026-12-25 by the review of the Windows viewer; after 0.2.0, P115; after windows-open-runs-nothing; split roles)
 * [x] [A script pathlamp starts on Windows runs nothing from the project](milestone-5-tiers-platforms/windows-cmd-finds-its-own.md) — 2 pts (found 2026-12-25 by windows-programs-found; security; before 0.2.0; split roles)

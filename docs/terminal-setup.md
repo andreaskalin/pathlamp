@@ -145,8 +145,10 @@ it back.
 This is about pathlamp as a Windows program, started from PowerShell or
 cmd. In WSL pathlamp is a Linux program, and goes by `TERM` as on Linux.
 What is said here about pathlamp was tested by programs in a Windows
-pseudo-console, not by hand in Windows Terminal, except where it says
-that it is not tested.
+pseudo-console, except where it says that it is not tested. By hand it
+was tried in Windows Terminal on Windows 11: scrolling with keys and the
+wheel, a click, a resize, a search for a word with `å`, `ä` or `ö`, and
+quitting. No other terminal was tried on Windows.
 
 **Your configuration** is `%APPDATA%\pathlamp\config.toml`, the same
 file from PowerShell, `cmd` and Git Bash (see
@@ -182,8 +184,8 @@ name such as `aux.md`, and a name that ends in a dot or a space.
 **Copying** on your own machine goes through `clip.exe`, which is part
 of Windows (not tested in the viewer).
 
-**Mouse.** pathlamp gets the clicks, the drags and the wheel (not
-tested). With `Shift` held, a drag is Windows Terminal's own selection.
+**Mouse.** pathlamp gets the clicks, the drags and the wheel (drags are
+not tested). With `Shift` held, a drag is Windows Terminal's own selection.
 The key `M` releases the mouse, so that you can select without `Shift`;
 press `M` again to take it back.
 
