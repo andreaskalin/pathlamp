@@ -29,3 +29,18 @@ so that a repository I cloned cannot give it a `node.exe` of its own.
 
 * **Crates:** pathlamp-platform. **Split roles** (P100).
 * **Points:** 2. **Model:** opus (security). Before 0.2.0.
+
+## As built (2026-12-25)
+
+* `spawn::added_env_on` decides, as a pure function; `spawn::apply_env` applies it, and
+  every program the product starts goes through that: `start`, `run` and
+  `clipboard::spawn`. The variable is set to `1`.
+* It is left alone when the reader has it, also when empty, or when the call names it.
+* No value turns it off: `cmd` asks `NeedCurrentDirectoryForExePath`, which by Microsoft's
+  documentation checks that the variable exists and not its value. A reader who wants the
+  working directory searched removes it in the script or at the prompt; pathlamp has no
+  setting for it. `docs/configuration.md`, "Programs on Windows", says so.
+* A file opened through Windows' own `open` (`spawn::shell_open`) does not get the variable.
+  Accepted by the orchestrator: that program is the reader's association, not a script
+  pathlamp starts.
+* The Windows CI job runs `cmd_finds_its_own`.
