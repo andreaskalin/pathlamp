@@ -22,11 +22,12 @@ a hang in `notify` 8.2.0, mended by 8.2.2 (notify-closed-handle).
 2. ⚠️ **Andreas tries the Windows binary** (`untracked/windows/pathlamp.exe`, 108d807a) by
    `untracked/demos-2026-12-25-windows.md`: copying and dragging, an editor and back. It is the
    last criterion of **windows-viewer-tried**; what he finds is mended or filed.
+   He has no time now and is in no hurry (12-25).
 3. His word, then `docs/releasing.md`.
 
 A newer cargo warned of the manifests' `homepage`: gone from `main`; `release-0.1.1` still warns.
 
-Release notes of 0.2.0: bookmarks and search history of 0.1.x on Windows are not found again; a
+Release notes of 0.2.0: `E` opens the editor (P117); bookmarks and search history of 0.1.x on Windows are not found again; a
 configuration under `HOME\.config` there moves to `%APPDATA%\pathlamp`; more file types are
 refused by `user.open_with` there, and a link or a short name to one; links to files are no
 longer the terminal's there (P115); the fault in 0.1.0 that windows-open-runs-nothing mended.
@@ -43,8 +44,8 @@ history, `main` merged in, `red` and full `ci`, merge, "Verified" paragraph, pus
 ## Now
 
 * **Phase 5 (0.3): every story done;** four milestones wait for demos.
-* **Ready to do, release 2:** search-finds-empty-lines, test-program-died-on-macos (the first
-  criterion), copy-refused-in-vte, daily-ci-only-after-a-change, ci-mac-lint, links-to-a-pipe, blank-past-column-65535,
+* **Ready to do, release 2:** search-finds-empty-lines (under way), window-keeps-cursor-row, test-program-died-on-macos (the first
+  criterion), copy-refused-in-vte, daily-ci-only-after-a-change, links-to-a-pipe, blank-past-column-65535,
   code-span-places-crlf, back-to-the-row-in-a-changed-file,
   lower-screen-keeps-cursor, blank-last-line-after-reload,
   heading-letter-over-reload, prompt-over-several-reloads, long-line-reload-cost, fmt-in-parts.
@@ -76,7 +77,6 @@ history, `main` merged in, `red` and full `ci`, merge, "Verified" paragraph, pus
   (`untracked/demos-2026-12-16.md`). The ext 3 findings of 12-15 (the
   selection lost after `user.send_panes`; two blank lines before
   `path:line`) still want his call.
-* **Asked 12-25, before 0.2.0:** `E` (free) for `user.open_editor` in every profile? Recommended: yes.
 * **Asked when it suits:** codegraph on Windows (question 15 of code 3's notes): its risk is
   gone since windows-cmd-finds-its-own.
 
@@ -115,5 +115,5 @@ history, `main` merged in, `red` and full `ci`, merge, "Verified" paragraph, pus
 
 * Plan: `plan/README.md`, track READMEs, `python3 plan/status.py`,
   `python3 plan/check.py .`, each milestone's `notes.md`. Decisions:
-  `docs/decisions.md` (next P117). History: `plan/journal.md`. Method:
+  `docs/decisions.md` (next P118). History: `plan/journal.md`. Method:
   `docs/execution-guide.md`.

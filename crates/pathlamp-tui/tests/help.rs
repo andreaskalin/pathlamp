@@ -652,17 +652,17 @@ fn below_the_screen<'a>(
         .collect()
 }
 
-/// The vi sheet has 56 entries, more than 80x24 holds: the
+/// The vi sheet has 57 entries, more than 80x24 holds: the
 /// Session group is wholly below the first screen with `[ [`, `}`, `{`,
 /// `g d`, `g r`, `f`, `H`, `L`, the marks keys, `M`, `x` and `#`,
-/// seventeen entries in all (P56: 80x24 does not constrain it).
+/// eighteen entries in all (P56: 80x24 does not constrain it).
 #[test]
-fn at_80x24_in_the_vi_profile_six_groups_and_all_but_seventeen_entries_are_on_the_first_screen() {
+fn at_80x24_in_the_vi_profile_six_groups_and_all_but_eighteen_entries_are_on_the_first_screen() {
     let (mut view, _tmp) = viewing_sized(80, 24);
     key(&mut view, "f1");
     let (entries, pairs) = sheet(&mut view);
     assert_eq!(pairs, 3);
-    assert_eq!(entries.len(), 56 + 7);
+    assert_eq!(entries.len(), 57 + 7);
     assert_eq!(ok(&mut view, "view.info", json!({}))["top"], 0);
     let shown = rows(&mut view);
     assert_eq!(shown[0], TITLE, "{shown:#?}");
@@ -681,7 +681,7 @@ fn at_80x24_in_the_vi_profile_six_groups_and_all_but_seventeen_entries_are_on_th
         below_the_screen(&entries, &screen),
         [
             "[ [", "}", "{", "g d", "g r", "f", "H", "L", "m <char>", "' <char>", "#", "M", "x",
-            ":", "ctrl-z", "q", "f1"
+            ":", "E", "ctrl-z", "q", "f1"
         ],
         "{shown:#?}"
     );
@@ -693,7 +693,7 @@ fn at_80x24_in_the_vi_profile_six_groups_and_all_but_seventeen_entries_are_on_th
 /// and ten entries of the others (`}`, `{`, `g r`, `f`, `H`, `L`, the two
 /// marks keys, `M` and `x`) are below it.
 #[test]
-fn at_80x26_in_the_vi_profile_six_groups_and_all_but_fourteen_entries_are_on_the_first_screen() {
+fn at_80x26_in_the_vi_profile_six_groups_and_all_but_fifteen_entries_are_on_the_first_screen() {
     let (mut view, _tmp) = viewing_sized(80, 26);
     key(&mut view, "f1");
     let (entries, pairs) = sheet(&mut view);
@@ -710,8 +710,8 @@ fn at_80x26_in_the_vi_profile_six_groups_and_all_but_fourteen_entries_are_on_the
     assert_eq!(
         below_the_screen(&entries, &screen),
         [
-            "}", "{", "g r", "f", "H", "L", "m <char>", "' <char>", "M", "x", ":", "ctrl-z", "q",
-            "f1"
+            "}", "{", "g r", "f", "H", "L", "m <char>", "' <char>", "M", "x", ":", "E", "ctrl-z",
+            "q", "f1"
         ],
         "{shown:#?}"
     );

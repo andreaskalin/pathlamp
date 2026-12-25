@@ -1795,9 +1795,10 @@ line and column you are reading, and gives it the terminal as a
 the editor exits, then takes the terminal over again. It returns a job
 handle whose job has already finished, with the editor's exit status,
 and `user.finished` carries it, so an editor that exits with an error
-shows `user.open_editor: exit <n>` in the status line. No key is bound
-to it; bind one in `[keys.document]`, or run it with `pathlamp ctl
-user.open_editor`.
+shows `user.open_editor: exit <n>` in the status line. The key `E` runs
+it in every key profile; `[keys.document]` binds it to another key, or
+`E` to something else, and `pathlamp ctl user.open_editor` runs it in a
+running session.
 
 The editor is the first of these that is set or found, each read
 when the command runs:

@@ -17,10 +17,16 @@ so that it does not cost an hour of GitHub's Macs.
 
 ## Acceptance criteria
 
-- [ ] With the target installed the step runs clippy for it with `-D warnings` on all targets;
+- [x] With the target installed the step runs clippy for it with `-D warnings` on all targets;
       without it the step says that it is left out, and passes.
-- [ ] `windows-lint` runs with either Windows target.
+- [x] `windows-lint` runs with either Windows target.
 
 ## Execution notes
 
 * **Files:** xtask. **Points:** 1. **Model:** haiku.
+
+**Verified (orchestrator, 2026-12-25):** `xtask red` passed, 2 of 2. Full `xtask ci`: 972 of
+972 groups of tests and every step, both lints among them, with no warning. In `ci` they run
+only on x86_64 Linux without `--target` or feature flags: `rust-toolchain.toml` installs both
+targets everywhere, and every GitHub job would else have built the workspace twice more. They
+replace the two `cargo check` steps of the job linux-glibc. Not seen on GitHub yet.

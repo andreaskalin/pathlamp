@@ -64,16 +64,10 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       - run: apt-get update -qq && apt-get install -y -qq jq
       - run: cargo install --locked cargo-deny
+      # Also lints the workspace for Windows and macOS (clippy, without the
+      # default features, which are C): only this job does, see
+      # cross_lints_in_ci in xtask/src/main.rs.
       - run: cargo xtask ci
-      # Windows is checked from here as well: every target of the workspace
-      # type-checks for it. Without the default features, since the
-      # grammars are C and their build scripts need a Windows C compiler
-      # (the Windows job builds them on its own runner). The target is
-      # listed in rust-toolchain.toml.
-      - run: cargo check --workspace --all-targets --no-default-features --target x86_64-pc-windows-msvc
-      # macOS the same way, without the default features for the same reason
-      # (the grammars need Apple's C toolchain; the macOS job builds them).
-      - run: cargo check --workspace --all-targets --no-default-features --target aarch64-apple-darwin
       # The smoke the Windows job runs, here against the binary `ci` built.
       - run: cargo xtask smoke
 
