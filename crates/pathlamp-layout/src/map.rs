@@ -236,12 +236,16 @@ impl PositionMap {
                 Some(*far)
             })
             .collect();
+        let shows = |unit: &Unit| unit.width > 0 && unit.source.is_some();
+        let drawn = (0..lines.len())
+            .filter(|&line| lines[line].iter().any(shows))
+            .collect();
         PositionMap {
             lines,
             index,
             linear,
             reach,
-            drawn: Vec::new(),
+            drawn,
         }
     }
 

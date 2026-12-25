@@ -63,7 +63,7 @@ use pathlamp_core::command::{
     CommandSpec, Context, Error, Layer, RegisterError, Registry, Stability,
 };
 use pathlamp_core::{Document, highlight_starting_in};
-use pathlamp_layout::{Layout, LineUnit};
+use pathlamp_layout::{Layout, Line, LineUnit};
 use ratatui::buffer::Buffer;
 use ratatui::style::Modifier;
 use schemars::JsonSchema;
@@ -135,13 +135,17 @@ impl DocView {
     /// the source line it stands for ([`DocView::stands_for`]): the
     /// empty line of a code block or of a quote.
     pub(crate) fn empty_row(&self, index: usize) -> bool {
-        let Some(line) = self.layout.lines.get(index) else {
-            return false;
-        };
+        self.without_text(index)
+            .is_some_and(|line| line.runs.is_empty() || !self.drawn_below(index))
+    }
+
+    /// Layout line `index` when it has no place and is no frame row and no
+    /// rule.
+    fn without_text(&self, index: usize) -> Option<&Line> {
+        let line = self.layout.lines.get(index)?;
         let rule = !line.runs.is_empty() && line.runs.iter().all(|run| run.class == "rule");
         let marks = markup_only(line) || rule;
-        let blank = line.runs.is_empty() || !self.drawn_below(index);
-        !marks && self.places(index).next().is_none() && blank
+        (!marks && self.places(index).next().is_none()).then_some(line)
     }
 
     /// Whether layout line `index` is a spacer: a blank line the layout
@@ -159,15 +163,18 @@ impl DocView {
     /// Where the empty source line starts that layout line `index` shows;
     /// `None` for any other line, and for the space the layout puts between
     /// blocks or above a formatted line, also where it stands for an empty
-    /// source line.
+    /// source line. No other line can show anything of an empty one, so none
+    /// but the next is looked at.
     pub(crate) fn empty_line(&self, index: usize) -> Option<usize> {
-        let stands_at = |index| Some(self.stands_for(index)?.1);
-        let at = stands_at(index).filter(|_| self.empty_row(index))?;
+        let stands_at = |index| {
+            self.without_text(index)?;
+            Some(self.stands_for(index)?.1)
+        };
+        let at = stands_at(index)?;
         let source = self.text.as_ref()?;
         let empty = at < source.text().len() && source.line_around(at).is_empty();
         let shown = empty && in_a_block(self.shown.as_deref()?, at);
-        let space = || self.empty_row(index + 1) && stands_at(index + 1) == Some(at);
-        (shown && !space()).then_some(at)
+        (shown && stands_at(index + 1) != Some(at)).then_some(at)
     }
 
     /// Whether a line below layout line `index` shows the source line it
@@ -175,8 +182,8 @@ impl DocView {
     fn drawn_below(&self, index: usize) -> bool {
         let found = || {
             let end = self.text.as_ref()?.line_end(self.stands_for(index)?.0)?;
-            let mut below =
-                (index + 1..self.layout.lines.len()).filter_map(|i| self.places(i).next());
+            let lines = self.layout.map.drawn_below(index);
+            let mut below = lines.filter_map(|i| self.places(i).next());
             Some(below.next().is_some_and(|unit| unit.offset < end))
         };
         found().unwrap_or(false)
@@ -194,8 +201,9 @@ impl DocView {
             return 0;
         };
         let of_block = |i: &usize| lines[*i].block == line.block;
-        let above = (0..index).rev().take_while(of_block);
-        let below = (index + 1..lines.len()).take_while(of_block);
+        let map = &self.layout.map;
+        let above = map.drawn_above(index).take_while(of_block);
+        let below = map.drawn_below(index).take_while(of_block);
         let text = above.chain(below).find_map(|i| self.places(i).next());
         text.map_or_else(
             || {
