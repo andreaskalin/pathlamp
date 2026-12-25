@@ -24,13 +24,24 @@ so that a script or a link cannot get round the list.
 
 ## Acceptance criteria
 
-- [ ] With the judgement of Windows as a parameter, on Linux: a symbolic link to a type that runs
+- [x] With the judgement of Windows as a parameter, on Linux: a symbolic link to a type that runs
       is refused; the new types are, and a type that runs on either side of a `:`.
-- [ ] On the Windows runner: the short name of a `.theme` file is refused (skipped, and said so,
+- [x] On the Windows runner: the short name of a `.theme` file is refused (skipped, and said so,
       where the volume has no short names).
-- [ ] The descriptions are true.
+- [x] The descriptions are true.
 
 ## Execution notes
 
 * **Crates:** pathlamp-platform, pathlamp-core. **Split roles** (P100).
 * **Points:** 2. **Model:** sonnet (writer), opus (implementer). Before 0.2.0 (security).
+
+## As built (2026-12-25)
+
+* Where Windows cannot say which file a name leads to (some RAM disks), the file is not opened
+  without a rule: 1003 `fs.unreadable`. Off Windows nothing is judged, as before.
+* Left as it is: between the judgement and the opening, somebody who can write in the directory
+  could point a link elsewhere. A cloned repository cannot.
+
+**Verified (orchestrator, 2026-12-25):** on GitHub's Windows the short name of a `.theme` file was
+opened on the red commit (run 51818301908) and is refused now (run 51818857423). `xtask red`
+passed, 4 of 4; full `xtask ci` passed on 78206360.
