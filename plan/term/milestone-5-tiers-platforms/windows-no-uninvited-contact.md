@@ -1,0 +1,57 @@
+# Showing a document contacts no server that it names
+
+As a reader on Windows
+I want a document I only look at to reach nobody's server
+so that it cannot learn that I read it, or get a hash of my password.
+
+## Refinement
+
+* **Found 2026-12-25** by the test writer of windows-file-links, then followed through the
+  code. Windows contacts `evil` when a program looks at `\\evil\share\x.md` in any way, and may
+  send the user's NTLM hash. The viewer does so by itself: the detection of implicit links
+  (`nav.implicit_links`, on by default) asks whether each path written in the text exists, at
+  opening and at each new revision, up to 10,000 of them. Not tried on Windows; seen on Linux
+  with `/net/evil/...` in a log of the system calls.
+* **Where the text decides the path, and the reader has not asked for it:**
+  * `pathlamp_fs::resolve`, called by `links.rs` (`check`), by `doc.links check=true`
+    (`resolve_link`, `has_heading`). `outside_root` comes after the look, not before.
+  * the file column of a project's `tags` file: `pathlamp-index/src/tags.rs` (`read_under`),
+    core's `providers/mod.rs` (`located`, `read_under`) and `providers/tags.rs`.
+* **Forms:** `\\evil\share\x`, `//evil/share/x`, either percent-encoded, `\\evil@SSL@443\...`,
+  `\\?\UNC\evil\...`, `\\.\UNC\...`, `\\?\GLOBALROOT\...`, `\\.\pipe\x`.
+* **The rule** is a pure function in `pathlamp_platform::paths`, with the system as a
+  parameter: whether a path is on another server than the base. It reads the text only,
+  takes `/` and `\` alike and ignores case. Of the `\\?\` and `\\.\` paths only a drive, and the
+  base's own server, are not. Off Windows it is never so: an automounter (`/net`) sends no
+  password by itself, and is left as it is.
+* **Applied in two places.** (1) `pathlamp_fs::resolve`, after decoding and joining, before the
+  first look: such a path is given back with `exists` false, `outside_root` true and a mark that
+  it was not looked at. That is the default; `nav.follow`, the copied path of a link, the
+  command line, and the commands `fs.resolve` and `nav.goto` use a variant for a target the
+  reader has asked for. (2) One "canonical path under this root" helper in pathlamp-platform,
+  the rule first, then the look, then `paths::below`, for the `tags` reads.
+* **For the reader:** a path to another server in the text is no implicit link; an explicit
+  link is a link, and is opened when followed. A document on `\\corp\docs` keeps its links to
+  `\\corp\...`; another spelling of the same server is another server.
+* **Contract** (the orchestrator): `doc.links check=true` gives such a link `unchecked: true`
+  and no `broken`.
+* Not here: links on the disk that lead to a share (no-contact-through-links).
+
+## Acceptance criteria
+
+- [ ] The rule, tested for every form above, for a base on a drive, on the same server and on
+      another one, and off Windows.
+- [ ] No file system call is made for such a path, shown with a look that records or fails:
+      implicit links, `doc.links` with and without `check`, a heading in such a target, a
+      `tags` file with a pattern and with a line number.
+- [ ] On the Windows runner: a document with every form, opened in the viewer, printed and
+      asked for its links, makes no connection to a listener that the paths name
+      (`\\127.0.0.1@<port>\...` or another way that shows one); the control, a followed link,
+      does, or the test says that it could not show one.
+- [ ] A followed explicit link is opened as before, and `docs/` say what is not looked at.
+
+## Execution notes
+
+* **Crates:** pathlamp-platform, pathlamp-fs, pathlamp-index, pathlamp-core. **Split roles**
+  (P100). Opus review before the merge.
+* **Points:** 5. **Model:** opus (security). Before 0.2.0, and before windows-file-links.

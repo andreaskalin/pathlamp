@@ -18,6 +18,7 @@ two stress rounds run last (`keys-final.sh`, logs `keys-ci2.log` and `keys-stres
 `/tmp/claude-1000/s/183679080781/scratchpad`). Then merge.
 
 **Before 0.2.0 is published** (P111, P113; Andreas says when): keys-never-wait,
+windows-no-uninvited-contact (5, security, first; branch `no-contact`),
 windows-file-links (2, `../pathlamp-wt/file-links`), windows-config-file (2), windows-viewer-tried (2: docs, README, his findings). For the release
 notes: bookmarks and search history of 0.1.x on Windows are not found again
 (windows-plain-paths); more file types are refused by `user.open_with` there.
@@ -33,7 +34,7 @@ history, `main` merged in, `red` and full `ci`, merge, "Verified" paragraph, pus
 
 * **Phase 5 (0.3): every story done;** four milestones wait for demos.
 * **Ready to do, release 2:** search-finds-empty-lines, test-program-died-on-macos (the first
-  criterion), copy-refused-in-vte, daily-ci-only-after-a-change, ci-mac-lint, blank-past-column-65535,
+  criterion), copy-refused-in-vte, daily-ci-only-after-a-change, ci-mac-lint, links-to-a-pipe, blank-past-column-65535,
   code-span-places-crlf, back-to-the-row-in-a-changed-file,
   lower-screen-keeps-cursor, blank-last-line-after-reload,
   heading-letter-over-reload, prompt-over-several-reloads, long-line-reload-cost, fmt-in-parts.
