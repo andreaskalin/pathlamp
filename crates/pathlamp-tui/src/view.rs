@@ -47,6 +47,7 @@ use pathlamp_core::command::{
 };
 use pathlamp_core::{Edition, Session};
 use pathlamp_layout::{BlockMode, Glyphs, Layout, LayoutOptions, Line, Run, TableStage, layout};
+use pathlamp_platform::paths;
 use pathlamp_term::Background;
 use pathlamp_term::mouse::Reporting;
 use pathlamp_theme::{Style, Theme};
@@ -1384,7 +1385,7 @@ impl ViewState {
         let relative = self
             .project_root
             .as_deref()
-            .and_then(|root| path.strip_prefix(root).ok())
+            .and_then(|root| paths::below(path, root))
             .unwrap_or(path);
         Some(relative.to_string_lossy().into_owned())
     }

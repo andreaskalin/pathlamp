@@ -13,6 +13,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use pathlamp_command::{
     CommandSpec, Context, Error, Layer, NoParams, RegisterError, Registry, Stability,
 };
+use pathlamp_platform::paths;
 use pathlamp_search::history::{self, Entry};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -111,13 +112,13 @@ pub(super) fn record(context: &mut Context<'_, Open>, root: &Path, query: &Query
 /// `path` relative to `root` with `/` between its components; `path`
 /// as it is when it lies outside.
 fn relative(root: &Path, path: &Path) -> String {
-    match path.strip_prefix(root) {
-        Ok(under) => under
+    match paths::below(path, root) {
+        Some(under) => under
             .components()
             .map(|component| component.as_os_str().to_string_lossy())
             .collect::<Vec<_>>()
             .join("/"),
-        Err(_) => path.to_string_lossy().into_owned(),
+        None => path.to_string_lossy().into_owned(),
     }
 }
 

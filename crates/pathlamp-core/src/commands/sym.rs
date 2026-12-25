@@ -38,12 +38,13 @@ use pathlamp_index::{
     source_names,
 };
 use pathlamp_model::{Document, DocumentKind, Symbol, SymbolRole};
+use pathlamp_platform::paths;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use super::doc::{current, load_noted, long_line_threshold, parse, read, resolve_lenient};
-use super::fs::{default_root, project_root, resolve_target};
+use super::fs::{canonical_root, default_root, resolve_target};
 use super::nav::{START, position};
 use super::open::Open;
 use super::providers::{Hints, Providers, Ran, Said, Texts, locate, run_later};
@@ -295,7 +296,7 @@ fn index_root(open: &Open, path: Option<&str>) -> Result<PathBuf, Error> {
     let Some(path) = path else {
         return Ok(default_root(open));
     };
-    let root = std::fs::canonicalize(path).map_err(|e| {
+    let root = paths::canonicalize(path).map_err(|e| {
         let message = format!("cannot index `{path}`: {e}");
         if e.kind() == std::io::ErrorKind::NotFound {
             Error::not_found("sym.root_not_found", message)
@@ -331,8 +332,7 @@ fn root_here(open: &Open, line: Option<usize>, last_indexed: Option<&Path>) -> P
     match target {
         Some(target) => {
             let file = resolve_target(target, Path::new(&document.path)).path;
-            let root = project_root(&file);
-            std::fs::canonicalize(&root).unwrap_or(root)
+            canonical_root(&file)
         }
         None => last_indexed.map_or_else(|| default_root(open), Path::to_path_buf),
     }
@@ -713,10 +713,7 @@ struct Named {
 fn named(open: &Open, p: &NameParams, last_indexed: Option<&Path>) -> Result<Named, Error> {
     let file = p.path.as_deref().map(resolve_lenient);
     let root = match &file {
-        Some(file) => {
-            let root = project_root(Path::new(file));
-            std::fs::canonicalize(&root).unwrap_or(root)
-        }
+        Some(file) => canonical_root(Path::new(file)),
         None => root_here(open, p.line, last_indexed),
     };
     let name = match &p.name {
@@ -845,8 +842,7 @@ fn ensure_index(context: &mut Context<'_, Open>, root: &Path) {
 /// [`symbols_named`] has it) and the definitions of the open `source`
 /// documents whose symbols are extracted.
 pub(super) fn known(context: &mut Context<'_, Open>, path: &str) -> Known {
-    let root = project_root(Path::new(path));
-    let root = std::fs::canonicalize(&root).unwrap_or(root);
+    let root = canonical_root(Path::new(path));
     let documents: Vec<(String, u64)> = context
         .state_mut()
         .documents()
@@ -1197,7 +1193,7 @@ fn entries(checked: &[Checked], root: &Path, unread: usize, last: Option<String>
         .map(|candidate| {
             let at = &candidate.symbol.location;
             let path = Path::new(&at.path);
-            let shown = path.strip_prefix(root).unwrap_or(path).display();
+            let shown = paths::below(path, root).unwrap_or(path).display();
             // `nav.follow` decodes `%XX` in a target.
             let target = at.path.replace('%', "%25");
             let stale = if candidate.symbol.stale == Some(true) {

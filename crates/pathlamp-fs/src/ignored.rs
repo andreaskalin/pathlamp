@@ -5,6 +5,7 @@ use std::path::{Path, PathBuf};
 
 use ignore::Match;
 use ignore::gitignore::{Gitignore, GitignoreBuilder};
+use pathlamp_platform::paths;
 
 /// The outermost directory below `root` that the ignore rules (the
 /// `.gitignore` and `.ignore` files from `root` down, and what hides
@@ -13,7 +14,7 @@ use ignore::gitignore::{Gitignore, GitignoreBuilder};
 /// `file` is in, unless this is `root`. `None` when a walk of `root`
 /// would list `file`, or when `file` is not under `root`.
 pub fn ignored_ancestor(root: &Path, file: &Path) -> Option<PathBuf> {
-    let relative = file.strip_prefix(root).ok()?;
+    let relative = paths::below(file, root)?;
     let names: Vec<_> = relative.components().collect();
     let (last, directories) = names.split_last()?;
     // The rules in force at each level, outermost first.

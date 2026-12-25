@@ -12,6 +12,7 @@ use pathlamp_command::{
 use pathlamp_fs::{EntryError, ListOptions, SortKey};
 use pathlamp_model::{Document, DocumentKind, Location};
 use pathlamp_nav::TreeNode;
+use pathlamp_platform::paths;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
@@ -257,7 +258,7 @@ pub(super) fn go(open: &mut Open, path: &str, left: Option<&str>) -> Result<Loca
 /// Opens the directory `path` as the current document, as `dir.open`
 /// does, and publishes `doc.opened`.
 pub(super) fn open_path(open: &mut Open, bus: &Bus, path: &str) -> Result<Document, Error> {
-    let resolved = std::fs::canonicalize(path)
+    let resolved = paths::canonicalize(path)
         .map_err(|e| list_error(path, &e))?
         .to_string_lossy()
         .into_owned();
@@ -383,7 +384,7 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
                 .and_then(|i| pathlamp_nav::rows(&visible).get(i).map(|r| r.1))
                 .ok_or_else(|| Error::not_found("dir.no_entry", "the cursor is not on an entry"))?;
             let name = entry.name.clone();
-            let target = std::fs::canonicalize(&entry.path)
+            let target = paths::canonicalize(&entry.path)
                 .map_err(|e| list_error(&entry.path.to_string_lossy(), &e))?
                 .to_string_lossy()
                 .into_owned();
@@ -759,7 +760,7 @@ fn sibling(open: &mut Open, threshold: usize, way: Way) -> Result<Location, Erro
     view.hidden |= name.starts_with('.');
     let entries = list_sorted(Path::new(&parent), &view).map_err(|e| list_error(&parent, &e))?;
     let next = sibling_of(&entries, &name, way, opens)?;
-    let target = std::fs::canonicalize(&next.path)
+    let target = paths::canonicalize(&next.path)
         .map_err(|e| list_error(&next.path.to_string_lossy(), &e))?
         .to_string_lossy()
         .into_owned();

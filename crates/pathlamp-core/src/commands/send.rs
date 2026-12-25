@@ -36,6 +36,7 @@ use pathlamp_ext::send::{
     Body, MAX_BYTES, Target, Targets, Tool, buffer_name, calls_to, check_pane,
 };
 use pathlamp_ext::templates::{Fill, Templates, render};
+use pathlamp_platform::paths;
 use schemars::{JsonSchema, schema_for};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -1268,16 +1269,11 @@ fn document_values(registry: &mut Registry) -> (String, Option<String>) {
     }
     let root = default_root(open);
     let file = Path::new(&document.path);
-    let relative = file
-        .strip_prefix(&root)
-        .ok()
+    let relative = paths::below(file, &root)
         .map(Path::to_path_buf)
         .or_else(|| {
-            std::fs::canonicalize(file)
-                .ok()?
-                .strip_prefix(&root)
-                .ok()
-                .map(Path::to_path_buf)
+            let file = paths::canonicalize(file).ok()?;
+            paths::below(&file, &root).map(Path::to_path_buf)
         });
     let path = relative.as_deref().unwrap_or(file);
     (path.to_string_lossy().into_owned(), language)

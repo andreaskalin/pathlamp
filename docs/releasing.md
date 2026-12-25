@@ -58,9 +58,9 @@ of the workspace with dependencies first.
 
 ```
 pathlamp-command
-pathlamp-fs
 pathlamp-keymap
 pathlamp-platform
+pathlamp-fs
 pathlamp-text
 pathlamp-ext
 pathlamp-config

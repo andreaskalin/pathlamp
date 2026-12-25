@@ -5,6 +5,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 
 use pathlamp_command::{CommandSpec, Context, Error, Layer, RegisterError, Registry, Stability};
+use pathlamp_platform::paths;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
@@ -56,11 +57,17 @@ pub(super) fn project_root(path: &Path) -> std::path::PathBuf {
 /// The project root of the current document, else of the working
 /// directory, canonical where it exists.
 pub(super) fn default_root(open: &Open) -> PathBuf {
-    let root = match open.current() {
-        Some(document) => project_root(Path::new(&document.path)),
-        None => project_root(&std::env::current_dir().unwrap_or_default()),
-    };
-    std::fs::canonicalize(&root).unwrap_or(root)
+    match open.current() {
+        Some(document) => canonical_root(Path::new(&document.path)),
+        None => canonical_root(&std::env::current_dir().unwrap_or_default()),
+    }
+}
+
+/// The project root of the file or directory at `path`, canonical where
+/// it exists.
+pub(super) fn canonical_root(path: &Path) -> PathBuf {
+    let root = project_root(path);
+    paths::canonicalize(&root).unwrap_or(root)
 }
 
 pub(crate) fn fallback_root() -> std::path::PathBuf {
@@ -208,10 +215,7 @@ fn register_root(registry: &mut Registry) -> Result<(), RegisterError> {
         ),
         |context: &mut Context<'_, Open>, p: RootParams| {
             let root = match p.path {
-                Some(path) => {
-                    let root = project_root(Path::new(&path));
-                    std::fs::canonicalize(&root).unwrap_or(root)
-                }
+                Some(path) => canonical_root(Path::new(&path)),
                 None => default_root(context.state_mut()),
             };
             Ok::<RootResult, Error>(RootResult {

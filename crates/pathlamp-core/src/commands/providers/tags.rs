@@ -12,6 +12,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use pathlamp_index::{Answer, Provider, Query, Stamp, TagsFile, Tier};
+use pathlamp_platform::paths;
 
 /// The `tags` file of each project asked about.
 #[derive(Default)]
@@ -50,10 +51,9 @@ impl Tags {
     /// The stamp of `tags` in `root`, when it is a regular file that
     /// stays inside the project.
     fn stamp(root: &Path) -> Option<Stamp> {
-        let path = std::fs::canonicalize(root.join("tags")).ok()?;
-        if !path.starts_with(root) {
-            return None;
-        }
+        let path = paths::canonicalize(root.join("tags")).ok()?;
+        // Only a file under the root is read.
+        paths::below(&path, root)?;
         let metadata = path.metadata().ok()?;
         metadata.is_file().then(|| Stamp::of(&metadata))
     }

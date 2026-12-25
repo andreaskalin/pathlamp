@@ -18,6 +18,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::json;
 
 use pathlamp_nav::{Found, Heading};
+use pathlamp_platform::paths;
 
 use super::changes::Changes;
 use super::fallback_root;
@@ -1394,7 +1395,7 @@ pub(super) fn resolve(path: &str) -> Result<String, Error> {
     if path == STDIN {
         return Ok(STDIN.to_owned());
     }
-    std::fs::canonicalize(path)
+    paths::canonicalize(path)
         .map(|p| p.to_string_lossy().into_owned())
         .map_err(|e| io_error(path, &e))
 }
@@ -1413,8 +1414,9 @@ pub(super) fn resolve_gone(path: &str) -> Result<String, Error> {
             Some(dir) if !dir.as_os_str().is_empty() => dir,
             _ => Path::new("."),
         };
-        std::fs::canonicalize(dir)
-            .map(|dir| dir.join(name).to_string_lossy().into_owned())
+        paths::canonicalize(dir)
+            .map(|dir| paths::join(&dir, &name.to_string_lossy()))
+            .map(|path| path.to_string_lossy().into_owned())
             .map_err(|_| error)
     })
 }
