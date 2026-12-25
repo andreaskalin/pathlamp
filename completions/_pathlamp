@@ -19,7 +19,7 @@ _pathlamp() {
 '--color=[auto, always, never, or a depth\: none, 16, 256, rgb]:WHEN:_default' \
 '--glyphs=[Use this glyph set whatever the locale and TERM say; \`render\` and a viewer that is not on a terminal draw \`unicode\` unless it is given]:SET:_default' \
 '--background=[Use the light or the dark theme, whatever the terminal says]:MODE:_default' \
-'--config=[Read configuration from PATH instead of the default location (\`\$PATHLAMP_CONFIG\`, else \`\$XDG_CONFIG_HOME/pathlamp/config.toml\`, else \`~/.config/pathlamp/config.toml\`)]:PATH:_files' \
+'--config=[Read configuration from PATH instead of the default location (\`\$PATHLAMP_CONFIG\`, else \`\$XDG_CONFIG_HOME/pathlamp/config.toml\`, else \`~/.config/pathlamp/config.toml\`, on Windows \`%APPDATA%\\pathlamp\\config.toml\`)]:PATH:_files' \
 '*--profile=[Layer the configuration profile NAME (\`profiles/NAME.toml\` in the configuration directory) over the base file; repeat to layer several, later winning. Replaces the \`profile\` setting. This is not a key profile\: for the key bindings use \`--keys\`]:NAME:_default' \
 '*--set=[Set the option NAME to VALUE, over the file and \`\$PATHLAMP\` layers; VALUE is JSON, or a plain string when it is not. Repeat for several]:NAME=VALUE:_default' \
 '--keys=[The key profile\: vi, emacs or less (\`keys.profile\`)]:NAME:(vi emacs less)' \
@@ -56,7 +56,7 @@ _arguments "${_arguments_options[@]}" : \
 '--color=[auto, always, never, or a depth\: none, 16, 256, rgb]:WHEN:_default' \
 '--glyphs=[Use this glyph set whatever the locale and TERM say; \`render\` and a viewer that is not on a terminal draw \`unicode\` unless it is given]:SET:_default' \
 '--background=[Use the light or the dark theme, whatever the terminal says]:MODE:_default' \
-'--config=[Read configuration from PATH instead of the default location (\`\$PATHLAMP_CONFIG\`, else \`\$XDG_CONFIG_HOME/pathlamp/config.toml\`, else \`~/.config/pathlamp/config.toml\`)]:PATH:_files' \
+'--config=[Read configuration from PATH instead of the default location (\`\$PATHLAMP_CONFIG\`, else \`\$XDG_CONFIG_HOME/pathlamp/config.toml\`, else \`~/.config/pathlamp/config.toml\`, on Windows \`%APPDATA%\\pathlamp\\config.toml\`)]:PATH:_files' \
 '*--profile=[Layer the configuration profile NAME (\`profiles/NAME.toml\` in the configuration directory) over the base file; repeat to layer several, later winning. Replaces the \`profile\` setting. This is not a key profile\: for the key bindings use \`--keys\`]:NAME:_default' \
 '*--set=[Set the option NAME to VALUE, over the file and \`\$PATHLAMP\` layers; VALUE is JSON, or a plain string when it is not. Repeat for several]:NAME=VALUE:_default' \
 '--keys=[The key profile\: vi, emacs or less (\`keys.profile\`)]:NAME:(vi emacs less)' \
@@ -83,7 +83,7 @@ _arguments "${_arguments_options[@]}" : \
 '--color=[auto, always, never, or a depth\: none, 16, 256, rgb]:WHEN:_default' \
 '--glyphs=[Use this glyph set whatever the locale and TERM say; \`render\` and a viewer that is not on a terminal draw \`unicode\` unless it is given]:SET:_default' \
 '--background=[Use the light or the dark theme, whatever the terminal says]:MODE:_default' \
-'--config=[Read configuration from PATH instead of the default location (\`\$PATHLAMP_CONFIG\`, else \`\$XDG_CONFIG_HOME/pathlamp/config.toml\`, else \`~/.config/pathlamp/config.toml\`)]:PATH:_files' \
+'--config=[Read configuration from PATH instead of the default location (\`\$PATHLAMP_CONFIG\`, else \`\$XDG_CONFIG_HOME/pathlamp/config.toml\`, else \`~/.config/pathlamp/config.toml\`, on Windows \`%APPDATA%\\pathlamp\\config.toml\`)]:PATH:_files' \
 '*--profile=[Layer the configuration profile NAME (\`profiles/NAME.toml\` in the configuration directory) over the base file; repeat to layer several, later winning. Replaces the \`profile\` setting. This is not a key profile\: for the key bindings use \`--keys\`]:NAME:_default' \
 '*--set=[Set the option NAME to VALUE, over the file and \`\$PATHLAMP\` layers; VALUE is JSON, or a plain string when it is not. Repeat for several]:NAME=VALUE:_default' \
 '--keys=[The key profile\: vi, emacs or less (\`keys.profile\`)]:NAME:(vi emacs less)' \
@@ -106,7 +106,7 @@ _arguments "${_arguments_options[@]}" : \
 '--color=[auto, always, never, or a depth\: none, 16, 256, rgb]:WHEN:_default' \
 '--glyphs=[Use this glyph set whatever the locale and TERM say; \`render\` and a viewer that is not on a terminal draw \`unicode\` unless it is given]:SET:_default' \
 '--background=[Use the light or the dark theme, whatever the terminal says]:MODE:_default' \
-'--config=[Read configuration from PATH instead of the default location (\`\$PATHLAMP_CONFIG\`, else \`\$XDG_CONFIG_HOME/pathlamp/config.toml\`, else \`~/.config/pathlamp/config.toml\`)]:PATH:_files' \
+'--config=[Read configuration from PATH instead of the default location (\`\$PATHLAMP_CONFIG\`, else \`\$XDG_CONFIG_HOME/pathlamp/config.toml\`, else \`~/.config/pathlamp/config.toml\`, on Windows \`%APPDATA%\\pathlamp\\config.toml\`)]:PATH:_files' \
 '*--profile=[Layer the configuration profile NAME (\`profiles/NAME.toml\` in the configuration directory) over the base file; repeat to layer several, later winning. Replaces the \`profile\` setting. This is not a key profile\: for the key bindings use \`--keys\`]:NAME:_default' \
 '*--set=[Set the option NAME to VALUE, over the file and \`\$PATHLAMP\` layers; VALUE is JSON, or a plain string when it is not. Repeat for several]:NAME=VALUE:_default' \
 '--keys=[The key profile\: vi, emacs or less (\`keys.profile\`)]:NAME:(vi emacs less)' \
@@ -131,7 +131,7 @@ _arguments "${_arguments_options[@]}" : \
 '--color=[auto, always, never, or a depth\: none, 16, 256, rgb]:WHEN:_default' \
 '--glyphs=[Use this glyph set whatever the locale and TERM say; \`render\` and a viewer that is not on a terminal draw \`unicode\` unless it is given]:SET:_default' \
 '--background=[Use the light or the dark theme, whatever the terminal says]:MODE:_default' \
-'--config=[Read configuration from PATH instead of the default location (\`\$PATHLAMP_CONFIG\`, else \`\$XDG_CONFIG_HOME/pathlamp/config.toml\`, else \`~/.config/pathlamp/config.toml\`)]:PATH:_files' \
+'--config=[Read configuration from PATH instead of the default location (\`\$PATHLAMP_CONFIG\`, else \`\$XDG_CONFIG_HOME/pathlamp/config.toml\`, else \`~/.config/pathlamp/config.toml\`, on Windows \`%APPDATA%\\pathlamp\\config.toml\`)]:PATH:_files' \
 '*--profile=[Layer the configuration profile NAME (\`profiles/NAME.toml\` in the configuration directory) over the base file; repeat to layer several, later winning. Replaces the \`profile\` setting. This is not a key profile\: for the key bindings use \`--keys\`]:NAME:_default' \
 '*--set=[Set the option NAME to VALUE, over the file and \`\$PATHLAMP\` layers; VALUE is JSON, or a plain string when it is not. Repeat for several]:NAME=VALUE:_default' \
 '--keys=[The key profile\: vi, emacs or less (\`keys.profile\`)]:NAME:(vi emacs less)' \
@@ -157,7 +157,7 @@ _arguments "${_arguments_options[@]}" : \
 '--color=[auto, always, never, or a depth\: none, 16, 256, rgb]:WHEN:_default' \
 '--glyphs=[Use this glyph set whatever the locale and TERM say; \`render\` and a viewer that is not on a terminal draw \`unicode\` unless it is given]:SET:_default' \
 '--background=[Use the light or the dark theme, whatever the terminal says]:MODE:_default' \
-'--config=[Read configuration from PATH instead of the default location (\`\$PATHLAMP_CONFIG\`, else \`\$XDG_CONFIG_HOME/pathlamp/config.toml\`, else \`~/.config/pathlamp/config.toml\`)]:PATH:_files' \
+'--config=[Read configuration from PATH instead of the default location (\`\$PATHLAMP_CONFIG\`, else \`\$XDG_CONFIG_HOME/pathlamp/config.toml\`, else \`~/.config/pathlamp/config.toml\`, on Windows \`%APPDATA%\\pathlamp\\config.toml\`)]:PATH:_files' \
 '*--profile=[Layer the configuration profile NAME (\`profiles/NAME.toml\` in the configuration directory) over the base file; repeat to layer several, later winning. Replaces the \`profile\` setting. This is not a key profile\: for the key bindings use \`--keys\`]:NAME:_default' \
 '*--set=[Set the option NAME to VALUE, over the file and \`\$PATHLAMP\` layers; VALUE is JSON, or a plain string when it is not. Repeat for several]:NAME=VALUE:_default' \
 '--keys=[The key profile\: vi, emacs or less (\`keys.profile\`)]:NAME:(vi emacs less)' \

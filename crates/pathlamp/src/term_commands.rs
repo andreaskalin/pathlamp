@@ -68,11 +68,11 @@ pub fn set_set_flags(assignments: Vec<String>) {
 
 /// A session with core's commands, the terminal commands and the view
 /// commands, configured from the configuration file: `--config`, else
-/// `$PATHLAMP_CONFIG`, else the XDG location, with the base and profile
-/// files beside it and the `--profile` names, then `$PATHLAMP` and the
-/// `--set` assignments over them, and the user's state and cache
-/// directories. A broken file does not
-/// stop the session; see [`Session::config_issues`].
+/// `$PATHLAMP_CONFIG`, else the reader's own (see [`config_file`]), with
+/// the base and profile files beside it and the `--profile` names, then
+/// `$PATHLAMP` and the `--set` assignments over them, and the user's
+/// state and cache directories. A broken file does not stop the session;
+/// see [`Session::config_issues`].
 pub fn session() -> Session {
     let system = match current_os() {
         Os::Windows => System::Windows,

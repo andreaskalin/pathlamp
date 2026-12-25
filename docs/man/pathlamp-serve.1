@@ -34,7 +34,7 @@ Use this glyph set whatever the locale and TERM say; `render` and a viewer that 
 Use the light or the dark theme, whatever the terminal says
 .TP
 \fB\-\-config\fR \fI<PATH>\fR
-Read configuration from PATH instead of the default location (`$PATHLAMP_CONFIG`, else `$XDG_CONFIG_HOME/pathlamp/config.toml`, else `~/.config/pathlamp/config.toml`)
+Read configuration from PATH instead of the default location (`$PATHLAMP_CONFIG`, else `$XDG_CONFIG_HOME/pathlamp/config.toml`, else `~/.config/pathlamp/config.toml`, on Windows `%APPDATA%\\pathlamp\\config.toml`)
 .TP
 \fB\-\-profile\fR \fI<NAME>\fR
 Layer the configuration profile NAME (`profiles/NAME.toml` in the configuration directory) over the base file; repeat to layer several, later winning. Replaces the `profile` setting. This is not a key profile: for the key bindings use `\-\-keys`
