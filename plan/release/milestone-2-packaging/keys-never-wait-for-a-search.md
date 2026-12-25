@@ -15,16 +15,16 @@ so that no pattern and no file can freeze the viewer.
 
 ## Acceptance criteria
 
-- [ ] With a search held: a key typed is drawn, Escape works, and Enter and then `n`
+- [x] With a search held: a key typed is drawn, Escape works, and Enter and then `n`
       end as if the search were instant. The table in search-does-not-freeze holds.
-- [ ] A key typed in `name.*zzz|v` on one line of 1 MB is drawn within a frame in a
+- [x] A key typed in `name.*zzz|v` on one line of 1 MB is drawn within a frame in a
       release build (29 to 48 ms after search-only-what-is-shown).
-- [ ] Compiling a pattern is on the worker too. The text is shared, not copied.
-- [ ] The number of workers that cannot be stopped yet has a limit (4).
-- [ ] The cases of reload_while_typing pass with the search held as well.
-- [ ] A property test: random keys, reloads, closes and moves with random delays end
+- [x] Compiling a pattern is on the worker too. The text is shared, not copied.
+- [x] The number of workers that cannot be stopped yet has a limit (4).
+- [x] The cases of reload_while_typing pass with the search held as well.
+- [x] A property test: random keys, reloads, closes and moves with random delays end
       in the state of an instant search. Stress before the merge.
-- [ ] Requests over the socket and `keys.feed` wait on the loop, as today.
+- [x] Requests over the socket and `keys.feed` wait on the loop, as today.
 
 ## Execution notes
 
@@ -194,3 +194,9 @@ the merge, each with a red test:
 Left as limits: a `v` that waits over a reload that changes the text begins without the
 marks the reload took; a file rewritten, not added to, faster than it can be searched
 starves the search until Escape.
+
+**Verified (orchestrator, 2026-12-25):** `xtask red` passed, 19 of 19; full `xtask ci` passed on
+f7e423ab and, with the day's `main` merged in, on c8c9ed64. Stress, pinned to one CPU: 9 of
+12 rounds passed. The three others: a time comparison disturbed for a moment
+(`search_at_start_budget`, the same without this branch; it compares the fastest of five now),
+a test program deleted by a clean-up, and a full disk.

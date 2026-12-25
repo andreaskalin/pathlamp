@@ -310,7 +310,7 @@ is `pathlamp`, P94, Andreas 2026-12-13):
 * [ ] [A test program that dies says how, and the one on macOS is explained](milestone-2-packaging/test-program-died-on-macos.md) — 3 pts (found 2026-12-24 by CI on macOS; split roles)
 * [x] [Matching and positions cost what the text does, and can be stopped](milestone-2-packaging/search-matching-linear.md) — 5 pts (split from search-does-not-freeze, 2026-12-24; before 0.2.0; split roles)
 * [x] [The prompt looks for the first match and the rows shown](milestone-2-packaging/search-only-what-is-shown.md) — 5 pts (split from search-does-not-freeze, 2026-12-24; before 0.2.0; after search-matching-linear; split roles)
-* [ ] [Keys never wait for a search](milestone-2-packaging/keys-never-wait-for-a-search.md) — 8 pts (split from search-does-not-freeze, 2026-12-24; before 0.2.0; after search-only-what-is-shown; split roles)
+* [x] [Keys never wait for a search](milestone-2-packaging/keys-never-wait-for-a-search.md) — 8 pts (split from search-does-not-freeze, 2026-12-24; before 0.2.0; after search-only-what-is-shown; split roles)
 * [ ] [A request that searches does not hold the viewer](milestone-2-packaging/requests-never-hold-the-viewer.md) — 5 pts (split from search-does-not-freeze, 2026-12-24; after 0.2.0; after keys-never-wait-for-a-search; split roles)
 * [ ] [`search.matches` has a limit and says so](milestone-2-packaging/search-matches-limit.md) — 2 pts (split from search-does-not-freeze, 2026-12-24; after 0.2.0; split roles)
 * [ ] [`/^$` goes to the empty lines](milestone-2-packaging/search-finds-empty-lines.md) — 2 pts (found 2026-12-24 by the review of search-takes-a-pattern; split roles)
