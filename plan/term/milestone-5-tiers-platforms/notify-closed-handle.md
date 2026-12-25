@@ -7,7 +7,7 @@ so that nothing in pathlamp stands still because of it.
 ## Refinement
 
 * **Found 2026-12-25** by the `windows` job on `main` (run 51820243225): a test of
-  `windows_names` did not end in 60 seconds. It happened in 15 of about 7,300 runs of the three
+  `windows_names` did not end in 60 seconds. It happened in 17 of about 7,300 runs of the three
   tests side by side, never with one at a time.
 * **The cause, from the stacks of a hung process** (run 51824240036): `notify` 8.2.0 closes a
   watched directory's handle before the last completion has run. A change already on its way
