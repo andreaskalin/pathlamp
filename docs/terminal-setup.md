@@ -147,8 +147,9 @@ cmd. In WSL pathlamp is a Linux program, and goes by `TERM` as on Linux.
 What is said here about pathlamp was tested by programs in a Windows
 pseudo-console, except where it says that it is not tested. By hand it
 was tried in Windows Terminal on Windows 11: scrolling with keys and the
-wheel, a click, a resize, a search for a word with `å`, `ä` or `ö`, and
-quitting. No other terminal was tried on Windows.
+wheel, a click, a resize, a search for a word with `å`, `ä` or `ö`,
+marking with the mouse and copying, following links, an editor and
+back, Ctrl-C, Ctrl-Break and quitting. No other terminal was tried on Windows.
 
 **Your configuration** is `%APPDATA%\pathlamp\config.toml`, the same
 file from PowerShell, `cmd` and Git Bash (see
@@ -182,10 +183,14 @@ they keep the form that begins with `\\?\`: a path over 259 characters, a
 name such as `aux.md`, and a name that ends in a dot or a space.
 
 **Copying** on your own machine goes through `clip.exe`, which is part
-of Windows (not tested in the viewer).
+of Windows.
 
-**Mouse.** pathlamp gets the clicks, the drags and the wheel (drags are
-not tested). With `Shift` held, a drag is Windows Terminal's own selection.
+**The editor** is Notepad when nothing else is set. Notepad on Windows 11
+opens the file in a tab: the viewer is back when you close that tab, and
+the rest of Notepad can stay open. Until then the terminal shows the
+shell's screen, and you change back to its window yourself.
+
+**Mouse.** pathlamp gets the clicks, the drags and the wheel. With `Shift` held, a drag is Windows Terminal's own selection.
 The key `M` releases the mouse, so that you can select without `Shift`;
 press `M` again to take it back.
 

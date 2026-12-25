@@ -75,7 +75,7 @@ Adjustment reports, review findings and milestone-end results are in
 * [x] [Keys, pastes and resizes come from the Windows console](milestone-5-tiers-platforms/windows-console-input.md) — 5 pts (Andreas, 2026-12-24, P113; before 0.2.0; after windows-console-modes; split roles)
 * [x] [pathlamp knows what Windows Terminal can do](milestone-5-tiers-platforms/windows-caps.md) — 3 pts (Andreas, 2026-12-24, P113; before 0.2.0; split roles)
 * [x] [`pathlamp FILE` opens the viewer on Windows](milestone-5-tiers-platforms/windows-viewer.md) — 5 pts (Andreas, 2026-12-24, P113; before 0.2.0; after windows-console-input and windows-caps; split roles)
-* [ ] [The Windows viewer is documented, and its first use mended](milestone-5-tiers-platforms/windows-viewer-tried.md) — 2 pts (Andreas, 2026-12-24, P113; before 0.2.0; after windows-viewer; one agent)
+* [x] [The Windows viewer is documented, and its first use mended](milestone-5-tiers-platforms/windows-viewer-tried.md) — 2 pts (Andreas, 2026-12-24, P113; before 0.2.0; after windows-viewer; one agent)
 * [x] [Paths on Windows are written as people write them](milestone-5-tiers-platforms/windows-plain-paths.md) — 2 pts (found 2026-12-24 by the first run of the viewer on Windows; before 0.2.0; after windows-viewer; split roles)
 * [x] [Ctrl-Break gives the Windows console back](milestone-5-tiers-platforms/windows-ctrl-break.md) — 2 pts (found 2026-12-24 by the implementer of windows-viewer; before 0.2.0; after windows-viewer; split roles)
 * [x] [Opening a file on Windows never runs the program beside it](milestone-5-tiers-platforms/windows-open-runs-nothing.md) — 3 pts (found 2026-12-25 by the review of the Windows viewer; security; before 0.2.0; split roles)
