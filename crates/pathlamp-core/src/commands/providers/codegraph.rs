@@ -45,7 +45,7 @@ const OUTPUT_LIMIT: usize = 1 << 20;
 
 /// The provider of the canonical `root`, if it has a `.codegraph/`
 /// directory of its own (not a link to anywhere else) and the program
-/// is found on `PATH`.
+/// is found on `PATH`; never on Windows ([`program_on`]).
 pub(super) fn of(root: &Path) -> Option<Arc<dyn Provider>> {
     let index = std::fs::symlink_metadata(root.join(".codegraph")).ok()?;
     if !index.is_dir() {
@@ -59,8 +59,14 @@ pub(super) fn of(root: &Path) -> Option<Arc<dyn Provider>> {
     }))
 }
 
-/// The program in the directories of `path`, on `os`.
-fn program_on(_os: Os, path: Option<&OsStr>) -> Option<PathBuf> {
+/// The program in the directories of `path`, on `os`. None on Windows:
+/// npm installs a `codegraph.cmd` there, which starts `node` by its name,
+/// and `cmd` looks for that in the working directory first, where a
+/// project may have put its own.
+fn program_on(os: Os, path: Option<&OsStr>) -> Option<PathBuf> {
+    if os == Os::Windows {
+        return None;
+    }
     spawn::resolve(PROGRAM, None, path)
 }
 
@@ -197,8 +203,6 @@ fn child_environment() -> Vec<(OsString, Option<OsString>)> {
 mod tests {
     use super::*;
 
-    /// npm's `codegraph.cmd` starts `node` through `cmd`, which looks in
-    /// the working directory first: a project could bring its own.
     #[test]
     fn on_windows_the_program_is_not_used_even_when_it_is_there() {
         let temp = tempfile::tempdir().unwrap();
