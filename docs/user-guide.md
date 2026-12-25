@@ -167,6 +167,8 @@ A link to a web address is not opened: it is copied, or handed to a
 program of your choice, as `docs/configuration.md` describes under
 "External links". On Windows, showing a document contacts no other server
 that its text names (`\\server\share\x.md`); following a link to one does.
+The document's own server, the project root's, and a drive letter you have
+mapped count as yours.
 Following a link, opening another file, going to a
 heading, to a search result or to a definition is a jump, and every jump
 is remembered in the history.

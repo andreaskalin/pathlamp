@@ -45,9 +45,12 @@ so that it cannot learn that I read it, or get a hash of my password.
   and `fs.resolve` (so also the copied path of a link, and the command line). The target as
   written and the joined path are both tried, before anything is looked at.
 * `Sight::canonical_under` is the helper for the `tags` reads.
-* A generated document has no directory. The session keeps what each was made for
-  (`Open::project_of`), and its server is the document's own; else it is that of the
-  directory pathlamp was started in.
+* The project root's server counts as the reader's own, as the document's does: a name not
+  found beside the document is looked for under a root on a share. So does a mapped drive.
+* A generated document has no directory. The session keeps the `Origin` of each: the project
+  it was made for, whose server is the document's own, or the reader, who named the files of
+  the command line (`results:args`), which are looked at anywhere. With neither, the server
+  is that of the directory pathlamp was started in.
 * `sym.*` on a line of a results list takes no project root from a file that is unchecked.
 
 ## Acceptance criteria

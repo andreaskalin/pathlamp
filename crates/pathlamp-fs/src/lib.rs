@@ -83,7 +83,9 @@ pub enum Ask {
 ///
 /// A target on another server than `from`'s directory is not looked at
 /// and comes back `unchecked`: on Windows a look alone contacts that
-/// server. [`resolve_in`] looks when the reader asks.
+/// server. The project root's server is the reader's own as well: a name
+/// that is not found beside the document is looked for under a root on a
+/// share. [`resolve_in`] looks anywhere when the reader asks.
 pub fn resolve(target: &str, from: &Path, fallback_root: &Path) -> Resolved {
     resolve_in(&Sight::default(), Ask::Text, target, from, fallback_root)
 }
