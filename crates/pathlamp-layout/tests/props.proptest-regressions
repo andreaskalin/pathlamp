@@ -6,3 +6,5 @@
 # everyone who runs the test benefits from these saved cases.
 cc 6e9faddccf886f18ac06ba13b74879b6aff3fcc9d48a7e47f61fce1ccd192bc8 # shrinks to md = " * * é\n\t\u{1b}*", w = 1, mask = [false]
 cc 87e6e076d45e6191437ed586e93d5c4a9da80e540ec7773baa2fe62978e1d9be # shrinks to md = "| a | b |\n|---|---|\nᤳ𑶓", w = 1, mask = [false]
+cc 49974ca937085f1dc7adb8bad2c5db3106a43e67721230a1c78da34e671fd235 # shrinks to md = "- [ ] > ```rust\n      > a rather long line of code\n      >\n      > \tx\u{1b}\n      > ```\n      >\n      > > - ```\n      > >   code line\n      > >   ```\n", w = 1, glyphs = Unicode, mask = [false]
+cc b8618db48f570649e3c5f0698f6a1c22da7c1d76a9a64c811860f7b1ab209a37 # shrinks to md = "- [ ] > [!NOTE]\n      > > [!NOTE]\n      > > - ```\n      > >   code line\n      > >   ```\n", w = 1, glyphs = Unicode, mask = [false]
