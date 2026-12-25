@@ -410,6 +410,18 @@ fn windows_target_installed(installed: &str) -> bool {
     installed.lines().any(|line| line.trim() == WINDOWS_TARGET)
 }
 
+/// The Windows targets the `windows-lint` step accepts, gnu first.
+const WINDOWS_TARGETS: [&str; 2] = ["x86_64-pc-windows-gnu", "x86_64-pc-windows-msvc"];
+
+/// The macOS target the `mac-lint` step checks against.
+const MAC_TARGETS: [&str; 1] = ["aarch64-apple-darwin"];
+
+/// The first of `targets` that `installed` (the output of `rustup target
+/// list --installed`) lists, matched exactly.
+fn first_installed_target<'a>(_installed: &str, _targets: &[&'a str]) -> Option<&'a str> {
+    None
+}
+
 /// Lints every target of the workspace for Windows, so that Windows-only
 /// compile errors (mostly in test code) show up here and not in a CI run.
 /// It runs in its own target directory, so the host build stays valid, and
@@ -1204,23 +1216,69 @@ mod tests {
     #[test]
     fn the_windows_target_is_found_in_the_installed_list() {
         let list = "x86_64-pc-windows-gnu\nx86_64-unknown-linux-gnu\n";
-        assert!(windows_target_installed(list));
-        assert!(windows_target_installed("x86_64-pc-windows-gnu"));
+        assert_eq!(
+            first_installed_target(list, &WINDOWS_TARGETS),
+            Some("x86_64-pc-windows-gnu")
+        );
+        assert_eq!(
+            first_installed_target("x86_64-pc-windows-gnu", &WINDOWS_TARGETS),
+            Some("x86_64-pc-windows-gnu")
+        );
     }
 
     #[test]
-    fn the_windows_target_is_not_found_when_absent_or_only_similar() {
-        assert!(!windows_target_installed(""));
-        assert!(!windows_target_installed("x86_64-unknown-linux-gnu\n"));
-        assert!(!windows_target_installed(
-            "x86_64-pc-windows-gnullvm\nx86_64-pc-windows-msvc\n"
-        ));
+    fn the_msvc_windows_target_is_found_when_gnu_is_not_installed() {
+        let list = "x86_64-unknown-linux-gnu\nx86_64-pc-windows-msvc\n";
+        assert_eq!(
+            first_installed_target(list, &WINDOWS_TARGETS),
+            Some("x86_64-pc-windows-msvc")
+        );
+    }
+
+    #[test]
+    fn the_gnu_windows_target_is_preferred_when_both_are_installed() {
+        let list = "x86_64-pc-windows-msvc\nx86_64-pc-windows-gnu\n";
+        assert_eq!(
+            first_installed_target(list, &WINDOWS_TARGETS),
+            Some("x86_64-pc-windows-gnu")
+        );
+    }
+
+    #[test]
+    fn no_windows_target_is_found_when_absent_or_only_similar() {
+        assert_eq!(first_installed_target("", &WINDOWS_TARGETS), None);
+        assert_eq!(
+            first_installed_target("x86_64-unknown-linux-gnu\n", &WINDOWS_TARGETS),
+            None
+        );
+        assert_eq!(
+            first_installed_target("x86_64-pc-windows-gnullvm\n", &WINDOWS_TARGETS),
+            None
+        );
+    }
+
+    #[test]
+    fn the_mac_target_is_found_only_when_installed() {
+        assert_eq!(
+            first_installed_target("aarch64-apple-darwin\n", &MAC_TARGETS),
+            Some("aarch64-apple-darwin")
+        );
+        assert_eq!(
+            first_installed_target("x86_64-pc-windows-msvc\n", &MAC_TARGETS),
+            None
+        );
     }
 
     #[test]
     fn the_windows_lint_runs_right_after_clippy() {
         let at = |name| CI_ORDER.iter().position(|n| *n == name).unwrap();
         assert_eq!(at("windows-lint"), at("clippy") + 1);
+    }
+
+    #[test]
+    fn the_mac_lint_runs_right_after_windows_lint() {
+        let at = |name| CI_ORDER.iter().position(|n| *n == name).unwrap();
+        assert_eq!(at("mac-lint"), at("windows-lint") + 1);
     }
 
     #[test]
