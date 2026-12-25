@@ -40,6 +40,18 @@ impl std::fmt::Display for StartError {
 
 impl std::error::Error for StartError {}
 
+/// The variables a program started on `os` gets beside those of `env`,
+/// where `inherited` says whether pathlamp's own environment has a
+/// variable.
+pub fn added_env_on(
+    os: crate::os::Os,
+    inherited: &dyn Fn(&str) -> bool,
+    env: &[(OsString, Option<OsString>)],
+) -> Vec<(OsString, OsString)> {
+    let _ = (os, inherited, env);
+    Vec::new()
+}
+
 /// Sets (`Some`) or removes (`None`) each variable of `env` in the
 /// environment `command` inherits from pathlamp.
 pub(crate) fn apply_env(command: &mut std::process::Command, env: &[(OsString, Option<OsString>)]) {
