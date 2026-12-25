@@ -37,6 +37,7 @@ use pathlamp_fs::WalkOptions;
 use pathlamp_index::{Index, Match};
 use pathlamp_model::{Document, SymbolRole};
 use pathlamp_nav::Found;
+use pathlamp_platform::paths;
 use serde_json::json;
 
 use crate::jobs::{Done, Handle, Jobs, Work, Worker, number};
@@ -392,7 +393,7 @@ impl Project<'_> {
             let mut files: Vec<String> =
                 pathlamp_fs::walk_while(&self.root, WalkOptions::default(), || !(self.cancelled)())
                     .filter_map(|path| {
-                        let relative = path.strip_prefix(&self.root).ok()?;
+                        let relative = paths::below(&path, &self.root)?;
                         let parts: Vec<_> = relative
                             .components()
                             .map(|c| c.as_os_str().to_str())

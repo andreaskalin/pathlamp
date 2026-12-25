@@ -3,6 +3,8 @@
 
 use std::path::{Path, PathBuf};
 
+use pathlamp_platform::paths;
+
 use crate::classify::{Class, classify};
 
 /// Which files a walk leaves out.
@@ -27,7 +29,9 @@ impl Default for WalkOptions {
 /// The files under `root` that [`classify`](crate::classify) calls
 /// text, in path order. Symbolic links are not followed and `.git` is
 /// never entered. What cannot be read (a directory, a file whose
-/// content would decide) is left out: a walk never fails.
+/// content would decide) is left out: a walk never fails. Under a
+/// canonical `root` the paths have the canonical form
+/// ([`paths::canonicalize`]).
 pub fn walk(root: &Path, options: WalkOptions) -> Vec<PathBuf> {
     let mut files: Vec<PathBuf> = walk_while(root, options, || true).collect();
     files.sort();
@@ -96,12 +100,14 @@ pub fn walk_typed_while(
         .filter(|entry| entry.file_type().is_some_and(|kind| kind.is_file()))
         .map(ignore::DirEntry::into_path)
         .filter(|path| is_listed_file(path))
+        .map(paths::plain)
 }
 
 /// A walk of `root` with the filters of `options`, in name order, that
-/// never enters `.git`: what [`walk`] reads, files and directories.
+/// never enters `.git`: what [`walk`] reads, files and directories. Its
+/// paths are to be read as they are, and given through [`paths::plain`].
 pub(crate) fn builder(root: &Path, options: WalkOptions) -> ignore::WalkBuilder {
-    let mut walker = ignore::WalkBuilder::new(root);
+    let mut walker = ignore::WalkBuilder::new(paths::literal(root));
     walker
         .standard_filters(options.ignore)
         .hidden(!options.hidden)
