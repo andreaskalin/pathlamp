@@ -44,6 +44,11 @@ const BYTE_DELAY: Duration = Duration::from_millis(5);
 /// ended: nothing signals it.
 const EXIT_POLL: Duration = Duration::from_millis(20);
 
+/// How often [`Harness::spawn`] asks for a terminal before it gives up,
+/// and the pause between two calls: 1.9 s of waiting in all.
+const OPEN_ATTEMPTS: u32 = 20;
+const OPEN_PAUSE: Duration = Duration::from_millis(100);
+
 /// How the child is started, beyond its path, arguments and size.
 #[derive(Debug, Clone)]
 pub struct Options {
@@ -130,10 +135,16 @@ fn pty_error(error: impl std::fmt::Display) -> Error {
 /// Calls `open` until it succeeds, at most `attempts` times, with
 /// `pause` between two calls; the error is the last one.
 fn open_again<T, E>(
-    _attempts: u32,
+    attempts: u32,
     mut open: impl FnMut() -> Result<T, E>,
-    _pause: impl FnMut(),
+    mut pause: impl FnMut(),
 ) -> Result<T, E> {
+    for _ in 1..attempts {
+        if let Ok(opened) = open() {
+            return Ok(opened);
+        }
+        pause();
+    }
     open()
 }
 
@@ -203,24 +214,35 @@ impl Harness {
         let home = tempfile::Builder::new()
             .prefix("pathlamp-ptytest-")
             .tempdir()?;
-        // Two steps of `portable-pty` are not thread-safe, so one
-        // harness at a time opens its terminal and spawns:
+        // One harness at a time opens its terminal and spawns:
         //
-        // * `openpty`, on macOS: several threads opening terminals at
-        //   once failed there ("failed to openpty: Unknown error: -6").
-        //   Its libc finds the new terminal's name with `ptsname`,
-        //   which POSIX does not require to be thread-safe.
         // * Building a command reads the password database (`getpwuid`)
         //   when this process has no `SHELL`, as in a CI job, and musl's
         //   lookup shares unlocked static buffers, so two at once can
         //   corrupt the heap.
+        // * `openpty` has failed on macOS. Several threads opening at
+        //   once got "failed to openpty: Unknown error: -6", and with
+        //   this lock in place one open among many still got "Device not
+        //   configured" (`ENXIO`, 2026-12-25). Likely, but not shown: a
+        //   terminal that is being closed, in this process or another,
+        //   is given out again before it is ready. The lock cannot
+        //   prevent that, as terminals are closed at any time, so
+        //   `openpty` is also called again after an error.
+        //
+        // The lock stays held during those pauses: an open has failed,
+        // so the other threads are not to add to the opens meanwhile,
+        // and the wait is short and bounded.
         static SPAWN: Mutex<()> = Mutex::new(());
         let spawning = SPAWN
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner());
-        let pair = native_pty_system()
-            .openpty(pty_size(size))
-            .map_err(pty_error)?;
+        // Every error is tried again: `portable-pty` gives it as text.
+        let pair = open_again(
+            OPEN_ATTEMPTS,
+            || native_pty_system().openpty(pty_size(size)),
+            || std::thread::sleep(OPEN_PAUSE),
+        )
+        .map_err(pty_error)?;
         let mut command = CommandBuilder::new(bin.as_ref());
         if options.no_query {
             command.arg("--no-query");
