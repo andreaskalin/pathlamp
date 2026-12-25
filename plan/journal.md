@@ -22,6 +22,10 @@ for the answer, since the Windows console never passes that query on; it fails w
 asks nothing. Windows Terminal makes written-out `file://` text clickable by itself: documented,
 not ours to stop. A full suite failed once on a rule of our own (no `temp_dir()` in tests), and
 a red check after a suite in the same worktree made its `target` 114 GB.
+The full CI then failed on `windows`: a test hung. The stacks of a hung process, taken by a
+debugger on GitHub's Windows, showed `notify` 8.2.0 reading on a handle that it had closed and
+that Windows had given to somebody else (**notify-closed-handle**); 5,578 runs with 8.2.2 did not
+hang. Andreas's brother saw a newer cargo warn of the manifests' `homepage`: removed.
 
 **2026-12-25. 0.1.1 is published, and Windows is mended before 0.2.0.** Andreas's brother
 installed 0.1.0 on macOS 27 and saw the screen a row off in Apple's Terminal, which prints

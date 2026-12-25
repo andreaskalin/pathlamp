@@ -11,16 +11,21 @@ file. Progress bars: `python3 plan/status.py`, never here.
 Updated 2026-12-25, night. **pathlamp 0.1.1 is on crates.io** (tag `v0.1.1` on `4d478d0d`),
 the first publish by GitHub. `main` has version 0.1.1 and all of the day; no story branch is
 open but `file-links` (kept for after 0.2.0; the review is in windows-file-links).
-Full CI on `main` at f5567080: run 51820243225, started 17:14 UTC: look.
+Full CI on `main` at 108d807a: **run 51825672900, started 2026-12-25 evening: read it first.**
+The run before it (51820243225) was green on every Linux job that ended, and red on `windows`:
+a hang in `notify` 8.2.0, mended by 8.2.2 (notify-closed-handle).
 
 **To do for 0.2.0** (P111, P113; Andreas says when to publish):
 
-1. That run green: `linux-musl` above all (mended by musl-two-slashes), `windows` (new test
-   files), `macos` (`macos-arm64` often gets no machine).
-2. ⚠️ **Andreas tries the Windows binary** (`untracked/windows/pathlamp.exe`, f556708)
-   by `untracked/demos-2026-12-25-windows.md`: copying and dragging, an editor and back. It is
-   the last criterion of **windows-viewer-tried**; what he finds is mended or filed.
+1. That run green: `linux-musl` (mended by musl-two-slashes, seen here only for its test),
+   `windows` (several new test files), `macos` (hours; `macos-arm64` often gets no machine).
+2. ⚠️ **Andreas tries the Windows binary** (`untracked/windows/pathlamp.exe`, 108d807a) by
+   `untracked/demos-2026-12-25-windows.md`: copying and dragging, an editor and back. It is the
+   last criterion of **windows-viewer-tried**; what he finds is mended or filed.
 3. His word, then `docs/releasing.md`.
+
+`cargo install` on a Mac with a newer cargo than ours warned of `homepage` in every manifest
+(his brother): the field is gone from `main`. `release-0.1.1` still warns.
 
 Release notes of 0.2.0: bookmarks and search history of 0.1.x on Windows are not found again; a
 configuration under `HOME\.config` there moves to `%APPDATA%\pathlamp`; more file types are
