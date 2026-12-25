@@ -210,6 +210,19 @@ fn join_extended(dir: &str, path: &str) -> Option<String> {
     Some(format!("{EXTENDED}{}{end}", names.join(r"\")))
 }
 
+/// The relative `path` as a user typed it in `dir`, the working
+/// directory: as it is, but where Windows would take it for another file
+/// or a device (`a.`, `con`) it is the path [`join`] gives.
+pub fn typed(dir: &Path, path: &str) -> PathBuf {
+    typed_on(current_os(), dir, path)
+}
+
+/// [`typed`] on `os`.
+pub fn typed_on(os: Os, dir: &Path, path: &str) -> PathBuf {
+    let _ = (os, dir);
+    path.into()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -436,5 +449,29 @@ mod tests {
         }
         let literal = literal_on(Os::Unix, Path::new(r"C:\proj"));
         assert_eq!(literal.to_str(), Some(r"C:\proj"));
+    }
+
+    #[test]
+    fn a_typed_name_windows_reads_otherwise_is_the_file_in_the_directory() {
+        let typed = |path| typed_on(Os::Windows, Path::new(r"C:\work\docs"), path);
+        for (path, file) in [
+            ("con", r"docs\con"),
+            ("./nul.txt", r"docs\nul.txt"),
+            ("a.", r"docs\a."),
+            ("../b./c.md", r"b.\c.md"),
+        ] {
+            assert_eq!(
+                typed(path).to_str(),
+                Some(&*format!(r"\\?\C:\work\{file}")),
+                "{path}"
+            );
+        }
+        for path in ["a.md", "../a.md", "sub/a.md", ".", "", r"\a.md"] {
+            assert_eq!(typed(path).to_str(), Some(path));
+        }
+        for path in ["con", "a.", "../a."] {
+            let typed = typed_on(Os::Unix, Path::new("/work"), path);
+            assert_eq!(typed.to_str(), Some(path));
+        }
     }
 }

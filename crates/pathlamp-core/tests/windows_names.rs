@@ -13,6 +13,7 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use pathlamp_core::Session;
+use pathlamp_core::config_files::{ConfigSpec, load};
 use pathlamp_platform::paths;
 use serde_json::{Value, json};
 
@@ -267,6 +268,154 @@ fn a_name_in_the_text_is_a_link_to_the_one_file_that_ends_with_it() {
     let mut session = Session::new();
     let links = call(&mut session, "doc.links", json!({"path": notes}));
     assert_eq!(links["links"][0]["target"], "sub/x/aux.md", "{links}");
+}
+
+/// Nor is the console opened for a name that is nowhere.
+#[test]
+fn a_typed_name_that_is_nowhere_is_not_found() {
+    bounded(|| {
+        let project = Project::new();
+        let document = project.write("doc.md", "# Doc\n");
+        for open in [false, true] {
+            for typed in ["con", "nul", "docs/con", "a."] {
+                let mut session = Session::new();
+                if open {
+                    call(&mut session, "doc.open", json!({"path": document}));
+                }
+                let error = session
+                    .dispatch("nav.goto", json!({"path": typed}))
+                    .expect_err(typed);
+                assert_eq!(error.code(), 1001, "{typed}: {error:?}");
+            }
+        }
+    });
+}
+
+/// The directory of a file whose path is extended is the one that is
+/// open, in its order.
+#[test]
+fn the_directory_of_a_file_with_an_extended_path_is_the_plain_one() {
+    let project = Project::new();
+    let largest = project.write("a.md", "# Largest\n");
+    let file = project.write("aux.md", "# Aux\n");
+    project.write("z.md", "#\n");
+    let mut session = Session::new();
+    call(&mut session, "dir.open", json!({"path": project.plain()}));
+    call(&mut session, "dir.sort", json!({"by": "size"}));
+    call(&mut session, "doc.open", json!({"path": file}));
+    call(&mut session, "dir.sibling", json!({"direction": "next"}));
+    assert_eq!(shown(&mut session).0, largest);
+    call(&mut session, "doc.open", json!({"path": file}));
+    call(&mut session, "dir.up", json!({}));
+    let directory = (project.plain(), "z.md\naux.md\na.md".to_owned());
+    assert_eq!(shown(&mut session), directory);
+}
+
+#[test]
+fn a_typed_path_is_completed_in_the_directory_of_that_name() {
+    bounded(|| {
+        let project = Project::new();
+        project.write(r"sub\other.md", "");
+        project.write(r"sub.\in.md", "");
+        project.write("con", "");
+        let document = project.write("doc.md", "");
+        let mut session = Session::new();
+        call(&mut session, "doc.open", json!({"path": document}));
+        for (typed, expected) in [
+            ("su", vec!["sub./", "sub/"]),
+            ("sub./", vec!["sub./in.md"]),
+            ("co", vec!["con"]),
+        ] {
+            let line = format!("doc.open path={typed}");
+            let cursor = line.len();
+            let result = call(
+                &mut session,
+                "prompt.complete",
+                json!({"line": line, "cursor": cursor}),
+            );
+            let mut found: Vec<&str> = result["candidates"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|word| word.as_str().unwrap().trim_start_matches("path="))
+                .collect();
+            found.sort_unstable();
+            assert_eq!(found, expected, "{typed}");
+        }
+    });
+}
+
+#[test]
+fn a_search_repeated_is_of_the_same_directory() {
+    let project = Project::new();
+    project.write(r"sub\other.md", "needle\n");
+    project.write(r"sub.\in.md", "needle\n");
+    let mut session = Session::new();
+    let directory = canonical(&project.root.join("sub."));
+    let params = json!({"pattern": "needle", "path": directory});
+    let first = job(&mut session, "search.tree", params);
+    assert_eq!(
+        first["files"],
+        json!([{"path": "sub./in.md", "matches": 1}])
+    );
+    // The project searched is the current document's.
+    let document = project.write("doc.md", "");
+    call(&mut session, "doc.open", json!({"path": document}));
+    let again = job(&mut session, "search.recall", json!({"index": 0}));
+    assert_eq!(again["files"], first["files"]);
+}
+
+#[test]
+fn a_definition_beside_a_file_with_an_extended_path_comes_first() {
+    let project = Project::new();
+    let from = project.write("aux.rs", "fn main() { dispatch(); }\n");
+    let elsewhere = project.write(r"b\b.rs", "fn dispatch() {}\n");
+    let beside = project.write("zz.rs", "fn dispatch() {}\n");
+    let mut session = Session::new();
+    session.set_cache_dir(None);
+    call(&mut session, "doc.open", json!({"path": from}));
+    job(&mut session, "sym.index", json!({}));
+    let found = call(&mut session, "sym.definition", json!({"name": "dispatch"}));
+    let found: Vec<&str> = found["candidates"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|symbol| symbol["location"]["path"].as_str().unwrap())
+        .collect();
+    assert_eq!(found, [beside, elsewhere]);
+}
+
+#[test]
+fn a_configuration_file_is_the_one_of_its_name() {
+    bounded(|| {
+        let project = Project::new();
+        let rules = project.write(r"rules\aux.toml", "");
+        let queries = project.write(r"queries\rust.\tags.scm", "");
+        project.write(r"profiles\b.toml", "");
+        let loaded = load(ConfigSpec {
+            file: Some(Path::new(&project.plain()).join("config.toml")),
+            profiles: vec!["con".to_owned()],
+            ..ConfigSpec::default()
+        });
+        let issues: Vec<(&str, &str)> = loaded
+            .issues
+            .iter()
+            .map(|issue| (issue.file.to_str().unwrap(), issue.message.as_str()))
+            .collect();
+        let of = |path: &str| {
+            issues
+                .iter()
+                .find(|(file, _)| *file == path)
+                .unwrap_or_else(|| panic!("nothing of {path}: {issues:?}"))
+                .1
+        };
+        assert!(of(&rules).contains("`aux`"), "{issues:?}");
+        if pathlamp_index::READS_QUERIES {
+            assert!(of(&queries).contains("`rust.`"), "{issues:?}");
+        }
+        let profile = format!(r"\\?\{}\profiles\con.toml", project.plain());
+        assert!(of(&profile).contains("not found"), "{issues:?}");
+    });
 }
 
 /// A drive letter for a directory, taken back on drop.
