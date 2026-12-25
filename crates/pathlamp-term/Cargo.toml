@@ -5,7 +5,6 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
-homepage.workspace = true
 description = "Terminal input and output for the pathlamp viewer; also ships a test fixture binary that nobody should install. Internal crate of the pathlamp viewer: no stable API, may change in any release; install `pathlamp` instead."
 readme = false
 exclude = ["/tests", "/proptest-regressions"]

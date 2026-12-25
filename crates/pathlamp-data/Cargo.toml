@@ -5,7 +5,6 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
-homepage.workspace = true
 description = "Formatted data for the pathlamp viewer: JSON, JSON Lines and XML text into rows that each show a range of the text. Internal crate of the pathlamp viewer: no stable API, may change in any release; install `pathlamp` instead."
 readme = false
 exclude = ["/tests", "/proptest-regressions"]
