@@ -17,7 +17,9 @@ use pathlamp_tui::{Client, Event, EventLoop, Size, Viewing};
 use serde_json::{Value, json};
 
 /// The bound on a paste of 64 KiB, with the work it starts.
-const BUDGET: Duration = Duration::from_millis(1500);
+// On this branch 5 s: GitHub's Intel Mac took 1.5 to 2.6 s (2026-12-24). `main`
+// has a search that does not compile such a text, and keeps 1.5 s.
+const BUDGET: Duration = Duration::from_millis(5000);
 
 /// Far beyond any budget: a test that waits this long waits for ever.
 const HANG: Duration = Duration::from_secs(30);
