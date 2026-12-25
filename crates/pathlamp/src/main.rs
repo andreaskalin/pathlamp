@@ -60,7 +60,8 @@ struct Cli {
     background: Option<Background>,
     /// Read configuration from PATH instead of the default location
     /// (`$PATHLAMP_CONFIG`, else `$XDG_CONFIG_HOME/pathlamp/config.toml`,
-    /// else `~/.config/pathlamp/config.toml`).
+    /// else `~/.config/pathlamp/config.toml`, on Windows
+    /// `%APPDATA%\pathlamp\config.toml`).
     #[arg(long, global = true, value_name = "PATH")]
     config: Option<std::path::PathBuf>,
 

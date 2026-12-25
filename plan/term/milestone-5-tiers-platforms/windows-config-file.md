@@ -20,13 +20,35 @@ so that my settings work with no variable set.
 
 ## Acceptance criteria
 
-- [ ] The choice is a pure function of the system and the variables, tested for each; Unix as
+- [x] The choice is a pure function of the system and the variables, tested for each; Unix as
       before.
-- [ ] On the Windows runner: an option and a user command in `%APPDATA%\pathlamp\config.toml`
+- [x] On the Windows runner: an option and a user command in `%APPDATA%\pathlamp\config.toml`
       work with `HOME` unset, and with `HOME` set to another directory.
-- [ ] The documentation is true for Windows.
+- [x] The documentation is true for Windows.
 
 ## Execution notes
 
 * **Crates:** pathlamp-config, pathlamp, docs. **Split roles** (P100).
 * **Points:** 2. **Model:** sonnet. Before 0.2.0.
+
+## As built (2026-12-25)
+
+* `config_file` decides from the text and `System` what an absolute path is: on Unix a
+  leading `/`; on Windows a drive with a root, or `\\server\name`, with either separator
+  (`\\?\C:\...` counts). `XDG_CONFIG_HOME` and `APPDATA` must be so; `PATHLAMP_CONFIG` and
+  `--config` are taken as written, as before.
+  So the Unix choice is the same when asked on a Windows build, where `Path::is_absolute`
+  refuses `/x`. The parts are joined by `Path::join`, the build's own separator: `\` in the
+  Windows binary, which is the only one that asks for `System::Windows` outside tests (the
+  acceptance tests expect the same of a Unix build asking for it).
+* `base.toml`, profiles, rules, queries and `editors.toml` are found from the user file's
+  directory and needed no change. There are no user theme files.
+* The other Windows tests that run `pathlamp run` or `render` directly, and `cargo xtask
+  smoke`, give it an `APPDATA` of its own. The pseudo-console harness clears the
+  environment already.
+* For the release notes: on Windows the configuration is `%APPDATA%\pathlamp`. A file
+  under `HOME\.config` that pathlamp found through Git Bash's `HOME` is no longer read
+  there; move it, or set `XDG_CONFIG_HOME` to that `.config`.
+
+**On Windows (orchestrator, 2026-12-25):** the tests failed on the red commits (run 51810163055)
+and pass with the implementation; run 51811005835, `cargo xtask smoke` too.

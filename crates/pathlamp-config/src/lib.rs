@@ -21,7 +21,7 @@ mod env;
 mod file;
 
 pub use env::flag;
-pub use file::{Issue, config_file};
+pub use file::{Issue, System, config_file};
 
 /// The default of `source.long_line_threshold`, in bytes.
 pub const DEFAULT_LONG_LINE_THRESHOLD: u64 = 20_000;

@@ -18,9 +18,26 @@ Layers, later winning. The order is fixed.
 7. Runtime: `config.set` and `config.toggle`.
 
 The configuration directory is `$XDG_CONFIG_HOME/pathlamp`, or
-`~/.config/pathlamp`. `--config PATH` or `PATHLAMP_CONFIG` names a
-different user file; the base file and the profiles are then read from
-that file's directory.
+`~/.config/pathlamp`; on Windows it is
+[`%APPDATA%\pathlamp`](#on-windows). `--config PATH` or
+`PATHLAMP_CONFIG` names a different user file; the base file, the
+profiles and everything else in the directory are then read from that
+file's directory.
+
+### On Windows
+
+The configuration directory is `%APPDATA%\pathlamp`, usually
+`C:\Users\you\AppData\Roaming\pathlamp`, and the user file is
+`%APPDATA%\pathlamp\config.toml`. `XDG_CONFIG_HOME`, when it is an
+absolute path (`D:\dir` or `\\server\share\dir`), comes before it.
+`HOME` is not asked, so PowerShell, `cmd` and Git Bash read the same
+file.
+
+Where this page writes `~/.config/pathlamp/`, read
+`%APPDATA%\pathlamp\` for a file of the configuration directory
+(`$env:APPDATA\pathlamp\` in PowerShell, `"$APPDATA/pathlamp/"` in Git
+Bash). In a `run` value `~/` is still your home directory, not the
+configuration directory: write such a path in full.
 
 ## Files
 
@@ -1038,7 +1055,8 @@ find a language's definitions and references by its **rule file**: TOML
 that says which scopes of the syntax are names, and of what kind. pathlamp
 ships a file for thirteen languages. Your own
 `rules/<language>.toml` in the configuration directory (beside the user
-file, so `~/.config/pathlamp/rules/rust.toml`) **replaces** the shipped
+file, so `~/.config/pathlamp/rules/rust.toml`, on Windows
+`%APPDATA%\pathlamp\rules\rust.toml`) **replaces** the shipped
 file of that language whole, or gives a language that has none its first
 file. There is no merging: what is in effect is always one file you can
 read.
@@ -1075,7 +1093,8 @@ names = ["if", "for", "while", "switch", "return", "print", "printf", "getline"]
 rule. The comment at the top of the shipped `rules/rust.toml` in
 `crates/pathlamp-highlight/` describes every key.
 
-To start from the shipped file:
+To start from the shipped file (the commands are for a Unix shell; for
+the directory on Windows see [On Windows](#on-windows)):
 
 ```bash
 mkdir -p ~/.config/pathlamp/rules
@@ -1105,7 +1124,8 @@ The default build (its `tree-sitter` feature is on by default) reads ten
 languages with a grammar and a **tags query** (`tags.scm`) instead of a rule file. Your own
 `queries/<language>/tags.scm` in the configuration directory (so
 `~/.config/pathlamp/queries/rust/tags.scm`, the path Helix and
-nvim-treesitter users know) **replaces** the bundled query of that
+nvim-treesitter users know; on Windows
+`%APPDATA%\pathlamp\queries\rust\tags.scm`) **replaces** the bundled query of that
 language whole, with the same rules as a rule file: no merging, `<language>`
 a language id (`queries/rs/tags.scm` is an unknown language and ignored),
 and `sym.rules` shows what is in effect:

@@ -3,6 +3,8 @@
 //! renderer, the transient core and the capabilities. Each step is one
 //! invocation, with the exit status and a word of the output it must
 //! have. The Windows job calls it after a build; it does not replace `ci`.
+//! Each run of the binary gets an empty `APPDATA`, so that no
+//! configuration of the machine's own is read on Windows.
 
 use std::io::Read;
 use std::path::Path;
@@ -149,10 +151,17 @@ pub fn run(options: &Options) -> bool {
     let Some(bin) = scripts::binary(options) else {
         return false;
     };
+    let appdata = match tempfile::tempdir() {
+        Ok(dir) => dir,
+        Err(why) => {
+            println!("xtask: smoke: cannot make a temporary directory: {why}");
+            return false;
+        }
+    };
     let mut failed = 0;
     for step in steps(cfg!(windows)) {
         let label = step.args.join(" ");
-        match execute(&bin, &options.root, &step) {
+        match execute(&bin, &options.root, appdata.path(), &step) {
             Ok(()) => println!("xtask: smoke: {label} passed"),
             Err(why) => {
                 failed += 1;
@@ -162,7 +171,7 @@ pub fn run(options: &Options) -> bool {
     }
     if let Some(plan) = server_plan(cfg!(windows)) {
         let label = plan.serve.join(" ");
-        match serve(&bin, &options.root, &plan) {
+        match serve(&bin, &options.root, appdata.path(), &plan) {
             Ok(()) => println!("xtask: smoke: {label} passed"),
             Err(why) => {
                 failed += 1;
@@ -182,19 +191,17 @@ const SERVER_TIMEOUT: Duration = Duration::from_secs(20);
 /// server to exit. A server still running when a step fails or the
 /// time is up is killed. On a failure the server's output (standard
 /// output and error) is part of the error.
-fn serve(bin: &Path, root: &Path, plan: &ServerPlan) -> Result<(), String> {
+fn serve(bin: &Path, root: &Path, appdata: &Path, plan: &ServerPlan) -> Result<(), String> {
     let mut server = retry_busy(|| {
-        Command::new(bin)
+        pathlamp(bin, root, appdata)
             .args(plan.serve)
-            .current_dir(root)
-            .stdin(Stdio::null())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
             .spawn()
     })
     .map_err(|e| format!("cannot run {}: {e}", bin.display()))?;
     let output = [collect(server.stdout.take()), collect(server.stderr.take())];
-    let outcome = serve_steps(bin, root, plan, &mut server);
+    let outcome = serve_steps(bin, root, appdata, plan, &mut server);
     if outcome.is_err() {
         let _ = server.kill();
     }
@@ -224,6 +231,7 @@ fn collect(pipe: Option<impl Read + Send + 'static>) -> thread::JoinHandle<Vec<u
 fn serve_steps(
     bin: &Path,
     root: &Path,
+    appdata: &Path,
     plan: &ServerPlan,
     server: &mut Child,
 ) -> Result<(), String> {
@@ -231,7 +239,7 @@ fn serve_steps(
     for (index, step) in plan.ctl.iter().enumerate() {
         let label = step.args.join(" ");
         loop {
-            match execute(bin, root, step) {
+            match execute(bin, root, appdata, step) {
                 Ok(()) => break,
                 Err(why) if index > 0 || Instant::now() >= deadline => {
                     return Err(format!("{label}: {why}"));
@@ -266,15 +274,20 @@ fn serve_steps(
     }
 }
 
-fn execute(bin: &Path, root: &Path, step: &Step) -> Result<(), String> {
-    let output = retry_busy(|| {
-        Command::new(bin)
-            .args(step.args)
-            .current_dir(root)
-            .stdin(Stdio::null())
-            .output()
-    })
-    .map_err(|e| format!("cannot run {}: {e}", bin.display()))?;
+/// The binary `bin`, to be run in `root` with no terminal on standard
+/// input.
+fn pathlamp(bin: &Path, root: &Path, appdata: &Path) -> Command {
+    let mut command = Command::new(bin);
+    command
+        .current_dir(root)
+        .env("APPDATA", appdata)
+        .stdin(Stdio::null());
+    command
+}
+
+fn execute(bin: &Path, root: &Path, appdata: &Path, step: &Step) -> Result<(), String> {
+    let output = retry_busy(|| pathlamp(bin, root, appdata).args(step.args).output())
+        .map_err(|e| format!("cannot run {}: {e}", bin.display()))?;
     let text = format!(
         "{}{}",
         String::from_utf8_lossy(&output.stdout),

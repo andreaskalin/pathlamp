@@ -176,22 +176,88 @@ impl Options {
     }
 }
 
+/// The family of systems whose places for a reader's configuration
+/// [`config_file`] knows.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum System {
+    /// Linux, macOS and the other Unixes.
+    Unix,
+    Windows,
+}
+
+impl System {
+    /// Whether `path` names the same place whatever the current drive
+    /// and directory are. Decided from the text: [`Path::is_absolute`]
+    /// answers for the system this was built for.
+    fn is_absolute(self, path: &Path) -> bool {
+        let text = path.as_os_str().as_encoded_bytes();
+        match self {
+            System::Unix => text.starts_with(b"/"),
+            System::Windows => {
+                let separator = |byte: &u8| matches!(byte, b'/' | b'\\');
+                match text {
+                    [drive, b':', root, ..] => drive.is_ascii_alphabetic() && separator(root),
+                    // A share: `\\server\name`.
+                    [first, second, share @ ..] if separator(first) && separator(second) => {
+                        let mut parts = share.split(separator);
+                        parts.by_ref().take(2).filter(|p| !p.is_empty()).count() == 2
+                    }
+                    _ => false,
+                }
+            }
+        }
+    }
+}
+
 /// The configuration file to read: `flag` (`--config`), else
-/// `$PATHLAMP_CONFIG`, else `$XDG_CONFIG_HOME/pathlamp/config.toml`
-/// (an absolute `XDG_CONFIG_HOME` only), else
-/// `~/.config/pathlamp/config.toml`. `env` looks a variable up; empty
-/// values count as unset. `None` when there is nowhere to look.
-pub fn config_file(flag: Option<&Path>, env: impl Fn(&str) -> Option<OsString>) -> Option<PathBuf> {
+/// `$PATHLAMP_CONFIG`, else `pathlamp/config.toml` under
+/// `$XDG_CONFIG_HOME` (an absolute one only), else under the reader's
+/// own configuration directory: `~/.config` on [`System::Unix`],
+/// `%APPDATA%` (an absolute one only) on [`System::Windows`], where
+/// `HOME` is not asked, so that every shell finds the same file. `env`
+/// looks a variable up; empty values count as unset. `None` when there
+/// is nowhere to look.
+pub fn config_file(
+    system: System,
+    flag: Option<&Path>,
+    env: impl Fn(&str) -> Option<OsString>,
+) -> Option<PathBuf> {
     let var = |name: &str| env(name).filter(|v| !v.is_empty()).map(PathBuf::from);
+    let absolute = |name: &str| var(name).filter(|path| system.is_absolute(path));
     if let Some(flag) = flag {
         return Some(flag.to_path_buf());
     }
     if let Some(path) = var("PATHLAMP_CONFIG") {
         return Some(path);
     }
-    let base = match var("XDG_CONFIG_HOME").filter(|p| p.is_absolute()) {
+    let base = match absolute("XDG_CONFIG_HOME") {
         Some(xdg) => xdg,
-        None => var("HOME")?.join(".config"),
+        None => match system {
+            System::Unix => var("HOME")?.join(".config"),
+            System::Windows => absolute("APPDATA")?,
+        },
     };
     Some(base.join("pathlamp").join("config.toml"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The file chosen on Windows when only `APPDATA` is set.
+    fn under_appdata(appdata: &str) -> Option<PathBuf> {
+        config_file(System::Windows, None, |name| {
+            (name == "APPDATA").then(|| OsString::from(appdata))
+        })
+    }
+
+    #[test]
+    fn a_share_takes_a_server_and_a_name_with_either_separator() {
+        for share in ["//server/share", r"\\server/share", r"\\?\C:\dir"] {
+            assert!(under_appdata(share).is_some(), "{share}");
+        }
+        for not_one in [r"\\", r"\\server", r"\\server\", r"\\\share"] {
+            assert_eq!(under_appdata(not_one), None, "{not_one}");
+        }
+    }
 }

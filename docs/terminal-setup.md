@@ -148,6 +148,10 @@ What is said here about pathlamp was tested by programs in a Windows
 pseudo-console, not by hand in Windows Terminal, except where it says
 that it is not tested.
 
+**Your configuration** is `%APPDATA%\pathlamp\config.toml`, the same
+file from PowerShell, `cmd` and Git Bash (see
+[configuration.md](configuration.md#on-windows)).
+
 **There is nothing to set.** Windows sets neither `TERM` nor a locale,
 so pathlamp asks the console itself whether it processes escape
 sequences. If it does, `pathlamp caps` shows `color: rgb (env)`,
