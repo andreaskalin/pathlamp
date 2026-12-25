@@ -289,6 +289,8 @@ jobs:
       - run: cargo test -p pathlamp --test windows_interrupts
       # The paths it shows, reports and copies.
       - run: cargo test -p pathlamp --test windows_paths
+      # The configuration is found under `APPDATA`, whatever `HOME` says.
+      - run: cargo test -p pathlamp --test windows_config
       # A document that is only shown contacts no server that it names:
       # the rule against what Windows reads in a path,
       - run: cargo test -p pathlamp-platform --test other_server
