@@ -12,6 +12,20 @@ were open then and are done now: the plan's checkboxes and
 
 ## Sessions
 
+**2026-12-25. 0.1.1 is published, and Windows is mended before 0.2.0.** Andreas's brother
+installed 0.1.0 on macOS 27 and saw the screen a row off in Apple's Terminal, which prints
+the `p` of a question it does not know (**questions-before-the-frame**). GitHub's Macs had
+hidden it: a light background makes pathlamp draw everything again. 0.1.1 has that and
+**windows-open-runs-nothing** (Windows runs `LICENSE.exe` when asked to open `LICENSE`), from
+a branch on the tag; the first publish by GitHub's trusted publishing. An opus review of
+the Windows viewer found that and four more: **windows-programs-found**,
+**windows-cmd-finds-its-own**, **windows-ctrl-c-in-a-program**, windows-file-links. Also:
+**windows-plain-paths** (its review found five faults), **windows-ctrl-break** (its review
+seven), **yanked-crates-fail**, **narrow-quoted-code-cell**, long-line-budgets-on-runners (in
+times a reference). Every Windows story was seen red and green on GitHub's Windows from
+temporary branches. The disk ran low three times, and a prune took a test program from a
+stress run under way.
+
 **2026-12-24, night. pathlamp has a viewer on Windows.** Andreas installed 0.1.0 on
 Windows 11 and met the refusal; the viewer was planned for 0.2.0 (P113) and built the same
 evening: console modes, input as records, capabilities, the viewer. It worked the first

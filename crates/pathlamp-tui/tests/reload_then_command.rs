@@ -7,14 +7,19 @@
 
 mod one_request_common;
 
-use std::rc::Rc;
-use std::sync::mpsc::Receiver;
+#[cfg(unix)]
+use std::{rc::Rc, sync::mpsc::Receiver};
 
 use one_request_common::*;
-use pathlamp_core::Session;
-use pathlamp_core::command::Event as Published;
-use pathlamp_core::config_files::{ConfigSpec, load};
-use serde_json::{Value, json};
+#[cfg(unix)]
+use pathlamp_core::{
+    Session,
+    command::Event as Published,
+    config_files::{ConfigSpec, load},
+};
+#[cfg(unix)]
+use serde_json::Value;
+use serde_json::json;
 
 /// `first` and then each of the view commands.
 fn then_each(first: &[Command]) -> Vec<Vec<Command>> {

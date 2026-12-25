@@ -32,6 +32,8 @@ pub use watch::{
 
 use std::path::{Component, Path, PathBuf};
 
+use pathlamp_platform::paths;
+
 /// A line and column, both 1-based. The column is 1 when the target gave
 /// only a line.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -76,11 +78,11 @@ pub fn resolve(target: &str, from: &Path, fallback_root: &Path) -> Resolved {
     } else if Path::new(name).is_absolute() {
         PathBuf::from(name)
     } else {
-        let beside = from_dir.join(name);
+        let beside = paths::join(from_dir, name);
         if beside.exists() {
             beside
         } else {
-            let under_root = root.join(name);
+            let under_root = paths::join(&root, name);
             if under_root.exists() {
                 under_root
             } else {
@@ -90,7 +92,7 @@ pub fn resolve(target: &str, from: &Path, fallback_root: &Path) -> Resolved {
     };
 
     let exists = path.exists();
-    let outside_root = !canonical_lossy(&path).starts_with(canonical_lossy(&root));
+    let outside_root = paths::below(&canonical_lossy(&path), &canonical_lossy(&root)).is_none();
     Resolved {
         path,
         exists,
@@ -203,9 +205,11 @@ fn canonical_lossy(path: &Path) -> PathBuf {
                 current.pop();
             }
             Component::CurDir => {}
+            // `C:` alone is the current directory of that drive.
+            Component::Prefix(_) => current.push(component),
             other => {
                 current.push(other);
-                if let Ok(real) = current.canonicalize() {
+                if let Ok(real) = paths::canonicalize(&current) {
                     current = real;
                 }
             }

@@ -461,8 +461,8 @@ fn foreground(registry: &mut Registry, run: &Run, command: &str) -> Result<Handl
         }
     };
     // Ignored before the terminal is given away, so that no Ctrl-C finds
-    // pathlamp in cooked mode unprotected; where signals do not exist
-    // there is nothing to ignore.
+    // pathlamp in cooked mode unprotected. A failure is no reason not to
+    // run the program.
     let handed = {
         let _ignored = signals::ignore_interrupts().ok();
         match handover.as_mut() {

@@ -161,6 +161,11 @@ it starts. It draws all three from version 1.6 on. When Windows opens
 Windows Terminal by itself for a program (as the default terminal), the
 variable is missing, and pathlamp does without the three.
 
+**Paths** are shown, copied and given to your editor as you write them,
+`C:\work\a.md`. Only where Windows might not find the same file by that,
+they keep the form that begins with `\\?\`: a path over 259 characters, a
+name such as `aux.md`, and a name that ends in a dot or a space.
+
 **Copying** on your own machine goes through `clip.exe`, which is part
 of Windows (not tested in the viewer).
 
@@ -170,7 +175,10 @@ The key `M` releases the mouse, so that you can select without `Shift`;
 press `M` again to take it back.
 
 **Keys.** There is no suspending on Windows: `Ctrl-Z` says so and the
-viewer goes on. `Ctrl-Space` does not reach pathlamp.
+viewer goes on. `Ctrl-Space` does not reach pathlamp. `Ctrl-Break` ends
+pathlamp, with the exit status 130, and gives the console back first, as
+closing the window does. While a program that pathlamp started has the
+terminal, `Ctrl-C` and `Ctrl-Break` are that program's.
 
 **The window title** is the shell's again when pathlamp ends.
 

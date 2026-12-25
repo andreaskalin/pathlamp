@@ -16,7 +16,7 @@ use serde_json::{Value, json};
 const TIMEOUT: Duration = Duration::from_secs(10);
 const SIZE: Size = Size { cols: 80, rows: 24 };
 
-/// What the viewer sends after its first frame: DA2, XTVERSION, the
+/// What the viewer sends just before its first frame: DA2, XTVERSION, the
 /// kitty keyboard flags, DECRQM 2026, the background colour (OSC 11)
 /// and DA1 last.
 const BATCH: &[u8] = b"\x1b[>c\x1b[>0q\x1b[?u\x1b[?2026$p\x1b]11;?\x1b\\\x1b[c";
@@ -178,8 +178,10 @@ fn quit(harness: &Harness) {
     assert_eq!(harness.wait_exit(TIMEOUT).unwrap().exit_code(), 0);
 }
 
+/// Before the frame, which starts by erasing the screen, so that what a
+/// terminal prints of a question it does not know is erased with it.
 #[test]
-fn the_batch_goes_out_once_after_the_first_frame() {
+fn the_batch_goes_out_once_before_the_first_frame() {
     let runtime = RuntimeDir::new();
     let harness = view(&runtime, "");
     let output = harness
@@ -187,10 +189,47 @@ fn the_batch_goes_out_once_after_the_first_frame() {
         .unwrap();
     let batch = find(&output, BATCH).unwrap();
     let frame = find(&output, b"\x1b[2J").unwrap();
-    assert!(frame < batch, "the first frame is drawn before the batch");
+    assert!(batch < frame, "the batch goes out before the first frame");
     quit(&harness);
     let output = harness.output();
     assert_eq!(find(&output[batch + 1..], BATCH), None, "sent once");
+}
+
+#[test]
+fn a_terminal_that_answers_nothing_gets_its_first_frame_without_waiting() {
+    let runtime = RuntimeDir::new();
+    // The frame is waited for much shorter than the replies are.
+    let harness = view(&runtime, "--query-timeout 60000");
+    let output = harness.output();
+    let batch = find(&output, BATCH).expect("asked by the time the first frame is up");
+    let frame = find(&output, b"\x1b[2J").unwrap();
+    assert!(batch < frame, "asked before the first frame");
+    let caps = connect(&runtime).call("term.caps");
+    assert_eq!(caps["query"]["state"], "pending", "{caps}");
+}
+
+#[test]
+fn a_reply_that_mode_2026_is_known_synchronises_the_frames_after_it() {
+    const BEGIN: &[u8] = b"\x1b[?2026h";
+    const END: &[u8] = b"\x1b[?2026l";
+    let runtime = RuntimeDir::new();
+    let harness = view(&runtime, "--query-timeout 60000");
+    let mut client = connect(&runtime);
+    wait_for_batch(&harness);
+    assert!(!contains(&harness.output(), BEGIN), "not known yet");
+
+    harness
+        .send_raw(&[SYNC, DARK_BACKGROUND, DA1].concat())
+        .unwrap();
+    let caps = client.caps_when("answered");
+    assert_eq!(caps["caps"]["synchronized_output"], true);
+    harness.send_keys("j").unwrap();
+    let output = harness
+        .wait_for_output(|bytes| contains(bytes, END), TIMEOUT)
+        .unwrap();
+    let begin = find(&output, BEGIN).expect("the frame is opened");
+    assert!(begin < find(&output, END).unwrap());
+    quit(&harness);
 }
 
 #[test]

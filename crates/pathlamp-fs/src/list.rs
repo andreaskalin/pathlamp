@@ -8,6 +8,8 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
+use pathlamp_platform::paths;
+
 /// What a directory entry is. A symbolic link is a `Symlink` whatever it
 /// points at.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -73,19 +75,22 @@ pub struct ListOptions {
     pub sort: SortKey,
 }
 
-/// Lists `dir`. Fails only when `dir` itself cannot be read.
+/// Lists `dir`. Fails only when `dir` itself cannot be read. In a
+/// canonical `dir` the paths of the entries have the canonical form
+/// ([`paths::canonicalize`]).
 pub fn list(dir: &Path, options: ListOptions) -> io::Result<Vec<Entry>> {
-    let paths = if options.ignore {
-        ignored_filtered(dir)?
+    let dir = paths::literal(dir);
+    let found: Vec<PathBuf> = if options.ignore {
+        ignored_filtered(&dir)?
     } else {
-        std::fs::read_dir(dir)?
+        std::fs::read_dir(&dir)?
             .filter_map(|e| e.ok().map(|e| e.path()))
             .collect()
     };
-    let mut entries: Vec<Entry> = paths
-        .iter()
+    let mut entries: Vec<Entry> = found
+        .into_iter()
         .filter(|p| options.hidden || !is_hidden(p))
-        .map(|p| stat(p))
+        .map(|p| stat(&paths::plain(p)))
         .collect();
     sort(&mut entries, options.sort);
     Ok(entries)

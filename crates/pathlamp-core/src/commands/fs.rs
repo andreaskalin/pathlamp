@@ -5,6 +5,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 
 use pathlamp_command::{CommandSpec, Context, Error, Layer, RegisterError, Registry, Stability};
+use pathlamp_platform::paths;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
@@ -56,11 +57,17 @@ pub(super) fn project_root(path: &Path) -> std::path::PathBuf {
 /// The project root of the current document, else of the working
 /// directory, canonical where it exists.
 pub(super) fn default_root(open: &Open) -> PathBuf {
-    let root = match open.current() {
-        Some(document) => project_root(Path::new(&document.path)),
-        None => project_root(&std::env::current_dir().unwrap_or_default()),
-    };
-    std::fs::canonicalize(&root).unwrap_or(root)
+    match open.current() {
+        Some(document) => canonical_root(Path::new(&document.path)),
+        None => canonical_root(&std::env::current_dir().unwrap_or_default()),
+    }
+}
+
+/// The project root of the file or directory at `path`, canonical where
+/// it exists.
+pub(super) fn canonical_root(path: &Path) -> PathBuf {
+    let root = project_root(path);
+    paths::canonicalize(&root).unwrap_or(root)
 }
 
 pub(crate) fn fallback_root() -> std::path::PathBuf {
@@ -108,7 +115,8 @@ pub(crate) fn document_base(open: &Open) -> Option<PathBuf> {
 /// document, so that an error names a sensible path. With no document
 /// open the order is the root (`PATHLAMP_ROOT`, else the working
 /// directory), then the working directory, and a path that exists
-/// nowhere stays as typed. `-` (standard input) stays as typed.
+/// nowhere stays as typed, in the form of [`paths::typed`]. `-` (standard
+/// input) stays as typed.
 ///
 /// Public to the crate so that every command that takes a typed path
 /// (`nav.goto`, bookmarks) resolves it the same way.
@@ -118,7 +126,7 @@ pub(crate) fn resolve_path(open: &Open, typed: &str) -> PathBuf {
     }
     if typed == "~" || typed.starts_with("~/") {
         return match home_dir() {
-            Some(home) => home.join(typed.trim_start_matches('~').trim_start_matches('/')),
+            Some(home) => paths::join(&home, typed.trim_start_matches('~').trim_start_matches('/')),
             None => PathBuf::from(typed),
         };
     }
@@ -126,8 +134,9 @@ pub(crate) fn resolve_path(open: &Open, typed: &str) -> PathBuf {
     if path.is_absolute() {
         return path.to_path_buf();
     }
+    let here = paths::typed(&std::env::current_dir().unwrap_or_default(), typed);
     let base = document_base(open);
-    let beside = base.as_deref().map(|dir| dir.join(path));
+    let beside = base.as_deref().map(|dir| paths::join(dir, typed));
     let root = match &base {
         Some(dir) => project_root(dir),
         None => fallback_root(),
@@ -135,13 +144,13 @@ pub(crate) fn resolve_path(open: &Open, typed: &str) -> PathBuf {
     let candidates = beside
         .iter()
         .cloned()
-        .chain([root.join(path), path.to_path_buf()]);
+        .chain([paths::join(&root, typed), here.clone()]);
     for candidate in candidates {
         if candidate.exists() {
             return candidate;
         }
     }
-    beside.unwrap_or_else(|| path.to_path_buf())
+    beside.unwrap_or(here)
 }
 
 pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
@@ -208,10 +217,7 @@ fn register_root(registry: &mut Registry) -> Result<(), RegisterError> {
         ),
         |context: &mut Context<'_, Open>, p: RootParams| {
             let root = match p.path {
-                Some(path) => {
-                    let root = project_root(Path::new(&path));
-                    std::fs::canonicalize(&root).unwrap_or(root)
-                }
+                Some(path) => canonical_root(Path::new(&path)),
                 None => default_root(context.state_mut()),
             };
             Ok::<RootResult, Error>(RootResult {

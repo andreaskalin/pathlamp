@@ -16,6 +16,7 @@ use pathlamp_git::call::{diff_call, status_call};
 use pathlamp_git::diff::{diff_document, diff_document_added, parse};
 use pathlamp_git::status::{Change, parse_porcelain};
 use pathlamp_model::{Document, DocumentKind};
+use pathlamp_platform::paths;
 use pathlamp_platform::spawn::Captured;
 use schemars::JsonSchema;
 use serde::Deserialize;
@@ -143,7 +144,7 @@ pub(super) fn file_change(git: &Runner<'_>, path: &str, root: &Path) -> Result<F
     let call = diff_call(&current, old.map(named).as_deref());
     Ok(FileChange::Diff {
         stdout: git.run(&call)?,
-        old_path: old.map(|old| root.join(old)),
+        old_path: old.map(|old| paths::join(root, old)),
     })
 }
 
@@ -195,7 +196,7 @@ fn finished(mut document: Document, path: &str, text: &str) -> Document {
 /// `path` relative to `root`, its parts joined with `/` as git writes a
 /// path; `None` when it is not under `root`.
 fn relative(path: &Path, root: &Path) -> Option<String> {
-    let rest = path.strip_prefix(root).ok()?;
+    let rest = paths::below(path, root)?;
     let parts: Option<Vec<String>> = rest
         .components()
         .map(|part| match part {

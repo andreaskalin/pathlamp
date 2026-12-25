@@ -16,6 +16,7 @@ use std::sync::Arc;
 
 use pathlamp_index::{Answer, Hint, Provider, Query};
 use pathlamp_model::{Location, Symbol};
+use pathlamp_platform::paths;
 use pathlamp_text::{PosSpec, TextStore};
 
 mod codegraph;
@@ -215,8 +216,8 @@ impl Texts {
 /// not read. `None` for any other path, for what is no regular file
 /// and for a file that cannot be read.
 fn read_under(root: &Path, path: &Path) -> Option<TextStore> {
-    let file = std::fs::canonicalize(path).ok()?;
-    if !file.starts_with(root) || !file.metadata().ok()?.is_file() {
+    let file = paths::canonicalize(path).ok()?;
+    if paths::below(&file, root).is_none() || !file.metadata().ok()?.is_file() {
         return None;
     }
     let bytes = std::fs::read(file).ok()?;
@@ -242,10 +243,9 @@ fn located(open: &Open, texts: &mut Texts, hint: Hint) -> Option<Symbol> {
     if hint.name.is_empty() || flat(&hint.name) != hint.name || flat(&hint.path) != hint.path {
         return None;
     }
-    let given = Path::new(&hint.path);
-    let file = std::fs::canonicalize(texts.root.join(given)).ok()?;
+    let file = paths::canonicalize(paths::join(&texts.root, &hint.path)).ok()?;
     let path = file.to_str()?.to_owned();
-    if !file.starts_with(&texts.root) || flat(&path) != path {
+    if paths::below(&file, &texts.root).is_none() || flat(&path) != path {
         return None;
     }
     // Stale: the file changed after the index recorded the entry. An

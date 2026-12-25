@@ -21,15 +21,41 @@ so that the editor and git work with no configuration.
 
 ## Acceptance criteria
 
-- [ ] The candidate names are a pure function of the name, `PATHEXT` and the system.
-- [ ] On the Windows runner: `notepad` and `git` are found; a program in the working
+- [x] The candidate names are a pure function of the name, `PATHEXT` and the system.
+- [x] On the Windows runner: `notepad` and `git` are found; a program in the working
       directory is not; a `.cmd` editor gets a file name with `&`, `%` and spaces whole,
       or a clear error, and runs nothing else.
-- [ ] On the Windows runner: `user.open_editor` with neither `VISUAL` nor `EDITOR` set
+- [x] On the Windows runner: `user.open_editor` with neither `VISUAL` nor `EDITOR` set
       starts Notepad, or a stand-in found by name.
-- [ ] `git.blame` answers in a repository on the Windows runner.
+- [x] `git.blame` answers in a repository on the Windows runner.
 
 ## Execution notes
 
 * **Crates:** pathlamp-platform, pathlamp-core. **Split roles** (P100).
 * **Points:** 3. **Model:** opus. Before 0.2.0.
+
+## As built (2026-12-25)
+
+* `which::program_names_on` (public as `spawn::program_names_on`) gives the names;
+  `spawn::resolve` and `clipboard::find_on_path` both use it. `PATHEXT` is read in
+  `which::pathext`, also for `runs_as_program`.
+* Unlike the refinement says, a file without an extension is not tried last but never:
+  Windows cannot start it. Of `PATHEXT` only `.com`, `.exe`, `.bat` and `.cmd` count, and
+  all four when it lists none of them.
+* A candidate that is not absolute is passed over: a directory joined with `c:tool` is the
+  working directory's file on that drive.
+* The arguments of a `.cmd` go through `std::process::Command`, with nothing of our own.
+* `codegraph` stays unused on Windows, as code milestone 3 decided (its question 15, in
+  `plan/code/milestone-3-external-indexes/notes.md`), now by a check of its own, since its
+  `codegraph.cmd` would be found: npm's script starts `node` by name, and `cmd` looks in the
+  working directory first. An editor or user command that is such a script has the same
+  weakness, by the reader's own choice of program.
+* The Windows CI job runs `programs_found` and `windows_programs`. No command's description
+  changed.
+
+**On Windows (orchestrator, 2026-12-25):** on the red commits neither `git` nor `notepad` was
+found and `git.blame` failed (run 51744988950); with the implementation every test passes
+(run 51746240227), `git.blame` too: Git for Windows takes `-C` with the extended form of a path.
+
+**Verified (orchestrator, 2026-12-25):** `xtask red` passed; full `xtask ci` passed on 3def2bd6,
+where the day's stories were merged together.

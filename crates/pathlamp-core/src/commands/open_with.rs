@@ -16,7 +16,9 @@
 //! Windows' `open` runs a file whose type is a program or a script, so
 //! a file of such a type (`pathlamp_platform::spawn::runs_as_program`)
 //! with no rule for its extension is refused before anything starts:
-//! 1003 `open_with.executable` (P85).
+//! 1003 `open_with.executable` (P85). A program beside the file is not
+//! run in its place: `shell_open` gives Windows a path that it does not
+//! complete (`pathlamp_platform::spawn::shell_path`).
 //!
 //! Shipped in the `user` namespace (`user::SHIPPED`): a declaration
 //! `[commands.open_with]` replaces it.
@@ -30,6 +32,7 @@ use std::sync::Arc;
 use pathlamp_command::{CommandSpec, Context, Error, Layer, RegisterError, Registry, Stability};
 use pathlamp_ext::open_with::parse;
 use pathlamp_ext::{Declaration, Mode};
+use pathlamp_platform::paths;
 use pathlamp_platform::spawn::{Captured, Finished, opener, runs_as_program, shell_open};
 use schemars::JsonSchema;
 use serde::Deserialize;
@@ -291,7 +294,7 @@ fn target(registry: &Registry, typed: Option<&str>) -> Result<String, Error> {
         let resolved = if resolved.is_absolute() || typed == "-" {
             resolved
         } else {
-            fallback_root().join(resolved)
+            paths::join(&fallback_root(), &resolved.to_string_lossy())
         };
         return Ok(resolved.to_string_lossy().into_owned());
     }

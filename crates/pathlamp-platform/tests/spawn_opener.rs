@@ -94,7 +94,7 @@ fn an_undocumented_return_value_of_32_or_less_is_still_a_failure() {
 /// `PATHEXT` as Windows sets it out of the box.
 const PATHEXT: &str = ".COM;.EXE;.BAT;.CMD;.VBS;.VBE;.JS;.JSE;.WSF;.WSH;.MSC";
 
-/// The types the story names, which are refused whatever `PATHEXT` says.
+/// The types the stories name, which are refused whatever `PATHEXT` says.
 const NAMED: &[&str] = &[
     "exe",
     "com",
@@ -119,6 +119,17 @@ const NAMED: &[&str] = &[
     "reg",
     "application",
     "appref-ms",
+    "py",
+    "pyw",
+    "pyz",
+    "pyc",
+    "sh",
+    "rb",
+    "pl",
+    "chm",
+    "appinstaller",
+    "msix",
+    "diagcab",
 ];
 
 fn windows(name: &str, pathext: Option<&str>) -> Option<String> {
@@ -154,21 +165,21 @@ fn case_does_not_matter_and_the_extension_comes_back_lower_case() {
         assert_eq!(windows(name, Some(PATHEXT)), Some(ext), "{name}");
     }
     assert_eq!(
-        windows("tool.PYW", Some(".com;.exe;.pyw")),
-        Some("pyw".to_owned())
+        windows("tool.TCL", Some(".com;.exe;.tcl")),
+        Some("tcl".to_owned())
     );
 }
 
 #[test]
 fn an_extra_pathext_entry_runs_and_a_missing_one_is_still_in_the_fixed_list() {
-    let pathext = ".COM;.EXE;.PY;;  .Rb ;.PL";
-    assert_eq!(windows("script.py", Some(pathext)), Some("py".to_owned()));
-    assert_eq!(windows("script.rb", Some(pathext)), Some("rb".to_owned()));
-    assert_eq!(windows("script.pl", Some(pathext)), Some("pl".to_owned()));
+    let pathext = ".COM;.EXE;.TCL;;  .Lua ;.PHP";
+    assert_eq!(windows("script.tcl", Some(pathext)), Some("tcl".to_owned()));
+    assert_eq!(windows("script.lua", Some(pathext)), Some("lua".to_owned()));
+    assert_eq!(windows("script.php", Some(pathext)), Some("php".to_owned()));
     // `.js` is not in this PATHEXT, but Windows Script Host runs it.
     assert_eq!(windows("build.js", Some(pathext)), Some("js".to_owned()));
     // Without the extra entry the type is a document.
-    assert_eq!(windows("script.py", Some(PATHEXT)), None);
+    assert_eq!(windows("script.tcl", Some(PATHEXT)), None);
     // An empty entry names no type: a file with no extension opens.
     assert_eq!(windows("Makefile", Some(pathext)), None);
 }
@@ -215,10 +226,10 @@ fn a_name_windows_shortens_to_a_program_type_runs() {
 #[test]
 fn nothing_runs_as_a_program_on_linux_or_macos() {
     for os in [Os::Unix, Os::MacOs] {
-        for ext in NAMED.iter().chain(&["py", "JS", "EXE"]) {
+        for ext in NAMED.iter().chain(&["tcl", "JS", "EXE"]) {
             let name = format!("build.{ext}");
             assert_eq!(
-                runs_as_program_on(os, &name, Some(".PY;.EXE")),
+                runs_as_program_on(os, &name, Some(".TCL;.EXE")),
                 None,
                 "{name} on {os:?}"
             );

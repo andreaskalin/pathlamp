@@ -17,6 +17,11 @@
 //! flags one for a rescan: the thread then lists every watched
 //! directory again, and a known file whose modification time or size
 //! differs from its listing's is modified.
+//!
+//! On Windows the watcher keeps every path in the extended form
+//! ([`paths::literal`]): `notify` gives a directory to the system as it
+//! is written, and joins the names of its events to it. What the watcher
+//! tells has the form of a canonical path ([`paths::plain`]).
 
 use std::collections::{HashMap, HashSet};
 use std::fs;
@@ -29,6 +34,7 @@ use std::thread::JoinHandle;
 use std::time::{Instant, SystemTime};
 
 use notify::{EventKind, RecommendedWatcher, RecursiveMode};
+use pathlamp_platform::paths;
 
 use crate::walk::{WalkOptions, builder, is_listed_file};
 use crate::watch::{DEBOUNCE, into_io, locked};
@@ -107,6 +113,7 @@ impl TreeWatcher {
                 format!("{} is not a directory", root.display()),
             ));
         }
+        let root = paths::literal(&root);
         let (tx, rx) = mpsc::channel();
         let events = tx.clone();
         let mut notify =
@@ -491,6 +498,7 @@ impl Tree {
     /// Keeps the first reason a directory could not be watched.
     fn cannot_watch(&mut self, dir: &Path, error: &io::Error) {
         if self.unwatched.is_none() {
+            let dir = paths::plain(dir.to_path_buf());
             self.unwatched = Some(format!("{}: {error}", dir.display()));
         }
     }
@@ -592,7 +600,10 @@ impl Window {
             .filter_map(|path| {
                 let there = self.after.get(&path).copied().flatten()?;
                 let kind = kind_of(self.before[&path], there)?;
-                Some(Change { path, kind })
+                Some(Change {
+                    path: paths::plain(path),
+                    kind,
+                })
             })
             .collect()
     }

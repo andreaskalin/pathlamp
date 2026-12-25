@@ -26,13 +26,14 @@ use std::time::{Duration, Instant};
 use pathlamp_command::{CommandSpec, Context, Error, Layer, RegisterError, Registry, Stability};
 use pathlamp_fs::{FileTypes, WalkOptions};
 use pathlamp_model::DocumentKind;
+use pathlamp_platform::paths;
 use pathlamp_search::{MatchedLine, Matcher, tree};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
+use super::fs::canonical_root;
 use super::fs::default_root;
-use super::fs::project_root;
 use super::open::Open;
 use super::search::{Entry, flat, results_document};
 use super::search_history;
@@ -210,7 +211,9 @@ impl Growth {
             ) else {
                 continue;
             };
-            let at = self.base.join(path).to_string_lossy().replace('%', "%25");
+            let at = paths::join(&self.base, path)
+                .to_string_lossy()
+                .replace('%', "%25");
             if self.file.as_deref() != Some(path) {
                 self.entries.push(Entry {
                     text: path.to_owned(),
@@ -325,7 +328,7 @@ pub(super) fn search_root(
     let Some(path) = path else {
         return Ok(root_without_path(open, last));
     };
-    let root = std::fs::canonicalize(path).map_err(|e| {
+    let root = paths::canonicalize(path).map_err(|e| {
         let message = format!("cannot search `{path}`: {e}");
         if e.kind() == std::io::ErrorKind::NotFound {
             Error::not_found("search.root_not_found", message)
@@ -403,9 +406,8 @@ fn visited(open: &Open) -> Vec<PathBuf> {
 /// What the paths of the results are relative to: the project root of
 /// `root`, or `root` itself when it lies outside that.
 pub(super) fn base_of(root: &Path) -> PathBuf {
-    let base = project_root(root);
-    let base = std::fs::canonicalize(&base).unwrap_or(base);
-    if root.starts_with(&base) {
+    let base = canonical_root(root);
+    if paths::below(root, &base).is_some() {
         base
     } else {
         root.to_path_buf()
@@ -414,7 +416,7 @@ pub(super) fn base_of(root: &Path) -> PathBuf {
 
 /// `path` relative to `base`, with `/` between its components.
 pub(super) fn relative(base: &Path, path: &Path) -> String {
-    let path = path.strip_prefix(base).unwrap_or(path);
+    let path = paths::below(path, base).unwrap_or(path);
     path.components()
         .map(|component| component.as_os_str().to_string_lossy())
         .collect::<Vec<_>>()
@@ -667,8 +669,8 @@ fn files_of(
 /// the project searched: what a search with the defaults also searches.
 fn reading_place(open: &Open, root: &Path, project: &Path) -> Option<PathBuf> {
     let document = open.current()?;
-    let file = std::fs::canonicalize(&document.path).ok()?;
-    if !file.starts_with(root) || !file.starts_with(project) {
+    let file = paths::canonicalize(&document.path).ok()?;
+    if paths::below(&file, root).is_none() || paths::below(&file, project).is_none() {
         return None;
     }
     pathlamp_fs::ignored_ancestor(root, &file)

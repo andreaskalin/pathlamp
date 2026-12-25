@@ -8,36 +8,23 @@ append to it. Keep it under 120 lines. What a session did goes to
 `plan/journal.md` as one dated entry, newest first, and leaves this
 file. Progress bars: `python3 plan/status.py`, never here.
 
-Updated 2026-12-25, 06:15 UTC. **pathlamp 0.1.0 is on crates.io** (23 crates, tag
-`v0.1.0` on `b2bce82d`). Merged since: the search stories but one, Ptyxis, the
-**viewer on Windows**.
+Updated 2026-12-25, 14:30 UTC. **pathlamp 0.1.1 is on crates.io** (23 crates, tag `v0.1.1`
+on `4d478d0d`, a branch from `v0.1.0`), published by GitHub (run 51788077953); no rehearsal
+is needed any more. `main` has version 0.1.1 and everything of the day.
 
-**Under way:**
+**Under way: `../pathlamp-wt/keys-never-wait`** (keys-never-wait-for-a-search): red, ci and stress
+passed but for two failures that are not its own; `main`'s work is merged in. Full `ci` and
+two stress rounds run last (`keys-final.sh`, logs `keys-ci2.log` and `keys-stress2.log` in
+`/tmp/claude-1000/s/183679080781/scratchpad`). Then merge.
 
-1. **`../pathlamp-wt/keys-never-wait`** (keys-never-wait-for-a-search): implemented,
-   reviewed, the five findings mended and read, `main` merged in. Left, in daytime:
-   `xtask red`, full `ci`, **stress**, merge.
-2. **`../pathlamp-wt/narrow-code`** (narrow-quoted-code-cell): fixed, read, `main` merged
-   in. Left: `xtask red`, full `ci`, merge. For both, `red` and `ci` start by themselves at
-   08:30 UTC on 12-25 (`untracked/tools/ci-probe/morning.sh`); see `ps`, and the results in
-   `/tmp/claude-1000/s/560422339438/scratchpad/{narrow-code,keys-never-wait}-{red,ci}.log`,
-   with `done-narrow` and `done-keys` beside them at the end. Lost: run them again.
-3. **The publish rehearsal is held:** Andreas's yes (2026-12-24) was for the tag
-   `v0.1.0-rehearsal` on `741926c9` after its CI run; the Intel Mac failed there on a time
-   limit. Mend long-line-budgets-on-runners (a bound in times a reference), run CI on `main`,
-   then ask him for the new commit. Expected: a token exchanged in the job `publish`, then
-   a stop at "already exists"; delete the tag afterwards. No other `v*` tag without his word.
+**Before 0.2.0 is published** (P111, P113; Andreas says when): keys-never-wait,
+windows-file-links (2), windows-viewer-tried (2: docs, README, his findings). For the release
+notes: bookmarks and search history of 0.1.x on Windows are not found again
+(windows-plain-paths); more file types are refused by `user.open_with` there.
 
-**Before 0.2.0 is published** (P111, P113; Andreas says when): the two above,
-long-line-budgets-on-runners, yanked-crates-fail (branch of that name, waits for `ci`),
-and on Windows: windows-open-runs-nothing (3, security, first), windows-programs-found (3),
-windows-plain-paths (2), windows-ctrl-break (2), windows-ctrl-c-in-a-program (2),
-windows-file-links (2), windows-viewer-tried (2: docs, README, his findings).
-
-**Windows (P113):** Andreas tried the viewer on Windows 11 on 2026-12-25, all right: it
-goes into 0.2.0. Windows-only
-tests, a Mac's terminal tests and a Windows binary come from temporary branches on GitHub
-with one small workflow: `untracked/tools/ci-probe` (probe2.sh pushes, probe-wait2.sh reads).
+**Windows:** Windows-only tests come from temporary branches on GitHub with one small
+workflow: `untracked/tools/ci-probe` (probe2.sh pushes, probe-wait2.sh reads). GitHub's Macs
+run Apple's Terminal on macOS 15 only, with a light background: use `--background dark`.
 
 Per story: writer, `xtask red`, implementer, diff read, opus review for the view or the
 history, `main` merged in, `red` and full `ci`, merge, "Verified" paragraph, push.
@@ -46,12 +33,14 @@ history, `main` merged in, `red` and full `ci`, merge, "Verified" paragraph, pus
 
 * **Phase 5 (0.3): every story done;** four milestones wait for demos.
 * **Ready to do, release 2:** search-finds-empty-lines, test-program-died-on-macos (the first
-  criterion), copy-refused-in-vte, blank-past-column-65535,
+  criterion), copy-refused-in-vte, daily-ci-only-after-a-change, blank-past-column-65535,
   code-span-places-crlf, back-to-the-row-in-a-changed-file,
   lower-screen-keeps-cursor, blank-last-line-after-reload,
   heading-letter-over-reload, prompt-over-several-reloads, long-line-reload-cost, fmt-in-parts.
-* **Waiting for CI runs:** tags-hostile-on-runners (five in a row, from run 51637303209);
+* **Waiting for CI runs:** long-line-budgets-on-runners (five in a row, from the first run on
+  `main` after 2026-12-25); tags-hostile-on-runners (five in a row, from run 51637303209);
   stdin-pipe-test-macos (one on an arm64 Mac).
+* **⚠️ Andreas:** "Trusted Publishing Only" on each crate (`docs/releasing.md`, step 7).
 * **Waiting for Andreas ("later"):** release 2's windows-open-executables (only the case
   with a rule is left), record-view-scroll, release-builds,
   release-pipeline, packages; release 3 user-guide-install; the try in Ptyxis.
@@ -97,7 +86,8 @@ history, `main` merged in, `red` and full `ci`, merge, "Verified" paragraph, pus
   after a full run) may be deleted when the disk is low. Three builds at once took the disk
   to 31 GB on 12-24: run prune.py in a loop beside a long `red`.
 * `python3 untracked/tools/prune.py <worktree>` deletes superseded test programs
-  (20 to 50 GB each time): between a red check and the suite.
+  (20 to 50 GB each time): between a red check and the suite, never during a stress run
+  (it took a program from one on 12-25).
 * Agents never run `cargo xtask ci`, `red`, `stress` or `cargo mutants`;
   the orchestrator runs `ci --affected` and `red` per story, the full suite
   before a push.
@@ -123,5 +113,5 @@ history, `main` merged in, `red` and full `ci`, merge, "Verified" paragraph, pus
 
 * Plan: `plan/README.md`, track READMEs, `python3 plan/status.py`,
   `python3 plan/check.py .`, each milestone's `notes.md`. Decisions:
-  `docs/decisions.md` (next P114). History: `plan/journal.md`. Method:
+  `docs/decisions.md` (next P115). History: `plan/journal.md`. Method:
   `docs/execution-guide.md`.

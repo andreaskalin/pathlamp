@@ -487,6 +487,8 @@ fn diff_of_a_change(view: &mut EventLoop) -> git_support::Repo {
 fn focused(over: Over) -> (EventLoop, Vec<Box<dyn std::any::Any>>) {
     let (mut view, dir) = selecting("zz one\nzz two\n", "a.txt", 100, 14);
     let root = std::fs::canonicalize(dir.path()).unwrap();
+    // Only the case that needs a Unix adds to it.
+    #[cfg_attr(not(unix), allow(unused_mut))]
     let mut kept: Vec<Box<dyn std::any::Any>> = vec![Box::new(dir)];
     ok(&mut view, "dir.open", json!({ "path": root }));
     ok(&mut view, "pane.open", json!({ "name": "dir" }));
