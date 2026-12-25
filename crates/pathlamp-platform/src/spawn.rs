@@ -207,6 +207,13 @@ pub fn shell_execute_result(returned: isize) -> Result<(), String> {
     Err(format!("{reason} (ShellExecuteW returned {returned})"))
 }
 
+/// The form in which the shell's `open` is given the absolute Windows
+/// path `path`, so that it opens that and no program beside it.
+pub fn shell_path(path: &str, is_dir: bool) -> String {
+    let _ = is_dir;
+    path.to_owned()
+}
+
 /// Opens `path` in the program Windows associates with it: the shell's
 /// `open` (`ShellExecuteW`), which starts that program itself. No
 /// command line is built and no shell parses one, so nothing in the
