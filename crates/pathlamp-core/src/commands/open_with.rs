@@ -255,19 +255,14 @@ fn judge(
 }
 
 /// 1003 `open_with.executable`: the file `path` is of the type `ext`,
-/// which opening would run as a program, and no rule names the type. The
-/// message advises one where the configuration takes it.
+/// which opening would run as a program, and no rule names the type.
 fn runs_as_program_error(path: &str, ext: &str) -> Error {
-    let advice = if is_extension(ext) {
-        format!("add an `[open_with.{ext}]` rule to open them in a program of your choice")
-    } else {
-        "no rule can name the type".to_owned()
-    };
-    Error::not_permitted(
-        "open_with.executable",
-        format!("`.{ext}` files run as programs on Windows; {advice}"),
+    executable_error(
+        path,
+        ext,
+        &format!("`.{ext}` files run as programs on Windows"),
+        &format!("add an `[open_with.{ext}]` rule to open them in a program of your choice"),
     )
-    .with_data("path", path.into())
 }
 
 /// 1003 `fs.unreadable`: the path that `path` leads to is not known, so
@@ -287,19 +282,27 @@ fn unjudged_error(path: &str, e: &io::Error) -> Error {
 /// `ext`, which opening would run as a program. A rule is chosen by the
 /// typed name, so one for `ext` opens the file by its own path only.
 fn leads_to_program_error(path: &str, ext: &str) -> Error {
-    let advice = if is_extension(ext) {
-        format!(
+    executable_error(
+        path,
+        ext,
+        &format!("the file leads to a `.{ext}` file, which runs as a program on Windows"),
+        &format!(
             "open that file by its own path, with an `[open_with.{ext}]` rule for a \
              program of your choice"
-        )
-    } else {
-        "no rule can name the type".to_owned()
-    };
-    Error::not_permitted(
-        "open_with.executable",
-        format!("the file leads to a `.{ext}` file, which runs as a program on Windows; {advice}"),
+        ),
     )
-    .with_data("path", path.into())
+}
+
+/// 1003 `open_with.executable` with the `reason` and, where the
+/// configuration takes a rule for `ext`, the `advice` to use one.
+fn executable_error(path: &str, ext: &str, reason: &str, advice: &str) -> Error {
+    let advice = if is_extension(ext) {
+        advice
+    } else {
+        "no rule can name the type"
+    };
+    Error::not_permitted("open_with.executable", format!("{reason}; {advice}"))
+        .with_data("path", path.into())
 }
 
 /// Opens `path` with the shell's `open` on a job's worker; the job's
