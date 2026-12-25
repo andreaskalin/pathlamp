@@ -1,0 +1,28 @@
+# Ctrl-C in a program pathlamp started does not end pathlamp on Windows
+
+As a reader on Windows
+I want Ctrl-C to reach only the program I am in
+so that the viewer is there when I come back.
+
+## Refinement
+
+* **Found 2026-12-25** by the review of the Windows viewer's merge (31f5db72), by reading.
+* While a program has the terminal, Ctrl-C is a signal again and goes to every process of
+  the console. On a Unix pathlamp ignores it (`signals::ignore_interrupts`); on Windows
+  that function answers `Unsupported`, the answer is dropped (`commands/user.rs`), and
+  pathlamp ends, with the program and the shell left reading the same console.
+* A handler function that answers "handled" while the program runs. Not
+  `SetConsoleCtrlHandler(NULL, TRUE)`: the program would inherit it. Shares its handler
+  with windows-ctrl-break: do that one first or both together.
+
+## Acceptance criteria
+
+- [ ] On the Windows runner: a program in the foreground gets Ctrl-C and goes on, then
+      ends, and the viewer is drawn again.
+- [ ] A program that does not handle Ctrl-C is ended by it, and the viewer comes back.
+- [ ] Ctrl-C afterwards is a key in the viewer, as before.
+
+## Execution notes
+
+* **Crates:** pathlamp-platform, pathlamp-core. **Split roles** (P100).
+* **Points:** 2. **Model:** sonnet (writer), opus (implementer). Before 0.2.0.

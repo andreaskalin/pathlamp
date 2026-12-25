@@ -29,8 +29,10 @@ Updated 2026-12-25, 06:15 UTC. **pathlamp 0.1.0 is on crates.io** (23 crates, ta
    a stop at "already exists"; delete the tag afterwards. No other `v*` tag without his word.
 
 **Before 0.2.0 is published** (P111, P113; Andreas says when): the two above,
-long-line-budgets-on-runners, yanked-crates-fail (1), windows-plain-paths (2),
-windows-ctrl-break (2), windows-viewer-tried (2: docs, README, his findings).
+long-line-budgets-on-runners, yanked-crates-fail (branch of that name, waits for `ci`),
+and on Windows: windows-open-runs-nothing (3, security, first), windows-programs-found (3),
+windows-plain-paths (2), windows-ctrl-break (2), windows-ctrl-c-in-a-program (2),
+windows-file-links (2), windows-viewer-tried (2: docs, README, his findings).
 
 **Windows (P113):** Andreas tried the viewer on Windows 11 on 2026-12-25, all right: it
 goes into 0.2.0. Windows-only
@@ -61,7 +63,7 @@ history, `main` merged in, `red` and full `ci`, merge, "Verified" paragraph, pus
    (inline-places-parser to cells-without-leading-pipe), align-older-losses,
    file-named-dash, follow-hit-in-stdin, marks-after-reopen,
    changed-line-with-new-number, search-matching-linear,
-   search-only-what-is-shown, vte-terminals, the Windows stories.
+   search-only-what-is-shown.
 3. The ready list, in its order.
 4. Weekly stress: next due 2026-12-30.
 5. A change to the view or the history is reviewed **before** its merge,
