@@ -11,10 +11,11 @@ use std::collections::VecDeque;
 use pathlamp_text::{Range, TextStore};
 use regex::Regex;
 
+use crate::session::has_to_do;
 use crate::{Direction, Matcher, with_positions};
 
 /// Of bytes, or of lines.
-type Span = std::ops::Range<usize>;
+pub(crate) type Span = std::ops::Range<usize>;
 
 /// The search was told to stop before it knew the answer. It says nothing
 /// about what matches.
@@ -145,7 +146,8 @@ impl Matcher {
     /// The matches that [`overlapping`](crate::overlapping) picks from
     /// the full list for the byte range `start..end`, in order. One that
     /// only touches an end of the range, ending at `start` or starting at
-    /// `end`, has no byte in it and is not one of them.
+    /// `end`, has no byte in it and is not one of them; one of no character
+    /// is, when it is at `start`.
     pub fn overlapping(
         &self,
         text: &TextStore,
@@ -170,21 +172,25 @@ impl Matcher {
             return Ok(Vec::new());
         };
         let mut shown = Vec::new();
-        let line_in_common =
-            |a: &Span, b: &Span| self.lines_with(text, b).start < self.lines_with(text, a).end;
+        // An empty range at the start of a line is in that line.
+        let with_a_byte = |range: &Span| range.start..range.end.max(range.start.saturating_add(1));
+        let line_in_common = |a: &Span, b: &Span| {
+            self.lines_with(text, b).start < self.lines_with(text, &with_a_byte(a)).end
+        };
         for together in ranges.chunk_by(line_in_common) {
             // The ranges that end after the last match.
             let mut left = together;
-            let wanted = together[0].start..together[together.len() - 1].end;
+            let wanted = together[0].start..with_a_byte(&together[together.len() - 1]).end;
             for piece in self.pieces(text, &wanted, Direction::Forward) {
                 for found in matches(regex, text, piece, &mut keep_going) {
                     let found = found?;
-                    let past = left.partition_point(|range| range.end <= found.start);
-                    left = &left[past..];
+                    let is_past =
+                        |range: &Span| range.end <= found.start && !has_to_do(&found, range);
+                    left = &left[left.partition_point(is_past)..];
                     let Some(next) = left.first() else {
                         break;
                     };
-                    if found.end > next.start {
+                    if has_to_do(&found, next) {
                         shown.push(found);
                     }
                 }
@@ -413,16 +419,17 @@ mod tests {
             ..crate::Query::default()
         };
         let matcher = Matcher::new(&query).unwrap();
-        let cases: [(&[Span], &[usize]); 6] = [
-            (&[4..4], &[4]),
-            (&[4..4, 4..5], &[4]),
-            (&[0..4, 4..4, 4..4], &[4]),
-            (&[4..4, 5..5], &[4, 5]),
-            (&[0..4, 6..9], &[]),
-            (&[3..5, 5..6], &[4, 5]),
+        let cases: [(&[(usize, usize)], &[usize]); 6] = [
+            (&[(4, 4)], &[4]),
+            (&[(4, 4), (4, 5)], &[4]),
+            (&[(0, 4), (4, 4), (4, 4)], &[4]),
+            (&[(4, 4), (5, 5)], &[4, 5]),
+            (&[(0, 4), (6, 9)], &[]),
+            (&[(3, 5), (5, 6)], &[4, 5]),
         ];
         for (ranges, wanted) in cases {
-            let found = matcher.overlapping_any(&text, ranges, || true).unwrap();
+            let ranges: Vec<Span> = ranges.iter().map(|&(start, end)| start..end).collect();
+            let found = matcher.overlapping_any(&text, &ranges, || true).unwrap();
             let places: Vec<usize> = found.iter().map(|r| r.start.offset).collect();
             assert_eq!(places, wanted, "{ranges:?}");
         }

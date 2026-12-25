@@ -3,6 +3,7 @@
 
 use pathlamp_text::{Range, TextStore};
 
+use crate::shown::Span;
 use crate::{Matcher, PatternError, Query, Reached, Stopped};
 
 /// Which match counts as the first one from the origin.
@@ -162,12 +163,36 @@ pub fn step(
 }
 
 /// The matches that intersect the byte range `start..end`, with the
-/// index in `matches` of the first. `matches` must be ordered and
-/// non-overlapping, as [`find`] returns them; a lookup, not a scan.
+/// index in `matches` of the first. One of no character is in the range
+/// when its place is at `start` or after it and before `end`, or when the
+/// range is that place. `matches` must be ordered and non-overlapping, as
+/// [`find`](crate::find) returns them; a lookup, not a scan.
 pub fn overlapping(matches: &[Range], start: usize, end: usize) -> (usize, &[Range]) {
-    let first = matches.partition_point(|r| r.end.offset <= start);
-    let last = matches.partition_point(|r| r.start.offset < end);
+    let first = matches.partition_point(|r| is_before(&offsets(r), start));
+    let last = matches.partition_point(|r| begins_by(&offsets(r), &(start..end)));
     (first, &matches[first..last.max(first)])
+}
+
+fn offsets(range: &Range) -> Span {
+    range.start.offset..range.end.offset
+}
+
+/// Whether the match `found` has nothing at the byte offset `start` or after
+/// it.
+fn is_before(found: &Span, start: usize) -> bool {
+    found.end < start || (found.end == start && !found.is_empty())
+}
+
+/// Whether the match `found` starts before the end of `range`, or is the
+/// place that `range` is.
+fn begins_by(found: &Span, range: &Span) -> bool {
+    found.start < range.end || (found.is_empty() && *found == *range)
+}
+
+/// Whether the match `found` is one of those [`overlapping`] gives for
+/// `range`.
+pub(crate) fn has_to_do(found: &Span, range: &Span) -> bool {
+    !is_before(found, range.start) && begins_by(found, range)
 }
 
 #[cfg(test)]
