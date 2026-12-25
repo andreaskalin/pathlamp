@@ -12,7 +12,7 @@ so that a red run means a new fault.
   (46 and 47). Shrunk to, with Unicode glyphs and mask `[false]`:
 
   ```
-  "- [ ] > ```rust\n      > a rather long line of code\n      >\n      > \tx\u{1b}\n      > ```\n      >\n      > > - ```\n      > >   code line\n      > >   ```\n"
+  "- [x] > ```rust\n      > a rather long line of code\n      >\n      > \tx\u{1b}\n      > ```\n      >\n      > > - ```\n      > >   code line\n      > >   ```\n"
   ```
 
   Seed `cc 49974ca937085f1dc7adb8bad2c5db3106a43e67721230a1c78da34e671fd235`, to be put
@@ -21,14 +21,14 @@ so that a red run means a new fault.
 
 * **Failed a second full run the same evening** (marks-of-a-chopped-long-line), shrunk to a
   simpler case without a tab or an escape character, so it is neither: 30 and 31 at
-  width 1, `"- [ ] > [!NOTE]\n      > > [!NOTE]\n      > > - ```\n      > >   code line\n      > >   ```\n"`,
+  width 1, `"- [x] > [!NOTE]\n      > > [!NOTE]\n      > > - ```\n      > >   code line\n      > >   ```\n"`,
   Unicode, mask `[false]`, seed
   `cc b8618db48f570649e3c5f0698f6a1c22da7c1d76a9a64c811860f7b1ab209a37`. Two full runs of
   a day lost: done early, before the publish rehearsal.
 
 ## Acceptance criteria
 
-- [ ] The case passes, the seed is kept, and 5,000 cases of the property pass.
+- [x] The case passes, the seed is kept, and 5,000 cases of the property pass.
 
 ## Execution notes
 
@@ -37,7 +37,7 @@ so that a red run means a new fault.
 
 ## Implementer's notes
 
-* **It is not a code block, and not one byte.** After the box of a task (`- [ ] `) a `>`
+* **It is not a code block, and not one byte.** After the box of a task (`- [x] `) a `>`
   opens no quote, so each case is one paragraph; the later lines are indented too deep to
   open anything, and the fences are the backticks of an inline code span. The numbers that
   differ (30 and 31, 46 and 47) are layout lines: the last two `>`, a line each at width 1,
@@ -63,3 +63,6 @@ so that a red run means a new fault.
   none of them new. The parser strips a CRLF at the start of a code span as it does an LF
   (`crates/pathlamp-markdown/src/joined.rs`), but the layout still takes it for not stripped
   (`is_stripped`). Shortest: `` "- > x`\r\n      > `\r\n" ``, whose `>` maps to 16, not 14.
+
+**Verified (orchestrator, 2026-12-25):** `xtask red` passed, 2 of 2; full `xtask ci` passed
+on 31a6bb74.

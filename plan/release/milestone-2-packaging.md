@@ -316,7 +316,7 @@ is `pathlamp`, P94, Andreas 2026-12-13):
 * [ ] [`/^$` goes to the empty lines](milestone-2-packaging/search-finds-empty-lines.md) — 2 pts (found 2026-12-24 by the review of search-takes-a-pattern; split roles)
 * [ ] [The format check does not grow out of a Windows command line](milestone-2-packaging/fmt-in-parts.md) — 1 pts (found 2026-12-24; split roles)
 * [ ] [Ptyxis, GNOME Terminal and other VTE terminals show what they can](milestone-2-packaging/vte-terminals.md) — 2 pts (Andreas, 2026-12-24; split roles)
-* [ ] [Every cell of a code block in nested quotes maps back at one column](milestone-2-packaging/narrow-quoted-code-cell.md) — 1 pts (found 2026-12-24 by a random test; older; split roles)
+* [x] [Every cell of a code block in nested quotes maps back at one column](milestone-2-packaging/narrow-quoted-code-cell.md) — 1 pts (found 2026-12-24 by a random test; older; split roles)
 * [ ] [A copy that a VTE terminal drops is not called a copy](milestone-2-packaging/copy-refused-in-vte.md) — 2 pts (found 2026-12-24 by vte-terminals; older; after vte-terminals; split roles)
 * [ ] [A yanked crate in the lock file fails the check](milestone-2-packaging/yanked-crates-fail.md) — 1 pts (Andreas, 2026-12-24, installing 0.1.0; before 0.2.0; no behaviour)
 * [ ] [A code span over lines that end in CRLF maps back right](milestone-2-packaging/code-span-places-crlf.md) — 2 pts (found 2026-12-24 by narrow-quoted-code-cell; older; split roles)
