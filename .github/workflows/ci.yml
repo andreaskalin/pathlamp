@@ -294,6 +294,7 @@ jobs:
       - run: cargo test -p pathlamp-platform --test other_server
       # what is looked at,
       - run: cargo test -p pathlamp-fs --test other_server
+      - run: cargo test -p pathlamp-fs --test own_server
       - run: cargo test -p pathlamp-index --test tags_other_server
       - run: cargo test -p pathlamp-core --test other_server
       # and who comes to a pipe behind each path.
