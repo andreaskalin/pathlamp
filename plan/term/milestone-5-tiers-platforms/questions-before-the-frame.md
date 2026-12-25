@@ -54,3 +54,5 @@ so that I can use pathlamp in the terminal my Mac came with.
 * `xtask red` passed on the branch, 3 of 3. The branch starts at the tag `v0.1.0`.
 * **On macOS 27.2.1** Andreas's brother installed the branch `release-0.1.1` and it looks right
   there (Andreas, 2026-12-25).
+* **Published in 0.1.1** on 2026-12-25 with windows-open-runs-nothing, from the tag `v0.1.1` on
+  4d478d0d by GitHub's run 51788077953: the first publish by trusted publishing, all 23 crates.
