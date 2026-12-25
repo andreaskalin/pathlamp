@@ -33,7 +33,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode, Stdio};
 use std::time::Duration;
 
-const USAGE: &str = "usage: xtask <fmt|clippy|windows-lint|test|temp-grep|canonicalize-grep|deny|no-c|third-party|publish-metadata|scripts|docs|ci> \
+const USAGE: &str = "usage: xtask <fmt|clippy|windows-lint|mac-lint|test|temp-grep|canonicalize-grep|deny|no-c|third-party|publish-metadata|scripts|docs|ci> \
      [--target <triple>] [--features <name,...>] [--no-default-features] [--root <dir>] [--deny-checks <check,...>] \
      [--bin <pathlamp>] [--script-timeout <secs>] [--check (docs)] [--affected <range> (ci)]\n       \
      xtask stress [--runs <N>] [--packages <name,...>] [--features <name,...>] [--root <dir>]\n       \
@@ -60,10 +60,11 @@ const STRESS_PACKAGES: [&str; 7] = [
 ];
 
 /// Sub-tasks in the order `ci` runs them.
-const CI_ORDER: [&str; 12] = [
+const CI_ORDER: [&str; 13] = [
     "fmt",
     "clippy",
     "windows-lint",
+    "mac-lint",
     "test",
     "temp-grep",
     "canonicalize-grep",
@@ -148,10 +149,9 @@ fn main() -> ExitCode {
             .then_some(())
             .ok_or_else(|| task.clone()),
         "mux-smoke" => mux::run(&options).then_some(()).ok_or_else(|| task.clone()),
-        "fmt" | "clippy" | "windows-lint" | "test" | "temp-grep" | "canonicalize-grep" | "deny"
-        | "no-c" | "third-party" | "publish-metadata" | "scripts" | "docs" => {
-            run_named(&task, &options)
-        }
+        "fmt" | "clippy" | "windows-lint" | "mac-lint" | "test" | "temp-grep"
+        | "canonicalize-grep" | "deny" | "no-c" | "third-party" | "publish-metadata"
+        | "scripts" | "docs" => run_named(&task, &options),
         _ => {
             eprintln!("unknown sub-command `{task}`\n{USAGE}");
             return ExitCode::FAILURE;
@@ -231,9 +231,16 @@ fn ci(options: &Options) -> Result<(), String> {
         test_only,
         ..options.clone()
     };
-    let ran = CI_ORDER
-        .iter()
-        .try_for_each(|name| run_named(name, &options));
+    let cross = cross_lints_in_ci(std::env::consts::OS, std::env::consts::ARCH, &options);
+    let ran = CI_ORDER.iter().try_for_each(|name| {
+        match (matches!(*name, "windows-lint" | "mac-lint"), &cross) {
+            (true, Err(reason)) => {
+                println!("xtask: {name}: skipped, {reason}");
+                Ok(())
+            }
+            _ => run_named(name, &options),
+        }
+    });
     // Checked after the whole run, on a pass and on a failure, so that the
     // directory is removed either way.
     match (ran, private.finish()) {
@@ -296,7 +303,7 @@ fn run_named(name: &str, options: &Options) -> Result<(), String> {
     println!("xtask: {name}");
     if matches!(
         name,
-        "clippy" | "windows-lint" | "test" | "no-c" | "scripts" | "docs"
+        "clippy" | "windows-lint" | "mac-lint" | "test" | "no-c" | "scripts" | "docs"
     ) {
         clear_before_build(name, options)?;
     }
@@ -308,6 +315,7 @@ fn run_named(name: &str, options: &Options) -> Result<(), String> {
             true,
         ),
         "windows-lint" => windows_lint(options),
+        "mac-lint" => mac_lint(options),
         // Fetch every platform's crates first: tests read the whole
         // dependency graph offline (`cargo metadata --offline`), which a
         // fresh checkout has only partly downloaded.
@@ -401,22 +409,70 @@ fn fmt_packages(metadata: &str) -> Result<Vec<String>, String> {
         .collect()
 }
 
-/// The Windows target the `windows-lint` step checks against.
-const WINDOWS_TARGET: &str = "x86_64-pc-windows-gnu";
+/// The Windows targets the `windows-lint` step accepts, gnu first. The
+/// first one that is installed is used.
+const WINDOWS_TARGETS: [&str; 2] = ["x86_64-pc-windows-gnu", "x86_64-pc-windows-msvc"];
 
-/// Whether `installed` (the output of `rustup target list --installed`)
-/// lists the Windows target.
-fn windows_target_installed(installed: &str) -> bool {
-    installed.lines().any(|line| line.trim() == WINDOWS_TARGET)
+/// The macOS target the `mac-lint` step checks against.
+const MAC_TARGETS: [&str; 1] = ["aarch64-apple-darwin"];
+
+/// Whether `cargo xtask ci` runs the cross-target lints (`windows-lint`
+/// and `mac-lint`) on a host of `host_os` and `host_arch`, with `options`.
+/// `Err` gives the reason they are left out. They run only on x86_64 Linux
+/// and in a run with no flags that change the build, since their command
+/// is fixed: any other run would only build the workspace again. Each lint
+/// run by name always runs, where its target is installed.
+fn cross_lints_in_ci(host_os: &str, host_arch: &str, options: &Options) -> Result<(), String> {
+    if (host_os, host_arch) != ("linux", "x86_64") {
+        return Err(format!(
+            "they run only on x86_64 Linux, and the host is {host_os} {host_arch}"
+        ));
+    }
+    if options.target.is_some() {
+        return Err("--target is given, and the lints use their own targets".to_string());
+    }
+    if options.no_default_features {
+        return Err(
+            "--no-default-features is given, and the lints use their own flags".to_string(),
+        );
+    }
+    if !options.features.is_empty() {
+        return Err("--features is given, and the lints use their own flags".to_string());
+    }
+    Ok(())
+}
+
+/// The first of `targets` that `installed` (the output of `rustup target
+/// list --installed`) lists, matched exactly.
+fn first_installed_target<'a>(installed: &str, targets: &[&'a str]) -> Option<&'a str> {
+    targets
+        .iter()
+        .copied()
+        .find(|target| installed.lines().any(|line| line.trim() == *target))
 }
 
 /// Lints every target of the workspace for Windows, so that Windows-only
 /// compile errors (mostly in test code) show up here and not in a CI run.
-/// It runs in its own target directory, so the host build stays valid, and
-/// without default features, as the grammars need a mingw C compiler. The
-/// command is fixed: `--target` and `--features` of this run do not apply.
-/// Where the Windows target is not installed it says so and passes.
+/// Where no Windows target is installed it says so and passes. `ci` runs it
+/// only where [`cross_lints_in_ci`] allows.
 fn windows_lint(options: &Options) -> bool {
+    target_lint(options, "windows-lint", &WINDOWS_TARGETS, "target/win")
+}
+
+/// Lints every target of the workspace for macOS on Apple silicon, the way
+/// `windows-lint` does. Without the target installed it says so and passes.
+/// `ci` runs it only where [`cross_lints_in_ci`] allows.
+fn mac_lint(options: &Options) -> bool {
+    target_lint(options, "mac-lint", &MAC_TARGETS, "target/mac")
+}
+
+/// Runs clippy with `-D warnings` on all targets of the workspace for the
+/// first of `targets` that is installed, in its own `target_dir`, so the
+/// host build stays valid. It is without default features, as the
+/// grammars are C that a cross compiler may not have. The command is
+/// fixed: `--target` and `--features` of this run do not apply. Where none
+/// of `targets` is installed it says so and passes.
+fn target_lint(options: &Options, step: &str, targets: &[&str], target_dir: &str) -> bool {
     let installed = Command::new("rustup")
         .args(["target", "list", "--installed"])
         .output()
@@ -424,13 +480,14 @@ fn windows_lint(options: &Options) -> bool {
         .filter(|output| output.status.success())
         .map(|output| String::from_utf8_lossy(&output.stdout).into_owned())
         .unwrap_or_default();
-    if !windows_target_installed(&installed) {
+    let Some(target) = first_installed_target(&installed, targets) else {
         println!(
-            "xtask: windows-lint: skipped, the {WINDOWS_TARGET} target is not installed \
-             (rustup target add {WINDOWS_TARGET})"
+            "xtask: {step}: skipped, none of {} is installed (rustup target add {})",
+            targets.join(", "),
+            targets[0]
         );
         return true;
-    }
+    };
     let mut command = Command::new(cargo_program());
     command.current_dir(&options.root).args([
         "clippy",
@@ -439,9 +496,9 @@ fn windows_lint(options: &Options) -> bool {
         "--all-targets",
         "--no-default-features",
         "--target",
-        WINDOWS_TARGET,
+        target,
         "--target-dir",
-        "target/win",
+        target_dir,
         "--",
         "-D",
         "warnings",
@@ -1204,23 +1261,107 @@ mod tests {
     #[test]
     fn the_windows_target_is_found_in_the_installed_list() {
         let list = "x86_64-pc-windows-gnu\nx86_64-unknown-linux-gnu\n";
-        assert!(windows_target_installed(list));
-        assert!(windows_target_installed("x86_64-pc-windows-gnu"));
+        assert_eq!(
+            first_installed_target(list, &WINDOWS_TARGETS),
+            Some("x86_64-pc-windows-gnu")
+        );
+        assert_eq!(
+            first_installed_target("x86_64-pc-windows-gnu", &WINDOWS_TARGETS),
+            Some("x86_64-pc-windows-gnu")
+        );
     }
 
     #[test]
-    fn the_windows_target_is_not_found_when_absent_or_only_similar() {
-        assert!(!windows_target_installed(""));
-        assert!(!windows_target_installed("x86_64-unknown-linux-gnu\n"));
-        assert!(!windows_target_installed(
-            "x86_64-pc-windows-gnullvm\nx86_64-pc-windows-msvc\n"
-        ));
+    fn the_msvc_windows_target_is_found_when_gnu_is_not_installed() {
+        let list = "x86_64-unknown-linux-gnu\nx86_64-pc-windows-msvc\n";
+        assert_eq!(
+            first_installed_target(list, &WINDOWS_TARGETS),
+            Some("x86_64-pc-windows-msvc")
+        );
+    }
+
+    #[test]
+    fn the_gnu_windows_target_is_preferred_when_both_are_installed() {
+        let list = "x86_64-pc-windows-msvc\nx86_64-pc-windows-gnu\n";
+        assert_eq!(
+            first_installed_target(list, &WINDOWS_TARGETS),
+            Some("x86_64-pc-windows-gnu")
+        );
+    }
+
+    #[test]
+    fn no_windows_target_is_found_when_absent_or_only_similar() {
+        assert_eq!(first_installed_target("", &WINDOWS_TARGETS), None);
+        assert_eq!(
+            first_installed_target("x86_64-unknown-linux-gnu\n", &WINDOWS_TARGETS),
+            None
+        );
+        assert_eq!(
+            first_installed_target("x86_64-pc-windows-gnullvm\n", &WINDOWS_TARGETS),
+            None
+        );
+    }
+
+    #[test]
+    fn the_mac_target_is_found_only_when_installed() {
+        assert_eq!(
+            first_installed_target("aarch64-apple-darwin\n", &MAC_TARGETS),
+            Some("aarch64-apple-darwin")
+        );
+        assert_eq!(
+            first_installed_target("x86_64-pc-windows-msvc\n", &MAC_TARGETS),
+            None
+        );
     }
 
     #[test]
     fn the_windows_lint_runs_right_after_clippy() {
         let at = |name| CI_ORDER.iter().position(|n| *n == name).unwrap();
         assert_eq!(at("windows-lint"), at("clippy") + 1);
+    }
+
+    fn options_with(args: &[&str]) -> Options {
+        parse_options(args.iter().map(|arg| arg.to_string())).unwrap()
+    }
+
+    #[test]
+    fn the_cross_lints_run_in_ci_on_x86_64_linux_with_no_flags() {
+        let plain = options_with(&[]);
+        assert_eq!(cross_lints_in_ci("linux", "x86_64", &plain), Ok(()));
+        let affected = options_with(&["--affected", "main..HEAD"]);
+        assert_eq!(cross_lints_in_ci("linux", "x86_64", &affected), Ok(()));
+    }
+
+    #[test]
+    fn the_cross_lints_are_left_out_on_any_other_host() {
+        let plain = options_with(&[]);
+        for (os, arch) in [
+            ("linux", "aarch64"),
+            ("macos", "aarch64"),
+            ("macos", "x86_64"),
+            ("windows", "x86_64"),
+        ] {
+            let reason = cross_lints_in_ci(os, arch, &plain).unwrap_err();
+            assert!(reason.contains(os) && reason.contains(arch), "{reason}");
+        }
+    }
+
+    #[test]
+    fn the_cross_lints_are_left_out_for_a_target_or_features_run() {
+        for args in [
+            &["--target", "x86_64-unknown-linux-musl"][..],
+            &["--no-default-features"][..],
+            &["--features", "tree-sitter"][..],
+        ] {
+            let reason = cross_lints_in_ci("linux", "x86_64", &options_with(args)).unwrap_err();
+            assert!(reason.contains(args[0]), "{reason}");
+        }
+    }
+
+    #[test]
+    fn the_mac_lint_runs_right_after_windows_lint() {
+        let at = |name| CI_ORDER.iter().position(|n| *n == name).unwrap();
+        assert_eq!(at("mac-lint"), at("windows-lint") + 1);
     }
 
     #[test]

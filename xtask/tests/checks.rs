@@ -67,6 +67,7 @@ fn ci_on_clean_workspace_passes_and_names_every_sub_task() {
         "fmt",
         "clippy",
         "windows-lint",
+        "mac-lint",
         "test",
         "temp-grep",
         "canonicalize-grep",
