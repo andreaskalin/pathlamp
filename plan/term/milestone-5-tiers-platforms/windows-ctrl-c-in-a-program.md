@@ -17,10 +17,10 @@ so that the viewer is there when I come back.
 
 ## Acceptance criteria
 
-- [ ] On the Windows runner: a program in the foreground gets Ctrl-C and goes on, then
+- [x] On the Windows runner: a program in the foreground gets Ctrl-C and goes on, then
       ends, and the viewer is drawn again.
-- [ ] A program that does not handle Ctrl-C is ended by it, and the viewer comes back.
-- [ ] Ctrl-C afterwards is a key in the viewer, as before.
+- [x] A program that does not handle Ctrl-C is ended by it, and the viewer comes back.
+- [x] Ctrl-C afterwards is a key in the viewer, as before.
 
 ## Execution notes
 
@@ -34,5 +34,10 @@ so that the viewer is there when I come back.
   `commands/user.rs` needed no change but a comment.
 * Windows starts a thread in each process for one Ctrl-C, and pathlamp's may come after the
   program it ended is seen to be gone. So in the viewer Ctrl-C is still the program's for a
-  second after it, and Ctrl-Break for a tenth of one (`signals::terminal_user`, tested on
-  every system). Without a viewer both end pathlamp at once.
+  second after it (`signals::terminal_user`, tested on every system). Ctrl-Break never is:
+  it is the reader's way to end the viewer. Without a viewer both end pathlamp at once.
+
+**On Windows (orchestrator, 2026-12-25):** the tests failed on the red commits (run
+51758569778) and passed in eleven rounds of eleven (run 51764445294). A window for
+Ctrl-Break too, tried in between, kept the reader's own press from ending the viewer (run
+51763045066).
