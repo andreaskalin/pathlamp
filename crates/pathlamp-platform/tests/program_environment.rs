@@ -53,3 +53,36 @@ fn off_windows_nothing_is_added() {
         );
     }
 }
+
+#[test]
+fn what_the_reader_has_already_is_left_as_it_is() {
+    for name in [VARIABLE, "NODEFAULTCURRENTDIRECTORYINEXEPATH"] {
+        assert_eq!(added(Os::Windows, &["PATH", name], &[]), [], "{name}");
+    }
+    // Any other variable says nothing about it.
+    for name in ["PATH", "NoDefaultCurrentDirectory"] {
+        assert_eq!(added(Os::Windows, &[name], &[]), the_variable(), "{name}");
+    }
+}
+
+#[test]
+fn what_the_call_itself_sets_or_removes_is_left_as_it_is() {
+    for name in [VARIABLE, "nodefaultcurrentdirectoryinexepath"] {
+        for value in [Some("0"), Some(""), None] {
+            for env in [
+                vec![(name, value)],
+                vec![("PATH", Some("p")), (name, value), ("TERM", None)],
+            ] {
+                assert_eq!(added(Os::Windows, &[], &env), [], "{env:?}");
+                assert_eq!(added(Os::Windows, &[VARIABLE], &env), [], "{env:?}");
+            }
+        }
+    }
+    // Any other variable says nothing about it.
+    let others = [
+        ("PATH", Some("p")),
+        ("NoDefaultCurrentDirectory", Some("1")),
+        ("TERM", None),
+    ];
+    assert_eq!(added(Os::Windows, &[], &others), the_variable());
+}

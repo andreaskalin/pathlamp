@@ -17,6 +17,7 @@ use std::sync::mpsc;
 use std::thread;
 use std::time::{Duration, Instant};
 
+use pathlamp_platform::clipboard;
 use pathlamp_platform::spawn::{self, Input, RunSpec};
 
 /// How long a program may take, a first start on a busy runner included.
@@ -31,6 +32,9 @@ const WAY: &str = "CL_WAY";
 
 /// Tells the child to remove [`VARIABLE`] through the call's own `env`.
 const REMOVED: &str = "CL_REMOVED";
+
+/// Tells the child to set [`VARIABLE`] to this through the call's `env`.
+const SET: &str = "CL_SET";
 
 /// The file in which the tool that ran writes a line. The scripts read
 /// it too.
@@ -172,6 +176,20 @@ fn run(program: &Path, env: Vec<(OsString, Option<OsString>)>, foreground: bool)
 fn start_by(way: &str, program: &Path, env: Vec<(OsString, Option<OsString>)>) {
     match way {
         "owned" => run(program, env, false),
+        "foreground" => run(program, env, true),
+        "start" => {
+            let argv = [program.to_str().unwrap().to_owned()];
+            spawn::start(&argv, &env).unwrap();
+        }
+        "clipboard" => {
+            clipboard::spawn(program, &[], "text", Some(DEADLINE), &env).unwrap();
+        }
+        "clipboard command" => {
+            // The command line is split at spaces, which the path of the
+            // temporary directory may have: a path from `project`.
+            let command = r"..\tools\cl-caller.cmd";
+            clipboard::run_command(command, "text", DEADLINE, &env).unwrap();
+        }
         _ => panic!("no way `{way}`"),
     }
 }
@@ -187,6 +205,9 @@ fn child_starts_the_script() {
     let mut env = Vec::new();
     if std::env::var_os(REMOVED).is_some() {
         env.push((VARIABLE.into(), None));
+    }
+    if let Some(value) = std::env::var_os(SET) {
+        env.push((VARIABLE.into(), Some(value)));
     }
     start_by(&way, &script, env);
 }
@@ -211,4 +232,41 @@ fn a_script_runs_the_tool_on_path_and_not_the_one_in_the_working_directory() {
     });
     let expected = calls.map(|call| (call, ON_PATH.to_owned(), IN_PROJECT.to_owned()));
     assert_eq!(ran, expected, "(the call, what ran, what the control ran)");
+}
+
+/// Every function of pathlamp that starts a program it has found; the
+/// clipboard's own program is started as `clipboard` is. The control is
+/// that of the test above.
+#[test]
+fn every_way_to_start_a_script_keeps_it_out_of_the_working_directory() {
+    let ways = [
+        "owned",
+        "foreground",
+        "start",
+        "clipboard",
+        "clipboard command",
+    ];
+    let desk = Desk::new("call cl-tool");
+    let ran = ways.map(|way| {
+        let usual = desk.ran(way, &[]);
+        let control = desk.ran(way, &[(REMOVED, "1")]);
+        (way, usual, control)
+    });
+    let expected = ways.map(|way| (way, ON_PATH.to_owned(), IN_PROJECT.to_owned()));
+    assert_eq!(ran, expected, "(the way, what ran, what the control ran)");
+}
+
+#[test]
+fn the_variable_a_script_sees_is_the_reader_s_or_the_call_s_before_pathlamp_s() {
+    let desk = Desk::new(&says(&format!("[%{VARIABLE}%]")));
+    let cases: [(&[(&str, &str)], &str); 5] = [
+        (&[], "[1]"),
+        (&[(VARIABLE, "reader")], "[reader]"),
+        (&[(SET, "call")], "[call]"),
+        (&[(VARIABLE, "reader"), (SET, "call")], "[call]"),
+        (&[(VARIABLE, "reader"), (REMOVED, "1")], "[]"),
+    ];
+    for (env, expected) in cases {
+        assert_eq!(desk.ran("owned", env), expected, "{env:?}");
+    }
 }
