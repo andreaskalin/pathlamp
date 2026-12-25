@@ -681,6 +681,13 @@ fn capture(mut stream: impl io::Read, limit: usize) -> Captured {
     captured
 }
 
+/// The file names to look for, in order, when `program` is to be run on
+/// `os`, where `PATHEXT` is `pathext`. A stub: the name alone.
+pub fn program_names_on(os: crate::os::Os, program: &str, pathext: Option<&str>) -> Vec<String> {
+    let _ = (os, pathext);
+    vec![program.to_owned()]
+}
+
 /// Finds the program `run` names: `~/…` under `home`, an absolute path
 /// as written, and a bare name in the absolute directories of `path` in
 /// order. A relative path with a directory in it, and a relative or
