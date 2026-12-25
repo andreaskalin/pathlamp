@@ -9,21 +9,19 @@ append to it. Keep it under 120 lines. What a session did goes to
 file. Progress bars: `python3 plan/status.py`, never here.
 
 Updated 2026-12-25, night. **pathlamp 0.1.1 is on crates.io** (tag `v0.1.1` on `4d478d0d`),
-the first publish by GitHub. `main` has version 0.1.1 and all of the day; no story branch is
-open but `file-links` (kept for after 0.2.0; the review is in windows-file-links).
-Full CI on `main` at 108d807a: **run 51825672900, started 2026-12-25 evening: read it first.**
-The run before it (51820243225) was green on every Linux job that ended, and red on `windows`:
-a hang in `notify` 8.2.0, mended by 8.2.2 (notify-closed-handle).
+the first publish by GitHub. `main` has version 0.1.1 and all of the day. Story branches open:
+`search-finds-empty-lines` (reviewed and corrected; `red`, `ci`, merge left) and `file-links`
+(kept for after 0.2.0; the review is in windows-file-links).
+Full CI at 108d807a (run 51825672900): every job green but `macos`, where one test's terminal did
+not open; tried again since pty-open-again-macos (likely, not shown, to be enough).
 
 **To do for 0.2.0** (P111, P113; Andreas says when to publish):
 
-1. That run green: `linux-musl` (mended by musl-two-slashes, seen here only for its test),
-   `windows` (several new test files), `macos` (hours; `macos-arm64` often gets no machine).
-2. ⚠️ **Andreas tries the Windows binary** (`untracked/windows/pathlamp.exe`, 108d807a) by
-   `untracked/demos-2026-12-25-windows.md`: copying and dragging, an editor and back. It is the
-   last criterion of **windows-viewer-tried**; what he finds is mended or filed.
-   He has no time now and is in no hurry (12-25).
-3. His word, then `docs/releasing.md`.
+1. Push `main` with today's stories, then a full CI run of it that is green, `macos` too (hours;
+   `macos-arm64` often gets no machine and is not waited for).
+2. Andreas tried the Windows binary on 12-25: all as expected, nothing left there.
+3. **He gave his word on 12-25, 20:50 UTC, before the night: publish when the points above are
+   met.** Then the version, a green full run of that commit, and the tag (`docs/releasing.md`, step 8).
 
 A newer cargo warned of the manifests' `homepage`: gone from `main`; `release-0.1.1` still warns.
 
@@ -53,8 +51,7 @@ history, `main` merged in, `red` and full `ci`, merge, "Verified" paragraph, pus
   `main` after 2026-12-25); tags-hostile-on-runners (five in a row, from run 51637303209);
   stdin-pipe-test-macos (one on an arm64 Mac).
 * **⚠️ Andreas:** "Trusted Publishing Only" on each crate (`docs/releasing.md`, step 7).
-* **Waiting for Andreas ("later"):** release 2's windows-open-executables (only the case
-  with a rule is left), record-view-scroll, release-builds,
+* **Waiting for Andreas ("later"):** release 2's record-view-scroll, release-builds,
   release-pipeline, packages; release 3 user-guide-install; the try in Ptyxis.
 
 ## Next

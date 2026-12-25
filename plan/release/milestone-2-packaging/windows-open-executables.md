@@ -44,7 +44,7 @@ so that opening `build.js` from a repository I cloned never runs it.
       extension, and Linux/macOS (never refused).
 - [x] `cargo check --target x86_64-pc-windows-gnu` for the changed
       crates passes.
-- [ ] ⚠️ Andreas, on Windows: `user.open_with path=build.js` is refused;
+- [x] ⚠️ Andreas, on Windows: `user.open_with path=build.js` is refused;
       with an `[open_with.js]` rule naming his editor, it opens there.
 
 ## Execution notes
@@ -91,3 +91,4 @@ so that opening `build.js` from a repository I cloned never runs it.
 **Tried by Andreas, 2026-12-25,** on Windows 11 with a binary of 6461f1ba:
 `user.open_with path=build.js` was refused with 1003 `open_with.executable`, and the script
 did not run. Left of the criterion: the same with an `[open_with.js]` rule.
+That too was tried the same evening (108d807a): Notepad opened the file.

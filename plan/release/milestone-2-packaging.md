@@ -85,7 +85,7 @@ backlog items):
 * [x] [Down from the first row skips two rows](milestone-2-packaging/scroll-skips-rows.md) — 2 pts (found 2026-11-14, markdown 5 demo)
 * [x] [The status line names the line the reader went to](milestone-2-packaging/cursor-line-of-row.md) — 2 pts (found 2026-11-14, ext 2 demo)
 * [x] [The editor without `$EDITOR`](milestone-2-packaging/editor-fallback.md) — 2 pts (found 2026-11-14, ext 2 demo; P84)
-* [ ] [The Windows opener runs what a file's type says](milestone-2-packaging/windows-open-executables.md) — 2 pts (found 2026-11-14; P85)
+* [x] [The Windows opener runs what a file's type says](milestone-2-packaging/windows-open-executables.md) — 2 pts (found 2026-11-14; P85)
 * [x] [Property tests that fail once in a red run](milestone-2-packaging/window-property-flaky.md) — 3 pts (found 2026-11-15)
 * [x] [What pathlamp keeps is private to the reader](milestone-2-packaging/private-state-files.md) — 2 pts (found 2026-11-15, security review)
 * [x] [A huge file does not exhaust memory in a tree search](milestone-2-packaging/tree-search-file-size.md) — 3 pts (found 2026-11-15, security review; P86: stream, skip over 8 MiB)
