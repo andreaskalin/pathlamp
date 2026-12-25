@@ -87,7 +87,9 @@ fn wait_opened(terminal: &Harness) -> Screen {
     })
 }
 
-/// The shell running the viewer on `file`, once the document is there.
+/// The shell running the viewer on `file`, once the document is there. It
+/// may be drawn again at any time after that, so the screen of a later
+/// moment can be empty: what is to be on it is waited for.
 #[track_caller]
 fn viewing(file: &Document) -> Harness {
     let terminal = start(&[file.path()], &[], None);
@@ -108,7 +110,9 @@ fn quit(terminal: &Harness) {
 #[track_caller]
 fn scroll_down(terminal: &Harness) {
     let view = |screen: &Screen| screen.rows()[..screen.rows().len() - 1].to_vec();
-    let before = view(&terminal.screen());
+    let before = view(&wait(terminal, "a view to scroll", |screen| {
+        screen.contains("item 0")
+    }));
     type_keys(terminal, "jjjjj");
     wait(terminal, "the view further down", |screen| {
         view(screen) != before
@@ -121,9 +125,9 @@ fn scroll_down(terminal: &Harness) {
 fn a_markdown_file_opens_with_its_text_and_frames() {
     let file = Document::new();
     let terminal = viewing(&file);
-    let screen = terminal.screen();
-    assert!(screen.contains("word01 word02"), "{screen}");
-    assert!(screen.contains("┌ rust ─"), "{screen}");
+    let screen = wait(&terminal, "the text and the frame", |screen| {
+        screen.contains("word01 word02") && screen.contains("┌ rust ─")
+    });
     assert!(
         !screen.contains(MARKER),
         "the viewer is not on a screen of its own:\n{screen}"
@@ -157,7 +161,7 @@ fn a_resize_lays_the_document_out_again() {
             .iter()
             .any(|row| row.contains("word01") && row.contains("word12"))
     };
-    assert!(beside(&terminal.screen()), "{}", terminal.screen());
+    wait(&terminal, "the paragraph in one row", beside);
     terminal
         .resize(Size { cols: 60, rows: 20 })
         .unwrap_or_else(|error| panic!("could not resize: {error}"));
