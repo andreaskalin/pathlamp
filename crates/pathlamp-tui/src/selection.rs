@@ -1100,15 +1100,15 @@ pub(crate) fn paint(view: &ViewState, buffer: &mut Buffer, left: u16, rows: u16)
     let rows_of = area.selected_rows(selection, &range);
     // A blank row inside the selection shows one marked cell, where the
     // cursor's is on an empty line.
-    let lines = (area.top..area.layout.lines.len()).take(usize::from(rows));
-    for (y, index) in (0..rows).zip(lines) {
+    let lines = area.top..area.layout.lines.len();
+    for index in lines.take(usize::from(rows)) {
         let inside = rows_of.is_some_and(|(low, high)| (low..=high).contains(&index));
-        if inside && area.empty_row(index) {
-            let x = left.saturating_add(u16::try_from(area.empty_col(index)).unwrap_or(u16::MAX));
-            if let Some(cell) = buffer.cell_mut((x, y)) {
-                let merged = overlaid(theme_style(cell), &overlay);
-                cell.set_style(cell_style(&merged));
-            }
+        if inside
+            && area.empty_row(index)
+            && let Some(cell) = area.empty_cell(buffer, left, rows, index)
+        {
+            let merged = overlaid(theme_style(cell), &overlay);
+            cell.set_style(cell_style(&merged));
         }
     }
     crate::search_marks::paint_cells(

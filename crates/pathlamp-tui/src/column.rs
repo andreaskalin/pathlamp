@@ -620,10 +620,7 @@ pub(crate) fn paint(view: &ViewState, buffer: &mut Buffer, left: u16, rows: u16)
         let shows = |offset| offset == place.offset;
         crate::search_marks::paint_cells(view, buffer, left, rows, shows, lit);
     } else if area.empty_row(area.cursor) {
-        let x = u16::try_from(area.empty_col(area.cursor)).ok();
-        let y = area.cursor.checked_sub(area.top).map(u16::try_from);
-        let cell = x.zip(y.and_then(Result::ok)).filter(|&(_, y)| y < rows);
-        if let Some(cell) = cell.and_then(|(x, y)| buffer.cell_mut((left.saturating_add(x), y))) {
+        if let Some(cell) = area.empty_cell(buffer, left, rows, area.cursor) {
             lit(cell);
         }
     }
