@@ -311,6 +311,18 @@ impl Open {
         self.jump(document, START)
     }
 
+    /// [`jump_derived`](Open::jump_derived) to a document made for the
+    /// project, or a directory of it, at `project`.
+    pub(crate) fn jump_derived_for(&mut self, document: Document, _project: &Path) -> &Location {
+        self.jump_derived(document)
+    }
+
+    /// What the generated document at `path` was made for, when that is
+    /// known.
+    pub(crate) fn project_of(&self, _path: &str) -> Option<&Path> {
+        None
+    }
+
     /// Replaces the open document that has `document`'s path by
     /// `document` in place: no jump and no history entry. When it is
     /// the current one, the location keeps its line, or the last line

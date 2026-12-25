@@ -786,3 +786,127 @@ impl Default for Session {
         Self::new()
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use std::io;
+    use std::path::{Path, PathBuf};
+    use std::sync::Arc;
+
+    use pathlamp_model::{Link, LinkKind, Span, SpanKind};
+    use pathlamp_platform::os::Os;
+    use pathlamp_platform::sight::Look;
+    use serde_json::json;
+
+    use super::*;
+
+    /// A disk on which every path is there.
+    struct Everything;
+
+    impl Look for Everything {
+        fn exists(&self, _: &Path) -> bool {
+            true
+        }
+
+        fn canonicalize(&self, path: &Path) -> io::Result<PathBuf> {
+            Ok(path.to_path_buf())
+        }
+    }
+
+    /// A `results` document with a link to each of `targets`.
+    fn list(targets: &[&str]) -> Document {
+        let text = pathlamp_text::TextStore::from_bytes(targets.join("\n").as_bytes());
+        let mut blocks = Document::from_text("results:list", text.clone()).blocks;
+        for (block, target) in blocks.iter_mut().zip(targets) {
+            block.spans.push(
+                Span::new(SpanKind::Link, block.source, *target)
+                    .with_link(Link::new(*target, LinkKind::Explicit)),
+            );
+        }
+        let (id, revision) = ("results:list", pathlamp_model::INITIAL_REVISION);
+        Document::new(id, DocumentKind::Results, id, revision, text, blocks)
+    }
+
+    fn unchecked(session: &mut Session) -> Vec<bool> {
+        let params = json!({"path": "results:list", "check": true});
+        let result = session.dispatch("doc.links", params).unwrap();
+        let links = result["links"].as_array().unwrap();
+        links.iter().map(|l| l["unchecked"] == true).collect()
+    }
+
+    /// A generated document has no directory: what it was made for says
+    /// which server is its own, and that is forgotten with it.
+    #[test]
+    fn a_list_for_a_project_on_a_share_looks_at_the_files_there() {
+        let mut session = Session::new();
+        session.set_sight(Sight::new(Os::Windows, Arc::new(Everything)));
+        let targets = ["//corp/proj/a.md:3", "//evil/proj/a.md:3"];
+        let open = |session: &mut Session, project: Option<&Path>| {
+            let open = session.registry.state_mut::<Open>().unwrap();
+            match project {
+                Some(project) => open.jump_derived_for(list(&targets), project),
+                None => open.jump_derived(list(&targets)),
+            };
+        };
+        open(&mut session, Some(Path::new("//corp/proj")));
+        assert_eq!(unchecked(&mut session), [false, true]);
+        // Made again for nothing in particular: the directory pathlamp was
+        // started in, which is on no server.
+        open(&mut session, None);
+        assert_eq!(unchecked(&mut session), [true, true]);
+        open(&mut session, Some(Path::new("//corp/proj")));
+        session
+            .dispatch("doc.close", json!({"path": "results:list"}))
+            .unwrap();
+        let state = session.registry.state_mut::<Open>().unwrap();
+        assert_eq!(state.project_of("results:list"), None);
+    }
+
+    #[test]
+    fn the_commands_that_make_a_list_say_what_it_is_made_for() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = pathlamp_platform::paths::canonicalize(temp.path()).unwrap();
+        std::fs::create_dir(root.join(".git")).unwrap();
+        for dir in ["one", "two"] {
+            std::fs::create_dir(root.join(dir)).unwrap();
+            std::fs::write(root.join(dir).join("same.md"), "word\n").unwrap();
+        }
+        let file = root.join("a.md");
+        std::fs::write(&file, "word `same.md`\n").unwrap();
+        let file = file.to_str().unwrap();
+        for (method, params, id) in [
+            (
+                "search.tree",
+                json!({"pattern": "word"}),
+                "results:search.tree".to_owned(),
+            ),
+            (
+                "search.filter_lines",
+                json!({"pattern": "word"}),
+                format!("results:filter_lines:{file}"),
+            ),
+            (
+                "sym.references",
+                json!({"name": "word"}),
+                "results:sym.references:word".to_owned(),
+            ),
+            (
+                "sym.callers",
+                json!({"name": "word"}),
+                "results:sym.callers:word".to_owned(),
+            ),
+            (
+                "nav.follow",
+                json!({"link": "l1"}),
+                "results:nav.follow:same.md".to_owned(),
+            ),
+        ] {
+            let mut session = Session::new();
+            session.dispatch("doc.open", json!({"path": file})).unwrap();
+            session.dispatch("doc.links", json!({})).unwrap();
+            session.dispatch(method, params).unwrap();
+            let open = session.registry.state_mut::<Open>().unwrap();
+            assert_eq!(open.project_of(&id), Some(root.as_path()), "{method}");
+        }
+    }
+}
