@@ -1898,12 +1898,17 @@ is not there is 1004 (`user.program_missing`).
 On Windows the shell's `open` runs a file whose type is a program or a
 script: `.exe`, `.bat`, `.cmd`, `.ps1`, `.js` and `.vbs` (Windows
 Script Host, with the reader's rights), `.hta`, `.msi`, `.jar`, `.lnk`,
-`.url`, `.reg` and others, and every type in `PATHEXT`. Such a file is
-opened only when an `[open_with.<ext>]` rule names its type; otherwise
-`user.open_with` fails with 1003 (`open_with.executable`) and starts
-nothing. The type is compared without regard to case, and is the one
-Windows sees (`build.js.` is a `.js` file). To read `build.js` in an
-editor, add a rule:
+`.url`, `.reg` and others, and every type in `PATHEXT`. So it does with
+the scripts of a language that is installed (Python's `.py`, `.pyw`,
+`.pyz` and `.pyc`, `.sh` with Git for Windows, `.rb`, `.pl`), app
+packages (`.msix`, `.appinstaller`), compiled help (`.chm`) and
+troubleshooting packs (`.diagcab`). Such a file is opened only when an
+`[open_with.<ext>]` rule names its type; otherwise `user.open_with`
+fails with 1003 (`open_with.executable`) and starts nothing. The type
+is compared without regard to case, and is the one Windows sees (`build.js.` is a `.js` file). A program that lies beside
+the named file is never run in its place: `LICENSE` opens `LICENSE`,
+also when there is a `LICENSE.exe`. To read `build.js` in an editor,
+add a rule:
 
 ```toml
 [open_with.js]
