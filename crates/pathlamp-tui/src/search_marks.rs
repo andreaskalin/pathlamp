@@ -6,7 +6,9 @@
 //! megabyte of which the screen has a few columns. [`paint`] maps them
 //! to cells through the layout's position map, so wrapped lines, tabs
 //! and wide characters mark exactly the cells of the matched text, and
-//! markup that renders nothing marks nothing. The marks follow the
+//! markup that renders nothing marks nothing. An empty line that is found
+//! has no cell of its text: its row has one marked, where the column cursor
+//! would be ([`crate::view::DocView::empty_col`]). The marks follow the
 //! core's: `search.clear` empties them, and after `search.abort` they are
 //! of the last accepted search. Between the commands of one request they
 //! are not asked for each time: no command reads them, and `view.column`
@@ -68,7 +70,7 @@ impl ViewState {
 
 /// The source ranges the document cells on the screen show, in order and
 /// apart: those of the visible columns of each row, and of the columns
-/// that stay in place.
+/// that stay in place, and the line end of an empty line.
 fn shown_source(view: &ViewState) -> Vec<Range<usize>> {
     let area = view.area();
     let rows = view.doc_rows().unwrap_or(0);
@@ -84,7 +86,8 @@ fn shown_source(view: &ViewState) -> Vec<Range<usize>> {
         .take(rows)
         .flat_map(|(index, line)| {
             let columns = area.shown_columns(line, avail).into_iter();
-            columns.flat_map(move |cols| area.layout.map.sources(index, cols))
+            let drawn = columns.flat_map(move |cols| area.layout.map.sources(index, cols));
+            drawn.chain(area.empty_line(index).map(|at| at..at + 1))
         })
         .filter(|source| !source.is_empty())
         .collect();
@@ -123,6 +126,16 @@ pub(crate) fn paint(view: &ViewState, buffer: &mut Buffer, left: u16, rows: u16)
         |offset| marked(&view.marks, offset),
         |cell| cell.modifier.insert(Modifier::REVERSED),
     );
+    let area = view.area();
+    let lines = area.top..area.layout.lines.len();
+    for index in lines.take(usize::from(rows)) {
+        let found = area.empty_line(index);
+        if found.is_some_and(|at| is_match(&view.marks, at))
+            && let Some(cell) = area.empty_cell(buffer, left, rows, index)
+        {
+            cell.modifier.insert(Modifier::REVERSED);
+        }
+    }
 }
 
 /// Applies `apply` to each cell of the visible document rows that shows
@@ -186,4 +199,11 @@ pub(crate) fn paint_source<T>(
 fn marked(marks: &[Range<usize>], offset: usize) -> bool {
     let after = marks.partition_point(|m| m.start <= offset);
     after > 0 && offset < marks[after - 1].end
+}
+
+/// Whether one of `marks`, in source order, is the match of no character at
+/// `offset`.
+fn is_match(marks: &[Range<usize>], offset: usize) -> bool {
+    let first = marks.partition_point(|m| m.start < offset);
+    marks.get(first) == Some(&(offset..offset))
 }

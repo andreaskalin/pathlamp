@@ -62,7 +62,7 @@ use std::ops::Range;
 use pathlamp_core::command::{
     CommandSpec, Context, Error, Layer, RegisterError, Registry, Stability,
 };
-use pathlamp_core::highlight_starting_in;
+use pathlamp_core::{Document, highlight_starting_in};
 use pathlamp_layout::{Layout, LineUnit};
 use ratatui::buffer::Buffer;
 use ratatui::style::Modifier;
@@ -103,6 +103,24 @@ pub(crate) fn places_in(layout: &Layout, index: usize) -> impl Iterator<Item = L
         .filter(move |unit| text && unit.width > 0)
 }
 
+/// Whether the source offset `at` is in a block of `document` and not in
+/// the space between two, at any depth.
+fn in_a_block(document: &Document, at: usize) -> bool {
+    let mut blocks = &document.blocks;
+    loop {
+        let after = blocks.partition_point(|block| block.source.start.offset <= at);
+        let Some(last) = after.checked_sub(1) else {
+            return false;
+        };
+        let block = &blocks[last];
+        let within = at < block.source.end.offset || at == block.source.start.offset;
+        if !within || block.children.is_empty() {
+            return within;
+        }
+        blocks = &block.children;
+    }
+}
+
 impl DocView {
     /// The places of layout line `index`, in column order
     /// ([`places_in`]).
@@ -136,6 +154,20 @@ impl DocView {
             .get(index)
             .is_some_and(|line| line.runs.is_empty());
         blank && self.drawn_below(index)
+    }
+
+    /// Where the empty source line starts that layout line `index` shows;
+    /// `None` for any other line, and for the space the layout puts between
+    /// blocks or above a formatted line, also where it stands for an empty
+    /// source line.
+    pub(crate) fn empty_line(&self, index: usize) -> Option<usize> {
+        let stands_at = |index| Some(self.stands_for(index)?.1);
+        let at = stands_at(index).filter(|_| self.empty_row(index))?;
+        let source = self.text.as_ref()?;
+        let empty = at < source.text().len() && source.line_around(at).is_empty();
+        let shown = empty && in_a_block(self.shown.as_deref()?, at);
+        let space = || self.empty_row(index + 1) && stands_at(index + 1) == Some(at);
+        (shown && !space()).then_some(at)
     }
 
     /// Whether a line below layout line `index` shows the source line it
@@ -175,6 +207,22 @@ impl DocView {
             },
             |unit| unit.col,
         )
+    }
+
+    /// The cell of `buffer` that stands for the text of the empty line
+    /// `index` ([`DocView::empty_col`]), where the document starts at column
+    /// `left`, `rows` rows from row 0; `None` when it is not on the screen.
+    pub(crate) fn empty_cell<'b>(
+        &self,
+        buffer: &'b mut Buffer,
+        left: u16,
+        rows: u16,
+        index: usize,
+    ) -> Option<&'b mut ratatui::buffer::Cell> {
+        let y = u16::try_from(index.checked_sub(self.top)?).ok()?;
+        let x = u16::try_from(self.empty_col(index)).ok()?;
+        let at = (left.saturating_add(x), y);
+        (y < rows).then(|| buffer.cell_mut(at)).flatten()
     }
 
     /// Whether the column cursor may stand on layout line `index`, for
