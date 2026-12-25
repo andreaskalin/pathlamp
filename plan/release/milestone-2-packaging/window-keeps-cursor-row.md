@@ -25,8 +25,8 @@ file turned out to have nothing to do with it.)
 
 ## Acceptance criteria
 
-- [ ] The seed is in the regression file and passes; a short test of its own says what went wrong.
-- [ ] The property holds with 20,000 cases.
+- [x] The seed is in the regression file and passes; a short test of its own says what went wrong.
+- [x] The property holds with 20,000 cases.
 
 ## Execution notes
 
@@ -58,3 +58,7 @@ file turned out to have nothing to do with it.)
   loses the character. Only the rows are to be told.
 * **Tests:** the last two of `crates/pathlamp-tui/tests/back_keeps_place_told.rs`,
   and the seed.
+
+**Verified (orchestrator, 2026-12-25):** `xtask red` passed, 1 of 1. One line in `follow`: the
+rows are told, the character stays. The property held for 20,000 cases, in 16 processes of a
+release build (143 s). `xtask ci --affected`: 432 of 432 groups of tests and every step.
