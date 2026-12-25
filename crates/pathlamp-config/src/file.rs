@@ -208,3 +208,25 @@ pub fn config_file(
     };
     Some(base.join("pathlamp").join("config.toml"))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The file chosen on Windows when only `APPDATA` is set.
+    fn under_appdata(appdata: &str) -> Option<PathBuf> {
+        config_file(System::Windows, None, |name| {
+            (name == "APPDATA").then(|| OsString::from(appdata))
+        })
+    }
+
+    #[test]
+    fn a_share_takes_a_server_and_a_name_with_either_separator() {
+        for share in ["//server/share", r"\\server/share", r"\\?\C:\dir"] {
+            assert!(under_appdata(share).is_some(), "{share}");
+        }
+        for not_one in [r"\\", r"\\server", r"\\server\", r"\\\share"] {
+            assert_eq!(under_appdata(not_one), None, "{not_one}");
+        }
+    }
+}
