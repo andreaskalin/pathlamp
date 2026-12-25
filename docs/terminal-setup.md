@@ -14,7 +14,7 @@ verified. A claim marked unverified here is unverified there too. Two
 sections are exceptions, and say what was tried: the one on the VTE
 terminals, whose claims come from VTE's own source, versions 0.52.0 and
 0.84.3, and the one on Windows Terminal, whose claims come from
-Microsoft's documentation and release notes.
+Microsoft's documentation, release notes and source.
 
 Terms used below: a *multiplexer* (tmux, zellij) is a program that
 runs inside your terminal and shows several panes in it. *OSC 52* is
@@ -164,6 +164,15 @@ variable `WT_SESSION` is set, which Windows Terminal does in the shells
 it starts. It draws all three from version 1.6 on. When Windows opens
 Windows Terminal by itself for a program (as the default terminal), the
 variable is missing, and pathlamp does without the three.
+
+**Links to files** are not hyperlinks on Windows, only web and mail links
+are: Windows Terminal opens what you click through Windows, which may run
+a program or contact a server. Follow a link to a file in pathlamp, with
+a key, a hint or a click. Windows Terminal also finds addresses by
+itself: a `file://` address that is written out in the text can be
+clicked, whatever pathlamp does. `"experimental.detectURLs": false` in
+Windows Terminal's settings turns that off (read in its source, not
+tested).
 
 **Paths** are shown, copied and given to your editor as you write them,
 `C:\work\a.md`. Only where Windows might not find the same file by that,
