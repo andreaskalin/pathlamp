@@ -41,7 +41,11 @@ fn plain_of(rest: &str) -> Option<String> {
         if share.starts_with(r"?\") || !share.contains('\\') {
             return None;
         }
-        (format!(r"\\{share}"), share)
+        // The root of a share may end in the separator, as a drive's does.
+        let names = share
+            .strip_suffix('\\')
+            .filter(|root| root.matches('\\').count() == 1);
+        (format!(r"\\{share}"), names.unwrap_or(share))
     } else {
         let names = rest
             .strip_prefix(|c: char| c.is_ascii_alphabetic())?
@@ -83,25 +87,102 @@ pub fn canonicalize(path: impl AsRef<Path>) -> io::Result<PathBuf> {
     })
 }
 
+/// The extended form of the absolute Windows path `path`; `None` for a
+/// plain path that would name another file in it.
+fn extended(path: &str) -> Option<String> {
+    if path.starts_with(EXTENDED) {
+        return Some(path.to_owned());
+    }
+    let rest = match path.strip_prefix(r"\\") {
+        Some(share) => format!(r"UNC\{share}"),
+        None => path.to_owned(),
+    };
+    (plain_of(&rest)? == path).then(|| format!("{EXTENDED}{rest}"))
+}
+
 /// The rest of `path` below the directory `dir`, empty for `dir` itself;
-/// `None` when it is not below it.
+/// `None` when `path` is outside it. It is `Path::strip_prefix`, but on
+/// Windows a path in the extended form is also below a directory in the
+/// plain one, and the other way round: [`canonicalize`] leaves `aux.md`
+/// the extended form in a project that has the plain one. There a rest
+/// with a `..` in it is outside too.
+///
+/// Both are to be canonical: nothing is looked up, and no link followed.
 pub fn below<'a>(path: &'a Path, dir: &Path) -> Option<&'a Path> {
     below_on(current_os(), path, dir)
 }
 
 /// [`below`] on `os`.
-pub fn below_on<'a>(_os: Os, path: &'a Path, dir: &Path) -> Option<&'a Path> {
-    path.strip_prefix(dir).ok()
+pub fn below_on<'a>(os: Os, path: &'a Path, dir: &Path) -> Option<&'a Path> {
+    let rest = path.strip_prefix(dir).ok();
+    if os != Os::Windows {
+        return rest;
+    }
+    rest.or_else(|| below_extended(path.to_str()?, dir.to_str()?).map(Path::new))
+        .filter(|rest| {
+            let mut names = rest
+                .as_os_str()
+                .as_encoded_bytes()
+                .split(|byte| matches!(byte, b'\\' | b'/'));
+            names.all(|name| name != b"..")
+        })
 }
 
-/// `path`, a relative one, joined to the canonical directory `dir`.
+/// The rest of `path` below `dir`, both compared in the extended form.
+fn below_extended<'a>(path: &'a str, dir: &str) -> Option<&'a str> {
+    let dir = extended(dir)?;
+    let whole = extended(path)?;
+    // The root of a drive ends in the separator, any other directory not.
+    let rest = whole.strip_prefix(dir.strip_suffix('\\').unwrap_or(&dir))?;
+    if rest.is_empty() {
+        return Some("");
+    }
+    // The two forms of a path have the same end.
+    let rest = rest.strip_prefix('\\')?;
+    path.get(path.len() - rest.len()..)
+}
+
+/// The relative `path` in the canonical directory `dir`, in the form
+/// [`canonicalize`] gives a file there, whether or not it exists. On
+/// Windows `/` in `path` becomes `\`, and `.` and `..` are applied to the
+/// text, as Windows does itself; elsewhere it is `Path::join`.
 pub fn join(dir: &Path, path: &str) -> PathBuf {
     join_on(current_os(), dir, path)
 }
 
 /// [`join`] on `os`.
-pub fn join_on(_os: Os, dir: &Path, path: &str) -> PathBuf {
-    dir.join(path)
+pub fn join_on(os: Os, dir: &Path, path: &str) -> PathBuf {
+    let joined = match os {
+        Os::Windows => dir.to_str().and_then(|dir| join_extended(dir, path)),
+        Os::Unix | Os::MacOs => None,
+    };
+    joined.map_or_else(|| dir.join(path), |path| plain_on(os, &path).into())
+}
+
+/// The extended form of `path` in `dir`; `None` when `dir` has none, or
+/// `path` begins with a separator or a drive.
+fn join_extended(dir: &str, path: &str) -> Option<String> {
+    if path.starts_with(['\\', '/']) || path.as_bytes().get(1) == Some(&b':') {
+        return None;
+    }
+    let dir = extended(dir)?;
+    let dir = dir[EXTENDED.len()..].trim_end_matches('\\');
+    let mut names: Vec<&str> = dir.split('\\').collect();
+    // The drive, or `UNC`, the server and the share: nothing is above it.
+    let root = if names[0] == "UNC" { 3 } else { 1 };
+    for name in path.split(['\\', '/']) {
+        match name {
+            "" | "." => {}
+            ".." => {
+                if names.len() > root {
+                    names.pop();
+                }
+            }
+            name => names.push(name),
+        }
+    }
+    let end = if names.len() == 1 { r"\" } else { "" };
+    Some(format!("{EXTENDED}{}{end}", names.join(r"\")))
 }
 
 #[cfg(test)]
