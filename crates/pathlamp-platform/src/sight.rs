@@ -65,8 +65,13 @@ impl Sight {
     }
 
     /// The canonical path of `path`, when it is there and under the
-    /// canonical directory `root`, with every symbolic link followed.
+    /// canonical directory `root`, with every symbolic link followed. A
+    /// path on another server than `root` is not looked at
+    /// ([`paths::other_server_on`]): on Windows a look alone contacts it.
     pub fn canonical_under(&self, root: &Path, path: &Path) -> Option<PathBuf> {
+        if paths::other_server_on(self.os, path, root) {
+            return None;
+        }
         let path = self.canonicalize(path).ok()?;
         paths::below_on(self.os, &path, root)?;
         Some(path)
