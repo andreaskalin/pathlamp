@@ -148,6 +148,13 @@ const NAMED: &[&str] = &[
     "img",
     "vhd",
     "vhdx",
+    "wsb",
+    "vsto",
+    "ppkg",
+    "msu",
+    "themepack",
+    "deskthemepack",
+    "diagcfg",
 ];
 
 fn windows(name: &str, pathext: Option<&str>) -> Option<String> {
@@ -224,7 +231,7 @@ fn a_document_type_or_no_extension_opens_on_windows() {
 #[test]
 fn a_name_windows_shortens_to_a_program_type_runs() {
     // Windows drops trailing dots and spaces from a name, and what
-    // follows a `:` names a stream of the file, not its type.
+    // follows a `:` names a stream of the file.
     for name in [
         "build.js.",
         "build.js ",
@@ -238,6 +245,39 @@ fn a_name_windows_shortens_to_a_program_type_runs() {
             Some("js".to_owned()),
             "{name:?}"
         );
+    }
+}
+
+#[test]
+fn a_type_that_runs_on_either_side_of_a_colon_runs() {
+    // A name with a stream is judged part by part: the file's own type
+    // may hide the stream's, and the stream's the file's.
+    for (name, ext) in [
+        ("notes:evil.js", "js"),
+        ("notes.txt:x.exe", "exe"),
+        ("x.js:y.txt", "js"),
+        ("x.js::$DATA", "js"),
+        ("notes:evil.JS. .", "js"),
+        ("x.js. :y.txt", "js"),
+        ("notes.txt:y.txt:z.bat", "bat"),
+    ] {
+        assert_eq!(
+            windows(name, Some(PATHEXT)),
+            Some(ext.to_owned()),
+            "{name:?}"
+        );
+    }
+}
+
+#[test]
+fn a_stream_with_no_type_that_runs_on_either_side_opens() {
+    for name in [
+        "notes.txt:y.txt",
+        "notes:stream",
+        "notes.txt::$DATA",
+        "a:js",
+    ] {
+        assert_eq!(windows(name, Some(PATHEXT)), None, "{name:?}");
     }
 }
 
