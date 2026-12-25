@@ -83,9 +83,17 @@ pub fn canonicalize(path: impl AsRef<Path>) -> io::Result<PathBuf> {
     std::fs::canonicalize(path).map(plain).map(one_slash)
 }
 
-/// The canonical `path` with one slash before it.
+/// The canonical `path` with one slash before it. POSIX lets a system
+/// give two slashes a meaning of their own, and musl's `realpath` keeps
+/// them; no Unix we run on gives them one, and `//x` and `/x` are to be
+/// one document. On Windows two begin a server's name, and stay.
 fn one_slash(path: PathBuf) -> PathBuf {
-    path
+    if cfg!(unix) && path.as_os_str().as_encoded_bytes().starts_with(b"//") {
+        // The components have one root, however it was written.
+        path.components().collect()
+    } else {
+        path
+    }
 }
 
 /// The extended form of the absolute Windows path `path`; `None` for a
