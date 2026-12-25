@@ -62,6 +62,10 @@ For the implementer:
   answer for `\s*$`: the empty line of its text is now a match too. The
   orchestrator's to change.
 
-Not settled, and no test: whether `word=true` finds an empty line (with the
-`\b` around the pattern it does not), and whether a range that begins between the
-CR and the LF of an empty line holds its line end.
+## Settled by the orchestrator after the tests (2026-12-25)
+
+* With `word=true` an empty line is not found, as today: there is no word on it.
+* A match of no character at the place `p` belongs to the bytes `a..b` when `a <= p < b`, or
+  when `a` and `b` are both `p`. So bytes that begin between the CR and the LF do not hold it.
+* The rows between blocks of rendered markdown get no mark; an empty line in a code block does.
+* The orchestrator changed `space_at_the_end_of_a_line_stops_there`, which pinned the old rule.
