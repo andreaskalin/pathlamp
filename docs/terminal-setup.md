@@ -161,6 +161,11 @@ it starts. It draws all three from version 1.6 on. When Windows opens
 Windows Terminal by itself for a program (as the default terminal), the
 variable is missing, and pathlamp does without the three.
 
+**Paths** are shown, copied and given to your editor as you write them,
+`C:\work\a.md`. Only where Windows might not find the same file by that,
+they keep the form that begins with `\\?\`: a path over 259 characters, a
+name such as `aux.md`, and a name that ends in a dot or a space.
+
 **Copying** on your own machine goes through `clip.exe`, which is part
 of Windows (not tested in the viewer).
 
