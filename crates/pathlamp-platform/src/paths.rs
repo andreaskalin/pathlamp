@@ -80,11 +80,7 @@ fn is_device(name: &str) -> bool {
 /// `std::fs::canonicalize` with its result in the plain form
 /// ([`plain_on`]). A path that is not text is left as it is.
 pub fn canonicalize(path: impl AsRef<Path>) -> io::Result<PathBuf> {
-    let path = std::fs::canonicalize(path)?;
-    Ok(match path.to_str() {
-        Some(text) => plain_on(current_os(), text).into(),
-        None => path,
-    })
+    std::fs::canonicalize(path).map(plain)
 }
 
 /// The extended form of the absolute Windows path `path`; `None` for a
@@ -113,14 +109,20 @@ pub fn literal(dir: &Path) -> PathBuf {
 
 /// [`literal`] on `os`.
 pub fn literal_on(os: Os, dir: &Path) -> PathBuf {
-    let _ = os;
-    dir.to_path_buf()
+    let literal = match os {
+        Os::Windows => dir.to_str().and_then(extended),
+        Os::Unix | Os::MacOs => None,
+    };
+    literal.map_or_else(|| dir.to_path_buf(), PathBuf::from)
 }
 
 /// `path`, found in a [`literal`] directory, in the form [`canonicalize`]
 /// gives. Nothing is looked up.
 pub fn plain(path: PathBuf) -> PathBuf {
-    path
+    match (current_os(), path.to_str()) {
+        (Os::Windows, Some(text)) => plain_on(Os::Windows, text).into(),
+        _ => path,
+    }
 }
 
 /// The rest of `path` below the directory `dir`, empty for `dir` itself;
