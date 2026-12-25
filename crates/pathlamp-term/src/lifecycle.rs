@@ -50,14 +50,18 @@
 //! Whether the terminal is entered is one flag behind one mutex, and the
 //! modes are only switched while holding it. The signal thread and the
 //! main thread can therefore never restore at the same time: whichever
-//! comes second finds the flag clear and writes nothing. Locking is safe
-//! on the signal thread because it is an ordinary thread: the actual
+//! comes second finds the flag clear and writes nothing. Once a signal
+//! ends the process, a thread that would enter, leave or, as the one
+//! that entered, panic waits for that end instead ([`ENDING`]): nobody
+//! takes the terminal again or exits first with a status of its own.
+//! Locking is safe on the signal thread because it is an ordinary thread: the actual
 //! signal handler (in `pathlamp-platform`, through `signal-hook`) only
 //! queues the signal, and the thread receives it from that queue.
 
 use std::io::{self, Write};
-use std::panic;
-use std::sync::{Arc, Mutex, MutexGuard, Once, TryLockError};
+use std::panic::{self, AssertUnwindSafe};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard, Once, OnceLock, TryLockError};
 use std::thread::{self, ThreadId};
 
 use crossterm::cursor::{Hide, MoveTo, Show};
@@ -77,9 +81,8 @@ use crate::{mouse, panics, suspend, title};
 /// suspend and is to be taken back on resume, whether the session uses
 /// the mouse and whether reporting is wanted now (see [`crate::mouse`]),
 /// which modes [`configure`] wants and which the last take-over wrote
-/// (restoring undoes those), raw mode with the modes to give back, which
-/// thread first called [`enter`] (only its panic restores the terminal),
-/// and whether the panic hook and the signal thread exist yet (they are
+/// (restoring undoes those), raw mode with the modes to give back, and
+/// whether the panic hook and the signal thread exist yet (they are
 /// set up once, by the first [`enter`], and stay for the life of the
 /// process).
 pub(crate) struct State {
@@ -98,7 +101,6 @@ pub(crate) struct State {
     wanted: Screen,
     taken: Screen,
     raw: Option<tty::RawMode>,
-    owner: Option<ThreadId>,
     guarded: bool,
 }
 
@@ -126,7 +128,6 @@ static STATE: Mutex<State> = Mutex::new(State {
     wanted: FULL,
     taken: FULL,
     raw: None,
-    owner: None,
     guarded: false,
 });
 
@@ -136,6 +137,41 @@ pub(crate) fn lock() -> MutexGuard<'static, State> {
     STATE
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner())
+}
+
+/// The thread that first called [`enter`]: only its panic restores the
+/// terminal.
+static OWNER: OnceLock<ThreadId> = OnceLock::new();
+
+fn is_owner() -> bool {
+    OWNER.get() == Some(&thread::current().id())
+}
+
+/// Whether the process is ending ([`end`]), set by the thread that gives
+/// the terminal back for it, before it does. It stays set.
+static ENDING: AtomicBool = AtomicBool::new(false);
+
+fn ending() -> bool {
+    ENDING.load(Ordering::SeqCst)
+}
+
+/// Waits for the end of the process, which is [`ENDING`]. Called without
+/// the lock, which a clean-up may want.
+fn wait_for_the_end() -> ! {
+    loop {
+        thread::park();
+    }
+}
+
+/// The lock, to enter or to leave: never while the process is
+/// [`ENDING`].
+fn lock_to_switch() -> MutexGuard<'static, State> {
+    let state = lock();
+    if ending() {
+        drop(state);
+        wait_for_the_end();
+    }
+    state
 }
 
 /// Decides, before the terminal is entered, whether entering uses the
@@ -169,11 +205,12 @@ pub fn entered() -> bool {
 /// Calling it while already entered does nothing. If it fails part way,
 /// [`leave`] still undoes what was done.
 pub fn enter() -> io::Result<()> {
-    let mut state = lock();
+    let mut state = lock_to_switch();
     if !state.guarded {
         guard()?;
         state.guarded = true;
-        state.owner = Some(thread::current().id());
+        // Not set before: `guarded` is set with it.
+        let _ = OWNER.set(thread::current().id());
     }
     if state.entered {
         return Ok(());
@@ -228,7 +265,7 @@ pub(crate) fn take_over(state: &mut State) -> io::Result<()> {
 /// everything flushed. Calling it when not entered does nothing,
 /// so calling it twice is harmless.
 pub fn leave() -> io::Result<()> {
-    let mut state = lock();
+    let mut state = lock_to_switch();
     state.suspended = false;
     restore(&mut state)
 }
@@ -297,7 +334,8 @@ static ON_SIGNAL_EXIT: Mutex<Option<Box<dyn Fn() + Send>>> = Mutex::new(None);
 /// restored and before the process exits for `SIGTERM` or `SIGHUP`, so
 /// that what a normal exit removes (a socket file) is removed on this
 /// path too and not left to a race with another thread. One cleanup at
-/// a time; a later call replaces the earlier.
+/// a time; a later call replaces the earlier. It must not [`enter`] or
+/// [`leave`], which wait for the end of the process then.
 pub fn on_signal_exit(cleanup: impl Fn() + Send + 'static) {
     *ON_SIGNAL_EXIT.lock().unwrap_or_else(|e| e.into_inner()) = Some(Box::new(cleanup));
 }
@@ -359,6 +397,10 @@ fn on_panic_hook(info: &panic::PanicHookInfo<'_>) {
     } else {
         panics::write(&message);
     }
+    // Its unwinding would end the process, with a status of its own.
+    if ending() && is_owner() {
+        wait_for_the_end();
+    }
 }
 
 /// Runs the [`on_panic`] cleanups on the panicking thread, every time,
@@ -403,17 +445,7 @@ fn guard() -> io::Result<()> {
                         Signal::Cont => {
                             let _ = suspend::resume();
                         }
-                        _ => {
-                            let _ = leave();
-                            if let Some(cleanup) = ON_SIGNAL_EXIT
-                                .lock()
-                                .unwrap_or_else(|e| e.into_inner())
-                                .as_ref()
-                            {
-                                cleanup();
-                            }
-                            std::process::exit(signal.exit_status());
-                        }
+                        _ => end(signal),
                     }
                 }
             })?;
@@ -422,12 +454,32 @@ fn guard() -> io::Result<()> {
     Ok(())
 }
 
+/// Ends the process for `signal`: gives the terminal back, runs the
+/// [`on_signal_exit`] cleanup and exits.
+fn end(signal: Signal) -> ! {
+    {
+        let mut state = lock();
+        ENDING.store(true, Ordering::SeqCst);
+        state.suspended = false;
+        let _ = restore(&mut state);
+    }
+    if let Some(cleanup) = ON_SIGNAL_EXIT
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .as_ref()
+    {
+        // The threads that wait for the end must get it.
+        let _ = panic::catch_unwind(AssertUnwindSafe(cleanup));
+    }
+    std::process::exit(signal.exit_status())
+}
+
 /// The panic hook's restore: only a panic on the thread that first entered
 /// ends the program; any other thread's panic is survived (a job's is
 /// caught, a watcher's thread just ends), so the terminal stays as the
 /// program set it. Returns whether the terminal is still entered.
 fn restore_on_panic(state: &mut State) -> bool {
-    if state.owner == Some(thread::current().id()) {
+    if is_owner() {
         // A failure to restore has nobody to be reported to; the flag
         // is clear either way.
         let _ = restore(state);
