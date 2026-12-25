@@ -396,7 +396,12 @@ All terminal knowledge lives in `pathlamp-term`.
 - Filled in order: user override → environment → terminal queries. The
   first frame renders from the environment; query replies upgrade it.
 - Styles are degraded once, where a theme style meets `Caps`.
-- One restore routine serves quit, panic, SIGTERM, SIGHUP and suspend.
+- One restore routine serves quit, panic, SIGTERM, SIGHUP and suspend,
+  and on Windows the console's events, which come to the signal thread
+  as the signals they stand for. An end by a signal waits for a frame
+  the terminal does not take: without a limit on a Unix, on Windows for
+  two seconds, after which it gives the terminal back past the locks
+  and nothing else is written.
 - The window title (OSC 2) is an output of the terminal layer: written
   when it changes, never every frame; its text is sanitised (no control
   character, nothing that could end the sequence) and bounded. The

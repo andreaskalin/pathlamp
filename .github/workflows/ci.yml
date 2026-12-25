@@ -283,6 +283,10 @@ jobs:
       # viewer in it.
       - run: cargo test -p pathlamp --test windows_caps
       - run: cargo test -p pathlamp --test windows_viewer
+      # Ctrl-C, Ctrl-Break and the closing of the console: whose they are,
+      # and that the console is given back.
+      - run: cargo test -p pathlamp-platform --test console_interrupts
+      - run: cargo test -p pathlamp --test windows_interrupts
       # The paths it shows, reports and copies.
       - run: cargo test -p pathlamp --test windows_paths
       - run: cargo xtask smoke

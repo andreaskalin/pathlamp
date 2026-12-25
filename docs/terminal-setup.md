@@ -175,7 +175,10 @@ The key `M` releases the mouse, so that you can select without `Shift`;
 press `M` again to take it back.
 
 **Keys.** There is no suspending on Windows: `Ctrl-Z` says so and the
-viewer goes on. `Ctrl-Space` does not reach pathlamp.
+viewer goes on. `Ctrl-Space` does not reach pathlamp. `Ctrl-Break` ends
+pathlamp, with the exit status 130, and gives the console back first, as
+closing the window does. While a program that pathlamp started has the
+terminal, `Ctrl-C` and `Ctrl-Break` are that program's.
 
 **The window title** is the shell's again when pathlamp ends.
 
