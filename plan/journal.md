@@ -23,8 +23,12 @@ the Windows viewer found that and four more: **windows-programs-found**,
 **windows-plain-paths** (its review found five faults), **windows-ctrl-break** (its review
 seven), **yanked-crates-fail**, **narrow-quoted-code-cell**, long-line-budgets-on-runners (in
 times a reference). Every Windows story was seen red and green on GitHub's Windows from
-temporary branches. The disk ran low three times, and a prune took a test program from a
-stress run under way.
+temporary branches. Later the same day: **keys-never-wait-for-a-search** merged;
+**windows-no-uninvited-contact** (showing a document made Windows contact every server its text
+named, up to 16 times each; seen on GitHub's Windows, mended, reviewed); **windows-config-file**
+finished on its branch; windows-file-links implemented, then put off by its review (P115).
+The disk ran low three times and full once, and a prune took a test program from a stress
+run under way.
 
 **2026-12-24, night. pathlamp has a viewer on Windows.** Andreas installed 0.1.0 on
 Windows 11 and met the refusal; the viewer was planned for 0.2.0 (P113) and built the same
