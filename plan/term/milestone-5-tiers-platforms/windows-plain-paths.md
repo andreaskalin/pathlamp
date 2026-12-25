@@ -16,6 +16,11 @@ so that I can read a path, copy it and give it to another program.
   ends in a dot or a space). A network path is `\\server\share`, not `\\?\UNC\...`.
 * **After windows-open-runs-nothing**: Windows completes a plain path without an extension
   to a program beside it, and the extended form is what prevents that today.
+* **Settled 2026-12-25:** `pathlamp_platform::paths::canonicalize(path)` is
+  `std::fs::canonicalize` with its result in the plain form, and
+  `pathlamp_platform::paths::plain_on(os, path: &str) -> String` the pure rule. pathlamp-fs may
+  depend on pathlamp-platform for it (`docs/architecture.md`). A path that is not valid
+  Unicode is left as it is. Git for Windows takes either form (windows-programs-found).
 * The rule is a pure function of the text and is tested on every system.
 
 ## Acceptance criteria
