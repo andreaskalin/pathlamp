@@ -31,7 +31,7 @@ so that I can use pathlamp in the terminal my Mac came with.
 - [x] The replies are taken as before, and a terminal that answers nothing gets its first
       frame at once.
 - [x] A screenshot from Apple's Terminal with a dark background is right.
-- [ ] Andreas's brother sees it right on macOS 27 (a bonus, not a gate).
+- [x] Andreas's brother sees it right on macOS 27 (a bonus, not a gate).
 
 ## Execution notes
 
@@ -52,3 +52,5 @@ so that I can use pathlamp in the terminal my Mac came with.
   0.1.0 shows the fault, with the `p` in the bottom left corner; the fixed build is right, at
   the start and after three lines of scrolling.
 * `xtask red` passed on the branch, 3 of 3. The branch starts at the tag `v0.1.0`.
+* **On macOS 27.2.1** Andreas's brother installed the branch `release-0.1.1` and it looks right
+  there (Andreas, 2026-12-25).
