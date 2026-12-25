@@ -17,8 +17,10 @@
 //! a line per input [`Reader`] gives, until `q`; then, when standard
 //! input is not a terminal, what it holds) and `keys-beside-a-document`
 //! (this program again with `keys`, its standard input a pipe with
-//! [`DOCUMENT`]); `slow-end` (this process is sent `SIGTERM`, with a
-//! clean-up that takes a while, and the next step runs meanwhile); then prints `done` and exits.
+//! [`DOCUMENT`]); `stuck-frame` (this process is sent `SIGTERM` in the
+//! middle of a frame that never ends) and `slow-end` (it is sent
+//! `SIGTERM`, with a clean-up that takes a while, and the next step
+//! runs meanwhile); then prints `done` and exits.
 //! It accepts `--no-query`, which the harness passes by default, and
 //! ignores it.
 
@@ -32,7 +34,8 @@ use crossterm::event::{DisableBracketedPaste, EnableBracketedPaste, Event, KeyCo
 use pathlamp_platform::signals::{self, Signal};
 use pathlamp_platform::tty;
 use pathlamp_term::input::{Input, Reader};
-use pathlamp_term::{lifecycle, mouse, title};
+use pathlamp_term::{Overrides, detect};
+use pathlamp_term::{frame, lifecycle, mouse, title};
 
 /// The hostile part of a panic message: an OSC that would set the
 /// window title (ESC, BEL) and a CSI introduced by the C1 byte U+009B.
@@ -140,6 +143,19 @@ fn draw_frame() -> io::Result<()> {
     )
 }
 
+/// Draws a frame that never ends, as one the terminal does not take,
+/// and ends this process with `SIGTERM` meanwhile.
+fn draw_stuck_frame() -> io::Result<()> {
+    let caps = detect(&|_| None, &Overrides::default()).caps;
+    frame::draw_terminal(&caps, |_| {
+        signals::send(std::process::id(), Signal::Term)?;
+        loop {
+            thread::park();
+        }
+    })
+    .map(drop)
+}
+
 /// Sends this process `SIGTERM` and returns once the terminal is given
 /// back, while the clean-up still runs.
 fn end_slowly() -> io::Result<()> {
@@ -191,6 +207,7 @@ fn main() -> ExitCode {
                 title::allow(true);
                 Ok(())
             }
+            "stuck-frame" => draw_stuck_frame(),
             "slow-end" => end_slowly(),
             "hold" => lifecycle::hold(HOLDING, 'q'),
             "keys" => report_keys(),
@@ -198,7 +215,7 @@ fn main() -> ExitCode {
             _ if step.starts_with("title=") => title::set(&step["title=".len()..]),
             _ => {
                 eprintln!(
-                    "usage: pathlamp-term-fixture [--no-query] [enter|leave|mouse|mouse-on|mouse-off|in-place|no-paste|print|frame|worker-panic|panic|hostile-worker-panic|hostile-panic|title-allow|title=TEXT|slow-end|hold|keys|keys-beside-a-document]..."
+                    "usage: pathlamp-term-fixture [--no-query] [enter|leave|mouse|mouse-on|mouse-off|in-place|no-paste|print|frame|worker-panic|panic|hostile-worker-panic|hostile-panic|title-allow|title=TEXT|stuck-frame|slow-end|hold|keys|keys-beside-a-document]..."
                 );
                 return ExitCode::from(2);
             }

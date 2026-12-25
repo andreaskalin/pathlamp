@@ -31,6 +31,15 @@ fn ended(steps: &[&str]) -> Harness {
     harness
 }
 
+#[test]
+fn a_frame_that_never_ends_does_not_keep_the_terminal_from_being_given_back() {
+    let harness = ended(&["mouse", "title-allow", "enter", "stuck-frame"]);
+    let output = String::from_utf8_lossy(&harness.output()).into_owned();
+    for off in ["\x1b[?1006l\x1b[?1002l\x1b[?1000l", "\x1b[23;2t"] {
+        assert!(output.contains(off), "no {off:?} in {output:?}");
+    }
+}
+
 /// As the viewer does when the program it waited for ended as well.
 #[test]
 fn a_terminal_given_back_for_the_end_is_not_taken_again() {
