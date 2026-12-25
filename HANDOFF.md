@@ -8,31 +8,24 @@ append to it. Keep it under 120 lines. What a session did goes to
 `plan/journal.md` as one dated entry, newest first, and leaves this
 file. Progress bars: `python3 plan/status.py`, never here.
 
-Updated 2026-12-25, evening. **pathlamp 0.1.1 is on crates.io** (tag `v0.1.1` on `4d478d0d`),
-the first publish by GitHub. `main` has version 0.1.1 and all of the day but the two below.
-Full CI on `main` (run 51809613940): all green but `macos-arm64` (no machine), `macos` (not
-ended: look) and **`linux-musl`: `a_followed_link_to_another_server_opens_the_file_there`**
-(`crates/pathlamp-core/tests/other_server.rs:410`). musl's `realpath` keeps the two slashes of
-`//tmp/x`: mend the test first, and see whether `//x` and `/x` are two documents there.
+Updated 2026-12-25, night. **pathlamp 0.1.1 is on crates.io** (tag `v0.1.1` on `4d478d0d`),
+the first publish by GitHub. `main` has version 0.1.1 and all of the day; no story branch is
+open but `file-links` (kept for after 0.2.0; the review is in windows-file-links).
+Full CI on `main` at f5567080: run 51820243225, started 17:14 UTC: look.
 
-**To do for 0.2.0, in this order** (P111, P113; Andreas says when to publish):
+**To do for 0.2.0** (P111, P113; Andreas says when to publish):
 
-1. **Branch `config-file`** (windows-config-file, 369417a5): finished, red, right on Windows (run
-   51811005835), criteria ticked in its file. Left: `main` merged in, full `ci`, merge, tick.
-2. **windows-no-file-hyperlinks** (2, security, P115): not begun. `main` has the hole. The branch
-   `file-links` waits for after 0.2.0 (the review is in windows-file-links): keep it.
-3. **windows-viewer-tried** (2): the READMEs (both), `docs/architecture.md` (platform table) and
-   `docs/terminal-setup.md` still say that there is no viewer on Windows; the test of `CSI c`.
-4. **A Windows binary for Andreas** (`untracked/tools/ci-probe/build.yml`, branch
-   `ci-windows-binary`) to `untracked/windows/`, and his guide
-   `untracked/demos-2026-12-25-windows.md` brought up to date: the warning and the
-   `PATHLAMP_CONFIG` steps go, `%APPDATA%\pathlamp\config.toml` comes in. The binary there now
-   has the hole that windows-no-uninvited-contact closed: he waits for the new one.
-5. Full CI on GitHub green, his word.
+1. That run green: `linux-musl` above all (mended by musl-two-slashes), `windows` (new test
+   files), `macos` (`macos-arm64` often gets no machine).
+2. ⚠️ **Andreas tries the Windows binary** (`untracked/windows/pathlamp.exe`, f556708)
+   by `untracked/demos-2026-12-25-windows.md`: copying and dragging, an editor and back. It is
+   the last criterion of **windows-viewer-tried**; what he finds is mended or filed.
+3. His word, then `docs/releasing.md`.
 
 Release notes of 0.2.0: bookmarks and search history of 0.1.x on Windows are not found again; a
 configuration under `HOME\.config` there moves to `%APPDATA%\pathlamp`; more file types are
-refused by `user.open_with` there; the fault in 0.1.0 that windows-open-runs-nothing mended.
+refused by `user.open_with` there, and a link or a short name to one; links to files are no
+longer the terminal's there (P115); the fault in 0.1.0 that windows-open-runs-nothing mended.
 
 **0.4** (P116): language servers and Emacs's `TAGS`.
 

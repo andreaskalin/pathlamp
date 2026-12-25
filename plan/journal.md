@@ -12,6 +12,17 @@ were open then and are done now: the plan's checkboxes and
 
 ## Sessions
 
+**2026-12-25, night. The security of links on Windows, before 0.2.0.** Merged:
+**windows-config-file**; **windows-no-file-hyperlinks** (P115: no `file:` link is written there);
+**musl-two-slashes** (the musl job was right: `//x` and `/x` were two documents there); and
+**windows-open-judges-the-file**, found by the opus review of the second: `user.open_with`
+opened a `.theme` file by its short name, seen on GitHub's Windows. The documentation says that
+there is a viewer on Windows, and what was tried by hand. The test of the query `CSI c` waits
+for the answer, since the Windows console never passes that query on; it fails with a viewer that
+asks nothing. Windows Terminal makes written-out `file://` text clickable by itself: documented,
+not ours to stop. A full suite failed once on a rule of our own (no `temp_dir()` in tests), and
+a red check after a suite in the same worktree made its `target` 114 GB.
+
 **2026-12-25. 0.1.1 is published, and Windows is mended before 0.2.0.** Andreas's brother
 installed 0.1.0 on macOS 27 and saw the screen a row off in Apple's Terminal, which prints
 the `p` of a question it does not know (**questions-before-the-frame**). GitHub's Macs had
