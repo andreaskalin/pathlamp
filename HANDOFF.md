@@ -24,8 +24,7 @@ a hang in `notify` 8.2.0, mended by 8.2.2 (notify-closed-handle).
    last criterion of **windows-viewer-tried**; what he finds is mended or filed.
 3. His word, then `docs/releasing.md`.
 
-`cargo install` on a Mac with a newer cargo than ours warned of `homepage` in every manifest
-(his brother): the field is gone from `main`. `release-0.1.1` still warns.
+A newer cargo warned of the manifests' `homepage`: gone from `main`; `release-0.1.1` still warns.
 
 Release notes of 0.2.0: bookmarks and search history of 0.1.x on Windows are not found again; a
 configuration under `HOME\.config` there moves to `%APPDATA%\pathlamp`; more file types are
@@ -77,6 +76,8 @@ history, `main` merged in, `red` and full `ci`, merge, "Verified" paragraph, pus
   (`untracked/demos-2026-12-16.md`). The ext 3 findings of 12-15 (the
   selection lost after `user.send_panes`; two blank lines before
   `path:line`) still want his call.
+* **Asked 2026-12-25, before 0.2.0:** `E` for `user.open_editor` in every shipped profile? It has
+  no key, so the help does not show it (he looked). Free in all three; recommended: yes.
 * **Asked when it suits:** codegraph on Windows (question 15 of code 3's notes): its risk is
   gone since windows-cmd-finds-its-own.
 
