@@ -316,7 +316,12 @@ fn on_windows_a_type_an_installed_program_runs_is_refused_with_no_rule() {
                 Err(error) => {
                     assert_eq!(error.code(), 1003, "{error:?}");
                     assert_eq!(error.kind(), "open_with.executable");
-                    assert!(error.message().contains(&format!("[open_with.{ext}]")));
+                    // Only a rule that the configuration takes is advised.
+                    assert_eq!(
+                        error.message().contains(&format!("[open_with.{ext}]")),
+                        !ext.contains('-'),
+                        "{error:?}"
+                    );
                     false
                 }
             }
