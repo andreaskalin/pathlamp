@@ -6,7 +6,7 @@ resolver = "3"
 edition = "2024"
 rust-version = "1.88"
 license = "MIT"
-version = "0.1.1"
+version = "0.2.0"
 repository = "https://github.com/andreaskalin/pathlamp"
 
 # Backtraces keep file and line; variables cannot be inspected in a
@@ -111,26 +111,26 @@ vt100 = "0.16"
 # for `spawn::shell_open`, and COM initialised for it. Already in the
 # tree through crossterm; the same version, so there is no second copy.
 windows-sys = { version = "0.61", features = ["Win32_System_Com", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"] }
-pathlamp-text = { path = "crates/pathlamp-text", version = "=0.1.1" }
-pathlamp-model = { path = "crates/pathlamp-model", version = "=0.1.1" }
-pathlamp-command = { path = "crates/pathlamp-command", version = "=0.1.1" }
-pathlamp-core = { path = "crates/pathlamp-core", version = "=0.1.1" }
-pathlamp-platform = { path = "crates/pathlamp-platform", version = "=0.1.1" }
-pathlamp-keymap = { path = "crates/pathlamp-keymap", version = "=0.1.1" }
-pathlamp-markdown = { path = "crates/pathlamp-markdown", version = "=0.1.1" }
+pathlamp-text = { path = "crates/pathlamp-text", version = "=0.2.0" }
+pathlamp-model = { path = "crates/pathlamp-model", version = "=0.2.0" }
+pathlamp-command = { path = "crates/pathlamp-command", version = "=0.2.0" }
+pathlamp-core = { path = "crates/pathlamp-core", version = "=0.2.0" }
+pathlamp-platform = { path = "crates/pathlamp-platform", version = "=0.2.0" }
+pathlamp-keymap = { path = "crates/pathlamp-keymap", version = "=0.2.0" }
+pathlamp-markdown = { path = "crates/pathlamp-markdown", version = "=0.2.0" }
 pathlamp-ptytest = { path = "crates/pathlamp-ptytest" }
-pathlamp-term = { path = "crates/pathlamp-term", version = "=0.1.1" }
-pathlamp-layout = { path = "crates/pathlamp-layout", version = "=0.1.1" }
-pathlamp-theme = { path = "crates/pathlamp-theme", version = "=0.1.1" }
-pathlamp-tui = { path = "crates/pathlamp-tui", version = "=0.1.1" }
-pathlamp-rpc = { path = "crates/pathlamp-rpc", version = "=0.1.1" }
-pathlamp-nav = { path = "crates/pathlamp-nav", version = "=0.1.1" }
-pathlamp-fs = { path = "crates/pathlamp-fs", version = "=0.1.1" }
-pathlamp-config = { path = "crates/pathlamp-config", version = "=0.1.1" }
-pathlamp-search = { path = "crates/pathlamp-search", version = "=0.1.1" }
-pathlamp-highlight = { path = "crates/pathlamp-highlight", version = "=0.1.1" }
-pathlamp-source = { path = "crates/pathlamp-source", version = "=0.1.1" }
-pathlamp-index = { path = "crates/pathlamp-index", version = "=0.1.1" }
-pathlamp-ext = { path = "crates/pathlamp-ext", version = "=0.1.1" }
-pathlamp-git = { path = "crates/pathlamp-git", version = "=0.1.1" }
-pathlamp-data = { path = "crates/pathlamp-data", version = "=0.1.1" }
+pathlamp-term = { path = "crates/pathlamp-term", version = "=0.2.0" }
+pathlamp-layout = { path = "crates/pathlamp-layout", version = "=0.2.0" }
+pathlamp-theme = { path = "crates/pathlamp-theme", version = "=0.2.0" }
+pathlamp-tui = { path = "crates/pathlamp-tui", version = "=0.2.0" }
+pathlamp-rpc = { path = "crates/pathlamp-rpc", version = "=0.2.0" }
+pathlamp-nav = { path = "crates/pathlamp-nav", version = "=0.2.0" }
+pathlamp-fs = { path = "crates/pathlamp-fs", version = "=0.2.0" }
+pathlamp-config = { path = "crates/pathlamp-config", version = "=0.2.0" }
+pathlamp-search = { path = "crates/pathlamp-search", version = "=0.2.0" }
+pathlamp-highlight = { path = "crates/pathlamp-highlight", version = "=0.2.0" }
+pathlamp-source = { path = "crates/pathlamp-source", version = "=0.2.0" }
+pathlamp-index = { path = "crates/pathlamp-index", version = "=0.2.0" }
+pathlamp-ext = { path = "crates/pathlamp-ext", version = "=0.2.0" }
+pathlamp-git = { path = "crates/pathlamp-git", version = "=0.2.0" }
+pathlamp-data = { path = "crates/pathlamp-data", version = "=0.2.0" }
