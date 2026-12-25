@@ -26,7 +26,7 @@
 use std::collections::BTreeMap;
 use std::fs::File;
 use std::io;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use pathlamp_command::{CommandSpec, Context, Error, Layer, RegisterError, Registry, Stability};
@@ -216,9 +216,7 @@ fn open_with(ctx: &mut Context<'_, OpenWith>, params: Params) -> Result<Handle, 
                 },
                 |slot| (slot.way.clone(), Arc::clone(&slot.runs)),
             );
-            if let Some(ext) = runs(Path::new(&path)) {
-                return Err(runs_as_program_error(&path, &ext));
-            }
+            judge(&path, &*runs, paths::canonicalize(&path))?;
             match way {
                 Way::Program(mut argv) => {
                     argv.push(path);
@@ -227,6 +225,24 @@ fn open_with(ctx: &mut Context<'_, OpenWith>, params: Params) -> Result<Handle, 
                 Way::Shell(open) => shell(registry, open, path),
             }
         }
+    }
+}
+
+/// Refuses the file `path` when `runs` says that opening it would run a
+/// program, by the name given or by `canonical`, the path it leads to:
+/// a link or a short name (Windows' `EVIL~1.THE` for `evil.theme`) hides
+/// the file's type.
+fn judge(
+    path: &str,
+    runs: &dyn Fn(&Path) -> Option<String>,
+    canonical: io::Result<PathBuf>,
+) -> Result<(), Error> {
+    if let Some(ext) = runs(Path::new(path)) {
+        return Err(runs_as_program_error(path, &ext));
+    }
+    match canonical.ok().and_then(|file| runs(&file)) {
+        Some(ext) => Err(runs_as_program_error(path, &ext)),
+        None => Ok(()),
     }
 }
 
@@ -338,7 +354,6 @@ fn unreadable(path: &str, e: &io::Error) -> Error {
 
 #[cfg(test)]
 mod tests {
-    use std::path::PathBuf;
     use std::sync::{Arc, Mutex};
     use std::time::Duration;
 
