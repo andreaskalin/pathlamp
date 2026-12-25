@@ -10,6 +10,7 @@ use pathlamp_command::Registry;
 use pathlamp_fs::{Read, SortKey};
 use pathlamp_model::{Document, DocumentKind, Link, Location, View};
 use pathlamp_nav::{CursorMemory, Heading, HistoryStack, Marks, Stage};
+use pathlamp_platform::sight::Sight;
 use pathlamp_text::{Pos, PosSpec};
 
 use super::doc::STDIN;
@@ -134,6 +135,8 @@ pub struct Edition {
 pub(crate) struct Open {
     /// The registered link resolver, at most one; see [`LinkResolver`].
     link_resolver: Option<LinkResolver>,
+    /// What looks at the paths written in a document or an index.
+    sight: Sight,
     /// In the order of last opening, so the last is the most recent.
     documents: Vec<Document>,
     /// The number of the opening of each open document, by path
@@ -558,6 +561,16 @@ impl Open {
     /// The registered link resolver, if any.
     pub(crate) fn link_resolver(&self) -> Option<&LinkResolver> {
         self.link_resolver.as_ref()
+    }
+
+    /// What looks at the paths written in a document or an index.
+    pub(crate) fn sight(&self) -> &Sight {
+        &self.sight
+    }
+
+    /// Replaces what [`sight`](Open::sight) gives.
+    pub(super) fn set_sight(&mut self, sight: Sight) {
+        self.sight = sight;
     }
 
     /// Replaces the search in progress, returning the one it replaces.

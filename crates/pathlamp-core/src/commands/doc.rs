@@ -1306,7 +1306,12 @@ fn with_implicit_links(
         return Ok((document, true));
     }
     let known = super::sym::known(context, &document.path);
-    let found = links::extract(&document, &fallback_root(), &known);
+    let found = links::extract(
+        &document,
+        &fallback_root(),
+        &known,
+        context.state_mut().sight(),
+    );
     Ok((woven(document, &found), true))
 }
 
@@ -1344,7 +1349,12 @@ fn current_with_implicit_links(
         };
         return Ok((shown, false));
     }
-    let found = links::extract(&document, &fallback_root(), &known);
+    let found = links::extract(
+        &document,
+        &fallback_root(),
+        &known,
+        context.state_mut().sight(),
+    );
     links_of(context).store(&path, revision, found.clone(), known.index);
     Ok((woven(document, &found), true))
 }
@@ -1381,7 +1391,8 @@ fn start_detection(
     let Some(document) = context.state_mut().get(path).cloned() else {
         return;
     };
-    let plan = links_of(context).plan(document, fallback_root(), known, paths);
+    let sight = context.state_mut().sight().clone();
+    let plan = links_of(context).plan(document, fallback_root(), known, paths, sight);
     let (_, started) = plan.spawn(jobs_of(context));
     links_of(context).started(started);
 }

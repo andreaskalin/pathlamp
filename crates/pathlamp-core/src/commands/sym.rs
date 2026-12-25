@@ -331,7 +331,7 @@ fn root_here(open: &Open, line: Option<usize>, last_indexed: Option<&Path>) -> P
         .map(|link| link.target.as_str());
     match target {
         Some(target) => {
-            let file = resolve_target(target, Path::new(&document.path)).path;
+            let file = resolve_target(open.sight(), target, Path::new(&document.path)).path;
             canonical_root(&file)
         }
         None => last_indexed.map_or_else(|| default_root(open), Path::to_path_buf),
@@ -573,15 +573,16 @@ fn ask_providers(
     answers: &mut Vec<Answered<Symbol>>,
 ) -> Heard {
     let has_loop = slot::<Jobs>(registry).has_loop();
+    let sight = slot::<Open>(registry).sight().clone();
     let providers = slot::<Providers>(registry);
-    let asked = providers.ask(root, query, !has_loop);
+    let asked = providers.ask(&sight, root, query, !has_loop);
     let kept = match later {
         Later::Take => providers.take(root, query),
         Later::Ran(hints) => Some(hints.clone()),
     };
     let mut waiting = Vec::new();
     let mut unlisted = HashMap::new();
-    let mut texts = Texts::new(root);
+    let mut texts = Texts::new(root, sight);
     let open = slot::<Open>(registry);
     for (provider, said) in asked {
         let (hints, more) = match said {

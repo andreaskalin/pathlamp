@@ -17,6 +17,7 @@ use std::sync::Arc;
 use pathlamp_index::{Answer, Hint, Provider, Query};
 use pathlamp_model::{Location, Symbol};
 use pathlamp_platform::paths;
+use pathlamp_platform::sight::Sight;
 use pathlamp_text::{PosSpec, TextStore};
 
 mod codegraph;
@@ -76,14 +77,16 @@ impl Providers {
     /// such a file, and `codegraph` when it has an index of its own and the
     /// program is on `PATH`. With `now`, as in a session with no main loop
     /// to hold up, one that answers later runs here, and one that
-    /// fails finds nothing.
+    /// fails finds nothing. What a `tags` file names is looked at in
+    /// `sight`.
     pub(super) fn ask(
         &mut self,
+        sight: &Sight,
         root: &Path,
         query: &Query,
         now: bool,
     ) -> Vec<(Arc<dyn Provider>, Said)> {
-        let tags = self.tags.of(root);
+        let tags = self.tags.of(root, sight);
         let codegraph = codegraph::of(root);
         self.added
             .iter()
@@ -183,14 +186,17 @@ pub(super) fn run_later(later: &[Arc<dyn Provider>], query: &Query) -> Ran {
 /// [`locate`] and the check of tier 1's candidates share.
 pub(super) struct Texts {
     root: PathBuf,
+    sight: Sight,
     read: HashMap<String, Option<TextStore>>,
 }
 
 impl Texts {
-    /// No text yet of the project at the canonical `root`.
-    pub(super) fn new(root: &Path) -> Texts {
+    /// No text yet of the project at the canonical `root`, whose files
+    /// are looked at in `sight`.
+    pub(super) fn new(root: &Path, sight: Sight) -> Texts {
         Texts {
             root: root.to_owned(),
+            sight,
             read: HashMap::new(),
         }
     }
@@ -198,13 +204,13 @@ impl Texts {
     /// The text of the file at `path`: an open document is its own
     /// text; any other file must be under the root and is read once.
     pub(super) fn get(&mut self, open: &Open, path: &str) -> Option<&TextStore> {
-        let root = &self.root;
+        let (root, sight) = (&self.root, &self.sight);
         self.read
             .entry(path.to_owned())
             .or_insert_with(|| {
                 open.get(path)
                     .map(|document| document.text.clone())
-                    .or_else(|| read_under(root, Path::new(path)))
+                    .or_else(|| read_under(sight, root, Path::new(path)))
             })
             .as_ref()
     }
@@ -215,9 +221,9 @@ impl Texts {
 /// link and `..` on the way followed: a link out of the project is
 /// not read. `None` for any other path, for what is no regular file
 /// and for a file that cannot be read.
-fn read_under(root: &Path, path: &Path) -> Option<TextStore> {
-    let file = paths::canonicalize(path).ok()?;
-    if paths::below(&file, root).is_none() || !file.metadata().ok()?.is_file() {
+fn read_under(sight: &Sight, root: &Path, path: &Path) -> Option<TextStore> {
+    let file = sight.canonical_under(root, path)?;
+    if !file.metadata().ok()?.is_file() {
         return None;
     }
     let bytes = std::fs::read(file).ok()?;
@@ -243,9 +249,10 @@ fn located(open: &Open, texts: &mut Texts, hint: Hint) -> Option<Symbol> {
     if hint.name.is_empty() || flat(&hint.name) != hint.name || flat(&hint.path) != hint.path {
         return None;
     }
-    let file = paths::canonicalize(paths::join(&texts.root, &hint.path)).ok()?;
+    let named = paths::join_on(texts.sight.os(), &texts.root, &hint.path);
+    let file = texts.sight.canonical_under(&texts.root, &named)?;
     let path = file.to_str()?.to_owned();
-    if paths::below(&file, &texts.root).is_none() || flat(&path) != path {
+    if flat(&path) != path {
         return None;
     }
     // Stale: the file changed after the index recorded the entry. An

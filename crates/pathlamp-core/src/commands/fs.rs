@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 
 use pathlamp_command::{CommandSpec, Context, Error, Layer, RegisterError, Registry, Stability};
 use pathlamp_platform::paths;
+use pathlamp_platform::sight::Sight;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
@@ -79,9 +80,10 @@ pub(crate) fn fallback_root() -> std::path::PathBuf {
 
 /// Resolves `target` written in `from` against the project root as
 /// `fs.resolve` does: `PATHLAMP_ROOT`, else the working directory, is
-/// the root when `from` is in no git work tree.
-pub(super) fn resolve_target(target: &str, from: &Path) -> pathlamp_fs::Resolved {
-    pathlamp_fs::resolve(target, from, &fallback_root())
+/// the root when `from` is in no git work tree. It is looked at in
+/// `sight`.
+pub(super) fn resolve_target(sight: &Sight, target: &str, from: &Path) -> pathlamp_fs::Resolved {
+    pathlamp_fs::resolve_in(sight, target, from, &fallback_root())
 }
 
 /// The user's home directory, from the process environment (`HOME`;
@@ -154,7 +156,7 @@ pub(crate) fn resolve_path(open: &Open, typed: &str) -> PathBuf {
 }
 
 pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
-    registry.register(
+    registry.register_with_state(
         CommandSpec::new(
             "fs.resolve",
             Layer::Primitive,
@@ -170,8 +172,8 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              target is still resolved. A target that matches nothing is \
              not an error: `exists` is false.",
         ),
-        |p: ResolveParams| {
-            let resolved = resolve_target(&p.target, Path::new(&p.from));
+        |open: &mut Open, p: ResolveParams| {
+            let resolved = resolve_target(open.sight(), &p.target, Path::new(&p.from));
             Ok::<ResolveResult, Error>(ResolveResult {
                 path: resolved.path.to_string_lossy().into_owned(),
                 exists: resolved.exists,

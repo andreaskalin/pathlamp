@@ -7,6 +7,7 @@ use pathlamp_command::{
 };
 use pathlamp_model::{Document, DocumentKind, Link, LinkKind, Location};
 use pathlamp_platform::paths;
+use pathlamp_platform::sight::Sight;
 use pathlamp_text::{Pos, PosSpec, TextStore};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -161,11 +162,20 @@ struct Breadcrumbs {
     heading_trail: Vec<TrailHeading>,
 }
 
-pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
-    registry
+/// Looks at the paths written in documents and indexes in `sight`, the
+/// link resolver included.
+pub(crate) fn see_with(registry: &mut Registry, sight: Sight) {
+    let open = registry
         .state_mut::<Open>()
-        .expect("doc registers the Open slot before nav")
-        .set_link_resolver(Box::new(resolve_link));
+        .expect("doc registers the Open slot before nav");
+    open.set_sight(sight.clone());
+    open.set_link_resolver(Box::new(move |link, document| {
+        resolve_link(&sight, link, document)
+    }));
+}
+
+pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
+    see_with(registry, Sight::default());
     registry.register_with_context(
         CommandSpec::new(
             "nav.goto",
@@ -400,7 +410,7 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
 /// target exists when `fs.resolve` finds it and, for a `#slug`, when
 /// the target markdown document has such a heading. External URLs are
 /// never looked up, and a footnote's target is an id, not a path.
-fn resolve_link(link: &Link, document: &Document) -> Resolution {
+fn resolve_link(sight: &Sight, link: &Link, document: &Document) -> Resolution {
     // An implicit link was verified when it was made, and a hit in standard
     // input was found there.
     if matches!(
@@ -411,7 +421,7 @@ fn resolve_link(link: &Link, document: &Document) -> Resolution {
     {
         return Resolution { exists: true };
     }
-    let resolved = resolve_target(&link.target, std::path::Path::new(&document.path));
+    let resolved = resolve_target(sight, &link.target, std::path::Path::new(&document.path));
     let exists = (resolved.exists || in_document(&resolved, &document.path))
         && resolved
             .anchor
@@ -544,7 +554,11 @@ fn follow(
     if let Some(listed) = several(open, &current, link, found) {
         return Ok(listed);
     }
-    let resolved = resolve_target(&link.target, std::path::Path::new(&current.path));
+    let resolved = resolve_target(
+        open.sight(),
+        &link.target,
+        std::path::Path::new(&current.path),
+    );
     let path = resolved.path.to_string_lossy().into_owned();
     let document = if hit_in_stdin(&current, link) {
         load_noted(open, threshold, STDIN)?
@@ -844,7 +858,7 @@ mod tests {
             let open = generated(kind, "#L3");
             let document = open.current().unwrap();
             let link = document.links().next().unwrap();
-            assert!(resolve_link(link, document).exists);
+            assert!(resolve_link(open.sight(), link, document).exists);
         }
     }
 }

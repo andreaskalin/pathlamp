@@ -13,6 +13,7 @@ use serde_json::Value;
 use pathlamp_keymap::Key;
 
 use pathlamp_model::{Document, DocumentKind, Location};
+use pathlamp_platform::sight::Sight;
 
 use crate::commands::{
     self, Closed, Edition, KeyFeed, Open, Previews, Providers, Ran, Register, SocketInfo,
@@ -654,6 +655,15 @@ impl Session {
             .state_mut::<Links>()
             .expect("the detection slot is inserted at registration")
             .hold(hook);
+    }
+
+    /// Looks at the paths written in documents and `tags` files in
+    /// `sight`, in place of the disk by this system's rules. A test
+    /// sees with it what is looked at, also as on another system. Not
+    /// part of the command API.
+    #[doc(hidden)]
+    pub fn set_sight(&mut self, sight: Sight) {
+        commands::see_with(&mut self.registry, sight);
     }
 
     /// Sets a hook that takes every woven document the detection store

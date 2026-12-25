@@ -38,6 +38,7 @@ use pathlamp_index::{Index, Match};
 use pathlamp_model::{Document, SymbolRole};
 use pathlamp_nav::Found;
 use pathlamp_platform::paths;
+use pathlamp_platform::sight::Sight;
 use serde_json::json;
 
 use crate::jobs::{Done, Handle, Jobs, Work, Worker, number};
@@ -240,13 +241,15 @@ impl Links {
     /// file, and checking identifiers against `known`. Given the
     /// `paths` it found before, the job looks at the identifiers only.
     /// The job weaves what it found into its `document`, on its own
-    /// thread, for [`woven`](Links::woven).
+    /// thread, for [`woven`](Links::woven). Files are looked at in
+    /// `sight`.
     pub(crate) fn plan(
         &self,
         document: Document,
         root: PathBuf,
         known: Known,
         paths: Option<Vec<Found>>,
+        sight: Sight,
     ) -> Plan {
         let path = document.path.clone();
         let revision = document.revision;
@@ -260,7 +263,9 @@ impl Links {
                     hold();
                 }
                 let mut document = document;
-                let verified = verify(&document, &root, &known, paths, || worker.is_cancelled());
+                let verified = verify(&document, &root, &known, paths, &sight, || {
+                    worker.is_cancelled()
+                });
                 let count = verified.len();
                 let result = json!({"path": document.path, "revision": revision, "links": count});
                 // Weaving here, not when the client asks, keeps the copy
@@ -409,8 +414,14 @@ impl Project<'_> {
 
 /// How `candidate` (a target, with its position) names a file: as
 /// written, as `fs.resolve` finds it, or else by suffix.
-fn check(target: &str, from: &Path, root: &Path, project: &mut Project<'_>) -> Check {
-    if pathlamp_fs::resolve(target, from, root).exists {
+fn check(
+    target: &str,
+    from: &Path,
+    root: &Path,
+    project: &mut Project<'_>,
+    sight: &Sight,
+) -> Check {
+    if pathlamp_fs::resolve_in(sight, target, from, root).exists {
         return Check::Exists;
     }
     let (name, position) = pathlamp_nav::split_position(target);
@@ -440,11 +451,12 @@ fn verify(
     root: &Path,
     known: &Known,
     paths: Option<Vec<Found>>,
+    sight: &Sight,
     cancelled: impl Fn() -> bool,
 ) -> Vec<Found> {
     let mut found = match paths {
         Some(paths) => paths,
-        None => verify_paths(document, root, &cancelled),
+        None => verify_paths(document, root, sight, &cancelled),
     };
     if known.index.is_some() || !known.open.is_empty() {
         let taken: HashSet<(usize, usize)> = found.iter().map(|f| (f.start, f.end)).collect();
@@ -472,7 +484,12 @@ fn verify(
     found
 }
 
-fn verify_paths(document: &Document, root: &Path, cancelled: &impl Fn() -> bool) -> Vec<Found> {
+fn verify_paths(
+    document: &Document,
+    root: &Path,
+    sight: &Sight,
+    cancelled: &impl Fn() -> bool,
+) -> Vec<Found> {
     let from = Path::new(&document.path);
     let mut project = Project {
         root: pathlamp_fs::project_root_of(from, root),
@@ -490,7 +507,7 @@ fn verify_paths(document: &Document, root: &Path, cancelled: &impl Fn() -> bool)
         }
         let verdict = checked
             .entry(candidate.path.clone())
-            .or_insert_with(|| check(&candidate.path, from, root, &mut project));
+            .or_insert_with(|| check(&candidate.path, from, root, &mut project, sight));
         match verdict {
             Check::Exists => found.push(candidate.found()),
             Check::Named(target, candidates) => {
@@ -506,8 +523,13 @@ fn verify_paths(document: &Document, root: &Path, cancelled: &impl Fn() -> bool)
 }
 
 /// [`verify`] in the calling thread.
-pub(crate) fn extract(document: &Document, root: &Path, known: &Known) -> Vec<Found> {
-    verify(document, root, known, None, || false)
+pub(crate) fn extract(
+    document: &Document,
+    root: &Path,
+    known: &Known,
+    sight: &Sight,
+) -> Vec<Found> {
+    verify(document, root, known, None, sight, || false)
 }
 
 #[cfg(test)]

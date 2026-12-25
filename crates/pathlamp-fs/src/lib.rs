@@ -33,6 +33,7 @@ pub use watch::{
 use std::path::{Component, Path, PathBuf};
 
 use pathlamp_platform::paths;
+use pathlamp_platform::sight::Sight;
 
 /// A line and column, both 1-based. The column is 1 when the target gave
 /// only a line.
@@ -66,11 +67,16 @@ pub struct Resolved {
 /// `#L<n>`, `#<slug>` or `:<line>[:<col>]` suffix is split off. A target
 /// that matches nothing is still returned, with `exists` false.
 pub fn resolve(target: &str, from: &Path, fallback_root: &Path) -> Resolved {
+    resolve_in(&Sight::default(), target, from, fallback_root)
+}
+
+/// [`resolve`] in `sight`: nothing else looks at the disk.
+pub fn resolve_in(sight: &Sight, target: &str, from: &Path, fallback_root: &Path) -> Resolved {
     let decoded = percent_decode(target);
     let (name, anchor, pos) = split_suffix(&decoded);
 
     let from_abs = absolute(from);
-    let root = project_root(&from_abs).unwrap_or_else(|| absolute(fallback_root));
+    let root = project_root(sight, &from_abs).unwrap_or_else(|| absolute(fallback_root));
     let from_dir = from.parent().unwrap_or(Path::new(""));
 
     let path = if name.is_empty() {
@@ -78,12 +84,12 @@ pub fn resolve(target: &str, from: &Path, fallback_root: &Path) -> Resolved {
     } else if Path::new(name).is_absolute() {
         PathBuf::from(name)
     } else {
-        let beside = paths::join(from_dir, name);
-        if beside.exists() {
+        let beside = paths::join_on(sight.os(), from_dir, name);
+        if sight.exists(&beside) {
             beside
         } else {
-            let under_root = paths::join(&root, name);
-            if under_root.exists() {
+            let under_root = paths::join_on(sight.os(), &root, name);
+            if sight.exists(&under_root) {
                 under_root
             } else {
                 beside
@@ -91,8 +97,13 @@ pub fn resolve(target: &str, from: &Path, fallback_root: &Path) -> Resolved {
         }
     };
 
-    let exists = path.exists();
-    let outside_root = paths::below(&canonical_lossy(&path), &canonical_lossy(&root)).is_none();
+    let exists = sight.exists(&path);
+    let outside_root = paths::below_on(
+        sight.os(),
+        &canonical_lossy(sight, &path),
+        &canonical_lossy(sight, &root),
+    )
+    .is_none();
     Resolved {
         path,
         exists,
@@ -178,15 +189,15 @@ pub fn project_root_of(path: &Path, fallback_root: &Path) -> PathBuf {
     if path.is_dir() && path.join(".git").exists() {
         return path;
     }
-    project_root(&path).unwrap_or_else(|| absolute(fallback_root))
+    project_root(&Sight::default(), &path).unwrap_or_else(|| absolute(fallback_root))
 }
 
 /// The nearest ancestor directory of `from` that contains `.git` (a
 /// directory, or a file as in worktrees and submodules).
-fn project_root(from: &Path) -> Option<PathBuf> {
+fn project_root(sight: &Sight, from: &Path) -> Option<PathBuf> {
     from.ancestors()
         .skip(1)
-        .find(|dir| dir.join(".git").exists())
+        .find(|dir| sight.exists(&dir.join(".git")))
         .map(Path::to_path_buf)
 }
 
@@ -197,7 +208,7 @@ fn absolute(path: &Path) -> PathBuf {
 /// An absolute path with symbolic links followed as far as the path
 /// exists and `..` applied; the rest, which does not exist, is kept as
 /// written.
-fn canonical_lossy(path: &Path) -> PathBuf {
+fn canonical_lossy(sight: &Sight, path: &Path) -> PathBuf {
     let mut current = PathBuf::new();
     for component in absolute(path).components() {
         match component {
@@ -209,7 +220,7 @@ fn canonical_lossy(path: &Path) -> PathBuf {
             Component::Prefix(_) => current.push(component),
             other => {
                 current.push(other);
-                if let Ok(real) = paths::canonicalize(&current) {
+                if let Ok(real) = sight.canonicalize(&current) {
                     current = real;
                 }
             }
