@@ -92,7 +92,7 @@ A Cargo workspace under `crates/`. Dependencies point downwards only.
 
 | Crate | Responsibility | May depend on |
 |---|---|---|
-| `pathlamp-platform` | Everything that differs between operating systems: signals, the controlling terminal, clipboard programs, the local IPC endpoint (Unix socket or named pipe), runtime and state directories, opening a file in its program (`xdg-open`, `open`; on Windows the shell's `open`, `ShellExecuteW`, with no command line) | — |
+| `pathlamp-platform` | Everything that differs between operating systems: signals, the controlling terminal, clipboard programs, the local IPC endpoint (Unix socket or named pipe), runtime and state directories, the canonical path of a file in the form the system's people write, opening a file in its program (`xdg-open`, `open`; on Windows the shell's `open`, `ShellExecuteW`, with no command line) | — |
 | `pathlamp-text` | Text store: lossy UTF-8, line index, offset ↔ line/col, graphemes, display width, tab expansion, control-character sanitising | — |
 | `pathlamp-model` | Document model types: blocks, spans, links, anchors, token classes. Serialisable. No I/O. | text |
 | `pathlamp-markdown` | Markdown → model | model |
@@ -101,7 +101,7 @@ A Cargo workspace under `crates/`. Dependencies point downwards only.
 | `pathlamp-theme` | Element and token classes → abstract styles | model |
 | `pathlamp-data` | Formatted data: JSON, JSON Lines and XML text into rows that each show a range of the text, the nesting depth of every line, and the keys and elements for an outline. Pure: no I/O, no model, no width (code 6, P97) | — |
 | `pathlamp-layout` | Model + width + glyph set → laid-out lines with a position map; wrapping, lists, code frames, tables, formatted data | model, text, data |
-| `pathlamp-fs` | Directory listing, file classification, ignore rules, watching, resolving a link target to a file and the project root | — |
+| `pathlamp-fs` | Directory listing, file classification, ignore rules, watching, resolving a link target to a file and the project root | platform (the canonical path in the form the system's people write) |
 | `pathlamp-nav` | Locations, history, marks, link resolution, per-directory cursor memory, breadcrumbs | model, fs, text |
 | `pathlamp-search` | In-document matching, project search, fuzzy matching | text, fs, platform (to write its history privately) |
 | `pathlamp-command` | Command registry, dispatcher, parameter schemas, errors, event bus | — |
@@ -402,7 +402,12 @@ All terminal knowledge lives in `pathlamp-term`.
 - Filled in order: user override → environment → terminal queries. The
   first frame renders from the environment; query replies upgrade it.
 - Styles are degraded once, where a theme style meets `Caps`.
-- One restore routine serves quit, panic, SIGTERM, SIGHUP and suspend.
+- One restore routine serves quit, panic, SIGTERM, SIGHUP and suspend,
+  and on Windows the console's events, which come to the signal thread
+  as the signals they stand for. An end by a signal waits for a frame
+  the terminal does not take: without a limit on a Unix, on Windows for
+  two seconds, after which it gives the terminal back past the locks
+  and nothing else is written.
 - The window title (OSC 2) is an output of the terminal layer: written
   when it changes, never every frame; its text is sanitised (no control
   character, nothing that could end the sequence) and bounded. The

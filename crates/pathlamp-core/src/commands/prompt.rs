@@ -11,9 +11,10 @@
 //! key profile names (`keys.profile` `name`, `keys.lint` `profiles`)
 //! and paths (`path`, `file`, `from`).
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use pathlamp_command::{CommandSpec, Context, Error, Layer, RegisterError, Registry, Stability};
+use pathlamp_platform::paths;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -104,6 +105,9 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             let base = context.other_state::<Open>().and_then(|o| document_base(o));
             let root = base.as_deref().map_or_else(fallback_root, project_root);
             let home = home_dir();
+            // A typed name is joined to these, whatever it is.
+            let literal = |dir: Option<PathBuf>| dir.map(|dir| paths::literal(&dir));
+            let (base, home) = (literal(base), literal(home));
             let sources = Sources {
                 commands: discovery
                     .methods
@@ -114,7 +118,7 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
                 profiles: &pathlamp_keymap::PROFILE_NAMES,
                 list_dir: &read_dir,
                 from: base.as_deref(),
-                root: &root,
+                root: &paths::literal(&root),
                 home: home.as_deref(),
             };
             Ok::<_, Error>(complete(&p.line, p.cursor, &sources))

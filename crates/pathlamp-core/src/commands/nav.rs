@@ -6,6 +6,7 @@ use pathlamp_command::{
     CommandSpec, Context, Empty, Error, Layer, NoParams, RegisterError, Registry, Stability,
 };
 use pathlamp_model::{Document, DocumentKind, Link, LinkKind, Location};
+use pathlamp_platform::paths;
 use pathlamp_text::{Pos, PosSpec, TextStore};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -451,7 +452,12 @@ fn breadcrumbs(open: &Open) -> Result<Breadcrumbs, Error> {
         .current()
         .ok_or_else(|| Error::not_found("nav.no_document", "no document is open"))?;
     let path = std::path::absolute(&document.path).unwrap_or_else(|_| document.path.clone().into());
-    let segments = pathlamp_nav::segments(&project_root(&path), &path)
+    let root = project_root(&path);
+    // The root in the form the path has: on Windows they may differ.
+    let root = paths::below(&path, &root)
+        .and_then(|rest| path.ancestors().nth(rest.components().count()))
+        .unwrap_or(&root);
+    let segments = pathlamp_nav::segments(root, &path)
         .into_iter()
         .map(|s| PathSegment {
             name: s.name,
@@ -554,7 +560,7 @@ fn follow(
             ));
         }
         if resolved.path.is_dir() {
-            let directory = std::fs::canonicalize(&resolved.path)
+            let directory = paths::canonicalize(&resolved.path)
                 .map_or(path, |p| p.to_string_lossy().into_owned());
             return Ok(FollowResult {
                 location: Some(super::dir::go(open, &directory, None)?),
@@ -630,7 +636,7 @@ fn several(
     let entries: Vec<Entry> = candidates
         .iter()
         .map(|relative| {
-            let file = root.join(relative);
+            let file = paths::join(&root, relative);
             Entry {
                 text: relative.clone(),
                 target: Some(format!(

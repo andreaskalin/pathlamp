@@ -23,6 +23,7 @@
 
 use pathlamp_core::command::{Context, Error};
 use pathlamp_core::{is_put_back, repeat_search, search_number, type_search, typed_fault};
+use pathlamp_platform::paths;
 use serde_json::{Value, json};
 
 use super::{Accepted, PromptKind, PromptState, close, mirror, refused};
@@ -236,7 +237,7 @@ fn resolve_path(ctx: &mut Context<'_, PromptState>, params: &mut serde_json::Map
         return;
     };
     if let Some(root) = answer["root"].as_str() {
-        let joined = std::path::Path::new(root).join(path);
+        let joined = paths::join(std::path::Path::new(root), path);
         params.insert("path".to_owned(), json!(joined.to_string_lossy()));
     }
 }

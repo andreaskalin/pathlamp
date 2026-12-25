@@ -22,6 +22,7 @@ use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
 use pathlamp_model::{SymbolKind, SymbolRole};
+use pathlamp_platform::paths;
 
 use crate::{Hint, Stamp};
 
@@ -538,7 +539,7 @@ impl TagsFile {
     /// file's directory.
     fn hints(&self, entries: Vec<Entry>, limit: usize) -> Vec<Hint> {
         let dir = self.path.parent().unwrap_or(Path::new(""));
-        let root = std::fs::canonicalize(if dir.as_os_str().is_empty() {
+        let root = paths::canonicalize(if dir.as_os_str().is_empty() {
             Path::new(".")
         } else {
             dir
@@ -596,10 +597,9 @@ impl TagsFile {
 /// The text of `file`, named relative to `dir`, when it is a regular
 /// file of at most [`LARGEST_SOURCE`] bytes under the canonical `root`.
 fn read_under(root: &Path, dir: &Path, file: &str) -> Option<Vec<u8>> {
-    let path = std::fs::canonicalize(dir.join(file)).ok()?;
-    if !path.starts_with(root) {
-        return None;
-    }
+    let path = paths::canonicalize(paths::join(dir, file)).ok()?;
+    // Only a file under the root is read.
+    paths::below(&path, root)?;
     let metadata = path.metadata().ok()?;
     if !metadata.is_file() || metadata.len() > LARGEST_SOURCE {
         return None;

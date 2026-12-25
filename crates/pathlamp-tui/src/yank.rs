@@ -40,6 +40,7 @@
 use pathlamp_core::command::{
     CommandSpec, Context, Error, Layer, RegisterError, Registry, Stability,
 };
+use pathlamp_platform::paths;
 use pathlamp_text::is_unsafe;
 use schemars::JsonSchema;
 use serde::Deserialize;
@@ -177,7 +178,7 @@ fn link_target(context: &mut Context<'_, ViewState>) -> Result<String, Error> {
         return Err(no_target());
     }
     let path = resolved["path"].as_str().ok_or_else(no_target)?;
-    let real = std::fs::canonicalize(path).map_err(|_| no_target())?;
+    let real = paths::canonicalize(path).map_err(|_| no_target())?;
     let path = real.to_str().ok_or_else(|| {
         unsafe_text("the link's target is a path that is not text, so it cannot be copied as it is")
     })?;

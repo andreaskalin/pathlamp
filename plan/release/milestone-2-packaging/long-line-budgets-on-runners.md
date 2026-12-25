@@ -100,3 +100,77 @@ a row" waits for CI.
   times a reference measured in the same test, and a run that is too slow is made again,
   twice at most, as budgets-on-slow-macs did for its two; with the old fault put back it
   must still fail. It holds up the publish rehearsal: a publish waits for this job.
+
+## As built (2026-12-25)
+
+Test files only. The bounds of `long_line_budget.rs` and `format_budget.rs` are in
+times a reference measured beside the turns
+(`crates/pathlamp-tui/tests/turn_budget/mod.rs`): `pathlamp_layout::layout` of 64 KiB
+of short lines that are not all ASCII, the fastest of five; 31 ms here in debug,
+5 ms in release. 16 KiB was tried first: 8 and 1.3 ms, too short.
+
+* **Why this one:** laying out text is most of the slowest turns in debug, and it goes
+  through no viewer and no pieces, so the faults below do not make it slower.
+* **A run that is too slow is made again**, twice at most: a new viewer, a new
+  reference and every turn of the test, since the widest line is kept after the first
+  sideways scroll. The assertions that are not about time are checked in each run.
+
+This machine, `nice`, cores 0-7 and 10-31; other programs ran beside it. In times the
+reference, the slowest seen: "now" in 16 runs of each file, "loaded" under 40 busy
+loops in 3 runs in debug and 5 in release.
+
+| Turn | Debug now | loaded | Release now | loaded |
+|---|---|---|---|---|
+| first sideways scroll, not ASCII | 16.7 | 18.6 | 25.1 | 40.1 |
+| reload at the end, not ASCII | 22.6 | 11.2 | 25.2 | 13.2 |
+| open | 7.1 | 9.4 | 19.1 | 31.2 |
+| wrap off | 11.7 | 17.2 | 10.3 | 22.4 |
+| wrap on | 1.9 | 1.9 | 1.6 | 1.5 |
+| to the end or the bottom | 10.7 | 18.1 | 18.3 | 26.1 |
+| **Bound, `long_line_budget.rs`** | **40** | | **50** | |
+| `view.format`, one line at the cap | 2.6 | 2.6 | 4.1 | 9.9 |
+| slowest turn while the job ran | 1.5 | 1.5 | 4.9 | 8.4 |
+| **Bound, `format_budget.rs`** | **7** | | **9** | |
+
+No test failed. The loaded release runs of `format_budget.rs` had a bound of 8 and
+made two runs again; it is 9 since.
+
+With the old faults put back, in copies of the tree, the least of the runs:
+
+| Fault | Debug | Release |
+|---|---|---|
+| the line not cut in pieces: open | 169 | 163 |
+| the same: wrap off, wrap on | 129, 131 | 131, 157 |
+| every piece laid out to find the widest: sideways scroll | 238 | 237 |
+| the tree before sideways-reach-cost (e2f67d3a): sideways scroll | 172 | 95 |
+| the tree before long-line-layout-cost: open | not run | 138 |
+| the same: wrap off, wrap on | not run | 99, 98 |
+| the plan of the 24 MiB file made in the turn: `view.format` | 19.4 | 17.1 |
+
+Each test of a turn with the fault failed after three runs. The last fault was timed
+once in each build: the test then stops at "the reason is pending", before the bound.
+It takes 598 ms in debug and 84 ms in release, not the seconds written above, so
+the old bounds (800 and 100 ms) did not catch it by time.
+
+**Room on a slow runner**, an estimate, since the reference has not been timed there:
+
+* In the runs of 2026-12-19 the sideways scroll took 5.4 and 4.7 times the one-line
+  `view.format` (2295 over 427 ms, 1470 over 314), here 6.7 times. That format is 2.4
+  times the reference here, so the scroll was about 11 to 13 there: 3 times under 40.
+* On the `macos-26-intel` of 2026-12-24 (4327 ms) only the scrolls are known. If it
+  scales as here, 16 times, the bound is about 10.8 s there: 2.5 times room.
+* **The thinnest is `format_budget.rs` in release:** 1.8 times room and 1.9 times to
+  the fault. CI runs debug, with 2.7 times on each side.
+
+**Intel Macs, 2026-12-25** (run 51742016928, debug, ten rounds each on `macos-26-intel` and
+`macos-15-intel`): every test passed every time, and no run was made again. The reference
+took 99 to 239 ms there, 31 ms here.
+
+| | Slowest ratio | Median | Bound |
+|---|---|---|---|
+| First sideways scroll | 31.1 | 16 and 21 | 40 |
+| Reload at the end of the line | 25.0 | | 40 |
+| Slowest turn while the formatting job ran | 6.8 | 1.2 and 2.0 | 7, now 10 |
+| `view.format` | 5.3 | 1.5 and 2.0 | 7, now 10 |
+
+The debug bound of `format_budget.rs` went from 7 to 10 for the third row; the fault is 19.

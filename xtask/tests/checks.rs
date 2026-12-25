@@ -69,6 +69,7 @@ fn ci_on_clean_workspace_passes_and_names_every_sub_task() {
         "windows-lint",
         "test",
         "temp-grep",
+        "canonicalize-grep",
         "deny",
         "no-c",
         "third-party",
@@ -83,6 +84,23 @@ fn ci_on_clean_workspace_passes_and_names_every_sub_task() {
     })
     .collect();
     assert!(positions.is_sorted(), "sub-tasks out of order: {text}");
+}
+
+#[test]
+fn canonicalize_grep_alone_names_the_product_code_that_asks_the_standard_library() {
+    let scratch = Scratch::new(CLEAN);
+    let source = scratch.0.path().join("crates/demo/src");
+    fs::create_dir_all(&source).unwrap();
+    fs::write(
+        source.join("lib.rs"),
+        "fn a() {\n    std::fs::canonicalize(\"a\").unwrap();\n}\n",
+    )
+    .unwrap();
+    let out = scratch.xtask(&["canonicalize-grep"]);
+    assert!(!out.status.success());
+    assert!(stdout(&out).contains("xtask: canonicalize-grep"), "{out:?}");
+    let errors = String::from_utf8_lossy(&out.stderr);
+    assert!(errors.contains("crates/demo/src/lib.rs:2"), "{errors}");
 }
 
 #[test]

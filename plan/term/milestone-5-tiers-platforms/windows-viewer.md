@@ -23,7 +23,7 @@ so that I do not need WSL to read.
 - [x] An editor opened from the viewer gets every key, and the viewer is drawn again.
 - [x] Ctrl-Z says that there is no suspend; Ctrl-C does as on Linux.
 - [x] No condition on the platform outside pathlamp-platform.
-- [ ] ⚠️ The checkpoint: tried by Andreas on Windows 11.
+- [x] ⚠️ The checkpoint: tried by Andreas on Windows 11.
 
 ## Execution notes
 
@@ -91,3 +91,8 @@ stories at a time, in one branch, since they had to be merged together.
 Merged with the checkpoint open: Andreas has the install command for the branch
 `windows-viewer` (d75caa5a). If his try goes badly, the viewer is refused on Windows again
 for 0.2.0. Ctrl-Break is windows-ctrl-break, the paths are windows-plain-paths.
+
+**The checkpoint, 2026-12-25:** Andreas tried a binary of `main` (6461f1ba, built on GitHub's
+Windows, run 51733637732, static C runtime) on his Windows 11 laptop: scrolling with keys
+and the wheel, a resize, a search for a word with å, ä or ö and `n`, a click, and `q` with
+the prompt as before. All five were right. The Windows viewer goes into 0.2.0.

@@ -2,12 +2,13 @@
 //! document `results:git.status`, one line per file, and as `entries[]`
 //! in the job's result.
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use pathlamp_command::{CommandSpec, Context, Layer, RegisterError, Registry, Stability};
 use pathlamp_fs::project_root_of;
 use pathlamp_git::call::status_call;
 use pathlamp_git::status::{Change, Entry as Changed, parse_porcelain};
+use pathlamp_platform::paths;
 use pathlamp_text::sanitise;
 use schemars::JsonSchema;
 use serde::Deserialize;
@@ -125,6 +126,5 @@ fn entry_json(changed: &Changed, path: String, root: &Path) -> Value {
 }
 
 fn absolute(root: &Path, relative: &str) -> String {
-    let path: PathBuf = root.join(relative);
-    path.display().to_string()
+    paths::join(root, relative).display().to_string()
 }

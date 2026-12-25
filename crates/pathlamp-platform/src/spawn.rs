@@ -9,6 +9,9 @@ use std::path::{Path, PathBuf};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
+pub use crate::which::program_names_on;
+use crate::which::{find_in_dirs, first_executable, program_names};
+
 /// How often [`Running::wait_timeout`] looks.
 const POLL: Duration = Duration::from_millis(5);
 
@@ -37,9 +40,39 @@ impl std::fmt::Display for StartError {
 
 impl std::error::Error for StartError {}
 
+/// The variable that keeps Windows' `cmd` from looking in the working
+/// directory for a program called by its bare name. It counts as set
+/// whatever its value.
+const PATH_ONLY: &str = "NoDefaultCurrentDirectoryInExePath";
+
+/// The variables a program started on `os` gets beside those of `env`,
+/// where `inherited` says whether pathlamp's own environment has a
+/// variable.
+///
+/// On Windows it is the one that has a script find the programs it calls
+/// on `PATH` only: the working directory may be a repository somebody
+/// else wrote. It is left out when it is inherited, or when `env` sets
+/// or removes it.
+pub fn added_env_on(
+    os: crate::os::Os,
+    inherited: &dyn Fn(&str) -> bool,
+    env: &[(OsString, Option<OsString>)],
+) -> Vec<(OsString, OsString)> {
+    let named = env
+        .iter()
+        .any(|(name, _)| name.eq_ignore_ascii_case(PATH_ONLY));
+    if os != crate::os::Os::Windows || named || inherited(PATH_ONLY) {
+        return Vec::new();
+    }
+    vec![(PATH_ONLY.into(), "1".into())]
+}
+
 /// Sets (`Some`) or removes (`None`) each variable of `env` in the
-/// environment `command` inherits from pathlamp.
+/// environment `command` inherits from pathlamp, and adds those of
+/// [`added_env_on`]. Every program pathlamp starts goes through here.
 pub(crate) fn apply_env(command: &mut std::process::Command, env: &[(OsString, Option<OsString>)]) {
+    let inherited = |name: &str| std::env::var_os(name).is_some();
+    command.envs(added_env_on(crate::os::current_os(), &inherited, env));
     for (name, value) in env {
         match value {
             Some(value) => command.env(name, value),
@@ -110,8 +143,9 @@ pub fn opener_for(os: crate::os::Os) -> Vec<String> {
 /// script, whatever `PATHEXT` says: lower case, without the dot.
 /// Programs and installers, Windows Script Host's scripts (run with the
 /// reader's rights), PowerShell, HTML applications, control panel and
-/// console files, screen savers, shortcuts, registry files and
-/// ClickOnce applications (P85).
+/// console files, screen savers, shortcuts, registry files, ClickOnce
+/// applications, compiled help and troubleshooting packs; and the
+/// scripts that an installed Python, Git, Ruby or Perl runs (P85).
 pub const RUN_BY_OPEN: &[&str] = &[
     "exe",
     "com",
@@ -140,6 +174,17 @@ pub const RUN_BY_OPEN: &[&str] = &[
     "application",
     "appref-ms",
     "settingcontent-ms",
+    "py",
+    "pyw",
+    "pyz",
+    "pyc",
+    "sh",
+    "rb",
+    "pl",
+    "chm",
+    "appinstaller",
+    "msix",
+    "diagcab",
 ];
 
 /// The extension of the file `name` (lower case, without the dot) when
@@ -175,9 +220,7 @@ pub fn runs_as_program_on(os: crate::os::Os, name: &str, pathext: Option<&str>) 
 pub fn runs_as_program(path: &Path) -> Option<String> {
     let os = crate::os::current_os();
     let name = path.file_name()?.to_string_lossy();
-    let pathext = std::env::var_os("PATHEXT");
-    let pathext = pathext.as_ref().map(|value| value.to_string_lossy());
-    runs_as_program_on(os, &name, pathext.as_deref())
+    runs_as_program_on(os, &name, crate::which::pathext().as_deref())
 }
 
 /// What `ShellExecuteW` returning `returned` means: success for a
@@ -207,12 +250,54 @@ pub fn shell_execute_result(returned: isize) -> Result<(), String> {
     Err(format!("{reason} (ShellExecuteW returned {returned})"))
 }
 
+/// The form in which the shell's `open` is given the absolute Windows
+/// path `path`, so that it opens that and no program beside it.
+///
+/// Given `thing`, the shell's `open` completes the name: it runs
+/// `thing.exe`, `thing.cmd` or another such file in the same directory,
+/// even when a file or a folder `thing` is there. It does not for a
+/// folder that ends in `\`, for the extended form (`\\?\C:\...`,
+/// `\\?\UNC\server\share\...`) or for a name with an extension. So a
+/// folder gets the `\` and a file with no extension the extended form;
+/// any other file is given as it is, since some programs do not take
+/// the extended form. A file's device path (`\\.\...`) is also given as
+/// it is: it is no network path, and has no extended form.
+pub fn shell_path(path: &str, is_dir: bool) -> String {
+    const EXTENDED: &str = r"\\?\";
+    const DEVICE: &str = r"\\.\";
+    if is_dir {
+        let end = if path.ends_with('\\') { "" } else { r"\" };
+        return format!("{path}{end}");
+    }
+    if path.starts_with(EXTENDED) || path.starts_with(DEVICE) || has_windows_extension(path) {
+        return path.to_owned();
+    }
+    match path.strip_prefix(r"\\") {
+        Some(share) => format!(r"{EXTENDED}UNC\{share}"),
+        None => format!("{EXTENDED}{path}"),
+    }
+}
+
+/// Whether Windows sees an extension in the file name of `path`
+/// (`PathFindExtension`): something after the last dot, with no space in
+/// it. `.gitignore` is all extension, unlike to `Path::extension`, and
+/// `report v1.0 final` has none.
+fn has_windows_extension(path: &str) -> bool {
+    let name = path.rsplit('\\').next().unwrap_or_default();
+    name.rsplit_once('.')
+        .is_some_and(|(_, ext)| !ext.is_empty() && !ext.contains(' '))
+}
+
 /// Opens `path` in the program Windows associates with it: the shell's
 /// `open` (`ShellExecuteW`), which starts that program itself. No
 /// command line is built and no shell parses one, so nothing in the
-/// path can run as a command. Returns once the shell has handed the
-/// file on; the error is [`shell_execute_result`]'s reason. Elsewhere
-/// there is no shell's open: an [`opener`] program opens a file.
+/// path can run as a command. The shell is given the absolute path in
+/// [`shell_path`]'s form, so a program beside the file is not run in its
+/// place. Returns once the shell has handed the file on; the error is
+/// [`shell_execute_result`]'s reason, or that the path cannot be made
+/// absolute or is not valid Unicode: such a path is never opened as
+/// typed. Elsewhere there is no shell's open: an [`opener`] program
+/// opens a file.
 pub fn shell_open(path: &Path) -> Result<(), String> {
     #[cfg(windows)]
     {
@@ -247,7 +332,11 @@ mod windows {
     }
 
     pub(super) fn shell_open(path: &Path) -> Result<(), String> {
-        let file = wide(path.as_os_str()).ok_or("the path holds a NUL character")?;
+        let path = std::path::absolute(path)
+            .map_err(|error| format!("the path cannot be made absolute: {error}"))?;
+        let text = path.to_str().ok_or("the path is not valid Unicode")?;
+        let given = super::shell_path(text, path.is_dir());
+        let file = wide(given.as_ref()).ok_or("the path holds a NUL character")?;
         let verb = wide("open".as_ref()).expect("no NUL in `open`");
         // The shell may hand the file to an extension that COM
         // activates: COM is initialised on this thread first, as
@@ -627,17 +716,17 @@ fn capture(mut stream: impl io::Read, limit: usize) -> Captured {
 /// as written, and a bare name in the absolute directories of `path` in
 /// order. A relative path with a directory in it, and a relative or
 /// empty entry of `path`, would be the working directory's: never
-/// searched. `None` when no executable file is found.
+/// searched. On Windows each of these is looked for under the names of
+/// [`program_names_on`], with this process's `PATHEXT`. `None` when no
+/// executable file is found.
 pub fn resolve(program: &str, home: Option<&Path>, path: Option<&OsStr>) -> Option<PathBuf> {
     if let Some(rest) = program.strip_prefix("~/") {
-        return home
-            .filter(|home| home.is_absolute())
-            .map(|home| home.join(rest))
-            .filter(|candidate| crate::which::is_executable(candidate));
+        let home = home.filter(|home| home.is_absolute())?;
+        return first_executable(program_names(rest).iter().map(|name| home.join(name)));
     }
     let as_written = Path::new(program);
     if as_written.is_absolute() {
-        return crate::which::is_executable(as_written).then(|| as_written.to_path_buf());
+        return first_executable(program_names(program).into_iter().map(PathBuf::from));
     }
     let mut components = as_written.components();
     let bare = matches!(
@@ -647,7 +736,7 @@ pub fn resolve(program: &str, home: Option<&Path>, path: Option<&OsStr>) -> Opti
     if !bare {
         return None;
     }
-    crate::which::find_in_dirs(program, path?)
+    find_in_dirs(program, path?)
 }
 
 /// Makes the program `command` starts end with SIGKILL when the thread
@@ -698,6 +787,18 @@ fn group_already_gone(error: &io::Error, leader_reaped: bool) -> bool {
         Some(libc::ESRCH) => true,
         Some(libc::EPERM) => leader_reaped,
         _ => false,
+    }
+}
+
+#[cfg(test)]
+mod shell_path_tests {
+    use super::shell_path;
+
+    #[test]
+    fn a_device_path_is_no_network_path() {
+        for path in [r"\\.\NUL", r"\\.\C:\work\LICENSE", r"\\.\pipe\a"] {
+            assert_eq!(shell_path(path, false), path);
+        }
     }
 }
 

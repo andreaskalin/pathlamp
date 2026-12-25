@@ -636,6 +636,20 @@ fn a_relative_path_is_relative_to_the_open_directory() {
     assert_eq!(children_of(&top_blocks(&mut session)[1]), 3);
 }
 
+/// The path typed names the entry, but is not the text it is listed by.
+#[test]
+fn a_directory_expanded_by_another_spelling_stays_expanded_when_listed_afresh() {
+    for typed in ["sub/", "./sub", "sub/."] {
+        let (_dir, mut session, _) = tree_project("tree-spelling");
+        call(&mut session, "dir.expand", json!({"path": typed}));
+        call(&mut session, "dir.sort", json!({"by": "name"}));
+        assert_eq!(children_of(&top_blocks(&mut session)[1]), 3, "{typed}");
+        call(&mut session, "dir.collapse", json!({"path": "sub"}));
+        call(&mut session, "dir.sort", json!({"by": "name"}));
+        assert_eq!(children_of(&top_blocks(&mut session)[1]), 0, "{typed}");
+    }
+}
+
 #[test]
 fn collapse_removes_the_nested_blocks() {
     let (_dir, mut session, base) = tree_project("tree-collapse");

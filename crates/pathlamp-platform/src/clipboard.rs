@@ -279,7 +279,8 @@ pub fn choose_backend(signals: &Signals, on_path: &dyn Fn(&str) -> bool) -> Opti
 ///
 /// A relative or empty entry is skipped, so that nothing is ever run
 /// from the current directory by accident; so is a `program` that is
-/// itself a path.
+/// itself a path. On Windows the name is looked for as
+/// [`program_names_on`](crate::spawn::program_names_on) says.
 pub fn find_on_path(program: &str, path: &std::ffi::OsStr) -> Option<std::path::PathBuf> {
     if program.is_empty() || program.contains(['/', '\\']) {
         return None;

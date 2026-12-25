@@ -12,6 +12,7 @@ use pathlamp_command::{
 use pathlamp_fs::{EntryError, ListOptions, SortKey};
 use pathlamp_model::{Document, DocumentKind, Location};
 use pathlamp_nav::TreeNode;
+use pathlamp_platform::paths;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
@@ -257,7 +258,7 @@ pub(super) fn go(open: &mut Open, path: &str, left: Option<&str>) -> Result<Loca
 /// Opens the directory `path` as the current document, as `dir.open`
 /// does, and publishes `doc.opened`.
 pub(super) fn open_path(open: &mut Open, bus: &Bus, path: &str) -> Result<Document, Error> {
-    let resolved = std::fs::canonicalize(path)
+    let resolved = paths::canonicalize(path)
         .map_err(|e| list_error(path, &e))?
         .to_string_lossy()
         .into_owned();
@@ -383,7 +384,7 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
                 .and_then(|i| pathlamp_nav::rows(&visible).get(i).map(|r| r.1))
                 .ok_or_else(|| Error::not_found("dir.no_entry", "the cursor is not on an entry"))?;
             let name = entry.name.clone();
-            let target = std::fs::canonicalize(&entry.path)
+            let target = paths::canonicalize(&entry.path)
                 .map_err(|e| list_error(&entry.path.to_string_lossy(), &e))?
                 .to_string_lossy()
                 .into_owned();
@@ -418,7 +419,7 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             let document = open
                 .current()
                 .ok_or_else(|| Error::not_found("dir.no_directory", "no document is open"))?;
-            let parent = pathlamp_nav::parent_directory(&document.path).ok_or_else(|| {
+            let parent = parent_directory(&document.path).ok_or_else(|| {
                 Error::nothing_to_do("dir.at_root", "the directory is the filesystem root")
             })?;
             let left = std::path::Path::new(&document.path)
@@ -639,17 +640,19 @@ fn resize(open: &mut Open, path: Option<&str>, expand: bool) -> Result<Empty, Er
     let line = open.location().map_or(1, |l| l.pos.line);
     let visible = view.visible();
     let rows = pathlamp_nav::rows(&visible);
-    let target = match path {
-        Some(p) => Path::new(&document.path).join(p),
-        None => line
-            .checked_sub(1)
-            .and_then(|i| rows.get(i))
-            .map(|r| r.1.path.clone())
-            .ok_or_else(no_entry)?,
+    let entry = match path {
+        Some(p) => {
+            let named = paths::join(Path::new(&document.path), p);
+            rows.iter().find(|(_, e)| e.path == named)
+        }
+        None => line.checked_sub(1).and_then(|i| rows.get(i)),
     };
-    if !rows.iter().any(|(_, e)| e.path == target && e.is_dir_like) {
-        return Err(no_entry());
-    }
+    // Its path as it is listed: `sub/` names `sub` too, but `grow` looks
+    // for the text.
+    let target = entry
+        .filter(|(_, e)| e.is_dir_like)
+        .map(|(_, e)| e.path.clone())
+        .ok_or_else(no_entry)?;
     let cursor_path = line
         .checked_sub(1)
         .and_then(|i| rows.get(i))
@@ -694,6 +697,13 @@ fn resize(open: &mut Open, path: Option<&str>, expand: bool) -> Result<Empty, Er
         .unwrap_or(1);
     open.replace_directory(document, view, line);
     Ok(Empty {})
+}
+
+/// The parent directory of `path`, in the form the directory has as a
+/// document; `None` at the filesystem root.
+fn parent_directory(path: &str) -> Option<String> {
+    let parent = pathlamp_nav::parent_directory(path)?;
+    Some(paths::plain(parent.into()).to_string_lossy().into_owned())
 }
 
 /// Whether `entry` opens as a document: a file that is neither an image
@@ -746,7 +756,7 @@ fn sibling(open: &mut Open, threshold: usize, way: Way) -> Result<Location, Erro
         return Err(not_a_file());
     }
     let (Some(parent), Some(name)) = (
-        pathlamp_nav::parent_directory(&document.path),
+        parent_directory(&document.path),
         Path::new(&document.path)
             .file_name()
             .map(|n| n.to_string_lossy().into_owned()),
@@ -759,7 +769,7 @@ fn sibling(open: &mut Open, threshold: usize, way: Way) -> Result<Location, Erro
     view.hidden |= name.starts_with('.');
     let entries = list_sorted(Path::new(&parent), &view).map_err(|e| list_error(&parent, &e))?;
     let next = sibling_of(&entries, &name, way, opens)?;
-    let target = std::fs::canonicalize(&next.path)
+    let target = paths::canonicalize(&next.path)
         .map_err(|e| list_error(&next.path.to_string_lossy(), &e))?
         .to_string_lossy()
         .into_owned();

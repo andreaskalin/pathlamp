@@ -30,6 +30,7 @@ use pathlamp_command::{Context, Error, RegisterError, Registry};
 use pathlamp_fs::project_root_of;
 use pathlamp_git::call::GitCall;
 use pathlamp_model::{Document, DocumentKind};
+use pathlamp_platform::paths;
 use pathlamp_platform::spawn::{self, Captured, Finished, Input, Output, RunSpec};
 use pathlamp_text::sanitise;
 use serde_json::{Map, Value};
@@ -75,12 +76,14 @@ impl AskedRoots {
     }
 
     pub(super) fn contains(&self, root: &Path) -> bool {
-        self.0.contains(root)
+        self.0
+            .iter()
+            .any(|asked| paths::below(root, asked).is_some_and(|rest| rest.as_os_str().is_empty()))
     }
 
     /// Whether `path` is in or under one of the roots.
     pub(super) fn covers(&self, path: &Path) -> bool {
-        self.0.iter().any(|root| path.starts_with(root))
+        self.0.iter().any(|root| paths::below(path, root).is_some())
     }
 }
 

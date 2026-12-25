@@ -8,17 +8,20 @@ append to it. Keep it under 120 lines. What a session did goes to
 `plan/journal.md` as one dated entry, newest first, and leaves this
 file. Progress bars: `python3 plan/status.py`, never here.
 
-Updated 2026-12-24, 22:35 UTC. **pathlamp 0.1.0 is on crates.io** (23 crates, tag
+Updated 2026-12-25, 06:15 UTC. **pathlamp 0.1.0 is on crates.io** (23 crates, tag
 `v0.1.0` on `b2bce82d`). Merged since: the search stories but one, Ptyxis, the
 **viewer on Windows**.
 
 **Under way:**
 
-1. **`../pathlamp-wt/keys-never-wait`** (keys-never-wait-for-a-search): implemented and
-   reviewed; the implementer mends five findings (settled at the end of the story). Then, in
-   daytime: read the mends, merge `main`, `xtask red`, full `ci`, **stress**, merge.
-2. **`../pathlamp-wt/narrow-code`** (narrow-quoted-code-cell): fixed, diff read. Left:
-   merge `main`, `xtask red`, full `ci`, merge.
+1. **`../pathlamp-wt/keys-never-wait`** (keys-never-wait-for-a-search): implemented,
+   reviewed, the five findings mended and read, `main` merged in. Left, in daytime:
+   `xtask red`, full `ci`, **stress**, merge.
+2. **`../pathlamp-wt/narrow-code`** (narrow-quoted-code-cell): fixed, read, `main` merged
+   in. Left: `xtask red`, full `ci`, merge. For both, `red` and `ci` start by themselves at
+   08:30 UTC on 12-25 (`untracked/tools/ci-probe/morning.sh`); see `ps`, and the results in
+   `/tmp/claude-1000/s/560422339438/scratchpad/{narrow-code,keys-never-wait}-{red,ci}.log`,
+   with `done-narrow` and `done-keys` beside them at the end. Lost: run them again.
 3. **The publish rehearsal is held:** Andreas's yes (2026-12-24) was for the tag
    `v0.1.0-rehearsal` on `741926c9` after its CI run; the Intel Mac failed there on a time
    limit. Mend long-line-budgets-on-runners (a bound in times a reference), run CI on `main`,
@@ -26,14 +29,15 @@ Updated 2026-12-24, 22:35 UTC. **pathlamp 0.1.0 is on crates.io** (23 crates, ta
    a stop at "already exists"; delete the tag afterwards. No other `v*` tag without his word.
 
 **Before 0.2.0 is published** (P111, P113; Andreas says when): the two above,
-long-line-budgets-on-runners, yanked-crates-fail (1), windows-plain-paths (2),
-windows-ctrl-break (2), windows-viewer-tried (2: docs, README, his findings).
+long-line-budgets-on-runners, yanked-crates-fail (branch of that name, waits for `ci`),
+and on Windows: windows-open-runs-nothing (3, security, first), windows-programs-found (3),
+windows-plain-paths (2), windows-ctrl-break (2), windows-ctrl-c-in-a-program (2),
+windows-file-links (2), windows-viewer-tried (2: docs, README, his findings).
 
-**Windows (P113):** Andreas tries the viewer on Windows 11 from the branch
-`windows-viewer` (d75caa5a), perhaps on 2026-12-25; that is the open criterion of
-windows-viewer. If it goes badly the viewer is refused there again for 0.2.0. Windows-only
-tests run in a minute on GitHub from a temporary branch whose only workflow is a small
-probe (push the commit with that file in place of `.github/workflows`; delete it after).
+**Windows (P113):** Andreas tried the viewer on Windows 11 on 2026-12-25, all right: it
+goes into 0.2.0. Windows-only
+tests, a Mac's terminal tests and a Windows binary come from temporary branches on GitHub
+with one small workflow: `untracked/tools/ci-probe` (probe2.sh pushes, probe-wait2.sh reads).
 
 Per story: writer, `xtask red`, implementer, diff read, opus review for the view or the
 history, `main` merged in, `red` and full `ci`, merge, "Verified" paragraph, push.
@@ -48,8 +52,8 @@ history, `main` merged in, `red` and full `ci`, merge, "Verified" paragraph, pus
   heading-letter-over-reload, prompt-over-several-reloads, long-line-reload-cost, fmt-in-parts.
 * **Waiting for CI runs:** tags-hostile-on-runners (five in a row, from run 51637303209);
   stdin-pipe-test-macos (one on an arm64 Mac).
-* **Waiting for Andreas ("later"):** release 2's windows-opener,
-  windows-open-executables, record-view-scroll, release-builds,
+* **Waiting for Andreas ("later"):** release 2's windows-open-executables (only the case
+  with a rule is left), record-view-scroll, release-builds,
   release-pipeline, packages; release 3 user-guide-install; the try in Ptyxis.
 
 ## Next
@@ -59,7 +63,7 @@ history, `main` merged in, `red` and full `ci`, merge, "Verified" paragraph, pus
    (inline-places-parser to cells-without-leading-pipe), align-older-losses,
    file-named-dash, follow-hit-in-stdin, marks-after-reopen,
    changed-line-with-new-number, search-matching-linear,
-   search-only-what-is-shown, vte-terminals, the Windows stories.
+   search-only-what-is-shown.
 3. The ready list, in its order.
 4. Weekly stress: next due 2026-12-30.
 5. A change to the view or the history is reviewed **before** its merge,
@@ -119,5 +123,5 @@ history, `main` merged in, `red` and full `ci`, merge, "Verified" paragraph, pus
 
 * Plan: `plan/README.md`, track READMEs, `python3 plan/status.py`,
   `python3 plan/check.py .`, each milestone's `notes.md`. Decisions:
-  `docs/decisions.md` (next P114). History: `plan/journal.md`. Method:
+  `docs/decisions.md` (next P115). History: `plan/journal.md`. Method:
   `docs/execution-guide.md`.

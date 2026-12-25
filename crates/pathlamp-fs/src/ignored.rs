@@ -5,29 +5,32 @@ use std::path::{Path, PathBuf};
 
 use ignore::Match;
 use ignore::gitignore::{Gitignore, GitignoreBuilder};
+use pathlamp_platform::paths;
 
 /// The outermost directory below `root` that the ignore rules (the
 /// `.gitignore` and `.ignore` files from `root` down, and what hides
 /// dotfiles) leave out and `file` lies in. When the rules leave out
 /// `file` itself but no directory above it, that is the directory
 /// `file` is in, unless this is `root`. `None` when a walk of `root`
-/// would list `file`, or when `file` is not under `root`.
+/// would list `file`, or when `file` is not under `root`. Under a
+/// canonical `root` it has the canonical form ([`paths::canonicalize`]).
 pub fn ignored_ancestor(root: &Path, file: &Path) -> Option<PathBuf> {
-    let relative = file.strip_prefix(root).ok()?;
+    let relative = paths::below(file, root)?;
     let names: Vec<_> = relative.components().collect();
     let (last, directories) = names.split_last()?;
+    let root = paths::literal(root);
     // The rules in force at each level, outermost first.
-    let mut rules: Vec<Gitignore> = vec![rules_in(root, true)];
-    let mut at = root.to_path_buf();
+    let mut rules: Vec<Gitignore> = vec![rules_in(&root, true)];
+    let mut at = root.clone();
     for name in directories {
         at.push(name);
         if left_out(&rules, &at, true) {
-            return Some(at);
+            return Some(paths::plain(at));
         }
         rules.push(rules_in(&at, false));
     }
     let own = at.join(last);
-    (left_out(&rules, &own, false) && at != root).then_some(at)
+    (left_out(&rules, &own, false) && at != root).then(|| paths::plain(at))
 }
 
 /// The rules of the ignore files in `dir`; those of the repository's

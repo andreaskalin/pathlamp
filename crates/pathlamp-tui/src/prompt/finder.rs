@@ -31,10 +31,12 @@
 //! `sym.upgraded` that follows. `prompt.accept` goes to the line of the
 //! selected heading with `nav.goto`, in the current document.
 
+use std::path::Path;
 use std::sync::mpsc::Receiver;
 
 use pathlamp_core::Session;
 use pathlamp_core::command::{Context, Error, Event as Published, RegisterError, Registry};
+use pathlamp_platform::paths;
 use serde_json::{Value, json};
 
 use super::{Direction, Empty, PromptKind, PromptState, close, mirror, refused};
@@ -378,7 +380,7 @@ pub(super) fn accept(ctx: &mut Context<'_, PromptState>) -> Result<Empty, Error>
     let target = if headings {
         json!({ "path": finder.root, "line": chosen.line })
     } else {
-        let path = format!("{}/{}", finder.root.trim_end_matches('/'), chosen.text);
+        let path = paths::join(Path::new(&finder.root), &chosen.text);
         json!({ "path": path })
     };
     let line = prompt.text().to_owned();

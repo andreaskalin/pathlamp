@@ -20,8 +20,8 @@ P93 on 2026-12-12): on GitHub's hosted runners, in the `macos` and
 github-move added. There is no Mac for a runner of our own.
 
 ⚠️ Windows was best-effort: build and pass a smoke test. Since P113
-(2026-12-24) it gets the interactive viewer, for 0.2.0 if Andreas's
-try at the checkpoint in windows-viewer goes well.
+(2026-12-24) it gets the interactive viewer, for 0.2.0: Andreas's
+try at the checkpoint in windows-viewer went well (2026-12-25).
 
 ## Design notes (apply to all stories)
 
@@ -74,9 +74,19 @@ Adjustment reports, review findings and milestone-end results are in
 * [x] [The Windows console gives its size and goes raw and back](milestone-5-tiers-platforms/windows-console-modes.md) — 3 pts (Andreas, 2026-12-24, P113; before 0.2.0; split roles)
 * [x] [Keys, pastes and resizes come from the Windows console](milestone-5-tiers-platforms/windows-console-input.md) — 5 pts (Andreas, 2026-12-24, P113; before 0.2.0; after windows-console-modes; split roles)
 * [x] [pathlamp knows what Windows Terminal can do](milestone-5-tiers-platforms/windows-caps.md) — 3 pts (Andreas, 2026-12-24, P113; before 0.2.0; split roles)
-* [ ] [`pathlamp FILE` opens the viewer on Windows](milestone-5-tiers-platforms/windows-viewer.md) — 5 pts (Andreas, 2026-12-24, P113; before 0.2.0; after windows-console-input and windows-caps; split roles)
+* [x] [`pathlamp FILE` opens the viewer on Windows](milestone-5-tiers-platforms/windows-viewer.md) — 5 pts (Andreas, 2026-12-24, P113; before 0.2.0; after windows-console-input and windows-caps; split roles)
 * [ ] [The Windows viewer is documented, and its first use mended](milestone-5-tiers-platforms/windows-viewer-tried.md) — 2 pts (Andreas, 2026-12-24, P113; before 0.2.0; after windows-viewer; one agent)
 * [ ] [Paths on Windows are written as people write them](milestone-5-tiers-platforms/windows-plain-paths.md) — 2 pts (found 2026-12-24 by the first run of the viewer on Windows; before 0.2.0; after windows-viewer; split roles)
 * [ ] [Ctrl-Break gives the Windows console back](milestone-5-tiers-platforms/windows-ctrl-break.md) — 2 pts (found 2026-12-24 by the implementer of windows-viewer; before 0.2.0; after windows-viewer; split roles)
+* [ ] [Opening a file on Windows never runs the program beside it](milestone-5-tiers-platforms/windows-open-runs-nothing.md) — 3 pts (found 2026-12-25 by the review of the Windows viewer; security; before 0.2.0; split roles)
+* [ ] [Programs are found by name on Windows](milestone-5-tiers-platforms/windows-programs-found.md) — 3 pts (found 2026-12-25 by the review of the Windows viewer; before 0.2.0; split roles)
+* [ ] [Ctrl-C in a program pathlamp started does not end pathlamp on Windows](milestone-5-tiers-platforms/windows-ctrl-c-in-a-program.md) — 2 pts (found 2026-12-25 by the review of the Windows viewer; before 0.2.0; after windows-ctrl-break; split roles)
+* [ ] [Links to files work in Windows Terminal](milestone-5-tiers-platforms/windows-file-links.md) — 2 pts (found 2026-12-25 by the review of the Windows viewer; before 0.2.0; after windows-open-runs-nothing; split roles)
+* [ ] [A script pathlamp starts on Windows runs nothing from the project](milestone-5-tiers-platforms/windows-cmd-finds-its-own.md) — 2 pts (found 2026-12-25 by windows-programs-found; security; before 0.2.0; split roles)
+* [ ] [A program ended on Windows takes what it started with it](milestone-5-tiers-platforms/windows-ends-the-whole-tree.md) — 3 pts (found 2026-12-25 by windows-programs-found; split roles)
+* [ ] [A device's name typed as a file is a file, or is not there](milestone-5-tiers-platforms/windows-device-names-typed.md) — 1 pt (found 2026-12-25 by windows-plain-paths; split roles)
+* [ ] [What a terminal prints of a question does not move the screen](milestone-5-tiers-platforms/questions-before-the-frame.md) — 2 pts (found 2026-12-25 by Andreas's brother in Apple's Terminal; before 0.2.0; split roles)
+* [ ] [An emoji the terminal draws at another width does not shift the row](milestone-5-tiers-platforms/disputed-width-in-a-row.md) — 2 pts (seen 2026-12-25 in Apple's Terminal; split roles)
+* [ ] [A terminal taken half way is given back](milestone-5-tiers-platforms/lifecycle-half-entered.md) — 3 pts (found 2026-12-25 by the review of the Windows viewer; split roles)
 
-Total: 75 pts (73 before windows-ctrl-break; 71 before windows-plain-paths; 53 before the Windows viewer; 52 before macos-format-budget grew; 49 before the day's review's two; 47 before user_foreground moved to macos-pty-harness; 37 before macos was split; 27 before macos-test-assumptions, 30 before windows-pipe's security, 32 before its two follow-ups)
+Total: 98 pts (96 before questions-before-the-frame; 95 before lifecycle-half-entered grew; 93 before disputed-width-in-a-row; 92 before windows-device-names-typed; 87 before windows-programs-found's two; 75 before the review of the Windows viewer; 73 before windows-ctrl-break; 71 before windows-plain-paths; 53 before the Windows viewer; 52 before macos-format-budget grew; 49 before the day's review's two; 47 before user_foreground moved to macos-pty-harness; 37 before macos was split; 27 before macos-test-assumptions, 30 before windows-pipe's security, 32 before its two follow-ups)

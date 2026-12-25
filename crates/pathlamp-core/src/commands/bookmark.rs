@@ -15,6 +15,7 @@ use pathlamp_command::{
     CommandSpec, Context, Empty, Error, Layer, NoParams, RegisterError, Registry, Stability,
 };
 use pathlamp_model::Location;
+use pathlamp_platform::paths;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
@@ -130,7 +131,7 @@ fn target(open: &Open, path: Option<&str>) -> Result<String, Error> {
         None => document_base(open)
             .ok_or_else(|| Error::not_found("nav.no_document", "no document is open"))?,
     };
-    std::fs::canonicalize(&typed)
+    paths::canonicalize(&typed)
         .map(|path| path.to_string_lossy().into_owned())
         .map_err(|_| target_missing(&typed.to_string_lossy()))
 }
