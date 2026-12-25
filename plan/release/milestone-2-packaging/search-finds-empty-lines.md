@@ -68,7 +68,8 @@ For the implementer:
 * A match of no character at the place `p` belongs to the bytes `a..b` when `a <= p < b`, or
   when `a` and `b` are both `p`. So bytes that begin between the CR and the LF do not hold it.
 * The rows between blocks of rendered markdown get no mark; an empty line in a code block does.
-* The orchestrator changed `space_at_the_end_of_a_line_stops_there`, which pinned the old rule.
+* The orchestrator changed `space_at_the_end_of_a_line_stops_there`, which pinned the old rule,
+  and after the implementation the rule in `the_matches_are_those_of_the_full_list_that_have_to_do_with_a_range`.
 
 ## Implementer's notes (2026-12-25)
 
