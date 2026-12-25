@@ -33,7 +33,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode, Stdio};
 use std::time::Duration;
 
-const USAGE: &str = "usage: xtask <fmt|clippy|windows-lint|test|temp-grep|canonicalize-grep|deny|no-c|third-party|publish-metadata|scripts|docs|ci> \
+const USAGE: &str = "usage: xtask <fmt|clippy|windows-lint|mac-lint|test|temp-grep|canonicalize-grep|deny|no-c|third-party|publish-metadata|scripts|docs|ci> \
      [--target <triple>] [--features <name,...>] [--no-default-features] [--root <dir>] [--deny-checks <check,...>] \
      [--bin <pathlamp>] [--script-timeout <secs>] [--check (docs)] [--affected <range> (ci)]\n       \
      xtask stress [--runs <N>] [--packages <name,...>] [--features <name,...>] [--root <dir>]\n       \
@@ -60,10 +60,11 @@ const STRESS_PACKAGES: [&str; 7] = [
 ];
 
 /// Sub-tasks in the order `ci` runs them.
-const CI_ORDER: [&str; 12] = [
+const CI_ORDER: [&str; 13] = [
     "fmt",
     "clippy",
     "windows-lint",
+    "mac-lint",
     "test",
     "temp-grep",
     "canonicalize-grep",
@@ -148,10 +149,9 @@ fn main() -> ExitCode {
             .then_some(())
             .ok_or_else(|| task.clone()),
         "mux-smoke" => mux::run(&options).then_some(()).ok_or_else(|| task.clone()),
-        "fmt" | "clippy" | "windows-lint" | "test" | "temp-grep" | "canonicalize-grep" | "deny"
-        | "no-c" | "third-party" | "publish-metadata" | "scripts" | "docs" => {
-            run_named(&task, &options)
-        }
+        "fmt" | "clippy" | "windows-lint" | "mac-lint" | "test" | "temp-grep"
+        | "canonicalize-grep" | "deny" | "no-c" | "third-party" | "publish-metadata"
+        | "scripts" | "docs" => run_named(&task, &options),
         _ => {
             eprintln!("unknown sub-command `{task}`\n{USAGE}");
             return ExitCode::FAILURE;
@@ -296,7 +296,7 @@ fn run_named(name: &str, options: &Options) -> Result<(), String> {
     println!("xtask: {name}");
     if matches!(
         name,
-        "clippy" | "windows-lint" | "test" | "no-c" | "scripts" | "docs"
+        "clippy" | "windows-lint" | "mac-lint" | "test" | "no-c" | "scripts" | "docs"
     ) {
         clear_before_build(name, options)?;
     }
@@ -308,6 +308,7 @@ fn run_named(name: &str, options: &Options) -> Result<(), String> {
             true,
         ),
         "windows-lint" => windows_lint(options),
+        "mac-lint" => mac_lint(options),
         // Fetch every platform's crates first: tests read the whole
         // dependency graph offline (`cargo metadata --offline`), which a
         // fresh checkout has only partly downloaded.
@@ -401,16 +402,8 @@ fn fmt_packages(metadata: &str) -> Result<Vec<String>, String> {
         .collect()
 }
 
-/// The Windows target the `windows-lint` step checks against.
-const WINDOWS_TARGET: &str = "x86_64-pc-windows-gnu";
-
-/// Whether `installed` (the output of `rustup target list --installed`)
-/// lists the Windows target.
-fn windows_target_installed(installed: &str) -> bool {
-    installed.lines().any(|line| line.trim() == WINDOWS_TARGET)
-}
-
-/// The Windows targets the `windows-lint` step accepts, gnu first.
+/// The Windows targets the `windows-lint` step accepts, gnu first. The
+/// first one that is installed is used.
 const WINDOWS_TARGETS: [&str; 2] = ["x86_64-pc-windows-gnu", "x86_64-pc-windows-msvc"];
 
 /// The macOS target the `mac-lint` step checks against.
@@ -418,17 +411,33 @@ const MAC_TARGETS: [&str; 1] = ["aarch64-apple-darwin"];
 
 /// The first of `targets` that `installed` (the output of `rustup target
 /// list --installed`) lists, matched exactly.
-fn first_installed_target<'a>(_installed: &str, _targets: &[&'a str]) -> Option<&'a str> {
-    None
+fn first_installed_target<'a>(installed: &str, targets: &[&'a str]) -> Option<&'a str> {
+    targets
+        .iter()
+        .copied()
+        .find(|target| installed.lines().any(|line| line.trim() == *target))
 }
 
 /// Lints every target of the workspace for Windows, so that Windows-only
 /// compile errors (mostly in test code) show up here and not in a CI run.
-/// It runs in its own target directory, so the host build stays valid, and
-/// without default features, as the grammars need a mingw C compiler. The
-/// command is fixed: `--target` and `--features` of this run do not apply.
-/// Where the Windows target is not installed it says so and passes.
+/// Where no Windows target is installed it says so and passes.
 fn windows_lint(options: &Options) -> bool {
+    target_lint(options, "windows-lint", &WINDOWS_TARGETS, "target/win")
+}
+
+/// Lints every target of the workspace for macOS on Apple silicon, the way
+/// `windows-lint` does. Without the target installed it says so and passes.
+fn mac_lint(options: &Options) -> bool {
+    target_lint(options, "mac-lint", &MAC_TARGETS, "target/mac")
+}
+
+/// Runs clippy with `-D warnings` on all targets of the workspace for the
+/// first of `targets` that is installed, in its own `target_dir`, so the
+/// host build stays valid. It is without default features, as the
+/// grammars are C that a cross compiler may not have. The command is
+/// fixed: `--target` and `--features` of this run do not apply. Where
+/// none of `targets` is installed it says so and passes.
+fn target_lint(options: &Options, step: &str, targets: &[&str], target_dir: &str) -> bool {
     let installed = Command::new("rustup")
         .args(["target", "list", "--installed"])
         .output()
@@ -436,13 +445,14 @@ fn windows_lint(options: &Options) -> bool {
         .filter(|output| output.status.success())
         .map(|output| String::from_utf8_lossy(&output.stdout).into_owned())
         .unwrap_or_default();
-    if !windows_target_installed(&installed) {
+    let Some(target) = first_installed_target(&installed, targets) else {
         println!(
-            "xtask: windows-lint: skipped, the {WINDOWS_TARGET} target is not installed \
-             (rustup target add {WINDOWS_TARGET})"
+            "xtask: {step}: skipped, none of {} is installed (rustup target add {})",
+            targets.join(", "),
+            targets[0]
         );
         return true;
-    }
+    };
     let mut command = Command::new(cargo_program());
     command.current_dir(&options.root).args([
         "clippy",
@@ -451,9 +461,9 @@ fn windows_lint(options: &Options) -> bool {
         "--all-targets",
         "--no-default-features",
         "--target",
-        WINDOWS_TARGET,
+        target,
         "--target-dir",
-        "target/win",
+        target_dir,
         "--",
         "-D",
         "warnings",
