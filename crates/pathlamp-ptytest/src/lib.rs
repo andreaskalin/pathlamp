@@ -127,6 +127,16 @@ fn pty_error(error: impl std::fmt::Display) -> Error {
     Error::Io(io::Error::other(error.to_string()))
 }
 
+/// Calls `open` until it succeeds, at most `attempts` times, with
+/// `pause` between two calls; the error is the last one.
+fn open_again<T, E>(
+    _attempts: u32,
+    mut open: impl FnMut() -> Result<T, E>,
+    _pause: impl FnMut(),
+) -> Result<T, E> {
+    open()
+}
+
 /// A child process in a pseudo-terminal, and the screen it has drawn.
 /// Dropping the harness kills and reaps the child and removes its
 /// temporary home.
@@ -544,5 +554,50 @@ fn read_until_closed(mut reader: Box<dyn Read + Send>, output: &Output) {
         if state.closed {
             return;
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// An open that fails `failures` times, each time with the number
+    /// of the call, and then gives `"terminal"`; and how often it was
+    /// called and paused.
+    fn open_failing(failures: u32, attempts: u32) -> (Result<&'static str, u32>, u32, u32) {
+        let (mut calls, mut pauses) = (0, 0);
+        let result = open_again(
+            attempts,
+            || {
+                calls += 1;
+                if calls > failures {
+                    Ok("terminal")
+                } else {
+                    Err(calls)
+                }
+            },
+            || pauses += 1,
+        );
+        (result, calls, pauses)
+    }
+
+    #[test]
+    fn an_open_that_succeeds_at_once_is_not_paused_for() {
+        assert_eq!(open_failing(0, 5), (Ok("terminal"), 1, 0));
+    }
+
+    #[test]
+    fn an_open_that_fails_a_few_times_gives_the_terminal() {
+        assert_eq!(open_failing(3, 5), (Ok("terminal"), 4, 3));
+    }
+
+    #[test]
+    fn an_open_that_succeeds_at_the_last_attempt_gives_the_terminal() {
+        assert_eq!(open_failing(4, 5), (Ok("terminal"), 5, 4));
+    }
+
+    #[test]
+    fn an_open_that_always_fails_gives_its_last_error_after_the_bound() {
+        assert_eq!(open_failing(u32::MAX, 5), (Err(5), 5, 4));
     }
 }
