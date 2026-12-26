@@ -666,3 +666,41 @@ fn guard_shift_s_is_typed_at_once_in_a_list_opened_by_the_command() {
         },
     );
 }
+
+// A dropped call leaves the message.
+
+#[test]
+fn where_the_text_went_stays_on_the_screen_while_shift_s_is_held() {
+    isolated(
+        "where_the_text_went_stays_on_the_screen_while_shift_s_is_held",
+        |s| {
+            let mut v = s.viewer();
+            v.pair(&s, "zellij", "terminal_2");
+            v.select();
+            let late = v.hold_key("S", |_, _| {});
+            v.settle();
+            // A late press sends again, which tells it again.
+            if late == 0 {
+                let line = v.last();
+                assert!(line.contains("sent to terminal_2"), "{line:?}");
+            }
+        },
+    );
+}
+
+#[test]
+fn shift_s_pressed_again_at_once_leaves_the_message() {
+    isolated("shift_s_pressed_again_at_once_leaves_the_message", |s| {
+        let mut v = s.viewer();
+        v.pair(&s, "zellij", "terminal_2");
+        v.select();
+        let before = Instant::now();
+        v.key("S");
+        v.wait("sent to terminal_2");
+        v.key("S");
+        if before.elapsed() < LATE {
+            let line = v.last();
+            assert!(line.contains("sent to terminal_2"), "{line:?}");
+        }
+    });
+}
