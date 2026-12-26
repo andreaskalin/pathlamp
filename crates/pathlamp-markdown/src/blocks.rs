@@ -4,7 +4,7 @@
 use std::borrow::Cow;
 use std::cell::Cell;
 
-use comrak::nodes::{AlertType, LineColumn, NodeValue, Sourcepos, TableAlignment};
+use comrak::nodes::{AlertType, LineColumn, NodeTaskItem, NodeValue, Sourcepos, TableAlignment};
 use comrak::{Arena, Node};
 use pathlamp_model::{AlertKind, Alignment, Block, BlockKind, Span};
 use pathlamp_text::{Pos, PosSpec, Range, TextStore, WidthOptions, byte_order_mark_len, width_of};
@@ -193,6 +193,32 @@ fn reach(node: Node<'_>, end: LineColumn) {
     }
 }
 
+fn is_definition(node: Node<'_>) -> bool {
+    matches!(node.data().value, NodeValue::LinkReferenceDefinition(_))
+}
+
+/// Where the link definitions start that are the first lines of `node`, a
+/// paragraph or a setext heading: comrak puts them before it.
+fn first_definition(node: Node<'_>) -> Option<LineColumn> {
+    let ast = node.data();
+    match &ast.value {
+        NodeValue::Paragraph => {}
+        NodeValue::Heading(heading) if heading.setext => {}
+        _ => return None,
+    }
+    let mut first = None;
+    let mut line = ast.sourcepos.start.line;
+    for before in node.preceding_siblings().skip(1) {
+        let at = before.data().sourcepos;
+        if !is_definition(before) || at.end.line + 1 != line {
+            break;
+        }
+        first = Some(at.start);
+        line = at.start.line;
+    }
+    first
+}
+
 /// How many line endings `s` has: LF, CRLF or CR, as comrak ends lines.
 fn line_endings(s: &str) -> usize {
     s.matches(['\n', '\r']).count() - s.matches("\r\n").count()
@@ -320,9 +346,66 @@ impl<'t> Ctx<'t> {
         (line, self.text.line_text(line).map_or(0, str::len)).into()
     }
 
+    /// Make a task of `item` if its text starts with the marker of a task after
+    /// link definitions, and take the marker off the text. comrak does so
+    /// itself unless something is before the text, and the definitions it
+    /// leaves in the tree for us are.
+    fn task_after_definitions(&self, item: Node<'_>) {
+        let is_item = matches!(item.data().value, NodeValue::Item(_));
+        if !is_item || !item.first_child().is_some_and(is_definition) {
+            return;
+        }
+        let Some(paragraph) = item.children().find(|&child| !is_definition(child)) else {
+            return;
+        };
+        let is_paragraph = matches!(paragraph.data().value, NodeValue::Paragraph);
+        let Some(first) = paragraph.first_child().filter(|_| is_paragraph) else {
+            return;
+        };
+        let start = paragraph.data().sourcepos.start;
+        let written = &self.read.as_bytes()[self.offset(start.line, start.column)..];
+        let ends_line = first.next_sibling().is_none_or(|next| {
+            let next = &next.data().value;
+            matches!(next, NodeValue::SoftBreak | NodeValue::LineBreak)
+        });
+        let mut ast = first.data_mut();
+        let NodeValue::Text(text) = &mut ast.value else {
+            return;
+        };
+        // Neither an escape nor an entity makes a marker: it is as written.
+        let Some((marker, rest)) = ["[ ]", "[x]", "[X]"].into_iter().find_map(|marker| {
+            let rest = text.strip_prefix(marker)?;
+            written
+                .starts_with(marker.as_bytes())
+                .then_some((marker, rest))
+        }) else {
+            return;
+        };
+        let rest = match rest.strip_prefix([' ', '\t']) {
+            Some(rest) => rest,
+            None if rest.is_empty() && ends_line => rest,
+            None => return,
+        };
+        let len = text.len() - rest.len();
+        *text = rest.to_string().into();
+        let empty = text.is_empty();
+        ast.sourcepos.start.column += len;
+        drop(ast);
+        paragraph.data_mut().sourcepos.start.column += len;
+        if empty {
+            first.detach();
+        }
+        if paragraph.first_child().is_none() {
+            paragraph.detach();
+        }
+        let symbol = (marker != "[ ]").then_some('x');
+        item.data_mut().value = NodeValue::TaskItem(NodeTaskItem::new(symbol));
+    }
+
     /// The block for `node`, or `None` for a node that is not a block of
     /// the model (inline nodes, front matter, and so on).
     fn block(&self, node: Node<'_>, parent: Range) -> Option<Block> {
+        self.task_after_definitions(node);
         let ast = node.data.borrow();
         let kind = match &ast.value {
             NodeValue::Heading(h) => BlockKind::Heading { level: h.level },
@@ -378,8 +461,9 @@ impl<'t> Ctx<'t> {
             _ => return None,
         };
         let sp = ast.sourcepos;
+        let start = first_definition(node).unwrap_or(sp.start);
         let range = self.range(
-            (sp.start.line, sp.start.column),
+            (start.line, start.column),
             (sp.end.line, sp.end.column),
             parent,
             if matches!(
@@ -396,7 +480,13 @@ impl<'t> Ctx<'t> {
         drop(ast);
         let mut block = Block::new(kind, range);
         if inline {
-            block.spans = self.spans(node, range);
+            let text = self.offset(sp.start.line, sp.start.column);
+            let text = text.clamp(range.start.offset, range.end.offset);
+            let within = Range {
+                start: self.pos(text),
+                end: range.end,
+            };
+            block.spans = self.level(node, within, 0);
         }
         if let BlockKind::Table { widths, .. } = &mut block.kind {
             block.rows = self.rows(node);
@@ -558,13 +648,6 @@ impl<'t> Ctx<'t> {
     fn line_start(&self, line: usize) -> Option<usize> {
         let start = self.text.resolve(&PosSpec::at_line_col(line, 1));
         start.ok().map(|p| p.offset)
-    }
-
-    /// The first byte of 1-based `line` and the one after its terminator.
-    pub(crate) fn line_bytes(&self, line: usize) -> (usize, usize) {
-        let len = self.text.text().len();
-        let start = self.line_start(line).unwrap_or(len);
-        (start, self.line_start(line + 1).unwrap_or(len))
     }
 
     /// The start and the end, before its terminator, of the line `offset`

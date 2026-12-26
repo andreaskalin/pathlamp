@@ -85,6 +85,10 @@
 //! * NUL bytes are replaced by a space before parsing: comrak would
 //!   substitute the three-byte U+FFFD and shift every later column of
 //!   the line. The text in the store is untouched.
+//! * comrak takes the link reference definitions at the start of a paragraph
+//!   or a setext heading out of it. It is asked to leave them in the tree, and
+//!   the block starts at the first of them; its spans start after the last. It
+//!   then sees no marker of a task after them, so that is read here.
 //! * comrak ends an indented code block inside a list item at its start
 //!   column. The block ends at the last non-blank character of the last
 //!   line it covers, found from its start line and the number of lines of
@@ -109,13 +113,10 @@
 //! children. The walk itself is iterative.
 
 mod blocks;
-mod definitions;
 mod inlines;
-mod joined;
 mod links;
 mod outline;
 mod places;
-mod prefix;
 pub use inlines::MAX_SPAN_DEPTH;
 pub use outline::{Heading, Slugger, outline};
 
@@ -159,5 +160,7 @@ pub(crate) fn options() -> Options<'static> {
     ext.alerts = true;
     // Keep footnote definitions where they are written, in source order.
     options.parse.leave_footnote_definitions = true;
+    // They tell where the block of the text under them starts.
+    options.parse.leave_link_reference_definitions = true;
     options
 }

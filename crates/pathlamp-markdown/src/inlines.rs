@@ -1,6 +1,6 @@
 //! Inline spans of paragraphs and headings.
 //!
-//! [`Ctx::spans`] turns the inline nodes of a comrak paragraph or heading
+//! [`Ctx::level`] turns the inline nodes of a comrak paragraph or heading
 //! into model [`Span`]s with exact source ranges.
 //!
 //! # Span rules
@@ -62,23 +62,12 @@
 //!   one, which only matters where comrak's place for it is wrong (see
 //!   `anchor_literal`).
 //!
-//! Before that, the places in a text of more than one line, and in one of any
-//! length right above a table, are put right in comrak's tree (see
-//! `crate::joined`). comrak does not count the lines of the link reference
-//! definitions at the start of a paragraph or a setext heading, nor a line
-//! ending in what closes a link or an image, and it puts the end of a code
-//! span or a tag over lines behind the prefix of another line. It also counts
-//! the rest of a tab, which a nested list takes a part of, besides the tab,
-//! and in the lines above a table it reads `\|` as `|` and counts one byte for
-//! it. The lines are joined again as comrak joins them, by the prefixes the
-//! blocks around them give them (see `crate::prefix`), and the definitions
-//! read again to count their lines (see `crate::definitions`). The indent that
-//! comrak keeps before a first line of text that is a lazy continuation is no
-//! text. The block keeps the lines of the definitions; its spans start after
-//! them. A link's or an image's source holds the prefixes of the later lines
-//! it is on, as a code span's does.
+//! The indent of a line is no text, and neither is the prefix of a quote. A
+//! link's, an image's, a code span's or a tag's source holds those of the
+//! later lines it is on. The block keeps the lines of the link reference
+//! definitions at its start; its spans start after them.
 //!
-//! After that a text span that is a literal slice of the source is still
+//! A text span that is a literal slice of the source is
 //! placed by its content (see `anchor_literal`): its range holds exactly its
 //! text, where a NUL is a space.
 //!
@@ -89,11 +78,8 @@
 //! so recursion in the model stays bounded and no text is lost.
 
 use crate::blocks::{Ctx, sound};
-use crate::definitions::definition_lines;
-use crate::joined::Joined;
 use crate::links;
 use crate::places::{Places, places};
-use crate::prefix::{Container, ContainerKind, Prefix, prefix, task_indent};
 use comrak::Node;
 use comrak::nodes::{NodeValue, Sourcepos};
 use pathlamp_model::{Span, SpanKind};
@@ -113,112 +99,6 @@ struct Ahead {
 }
 
 impl Ctx<'_> {
-    /// The inline spans of a paragraph or heading `node` whose block
-    /// covers `block`.
-    pub(crate) fn spans(&self, node: Node<'_>, block: Range) -> Vec<Span> {
-        let lines = self.text_lines(node);
-        let start = lines.and_then(|(first, last)| self.put_right(node, first, last));
-        let text = Range {
-            start: start.map_or(block.start, |start| {
-                self.pos(start.clamp(block.start.offset, block.end.offset))
-            }),
-            end: block.end,
-        };
-        self.level(node, text, 0)
-    }
-
-    /// The first and the last line of the text of `node` if there are more
-    /// than one, or if it is right above a table. comrak has the places in
-    /// any other line right.
-    fn text_lines(&self, node: Node<'_>) -> Option<(usize, usize)> {
-        let ast = node.data();
-        let (first, end) = (ast.sourcepos.start.line, ast.sourcepos.end.line);
-        let last = match &ast.value {
-            // The last line is the underline.
-            NodeValue::Heading(heading) if heading.setext => end.saturating_sub(1),
-            _ => end,
-        };
-        (first < last || is_above_table(node, last)).then_some((first, last))
-    }
-
-    /// Put the places comrak reports for the nodes below `node`, whose text
-    /// is on lines `first..=last`, where they are in the source, and give the
-    /// byte where the text starts, behind any definitions.
-    ///
-    /// `None`, with nothing done, when the lines are not the ones comrak had:
-    /// a place does not fit them (see [`Joined::put_right`]), or a paragraph
-    /// above a table starts with definitions and then the underline of a
-    /// heading, where comrak names too early a line for its end and for the
-    /// table as well.
-    fn put_right(&self, node: Node<'_>, first: usize, last: usize) -> Option<usize> {
-        let around = self.around(node);
-        let above_table = is_above_table(node, last);
-        let mut joined = if above_table {
-            Joined::above_table()
-        } else {
-            Joined::default()
-        };
-        let mut prefixes = Vec::new();
-        for number in first..=last {
-            let (start, end) = self.line_bytes(number);
-            let prefix = prefix(self.read_line(number), number, &around);
-            joined.push(
-                prefix.len,
-                prefix.spaces,
-                self.read.get(start + prefix.len..end)?,
-            );
-            prefixes.push(prefix);
-        }
-        let mut definitions = definition_lines(&joined.text);
-        if definitions > 0 && above_table {
-            if starts_with_underline(node) {
-                return None;
-            }
-            // comrak made a paragraph of the lines right above the table's
-            // header without taking the definitions out.
-            definitions = 0;
-        }
-        joined.define(definitions);
-        let prefix = prefixes.get(definitions)?;
-        if !joined.put_right(node, first) {
-            return None;
-        }
-        if definitions > 0 {
-            drop_indent(node, prefix);
-        }
-        Some(self.line_bytes(first + definitions).0 + prefix.len + prefix.indent)
-    }
-
-    /// The text of `line` as comrak reads it.
-    pub(crate) fn read_line(&self, line: usize) -> &str {
-        let start = self.line_bytes(line).0;
-        let len = self.text.line_text(line).map_or(0, str::len);
-        &self.read[start..start + len]
-    }
-
-    /// The quotes, list items and footnote definitions around `node`, from
-    /// the outermost in.
-    pub(crate) fn around(&self, node: Node<'_>) -> Vec<Container> {
-        let mut blocks: Vec<_> = node.ancestors().skip(1).collect();
-        blocks.reverse();
-        let mut around = Vec::new();
-        for block in blocks {
-            let ast = block.data();
-            let line = ast.sourcepos.start.line;
-            let kind = match &ast.value {
-                NodeValue::Item(list) => ContainerKind::Item(list.marker_offset + list.padding),
-                NodeValue::TaskItem(_) => {
-                    ContainerKind::Item(task_indent(self.read_line(line), line, &around))
-                }
-                NodeValue::FootnoteDefinition(_) => ContainerKind::Footnote,
-                NodeValue::BlockQuote | NodeValue::Alert(_) => ContainerKind::Quote,
-                _ => continue,
-            };
-            around.push(Container { kind, line });
-        }
-        around
-    }
-
     /// The source bytes of a node at `sp`.
     fn reported(&self, sp: Sourcepos) -> (usize, usize) {
         let (start, end) = (sp.start, sp.end);
@@ -518,54 +398,6 @@ impl Ctx<'_> {
             start: self.pos(a),
             end: self.pos(b),
         }
-    }
-}
-
-/// Whether `node` is a paragraph with its last line, `last`, right above a
-/// table: comrak made both of one paragraph.
-fn is_above_table(node: Node<'_>, last: usize) -> bool {
-    matches!(node.data().value, NodeValue::Paragraph)
-        && node.next_sibling().is_some_and(|next| {
-            let ast = next.data();
-            matches!(ast.value, NodeValue::Table(_)) && ast.sourcepos.start.line == last + 1
-        })
-}
-
-/// Whether the text of `node`, a paragraph with definitions at its start,
-/// starts with the underline of a heading. comrak takes the definitions out
-/// when it comes to such a line, and as no text is left to make a heading of,
-/// the line is text. If they are not taken out, the text starts with a `[`.
-fn starts_with_underline(node: Node<'_>) -> bool {
-    node.first_child().is_some_and(|first| {
-        let ast = first.data();
-        matches!(&ast.value, NodeValue::Text(text) if text.starts_with(['=', '-']))
-    })
-}
-
-/// Take the indent of the first line, whose prefix is `prefix`, off the text of
-/// `node`: comrak left it there. The spaces for a part of a tab are not in the
-/// source, where the places are already.
-fn drop_indent(node: Node<'_>, prefix: &Prefix) {
-    // The marker of a task item is taken off already, the indent with it.
-    let is_task = |item: Node<'_>| matches!(item.data().value, NodeValue::TaskItem(_));
-    if node.previous_sibling().is_none() && node.parent().is_some_and(is_task) {
-        return;
-    }
-    let Some(first) = node.first_child() else {
-        return;
-    };
-    let mut ast = first.data_mut();
-    let NodeValue::Text(text) = &mut ast.value else {
-        return;
-    };
-    let rest = text.trim_start_matches([' ', '\t']);
-    let dropped = (prefix.spaces + prefix.indent).min(text.len() - rest.len());
-    *text = text[dropped..].to_string().into();
-    let empty = text.is_empty();
-    ast.sourcepos.start.column += dropped.saturating_sub(prefix.spaces);
-    drop(ast);
-    if empty {
-        first.detach();
     }
 }
 
