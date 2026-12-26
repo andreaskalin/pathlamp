@@ -49,15 +49,21 @@
 * **One review and one `ci` for the three:** markdown-as-written,
   format-choice-kept and diagram-arrows are together on the branch
   format-choice-kept (`d23f1dbe`) in `../pathlamp-wt/choice-kept`; lint is
-  clean. Since 23:10 the second opus review of that tip. Then: `main` merged
-  in (ten stories of release 5 are coming), `red` for each story's own commits
-  (quick once `main` has red-runs-the-commits-own-tests), `ci`, merge, ticks.
+  clean. Since 23:10 the second opus review of `d23f1dbe`. `main` is merged in
+  (`13a32346`), `red` is done: 18 of 18. Since 23:30 the full `ci` runs. Then:
+  mend what the review finds (and `ci` again), merge, ticks, messages.
 * **In progress: mermaid-copy** (copying a drawing copies its source), branch of
   that name in `../pathlamp-wt/mermaid-copy`, on top of format-choice-kept. The
   contract and the tests are in (27 red, 5 guards, `246d4116` to `c88ae3ab`),
   read by the orchestrator. By characters a drawing is its block, by lines it
-  is whole lines of the file, the prefix of a quote or a list included. Since
-  22:55 an opus implementer.
+  is whole lines of the file, the prefix of a quote or a list included.
+  Implemented (`e42d897b`) and read. After the three: `red` (`239cbdac`,
+  `c539f0de`, `57d701e9`, `19992624`, `82d9f2a8`, `c88ae3ab`, `74bb04b4`), `ci`,
+  merge.
+* **In progress: mermaid-source** (a search opens the drawing its match is in),
+  `../pathlamp-wt/mermaid-source`, on top of mermaid-copy. The contract is in;
+  since 23:45 an opus test writer. Settled: a block stays open until
+  `search.clear` or another document, also over a new search.
 * **How a story goes here:** briefs are kept outside git with the other
   working files; each names the exact cargo prefix, what is not allowed and
   what to report. The `red` helper takes one range: run it once for each commit
