@@ -947,6 +947,34 @@ fn a_second_enter_while_the_pick_is_under_way_pastes_nothing_more() {
     );
 }
 
+#[test]
+fn enter_that_comes_with_the_rows_before_they_were_drawn_sends_nothing() {
+    isolated(
+        "enter_that_comes_with_the_rows_before_they_were_drawn_sends_nothing",
+        |s| {
+            s.zellij(&agents());
+            let mut v = s.viewer();
+            v.select();
+            let text = v.rendered(None);
+            s.hold();
+            v.ok("prompt.open", json!({"kind": "panes"}));
+            s.release();
+            // The loop is busy elsewhere while the list job ends: its
+            // end and the key are then taken in one turn.
+            std::thread::sleep(Duration::from_millis(600));
+            v.key("enter");
+            v.listed();
+            v.settle();
+            assert!(v.is_open());
+            assert_eq!(s.pasted(), Vec::<Vec<String>>::new());
+            assert_eq!(v.paired("zellij"), Value::Null);
+            v.key("enter");
+            v.sent_to("terminal_2");
+            assert_eq!(s.pasted(), [paste("terminal_2", &text)]);
+        },
+    );
+}
+
 // What is sent is made at the opening.
 
 #[test]
