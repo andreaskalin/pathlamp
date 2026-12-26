@@ -57,6 +57,27 @@ fn the_mouse_finds_what_a_scrolled_short_row_shows() {
     assert_eq!(cell.offset, md.find("r2"));
 }
 
+/// Below thousands of paragraphs, with the table's header far above the
+/// screen: the view then holds only the part of the document near it.
+#[test]
+fn the_last_row_of_a_table_far_down_moves_too() {
+    let md = format!("{}{}|s0|s1|s2\n", "words\n\n".repeat(3000), table());
+    let (mut view, _tmp) = viewer(&md);
+    ok(&mut view, "view.goto", json!({"target": "bottom"}));
+    ok(&mut view, "view.hscroll", json!({"offset": 5}));
+    let info = ok(&mut view, "view.info", json!({}));
+    assert!(info["top"].as_u64().unwrap() > 6300, "{info}");
+    let row = (1..11)
+        .find(|&row| line(&mut view, row).starts_with(" s0"))
+        .expect("the last row is on the screen");
+    assert_eq!(line(&mut view, row), " s0 │ s2");
+    let at = u16::try_from(row).unwrap() + 1;
+    let Hit::Document(Some(cell)) = hit(view.view_mut(), 7, at) else {
+        panic!("no cell of the document");
+    };
+    assert_eq!(cell.offset, md.find("s2"));
+}
+
 /// A table that is laid out to scroll, as the reader asked, but fits stays
 /// where it is while a wider table moves.
 #[test]
