@@ -22,6 +22,15 @@ so that I do not have to ask again.
   * A list with lines keeps the reader's entry, found by its text and target, else the line; a list
     that the reader has left (another document, back, a pane with a list of its own) is made again
     without being shown, or not at all: whichever `sym.references` does today.
+* **Settled after the tests, 2026-12-26:**
+  * One rule for the four: while the list that was asked for is the document shown, it is filled in.
+    Moving in it by any means (keys, wheel, a click that follows nothing, a search in it, a script)
+    does not cancel; leaving it does. A followed definition in a file is as today: any act cancels.
+  * With a prompt open over the list it is filled in when the prompt closes, if it is still shown.
+  * `:sym.definition` of a name not found yet fails and leaves the prompt open with its message: not
+    asked again, the line is there for Enter.
+  * Callers and callees say "indexed: N callers" when filled in, as references do.
+  * A job of a provider is not started a second time by the second asking.
 
 ## Acceptance criteria
 
