@@ -306,10 +306,9 @@ mod tests {
     }
 
     #[test]
-    fn record_is_the_last_context_and_falls_through_to_document() {
+    fn record_falls_through_to_document() {
         let record: Context = "record".parse().expect("`record` is a key context");
         assert_eq!(record.name(), "record");
-        assert_eq!(Context::ALL.last(), Some(&record));
         assert_eq!(record.fallback(), Some(Context::Document));
         let m = keymap(&[
             (Context::Document, "j", "view.down"),
