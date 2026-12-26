@@ -16,11 +16,16 @@ so that opening a file is always safe.
   crates allow it (both are pure and neither may depend on the other).
 * A CSV file is often sparse in earnest, with many empty fields that are written: those have a comma
   each, and are not missing.
+* **Settled by the orchestrator, 2026-12-26:** only fields that are not written are missing, and a row
+  that is not filled up keeps all the written ones, empty ones too (a byte each): sparse files are
+  not cut. The header row is always as wide as the table. The rule's number is a constant of its own
+  here: sharing it would change the model's crate for one number. The widths of the columns are
+  counted in one pass over the fields, not columns times records.
 
 ## Acceptance criteria
 
 - [ ] The cells made from such a file are in proportion to its size, by a count; TSV too.
-- [ ] Every field is shown, the header row stays frozen, and `view.record` shows a short record with
+- [ ] Every field is shown, the first column stays in place when scrolled sideways, and `view.record` shows a short record with
       all the header's names.
 - [ ] Ordinary files are drawn as before.
 

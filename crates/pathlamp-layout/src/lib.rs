@@ -183,6 +183,10 @@ pub struct TableLayout {
     /// The table block's id.
     pub block: BlockId,
     pub stage: TableStage,
+    /// The cells of the table's header lines and its divider, with what the
+    /// containers (lists and quotes) put before them. The table's other
+    /// lines are as wide, or less where a row has fewer cells.
+    pub width: usize,
     /// What a client keeps in place while it scrolls the table
     /// horizontally; `Some` exactly for [`TableStage::Scroll`].
     pub frozen: Option<FrozenRegion>,
@@ -313,8 +317,9 @@ pub struct LayoutOptions {
     /// chopped and scrolled sideways by the client), but for a line
     /// longer than [`PIECE_BYTES`], which is one line per piece. Wrapped
     /// or not, each piece of such a line is laid out on its own (see
-    /// [`pieces`]). The `view.wrap`
-    /// option. Part of what makes a layout reusable.
+    /// [`pieces`]). An entry of a results or directory document is one
+    /// line when this is false; wrapped, it breaks at words. The
+    /// `view.wrap` option. Part of what makes a layout reusable.
     pub wrap_lines: bool,
     /// The columns a client draws before a directory entry's indent
     /// (the directory pane's marker and fold glyph): a wrapped entry's

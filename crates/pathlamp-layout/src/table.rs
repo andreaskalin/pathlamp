@@ -28,8 +28,13 @@
 //! characters are wide, in fitting, freezing and the record view alike.
 //!
 //! * A column is as wide as its widest rendered cell, measured in
-//!   display cells. A row with fewer cells than the table has columns
-//!   gets empty ones.
+//!   display cells.
+//! * A row is drawn as far as the model has cells for it. The parsers fill
+//!   short rows up with empty cells, so that the bars go on to the last
+//!   column; only in a markdown table that misses very many cells for its
+//!   size do they not, and there a row ends after its last cell with text
+//!   and its padding. So what is laid out is in proportion to the model,
+//!   not to columns times rows.
 //! * A cell's text is padded to its column by the column's alignment:
 //!   left and none on the right, right on the left, centre on both with
 //!   the odd cell on the right.
@@ -83,7 +88,7 @@
 //!   [`first_column_width`] cells of every line: what containers put
 //!   before the table, then the first column with its padding and the
 //!   separator after it. Lines of the divider and of body rows alike are
-//!   as wide as the whole table.
+//!   as wide as the whole table, but for rows with fewer cells.
 //! * No cell text is dropped or wrapped.
 //!
 //! # Record view
@@ -170,14 +175,12 @@ pub(crate) fn lay_out(b: &mut Builder<'_>, text: &str, block: &Block) {
         .rows
         .iter()
         .map(|row| {
-            (0..columns)
-                .map(|c| render_cell(b, text, &block.id, cell(row, c)))
+            row.iter()
+                .map(|cell| render_cell(b, text, &block.id, cell))
                 .collect()
         })
         .collect();
-    let natural: Vec<usize> = (0..columns)
-        .map(|c| rows.iter().map(|r| r[c].width).max().unwrap_or(0))
-        .collect();
+    let natural = widest(&rows, columns, |cell| cell.width);
     let g = glyph(b.glyphs());
     let bar = width_of(g.bar, b.width_options());
     // Every column's padding, and the bars between them.
@@ -195,12 +198,10 @@ pub(crate) fn lay_out(b: &mut Builder<'_>, text: &str, block: &Block) {
         if natural.iter().sum::<usize>() <= room {
             return Some((TableStage::Natural, natural.clone()));
         }
-        let floors: Vec<usize> = (0..columns)
-            .map(|c| {
-                let word = rows.iter().map(|r| longest_word(b, &r[c])).max();
-                let word = word.unwrap_or(0).clamp(FLOOR, FLOOR_CAP);
-                natural[c].min(word)
-            })
+        let floors: Vec<usize> = widest(&rows, columns, |cell| longest_word(b, cell))
+            .into_iter()
+            .zip(&natural)
+            .map(|(word, &natural)| natural.min(word.clamp(FLOOR, FLOOR_CAP)))
             .collect();
         shrink(&natural, &floors, room).map(|widths| (TableStage::ShrinkWrap, widths))
     });
@@ -213,8 +214,9 @@ pub(crate) fn lay_out(b: &mut Builder<'_>, text: &str, block: &Block) {
             .rows
             .iter()
             .map(|row| {
-                (0..columns)
-                    .map(|c| wrap_cell(b, text, &block.id, cell(row, c), widths[c]))
+                row.iter()
+                    .zip(widths)
+                    .map(|(cell, &width)| wrap_cell(b, text, &block.id, cell, width))
                     .collect()
             })
             .collect()
@@ -241,6 +243,7 @@ pub(crate) fn lay_out(b: &mut Builder<'_>, text: &str, block: &Block) {
     b.tables.push(TableLayout {
         block: block.id.clone(),
         stage,
+        width: b.context_width() + chrome + widths.iter().sum::<usize>(),
         frozen,
     });
     let rows: Vec<Vec<Vec<Rendered>>> = cells.unwrap_or_else(|| {
@@ -348,6 +351,22 @@ pub(crate) fn lay_out_record(b: &mut Builder<'_>, text: &str, block: &Block, row
             b.line(id, line.runs, line.units, from, end);
         }
     }
+}
+
+/// The largest `measure` of a cell in each of `columns` columns; 0 for a
+/// column without cells.
+fn widest(
+    rows: &[Vec<Rendered>],
+    columns: usize,
+    measure: impl Fn(&Rendered) -> usize,
+) -> Vec<usize> {
+    let mut widest = vec![0; columns];
+    for row in rows {
+        for (most, cell) in widest.iter_mut().zip(row) {
+            *most = (*most).max(measure(cell));
+        }
+    }
+    widest
 }
 
 /// Column widths that share `room` in proportion to the `natural`

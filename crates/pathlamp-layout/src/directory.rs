@@ -17,7 +17,7 @@
 //! then it is one line however wide.
 
 use crate::builder::{Builder, Prefix};
-use crate::{inline, lay_out_block, paragraph};
+use crate::{fallback, lay_out_block, paragraph};
 use pathlamp_model::{Block, EntryRole, SpanKind};
 
 pub(crate) fn lay_out(b: &mut Builder<'_>, text: &str, block: &Block) {
@@ -68,9 +68,7 @@ pub(crate) fn lay_out(b: &mut Builder<'_>, text: &str, block: &Block) {
     } else {
         // Cut, not wrapped: one line to an entry, as the layout's
         // `wrap_lines` says for any `line` block.
-        b.begin(&own.id, own.source.start.offset);
-        inline::spans(b, text, &own.spans);
-        b.end(own.source.end.offset);
+        fallback::one_row(b, text, &own);
     }
     for child in &block.children {
         lay_out_block(b, text, child);
