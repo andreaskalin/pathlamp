@@ -87,8 +87,12 @@ impl FrontEnd for Client {
         if crate::help::fit(session) {
             self.dispatched(session);
         } else {
-            // The marks are those of the cells shown, which are others now.
+            // The marks are those of the cells shown, which are others now,
+            // and a link focused may be on the screen no more.
             crate::search_marks::refresh(session);
+            if !crate::selection::is_applied(view_of(session)) {
+                sync_contexts(session);
+            }
         }
     }
 
@@ -362,6 +366,13 @@ fn catch_up(session: &mut Session, coloured: Option<bool>) {
     crate::column::leave_unfocused(session);
     tell_place(session);
     crate::record::leave_changed(session);
+    sync_contexts(session);
+    let pending = session.pending_keys();
+    view_of(session).set_pending(pending);
+}
+
+/// Makes the session's key contexts those of what the view shows.
+fn sync_contexts(session: &mut Session) {
     // Hints sit on top of the pane layer's entry, which pops only its
     // own: lift them off while the panes sync, put them back after.
     crate::external::release(session);
@@ -376,8 +387,6 @@ fn catch_up(session: &mut Session, coloured: Option<bool>) {
     crate::hints::apply(session);
     crate::prompt::apply(session);
     crate::external::apply(session);
-    let pending = session.pending_keys();
-    view_of(session).set_pending(pending);
 }
 
 /// What a view that moved, and nothing else, owes: the session is told
@@ -534,6 +543,8 @@ impl Viewing for EventLoop {
         let coloured = self.front_end().coloured();
         crate::tokens::refresh(self.session_mut(), coloured);
         crate::toc::refresh(self.session_mut());
+        // The first key may be typed before anything else runs.
+        sync_contexts(self.session_mut());
         Ok(())
     }
 

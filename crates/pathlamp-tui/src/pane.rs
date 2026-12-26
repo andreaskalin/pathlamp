@@ -13,7 +13,7 @@
 //! document view or on one open pane. While a pane has focus the keys
 //! resolve in its context, [`context_of`]; while the document view has
 //! it they resolve in `document`, or in `help` when it shows the help
-//! document. What a pane shows is not
+//! document (and in the contexts of [`crate::selection`]). What a pane shows is not
 //! decided here: the framework draws a title and a divider, and later
 //! stories draw the body.
 
@@ -337,7 +337,8 @@ struct ListResult {
     focus: String,
     /// The key context the keys resolve in: that of the focused pane
     /// (`toc`, `dir`, `results`), or of the document view: `document`,
-    /// or `help` while it shows the help.
+    /// `help` while it shows the help, or `link` while there is something
+    /// to follow.
     context: String,
 }
 
@@ -524,7 +525,7 @@ fn list(view: &ViewState) -> ListResult {
     ListResult {
         panes: view.pane_infos(),
         focus: view.panes.focus.clone().unwrap_or_else(|| DOCUMENT.into()),
-        context: view.panes.context(view.help_focused()).into(),
+        context: crate::selection::key_context(view).into(),
     }
 }
 

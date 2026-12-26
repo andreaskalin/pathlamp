@@ -492,6 +492,15 @@ impl Session {
         commands::contexts_mut(&mut self.registry)
     }
 
+    /// The active key contexts, as
+    /// [`key_contexts_mut`](Session::key_contexts_mut) gives them, for a
+    /// change that is not the reader's going elsewhere, and may come while
+    /// they type: a count typed goes on, and a sequence half typed ends by
+    /// the bindings it began with.
+    pub fn key_contexts_mut_keeping_typed(&mut self) -> &mut pathlamp_keymap::ContextStack {
+        commands::contexts_mut_keeping_typed(&mut self.registry)
+    }
+
     /// Sets what a job's worker calls once it has finished: the main
     /// loop posts itself an event and then calls
     /// [`collect_jobs`](Session::collect_jobs). Workers call it from

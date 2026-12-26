@@ -25,11 +25,12 @@ pub enum Context {
     Help,
     Cursor,
     Record,
+    Link,
 }
 
 impl Context {
     /// Every context, in declaration order.
-    pub const ALL: [Context; 12] = [
+    pub const ALL: [Context; 13] = [
         Context::Document,
         Context::Toc,
         Context::Dir,
@@ -42,6 +43,7 @@ impl Context {
         Context::Help,
         Context::Cursor,
         Context::Record,
+        Context::Link,
     ];
 
     /// The lowercase name used in commands and configuration.
@@ -59,14 +61,16 @@ impl Context {
             Context::Help => "help",
             Context::Cursor => "cursor",
             Context::Record => "record",
+            Context::Link => "link",
         }
     }
 
     /// The context a miss falls through to: `toc`, `dir`, `results`,
-    /// `select`, `help`, `cursor` and `record` fall through to
+    /// `select`, `help`, `cursor`, `record` and `link` fall through to
     /// `document` (a selection is extended with the document's motions,
     /// and the column cursor changes lines with them; the record view
-    /// rebinds only its line steps); the others (free-text
+    /// rebinds only its line steps, and `link` is the document with
+    /// something to follow); the others (free-text
     /// `prompt`, `hints`, `ask`, where a yes/no question is open and
     /// every key is its answer, and `document` itself) fall through
     /// nowhere. `pick`, the finder's list on top of `prompt`, falls
@@ -80,7 +84,8 @@ impl Context {
             | Context::Select
             | Context::Help
             | Context::Cursor
-            | Context::Record => Some(Context::Document),
+            | Context::Record
+            | Context::Link => Some(Context::Document),
             Context::Pick => Some(Context::Prompt),
             _ => None,
         }
@@ -124,7 +129,7 @@ impl FromStr for Context {
 /// fall-through chain without copying tries.
 #[derive(Debug, Clone, Default)]
 pub struct Keymap {
-    contexts: [Bindings; 12],
+    contexts: [Bindings; Context::ALL.len()],
 }
 
 impl Keymap {
@@ -306,10 +311,9 @@ mod tests {
     }
 
     #[test]
-    fn record_is_the_last_context_and_falls_through_to_document() {
+    fn record_falls_through_to_document() {
         let record: Context = "record".parse().expect("`record` is a key context");
         assert_eq!(record.name(), "record");
-        assert_eq!(Context::ALL.last(), Some(&record));
         assert_eq!(record.fallback(), Some(Context::Document));
         let m = keymap(&[
             (Context::Document, "j", "view.down"),

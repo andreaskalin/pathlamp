@@ -15,6 +15,9 @@
 # the only esc-prefixed sequences, and a lone `esc` does nothing in the
 # document.
 # `&` asks for a pattern and shows only the lines that match it.
+# `tab` and `shift-tab` select a link on the screen; `enter` follows it,
+# and opens the entry in a list of results or a directory (`link`,
+# below), and is less's line down where there is nothing to follow.
 # `ctrl-z` has no bare key: the command prompt (`:`) is its unmodified
 # path. Quit (`q`) and `f1` for help come from the base layer.
 
@@ -43,6 +46,8 @@ document = [
     ["?", "prompt.open kind=search direction=backward"],
     ["n", "search.next"],
     ["N", "search.prev"],
+    ["tab", "view.goto target=link direction=next"],
+    ["shift-tab", "view.goto target=link direction=prev"],
     ["- N", "config.toggle name=view.line_numbers"],
     ["&", "prompt.open kind=lines"],
     ["t", "sym.definition"],
@@ -63,6 +68,13 @@ document = [
     ["ctrl-l", "view.redraw"],
     ["M", "term.mouse toggle=true"],
     ["ctrl-z", "term.suspend"],
+]
+
+# There is something to follow: a link selected and on the screen, or an
+# entry on the cursor's line of a list. The rest falls through to
+# `document`: `j` and `e` still go a line down.
+link = [
+    ["enter", "view.follow"],
 ]
 
 # The table of contents: fold the heading selected, and back to the

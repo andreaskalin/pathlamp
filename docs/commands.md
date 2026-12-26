@@ -555,7 +555,7 @@ Generates the help and makes it the current document: a jump, so `nav.back` retu
 | Parameter | Required | Type | Default | Description |
 | --- | --- | --- | --- | --- |
 | `columns` | no | integer | - | How many groups of the key sheet stand side by side, 1 to 4; the client chooses it from its width. Omitted: 1. |
-| `context` | no | string | - | The key context whose keys come first: `document`, `toc`, `dir`, `results`, `prompt`, `hints`, `select`, `help`, `cursor` or `record`. Omitted: `document`. |
+| `context` | no | string | - | The key context whose keys come first: `document`, `toc`, `dir`, `results`, `prompt`, `hints`, `select`, `help`, `cursor`, `record` or `link`. Omitted: `document`. |
 
 Result: object {blocks, kind, path, revision}
 
@@ -666,7 +666,7 @@ Lists the resolved key bindings of a context, each with the layer it comes from 
 
 | Parameter | Required | Type | Default | Description |
 | --- | --- | --- | --- | --- |
-| `context` | no | string | - | The context to resolve: `document`, `toc`, `dir`, `results`, `prompt`, `hints`, `select`, `help`, `cursor` or `record`. Omitted: `document`. |
+| `context` | no | string | - | The context to resolve: `document`, `toc`, `dir`, `results`, `prompt`, `hints`, `select`, `help`, `cursor`, `record` or `link`. Omitted: `document`. |
 | `format` | no | one of `json`, `markdown` | - | `json` (the default) or `markdown`: a cheat sheet with a table per context, aliases of a command on one row and unbound keys left out. With `markdown` and no `context`, every context gets a section. |
 
 Result: object {bindings, markdown}
@@ -1804,7 +1804,7 @@ Result: object {col, index, line, offset}
 
 Layer: view · Stability: unstable
 
-Follows the link focused in the view (`view.goto target=link`): reports the cursor and top line to the session (`nav.update`) and calls `nav.follow` with the link's id. Returns the result of `nav.follow`; an external URL is then copied, handed to the reader's program or asked about, as the option `nav.external_open` says, and the message line tells which. With no link focused in a directory document it calls `dir.enter` on the entry under the cursor instead; in a results document it follows the first link on the cursor line. Error 1002 (view.no_link) when no link is focused in any other document or the cursor line of a results document has none, error 1006 (view.no_client) when no client is attached.
+Follows the link focused in the view (`view.goto target=link`): reports the cursor and top line to the session (`nav.update`) and calls `nav.follow` with the link's id. Returns the result of `nav.follow`; an external URL is then copied, handed to the reader's program or asked about, as the option `nav.external_open` says, and the message line tells which. With no link focused in a directory document it calls `dir.enter` on the entry under the cursor instead; in a results document it follows the first link on the cursor line. In both a focused link of which nothing is on the screen counts as none. Error 1002 (view.no_link) when no link is focused in any other document or the cursor line of a results document has none, error 1006 (view.no_client) when no client is attached.
 
 No parameters.
 
