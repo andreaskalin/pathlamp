@@ -555,7 +555,7 @@ Generates the help and makes it the current document: a jump, so `nav.back` retu
 | Parameter | Required | Type | Default | Description |
 | --- | --- | --- | --- | --- |
 | `columns` | no | integer | - | How many groups of the key sheet stand side by side, 1 to 4; the client chooses it from its width. Omitted: 1. |
-| `context` | no | string | - | The key context whose keys come first: `document`, `toc`, `dir`, `results`, `prompt`, `hints`, `select`, `help`, `cursor` or `record`. Omitted: `document`. |
+| `context` | no | string | - | The key context whose keys come first: `document`, `toc`, `dir`, `results`, `prompt`, `hints`, `select`, `help`, `cursor`, `record` or `link`. Omitted: `document`. |
 
 Result: object {blocks, kind, path, revision}
 
@@ -666,7 +666,7 @@ Lists the resolved key bindings of a context, each with the layer it comes from 
 
 | Parameter | Required | Type | Default | Description |
 | --- | --- | --- | --- | --- |
-| `context` | no | string | - | The context to resolve: `document`, `toc`, `dir`, `results`, `prompt`, `hints`, `select`, `help`, `cursor` or `record`. Omitted: `document`. |
+| `context` | no | string | - | The context to resolve: `document`, `toc`, `dir`, `results`, `prompt`, `hints`, `select`, `help`, `cursor`, `record` or `link`. Omitted: `document`. |
 | `format` | no | one of `json`, `markdown` | - | `json` (the default) or `markdown`: a cheat sheet with a table per context, aliases of a command on one row and unbound keys left out. With `markdown` and no `context`, every context gets a section. |
 
 Result: object {bindings, markdown}

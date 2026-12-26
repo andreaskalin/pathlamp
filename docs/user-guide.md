@@ -475,7 +475,11 @@ The keys that differ most are the project search and the finders, which
 the less profile reaches with `esc` first, because `g` is `less`'s own
 key: `esc /` for `g /`, `esc f` for `g f` and `esc t` for `g t`. In the
 less profile `f` is a page forward, and `m a` and `' a` set and jump to
-a mark. `&` there asks for a pattern, a regular expression as after `/`,
+a mark. `enter` there is a line down, as in `less`, until there is
+something to follow: it follows the link you selected with `tab` or
+`shift-tab` while that link is on the screen, and opens the entry you are
+on in a list of results or a directory; `j` and `e` still go a line down.
+`&` there asks for a pattern, a regular expression as after `/`,
 and shows only the lines that match it; from any profile that is
 `:prompt.open kind=lines`. In the emacs profile, `ctrl-n` and `ctrl-p` are aliases of the
 vi motions, and `D` and `R` are the definition and the references.
@@ -541,7 +545,8 @@ documents of the `docs/` directory.
 - **Key context**: the place a key is read in. The same key can do
   different things in the document, in the table of contents (`toc`), in
   the directory pane (`dir`), in a list of results (`results`), in a
-  prompt, in the help and in the cursor mode. A context that has no
+  prompt, in the help, in the cursor mode and where there is a link to
+  follow (`link`). A context that has no
   binding for a key lets the document's binding work.
 - **Document**: what the viewer shows: a file, a directory listing, a
   list of results, the help or standard input.

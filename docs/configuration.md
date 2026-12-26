@@ -78,8 +78,9 @@ the layer below stays. `PATHLAMP` has no flag for it.
 
 Your own key bindings go in the user file under `[keys.<context>]`, one
 `"key notation" = "command string"` entry each, over the key profile. The contexts are `document`, `toc`, `dir`, `results`,
-`prompt`, `pick`, `hints`, `ask`, `select`, `help` and `cursor` (the
-cursor mode, see Selecting with the keyboard). `pick` is on top of
+`prompt`, `pick`, `hints`, `ask`, `select`, `help`, `cursor` (the
+cursor mode, see Selecting with the keyboard), `record` (the record
+view) and `link` (there is something to follow, see below). `pick` is on top of
 `prompt` while a finder (files or headings) is open and falls through to it: it
 binds `up` and `down` (and `ctrl-p` and `ctrl-n`) to the selection in
 the list, where `prompt` binds them to the history.
@@ -97,8 +98,22 @@ that does not parse and a command that does not exist are each reported
 with the file and line (see Inspecting) and skipped; the other bindings
 still apply.
 
+`link` is in effect in the document while `view.follow` has something to
+follow: a selected link that is on the screen, or, with none selected,
+the entry on the cursor's line of a list of results or of a directory.
+In a pane, the help, the cursor mode, the record view and with a
+selection it is not. The less profile binds `enter` there, so that it
+follows a link or opens an entry, and is a line down everywhere else.
+The vi and emacs profiles bind nothing in `link`; what you bind there
+wins over `document` while there is something to follow:
+
+```toml
+[keys.link]
+"o" = "view.follow"
+```
+
 A context that falls through to `document` (`toc`, `dir`, `results`,
-`select`, `help` and `cursor`) is asked first, and the innermost context
+`select`, `help`, `cursor`, `record` and `link`) is asked first, and the innermost context
 wins: at every key, the keys typed so far are looked up in the context,
 and `document` is asked only if the context neither binds nor begins
 them. So a key that begins a sequence there, `f` and a character in the
@@ -126,7 +141,9 @@ opens the help. Its first screen is a key sheet: the keys that work
 where you opened it, one row per command with its first key and a short
 label, in groups (move, search, links and history, panes, select, view,
 session). Opened from the table of contents, the directory pane, a
-result list or the cursor mode, the keys of that place come first. The key shown is your own
+result list or the cursor mode, the keys of that place come first; so do
+those of `link` when there is something to follow and it has keys, as in
+the less profile. The key shown is your own
 binding when you made one, else the shortest way to type the command,
 without a modifier where there is one, the profile's before the base
 layer's. A key you bound to a command without a label is under `Other`.
@@ -1361,9 +1378,9 @@ Both are read when `dir.preview` is called.
 in the vi profile, `D` (or `alt-.`) in emacs, `t` in less. One
 definition is jumped to. Several are listed, those of the file you are
 in first, then those of its directory, then the rest: move to one with
-`tab` and follow it with `enter` (vi and emacs; the less profile has no
-key for following a link); going back returns to the list, and
-again to where you were.
+`tab` and follow it with `enter`; going back returns to the list, and
+again to where you were. In the less profile `enter` is a line down when
+no link is selected and the cursor's line has none.
 
 ```bash
 pathlamp ctl sym.definition                       # the name at the cursor
@@ -1416,7 +1433,7 @@ therefore has no till motion there.
 the vi profile, `R` (or `alt-,`) in emacs, `T` in less, which has it in
 the cursor mode too. The answer is always a list, also for one use,
 ranked as definitions are, and two uses on a line are two entries.
-Follow one with `enter` (vi and emacs), going back returns to the list.
+Follow one with `enter`, going back returns to the list.
 The name is read as `g d` reads it, and a definition is not a use.
 
 ```bash
