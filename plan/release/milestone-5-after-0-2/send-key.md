@@ -35,6 +35,20 @@ so that I do not type a command for something I do many times a day.
     opens the list.
   * `S` is bound in `document` in the vi, emacs and less profiles, and reaches the cursor mode and a
     selection by falling through. After a send the selection and the mode stay.
+  * **Settled after the first tests, 2026-12-26:**
+    * An `S` held down that opened the list is not typed into it: until a key other than `S`, or a second
+      without one, `S` is dropped there.
+    * A dropped call leaves the message on the status line ("sent to …" is not wiped).
+    * The list that opens after a refused send has no row selected, as after a refused pick. The one that
+      opens because nothing is paired has the first.
+    * With several tools paired and none used yet, the pane of the multiplexer the viewer runs in; without
+      one, `user.send`'s error.
+    * A call that is refused (nothing selected, no list to be had) does not start the second: one selects
+      and presses `S` again at once.
+    * A `[commands.send]` declaration is run as it is: whether anything is selected is its own matter, and
+      `template` is refused as `user.send` then refuses it.
+    * For Enter the second counts from the closing of the list or the last Enter, whichever is later.
+    * "A send under way" is one that `view.send` started; a script's `user.send` is not.
   * The message for nothing selected says how to select, by keys the profile has.
 
 ## Acceptance criteria
@@ -50,6 +64,6 @@ so that I do not type a command for something I do many times a day.
 
 ## Execution notes
 
-* **Crates:** pathlamp-core, pathlamp-tui, pathlamp-keymap. **Split roles** (P100). After
+* **Crates:** pathlamp-ext, pathlamp-core, pathlamp-tui, pathlamp-keymap. **Split roles** (P100). After
   send-picks-the-pane.
 * **Points:** 3. **Model:** sonnet (writer), opus (implementer).
