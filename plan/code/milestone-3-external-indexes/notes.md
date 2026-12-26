@@ -415,3 +415,7 @@ matched by name alone. A later answer now replaces the results list
 its own question made current. call-hierarchy's criteria on
 definition lines are superseded by this; the code 3 demo shows call
 lines four times in a row.
+
+## Demo, 2026-12-26
+
+Andreas ran the demo on 0.2.0, from his laptop: the callers of `dispatch` from `.codegraph/`, the same list each time, following a call and back. All as specified. Found: a list asked for while the index is built is not filled in later; it is to be (release 5, callers-list-fills-itself).

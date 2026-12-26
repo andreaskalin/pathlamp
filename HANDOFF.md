@@ -34,10 +34,10 @@ history, `main` merged in, `red` and full `ci`, merge, "Verified" paragraph, pus
 
 * **0.2 (phases 1 to 4) is closed** in the plan. What was open is in phase 5: release 4 (installing
   without cargo), release 5 (after 0.2.0; **new findings go there**), term 6 (platforms).
-* **Phase 5 (0.3):** four milestones wait for demos only; the three new ones are open.
+* **Phase 5 (0.3):** code 3, code 6, git 2 and ext 3 are closed (demos ok, 12-26); release 4, release 5 and term 6 are open.
 * **In progress:** table-of-missing-cells and wrap-off-in-results (branches of those names in `../pathlamp-wt/`).
-* **Ready to do, release 5:** table-padding-cost (security), rust-version-is-true,
-  empty-task-then-definition, prompt-open-says-its-words, ansi-ratio-on-runners, test-program-died-on-macos (the first
+* **Ready to do, release 5:** send-says-what-happened, then send-picks-the-pane (P119), callers-list-fills-itself, csv-missing-fields and table-padding-cost (security), rust-version-is-true,
+  empty-task-then-definition, prompt-open-says-its-words, long-list-measured, two-letter-hint-cut, ansi-ratio-on-runners, test-program-died-on-macos (the first
   criterion), copy-refused-in-vte, daily-ci-only-after-a-change, links-to-a-pipe, blank-past-column-65535,
   code-span-places-crlf, back-to-the-row-in-a-changed-file,
   lower-screen-keeps-cursor, blank-last-line-after-reload,
@@ -64,12 +64,6 @@ history, `main` merged in, `red` and full `ci`, merge, "Verified" paragraph, pus
    with random sequences compared with `main`: each has found something.
 
 ## Waiting on Andreas
-* **Demos, which he will try to do before 0.3** (no time on 12-26): code 3 and git 2
-  (`untracked/demos-2026-12-11.md`), code 6
-  (`untracked/demos-2026-12-14.md`), ext 3
-  (`untracked/demos-2026-12-16.md`). The ext 3 findings of 12-15 (the
-  selection lost after `user.send_panes`; two blank lines before
-  `path:line`) still want his call.
 * **Asked when it suits:** codegraph on Windows (question 15 of code 3's notes): its risk is
   gone since windows-cmd-finds-its-own.
 
@@ -108,5 +102,5 @@ history, `main` merged in, `red` and full `ci`, merge, "Verified" paragraph, pus
 
 * Plan: `plan/README.md`, track READMEs, `python3 plan/status.py`,
   `python3 plan/check.py .`, each milestone's `notes.md`. Decisions:
-  `docs/decisions.md` (next P119). History: `plan/journal.md`. Method:
+  `docs/decisions.md` (next P120). History: `plan/journal.md`. Method:
   `docs/execution-guide.md`.

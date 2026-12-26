@@ -525,3 +525,7 @@ Each story carries its own section. What applies to the milestone:
   its own [yes]. Blocks agent-recipe.
 * **Points:** 13, unchanged: send-adapters 5, prompt-templates 3,
   send-ui 3, agent-recipe 2. Models: sonnet for all four.
+
+## Demo, 2026-12-26
+
+Andreas ran the demo on 0.2.0, from his laptop: the pane list, pairing and a send with the `refactor` template to a real Claude Code in zellij, which then did the refactoring. It works, but the pairing is too much to type and to learn (release 5, send-picks-the-pane), and its messages are wrong or missing (send-says-what-happened). The refusals were tried by Claude only.

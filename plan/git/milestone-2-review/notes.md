@@ -571,3 +571,7 @@ decided: `git.show` has no syntax colours (show-highlighting, now in
 this milestone: the tick waits for it), its dates are raw (release 2
 show-readable-date), results lists are underlined edge to edge
 (release 2 results-no-underline).
+
+## Demo, 2026-12-26
+
+Andreas ran the demo on 0.2.0, from his laptop: syntax colours per file in `git.show`, and readable dates in the commit's own zone. All as specified; the colours go well with his theme.

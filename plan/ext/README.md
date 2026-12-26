@@ -106,7 +106,7 @@ Design stances:
   current line, and returning to the same place afterwards.
   Demo: open `$EDITOR` at line 120, edit a line above it, quit, and see
   the reloaded content at the same text.
-* [ ] **Milestone 3 — Send to terminal** ([milestone-3-send-to-terminal.md](milestone-3-send-to-terminal.md)) — 40 pts
+* [x] **Milestone 3 — Send to terminal** ([milestone-3-send-to-terminal.md](milestone-3-send-to-terminal.md)) — 40 pts
   Sending a selection and an instruction template to another terminal,
   such as one running a coding agent.
   Demo: select a function, choose the "Refactor" template, and see it

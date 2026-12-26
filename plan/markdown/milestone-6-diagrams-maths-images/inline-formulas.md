@@ -17,6 +17,7 @@ so that a paragraph full of symbols can be read as it was meant.
   of a paragraph arrive together, so that it moves once.
 * The top line of the screen keeps its text when paragraphs above it
   change height.
+* A formula shown as its source has LaTeX's syntax colours.
 
 ## Acceptance criteria
 

@@ -117,7 +117,7 @@ Design stances:
   Demo: `t` on a Rust file lists its functions; `pathlamp ctl
   sym.definition name=dispatch` returns ranked candidates with
   nothing installed.
-* [ ] **Milestone 3 — External indexes** ([milestone-3-external-indexes.md](milestone-3-external-indexes.md)) — 34 pts
+* [x] **Milestone 3 — External indexes** ([milestone-3-external-indexes.md](milestone-3-external-indexes.md)) — 34 pts
   A provider interface that merges tier 1 with an index the project
   already has: `tags` or `.codegraph/`.
   Demo: in a project with a `.codegraph/` directory,
@@ -134,7 +134,7 @@ Design stances:
   Demo: `cargo build --release --features tree-sitter`; the contents
   pane of a Python file indents methods under their class; `cargo
   build --release` needs no C compiler.
-* [ ] **Milestone 6 — Formatted data** ([milestone-6-formatted-data.md](milestone-6-formatted-data.md)) — 51 pts
+* [x] **Milestone 6 — Formatted data** ([milestone-6-formatted-data.md](milestone-6-formatted-data.md)) — 51 pts
   JSON and XML written on one line, shown indented as a view of the
   same text, mapped back to the file; copy gives the original.
   Demo: `pathlamp response.json` (one line) opens indented; a selection
