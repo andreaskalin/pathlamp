@@ -634,6 +634,14 @@ impl DocView {
         (selection.mode == Mode::Char || !range.is_empty()).then_some(range)
     }
 
+    /// The source range between the ends of the selection: what `sel.set`
+    /// makes the same selection of, whatever is shown as a drawing.
+    pub(crate) fn selected_ends(&self) -> Option<Range<usize>> {
+        let selection = self.selection.as_ref()?;
+        let source = self.text.as_ref()?;
+        Some(self.between_ends(source, selection, self.free(selection)))
+    }
+
     /// Where the column cursor goes when a copy ends the cursor mode, as in
     /// vim: the start of the selection. `None` with the mode off, and where
     /// the cursor is its free end and that is the start already, which a

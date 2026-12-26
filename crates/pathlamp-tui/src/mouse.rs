@@ -846,7 +846,7 @@ fn select(run: &mut Gesture<'_>, from: (u16, u16), to: (u16, u16)) -> bool {
 /// Makes `range` the selection with `sel.set`, unless it is already.
 /// Returns whether it is the selection now.
 fn set_selection(run: &mut Gesture<'_>, range: &Range<usize>) -> bool {
-    if run.view().area().selected().as_ref() == Some(range) {
+    if run.view().area().selected_ends().as_ref() == Some(range) {
         return true;
     }
     let range = json!({ "start": { "offset": range.start }, "end": { "offset": range.end } });
@@ -868,7 +868,7 @@ fn copies_on_select(session: &mut Session) -> bool {
 /// release. A copy that fails leaves the selection as it is, and the
 /// message line says why.
 fn copy_selection(run: &mut Gesture<'_>) {
-    let Some(range) = run.view().area().selected() else {
+    let Some(range) = run.view().area().selected_ends() else {
         return;
     };
     if run
