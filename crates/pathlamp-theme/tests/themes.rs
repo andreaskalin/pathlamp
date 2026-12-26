@@ -531,3 +531,27 @@ fn a_user_theme_may_underline_the_results_link() {
         Underline::Single
     );
 }
+
+/// The parts of a drawn diagram are classes of the vocabulary, each told
+/// from plain text, and a box from its label and from the lines between
+/// boxes, in both themes.
+#[test]
+fn the_parts_of_a_diagram_are_told_apart() {
+    for theme in [dark(), light()] {
+        let style = |class: &str| {
+            assert!(ELEMENT_CLASSES.contains(&class), "{class}");
+            theme.resolve(class)
+        };
+        for class in [
+            "diagram.node",
+            "diagram.edge",
+            "diagram.label",
+            "diagram.group",
+        ] {
+            let name = theme.name();
+            assert_ne!(style(class), theme.resolve("text"), "{class} in {name}");
+        }
+        assert_ne!(style("diagram.node"), style("diagram.label"));
+        assert_ne!(style("diagram.node"), style("diagram.edge"));
+    }
+}
