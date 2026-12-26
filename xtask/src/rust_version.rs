@@ -3,26 +3,125 @@
 //! default features, must not need a newer Rust than the workspace's
 //! `rust-version` says.
 
-#![cfg_attr(not(test), allow(dead_code))]
-
+use std::collections::BTreeSet;
 use std::path::Path;
+
+use serde_json::Value;
+
+use crate::{graph, licences, publish};
+
+/// What `cargo metadata` is asked: the default features, and no
+/// `--filter-platform`, so that every platform's dependencies are there.
+const METADATA_ARGS: [&str; 4] = ["metadata", "--format-version", "1", "--locked"];
 
 /// The arguments `check_workspace` gives `cargo metadata`.
 fn metadata_args() -> &'static [&'static str] {
-    todo!("the arguments of cargo metadata")
+    &METADATA_ARGS
 }
 
 /// The check of the workspace at `root`.
-pub fn check_workspace(_root: &Path) -> Result<(), String> {
-    let _ = metadata_args();
-    todo!("the rust-version check of a workspace")
+pub fn check_workspace(root: &Path) -> Result<(), String> {
+    check(&licences::cargo_metadata(root, metadata_args())?)
 }
 
 /// Fails when a crate that a published crate builds with, as
 /// `metadata` (the output of `cargo metadata`) has it, needs a newer
-/// Rust than the published crates name. `Err` names each such crate.
-pub fn check(_metadata: &str) -> Result<(), String> {
-    todo!("the rust-version check")
+/// Rust than the published crates name (the lowest, should they differ).
+/// `Err` names each such crate.
+pub fn check(metadata: &str) -> Result<(), String> {
+    let root: Value =
+        serde_json::from_str(metadata).map_err(|e| format!("cannot parse cargo metadata: {e}"))?;
+    let members: BTreeSet<&str> = graph::array(&root, "workspace_members")?
+        .iter()
+        .filter_map(Value::as_str)
+        .collect();
+    let packages = graph::array(&root, "packages")?;
+    let names = graph::names(&root)?;
+
+    let mut published = Vec::new();
+    let mut ours: Option<(Number, &str)> = None;
+    for package in packages {
+        let Some(id) = package["id"].as_str() else {
+            continue;
+        };
+        if !members.contains(id) || !publish::is_published(package) {
+            continue;
+        }
+        let name = graph::name_of(&names, id);
+        let Some(text) = package["rust_version"].as_str() else {
+            return Err(format!(
+                "`{name}` is published but names no `rust-version`; \
+                 add `rust-version.workspace = true` to its Cargo.toml"
+            ));
+        };
+        let number = number(name, text)?;
+        if ours.is_none_or(|(lowest, _)| number < lowest) {
+            ours = Some((number, text));
+        }
+        published.push(id);
+    }
+    let reached = graph::walk(&root, &published, is_of_a_build)?;
+    let Some((ours, our_text)) = ours else {
+        return Ok(());
+    };
+
+    let mut problems = BTreeSet::new();
+    for package in packages {
+        let Some(id) = package["id"].as_str() else {
+            continue;
+        };
+        let Some(needs) = package["rust_version"].as_str() else {
+            continue;
+        };
+        if !reached.contains_key(id) {
+            continue;
+        }
+        let name = graph::name_of(&names, id);
+        if number(name, needs)? > ours {
+            let version = package["version"].as_str().unwrap_or("?");
+            problems.insert(format!(
+                "`{name}` {version} needs Rust {needs}, but `rust-version` says {our_text} \
+                 ({})",
+                graph::path_to(&reached, &names, id)
+            ));
+        }
+    }
+    if problems.is_empty() {
+        return Ok(());
+    }
+    let mut problems: Vec<String> = problems.into_iter().collect();
+    problems.push(
+        "raise `rust-version` in Cargo.toml (and in the documents that name it), \
+         or keep the dependency at a version that builds with it"
+            .to_string(),
+    );
+    Err(problems.join("\n"))
+}
+
+/// Whether a build uses this entry of a node's `deps`: it is there as
+/// more than a dev-dependency (a normal one has the kind `null`).
+fn is_of_a_build(dep: &Value) -> bool {
+    dep["dep_kinds"]
+        .as_array()
+        .is_none_or(|kinds| kinds.iter().any(|k| k["kind"].as_str() != Some("dev")))
+}
+
+/// A `rust-version` as numbers: major, minor, patch.
+type Number = [u64; 3];
+
+/// `text`, the `rust-version` of the crate `name`, as numbers; a part
+/// that is left out is 0.
+fn number(name: &str, text: &str) -> Result<Number, String> {
+    let wrong = || format!("`{name}` has a `rust-version` that is no version: `{text}`");
+    let mut number = Number::default();
+    let mut parts = text.split('.');
+    for (slot, part) in number.iter_mut().zip(parts.by_ref()) {
+        *slot = part.parse().map_err(|_| wrong())?;
+    }
+    match parts.next() {
+        None => Ok(number),
+        Some(_) => Err(wrong()),
+    }
 }
 
 #[cfg(test)]

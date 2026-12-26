@@ -16,6 +16,7 @@ mod canonicalize_grep;
 mod container;
 mod docs;
 mod fixtures;
+mod graph;
 mod hostile_home;
 mod licences;
 mod mux;
@@ -34,7 +35,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode, Stdio};
 use std::time::Duration;
 
-const USAGE: &str = "usage: xtask <fmt|clippy|windows-lint|mac-lint|test|temp-grep|canonicalize-grep|deny|no-c|third-party|publish-metadata|scripts|docs|ci> \
+const USAGE: &str = "usage: xtask <fmt|clippy|windows-lint|mac-lint|test|temp-grep|canonicalize-grep|deny|no-c|rust-version|third-party|publish-metadata|scripts|docs|ci> \
      [--target <triple>] [--features <name,...>] [--no-default-features] [--root <dir>] [--deny-checks <check,...>] \
      [--bin <pathlamp>] [--script-timeout <secs>] [--check (docs)] [--affected <range> (ci)]\n       \
      xtask stress [--runs <N>] [--packages <name,...>] [--features <name,...>] [--root <dir>]\n       \
@@ -61,7 +62,7 @@ const STRESS_PACKAGES: [&str; 7] = [
 ];
 
 /// Sub-tasks in the order `ci` runs them.
-const CI_ORDER: [&str; 13] = [
+const CI_ORDER: [&str; 14] = [
     "fmt",
     "clippy",
     "windows-lint",
@@ -71,6 +72,7 @@ const CI_ORDER: [&str; 13] = [
     "canonicalize-grep",
     "deny",
     "no-c",
+    "rust-version",
     "third-party",
     "publish-metadata",
     "scripts",
@@ -151,8 +153,8 @@ fn main() -> ExitCode {
             .ok_or_else(|| task.clone()),
         "mux-smoke" => mux::run(&options).then_some(()).ok_or_else(|| task.clone()),
         "fmt" | "clippy" | "windows-lint" | "mac-lint" | "test" | "temp-grep"
-        | "canonicalize-grep" | "deny" | "no-c" | "third-party" | "publish-metadata"
-        | "scripts" | "docs" => run_named(&task, &options),
+        | "canonicalize-grep" | "deny" | "no-c" | "rust-version" | "third-party"
+        | "publish-metadata" | "scripts" | "docs" => run_named(&task, &options),
         _ => {
             eprintln!("unknown sub-command `{task}`\n{USAGE}");
             return ExitCode::FAILURE;
@@ -304,7 +306,14 @@ fn run_named(name: &str, options: &Options) -> Result<(), String> {
     println!("xtask: {name}");
     if matches!(
         name,
-        "clippy" | "windows-lint" | "mac-lint" | "test" | "no-c" | "scripts" | "docs"
+        "clippy"
+            | "windows-lint"
+            | "mac-lint"
+            | "test"
+            | "no-c"
+            | "rust-version"
+            | "scripts"
+            | "docs"
     ) {
         clear_before_build(name, options)?;
     }
@@ -325,6 +334,7 @@ fn run_named(name: &str, options: &Options) -> Result<(), String> {
         "canonicalize-grep" => canonicalize_grep(options),
         "deny" => deny(options),
         "no-c" => no_c(options),
+        "rust-version" => rust_version(options),
         "third-party" => third_party(options),
         "publish-metadata" => publish_metadata(options),
         "docs" => docs::run(options, options.check),
@@ -626,6 +636,18 @@ fn deny(options: &Options) -> bool {
 /// features, whatever features this run builds with.
 fn no_c(options: &Options) -> bool {
     match no_c::check_default(&options.root) {
+        Ok(()) => true,
+        Err(problems) => {
+            eprintln!("{problems}");
+            false
+        }
+    }
+}
+
+/// The rust-version check: it reads the graph of the default features,
+/// whatever features this run builds with.
+fn rust_version(options: &Options) -> bool {
+    match rust_version::check_workspace(&options.root) {
         Ok(()) => true,
         Err(problems) => {
             eprintln!("{problems}");
