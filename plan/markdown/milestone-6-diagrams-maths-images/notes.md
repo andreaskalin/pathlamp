@@ -21,10 +21,9 @@
   **before** the merge, with random sequences compared with `main`, as for
   every change to the view; `red` for the implementer's own red commits;
   `ci`; merge; a demo file for Andreas.
-* **Agreed 2026-12-26, 15:30:** nothing of this session builds until the
-  other says that table-padding-cost is in `main` and its worktree is
-  deleted. Then `main` is merged into `mermaid-diagrams` and the
-  implementer starts; its brief is written.
+* **Since table-padding-cost came to `main` (2026-12-26):** `main` is
+  merged into `mermaid-diagrams` (`e5d8c421`) and an opus implementer is at
+  work there. See `git log` in the worktree for how far it is.
 * **The next two stories are adjusted against the code** and split: see
   "Adjusted" in markdown-as-written and mermaid-source. For the
   implementer of mermaid-diagrams: `drawn_search_copy.rs` pins what
