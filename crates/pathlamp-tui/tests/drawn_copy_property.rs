@@ -1,0 +1,138 @@
+//! Any selection in any text with drawings among it (markdown 6,
+//! mermaid-copy): it has the text of its range, takes each drawing whole or
+//! not at all, and paints all the rows of its frame or none.
+
+mod draw_common;
+mod drawn_copy_common;
+mod mouse_select_common;
+
+use std::ops::Range;
+
+use draw_common::{mouse_common, *};
+use drawn_copy_common::*;
+use mouse_select_common::set;
+use pathlamp_tui::Size;
+use proptest::prelude::*;
+use serde_json::json;
+
+/// A part of a document, ended by a line end.
+#[derive(Debug, Clone, Copy)]
+enum Part {
+    Paragraph,
+    Heading,
+    Item,
+    Code,
+    /// A diagram: which one, its fence, what each line begins with, and
+    /// what the first does.
+    Diagram(&'static str, &'static str, &'static str, &'static str),
+}
+
+impl Part {
+    fn text(self) -> String {
+        match self {
+            Part::Paragraph => "some words and\n**more** of them\n".into(),
+            Part::Heading => "## Part\n".into(),
+            Part::Item => "- one\n- two\n".into(),
+            Part::Code => "```text\ncode here\n```\n".into(),
+            Part::Diagram(source, fence, first, prefix) => {
+                format!("{fence}mermaid\n{source}{fence}\n")
+                    .lines()
+                    .enumerate()
+                    .map(|(n, line)| format!("{}{line}\n", if n == 0 { first } else { prefix }))
+                    .collect()
+            }
+        }
+    }
+}
+
+fn part() -> impl Strategy<Value = Part> {
+    let diagram = (
+        prop::sample::select(vec![AB, CD, GANTT]),
+        prop::sample::select(vec!["```", "~~~"]),
+        prop::sample::select(vec![("", ""), ("> ", "> "), ("- ", "  "), ("> - ", ">   ")]),
+    );
+    prop_oneof![
+        1 => Just(Part::Paragraph),
+        1 => Just(Part::Heading),
+        1 => Just(Part::Item),
+        1 => Just(Part::Code),
+        4 => diagram.prop_map(|(source, fence, (first, prefix))| {
+            Part::Diagram(source, fence, first, prefix)
+        }),
+    ]
+}
+
+/// Parts with an empty line between them, with either line end, the last
+/// one there or not, the last fence there or not.
+fn text() -> impl Strategy<Value = String> {
+    let parts = prop::collection::vec(part(), 1..5);
+    (parts, any::<bool>(), 0..3).prop_map(|(parts, crlf, cut)| {
+        let parts: Vec<String> = parts.into_iter().map(Part::text).collect();
+        let mut text = parts.join("\n");
+        if cut > 0 {
+            text.pop();
+        }
+        if cut > 1 && text.ends_with(['`', '~']) && !text.ends_with("here\n```") {
+            text.truncate(text.rfind('\n').unwrap());
+        }
+        if crlf {
+            text.replace('\n', "\r\n")
+        } else {
+            text
+        }
+    })
+}
+
+/// `range` of `text`, which is ASCII, out to whole characters: a `\r\n` is
+/// one.
+fn characters(text: &str, range: Range<usize>) -> Range<usize> {
+    let splits = |at: usize| at > 0 && text[at - 1..].starts_with("\r\n");
+    let start = range.start - usize::from(splits(range.start));
+    start..range.end + usize::from(splits(range.end))
+}
+
+/// `range` with every block of `text` it has a part of.
+fn widened(text: &str, range: Range<usize>) -> Range<usize> {
+    let touched = |block: &Range<usize>| block.start < range.end && range.start < block.end;
+    let touched = blocks(text).into_iter().filter(touched);
+    touched.fold(range.clone(), |all, block| {
+        all.start.min(block.start)..all.end.max(block.end)
+    })
+}
+
+proptest! {
+    #![proptest_config(ProptestConfig::with_cases(24))]
+
+    #[test]
+    fn a_selection_takes_each_drawing_whole_or_not_at_all(
+        text in text(),
+        width in 34u16..90,
+        ends in prop::collection::vec((0usize..1000, 0usize..1000, any::<bool>()), 4),
+    ) {
+        let size = Size { width, height: 70 };
+        let mut v = copying_with(&text, Setup { size, ..Setup::default() });
+        settle(&mut v.view);
+        for (a, b, by_line) in ends {
+            let (a, b) = (a % text.len(), b % text.len());
+            let range = characters(&text, a.min(b)..a.max(b) + 1);
+            let what = format!("{width} wide, {a} to {b}, by line {by_line}: {text:?}");
+            ok(&mut v.view, "sel.clear", json!({}));
+            ok(&mut v.view, "view.column", json!({"enabled": false}));
+
+            // Set at once, and by its free end.
+            set(&mut v.view, range.start, range.end);
+            assert_selected(&mut v, &text, widened(&text, range.clone()), &what);
+            set(&mut v.view, a, a + 1);
+            ok(&mut v.view, "sel.extend", json!({"to": {"offset": b}}));
+            assert_selected(&mut v, &text, widened(&text, range.clone()), &what);
+
+            // With the cursor, which goes where it can stand.
+            let mode = if by_line { "line" } else { "char" };
+            ok(&mut v.view, "sel.start", json!({"mode": mode}));
+            assert_agrees(&mut v, &text, &what);
+            down(&mut v);
+            assert_agrees(&mut v, &text, &what);
+            assert_copies_it(&mut v, &what);
+        }
+    }
+}
