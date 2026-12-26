@@ -2658,7 +2658,8 @@ fn render_body(view: &ViewState, size: Size) -> Screen {
     });
     let mut labelled: Vec<String> = Vec::new();
     crate::pane::draw(view, &mut screen.buffer, rows);
-    // Draws the columns `cols` of `line` from column `x0` of `target` on.
+    // Draws the columns `cols` of `line` from column `x0` of `target` on,
+    // to its right edge.
     let mut paint = |target: &mut Screen,
                      (x0, y): (u16, u16),
                      (index, line): (usize, &Line),
@@ -2702,8 +2703,16 @@ fn render_body(view: &ViewState, size: Size) -> Screen {
             }
             let style = cell_style(&style);
             let (start, x) = (x_of(first), x_of(col));
-            let (end, _) = target.buffer.set_stringn(x, y, text, usize::MAX, style);
+            let (mut end, _) = target.buffer.set_stringn(x, y, text, usize::MAX, style);
             col += usize::from(end - x);
+            let right = target.buffer.area.right();
+            if end < right && is_cut(text, usize::from(end - x)) {
+                // Half a wide character is never drawn: its cells are
+                // blank, and no run after it is drawn in them.
+                let blank = " ".repeat(usize::from(right - end));
+                (end, _) = target.buffer.set_stringn(end, y, blank, usize::MAX, style);
+                col = cols.end;
+            }
             if let Some(uri) = run.link.as_ref().and_then(|id| area.uris.get(id)) {
                 target.link(start, y, end - start, uri);
             }
@@ -2749,8 +2758,7 @@ fn render_body(view: &ViewState, size: Size) -> Screen {
         let mut x = left;
         for cols in [frozen, scrolled] {
             let count = u16::try_from(cols.len()).unwrap_or(u16::MAX);
-            // Room for a wide character that the right edge cuts.
-            let mut row = Screen::empty(Rect::new(0, 0, count.saturating_add(2), 1));
+            let mut row = Screen::empty(Rect::new(0, 0, count, 1));
             paint(&mut row, (0, 0), (index, line), cols);
             copy_cells(&row, &mut screen, (x, y), count);
             x += count;
@@ -2790,6 +2798,14 @@ fn from_column(text: &str, columns: usize) -> (&str, usize) {
         col += width;
     }
     (rest, col)
+}
+
+/// Whether `text`, of which a buffer drew `columns` columns before its
+/// right edge, goes on with a character that did not fit there.
+fn is_cut(text: &str, columns: usize) -> bool {
+    let (rest, _) = from_column(text, columns);
+    // What has no width is not drawn, and is not cut.
+    from_column(rest, 1).1 > 0
 }
 
 /// Copies the first `count` cells of `row`'s only row to `target` from
