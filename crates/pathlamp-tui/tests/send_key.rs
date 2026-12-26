@@ -202,3 +202,244 @@ fn outside_a_multiplexer_with_nothing_paired_shift_s_says_how_to_pair() {
     );
 }
 
+// `S` held down. A gap of `LATE` or more between two presses may rightly
+// let one more send through, and is counted; nothing else is allowed for.
+
+#[test]
+fn shift_s_held_down_sends_once() {
+    isolated("shift_s_held_down_sends_once", |s| {
+        for (profile, way) in [("vi", None), ("less", Some(line_keys("less")))] {
+            let mut v = s.viewer_with(profile, "");
+            v.pair(&s, "zellij", "terminal_2");
+            choose(&mut v, way);
+            let late = v.hold_key("S", |_, _| {});
+            let sent = v.sent(&s, 1);
+            assert!(
+                sent.len() <= 1 + late,
+                "{profile}, {late} late presses: {} sends",
+                sent.len()
+            );
+            assert_eq!(sent[0], paste("terminal_2", &refactor(LINES, 1)));
+        }
+    });
+}
+
+#[test]
+fn shift_s_held_down_sends_once_also_when_the_send_takes_long() {
+    isolated(
+        "shift_s_held_down_sends_once_also_when_the_send_takes_long",
+        |s| {
+            let mut v = s.viewer();
+            v.pair(&s, "zellij", "terminal_2");
+            v.select();
+            s.hold();
+            // Every press comes while the send is under way.
+            v.hold_key("S", |_, _| {});
+            s.release();
+            assert_eq!(v.sent(&s, 1), [paste("terminal_2", &refactor(LINES, 1))]);
+        },
+    );
+}
+
+// Enter held down in the list. Once the list has closed, its repeats
+// reach the document.
+
+/// Three links to `a.md` and enough text below to scroll.
+fn linked() -> String {
+    let filler: String = (1..=40).map(|n| format!("p{n}\n\n")).collect();
+    format!("[a](a.md)\n\nalpha\n\n[b](a.md)\n\n{filler}")
+}
+
+/// A viewer in `profile` with the first link selected and the word
+/// `alpha` too.
+fn on_a_link(s: &Scratch, profile: &str) -> Viewer {
+    std::fs::write(s.path("a.md"), "# a\n\ntext\n").unwrap();
+    let mut v = s.viewer_on("doc.md", &linked(), profile, "");
+    v.ok(
+        "view.goto",
+        json!({"target": "link", "direction": "next"}),
+    );
+    v.set_selection(11, 16);
+    v
+}
+
+/// The name of the current document.
+fn current(v: &mut Viewer) -> String {
+    let path = v.ok("session.info", json!({}))["location"]["path"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    if path.starts_with("results:") {
+        return "results".to_owned();
+    }
+    path.rsplit('/').next().unwrap().to_owned()
+}
+
+/// All that an Enter in the document could change: the document, where
+/// the view is, the selection, the mode and what was copied.
+fn place(v: &mut Viewer) -> Value {
+    let info = v.ok("view.info", json!({}));
+    json!({
+        "document": current(v),
+        "top": info["top"],
+        "cursor": info["cursor"],
+        "selection": v.dispatch("sel.get", json!({})).ok(),
+        "column": column_is_on(&mut v.view),
+        "copied": copied(),
+        "history": v.ok("nav.history", json!({})),
+    })
+}
+
+/// Holds Enter down in the open list, which picks the first row, and
+/// checks that there was one send and that nothing else happened. With
+/// `slow` the send takes some 1.5 s, so that repeats reach the list
+/// before it closes. Returns whether the check could be made: not when a
+/// repeat was late, which may rightly let an Enter through.
+fn hold_enter_in_the_list(s: &Scratch, v: &mut Viewer, slow: bool, before: &Value) -> bool {
+    v.listed();
+    if slow {
+        s.hold();
+    }
+    let late = v.hold_key("enter", |_, passed| {
+        if passed.as_millis() >= 1500 {
+            s.release();
+        }
+    });
+    s.release();
+    let sent = v.sent(s, 1);
+    assert_eq!(sent.len(), 1, "{sent:?}");
+    if late > 0 {
+        return false;
+    }
+    assert!(!v.list_is_open(), "{}", v.all());
+    assert_eq!(&place(v), before);
+    true
+}
+
+#[test]
+fn enter_held_down_in_the_list_sends_once_and_follows_no_link() {
+    isolated(
+        "enter_held_down_in_the_list_sends_once_and_follows_no_link",
+        |s| {
+            for profile in PROFILES {
+                for slow in [false, true] {
+                    // A new session each time, with nothing paired.
+                    s.clear_calls();
+                    let mut v = on_a_link(&s, profile);
+                    let before = place(&mut v);
+                    v.key("S");
+                    if !hold_enter_in_the_list(&s, &mut v, slow, &before) {
+                        continue;
+                    }
+                    // A second without one, and Enter is Enter again: it
+                    // follows the link, or in less goes a line down.
+                    std::thread::sleep(APART);
+                    v.key("enter");
+                    if profile == "less" {
+                        assert_ne!(place(&mut v), before, "{profile}, slow {slow}");
+                    } else {
+                        assert_eq!(current(&mut v), "a.md", "{profile}, slow {slow}");
+                    }
+                }
+            }
+        },
+    );
+}
+
+#[test]
+fn enter_held_down_in_the_list_copies_nothing_in_the_cursor_mode() {
+    isolated(
+        "enter_held_down_in_the_list_copies_nothing_in_the_cursor_mode",
+        |s| {
+            std::fs::write(s.path("a.md"), "# a\n").unwrap();
+            for profile in PROFILES {
+                s.clear_calls();
+                let mut v = s.viewer_on("doc.md", &linked(), profile, "");
+                // The line of the first link, with the cursor on it.
+                v.keys(if profile == "less" { "esc v V" } else { "V" });
+                let before = place(&mut v);
+                assert_eq!(before["column"], true, "{profile}");
+                v.key("S");
+                if !hold_enter_in_the_list(&s, &mut v, false, &before) {
+                    continue;
+                }
+                std::thread::sleep(APART);
+                v.key("enter");
+                assert_eq!(copied().len(), 1, "{profile}: Enter copies again");
+            }
+        },
+    );
+}
+
+/// A viewer on a list of results, two characters of its first line
+/// selected.
+fn on_results(s: &Scratch) -> Viewer {
+    let mut v = s.viewer_on("lines.txt", "x one\nno\nx two\nno\nx three\n", "vi", "");
+    v.ok(
+        "search.filter_lines",
+        json!({"pattern": "x", "mode": "regex"}),
+    );
+    v.ok(
+        "sel.set",
+        json!({"range": {"start": {"line": 1, "col": 1}, "end": {"line": 1, "col": 3}}}),
+    );
+    assert_eq!(current(&mut v), "results");
+    v
+}
+
+#[test]
+fn enter_held_down_in_the_list_opens_no_entry_of_a_list_of_results() {
+    isolated(
+        "enter_held_down_in_the_list_opens_no_entry_of_a_list_of_results",
+        |s| {
+            let mut v = on_results(&s);
+            let before = place(&mut v);
+            v.key("S");
+            if !hold_enter_in_the_list(&s, &mut v, false, &before) {
+                return;
+            }
+            std::thread::sleep(APART);
+            v.key("enter");
+            assert_eq!(current(&mut v), "lines.txt");
+        },
+    );
+}
+
+#[test]
+fn a_key_other_than_enter_ends_the_dropping_at_once() {
+    isolated("a_key_other_than_enter_ends_the_dropping_at_once", |s| {
+        for profile in ["vi", "emacs"] {
+            s.clear_calls();
+            let mut v = on_a_link(&s, profile);
+            // The list opened by the command, not by `S`.
+            v.ok("prompt.open", json!({"kind": "panes"}));
+            v.listed();
+            let picked = Instant::now();
+            v.key("enter");
+            v.wait("sent to terminal_2");
+            v.key("enter");
+            if picked.elapsed() < LATE {
+                assert_eq!(current(&mut v), "doc.md", "{profile}: dropped");
+            }
+            if current(&mut v) != "doc.md" {
+                continue;
+            }
+            v.key("r");
+            v.key("enter");
+            assert_eq!(current(&mut v), "a.md", "{profile}");
+        }
+    });
+}
+
+#[test]
+fn enter_is_not_dropped_after_a_send_that_had_no_list() {
+    isolated("enter_is_not_dropped_after_a_send_that_had_no_list", |s| {
+        let mut v = on_a_link(&s, "vi");
+        v.pair(&s, "zellij", "terminal_2");
+        v.key("S");
+        v.wait("sent to terminal_2");
+        assert_eq!(v.sent(&s, 1).len(), 1);
+        v.key("enter");
+        assert_eq!(current(&mut v), "a.md");
+    });
+}
