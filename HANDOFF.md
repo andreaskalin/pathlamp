@@ -40,22 +40,25 @@ history, `main` merged in, `red` and full `ci`, merge, "Verified" paragraph, pus
 * **Phases 1 to 4 (0.2) are closed.** Phase 5 (0.3) has release 4 (installing without cargo), release 5
   (after 0.2.0; **new findings go there**) and term 6 (platforms) open.
 * **In progress, worktrees in `../pathlamp-wt/`:**
-  * `send-pane` (send-picks-the-pane): built, `main` merged in; the opus review found four faults (story,
-    "Settled after the review"): tests written (9 red), the implementer mends them. Then: `red` (from `c52b8ead`), full `ci`, merge.
-  * `less-links` (less-follows-links): built, the diff read, `main` merged in; an opus review is at work.
-    Then: `red` (`main..998a0b26`, running in `red-callers`), `ci`, merge, a demo section (P121: to be tried).
-  * `timing` (ansi-ratio-on-runners): timing tests that failed three full runs on a busy machine; a sonnet
-    agent is at work, tests only. Then: diff read, `red --allow-none`, `ci`, merge.
+  * `less-links` (less-follows-links, with `send-picks-the-pane` merged into it): both done and reviewed, diffs
+    read, `main` merged in. Left for both: `red` one by one in `red-callers` (of send: `4e6391ae`, `ffb9247a`,
+    `9fa9871a`, `05f3f07f`, `0612b79a`, the earlier 8 are proven; of less: all 9), one full `ci` in
+    `less-links`, then merge `send-picks-the-pane` first, `less-follows-links` second, tick both, demos.
+  * `prompt-sel` (prompt-keeps-the-selection): on top of `send-picks-the-pane`; a sonnet test writer is at
+    work. Then an implementer, opus review, and so on.
   * `red-callers`: a detached worktree for red checks, `red_each.py`; delete it when that is merged.
-* **Ready to do, release 5:** prompt-keeps-the-selection, then send-key (P119; both after send-picks-the-pane), less-follows-links (P121; demo it),
+* **Ready to do, release 5:** prompt-keeps-the-selection, then send-key (P119; both after send-picks-the-pane),
   large-tables-open (an ordinary CSV of 5 MB holds the viewer 7 s), rust-version-is-true (1.92),
   empty-task-then-definition, prompt-open-says-its-words, long-list-measured, two-letter-hint-cut, test-program-died-on-macos (the first
   criterion), copy-refused-in-vte, daily-ci-only-after-a-change, links-to-a-pipe, blank-past-column-65535 (probably mended by wrap-off-in-results: test it),
   code-span-places-crlf, back-to-the-row-in-a-changed-file,
   lower-screen-keeps-cursor, blank-last-line-after-reload,
   heading-letter-over-reload, prompt-over-several-reloads, long-line-reload-cost, fmt-in-parts, click-keeps-the-view,
-  undrawn-match-in-a-tall-row, csv-breaks-and-quotes, empty-list-asks-its-project, history-pane-current-line, command-line-history-kept, tmux-buffer-left-behind,
-  filter-key-in-vi (last).
+  undrawn-match-in-a-tall-row, csv-breaks-and-quotes, empty-list-asks-its-project, history-pane-current-line, command-line-history-kept, tmux-buffer-left-behind, tab-selects-what-is-seen,
+  filter-key-in-vi (last). continued-without-a-stop and panic-in-a-frame only after 0.4's
+  branch picture-output is merged.
+* **Release nothing from `main`, and do not rebuild `target/release/pathlamp`** (Andreas runs it, in kitty),
+  until picture-output is merged: Ctrl-Z right after a resize can type a terminal's answer at the shell.
 * **Waiting for CI runs:** long-line-budgets-on-runners (five in a row, from the first run on
   `main` after 2026-12-25); tags-hostile-on-runners (five in a row, from run 51637303209);
   stdin-pipe-test-macos (one on an arm64 Mac).

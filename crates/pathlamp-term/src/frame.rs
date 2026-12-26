@@ -31,7 +31,8 @@
 //! with suspending, resuming or restoring, and draws nothing while the
 //! terminal is not entered (suspended, or given back). Before the first
 //! frame it draws, it sends the query batch [`crate::query::arm`]
-//! armed, under the same lock.
+//! armed, and before the first one after a resize the question for the
+//! cell size, under the same lock.
 
 use std::io::{self, Write};
 

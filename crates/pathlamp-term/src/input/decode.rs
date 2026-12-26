@@ -8,7 +8,7 @@
 //! modifier parameter, and the Linux console's `ESC [ [ A` to `E` as
 //! F1 to F5. A reply to a query is a [`Token::Reply`]; anything else
 //! that is a complete escape sequence (mouse and focus reports, kitty
-//! keys, XTGETTCAP, kitty graphics APC, unknown OSC) is
+//! keys, XTGETTCAP, an APC that names no graphics id, unknown OSC) is
 //! [`Token::Ignored`] whole. An SGR mouse report is parsed
 //! ([`parse_sgr_mouse`]) and folded into a gesture by the decoder's
 //! [`MouseAggregator`]: a click, a drag or a wheel turn is a
@@ -28,7 +28,9 @@
 //! Giving up on what is held back ([`Decoder::flush`]) never types it
 //! either: `ESC` alone is Escape, `ESC` and one key that key with Alt,
 //! an incomplete CSI sequence is dropped together with the parameter
-//! and final bytes that arrive for it later, anything else is
+//! and final bytes that arrive for it later, a graphics reply (from
+//! `ESC _ G` on) together with what arrives for it up to its
+//! terminator, a new `ESC` or the next timeout, and anything else is
 //! dropped. A start of a paste's start marker, from `ESC [` to
 //! `ESC [ 2 0 0`, is dropped too but remembered, for the start marker
 //! can arrive in two reads with the timeout between them (over ssh,
@@ -54,6 +56,7 @@
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 
 use super::mouse::{MouseAggregator, MouseReport, parse_sgr_mouse};
+use crate::CellSize;
 use crate::query::{ColorSlot, Reply, Rgb};
 
 const ESC: u8 = 0x1b;
@@ -75,6 +78,8 @@ const PASTE_END: &[u8] = b"\x1b[201~";
 const DCS_REPLIES: &[&[u8]] = &[b">|", b"1$r", b"0$r", b"1+r", b"0+r"];
 /// APC replies: kitty graphics.
 const APC_REPLIES: &[&[u8]] = &[b"G"];
+/// How a graphics reply starts.
+const GRAPHICS_START: &[u8] = b"\x1b_G";
 
 /// One thing the terminal sent.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -127,6 +132,9 @@ enum Skip {
     /// The rest of a CSI sequence given up on: parameter and
     /// intermediate bytes up to and including a final byte.
     CsiTail,
+    /// The rest of a graphics reply given up on, up to its terminator:
+    /// `ESC \`, or another `ESC`, which starts something new.
+    GraphicsTail,
     /// The rest of a paste that was cut, up to its end marker.
     Paste,
     /// The rest of a paste's start marker whose first this many bytes
@@ -233,7 +241,7 @@ impl Decoder {
     pub fn pending(&self) -> Pending {
         match self.skip {
             Some(Skip::Paste) => return Pending::Paste,
-            Some(Skip::CsiTail) => return Pending::Sequence,
+            Some(Skip::CsiTail | Skip::GraphicsTail) => return Pending::Sequence,
             // Waited for once more, until a timeout ends it.
             Some(Skip::PasteStart(_)) => return Pending::Sequence,
             None => {}
@@ -268,7 +276,17 @@ impl Decoder {
             self.skip = Some(Skip::PasteStart(given_up + more));
             return Some(Token::Ignored);
         }
-        if self.skip.take().is_some() {
+        if let Some(skipped) = self.skip.take() {
+            if skipped == Skip::GraphicsTail {
+                // An `ESC` that was to start the terminator.
+                self.consume(self.held().len());
+            }
+            return Some(Token::Ignored);
+        }
+        if self.held().starts_with(GRAPHICS_START) {
+            self.consume(GRAPHICS_START.len());
+            self.skip = Some(Skip::GraphicsTail);
+            self.skip();
             return Some(Token::Ignored);
         }
         let held = self.held().to_vec();
@@ -313,6 +331,18 @@ impl Decoder {
                 self.consume(used);
                 done
             }
+            Some(Skip::GraphicsTail) => match find(self.held(), &[ESC]) {
+                Some(at) => {
+                    // Without the byte after it, the `ESC` is kept.
+                    let next = self.held().get(at + 1).copied();
+                    self.consume(if next == Some(b'\\') { at + 2 } else { at });
+                    next.is_some()
+                }
+                None => {
+                    self.consume(self.held().len());
+                    false
+                }
+            },
             Some(Skip::Paste) => match find(self.held(), PASTE_END) {
                 Some(at) => {
                     self.consume(at + PASTE_END.len());
@@ -500,7 +530,7 @@ fn escape(buffer: &[u8]) -> Step {
             Some(_) => alt(buffer),
         },
         b'P' => reply_string(buffer, DCS_REPLIES, dcs),
-        b'_' => reply_string(buffer, APC_REPLIES, |_| Token::Ignored),
+        b'_' => reply_string(buffer, APC_REPLIES, graphics),
         ESC => key(KeyCode::Esc, KeyModifiers::NONE).into(),
         _ => alt(buffer),
     }
@@ -629,6 +659,30 @@ fn dcs(body: &[u8]) -> Token {
     }
 }
 
+/// A kitty graphics string, `G`, `key=value` pairs, `;` and a message:
+/// the reply to the command with the id it names (`i`), or ignored when
+/// it names none.
+fn graphics(body: &[u8]) -> Token {
+    let Some(text) = std::str::from_utf8(body)
+        .ok()
+        .and_then(|text| text.strip_prefix('G'))
+    else {
+        return Token::Ignored;
+    };
+    let (control, message) = text.split_once(';').unwrap_or((text, ""));
+    let id = control
+        .split(',')
+        .find_map(|pair| pair.strip_prefix("i="))
+        .and_then(|id| id.parse().ok());
+    match id {
+        Some(id) => Token::Reply(Reply::Graphics {
+            id,
+            ok: message == "OK",
+        }),
+        None => Token::Ignored,
+    }
+}
+
 /// A CSI sequence: parameter bytes, intermediate bytes, a final byte.
 fn csi(buffer: &[u8]) -> Step {
     // The Linux console's F1 to F5: `ESC [ [ A` to `E`.
@@ -695,6 +749,12 @@ fn finish(buffer: &[u8], end: usize) -> Step {
         }
         (Some(b'?'), b"$", b'y') => match numbers[..] {
             [mode, setting] => Token::Reply(Reply::Mode { mode, setting }),
+            _ => Token::Ignored,
+        },
+        (None, b"", b't') => match numbers[..] {
+            [6, height, width] => Token::Reply(Reply::CellSize(
+                (width > 0 && height > 0).then_some(CellSize { width, height }),
+            )),
             _ => Token::Ignored,
         },
         (None, b"", last) => csi_key(last, &numbers).map_or(Token::Ignored, Token::Key),
@@ -803,4 +863,34 @@ fn find(haystack: &[u8], needle: &[u8]) -> Option<usize> {
     haystack
         .windows(needle.len())
         .position(|window| window == needle)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// What comes of `rest` after a graphics reply was given up on.
+    fn after_a_cut_reply(start: &[u8], rest: &[u8]) -> Vec<Token> {
+        let mut decoder = Decoder::default();
+        decoder.feed(start);
+        assert_eq!(decoder.next(), None);
+        assert_eq!(decoder.flush(), Some(Token::Ignored));
+        decoder.feed(rest);
+        decoder.collect()
+    }
+
+    #[test]
+    fn a_new_sequence_ends_the_rest_of_a_cut_graphics_reply() {
+        let up = Token::Key(KeyEvent::new(KeyCode::Up, KeyModifiers::NONE));
+        assert_eq!(
+            after_a_cut_reply(b"\x1b_Gi=31;O", b"K\x1b[A"),
+            std::slice::from_ref(&up),
+            "in the rest"
+        );
+        assert_eq!(
+            after_a_cut_reply(b"\x1b_Gi=31;OK\x1b", b"[A"),
+            [up],
+            "its ESC before the timeout"
+        );
+    }
 }

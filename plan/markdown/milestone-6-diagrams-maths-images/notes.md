@@ -8,7 +8,8 @@
   pushes to GitHub. The other, this one, does 0.4. They agree by message:
   **one full build at a time** (`xtask ci`, `red`), none with less than
   120 GB free, and whoever edits `plan/README.md` says so first.
-* **Done:** drawing-study, diagram-text-crate (the crate `pathlamp-draw`).
+* **Done:** drawing-study, diagram-text-crate (the crate `pathlamp-draw`),
+  picture-capability.
 * **In progress: mermaid-diagrams**, branch of that name in
   `../pathlamp-wt/mermaid`. The contract and the tests are written
   (scaffold `c2137251`, eight `red:` commits up to `a345a72f`, 49 failing
@@ -21,18 +22,24 @@
   **before** the merge, with random sequences compared with `main`, as for
   every change to the view; `red` for the implementer's own red commits;
   `ci`; merge; a demo file for Andreas.
-* **Since table-padding-cost came to `main` (2026-12-26):** `main` is
-  merged into `mermaid-diagrams` (`e5d8c421`) and an opus implementer is at
-  work there. See `git log` in the worktree for how far it is.
-* **picture-capability is done, not merged** (branch of that name,
-  `../pathlamp-wt/pictures`, `cade15ec`): read by the orchestrator,
-  `xtask red` 10 of 10. The full `ci` has failed twice, each time on one
-  timing test of 1,051 programs, in pathlamp-markdown, which it does not
-  change. It waits for ansi-ratio-on-runners (the other session) to be in
-  `main`; then `main` merged in, `ci`, merge, tick. It had no review by
-  another agent: take it in the next daily one.
-* **picture-output** (`../pathlamp-wt/picture-output`, on top of it): the
-  contract is in, an opus test writer is at work.
+* **mermaid-diagrams is implemented**, a drawing belongs to the text of its
+  block (`7ad660aa`), and the opus review is done: no difference for
+  documents without diagrams in 747 random walks against `main`, five
+  defects with diagrams, each with a failing test. They are with the
+  implementer (the worst: 200 diagrams in one list hold the screen for
+  0.6 s). Then: the diff read, `red`, `ci`, merge, a demo file.
+* **picture-output is implemented** (`../pathlamp-wt/picture-output`), tried
+  in kitty and zellij, and reviewed: nine defects, each with a test, with the
+  implementer now. **Four of them are in `main` already, with
+  picture-capability**: Ctrl-Z right after a resize types the terminal's
+  answer at the shell; one lost answer makes each later resize hold Escape
+  and quitting for a second; after a cut graphics reply keys are swallowed
+  until a pause; the question can fall into an unfinished picture. They are
+  mended on this branch, so **nothing is released from `main` before it is
+  merged**. One, a panic inside a frame, is older: panic-in-a-frame,
+  release 5. Known: the red commit `4eb0cbd2` lacks an import and does not
+  compile; `0d164a5e`, the next, does and fails. Accepted. Then: the diff
+  read, `red`, `ci`, merge.
 * **The next two stories are adjusted against the code** and split: see
   "Adjusted" in markdown-as-written and mermaid-source. For the
   implementer of mermaid-diagrams: `drawn_search_copy.rs` pins what

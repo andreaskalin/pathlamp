@@ -13,6 +13,9 @@ mod draw;
 mod format;
 pub mod help;
 mod highlight;
+#[cfg(test)]
+#[path = "../../../test-support/in_turns.rs"]
+mod in_turns;
 mod index;
 pub mod jobs;
 mod links;
@@ -22,6 +25,9 @@ mod session;
 mod state;
 mod stream;
 mod symbols;
+#[cfg(test)]
+#[path = "../../../test-support/thread_time.rs"]
+mod thread_time;
 mod watch;
 pub mod wire;
 

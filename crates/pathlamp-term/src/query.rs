@@ -20,13 +20,20 @@
 //! * The deadline (1000 ms by default) ends the batch: whatever did not
 //!   reply keeps its value from the environment.
 //! * Overrides beat every reply.
+//! * What concerns pictures, the graphics query and the cell size, is
+//!   not asked in tmux and GNU screen, which take a graphics sequence
+//!   for a title. After a resize the cell size alone is asked for again,
+//!   before the next frame, where the terminal showed that it has
+//!   pictures; that question has a deadline of its own, and says nothing
+//!   of the batch.
 //!
 //! What a reply does to [`Caps`] here is only what the reply itself
 //! settles: DA1 listing 52 means OSC 52 works, and the DECRQM report
-//! for mode 2026 decides synchronised output. `VTE(version)` to
-//! XTVERSION says what `VTE_VERSION` says to [`crate::detect`], where
-//! that variable is missing, as over ssh, and counts only where the
-//! variable would. Everything else is
+//! for mode 2026 decides synchronised output. An `OK` to the graphics
+//! query and the cell size, both before DA1, mean pictures.
+//! `VTE(version)` to XTVERSION says what `VTE_VERSION` says to
+//! [`crate::detect`], where that variable is missing, as over ssh, and
+//! counts only where the variable would. Everything else is
 //! recorded in the report's [`QueryReport`] for the detections that
 //! interpret it (colour depth); the OSC 11 reply decides the
 //! background, light or dark.
@@ -44,7 +51,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::caps::is_capable_vte;
-use crate::{Background, Caps, CapsReport, ColorDepth, Source, UnderlineStyle};
+use crate::{Background, Caps, CapsReport, CellSize, ColorDepth, Images, Source, UnderlineStyle};
 
 /// The deadline when nothing else is configured.
 pub const DEFAULT_TIMEOUT: Duration = Duration::from_millis(1000);
@@ -83,12 +90,19 @@ pub enum Query {
     Mode(u16),
     /// OSC 10, 11 or 4.
     Color(ColorSlot),
+    /// The kitty graphics query, `APC G a=q`: whether a picture of one
+    /// pixel could be shown. Nothing is.
+    Graphics,
+    /// The size of a cell in pixels, `CSI 16 t`.
+    CellSize,
 }
 
 impl Query {
     /// The batch every terminal session sends: DA2, XTVERSION, the
     /// kitty keyboard flags, DECRQM for synchronised output (mode
-    /// 2026) and the default background colour (OSC 11). DA1 is added to every batch, so it is not listed.
+    /// 2026), the default background colour (OSC 11), and for pictures
+    /// the graphics query and the cell size. DA1 is added to every
+    /// batch, so it is not listed.
     pub fn standard() -> Vec<Query> {
         vec![
             Query::SecondaryAttributes,
@@ -96,6 +110,8 @@ impl Query {
             Query::KittyKeyboard,
             Query::Mode(SYNCHRONIZED_OUTPUT),
             Query::Color(ColorSlot::Background),
+            Query::Graphics,
+            Query::CellSize,
         ]
     }
 
@@ -111,11 +127,20 @@ impl Query {
             Query::Color(ColorSlot::Palette(index)) => {
                 format!("\x1b]4;{index};?\x1b\\").into_bytes()
             }
+            // One pixel of 24 bits: `AAAA` is its three bytes.
+            Query::Graphics => {
+                format!("\x1b_Gi={GRAPHICS_ID},a=q,t=d,f=24,s=1,v=1;AAAA\x1b\\").into_bytes()
+            }
+            Query::CellSize => b"\x1b[16t".to_vec(),
         }
     }
 
     fn is_color(self) -> bool {
         matches!(self, Query::Color(_))
+    }
+
+    fn is_about_pictures(self) -> bool {
+        matches!(self, Query::Graphics | Query::CellSize)
     }
 }
 
@@ -136,6 +161,12 @@ pub enum Reply {
     Mode { mode: u16, setting: u16 },
     /// OSC 10, 11 or 4: `OSC slot ; rgb:r/g/b ST`.
     Color { slot: ColorSlot, rgb: Rgb },
+    /// A reply to a kitty graphics command, `APC G i=id ; message ST`:
+    /// the id the command had, and whether the message is `OK`.
+    Graphics { id: u32, ok: bool },
+    /// The size of a cell, `CSI 6 ; height ; width t`; `None` for a
+    /// size with a zero in it, which is no size.
+    CellSize(Option<CellSize>),
 }
 
 impl Reply {
@@ -144,15 +175,20 @@ impl Reply {
             (Reply::PrimaryAttributes(_), Query::PrimaryAttributes)
             | (Reply::SecondaryAttributes(_), Query::SecondaryAttributes)
             | (Reply::Version(_), Query::Version)
-            | (Reply::KittyKeyboard(_), Query::KittyKeyboard) => true,
+            | (Reply::KittyKeyboard(_), Query::KittyKeyboard)
+            | (Reply::CellSize(_), Query::CellSize) => true,
             (Reply::Mode { mode, .. }, Query::Mode(asked)) => *mode == asked,
             (Reply::Color { slot, .. }, Query::Color(asked)) => *slot == asked,
+            (Reply::Graphics { id, .. }, Query::Graphics) => *id == GRAPHICS_ID,
             _ => false,
         }
     }
 }
 
 const SYNCHRONIZED_OUTPUT: u16 = 2026;
+
+/// The id of the graphics query: without one there is no reply.
+const GRAPHICS_ID: u32 = 31;
 
 /// DA1's attribute for OSC 52 clipboard access.
 const DA1_CLIPBOARD: u16 = 52;
@@ -225,16 +261,36 @@ pub struct Engine {
     timeout: Duration,
     sent: Option<Instant>,
     skipped: bool,
+    /// The batch's graphics query was answered `OK`.
+    graphics_ok: bool,
+    /// The batch's cell size came, whether or not an override beats it.
+    cell_size_came: bool,
+    question: Question,
+}
+
+/// The question for the cell size after a resize.
+#[derive(Debug, Clone, Default)]
+struct Question {
+    /// The terminal was resized since it was last asked.
+    wanted: bool,
+    /// When it was last asked.
+    sent: Option<Instant>,
+    /// How many times it was asked without a reply. A reply too late to
+    /// count is one all the same, so that it does not stand for the
+    /// reply to a later question.
+    unanswered: u32,
 }
 
 impl Engine {
     /// An engine that will ask `queries`, and DA1, once [`send`](Self::send)
     /// is called, and upgrade `report` with the replies that come within
-    /// `timeout` of that.
+    /// `timeout` of that. The queries about pictures are left out for
+    /// tmux and GNU screen.
     pub fn new(report: CapsReport, queries: Vec<Query>, timeout: Duration) -> Engine {
         let mut batch: Vec<Query> = queries
             .into_iter()
             .filter(|query| *query != Query::PrimaryAttributes)
+            .filter(|query| report.may_ask_pictures || !query.is_about_pictures())
             .collect();
         batch.push(Query::PrimaryAttributes);
         let mut report = report;
@@ -246,6 +302,9 @@ impl Engine {
             timeout,
             sent: None,
             skipped: false,
+            graphics_ok: false,
+            cell_size_came: false,
+            question: Question::default(),
         }
     }
 
@@ -261,30 +320,86 @@ impl Engine {
             timeout: Duration::ZERO,
             sent: None,
             skipped: true,
+            graphics_ok: false,
+            cell_size_came: false,
+            question: Question::default(),
         }
     }
 
-    /// The bytes of the batch, the first time it is called; the
-    /// deadline runs from `now`. `None` afterwards, and for a skipped
-    /// engine.
+    /// What to ask now: the batch, the first time it is called, its
+    /// deadline running from `now`; afterwards the cell size, once
+    /// after a [resize](Self::resized). `None` when there is nothing to
+    /// ask, and always for a skipped engine.
     pub fn send(&mut self, now: Instant) -> Option<Vec<u8>> {
-        if self.skipped || self.sent.is_some() {
+        if self.skipped {
             return None;
+        }
+        if self.sent.is_some() {
+            return self.ask_again(now);
         }
         self.sent = Some(now);
         Some(self.batch.iter().flat_map(|query| query.bytes()).collect())
     }
 
-    /// The deadline, while the batch is out and not over at `now`.
+    /// The query for the cell size, if the terminal was resized since
+    /// the last one and has said that it shows pictures; not before the
+    /// batch's own replies about them have come or can come no more (at
+    /// DA1 or the deadline), and not where an override beats the reply.
+    fn ask_again(&mut self, now: Instant) -> Option<Vec<u8>> {
+        let fenced = !self.open.contains(&Query::PrimaryAttributes);
+        if !fenced && self.batch_deadline(now).is_some() {
+            return None;
+        }
+        let wanted = std::mem::take(&mut self.question.wanted);
+        let sources = &self.report.sources;
+        if !wanted || sources.images != Source::Query || sources.cell_size == Source::Override {
+            return None;
+        }
+        self.question.unanswered += 1;
+        self.question.sent = Some(now);
+        Some(Query::CellSize.bytes())
+    }
+
+    /// The terminal was resized: the next [`send`](Self::send) asks for
+    /// the cell size again, where the terminal said that it shows
+    /// pictures. A batch still to be sent asks for it anyway.
+    pub fn resized(&mut self) {
+        self.question.wanted = self.sent.is_some();
+    }
+
+    /// The deadline, while the batch or the question after a resize is
+    /// out and not over at `now`; the later one when both are.
     pub fn deadline(&self, now: Instant) -> Option<Instant> {
+        self.batch_deadline(now).max(self.question_deadline(now))
+    }
+
+    fn batch_deadline(&self, now: Instant) -> Option<Instant> {
         let deadline = self.sent? + self.timeout;
         (!self.open.is_empty() && now < deadline).then_some(deadline)
     }
 
+    fn question_deadline(&self, now: Instant) -> Option<Instant> {
+        let deadline = self.question.sent? + self.timeout;
+        (self.question.unanswered > 0 && now < deadline).then_some(deadline)
+    }
+
     /// Takes `reply` if it answers an open query of a batch that is
-    /// not over at `now`, and returns whether that changed the caps.
+    /// not over at `now`, or the question for the cell size after a
+    /// resize, and returns whether that changed the caps.
     pub fn answer(&mut self, reply: Reply, now: Instant) -> bool {
-        if self.deadline(now).is_none() {
+        if let Reply::CellSize(size) = reply
+            && self.question.unanswered > 0
+        {
+            let in_time = self.question_deadline(now).is_some();
+            self.question.unanswered -= 1;
+            if !in_time {
+                return false;
+            }
+            let before = self.report.caps.cell_size;
+            self.set_cell_size(size);
+            return self.report.caps.cell_size != before;
+        }
+        if self.batch_deadline(now).is_none() {
             return false;
         }
         let Some(index) = self.open.iter().position(|query| reply.answers(*query)) else {
@@ -362,6 +477,40 @@ impl Engine {
                     query.palette.insert(index, rgb);
                 }
             },
+            Reply::Graphics { ok, .. } => {
+                self.graphics_ok = ok;
+                self.show_pictures();
+            }
+            Reply::CellSize(size) => {
+                self.cell_size_came = size.is_some();
+                self.set_cell_size(size);
+                self.show_pictures();
+            }
+        }
+    }
+
+    /// The cell size of a reply; one that is no size changes nothing.
+    fn set_cell_size(&mut self, size: Option<CellSize>) {
+        if size.is_some() {
+            let report = &mut self.report;
+            set_value(
+                &mut report.caps.cell_size,
+                &mut report.sources.cell_size,
+                size,
+            );
+        }
+    }
+
+    /// Pictures are shown once the terminal has said that it can and
+    /// how large its cells are.
+    fn show_pictures(&mut self) {
+        if self.graphics_ok && self.cell_size_came {
+            let report = &mut self.report;
+            set_value(
+                &mut report.caps.images,
+                &mut report.sources.images,
+                Images::Kitty,
+            );
         }
     }
 
@@ -372,7 +521,7 @@ impl Engine {
             QueryState::Skipped
         } else if self.open.is_empty() {
             QueryState::Answered
-        } else if self.sent.is_some() && self.deadline(now).is_none() {
+        } else if self.sent.is_some() && self.batch_deadline(now).is_none() {
             QueryState::TimedOut
         } else {
             QueryState::Pending
@@ -513,8 +662,8 @@ pub fn caps() -> Option<Caps> {
         .map(|engine| engine.report(Instant::now()).caps)
 }
 
-/// When the batch is out and not over: the time it will be over at
-/// the latest.
+/// When the batch, or the question after a resize, is out and not
+/// over: the time it will be over at the latest.
 pub fn deadline() -> Option<Instant> {
     engine()
         .as_ref()
@@ -530,9 +679,10 @@ pub fn answer(reply: Reply) -> bool {
     changed
 }
 
-/// Waits until the batch is over: answered, or the deadline passed.
-/// Returns at once when no batch is out. The replies are read
-/// meanwhile by whoever reads the input, which must still be running.
+/// Waits until the batch and the question after a resize are over:
+/// answered, or the deadline passed. Returns at once when neither is
+/// out. The replies are read meanwhile by whoever reads the input, which
+/// must still be running.
 pub fn settle() {
     let mut guard = engine();
     while let Some(deadline) = guard
@@ -547,9 +697,18 @@ pub fn settle() {
     }
 }
 
-/// Sends the batch on `out`, if one is armed and not yet sent. Called
-/// before a frame, holding the terminal lock, so it never interleaves
-/// with one.
+/// The terminal was resized, or may have been while another program had
+/// it: the cell size is asked for again before the next frame, where
+/// the terminal said that it shows pictures.
+pub(crate) fn resized() {
+    if let Some(engine) = engine().as_mut() {
+        engine.resized();
+    }
+}
+
+/// Sends the batch on `out`, if one is armed and not yet sent, or the
+/// question for the cell size that a resize calls for. Called before a
+/// frame, holding the terminal lock, so it never interleaves with one.
 pub(crate) fn send_armed(out: &mut impl Write) -> io::Result<()> {
     let bytes = engine()
         .as_mut()
@@ -560,5 +719,215 @@ pub(crate) fn send_armed(out: &mut impl Write) -> io::Result<()> {
             out.flush()
         }
         None => Ok(()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{Overrides, detect};
+
+    const TIMEOUT: Duration = Duration::from_millis(1000);
+    const DARK: Rgb = Rgb { r: 0, g: 0, b: 0 };
+
+    /// The reply of a terminal whose cells are `width` pixels wide.
+    fn cells(width: u16) -> Reply {
+        Reply::CellSize(Some(CellSize { width, height: 20 }))
+    }
+
+    /// What an xterm answers that shows pictures in cells 9 pixels
+    /// wide.
+    fn answers() -> [Reply; 4] {
+        [
+            Reply::Graphics {
+                id: GRAPHICS_ID,
+                ok: true,
+            },
+            cells(9),
+            Reply::PrimaryAttributes(vec![62]),
+            Reply::Color {
+                slot: ColorSlot::Background,
+                rgb: DARK,
+            },
+        ]
+    }
+
+    fn xterm(overrides: &Overrides) -> CapsReport {
+        detect(
+            &|name| (name == "TERM").then(|| "xterm-256color".to_owned()),
+            overrides,
+        )
+    }
+
+    /// An engine that asks what these replies answer, the batch sent.
+    fn asked(overrides: &Overrides, now: Instant) -> Engine {
+        let queries = vec![
+            Query::Color(ColorSlot::Background),
+            Query::Graphics,
+            Query::CellSize,
+        ];
+        let mut engine = Engine::new(xterm(overrides), queries, TIMEOUT);
+        assert!(engine.send(now).is_some());
+        engine
+    }
+
+    /// [`asked`], and answered.
+    fn answered(overrides: &Overrides, now: Instant) -> Engine {
+        let mut engine = asked(overrides, now);
+        for reply in answers() {
+            engine.answer(reply, now);
+        }
+        assert_eq!(engine.report(now).query.state, QueryState::Answered);
+        engine
+    }
+
+    fn width(engine: &Engine, now: Instant) -> Option<u16> {
+        engine.report(now).caps.cell_size.map(|size| size.width)
+    }
+
+    #[test]
+    fn a_question_after_a_resize_is_given_up_at_the_timeout_from_when_it_was_sent() {
+        let start = Instant::now();
+        let mut engine = answered(&Overrides::default(), start);
+        let sent = start + 100 * TIMEOUT;
+        engine.resized();
+        assert!(engine.send(sent).is_some());
+        let last = sent + TIMEOUT - Duration::from_millis(1);
+        assert_eq!(engine.deadline(last), Some(sent + TIMEOUT));
+        assert_eq!(engine.deadline(sent + TIMEOUT), None);
+        for now in [sent, last, sent + TIMEOUT] {
+            let state = engine.report(now).query.state;
+            assert_eq!(state, QueryState::Answered, "the batch's state");
+        }
+        assert!(!engine.answer(cells(12), sent + TIMEOUT));
+        assert_eq!(width(&engine, sent + TIMEOUT), Some(9));
+        // The control: a reply in time counts, and ends the wait.
+        engine.resized();
+        assert!(engine.send(sent + TIMEOUT).is_some());
+        assert!(engine.answer(cells(13), last + TIMEOUT));
+        assert_eq!(width(&engine, last + TIMEOUT), Some(13));
+    }
+
+    #[test]
+    fn a_resize_while_the_batch_is_out_asks_for_the_cell_size_after_da1() {
+        let now = Instant::now();
+        let mut engine = asked(&Overrides::default(), now);
+        let [graphics, size, attributes, background] = answers();
+        engine.answer(graphics, now);
+        // The size of before the resize, or not: nobody knows.
+        engine.answer(size, now);
+        engine.resized();
+        assert_eq!(engine.send(now), None, "DA1 has not come");
+        engine.answer(attributes, now);
+        // The colour is still to come, and has nothing to do with it.
+        let sent = now + TIMEOUT / 2;
+        assert_eq!(engine.send(sent), Some(Query::CellSize.bytes()));
+        assert_eq!(engine.send(sent), None, "once");
+        assert_eq!(engine.deadline(sent), Some(sent + TIMEOUT));
+        assert_eq!(engine.report(sent).query.state, QueryState::Pending);
+        assert!(engine.answer(cells(12), sent));
+        assert_eq!(width(&engine, sent), Some(12));
+        assert_eq!(engine.deadline(sent), Some(now + TIMEOUT));
+        engine.answer(background, sent);
+        assert_eq!(engine.report(sent).query.state, QueryState::Answered);
+        assert_eq!(engine.deadline(sent), None);
+    }
+
+    #[test]
+    fn a_resize_while_the_batch_is_out_asks_once_the_batch_has_timed_out() {
+        let start = Instant::now();
+        let mut engine = asked(&Overrides::default(), start);
+        engine.resized();
+        // Both about pictures; DA1 never comes.
+        for reply in answers().into_iter().take(2) {
+            engine.answer(reply, start);
+        }
+        let over = start + TIMEOUT;
+        assert_eq!(engine.send(over - Duration::from_millis(1)), None);
+        assert_eq!(engine.send(over), Some(Query::CellSize.bytes()));
+        assert!(engine.answer(cells(12), over));
+        assert_eq!(engine.report(over).query.state, QueryState::TimedOut);
+    }
+
+    #[test]
+    fn an_overridden_cell_size_is_not_asked_for_again() {
+        let now = Instant::now();
+        let size = CellSize {
+            width: 5,
+            height: 7,
+        };
+        let overrides = Overrides {
+            cell_size: Some(size),
+            ..Overrides::default()
+        };
+        let mut engine = answered(&overrides, now);
+        assert_eq!(engine.report(now).caps.images, Images::Kitty);
+        engine.resized();
+        assert_eq!(engine.send(now), None);
+        assert_eq!(engine.deadline(now), None);
+        assert_eq!(engine.report(now).caps.cell_size, Some(size));
+    }
+
+    #[test]
+    fn a_late_reply_to_an_earlier_question_does_not_stand_for_the_last_one() {
+        let start = Instant::now();
+        let mut engine = answered(&Overrides::default(), start);
+        engine.resized();
+        assert!(engine.send(start).is_some());
+        // The first question is given up; then a second one is asked,
+        // and both replies come.
+        let later = start + 2 * TIMEOUT;
+        engine.resized();
+        assert!(engine.send(later).is_some());
+        engine.answer(cells(12), later);
+        engine.answer(cells(13), later);
+        assert_eq!(width(&engine, later), Some(13));
+        assert_eq!(engine.deadline(later), None, "both have come");
+    }
+
+    /// Quitting waits for the question after a resize, so that its
+    /// reply does not come to the shell. The one test that uses the
+    /// process's engine.
+    #[test]
+    fn settling_waits_for_the_question_after_a_resize_until_the_reply_or_the_timeout() {
+        let ask = |timeout| {
+            arm(
+                xterm(&Overrides::default()),
+                vec![Query::Graphics, Query::CellSize],
+                timeout,
+            );
+            let mut out = Vec::new();
+            send_armed(&mut out).unwrap();
+            for reply in answers().into_iter().take(3) {
+                answer(reply);
+            }
+            // The batch is over: nothing to wait for.
+            assert_eq!(deadline(), None);
+            settle();
+            resized();
+            out.clear();
+            send_armed(&mut out).unwrap();
+            assert_eq!(out, Query::CellSize.bytes());
+        };
+        let width = || caps().unwrap().cell_size.unwrap().width;
+
+        ask(Duration::from_secs(60));
+        let begun = Instant::now();
+        let replying = std::thread::spawn(|| {
+            std::thread::sleep(Duration::from_millis(50));
+            answer(cells(12))
+        });
+        settle();
+        assert_eq!(width(), 12, "returned before the reply");
+        assert!(begun.elapsed() < Duration::from_secs(30));
+        assert!(replying.join().unwrap());
+
+        let timeout = Duration::from_millis(100);
+        let begun = Instant::now();
+        ask(timeout);
+        settle();
+        assert!(begun.elapsed() >= timeout);
+        assert!(!answer(cells(12)), "too late");
+        assert_eq!(width(), 9);
     }
 }
