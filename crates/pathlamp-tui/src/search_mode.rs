@@ -56,7 +56,7 @@ use serde_json::{Value, json};
 use crate::held::{Anchor, Character, HeldPlace, Shape};
 use crate::record::RecordOn;
 use crate::view::{Current, DocView, ViewState, view_state};
-use crate::window::row_holding;
+use crate::window::row_showing;
 
 /// The history as the view last saw it: the entry the session is at, and
 /// how many there are.
@@ -723,7 +723,7 @@ impl DocView {
         let typed = self.typed.filter(|typed| typed.found != typed.start)?;
         let text = &self.shown.as_ref()?.text;
         let found = text.offset_to_pos(typed.found).ok()?;
-        let row = row_holding(&self.layout, found.line, found.offset);
+        let row = row_showing(&self.layout, found.line, found.offset);
         Some(row.is_some_and(|row| (self.top..self.top + rows).contains(&row)))
     }
 

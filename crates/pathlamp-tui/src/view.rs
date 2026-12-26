@@ -1073,7 +1073,7 @@ impl DocView {
         }
         let held = self.placed_in_row();
         let line = held.and_then(|offset| Some(self.text.as_ref()?.line_col(offset).0));
-        Some(line.map_or(first, |line| line.max(first)))
+        Some(line.unwrap_or(first))
     }
 
     /// Whether the cursor's row shows source line `line`: its range may end
