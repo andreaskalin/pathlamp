@@ -224,7 +224,12 @@ pub(crate) fn draw_asking<W: Write>(
     ask: impl FnOnce(&mut W) -> io::Result<()>,
     paint: impl FnOnce(&mut Frame<'_>) -> io::Result<()>,
 ) -> io::Result<()> {
-    ask(out)?;
+    // First, or the question would be taken for a part of it.
+    let asked = pictures.recover(out).and_then(|()| ask(out));
+    if asked.is_err() {
+        pictures.wrote(false);
+        return asked;
+    }
     draw_with_pictures(out, caps, pictures, Instant::now(), paint)
 }
 
