@@ -5,7 +5,7 @@
 use std::collections::BTreeSet;
 use std::path::Path;
 
-use crate::workspace::{Package, Target};
+use crate::workspace::{Package, Target, owner};
 
 /// One file a commit changes.
 pub struct Change {
@@ -15,34 +15,56 @@ pub struct Change {
 }
 
 /// The test programs chosen.
+#[derive(Default)]
 pub struct Choice {
+    /// The packages whose unit and doc tests run.
+    units: BTreeSet<String>,
     /// The integration tests, by package and target name.
     tests: BTreeSet<(String, String)>,
 }
 
 impl Choice {
     /// Whether the doc tests of `package` run.
-    pub fn docs(&self, _package: &str) -> bool {
-        false
+    pub fn docs(&self, package: &str) -> bool {
+        self.units.contains(package)
     }
 
     /// Whether the test program of this target runs.
     pub fn runs(&self, package: &str, name: &str, kind: &str) -> bool {
-        kind == "test"
-            && self
+        match kind {
+            "test" => self
                 .tests
-                .contains(&(package.to_string(), name.to_string()))
+                .contains(&(package.to_string(), name.to_string())),
+            _ => is_unit(kind) && self.units.contains(package),
+        }
     }
 }
 
-pub fn choose(changes: &[Change], _packages: &[Package], targets: &[Target]) -> Choice {
-    let tests = targets
-        .iter()
-        .filter(|target| target.kind == "test")
-        .filter(|target| changes.iter().any(|change| belongs(&change.file, target)))
-        .map(|target| (target.package.clone(), target.name.clone()))
-        .collect();
-    Choice { tests }
+/// The kinds of the targets that hold unit tests.
+fn is_unit(kind: &str) -> bool {
+    matches!(
+        kind,
+        "lib" | "rlib" | "dylib" | "cdylib" | "staticlib" | "proc-macro" | "bin"
+    )
+}
+
+pub fn choose(changes: &[Change], packages: &[Package], targets: &[Target]) -> Choice {
+    let mut choice = Choice::default();
+    for change in changes {
+        let Some(package) = owner(&change.file, packages) else {
+            continue;
+        };
+        if Path::new(&change.file).starts_with(package.dir.join("src")) {
+            choice.units.insert(package.name.clone());
+        }
+        choice.tests.extend(
+            targets
+                .iter()
+                .filter(|target| target.kind == "test" && belongs(&change.file, target))
+                .map(|target| (target.package.clone(), target.name.clone())),
+        );
+    }
+    choice
 }
 
 /// Whether `file` is the root file of the integration test `target`, or

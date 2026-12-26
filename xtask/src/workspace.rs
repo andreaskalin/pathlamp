@@ -83,19 +83,21 @@ pub fn packages_in(metadata: &str, root: &Path) -> Vec<Package> {
         .collect()
 }
 
-/// Names of the packages that own the `changed` files (paths relative to
-/// the workspace root), each file going to the package whose directory
-/// is the longest prefix of it. Sorted; files of no package count for
-/// nothing.
+/// The package that owns `file` (relative to the workspace root): the one
+/// whose directory is the longest prefix of it.
+pub fn owner<'a>(file: &str, packages: &'a [Package]) -> Option<&'a Package> {
+    packages
+        .iter()
+        .filter(|package| Path::new(file).starts_with(&package.dir))
+        .max_by_key(|package| package.dir.components().count())
+}
+
+/// Names of the packages that own the `changed` files. Sorted; files of
+/// no package count for nothing.
 pub fn touched_packages(changed: &[String], packages: &[Package]) -> Vec<String> {
     let names: BTreeSet<&str> = changed
         .iter()
-        .filter_map(|file| {
-            packages
-                .iter()
-                .filter(|package| Path::new(file).starts_with(&package.dir))
-                .max_by_key(|package| package.dir.components().count())
-        })
+        .filter_map(|file| owner(file, packages))
         .map(|package| package.name.as_str())
         .collect();
     names.into_iter().map(String::from).collect()
