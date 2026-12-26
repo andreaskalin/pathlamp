@@ -13,11 +13,18 @@ so that I need not reset the terminal blind.
 * `force_back` in `crates/pathlamp-term/src/lifecycle.rs` gives the terminal back past the lock already,
   for an end by a signal. The hook can tell that its own thread holds the lock, and do the same.
 
+* **Settled 2026-12-26, after the first tests:** the same when the main thread panics while ANOTHER thread
+  holds the lock (a resume on the signal thread): the hook waits at most a second for it, then gives the
+  terminal back past it; today the process ends with the terminal taken over and the message lost. After a
+  panic in a frame the terminal counts as not entered: nobody draws on it or gives it back again. It is
+  given back before the registered clean-ups run, so that one that panics leaves a usable terminal.
+
 ## Acceptance criteria
 
 - [ ] A panic on the main thread inside a frame, and inside a turn of sending pictures, leaves the shell's
       screen, cooked mode, no picture, and the message on the main screen (PTY test).
 - [ ] A panic on another thread while a frame is drawn changes nothing, as now.
+- [ ] A panic on the main thread while another thread holds the lock, let go in time or never, does the same.
 
 ## Execution notes
 
