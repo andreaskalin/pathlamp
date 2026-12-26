@@ -12,6 +12,7 @@ mod terminal_tests;
 mod ends;
 mod failures;
 mod frames;
+mod limits;
 mod property;
 mod restoring;
 mod sending;
