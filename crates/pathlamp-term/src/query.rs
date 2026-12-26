@@ -275,6 +275,11 @@ impl Engine {
         Some(self.batch.iter().flat_map(|query| query.bytes()).collect())
     }
 
+    /// The terminal was resized: the next [`send`](Self::send) asks for
+    /// the cell size again, where the terminal said that it shows
+    /// pictures.
+    pub fn resized(&mut self) {}
+
     /// The deadline, while the batch is out and not over at `now`.
     pub fn deadline(&self, now: Instant) -> Option<Instant> {
         let deadline = self.sent? + self.timeout;

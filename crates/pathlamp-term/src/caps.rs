@@ -194,6 +194,23 @@ pub enum Multiplexer {
     Zellij,
 }
 
+/// The protocol pictures are shown with.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "lowercase")]
+pub enum Images {
+    /// No pictures.
+    None,
+    /// The kitty graphics protocol.
+    Kitty,
+}
+
+/// The size of a cell in pixels; neither side is zero.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct CellSize {
+    pub width: u16,
+    pub height: u16,
+}
+
 /// What the terminal can do.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Caps {
@@ -234,6 +251,12 @@ pub struct Caps {
     pub background: Background,
     /// The window title (OSC 2) and xterm's title stack.
     pub title: bool,
+    /// Pictures: `none` or `kitty`. Only the terminal's replies or an
+    /// override show `kitty`.
+    pub images: Images,
+    /// The size of a cell in pixels, from the terminal's reply or an
+    /// override; null when it is not known.
+    pub cell_size: Option<CellSize>,
 }
 
 /// Where a field's value came from.
@@ -270,6 +293,8 @@ pub struct Sources {
     pub glyphs: Source,
     pub background: Source,
     pub title: Source,
+    pub images: Source,
+    pub cell_size: Source,
 }
 
 /// The capabilities, where each value came from, and what the
@@ -306,6 +331,8 @@ pub struct Overrides {
     pub glyphs: Option<GlyphSet>,
     pub background: Option<Background>,
     pub title: Option<bool>,
+    pub images: Option<Images>,
+    pub cell_size: Option<CellSize>,
 }
 
 /// Works out the capabilities. `env` looks a variable up; an empty
@@ -448,6 +475,8 @@ pub fn detect_on(
     let (locale, locale_source) = pick(overrides.locale.clone(), locale, String::new());
     let (background, background_source) = pick(overrides.background, None, Background::Dark);
     let (title, title_source) = pick(overrides.title, rules.title, false);
+    let (images, images_source) = pick(overrides.images, None, Images::None);
+    let (cell_size, cell_size_source) = pick(overrides.cell_size.map(Some), None, None);
 
     CapsReport {
         caps: Caps {
@@ -468,6 +497,8 @@ pub fn detect_on(
             glyphs,
             background,
             title,
+            images,
+            cell_size,
         },
         sources: Sources {
             color: color_source,
@@ -487,6 +518,8 @@ pub fn detect_on(
             glyphs: glyphs_source,
             background: background_source,
             title: title_source,
+            images: images_source,
+            cell_size: cell_size_source,
         },
         query: QueryReport::empty(QueryState::None),
         may_be_vte,

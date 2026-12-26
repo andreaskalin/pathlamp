@@ -195,14 +195,15 @@ fn the_version_reply_keeps_no_control_characters() {
 
 #[test]
 fn what_is_neither_key_nor_reply_is_ignored_whole() {
-    // Mouse, focus, a kitty key, XTGETTCAP, an APC, an unknown OSC.
+    // Mouse, focus, a kitty key, XTGETTCAP, an APC that is no reply to
+    // a graphics query, an unknown OSC.
     for bytes in [
         &b"\x1b[<0;10;5M"[..],
         b"\x1b[M #!",
         b"\x1b[I",
         b"\x1b[97u",
         b"\x1bP0+r5463\x1b\\",
-        b"\x1b_Gi=1;OK\x1b\\",
+        b"\x1b_G\x1b\\",
         b"\x1b]52;c;aGk=\x07",
     ] {
         assert_eq!(decode(bytes), vec![Token::Ignored], "{bytes:?}");

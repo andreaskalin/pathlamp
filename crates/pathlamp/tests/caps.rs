@@ -42,6 +42,9 @@ fn run_term_caps_returns_json_with_every_field_and_its_source() {
         "locale",
         "glyphs",
         "background",
+        "title",
+        "images",
+        "cell_size",
     ];
     for field in fields {
         assert!(json["caps"].get(field).is_some(), "caps.{field}");
@@ -100,7 +103,7 @@ fn caps_on_kitty_without_colorterm_shows_rgb_from_env() {
 #[test]
 fn caps_prints_one_line_per_field() {
     let text = stdout(&pathlamp(&[("TERM", "dumb")], &["caps"]));
-    assert_eq!(text.lines().count(), 17, "{text}");
+    assert_eq!(text.lines().count(), 19, "{text}");
     assert!(text.lines().any(|l| l == "italic: false (env)"), "{text}");
     assert!(text.lines().any(|l| l == "title: false (env)"), "{text}");
     assert!(text.lines().any(|l| l == "locale:  (default)"), "{text}");

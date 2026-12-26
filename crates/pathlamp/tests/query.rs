@@ -16,10 +16,14 @@ use serde_json::{Value, json};
 const TIMEOUT: Duration = Duration::from_secs(10);
 const SIZE: Size = Size { cols: 80, rows: 24 };
 
-/// What the viewer sends just before its first frame: DA2, XTVERSION, the
-/// kitty keyboard flags, DECRQM 2026, the background colour (OSC 11)
-/// and DA1 last.
-const BATCH: &[u8] = b"\x1b[>c\x1b[>0q\x1b[?u\x1b[?2026$p\x1b]11;?\x1b\\\x1b[c";
+/// What the viewer sends just before its first frame begins with DA2,
+/// XTVERSION, the kitty keyboard flags, DECRQM 2026 and the background
+/// colour (OSC 11). What it asks about pictures comes after them, and
+/// DA1 ([`FENCE`]) last.
+const BATCH: &[u8] = b"\x1b[>c\x1b[>0q\x1b[?u\x1b[?2026$p\x1b]11;?\x1b\\";
+
+/// DA1, the end of the batch.
+const FENCE: &[u8] = b"\x1b[c";
 
 /// The replies of a terminal with OSC 52 (DA1 52) and synchronised
 /// output (mode 2026 reset, so supported).
@@ -116,8 +120,15 @@ fn first_frame(screen: &Screen) -> bool {
 /// Waits for the query batch, as a terminal would receive it.
 fn wait_for_batch(harness: &Harness) {
     harness
-        .wait_for_output(|bytes| contains(bytes, BATCH), TIMEOUT)
+        .wait_for_output(|bytes| batch_of(bytes).is_some(), TIMEOUT)
         .unwrap();
+}
+
+/// The query batch in what the viewer wrote, once all of it is there.
+fn batch_of(output: &[u8]) -> Option<&[u8]> {
+    let batch = &output[find(output, BATCH)?..];
+    let fence = find(batch, FENCE)?;
+    Some(&batch[..fence + FENCE.len()])
 }
 
 /// A raw JSON-RPC client of the viewer's socket.
@@ -185,11 +196,12 @@ fn the_batch_goes_out_once_before_the_first_frame() {
     let runtime = RuntimeDir::new();
     let harness = view(&runtime, "");
     let output = harness
-        .wait_for_output(|bytes| contains(bytes, BATCH), TIMEOUT)
+        .wait_for_output(|bytes| batch_of(bytes).is_some(), TIMEOUT)
         .unwrap();
     let batch = find(&output, BATCH).unwrap();
+    let end = batch + batch_of(&output).unwrap().len();
     let frame = find(&output, b"\x1b[2J").unwrap();
-    assert!(batch < frame, "the batch goes out before the first frame");
+    assert!(end <= frame, "the batch goes out before the first frame");
     quit(&harness);
     let output = harness.output();
     assert_eq!(find(&output[batch + 1..], BATCH), None, "sent once");
@@ -201,9 +213,10 @@ fn a_terminal_that_answers_nothing_gets_its_first_frame_without_waiting() {
     // The frame is waited for much shorter than the replies are.
     let harness = view(&runtime, "--query-timeout 60000");
     let output = harness.output();
-    let batch = find(&output, BATCH).expect("asked by the time the first frame is up");
+    let batch = batch_of(&output).expect("asked by the time the first frame is up");
+    let end = find(&output, BATCH).unwrap() + batch.len();
     let frame = find(&output, b"\x1b[2J").unwrap();
-    assert!(batch < frame, "asked before the first frame");
+    assert!(end <= frame, "asked before the first frame");
     let caps = connect(&runtime).call("term.caps");
     assert_eq!(caps["query"]["state"], "pending", "{caps}");
 }
