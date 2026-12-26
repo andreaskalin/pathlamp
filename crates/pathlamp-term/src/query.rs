@@ -857,4 +857,67 @@ mod tests {
         assert_eq!(engine.deadline(now), None);
         assert_eq!(engine.report(now).caps.cell_size, Some(size));
     }
+
+    #[test]
+    fn a_late_reply_to_an_earlier_question_does_not_stand_for_the_last_one() {
+        let start = Instant::now();
+        let mut engine = answered(&Overrides::default(), start);
+        engine.resized();
+        assert!(engine.send(start).is_some());
+        // The first question is given up; then a second one is asked,
+        // and both replies come.
+        let later = start + 2 * TIMEOUT;
+        engine.resized();
+        assert!(engine.send(later).is_some());
+        engine.answer(cells(12), later);
+        engine.answer(cells(13), later);
+        assert_eq!(width(&engine, later), Some(13));
+        assert_eq!(engine.deadline(later), None, "both have come");
+    }
+
+    /// Quitting waits for the question after a resize, so that its
+    /// reply does not come to the shell. The one test that uses the
+    /// process's engine.
+    #[test]
+    fn settling_waits_for_the_question_after_a_resize_until_the_reply_or_the_timeout() {
+        let ask = |timeout| {
+            arm(
+                xterm(&Overrides::default()),
+                vec![Query::Graphics, Query::CellSize],
+                timeout,
+            );
+            let mut out = Vec::new();
+            send_armed(&mut out).unwrap();
+            for reply in answers().into_iter().take(3) {
+                answer(reply);
+            }
+            // The batch is over: nothing to wait for.
+            assert_eq!(deadline(), None);
+            settle();
+            resized();
+            out.clear();
+            send_armed(&mut out).unwrap();
+            assert_eq!(out, Query::CellSize.bytes());
+        };
+        let width = || caps().unwrap().cell_size.unwrap().width;
+
+        ask(Duration::from_secs(60));
+        let begun = Instant::now();
+        let replying = std::thread::spawn(|| {
+            std::thread::sleep(Duration::from_millis(50));
+            answer(cells(12))
+        });
+        settle();
+        assert_eq!(width(), 12, "returned before the reply");
+        assert!(begun.elapsed() < Duration::from_secs(30));
+        assert!(replying.join().unwrap());
+
+        let timeout = Duration::from_millis(100);
+        let begun = Instant::now();
+        ask(timeout);
+        settle();
+        assert!(begun.elapsed() >= timeout);
+        assert!(!answer(cells(12)), "too late");
+        assert_eq!(width(), 9);
+    }
 }

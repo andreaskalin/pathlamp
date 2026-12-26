@@ -864,3 +864,33 @@ fn find(haystack: &[u8], needle: &[u8]) -> Option<usize> {
         .windows(needle.len())
         .position(|window| window == needle)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// What comes of `rest` after a graphics reply was given up on.
+    fn after_a_cut_reply(start: &[u8], rest: &[u8]) -> Vec<Token> {
+        let mut decoder = Decoder::default();
+        decoder.feed(start);
+        assert_eq!(decoder.next(), None);
+        assert_eq!(decoder.flush(), Some(Token::Ignored));
+        decoder.feed(rest);
+        decoder.collect()
+    }
+
+    #[test]
+    fn a_new_sequence_ends_the_rest_of_a_cut_graphics_reply() {
+        let up = Token::Key(KeyEvent::new(KeyCode::Up, KeyModifiers::NONE));
+        assert_eq!(
+            after_a_cut_reply(b"\x1b_Gi=31;O", b"K\x1b[A"),
+            [up.clone()],
+            "in the rest"
+        );
+        assert_eq!(
+            after_a_cut_reply(b"\x1b_Gi=31;OK\x1b", b"[A"),
+            [up],
+            "its ESC before the timeout"
+        );
+    }
+}
