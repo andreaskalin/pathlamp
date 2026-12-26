@@ -60,16 +60,18 @@ pub fn executables(json: &str) -> Vec<TestExe> {
 }
 
 /// Executables that run alone though their name does not end in
-/// `_budget`: two timing tests (a wall-clock ceiling, a ratio of times),
-/// and two that run `cargo build -p pathlamp` with default features in
+/// `_budget`: four with timing tests (a wall-clock ceiling, ratios of
+/// times), and two that run `cargo build -p pathlamp` with default features in
 /// the shared target directory (xtask's docs tests, the pty harness
 /// tests), which would replace the binary the other tests are running,
 /// whatever features they were built with.
-const ALONE: [(&str, &str); 4] = [
+const ALONE: [(&str, &str); 6] = [
     ("pathlamp-layout", "map_compact"),
     ("pathlamp-layout", "long_line_linear"),
     ("xtask", "docs"),
     ("pathlamp-ptytest", "harness"),
+    ("pathlamp-source", "ansi_review"),
+    ("pathlamp-core", "search_shown_cost"),
 ];
 
 /// Whether `exe` runs alone, after the rest.
@@ -416,6 +418,8 @@ mod tests {
             ("pathlamp-search", "fuzzy_budget"),
             ("pathlamp-layout", "map_compact"),
             ("pathlamp-layout", "long_line_linear"),
+            ("pathlamp-source", "ansi_review"),
+            ("pathlamp-core", "search_shown_cost"),
             ("xtask", "docs"),
             ("pathlamp-ptytest", "harness"),
         ] {

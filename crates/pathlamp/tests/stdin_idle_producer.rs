@@ -4,7 +4,10 @@
 //! killed and reaped on drop.
 
 mod common;
+#[path = "../../../test-support/in_turns.rs"]
+mod in_turns;
 
+use in_turns::in_turns;
 use std::fs;
 use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
@@ -109,9 +112,17 @@ fn rig() -> Rig {
 
 #[test]
 fn an_open_pipe_with_nothing_written_opens_an_empty_document_at_once() {
-    let mut rig = rig();
-    let (opened, took) = rig.ctl(Duration::from_secs(10), &["doc.open", "path=-"]);
-    assert!(took < OPEN_WITHIN, "doc.open took {took:?}");
+    // A busy machine can make any one run slow: the fastest of some counts.
+    let mut last = None;
+    let open = || {
+        let rig = rig();
+        let (opened, took) = rig.ctl(Duration::from_secs(10), &["doc.open", "path=-"]);
+        last = Some((rig, opened));
+        [took]
+    };
+    in_turns(1, open, |&[took]| took < OPEN_WITHIN)
+        .unwrap_or_else(|[took]| panic!("doc.open took {took:?}"));
+    let (mut rig, opened) = last.expect("one run at least");
     assert_eq!(opened["path"], "-", "{opened}");
 
     // The producer writes at last: it shows by doc.reloaded.

@@ -16,10 +16,14 @@ use serde_json::{Value, json};
 const TIMEOUT: Duration = Duration::from_secs(10);
 const SIZE: Size = Size { cols: 80, rows: 24 };
 
-/// What the viewer sends just before its first frame: DA2, XTVERSION, the
-/// kitty keyboard flags, DECRQM 2026, the background colour (OSC 11)
-/// and DA1 last.
-const BATCH: &[u8] = b"\x1b[>c\x1b[>0q\x1b[?u\x1b[?2026$p\x1b]11;?\x1b\\\x1b[c";
+/// What the viewer sends just before its first frame begins with DA2,
+/// XTVERSION, the kitty keyboard flags, DECRQM 2026 and the background
+/// colour (OSC 11). What it asks about pictures comes after them, and
+/// DA1 ([`FENCE`]) last.
+const BATCH: &[u8] = b"\x1b[>c\x1b[>0q\x1b[?u\x1b[?2026$p\x1b]11;?\x1b\\";
+
+/// DA1, the end of the batch.
+const FENCE: &[u8] = b"\x1b[c";
 
 /// The replies of a terminal with OSC 52 (DA1 52) and synchronised
 /// output (mode 2026 reset, so supported).
@@ -29,6 +33,13 @@ const VERSION: &[u8] = b"\x1bP>|kitty(0.35.2)\x1b\\";
 const SYNC: &[u8] = b"\x1b[?2026;2$y";
 const DARK_BACKGROUND: &[u8] = b"\x1b]11;rgb:1e1e/1e1e/2e2e\x1b\\";
 const LIGHT_BACKGROUND: &[u8] = b"\x1b]11;rgb:efef/f1f1/f5f5\x1b\\";
+
+/// How a graphics query begins, and every other graphics sequence.
+const GRAPHICS: &[u8] = b"\x1b_G";
+/// The query for the size of a cell in pixels.
+const CELL_SIZE: &[u8] = b"\x1b[16t";
+/// Cells 9 pixels wide and 20 high: the height comes first.
+const CELL_SIZE_REPLY: &[u8] = b"\x1b[6;20;9t";
 
 fn pathlamp() -> &'static Path {
     Path::new(env!("CARGO_BIN_EXE_pathlamp"))
@@ -90,13 +101,18 @@ fn view(runtime: &RuntimeDir, args: &str) -> Harness {
 }
 
 fn view_file(runtime: &RuntimeDir, args: &str, file: &Path) -> Harness {
+    view_in(runtime, args, file, shell())
+}
+
+/// [`view_file`] in the terminal and environment of `options`.
+fn view_in(runtime: &RuntimeDir, args: &str, file: &Path, options: Options) -> Harness {
     let line = format!(
         "XDG_RUNTIME_DIR='{}' exec '{}' {args} --session q '{}'",
         runtime.0.path().display(),
         pathlamp().display(),
         file.display()
     );
-    let harness = Harness::spawn(Path::new("/bin/sh"), &["-c", &line], SIZE, shell()).unwrap();
+    let harness = Harness::spawn(Path::new("/bin/sh"), &["-c", &line], SIZE, options).unwrap();
     harness.wait_for(first_frame, TIMEOUT).unwrap();
     harness
 }
@@ -116,8 +132,15 @@ fn first_frame(screen: &Screen) -> bool {
 /// Waits for the query batch, as a terminal would receive it.
 fn wait_for_batch(harness: &Harness) {
     harness
-        .wait_for_output(|bytes| contains(bytes, BATCH), TIMEOUT)
+        .wait_for_output(|bytes| batch_of(bytes).is_some(), TIMEOUT)
         .unwrap();
+}
+
+/// The query batch in what the viewer wrote, once all of it is there.
+fn batch_of(output: &[u8]) -> Option<&[u8]> {
+    let batch = &output[find(output, BATCH)?..];
+    let fence = find(batch, FENCE)?;
+    Some(&batch[..fence + FENCE.len()])
 }
 
 /// A raw JSON-RPC client of the viewer's socket.
@@ -185,11 +208,12 @@ fn the_batch_goes_out_once_before_the_first_frame() {
     let runtime = RuntimeDir::new();
     let harness = view(&runtime, "");
     let output = harness
-        .wait_for_output(|bytes| contains(bytes, BATCH), TIMEOUT)
+        .wait_for_output(|bytes| batch_of(bytes).is_some(), TIMEOUT)
         .unwrap();
     let batch = find(&output, BATCH).unwrap();
+    let end = batch + batch_of(&output).unwrap().len();
     let frame = find(&output, b"\x1b[2J").unwrap();
-    assert!(batch < frame, "the batch goes out before the first frame");
+    assert!(end <= frame, "the batch goes out before the first frame");
     quit(&harness);
     let output = harness.output();
     assert_eq!(find(&output[batch + 1..], BATCH), None, "sent once");
@@ -201,9 +225,10 @@ fn a_terminal_that_answers_nothing_gets_its_first_frame_without_waiting() {
     // The frame is waited for much shorter than the replies are.
     let harness = view(&runtime, "--query-timeout 60000");
     let output = harness.output();
-    let batch = find(&output, BATCH).expect("asked by the time the first frame is up");
+    let batch = batch_of(&output).expect("asked by the time the first frame is up");
+    let end = find(&output, BATCH).unwrap() + batch.len();
     let frame = find(&output, b"\x1b[2J").unwrap();
-    assert!(batch < frame, "asked before the first frame");
+    assert!(end <= frame, "asked before the first frame");
     let caps = connect(&runtime).call("term.caps");
     assert_eq!(caps["query"]["state"], "pending", "{caps}");
 }
@@ -351,6 +376,8 @@ fn no_query_sends_no_query_bytes() {
         b"\x1b[?2026$p",
         b"\x1b]10;?",
         b"\x1b]11;?",
+        GRAPHICS,
+        CELL_SIZE,
     ] {
         assert!(!contains(&output, query), "{query:?} in {output:?}");
     }
@@ -578,4 +605,250 @@ fn no_query_is_dark_and_asks_nothing() {
     let output = written(&harness);
     assert!(title_drawn_in(&output, THEMES.dark));
     assert!(!contains(output.as_bytes(), b"\x1b]11;?"));
+}
+
+/// How often `needle` is in `haystack`.
+fn count(haystack: &[u8], needle: &[u8]) -> usize {
+    haystack
+        .windows(needle.len())
+        .filter(|window| *window == needle)
+        .count()
+}
+
+/// What a terminal says to the graphics query in `batch`, under the id
+/// it was asked with. Without such a query, under some id.
+fn graphics_reply(batch: &[u8], message: &str) -> Vec<u8> {
+    let id = find(batch, GRAPHICS)
+        .map(|at| String::from_utf8_lossy(&batch[at + GRAPHICS.len()..]).into_owned())
+        .and_then(|query| {
+            let control = query.split([';', '\x1b']).next()?.to_owned();
+            control
+                .split(',')
+                .find_map(|pair| pair.strip_prefix("i=").map(str::to_owned))
+        })
+        .unwrap_or_else(|| "31".to_owned());
+    format!("\x1b_Gi={id};{message}\x1b\\").into_bytes()
+}
+
+/// The images, their source, the cell size and its source.
+fn pictures(caps: &Value) -> Value {
+    json!([
+        caps["caps"]["images"],
+        caps["sources"]["images"],
+        caps["caps"]["cell_size"],
+        caps["sources"]["cell_size"],
+    ])
+}
+
+#[test]
+fn a_terminal_that_answers_both_questions_about_pictures_shows_them() {
+    let runtime = RuntimeDir::new();
+    let harness = view(&runtime, "--query-timeout 60000");
+    let mut client = connect(&runtime);
+    wait_for_batch(&harness);
+    let batch = batch_of(&harness.output()).unwrap().to_vec();
+    assert_eq!(count(&batch, GRAPHICS), 1, "{batch:?}");
+    assert_eq!(count(&batch, CELL_SIZE), 1, "{batch:?}");
+    // The first frame is up, and has waited for nothing.
+    assert_eq!(
+        pictures(&client.call("term.caps")),
+        json!(["none", "default", null, "default"])
+    );
+    let start = client.call("view.info");
+
+    let ok = graphics_reply(&batch, "OK");
+    let replies = [&ok, CELL_SIZE_REPLY, DA1, DARK_BACKGROUND].concat();
+    harness.send_bytewise(&replies).unwrap();
+    let caps = client.caps_when("answered");
+    assert_eq!(
+        pictures(&caps),
+        json!(["kitty", "query", {"width": 9, "height": 20}, "query"])
+    );
+    assert_eq!(client.call("view.info"), start, "no reply was a key");
+    quit(&harness);
+}
+
+#[test]
+fn a_terminal_that_leaves_out_one_answer_or_is_late_or_says_no_shows_no_pictures() {
+    let known = json!({"width": 9, "height": 20});
+    /// What is sent, given the batch: the background colour comes last,
+    /// and is waited for, so that all of it has been read by then.
+    type Answers = fn(&[u8]) -> Vec<u8>;
+    let cases: [(&str, Answers, Value); 7] = [
+        ("neither", |_| DA1.to_vec(), Value::Null),
+        (
+            "no cell size",
+            |batch| [&graphics_reply(batch, "OK"), DA1].concat(),
+            Value::Null,
+        ),
+        (
+            "no graphics",
+            |_| [CELL_SIZE_REPLY, DA1].concat(),
+            known.clone(),
+        ),
+        (
+            "an error",
+            |batch| {
+                let error = graphics_reply(batch, "EINVAL:not here");
+                [&error, CELL_SIZE_REPLY, DA1].concat()
+            },
+            known.clone(),
+        ),
+        (
+            "graphics late",
+            |batch| [CELL_SIZE_REPLY, DA1, &graphics_reply(batch, "OK")].concat(),
+            known,
+        ),
+        (
+            "cell size late",
+            |batch| [&graphics_reply(batch, "OK"), DA1, CELL_SIZE_REPLY].concat(),
+            Value::Null,
+        ),
+        (
+            "cells of no height",
+            |batch| [&graphics_reply(batch, "OK"), &b"\x1b[6;0;9t"[..], DA1].concat(),
+            Value::Null,
+        ),
+    ];
+    for (name, answers, size) in cases {
+        let runtime = RuntimeDir::new();
+        let harness = view(&runtime, "--query-timeout 60000");
+        let mut client = connect(&runtime);
+        wait_for_batch(&harness);
+        let start = client.call("view.info");
+        let batch = batch_of(&harness.output()).unwrap().to_vec();
+        harness
+            .send_raw(&[&answers(&batch), DARK_BACKGROUND].concat())
+            .unwrap();
+        let caps = client.caps_when("answered");
+        let source = if size.is_null() { "default" } else { "query" };
+        assert_eq!(
+            pictures(&caps),
+            json!(["none", "default", size, source]),
+            "{name}"
+        );
+        assert_eq!(
+            client.call("view.info"),
+            start,
+            "{name}: no reply was a key"
+        );
+        quit(&harness);
+    }
+}
+
+/// tmux takes a graphics sequence for a title, and says so in `TMUX`,
+/// or over ssh in `TERM` alone; GNU screen as well.
+#[test]
+fn in_tmux_and_screen_nothing_is_written_about_pictures() {
+    let tmux = ("TMUX", "/nonexistent/tmux-1000/default,1,0");
+    let zellij = ("ZELLIJ", "0");
+    /// `TERM`, the variables beside it, and how often each is asked.
+    type Case<'a> = (&'a str, &'a [(&'a str, &'a str)], usize);
+    let cases: [Case; 6] = [
+        ("xterm-256color", &[tmux], 0),
+        ("xterm-256color", &[tmux, zellij], 0),
+        ("tmux-256color", &[], 0),
+        ("screen", &[], 0),
+        // The control: these are asked.
+        ("xterm-256color", &[], 1),
+        ("xterm-256color", &[zellij], 1),
+    ];
+    for (term, vars, times) in cases {
+        let runtime = RuntimeDir::new();
+        let options = Options {
+            term: term.into(),
+            env: vars
+                .iter()
+                .map(|(name, value)| ((*name).into(), (*value).into()))
+                .collect(),
+            ..shell()
+        };
+        let harness = view_in(&runtime, "--query-timeout 60000", &file(), options);
+        let mut client = connect(&runtime);
+        wait_for_batch(&harness);
+        harness.send_raw(&[DA1, DARK_BACKGROUND].concat()).unwrap();
+        client.caps_when("answered");
+        quit(&harness);
+        let output = harness.output();
+        assert_eq!(count(&output, GRAPHICS), times, "{term} {vars:?}");
+        assert_eq!(count(&output, CELL_SIZE), times, "{term} {vars:?}");
+    }
+}
+
+/// Erases the screen: at the start of every full redraw.
+const ERASE: &[u8] = b"\x1b[2J";
+
+/// Resizes the terminal; how much had been written before.
+fn resize(harness: &Harness, size: Size) -> usize {
+    let written = harness.output().len();
+    harness.resize(size).unwrap();
+    written
+}
+
+/// A changed font size changes how many cells fit, and how large they
+/// are.
+#[test]
+fn after_a_resize_the_viewer_asks_for_the_cell_size_before_it_draws_and_takes_the_answer() {
+    let runtime = RuntimeDir::new();
+    let harness = view(&runtime, "--query-timeout 60000");
+    let mut client = connect(&runtime);
+    wait_for_batch(&harness);
+    let batch = batch_of(&harness.output()).unwrap().to_vec();
+    let ok = graphics_reply(&batch, "OK");
+    harness
+        .send_raw(&[&ok, CELL_SIZE_REPLY, DA1, DARK_BACKGROUND].concat())
+        .unwrap();
+    client.caps_when("answered");
+
+    for (size, reply, cell) in [
+        (
+            Size { cols: 60, rows: 18 },
+            &b"\x1b[6;26;12t"[..],
+            json!({"width": 12, "height": 26}),
+        ),
+        (SIZE, CELL_SIZE_REPLY, json!({"width": 9, "height": 20})),
+    ] {
+        let before = resize(&harness, size);
+        // Asked, and the frame after it.
+        let output = harness
+            .wait_for_output(
+                |bytes| {
+                    find(&bytes[before..], CELL_SIZE)
+                        .is_some_and(|asked| contains(&bytes[before + asked..], ERASE))
+                },
+                TIMEOUT,
+            )
+            .unwrap();
+        assert_eq!(count(&output, GRAPHICS), 1, "the cell size alone");
+        let start = client.call("view.info");
+        harness.send_bytewise(reply).unwrap();
+        let caps = until("the new cell size", || {
+            let caps = client.call("term.caps");
+            (caps["caps"]["cell_size"] == cell).then_some(caps)
+        });
+        assert_eq!(pictures(&caps), json!(["kitty", "query", cell, "query"]));
+        assert_eq!(client.call("view.info"), start, "the reply was no key");
+    }
+    quit(&harness);
+    assert_eq!(count(&harness.output(), CELL_SIZE), 3, "once a resize");
+}
+
+#[test]
+fn after_a_resize_nothing_is_asked_where_there_are_no_pictures() {
+    let runtime = RuntimeDir::new();
+    let harness = view(&runtime, "--query-timeout 60000");
+    let mut client = connect(&runtime);
+    wait_for_batch(&harness);
+    harness
+        .send_raw(&[CELL_SIZE_REPLY, DA1, DARK_BACKGROUND].concat())
+        .unwrap();
+    client.caps_when("answered");
+    let before = resize(&harness, Size { cols: 60, rows: 18 });
+    harness
+        .wait_for_output(|bytes| contains(&bytes[before..], ERASE), TIMEOUT)
+        .unwrap();
+    quit(&harness);
+    let output = harness.output();
+    assert_eq!(count(&output, CELL_SIZE), 1, "in the batch alone");
+    assert_eq!(count(&output, GRAPHICS), 1, "in the batch alone");
 }

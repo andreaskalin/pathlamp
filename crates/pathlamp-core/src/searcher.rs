@@ -505,6 +505,7 @@ mod tests {
     use std::sync::mpsc::{self, Receiver, Sender};
 
     use super::*;
+    use crate::in_turns::in_turns;
 
     const WAIT: Duration = Duration::from_millis(8);
     /// How long anything may take that only a fault delays.
@@ -657,19 +658,26 @@ mod tests {
 
     #[test]
     fn a_turn_waits_once_however_much_it_asks() {
-        let (mut searcher, _go, _wakes) = held();
         let wait = Duration::from_millis(200);
-        searcher.set_wait(Some(wait));
-        let text = text();
-        let started = Instant::now();
-        for pattern in ["t", "tw", "two", "two"] {
-            assert_eq!(searcher.ask(question(&text, pattern), Wait::Turn), None);
-        }
-        let turn = started.elapsed();
-        assert!(turn >= wait && turn < 2 * wait, "{turn:?}");
-        searcher.new_turn();
-        assert_eq!(searcher.ask(question(&text, "two"), Wait::Turn), None);
-        assert!(started.elapsed() >= 2 * wait, "the next one waits again");
+        // A busy machine can make the one wait longer: the fastest turn of
+        // some counts.
+        let turns = || {
+            let (mut searcher, _go, _wakes) = held();
+            searcher.set_wait(Some(wait));
+            let text = text();
+            let started = Instant::now();
+            for pattern in ["t", "tw", "two", "two"] {
+                assert_eq!(searcher.ask(question(&text, pattern), Wait::Turn), None);
+            }
+            let turn = started.elapsed();
+            assert!(turn >= wait, "{turn:?}");
+            searcher.new_turn();
+            assert_eq!(searcher.ask(question(&text, "two"), Wait::Turn), None);
+            assert!(started.elapsed() >= 2 * wait, "the next one waits again");
+            [turn]
+        };
+        in_turns(1, turns, |&[turn]| turn < 2 * wait)
+            .unwrap_or_else(|[turn]| panic!("{turn:?} for one wait of {wait:?}"));
     }
 
     #[test]

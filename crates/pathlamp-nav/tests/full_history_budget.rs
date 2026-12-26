@@ -17,10 +17,17 @@
 //! The right column is the algorithm before lines were told apart by their
 //! neighbours (the parent of commit 041754fd).
 
+#[path = "../../../test-support/in_turns.rs"]
+mod in_turns;
+#[path = "../../../test-support/thread_time.rs"]
+mod thread_time;
+
+use in_turns::in_turns;
 use std::collections::HashMap;
 use std::fmt::Write as _;
 use std::hint::black_box;
-use std::time::{Duration, Instant};
+use std::time::Duration;
+use thread_time::thread_time;
 
 use pathlamp_model::{Location, View};
 use pathlamp_nav::{HistoryStack, ReAnchor};
@@ -76,19 +83,16 @@ fn history(text: &TextStore) -> HistoryStack {
 
 /// The time to put every line of both texts in a map, and to look each up
 /// again: work of the same kind, on the same machine under the same load.
-/// The fastest of five.
 fn reference(old: &str, new: &str) -> Duration {
-    let run = || {
-        let started = Instant::now();
+    thread_time(|| {
         let mut lines: HashMap<&str, Vec<usize>> = HashMap::new();
         for (n, line) in new.lines().enumerate() {
             lines.entry(line).or_default().push(n);
         }
         let found = old.lines().filter(|line| lines.contains_key(line));
         black_box(found.count());
-        started.elapsed()
-    };
-    (0..5).map(|_| run()).min().unwrap()
+    })
+    .1
 }
 
 /// Finds a full history of `old` again in `new` within `budget` times the
@@ -101,27 +105,29 @@ fn moved_by(what: &str, old: &str, new: &str, budget: f64) -> Vec<isize> {
     let history = history(&old);
     let line = |l: &Location| l.pos.line.cast_signed();
     let before: Vec<isize> = history.entries().iter().map(line).collect();
-    // Another program can take the machine for a while: a run that is too
-    // slow is made again, twice at most.
-    let mut runs = 0;
-    let history = loop {
-        let mut history = history.clone();
-        let started = Instant::now();
-        let places = ReAnchor::new(&old, &new, &[], &[]);
-        history.map_path(PATH, |location| places.location(location).0);
-        let took = started.elapsed();
-        let reference = reference(old.text(), new.text());
-        let times = took.as_secs_f64() / reference.as_secs_f64();
-        println!("{ENTRIES} entries, {what}: {took:?}, {times:.1} times {reference:?}");
-        runs += 1;
-        if times < budget {
-            break history;
-        }
-        assert!(
-            runs < 3,
-            "{took:?}, {times:.1} times {reference:?}, for {what}"
-        );
+    let mut moved = history.clone();
+    let round = || {
+        moved = history.clone();
+        let ((), took) = thread_time(|| {
+            let places = ReAnchor::new(&old, &new, &[], &[]);
+            moved.map_path(PATH, |location| places.location(location).0);
+        });
+        [took, reference(old.text(), new.text())]
     };
+    let times = |[took, reference]: [Duration; 2]| took.as_secs_f64() / reference.as_secs_f64();
+    let fastest = in_turns(3, round, |&pair| times(pair) < budget);
+    let report = |pair: [Duration; 2]| {
+        let [took, reference] = pair;
+        format!(
+            "{ENTRIES} entries, {what}: {took:?}, {:.1} times {reference:?}",
+            times(pair)
+        )
+    };
+    match fastest {
+        Ok(pair) => println!("{}", report(pair)),
+        Err(pair) => panic!("{}", report(pair)),
+    }
+    let history = moved;
     let after = history.entries().iter().map(line);
     after.zip(before).map(|(a, b)| a - b).collect()
 }

@@ -57,8 +57,8 @@ impl KeysState {
 #[derive(Deserialize, JsonSchema)]
 struct EffectiveParams {
     /// The context to resolve: `document`, `toc`, `dir`, `results`,
-    /// `prompt`, `hints`, `select`, `help`, `cursor` or `record`. Omitted:
-    /// `document`.
+    /// `prompt`, `hints`, `select`, `help`, `cursor`, `record` or `link`.
+    /// Omitted: `document`.
     #[serde(default)]
     context: Option<String>,
     /// `json` (the default) or `markdown`: a cheat sheet with a table per
@@ -95,7 +95,8 @@ struct BindingInfo {
     /// The layer the binding comes from: `base`, `profile:<name>` or `user`.
     origin: String,
     /// The context holding the binding: the requested one, or the one it
-    /// falls through to (`document` for `toc`, `dir`, `results` and `help`).
+    /// falls through to (`document` for `toc`, `dir`, `results`, `help` and
+    /// `link`).
     context: String,
     /// A short label for the bound command string, from the label table
     /// (`profiles/labels.toml`); omitted when the table does not have it.
@@ -493,12 +494,17 @@ fn counted_commands(registry: &Registry, resolutions: &[Resolution]) -> HashSet<
         .collect()
 }
 
+/// The pending-sequence timeout elapsed: the pending binding, if any, and
+/// nothing is typed any more.
+fn elapse(state: &mut KeysState) -> Option<Resolution> {
+    state.in_flight = None;
+    state.resolver.timeout()
+}
+
 /// The pending-sequence timeout elapsed: resolves the pending binding,
 /// if any, and runs it through `registry`.
 pub(crate) fn key_timeout(registry: &mut Registry) -> Vec<Ran> {
-    let state = keys_state(registry);
-    state.in_flight = None;
-    let resolutions = state.resolver.timeout().into_iter().collect();
+    let resolutions = elapse(keys_state(registry)).into_iter().collect();
     let fed = Fed {
         resolutions,
         pending_timeout: None,
@@ -522,6 +528,17 @@ pub(crate) fn contexts_mut(registry: &mut Registry) -> &mut ContextStack {
     let state = keys_state(registry);
     state.resolver.reset();
     state.in_flight = None;
+    &mut state.contexts
+}
+
+/// The active key contexts, as [`contexts_mut`] gives them, with what is
+/// typed kept: a count goes on, and a sequence begun ends by the bindings
+/// it began with.
+pub(crate) fn contexts_mut_keeping_typed(registry: &mut Registry) -> &mut ContextStack {
+    let state = keys_state(registry);
+    if !state.resolver.pending_keys().is_empty() {
+        freeze_pending(state);
+    }
     &mut state.contexts
 }
 
@@ -853,7 +870,7 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
                 }
             }
             if p.wait
-                && let Some(resolution) = ctx.state_mut().resolver.timeout()
+                && let Some(resolution) = elapse(ctx.state_mut())
             {
                 dispatched.push(run_in(ctx, resolution).into());
             }

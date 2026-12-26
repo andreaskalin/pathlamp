@@ -4,6 +4,10 @@
 //! `/^$`. The reference is the same key on a run of a tenth of the length,
 //! measured here.
 
+#[path = "../../../test-support/in_turns.rs"]
+mod in_turns;
+
+use in_turns::in_turns;
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
@@ -74,17 +78,12 @@ fn viewer(open: &str, close: &str, run: usize) -> (EventLoop, TempDir) {
     (view, tmp)
 }
 
-/// The fastest of nine times `key` is pressed and the screen drawn.
+/// The time of one press of `key` and the drawing of the screen.
 fn pressed(view: &mut EventLoop, key: &str) -> Duration {
-    (0..9)
-        .map(|_| {
-            let started = Instant::now();
-            ok(view, "keys.feed", json!({ "keys": key }));
-            view.draw().unwrap();
-            started.elapsed()
-        })
-        .min()
-        .expect("some keys")
+    let started = Instant::now();
+    ok(view, "keys.feed", json!({ "keys": key }));
+    view.draw().unwrap();
+    started.elapsed()
 }
 
 /// How many rows have a cell reversed: the marks.
@@ -97,11 +96,12 @@ fn marked(view: &EventLoop) -> usize {
     rows.filter(|&y| (0..WIDTH).any(|x| reversed(x, y))).count()
 }
 
-/// What `j` costs without a search, and `j` and `n` with one.
-fn costs(open: &str, close: &str, run: usize) -> [(&'static str, Duration); 3] {
-    let (mut view, _tmp) = viewer(open, close, run);
-    let plain = pressed(&mut view, "j");
-    assert_eq!(marked(&view), 0, "the premise");
+/// Two viewers on a run of `run` empty lines: one without a search, and
+/// one that has marked them.
+fn viewers(open: &str, close: &str, run: usize) -> [(EventLoop, TempDir); 2] {
+    let plain = viewer(open, close, run);
+    assert_eq!(marked(&plain.0), 0, "the premise");
+    let (mut view, tmp) = viewer(open, close, run);
     ok(
         &mut view,
         "search.start",
@@ -111,18 +111,41 @@ fn costs(open: &str, close: &str, run: usize) -> [(&'static str, Duration); 3] {
     view.draw().unwrap();
     let rows = marked(&view);
     assert!(rows > 50, "the premise: {rows} rows marked");
-    let moved = pressed(&mut view, "j");
-    let next = pressed(&mut view, "n");
-    [("`j`", plain), ("`j` with marks", moved), ("`n`", next)]
+    [plain, (view, tmp)]
 }
 
+const KEYS: [&str; 3] = ["`j`", "`j` with marks", "`n`"];
+
 fn assert_bounded(open: &str, close: &str) {
-    let short = costs(open, close, RUN);
-    let long = costs(open, close, 10 * RUN);
-    println!("{open}: {short:?}, ten times the run {long:?}");
-    for ((key, short), (_, long)) in short.into_iter().zip(long) {
-        assert!(long < short * TIMES, "{open} {key}: {short:?}, {long:?}");
-    }
+    let [mut short, mut short_marked] = viewers(open, close, RUN);
+    let [mut long, mut long_marked] = viewers(open, close, 10 * RUN);
+    // Of each key, the short run and then the long one.
+    let round = || {
+        [
+            pressed(&mut short.0, "j"),
+            pressed(&mut long.0, "j"),
+            pressed(&mut short_marked.0, "j"),
+            pressed(&mut long_marked.0, "j"),
+            pressed(&mut short_marked.0, "n"),
+            pressed(&mut long_marked.0, "n"),
+        ]
+    };
+    let fastest = in_turns(9, round, |times: &[Duration; 6]| {
+        times.chunks(2).all(|pair| pair[1] < pair[0] * TIMES)
+    });
+    let (Ok(times) | Err(times)) = &fastest;
+    let lines: Vec<String> = KEYS
+        .iter()
+        .zip(times.chunks(2))
+        .map(|(key, pair)| {
+            format!(
+                "{open} {key}: {:?}, ten times the run {:?}",
+                pair[0], pair[1]
+            )
+        })
+        .collect();
+    println!("{lines:#?}");
+    assert!(fastest.is_ok(), "{lines:#?}");
 }
 
 #[test]

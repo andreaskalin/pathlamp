@@ -9,6 +9,8 @@
 
 #![cfg(unix)]
 
+#[path = "../../../test-support/in_turns.rs"]
+mod in_turns;
 mod no_watch;
 
 use std::fs;
@@ -18,6 +20,7 @@ use std::process::Command;
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
+use in_turns::in_turns;
 use pathlamp_core::Session;
 use pathlamp_layout::Glyphs;
 use pathlamp_term::{Overrides, detect};
@@ -107,17 +110,10 @@ fn time(view: &mut EventLoop) -> Duration {
 fn measure(dir: &Path) {
     let mut short = listing(dir, 5_000);
     let mut long = listing(dir, 20_000);
-    // In turns, so that what loads the machine loads both.
-    let mut times = Vec::new();
-    for _ in 0..5 {
-        times.push((time(&mut short), time(&mut long)));
-    }
-    let best_short = times.iter().map(|t| t.0).min().unwrap();
-    let best_long = times.iter().map(|t| t.1).min().unwrap();
-    assert!(
-        best_long <= best_short * 8,
-        "5000 panes took {best_short:?}, four times as many {best_long:?}: {times:?}"
-    );
+    let round = || [time(&mut short), time(&mut long)];
+    in_turns(3, round, |&[short, long]| long <= short * 8).unwrap_or_else(|[short, long]| {
+        panic!("5000 panes took {short:?}, four times as many {long:?}")
+    });
 }
 
 #[test]

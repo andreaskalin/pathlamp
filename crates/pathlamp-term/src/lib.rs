@@ -7,8 +7,9 @@ mod caps;
 mod degrade;
 
 pub use caps::{
-    Background, Caps, CapsReport, ColorDepth, ColorMode, GlyphSet, KeyboardProtocol, Multiplexer,
-    Overrides, Source, Sources, UnderlineStyle, Unicode, detect, detect_on,
+    Background, Caps, CapsReport, CellSize, ColorDepth, ColorMode, GlyphSet, Images,
+    KeyboardProtocol, Multiplexer, Overrides, Source, Sources, UnderlineStyle, Unicode, detect,
+    detect_on,
 };
 pub use degrade::{Decoration, Degraded, degrade};
 pub mod clipboard;
