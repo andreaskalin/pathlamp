@@ -4,10 +4,13 @@
 //! the rules for the protocol forbid.
 
 mod bench;
-mod frames;
 mod png;
+mod terminal;
+mod terminal_tests;
+// A Windows console does not pass graphics on to the test.
+#[cfg(unix)]
+mod ends;
+mod frames;
 mod property;
 mod restoring;
 mod sending;
-mod terminal;
-mod terminal_tests;
