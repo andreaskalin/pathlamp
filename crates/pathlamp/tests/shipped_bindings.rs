@@ -1,8 +1,12 @@
-//! What is wrong with a command string, going by the commands as
-//! `rpc.discover` of the binary describes them: the binary has every
-//! extension. The command is not run.
+//! Every key of every shipped profile runs a command that exists, with
+//! the parameters that command requires and with values its schema
+//! takes. Nothing is run: the bindings are read with `keys.effective`
+//! and the commands as `rpc.discover` describes them, both from the
+//! binary, which has every extension.
 
 mod common;
+
+use std::path::Path;
 
 use pathlamp_command::parse_command_string;
 use serde_json::{Value, json};
@@ -29,6 +33,36 @@ fn run(args: &[&str]) -> Value {
         String::from_utf8_lossy(&output.stderr)
     );
     serde_json::from_slice(&output.stdout).unwrap()
+}
+
+/// The shipped profiles: the files beside `base.toml`, the layer under
+/// each of them, and `labels.toml`, which binds nothing.
+fn profiles() -> Vec<String> {
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../pathlamp-keymap/profiles");
+    let mut names: Vec<String> = std::fs::read_dir(dir)
+        .unwrap()
+        .map(|entry| entry.unwrap().path())
+        .filter(|path| path.extension().is_some_and(|e| e == "toml"))
+        .map(|path| path.file_stem().unwrap().to_str().unwrap().to_owned())
+        .filter(|name| name != "base" && name != "labels")
+        .collect();
+    names.sort();
+    assert!(names.len() >= 3, "{names:?}");
+    names
+}
+
+/// The key contexts: the sections of the key sheet of all of them.
+fn contexts() -> Vec<String> {
+    let sheet = run(&["keys.effective", "format=markdown"]);
+    let contexts: Vec<String> = sheet["markdown"]
+        .as_str()
+        .unwrap()
+        .lines()
+        .filter_map(|line| line.strip_prefix("## "))
+        .map(str::to_owned)
+        .collect();
+    assert!(contexts.len() >= 10, "{contexts:?}");
+    contexts
 }
 
 /// Whether `value` fits `schema`, as far as the types, the choices and
@@ -130,4 +164,35 @@ fn the_check_finds_what_a_binding_can_lack() {
     ] {
         assert_eq!(faults(command, methods), [fault], "{command}");
     }
+}
+
+#[test]
+fn every_binding_of_every_shipped_profile_gives_its_command_what_it_requires() {
+    let discovery = run(&["rpc.discover"]);
+    let methods = discovery["methods"].as_array().unwrap();
+    let contexts = contexts();
+    let mut checked = 0;
+    let mut faulty = Vec::new();
+    for profile in profiles() {
+        for context in &contexts {
+            let asked = format!("context={context}");
+            let effective = run(&["--keys", &profile, "keys.effective", &asked]);
+            for binding in effective["bindings"].as_array().unwrap() {
+                // What a context falls through to is checked as its own.
+                if binding["context"] != json!(context) {
+                    continue;
+                }
+                checked += 1;
+                let command = binding["command"].as_str().unwrap();
+                for fault in faults(command, methods) {
+                    faulty.push(format!(
+                        "{profile} / {context} / `{}`: `{command}`: {fault}",
+                        binding["keys"].as_str().unwrap()
+                    ));
+                }
+            }
+        }
+    }
+    assert!(checked > 300, "only {checked} bindings were read");
+    assert!(faulty.is_empty(), "\n{}", faulty.join("\n"));
 }
