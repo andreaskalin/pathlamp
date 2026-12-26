@@ -62,8 +62,7 @@ fn view_format_goes_between_the_rendered_view_and_the_text_as_written() {
     }
     assert_eq!(v.ok("view.format", json!({})), as_written());
     assert_eq!(v.format(), as_written());
-    // The front matter is above what was at the top.
-    v.ok("view.goto", json!({"target": "top"}));
+    // From the top of the one to the top of the other, front matter and all.
     let source = v.body();
     let lines: Vec<&str> = TEXT.lines().collect();
     assert_eq!(source[..lines.len()], lines, "one source line to a line");

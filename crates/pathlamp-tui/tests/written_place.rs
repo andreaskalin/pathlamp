@@ -235,6 +235,109 @@ fn the_top_line_stays_when_the_cursor_then_fits() {
     assert_eq!(v.place(), before);
 }
 
+/// Lines with no row that a file can start with.
+const STARTS: [&str; 4] = [
+    "---\ntitle: T\nb: 2\n---\n\n",
+    "[r1]: a.md\n[r2]: other.md\n\n",
+    "\n\n\n",
+    "---\na: 1\n---\n\n\n[r1]: a.md\n\n",
+];
+
+/// Who looks at a file from its start wants its start: from the very top of
+/// one view to the very top of the other, the cursor on its text.
+#[test]
+fn from_the_very_top_the_other_view_is_at_its_very_top() {
+    for start in STARTS {
+        let text = format!("{start}# Title\n\n{}", paragraphs(0, 40));
+        let source = text_rows(&text, SIZE, &[]);
+        for (needle, column) in [
+            ("# Title", false),
+            ("paragraph 0", false),
+            ("paragraph 3", false),
+            ("paragraph 3", true),
+        ] {
+            let line = line_of(&text, needle);
+            let mut v = viewer(&text);
+            v.go_to(line);
+            if column {
+                v.ok("view.cursor", json!({"line": line, "col": 4}));
+            }
+            assert_eq!(v.info()["top"], json!(0), "the premise");
+            let rendered = v.place();
+            assert_eq!(rendered.body[0], "# Title", "the premise");
+            for round in 0..2 {
+                v.write_out();
+                assert_eq!(v.info()["top"], json!(0), "{start:?} {needle} {round}");
+                assert_eq!(v.body(), source, "{start:?} {needle} {round}");
+                assert_eq!(v.cursor_row(), needle);
+                assert_eq!(v.line(), line);
+                v.render();
+                assert_eq!(v.place(), rendered, "{start:?} {needle} {round}");
+            }
+        }
+    }
+}
+
+/// And from a line of the start itself, which has no row when rendered.
+#[test]
+fn from_the_first_line_of_the_source_to_the_very_top() {
+    for start in STARTS {
+        let text = format!("{start}# Title\n\n{}", paragraphs(0, 40));
+        let mut v = written(&text);
+        v.go_to(1);
+        assert_eq!(v.info()["top"], json!(0), "the premise");
+        v.render();
+        assert_eq!(v.info()["top"], json!(0), "{start:?}");
+        assert_eq!(v.cursor_row(), "# Title", "{start:?}");
+    }
+}
+
+/// The start is longer than the screen, or leaves no room for the cursor's
+/// line: the top line stays, as anywhere else.
+#[test]
+fn from_the_top_over_a_start_that_leaves_no_room_for_the_cursor() {
+    // 18 rows of document: with `# Title` on line 19 it does not fit, and
+    // on line 18 it is on the last row.
+    for (keys, fits) in [(40, false), (16, false), (15, false), (14, true)] {
+        let front: String = (0..keys).map(|n| format!("k{n}: v\n")).collect();
+        let text = format!("---\n{front}---\n\n# Title\n\n{}", paragraphs(0, 40));
+        let mut v = viewer(&text);
+        v.go_to(line_of(&text, "# Title"));
+        let rendered = v.place();
+        assert_eq!(rendered.body[0], "# Title", "the premise");
+        v.write_out();
+        assert_eq!(v.cursor_row(), "# Title", "{keys} keys");
+        let first = if fits { "---" } else { "# Title" };
+        assert_eq!(v.body()[0], first, "{keys} keys");
+        v.render();
+        assert_eq!(v.place(), rendered, "{keys} keys");
+    }
+}
+
+/// One row down is not the top: the top line stays.
+#[test]
+fn from_one_row_below_the_top_the_top_line_stays() {
+    let items: String = (0..60).map(|n| format!("- item {n} here\n")).collect();
+    let text = format!("---\ntitle: T\n---\n\n{items}");
+    let mut v = viewer(&text);
+    let mut steps = 0;
+    while v.info()["top"] == json!(0) {
+        v.ok("view.scroll", json!({"unit": "line"}));
+        steps += 1;
+        assert!(steps < 60, "the view never scrolled");
+    }
+    assert_eq!(v.info()["top"], json!(1), "the premise");
+    let before = v.place();
+    assert_eq!(before.body[0], "• item 1 here", "the premise");
+    v.write_out();
+    let after = v.place();
+    assert_eq!(after.body[0], "- item 1 here");
+    assert_eq!(after.row, before.row);
+    assert_eq!(v.line(), before.cursor["line"].as_u64().unwrap());
+    v.render();
+    assert_eq!(v.place(), before);
+}
+
 /// The lines between would push the cursor off the screen: it stays on it.
 #[test]
 fn the_cursor_is_on_the_screen_when_the_top_cannot_stay() {

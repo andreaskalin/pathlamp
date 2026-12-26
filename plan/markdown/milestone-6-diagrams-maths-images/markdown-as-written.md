@@ -77,9 +77,10 @@ Traps:
       comments, fences, link targets and table dividers are there.
 - [ ] The cursor stays on its source line, and in the cursor mode on its
       character where both views draw it. The top line stays when the
-      cursor then fits. From a joined paragraph, a wrapped table row, a
-      list in a quote, a code block and a drawn diagram. From a line that
-      renders nothing it goes to the nearest row.
+      cursor then fits, and the very top of the document leads to the very
+      top, front matter included. From a joined paragraph, a wrapped table
+      row, a list in a quote, a code block and a drawn diagram. From a line
+      that renders nothing it goes to the nearest row.
 - [ ] In the source view a match of a search is marked; `sel.yank` copies
       the source line, and a selection the file's text; the next heading,
       the contents pane and a mark land on the right line.

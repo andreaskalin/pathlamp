@@ -131,7 +131,7 @@ fn a_file_switched_back_to_rendered_is_rendered_again() {
 }
 
 /// Left straight after the switch, from the top of the document, where the
-/// front matter is above what was rendered.
+/// front matter is shown above the line the cursor is on.
 #[test]
 fn the_screen_of_the_switch_is_the_one_come_back_to() {
     for (way, steps) in ways() {
