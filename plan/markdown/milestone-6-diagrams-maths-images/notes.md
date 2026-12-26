@@ -24,6 +24,11 @@
 * **Since table-padding-cost came to `main` (2026-12-26):** `main` is
   merged into `mermaid-diagrams` (`e5d8c421`) and an opus implementer is at
   work there. See `git log` in the worktree for how far it is.
+* **picture-capability runs beside it**, since it is in pathlamp-term
+  alone: branch of that name in `../pathlamp-wt/pictures`. Contract
+  `7d88c26f`, tests up to `3a64ad84` (32 fail), read by the orchestrator; an
+  opus implementer is at work. **`xtask red` has not been run on its tests
+  yet**: run it in a worktree of its own when the build slot is free.
 * **The next two stories are adjusted against the code** and split: see
   "Adjusted" in markdown-as-written and mermaid-source. For the
   implementer of mermaid-diagrams: `drawn_search_copy.rs` pins what
