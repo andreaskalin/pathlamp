@@ -704,3 +704,47 @@ fn shift_s_pressed_again_at_once_leaves_the_message() {
         }
     });
 }
+
+// The list after a refused send has no row selected; the one opened
+// because nothing is paired has the first.
+
+#[test]
+fn with_nothing_paired_the_first_row_is_selected() {
+    isolated("with_nothing_paired_the_first_row_is_selected", |s| {
+        let mut v = s.viewer();
+        v.select();
+        v.key("S");
+        v.listed();
+        let row = v.selected().expect("a row is selected");
+        assert!(row.contains("terminal_2"), "{row:?}");
+    });
+}
+
+#[test]
+fn after_a_refused_send_no_row_is_selected_and_enter_picks_nothing() {
+    isolated(
+        "after_a_refused_send_no_row_is_selected_and_enter_picks_nothing",
+        |s| {
+            let mut v = s.viewer();
+            v.pair(&s, "zellij", "terminal_4");
+            v.select();
+            let mut left = panes();
+            left.retain(|p| p["id"] != 4);
+            s.panes(&left);
+            v.key("S");
+            v.listed();
+            assert_eq!(v.selected(), None, "{}", v.all());
+            v.key("enter");
+            v.hold_key("enter", |_, _| {});
+            v.settle();
+            assert!(v.list_is_open(), "{}", v.all());
+            assert_eq!(s.sent(), []);
+            assert_eq!(v.paired("zellij"), "terminal_4");
+            // Moving selects, and Enter then picks.
+            v.key("down");
+            v.key("enter");
+            v.wait("sent to terminal_2");
+            assert_eq!(v.sent(&s, 1), [paste("terminal_2", &refactor(LINES, 1))]);
+        },
+    );
+}
