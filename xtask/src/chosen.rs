@@ -26,6 +26,11 @@ pub struct Choice {
 }
 
 impl Choice {
+    /// Whether no test program is chosen.
+    pub fn is_empty(&self) -> bool {
+        false
+    }
+
     /// Whether the doc tests of `package` run.
     pub fn docs(&self, package: &str) -> bool {
         self.all.contains(package) || self.units.contains(package)
@@ -224,5 +229,23 @@ mod tests {
         ] {
             assert_eq!(ran(file), ALL, "{file}");
         }
+    }
+
+    #[test]
+    fn regressions_and_markdown_away_from_the_code_choose_nothing() {
+        for file in ["proptest-regressions/lib.txt", "README.md", "docs/guide.md"] {
+            assert_eq!(chosen(&[(file, false)]), (vec![], false), "{file}");
+            assert_eq!(chosen(&[(file, true)]), (vec![], false), "{file}");
+        }
+        assert_eq!(
+            ran_of(&[("README.md", false), ("tests/one.rs", false)]),
+            ["one"]
+        );
+    }
+
+    #[test]
+    fn a_choice_of_nothing_says_that_it_is_empty() {
+        let none = choose(&[], &[], &[]);
+        assert!(none.is_empty());
     }
 }
