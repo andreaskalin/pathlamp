@@ -50,6 +50,8 @@ so that I never type a pane id or a command to send code.
     shown and never matched: a pane cannot call itself `claude`.
   * No document is opened, no history entry is made, and `results:user.send_panes` is untouched.
   * Enter while the list is still read, or with no row left, sends nothing and leaves the prompt open.
+  * **Changed** means that the pane's command is not the one its row showed: the reader picked an agent
+    and must not paste into the shell it left behind. It is not paired either.
   * A pane refused at the pick (gone, changed, the viewer's own) sends nothing; the prompt is open
     again with the reason, the rows read anew and the same text kept. A list that cannot be read is
     an error told on the status line, and the prompt closes.
