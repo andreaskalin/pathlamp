@@ -12,6 +12,21 @@ were open then and are done now: the plan's checkboxes and
 
 ## Sessions
 
+**2026-12-26, evening, the session of 0.4. Diagrams are drawn, and pathlamp can show pictures.** Merged, all
+in markdown 6: **picture-capability** (does the terminal show pictures, and how large is a cell),
+**picture-output** (they are sent, placed and deleted; the viewer does not call it yet) and
+**mermaid-diagrams** (flowcharts, sequence, class, state, entity relationship and gantt diagrams as text).
+markdown-as-written (`=`) has its tests and is with its implementer. Decided: P122 (what one chose with
+`=` is kept for the file); the stories after mermaid-diagrams were read against the code and split, 56
+points became 68. The reviews found twenty defects before a merge and four after one: picture-capability
+was merged while its review still ran, and **Ctrl-Z right after a resize typed the terminal's answer at the
+shell**. The mend, a wait, brought three faults of its own (a second Ctrl-Z, or a `q` meant for the shell,
+was carried out after `fg`), which only a second review saw. So: no merge while a review runs, and a mend
+of a wait is reviewed again. Others that reading had missed: every save of a file made all its diagrams
+flicker (the orchestrator's own design); 200 diagrams in a list held the screen for 0.6 s; kitty drops
+pictures by their pixels, not their bytes, and says nothing. Two older faults were filed in release 5:
+continued-without-a-stop and panic-in-a-frame.
+
 **2026-12-26, evening. Sending to an agent, links by key in less, and timing tests.** Merged, all in
 release 5: **table-padding-cost**, **callers-list-fills-itself**, **ansi-ratio-on-runners**,
 **send-picks-the-pane**, **less-follows-links**; on their way: prompt-keeps-the-selection, send-key,
