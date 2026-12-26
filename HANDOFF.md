@@ -42,7 +42,7 @@ history, `main` merged in, `red` and full `ci`, merge, "Verified" paragraph, pus
 * **In progress, worktrees in `../pathlamp-wt/`:**
   * `continued` (continued-without-a-stop): implemented and read; an opus review is at work. Then mend, `red`
     (5f230b4a e0636490 94038ef6 cf177263 9403e432 62f6268b), `ci`, merge.
-  * `further-rows` (further-rows-of-a-record): a test writer is at work; then an opus implementer and a review.
+  * `further-rows` (further-rows-of-a-record): an opus implementer is at work; then a review.
   * `table-measured` (table-measured-without-layout, the first of five for large tables): a test writer is at work.
   * No report from an agent? See `git log` and `git status` in its worktree, and start a new one on the story file.
 * **Ready to do, release 5:** process-substitution-opens; large tables, in this order: table-rows-as-pieces, large-tables-open,
@@ -53,7 +53,7 @@ history, `main` merged in, `red` and full `ci`, merge, "Verified" paragraph, pus
   lower-screen-keeps-cursor, blank-last-line-after-reload,
   heading-letter-over-reload, prompt-over-several-reloads, long-line-reload-cost, fmt-in-parts, click-keeps-the-view,
   undrawn-match-in-a-tall-row, empty-list-asks-its-project, history-pane-current-line, command-line-history-kept, tmux-buffer-left-behind, tab-selects-what-is-seen,
-  prompt-over-a-record and filter-key-in-vi (last).
+  copy-ends-with-the-whole-pair, prompt-over-a-record and filter-key-in-vi (last).
 * **Waiting for CI runs:** long-line-budgets-on-runners (five in a row, from the first run on
   `main` after 2026-12-25); tags-hostile-on-runners (five in a row, from run 51637303209); daily-ci-only-after-a-change (one full run, one skipped);
   stdin-pipe-test-macos (one on an arm64 Mac).
