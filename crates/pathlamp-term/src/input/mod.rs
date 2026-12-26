@@ -636,4 +636,15 @@ mod tests {
         assert_eq!(reads(&dropped), [key('a')]);
         assert_eq!(reads(&[("q", true), ("b", false)]), [key('b')]);
     }
+
+    /// The shell got the rest of it: its end never comes.
+    #[test]
+    fn a_paste_of_which_the_start_was_dropped_does_not_take_the_keys_after_it() {
+        let cut = "\x1b[200~for the sh";
+        assert_eq!(reads(&[(cut, true), ("j", false)]), [key('j')]);
+        // The control: one that is not dropped goes on.
+        let rest = "ell\x1b[201~";
+        let whole = Input::Event(Event::Paste("for the shell".into()));
+        assert_eq!(reads(&[(cut, false), (rest, false)]), [whole]);
+    }
 }
