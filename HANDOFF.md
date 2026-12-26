@@ -48,22 +48,24 @@ history, `main` merged in, `red` and full `ci`, merge, "Verified" paragraph, pus
   * `csv-quotes` (csv-breaks-and-quotes): tests written (`red:` 4), rule settled in the story; **an opus
     implementer is at work** and reports which way it took, counts and cost. Then: diff read, opus review
     (it changes where clicks and searches land), `red`, `ci`, merge.
-  * `rust-version` (rust-version-is-true) and `empty-task` (empty-task-then-definition, tests only): **done**, read;
-    left: `red` for the first (d90205dd 6597a276 8216dfe3), one `ci` together with another story, merge.
-  * `prompt-words` (prompt-open-says-its-words), `panic-frame` (panic-in-a-frame): test writers at work.
+  * **Merged into `send-key` already, for one `ci` of all:** rust-version-is-true, empty-task-then-definition,
+    prompt-open-says-its-words, red-runs-the-commits-own-tests (`red` runs only the commit's own tests), daily-ci-only-after-a-change;
+    all read. `red` runs for send-key's 18 and rust-version's 3 (`red-callers`, `red-two`); the red commits of the
+    other three are checked with the new tool after the `ci`.
+  * `panic-frame` (panic-in-a-frame): implemented and read; an opus review is at work. Then `red`, `ci`, merge.
   * `red-callers`: a detached worktree for red checks; delete it when send-key is merged. No report from
     an agent? See `git log` and `git status` in its worktree, and start a new one on the story file.
 * **Ready to do, release 5:** large tables (after csv-quotes): table-measured-without-layout, table-rows-as-pieces, large-tables-open,
   plain-cell-costs-little, wide-cell-beside-many-columns, large-file-parsed-beside-the-loop (a contract to settle);
   long-list-measured, two-letter-hint-cut, copy-refused-in-vte,
-  test-program-died-on-macos (the first criterion), daily-ci-only-after-a-change, links-to-a-pipe, blank-past-column-65535 (probably mended by wrap-off-in-results: test it),
+  test-program-died-on-macos (the first criterion), links-to-a-pipe, blank-past-column-65535 (probably mended by wrap-off-in-results: test it),
   code-span-places-crlf, back-to-the-row-in-a-changed-file,
   lower-screen-keeps-cursor, blank-last-line-after-reload,
   heading-letter-over-reload, prompt-over-several-reloads, long-line-reload-cost, fmt-in-parts, click-keeps-the-view,
   undrawn-match-in-a-tall-row, empty-list-asks-its-project, history-pane-current-line, command-line-history-kept, tmux-buffer-left-behind, tab-selects-what-is-seen,
   prompt-over-a-record and filter-key-in-vi (last). continued-without-a-stop (after panic-in-a-frame).
 * **Waiting for CI runs:** long-line-budgets-on-runners (five in a row, from the first run on
-  `main` after 2026-12-25); tags-hostile-on-runners (five in a row, from run 51637303209);
+  `main` after 2026-12-25); tags-hostile-on-runners (five in a row, from run 51637303209); daily-ci-only-after-a-change (one full run, one skipped);
   stdin-pipe-test-macos (one on an arm64 Mac).
 * **For Andreas to try:** `untracked/demos-2026-12-26.md`, ten minutes. When it suits: codegraph on
   Windows (question 15 of code 3's notes).
