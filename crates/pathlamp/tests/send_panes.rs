@@ -935,3 +935,25 @@ fn open_false_refuses_a_list_that_cannot_be_read_as_before() {
     let error = scratch.refused(&["user.send_panes", "open=false", "--wait"]);
     assert_error(&error, 1004, "send.panes_unreadable");
 }
+
+// Guard: without `open` the list is still the document, and pairing is a
+// pick, also with one agent.
+
+#[test]
+fn guard_without_open_the_document_opens_and_one_agent_is_not_paired_by_itself() {
+    let scratch = Scratch::new();
+    scratch.panes(&json!([entry(
+        4,
+        "claude",
+        &scratch.dir("elsewhere"),
+        "Review",
+        "agents"
+    )]));
+    let _server = Server::start(&scratch);
+    let result = scratch.call(&["user.send_panes", "--wait"]);
+    assert_eq!(result["path"], DOC, "{result}");
+    assert_eq!(scratch.lines().len(), 2);
+    assert_eq!(scratch.paired(), Value::Null);
+    settle();
+    assert_eq!(scratch.pasted(), Vec::<Vec<String>>::new());
+}

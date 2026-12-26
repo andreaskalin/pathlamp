@@ -1502,3 +1502,37 @@ fn in_tmux_a_pane_gone_at_the_pick_is_told_and_escape_sends_nothing() {
         },
     );
 }
+
+// Guards: what stays.
+
+#[test]
+fn guard_the_heading_finder_and_the_file_finder_still_open() {
+    isolated(
+        "guard_the_heading_finder_and_the_file_finder_still_open",
+        |s| {
+            let mut v = s.viewer();
+            for kind in ["headings", "files"] {
+                v.ok("prompt.open", json!({"kind": kind}));
+                assert!(v.is_open(), "{kind}");
+                v.key("esc");
+                assert!(!v.is_open(), "{kind}");
+            }
+        },
+    );
+}
+
+#[test]
+fn guard_a_send_with_nothing_paired_lists_nothing_and_pastes_nothing() {
+    isolated(
+        "guard_a_send_with_nothing_paired_lists_nothing_and_pastes_nothing",
+        |s| {
+            s.zellij(&[pane(4, "claude", "/srv/proj", "Review")]);
+            let mut v = s.viewer();
+            v.select();
+            let error = v.dispatch("user.send", json!({})).unwrap_err();
+            assert_eq!(error["data"]["kind"], "send.no_target", "{error}");
+            v.settle();
+            assert_eq!(s.calls(), []);
+        },
+    );
+}
