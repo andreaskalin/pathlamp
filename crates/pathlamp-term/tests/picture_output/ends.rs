@@ -8,7 +8,7 @@ use std::cell::RefCell;
 use std::path::Path;
 use std::time::Duration;
 
-use pathlamp_ptytest::{Harness, Options, Signal, Size};
+use pathlamp_ptytest::{Harness, Modes, Options, Signal, Size};
 
 use crate::terminal::Terminal;
 
@@ -111,6 +111,92 @@ fn a_panic_on_another_thread_leaves_the_pictures_where_they_are() {
     let terminal = read(output.as_bytes());
     assert_eq!(terminal.shown().len(), 1);
     assert_eq!(terminal.faults(), [] as [&str; 0]);
+}
+
+/// The panic comes while the lock of the terminal is held.
+#[test]
+fn a_panic_in_a_frame_deletes_the_pictures_before_the_alternate_screen_is_left() {
+    for (step, placed) in [("picture", true), ("half-picture", false)] {
+        let output = output_after(&start(&["enter", step, "frame-panic"]), 101);
+        assert!(output.contains(LEAVE), "{step}: the terminal was not left");
+        let mut terminal = Terminal::new((10, 20));
+        terminal.doubt();
+        terminal.feed(output.as_bytes());
+        nothing_is_left(&terminal, placed);
+    }
+}
+
+/// What sending the small picture and placing it writes.
+fn bytes_of_the_small_picture() -> String {
+    let output = output_after(&start(&["enter", "picture"]), 0);
+    let from = output.find("\x1b_G").unwrap();
+    let placed = from + output[from..].find("a=p").unwrap();
+    let end = placed + output[placed..].find("\x1b\\").unwrap();
+    output[from..end].to_owned()
+}
+
+/// Wherever the turn was cut off, the terminal does not take what gives it
+/// back, nor the message, for a part of the picture.
+#[test]
+fn a_panic_in_a_turn_of_sending_leaves_no_picture_and_shows_its_message() {
+    let picture = bytes_of_the_small_picture();
+    let second = 1 + picture[1..].find("\x1b_G").unwrap();
+    let placing = picture.find("a=p").unwrap();
+    for (place, bytes) in [
+        ("the keys of the first chunk", 10),
+        ("the data of the first chunk", 100),
+        ("the end of the first chunk", second - 1),
+        ("between two chunks", second),
+        ("the keys of the second chunk", second + 6),
+        ("the data of the second chunk", second + 100),
+        ("the placement", placing + 3),
+    ] {
+        let harness = start(&["print", "enter", &format!("turn-panic={bytes}")]);
+        let output = output_after(&harness, 101);
+        assert!(output.contains(LEAVE), "{place}: the terminal was not left");
+        let restored = Modes {
+            raw: false,
+            alternate_screen: false,
+            cursor_visible: true,
+            bracketed_paste: false,
+        };
+        assert_eq!(harness.modes().unwrap(), restored, "{place}");
+        let screen = harness.screen();
+        assert_eq!(screen.rows()[0], "before", "{place}\n{screen}");
+
+        let cut = output.find("\x1b_G").unwrap() + bytes;
+        assert!(
+            output[cut - bytes..].starts_with(&picture[..bytes]),
+            "{place}"
+        );
+        let mut terminal = Terminal::new((10, 20));
+        terminal.feed(&output.as_bytes()[..cut]);
+        terminal.cut_off();
+        terminal.feed(&output.as_bytes()[cut..]);
+        assert_eq!(terminal.faults(), [] as [&str; 0], "{place}");
+        assert!(terminal.is_clean(), "{place}: {:?}", terminal.shown());
+        let mut rows = (0..u32::from(SIZE.rows)).map(|y| terminal.row(y));
+        assert!(
+            rows.any(|row| row.contains("the main thread panics in a turn")),
+            "{place}: no message in {:?}",
+            &output[cut..]
+        );
+    }
+}
+
+/// It neither cuts the picture off nor writes anything into it.
+#[test]
+fn a_panic_on_another_thread_while_a_picture_is_sent_lets_it_come_whole() {
+    for bytes in [10, 100, 6000] {
+        let turn = format!("turn-worker-panic={bytes}");
+        let output = output_after(&start(&["enter", &turn, "leave"]), 0);
+        let (session, after) = output.split_once(LEAVE).unwrap();
+        let (sent, _) = session.split_once("\x1b_Gq=2,a=d").unwrap();
+        assert_eq!(read(sent.as_bytes()).shown().len(), 1, "{turn}");
+        assert!(!session.contains("a worker panics"), "{turn}");
+        assert!(after.contains("a worker panics"), "{turn}: {after:?}");
+        nothing_is_left(&read(output.as_bytes()), true);
+    }
 }
 
 #[test]
