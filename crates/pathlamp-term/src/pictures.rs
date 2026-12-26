@@ -171,14 +171,16 @@ struct Transfer {
     sent: usize,
 }
 
+/// A placement and its number in the terminal.
+type Numbered = (u32, Placement);
+
 /// One thing [`Engine::send`] writes.
 enum Act {
     /// The last run of text once more.
     Repaint,
-    /// The chunk of the picture from this byte on.
-    Chunk(Picture, usize),
-    /// The placement, under this number.
-    Place(Placement, u32),
+    /// The chunk of a picture from this byte on, and with the last one its
+    /// placements: a picture is shown as soon as it is there.
+    Chunk(Picture, usize, Vec<Numbered>),
     /// A picture with its data is deleted.
     Forget(u32),
 }
@@ -194,7 +196,7 @@ pub struct Engine {
     frames: u64,
     held: Vec<Held>,
     /// What is on the screen, each with its number.
-    placed: Vec<(u32, Placement)>,
+    placed: Vec<Numbered>,
     /// The last number given to a placement.
     placements: u32,
     transfer: Option<Transfer>,
@@ -228,8 +230,15 @@ impl Engine {
     /// flushes it.
     pub fn send(&mut self, out: &mut dyn Write, clock: &dyn Fn() -> Instant) -> io::Result<Next> {
         let sent = self.send_a_turn(out, clock);
-        self.cut |= sent.is_err();
+        if sent.is_err() {
+            self.cut_off();
+        }
         sent
+    }
+
+    /// Writing failed, perhaps in the middle of a sequence.
+    pub(crate) fn cut_off(&mut self) {
+        self.cut = true;
     }
 
     fn send_a_turn(
@@ -248,17 +257,18 @@ impl Engine {
             };
             let bytes = self.bytes(&act);
             // The first is written however long it is, or it never would be.
-            let is_full = written + bytes.len() > TURN_BYTES || now - start >= TURN_TIME;
-            if written > 0 && is_full {
+            let is_over = written + bytes.len() > TURN_BYTES || now - start >= TURN_TIME;
+            if written > 0 && is_over {
                 break Next::Now;
             }
-            let is_placement = matches!(act, Act::Place(..));
+            let shows_a_picture =
+                matches!(&act, Act::Chunk(_, _, placements) if !placements.is_empty());
             // Before it is written: if that fails, some of it may be there.
             self.apply(act);
             out.write_all(&bytes)?;
             written += bytes.len();
             now = clock();
-            if is_placement {
+            if shows_a_picture {
                 self.repaint = Some(now + REPAINT);
             }
         };
@@ -274,10 +284,7 @@ impl Engine {
         }
         // No other command may come before the end of a transfer.
         if let Some(Transfer { picture, sent }) = &self.transfer {
-            return Some(Act::Chunk(picture.clone(), *sent));
-        }
-        if let Some(placement) = self.to_place().next() {
-            return Some(Act::Place(placement.clone(), self.placements + 1));
+            return Some(self.chunk_from(picture, *sent));
         }
         let next = self
             .wanted
@@ -289,17 +296,35 @@ impl Engine {
         {
             return Some(Act::Forget(oldest));
         }
-        Some(Act::Chunk(next.clone(), 0))
+        Some(self.chunk_from(next, 0))
+    }
+
+    fn chunk_from(&self, picture: &Picture, from: usize) -> Act {
+        let placements = if from + CHUNK >= picture.png().len() {
+            self.numbered(|placement| placement.picture == *picture)
+        } else {
+            Vec::new()
+        };
+        Act::Chunk(picture.clone(), from, placements)
+    }
+
+    /// The wanted placements that are not on the screen and are
+    /// `possible` now, numbered.
+    fn numbered(&self, possible: impl Fn(&Placement) -> bool) -> Vec<Numbered> {
+        let is_placed = |wanted: &Placement| self.placed.iter().any(|(_, placed)| placed == wanted);
+        let new = self
+            .wanted
+            .iter()
+            .filter(|wanted| possible(wanted) && !is_placed(wanted));
+        (self.placements + 1..).zip(new.cloned()).collect()
     }
 
     fn bytes(&self, act: &Act) -> Vec<u8> {
         match act {
             Act::Repaint => [&self.run, &b"\x1b[0m"[..]].concat(),
-            Act::Chunk(picture, from) => chunk(picture, *from),
-            Act::Place(placement, number) => self
-                .cell
-                .map(|cell| place(placement, *number, cell))
-                .unwrap_or_default(),
+            Act::Chunk(picture, from, placements) => {
+                [chunk(picture, *from), self.place(placements)].concat()
+            }
             Act::Forget(id) => forget(*id),
         }
     }
@@ -307,13 +332,31 @@ impl Engine {
     fn apply(&mut self, act: Act) {
         match act {
             Act::Repaint => self.repaint = None,
-            Act::Chunk(picture, from) => self.sent_chunk(picture, from),
-            Act::Place(placement, number) => {
-                self.placed.push((number, placement));
-                self.placements = number;
+            Act::Chunk(picture, from, placements) => {
+                self.sent_chunk(picture, from);
+                self.placed(placements);
             }
             Act::Forget(id) => self.held.retain(|held| held.id != id),
         }
+    }
+
+    /// The commands that show `placements`.
+    fn place(&self, placements: &[Numbered]) -> Vec<u8> {
+        let Some(cell) = self.cell else {
+            // Then nothing is wanted either.
+            return Vec::new();
+        };
+        placements
+            .iter()
+            .flat_map(|(number, placement)| place(placement, *number, cell))
+            .collect()
+    }
+
+    fn placed(&mut self, placements: Vec<Numbered>) {
+        if let Some((last, _)) = placements.last() {
+            self.placements = *last;
+        }
+        self.placed.extend(placements);
     }
 
     fn sent_chunk(&mut self, picture: Picture, from: usize) {
@@ -349,13 +392,6 @@ impl Engine {
         self.wanted
             .iter()
             .any(|placement| placement.picture.id() == id)
-    }
-
-    /// What is to be on the screen, is not, and can be.
-    fn to_place(&self) -> impl Iterator<Item = &Placement> {
-        self.wanted.iter().filter(|wanted| {
-            self.has(&wanted.picture) && !self.placed.iter().any(|(_, placed)| placed == *wanted)
-        })
     }
 
     /// The bytes the terminal keeps, or may keep, of all pictures but
@@ -409,15 +445,12 @@ impl Engine {
         if let Some(cell) = cell {
             commands.extend(self.forget_other_cells(cell));
         }
-        let new: Vec<Placement> = self.to_place().cloned().collect();
+        let new = self.numbered(|placement| self.has(&placement.picture));
         if !new.is_empty() {
             self.repaint = Some(now + REPAINT);
         }
-        for placement in new {
-            let act = Act::Place(placement, self.placements + 1);
-            commands.extend(self.bytes(&act));
-            self.apply(act);
-        }
+        commands.extend(self.place(&new));
+        self.placed(new);
 
         if let Some(Transfer { picture, .. }) = &self.transfer
             && (cleared || !commands.is_empty() || !self.is_wanted(picture.id()))
@@ -451,7 +484,26 @@ impl Engine {
     /// before them; none when no picture was sent. The engine is then as
     /// a new one.
     pub fn restore(&mut self) -> Vec<u8> {
-        Vec::new()
+        let bytes = self.delete_all();
+        *self = Engine::new();
+        bytes
+    }
+
+    fn delete_all(&self) -> Vec<u8> {
+        let mut bytes = Vec::new();
+        if self.held.is_empty() {
+            return bytes;
+        }
+        if self.cut {
+            bytes.extend(b"\x1b\\");
+        }
+        if self.cut || self.transfer.is_some() {
+            bytes.extend(END_TRANSFER);
+        }
+        for held in &self.held {
+            bytes.extend(forget(held.id));
+        }
+        bytes
     }
 }
 

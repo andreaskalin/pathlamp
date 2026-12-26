@@ -173,9 +173,13 @@ pub fn draw_with_pictures<W: Write>(
     paint: impl FnOnce(&mut Frame<'_>) -> io::Result<()>,
 ) -> io::Result<()> {
     let cell = caps.cell_size.filter(|_| caps.images == Images::Kitty);
-    draw_then(out, caps, paint, |painted| {
+    let drawn = draw_then(out, caps, paint, |painted| {
         pictures.frame(painted, cell, now)
-    })
+    });
+    if drawn.is_err() {
+        pictures.cut_off();
+    }
+    drawn
 }
 
 /// Draws one frame on standard output, as [`draw`], holding the
