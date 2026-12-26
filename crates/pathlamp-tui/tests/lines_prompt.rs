@@ -122,3 +122,98 @@ fn a_list_of_results_beside_the_directory_pane_is_filtered() {
     ok(&mut view, "prompt.accept", json!({}));
     assert_eq!(listed(&mut view), ["xzy"]);
 }
+
+/// A pattern that is valid and too big when compiled.
+const TOO_BIG: &str = r"(?:\pL{200}){200}";
+
+/// All that a refusal leaves as it was: where the session and the view
+/// are, the focus, and the history with its forward entries.
+fn whole(view: &mut EventLoop) -> Value {
+    json!({
+        "location": ok(view, "session.info", json!({}))["location"],
+        "view": ok(view, "view.info", json!({})),
+        "panes": ok(view, "pane.list", json!({})),
+        "history": ok(view, "nav.history", json!({})),
+    })
+}
+
+/// Has `&` refuse `pattern`, and asserts that nothing is changed by it, nor
+/// by Escape after it. Returns the error.
+fn refused(view: &mut EventLoop, pattern: &str) -> Value {
+    // Escape tells the session the rows shown, which it may not know yet.
+    typed(view, "");
+    ok(view, "prompt.abort", json!({}));
+    let before = whole(view);
+    typed(view, pattern);
+    let error = dispatch(view, "prompt.accept", json!({})).unwrap_err();
+    assert_eq!(whole(view), before, "after the refusal of {pattern}");
+    ok(
+        view,
+        "prompt.edit",
+        json!({"action": "insert", "text": "x"}),
+    );
+    ok(view, "prompt.abort", json!({}));
+    assert_eq!(whole(view), before, "after Escape");
+    error
+}
+
+/// The file with the directory pane open and focused beside it.
+fn beside_the_pane() -> (EventLoop, TempDir) {
+    let (mut view, tmp) = viewing(TEXT);
+    ok(&mut view, "pane.open", json!({"name": "dir"}));
+    ok(&mut view, "pane.focus", json!({"name": "dir"}));
+    (view, tmp)
+}
+
+#[test]
+fn a_refused_pattern_leaves_the_directory_pane_and_the_history() {
+    for pattern in ["(", TOO_BIG] {
+        let (mut view, _tmp) = beside_the_pane();
+        let error = refused(&mut view, pattern);
+        assert_eq!(error["data"]["kind"], "search.invalid_pattern", "{error}");
+    }
+}
+
+#[test]
+fn a_refused_pattern_leaves_the_forward_entries_of_the_history() {
+    let (mut view, tmp) = viewing(TEXT);
+    let file = |name: &str| {
+        let path = tmp.path().join(name);
+        std::fs::write(&path, "line\n".repeat(40)).unwrap();
+        json!({ "path": path })
+    };
+    let (g, m) = (file("g.txt"), file("m.txt"));
+    ok(&mut view, "pane.open", json!({"name": "dir"}));
+    ok(&mut view, "nav.goto", g);
+    ok(&mut view, "view.scroll", json!({"unit": "page"}));
+    ok(&mut view, "nav.goto", m);
+    ok(&mut view, "nav.back", json!({}));
+    ok(&mut view, "nav.back", json!({}));
+    let history = ok(&mut view, "nav.history", json!({}));
+    assert_eq!(history["index"], 1, "{history}");
+    assert_eq!(history["entries"].as_array().unwrap().len(), 4);
+    for pattern in ["(", TOO_BIG] {
+        refused(&mut view, pattern);
+    }
+}
+
+/// The file cannot be opened again once it is closed and gone.
+#[test]
+fn a_file_that_is_gone_is_refused_and_leaves_the_pane_and_the_history() {
+    let (mut view, tmp) = beside_the_pane();
+    let path = tmp.path().join("lines.txt");
+    ok(&mut view, "doc.close", json!({ "path": path }));
+    std::fs::remove_file(&path).unwrap();
+    let error = refused(&mut view, "alph");
+    assert_eq!(error["code"], 1001, "{error}");
+}
+
+#[test]
+fn a_file_still_open_that_is_gone_from_the_disk_is_filtered() {
+    let (mut view, tmp) = beside_the_pane();
+    std::fs::remove_file(tmp.path().join("lines.txt")).unwrap();
+    typed(&mut view, "alph");
+    let done = dispatch(&mut view, "prompt.accept", json!({}));
+    assert!(done.is_ok(), "{done:?}");
+    assert_eq!(listed(&mut view), ["Alpha", "alpha"]);
+}
