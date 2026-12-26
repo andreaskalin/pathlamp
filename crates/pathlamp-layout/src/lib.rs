@@ -455,13 +455,34 @@ pub(crate) fn build_block<'a>(
     glyphs: Glyphs,
 ) -> Builder<'a> {
     let block = &document.blocks[index];
-    let mut b = Builder::new(&document.text, options.clone(), width);
+    let options = LayoutOptions {
+        block_modes: options.block_modes.clone(),
+        format: options.format.clone(),
+        drawings: drawings_in(&block.id, options),
+        ..*options
+    };
+    let mut b = Builder::new(&document.text, options, width);
     b.set_glyphs(glyphs);
     let gap = spacing::blank_lines_above(&block.kind, index);
     let previous = index.checked_sub(1).map(|i| &document.blocks[i]);
     spacing::blank_lines(&mut b, &block.id, previous, block, gap);
     lay_out_block(&mut b, document.text.text(), block);
     b
+}
+
+/// The drawings `options` have for the top-level block `id` and the
+/// blocks in it. The builder of a block gets no others: it copies its
+/// options, also for every cell of a table, and a document may have many
+/// diagrams.
+fn drawings_in(
+    id: &str,
+    options: &LayoutOptions,
+) -> BTreeMap<BlockId, Arc<pathlamp_draw::TextDrawing>> {
+    // `b1.1` sorts between `b1` and `b10`: those of a block are together.
+    let from = options.drawings.range(id.to_owned()..);
+    from.take_while(|(at, _)| top_level(at) == id)
+        .map(|(at, drawing)| (at.clone(), Arc::clone(drawing)))
+        .collect()
 }
 
 /// Lay out the top-level block at `index` alone: the same lines as it

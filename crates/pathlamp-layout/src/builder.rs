@@ -362,6 +362,11 @@ impl<'a> Builder<'a> {
         self.options.block_modes.get(id).copied()
     }
 
+    /// The drawing the options give the code block `id`, if any.
+    pub fn drawing(&self, id: &str) -> Option<std::sync::Arc<pathlamp_draw::TextDrawing>> {
+        self.options.drawings.get(id).cloned()
+    }
+
     /// Whether the lines of a source or text document are wrapped
     /// ([`crate::LayoutOptions::wrap_lines`]).
     pub fn wraps_lines(&self) -> bool {
