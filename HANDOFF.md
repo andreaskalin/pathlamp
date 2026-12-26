@@ -44,13 +44,11 @@ history, `main` merged in, `red` and full `ci`, merge, "Verified" paragraph, pus
     21:10, results in `~/.claude/jobs/73a2bd37/tmp/red-skey/`), full `ci`, merge, tick, push, rebuild
     `target/release/pathlamp`, and a demo of `S` and the list of panes in place of section 5 and "Not yet"
     in `untracked/demos-2026-12-26.md` (tried with a fake first; only Andreas can try a real zellij).
-  * `csv-quotes` (csv-breaks-and-quotes): tests written (`red:` 4), rule settled in the story; **an opus
-    implementer is at work** and reports which way it took, counts and cost. Then: diff read, opus review
-    (it changes where clicks and searches land), `red`, `ci`, merge.
+  * `csv-quotes` (csv-breaks-and-quotes): implemented and read, `main` merged in; an opus review is at work. Then mend,
+    `red` (579bcb08 2dc5909d 11b429d5 a5e0abcd e865e2c2 5b432dc3 509a102b), `ci`, merge.
   * **Merged into `send-key` already, for one `ci` of all:** rust-version-is-true, empty-task-then-definition,
-    prompt-open-says-its-words, red-runs-the-commits-own-tests (`red` runs only the commit's own tests), daily-ci-only-after-a-change.
-    The red commits of the last three are checked with the new tool after the `ci`; rust-version's run with send-key's.
-  * `died` (test-program-died-on-macos, the first criterion only): a test writer is at work.
+    prompt-open-says-its-words, red-runs-the-commits-own-tests (`red` runs only the commit's own tests), daily-ci-only-after-a-change,
+    test-program-died-on-macos (first criterion; the second needs runs on GitHub). The red commits of the last four are checked with the new tool after the `ci`; rust-version's run with send-key's.
   * `panic-frame` (panic-in-a-frame): implemented and read; an opus review is at work. Then `red`, `ci`, merge.
   * `red-callers`, `red-two`: detached, for red checks; delete them after. No report from an agent? See `git log` and `git status` in its worktree, and start a new one on the story file.
 * **Ready to do, release 5:** large tables (after csv-quotes): table-measured-without-layout, table-rows-as-pieces, large-tables-open,
