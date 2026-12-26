@@ -22,10 +22,24 @@ so that I need no browser to understand it.
 * A type the crate does not draw (pie, mind map) shows its source, as
   today, with no error on the screen.
 * Labels are sanitised like all text of a file.
-* **Contract (the orchestrator, before dispatch):** drawings in the
-  layout options; `doc.draw path block as=text width?`; the option
-  `view.draw` (default true); the classes `diagram.node`,
-  `diagram.edge`, `diagram.label`, `diagram.group`.
+* **Contract** (the orchestrator, 2026-12-26), in `docs/architecture.md`
+  (crate table, Layout) and `docs/command-signatures.md` (`doc.draw`):
+  * `LayoutOptions::drawings`, by block id, as `LayoutOptions::format` is
+    the plan of formatted data. Part of what makes a layout reusable.
+  * `doc.draw` is always a job. The viewer uses the same worker and store,
+    not the command: one drawing by document, revision, block, width and
+    glyph set. A new revision or width makes the old job's answer
+    unwanted, not wrong: it is kept only if it is asked for again.
+  * The option `view.draw`, default true.
+  * The classes `diagram.node`, `diagram.edge`, `diagram.label` and
+    `diagram.group`, for both themes, told apart without colour by shape.
+* **What the crate says** (diagram-text-crate, "As built"): a debug build is
+  slow on a hard diagram (4 to 13 s), a job cannot be cancelled within a
+  drawing, and `too_large` can depend on the width, so a resize asks
+  again. At most one drawing of a block is under way; while a window is
+  dragged only the last width is asked for.
+* A drawing that comes must not move what the reader looks at: the view
+  stays on its place, as when a plan of formatted data comes.
 
 ## Acceptance criteria
 
