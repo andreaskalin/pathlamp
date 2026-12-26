@@ -137,4 +137,4 @@ Design stances:
   Demo: a design document in kitty shows its diagram, a formula and a
   picture.
 
-Total: 219 pts across 6 milestones.
+Total: 221 pts across 6 milestones.
