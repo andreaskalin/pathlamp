@@ -384,6 +384,8 @@ Line   { runs: [Run { text, class, style?, link? }], source: Range, block: Block
   Layout never draws: without an entry the block is laid out as its
   source. A drawing depends on the width, so the client asks for it again
   when the width changes, and shows the source until it has come.
+  A block that a search has led into is left out of the entries, so its
+  source shows the match, until the search is cleared.
 - A markdown document is shown as it is written (`view.format`) by laying
   out another document of the same text, id, path and revision: kind
   `source`, language `markdown`, one `line` block to a source line. The core
