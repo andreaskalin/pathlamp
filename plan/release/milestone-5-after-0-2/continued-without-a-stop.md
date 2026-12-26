@@ -25,6 +25,17 @@ so that nothing I had there is lost.
     suspended for good, without a lock held. The cause is not known.
   * Accepted: a message of another thread that panics while the main thread unwinds from its own may be lost.
 
+* **Settled 2026-12-26, after the tests:**
+  * On a continue without a suspend before it the terminal is given back and taken again: the leave of the
+    alternate screen, then the entry, the title popped and then pushed. That is right whichever screen the
+    shell left behind, and the pictures are deleted and shown again as now. Raw mode is set before the first
+    byte, as now.
+  * The run that stayed suspended: a stop signal discards a `SIGCONT` that is pending (POSIX), also when it is
+    caught. A `SIGTSTP` just after the continue finds `suspended`, takes the stop to be on its way, and
+    returns; nobody takes the terminal again. It stops the process again in that case.
+  * A resume that fails before it has the terminal leaves the state as suspended, so that the next one tries.
+  * In place, without the alternate screen, a continue draws the frame once more below, as now.
+
 ## Acceptance criteria
 
 - [ ] After a `SIGCONT` that no suspend of ours came before, the entry of the alternate screen is not
