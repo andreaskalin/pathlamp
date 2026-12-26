@@ -33,6 +33,9 @@ impl Diagram {
 
     /// The diagram no wider than `width`, or a width it does fit.
     pub(crate) fn fitted(&self, width: usize) -> Result<TextDrawing, NotDrawn> {
+        if has_too_many_groups(&self.source) {
+            return Err(NotDrawn::TooLarge);
+        }
         self.drawn(width).map_err(|why| match why {
             NotDrawn::TooNarrow { needs } => self.needed(width, needs),
             why => why,
@@ -159,10 +162,13 @@ fn reason(error: &Error) -> NotDrawn {
 /// ER diagram it counts them only as they close: some thousand of them,
 /// far under the limit on the source, use up the stack of a thread, which
 /// ends the program.
-#[allow(dead_code)]
 fn has_too_many_groups(source: &str) -> bool {
-    let _ = (source, MAX_NODES);
-    false
+    let word = "subgraph".as_bytes();
+    let opened = source
+        .as_bytes()
+        .windows(word.len())
+        .filter(|w| w.eq_ignore_ascii_case(word));
+    opened.count() > MAX_NODES
 }
 
 #[cfg(test)]
@@ -178,5 +184,18 @@ mod tests {
             assert!(!has_too_many_groups(&nested(word, MAX_NODES)), "{word}");
             assert!(has_too_many_groups(&nested(word, MAX_NODES + 1)), "{word}");
         }
+    }
+
+    /// On the stack a thread has by default. An overflow would end the
+    /// test program.
+    #[test]
+    fn groups_nested_as_deep_as_a_source_can_are_too_large() {
+        let open = "subgraph a\n";
+        let source = format!(
+            "erDiagram\n{}",
+            open.repeat(crate::MAX_SOURCE / open.len() - 1)
+        );
+        let answer = std::thread::spawn(move || crate::mermaid_text(&source, 80, Glyphs::Unicode));
+        assert_eq!(answer.join().unwrap(), Err(NotDrawn::TooLarge));
     }
 }
