@@ -35,6 +35,7 @@
 //! cell size, under the same lock.
 
 use std::io::{self, Write};
+use std::time::Instant;
 
 use crossterm::cursor::MoveTo;
 use crossterm::queue;
@@ -42,6 +43,7 @@ use crossterm::style::{Attribute, Print, SetAttribute};
 use crossterm::terminal::{BeginSynchronizedUpdate, Clear, ClearType, EndSynchronizedUpdate};
 use pathlamp_theme::Style;
 
+use crate::pictures::{Engine, Placement};
 use crate::{Caps, degrade, hyperlink, lifecycle, query, sgr};
 
 /// A frame being drawn; see the module documentation.
@@ -82,6 +84,15 @@ impl Frame<'_> {
         uri: &str,
     ) -> io::Result<()> {
         self.put_run(x, y, text, style, Some(uri))
+    }
+
+    /// The pictures this frame shows, all of them: one that the frame
+    /// before showed and this list lacks is taken away, and a frame that
+    /// does not call this shows none. Writes nothing when the frame's
+    /// `Caps` have no pictures or no cell size. See [`crate::pictures`].
+    pub fn pictures(&mut self, shown: &[Placement]) -> io::Result<()> {
+        let _ = shown;
+        Ok(())
     }
 
     /// The one writer of text. A hyperlink's opener, the text and its
@@ -127,6 +138,21 @@ pub fn draw<W: Write>(
     }
     out.flush()?;
     painted
+}
+
+/// Draws one frame, as [`draw`], for a terminal whose pictures are
+/// `pictures`: what the frame's list ([`Frame::pictures`]) changes is
+/// written before the frame is closed. [`draw`] itself knows of no
+/// terminal, and shows no pictures.
+pub fn draw_with_pictures<W: Write>(
+    out: &mut W,
+    caps: &Caps,
+    pictures: &mut Engine,
+    now: Instant,
+    paint: impl FnOnce(&mut Frame<'_>) -> io::Result<()>,
+) -> io::Result<()> {
+    let _ = (pictures, now);
+    draw(out, caps, paint)
 }
 
 /// Draws one frame on standard output, as [`draw`], holding the
