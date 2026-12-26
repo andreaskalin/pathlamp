@@ -187,9 +187,7 @@ pub fn draw_with_pictures<W: Write>(
             pictures.frame(painted, cell, now)
         })
     });
-    if drawn.is_err() {
-        pictures.cut_off();
-    }
+    pictures.wrote(drawn.is_ok());
     drawn
 }
 

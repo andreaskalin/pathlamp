@@ -196,6 +196,8 @@ pub struct Engine {
     /// How many frames there were.
     frames: u64,
     held: Vec<Held>,
+    /// The pictures whose deletion is not known to be written.
+    leaving: Vec<u32>,
     /// What is on the screen, each with its number.
     placed: Vec<Numbered>,
     /// The last number given to a placement.
@@ -205,7 +207,11 @@ pub struct Engine {
     /// again.
     run: Vec<u8>,
     repaint: Option<Instant>,
-    /// Writing failed: the last sequence may have been cut off anywhere.
+    /// Whether anything of a picture was written since the terminal had
+    /// none.
+    used: bool,
+    /// Writing failed: the last sequence may have been cut off anywhere,
+    /// perhaps in a command.
     cut: bool,
 }
 
@@ -217,11 +223,13 @@ impl Engine {
             cell: None,
             frames: 0,
             held: Vec::new(),
+            leaving: Vec::new(),
             placed: Vec::new(),
             placements: 0,
             transfer: None,
             run: Vec::new(),
             repaint: None,
+            used: false,
             cut: false,
         }
     }
@@ -233,15 +241,19 @@ impl Engine {
         let sent = self
             .recover(out)
             .and_then(|()| self.send_a_turn(out, clock));
-        if sent.is_err() {
-            self.cut_off();
-        }
+        self.wrote(sent.is_ok());
         sent
     }
 
-    /// Writing failed, perhaps in the middle of a sequence.
-    pub(crate) fn cut_off(&mut self) {
-        self.cut = true;
+    /// Whether what the engine gave last was written, to the end. If not,
+    /// it may have been cut off in the middle of a sequence.
+    pub(crate) fn wrote(&mut self, all: bool) {
+        if all {
+            self.leaving.clear();
+        } else {
+            // In a terminal that never got a command there is none to end.
+            self.cut |= self.used;
+        }
     }
 
     /// After a write that failed: ends what was cut off, which would
@@ -250,6 +262,7 @@ impl Engine {
     pub(crate) fn recover(&mut self, out: &mut dyn Write) -> io::Result<()> {
         if self.cut {
             out.write_all(&self.delete_all())?;
+            out.flush()?;
             // The run may have been written over by a frame that failed.
             *self = Engine {
                 wanted: std::mem::take(&mut self.wanted),
@@ -355,7 +368,10 @@ impl Engine {
                 self.sent_chunk(picture, from);
                 self.placed(placements);
             }
-            Act::Forget(id) => self.held.retain(|held| held.id != id),
+            Act::Forget(id) => {
+                self.held.retain(|held| held.id != id);
+                self.leaving.push(id);
+            }
         }
     }
 
@@ -381,6 +397,7 @@ impl Engine {
     fn sent_chunk(&mut self, picture: Picture, from: usize) {
         let sent = from + CHUNK;
         let whole = sent >= picture.png().len();
+        self.used = true;
         if from == 0 {
             self.held.retain(|held| held.id != picture.id());
             self.held.extend(self.cell.map(|cell| Held {
@@ -500,6 +517,7 @@ impl Engine {
             }
             let stays = held.cell == cell;
             if !stays {
+                self.leaving.push(held.id);
                 commands.extend(forget(held.id));
             }
             stays
@@ -518,27 +536,27 @@ impl Engine {
 
     fn delete_all(&self) -> Vec<u8> {
         let mut bytes = Vec::new();
-        if self.held.is_empty() {
-            return bytes;
-        }
         if self.cut {
             bytes.extend(b"\x1b\\");
         }
         if self.cut || self.transfer.is_some() {
             bytes.extend(END_TRANSFER);
         }
-        for held in &self.held {
-            bytes.extend(forget(held.id));
-        }
+        bytes.extend(self.there().flat_map(forget));
         bytes
+    }
+
+    /// The pictures the terminal has, or may have.
+    fn there(&self) -> impl Iterator<Item = u32> {
+        let held = self.held.iter().map(|held| held.id);
+        held.chain(self.leaving.iter().copied())
     }
 
     /// The pictures the terminal has, or may have after the next turn of
     /// sending.
     pub(crate) fn ids(&self) -> Vec<u32> {
-        let held = self.held.iter().map(|held| held.id);
         let wanted = self.wanted.iter().map(|wanted| wanted.picture.id());
-        held.chain(wanted).collect()
+        self.there().chain(wanted).collect()
     }
 }
 
