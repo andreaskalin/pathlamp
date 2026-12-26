@@ -12,8 +12,7 @@
   picture-capability, picture-output (not called by the viewer yet),
   mermaid-diagrams.
 * **Full builds day and night** for the next few days (Andreas, 2026-12-26: he
-  is travelling); still one at a time, and still no stress, soak or mutants
-  runs without asking the orchestrating session. Nothing is published, tagged
+  is travelling); still one at a time. Nothing is published, tagged
   or released. No waiting for a demo: they are collected for him.
 * **In progress: markdown-as-written** (`=`), branch of that name. The
   contract (`9ee4c14b`) and the tests are in: 12 `red:` commits, `d704ff34` to
@@ -45,9 +44,13 @@
   `ci` or a series of red checks, never two beside each other. At a load of
   100 on 30 CPUs timing tests fail and each check takes five times as long.
   A turn is asked for by message, and handed on by message.
-* **A demo waits for Andreas**: the mermaid diagrams, five minutes; are they
-  easy to read in his kitty and zellij, and do the colours work in both
-  themes?
+* **The mermaid demo is approved** (Andreas, 2026-12-26): readable, the colours
+  work (it is not said in which themes), but the arrowheads are too small: that
+  is the story **diagram-arrows**, 2 pts, taken at once, on a branch from
+  `main` in `../pathlamp-wt/diagram-arrows`; its test writer began at 21:25.
+* **Stress, soak and mutants are allowed while Andreas is away** (2026-12-26),
+  with a time limit, one heavy job at a time over both sessions. The mutants of
+  this milestone's code are due when the milestone ends.
 * **The next stories are adjusted against the code** and split: see
   "Adjusted" in markdown-as-written and mermaid-source. Their line numbers and
   file names are of before mermaid-diagrams: look them up again.
