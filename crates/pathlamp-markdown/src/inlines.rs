@@ -88,7 +88,7 @@
 //! one literal `text` leaf that holds their plain text (breaks as `"\n"`),
 //! so recursion in the model stays bounded and no text is lost.
 
-use crate::blocks::{CellPlace, Ctx, sound};
+use crate::blocks::{Ctx, sound};
 use crate::definitions::definition_lines;
 use crate::joined::Joined;
 use crate::links;
@@ -124,13 +124,7 @@ impl Ctx<'_> {
             }),
             end: block.end,
         };
-        self.level(node, text, 0, None)
-    }
-
-    /// The inline spans of a table cell `node` that is at `cell` (see the
-    /// crate docs for the escaped pipe repair).
-    pub(crate) fn cell_spans(&self, node: Node<'_>, within: Range, cell: CellPlace) -> Vec<Span> {
-        self.level(node, within, 0, Some(cell))
+        self.level(node, text, 0)
     }
 
     /// The first and the last line of the text of `node` if there are more
@@ -225,30 +219,13 @@ impl Ctx<'_> {
         around
     }
 
-    /// The source bytes of a node at `sp`: in a block, or in the table cell
-    /// at `cell`, where comrak reduces `\|` escapes.
-    fn reported(&self, sp: Sourcepos, cell: Option<CellPlace>) -> (usize, usize) {
+    /// The source bytes of a node at `sp`.
+    fn reported(&self, sp: Sourcepos) -> (usize, usize) {
         let (start, end) = (sp.start, sp.end);
-        let places = |shift: isize| {
-            let on = |column: usize| column.saturating_add_signed(shift);
-            self.bytes((start.line, on(start.column)), (end.line, on(end.column)))
-        };
-        self.on_characters(match cell {
-            Some(CellPlace { start, shift }) => {
-                let (a, b) = places(shift);
-                (self.unescape_pipes(a, start), self.unescape_pipes(b, start))
-            }
-            None => places(0),
-        })
+        self.offsets((start.line, start.column), (end.line, end.column))
     }
 
-    fn level(
-        &self,
-        parent: Node<'_>,
-        within: Range,
-        depth: usize,
-        cell: Option<CellPlace>,
-    ) -> Vec<Span> {
+    pub(crate) fn level(&self, parent: Node<'_>, within: Range, depth: usize) -> Vec<Span> {
         let mut out: Vec<Span> = Vec::new();
         // The last span came from a comrak `Text` node and may absorb the
         // next one.
@@ -260,7 +237,7 @@ impl Ctx<'_> {
                 .last()
                 .map_or(within.start.offset, |s| s.source.end.offset);
             let lo = floor.max(within.start.offset);
-            let mut offsets = self.reported(ast.sourcepos, cell);
+            let mut offsets = self.reported(ast.sourcepos);
             match &ast.value {
                 NodeValue::Text(t) => {
                     offsets = self.anchor_literal(t, offsets, lo, within.end.offset, |from, to| {
@@ -268,7 +245,7 @@ impl Ctx<'_> {
                         if let Some(places) = known.and_then(|known| known.places.get(&i)) {
                             return *places;
                         }
-                        let found = self.look_ahead(node, i, (from, to), cell);
+                        let found = self.look_ahead(node, i, (from, to));
                         let places = found.places[&i];
                         ahead = Some(found);
                         places
@@ -317,12 +294,7 @@ impl Ctx<'_> {
                     if depth >= MAX_SPAN_DEPTH {
                         Span::new(SpanKind::Text, range, plain_text(node))
                     } else {
-                        Span::new(kind, range, "").with_children(self.level(
-                            node,
-                            range,
-                            depth + 1,
-                            cell,
-                        ))
+                        Span::new(kind, range, "").with_children(self.level(node, range, depth + 1))
                     }
                 }
                 NodeValue::Link(l) => {
@@ -332,7 +304,7 @@ impl Ctx<'_> {
                         Span::new(SpanKind::Text, range, plain_text(node))
                     } else {
                         Span::new(SpanKind::Link, range, "")
-                            .with_children(self.level(node, range, depth + 1, cell))
+                            .with_children(self.level(node, range, depth + 1))
                             .with_link(link)
                     }
                 }
@@ -340,7 +312,7 @@ impl Ctx<'_> {
                     let alt = plain_text(node);
                     let link = links::image(&l.url, &alt);
                     let pieces = (depth < MAX_SPAN_DEPTH)
-                        .then(|| leaves(self.level(node, range, depth + 1, cell)))
+                        .then(|| leaves(self.level(node, range, depth + 1)))
                         .filter(|pieces| sound(pieces));
                     let children =
                         pieces.unwrap_or_else(|| vec![Span::new(SpanKind::Text, range, alt)]);
@@ -442,13 +414,7 @@ impl Ctx<'_> {
     /// Where the text of `node`, the child with index `i` of its parent, and
     /// the texts of the siblings after it on its line are found in the source
     /// `from..to`, around the places comrak reports for them.
-    fn look_ahead(
-        &self,
-        node: Node<'_>,
-        i: usize,
-        (from, to): (usize, usize),
-        cell: Option<CellPlace>,
-    ) -> Ahead {
+    fn look_ahead(&self, node: Node<'_>, i: usize, (from, to): (usize, usize)) -> Ahead {
         let line = node.data.borrow().sourcepos.end.line;
         let mut indexes = Vec::new();
         let mut wanted = Vec::new();
@@ -460,7 +426,7 @@ impl Ctx<'_> {
             if let NodeValue::Text(text) = &ast.value
                 && !text.is_empty()
             {
-                let near = self.reported(ast.sourcepos, cell).0;
+                let near = self.reported(ast.sourcepos).0;
                 indexes.push(i);
                 wanted.push((text.to_string(), near.saturating_sub(from)));
             }

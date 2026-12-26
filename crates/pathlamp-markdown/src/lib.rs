@@ -46,15 +46,12 @@
 //!   is an empty list. Rows are padded to the column count and cut to it,
 //!   as GFM says. `alignments` come from the delimiter row and `widths`
 //!   holds per column the display width of the widest cell's plain text
-//!   (`WidthOptions::default()`), unwrapped. In a cell, comrak reduces
-//!   `\|` to `|` before parsing and reports later positions one byte too
-//!   early per escape; they are mapped back onto the source. It also
-//!   counts the columns of every row from where the header starts, so all
-//!   places in a row that starts elsewhere are moved by the difference.
-//!   The cells' bounds come from the row's own source line, split on
-//!   unescaped pipes; a cell whose place disagrees with them, or whose
-//!   spans are unusable, is one text span of its source. Cell spans never overlap, and a span
-//!   with text never has an empty range.
+//!   (`WidthOptions::default()`), unwrapped. In a cell and in the paragraph
+//!   right above a table `\|` is read as `|`, also in code, and its source
+//!   has the backslash. A backslash that is escaped itself escapes no pipe.
+//!   Past half a million missing cells in a document, or as many as it has
+//!   bytes, comrak ends the table: the rows after that are a paragraph.
+//!   Cell spans never overlap, and a span with text never has an empty range.
 //! * `item` with `task`: `Some(true)` for `[x]` or `[X]`, `Some(false)`
 //!   for `[ ]`. The marker belongs to the item's range but to none of its
 //!   children: the item's paragraph starts after `[x] `.

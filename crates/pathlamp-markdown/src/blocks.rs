@@ -2,14 +2,13 @@
 //! ranges. See the crate docs for the range rules and repairs.
 
 use std::borrow::Cow;
-use std::cell::{Cell, OnceCell};
+use std::cell::Cell;
 
-use comrak::nodes::{AlertType, LineColumn, NodeValue, TableAlignment};
+use comrak::nodes::{AlertType, LineColumn, NodeValue, Sourcepos, TableAlignment};
 use comrak::{Arena, Node};
-use pathlamp_model::{AlertKind, Alignment, Block, BlockKind, Span, SpanKind};
+use pathlamp_model::{AlertKind, Alignment, Block, BlockKind, Span};
 use pathlamp_text::{Pos, PosSpec, Range, TextStore, WidthOptions, byte_order_mark_len, width_of};
 
-use crate::prefix::{Container, prefix};
 use crate::{MAX_DEPTH, options};
 
 /// What [`blocks`] found: the block tree and the front matter range.
@@ -125,47 +124,6 @@ fn push_child(stack: &mut [(Block, Option<Node<'_>>)], top: &mut Vec<Block>, blo
     }
 }
 
-/// A cell of a table row in the source.
-struct CellBounds {
-    /// Just after the pipe before it, or the start of the row's text.
-    start: usize,
-    /// The pipe after it, or the end of the row.
-    end: usize,
-    /// Whether a pipe is before it.
-    led: bool,
-}
-
-/// The cells of the table row whose text is `text`, split on its unescaped
-/// pipes. A pipe at the end makes no empty cell, nor does one at the start,
-/// unless comrak read an indent before it (`indented`).
-fn cell_bounds(s: &str, text: std::ops::Range<usize>, indented: bool) -> Vec<CellBounds> {
-    let bytes = &s.as_bytes()[text.clone()];
-    let mut cells = Vec::new();
-    let mut start = text.start;
-    let mut led = false;
-    let mut i = 0;
-    if bytes.first() == Some(&b'|') && !indented {
-        (start, led, i) = (start + 1, true, 1);
-    }
-    while i < bytes.len() {
-        match bytes[i] {
-            b'\\' if bytes.get(i + 1) == Some(&b'|') => i += 1,
-            b'|' => {
-                let end = text.start + i;
-                cells.push(CellBounds { start, end, led });
-                (start, led) = (end + 1, true);
-            }
-            _ => {}
-        }
-        i += 1;
-    }
-    if !s[start..text.end].trim().is_empty() {
-        let end = text.end;
-        cells.push(CellBounds { start, end, led });
-    }
-    cells
-}
-
 /// No span with text has an empty range, and siblings are in order.
 pub(crate) fn sound(spans: &[Span]) -> bool {
     let mut prev = 0;
@@ -272,48 +230,12 @@ fn plain_text(spans: &[Span]) -> String {
         .collect()
 }
 
-/// A row of a table in the source.
-struct Row {
-    line: usize,
-    /// The first byte of the line.
-    first: usize,
-    cells: Vec<CellBounds>,
-    /// The end of the line, before its terminator.
-    end: usize,
-    /// How many columns further on than comrak has them its cells are.
-    shift: isize,
-}
-
-/// Where a table cell is in the source, for the places of its spans.
-#[derive(Clone, Copy)]
-pub(crate) struct CellPlace {
-    /// Its first byte.
-    pub(crate) start: usize,
-    /// How many columns further on than comrak has them its nodes are.
-    pub(crate) shift: isize,
-}
-
-/// A place in the text as a signed number: no text is as long as `isize`.
-fn signed(at: usize) -> isize {
-    isize::try_from(at).unwrap_or(isize::MAX)
-}
-
 pub(crate) struct Ctx<'t> {
     pub(crate) text: &'t TextStore,
     /// The text as comrak reads it, byte for byte: a NUL is a space.
     pub(crate) read: Cow<'t, str>,
     /// The last position given: the next is counted on from there.
     known: Cell<Pos>,
-    /// The escaped pipes of the text, found once for all table cells (see
-    /// [`Ctx::unescape_pipes`]).
-    pipes: OnceCell<Vec<EscapedPipe>>,
-}
-
-/// A `\|` in the text that comrak reduces to `|` in a cell.
-struct EscapedPipe {
-    at: usize,
-    /// Its place in the text with every `\|` before it reduced to `|`.
-    reduced: usize,
 }
 
 impl<'t> Ctx<'t> {
@@ -331,7 +253,6 @@ impl<'t> Ctx<'t> {
                 line: 1,
                 col: 1,
             }),
-            pipes: OnceCell::new(),
         }
     }
 
@@ -488,99 +409,27 @@ impl<'t> Ctx<'t> {
     /// of its content. A cell has no block of its own; its spans lie between
     /// its first source byte (just after the pipe) and the start of the next
     /// cell, or the end of the row.
-    ///
-    /// comrak counts the columns of every row from where the header starts,
-    /// so all of a row's are off by as much as it starts elsewhere (see
-    /// [`Ctx::row`]). The cells are found in the row's own source, split on
-    /// unescaped pipes. Where comrak's cell does not start there, or its
-    /// spans come out unsound, the cell is one text span of its own source
-    /// (`\|` read as `|`).
     fn rows(&self, node: Node<'_>) -> Vec<Vec<Vec<Span>>> {
-        let around = self.around(node);
-        let table = node.data().sourcepos.start.column;
+        node.children().map(|row| self.row(row)).collect()
+    }
+
+    fn row(&self, node: Node<'_>) -> Vec<Vec<Span>> {
+        let place = |node: Node<'_>| {
+            let Sourcepos { start, end } = node.data().sourcepos;
+            self.offsets((start.line, start.column), (end.line, end.column))
+        };
+        let (_, row_end) = place(node);
         node.children()
-            .map(|node| {
-                let row = self.row(node, table, &around);
-                node.children()
-                    .enumerate()
-                    .map(|(i, cell)| self.cell(cell, &row, i))
-                    .collect()
+            .map(|cell| {
+                let start = place(cell).0;
+                let end = cell.next_sibling().map_or(row_end, |next| place(next).0);
+                let within = Range {
+                    start: self.pos(start),
+                    end: self.pos(end.max(start)),
+                };
+                self.level(cell, within, 0)
             })
             .collect()
-    }
-
-    /// Where the row `node` is, in a table that comrak starts at `table`, a
-    /// column, in the blocks `around` it.
-    fn row(&self, node: Node<'_>, table: usize, around: &[Container]) -> Row {
-        let ast = node.data();
-        let line = ast.sourcepos.start.line;
-        let is_header = matches!(&ast.value, NodeValue::TableRow(row) if row.header);
-        let prefix = prefix(self.read_line(line), line, around);
-        let first = self.line_bytes(line).0;
-        let end = first + self.read_line(line).len();
-        let (start, end) = self.on_characters((first + prefix.len + prefix.indent, end));
-        // A header that is a lazy line keeps its indent, as text does, and
-        // comrak counts it. No other row can be lazy.
-        let indent = if is_header {
-            prefix.spaces + prefix.indent
-        } else {
-            0
-        };
-        Row {
-            line,
-            first,
-            cells: cell_bounds(&self.read, start..end, indent > 0),
-            end,
-            shift: signed(start - first + 1) - signed(indent) - signed(table),
-        }
-    }
-
-    /// The spans of the cell `node`, the one with index `i` in `row`.
-    fn cell(&self, node: Node<'_>, row: &Row, i: usize) -> Vec<Span> {
-        let Some(&CellBounds { start, end, led }) = row.cells.get(i) else {
-            return Vec::new();
-        };
-        let within = Range {
-            start: self.pos(start),
-            end: self.pos(row.cells.get(i + 1).map_or(row.end, |next| next.start)),
-        };
-        let claimed = node.data().sourcepos.start;
-        let column = |at: usize| signed(at - row.first + 1);
-        let shift = if led {
-            row.shift
-        } else {
-            // comrak does not count the indent it takes off the first cell.
-            column(start) - signed(claimed.column)
-        };
-        if claimed.line == row.line && (!led || signed(claimed.column) + shift == column(start)) {
-            let spans = self.cell_spans(node, within, CellPlace { start, shift });
-            if sound(&spans) {
-                return spans;
-            }
-        }
-        self.literal_cell(start, end)
-    }
-
-    /// A cell whose comrak positions are unusable: its trimmed source as
-    /// one text span, or nothing when it is blank.
-    fn literal_cell(&self, start: usize, end: usize) -> Vec<Span> {
-        let s = self.text.text();
-        let raw = &s[start..end];
-        let lead = raw.len() - raw.trim_start().len();
-        let a = start + lead;
-        let b = a + raw.trim().len();
-        if a == b {
-            return Vec::new();
-        }
-        let range = Range {
-            start: self.pos(a),
-            end: self.pos(b),
-        };
-        vec![Span::new(
-            SpanKind::Text,
-            range,
-            s[a..b].replace("\\|", "|"),
-        )]
     }
 
     /// Byte offset of 1-based `line`, `col` (clamped into the text).
@@ -741,37 +590,6 @@ impl<'t> Ctx<'t> {
             (start, end)
         }
     }
-
-    /// comrak parses a table cell with its `\|` escapes already reduced to
-    /// `|`, so every position after one in the cell is one byte too early.
-    /// `offset` counts bytes of the reduced cell from `start`, the cell's
-    /// first source byte; return the offset in the source. Both count
-    /// bytes, so the escapes are put back before a place is moved onto a
-    /// character: the bytes of the reduced cell are other bytes here.
-    pub(crate) fn unescape_pipes(&self, offset: usize, start: usize) -> usize {
-        let s = self.text.text();
-        if offset <= start.min(s.len()) {
-            return offset;
-        }
-        let pipes = self.pipes.get_or_init(|| {
-            s.match_indices("\\|")
-                // A backslash that is escaped itself escapes nothing.
-                .filter(|&(at, _)| {
-                    let before = s[..at].bytes().rev();
-                    before.take_while(|&b| b == b'\\').count() % 2 == 0
-                })
-                .enumerate()
-                .map(|(before, (at, _))| EscapedPipe {
-                    at,
-                    reduced: at - before,
-                })
-                .collect()
-        });
-        let first = pipes.partition_point(|p| p.at < start);
-        // In the cell only the pipes from `first` on are reduced.
-        let reduced = pipes[first..].partition_point(|p| p.reduced + first < offset);
-        (offset + reduced).min(s.len())
-    }
 }
 
 /// Move `end` back over trailing line terminators and whitespace-only
@@ -870,21 +688,6 @@ mod tests {
         assert_eq!(body, [["*c*"], ["d"]]);
     }
 
-    /// The place in the source found by walking the cell from its start.
-    fn walked(s: &str, offset: usize, start: usize) -> usize {
-        let (mut pos, mut reduced) = (start, start);
-        while reduced < offset && pos < s.len() {
-            let rest = &s.as_bytes()[pos..];
-            if rest.starts_with(b"\\\\") && reduced + 1 < offset {
-                (pos, reduced) = (pos + 2, reduced + 2);
-                continue;
-            }
-            pos += if rest.starts_with(b"\\|") { 2 } else { 1 };
-            reduced += 1;
-        }
-        pos
-    }
-
     /// The character boundary at or before `at`, taken into the text.
     fn boundary(s: &str, at: usize) -> usize {
         (0..=at % (s.len() + 1))
@@ -917,20 +720,6 @@ mod tests {
             let start = s[..at].rfind(['\n', '\r']).map_or(0, |i| i + 1);
             let end = s[at..].find(['\n', '\r']).map_or(s.len(), |i| at + i);
             prop_assert_eq!(Ctx::new(&store).line_around(at), (start, end));
-        }
-
-        #[test]
-        fn a_place_in_a_reduced_cell_is_found_as_by_walking(
-            s in r"[a日|\\]{0,30}",
-            start in any::<usize>(),
-            offset in 0usize..120,
-        ) {
-            let start = boundary(&s, start);
-            // No cell starts inside an escape.
-            prop_assume!(!s[..start].ends_with('\\'));
-            let store = TextStore::from_bytes(s.as_bytes());
-            let expected = if offset <= start { offset } else { walked(&s, offset, start) };
-            prop_assert_eq!(Ctx::new(&store).unescape_pipes(offset, start), expected);
         }
     }
 }
