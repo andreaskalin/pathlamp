@@ -13,8 +13,8 @@
 //!   last accepted search ([`repeat`]).
 //! * `lines` shows the lines of the document that match, with
 //!   `search.filter_lines`, when it is accepted. The document is that of
-//!   the document area, also while the directory pane has made its listing
-//!   the current one.
+//!   the document area: the directory pane, whose listing is the current
+//!   document while it has focus, gives the focus back first.
 //! * `filter` narrows the focused pane's list with `pane.filter` as the
 //!   line changes; accepting keeps the filter, aborting clears it.
 //! * `find` moves the pane to the next entry matching the line with
@@ -208,15 +208,14 @@ pub(super) fn accept(ctx: &mut Context<'_, PromptState>, line: &str) -> Result<A
 
 /// Shows the lines that match `line` of the document in the document area.
 fn filter_lines(ctx: &mut Context<'_, PromptState>, line: &str) -> Result<Value, Error> {
-    // All of them, as a search in progress gives those left out.
-    let mut params = json!({
+    let view = ctx.other_state::<ViewState>();
+    if view.is_some_and(|view| view.dir_shown() && view.area_file().is_some()) {
+        ctx.dispatch("pane.focus", json!({ "name": "document" }))?;
+    }
+    // All the options, as a search in progress gives those left out.
+    let params = json!({
         "pattern": pattern_of(line), "mode": "regex", "case": "smart", "word": false,
     });
-    let view = ctx.other_state::<ViewState>();
-    let beside = view.filter(|view| view.dir_shown());
-    if let Some((path, _)) = beside.and_then(|view| view.area_file()) {
-        params["path"] = json!(path);
-    }
     ctx.dispatch("search.filter_lines", params)
 }
 
