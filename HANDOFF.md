@@ -42,7 +42,8 @@ history, `main` merged in, `red` and full `ci`, merge, "Verified" paragraph, pus
 * **In progress, worktrees in `../pathlamp-wt/`:**
   * `send-pane` (send-picks-the-pane): built, the diff read, `main` merged in; an opus review is at work.
     Then: `red` (from `c52b8ead`), full `ci`, merge.
-  * `less-links` (less-follows-links): contract settled, a test writer is at work. Then an implementer.
+  * `less-links` (less-follows-links): tests written (26 red in `less_links.rs`, 9 in `link_context.rs`, the help);
+    an opus implementer is at work. Then: diff read, opus review, `red` (from `921ca54c`), `ci`, merge, demo.
   * `red-callers`: a detached worktree for red checks, `red_each.py`; delete it when that is merged.
 * **Ready to do, release 5:** send-key (P119, after send-picks-the-pane), less-follows-links (P121; demo it),
   large-tables-open (an ordinary CSV of 5 MB holds the viewer 7 s), rust-version-is-true (1.92),
