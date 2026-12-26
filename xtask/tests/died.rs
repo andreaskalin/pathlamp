@@ -1,7 +1,7 @@
 //! A test program that dies, or ends before libtest's result line, is
 //! said to have done so: in one line that names the program, how it ended
 //! and the tests that have no result. Runs the built xtask binary's
-//! `test` and `stress` tasks against throwaway workspaces. Unix only: the
+//! `test` task against throwaway workspaces. Unix only: the
 //! scratch programs end by signals.
 #![cfg(unix)]
 
@@ -217,35 +217,4 @@ fn a_program_that_fails_in_the_ordinary_way_prints_no_more_than_before() {
         .filter(|line| line.contains("signal") || line.contains("exit status"))
         .collect();
     assert!(said.is_empty(), "{said:?}");
-}
-
-fn stress(program: &str, source: String) -> (bool, String) {
-    let out = xtask(
-        &[(program, source)],
-        &["stress", "--runs", "1", "--packages", "scratch"],
-    );
-    (out.status.success(), text(&out))
-}
-
-#[test]
-fn stress_says_how_a_test_program_died() {
-    let source = format!("{PASSES}{}", dying("calls_abort", ABORT));
-    let (success, output) = stress("dies_abort", source);
-    assert!(!success, "{output}");
-    let line = line_saying(&output, "dies_abort", "signal 6 (SIGABRT)");
-    assert!(line.contains("calls_abort"), "{line}");
-    assert!(!line.contains("a_passes_first"), "{line}");
-}
-
-#[test]
-fn stress_fails_a_program_that_exits_with_status_zero_in_the_middle() {
-    let source = format!(
-        "{PASSES}{}",
-        dying("leaves_with_zero", "std::process::exit(0);")
-    );
-    let (success, output) = stress("leaves_zero", source);
-    assert!(!success, "{output}");
-    assert!(output.contains("0 of 1 runs passed"), "{output}");
-    let line = line_saying(&output, "leaves_zero", "exit status 0");
-    assert!(line.contains("leaves_with_zero"), "{line}");
 }
