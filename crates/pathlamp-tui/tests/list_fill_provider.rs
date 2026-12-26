@@ -109,3 +109,27 @@ fn a_list_left_before_the_provider_answers_stays_left() {
     assert_eq!(f.here(), ("main.rs".to_owned(), 4));
     assert!(!f.status().contains("double"), "{}", f.status());
 }
+
+/// Another question took the provider's place: it has not answered, and
+/// the list does not say that it is whole.
+#[test]
+fn a_provider_that_was_cancelled_has_not_answered() {
+    let mut f = two_open();
+    let double = Arc::new(Double::default());
+    f.view.session_mut().add_symbol_provider(double.clone());
+    f.command("sym.definition name=main");
+    f.later("sym.definition", json!({"name": "nosuch"}));
+    let indexes = |job: &serde_json::Value| job["command"] == "sym.index";
+    while ok(&mut f.view, "job.list", json!({}))["jobs"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|job| indexes(job) && job["state"] == "running")
+    {
+        std::thread::yield_now();
+    }
+    double.release();
+    assert_eq!(f.current(), list("definition", "main"));
+    assert_lines(&f.lines(), &["main.rs:3:", "other.rs:6:", "zz.rs:5:"]);
+    assert!(!f.status().contains("indexed:"), "{}", f.status());
+}

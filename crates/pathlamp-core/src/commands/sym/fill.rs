@@ -34,6 +34,8 @@ pub struct FilledList {
     pub source: String,
     /// How many entries it has that link to a place.
     pub entries: usize,
+    /// The jobs that will bring more: `sym.index`, and a provider's.
+    pub awaits: Vec<String>,
 }
 
 /// What was asked for each list whose answer was not complete, by the
@@ -121,6 +123,7 @@ pub(crate) fn fill(registry: &mut Registry, path: &str) -> Option<Result<FilledL
             complete,
             source,
             entries,
+            awaits: Vec::new(),
         }
     }))
 }

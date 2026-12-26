@@ -218,3 +218,115 @@ fn a_provider_still_asked_when_the_index_is_ready_fills_the_list_when_it_answers
     assert_eq!((filled.complete, filled.entries), (true, 1));
     assert_eq!(double.runs(), 1);
 }
+
+#[test]
+fn a_provider_that_was_cancelled_has_not_answered() {
+    let scratch = Scratch::new("fill-cancelled");
+    let double = Double::new(false);
+    let (mut session, source) = unindexed(&scratch, Some(&double));
+    let first = ask(&mut session, "sym.definition", "dispatch");
+    // Another question of the provider cancels the job of the first.
+    let other = session.dispatch("sym.definition", json!({"name": "nosuch"}));
+    assert!(other.is_err());
+    double.release();
+    assert!(session.wait_job(&job_of(&first), None).is_err());
+
+    finish_index(&mut session, &source);
+    let runs = double.runs();
+    for _ in 0..2 {
+        let filled = session.fill_list(DEFINITIONS).unwrap().unwrap();
+        assert!(!filled.complete);
+        assert_eq!(filled.awaits, [""; 0], "nothing more will come");
+    }
+    assert_eq!(shown(&mut session), ["src/main.rs:1", "tools/run.py:1"]);
+    assert_eq!(double.runs(), runs, "not asked again");
+}
+
+/// The other project of the scratch directory, with nothing of the first.
+fn index_the_other(session: &mut Session, scratch: &Scratch) {
+    let root = scratch.other_root();
+    sym_support::write(&root, "x.rs", "fn bee() {}\n");
+    sym_support::index_root(session, &root);
+}
+
+/// The list has the entries of its project's index, which another
+/// project's has replaced: it is left as it is, and its project is indexed
+/// again, once.
+#[test]
+fn a_list_is_not_made_again_from_the_index_of_another_project() {
+    for (method, name, list, entries) in [
+        ("sym.definition", "dispatch", DEFINITIONS, 2),
+        ("sym.references", "handle", REFERENCES, 1),
+    ] {
+        let scratch = Scratch::new("fill-other");
+        let double = Double::new(false);
+        let (mut session, source) = unindexed(&scratch, Some(&double));
+        call(
+            &mut session,
+            "doc.close",
+            json!({"path": scratch.path("tools/run.py")}),
+        );
+        source.release();
+        sym_support::index_root(&mut session, &scratch.root());
+        let main = scratch.path("src/main.rs");
+        call(&mut session, "doc.open", json!({"path": main}));
+        let indexing = call(&mut session, "sym.index", json!({"path": scratch.root()}));
+        ask(&mut session, method, name);
+        let before = shown(&mut session);
+        session.wait_job(&job_of(&indexing), None).unwrap();
+        index_the_other(&mut session, &scratch);
+
+        let kept = session.fill_list(list).unwrap().unwrap();
+        assert_eq!((kept.complete, kept.entries), (false, entries), "{method}");
+        assert_eq!(shown(&mut session), before);
+        let [job, ..] = &kept.awaits[..] else {
+            panic!("no index job is awaited: {kept:?}");
+        };
+        let again = session.fill_list(list).unwrap().unwrap();
+        assert_eq!(again.awaits, kept.awaits, "started once");
+
+        session.wait_job(job, None).unwrap();
+        double.release();
+        if let Some(provider) = kept.awaits.get(1) {
+            session.wait_job(provider, None).unwrap();
+        }
+        let filled = session.fill_list(list).unwrap().unwrap();
+        assert!(filled.complete, "{method}");
+        assert_eq!(filled.awaits, [""; 0]);
+    }
+}
+
+/// The provider had nothing to say, and another project's index is the
+/// one there: the entries of the first index stay.
+#[test]
+fn a_later_answer_does_not_take_entries_when_another_project_is_indexed() {
+    let scratch = Scratch::new("fill-later-other");
+    let double = Double::new(true);
+    let (mut session, source) = unindexed(&scratch, Some(&double));
+    call(
+        &mut session,
+        "doc.close",
+        json!({"path": scratch.path("tools/run.py")}),
+    );
+    source.release();
+    sym_support::index_root(&mut session, &scratch.root());
+    let first = ask(&mut session, "sym.definition", "dispatch");
+    let before = shown(&mut session);
+    assert_eq!(before.len(), 2);
+    index_the_other(&mut session, &scratch);
+
+    double.release();
+    session.wait_job(&job_of(&first), None).unwrap();
+
+    assert_eq!(shown(&mut session), before);
+}
+
+#[test]
+fn nothing_is_kept_of_a_list_that_was_closed() {
+    let scratch = Scratch::new("fill-closed");
+    let (mut session, source) = unindexed(&scratch, None);
+    ask(&mut session, "sym.references", "handle");
+    call(&mut session, "doc.close", json!({}));
+    finish_index(&mut session, &source);
+    assert!(session.fill_list(REFERENCES).is_none());
+}
