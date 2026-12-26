@@ -714,6 +714,17 @@ fn a_red_run_that_ends_leaves_no_checkout_and_the_next_step_keeps_its_evidence()
 
 /// The test programs of `alpha` and `beta` in [`Workspace::marked`], by
 /// the mark each leaves when it runs.
+const ALPHA_UNIT_AND_DOC: [&str; 3] = ["alpha_lib_unit", "alpha_bin_unit", "alpha_doc"];
+const ALPHA_ALL: [&str; 8] = [
+    "alpha_lib_unit",
+    "alpha_bin_unit",
+    "alpha_doc",
+    "alpha_first",
+    "alpha_second",
+    "alpha_dir_root",
+    "alpha_dir_part",
+    "alpha_renamed",
+];
 const EVERY_MARK: [&str; 12] = [
     "alpha_lib_unit",
     "alpha_bin_unit",
@@ -992,4 +1003,108 @@ fn a_commit_whose_own_unit_and_doc_tests_pass_is_refused_and_they_are_named() {
             "renamed_target",
         ],
     );
+}
+
+#[test]
+fn a_file_under_src_runs_the_unit_and_doc_tests_of_its_package() {
+    let ws = Workspace::marked();
+    for file in ["src/lib.rs", "src/bin/tool.rs", "src/notes.md"] {
+        ws.assert_runs(&[&format!("crates/alpha/{file}")], &ALPHA_UNIT_AND_DOC);
+    }
+}
+
+#[test]
+fn src_and_an_integration_test_run_both() {
+    let ws = Workspace::marked();
+    let mut expected = ALPHA_UNIT_AND_DOC.to_vec();
+    expected.push("alpha_first");
+    ws.assert_runs(
+        &[
+            "crates/alpha/src/lib.rs",
+            "crates/alpha/tests/first_target.rs",
+        ],
+        &expected,
+    );
+}
+
+#[test]
+fn any_other_file_of_a_package_runs_all_its_tests() {
+    let ws = Workspace::marked();
+    for file in [
+        "tests/common/mod.rs",
+        "tests/data/input.txt",
+        "tests/data/page.md",
+        "snapshots/screen.snap",
+        "Cargo.toml",
+    ] {
+        ws.assert_runs(&[&format!("crates/alpha/{file}")], &ALPHA_ALL);
+    }
+    // A test file that is gone is no target any more.
+    fs::remove_file(ws.0.path().join("crates/alpha/tests/second_target.rs")).unwrap();
+    ws.commit("red: the second target is gone");
+    let (out, marks) = ws.check_last();
+    let mut left: Vec<_> = ALPHA_ALL
+        .into_iter()
+        .filter(|m| *m != "alpha_second")
+        .collect();
+    left.sort();
+    assert_eq!(marks, left, "{}", text(&out));
+}
+
+#[test]
+fn regression_files_and_markdown_outside_src_and_tests_choose_nothing() {
+    let ws = Workspace::marked();
+    for file in ["proptest-regressions/lib.txt", "README.md", "docs/guide.md"] {
+        let (out, marks) = ws.check_change(&[&format!("crates/alpha/{file}")]);
+        let report = text(&out);
+        assert!(marks.is_empty(), "{file} ran {marks:?}\n{report}");
+        assert!(!out.status.success(), "{file}\n{report}");
+        assert!(report.contains("not a red step"), "{file}\n{report}");
+    }
+    // Beside a file that chooses, they add nothing.
+    ws.assert_runs(
+        &[
+            "crates/alpha/proptest-regressions/lib.txt",
+            "crates/alpha/README.md",
+            "crates/alpha/tests/first_target.rs",
+        ],
+        &["alpha_first"],
+    );
+}
+
+#[test]
+fn a_commit_in_two_packages_runs_what_each_package_chooses() {
+    let ws = Workspace::marked();
+    ws.assert_runs(
+        &[
+            "crates/alpha/tests/first_target.rs",
+            "crates/beta/tests/second_target.rs",
+        ],
+        &["alpha_first", "beta_second"],
+    );
+    let mut expected = ALPHA_UNIT_AND_DOC.to_vec();
+    expected.push("beta_first");
+    ws.assert_runs(
+        &[
+            "crates/alpha/src/lib.rs",
+            "crates/beta/tests/first_target.rs",
+        ],
+        &expected,
+    );
+    let mut expected = ALPHA_ALL.to_vec();
+    expected.extend(["beta_lib_unit", "beta_doc"]);
+    ws.assert_runs(
+        &["crates/alpha/Cargo.toml", "crates/beta/src/lib.rs"],
+        &expected,
+    );
+}
+
+#[test]
+fn a_commit_that_breaks_a_test_it_would_not_run_does_not_compile() {
+    let ws = Workspace::marked();
+    ws.write("crates/alpha/tests/second_target.rs", "fn broken( {\n");
+    let (out, marks) = ws.check_change(&["crates/alpha/tests/first_target.rs"]);
+    assert!(!out.status.success(), "{}", text(&out));
+    assert!(text(&out).contains("does not compile"), "{}", text(&out));
+    assert!(marks.is_empty(), "{marks:?}");
 }
