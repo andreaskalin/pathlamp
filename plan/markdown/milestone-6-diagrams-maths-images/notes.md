@@ -22,12 +22,12 @@
   **before** the merge, with random sequences compared with `main`, as for
   every change to the view; `red` for the implementer's own red commits;
   `ci`; merge; a demo file for Andreas.
-* **mermaid-diagrams is implemented**, a drawing belongs to the text of its
-  block (`7ad660aa`), and the opus review is done: no difference for
-  documents without diagrams in 747 random walks against `main`, five
-  defects with diagrams, each with a failing test. They are with the
-  implementer (the worst: 200 diagrams in one list hold the screen for
-  0.6 s). Then: the diff read, `red`, `ci`, merge, a demo file.
+* **mermaid-diagrams is implemented and mended** (`fa29933a`, 8,438 tests
+  passed before `main` was merged in): a drawing belongs to the text of its
+  block, and the review's five defects are gone (200 diagrams in one list:
+  the longest turn from 605 to 14 ms). The diff is read. A second, narrower
+  opus review runs in `../pathlamp-wt/mermaid-review`; **no merge before it
+  has reported**. Then `red` (11 commits), `ci`, merge, a demo file.
 * **picture-output is implemented** (`../pathlamp-wt/picture-output`), tried
   in kitty and zellij, and reviewed: nine defects, each with a test, with the
   implementer now. **Four of them are in `main` already, with
