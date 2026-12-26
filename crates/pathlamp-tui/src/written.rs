@@ -122,6 +122,9 @@ impl DocView {
 
 #[cfg(test)]
 mod tests {
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
     use pathlamp_core::Session;
     use serde_json::json;
 
@@ -156,5 +159,31 @@ mod tests {
         let rendered = shape(true);
         assert_ne!(shape(false), rendered);
         assert_eq!(shape(true), rendered);
+    }
+    /// The document as it is written is made once, and what was measured of
+    /// either view is not measured again: far down a large file that is
+    /// most of the switch.
+    #[test]
+    fn a_second_switch_makes_and_measures_nothing() {
+        let text: String = (0..2000).map(|n| format!("item {n}\n\n")).collect();
+        let (mut session, _dir) = showing(&text);
+        session
+            .dispatch("view.goto", json!({"target": "percent", "value": 60}))
+            .unwrap();
+        let measured = Arc::new(AtomicUsize::new(0));
+        let told = Arc::clone(&measured);
+        let area = view_state(&mut session).area_mut();
+        area.measure_probe = Some(Arc::new(move |pieces| {
+            told.fetch_add(pieces.len(), Ordering::Relaxed);
+        }));
+        let mut switch = || {
+            session.dispatch("view.format", json!({})).unwrap();
+            view_state(&mut session).area().document_shown().unwrap()
+        };
+        let (written, rendered) = (switch(), switch());
+        assert!(measured.swap(0, Ordering::Relaxed) > 0, "the premise");
+        assert!(Arc::ptr_eq(&switch(), &written));
+        assert!(Arc::ptr_eq(&switch(), &rendered));
+        assert_eq!(measured.load(Ordering::Relaxed), 0, "pieces measured");
     }
 }
