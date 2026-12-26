@@ -32,27 +32,24 @@ fn selecting_in_a_project(profile: &str) -> (EventLoop, tempfile::TempDir) {
     (view, dir)
 }
 
-/// Opens a prompt of `kind`, waits for `listed` in its list when given,
-/// presses Enter, and expects the mode and the selection as they were.
-fn assert_accept_keeps(kind: &str, line: &str, listed: Option<&str>) {
+/// Waits for a row of the finder's list with `listed` in it.
+fn wait_listed(view: &mut EventLoop, listed: &str) {
+    let give_up = Instant::now() + Duration::from_secs(20);
+    while !screen(view).iter().skip(10).any(|row| row.contains(listed)) {
+        assert!(Instant::now() < give_up, "{:#?}", screen(view));
+        std::thread::sleep(Duration::from_millis(5));
+    }
+}
+
+/// Opens a prompt of `kind`, presses Enter on the empty line, and expects
+/// the mode and the selection as they were.
+fn assert_empty_accept_keeps(kind: &str) {
     for profile in PROFILES {
         let (mut view, _dir) = selecting_in_a_project(profile);
         let before = snapshot(&mut view);
 
         ok(&mut view, "prompt.open", json!({ "kind": kind }));
-        chars(&mut view, line);
-        if let Some(listed) = listed {
-            let give_up = Instant::now() + Duration::from_secs(20);
-            while !screen(&mut view).iter().skip(10).any(|r| r.contains(listed)) {
-                assert!(Instant::now() < give_up, "{:#?}", screen(&mut view));
-                std::thread::sleep(Duration::from_millis(5));
-                ok(&mut view, "view.info", json!({}));
-            }
-        }
         key(&mut view, "enter");
-        for _ in 0..3 {
-            ok(&mut view, "view.info", json!({}));
-        }
 
         assert!(status(&mut view).contains("doc.md"), "{profile} {kind}");
         assert_eq!(snapshot(&mut view), before, "{profile} {kind}");
@@ -62,17 +59,35 @@ fn assert_accept_keeps(kind: &str, line: &str, listed: Option<&str>) {
 
 #[test]
 fn the_prompt_for_matching_lines_accepted_empty_leaves_the_mode_on() {
-    assert_accept_keeps("lines", "", None);
+    assert_empty_accept_keeps("lines");
 }
 
 #[test]
 fn the_project_prompt_accepted_empty_leaves_the_mode_on() {
-    assert_accept_keeps("project", "", None);
+    assert_empty_accept_keeps("project");
 }
 
+/// The finder goes by `nav.goto`, so choosing the file shown does what
+/// that command does without a prompt.
 #[test]
 fn the_file_finder_choosing_the_file_shown_leaves_the_mode_on() {
-    assert_accept_keeps("files", "doc", Some("doc.md"));
+    for profile in PROFILES {
+        let (mut control, dir) = selecting_in_a_project(profile);
+        let path = dir.path().join("doc.md");
+        ok(&mut control, "nav.goto", json!({ "path": path }));
+        let wanted = snapshot(&mut control);
+
+        let (mut view, _dir) = selecting_in_a_project(profile);
+        ok(&mut view, "prompt.open", json!({ "kind": "files" }));
+        chars(&mut view, "doc");
+        wait_listed(&mut view, "doc.md");
+        key(&mut view, "enter");
+
+        assert!(status(&mut view).contains("doc.md"), "{profile}");
+        assert_eq!(snapshot(&mut view), wanted, "{profile}");
+        assert!(column_is_on(&mut view), "{profile}");
+        assert!(selected(&mut view).is_some(), "{profile}");
+    }
 }
 
 #[test]
@@ -82,7 +97,10 @@ fn a_jump_typed_as_a_command_ends_the_mode_in_the_same_document() {
         keys(&mut view, line_keys(profile));
         let shown = dir.path().join("doc.txt");
 
-        typed(&mut view, &format!("nav.goto path={} line=4", shown.display()));
+        typed(
+            &mut view,
+            &format!("nav.goto path={} line=4", shown.display()),
+        );
 
         assert_eq!(snapshot(&mut view)["cursor"]["line"], 4, "{profile}");
         assert_eq!(selected(&mut view), None, "{profile}");
