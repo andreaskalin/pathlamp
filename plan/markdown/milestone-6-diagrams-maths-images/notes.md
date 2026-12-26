@@ -27,19 +27,20 @@
   block, and the review's five defects are gone (200 diagrams in one list:
   the longest turn from 605 to 14 ms). The diff is read. A second, narrower
   opus review runs in `../pathlamp-wt/mermaid-review`; **no merge before it
-  has reported**. Then `red` (11 commits), `ci`, merge, a demo file.
+  has reported**. Then `red` (14 commits), `ci`, merge, a demo file.
 * **picture-output is implemented** (`../pathlamp-wt/picture-output`), tried
-  in kitty and zellij, and reviewed: nine defects, each with a test, with the
-  implementer now. **Four of them are in `main` already, with
-  picture-capability**: Ctrl-Z right after a resize types the terminal's
-  answer at the shell; one lost answer makes each later resize hold Escape
-  and quitting for a second; after a cut graphics reply keys are swallowed
-  until a pause; the question can fall into an unfinished picture. They are
-  mended on this branch, so **nothing is released from `main` before it is
-  merged**. One, a panic inside a frame, is older: panic-in-a-frame,
-  release 5. Known: the red commit `4eb0cbd2` lacks an import and does not
-  compile; `0d164a5e`, the next, does and fails. Accepted. Then: the diff
-  read, `red`, `ci`, merge.
+  in kitty and zellij, and reviewed: nine defects, each with a test. Eight
+  are mended (`300a0946`, 1,470 tests passed) and the diff is read. The
+  ninth, a pause of 100 ms before a picture is sent again after it was cut
+  off, is with the implementer: the orchestrator allowed the tests that
+  expected it at once to change. **Four of the nine are in `main` with
+  picture-capability** (the worst: Ctrl-Z right after a resize types the
+  terminal's answer at the shell), so **nothing is released from `main`,
+  and Andreas's binary is not rebuilt, before this is merged**. Known: the
+  red commit `4eb0cbd2` lacks an import and does not compile; `0d164a5e`,
+  the next, does and fails. Accepted. Then: `red`, `ci`, merge, and tell
+  the other session. panic-in-a-frame and continued-without-a-stop
+  (release 5) wait for it.
 * **The next two stories are adjusted against the code** and split: see
   "Adjusted" in markdown-as-written and mermaid-source. For the
   implementer of mermaid-diagrams: `drawn_search_copy.rs` pins what
