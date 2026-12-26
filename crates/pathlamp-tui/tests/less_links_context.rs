@@ -90,6 +90,19 @@ fn a_sequence_begun_before_a_link_was_selected_ends_as_it_began() {
     ok(&mut view, "mark.jump", json!({"name": "a"}));
 }
 
+/// `z` keeps the bindings it began with when the link comes; once the
+/// pending timeout has elapsed the next key is read in the context in
+/// effect.
+#[test]
+fn a_sequence_that_keys_feed_lets_elapse_leaves_no_bindings_behind() {
+    let config = "[keys.document]\n\"z z z\" = \"view.redraw\"\n";
+    let (mut view, _tmp) = configured(THREE, "less", config);
+    typed(&mut view, "z");
+    select_link(&mut view);
+    assert_eq!(key(&mut view, "z"), Vec::<String>::new());
+    follows(&mut view, "enter", "a.md");
+}
+
 // ----- where the context is told
 
 fn context(view: &mut EventLoop) -> String {
