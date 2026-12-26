@@ -23,13 +23,28 @@ so that I do not believe that a code block is empty when it is not.
 
 ## Acceptance criteria
 
-- [ ] All the code of an unclosed fence in a list item, a footnote and their nestings with quotes
+- [x] All the code of an unclosed fence in a list item, a footnote and their nestings with quotes
       is shown, with the source it has when no blank line follows.
-- [ ] The examples of rules above have the ranges named, and so do the blocks around them.
-- [ ] A property over random nested blocks, LF and CRLF: only blanks follow a block's end on its
+- [x] The examples of rules above have the ranges named, and so do the blocks around them.
+- [x] A property over random nested blocks, LF and CRLF: only blanks follow a block's end on its
       line, but for the kinds the test names with the reason; a parent holds its children.
 
 ## Execution notes
 
 * **Crates:** pathlamp-markdown; one test of what is drawn. **Split roles** (P100).
 * **Points:** 3. **Model:** sonnet (writer), opus (implementer).
+
+## As built (2026-12-26)
+
+* `end_blocks` in `crates/pathlamp-markdown/src/blocks.rs` goes over comrak's tree once before the
+  blocks are made: `true_end` says where a table, a rule, an unclosed fence or indented code ends
+  at least, and `reach` takes the blocks that end with it as far. It replaces `end_tables` and
+  `code_reach`, and never moves an end back.
+* Blank lines after an unclosed fence are not in its range, as at the top level; spaces after a
+  rule are.
+* Mended with it: indented code in an item lost all lines but the first when a lone CR ends them.
+* Left: an item that holds only a link definition has the range of its marker. Nothing is hidden.
+
+**Verified** 2026-12-26 by the orchestrator: `xtask red` 5 of 5, `ci --affected` passed. 500 to 8,000
+unclosed fences in items take time in proportion (0.05 to 0.59 s in debug). The implementer compared
+600,000 random documents with the old code: no end moved back.
