@@ -35,9 +35,9 @@ history, `main` merged in, `red` and full `ci`, merge, "Verified" paragraph, pus
 * **0.2 (phases 1 to 4) is closed** in the plan. What was open is in phase 5: release 4 (installing
   without cargo), release 5 (after 0.2.0; **new findings go there**), term 6 (platforms).
 * **Phase 5 (0.3):** four milestones wait for demos only; the three new ones are open.
-* **In progress:** empty-entry-opens (branch of that name, `../pathlamp-wt/empty-entry`).
-* **Ready to do, release 5:** blocks-end-with-their-line (first: it hides text), table-of-missing-cells,
-  empty-task-then-definition, ansi-ratio-on-runners, test-program-died-on-macos (the first
+* **In progress:** filter-key-asks (branch of that name, `../pathlamp-wt/filter-key`).
+* **Ready to do, release 5:** table-of-missing-cells,
+  empty-task-then-definition, wrap-off-in-results, ansi-ratio-on-runners, test-program-died-on-macos (the first
   criterion), copy-refused-in-vte, daily-ci-only-after-a-change, links-to-a-pipe, blank-past-column-65535,
   code-span-places-crlf, back-to-the-row-in-a-changed-file,
   lower-screen-keeps-cursor, blank-last-line-after-reload,

@@ -91,13 +91,18 @@
 //! * comrak ends an indented code block inside a list item at its start
 //!   column. The block ends at the last non-blank character of the last
 //!   line it covers, found from its start line and the number of lines of
-//!   its `literal`; the enclosing items and lists reach it too. Code
+//!   its `literal`; the blocks that end with it reach it too. Code
 //!   columns beyond the four of indent are code: a line indented eight
 //!   spaces under an item whose content starts at column 3 keeps one
 //!   leading space.
+//! * comrak ends an unclosed fence in a list item or a footnote at its
+//!   start when a blank line follows. It ends with the last line of its
+//!   `literal` that is not blank, and the blocks that end with it reach it
+//!   too.
 //! * comrak ends a table without counting what the blocks around it take off
-//!   the start of its last line. The table ends with that line, and the
-//!   blocks that end with it reach it too.
+//!   the start of its last line, and a rule likewise. Both end with that
+//!   line, spaces after a rule included, and the blocks that end with them
+//!   reach it too.
 //!
 //! # Nesting cap
 //!
