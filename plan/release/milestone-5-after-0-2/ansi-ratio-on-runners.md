@@ -45,7 +45,7 @@ so that a red run means something.
   `/proc`, where the work is all on one thread; wall time on macOS and Windows. A test takes them in
   with `#[path]`: no crate and no dependency. No bound was loosened. `docs/execution-guide.md`, "Budgets".
 * Turns alone were not enough: under a steady load a long run is never whole in one slice of the CPU.
-* Mended: all ratio tests; 14 more in 11 files that did not run alone (`open.rs`, `searcher.rs`, `spawn.rs`,
+* Mended: all ratio tests; 16 more in 11 files that did not run alone (`open.rs`, `searcher.rs`, `spawn.rs`,
   `ctl.rs`, `clip_policy.rs`, `clipboard_spawn.rs`, `spawn_start.rs`, `user_commands.rs`, `stdin_idle_producer.rs`,
   `stdin_read_on_loop.rs`, `search_shown_cost.rs`); three ceilings in pathlamp-tui. `ansi_review` and
   `search_shown_cost` run alone now.
