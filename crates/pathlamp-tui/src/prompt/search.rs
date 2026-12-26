@@ -1,5 +1,5 @@
 //! The prompts that are not the command line: `search` (`/` and `?`),
-//! `find` and `filter` of a pane, and `project`.
+//! `lines` (`&`), `find` and `filter` of a pane, and `project`.
 //!
 //! * `search` runs a search session of the core. Opening starts it
 //!   (`search.start`, after telling the session where the view is, so
@@ -11,6 +11,10 @@
 //!   that is not valid leaves the last valid one's search shown, and is
 //!   refused when it is accepted. Accepting an empty line repeats the
 //!   last accepted search ([`repeat`]).
+//! * `lines` shows the lines of the document that match, with
+//!   `search.filter_lines`, when it is accepted. The document is that of
+//!   the document area, also while the directory pane has made its listing
+//!   the current one.
 //! * `filter` narrows the focused pane's list with `pane.filter` as the
 //!   line changes; accepting keeps the filter, aborting clears it.
 //! * `find` moves the pane to the next entry matching the line with
@@ -50,7 +54,7 @@ fn pattern_of(line: &str) -> String {
     pattern
 }
 
-/// Opens a `search`, `find`, `filter` or `project` prompt; the line
+/// Opens a `search`, `lines`, `find`, `filter` or `project` prompt; the line
 /// starts empty.
 /// A search prompt that is open starts its line again, the search from
 /// where it began; opening another prompt over it ends the search first.
@@ -173,6 +177,7 @@ pub(super) fn accept(ctx: &mut Context<'_, PromptState>, line: &str) -> Result<A
                 Some(fault) => Err(fault),
                 None => ctx.dispatch("search.accept", json!({})),
             },
+            PromptKind::Lines => filter_lines(ctx, line),
             PromptKind::Find => ctx.dispatch("pane.find", json!({ "text": line, "name": pane })),
             PromptKind::Project => {
                 let mut params = ctx.state_mut().preset.clone();
@@ -199,6 +204,17 @@ pub(super) fn accept(ctx: &mut Context<'_, PromptState>, line: &str) -> Result<A
     ctx.state_mut().origin = None;
     close(ctx);
     Ok(Accepted { job })
+}
+
+/// Shows the lines that match `line` of the document in the document area.
+fn filter_lines(ctx: &mut Context<'_, PromptState>, line: &str) -> Result<Value, Error> {
+    let mut params = json!({ "pattern": line, "mode": "regex" });
+    let view = ctx.other_state::<ViewState>();
+    let beside = view.filter(|view| view.dir_shown());
+    if let Some((path, _)) = beside.and_then(|view| view.area_file()) {
+        params["path"] = json!(path);
+    }
+    ctx.dispatch("search.filter_lines", params)
 }
 
 /// Enter on an empty search line: the last search accepted in the document

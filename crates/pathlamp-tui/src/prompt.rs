@@ -16,9 +16,10 @@
 //! failure staying on the status line with the prompt open and the line
 //! as typed; `prompt.abort` closes the prompt and puts the view back,
 //! unless the document it was opened in was closed meanwhile.
-//! `prompt.open kind=search`, `find`, `filter` and `project` open the
-//! prompts of the [`search`] submodule, which hand the line to the
-//! core's search session, to the focused pane or to a project search.
+//! `prompt.open kind=search`, `lines`, `find`, `filter` and `project` open
+//! the prompts of the [`search`] submodule, which hand the line to the
+//! core's search session, to `search.filter_lines`, to the focused pane or
+//! to a project search.
 //!
 //! While a prompt is open the `prompt` key context is on top of the
 //! stack ([`apply`], [`release`]) and the prompt is drawn on the last
@@ -57,6 +58,8 @@ pub enum PromptKind {
     Command,
     /// The `/` and `?` search prompt.
     Search,
+    /// The `&` prompt: shows the lines of the document that match.
+    Lines,
     /// The `/` prompt of a pane: finds an entry of its list.
     Find,
     /// The `f` prompt of a pane: filters its list.
@@ -105,6 +108,8 @@ pub struct PromptState {
     applied_text: String,
     /// The pane the open `find` or `filter` prompt works on.
     pane: Option<String>,
+    /// The history of the prompt for the lines that match.
+    lines: Vec<String>,
     /// The filter prompt's history.
     filters: Vec<String>,
     /// The project prompt's history.
@@ -210,7 +215,7 @@ impl PromptState {
                 (PromptKind::Command, _) => ":".to_owned(),
                 (PromptKind::Search, true) => "?".to_owned(),
                 (PromptKind::Search | PromptKind::Find, _) => "/".to_owned(),
-                (PromptKind::Filter, _) => "&".to_owned(),
+                (PromptKind::Lines | PromptKind::Filter, _) => "&".to_owned(),
                 (PromptKind::Project, _) if self.preset.is_empty() => "*".to_owned(),
                 (PromptKind::Project, _) => format!("project ({}): ", preset_words(&self.preset)),
                 (PromptKind::Files, _) => ">".to_owned(),
@@ -248,6 +253,7 @@ impl PromptState {
         match self.kind {
             PromptKind::Command => &mut self.commands,
             PromptKind::Search | PromptKind::Find => &mut self.searches,
+            PromptKind::Lines => &mut self.lines,
             PromptKind::Filter => &mut self.filters,
             PromptKind::Project => &mut self.projects,
             PromptKind::Files => &mut self.finds,
@@ -398,7 +404,13 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              and `prompt.abort` is `search.abort`. The line is a regular \
              expression (`mode=regex`), and one of more than 1024 bytes, a \
              paste, is searched for as text; while it is no valid pattern \
-             the search stays that of the last valid one. `find` and `filter` \
+             the search stays that of the last valid one. `lines` shows only \
+             the lines of the document that match, on `prompt.accept`: \
+             `search.filter_lines` with the line as its `pattern`, a \
+             regular expression as in the `search` prompt; it is the \
+             document's also when a pane has focus, a refusal stays on \
+             the status line with the prompt open, and an empty line \
+             changes nothing. `find` and `filter` \
              work on the focused pane (error 1002, pane.no_focus, when \
              none has focus): `filter` calls `pane.filter` as the line \
              changes, and `prompt.abort` clears the filter; `find` calls \
@@ -435,6 +447,7 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             let kind = match p.kind {
                 Kind::Command => PromptKind::Command,
                 Kind::Search => PromptKind::Search,
+                Kind::Lines => PromptKind::Lines,
                 Kind::Find => PromptKind::Find,
                 Kind::Filter => PromptKind::Filter,
                 Kind::Project => PromptKind::Project,
@@ -636,6 +649,7 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
 enum Kind {
     Command,
     Search,
+    Lines,
     Filter,
     Find,
     Files,
@@ -646,8 +660,10 @@ enum Kind {
 #[derive(Deserialize, JsonSchema)]
 struct OpenParams {
     /// Which prompt: `command` is the `:` prompt, `search` the `/` and `?`
-    /// prompt, `find` and `filter` those of a pane, `project` the one
-    /// that starts a project search.
+    /// prompt, `lines` the one that shows only the lines of the document
+    /// that match, `find` and `filter` those of a pane, `project` the one
+    /// that starts a project search, and `files` and `headings` the
+    /// finders.
     kind: Kind,
     /// For `search`: `forward` or `backward`.
     direction: Option<Direction>,
