@@ -119,12 +119,6 @@ pub fn workspace_metadata(dir: &Path) -> Result<String, String> {
     Ok(String::from_utf8_lossy(&out.stdout).into_owned())
 }
 
-/// The workspace's packages at the checkout in `dir`, whose root is `dir`.
-pub fn workspace_packages(dir: &Path) -> Result<Vec<Package>, String> {
-    let root = dir.canonicalize().unwrap_or_else(|_| dir.to_path_buf());
-    Ok(packages_in(&workspace_metadata(dir)?, &root))
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;

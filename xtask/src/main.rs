@@ -587,10 +587,12 @@ fn test(options: &Options) -> bool {
     let ran = runner::test_workspace(
         build,
         doc_test_command(options),
-        options
-            .test_only
-            .as_ref()
-            .map(|only| only.packages.as_slice()),
+        |exe| {
+            options
+                .test_only
+                .as_ref()
+                .is_none_or(|only| only.packages.contains(&exe.package))
+        },
         options.temp.as_deref(),
         |_| {},
         |finished| {
