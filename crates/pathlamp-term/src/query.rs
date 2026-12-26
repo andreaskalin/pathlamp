@@ -334,10 +334,11 @@ impl Engine {
 
     /// The query for the cell size, if the terminal was resized since
     /// the last one and has said that it shows pictures; not before the
-    /// batch is over, which may still say so, and not where an override
-    /// beats the reply.
+    /// batch's own replies about them have come or can come no more (at
+    /// DA1 or the deadline), and not where an override beats the reply.
     fn ask_again(&mut self, now: Instant) -> Option<Vec<u8>> {
-        if self.batch_deadline(now).is_some() {
+        let fenced = !self.open.contains(&Query::PrimaryAttributes);
+        if !fenced && self.batch_deadline(now).is_some() {
             return None;
         }
         let resized = std::mem::take(&mut self.resized);
@@ -357,11 +358,10 @@ impl Engine {
         self.resized = self.sent.is_some();
     }
 
-    /// The deadline, while the batch is out and not over at `now`, or
-    /// the question after a resize is out and not over.
+    /// The deadline, while the batch or the question after a resize is
+    /// out and not over at `now`; the later one when both are.
     pub fn deadline(&self, now: Instant) -> Option<Instant> {
-        self.batch_deadline(now)
-            .or_else(|| self.question_deadline(now))
+        self.batch_deadline(now).max(self.question_deadline(now))
     }
 
     fn batch_deadline(&self, now: Instant) -> Option<Instant> {
@@ -799,7 +799,7 @@ mod tests {
     }
 
     #[test]
-    fn a_resize_while_the_batch_is_out_asks_for_the_cell_size_once_the_batch_is_over() {
+    fn a_resize_while_the_batch_is_out_asks_for_the_cell_size_after_da1() {
         let now = Instant::now();
         let mut engine = asked(&Overrides::default(), now);
         let [graphics, size, attributes, background] = answers();
@@ -807,15 +807,20 @@ mod tests {
         // The size of before the resize, or not: nobody knows.
         engine.answer(size, now);
         engine.resized();
-        assert_eq!(engine.send(now), None, "the batch is out");
+        assert_eq!(engine.send(now), None, "DA1 has not come");
         engine.answer(attributes, now);
-        assert_eq!(engine.send(now), None, "the colour is still to come");
-        engine.answer(background, now);
-        assert_eq!(engine.report(now).query.state, QueryState::Answered);
-        assert_eq!(engine.send(now), Some(Query::CellSize.bytes()));
-        assert_eq!(engine.send(now), None, "once");
-        assert!(engine.answer(cells(12), now));
-        assert_eq!(width(&engine, now), Some(12));
+        // The colour is still to come, and has nothing to do with it.
+        let sent = now + TIMEOUT / 2;
+        assert_eq!(engine.send(sent), Some(Query::CellSize.bytes()));
+        assert_eq!(engine.send(sent), None, "once");
+        assert_eq!(engine.deadline(sent), Some(sent + TIMEOUT));
+        assert_eq!(engine.report(sent).query.state, QueryState::Pending);
+        assert!(engine.answer(cells(12), sent));
+        assert_eq!(width(&engine, sent), Some(12));
+        assert_eq!(engine.deadline(sent), Some(now + TIMEOUT));
+        engine.answer(background, sent);
+        assert_eq!(engine.report(sent).query.state, QueryState::Answered);
+        assert_eq!(engine.deadline(sent), None);
     }
 
     #[test]
@@ -823,8 +828,8 @@ mod tests {
         let start = Instant::now();
         let mut engine = asked(&Overrides::default(), start);
         engine.resized();
-        // All but the colour, which never comes.
-        for reply in answers().into_iter().take(3) {
+        // Both about pictures; DA1 never comes.
+        for reply in answers().into_iter().take(2) {
             engine.answer(reply, start);
         }
         let over = start + TIMEOUT;
