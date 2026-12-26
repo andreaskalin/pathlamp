@@ -474,7 +474,7 @@ fn less_rows_are_tagged_profile_less_and_inherited_rows_base() {
         ("g", "view.goto target=line value=1"),
         ("G", "view.goto target=line"),
         ("p", "view.goto target=percent"),
-        ("&", "search.filter_lines"),
+        ("&", "prompt.open kind=lines"),
         ("m <char>", "mark.set name={char}"),
         ("' <char>", "mark.jump name={char}"),
         ("esc u", "search.clear"),

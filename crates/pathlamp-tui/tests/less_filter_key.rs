@@ -214,7 +214,7 @@ fn an_entry_of_the_list_opens_the_file_at_its_line() {
     ampersand(&mut view);
     key(&mut view, "^ b enter");
     ok(&mut view, "view.cursor", json!({"line": 2}));
-    key(&mut view, "enter");
+    ok(&mut view, "view.follow", json!({}));
     assert_eq!(at(&mut view), (file, 6));
 }
 

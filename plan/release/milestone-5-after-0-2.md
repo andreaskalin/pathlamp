@@ -41,6 +41,7 @@ published moves on in the same way.
 * [ ] [A small file with a wide table does not take gigabytes](milestone-5-after-0-2/table-of-missing-cells.md) — 3 pts (found 2026-12-26 by the review of the inline places; older; security; split roles)
 * [ ] [Text after an empty task and a definition has its own places](milestone-5-after-0-2/empty-task-then-definition.md) — 1 pts (found 2026-12-26 by the review of the inline places; rare; split roles)
 * [ ] [`&` asks for the pattern to filter on](milestone-5-after-0-2/filter-key-asks.md) — 2 pts (found 2026-12-26 by empty-entry-opens; older; split roles)
+* [ ] [The less profile has keys for links and results](milestone-5-after-0-2/less-follows-links.md) — 3 pts (found 2026-12-26 by filter-key-asks; waits for Andreas; split roles)
 * [ ] [A list of results can be shown without wrapping](milestone-5-after-0-2/wrap-off-in-results.md) — 2 pts (found 2026-12-26 by empty-entry-opens; older; split roles)
 
-Total: 61 pts (60 before the new prompt of filter-key-asks; 57 before the two found by empty-entry-opens; 50 before the review of 2026-12-26)
+Total: 64 pts (61 before less-follows-links; 60 before the new prompt of filter-key-asks; 57 before the two found by empty-entry-opens; 50 before the review of 2026-12-26)

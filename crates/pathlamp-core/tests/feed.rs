@@ -439,8 +439,8 @@ mod less_profile {
     }
 
     #[test]
-    fn ampersand_filters_lines() {
-        assert_eq!(fed("&"), ["search.filter_lines"]);
+    fn ampersand_asks_which_lines_to_show() {
+        assert_eq!(fed("&"), ["prompt.open kind=lines"]);
     }
 
     #[test]
