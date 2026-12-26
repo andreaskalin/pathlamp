@@ -407,3 +407,60 @@ fn guard_an_xterm_not_known_to_be_vte_gets_the_copy() {
         viewer.quit();
     }
 }
+
+// `VTE_VERSION` inherited by a terminal started from a VTE terminal: its
+// own reply wins.
+
+/// [`start`] with the variable, on a terminal that answers `version`.
+fn inherited(version: &str, attributes: &str, clipboard: &str) -> Viewer {
+    let reply = replies(Some(version), attributes);
+    start(XTERM, &[VTE, DISPLAY], clipboard, Some(&reply), true)
+}
+
+#[test]
+fn a_terminal_whose_reply_is_not_vtes_gets_the_copy_whatever_the_variable_says() {
+    for version in ["XTerm(390)", "WezTerm 20240203-110809-5046fc22"] {
+        let viewer = inherited(version, "62", "osc52");
+        let caps = viewer.ok("term.caps", json!({}));
+        assert_eq!(caps["caps"]["osc52"], false, "{version} {caps}");
+        assert_eq!(caps["sources"]["osc52"], "default", "{version} {caps}");
+        assert_eq!(viewer.copy(), json!({"bytes": 5, "truncated": false}));
+        viewer.sent();
+        viewer.quit();
+    }
+}
+
+#[test]
+fn a_yank_there_is_sent_and_the_status_line_says_copied() {
+    let viewer = inherited("XTerm(390)", "62", "osc52");
+    viewer.ok("sel.yank", json!({"target": "line"}));
+    viewer.status_shows("copied 6 bytes");
+    viewer.quit();
+}
+
+#[test]
+fn both_ways_there_has_no_failed_leg() {
+    let viewer = inherited("XTerm(390)", "62", "osc52+native");
+    assert_eq!(viewer.copy(), json!({"bytes": 5, "truncated": false}));
+    viewer.sent();
+    assert_eq!(viewer.copied(), "hello");
+    viewer.quit();
+}
+
+#[test]
+fn guard_a_malformed_reply_or_none_keeps_the_refusal() {
+    for version in [Some("VTE(abc)"), None] {
+        let reply = replies(version, "62");
+        let viewer = start(XTERM, &[VTE, DISPLAY], "osc52", Some(&reply), true);
+        says_native(&viewer.refused());
+        viewer.quit_having_sent_nothing();
+    }
+}
+
+#[test]
+fn guard_such_a_terminal_whose_da1_lists_52_gets_the_copy() {
+    let viewer = inherited("XTerm(390)", "62;52", "osc52");
+    viewer.copy();
+    viewer.sent();
+    viewer.quit();
+}

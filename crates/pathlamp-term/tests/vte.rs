@@ -338,3 +338,133 @@ fn guard_in_a_multiplexer_or_another_terminal_osc_52_is_as_it_was() {
     let kitty = report(&[("TERM", "xterm-kitty"), ("VTE_VERSION", "8403")]);
     assert_eq!(osc52(&kitty), (true, Source::Env));
 }
+
+// `VTE_VERSION` is inherited by a terminal started from a shell in a
+// VTE terminal. Its own reply wins: when that names another terminal,
+// the variable says nothing about OSC 52.
+
+/// Replies to XTVERSION that name a terminal that is not VTE.
+const NOT_VTE: [&str; 4] = [
+    "XTerm(390)",
+    "WezTerm 20240203-110809-5046fc22",
+    "kitty(0.35.2)",
+    "foot(1.16.2)",
+];
+
+/// The report after XTVERSION answered `version`, if it did, and DA1
+/// listed `attributes`.
+fn answered(before: CapsReport, version: Option<&str>, attributes: &[u16]) -> CapsReport {
+    let mut engine = Engine::new(
+        before,
+        Query::standard(),
+        pathlamp_term::query::DEFAULT_TIMEOUT,
+    );
+    let now = Instant::now();
+    assert!(engine.send(now).is_some());
+    if let Some(version) = version {
+        engine.answer(Reply::Version(version.into()), now);
+    }
+    engine.answer(Reply::PrimaryAttributes(attributes.to_vec()), now);
+    engine.report(now)
+}
+
+#[test]
+fn a_reply_naming_another_terminal_cancels_what_the_variable_said_of_osc_52() {
+    for term in ["xterm-256color", "xterm", "xterm-direct"] {
+        let without = report(&[("TERM", term)]);
+        for variable in ["5100", "8403"] {
+            for version in NOT_VTE {
+                let vars = [("TERM", term), ("VTE_VERSION", variable)];
+                for after in [
+                    replied(report(&vars), version),
+                    answered(report(&vars), Some(version), &[62]),
+                ] {
+                    assert_eq!(
+                        osc52(&after),
+                        osc52(&without),
+                        "{term} {variable} {version}"
+                    );
+                    assert!(!after.vte_drops_osc52(), "{term} {variable} {version}");
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn guard_the_other_vte_fields_keep_the_variables_word_after_such_a_reply() {
+    let before = report(&[XTERM, ("VTE_VERSION", "8403")]);
+    for version in NOT_VTE {
+        let after = replied(before.clone(), version);
+        assert_eq!(
+            (
+                after.caps.italic,
+                after.caps.strikethrough,
+                after.caps.osc8,
+                after.caps.underline
+            ),
+            (true, true, true, UnderlineStyle::Curly),
+            "{version}"
+        );
+        assert_eq!(
+            (
+                after.sources.italic,
+                after.sources.strikethrough,
+                after.sources.osc8,
+                after.sources.underline
+            ),
+            (Source::Env, Source::Env, Source::Env, Source::Env),
+            "{version}"
+        );
+    }
+}
+
+#[test]
+fn guard_no_reply_a_malformed_one_and_vtes_own_leave_the_variables_word() {
+    let before = report(&[XTERM, ("VTE_VERSION", "8403")]);
+    for version in [
+        None,
+        Some(""),
+        Some("VTE"),
+        Some("VTE()"),
+        Some("VTE(abc)"),
+        Some("VTE(0)"),
+        Some("VTE( 8403)"),
+        Some("VTE(8403"),
+        Some("VTE(8403) more"),
+        Some("VTE(5100)"),
+        Some("VTE(8403)"),
+    ] {
+        let after = answered(before.clone(), version, &[62]);
+        assert_eq!(osc52(&after), (false, Source::Env), "{version:?}");
+        assert!(after.vte_drops_osc52(), "{version:?}");
+    }
+}
+
+#[test]
+fn guard_after_such_a_reply_an_override_and_da1_listing_52_still_win() {
+    let vars = [XTERM, ("VTE_VERSION", "8403")];
+    for version in NOT_VTE {
+        let listed = answered(report(&vars), Some(version), &[62, 52]);
+        assert_eq!(osc52(&listed), (true, Source::Query), "{version}");
+        for value in [true, false] {
+            let overrides = Overrides {
+                osc52: Some(value),
+                ..Overrides::default()
+            };
+            for attributes in [&[62][..], &[62, 52]] {
+                let after = answered(report_with(&vars, &overrides), Some(version), attributes);
+                assert_eq!(osc52(&after), (value, Source::Override), "{version}");
+            }
+        }
+    }
+}
+
+#[test]
+fn guard_such_a_reply_takes_no_osc_52_from_a_terminal_term_names() {
+    let vars = [("TERM", "xterm-kitty"), ("VTE_VERSION", "8403")];
+    for version in NOT_VTE {
+        let after = replied(report(&vars), version);
+        assert_eq!(osc52(&after), (true, Source::Env), "{version}");
+    }
+}
