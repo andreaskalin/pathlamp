@@ -650,6 +650,8 @@ struct ListParams {
     /// The tool whose panes are listed: `zellij` or `tmux`. Default:
     /// the multiplexer the viewer runs in (`ZELLIJ` or `TMUX` set).
     tool: Option<String>,
+    /// Whether the list is opened as a document. Default true.
+    open: Option<bool>,
 }
 
 /// Registers `user.send_panes`.
@@ -675,7 +677,8 @@ pub(super) fn register_panes(registry: &mut Registry) -> Result<(), RegisterErro
              `codex`, `gemini`, `aider`, `opencode`) come first, then those whose directory is \
              under the viewer's root, then by id; the paired pane is marked. The result is the \
              document's info and `panes`, each with `id`, `command`, `directory`, `title`, \
-             `tab` and `paired`. Everything the tool reports is untrusted text: it is made safe \
+             `tab` and `paired`; with `open=false` no document is opened and the result is \
+             `panes` alone. Everything the tool reports is untrusted text: it is made safe \
              as `doc.text` makes text, and the title, which any program in the pane can set, \
              is cut to 60 characters and never matched on. `tool` defaults to the multiplexer \
              the viewer runs in (`ZELLIJ` set, zellij; else `TMUX` set, tmux). Error 1001 \
@@ -729,10 +732,26 @@ fn tool_to_list(registry: &Registry, given: Option<&str>) -> Result<Tool, Error>
 }
 
 fn list_panes(ctx: &mut Context<'_, SendTargets>, params: ListParams) -> Result<Handle, Error> {
-    let tool = tool_to_list(ctx.registry_mut(), params.tool.as_deref())?;
-    let own = own_pane(ctx.registry_mut(), tool);
-    let listing = Listing::new(tool);
     let registry = ctx.registry_mut();
+    let tool = tool_to_list(registry, params.tool.as_deref())?;
+    let handle = start_list(registry, tool)?;
+    let open = params.open.unwrap_or(true);
+    after(registry, &handle, move |registry, result| {
+        if result["panes"].is_array() {
+            finish_list(registry, result, open)
+        } else {
+            result
+        }
+    });
+    Ok(handle)
+}
+
+/// Starts the job that lists the panes of `tool`. Its result is `panes`
+/// and `rows`, the lines of the `results` document, or that of a call
+/// that exited nonzero.
+fn start_list(registry: &mut Registry, tool: Tool) -> Result<Handle, Error> {
+    let own = own_pane(registry, tool);
+    let listing = Listing::new(tool);
     let root = registry
         .state::<Open>()
         .map(default_root)
@@ -765,30 +784,35 @@ fn list_panes(ctx: &mut Context<'_, SendTargets>, params: ListParams) -> Result<
             Ok(Flow::Done(json!({"panes": each, "rows": rows})))
         }),
     };
-    let handle = run_calls_chained(registry, vec![listing.call()], SEND_PANES, vec![inspect])?;
-    after(registry, &handle, |registry, result| {
-        let Some(rows) = result["rows"].as_array() else {
-            return result;
-        };
-        let entries: Vec<Entry> = rows
-            .iter()
-            .map(|row| Entry {
-                text: row.as_str().unwrap_or_default().to_owned(),
-                target: None,
-            })
-            .collect();
-        let document = results_document("results:user.send_panes".to_owned(), &entries);
-        let mut shown = match serde_json::to_value(DocInfo::of(&document)) {
-            Ok(Value::Object(info)) => info,
-            _ => serde_json::Map::new(),
-        };
-        shown.insert("panes".to_owned(), result["panes"].clone());
-        if let Some(open) = registry.state_mut::<Open>() {
-            open.jump_derived(document);
-        }
-        Value::Object(shown)
-    });
-    Ok(handle)
+    run_calls_chained(registry, vec![listing.call()], SEND_PANES, vec![inspect])
+}
+
+/// The result of `user.send_panes` for a list that was read, whose
+/// document is opened when `open` says so.
+fn finish_list(registry: &mut Registry, mut result: Value, open: bool) -> Value {
+    let panes = result["panes"].take();
+    if !open {
+        return json!({ "panes": panes });
+    }
+    let entries: Vec<Entry> = result["rows"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|row| Entry {
+            text: row.as_str().unwrap_or_default().to_owned(),
+            target: None,
+        })
+        .collect();
+    let document = results_document("results:user.send_panes".to_owned(), &entries);
+    let mut shown = match serde_json::to_value(DocInfo::of(&document)) {
+        Ok(Value::Object(info)) => info,
+        _ => serde_json::Map::new(),
+    };
+    shown.insert("panes".to_owned(), panes);
+    if let Some(open) = registry.state_mut::<Open>() {
+        open.jump_derived(document);
+    }
+    Value::Object(shown)
 }
 
 impl SendTargets {
