@@ -6,5 +6,6 @@
 mod bench;
 mod frames;
 mod png;
+mod sending;
 mod terminal;
 mod terminal_tests;
