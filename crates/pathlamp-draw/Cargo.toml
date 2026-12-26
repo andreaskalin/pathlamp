@@ -1,0 +1,16 @@
+[package]
+name = "pathlamp-draw"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Diagrams for the pathlamp viewer: the source of a mermaid diagram into rows of text whose runs have a role. Internal crate of the pathlamp viewer: no stable API, may change in any release; install `pathlamp` instead."
+readme = false
+exclude = ["/tests", "/proptest-regressions"]
+
+[dependencies]
+pathlamp-text.workspace = true
+
+[dev-dependencies]
+proptest.workspace = true

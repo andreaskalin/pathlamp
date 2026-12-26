@@ -1045,6 +1045,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "pathlamp-draw"
+version = "0.2.0"
+dependencies = [
+ "pathlamp-text",
+ "proptest",
+]
+
+[[package]]
 name = "pathlamp-ext"
 version = "0.2.0"
 dependencies = [

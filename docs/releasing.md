@@ -78,9 +78,9 @@ publish.
 * The first publish has twenty-three new crates: five at once, then eighteen
   at ten-minute intervals, about three hours, nearly all
   waiting. Use the loop below, crate by crate.
-* Later releases are updates. Twenty-three fit in one burst, and CI runs one
+* Later releases are updates. Twenty-four fit in one burst, and CI runs one
   `cargo publish --workspace`. Above thirty crates they would not, so there
-  is room for seven more.
+  is room for six more.
 
 ## Crate order
 
@@ -106,6 +106,7 @@ pathlamp-source
 pathlamp-theme
 pathlamp-index
 pathlamp-data
+pathlamp-draw
 pathlamp-layout
 pathlamp-nav
 pathlamp-git
@@ -142,12 +143,12 @@ This has not been tried yet: no crate has been added since 0.1.0.
 
 On `main`, clean tree: `cargo xtask ci`, `cargo xtask publish-check`
 and `scripts/install-smoke.sh --path crates/pathlamp` pass; the
-workspace version and the twenty-two `=<version>` requirements agree (the
+workspace version and the twenty-three `=<version>` requirements agree (the
 metadata check of `publish-check` proves it). You see: all green and
 `git status` empty.
 
 `publish-check` is the rehearsal. It runs `cargo publish --dry-run
---workspace`, which packages and builds all twenty-three crates against each
+--workspace`, which packages and builds all twenty-four crates against each
 other. A dry run of one crate alone (`cargo publish --dry-run -p
 pathlamp-core`) fails before the first publish, with "no matching
 package named `pathlamp-command` found", because its dependencies are
@@ -314,7 +315,7 @@ in `--help`.
 
 If trusted publishing stops working for this project, first switch off
 "Trusted Publishing Only" on every crate (step 7), then use a crates.io
-token scoped to `publish-update` and the twenty-three crate names, with an
+token scoped to `publish-update` and the twenty-four crate names, with an
 expiry, stored as a secret of the environment `release` named
 `CARGO_REGISTRY_TOKEN` (Settings, Environments, `release`, Environment
 secrets; never in the repository). The `publish` job is the same with
