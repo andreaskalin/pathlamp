@@ -48,7 +48,7 @@ struct Sent {
 /// A stand-in for the `clip.copy` of the `pathlamp` crate: records the
 /// text, and refuses (1003 `clip.too_large`) above the cap or while
 /// [`refuse_copies`] is on.
-fn stand_in_clip_copy(registry: &mut Registry) -> Result<(), RegisterError> {
+pub fn stand_in_clip_copy(registry: &mut Registry) -> Result<(), RegisterError> {
     registry.register(
         CommandSpec::new(
             "clip.copy",
