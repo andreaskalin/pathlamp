@@ -891,4 +891,26 @@ mod tests {
         session.dispatch("config.set", off).unwrap();
         assert!(ask_all(&mut session, &document, 40).is_empty());
     }
+
+    /// The loop collects the jobs that end, before the client catches up:
+    /// one collected in the middle of that would be news to those parts of
+    /// the client only that come after, and miss the frame.
+    #[test]
+    fn a_client_that_asks_collects_no_job() {
+        let (mut session, document, _dir) = opened(AB);
+        let (woken, ended) = std::sync::mpsc::channel();
+        session.set_job_waker(move || {
+            let _ = woken.send(());
+        });
+        let finished = session.registry().bus().subscribe("job.finished");
+        let params = json!({"block": "b1", "width": 70});
+        session.dispatch("doc.draw", params).unwrap();
+        ended
+            .recv_timeout(std::time::Duration::from_secs(60))
+            .expect("the job ends");
+        ask(&mut session, &document, 40);
+        assert_eq!(finished.try_iter().count(), 0);
+        session.collect_jobs();
+        assert!(finished.try_iter().count() > 0);
+    }
 }
