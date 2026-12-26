@@ -199,6 +199,15 @@ fn a_selection_that_ends_in_cr_lf_has_one_blank_line_before_the_place() {
 }
 
 #[test]
+fn a_template_with_cr_lf_line_ends_has_one_blank_line_before_the_place() {
+    // Either line end of the selection, and no carriage return left alone.
+    for selection in ["a\nb\n", "a\r\nb\r\n"] {
+        let out = filled("{selection}\r\n\r\nP", selection);
+        assert_eq!(out.replace("\r\n", "\n"), "a\nb\n\nP", "{selection:?}");
+    }
+}
+
+#[test]
 fn the_line_feed_stays_where_the_template_does_not_go_on_with_one() {
     // Last in the template.
     assert_eq!(filled("Look:\n{selection}", "a\n"), "Look:\na\n");

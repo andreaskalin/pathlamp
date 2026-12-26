@@ -672,3 +672,50 @@ fn a_declared_send_refuses_template_as_user_send_does() {
         assert!(!v.list_is_open(), "{}", v.all());
     });
 }
+
+// What the review found.
+
+fn assert_nothing_selected(v: &mut Viewer, params: Value) {
+    let error = v.dispatch("view.send", params.clone()).unwrap_err();
+    assert_eq!(error["data"]["kind"], "sel.none", "{params}: {error}");
+}
+
+#[test]
+fn with_nothing_selected_it_is_sel_none_whatever_else_is_wrong() {
+    isolated_in(
+        Mux::Neither,
+        "with_nothing_selected_it_is_sel_none_whatever_else_is_wrong",
+        |s| {
+            let mut v = s.viewer();
+            // No list to be had.
+            assert_nothing_selected(&mut v, json!({}));
+            v.ok("user.send_pane", json!({"tool": "wezterm", "pane": "7"}));
+            assert_nothing_selected(&mut v, json!({"template": "nothing"}));
+            // Two paired, and none used.
+            v.ok("user.send_pane", json!({"tool": "kitty", "pane": "id:4"}));
+            assert_nothing_selected(&mut v, json!({}));
+        },
+    );
+}
+
+#[test]
+fn a_declared_send_that_runs_on_does_not_drop_a_call_a_second_later() {
+    isolated(
+        "a_declared_send_that_runs_on_does_not_drop_a_call_a_second_later",
+        |s| {
+            let stub = s.path("bin").join("declared");
+            let script = std::fs::read_to_string(&stub).unwrap();
+            std::fs::write(&stub, script.replace("exit 0", "exec sleep 8")).unwrap();
+            let mut v = s.viewer_with("vi", "[commands.send]\nrun = \"declared\"\n");
+            v.select();
+            let first = v.send();
+            assert_eq!(v.sent(&s, 1).len(), 1);
+            std::thread::sleep(APART);
+            let second = v.send();
+            for started in [&first, &second] {
+                assert!(started["job"].is_string(), "{started}");
+                v.ok("job.cancel", json!({"job": started["job"]}));
+            }
+        },
+    );
+}
