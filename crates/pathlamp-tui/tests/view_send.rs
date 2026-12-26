@@ -640,3 +640,35 @@ fn a_send_right_after_there_was_no_list_to_be_had_is_not_dropped() {
         },
     );
 }
+
+#[test]
+fn a_declared_send_runs_with_nothing_selected() {
+    isolated("a_declared_send_runs_with_nothing_selected", |s| {
+        let mut v = s.viewer_with("vi", "[commands.send]\nrun = \"declared\"\n");
+        let result = v.send();
+        assert!(result["job"].is_string(), "{result}");
+        let sent = v.sent(&s, 1);
+        assert_eq!(sent.len(), 1, "{sent:?}");
+        assert_eq!(sent[0].argv, ["declared"]);
+        assert!(!v.list_is_open(), "{}", v.all());
+    });
+}
+
+#[test]
+fn a_declared_send_refuses_template_as_user_send_does() {
+    isolated("a_declared_send_refuses_template_as_user_send_does", |s| {
+        let mut v = s.viewer_with("vi", "[commands.send]\nrun = \"declared\"\n");
+        v.select();
+        let params = json!({"template": "refactor"});
+        let wanted = v.dispatch("user.send", params.clone()).unwrap_err();
+        let error = v.dispatch("view.send", params).unwrap_err();
+        assert_eq!(error["code"], wanted["code"], "{error} for {wanted}");
+        assert_eq!(
+            error["data"]["kind"], wanted["data"]["kind"],
+            "{error} for {wanted}"
+        );
+        v.settle();
+        assert_eq!(s.calls(), []);
+        assert!(!v.list_is_open(), "{}", v.all());
+    });
+}
