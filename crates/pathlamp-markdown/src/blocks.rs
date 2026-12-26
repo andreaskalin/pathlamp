@@ -559,9 +559,8 @@ mod tests {
     }
 
     #[test]
-    fn a_pipe_behind_the_indent_of_a_lazy_header_ends_an_empty_cell() {
-        // comrak keeps the indent of a lazy line and reads it as a cell.
-        let md = "> a\n    | h *b*\n> --|--\n> *c* | d\n";
+    fn a_pipe_behind_the_indent_of_a_lazy_header_leads_the_row() {
+        let md = "> a\n    | h *b* | i\n> --|--\n> *c* | d\n";
         let parsed = blocks(&TextStore::from_bytes(md.as_bytes()));
         let table = &parsed.blocks[0].children[1];
         let sources = |cell: &Vec<Span>| -> Vec<&str> {
@@ -570,7 +569,7 @@ mod tests {
                 .collect()
         };
         let header: Vec<_> = table.rows[0].iter().map(sources).collect();
-        assert_eq!(header, [vec![], vec!["h ", "*b*"]]);
+        assert_eq!(header, [vec!["h ", "*b*"], vec!["i"]]);
         let body: Vec<_> = table.rows[1].iter().map(sources).collect();
         assert_eq!(body, [["*c*"], ["d"]]);
     }
