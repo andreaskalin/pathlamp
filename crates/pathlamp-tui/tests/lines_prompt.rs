@@ -109,3 +109,16 @@ fn escape_puts_back_a_document_that_was_scrolled_under_the_prompt() {
     ok(&mut view, "prompt.abort", json!({}));
     assert_eq!(ok(&mut view, "view.info", json!({}))["top"], before);
 }
+
+#[test]
+fn a_list_of_results_beside_the_directory_pane_is_filtered() {
+    let (mut view, tmp) = viewing(TEXT);
+    let pattern = json!({"pattern": "x"});
+    ok(&mut view, "search.filter_lines", pattern);
+    ok(&mut view, "pane.open", json!({"name": "dir"}));
+    let dir = json!({"path": tmp.path()});
+    ok(&mut view, "dir.open", dir);
+    typed(&mut view, "z");
+    ok(&mut view, "prompt.accept", json!({}));
+    assert_eq!(listed(&mut view), ["xzy"]);
+}
