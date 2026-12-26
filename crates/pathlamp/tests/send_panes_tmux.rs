@@ -1232,6 +1232,9 @@ fn a_send_whose_next_call_cannot_start_is_1004_program_missing() {
 fn open_false_gives_the_tmux_panes_alone_and_opens_no_document() {
     let scratch = Scratch::new();
     let _server = Server::start(&scratch);
+    let doc = scratch.path("doc.md");
+    fs::write(&doc, "# One\n").unwrap();
+    scratch.call(&["doc.open", &format!("path={}", doc.display())]);
     let listed = scratch.call(&["user.send_panes", "--wait"]);
     scratch.call(&["nav.back"]);
     let history = scratch.call(&["nav.history"]);
