@@ -70,7 +70,7 @@ use crate::record::{Landing, row_step};
 use crate::screen::Screen;
 use crate::style::{cell_style, overlaid};
 use crate::toc::Toc;
-use crate::written::Other;
+use crate::written::{Left, Other};
 
 /// A client's size in character cells.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -411,6 +411,8 @@ pub(crate) struct DocView {
     /// The markdown document in the view it is not shown in: always there
     /// while it is shown as it is written, and else once it has been.
     pub(crate) other: Option<Other>,
+    /// Where the last switch between the two put the view.
+    pub(crate) switched: Option<Anchor>,
     /// What each entry of a directory document is, by the id of its
     /// `line` block ([`crate::dir_pane`] draws the listing from it);
     /// empty for any other document.
@@ -758,9 +760,10 @@ impl DocView {
 
     /// Puts the markdown document shown aside for the switch, and returns it
     /// in the view to show now: the one shown before the last switch, or
-    /// made. `None` without a document.
-    fn put_aside(&mut self) -> Option<Other> {
+    /// made. `rows` are those of the screen. `None` without a document.
+    fn put_aside(&mut self, rows: usize) -> Option<Other> {
         let document = self.shown.clone()?;
+        let left = self.leaves_by_switch(rows);
         let mut next = self.other.take();
         if let Some(made) = next.take_if(|made| made.stale) {
             next = relinked(made.document, &document).map(|document| Other {
@@ -776,6 +779,7 @@ impl DocView {
             kept: self.kept_as_is(),
             drawings: std::mem::take(&mut self.options.drawings),
             drawn_for: self.drawn_for,
+            left,
         });
         Some(next)
     }
@@ -1975,7 +1979,8 @@ impl ViewState {
     }
 
     /// Shows the markdown document of the area as it is `written` or
-    /// rendered, from the left edge and on the place it showed
+    /// rendered, from the left edge and on the place it showed, or on the
+    /// screen it was left on when the reader has not moved since
     /// ([`crate::written`]). The record view ends, the focused link stays.
     /// When it is shown so already, nothing changes.
     pub(crate) fn set_document_written(&mut self, written: bool) -> Result<(), Error> {
@@ -1988,14 +1993,16 @@ impl ViewState {
         let glyphs = self.glyphs;
         let shown = &mut self.area;
         let before = shown.before_switch();
+        let stands = shown.stands_switched();
         let focus = shown.focus.take();
         let Some(Other {
             document,
             drawings,
             drawn_for,
             kept,
+            left,
             ..
-        }) = shown.put_aside()
+        }) = shown.put_aside(rows)
         else {
             return Ok(());
         };
@@ -2007,10 +2014,19 @@ impl ViewState {
         // From the top: how far down the place is in the new rows is not
         // known, and the old rows would have too much of it measured.
         shown.restart();
+        let left = left.filter(|_| stands);
+        shown.hscroll = left.as_ref().map_or(0, Left::hscroll);
         self.relayout_keeping(kept);
-        if let Some(before) = before {
-            self.area.show_switched(&before, rows, margin);
+        if !left.is_some_and(|left| self.area.show_left_by_switch(&left, rows)) {
+            if self.area.hscroll > 0 {
+                self.area.hscroll = 0;
+                self.relayout();
+            }
+            if let Some(before) = before {
+                self.area.show_switched(&before, rows, margin);
+            }
         }
+        self.area.switched = Some(self.area.anchor());
         self.area.focus = focus;
         if !self.dir_shown() {
             // The rows the session has are those of the other view, and its
