@@ -662,21 +662,58 @@ impl DocView {
     }
 
     /// Takes `document`, as the session has it now, to be shown as it is
-    /// `written` or not, and returns the one to show.
+    /// `written` or not, and returns the one to show. When it is the
+    /// document shown already, with other links perhaps, the lines of the
+    /// one made of it are not made again.
     fn take_document(
         &mut self,
         document: std::sync::Arc<pathlamp_core::Document>,
         written: bool,
     ) -> std::sync::Arc<pathlamp_core::Document> {
         self.note_uris(&document);
+        let shown = self.shown.as_deref();
+        let same = shown.is_some_and(|shown| {
+            shown.path == document.path && shown.text.text() == document.text.text()
+        });
+        let mut other = self
+            .other
+            .take()
+            .filter(|_| same && self.written == written);
         self.written = written;
         if !written {
-            self.other = None;
+            if let Some(made) = &mut other {
+                made.stale = true;
+            }
+            self.other = other;
             return document;
         }
-        let made = self.make_written(&document);
-        self.other = Some(Other::unseen(document));
+        let made = other.as_ref().and_then(|_| self.shown_relinked(&document));
+        let made = made.unwrap_or_else(|| self.make_written(&document));
+        self.other = Some(match other {
+            // Its rows may be others with other links.
+            Some(other) => Other {
+                document,
+                kept: None,
+                ..other
+            },
+            None => Other::unseen(document),
+        });
         made
+    }
+
+    /// The document shown, which is one as it is written, with the links of
+    /// `document`, which has the same text. Nothing is shown then. `None`
+    /// when something else holds it too.
+    fn shown_relinked(
+        &mut self,
+        document: &pathlamp_core::Document,
+    ) -> Option<std::sync::Arc<pathlamp_core::Document>> {
+        // What lays it out holds it.
+        self.document = None;
+        self.window_layout = None;
+        self.measurer = None;
+        self.record_layout = None;
+        relinked(self.shown.take()?, document)
     }
 
     /// `document`, the session's, as it is written.
@@ -724,10 +761,18 @@ impl DocView {
     /// made. `None` without a document.
     fn put_aside(&mut self) -> Option<Other> {
         let document = self.shown.clone()?;
-        let other = self.other.take();
-        let next = other.unwrap_or_else(|| Other::unseen(self.make_written(&document)));
+        let mut next = self.other.take();
+        if let Some(made) = next.take_if(|made| made.stale) {
+            next = relinked(made.document, &document).map(|document| Other {
+                document,
+                stale: false,
+                ..made
+            });
+        }
+        let next = next.unwrap_or_else(|| Other::unseen(self.make_written(&document)));
         self.other = Some(Other {
             document,
+            stale: false,
             kept: self.kept_as_is(),
             drawings: std::mem::take(&mut self.options.drawings),
             drawn_for: self.drawn_for,
@@ -1949,6 +1994,7 @@ impl ViewState {
             drawings,
             drawn_for,
             kept,
+            ..
         }) = shown.put_aside()
         else {
             return Ok(());
@@ -2470,7 +2516,8 @@ pub fn follow(session: &mut Session) {
                         }
                         None => shown.held_place(from).map(|held| (held, 0)),
                     };
-                    let at = shown.shown.clone().zip(shown.text_at_cursor());
+                    let old = shown.shown.as_ref().map(|old| old.text.clone());
+                    let at = old.zip(shown.text_at_cursor());
                     let counted = held.map(|(_, lines)| from.saturating_add_signed(lines));
                     was = at.zip(counted);
                     on_text = if shown.column.is_some() {
@@ -2623,7 +2670,7 @@ pub fn follow(session: &mut Session) {
             let character = |shown: &DocView| {
                 let texts = texts.zip(shown.shown.as_ref());
                 texts.map_or(Character::At(pos.offset), |((old, at), new)| {
-                    let places = pathlamp_nav::ReAnchor::new(&old.text, &new.text, &[], &[]);
+                    let places = pathlamp_nav::ReAnchor::new(&old, &new.text, &[], &[]);
                     Character::of(&places, at)
                 })
             };
@@ -2700,12 +2747,12 @@ pub fn follow(session: &mut Session) {
 /// When `session` was built without [`register`].
 pub(crate) fn reweave(session: &mut Session) {
     let area = &view_state(session).area;
-    let (written, old_shown) = (area.written, area.shown.clone());
+    let written = area.written;
     // The session's, whichever way it is shown.
     let old = if written {
         area.other.as_ref().map(|other| other.document.clone())
     } else {
-        old_shown.clone()
+        area.shown.clone()
     };
     // The same document with the same links woven in lays out the same:
     // laying out a large document again took seconds in a debug build.
@@ -2729,8 +2776,6 @@ pub(crate) fn reweave(session: &mut Session) {
         }
     };
     let view = view_state(session);
-    let replaced = view.area.other.take();
-    let document = view.area.take_document(document, written);
     let glyphs = view.glyphs;
     let rows = view.active_rows().ok();
     let (top, cursor) = (view.area.global_top(), view.area.global_cursor());
@@ -2742,12 +2787,6 @@ pub(crate) fn reweave(session: &mut Session) {
     // which differed for no reason and slid the window twice.
     let reach = top.max(cursor).saturating_add(rows.unwrap_or(0));
     let before = view.area.lines_through(reach);
-    // The height pass stays, but for the blocks the links fall in:
-    // measuring every block above a reader far down again took seconds
-    // in a debug build.
-    let kept = old_shown
-        .as_deref()
-        .and_then(|old| view.area.kept(old, &document));
     let hscroll = view.area.hscroll;
     let line = view.session_line_now().filter(|_| !view.dir_shown());
     let held = view.area.place_to_keep(line);
@@ -2759,6 +2798,17 @@ pub(crate) fn reweave(session: &mut Session) {
         .clone()
         .filter(|id| document.links().any(|link| &link.id == id));
     let began = view.origin_rows();
+    // The height pass stays, but for the blocks the links fall in:
+    // measuring every block above a reader far down again took seconds
+    // in a debug build. As it is written no link changes a row.
+    let kept = old.as_deref().and_then(|old| {
+        if !written {
+            return view.area.kept(old, &document);
+        }
+        let same = old.text.text() == document.text.text();
+        same.then(|| view.area.kept_as_is()).flatten()
+    });
+    let document = view.area.take_document(document, written);
     show_document!(view.area, document, glyphs);
     view.relayout_keeping(kept);
     view.recount_origin(began);
@@ -2774,8 +2824,18 @@ pub(crate) fn reweave(session: &mut Session) {
         shown.hscroll = hscroll.min(shown.max_hscroll());
     }
     view.reported = view.active().position();
-    // The view held the last of the replaced documents but these.
-    drop_aside((old, old_shown, replaced));
+    // The view held the last of the replaced document but this.
+    drop_aside(old);
+}
+
+/// `written`, a document as it is written, with the links of `document`,
+/// which has the same text. `None` when something else holds it too.
+fn relinked(
+    mut written: std::sync::Arc<pathlamp_core::Document>,
+    document: &pathlamp_core::Document,
+) -> Option<std::sync::Arc<pathlamp_core::Document>> {
+    pathlamp_core::relink(std::sync::Arc::get_mut(&mut written)?, document);
+    Some(written)
 }
 
 /// Drops `value` on a thread of its own, so that freeing it costs the

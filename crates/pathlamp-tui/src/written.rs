@@ -5,7 +5,10 @@
 //! the session has is kept beside it ([`Other`]), and is shown again by
 //! the switch back. Whatever has the view show the session's document anew
 //! (a reload, links that were found, coming back to it) makes the other
-//! from it again ([`crate::view::follow`], [`crate::view::reweave`]).
+//! from it again ([`crate::view::follow`], [`crate::view::reweave`]). Of
+//! the same text only the links are new ([`pathlamp_core::relink`]): found
+//! links come after every reload, and making the lines of a large file
+//! takes many frames.
 //!
 //! **The place.** The switch gives other rows than the reader saw, so it is
 //! none of the new layouts that [`crate::held`] keeps a place over. The
@@ -28,6 +31,8 @@ use crate::window::Kept;
 /// for a revision, and the rows of either view are measured once.
 pub(crate) struct Other {
     pub(crate) document: Arc<Document>,
+    /// Whether the links of the session's have changed since it was made.
+    pub(crate) stale: bool,
     /// The drawings it was shown with, and the width they are for.
     pub(crate) drawings: Drawings,
     pub(crate) drawn_for: usize,
@@ -40,6 +45,7 @@ impl Other {
     pub(crate) fn unseen(document: Arc<Document>) -> Other {
         Other {
             document,
+            stale: false,
             drawings: Drawings::default(),
             drawn_for: 0,
             kept: None,

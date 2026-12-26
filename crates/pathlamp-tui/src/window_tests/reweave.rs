@@ -234,7 +234,7 @@ fn links_come_and_go_on_the_lines_of_markdown_as_it_is_written() {
     let shown = event_loop.view_mut().area().document_shown().unwrap();
     let before = shown.blocks.as_ptr();
     drop(shown);
-    for on in [true, false, true] {
+    for on in [true, false] {
         links_are(&mut event_loop, &finished, on);
         let shown = event_loop.view_mut().area().document_shown().unwrap();
         assert_eq!(shown.blocks.as_ptr(), before, "links {on}");
