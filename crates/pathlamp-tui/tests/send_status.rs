@@ -109,6 +109,25 @@ impl Scratch {
         self.zellij_with(command, "title", "exit 0");
     }
 
+    /// Makes the stub `tmux` list `%3` running `command` (a `printf`
+    /// format), and resolve every target to `resolved`.
+    fn tmux(&self, command: &str, resolved: &str) {
+        fs::write(self.path("resolved"), format!("{resolved}\n")).unwrap();
+        self.stub(
+            "tmux",
+            &format!(
+                "if [ \"$1\" = display-message ]; then /bin/cat '{}'; exit 0; fi\n\
+                 if [ \"$1\" = list-panes ]; then\n\
+                 m=${{4%%'#'*}}\n\
+                 c=$(printf '{command}')\n\
+                 printf '%s\\n' \"$m%3${{m}}0${{m}}$c${{m}}/${{m}}title${{m}}0${{m}}\"\n\
+                 fi\n\
+                 exit 0",
+                self.path("resolved").display()
+            ),
+        );
+    }
+
     /// A viewer `width` columns wide on a document, with `config` as
     /// its configuration.
     fn viewer(&self, width: u16, config: &str) -> Viewer {
@@ -397,6 +416,62 @@ fn the_answer_of_a_pairing_to_a_client_is_the_pane_or_the_error() {
             assert_eq!(status["state"], "error", "{status}");
             assert_eq!(status["error"]["code"], 1004, "{status}");
             assert_eq!(status["error"]["data"]["kind"], "send.pane_gone");
+        },
+    );
+}
+
+// A pairing that succeeded.
+
+/// The status line after a pairing names the pane and its command.
+fn says_paired(v: &mut Viewer, pane: &str, command: &str) {
+    let row = v.status();
+    assert!(!row.contains("signal"), "{row}");
+    assert!(row.contains(pane), "{row}");
+    assert!(row.contains(command), "{row}");
+}
+
+#[test]
+fn a_zellij_pairing_is_told_with_the_pane_and_its_command_until_a_key() {
+    isolated(
+        "a_zellij_pairing_is_told_with_the_pane_and_its_command_until_a_key",
+        |scratch| {
+            scratch.zellij(AGENT);
+            let mut v = scratch.viewer(WIDE, "");
+            // The bare number: the message names the id that was paired.
+            v.run("user.send_pane tool=zellij pane=2");
+            says_paired(&mut v, "terminal_2", AGENT);
+            v.key("j");
+            v.ok("view.info", json!({}));
+            let row = v.status();
+            assert!(!row.contains("terminal_2"), "told twice: {row}");
+        },
+    );
+}
+
+#[test]
+fn a_tmux_pairing_is_told_with_the_pane_it_resolved_to_and_its_command() {
+    isolated(
+        "a_tmux_pairing_is_told_with_the_pane_it_resolved_to_and_its_command",
+        |scratch| {
+            scratch.tmux("claude", "%3");
+            let mut v = scratch.viewer(WIDE, "");
+            v.run("user.send_pane tool=tmux pane=main.0");
+            says_paired(&mut v, "%3", "claude");
+        },
+    );
+}
+
+#[test]
+fn a_narrow_status_line_keeps_the_id_of_the_paired_pane() {
+    isolated(
+        "a_narrow_status_line_keeps_the_id_of_the_paired_pane",
+        |scratch| {
+            scratch.zellij("/usr/local/lib/node_modules/bin/claude --resume --verbose");
+            let mut v = scratch.viewer(60, "");
+            v.run(PAIR);
+            let row = v.status();
+            assert!(!row.contains("signal"), "{row}");
+            assert!(row.contains("terminal_2"), "{row}");
         },
     );
 }
