@@ -41,11 +41,12 @@ history, `main` merged in, `red` and full `ci`, merge, "Verified" paragraph, pus
   (after 0.2.0; **new findings go there**) and term 6 (platforms) open.
 * **In progress, worktrees in `../pathlamp-wt/`:**
   * `send-pane` (send-picks-the-pane): done; review findings mended, diff read, `main` merged in. Left:
-    `red` (`main..0612b79a`, running in `red-callers`), full `ci` after `timing` is in, merge, a demo.
+    `red` of `4e6391ae`, `ffb9247a`, `9fa9871a`, `05f3f07f`, `0612b79a` (the earlier
+    8 are proven), full `ci`, merge, a demo.
   * `less-links` (less-follows-links): built, the diff read, `main` merged in; reviewed (opus); three findings
-    are being mended. Then: `red` (`main..998a0b26`, running in `red-callers`), `ci`, merge, a demo section (P121: to be tried).
-  * `timing` (ansi-ratio-on-runners): timing tests that failed three full runs on a busy machine; a sonnet
-    agent is at work, tests only. Then: diff read, `red --allow-none`, `ci`, merge.
+    are being mended. Then: `red` (`main..`), `ci`, merge, a demo section (P121: to be tried).
+  * `prompt-sel` (prompt-keeps-the-selection): on top of `send-picks-the-pane`; a sonnet test writer is at
+    work. Then an implementer, opus review, and so on.
   * `red-callers`: a detached worktree for red checks, `red_each.py`; delete it when that is merged.
 * **Ready to do, release 5:** prompt-keeps-the-selection, then send-key (P119; both after send-picks-the-pane), less-follows-links (P121; demo it),
   large-tables-open (an ordinary CSV of 5 MB holds the viewer 7 s), rust-version-is-true (1.92),

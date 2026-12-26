@@ -33,7 +33,7 @@ published moves on in the same way.
 * [ ] [Ptyxis, GNOME Terminal and other VTE terminals show what they can](milestone-5-after-0-2/vte-terminals.md) — 2 pts (Andreas, 2026-12-24; split roles)
 * [ ] [A copy that a VTE terminal drops is not called a copy](milestone-5-after-0-2/copy-refused-in-vte.md) — 2 pts (found 2026-12-24 by vte-terminals; older; after vte-terminals; split roles)
 * [ ] [The daily CI run is skipped when nothing has changed](milestone-5-after-0-2/daily-ci-only-after-a-change.md) — 2 pts (Andreas, 2026-12-25, P114; no behaviour)
-* [ ] [The test of a long ANSI line's cost holds on a busy machine](milestone-5-after-0-2/ansi-ratio-on-runners.md) — 1 pts (found 2026-12-25 in CI; no behaviour)
+* [x] [The test of a long ANSI line's cost holds on a busy machine](milestone-5-after-0-2/ansi-ratio-on-runners.md) — 1 pts (found 2026-12-25 in CI; no behaviour)
 * [ ] [A link to a named pipe or a device does not hold pathlamp](milestone-5-after-0-2/links-to-a-pipe.md) — 2 pts (found 2026-12-25; split roles)
 * [ ] [A code span over lines that end in CRLF maps back right](milestone-5-after-0-2/code-span-places-crlf.md) — 2 pts (found 2026-12-24 by narrow-quoted-code-cell; older; split roles)
 * [ ] [A row scrolled past column 65,535 shows its text](milestone-5-after-0-2/blank-past-column-65535.md) — 2 pts (found 2026-12-24 by marks-of-a-chopped-long-line; older; split roles)

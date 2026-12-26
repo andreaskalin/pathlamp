@@ -27,13 +27,33 @@ so that a red run means something.
 
 ## Acceptance criteria
 
-- [ ] The two timing tests of `ansi_review.rs` run alone and measure the fastest of several; a
+- [x] The two timing tests of `ansi_review.rs` run alone and measure the fastest of several; a
       quadratic parser still fails them (tried with one).
-- [ ] The tests that compare a short run with a long one measure them in turns (`cells_budget.rs`, `multiline_link_budget.rs` and
+- [x] The tests that compare a short run with a long one measure them in turns (`cells_budget.rs`, `multiline_link_budget.rs` and
       those like it).
-- [ ] The other timing tests of the workspace that do not run alone are listed here, and mended.
+- [x] The other timing tests of the workspace that do not run alone are listed here, and mended.
 
 ## Execution notes
 
 * **Crates:** pathlamp-source (tests), others as found. **Split roles:** none.
 * **Points:** 1. **Model:** sonnet.
+
+## As built (2026-12-26)
+
+* `test-support/in_turns.rs`: what a bound compares is measured in turns and the fastest of each counts,
+  up to 15 rounds or 30 seconds. `test-support/thread_time.rs`: the CPU time of the thread, from
+  `/proc`, where the work is all on one thread; wall time on macOS and Windows. A test takes them in
+  with `#[path]`: no crate and no dependency. No bound was loosened. `docs/execution-guide.md`, "Budgets".
+* Turns alone were not enough: under a steady load a long run is never whole in one slice of the CPU.
+* Mended: all ratio tests; 14 more in 11 files that did not run alone (`open.rs`, `searcher.rs`, `spawn.rs`,
+  `ctl.rs`, `clip_policy.rs`, `clipboard_spawn.rs`, `spawn_start.rs`, `user_commands.rs`, `stdin_idle_producer.rs`,
+  `stdin_read_on_loop.rs`, `search_shown_cost.rs`); three ceilings in pathlamp-tui. `ansi_review` and
+  `search_shown_cost` run alone now.
+* **Left:** ceilings of seconds where milliseconds are normal; and tests that run alone and measure once,
+  of which `files_budget` (16 ms) is the tightest, then `search_budget`, `implicit_links_budget`,
+  `linked_document_budget`, `search_keystroke_budget`. If one fails on a busy machine, mend it so.
+* Not tried on macOS and Windows: the daily CI will tell.
+
+**Verified** 2026-12-26 by the orchestrator: no behaviour, `xtask red --allow-none`; slow code put in on
+purpose failed 16 of them; 23 changed programs held at loads of 33 to 115, where the old ones failed
+twice; the full `ci` at `80b273bc`, at the first try.
