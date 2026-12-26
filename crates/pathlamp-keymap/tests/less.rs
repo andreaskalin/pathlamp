@@ -58,7 +58,7 @@ fn the_table_resolves_in_the_document() {
         ("n", "search.next"),
         ("N", "search.prev"),
         ("- N", "config.toggle name=view.line_numbers"),
-        ("&", "search.filter_lines"),
+        ("&", "prompt.open kind=filter"),
         ("esc u", "search.clear"),
         ("esc v", "view.column enabled=true"),
         (":", "prompt.open kind=command"),
