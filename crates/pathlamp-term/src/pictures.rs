@@ -741,4 +741,19 @@ mod tests {
         assert_eq!((count(&turn, "d"), count(&turn, "t")), (1, 0));
         assert!(turn.contains(&deleted), "{turn:?}");
     }
+
+    #[test]
+    fn a_run_without_text_is_not_the_one_written_again() {
+        let mut session = Session::new();
+        let shown = [placed(&picture(4, 2, 100), 4, 2)];
+        session.frame(|frame| {
+            frame.put(0, 3, "a title", &Style::default())?;
+            frame.put(0, 4, "", &Style::default())?;
+            frame.pictures(&shown)
+        });
+        session.send();
+        session.now += REPAINT;
+        let turn = session.send();
+        assert!(turn.contains("a title"), "{turn:?}");
+    }
 }
