@@ -99,4 +99,4 @@ so that I never type a pane id or a command to send code.
 again after the mending with a stricter check (463 deliveries, no fault); the smoke tests with a real tmux;
 the full `ci` at `c93ebffb` with less-follows-links, then joined with picture-output and the tests of
 pathlamp-term, pathlamp and the places that meet. **The smoke test with a real zellij was not run here:**
-it is ignored by default, and Andreas works in zellij on this machine.
+it is ignored by default, and Andreas works in zellij on this machine. The daily CI on GitHub runs it.

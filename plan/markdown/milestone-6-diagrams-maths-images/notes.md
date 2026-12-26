@@ -22,11 +22,14 @@
   **before** the merge, with random sequences compared with `main`, as for
   every change to the view; `red` for the implementer's own red commits;
   `ci`; merge; a demo file for Andreas.
-* **mermaid-diagrams is implemented and reviewed twice** (`fa29933a`): a
-  drawing belongs to the text of its block; no difference from `main` for
-  documents without diagrams in 1,123 random walks. Two low defects of the
-  second review are with the implementer. Then `red` (each red commit),
-  `ci`, merge, a demo file.
+* **mermaid-diagrams is ready to merge** when two runs have passed, both
+  since 19:00: the full `ci` at `a63f0950` (with `main` at `9a53a39e`), and
+  `red` for its 16 red commits in `../pathlamp-wt/mermaid-red`. Implemented,
+  reviewed twice, the diff read, tried in tmux. The demo for Andreas is
+  written; his binary must be rebuilt after the merge.
+* **markdown-as-written comes next**: the brief of its test writer is
+  written; the contract of its "Adjusted" goes into `docs/` first, on the
+  branch.
 * **The next two stories are adjusted against the code** and split: see
   "Adjusted" in markdown-as-written and mermaid-source. For the
   implementer of mermaid-diagrams: `drawn_search_copy.rs` pins what
@@ -55,15 +58,16 @@
 * callers-list-fills-itself (the other session) changes `indexing.rs`,
   `prompt.rs` and `front_end.rs` in pathlamp-tui, and `open.rs` and
   `commands/sym` in the core. Ask before touching `reload.rs`.
-* **Next stories, in order:** markdown-as-written (`=`), mermaid-copy,
+* **Next stories, in order:** markdown-as-written (`=`),
+  format-choice-kept (the same for JSON, P122), mermaid-copy,
   mermaid-source, markdown-source-colours, then the pictures. The other
   parts of 0.4 are core 6 (the technical debt, not later than 0.4), tui 10
   and tui 13.
 
 ## Decided by Andreas
 
-P118 (what 0.4 has) and P120 (young libraries, the font licence, Rust
-1.92, `=`) in `docs/decisions.md`. How the web client fits the web shell,
+P118 (what 0.4 has), P120 (young libraries, the font licence, Rust 1.92,
+`=`) and P122 (the choice made with `=` is kept for the file) in `docs/decisions.md`. How the web client fits the web shell,
 if at all, is open on purpose.
 
 ## Waits for Andreas
