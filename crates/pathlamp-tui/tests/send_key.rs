@@ -813,3 +813,23 @@ fn guard_enter_follows_more_than_a_second_after_a_slow_send_has_closed() {
         },
     );
 }
+
+#[test]
+fn a_send_of_a_script_does_not_drop_shift_s() {
+    isolated("a_send_of_a_script_does_not_drop_shift_s", |s| {
+        for under_way in [false, true] {
+            s.clear_calls();
+            let mut v = s.viewer();
+            v.pair(&s, "zellij", "terminal_2");
+            v.select();
+            if under_way {
+                s.hold();
+            }
+            v.ok("user.send", json!({}));
+            v.key("S");
+            s.release();
+            let one = paste("terminal_2", &refactor(LINES, 1));
+            assert_eq!(v.sent(&s, 2), [one.clone(), one], "under way {under_way}");
+        }
+    });
+}
