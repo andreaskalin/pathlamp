@@ -37,6 +37,7 @@
 //! | `image` | an image's alt text |
 //! | `code.inline`, `html.inline`, `footnote.ref`, … | a span's own class, passed through unchanged |
 //! | `code.block`, `code.frame`, `code.lang` | a code block's code, its border glyphs, and its language label (see `code.rs`) |
+//! | `diagram.node`, `diagram.edge`, `diagram.label`, `diagram.group` | the parts of a drawing in a code block's frame (see `code.rs`) |
 //! | `html.block` | the source lines of an HTML block (fallback) |
 //! | `heading.N`, `heading.N.prefix`, `heading.N.<class>` | a heading's text, its kept `#` prefix, and inline markup inside it (see `heading.rs`) |
 //! | `prefix` | generic indentation (a hanging indent) |
@@ -290,6 +291,9 @@ pub enum BlockMode {
     Scroll,
 }
 
+/// The finished drawings of diagrams, by the id of their code block.
+pub type Drawings = BTreeMap<BlockId, Arc<pathlamp_draw::TextDrawing>>;
+
 /// How text is measured, and how single blocks are fitted.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LayoutOptions {
@@ -340,7 +344,7 @@ pub struct LayoutOptions {
     /// its own frame, as wide as the drawing needs. A block without an
     /// entry is laid out as its source; layout never draws. Part of what
     /// makes a layout reusable.
-    pub drawings: BTreeMap<BlockId, Arc<pathlamp_draw::TextDrawing>>,
+    pub drawings: Drawings,
 }
 
 impl Default for LayoutOptions {
@@ -474,10 +478,7 @@ pub(crate) fn build_block<'a>(
 /// blocks in it. The builder of a block gets no others: it copies its
 /// options, also for every cell of a table, and a document may have many
 /// diagrams.
-fn drawings_in(
-    id: &str,
-    options: &LayoutOptions,
-) -> BTreeMap<BlockId, Arc<pathlamp_draw::TextDrawing>> {
+fn drawings_in(id: &str, options: &LayoutOptions) -> Drawings {
     // `b1.1` sorts between `b1` and `b10`: those of a block are together.
     let from = options.drawings.range(id.to_owned()..);
     from.take_while(|(at, _)| top_level(at) == id)

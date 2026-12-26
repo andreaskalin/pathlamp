@@ -28,7 +28,7 @@ use crate::config_files::ConfigLoad;
 use crate::data_outline::{
     DEFAULT_DEPTH, DataOutlines, Item, Outlined, Slugs, data_kind, items_of,
 };
-use crate::draw::Drawings;
+use crate::draw::{self, Drawings};
 use crate::format::{Formats, INLINE_BYTES};
 use crate::highlight::{Highlights, symbol_source};
 use crate::jobs::{Handle, Jobs, State};
@@ -185,7 +185,6 @@ enum DrawGlyphs {
 }
 
 #[derive(Deserialize, JsonSchema)]
-#[expect(dead_code, reason = "doc.draw does not draw yet")]
 struct DrawParams {
     /// The file the block is in; `-` is standard input. Omitted: the
     /// current document.
@@ -333,8 +332,26 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              not such a code block, 1001 (doc.block_not_found) for an id \
              the document does not have.",
         ),
-        |_: &mut Context<'_, Open>, _: DrawParams| {
-            Err::<Handle, _>(Error::internal("doc.not_drawn", "nothing is drawn yet"))
+        |context: &mut Context<'_, Open>, p: DrawParams| {
+            let threshold = long_line_threshold(context);
+            let open = context.state_mut();
+            let found = match &p.path {
+                Some(path) => open_document(open, path),
+                None => Some(current(open)?),
+            };
+            let is_open = found.is_some();
+            let document = match (found, &p.path) {
+                (None, Some(path)) => parse(open, path, threshold)?,
+                (found, _) => found.expect("the current document").clone(),
+            };
+            let size = draw::Size {
+                width: p.width.unwrap_or(DEFAULT_DRAW_WIDTH),
+                glyphs: match p.glyphs {
+                    DrawGlyphs::Unicode => pathlamp_draw::Glyphs::Unicode,
+                    DrawGlyphs::Ascii => pathlamp_draw::Glyphs::Ascii,
+                },
+            };
+            draw_block(context.registry_mut(), &document, is_open, &p.block, size)
         },
     )?;
     registry.register_with_context(
@@ -654,6 +671,7 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
                 cancel_highlighting(context, &path);
                 cancel_detection(context, &path);
                 cancel_formatting(context, &path);
+                cancel_drawing(context, &path);
                 super::preview::cancel(context, &path);
                 bus.publish("doc.closed", json!({"path": path}));
                 Ok(Empty {})
@@ -770,6 +788,7 @@ fn replace(
         changes.note_reload(&info.info.path, line);
     }
     cancel_formatting(context, &info.info.path);
+    cancel_drawing(context, &info.info.path);
     bus.publish("doc.reloaded", data);
     Ok(info)
 }
@@ -999,6 +1018,33 @@ fn no_headings() -> OutlineResult {
     }
 }
 
+/// The width `doc.draw` draws at without one, in cells.
+const DEFAULT_DRAW_WIDTH: usize = 80;
+
+/// Starts the job of `doc.draw` for the block `id` of `document`, which
+/// may be `open`.
+fn draw_block(
+    registry: &mut Registry,
+    document: &Document,
+    open: bool,
+    id: &str,
+    size: draw::Size,
+) -> Result<Handle, Error> {
+    let block = draw::find(&document.blocks, id).ok_or_else(|| {
+        Error::not_found("doc.block_not_found", format!("no block `{id}`"))
+            .with_data("block", id.into())
+    })?;
+    if !draw::is_diagram(block) {
+        return Err(Error::nothing_to_do(
+            "doc.not_a_diagram",
+            format!("block `{id}` is not a code block in the language `mermaid`"),
+        )
+        .with_data("block", id.into()));
+    }
+    Ok(Drawings::start(registry, document, open, block, size)
+        .expect("the drawing and the job slots are inserted at registration"))
+}
+
 /// The headings a reload re-anchors by in the open document at `path`,
 /// before it is replaced: a markdown document's, or the definitions a
 /// `source` document's highlighting job has extracted, named as
@@ -1102,6 +1148,18 @@ fn markdown_headings(document: &Document) -> Vec<Heading> {
             offset: h.pos.offset,
         })
         .collect()
+}
+
+/// Drops the drawings of the document at `path` (it was closed or
+/// reloaded) and cancels the jobs making more.
+fn cancel_drawing(context: &mut Context<'_, Open>, path: &str) {
+    let drawings = context.other_state::<Drawings>();
+    let stopped = drawings.map_or_else(Vec::new, |drawings| drawings.close(path));
+    if let Some(jobs) = context.other_state::<Jobs>() {
+        for number in stopped {
+            jobs.cancel(number);
+        }
+    }
 }
 
 /// Drops what was made of the document at `path` as formatted data

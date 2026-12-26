@@ -12,8 +12,10 @@ use serde_json::Value;
 
 use pathlamp_keymap::Key;
 
+use pathlamp_layout::Glyphs;
 use pathlamp_model::{Document, DocumentKind, Location};
 use pathlamp_platform::sight::Sight;
+use pathlamp_text::WidthOptions;
 
 use crate::commands::{
     self, Closed, Edition, KeyFeed, Open, Patience, Previews, Providers, Ran, Register, SocketInfo,
@@ -352,6 +354,46 @@ impl Session {
     /// document is open.
     pub fn format(&mut self) -> Format {
         Formats::make_current(&mut self.registry)
+    }
+
+    /// The drawings there are of the diagrams of `document`, for a client
+    /// that lays it out at `width` columns with `glyphs`, its text
+    /// `measured` so, and hands them to the layout (`LayoutOptions::drawings`). Those
+    /// that are missing are started as jobs (`doc.draw`); a client asks
+    /// again when a job has ended. None while `view.draw` is false. Not
+    /// part of the command API.
+    #[doc(hidden)]
+    pub fn drawings(
+        &mut self,
+        document: &Document,
+        width: usize,
+        measured: WidthOptions,
+        glyphs: Glyphs,
+    ) -> pathlamp_layout::Drawings {
+        Drawings::of_view(&mut self.registry, document, width, measured, glyphs)
+    }
+
+    /// [`drawings`](Session::drawings), all there will be: waits for the
+    /// jobs on this thread, for a caller with no loop. Not part of the
+    /// command API.
+    #[doc(hidden)]
+    pub fn all_drawings(
+        &mut self,
+        document: &Document,
+        width: usize,
+        measured: WidthOptions,
+        glyphs: Glyphs,
+    ) -> pathlamp_layout::Drawings {
+        loop {
+            let drawn = self.drawings(document, width, measured, glyphs);
+            let slot = self.registry.state::<Drawings>();
+            let Some(job) = slot.and_then(|slot| slot.awaited(document)) else {
+                return drawn;
+            };
+            let job = job.to_owned();
+            // A job that fails has the block stay its source.
+            let _ = self.wait_job(&job, None);
+        }
     }
 
     /// The current location, or `None` when no document is open.
