@@ -433,9 +433,13 @@ script can `job.wait` on it), and the view then switches on the place it
 was on. A line longer than `format.max_line` (64 KiB) is never formatted.
 A JSON Lines file of any size is formatted at once.
 
-Your choice holds while the same file is shown, also when the file is
-reloaded because it changed; showing another file starts again with
-that file as `format.auto` says. Nothing is remembered between sessions. `pathlamp render` and a pipe print the file as written.
+Your choice holds for the file until you change it: when the file is
+reloaded because it changed, when you come back to it from the help or
+another file, and when it was closed and is opened again. A file you
+chose to see formatted that is not valid when you come back is shown as
+written, with the reason, and formatted when it is valid again. A file
+you have not chosen for is shown as `format.auto` says. Nothing is
+remembered when pathlamp is closed. `pathlamp render` and a pipe print the file as written.
 
 Known limits:
 

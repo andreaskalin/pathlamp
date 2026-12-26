@@ -1040,8 +1040,9 @@ All five are in effect. `format.outline_depth` is how deep `doc.outline`
 elements of an XML document: `1` lists the top ones only, and a depth
 of 16 every level; at most 2000 entries are listed, and a last entry
 `… N more` counts the rest. A change of `format.auto` or
-`format.auto_min_line` applies to the documents shown afterwards, and to
-the one shown if you have not used `view.format` on it. The outline of a
+`format.auto_min_line` applies to the document shown and to those shown
+afterwards, but not to one you have used `view.format` on: that choice
+is kept while the viewer runs. The outline of a
 document larger than 256 KiB is made by a job, as its plan is: the pane
 is empty until it is done.
 

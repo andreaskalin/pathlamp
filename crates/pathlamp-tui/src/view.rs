@@ -296,11 +296,9 @@ pub(crate) struct DocView {
     own_tab_width: Option<usize>,
     /// Whether the reader asked for the document to be shown formatted
     /// (`view.format`); `options.format` holds the plan while it is.
-    /// Kept while the same document is shown, a reload included.
+    /// Kept over a reload; a document shown again starts as
+    /// [`crate::format::start`] says.
     pub(crate) format_asked: bool,
-    /// Whether the reader chose (`view.format`) for this document, so
-    /// that `format.auto` no longer decides it.
-    pub(crate) format_chosen: bool,
     /// Why a document that was asked for formatted is not: the message
     /// line's words, for an invalid text.
     pub(crate) format_invalid: Option<String>,
@@ -637,7 +635,6 @@ impl DocView {
     /// otherwise.
     pub(crate) fn reset_format(&mut self) {
         self.format_asked = false;
-        self.format_chosen = false;
         self.clear_format();
     }
 
@@ -650,9 +647,8 @@ impl DocView {
         self.format_renewed = false;
     }
 
-    /// Starts the document as `format.auto` decided: formatted, or
-    /// as written with the message of an invalid text. The reader has
-    /// not chosen.
+    /// Starts the document as [`crate::format::start`] decided:
+    /// formatted, or as written with the message of an invalid text.
     pub(crate) fn start_format(&mut self, made: &pathlamp_core::Format) {
         self.format_asked = true;
         self.renew_format(made);
@@ -756,10 +752,9 @@ impl DocView {
     }
 
     /// Shows the document formatted as `made` says when `asked`, or as
-    /// written: the reader's choice until another is shown.
+    /// written.
     fn choose_format(&mut self, asked: bool, made: &pathlamp_core::Format) {
         self.format_asked = asked;
-        self.format_chosen = true;
         if asked {
             self.take_format(made);
         } else {
@@ -1668,6 +1663,20 @@ impl ViewState {
         self.area.path = path;
     }
 
+    /// What the reader chose for the document of the area
+    /// (`view.format`); `None` when nothing was, and `format.auto` decides.
+    pub(crate) fn choice(&self) -> Option<bool> {
+        self.choices.of(&self.area.document_shown()?.path)
+    }
+
+    /// Remembers that the reader chose `enabled` for the document of the
+    /// area.
+    pub(crate) fn keep_choice(&mut self, enabled: bool) {
+        if let Some(document) = self.area.document_shown() {
+            self.choices.keep(document.path.clone(), enabled);
+        }
+    }
+
     /// What the message slot of the status line shows.
     pub(crate) fn message_shown(&self) -> Option<String> {
         if self.searching {
@@ -2366,13 +2375,14 @@ pub fn follow(session: &mut Session) {
         }
         _ => Default::default(),
     };
-    // A document that is not the one shown starts as `format.auto` says.
-    let auto = current
+    // A document that is not the one shown starts as the reader chose for
+    // it, else as `format.auto` says.
+    let started = current
         .as_ref()
         .filter(|c| {
             c.kind != "directory" && view_state(session).active().id() != Some(c.id.as_str())
         })
-        .map(|_| crate::format::auto(session));
+        .map(|_| crate::format::start(session));
     let view = view_state(session);
     match current {
         Some(current) => {
@@ -2394,7 +2404,7 @@ pub fn follow(session: &mut Session) {
                 // results wrapped.
                 shown.options.wrap_lines = is_results || (shown.wrap_default() && !is_directory);
                 shown.reset_format();
-                if let Some(Some(made)) = &auto {
+                if let Some(Some(made)) = &started {
                     shown.start_format(made);
                 }
                 // A place come back to is kept over the job that makes its
@@ -2651,7 +2661,7 @@ pub fn follow(session: &mut Session) {
     }
     if let Some(Some(
         made @ (pathlamp_core::Format::Invalid { .. } | pathlamp_core::Format::TooLong { .. }),
-    )) = &auto
+    )) = &started
     {
         view.set_message(Some(crate::format::invalid_message(made)));
     }
