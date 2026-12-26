@@ -8,7 +8,7 @@ use crate::{Glyphs, NotDrawn, Role, Run, TextDrawing};
 
 /// How many of the library's own answers to which width a diagram needs
 /// are tried before the widest drawing is.
-const GUESSES: usize = 3;
+const GUESSES: usize = 2;
 
 /// A diagram the library can be asked to draw at one width after another.
 pub(crate) struct Diagram {
@@ -45,7 +45,7 @@ impl Diagram {
     /// The library lays a diagram out for the width it gets, so at the
     /// width it named it can come to another layout that is wider still.
     /// So the answer is a width the diagram was drawn at. That takes at
-    /// most [`GUESSES`] + 2 drawings, nearly always two.
+    /// most [`GUESSES`] + 2 drawings, mostly one or two.
     fn needed(&self, width: usize, mut guess: usize) -> NotDrawn {
         let widest = usize::from(MAX_WIDTH);
         for _ in 0..GUESSES {
