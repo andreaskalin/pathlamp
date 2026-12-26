@@ -1045,6 +1045,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "pathlamp-draw"
+version = "0.2.0"
+dependencies = [
+ "pathlamp-text",
+ "proptest",
+ "vt-mermaid",
+]
+
+[[package]]
 name = "pathlamp-ext"
 version = "0.2.0"
 dependencies = [
@@ -2205,9 +2214,27 @@ dependencies = [
 
 [[package]]
 name = "unicode-width"
-version = "0.2.2"
+version = "0.2.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b4ac048d71ede7ee76d585517add45da530660ef4390e49b098733c6e897f254"
+checksum = "ca718471876992059f251e33aafc334346ada08042b7661dd1fe313a9bced557"
+
+[[package]]
+name = "vt-canvas"
+version = "0.2.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "005377db8e35ade21088b1e5a6a5001bf75fc2c202e66fb4c5a3444331bc6197"
+dependencies = [
+ "unicode-width",
+]
+
+[[package]]
+name = "vt-mermaid"
+version = "0.6.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "9afedb46aa8baa031cb0b4f111bbad26806618160e1067b36ef6ec08085fad68"
+dependencies = [
+ "vt-canvas",
+]
 
 [[package]]
 name = "vt100"
