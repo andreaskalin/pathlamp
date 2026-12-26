@@ -38,6 +38,7 @@ pub use commands::{
     search_number, type_search, typed_fault,
 };
 pub use config_files::{ConfigIssue, ConfigLoad};
+pub use draw::is_diagram_of as is_diagram;
 pub use format::{Format, Formats};
 pub use pathlamp_command as command;
 pub use pathlamp_fs::{Change, ChangeKind, Read, Stamp};

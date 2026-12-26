@@ -100,6 +100,9 @@ struct Text {
     blocks: usize,
     /// The answer asked for last at the end.
     answers: Vec<(Size, Answer)>,
+    /// The sizes the client looked for last: those answers are not pushed
+    /// out by what commands ask for.
+    looked_for: Vec<Size>,
     running: Vec<Running>,
 }
 
@@ -406,6 +409,7 @@ impl Diagrams {
         for text in &mut self.texts {
             if let Some(known) = known.remove(&text.source) {
                 text.answers = known.answers;
+                text.looked_for = known.looked_for;
                 text.running = known.running;
             }
         }
@@ -449,6 +453,9 @@ impl Diagrams {
         let Some(rooms) = &self.rooms else {
             return (drawn, missing);
         };
+        for text in &mut self.texts {
+            text.looked_for.clear();
+        }
         let glyphs = drawn_with(rooms.glyphs, rooms.measured);
         for (id, at) in &self.blocks {
             let Some(&width) = rooms.cells.get(id) else {
@@ -476,6 +483,7 @@ impl Text {
             source,
             blocks: 0,
             answers: Vec::new(),
+            looked_for: Vec::new(),
             running: Vec::new(),
         }
     }
@@ -489,18 +497,23 @@ impl Text {
 
     /// Keeps `answer`, and no more than [`KEPT`] for each block: they may
     /// all have another room, and none is to push out what another shows.
+    /// What the client looks for stays, at most two sizes for each block.
     fn keep(&mut self, size: Size, answer: Answer) {
         self.answers.retain(|(of, _)| *of != size);
         self.answers.push((size, answer));
         let most = KEPT * self.blocks.max(1);
-        self.answers
-            .drain(..self.answers.len().saturating_sub(most));
+        while self.answers.len() > most {
+            let unseen = |(of, _): &(Size, Answer)| !self.looked_for.contains(of);
+            let oldest = self.answers.iter().position(unseen).unwrap_or(0);
+            self.answers.remove(oldest);
+        }
     }
 
     /// What a frame with room for `size` shows: the drawing, which may be
     /// wider, or nothing when it cannot be drawn. The size to draw it at
     /// when that is not known.
     fn shown(&mut self, size: Size) -> Result<Option<Arc<TextDrawing>>, Size> {
+        self.looked_for.push(size);
         let needs = match self.answer(size) {
             None => return Err(size),
             Some(Err(NotDrawn::TooNarrow { needs })) => Size {
@@ -509,6 +522,7 @@ impl Text {
             },
             Some(answer) => return Ok(answer.ok()),
         };
+        self.looked_for.push(needs);
         self.answer(needs).map(Result::ok).ok_or(needs)
     }
 }
@@ -568,6 +582,13 @@ fn drawn_with(glyphs: layout::Glyphs, width: WidthOptions) -> Glyphs {
 /// Whether `block` is a diagram: a code block in the language `mermaid`.
 pub(crate) fn is_diagram(block: &Block) -> bool {
     matches!(&block.kind, BlockKind::Code { lang: Some(lang), .. } if lang == LANGUAGE)
+}
+
+/// Whether the block `id` of `document` is a diagram, for a client. Not
+/// part of the command API.
+#[doc(hidden)]
+pub fn is_diagram_of(document: &Document, id: &str) -> bool {
+    find(&document.blocks, id).is_some_and(is_diagram)
 }
 
 /// The diagrams in `blocks`, at any depth.

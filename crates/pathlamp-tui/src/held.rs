@@ -360,8 +360,15 @@ impl DocView {
         } else {
             !same_shape || self.on_row_shown(line, held)
         };
-        let now = (!counts).then(|| self.held_place(line)).flatten();
+        // Its row is kept for a diagram that shows its source until it is
+        // drawn again; of one that is gone it says nothing.
+        let drawn = self
+            .drawn_row()
+            .or(was_drawn.filter(|_| self.is_on_diagram()));
+        let gone = was_drawn.is_some() && drawn.is_none();
+        let now = (!counts || gone).then(|| self.held_place(line)).flatten();
         let held = match now {
+            Some(now) if gone => now,
             // The character's row, on the row of the screen it had before,
             // or has where the screen stayed.
             Some(now) if on_character => Held { screen_row, ..now },
@@ -379,7 +386,7 @@ impl DocView {
             _ => held,
         };
         let held = Held {
-            drawn: self.drawn_row().or(was_drawn),
+            drawn,
             column: self.column,
             on_character,
             hscroll,
@@ -487,6 +494,13 @@ impl DocView {
     fn drawn_row(&self) -> Option<usize> {
         let rows = drawing_rows(&self.layout, self.cursor)?;
         Some(self.cursor - rows.start)
+    }
+
+    /// Whether the cursor is on a row of a diagram, drawn or not.
+    fn is_on_diagram(&self) -> bool {
+        let row = self.layout.lines.get(self.cursor);
+        row.zip(self.shown.as_deref())
+            .is_some_and(|(row, document)| pathlamp_core::is_diagram(document, &row.block))
     }
 
     /// Global line `row`, or when it is of a drawing the row `drawn` of that,
