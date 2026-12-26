@@ -1,7 +1,7 @@
 //! Mermaid diagrams, drawn by `vt-mermaid`: the only module that names it.
 
 use pathlamp_text::{WidthOptions, width_of};
-use vt_mermaid::{Canvas, Error, GlyphSet, MAX_WIDTH, Paint, Settings, Styles};
+use vt_mermaid::{Canvas, Error, GlyphSet, MAX_NODES, MAX_WIDTH, Paint, Settings, Styles};
 
 use crate::stand_in::StandIns;
 use crate::{Glyphs, NotDrawn, Role, Run, TextDrawing};
@@ -150,5 +150,33 @@ fn reason(error: &Error) -> NotDrawn {
         // The library may get more errors, so the compiler asks for this
         // arm; none of 0.6.1 comes here.
         _ => NotDrawn::Invalid,
+    }
+}
+
+/// Whether `source` opens more groups than a drawing may hold.
+///
+/// The library goes a call deeper for each group inside another, and in an
+/// ER diagram it counts them only as they close: some thousand of them,
+/// far under the limit on the source, use up the stack of a thread, which
+/// ends the program.
+#[allow(dead_code)]
+fn has_too_many_groups(source: &str) -> bool {
+    let _ = (source, MAX_NODES);
+    false
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn groups_past_the_limit_of_a_drawing_are_too_many() {
+        let nested = |word: &str, count: usize| {
+            format!("erDiagram\n{}", format!("{word} a\n").repeat(count))
+        };
+        for word in ["subgraph", "SubGraph"] {
+            assert!(!has_too_many_groups(&nested(word, MAX_NODES)), "{word}");
+            assert!(has_too_many_groups(&nested(word, MAX_NODES + 1)), "{word}");
+        }
     }
 }
