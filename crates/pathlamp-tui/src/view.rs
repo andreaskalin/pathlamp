@@ -21,7 +21,9 @@
 //! the view scrolls sideways (`view.hscroll`, [`crate::hscroll`]):
 //! then the cells from the offset on are drawn after the line's frozen
 //! cells, the first column of a table in the scroll stage or the frame
-//! and gutter of a numbered code block, which stay where they are.
+//! and gutter of a numbered code block, which stay where they are. A
+//! first column that would leave the others almost no room moves with
+//! them, so that its own end can be reached.
 //!
 //! The first row of the screen is the breadcrumbs bar
 //! ([`crate::breadcrumbs`]) and the last the status line
@@ -902,17 +904,22 @@ impl DocView {
     }
 
     /// The columns at the start of `line` that stay in place when the
-    /// view scrolls sideways: the first column of a table laid out in
-    /// the scroll stage, or the frame and gutter of a numbered code
-    /// block; 0 for every other line.
-    pub(crate) fn frozen_width(&self, line: &Line) -> usize {
+    /// view scrolls sideways in `avail` columns: the first column of a
+    /// table laid out in the scroll stage, unless it leaves fewer than
+    /// [`BESIDE_FIRST_COLUMN`] for the others, or the frame and gutter of
+    /// a numbered code block; 0 for every other line.
+    fn frozen_width(&self, line: &Line, avail: usize) -> usize {
         let table = self
             .layout
             .tables
             .iter()
             .filter(|table| table.block == line.block)
             .find_map(|table| table.frozen)
-            .map(|frozen| frozen.first_column_width);
+            .map(|frozen| frozen.first_column_width)
+            .map(|width| match avail.checked_sub(width) {
+                Some(BESIDE_FIRST_COLUMN..) => width,
+                _ => 0,
+            });
         let code = || {
             self.layout
                 .code_blocks
@@ -920,14 +927,14 @@ impl DocView {
                 .find(|code| code.block == line.block)
                 .map(|code| code.frozen_width)
         };
-        table.or_else(code).unwrap_or(0)
+        table.or_else(code).unwrap_or(0).min(avail)
     }
 
     /// Whether `line` is drawn from the scroll offset on in `avail` columns,
     /// but for its frozen ones: it is wider than they are, or it is a row
     /// that ends early in a table that is wider, so that its cells stay
     /// under their columns.
-    pub(crate) fn moves_sideways(&self, line: &Line, avail: usize) -> bool {
+    fn moves_sideways(&self, line: &Line, avail: usize) -> bool {
         let in_wider_table = || {
             let mut tables = self.layout.tables.iter();
             tables.any(|table| table.block == line.block && table.width > avail)
@@ -943,7 +950,7 @@ impl DocView {
         if !self.moves_sideways(line, avail) {
             return [0..avail, avail..avail];
         }
-        let frozen = self.frozen_width(line).min(avail);
+        let frozen = self.frozen_width(line, avail);
         [0..frozen, frozen + self.hscroll..avail + self.hscroll]
     }
 
@@ -1155,6 +1162,10 @@ pub(crate) fn line_width(line: &Line) -> usize {
 pub(crate) fn run_width(run: &Run) -> usize {
     ratatui::text::Span::raw(run.text.as_str()).width()
 }
+
+/// The columns that a table's first column leaves for the others if it
+/// stays in place when the view scrolls sideways.
+const BESIDE_FIRST_COLUMN: usize = 8;
 
 /// Whether [`line_width`] is more than `columns`: known, for a line much
 /// wider, without its whole width.
