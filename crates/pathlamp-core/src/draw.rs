@@ -614,4 +614,58 @@ mod tests {
         assert_eq!(drawn_with(LayoutGlyphs::Basic, narrow), Glyphs::Ascii);
         assert_eq!(drawn_with(LayoutGlyphs::Ascii, narrow), Glyphs::Ascii);
     }
+
+    const CD: &str = "```mermaid\nflowchart TD\n    c[Gamma] --> d[Delta]\n```\n";
+
+    /// How often a drawing has been begun.
+    fn counted(session: &mut Session) -> Arc<AtomicUsize> {
+        let begun = Arc::new(AtomicUsize::new(0));
+        let count = Arc::clone(&begun);
+        session.hold_drawing(move || {
+            count.fetch_add(1, Ordering::SeqCst);
+        });
+        begun
+    }
+
+    fn reload(session: &mut Session, document: &Document, text: &str) -> Document {
+        std::fs::write(&document.path, text).unwrap();
+        session.dispatch("doc.reload", json!({})).unwrap();
+        session.current_plain().unwrap().clone()
+    }
+
+    /// Also while the first of them is under way: one drawing, and each
+    /// job tells of the block it was asked for.
+    #[test]
+    fn a_text_that_is_there_twice_is_drawn_once_and_told_of_each_block() {
+        let (mut session, _document, _dir) = opened(&[AB, AB].join("\ntext\n\n"));
+        let begun = counted(&mut session);
+        let blocks = ["b1", "b3", "b1", "b3"];
+        let jobs = blocks.map(|block| {
+            let handle = session.dispatch("doc.draw", json!({"block": block}));
+            handle.unwrap()["job"].as_str().unwrap().to_owned()
+        });
+        for (job, block) in jobs.iter().zip(blocks) {
+            let told = session.wait_job(job, None).unwrap();
+            assert_eq!(told["block"], block);
+            assert_eq!(told["rows"].as_array().unwrap().len(), 9);
+        }
+        assert_eq!(begun.load(Ordering::SeqCst), 1);
+    }
+
+    /// As a stream that is read on, or a file that is saved again: what is
+    /// as it was is drawn once, what is gone is forgotten.
+    #[test]
+    fn a_reload_draws_only_the_texts_that_are_new() {
+        let (mut session, document, _dir) = opened(&[AB, CD].join("\ntext\n\n"));
+        let begun = counted(&mut session);
+        assert_eq!(ask_all(&mut session, &document, 40).len(), 2);
+        for text in ["one\n\n", "one\n\ntwo\n\n", "one\n\ntwo\n\nthree\n\n"] {
+            let document = reload(&mut session, &document, &format!("{text}{AB}"));
+            assert_eq!(ask_all(&mut session, &document, 40).len(), 1);
+        }
+        assert_eq!(begun.load(Ordering::SeqCst), 2, "kept");
+        let document = reload(&mut session, &document, CD);
+        assert_eq!(ask_all(&mut session, &document, 40).len(), 1);
+        assert_eq!(begun.load(Ordering::SeqCst), 3, "dropped");
+    }
 }
