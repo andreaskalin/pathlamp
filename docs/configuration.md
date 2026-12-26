@@ -345,11 +345,19 @@ shows the prompt while it is open, not the word `cursor`. The same keys
 do this in every profile, since no profile's `cursor` context binds `/`,
 `?`, `n` or `N`.
 
-Opening the command prompt, a prompt of a pane, giving a pane the focus
-and a jump that is no search (a link, a mark, the history, the help)
-leave the mode, and end its selection. `f1` in the mode opens the help
-with the mode's keys first. Your own bindings for the mode go under
-`[keys.cursor]`.
+`:` and the other prompts (the finders, the project search, `&` and the
+list of panes) leave the mode, the cursor and the selection as they are:
+while one is open the keys are its own, `esc` gives back what was there,
+and a command typed after `:` works on the selection, as `user.send` and
+`sel.yank` do. What is run or accepted there does to the mode what it does
+without a prompt: a motion moves the other end of the selection, and a
+command that ran and went nowhere leaves the selection, to be used again.
+
+Giving a pane the focus and a jump that is no search (a link, a mark, the
+history, the help, a file or a heading picked in a finder, the results of
+a project search or of `&`) leave the mode, and end its selection. `f1` in
+the mode opens the help with the mode's keys first. Your own bindings for
+the mode go under `[keys.cursor]`.
 
 ## Mouse
 
