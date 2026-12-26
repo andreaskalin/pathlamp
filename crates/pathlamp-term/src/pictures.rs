@@ -623,6 +623,7 @@ mod tests {
     use super::*;
     use crate::frame::{Frame, draw_with_pictures};
     use crate::{Caps, Images, Overrides, detect};
+    use pathlamp_theme::Style;
 
     /// An engine and what it has written, for cells of 10 by 20 pixels.
     struct Session {
