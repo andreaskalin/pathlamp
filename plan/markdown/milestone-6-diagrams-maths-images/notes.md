@@ -48,7 +48,9 @@
 * **The mermaid demo is approved** (Andreas, 2026-12-26): readable, the colours
   work (it is not said in which themes), but the arrowheads are too small: that
   is the story **diagram-arrows**, 2 pts, taken at once, on a branch from
-  `main` in `../pathlamp-wt/diagram-arrows`; its test writer began at 21:25.
+  `main` in `../pathlamp-wt/diagram-arrows`; its tests are in
+  (`375804ad` to `e9ebb4ce`, three `red:` commits), read by the orchestrator;
+  a sonnet implementer began at 21:35. Then `red`, `ci`, merge.
 * **Stress, soak and mutants are allowed while Andreas is away** (2026-12-26),
   with a time limit, one heavy job at a time over both sessions. The mutants of
   this milestone's code are due when the milestone ends.
