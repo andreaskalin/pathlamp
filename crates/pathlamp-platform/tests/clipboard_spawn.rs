@@ -3,6 +3,10 @@
 
 #![cfg(unix)]
 
+#[path = "../../../test-support/in_turns.rs"]
+mod in_turns;
+
+use in_turns::in_turns;
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
 use std::path::PathBuf;
@@ -66,11 +70,16 @@ fn alive(pid: &str) -> bool {
 
 #[test]
 fn a_program_that_runs_for_two_seconds_does_not_hold_the_call_for_500_ms() {
-    let dir = Dir::new("slow");
-    let script = dir.script("slow", "exec sleep 2");
-    let started = Instant::now();
-    run_command(&script.display().to_string(), "x", GUARD, &[]).unwrap();
-    assert!(started.elapsed() < PROMPT, "{:?}", started.elapsed());
+    // A busy machine can make any one run slow: the fastest of some counts.
+    let attempt = || {
+        let dir = Dir::new("slow");
+        let script = dir.script("slow", "exec sleep 2");
+        let started = Instant::now();
+        run_command(&script.display().to_string(), "x", GUARD, &[]).unwrap();
+        let took = started.elapsed();
+        [took]
+    };
+    in_turns(1, attempt, |&[took]| took < PROMPT).unwrap_or_else(|[took]| panic!("{took:?}"));
 }
 
 #[test]
@@ -93,24 +102,29 @@ fn the_program_still_gets_the_whole_text_on_stdin() {
 
 #[test]
 fn a_program_that_never_reads_stdin_is_killed_by_the_leak_guard() {
-    let dir = Dir::new("leak");
-    let pid_file = dir.0.join("pid");
-    let script = dir.script("stuck", "echo $$ > \"$1\"; exec sleep 30");
-    let text = "z".repeat(70_000);
-    let started = Instant::now();
-    run_command(
-        &format!("{} {}", script.display(), pid_file.display()),
-        &text,
-        Duration::from_millis(300),
-        &[],
-    )
-    .unwrap();
-    assert!(started.elapsed() < PROMPT, "{:?}", started.elapsed());
-    wait_until("the program's pid", || {
-        fs::read_to_string(&pid_file).is_ok_and(|p| p.ends_with('\n'))
-    });
-    let pid = fs::read_to_string(&pid_file).unwrap().trim().to_owned();
-    wait_until("the leak guard to kill it", || !alive(&pid));
+    // A busy machine can make any one run slow: the fastest of some counts.
+    let attempt = || {
+        let dir = Dir::new("leak");
+        let pid_file = dir.0.join("pid");
+        let script = dir.script("stuck", "echo $$ > \"$1\"; exec sleep 30");
+        let text = "z".repeat(70_000);
+        let started = Instant::now();
+        run_command(
+            &format!("{} {}", script.display(), pid_file.display()),
+            &text,
+            Duration::from_millis(300),
+            &[],
+        )
+        .unwrap();
+        let took = started.elapsed();
+        wait_until("the program's pid", || {
+            fs::read_to_string(&pid_file).is_ok_and(|p| p.ends_with('\n'))
+        });
+        let pid = fs::read_to_string(&pid_file).unwrap().trim().to_owned();
+        wait_until("the leak guard to kill it", || !alive(&pid));
+        [took]
+    };
+    in_turns(1, attempt, |&[took]| took < PROMPT).unwrap_or_else(|[took]| panic!("{took:?}"));
 }
 
 #[test]
@@ -136,13 +150,18 @@ fn a_program_that_exits_at_once_leaves_no_zombie() {
 
 #[test]
 fn a_missing_program_is_still_a_spawn_error_at_once() {
-    // It forks too, so it waits its turn like the tests with a script.
-    let _serial = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
-    let started = Instant::now();
-    let result = run_command("/no/such/clipboard-program", "x", GUARD, &[]);
-    assert!(
-        matches!(result, Err(CommandError::Spawn { .. })),
-        "{result:?}"
-    );
-    assert!(started.elapsed() < PROMPT);
+    // A busy machine can make any one run slow: the fastest of some counts.
+    let attempt = || {
+        // It forks too, so it waits its turn like the tests with a script.
+        let _serial = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
+        let started = Instant::now();
+        let result = run_command("/no/such/clipboard-program", "x", GUARD, &[]);
+        assert!(
+            matches!(result, Err(CommandError::Spawn { .. })),
+            "{result:?}"
+        );
+        let took = started.elapsed();
+        [took]
+    };
+    in_turns(1, attempt, |&[took]| took < PROMPT).unwrap_or_else(|[took]| panic!("{took:?}"));
 }

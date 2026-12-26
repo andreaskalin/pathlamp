@@ -10,6 +10,10 @@
 
 mod mouse_common;
 
+#[path = "../../../test-support/in_turns.rs"]
+mod in_turns;
+
+use in_turns::in_turns;
 use std::time::{Duration, Instant};
 
 use mouse_common::*;
@@ -37,29 +41,31 @@ fn searching(first: &str) -> (EventLoop, TempDir) {
     (view, tmp)
 }
 
-/// The fastest time of `command` over some runs, each after `before`.
-fn fastest(view: &mut EventLoop, before: &(&str, Value), command: &(&str, Value)) -> Duration {
-    (0..5)
-        .map(|_| {
-            ok(view, before.0, before.1.clone());
-            let started = Instant::now();
-            ok(view, command.0, command.1.clone());
-            started.elapsed()
-        })
-        .min()
-        .unwrap()
+/// The time of `command` after `before`.
+fn once(view: &mut EventLoop, before: &(&str, Value), command: &(&str, Value)) -> Duration {
+    ok(view, before.0, before.1.clone());
+    let started = Instant::now();
+    ok(view, command.0, command.1.clone());
+    started.elapsed()
 }
 
 fn assert_costs_the_same(before: (&str, Value), command: (&str, Value)) {
     let (mut on, _on) = searching("x");
     let (mut beside, _beside) = searching("y x");
-    let at_start = fastest(&mut on, &before, &command);
+    let round = || {
+        let at_start = once(&mut on, &before, &command);
+        let elsewhere = once(&mut beside, &before, &command);
+        [at_start, elsewhere]
+    };
+    let fastest = in_turns(5, round, |&[at_start, elsewhere]| {
+        at_start < elsewhere * RATIO
+    });
     let line = ok(&mut on, "view.cursor", json!({}))["line"].clone();
     assert_eq!(line, 1, "the premise: on the match it began at");
-    let elsewhere = fastest(&mut beside, &before, &command);
+    let (Ok([at_start, elsewhere]) | Err([at_start, elsewhere])) = fastest;
     println!("{}: {at_start:?} against {elsewhere:?}", command.0);
     assert!(
-        at_start < elsewhere * RATIO,
+        fastest.is_ok(),
         "{}: {at_start:?} at the start, {elsewhere:?} beside it",
         command.0
     );
