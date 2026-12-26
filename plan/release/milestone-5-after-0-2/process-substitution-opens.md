@@ -12,9 +12,17 @@ so that two outputs can be opened side by side in one viewer, as in `less`.
 * A named pipe can be typed and opened, but one without an extension that `classify` knows is read twice, to
   tell what it is and to load it: the second read waits for ever (seen with two files on the command
   line).
-* **To settle before the tests:** a pipe can be read once. So it is read by one reader into a document that is
-  no file, as standard input is (`-`): no reload, no watcher, closed for good (P103), its name as typed.
-  Whether it streams like `-` or is read to its end by a job; the main loop does not wait for it.
+* **Settled 2026-12-26.** In a session that streams (the viewer, `serve`) a path that somebody typed and that
+  leads to a pipe (a named one, `/dev/fd/N`) is streamed as `-` is, by the same code:
+  * One reader thread opens it, once, and reads it: a pipe that nobody writes to yet shows an empty document,
+    and keys are answered. `doc.info` has `complete`; `doc.reload`, `doc.close` and opening it again do what
+    they do for `-` (what has arrived is shown; it is not read a second time).
+  * The document's path is the one typed, made absolute, its last step not followed. Its kind is told by that
+    name, and where the name says nothing by the first text, as for `-`.
+  * It is no file: no watcher, no bookmark (1003 `doc.not_a_file`), and closed for good in the history (P103).
+  * Several pipes are open beside each other and beside `-`. `/dev/stdin`, `/dev/fd/0` and `/proc/self/fd/0` are `-`.
+  * In a session that does not stream (`pathlamp run`, `render`) it is read to its end, once, as now.
+  * What nobody typed stays refused (links-to-a-pipe). A socket or a device stays refused, typed or not.
 * **Also here:** a file that is replaced by a pipe while it is open: `nav.back`, `nav.jump`, `doc.reload` and the
   watcher read the path again and wait. They say what it is, as links-to-a-pipe does.
 
@@ -28,4 +36,4 @@ so that two outputs can be opened side by side in one viewer, as in `less`.
 ## Execution notes
 
 * **Crates:** pathlamp-core, pathlamp, pathlamp-fs. **Split roles** (P100). After links-to-a-pipe.
-* **Points:** 3. **Model:** opus.
+* **Points:** 5. **Model:** opus.

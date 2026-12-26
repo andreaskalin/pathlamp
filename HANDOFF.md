@@ -40,13 +40,14 @@ history, `main` merged in, `red` and full `ci`, merge, "Verified" paragraph, pus
 * **Phases 1 to 4 (0.2) are closed.** Phase 5 (0.3) has release 4 (installing without cargo), release 5
   (after 0.2.0; **new findings go there**) and term 6 (platforms) open.
 * **In progress, worktrees in `../pathlamp-wt/`:**
-  * `continued` (continued-without-a-stop): implemented and read; an opus review is at work. `red` proven.
-    Then mend, `ci`, merge.
+  * `continued` (continued-without-a-stop): implemented and read; reviewed; three findings are being mended. `red` proven
+    but for the mends. Then `ci`, merge.
   * `further-rows` (further-rows-of-a-record): an opus implementer is at work; then a review.
   * `table-measured` (table-measured-without-layout, the first of five for large tables): an opus implementer is at work; then `red` (a1b500d4 and its own), `ci`.
   * `copy-vte` (copy-refused-in-vte): **done**, read, `red` proven; waits for a `ci` with `continued`.
+  * `pipes` (process-substitution-opens): a test writer is at work.
   * No report from an agent? See `git log` and `git status` in its worktree, and start a new one on the story file.
-* **Ready to do, release 5:** process-substitution-opens; large tables, in this order: table-rows-as-pieces, large-tables-open,
+* **Ready to do, release 5:** large tables, in this order: table-rows-as-pieces, large-tables-open,
   plain-cell-costs-little, wide-cell-beside-many-columns, large-file-parsed-beside-the-loop (a contract to settle);
   long-list-measured, two-letter-hint-cut,
   blank-past-column-65535 (probably mended by wrap-off-in-results: test it),
