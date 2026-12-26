@@ -234,14 +234,13 @@ pub(crate) fn plain_cells(source: &str) -> Option<usize> {
 }
 
 /// The measure of `text`, a piece of a cut line or an entry of a list,
-/// laid out as one row
-/// (the layout does not wrap lines), counted without laying it out: one
-/// line, with text unless the piece is empty (every grapheme shows as
-/// something), as wide as the row the builder shows. The width is
-/// counted from the bytes ([`row_width`]): printable ASCII one cell a
-/// byte, the stretches between as their graphemes are wide, and only a
-/// stretch with a tab or a character sanitising replaces by the
-/// builder's rule for each grapheme ([`shown`]).
+/// laid out as one row (the layout does not wrap lines), counted
+/// without laying it out: one line, with text unless the piece is empty
+/// (every grapheme shows as something), as wide as the row the builder
+/// shows. The width is counted from the bytes ([`row_width`]): printable
+/// ASCII one cell a byte, the stretches between as their graphemes are
+/// wide, and only a stretch with a tab or a character sanitising
+/// replaces by the builder's rule for each grapheme ([`shown`]).
 pub(crate) fn chopped_measure(text: &str, options: &LayoutOptions) -> BlockHeight {
     let mut last = String::new();
     // The row of the stretch, as the builder shows it, measured as one.
