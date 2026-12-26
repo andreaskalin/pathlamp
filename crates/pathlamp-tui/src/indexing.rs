@@ -1,6 +1,17 @@
 //! Whether the session is indexing: the status line says `indexing…`
 //! while a `sym.index` job runs, so a reader who asked for a
-//! definition knows the answer is not whole yet.
+//! definition knows the answer is not whole yet. And what they asked
+//! meanwhile, by a key or at the `:` prompt, is asked again when the
+//! index is ready ([`keys_ran`]):
+//!
+//! * a list (of references, callers, callees, or several definitions) is
+//!   filled in where it is ([`fill`]), whatever was done in it, unless
+//!   the reader or a script has left it; an open prompt delays that;
+//! * a definition that was followed, or not found, is asked again
+//!   ([`reask`]) unless the reader did anything or the session moved; one
+//!   asked in a list is, and the list is filled in too.
+//!
+//! What a script asks is answered once: its answer says `complete`.
 //!
 //! The client keeps this from the session's `sym.*` events alone, as
 //! [`crate::tokens`] keeps its spans: a job is indexing from its first
@@ -18,7 +29,7 @@ use std::collections::BTreeSet;
 use std::sync::mpsc::Receiver;
 use std::thread;
 
-use pathlamp_core::command::{Error, Event as Published};
+use pathlamp_core::command::{Error, Event as Published, parse_command_string};
 use pathlamp_core::jobs::State;
 use pathlamp_core::runtime::Event;
 use pathlamp_core::{Ran, Session};
@@ -27,16 +38,19 @@ use serde_json::{Value, json};
 use crate::EventLoop;
 use crate::view::ViewState;
 
-/// What a key asked while the answer was not complete, noted to be
-/// asked again when a job it waits for is done: the `sym.index` job,
-/// and the job of a provider whose answer comes later.
+/// What a key, or the `:` prompt, asked while the answer was not
+/// complete, and got no list for, noted to be asked again when a job it
+/// waits for is done: the `sym.index` job, and the job of a provider whose
+/// answer comes later.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Asked {
-    /// `sym.definition` or `sym.references`.
+    /// One of [`COMMANDS`].
     pub(crate) command: String,
     /// The name the answer was for.
     pub(crate) name: String,
-    /// The path of the document the reader was in when the key was pressed.
+    /// The path the question gave, else that of the document the reader
+    /// was in when the key was pressed; in a list, the root of the project
+    /// the name was looked up in.
     pub(crate) document: String,
     /// The session's location right after the answer: path and line.
     pub(crate) at: (String, usize),
@@ -64,6 +78,29 @@ pub(crate) enum Due {
     Failed(String),
 }
 
+/// The list that a key, or the `:` prompt, asked for while the answer was
+/// not complete, for as long as the reader has it in front.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct List {
+    /// The path of the list, and the command that made it.
+    path: String,
+    command: String,
+    /// The jobs that will bring more, each until it ends.
+    jobs: Vec<String>,
+    /// The kind of job that ended, once one has: the list is to be filled
+    /// in, as soon as no prompt is open over it.
+    due: Option<Ended>,
+}
+
+/// The kind of job a list waited for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Ended {
+    /// `sym.index`, which was cancelled too: another may have replaced it.
+    Index,
+    /// A provider's, whose answer the list has then.
+    Later,
+}
+
 /// The `sym.index` jobs known to be running, and the client's
 /// subscription to the events that say so.
 #[derive(Default)]
@@ -71,6 +108,7 @@ pub(crate) struct Indexing {
     jobs: BTreeSet<String>,
     asked: Option<Asked>,
     due: Option<Due>,
+    list: Option<List>,
     /// The session's `sym.*` events, once subscribed.
     events: Option<Receiver<Published>>,
     /// Whether [`listen`] has started its thread.
@@ -102,9 +140,35 @@ impl Indexing {
         self.asked = Some(asked);
     }
 
-    /// The reader acted: nothing is asked again.
-    pub(crate) fn forget(&mut self) {
+    /// The reader did something, with a key, the mouse or a paste: nothing
+    /// is asked again but for a list, which waits until the reader leaves
+    /// it ([`shows`](Self::shows)).
+    pub(crate) fn acted(&mut self) {
         self.asked = None;
+    }
+
+    /// The session's current document is `path`: a list that is another
+    /// was left, and is not filled in.
+    fn shows(&mut self, path: Option<&str>) {
+        self.list.take_if(|list| Some(list.path.as_str()) != path);
+    }
+
+    /// What is noted was asked again, and put the reader `at` its answer:
+    /// the one candidate, `followed`, or a list, which waits as one then.
+    fn answered(&mut self, at: (String, usize), followed: bool) {
+        let Some(asked) = &mut self.asked else {
+            return;
+        };
+        if followed {
+            (asked.followed, asked.at) = (true, at);
+        } else {
+            self.list = self.asked.take().map(|asked| List {
+                path: at.0,
+                command: asked.command,
+                jobs: asked.jobs,
+                due: None,
+            });
+        }
     }
 
     /// Whether an answer is noted.
@@ -120,8 +184,37 @@ impl Indexing {
 
     /// A job the noted answer waits for ended: done asks again,
     /// cancelled and failed end the wait for it. A later job that
-    /// ended with its provider failed asks nothing: the answer stands.
+    /// ended with its provider failed asks nothing: the answer stands. A
+    /// list looks again also when the index job was cancelled.
     fn ended(&mut self, job: &str, event: &Published) {
+        self.list_waited(job, event);
+        self.asked_waited(job, event);
+    }
+
+    fn list_waited(&mut self, job: &str, event: &Published) {
+        let list = self.list.as_mut();
+        let Some(list) = list.filter(|list| list.jobs.iter().any(|awaited| awaited == job)) else {
+            return;
+        };
+        list.jobs.retain(|awaited| awaited != job);
+        let later = event.data["command"] != "sym.index";
+        match event.data["state"].as_str() {
+            Some("done") if later && event.data["result"].get("failed").is_some() => {}
+            Some("done") if later => list.due = Some(Ended::Later),
+            Some("done" | "cancelled") if !later => list.due = Some(Ended::Index),
+            Some("error") => self.due = Some(Due::Failed(failure(event))),
+            _ => {}
+        }
+        self.drop_settled();
+    }
+
+    /// Drops the list that waits for nothing any more.
+    fn drop_settled(&mut self) {
+        self.list
+            .take_if(|list| list.jobs.is_empty() && list.due.is_none());
+    }
+
+    fn asked_waited(&mut self, job: &str, event: &Published) {
         let Some(asked) = self
             .asked
             .as_mut()
@@ -136,16 +229,11 @@ impl Indexing {
         let due = match event.data["state"].as_str() {
             Some("done") if later && result.get("failed").is_some() => None,
             Some("done") if later && asked.followed => {
-                Some(Due::Tell(upgraded(&asked.command, result, 0)))
+                Some(Due::Tell(upgraded(&asked.command, result)))
             }
             Some("done") if later => Some(Due::Upgrade(waited)),
             Some("done") => Some(Due::Reask(waited)),
-            Some("error") => {
-                let message = event.data["error"]["message"]
-                    .as_str()
-                    .unwrap_or("the index could not be built");
-                Some(Due::Failed(message.to_owned()))
-            }
+            Some("error") => Some(Due::Failed(failure(event))),
             _ => None,
         };
         if asked.jobs.is_empty() {
@@ -171,6 +259,12 @@ impl Indexing {
             _ => {}
         }
     }
+}
+
+/// Why the job of `event` failed.
+fn failure(event: &Published) -> String {
+    let message = event.data["error"]["message"].as_str();
+    message.unwrap_or("the index could not be built").to_owned()
 }
 
 fn view_of(session: &mut Session) -> &mut ViewState {
@@ -204,20 +298,31 @@ pub(crate) fn refresh(session: &mut Session) {
 }
 
 /// The answers a key's commands gave: the key is the reader acting, so
-/// what was noted goes; and an answer of `sym.definition` or
-/// `sym.references` that is not complete, `sym.not_found` included, is
-/// noted, with the jobs it waits for: the index job, and the later job
-/// the answer names. `document` is the id of the document the view showed
-/// when the key was pressed.
+/// what was noted goes, unless it is a list ([`Indexing::acted`]), which
+/// stays beside a question that got none; and an
+/// answer of one of [`COMMANDS`] that is not complete, `sym.not_found`
+/// included, is noted, with the jobs it waits for: the index job, and the
+/// later job the answer names. What the `:` prompt ran is noted as if the
+/// key was bound to it. `document` is the id of the document the view
+/// showed when the key was pressed.
 pub(crate) fn keys_ran(session: &mut Session, ran: &[Ran], document: Option<String>) {
-    view_of(session).indexing.forget();
-    let Some((command, result)) = ran.last() else {
+    let noted = ran.last().and_then(|(command, result)| {
+        let (method, params) = parse_command_string(command).ok()?;
+        if method == "prompt.accept" {
+            return crate::prompt::take_asked(session);
+        }
+        noted_answer(&method, &params, result)
+    });
+    view_of(session).indexing.acted();
+    let Some(noted) = noted else {
         return;
     };
-    let Some(noted) = noted_answer(command, result) else {
-        return;
+    let looked_up = |document: String| {
+        let line = view_of(session).active().position()?.line;
+        let root = session.project_in_list(&document, line);
+        Some(root.map_or(document, |root| root.to_string_lossy().into_owned()))
     };
-    let Some(document) = document else {
+    let Some(document) = noted.path.or_else(|| document.and_then(looked_up)) else {
         return;
     };
     let Some(at) = place(session) else {
@@ -228,43 +333,65 @@ pub(crate) fn keys_ran(session: &mut Session, ran: &[Ran], document: Option<Stri
     }
     let jobs: Vec<String> = awaited_job(&session.jobs_as_known())
         .into_iter()
-        .chain(noted.job.map(str::to_owned))
+        .chain(noted.job)
         .collect();
     if jobs.is_empty() {
         return;
     }
-    let asked = Asked {
-        command: noted.command.to_owned(),
-        name: noted.name.to_owned(),
+    let indexing = &mut view_of(session).indexing;
+    if noted.found && !noted.followed {
+        indexing.list = Some(List {
+            path: at.0,
+            command: noted.command,
+            jobs,
+            due: None,
+        });
+        return;
+    }
+    indexing.note(Asked {
+        command: noted.command,
+        name: noted.name,
         document,
         at,
         jobs,
         found: noted.found,
         followed: noted.followed,
-    };
-    view_of(session).indexing.note(asked);
+    });
 }
 
+/// The commands whose answers are asked again.
+const COMMANDS: [&str; 4] = [
+    "sym.definition",
+    "sym.references",
+    "sym.callers",
+    "sym.callees",
+];
+
 /// What [`noted_answer`] takes from an answer.
-#[derive(Debug, PartialEq, Eq)]
-struct Noted<'a> {
-    /// The command word.
-    command: &'a str,
-    name: &'a str,
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Noted {
+    /// The command's name.
+    command: String,
+    name: String,
+    /// The path the question gave.
+    path: Option<String>,
     /// Whether anything was found.
     found: bool,
     /// Whether the one candidate was jumped to.
     followed: bool,
     /// The later job the answer names.
-    job: Option<&'a str>,
+    job: Option<String>,
 }
 
-/// What to note of an answer worth noting: one of `sym.definition` or
-/// `sym.references` that is not complete, a result or a
-/// `sym.not_found` error.
-fn noted_answer<'a>(command: &'a str, result: &'a Result<Value, Error>) -> Option<Noted<'a>> {
-    let word = command.split_whitespace().next()?;
-    if !matches!(word, "sym.definition" | "sym.references") {
+/// What to note of an answer worth noting: one of [`COMMANDS`], asked
+/// with `params`, that is not complete, a result or a `sym.not_found`
+/// error.
+pub(crate) fn noted_answer(
+    command: &str,
+    params: &Value,
+    result: &Result<Value, Error>,
+) -> Option<Noted> {
+    if !COMMANDS.contains(&command) {
         return None;
     }
     let (complete, name, found, followed, job) = match result {
@@ -287,12 +414,14 @@ fn noted_answer<'a>(command: &'a str, result: &'a Result<Value, Error>) -> Optio
     if complete != false {
         return None;
     }
+    let text = |value: &Value| value.as_str().map(str::to_owned);
     Some(Noted {
-        command: word,
-        name: name.as_str()?,
+        command: command.to_owned(),
+        name: text(name)?,
+        path: text(&params["path"]),
         found,
         followed,
-        job: job.and_then(Value::as_str),
+        job: job.and_then(text),
     })
 }
 
@@ -315,13 +444,16 @@ fn place(session: &Session) -> Option<(String, usize)> {
 }
 
 /// Asks again what the reader asked while the answer was not
-/// complete, when a job it waits for has ended: see the stories.
+/// complete, when a job it waits for has ended.
 /// Called first in a dispatch, so that the frame shows the answer. A
 /// failed job shows its message; a session moved elsewhere meanwhile
 /// asks nothing. A wait for another job goes on from where the answer
-/// asked again put the reader.
+/// asked again put the reader. A list is not asked for here, but filled in
+/// once the view has followed the session ([`fill`]).
 pub(crate) fn reask(session: &mut Session) {
     refresh(session);
+    let shown = current_path(session);
+    view_of(session).indexing.shows(shown.as_deref());
     let Some(due) = view_of(session).indexing.due() else {
         return;
     };
@@ -340,18 +472,15 @@ pub(crate) fn reask(session: &mut Session) {
     let message = match session.dispatch(&asked.command, params) {
         Err(error) => Some(error.message().to_owned()),
         Ok(result) => {
-            let links = session
-                .current_document()
-                .map_or(0, |document| document.links().count());
-            if let (Some(at), Some(noted)) = (place(session), &mut view_of(session).indexing.asked)
-            {
-                noted.at = at;
-                noted.followed = result["followed"] == true;
+            if let Some(at) = place(session) {
+                view_of(session)
+                    .indexing
+                    .answered(at, result["followed"] == true);
             }
             if upgrade {
-                Some(upgraded(&asked.command, &result, links))
+                Some(upgraded(&asked.command, &result))
             } else {
-                told(&asked, &result, links)
+                told(&asked, &result)
             }
         }
     };
@@ -360,46 +489,107 @@ pub(crate) fn reask(session: &mut Session) {
     }
 }
 
-/// What the status line says of the answer that came with the index:
-/// nothing while the answer is still not complete. `links` is the
-/// count of the links of the document the answer rebuilt.
-fn told(asked: &Asked, result: &Value, links: usize) -> Option<String> {
+/// Fills in the list the reader has in front, when a job its answer waited
+/// for has ended: the session makes it again in place
+/// (`Session::fill_list`), and the view shows it as it shows a reloaded
+/// document. It waits for the jobs that the session says will bring more
+/// then. Not under an open prompt, which was opened over the list as it
+/// was: once that has closed, if the list is still there. Called when the
+/// view has followed the session, whose place in the list is the view's. A
+/// list that [`reask`] has just left is filled in behind.
+pub(crate) fn fill(session: &mut Session) {
+    let due = |list: &List| list.due.map(|due| (list.clone(), due));
+    let Some((mut list, due)) = view_of(session).indexing.list.as_ref().and_then(due) else {
+        return;
+    };
+    if crate::prompt::is_open(session) {
+        return;
+    }
+    let is_shown = current_path(session).as_ref() == Some(&list.path);
+    if is_shown {
+        crate::front_end::report_view(session);
+    }
+    let message = match session.fill_list(&list.path) {
+        None => {
+            list.jobs.clear();
+            None
+        }
+        Some(Err(error)) => Some(error.message().to_owned()),
+        Some(Ok(filled)) => {
+            list.jobs = filled.awaits;
+            match due {
+                Ended::Later => Some(from_source(&filled.source, &list.command, filled.entries)),
+                Ended::Index if filled.complete => Some(indexed(&list.command, filled.entries)),
+                Ended::Index => None,
+            }
+        }
+    };
+    list.due = None;
+    let indexing = &mut view_of(session).indexing;
+    indexing.list = Some(list);
+    indexing.drop_settled();
+    if !is_shown {
+        return;
+    }
+    crate::view::follow(session);
+    if let Some(message) = message {
+        view_of(session).set_message(Some(message));
+    }
+}
+
+fn current_path(session: &Session) -> Option<String> {
+    session
+        .current_plain()
+        .map(|document| document.path.clone())
+}
+
+/// What the status line says of the definition that came with the index:
+/// nothing while the answer is still not complete.
+fn told(asked: &Asked, result: &Value) -> Option<String> {
     if result["complete"] != true {
         return None;
     }
-    Some(say(asked, result, links))
-}
-
-fn say(asked: &Asked, result: &Value, links: usize) -> String {
-    if asked.command == "sym.references" {
-        return match links {
-            0 => "indexed: no references".to_owned(),
-            1 => "indexed: 1 reference".to_owned(),
-            n => format!("indexed: {n} references"),
-        };
-    }
     if result["followed"] == true && asked.found {
-        return "indexed: no other definition".to_owned();
+        return Some("indexed: no other definition".to_owned());
     }
-    match result["candidates"].as_array().map_or(0, Vec::len) {
-        1 => "indexed: 1 definition".to_owned(),
-        n => format!("indexed: {n} definitions"),
+    Some(indexed(&asked.command, candidates(result)))
+}
+
+/// What the status line says of the answer of `command`, with `count`
+/// entries, that came with the index.
+fn indexed(command: &str, count: usize) -> String {
+    match count {
+        0 => format!("indexed: no {}", noun(command, 0)),
+        count => format!("indexed: {count} {}", noun(command, count)),
     }
 }
 
-/// What the status line says of the answer a later job brought: its
-/// source and what it counts. `links` is the count of the links of the
-/// `sym.references` document the answer rebuilt.
-fn upgraded(command: &str, result: &Value, links: usize) -> String {
+/// What the status line says of the answer a later job brought.
+fn upgraded(command: &str, result: &Value) -> String {
     let source = result["source"].as_str().unwrap_or("none");
-    let (count, one, many) = if command == "sym.references" {
-        (links, "reference", "references")
-    } else {
-        let candidates = result["candidates"].as_array().map_or(0, Vec::len);
-        (candidates, "definition", "definitions")
+    from_source(source, command, candidates(result))
+}
+
+/// What the status line says of an answer that a later job brought, or
+/// made more of: its sources and what it counts.
+fn from_source(source: &str, command: &str, count: usize) -> String {
+    format!("{source}: {count} {}", noun(command, count))
+}
+
+/// How many candidates a `sym.definition` result has.
+fn candidates(result: &Value) -> usize {
+    result["candidates"].as_array().map_or(0, Vec::len)
+}
+
+/// What `command` finds, for `count` of them.
+fn noun(command: &str, count: usize) -> &'static str {
+    let (one, many) = match command {
+        "sym.references" => ("reference", "references"),
+        "sym.callers" => ("caller", "callers"),
+        "sym.callees" => ("callee", "callees"),
+        _ => ("definition", "definitions"),
     };
-    let noun = if count == 1 { one } else { many };
-    format!("{source}: {count} {noun}")
+    if count == 1 { one } else { many }
 }
 
 /// Has every `sym.progressed` the session publishes wake `event_loop`,
@@ -441,13 +631,6 @@ mod tests {
         }
     }
 
-    fn of(command: &str) -> Asked {
-        Asked {
-            command: command.into(),
-            ..asked("job-1")
-        }
-    }
-
     fn finished(job: &str, state: &str) -> Published {
         Published {
             name: "sym.finished".into(),
@@ -474,7 +657,7 @@ mod tests {
         let mut indexing = Indexing::default();
         indexing.note(asked("job-1"));
         assert!(indexing.is_noted());
-        indexing.forget();
+        indexing.acted();
         assert!(!indexing.is_noted());
         indexing.take(&finished("job-1", "done"));
         assert_eq!(indexing.due(), None);
@@ -522,14 +705,20 @@ mod tests {
         assert_eq!(indexing.due(), None);
     }
 
-    fn noted(command: &'static str, found: bool) -> Noted<'static> {
+    fn noted(command: &str, found: bool) -> Noted {
         Noted {
-            command,
-            name: "helper",
+            command: command.into(),
+            name: "helper".into(),
+            path: None,
             found,
             followed: false,
             job: None,
         }
+    }
+
+    /// [`noted_answer`] of a question with no parameters.
+    fn noted_answer(command: &str, result: &Result<Value, Error>) -> Option<Noted> {
+        super::noted_answer(command, &json!({}), result)
     }
 
     #[test]
@@ -539,7 +728,7 @@ mod tests {
             noted_answer("sym.definition", &later),
             Some(Noted {
                 followed: true,
-                job: Some("j7"),
+                job: Some("j7".into()),
                 ..noted("sym.definition", true)
             })
         );
@@ -551,7 +740,7 @@ mod tests {
         );
         assert_eq!(
             noted_answer("sym.definition", &not_yet).and_then(|noted| noted.job),
-            Some("j8")
+            Some("j8".into())
         );
     }
 
@@ -564,7 +753,7 @@ mod tests {
             Some(noted("sym.definition", true))
         );
         assert_eq!(
-            noted_answer("sym.references helper", &incomplete),
+            noted_answer("sym.references", &incomplete),
             Some(noted("sym.references", true))
         );
         assert_eq!(noted_answer("sym.definition", &complete), None);
@@ -622,49 +811,92 @@ mod tests {
 
     #[test]
     fn a_re_ask_still_incomplete_says_nothing_and_a_complete_one_says_what_it_found() {
+        let definition = asked("job-1");
         let incomplete = json!({"complete": false, "candidates": [1, 2]});
-        assert_eq!(told(&of("sym.definition"), &incomplete, 0), None);
-        assert_eq!(told(&of("sym.references"), &incomplete, 3), None);
-        assert_eq!(
-            told(&of("sym.definition"), &json!({"candidates": [1]}), 0),
-            None
-        );
+        assert_eq!(told(&definition, &incomplete), None);
+        assert_eq!(told(&definition, &json!({"candidates": [1]})), None);
         let two = json!({"complete": true, "candidates": [1, 2]});
         assert_eq!(
-            told(&of("sym.definition"), &two, 0).as_deref(),
+            told(&definition, &two).as_deref(),
             Some("indexed: 2 definitions")
-        );
-        let one = json!({"complete": true, "candidates": [1]});
-        assert_eq!(
-            told(&of("sym.definition"), &one, 0).as_deref(),
-            Some("indexed: 1 definition")
         );
         let followed = json!({"complete": true, "followed": true});
         assert_eq!(
-            told(&of("sym.definition"), &followed, 0).as_deref(),
+            told(&definition, &followed).as_deref(),
             Some("indexed: no other definition")
         );
         let found_nowhere = Asked {
             found: false,
-            ..of("sym.definition")
+            ..definition
         };
         let followed_one = json!({"complete": true, "followed": true, "candidates": [1]});
         assert_eq!(
-            told(&found_nowhere, &followed_one, 0).as_deref(),
+            told(&found_nowhere, &followed_one).as_deref(),
             Some("indexed: 1 definition")
         );
-        let refs = json!({"complete": true});
-        assert_eq!(
-            told(&of("sym.references"), &refs, 0).as_deref(),
-            Some("indexed: no references")
-        );
-        assert_eq!(
-            told(&of("sym.references"), &refs, 1).as_deref(),
-            Some("indexed: 1 reference")
-        );
-        assert_eq!(
-            told(&of("sym.references"), &refs, 4).as_deref(),
-            Some("indexed: 4 references")
-        );
+    }
+
+    #[test]
+    fn a_filled_list_is_told_by_what_it_lists_and_how_many() {
+        assert_eq!(indexed("sym.references", 0), "indexed: no references");
+        assert_eq!(indexed("sym.references", 1), "indexed: 1 reference");
+        assert_eq!(indexed("sym.references", 4), "indexed: 4 references");
+        assert_eq!(indexed("sym.callers", 0), "indexed: no callers");
+        assert_eq!(indexed("sym.callers", 1), "indexed: 1 caller");
+        assert_eq!(indexed("sym.callees", 2), "indexed: 2 callees");
+        assert_eq!(from_source("double", "sym.callees", 1), "double: 1 callee");
+    }
+
+    fn waiting(jobs: &[&str]) -> Indexing {
+        Indexing {
+            list: Some(List {
+                path: "results:x".into(),
+                command: "sym.callers".into(),
+                jobs: jobs.iter().map(|job| (*job).to_owned()).collect(),
+                due: None,
+            }),
+            ..Indexing::default()
+        }
+    }
+
+    #[test]
+    fn a_list_waits_until_it_is_left_whatever_the_reader_does_in_it() {
+        let mut indexing = waiting(&["job-1"]);
+        indexing.note(asked("job-1"));
+        indexing.acted();
+        assert!(!indexing.is_noted());
+        indexing.shows(Some("results:x"));
+        assert!(indexing.list.is_some());
+        indexing.take(&finished("job-1", "done"));
+        assert_eq!(indexing.due(), None);
+        assert_eq!(indexing.list.as_ref().unwrap().due, Some(Ended::Index));
+        indexing.shows(Some("/p/main.rs"));
+        assert!(indexing.list.is_none(), "left before it was filled in");
+    }
+
+    #[test]
+    fn a_list_looks_again_when_its_index_job_was_cancelled_but_not_when_a_later_one_was() {
+        let mut indexing = waiting(&["job-1", "job-2"]);
+        let mut later = finished("job-2", "cancelled");
+        later.data["command"] = json!("sym.callers");
+        indexing.take(&later);
+        let list = indexing.list.as_ref().unwrap();
+        assert_eq!((list.jobs.len(), list.due), (1, None));
+        indexing.take(&finished("job-1", "cancelled"));
+        assert_eq!(indexing.list.as_ref().unwrap().due, Some(Ended::Index));
+
+        let mut indexing = waiting(&["job-2"]);
+        indexing.take(&later);
+        assert!(indexing.list.is_none(), "nothing more will come");
+    }
+
+    #[test]
+    fn a_list_whose_index_failed_waits_no_more_and_its_message_is_told() {
+        let mut indexing = waiting(&["job-1"]);
+        let mut event = finished("job-1", "error");
+        event.data["error"] = json!({"code": 1000, "message": "the index broke"});
+        indexing.take(&event);
+        assert!(indexing.list.is_none());
+        assert_eq!(indexing.due(), Some(Due::Failed("the index broke".into())));
     }
 }
