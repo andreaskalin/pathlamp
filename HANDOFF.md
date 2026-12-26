@@ -37,7 +37,7 @@ history, `main` merged in, `red` and full `ci`, merge, "Verified" paragraph, pus
 * **Phase 5 (0.3):** four milestones wait for demos only; the three new ones are open.
 * **In progress:** table-of-missing-cells and wrap-off-in-results (branches of those names in `../pathlamp-wt/`).
 * **Ready to do, release 5:** table-padding-cost (security), rust-version-is-true,
-  empty-task-then-definition, prompt-open-says-its-words, ansi-ratio-on-runners, test-program-died-on-macos (the first
+  empty-task-then-definition, prompt-open-says-its-words, long-list-measured, two-letter-hint-cut, ansi-ratio-on-runners, test-program-died-on-macos (the first
   criterion), copy-refused-in-vte, daily-ci-only-after-a-change, links-to-a-pipe, blank-past-column-65535,
   code-span-places-crlf, back-to-the-row-in-a-changed-file,
   lower-screen-keeps-cursor, blank-last-line-after-reload,

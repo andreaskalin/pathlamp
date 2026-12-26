@@ -47,5 +47,7 @@ published moves on in the same way.
 * [ ] [`prompt.open` describes the words it takes](milestone-5-after-0-2/prompt-open-says-its-words.md) — 1 pts (found 2026-12-26 by filter-key-asks; older; split roles)
 * [ ] [The less profile has keys for links and results](milestone-5-after-0-2/less-follows-links.md) — 3 pts (found 2026-12-26 by filter-key-asks; waits for Andreas; split roles)
 * [ ] [A list of results can be shown without wrapping](milestone-5-after-0-2/wrap-off-in-results.md) — 2 pts (found 2026-12-26 by empty-entry-opens; older; split roles)
+* [ ] [Going to the end of a long list of results does not hold the viewer](milestone-5-after-0-2/long-list-measured.md) — 3 pts (found 2026-12-26 by wrap-off-in-results; older; split roles)
+* [ ] [A hint of two letters is shown whole](milestone-5-after-0-2/two-letter-hint-cut.md) — 1 pts (found 2026-12-26 by wrap-off-in-results; older; split roles)
 
-Total: 80 pts (75 before table-padding-cost; 73 before rust-version-is-true; 72 before prompt-open-says-its-words; 69 before less-follows-links; 68 before the new prompt of filter-key-asks; 60 before comrak-1; 57 before the two found by empty-entry-opens; 50 before the review of 2026-12-26)
+Total: 84 pts (80 before the two found by wrap-off-in-results; 75 before table-padding-cost; 73 before rust-version-is-true; 72 before prompt-open-says-its-words; 69 before less-follows-links; 68 before the new prompt of filter-key-asks; 60 before comrak-1; 57 before the two found by empty-entry-opens; 50 before the review of 2026-12-26)
