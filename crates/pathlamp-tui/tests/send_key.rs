@@ -651,3 +651,18 @@ fn a_second_without_shift_s_and_it_is_typed_in_the_list() {
         assert_eq!(prompt_line(&mut v), line_of("S"));
     });
 }
+
+#[test]
+fn guard_shift_s_is_typed_at_once_in_a_list_opened_by_the_command() {
+    isolated(
+        "guard_shift_s_is_typed_at_once_in_a_list_opened_by_the_command",
+        |s| {
+            let mut v = s.viewer();
+            v.select();
+            v.ok("prompt.open", json!({"kind": "panes"}));
+            v.listed();
+            v.key("S");
+            assert_eq!(prompt_line(&mut v), line_of("S"));
+        },
+    );
+}
