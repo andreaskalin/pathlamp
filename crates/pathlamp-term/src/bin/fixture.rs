@@ -48,6 +48,9 @@
 //! a frame during the clean-up of an end by `SIGTERM` that was forced past
 //! it, which ends when a line is typed. `suspended-panic` panics while the
 //! terminal is given back by a suspend, and then resumes.
+//! The steps for a process that is stopped and continued: `pid` writes the
+//! line `pid N`, and `stopped-frame` stops the process in the middle of a
+//! frame, as `SIGSTOP` does.
 //! It accepts `--no-query`, which the harness passes by default, and
 //! ignores it.
 
@@ -567,6 +570,21 @@ fn panic_beside_a_resume() -> io::Result<()> {
     panic!("the main thread panics beside another")
 }
 
+/// Stops this process, without a suspend, in the middle of a frame that is
+/// one update for the terminal.
+fn stop_in_a_frame() -> io::Result<()> {
+    let mut caps = caps();
+    caps.synchronized_output = true;
+    frame::draw_terminal(&caps, |frame| {
+        frame.put(0, 1, "half a frame", &Style::default())?;
+        // The thread that draws has this lock already.
+        io::stdout().flush()?;
+        signals::stop_process_group()?;
+        frame.put(0, 2, "the other half", &Style::default())
+    })
+    .map(drop)
+}
+
 /// Standard output that calls `then` once `left` bytes are written and on
 /// their way to the terminal, wherever in a sequence that is.
 struct Interrupted<'a> {
@@ -722,6 +740,8 @@ fn main() -> ExitCode {
             "panic-in-the-end" => panic_in_the_end(),
             "suspended-panic" => panic_while_suspended(),
             "panic-beside-a-resume" => panic_beside_a_resume(),
+            "pid" => say(&format!("pid {}", std::process::id())),
+            "stopped-frame" => stop_in_a_frame(),
             "caught-frame-panic" => {
                 catch_a_panic_in_a_frame();
                 Ok(())
@@ -786,7 +806,7 @@ fn main() -> ExitCode {
             _ if step.starts_with("title=") => title::set(&step["title=".len()..]),
             _ => {
                 eprintln!(
-                    "usage: pathlamp-term-fixture [--no-query] [enter|leave|mouse|mouse-on|mouse-off|in-place|no-paste|print|frame|worker-panic|panic|hostile-worker-panic|hostile-panic|title-allow|title=TEXT|limit=MS|stuck-frame|held-frame=MS|held-output=MS|slow-end|cell=WxH|text-frame|picture|half-picture|clean-up|frame-panic|cut-frame-panic|caught-frame-panic|panic-beside-a-frame|panic-beside-a-stuck-frame|panic-beside-a-late-frame|signal-in-panic|panic-in-the-end|suspended-panic|panic-beside-a-resume|panic-limit=MS|frame-worker-panic|turn-panic=BYTES|turn-worker-panic=BYTES|show|hold|keys|keys-beside-a-document]..."
+                    "usage: pathlamp-term-fixture [--no-query] [enter|leave|mouse|mouse-on|mouse-off|in-place|no-paste|print|frame|worker-panic|panic|hostile-worker-panic|hostile-panic|title-allow|title=TEXT|limit=MS|stuck-frame|held-frame=MS|held-output=MS|slow-end|cell=WxH|text-frame|picture|half-picture|clean-up|frame-panic|cut-frame-panic|caught-frame-panic|panic-beside-a-frame|panic-beside-a-stuck-frame|panic-beside-a-late-frame|signal-in-panic|panic-in-the-end|suspended-panic|panic-beside-a-resume|pid|stopped-frame|panic-limit=MS|frame-worker-panic|turn-panic=BYTES|turn-worker-panic=BYTES|show|hold|keys|keys-beside-a-document]..."
                 );
                 return ExitCode::from(2);
             }
