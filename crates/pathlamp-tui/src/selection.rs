@@ -983,12 +983,16 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
     )
 }
 
+/// The key context of the document area with something to follow.
+const LINK: &str = "link";
+
 /// The contexts the document area wants on the key stack, above the
 /// pane layer's, innermost last: while it has the focus, `cursor` while
 /// the column cursor is on, with a selection or without; else `select`
 /// while there is a selection, on `record` while the record view is on
 /// too (a miss in `select` falls through to it); else `record` while
-/// the record view is on.
+/// the record view is on; else `link` while there is something to follow
+/// ([`crate::link::follows_on_screen`]), but in the help.
 fn wanted(view: &ViewState) -> &'static [&'static str] {
     let record = view.area().record && !view.help_focused();
     let select = view.area().selection.is_some() && !view.help_focused();
@@ -1002,6 +1006,8 @@ fn wanted(view: &ViewState) -> &'static [&'static str] {
         &["select"]
     } else if record {
         &["record"]
+    } else if !view.help_focused() && crate::link::follows_on_screen(view) {
+        &[LINK]
     } else {
         &[]
     }
@@ -1013,6 +1019,7 @@ fn applied(view: &ViewState) -> Vec<&'static str> {
         (view.cursor_applied, "cursor"),
         (view.record_applied, "record"),
         (view.select_applied, "select"),
+        (view.link_applied, LINK),
     ];
     flags
         .into_iter()
@@ -1026,7 +1033,7 @@ pub(crate) fn is_applied(view: &ViewState) -> bool {
     wanted(view) == applied(view) && view.panes.context_synced(view.help_focused())
 }
 
-/// Takes the `cursor`, `select` and `record` contexts off the key stack,
+/// Takes the contexts of the document area ([`wanted`]) off the key stack,
 /// if the front end put them there: before the pane layer syncs. They
 /// stay when they are still the ones wanted and the pane layer under
 /// them will not change: touching the stack drops the keys typed so
@@ -1041,6 +1048,7 @@ pub(crate) fn release(session: &mut pathlamp_core::Session) {
     view.cursor_applied = false;
     view.select_applied = false;
     view.record_applied = false;
+    view.link_applied = false;
     for _ in &applied {
         session.key_contexts_mut().pop();
     }
@@ -1057,6 +1065,7 @@ pub(crate) fn apply(session: &mut pathlamp_core::Session) {
     view.cursor_applied = wanted.contains(&"cursor");
     view.select_applied = wanted.contains(&"select");
     view.record_applied = wanted.contains(&"record");
+    view.link_applied = wanted.contains(&LINK);
     for context in wanted {
         session
             .key_contexts_mut()

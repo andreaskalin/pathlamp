@@ -1239,6 +1239,9 @@ pub struct ViewState {
     /// Whether the `cursor` context is on the session's key stack: the
     /// cursor mode was in effect when the contexts were last synced.
     pub(crate) cursor_applied: bool,
+    /// Whether the `link` context is on the session's key stack: there was
+    /// something to follow when the contexts were last synced.
+    pub(crate) link_applied: bool,
     /// The search matches in the cells on the screen, as source ranges
     /// ([`crate::search_marks`]).
     pub(crate) marks: Vec<std::ops::Range<usize>>,
@@ -1342,6 +1345,7 @@ impl Default for ViewState {
             select_applied: false,
             record_applied: false,
             cursor_applied: false,
+            link_applied: false,
             marks: Vec::new(),
             marked: None,
             search: crate::search_mode::Moves::default(),
