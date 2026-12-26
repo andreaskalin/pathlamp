@@ -10,6 +10,7 @@ mod terminal_tests;
 // A Windows console does not pass graphics on to the test.
 #[cfg(unix)]
 mod ends;
+mod failures;
 mod frames;
 mod property;
 mod restoring;
