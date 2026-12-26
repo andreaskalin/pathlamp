@@ -56,9 +56,117 @@ pub(crate) fn size(b: &Builder<'_>, spans: &[Span]) -> Option<Size> {
     .then_some(size)
 }
 
-/// The lines of the cell `spans` in a column `room` cells wide, at least 1.
-pub(crate) fn lines(_b: &Builder<'_>, _spans: &[Span], _room: usize) -> Option<usize> {
-    None
+/// The lines of the cell `spans` in a column `room` cells wide, which is room
+/// for any grapheme.
+pub(crate) fn lines(b: &Builder<'_>, spans: &[Span], room: usize) -> Option<usize> {
+    let mut lines = Lines {
+        room,
+        done: 0,
+        before: 0,
+        has_word: false,
+        word: None,
+        last: "",
+        dropped: false,
+        joined: false,
+    };
+    let whole = units(b, spans, &mut |unit| match unit {
+        Unit::Plain(run) => lines.plain(run),
+        Unit::Grapheme(g, width) if is_space(g) => lines.space(g, width),
+        Unit::Grapheme(g, width) => lines.grapheme(g, width),
+        Unit::End => lines.end(),
+    });
+    (whole && !lines.joined).then_some(lines.done + 1)
+}
+
+/// The lines that the word wrap ([`wrap_items`](crate::wrap::wrap_items))
+/// splits a cell into, counted as its units come. A word is placed as far as
+/// it is known: when it turns out not to fit, all of it so far goes to the
+/// next line, where it fits.
+struct Lines<'s> {
+    room: usize,
+    /// The lines before the current one.
+    done: usize,
+    /// The cells of the current line before its last word.
+    before: usize,
+    /// Whether there is a word in them.
+    has_word: bool,
+    /// The cells that the word which is not ended has on the current line.
+    word: Option<usize>,
+    /// The last grapheme on the current line.
+    last: &'s str,
+    /// Whether a space after it was left out.
+    dropped: bool,
+    /// Whether a grapheme joins the one before a space left out: it is then
+    /// not as wide as alone, and the lines are not counted.
+    joined: bool,
+}
+
+impl<'s> Lines<'s> {
+    /// A run of printable ASCII.
+    fn plain(&mut self, run: &'s str) {
+        for (i, part) in run.split(' ').enumerate() {
+            if i > 0 {
+                self.space(" ", 1);
+            }
+            if !part.is_empty() {
+                self.make_room(part.len());
+                // As many cells to each line as it holds, the last not empty.
+                let cells = self.word.unwrap_or(0) + part.len();
+                let over = (cells - 1) / self.room;
+                self.done += over;
+                self.word = Some(cells - over * self.room);
+                self.last = &part[part.len() - 1..];
+            }
+        }
+    }
+
+    /// A grapheme of a word.
+    fn grapheme(&mut self, g: &'s str, width: usize) {
+        self.joined |= self.dropped && joins(self.last, g);
+        self.make_room(width);
+        self.word = Some(match self.word {
+            Some(cells) if cells + width > self.room => {
+                self.done += 1;
+                width
+            }
+            cells => cells.unwrap_or(0) + width,
+        });
+        self.last = g;
+    }
+
+    /// Moves the word to the next line when it does not fit with `width`
+    /// cells more. At the start of the cell, only the space before it goes.
+    fn make_room(&mut self, width: usize) {
+        if self.before + self.word.unwrap_or(0) + width > self.room {
+            self.done += usize::from(self.has_word);
+            self.before = 0;
+            self.has_word = false;
+            self.dropped = false;
+        }
+    }
+
+    fn space(&mut self, g: &'s str, width: usize) {
+        if let Some(word) = self.word.take() {
+            self.before += word;
+            self.has_word = true;
+        }
+        if self.before + width <= self.room {
+            self.before += width;
+            self.last = g;
+        } else {
+            self.dropped = true;
+        }
+    }
+
+    /// A line ending.
+    fn end(&mut self) {
+        self.done += 1;
+        self.before = 0;
+        self.has_word = false;
+        self.word = None;
+        self.last = "";
+        self.dropped = false;
+    }
 }
 
 /// What a cell is made of.
@@ -242,7 +350,7 @@ mod tests {
     #[test]
     fn words_go_on_a_line_as_long_as_they_fit() {
         assert_lines(&[], 5, 1);
-        for (room, expected) in [(15, 1), (14, 2), (10, 2), (9, 2), (8, 3), (5, 3)] {
+        for (room, expected) in [(15, 1), (14, 2), (10, 2), (9, 3), (8, 3), (5, 3)] {
             assert_lines(&[text("some words here")], room, expected);
         }
         assert_lines(&[text("ab    cd    ")], 3, 2);
@@ -253,7 +361,7 @@ mod tests {
         assert_lines(&[text("abcdefghijkl")], 4, 3);
         assert_lines(&[text("a bcdefghijkl mn")], 4, 5);
         assert_lines(&[text("日本語日本語 ab")], 5, 4);
-        assert_lines(&[text("ab"), span(SpanKind::Strong, "cdefg h")], 4, 2);
+        assert_lines(&[text("ab"), span(SpanKind::Strong, "cdefg h")], 4, 3);
     }
 
     #[test]
@@ -360,7 +468,7 @@ mod tests {
         #[test]
         fn lines_that_are_counted_are_those_laid_out(
             spans in any_spans(),
-            room in 1usize..12,
+            room in 2usize..12,
             options in any_options(),
         ) {
             let (counted, laid_out) = both_lines(&spans, room, &options);
