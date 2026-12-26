@@ -27,17 +27,21 @@
   documents without diagrams in 1,123 random walks. Two low defects of the
   second review are with the implementer. Then `red` (each red commit),
   `ci`, merge, a demo file.
-* **picture-output is implemented** (`../pathlamp-wt/picture-output`,
-  `e9a7e66e`), tried in kitty and zellij, reviewed; all nine defects are
-  mended and the diff is read. Since 18:00: `red` in
-  `../pathlamp-wt/output-red`, the full `ci`, and a second, narrower opus
-  review in `../pathlamp-wt/output-review`. **Merge only when all three hold.**
-  Four of the nine defects are in `main` with picture-capability (the worst:
-  Ctrl-Z right after a resize types the terminal's answer at the shell), so
-  **nothing is released from `main`, and Andreas's binary is not rebuilt,
-  before this is merged**; then tell the other session. Known: the red commit
-  `4eb0cbd2` lacks an import and does not compile; `0d164a5e`, the next, does
-  and fails. Accepted: 20 of 21.
+* **picture-output is implemented** (`../pathlamp-wt/picture-output`), tried
+  in kitty and zellij, reviewed twice; the full `ci` passed at `e9a7e66e`.
+  The second review found the pictures sound and four faults in the wait
+  before a suspend, three of them new: a second Ctrl-Z, or a `q` meant for
+  the shell, is carried out after `fg`. They are with the implementer, by
+  these rules of the orchestrator: at most 500 ms, for every answer owed;
+  keys typed meanwhile are dropped; one stop for all requests made during
+  one wait. Then: the diff read, `red` for the new red commits (the
+  others run in `../pathlamp-wt/output-red`), `ci` again, merge.
+  Four of the nine defects of the first review are in `main` with
+  picture-capability (the worst: Ctrl-Z right after a resize types the
+  terminal's answer at the shell), so **nothing is released from `main`,
+  and Andreas's binary is not rebuilt, before this is merged**; then tell the
+  other session. Known: the red commit `4eb0cbd2` lacks an import and does
+  not compile; `0d164a5e`, the next, does and fails. Accepted.
 * **The next two stories are adjusted against the code** and split: see
   "Adjusted" in markdown-as-written and mermaid-source. For the
   implementer of mermaid-diagrams: `drawn_search_copy.rs` pins what
