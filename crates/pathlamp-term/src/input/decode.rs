@@ -884,7 +884,7 @@ mod tests {
         let up = Token::Key(KeyEvent::new(KeyCode::Up, KeyModifiers::NONE));
         assert_eq!(
             after_a_cut_reply(b"\x1b_Gi=31;O", b"K\x1b[A"),
-            [up.clone()],
+            std::slice::from_ref(&up),
             "in the rest"
         );
         assert_eq!(
