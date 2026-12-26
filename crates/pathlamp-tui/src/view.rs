@@ -719,7 +719,7 @@ impl DocView {
         });
         self.other = Some(Other {
             document,
-            kept: None,
+            kept: self.kept_as_is(),
             drawings: std::mem::take(&mut self.options.drawings),
             drawn_for: self.drawn_for,
         });
