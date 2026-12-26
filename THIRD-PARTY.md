@@ -261,6 +261,37 @@ themes are not.
 * BSD-2-Clause (2): Org mode; Apache (FreeBSD variant)
 * BSD-3-Clause (1): HTML (Twig)
 
+## Mermaid's grammars, in vt-mermaid
+
+vt-mermaid 0.6.1 (MIT) reads diagrams as mermaid 12.3.0 does. Its lexers
+and grammars are written by hand after mermaid's, and one table of letters
+is copied from them (its `src/source/unicode.rs`). Mermaid's own licence,
+as vt-mermaid's package has it:
+
+```
+The MIT License (MIT)
+
+Copyright (c) 2014 - 2022 Knut Sveidqvist
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
 ## Tree-sitter grammars and queries
 
 The `tree-sitter` feature of `pathlamp-index` (on by default in the

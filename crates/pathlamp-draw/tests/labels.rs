@@ -60,7 +60,7 @@ fn every_type_draws_labels_in_other_scripts() {
         "sequenceDiagram\n  participant a as Kök\n  participant b as 日本\n  a->>b: går",
         "classDiagram\n  class a[\"Kök\"]\n  class b[\"日本\"]\n  a --> b : går",
         "stateDiagram-v2\n  a : Kök\n  b : 日本\n  a --> b : går",
-        "erDiagram\n  a[\"Kök\"] ||--|| b[\"日本\"] : \"går\"",
+        "erDiagram\n  a[\"Kök\"]\n  b[\"日本\"]\n  a ||--|| b : \"går\"",
         "gantt\n  title går\n  dateFormat YYYY-MM-DD\n  Kök :a, 2026-03-02, 3d\n  日本 :after a, 3d",
     ];
     for source in sources {
@@ -147,7 +147,7 @@ fn no_unsafe_character_comes_out_wherever_it_stands() {
             ),
             format!("stateDiagram-v2\n  a : x{text}y\n  a --> b : x{text}y"),
             format!(
-                "erDiagram\n  a[\"x{text}y\"] ||--|| b : \"x{text}y\"\n  a {{\n    int n \"x{text}y\"\n  }}"
+                "erDiagram\n  a[\"x{text}y\"] {{\n    int n \"x{text}y\"\n  }}\n  a ||--|| b : \"x{text}y\""
             ),
             format!(
                 "gantt\n  title x{text}y\n  dateFormat YYYY-MM-DD\n  section x{text}y\n  x{text}y :a, 2026-03-02, 3d"

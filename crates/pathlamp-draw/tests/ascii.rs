@@ -38,7 +38,7 @@ fn every_shape_and_line_has_an_ascii_form() {
         "sequenceDiagram\n  actor A\n  participant B\n  A->>+B: ask\n  B--x-A: lost\n  A-)B: later\n  Note over A,B: both\n  loop again\n    B->>B: think\n  end\n  alt yes\n    A->B: one\n  else no\n    A-->B: two\n  end",
         "classDiagram\n  A <|-- B\n  A *-- C\n  A o-- D\n  A ..> E\n  A ..|> F",
         "stateDiagram-v2\n  state pick <<choice>>\n  state split <<fork>>\n  [*] --> pick\n  pick --> split\n  split --> A\n  split --> B\n  A --> [*]\n  note right of B : beside",
-        "erDiagram\n  A |o--o| B : one\n  A }|..|{ C : many",
+        "erDiagram\n  A |o--o| B : has\n  A }|..|{ C : holds",
         "gantt\n  dateFormat YYYY-MM-DD\n  Half :a, 2026-03-02, 3d\n  Mark :milestone, m, after a, 0d\n  Rest :crit, after m, 5d",
     ];
     for source in sources {

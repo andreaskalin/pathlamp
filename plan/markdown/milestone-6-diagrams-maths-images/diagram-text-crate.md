@@ -66,3 +66,9 @@ so that every client can show it.
   and the colours, links and emphasis of a source. In Unicode the bars of
   a gantt chart look alike whether done, active or critical; in ASCII
   they differ, but a milestone is `?`.
+* **Two test sources were not mermaid** and were corrected by the
+  orchestrator, the expectations unchanged: in an ER diagram `one` and
+  `many` are reserved words, and an alias has a statement of its own
+  (mermaid's `erDiagram.jison`).
+* Mermaid's own licence is in `THIRD-PARTY.md`, since the library's
+  grammars follow mermaid's.
