@@ -28,8 +28,29 @@ pub struct Target {
 
 /// The targets of every package in `cargo metadata --no-deps` output,
 /// their root files relative to `root`.
-pub fn targets_in(_metadata: &str, _root: &Path) -> Vec<Target> {
-    Vec::new()
+pub fn targets_in(metadata: &str, root: &Path) -> Vec<Target> {
+    let Ok(metadata) = serde_json::from_str::<serde_json::Value>(metadata) else {
+        return Vec::new();
+    };
+    let list = |value: &serde_json::Value| value.as_array().cloned().unwrap_or_default();
+    let mut targets = Vec::new();
+    for package in list(&metadata["packages"]) {
+        for target in list(&package["targets"]) {
+            let read = || {
+                Some(Target {
+                    package: package["name"].as_str()?.to_string(),
+                    name: target["name"].as_str()?.to_string(),
+                    kind: target["kind"][0].as_str()?.to_string(),
+                    src: Path::new(target["src_path"].as_str()?)
+                        .strip_prefix(root)
+                        .ok()?
+                        .to_path_buf(),
+                })
+            };
+            targets.extend(read());
+        }
+    }
+    targets
 }
 
 /// The packages in `cargo metadata --no-deps` output, their directories
