@@ -12,7 +12,8 @@ Updated 2026-12-26, afternoon. **pathlamp 0.2.0 is on crates.io** (tag `v0.2.0`,
 far ahead of it: the journal of 12-26 has what. The full `ci` passed on `main` at `d734617f`. The branch
 `file-links` is old and stays unmerged (windows-file-links waits for Andreas, P115).
 
-**Two sessions work here.** The other one ("V0.4 roadmap and plan/status.py", see `ListAgents`) has 0.4:
+**Two sessions work here.** The other one has 0.4; its state is in
+`plan/markdown/milestone-6-diagrams-maths-images/notes.md` (its name may change: see `ListAgents`):
 the worktree `../pathlamp-wt/mermaid`, and `pathlamp-draw`, merged. Agreed with it: one full build
 (`ci` or `red`) at a time, asked for by message; it pushes nothing, `main` is pushed after our `ci`;
 who edits `plan/README.md` says so. **It waits to be told when table-padding-cost is in `main`**, and
