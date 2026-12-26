@@ -21,22 +21,22 @@
   **before** the merge, with random sequences compared with `main`, as for
   every change to the view; `red` for the implementer's own red commits;
   `ci`; merge; a demo file for Andreas.
-* **mermaid-diagrams is implemented** (`f98918bf`, 6,951 tests passed) and
-  back with its implementer: a drawing is to belong to the text of its
-  block, so that a save does not make every diagram flicker (red at
-  `06bb253a`). An opus review runs in `../pathlamp-wt/mermaid-review`.
-  Then: its findings mended, `red`, `ci`, merge, a demo file for Andreas.
-* **picture-capability is done, not merged** (branch of that name,
-  `../pathlamp-wt/pictures`, `cade15ec`): read by the orchestrator,
-  `xtask red` 10 of 10. The full `ci` has failed twice, each time on one
-  timing test of 1,051 programs, in pathlamp-markdown, which it does not
-  change. It waits for ansi-ratio-on-runners (the other session) to be in
-  `main`; then `main` merged in, `ci`, merge, tick. It had no review by
-  another agent: take it in the next daily one.
-* **picture-output** (`../pathlamp-wt/picture-output`, on top of it): 48
-  tests red, read by the orchestrator; an opus implementer is at work, its
-  brief is written. What kitty and zellij showed is in the story. `red`
-  has not been run on it.
+* **mermaid-diagrams is implemented**, a drawing belongs to the text of its
+  block (`7ad660aa`), and the opus review is done: no difference for
+  documents without diagrams in 747 random walks against `main`, five
+  defects with diagrams, each with a failing test. They are with the
+  implementer (the worst: 200 diagrams in one list hold the screen for
+  0.6 s). Then: the diff read, `red`, `ci`, merge, a demo file.
+* **picture-capability is done, not merged** (`../pathlamp-wt/pictures`,
+  `915a9f7e`, with the mended timing tests from `main`): `red` 10 of 10, its
+  third full `ci` was started 17:20. Passed: merge, tick, tell the other
+  session, which pushes.
+* **picture-output is implemented** (`../pathlamp-wt/picture-output`,
+  `630dc85f`, on top of it), tried in kitty and zellij. An opus review of
+  both runs in `../pathlamp-wt/output-review`. Known: the red commit
+  `4eb0cbd2` lacks an import and does not compile; `0d164a5e`, the next, does
+  and fails. Accepted, `red` will say so. Then: findings mended, `red`,
+  `ci`, merge.
 * **The next two stories are adjusted against the code** and split: see
   "Adjusted" in markdown-as-written and mermaid-source. For the
   implementer of mermaid-diagrams: `drawn_search_copy.rs` pins what
