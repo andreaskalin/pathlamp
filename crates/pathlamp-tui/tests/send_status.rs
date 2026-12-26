@@ -661,3 +661,29 @@ fn a_changed_panes_command_with_escapes_is_told_sanitised() {
         },
     );
 }
+
+// The list of the panes, the step before a pairing.
+
+#[test]
+fn a_pane_list_that_succeeded_is_not_told_as_a_signal() {
+    isolated(
+        "a_pane_list_that_succeeded_is_not_told_as_a_signal",
+        |scratch| {
+            scratch.zellij(AGENT);
+            let mut v = scratch.viewer(WIDE, "");
+            let data = v.run("user.send_panes tool=zellij");
+            assert_eq!(data["state"], "done", "{data}");
+            let row = v.status();
+            assert!(!row.contains("signal"), "{row}");
+        },
+    );
+}
+
+#[test]
+fn a_pane_list_that_cannot_be_read_shows_why() {
+    isolated("a_pane_list_that_cannot_be_read_shows_why", |scratch| {
+        scratch.stub("zellij", "echo 'not a list'");
+        let mut v = scratch.viewer(WIDE, "");
+        v.refused("user.send_panes tool=zellij", "send.panes_unreadable");
+    });
+}
