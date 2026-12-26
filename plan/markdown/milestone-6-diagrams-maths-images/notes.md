@@ -1,6 +1,6 @@
 # Notes of milestone 6: diagrams, mathematics and images
 
-## Where the work is (2026-12-26, 20:40)
+## Where the work is (2026-12-26, 21:05)
 
 * **Three sessions work at the same time.** One orchestrates pathlamp and
   collects questions for Andreas ("Pathlamp session orchestration"). One runs the bug queue of 0.3
@@ -11,6 +11,10 @@
 * **Done:** drawing-study, diagram-text-crate (the crate `pathlamp-draw`),
   picture-capability, picture-output (not called by the viewer yet),
   mermaid-diagrams.
+* **Full builds day and night** for the next few days (Andreas, 2026-12-26: he
+  is travelling); still one at a time, and still no stress, soak or mutants
+  runs without asking the orchestrating session. Nothing is published, tagged
+  or released. No waiting for a demo: they are collected for him.
 * **In progress: markdown-as-written** (`=`), branch of that name. The
   contract (`9ee4c14b`) and the tests are in: 12 `red:` commits, `d704ff34` to
   `3bac19d2`, read by the orchestrator.
