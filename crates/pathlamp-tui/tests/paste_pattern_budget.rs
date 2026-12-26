@@ -7,6 +7,10 @@
 //! more than 200 s in a release build; so each test fails after a while
 //! rather than wait.
 
+#[path = "../../../test-support/in_turns.rs"]
+mod in_turns;
+
+use in_turns::in_turns;
 use std::sync::mpsc;
 use std::thread;
 use std::time::{Duration, Instant};
@@ -86,23 +90,18 @@ fn pasted(unit: &str) -> String {
     unit.chars().cycle().take(65_520).collect()
 }
 
-/// The fastest of three pastes of `text` into an empty `/` prompt.
+/// The time one paste of `text` into an empty `/` prompt takes.
 fn paste(view: &mut EventLoop, text: &str) -> Duration {
-    (0..3)
-        .map(|_| {
-            ok(view, "keys.feed", json!({"keys": "/"}));
-            let started = Instant::now();
-            ok(
-                view,
-                "prompt.edit",
-                json!({"action": "insert", "text": text}),
-            );
-            let elapsed = started.elapsed();
-            ok(view, "prompt.abort", json!({}));
-            elapsed
-        })
-        .min()
-        .expect("three runs")
+    ok(view, "keys.feed", json!({"keys": "/"}));
+    let started = Instant::now();
+    ok(
+        view,
+        "prompt.edit",
+        json!({"action": "insert", "text": text}),
+    );
+    let elapsed = started.elapsed();
+    ok(view, "prompt.abort", json!({}));
+    elapsed
 }
 
 /// Asserts that a paste of `unit` costs little more than one of prose.
@@ -115,17 +114,19 @@ fn costs_what_prose_costs(unit: &'static str) {
             .tempdir()
             .unwrap();
         let mut view = viewer(&big_document(tmp.path()));
-        let prose = paste(&mut view, &pasted("lorem ipsum dolor sit amet, "));
-        let special = paste(&mut view, &pasted(unit));
-        let _ = done.send((special, prose));
+        let (prose, special) = (pasted("lorem ipsum dolor sit amet, "), pasted(unit));
+        let round = || [paste(&mut view, &special), paste(&mut view, &prose)];
+        let fastest = in_turns(3, round, |&[special, prose]| special < prose * TIMES);
+        let _ = done.send(fastest);
     });
     match finished.recv_timeout(HANG) {
-        Ok((special, prose)) => {
+        Ok(fastest) => {
+            let (Ok([special, prose]) | Err([special, prose])) = fastest;
             // It removes its directory before the program ends.
             running.join().expect("it has sent its times");
             println!("/ paste: {special:?}, of prose {prose:?}");
             assert!(
-                special < prose * TIMES,
+                fastest.is_ok(),
                 "{special:?} for {unit:?}, {prose:?} for prose"
             );
         }

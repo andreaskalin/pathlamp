@@ -31,13 +31,20 @@
 //! A timing test, so its file name ends in `_budget` and it runs alone
 //! in `cargo xtask ci` (`docs/execution-guide.md`, "Budgets").
 
+#[path = "../../../test-support/in_turns.rs"]
+mod in_turns;
+#[path = "../../../test-support/thread_time.rs"]
+mod thread_time;
+
+use in_turns::in_turns;
 use pathlamp_layout::{Glyphs, LayoutOptions, PIECE_BYTES, heights_pieces, layout_pieces, pieces};
 use pathlamp_model::{Document, Link, LinkKind, Span, SpanKind};
 use pathlamp_text::TextStore;
 use std::alloc::{GlobalAlloc, Layout as AllocLayout, System};
 use std::cell::Cell;
 use std::sync::{Mutex, PoisonError};
-use std::time::{Duration, Instant};
+use std::time::Duration;
+use thread_time::thread_time;
 
 const MIB: usize = 1024 * 1024;
 
@@ -158,9 +165,7 @@ impl Work {
 
     /// The time one run takes.
     fn time(&self) -> Duration {
-        let started = Instant::now();
-        std::hint::black_box(self.run());
-        started.elapsed()
+        thread_time(|| std::hint::black_box(self.run())).1
     }
 }
 
@@ -182,31 +187,23 @@ fn one_piece_near_the_end_allocates_the_same_in_a_line_of_1_and_of_8_mib() {
 }
 
 /// One piece takes about as long in both lines. The bound is twice the
-/// shorter line's time, the best of five runs (load only adds time);
-/// the longer line gets three tries to come in under it. Laying out or
-/// scanning the whole line takes about eight times as long.
+/// shorter line's time, the fastest of each measured in turns (load only
+/// adds time). Laying out or scanning the whole line takes about eight
+/// times as long.
 #[test]
 fn one_piece_near_the_end_takes_as_long_in_a_line_of_1_and_of_8_mib() {
     let _timing = timing();
     for ascii in [false, true] {
         let short = Work::new(MIB, ascii, true);
-        let best = (0..5).map(|_| short.time()).min().unwrap();
         let long = Work::new(8 * MIB, ascii, true);
-        let bound = best * 2;
-        let mut tries = Vec::new();
-        for _ in 0..3 {
-            let took = long.time();
-            tries.push(took);
-            if took <= bound {
-                break;
-            }
-        }
-        let fastest = *tries.iter().min().unwrap();
-        assert!(
-            fastest <= bound,
-            "ascii {ascii}: one piece took {best:?} in 1 MiB and {tries:?} in 8 MiB \
-             (bound {bound:?})"
-        );
+        in_turns(
+            5,
+            || [short.time(), long.time()],
+            |&[short, long]| long <= short * 2,
+        )
+        .unwrap_or_else(|[short, long]| {
+            panic!("ascii {ascii}: one piece took {short:?} in 1 MiB and {long:?} in 8 MiB")
+        });
     }
 }
 
@@ -226,9 +223,7 @@ fn turned_doc(len: usize, ascii: bool) -> Document {
 /// The time `pieces` takes on `document`.
 fn table_time(document: &Document) -> Duration {
     let options = LayoutOptions::default();
-    let started = Instant::now();
-    let table = std::hint::black_box(pieces(document, &options));
-    let took = started.elapsed();
+    let (table, took) = thread_time(|| std::hint::black_box(pieces(document, &options)));
     assert!(table.len() > 1);
     took
 }
@@ -236,8 +231,7 @@ fn table_time(document: &Document) -> Duration {
 /// The piece table of a line of 8 MiB with a unit that is not ASCII in
 /// every 64 bytes, one at every mark, takes at most four times what
 /// that of an ASCII line of 8 MiB takes. The bound is four times the ASCII line's time, the
-/// best of five runs (load only adds time); the other line gets five
-/// tries to come in under it. Finding each cut by walking the
+/// fastest of each measured in turns (load only adds time). Finding each cut by walking the
 /// graphemes from the piece before takes about fifty times as long in
 /// release, several hundred in debug.
 #[test]
@@ -248,22 +242,14 @@ fn the_piece_table_of_a_line_that_is_not_ascii_takes_at_most_4_times_an_ascii_li
     let options = LayoutOptions::default();
     assert_eq!(pieces(&ascii, &options).len(), 8 * MIB / PIECE_BYTES);
     assert_eq!(pieces(&other, &options).len(), 8 * MIB / PIECE_BYTES);
-    let best = (0..5).map(|_| table_time(&ascii)).min().unwrap();
-    let bound = best * 4;
-    let mut tries = Vec::new();
-    for _ in 0..5 {
-        let took = table_time(&other);
-        tries.push(took);
-        if took <= bound {
-            break;
-        }
-    }
-    let fastest = *tries.iter().min().unwrap();
-    assert!(
-        fastest <= bound,
-        "the table took {best:?} on the ASCII line and {tries:?} on the other \
-         (bound {bound:?})"
-    );
+    in_turns(
+        3,
+        || [table_time(&ascii), table_time(&other)],
+        |&[ascii, other]| other <= ascii * 4,
+    )
+    .unwrap_or_else(|[ascii, other]| {
+        panic!("the table took {ascii:?} on the ASCII line and {other:?} on the other")
+    });
 }
 
 /// The bytes `work` allocates on this thread.

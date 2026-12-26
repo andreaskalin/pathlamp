@@ -7,11 +7,18 @@
 //! wall-clock limit that depends on the machine, and a property test
 //! that the positions of the wrapped rows stay those the store gives.
 
+#[path = "../../../test-support/in_turns.rs"]
+mod in_turns;
+#[path = "../../../test-support/thread_time.rs"]
+mod thread_time;
+
+use in_turns::in_turns;
 use pathlamp_layout::{Glyphs, LayoutOptions, layout};
 use pathlamp_model::Document;
 use pathlamp_text::TextStore;
 use proptest::prelude::*;
-use std::time::{Duration, Instant};
+use std::time::Duration;
+use thread_time::thread_time;
 
 fn text_doc(text: &str) -> Document {
     Document::from_text("t.txt", TextStore::from_bytes(text.as_bytes()))
@@ -34,19 +41,12 @@ fn one_line(len: usize) -> String {
     out
 }
 
-/// The best of `runs` times to lay `text` out at width 100.
-fn best_time(text: &str, runs: usize) -> Duration {
-    let d = text_doc(text);
-    (0..runs)
-        .map(|_| {
-            let started = Instant::now();
-            let l = layout(&d, 20, &LayoutOptions::default(), Glyphs::Unicode);
-            let took = started.elapsed();
-            assert!(l.lines.len() > text.len() / 40, "the line wraps");
-            took
-        })
-        .min()
-        .unwrap()
+/// The time one layout of `d`, a document of `len` bytes, takes at
+/// width 20.
+fn time(d: &Document, len: usize) -> Duration {
+    let (l, took) = thread_time(|| layout(d, 20, &LayoutOptions::default(), Glyphs::Unicode));
+    assert!(l.lines.len() > len / 40, "the line wraps");
+    took
 }
 
 /// Four times the text must take about four times as long, not more.
@@ -58,22 +58,32 @@ fn best_time(text: &str, runs: usize) -> Duration {
 /// lengths below the ratio t(4L) / t(L) comes to about 9. A linear layout
 /// gives exactly 4. The threshold is 6, between the two with margin on
 /// both sides: noise of 1.5x on a linear layout still passes, and the
-/// quadratic one is 1.5x above it. Each time is the best of a few runs,
-/// which cuts the noise of a loaded machine (load only adds time). A
+/// quadratic one is 1.5x above it. Each time is the fastest of a few runs
+/// measured in turns, which cuts the noise of a loaded machine (load only
+/// adds time). A
 /// narrow width makes many rows, which makes the quadratic part
 /// large against the linear one; the test takes about six seconds.
 #[test]
 fn laying_out_one_long_line_takes_linear_time() {
     const SHORT: usize = 300_000;
     const LONG: usize = 4 * SHORT;
-    let short = best_time(&one_line(SHORT), 3);
-    let long = best_time(&one_line(LONG), 2);
-    let ratio = long.as_secs_f64() / short.as_secs_f64();
-    assert!(
-        ratio < 6.0,
-        "4x the text took {ratio:.1}x the time ({short:?} for {SHORT} bytes, {long:?} for {LONG}); \
-         linear is 4x, quadratic about 9x"
-    );
+    let (short, long) = (one_line(SHORT), one_line(LONG));
+    let (short, long) = (text_doc(&short), text_doc(&long));
+    let ratio = |[short, long]: [Duration; 2]| long.as_secs_f64() / short.as_secs_f64();
+    in_turns(
+        2,
+        || [time(&short, SHORT), time(&long, LONG)],
+        |&times| ratio(times) < 6.0,
+    )
+    .unwrap_or_else(|times| {
+        panic!(
+            "4x the text took {:.1}x the time ({:?} for {SHORT} bytes, {:?} for {LONG}); \
+             linear is 4x, quadratic about 9x",
+            ratio(times),
+            times[0],
+            times[1]
+        )
+    });
 }
 
 // ---------------------------------------------------------------------
