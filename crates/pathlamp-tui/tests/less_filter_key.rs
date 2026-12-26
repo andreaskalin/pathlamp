@@ -214,6 +214,29 @@ fn an_entry_of_the_list_opens_the_file_at_its_line() {
     ampersand(&mut view);
     key(&mut view, "^ b enter");
     ok(&mut view, "view.cursor", json!({"line": 2}));
-    ok(&mut view, "view.follow", json!({}));
+    key(&mut view, "enter");
     assert_eq!(at(&mut view), (file, 6));
+}
+
+#[test]
+fn enter_in_a_document_still_scrolls_and_j_scrolls_in_a_list() {
+    let (mut view, _tmp) = viewing();
+    let (file, _) = at(&mut view);
+    key(&mut view, "enter");
+    assert_eq!(screen(&mut view)[1].trim_end(), "rhubarb");
+    assert_eq!(at(&mut view).0, file);
+    ampersand(&mut view);
+    key(&mut view, "a enter j");
+    assert!(at(&mut view).0.starts_with("results:"));
+}
+
+/// The pane's own list is filtered by `f`, not by this prompt.
+#[test]
+fn with_a_pane_focused_the_lines_of_the_document_are_filtered() {
+    let (mut view, _tmp) = viewing();
+    ok(&mut view, "pane.toggle", json!({"name": "dir"}));
+    ok(&mut view, "pane.focus", json!({"name": "dir"}));
+    ampersand(&mut view);
+    key(&mut view, "^ b enter");
+    assert_eq!(listed(&mut view), ["bravo", "beta", "banana"]);
 }
