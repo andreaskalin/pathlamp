@@ -105,13 +105,12 @@ history, `main` merged in, `red` and full `ci`, merge, "Verified" paragraph, pus
 * Merge `main` into a story branch, never rebase; explicit paths. After
   editing `ci.yml`, run `cargo test -p xtask --test workflow`.
 * Pushing: `git push origin main` over ssh (`github-private`); the key has
-  no passphrase now, no `ssh-add` needed. `gh auth status` shows only
-  `andreaskalin`; check it before every `gh` call.
+  no passphrase now. `gh auth status` (only `andreaskalin`) before every `gh` call.
 * `xtask red` never beside an implementer in the same worktree: tests that
   run the real binary may get the fixed one.
-* Agents share the session's scratchpad: give each its own subdirectory.
-* Kill by PID only; never SIGSTOP a background job's top process; no
-  stress, soak or mutants runs overnight.
+* Kill by PID only; never SIGSTOP a background job's top process.
+* Andreas travels (from 12-26, some days): `red` and `ci` may run day and night, still one at a time; stress,
+  soak and mutants runs wait. They cannot press keys here: do not wait for a demo.
 
 ## Where to find more
 
