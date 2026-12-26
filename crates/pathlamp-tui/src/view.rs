@@ -2292,7 +2292,10 @@ pub fn follow(session: &mut Session) {
                     let from = position
                         .filter(|_| stepped || moved_to.is_some())
                         .map_or(session_line, |position| shown.told_line(position));
-                    held = match shown.standing() {
+                    // In the cursor mode the session is at the start of a
+                    // drawing's code, wherever in it the place is held.
+                    let on_drawing = shown.column.is_some() && shown.is_drawn(shown.cursor);
+                    held = match shown.standing().filter(|_| !on_drawing) {
                         Some(place) => {
                             hscroll = place.hscroll();
                             // The session may have been told another line

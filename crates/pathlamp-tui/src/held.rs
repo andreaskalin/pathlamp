@@ -26,7 +26,7 @@ use pathlamp_text::Pos;
 
 use crate::place::LeftOn;
 use crate::view::DocView;
-use crate::window::{drawn_in_table_row, row_showing};
+use crate::window::{drawing_rows, drawn_in_table_row, row_showing};
 
 /// Where a view stands: its cursor and top layout lines (counted in the
 /// whole layout), its horizontal scroll, the offset of its column cursor (in
@@ -74,6 +74,9 @@ pub(crate) struct Held {
     /// The rows above the cursor's that start at `at` as well (a table
     /// row that wraps).
     within: usize,
+    /// The row of its diagram's drawing the cursor is on, from 0; also
+    /// after a reload that shows the source until it is drawn again.
+    pub(crate) drawn: Option<usize>,
     shape: Shape,
     /// The lines from the line counted from to the one the view says the
     /// cursor is on ([`DocView::cursor_source_line`]): not 0 on a table's
@@ -318,12 +321,14 @@ impl DocView {
         let has_row = self.show_held(line, Some(pos.offset), held, rows);
         let counted = self.global_cursor();
         let same_shape = held.shape == self.shape();
+        let was_drawn = held.drawn;
         let mut screen_row = held.screen_row;
         if self.column.is_some() {
             if on_character {
                 // The character may be on another row than the one counted.
                 self.place_column(pos.line, pos.col);
-                let cursor = self.global_cursor();
+                let cursor = self.row_in_drawing(self.global_cursor(), held.drawn);
+                self.cursor = cursor - self.base;
                 let (old_line, character) = was;
                 let stays = has_row && cursor == counted && line == old_line;
                 let moved = same_shape && !stays;
@@ -374,6 +379,7 @@ impl DocView {
             _ => held,
         };
         let held = Held {
+            drawn: self.drawn_row().or(was_drawn),
             column: self.column,
             on_character,
             hscroll,
@@ -467,12 +473,30 @@ impl DocView {
             row: cursor.cast_signed() - first.cast_signed(),
             at: text.saturating_sub(line_start.map_or(text, |line| line.start)),
             within,
+            drawn: self.drawn_row(),
             shape: self.shape(),
             shown: shown.cast_signed() - line.cast_signed(),
             screen_row,
             column: self.column,
             on_character: character.is_some(),
             hscroll: self.hscroll,
+        })
+    }
+
+    /// The row of a drawing the cursor is on, from 0; `None` on any other.
+    fn drawn_row(&self) -> Option<usize> {
+        let rows = drawing_rows(&self.layout, self.cursor)?;
+        Some(self.cursor - rows.start)
+    }
+
+    /// Global line `row`, or when it is of a drawing the row `drawn` of that,
+    /// from 0, as far as it has so many: which of its rows shows a place in
+    /// the code cannot be told from the source.
+    pub(crate) fn row_in_drawing(&self, row: usize, drawn: Option<usize>) -> usize {
+        let at = row.checked_sub(self.base);
+        let rows = at.and_then(|at| drawing_rows(&self.layout, at));
+        rows.map_or(row, |rows| {
+            self.base + (rows.start + drawn.unwrap_or(0)).min(rows.end - 1)
         })
     }
 
@@ -511,11 +535,14 @@ impl DocView {
                 (row, true)
             }
             None => {
+                // The row of a drawing is none of the line's own.
+                let below = if held.drawn.is_some() { 0 } else { held.row };
                 let first = self.row_starting(line);
-                let row = self.row_of_line(first, line, held.row);
-                (row, row == first.saturating_add_signed(held.row))
+                let row = self.row_of_line(first, line, below);
+                (row, row == first.saturating_add_signed(below))
             }
         };
+        let cursor = self.row_in_drawing(cursor, held.drawn);
         if self.hscroll > 0 {
             self.hscroll = self.hscroll.min(self.max_hscroll());
         }

@@ -914,9 +914,9 @@ impl DocView {
     /// The global layout line that shows the text at source offset
     /// `text` of line `line`: the one that draws its character when it is
     /// a `character`, else the one that holds it ([`Self::locate_holding`]).
-    /// Of several that start there (a table row that wraps) or show the
-    /// same source (a drawing) it is `within` rows below the first, or the
-    /// last. The window slides to hold it.
+    /// Of several that start there (a table row that wraps) it is
+    /// `within` rows below the first, or the last; of a drawing it is the
+    /// first. The window slides to hold it.
     pub(crate) fn row_of_text(
         &mut self,
         line: usize,
@@ -924,23 +924,13 @@ impl DocView {
         within: usize,
         character: bool,
     ) -> usize {
-        let drawn = if character {
+        if character {
             self.hold_offset(text);
-            let cell = self.layout.map.to_cell(text);
-            cell.map(|cell| self.base + cell.line)
-        } else {
-            None
-        };
-        let found = match drawn {
-            Some(row) => row,
-            None => self.locate_holding(line, text),
-        };
-        if let Some(rows) = drawing_rows(&self.layout, found.saturating_sub(self.base)) {
-            return self.base + (rows.start + within).min(rows.end - 1);
+            if let Some(cell) = self.layout.map.to_cell(text) {
+                return self.base + cell.line;
+            }
         }
-        if drawn.is_some() {
-            return found;
-        }
+        let found = self.locate_holding(line, text);
         let starts = |line: &Line| line.source.start.offset == text;
         let rows = &self.layout.lines[..(found + 1).saturating_sub(self.base)];
         let same = rows.iter().rev().take_while(|line| starts(line)).count();
