@@ -445,12 +445,13 @@ mod tests {
                 "linux-no-tree-sitter",
                 "publish-check",
                 "multiplexer-smoke",
+                "rust-version",
                 "publish",
                 "install-smoke"
             ]
         );
         let tags: Vec<_> = jobs.iter().map(|j| j.tags_only).collect();
-        assert_eq!(tags, [false, false, false, false, false, true, true]);
+        assert_eq!(tags, [false, false, false, false, false, false, true, true]);
         for job in jobs.iter().take(4) {
             assert_eq!(job.image, "rust:1");
             let variables: Vec<_> = job

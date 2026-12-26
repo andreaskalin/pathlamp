@@ -262,9 +262,10 @@ and push the tag: `git tag v0.1.0 && git push origin v0.1.0`.
 
 The `publish` job of `.github/workflows/ci.yml` runs only on tags `v*`,
 after every check job of the same run (Linux glibc, musl, without
-tree-sitter, arm64, macOS on Intel, Windows, the multiplexer smoke test
-and `publish-check`), in the environment `release`: nothing is published
-before all tests have run on the tagged commit. The job `macos-arm64` is
+tree-sitter, arm64, macOS on Intel, Windows, the multiplexer smoke test,
+the build with the `rust-version` of `Cargo.toml` and `publish-check`),
+in the environment `release`: nothing is published before all tests have
+run on the tagged commit. The job `macos-arm64` is
 not waited for: GitHub often has no such machine, and then the run is
 marked as failed though the publish goes on; look whether it was cancelled
 or failed. A job marked

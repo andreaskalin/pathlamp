@@ -172,6 +172,35 @@ jobs:
       - run: zellij --version
       - run: cargo xtask mux-smoke
 
+  # `cargo install pathlamp` must work with the Rust that Cargo.toml and
+  # the READMEs name. The rust-version step of `ci` reads what the
+  # dependencies say; only a build with that version sees our own code and
+  # the crates that say nothing.
+  rust-version:
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    container:
+      image: rust:1
+      options: --init
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # The checkout belongs to the runner's user, the container runs as
+      # root: git refuses the repository ("dubious ownership") without this.
+      - run: git config --system --add safe.directory "$GITHUB_WORKSPACE"
+      # Overrides rust-toolchain.toml, whose targets and components this
+      # build does not need. Exported too: `ci-container` runs the steps in
+      # one shell and has no GITHUB_ENV.
+      - run: |
+          version=$(sed -n 's/^rust-version = "\([^"]*\)".*/\1/p' Cargo.toml)
+          test -n "$version"
+          rustup toolchain install "$version" --profile minimal
+          export RUSTUP_TOOLCHAIN="$version"
+          echo "RUSTUP_TOOLCHAIN=$version" >> "${GITHUB_ENV:-/dev/null}"
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - run: cargo build --locked -p pathlamp
+
   # The full suite on the other platforms the project claims, on the
   # hosted runners themselves. They have rustup (the arm64 image is
   # installed here when it has none) and jq, which the recipe tests use.
@@ -319,6 +348,7 @@ jobs:
       - linux-no-tree-sitter
       - publish-check
       - multiplexer-smoke
+      - rust-version
       - linux-arm64
       - macos
       - windows

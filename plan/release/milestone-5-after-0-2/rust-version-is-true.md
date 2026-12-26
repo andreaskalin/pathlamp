@@ -19,10 +19,15 @@ so that I do not meet an error from a crate I have not heard of.
   every platform, with the default features; not the dependencies of tests, and not xtask. The
   message names the crate, its version, what it needs and what we say. A crate that names no version
   passes: the build in the daily CI sees it. Versions are compared as numbers (`1.9` < `1.92` < `1.92.1`).
-* The documents: wherever the READMEs or `docs/` (not `docs/decisions.md`, which is history) say `Rust 1.x`,
+* The documents: wherever the READMEs or `docs/` (not `docs/decisions.md` and `docs/research/`, which are records of a date) say `Rust 1.x`,
   it is the number of `Cargo.toml`; and the two READMEs do say it.
 * The daily CI: a job of its own, `rust-version`, that builds `pathlamp` with exactly that version, `--locked`,
   release or dev as is cheapest; the number is read from `Cargo.toml`, not written a second time.
+
+* **After the tests were written:** a published crate without a `rust-version` of its own is an error, a
+  workspace that publishes nothing passes; `MSRV 1.x` counts as `Rust 1.x`; the job runs in a container, so
+  that `ci-container` runs it, and `publish` waits for it. `cargo metadata` joins the features of the whole
+  workspace, tests included, so a crate that only a test switches on may be named: strict, and accepted.
 
 ## Acceptance criteria
 

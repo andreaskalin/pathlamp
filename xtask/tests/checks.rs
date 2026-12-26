@@ -73,6 +73,7 @@ fn ci_on_clean_workspace_passes_and_names_every_sub_task() {
         "canonicalize-grep",
         "deny",
         "no-c",
+        "rust-version",
         "third-party",
         "publish-metadata",
         "scripts",
@@ -85,6 +86,70 @@ fn ci_on_clean_workspace_passes_and_names_every_sub_task() {
     })
     .collect();
     assert!(positions.is_sorted(), "sub-tasks out of order: {text}");
+}
+
+#[test]
+fn rust_version_alone_passes_on_a_clean_workspace_without_running_others() {
+    let scratch = Scratch::new(CLEAN);
+    lock(&scratch);
+    let out = scratch.xtask(&["rust-version"]);
+    assert!(out.status.success(), "{out:?}");
+    let text = stdout(&out);
+    assert!(text.contains("xtask: rust-version"), "{text}");
+    assert!(!text.contains("xtask: fmt"), "{text}");
+    assert!(!text.contains("xtask: no-c"), "{text}");
+}
+
+/// A published crate that says Rust 1.86, with a dependency, outside the
+/// workspace, that says 1.90. The second value holds the dependency's
+/// directory until the test ends.
+fn needs_a_newer_rust() -> (Scratch, tempfile::TempDir) {
+    let dep = tempfile::Builder::new()
+        .prefix("xtask-newer-")
+        .tempdir()
+        .unwrap();
+    fs::create_dir_all(dep.path().join("src")).unwrap();
+    fs::write(
+        dep.path().join("Cargo.toml"),
+        "[package]\nname = \"newer\"\nversion = \"3.1.4\"\nedition = \"2024\"\n\
+         rust-version = \"1.90\"\nlicense = \"MIT\"\n",
+    )
+    .unwrap();
+    fs::write(dep.path().join("src/lib.rs"), CLEAN).unwrap();
+    let scratch = Scratch::new(CLEAN);
+    fs::write(
+        scratch.0.path().join("Cargo.toml"),
+        format!(
+            "[package]\nname = \"scratch\"\nversion = \"0.1.0\"\nedition = \"2024\"\n\
+             rust-version = \"1.86\"\nlicense = \"MIT\"\n\n\
+             [dependencies]\nnewer = {{ path = '{}', version = \"3.1.4\" }}\n",
+            dep.path().display()
+        ),
+    )
+    .unwrap();
+    lock(&scratch);
+    (scratch, dep)
+}
+
+#[test]
+fn rust_version_names_a_dependency_that_needs_a_newer_rust() {
+    let (scratch, _dep) = needs_a_newer_rust();
+    let out = scratch.xtask(&["rust-version"]);
+    assert!(!out.status.success(), "{out:?}");
+    let errors = stderr(&out);
+    for part in ["`newer`", "3.1.4", "1.90", "1.86", "rust-version failed"] {
+        assert!(errors.contains(part), "{part}: {errors}");
+    }
+}
+
+#[test]
+fn ci_fails_when_a_dependency_needs_a_newer_rust_and_names_it() {
+    let (scratch, _dep) = needs_a_newer_rust();
+    let out = scratch.xtask(&["ci", "--deny-checks", "licenses,bans"]);
+    assert!(!out.status.success(), "{out:?}");
+    let errors = stderr(&out);
+    assert!(errors.contains("rust-version failed"), "{errors}");
+    assert!(errors.contains("`newer`"), "{errors}");
 }
 
 #[test]
@@ -141,7 +206,9 @@ fn unknown_sub_command_prints_usage_and_fails() {
     let scratch = Scratch::new(CLEAN);
     let out = scratch.xtask(&["frobnicate"]);
     assert!(!out.status.success());
-    assert!(String::from_utf8_lossy(&out.stderr).contains("usage"));
+    let errors = String::from_utf8_lossy(&out.stderr);
+    assert!(errors.contains("usage"));
+    assert!(errors.contains("|rust-version|"), "{errors}");
 }
 
 const PASSING_TEST: &str = "#[test]\nfn passes() {\n    assert_eq!(1 + 1, 2);\n}\n";

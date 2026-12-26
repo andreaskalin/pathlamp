@@ -152,7 +152,7 @@ pub fn check_metadata(root: &Path) -> Result<(), String> {
 }
 
 /// `publish = false` is an empty list in `cargo metadata`.
-fn is_published(package: &Value) -> bool {
+pub fn is_published(package: &Value) -> bool {
     package["publish"]
         .as_array()
         .is_none_or(|list| !list.is_empty())
