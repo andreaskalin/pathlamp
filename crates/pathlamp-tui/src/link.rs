@@ -173,20 +173,28 @@ fn to_follow(view: &ViewState) -> Option<ToFollow<'_>> {
         .map(ToFollow::Link)
 }
 
-/// Whether `view.follow` has something to follow that the reader sees: a
-/// focused link with a row on the screen, or the entry on the cursor's
-/// line of a list. Asked in every turn: it reads the rows of the screen
+/// Whether a cell of the link `id` is drawn. Reads the rows of the screen
 /// at most.
-pub(crate) fn follows_on_screen(view: &ViewState) -> bool {
+fn is_drawn(view: &ViewState, id: &str) -> bool {
     let Ok(rows) = view.active_rows() else {
         return false;
     };
     let shown = view.active();
-    to_follow(view).is_some()
-        && shown.focus.as_deref().is_none_or(|focus| {
-            let mut on_screen = shown.top..shown.top.saturating_add(rows);
-            on_screen.any(|index| shown.links_on(index).any(|id| id == focus))
-        })
+    let mut on_screen = shown.top..shown.top.saturating_add(rows);
+    if view.dir_shown() {
+        // The pane fits each name in its row.
+        return on_screen.any(|index| shown.links_on(index).any(|on| on == id));
+    }
+    let columns = view.text_columns();
+    on_screen.any(|index| shown.draws_link(id, index, columns))
+}
+
+/// Whether `view.follow` has something to follow that the reader sees: a
+/// focused link of which a cell is drawn, or the entry on the cursor's
+/// line of a list. Asked in every turn.
+pub(crate) fn follows_on_screen(view: &ViewState) -> bool {
+    let focus = view.active().focus.as_deref();
+    to_follow(view).is_some() && focus.is_none_or(|focus| is_drawn(view, focus))
 }
 
 /// Reports where the view is (`nav.update`), for the way back.

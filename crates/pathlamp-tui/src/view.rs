@@ -954,6 +954,39 @@ impl DocView {
         [0..frozen, frozen + self.hscroll..avail + self.hscroll]
     }
 
+    /// Whether the `avail` columns right of the gutter show a character of
+    /// the link `id` on layout line `index`: one that is there whole, as the
+    /// body is painted ([`render_body`]). Reads the line no further than
+    /// they do.
+    pub(crate) fn draws_link(&self, id: &str, index: usize, avail: usize) -> bool {
+        if self
+            .empty_entry(index)
+            .is_some_and(|entry| entry.link == id)
+        {
+            return avail > 0;
+        }
+        let Some(line) = self.layout.lines.get(index) else {
+            return false;
+        };
+        let is_of_link = |run: &Run| run.link.as_deref() == Some(id);
+        if !line.runs.iter().any(is_of_link) {
+            return false;
+        }
+        self.shown_columns(line, avail).into_iter().any(|cols| {
+            let mut col = 0;
+            for run in &line.runs {
+                if col >= cols.end {
+                    break;
+                }
+                if is_of_link(run) && has_whole_character(&run.text, col, &cols) {
+                    return true;
+                }
+                col += from_column(&run.text, cols.end - col).1;
+            }
+            false
+        })
+    }
+
     /// Scrolls just far enough for the cursor to be `margin` lines from
     /// the edges of `rows` rows, but not past the last full screen; a top
     /// already past it (a heading near the end) is left where it is.
@@ -1518,6 +1551,11 @@ impl ViewState {
     pub(crate) fn document_width(&self) -> u16 {
         self.size
             .map_or(0, |size| self.panes.document_width(size.width))
+    }
+
+    /// The columns of the document area right of the gutter.
+    pub(crate) fn text_columns(&self) -> usize {
+        usize::from(self.document_width()).saturating_sub(self.area.gutter)
     }
 
     /// The columns the directory pane's view is laid out in: the pane's
@@ -2827,6 +2865,14 @@ fn from_column(text: &str, columns: usize) -> (&str, usize) {
         col += width;
     }
     (rest, col)
+}
+
+/// Whether a character of `text`, which starts at column `first`, is whole
+/// in the columns `cols`.
+fn has_whole_character(text: &str, first: usize, cols: &std::ops::Range<usize>) -> bool {
+    let (rest, before) = from_column(text, cols.start.saturating_sub(first));
+    let width = from_column(rest, 1).1;
+    width > 0 && first + before + width <= cols.end
 }
 
 /// Whether `text`, of which a buffer drew `columns` columns before its
