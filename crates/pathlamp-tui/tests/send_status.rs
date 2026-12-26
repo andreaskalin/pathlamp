@@ -227,6 +227,13 @@ impl Viewer {
         assert!(row.contains(&message), "{line}: {message:?} not in {row:?}");
     }
 
+    fn select(&mut self) {
+        self.ok(
+            "sel.set",
+            json!({"range": {"start": {"offset": 0}, "end": {"offset": 6}}}),
+        );
+    }
+
     /// A key as the terminal delivers it, and the turn that runs it.
     fn key(&mut self, notation: &str) {
         self.view
@@ -535,6 +542,77 @@ fn a_pairing_whose_pane_list_cannot_be_read_shows_why() {
             scratch.stub("zellij", "echo 'not a list'");
             let mut v = scratch.viewer(WIDE, "");
             v.refused(PAIR, "send.panes_unreadable");
+        },
+    );
+}
+
+// A refused send.
+
+#[test]
+fn a_send_of_the_selection_to_a_pane_that_has_gone_shows_why() {
+    isolated(
+        "a_send_of_the_selection_to_a_pane_that_has_gone_shows_why",
+        |scratch| {
+            scratch.zellij(AGENT);
+            let mut v = scratch.viewer(WIDE, "");
+            v.run(PAIR);
+            scratch.stub("zellij", "if [ \"$2\" = list-panes ]; then echo '[]'; fi");
+            v.select();
+            v.refused("user.send", "send.pane_gone");
+        },
+    );
+}
+
+#[test]
+fn a_send_to_a_pane_that_runs_something_else_now_shows_why() {
+    isolated(
+        "a_send_to_a_pane_that_runs_something_else_now_shows_why",
+        |scratch| {
+            scratch.zellij(AGENT);
+            let mut v = scratch.viewer(WIDE, "");
+            v.run(PAIR);
+            scratch.zellij("bash");
+            v.select();
+            v.refused("user.send", "send.pane_changed");
+        },
+    );
+}
+
+#[test]
+fn a_tmux_send_to_a_pane_that_runs_something_else_now_shows_why() {
+    isolated(
+        "a_tmux_send_to_a_pane_that_runs_something_else_now_shows_why",
+        |scratch| {
+            scratch.tmux("claude", "%3");
+            let mut v = scratch.viewer(WIDE, "");
+            v.run("user.send_pane tool=tmux pane=%3");
+            scratch.tmux("bash", "%3");
+            v.refused("user.send_tmux text=hi", "send.pane_changed");
+        },
+    );
+}
+
+/// A send never says `send.own_pane`: the viewer's own pane is left out
+/// of the list, so it is one that is not there.
+#[test]
+fn a_send_to_the_viewers_own_pane_shows_why() {
+    isolated("a_send_to_the_viewers_own_pane_shows_why", |scratch| {
+        scratch.zellij(AGENT);
+        let mut v = scratch.viewer(WIDE, "");
+        v.refused("user.send_zellij text=hi pane=terminal_3", "send.pane_gone");
+        scratch.tmux("claude", "%1");
+        v.refused("user.send_tmux text=hi pane=main.0", "send.pane_gone");
+    });
+}
+
+#[test]
+fn a_send_whose_pane_list_cannot_be_read_shows_why() {
+    isolated(
+        "a_send_whose_pane_list_cannot_be_read_shows_why",
+        |scratch| {
+            scratch.stub("zellij", "echo 'not a list'");
+            let mut v = scratch.viewer(WIDE, "");
+            v.refused("user.send_zellij text=hi pane=2", "send.panes_unreadable");
         },
     );
 }
