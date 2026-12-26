@@ -210,3 +210,57 @@ fn the_column_cursor_without_a_selection_stays_after_a_command_that_needs_one() 
         assert!(column_is_on(&mut view), "{profile}");
     }
 }
+
+// ---- what happens while the prompt is open ----------------------------
+
+#[test]
+fn a_script_that_clears_the_selection_under_the_prompt_leaves_the_mode_on() {
+    assert_every_way(
+        |view, _| drop(ok(view, "sel.clear", json!({}))),
+        |view, _| {
+            key(view, ":");
+            ok(view, "sel.clear", json!({}));
+            key(view, "esc");
+        },
+    );
+}
+
+#[test]
+fn a_resize_under_the_command_prompt_keeps_the_selection() {
+    assert_every_way(
+        |view, _| resize(view, 60, 8),
+        |view, _| {
+            key(view, ":");
+            resize(view, 60, 8);
+            key(view, "esc");
+        },
+    );
+}
+
+/// A reload that changed the text ends the selection, without a prompt
+/// too; the mode stays.
+#[test]
+fn a_reload_under_the_command_prompt_leaves_what_it_leaves_without_one() {
+    let changed = format!("{TEXT}foxtrot six\n");
+    let reload = |view: &mut pathlamp_tui::EventLoop, dir: &std::path::Path| {
+        std::fs::write(dir.join("doc.txt"), &changed).unwrap();
+        ok(view, "doc.reload", json!({}));
+    };
+    assert_every_way(reload, |view, dir| {
+        key(view, ":");
+        reload(view, dir);
+        key(view, "esc");
+    });
+}
+
+#[test]
+fn a_reload_of_the_same_text_under_the_command_prompt_keeps_the_selection() {
+    let reload = |view: &mut pathlamp_tui::EventLoop, _: &std::path::Path| {
+        ok(view, "doc.reload", json!({}));
+    };
+    assert_every_way(reload, |view, dir| {
+        key(view, ":");
+        reload(view, dir);
+        key(view, "esc");
+    });
+}
