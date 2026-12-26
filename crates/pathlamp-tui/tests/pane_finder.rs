@@ -681,3 +681,347 @@ fn with_no_other_pane_it_says_so_and_enter_does_nothing() {
         },
     );
 }
+
+// Picking.
+
+#[test]
+fn enter_pairs_with_the_row_and_pastes_the_selection_there() {
+    isolated(
+        "enter_pairs_with_the_row_and_pastes_the_selection_there",
+        |s| {
+            s.zellij(&s.five());
+            let mut v = s.viewer();
+            v.select();
+            let text = v.rendered(None);
+            let state = v.state();
+            let history = v.history();
+            let documents = v.documents();
+            v.open_list();
+            let accepted = v.ok("prompt.accept", json!({}));
+            assert!(accepted["job"].is_string(), "{accepted}");
+            v.sent_to("terminal_2 (claude --resume)");
+            v.closed();
+            v.settle();
+            assert_eq!(s.pasted(), [paste("terminal_2", &text)]);
+            assert_eq!(v.paired("zellij"), "terminal_2");
+            assert!(v.rows().is_empty(), "{:?}", v.rows());
+            assert_eq!(v.state(), state, "the selection and the view stay");
+            assert_eq!(v.history(), history);
+            assert_eq!(v.documents(), documents);
+        },
+    );
+}
+
+#[test]
+fn with_one_agent_in_the_list_nothing_is_pasted_before_the_pick() {
+    isolated(
+        "with_one_agent_in_the_list_nothing_is_pasted_before_the_pick",
+        |s| {
+            s.zellij(&[pane(4, "claude", "/srv/proj", "Review")]);
+            let mut v = s.viewer();
+            v.select();
+            let text = v.rendered(None);
+            v.open_list();
+            v.settle();
+            assert!(v.is_open());
+            assert_eq!(s.pasted(), Vec::<Vec<String>>::new());
+            assert_eq!(v.paired("zellij"), Value::Null);
+            v.key("enter");
+            v.sent_to("terminal_4 (claude)");
+            assert_eq!(s.pasted(), [paste("terminal_4", &text)]);
+        },
+    );
+}
+
+#[test]
+fn a_later_send_goes_to_the_paired_pane_without_the_list() {
+    isolated(
+        "a_later_send_goes_to_the_paired_pane_without_the_list",
+        |s| {
+            s.zellij(&s.five());
+            let mut v = s.viewer();
+            v.select();
+            v.open_list();
+            v.key("down");
+            v.pick("terminal_4 (claude)");
+            v.closed();
+            s.clear_calls();
+            v.select_range(8, 14);
+            let text = v.ok("user.send", json!({"dry": true}))["text"]
+                .as_str()
+                .unwrap()
+                .to_owned();
+            v.ok("user.send", json!({}));
+            v.until("the second paste", |_| !s.pasted().is_empty());
+            v.settle();
+            assert!(!v.is_open());
+            assert!(v.rows().is_empty(), "{:?}", v.rows());
+            assert_eq!(s.pasted(), [paste("terminal_4", &text)]);
+        },
+    );
+}
+
+#[test]
+fn up_down_and_ctrl_n_ctrl_p_move_and_stay_at_the_ends() {
+    isolated("up_down_and_ctrl_n_ctrl_p_move_and_stay_at_the_ends", |s| {
+        s.zellij(&s.five());
+        let mut v = s.viewer();
+        v.select();
+        // The keys, and the pane Enter then takes.
+        let cases: [(&[&str], &str); 5] = [
+            (&["down", "down", "up"], "terminal_4"),
+            (&["ctrl-n", "ctrl-n"], "terminal_0"),
+            (&["ctrl-n", "ctrl-n", "ctrl-p"], "terminal_4"),
+            (&["up", "ctrl-p"], "terminal_2"),
+            (
+                &["down", "down", "down", "down", "down", "down", "ctrl-n"],
+                "terminal_1",
+            ),
+        ];
+        for (keys, id) in cases {
+            s.clear_calls();
+            v.open_list();
+            for key in keys {
+                v.key(key);
+            }
+            v.key("enter");
+            v.until("a paste", |_| !s.pasted().is_empty());
+            v.closed();
+            v.settle();
+            assert_eq!(s.pasted().len(), 1, "{keys:?}: {:?}", s.pasted());
+            assert_eq!(s.pasted()[0][4], id, "{keys:?}");
+            assert_eq!(v.paired("zellij"), id, "{keys:?}");
+        }
+    });
+}
+
+#[test]
+fn typing_cl_leaves_claude_and_enter_takes_it() {
+    isolated("typing_cl_leaves_claude_and_enter_takes_it", |s| {
+        s.zellij(&outside());
+        let mut v = s.viewer();
+        v.select();
+        v.open_list();
+        assert_eq!(v.ids(), ["terminal_4", "terminal_0", "terminal_1"]);
+        v.key("c");
+        v.key("l");
+        assert!(v.last().contains("cl"), "{:?}", v.last());
+        assert_eq!(v.ids(), ["terminal_4"]);
+        v.key("enter");
+        v.sent_to("terminal_4 (claude)");
+        assert_eq!(v.paired("zellij"), "terminal_4");
+    });
+}
+
+#[test]
+fn the_command_the_directory_and_the_id_are_matched_and_the_title_is_not() {
+    isolated(
+        "the_command_the_directory_and_the_id_are_matched_and_the_title_is_not",
+        |s| {
+            s.zellij(&outside());
+            let mut v = s.viewer();
+            v.select();
+            v.open_list();
+            for (typed, ids) in [
+                ("vim", vec!["terminal_1"]),
+                ("notes", vec!["terminal_1"]),
+                ("proj", vec!["terminal_4"]),
+                ("terminal_0", vec!["terminal_0"]),
+                // `terminal_1` is titled `claude`, `terminal_4` `zebra`.
+                ("claude", vec!["terminal_4"]),
+                ("zebra", vec![]),
+                ("Review", vec![]),
+            ] {
+                v.clear_line();
+                v.insert(typed);
+                assert_eq!(v.ids(), ids, "{typed}");
+                assert!(v.is_open(), "{typed}");
+            }
+        },
+    );
+}
+
+#[test]
+fn j_and_k_are_typed_and_do_not_move() {
+    isolated("j_and_k_are_typed_and_do_not_move", |s| {
+        s.zellij(&outside());
+        let mut v = s.viewer();
+        v.select();
+        v.open_list();
+        v.key("j");
+        v.key("k");
+        assert!(v.last().contains("jk"), "{:?}", v.last());
+        assert!(v.rows().is_empty(), "{:?}", v.rows());
+    });
+}
+
+#[test]
+fn enter_with_no_row_left_sends_nothing_and_leaves_the_prompt_open() {
+    isolated(
+        "enter_with_no_row_left_sends_nothing_and_leaves_the_prompt_open",
+        |s| {
+            s.zellij(&outside());
+            let mut v = s.viewer();
+            v.select();
+            v.open_list();
+            v.insert("qqq");
+            assert!(v.rows().is_empty(), "{:?}", v.rows());
+            v.key("enter");
+            v.settle();
+            assert!(v.is_open());
+            assert!(v.last().contains("qqq"), "{:?}", v.last());
+            assert_eq!(s.calls().len(), 1, "{:?}", s.calls());
+            assert_eq!(v.paired("zellij"), Value::Null);
+        },
+    );
+}
+
+#[test]
+fn the_paired_pane_is_marked_and_another_row_replaces_it() {
+    isolated(
+        "the_paired_pane_is_marked_and_another_row_replaces_it",
+        |s| {
+            s.zellij(&s.five());
+            let mut v = s.viewer();
+            v.select();
+            v.ok(
+                "user.send_pane",
+                json!({"tool": "zellij", "pane": "terminal_4"}),
+            );
+            v.until("the pairing", |v| v.paired("zellij") == "terminal_4");
+            v.open_list();
+            let marked: Vec<String> = v
+                .rows()
+                .iter()
+                .filter(|row| row.contains("paired"))
+                .filter_map(|row| id_in(row))
+                .collect();
+            assert_eq!(marked, ["terminal_4"]);
+            assert_eq!(v.ids()[0], "terminal_2", "the order stays");
+            v.pick("terminal_2");
+            assert_eq!(v.paired("zellij"), "terminal_2");
+        },
+    );
+}
+
+#[test]
+fn a_second_enter_while_the_pick_is_under_way_pastes_nothing_more() {
+    isolated(
+        "a_second_enter_while_the_pick_is_under_way_pastes_nothing_more",
+        |s| {
+            s.zellij(&s.five());
+            let mut v = s.viewer();
+            v.select();
+            v.open_list();
+            s.hold();
+            v.key("enter");
+            v.key("enter");
+            s.release();
+            v.sent_to("terminal_2");
+            v.settle();
+            assert_eq!(s.pasted().len(), 1, "{:?}", s.pasted());
+        },
+    );
+}
+
+// What is sent is made at the opening.
+
+#[test]
+fn what_is_sent_is_made_when_the_list_opens() {
+    isolated("what_is_sent_is_made_when_the_list_opens", |s| {
+        s.zellij(&s.five());
+        let mut v = s.viewer();
+        v.select();
+        let text = v.rendered(None);
+        v.open_list();
+        let changed: String = (1..=60).map(|n| format!("changed {n}\n\n")).collect();
+        fs::write(s.path("doc.md"), changed).unwrap();
+        let document = v.document.clone();
+        v.ok("doc.reload", json!({"path": document}));
+        v.select_range(40, 60);
+        v.ok("view.scroll", json!({"unit": "page"}));
+        assert!(v.is_open());
+        v.pick("terminal_2");
+        assert_eq!(s.pasted(), [paste("terminal_2", &text)]);
+    });
+}
+
+#[test]
+fn template_names_another_template() {
+    isolated("template_names_another_template", |s| {
+        s.zellij(&s.five());
+        let mut v = s.viewer();
+        v.select();
+        let text = v.rendered(Some("explain"));
+        assert!(text.starts_with("Explain"), "{text:?}");
+        v.ok(
+            "prompt.open",
+            json!({"kind": "panes", "template": "explain"}),
+        );
+        v.listed();
+        v.pick("terminal_2");
+        assert_eq!(s.pasted(), [paste("terminal_2", &text)]);
+    });
+}
+
+#[test]
+fn the_template_is_the_last_one_used() {
+    isolated("the_template_is_the_last_one_used", |s| {
+        s.zellij(&s.five());
+        let mut v = s.viewer();
+        v.select();
+        let text = v.rendered(Some("explain"));
+        v.ok(
+            "user.send",
+            json!({"target": "zellij", "pane": "terminal_0", "template": "explain"}),
+        );
+        v.sent_to("terminal_0");
+        s.clear_calls();
+        v.open_list();
+        v.pick("terminal_2");
+        assert_eq!(s.pasted(), [paste("terminal_2", &text)]);
+    });
+}
+
+#[test]
+fn a_delivery_from_the_list_sets_the_last_target_and_template() {
+    isolated(
+        "a_delivery_from_the_list_sets_the_last_target_and_template",
+        |s| {
+            s.zellij(&s.five());
+            s.write_stub("wezterm", "#!/bin/sh\nexit 0\n");
+            let mut v = s.viewer();
+            v.select();
+            v.ok("user.send_pane", json!({"tool": "wezterm", "pane": "1"}));
+            v.ok(
+                "user.send",
+                json!({"target": "wezterm", "template": "explain"}),
+            );
+            v.ok("prompt.open", json!({"kind": "panes", "template": "fix"}));
+            v.listed();
+            v.pick("terminal_2");
+            let next = v.ok("user.send", json!({"dry": true}));
+            assert_eq!(next["target"], "zellij", "{next}");
+            assert_eq!(next["template"], "fix", "{next}");
+        },
+    );
+}
+
+#[test]
+fn an_unknown_template_opens_nothing() {
+    isolated("an_unknown_template_opens_nothing", |s| {
+        s.zellij(&s.five());
+        let mut v = s.viewer();
+        v.select();
+        let error = v
+            .dispatch(
+                "prompt.open",
+                json!({"kind": "panes", "template": "nothing"}),
+            )
+            .unwrap_err();
+        assert_eq!(error["data"]["kind"], "send.unknown_template", "{error}");
+        assert!(!v.is_open());
+        v.settle();
+        assert_eq!(s.calls(), []);
+    });
+}
