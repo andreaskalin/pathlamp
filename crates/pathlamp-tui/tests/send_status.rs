@@ -217,6 +217,16 @@ impl Viewer {
         self.finished()
     }
 
+    /// Types `line`, whose job must be refused with `kind`, and checks
+    /// that the status line shows the error's message.
+    fn refused(&mut self, line: &str, kind: &str) {
+        let data = self.run(line);
+        assert_eq!(data["error"]["data"]["kind"], kind, "{line}: {data}");
+        let message = data["error"]["message"].as_str().unwrap().to_owned();
+        let row = self.status();
+        assert!(row.contains(&message), "{line}: {message:?} not in {row:?}");
+    }
+
     /// A key as the terminal delivers it, and the turn that runs it.
     fn key(&mut self, notation: &str) {
         self.view
@@ -472,6 +482,59 @@ fn a_narrow_status_line_keeps_the_id_of_the_paired_pane() {
             let row = v.status();
             assert!(!row.contains("signal"), "{row}");
             assert!(row.contains("terminal_2"), "{row}");
+        },
+    );
+}
+
+// A refused pairing.
+
+#[test]
+fn a_pairing_with_a_pane_that_is_not_there_shows_why() {
+    isolated(
+        "a_pairing_with_a_pane_that_is_not_there_shows_why",
+        |scratch| {
+            scratch.zellij(AGENT);
+            let mut v = scratch.viewer(WIDE, "");
+            v.refused(
+                "user.send_pane tool=zellij pane=terminal_99",
+                "send.pane_gone",
+            );
+        },
+    );
+}
+
+#[test]
+fn a_tmux_pairing_with_a_target_that_names_no_pane_shows_why() {
+    isolated(
+        "a_tmux_pairing_with_a_target_that_names_no_pane_shows_why",
+        |scratch| {
+            scratch.tmux("claude", "");
+            let mut v = scratch.viewer(WIDE, "");
+            v.refused("user.send_pane tool=tmux pane=main.7", "send.pane_gone");
+        },
+    );
+}
+
+#[test]
+fn a_tmux_pairing_with_a_target_that_is_the_viewers_own_pane_shows_why() {
+    isolated(
+        "a_tmux_pairing_with_a_target_that_is_the_viewers_own_pane_shows_why",
+        |scratch| {
+            scratch.tmux("claude", "%1");
+            let mut v = scratch.viewer(WIDE, "");
+            v.refused("user.send_pane tool=tmux pane=main.0", "send.own_pane");
+        },
+    );
+}
+
+#[test]
+fn a_pairing_whose_pane_list_cannot_be_read_shows_why() {
+    isolated(
+        "a_pairing_whose_pane_list_cannot_be_read_shows_why",
+        |scratch| {
+            scratch.stub("zellij", "echo 'not a list'");
+            let mut v = scratch.viewer(WIDE, "");
+            v.refused(PAIR, "send.panes_unreadable");
         },
     );
 }
