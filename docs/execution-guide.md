@@ -166,7 +166,14 @@ test step there runs the test executables several at a time (a quarter
 of the CPUs it may use), and then the timing tests one at a time, after
 the rest: a test file whose name ends in `_budget` is one, and other
 timing tests are listed by name in `xtask/src/runner.rs`. A new timing
-test is named or listed so. The runner passes those tests `--show-output`,
+test is named or listed so. What a test compares, the short run and the
+long one or the work and its reference, is measured in turns, the
+fastest of each counting, with `test-support/in_turns.rs`; where the
+work is all on the test's thread, in that thread's time on the CPU
+(`test-support/thread_time.rs`, Linux; wall time elsewhere), since under
+a steady load a long run is never as undisturbed as a short one. A bound
+in milliseconds with less than a second to spare takes the fastest of
+some runs too. The runner passes those tests `--show-output`,
 so what a passing one prints (its measurements) is in the CI log. `cargo xtask bench` runs those tests on their own and
 prints what they measured: the search budget
 (`crates/pathlamp-core/tests/search_budget.rs`), then the start-up

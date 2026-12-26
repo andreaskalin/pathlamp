@@ -4,7 +4,10 @@
 #![cfg(unix)]
 
 mod common;
+#[path = "../../../test-support/in_turns.rs"]
+mod in_turns;
 
+use in_turns::in_turns;
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
@@ -421,18 +424,20 @@ fn osc_52_with_no_terminal_under_auto_remote_is_1006() {
 
 #[test]
 fn a_command_that_runs_two_seconds_returns_from_clip_copy_in_under_500_ms() {
-    let scratch = Scratch::new();
-    let slow = scratch.script("slow", "exec sleep 2");
-    let policy = format!("clipboard=command:{}", slow.display());
-    let _server = Headless::start(&scratch, "s1", &[], &[&policy]);
-    let started = Instant::now();
-    let result = scratch.ok("s1", &["clip.copy", "text=hello"]);
-    assert!(
-        started.elapsed() < Duration::from_millis(500),
-        "{:?}",
-        started.elapsed()
-    );
-    assert_eq!(result, json!({ "bytes": 5, "truncated": false }));
+    // A busy machine can make any one run slow: the fastest of some counts.
+    let attempt = || {
+        let scratch = Scratch::new();
+        let slow = scratch.script("slow", "exec sleep 2");
+        let policy = format!("clipboard=command:{}", slow.display());
+        let _server = Headless::start(&scratch, "s1", &[], &[&policy]);
+        let started = Instant::now();
+        let result = scratch.ok("s1", &["clip.copy", "text=hello"]);
+        let took = started.elapsed();
+        assert_eq!(result, json!({ "bytes": 5, "truncated": false }));
+        [took]
+    };
+    in_turns(1, attempt, |&[took]| took < Duration::from_millis(500))
+        .unwrap_or_else(|[took]| panic!("clip.copy took {took:?}"));
 }
 
 // The option is the one source of truth.

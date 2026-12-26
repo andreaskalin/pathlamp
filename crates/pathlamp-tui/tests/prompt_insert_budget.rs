@@ -6,6 +6,10 @@
 //! an insert that costs a pass over the line per character (32 768
 //! passes) is well over it.
 
+#[path = "../../../test-support/in_turns.rs"]
+mod in_turns;
+
+use in_turns::in_turns;
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
@@ -69,20 +73,26 @@ fn ok(view: &mut EventLoop, method: &str, params: Value) -> Value {
 
 #[test]
 fn inserting_64_kib_into_a_prompt_stays_within_the_budget() {
-    let (mut view, _tmp) = viewing();
-    ok(&mut view, "keys.feed", json!({"keys": ":"}));
     let text = "é".repeat(32_768);
-    let started = Instant::now();
-    let result = ok(
-        &mut view,
-        "prompt.edit",
-        json!({"action": "insert", "text": text}),
-    );
-    let elapsed = started.elapsed();
-    println!("prompt.edit insert: {} ms for 64 KiB", elapsed.as_millis());
-    assert!(result["text"] == text, "the whole text went in");
-    assert_eq!(result["cursor"], 32_768);
-    assert!(elapsed < BUDGET, "{elapsed:?} for 64 KiB");
+    // A busy machine can make any one insert slow: the fastest of some
+    // counts.
+    let run = || {
+        let (mut view, _tmp) = viewing();
+        ok(&mut view, "keys.feed", json!({"keys": ":"}));
+        let started = Instant::now();
+        let result = ok(
+            &mut view,
+            "prompt.edit",
+            json!({"action": "insert", "text": text}),
+        );
+        let elapsed = started.elapsed();
+        println!("prompt.edit insert: {} ms for 64 KiB", elapsed.as_millis());
+        assert!(result["text"] == text.as_str(), "the whole text went in");
+        assert_eq!(result["cursor"], 32_768);
+        [elapsed]
+    };
+    in_turns(1, run, |&[elapsed]| elapsed < BUDGET)
+        .unwrap_or_else(|[elapsed]| panic!("{elapsed:?} for 64 KiB"));
 }
 
 #[test]
