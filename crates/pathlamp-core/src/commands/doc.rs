@@ -28,9 +28,10 @@ use crate::config_files::ConfigLoad;
 use crate::data_outline::{
     DEFAULT_DEPTH, DataOutlines, Item, Outlined, Slugs, data_kind, items_of,
 };
+use crate::draw::Drawings;
 use crate::format::{Formats, INLINE_BYTES};
 use crate::highlight::{Highlights, symbol_source};
-use crate::jobs::{Jobs, State};
+use crate::jobs::{Handle, Jobs, State};
 use crate::links::{self, Known, Links};
 use crate::stream::Taken;
 use crate::symbols::Outline;
@@ -172,6 +173,34 @@ struct TextResult {
     text: String,
 }
 
+/// The characters `doc.draw` draws with.
+#[derive(Debug, Clone, Copy, Default, Deserialize, JsonSchema)]
+#[serde(rename_all = "lowercase")]
+enum DrawGlyphs {
+    /// Box drawing characters.
+    #[default]
+    Unicode,
+    /// ASCII only; a label keeps its own characters.
+    Ascii,
+}
+
+#[derive(Deserialize, JsonSchema)]
+#[expect(dead_code, reason = "doc.draw does not draw yet")]
+struct DrawParams {
+    /// The file the block is in; `-` is standard input. Omitted: the
+    /// current document.
+    #[serde(default)]
+    path: Option<String>,
+    /// The id of the code block, as `doc.blocks` gives it.
+    block: String,
+    /// The most cells a row may take. Default 80.
+    #[serde(default)]
+    width: Option<usize>,
+    /// What the diagram is drawn with. Default `unicode`.
+    #[serde(default)]
+    glyphs: DrawGlyphs,
+}
+
 #[derive(Deserialize, JsonSchema)]
 struct LinksParams {
     /// The markdown file whose links to list; `-` is standard input, as
@@ -228,6 +257,7 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
     registry.insert_state(Highlights::new(bus.clone()))?;
     registry.insert_state(Links::default())?;
     registry.insert_state(Formats::default())?;
+    registry.insert_state(Drawings::default())?;
     registry.insert_state(DataOutlines::new(bus.clone()))?;
     registry.insert_state(Watch::default())?;
     registry.register_with_context(
@@ -284,6 +314,27 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
                 }
             };
             Ok(BlocksResult { blocks })
+        },
+    )?;
+    registry.register_with_context(
+        CommandSpec::new(
+            "doc.draw",
+            Layer::Primitive,
+            Stability::Unstable,
+            "Draws the diagram of a code block in the language `mermaid` as \
+             rows of text no wider than `width`, by a job of any size of \
+             diagram. The job's result is `block`, `width` (what the widest \
+             row takes) and `rows`, each a list of runs with their `text` \
+             and `role` (`node`, `edge`, `label`, `group` or `blank`); or \
+             `block` and the `reason` why it is not drawn: `unsupported`, a \
+             kind of diagram that is not drawn as text; `invalid`; \
+             `too_large`; or `too_narrow`, with a width in `needs` that is \
+             enough. Error 1002 (doc.not_a_diagram) for a block that is \
+             not such a code block, 1001 (doc.block_not_found) for an id \
+             the document does not have.",
+        ),
+        |_: &mut Context<'_, Open>, _: DrawParams| {
+            Err::<Handle, _>(Error::internal("doc.not_drawn", "nothing is drawn yet"))
         },
     )?;
     registry.register_with_context(

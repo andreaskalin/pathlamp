@@ -21,6 +21,7 @@ use crate::commands::{
 };
 use crate::config_files::{ConfigIssue, ConfigLoad};
 use crate::data_outline::DataOutlines;
+use crate::draw::Drawings;
 use crate::format::{Format, Formats};
 use crate::highlight;
 use crate::index::Indexing;
@@ -639,6 +640,17 @@ impl Session {
         self.registry
             .state_mut::<Formats>()
             .expect("the format slot is inserted at registration")
+            .hold(hook);
+    }
+
+    /// Sets a hook that every drawing job's worker calls once, on its
+    /// own thread, before it draws. A test holds a job with it. Not part
+    /// of the command API.
+    #[doc(hidden)]
+    pub fn hold_drawing(&mut self, hook: impl Fn() + Send + Sync + 'static) {
+        self.registry
+            .state_mut::<Drawings>()
+            .expect("the drawing slot is inserted at registration")
             .hold(hook);
     }
 

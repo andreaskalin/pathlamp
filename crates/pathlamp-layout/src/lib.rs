@@ -333,6 +333,12 @@ pub struct LayoutOptions {
     /// (the default) lays such a block out as its source text. Part of
     /// what makes a layout reusable.
     pub format: Option<Arc<pathlamp_data::Plan>>,
+    /// The finished drawings of diagrams, by block id, for code blocks at
+    /// any depth: such a block is laid out as the rows of its drawing in
+    /// its own frame, as wide as the drawing needs. A block without an
+    /// entry is laid out as its source; layout never draws. Part of what
+    /// makes a layout reusable.
+    pub drawings: BTreeMap<BlockId, Arc<pathlamp_draw::TextDrawing>>,
 }
 
 impl Default for LayoutOptions {
@@ -348,6 +354,7 @@ impl Default for LayoutOptions {
             wrap_lines: true,
             entry_lead: 0,
             format: None,
+            drawings: BTreeMap::new(),
         }
     }
 }

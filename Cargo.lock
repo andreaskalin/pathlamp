@@ -1014,6 +1014,7 @@ dependencies = [
  "pathlamp-command",
  "pathlamp-config",
  "pathlamp-data",
+ "pathlamp-draw",
  "pathlamp-ext",
  "pathlamp-fs",
  "pathlamp-git",
@@ -1140,6 +1141,7 @@ name = "pathlamp-layout"
 version = "0.2.0"
 dependencies = [
  "pathlamp-data",
+ "pathlamp-draw",
  "pathlamp-markdown",
  "pathlamp-model",
  "pathlamp-text",
@@ -1289,6 +1291,7 @@ dependencies = [
  "insta",
  "pathlamp-core",
  "pathlamp-data",
+ "pathlamp-draw",
  "pathlamp-index",
  "pathlamp-keymap",
  "pathlamp-layout",
