@@ -323,6 +323,20 @@ pub struct CapsReport {
     pub(crate) may_ask_pictures: bool,
 }
 
+impl CapsReport {
+    /// Whether `osc52` is false because the terminal is VTE, which reads
+    /// the sequence and drops it, as `VTE_VERSION` or its reply told. A
+    /// plain xterm has no other ground for such a `false`.
+    pub fn vte_drops_osc52(&self) -> bool {
+        !self.caps.osc52
+            && match self.sources.osc52 {
+                Source::Query => true,
+                Source::Env => self.may_be_vte,
+                Source::Override | Source::Default => false,
+            }
+    }
+}
+
 /// User overrides, one optional value per field.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Overrides {
@@ -379,6 +393,9 @@ pub struct Overrides {
 ///   is not in the allow-list. The variable leaks into what a shell there
 ///   starts, so it does not count under a multiplexer, screen (`STY`)
 ///   among them.
+/// * VTE of any version reads OSC 52 and does nothing with it: where the
+///   variable counts, `osc52` is `false` from `env`, a known lack and not
+///   the default.
 /// * Title: the window title (OSC 2) and xterm's title stack; claimed by
 ///   xterm-like and modern terminals and by the multiplexers, not by the
 ///   console class (`linux`, `ansi`, `vt*`) or `dumb`, nor assumed
@@ -435,11 +452,15 @@ pub fn detect_on(
         && !term.is_some_and(is_tmux_or_screen);
     let vte = may_be_vte && var("VTE_VERSION").is_some_and(|version| is_capable_vte(&version));
     let vt_console = vt_console && term.is_none();
-    let rules = if vt_console {
+    let mut rules = if vt_console {
         Rules::for_vt_console(var("WT_SESSION").is_some())
     } else {
         Rules::for_term(term, multiplexer == Some(Multiplexer::Tmux), vte)
     };
+    // VTE of any version reads OSC 52 and drops it.
+    if may_be_vte && var("VTE_VERSION").is_some_and(|version| vte_number(&version).is_some()) {
+        rules.osc52 = Some(false);
+    }
 
     let (color, color_source) = pick(
         overrides.color,
@@ -604,13 +625,18 @@ fn is_tmux_or_screen(term: &str) -> bool {
     term.starts_with("tmux") || term.starts_with("screen")
 }
 
-/// Whether `version`, as `VTE_VERSION` and the reply to XTVERSION have
-/// it (major times 10000, minor times 100 and micro), is 0.52.0 or
-/// later: from there on VTE draws italics, strikethrough, curly
-/// underlines and OSC 8 links. Anything but digits is no version.
+/// The version of VTE that `version` names, as `VTE_VERSION` and the
+/// reply to XTVERSION have it (major times 10000, minor times 100 and
+/// micro). Anything but digits is no version, and neither is 0.
+pub(crate) fn vte_number(version: &str) -> Option<u32> {
+    let digits = version.bytes().all(|byte| byte.is_ascii_digit());
+    version.parse().ok().filter(|number| digits && *number > 0)
+}
+
+/// Whether `version` is VTE 0.52.0 or later: from there on VTE draws
+/// italics, strikethrough, curly underlines and OSC 8 links.
 pub(crate) fn is_capable_vte(version: &str) -> bool {
-    version.bytes().all(|byte| byte.is_ascii_digit())
-        && version.parse::<u32>().is_ok_and(|number| number >= 5200)
+    vte_number(version).is_some_and(|number| number >= 5200)
 }
 
 fn is_rgb_term(term: &str) -> bool {

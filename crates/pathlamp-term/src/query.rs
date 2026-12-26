@@ -33,7 +33,8 @@
 //! query and the cell size, both before DA1, mean pictures.
 //! `VTE(version)` to XTVERSION says what `VTE_VERSION` says to
 //! [`crate::detect`], where that variable is missing, as over ssh, and
-//! counts only where the variable would. Everything else is
+//! counts only where the variable would: DA1 listing 52 still wins over
+//! what it says of OSC 52. Everything else is
 //! recorded in the report's [`QueryReport`] for the detections that
 //! interpret it (colour depth); the OSC 11 reply decides the
 //! background, light or dark.
@@ -50,7 +51,7 @@ use std::time::{Duration, Instant};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use crate::caps::is_capable_vte;
+use crate::caps::{is_capable_vte, vte_number};
 use crate::{Background, Caps, CapsReport, CellSize, ColorDepth, Images, Source, UnderlineStyle};
 
 /// The deadline when nothing else is configured.
@@ -456,8 +457,14 @@ impl Engine {
                 if implies_truecolor(&text) {
                     upgrade_color(&mut report.caps.color, &mut report.sources.color);
                 }
-                if report.may_be_vte && vte_version(&text).is_some_and(is_capable_vte) {
-                    let (caps, sources) = (&mut report.caps, &mut report.sources);
+                let vte = vte_version(&text).filter(|_| report.may_be_vte);
+                let (caps, sources) = (&mut report.caps, &mut report.sources);
+                // VTE of any version drops OSC 52: the default `false` is
+                // now known. The environment's word and DA1's stay.
+                if vte.and_then(vte_number).is_some() && sources.osc52 == Source::Default {
+                    set_value(&mut caps.osc52, &mut sources.osc52, false);
+                }
+                if vte.is_some_and(is_capable_vte) {
                     add_value(&mut caps.italic, &mut sources.italic, true);
                     add_value(&mut caps.strikethrough, &mut sources.strikethrough, true);
                     add_value(&mut caps.osc8, &mut sources.osc8, true);
