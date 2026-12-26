@@ -20,13 +20,20 @@
 //! * The deadline (1000 ms by default) ends the batch: whatever did not
 //!   reply keeps its value from the environment.
 //! * Overrides beat every reply.
+//! * What concerns pictures, the graphics query and the cell size, is
+//!   not asked in tmux and GNU screen, which take a graphics sequence
+//!   for a title. After a resize the cell size alone is asked for again,
+//!   before the next frame, where the terminal showed that it has
+//!   pictures; that question has a deadline of its own, and says nothing
+//!   of the batch.
 //!
 //! What a reply does to [`Caps`] here is only what the reply itself
 //! settles: DA1 listing 52 means OSC 52 works, and the DECRQM report
-//! for mode 2026 decides synchronised output. `VTE(version)` to
-//! XTVERSION says what `VTE_VERSION` says to [`crate::detect`], where
-//! that variable is missing, as over ssh, and counts only where the
-//! variable would. Everything else is
+//! for mode 2026 decides synchronised output. An `OK` to the graphics
+//! query and the cell size, both before DA1, mean pictures.
+//! `VTE(version)` to XTVERSION says what `VTE_VERSION` says to
+//! [`crate::detect`], where that variable is missing, as over ssh, and
+//! counts only where the variable would. Everything else is
 //! recorded in the report's [`QueryReport`] for the detections that
 //! interpret it (colour depth); the OSC 11 reply decides the
 //! background, light or dark.
@@ -258,14 +265,20 @@ pub struct Engine {
     graphics_ok: bool,
     /// The batch's cell size came, whether or not an override beats it.
     cell_size_came: bool,
-    /// A resize since the cell size was last asked for.
-    resized: bool,
-    /// How many times it was asked for after a resize without a reply.
-    /// A reply too late to count is one all the same, so that it does
-    /// not stand for the reply to a later question.
+    question: Question,
+}
+
+/// The question for the cell size after a resize.
+#[derive(Debug, Clone, Default)]
+struct Question {
+    /// The terminal was resized since it was last asked.
+    wanted: bool,
+    /// When it was last asked.
+    sent: Option<Instant>,
+    /// How many times it was asked without a reply. A reply too late to
+    /// count is one all the same, so that it does not stand for the
+    /// reply to a later question.
     unanswered: u32,
-    /// When it was last asked for after a resize.
-    asked_again: Option<Instant>,
 }
 
 impl Engine {
@@ -291,9 +304,7 @@ impl Engine {
             skipped: false,
             graphics_ok: false,
             cell_size_came: false,
-            resized: false,
-            unanswered: 0,
-            asked_again: None,
+            question: Question::default(),
         }
     }
 
@@ -311,9 +322,7 @@ impl Engine {
             skipped: true,
             graphics_ok: false,
             cell_size_came: false,
-            resized: false,
-            unanswered: 0,
-            asked_again: None,
+            question: Question::default(),
         }
     }
 
@@ -341,13 +350,13 @@ impl Engine {
         if !fenced && self.batch_deadline(now).is_some() {
             return None;
         }
-        let resized = std::mem::take(&mut self.resized);
+        let wanted = std::mem::take(&mut self.question.wanted);
         let sources = &self.report.sources;
-        if !resized || sources.images != Source::Query || sources.cell_size == Source::Override {
+        if !wanted || sources.images != Source::Query || sources.cell_size == Source::Override {
             return None;
         }
-        self.unanswered += 1;
-        self.asked_again = Some(now);
+        self.question.unanswered += 1;
+        self.question.sent = Some(now);
         Some(Query::CellSize.bytes())
     }
 
@@ -355,7 +364,7 @@ impl Engine {
     /// the cell size again, where the terminal said that it shows
     /// pictures. A batch still to be sent asks for it anyway.
     pub fn resized(&mut self) {
-        self.resized = self.sent.is_some();
+        self.question.wanted = self.sent.is_some();
     }
 
     /// The deadline, while the batch or the question after a resize is
@@ -370,8 +379,8 @@ impl Engine {
     }
 
     fn question_deadline(&self, now: Instant) -> Option<Instant> {
-        let deadline = self.asked_again? + self.timeout;
-        (self.unanswered > 0 && now < deadline).then_some(deadline)
+        let deadline = self.question.sent? + self.timeout;
+        (self.question.unanswered > 0 && now < deadline).then_some(deadline)
     }
 
     /// Takes `reply` if it answers an open query of a batch that is
@@ -379,10 +388,10 @@ impl Engine {
     /// resize, and returns whether that changed the caps.
     pub fn answer(&mut self, reply: Reply, now: Instant) -> bool {
         if let Reply::CellSize(size) = reply
-            && self.unanswered > 0
+            && self.question.unanswered > 0
         {
             let in_time = self.question_deadline(now).is_some();
-            self.unanswered -= 1;
+            self.question.unanswered -= 1;
             if !in_time {
                 return false;
             }
@@ -653,8 +662,8 @@ pub fn caps() -> Option<Caps> {
         .map(|engine| engine.report(Instant::now()).caps)
 }
 
-/// When the batch is out and not over: the time it will be over at
-/// the latest.
+/// When the batch, or the question after a resize, is out and not
+/// over: the time it will be over at the latest.
 pub fn deadline() -> Option<Instant> {
     engine()
         .as_ref()
@@ -670,9 +679,10 @@ pub fn answer(reply: Reply) -> bool {
     changed
 }
 
-/// Waits until the batch is over: answered, or the deadline passed.
-/// Returns at once when no batch is out. The replies are read
-/// meanwhile by whoever reads the input, which must still be running.
+/// Waits until the batch and the question after a resize are over:
+/// answered, or the deadline passed. Returns at once when neither is
+/// out. The replies are read meanwhile by whoever reads the input, which
+/// must still be running.
 pub fn settle() {
     let mut guard = engine();
     while let Some(deadline) = guard
