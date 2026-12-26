@@ -57,7 +57,7 @@ published moves on in the same way.
 * [ ] [A name in an empty list is looked up in the list's project](milestone-5-after-0-2/empty-list-asks-its-project.md) — 2 pts (found 2026-12-26 by the second review of callers-list-fills-itself; older; split roles)
 * [ ] [The history pane shows the line the reader is on](milestone-5-after-0-2/history-pane-current-line.md) — 1 pts (found 2026-12-26 by the same review; older; split roles)
 * [ ] [The vi profile has a key for the lines that match](milestone-5-after-0-2/filter-key-in-vi.md) — 1 pts (Andreas, 2026-12-26, P121; low priority; split roles)
-* [ ] [A list made while the index is built fills itself in](milestone-5-after-0-2/callers-list-fills-itself.md) — 3 pts (found 2026-12-26 by code 3's demo; split roles)
+* [x] [A list made while the index is built fills itself in](milestone-5-after-0-2/callers-list-fills-itself.md) — 3 pts (found 2026-12-26 by code 3's demo; split roles)
 * [x] [Pairing and sending say what happened](milestone-5-after-0-2/send-says-what-happened.md) — 2 pts (found 2026-12-26 by ext 3's demo; 0.2.0 has it; split roles)
 * [ ] [The send key asks which pane, and remembers it](milestone-5-after-0-2/send-picks-the-pane.md) — 5 pts (Andreas, 2026-12-26, ext 3's demo, P119; after send-says-what-happened; split roles)
 * [ ] [One key sends the selection to the agent](milestone-5-after-0-2/send-key.md) — 3 pts (split from the story above, 2026-12-26; P119; split roles)

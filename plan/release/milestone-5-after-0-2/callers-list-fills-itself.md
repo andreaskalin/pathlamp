@@ -34,12 +34,32 @@ so that I do not have to ask again.
 
 ## Acceptance criteria
 
-- [ ] A callers list asked for while the index is built is replaced by the complete one when the
+- [x] A callers list asked for while the index is built is replaced by the complete one when the
       index is ready, without a key.
-- [ ] A list with lines keeps the reader's line when it is filled in.
-- [ ] A list the reader has left is not brought to the front.
+- [x] A list with lines keeps the reader's line when it is filled in.
+- [x] A list the reader has left is not brought to the front.
 
 ## Execution notes
 
 * **Crates:** pathlamp-core, pathlamp-tui. **Split roles** (P100). Reviewed before the merge (view).
 * **Points:** 3. **Model:** sonnet (writer), opus (implementer).
+
+## As built (2026-12-26)
+
+* The session keeps the question of every list whose answer was not complete
+  (`crates/pathlamp-core/src/commands/sym/fill.rs`); the viewer asks for it again when the job it waits
+  for ends (`Session::fill_list`, not a command) and puts the answer in the list's place, one revision
+  higher (`Open::refill`). Cursor, view, marks, history entries and a search stay on their entry.
+* All four commands (`sym.definition`, `sym.references`, `sym.callers`, `sym.callees`), from a key or
+  the `:` prompt. An open prompt delays the filling; only leaving the list cancels it. What a script
+  asks is answered once.
+* From the first review: a list is made again from the index of its own project only, which is
+  indexed again when another's took its place; an index job started again is waited for; a provider
+  whose job was cancelled has not answered, and the list does not say it is complete.
+* Contracts: `docs/command-signatures.md` (the four rows; `sym.callers` now says all it returns) and a
+  sentence in `docs/architecture.md`.
+* Filed: empty-list-asks-its-project, history-pane-current-line.
+
+**Verified** 2026-12-26 by the orchestrator: `xtask red` 7 of 7 and 1 of 1; two opus reviews with random
+walks (one and two projects, providers); the full `ci` at `e0f091a2`, `main` later only in `plan/`. A first
+run failed on one timing test alone (ansi-ratio-on-runners).
