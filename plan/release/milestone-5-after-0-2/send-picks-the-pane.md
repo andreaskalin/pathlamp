@@ -40,9 +40,37 @@ so that I never type a pane id or a command to send code.
 * Outside a multiplexer, inside both, or in kitty and wezterm, which have no list: the message says
   what to type (`send.no_pane_list` has it).
 
+* **Settled by the orchestrator, 2026-12-26** (the contract is in `docs/command-signatures.md`, rows
+  `prompt.open`, `prompt.accept` and `user.send_panes`):
+  * The list comes from a job. The prompt opens at once and says `listing panes…`; the rows come in
+    under what is typed. With no other pane it says so, and Enter does nothing.
+  * A row shows the command, the directory, the title and the id, and `paired` for the pane that is.
+    An empty line keeps the order of `user.send_panes`; what is typed filters as the file finder
+    does, on command, directory and id. The title comes from the program in the pane, so it is
+    shown and never matched: a pane cannot call itself `claude`.
+  * No document is opened, no history entry is made, and `results:user.send_panes` is untouched.
+  * Enter while the list is still read, or with no row left, sends nothing and leaves the prompt open.
+  * **Changed** means that the pane's command is not the one its row showed: the reader picked an agent
+    and must not paste into the shell it left behind. It is not paired either.
+  * A pane refused at the pick (gone, changed, the viewer's own) sends nothing; the prompt is open
+    again with the reason, the rows read anew and the same text kept. A list that cannot be read is
+    an error told on the status line, and the prompt closes.
+  * **Settled after the review, 2026-12-26:** Enter takes only a row that the reader has seen selected
+    and chose. After a refused pick no row is selected: `down` selects the first, `up` the last, and
+    typing the first that matches; until then Enter sends nothing. So an Enter held down, or pressed
+    twice, never pastes into the shell an agent left behind, nor into the row that took its place.
+    Enter before the rows have been drawn once is as Enter while the list is read.
+  * Of several pairings under way the newest that **succeeds** holds: one that is refused, fails or is
+    taken back changes nothing, whenever it was started.
+  * A selection made with `V` or `v` is lost when a prompt opens: older, prompt-keeps-the-selection.
+  * A send that fails after the pairing keeps the pairing, and is told as `user.send`'s.
+  * The mouse works as in the file finder.
+  * `user.send`'s memory of the last target and template is set by a delivery from here too.
+  * No key: that is the next story. Reached by `:prompt.open kind=panes` with a selection.
+
 ## Acceptance criteria
 
-- [ ] With a selection, a command opens the list, agents first, and Enter on a row pairs with that
+- [ ] With a selection, `prompt.open kind=panes` opens the list, agents first, and Enter on a row pairs with that
       pane and delivers the text there; a later send goes there without the list.
 - [ ] Escape in the list sends nothing and keeps the selection, the place and an earlier pairing.
 - [ ] Nothing is pasted before a pick, also with one agent in the list (P92).

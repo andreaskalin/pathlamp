@@ -230,7 +230,9 @@ impl FrontEnd for Client {
         if let Some(title) = window_title(session) {
             self.set_title(&title)?;
         }
-        Client::present(self, screen, full)
+        Client::present(self, screen, full)?;
+        crate::prompt::drawn(session, size.height, size.width);
+        Ok(())
     }
 }
 
