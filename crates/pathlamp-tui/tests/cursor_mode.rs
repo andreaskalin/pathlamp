@@ -2,9 +2,9 @@
 //! on, `sel.start` anchors at the cursor's character and the motions of
 //! the column cursor move the selection's free end, the character under
 //! the cursor included; `sel.yank target=selection` copies and leaves
-//! the mode; a jump, a pane taking the focus and the prompt opening
-//! leave it; and the key context is `cursor` while it lasts. The keys
-//! are in `cursor_mode_keys.rs`.
+//! the mode; a jump and a pane taking the focus leave it, the command
+//! prompt does not; and the key context is `cursor` while it lasts. The
+//! keys are in `cursor_mode_keys.rs`.
 
 mod column_motions_common;
 mod mouse_common;
@@ -403,14 +403,16 @@ fn a_pane_opened_without_the_focus_does_not_leave_the_mode() {
 }
 
 #[test]
-fn the_prompt_opening_leaves_the_mode() {
+fn the_command_prompt_opening_keeps_the_mode() {
     let (mut view, _tmp) = in_the_mode_with_a_selection();
 
     ok(&mut view, "prompt.open", json!({ "kind": "command" }));
-    left(&mut view);
+    assert!(column_is_on(&mut view));
+    assert_eq!(selected(&mut view).as_deref(), Some("three f"));
 
     ok(&mut view, "prompt.abort", json!({}));
-    left(&mut view);
+    assert!(column_is_on(&mut view));
+    assert_eq!(selected(&mut view).as_deref(), Some("three f"));
 }
 
 #[test]

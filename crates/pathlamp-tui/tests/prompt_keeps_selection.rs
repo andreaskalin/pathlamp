@@ -35,3 +35,45 @@ fn sel_yank_typed_in_the_command_prompt_copies_the_selection_and_leaves_as_y_doe
         }
     }
 }
+
+// ---- escape -----------------------------------------------------------
+
+#[test]
+fn escape_from_the_command_prompt_gives_back_the_mode_and_the_selection() {
+    assert_every_way(nothing, |view, _| {
+        key(view, ":");
+        key(view, "esc");
+    });
+}
+
+#[test]
+fn escape_after_typing_in_the_command_prompt_gives_them_back() {
+    assert_every_way(nothing, |view, _| {
+        key(view, ":");
+        chars(view, "jjlv Vy");
+        key(view, "esc");
+    });
+}
+
+#[test]
+fn escape_from_the_command_prompt_opened_with_alt_x_gives_them_back() {
+    let found = difference("emacs", "V j", nothing, |view, _| {
+        key(view, "alt-x");
+        key(view, "esc");
+    });
+    assert_eq!(found, None);
+}
+
+/// `prompt.open kind=<kind>` and Escape.
+fn assert_escape_from(kind: &str) {
+    assert_every_way(nothing, |view, _| {
+        ok(view, "prompt.open", json!({ "kind": kind }));
+        key(view, "esc");
+    });
+}
+
+/// Whether the last row is the status line, with the document's name, and
+/// not a prompt's.
+fn status_is_the_documents(view: &mut pathlamp_tui::EventLoop) -> bool {
+    status(view).contains("doc.txt")
+}

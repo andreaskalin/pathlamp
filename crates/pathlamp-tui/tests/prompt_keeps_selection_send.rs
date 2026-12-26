@@ -231,6 +231,46 @@ fn the_list_of_panes_opened_by_a_command_sends_the_selection() {
     );
 }
 
+#[test]
+fn escape_from_the_list_of_panes_gives_back_the_mode_and_the_selection() {
+    isolated(
+        "escape_from_the_list_of_panes_gives_back_the_mode_and_the_selection",
+        |dir| {
+            let mut different = Vec::new();
+            for profile in PROFILES {
+                for before in ways(profile).into_iter().take(4) {
+                    for from_the_prompt in [false, true] {
+                        let mut control = sender(dir, profile);
+                        keys(&mut control, &before);
+                        let wanted = then(&mut control);
+
+                        let mut view = sender(dir, profile);
+                        keys(&mut view, &before);
+                        if from_the_prompt {
+                            typed(&mut view, OPEN);
+                        } else {
+                            ok(&mut view, "prompt.open", json!({ "kind": "panes" }));
+                        }
+                        wait_listed(&mut view);
+                        key(&mut view, "j");
+                        key(&mut view, "esc");
+
+                        let got = then(&mut view);
+                        if got != wanted {
+                            different.push(format!(
+                                "{profile} `{before}`, from the prompt {from_the_prompt}: {} for {}",
+                                got[0], wanted[0]
+                            ));
+                        }
+                        assert!(pasted(dir).is_empty());
+                    }
+                }
+            }
+            assert!(different.is_empty(), "{}", different.join("\n"));
+        },
+    );
+}
+
 // What is right already: the text a selection made without the keyboard
 // is sent as, which the tests above expect of one made with them.
 
