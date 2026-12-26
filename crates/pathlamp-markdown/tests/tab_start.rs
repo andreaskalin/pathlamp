@@ -1,6 +1,6 @@
 //! A text span after a tab that is a list item's whole indent starts at its
-//! first byte: comrak counts the columns of such a line in expanded columns,
-//! and the start must not be one byte late.
+//! first byte: comrak 0.55 counted the columns of such a line in expanded
+//! columns, and the start must not be one byte late.
 
 use pathlamp_markdown::parse;
 use pathlamp_model::{Block, BlockKind, Span, SpanKind};

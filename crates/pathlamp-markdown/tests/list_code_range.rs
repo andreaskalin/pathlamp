@@ -1,5 +1,5 @@
 //! An indented code block inside a list item covers all its lines: comrak
-//! reports its end at its start column, which the repair replaces.
+//! 0.55 reported its end at its start column.
 
 use pathlamp_markdown::parse;
 use pathlamp_model::{Block, BlockKind, Document};

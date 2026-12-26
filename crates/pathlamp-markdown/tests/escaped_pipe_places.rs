@@ -1,6 +1,6 @@
 //! Release 2, escaped-pipe-above-table. In the lines right above a table
-//! comrak reads `\|` as `|`, as in a cell, so its columns after one are
-//! short of the source. Also: the table with a header only in a quote, a
+//! `\|` is read as `|`, as in a cell, and the columns of comrak 0.55 after
+//! one were short of the source. Also: the table with a header only in a quote, a
 //! list and a footnote, a code span over two lines, and a byte order mark
 //! before a link definition.
 
@@ -73,7 +73,7 @@ fn markup_after_an_escaped_pipe() {
     above(r"日\|*é*\| x", &[r"日\|", "*é*", "é", r"\| x"]);
 }
 
-/// `\\|` is a backslash and a pipe, which comrak leaves alone; `\\\|` is
+/// `\\|` is a backslash and a pipe, which stay as they are; `\\\|` is
 /// reduced once.
 #[test]
 fn markup_after_an_escaped_backslash_and_an_escaped_pipe() {

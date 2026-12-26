@@ -30,7 +30,8 @@
 //! * `code`, fenced: from the opening fence through the closing fence;
 //!   an unclosed fence runs to the end of its last content line.
 //!   Indented: from the first character after the four columns of
-//!   indent on the first line through the last non-blank code line.
+//!   indent on the first line through the last non-blank code line; a line
+//!   indented further keeps the rest of its indent.
 //! * `rule`: the thematic break line's characters.
 //! * `html`: the raw HTML lines of the block. The literal text is the
 //!   slice of the store at this range; the parser never interprets it.
@@ -46,15 +47,13 @@
 //!   is an empty list. Rows are padded to the column count and cut to it,
 //!   as GFM says. `alignments` come from the delimiter row and `widths`
 //!   holds per column the display width of the widest cell's plain text
-//!   (`WidthOptions::default()`), unwrapped. In a cell, comrak reduces
-//!   `\|` to `|` before parsing and reports later positions one byte too
-//!   early per escape; they are mapped back onto the source. It also
-//!   counts the columns of every row from where the header starts, so all
-//!   places in a row that starts elsewhere are moved by the difference.
-//!   The cells' bounds come from the row's own source line, split on
-//!   unescaped pipes; a cell whose place disagrees with them, or whose
-//!   spans are unusable, is one text span of its source. Cell spans never overlap, and a span
-//!   with text never has an empty range.
+//!   (`WidthOptions::default()`), unwrapped. In a cell and in the paragraph
+//!   right above a table `\|` is read as `|`, also in code, and its source
+//!   has the backslash. A pipe after a backslash that is escaped itself belongs
+//!   to the cell too, as in GitHub's parser, and `\\|` is read as anywhere else.
+//!   Past half a million missing cells in a document, or as many as it has
+//!   bytes, comrak ends the table: the rows after that are a paragraph.
+//!   Cell spans never overlap, and a span with text never has an empty range.
 //! * `item` with `task`: `Some(true)` for `[x]` or `[X]`, `Some(false)`
 //!   for `[ ]`. The marker belongs to the item's range but to none of its
 //!   children: the item's paragraph starts after `[x] `.
@@ -75,50 +74,40 @@
 //! A range never includes a trailing line terminator or trailing blank
 //! lines, and always lies inside its parent's range.
 //!
-//! # Repairs of comrak's positions
+//! # What comrak is not taken at its word for
 //!
-//! * comrak ends some blocks (list items, indented code) on the blank
-//!   line after them, with column 0 (`11:0`). Trailing line terminators
-//!   and whitespace-only lines are trimmed off every range.
-//! * A list's range is recomputed from its first and last item, since
-//!   comrak can extend it into a directly following list.
+//! comrak's positions are right for nearly everything, and are used as they
+//! are. The rest is:
+//!
 //! * Positions are clamped to the text and moved to a character boundary,
 //!   and a child range is clamped into its parent's range, so no input
 //!   can produce an invalid range.
 //! * NUL bytes are replaced by a space before parsing: comrak would
 //!   substitute the three-byte U+FFFD and shift every later column of
 //!   the line. The text in the store is untouched.
-//! * comrak ends an indented code block inside a list item at its start
-//!   column. The block ends at the last non-blank character of the last
-//!   line it covers, found from its start line and the number of lines of
-//!   its `literal`; the blocks that end with it reach it too. Code
-//!   columns beyond the four of indent are code: a line indented eight
-//!   spaces under an item whose content starts at column 3 keeps one
-//!   leading space.
-//! * comrak ends an unclosed fence in a list item or a footnote at its
-//!   start when a blank line follows. It ends with the last line of its
-//!   `literal` that is not blank, and the blocks that end with it reach it
-//!   too.
-//! * comrak ends a table without counting what the blocks around it take off
-//!   the start of its last line, and a rule likewise. Both end with that
-//!   line, spaces after a rule included, and the blocks that end with them
-//!   reach it too.
+//! * comrak ends a cell at the pipe of a `\\|`, and what is then a cell too
+//!   many is not shown. It is given one other character of three bytes for a
+//!   `\\|`, which is put back in what it reads.
+//! * comrak takes the link reference definitions at the start of a paragraph
+//!   or a setext heading out of it. It is asked to leave them in the tree, and
+//!   the block starts at the first of them; its spans start after the last. It
+//!   then sees no marker of a task after them, so that is read here.
+//! * comrak ends an unclosed fence at its last line that is not blank. In a
+//!   quote the empty `>` lines after that are lines of the code too.
 //!
 //! # Nesting cap
 //!
 //! The model is a recursive tree (ids, serialisation and drop all
 //! recurse), so pathological nesting must not reach it. Blocks nested
 //! deeper than [`MAX_DEPTH`] levels keep their own block but lose their
-//! children. The walk itself is iterative.
+//! children. The walk itself is iterative. comrak reads the markers of lists
+//! and footnotes past its own cap of 100 as text, so that only quotes can
+//! nest that deep.
 
 mod blocks;
-mod definitions;
 mod inlines;
-mod joined;
 mod links;
 mod outline;
-mod places;
-mod prefix;
 pub use inlines::MAX_SPAN_DEPTH;
 pub use outline::{Heading, Slugger, outline};
 
@@ -162,5 +151,7 @@ pub(crate) fn options() -> Options<'static> {
     ext.alerts = true;
     // Keep footnote definitions where they are written, in source order.
     options.parse.leave_footnote_definitions = true;
+    // They tell where the block of the text under them starts.
+    options.parse.leave_link_reference_definitions = true;
     options
 }

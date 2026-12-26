@@ -44,7 +44,7 @@ of date; regenerate it with `XTASK_BLESS=1 cargo xtask third-party`.
 | clap_lex | 1.1.1 | MIT OR Apache-2.0 |
 | clap_mangen | 0.3.3 | MIT OR Apache-2.0 |
 | compact_str | 0.9.1 | MIT |
-| comrak | 0.55.0 | BSD-2-Clause |
+| comrak | 1.4.0 | BSD-2-Clause |
 | console | 0.16.6 | MIT |
 | crc32fast | 1.5.2 | MIT OR Apache-2.0 |
 | crossbeam-deque | 0.8.8 | MIT OR Apache-2.0 |
@@ -69,6 +69,8 @@ of date; regenerate it with `XTASK_BLESS=1 cargo xtask third-party`.
 | errno | 0.3.14 | MIT OR Apache-2.0 |
 | fancy-regex | 0.16.2 | MIT |
 | fastrand | 2.5.0 | Apache-2.0 OR MIT |
+| fearless_simd | 1.4.0 | Apache-2.0 OR MIT |
+| fearless_simd_macros | 0.1.0 | Apache-2.0 OR MIT |
 | filedescriptor | 0.8.3 | MIT |
 | find-msvc-tools | 0.1.15 | MIT OR Apache-2.0 |
 | finl_unicode | 1.5.0 | (MIT OR Apache-2.0) AND Unicode-DFS-2016 |
@@ -91,7 +93,6 @@ of date; regenerate it with `XTASK_BLESS=1 cargo xtask third-party`.
 | instability | 0.3.14 | MIT |
 | itertools | 0.14.0 | MIT OR Apache-2.0 |
 | itoa | 1.0.18 | MIT OR Apache-2.0 |
-| jetscii | 0.5.3 | MIT OR Apache-2.0 |
 | kasuari | 0.4.12 | MIT OR Apache-2.0 |
 | kqueue | 1.2.1 | MIT |
 | kqueue-sys | 1.1.2 | MIT |
@@ -105,6 +106,7 @@ of date; regenerate it with `XTASK_BLESS=1 cargo xtask third-party`.
 | log | 0.4.34 | MIT OR Apache-2.0 |
 | lru | 0.18.5 | MIT |
 | memchr | 2.8.3 | Unlicense OR MIT |
+| memchr-n | 0.1.10 | MIT OR Apache-2.0 |
 | miniz_oxide | 0.9.1 | MIT OR Zlib OR Apache-2.0 |
 | mio | 1.2.3 | MIT |
 | nix | 0.28.0 | MIT |
@@ -121,10 +123,10 @@ of date; regenerate it with `XTASK_BLESS=1 cargo xtask third-party`.
 | palette_math | 0.7.7 | MIT OR Apache-2.0 |
 | parking_lot | 0.12.5 | MIT OR Apache-2.0 |
 | parking_lot_core | 0.9.12 | MIT OR Apache-2.0 |
-| phf | 0.13.1 | MIT |
-| phf_codegen | 0.13.1 | MIT |
-| phf_generator | 0.13.1 | MIT |
-| phf_shared | 0.13.1 | MIT |
+| phf | 0.14.0 | MIT |
+| phf_codegen | 0.14.0 | MIT |
+| phf_generator | 0.14.0 | MIT |
+| phf_shared | 0.14.0 | MIT |
 | portable-atomic | 1.15.0 | Apache-2.0 OR MIT |
 | portable-pty | 0.9.0 | MIT |
 | powerfmt | 0.2.0 | MIT OR Apache-2.0 |

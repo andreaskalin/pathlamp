@@ -1,7 +1,7 @@
 //! Spans that are not plain text, and the texts after them, on a line that
 //! starts with a tab that is a nested list item's indent.
 //!
-//! comrak reports every column on such a line (start and end, of every node)
+//! comrak 0.55 had every column on such a line (start and end, of every node)
 //! shifted by the columns of the tab left over after the outer item's
 //! content column. Each test states the byte ranges that are true and the
 //! bytes they cover. The model's rule: emphasis, strong, strike, code, link

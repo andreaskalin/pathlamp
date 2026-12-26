@@ -1,6 +1,6 @@
-//! A backslash that is itself escaped does not escape the pipe after it:
-//! comrak leaves `\\|` in a cell as it is, so the places after it are right
-//! (release 2, inline-places-parser).
+//! What follows a `\\|` in a cell has its own source: the pipe belongs to the
+//! cell, and no backslash is taken out before it, as one is of a `\|`
+//! (release 2, inline-places-parser). See also `pipe_after_backslashes.rs`.
 
 use pathlamp_markdown::parse;
 use pathlamp_model::Span;

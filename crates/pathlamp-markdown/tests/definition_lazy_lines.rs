@@ -31,8 +31,8 @@ fn sources(md: &str) -> (Vec<&str>, &str) {
     (out, own)
 }
 
-/// The indent of a lazy line is no text, as on any other line, and a
-/// definition is one only where it starts its line.
+/// The indent of a lazy line is no text, as on any other line, also before
+/// a definition.
 #[test]
 fn the_indent_of_a_lazy_first_line_of_text() {
     let spans = ["b ", "*c*", "c"];
@@ -40,10 +40,7 @@ fn the_indent_of_a_lazy_first_line_of_text() {
     assert_eq!(sources("> [z]: /z\n[y]: /y\n  b *c*\n").0, spans);
     assert_eq!(sources("1. - [z]: /z\n\t b *c*\n").0, spans);
     assert_eq!(sources("> [z]: /z\n  *c*\n").0, spans[1..]);
-    assert_eq!(
-        sources("> [z]: /z\n  [y]: /y\nb\n").0,
-        ["[y]: /y", "\n", "b"]
-    );
+    assert_eq!(sources("> [z]: /z\n  [y]: /y\nb\n").0, ["b"]);
 }
 
 /// The marker of a task that comes after a definition is no text.

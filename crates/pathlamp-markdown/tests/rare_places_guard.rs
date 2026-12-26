@@ -54,7 +54,7 @@ fn a_shifted_line_that_starts_with_no_closing() {
     assert_eq!(sources("1. - x\n\ty *c*\n"), ["x", "\n", "y ", "*c*", "c"]);
 }
 
-/// `\\|` above a table is a backslash and a pipe, which comrak leaves as
+/// `\\|` above a table is a backslash and a pipe, which stay as
 /// they are (release 2, escaped-pipe-above-table).
 #[test]
 fn an_escaped_backslash_before_a_pipe_above_a_table() {

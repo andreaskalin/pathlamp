@@ -1,5 +1,5 @@
-//! Blocks that end where they should today, next to those whose end comrak
-//! gets wrong: a repair of those leaves these as they are.
+//! Where blocks end that are next to those whose end comrak 0.55 got wrong,
+//! and an unclosed fence in a quote, which we end ourselves.
 
 use pathlamp_markdown::parse;
 use pathlamp_model::{Block, BlockKind};

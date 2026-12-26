@@ -1,8 +1,8 @@
-//! The shift of a tab-indented continuation line is the same whatever the
-//! line starts with: its first inline node starts at the first byte after
-//! the line's indent (an escape, an entity, inline HTML, markup), and a
-//! node that spans lines takes each end's own line's shift.
-//! Lines whose columns are right, with or without a tab, do not move.
+//! Whatever a tab-indented continuation line starts with, its first inline
+//! node starts at the first byte after the line's indent (an escape, an
+//! entity, inline HTML, markup), and a node that spans lines has both ends
+//! on their own lines. comrak 0.55 shifted the columns of some such lines:
+//! those are the "shifted" ones here.
 
 use pathlamp_markdown::parse;
 use pathlamp_model::{Block, BlockKind, Span, SpanKind};
@@ -55,8 +55,7 @@ fn t(kind: SpanKind, start: usize, covers: &str) -> (SpanKind, usize, String) {
 }
 
 // '\t' 8, '\\' 9, '*' 10, 'z' 11, ' ' 12, '*z*' 13..16, ' ' 16, 'z' 17.
-// comrak starts an escaped character's text after its backslash, on top of
-// the line's shift.
+// comrak starts an escaped character's text after its backslash.
 #[test]
 fn an_escape_at_the_start_of_a_shifted_line() {
     assert_eq!(
