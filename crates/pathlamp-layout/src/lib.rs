@@ -183,6 +183,10 @@ pub struct TableLayout {
     /// The table block's id.
     pub block: BlockId,
     pub stage: TableStage,
+    /// The cells of the table's header lines and its divider, with what the
+    /// containers (lists and quotes) put before them. The table's other
+    /// lines are as wide, or less where a row has fewer cells.
+    pub width: usize,
     /// What a client keeps in place while it scrolls the table
     /// horizontally; `Some` exactly for [`TableStage::Scroll`].
     pub frozen: Option<FrozenRegion>,

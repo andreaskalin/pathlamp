@@ -5,7 +5,8 @@
 mod common;
 
 use common::{doc, texts};
-use pathlamp_layout::{Glyphs, LayoutOptions, TableStage, layout, layout_record};
+use pathlamp_layout::{Glyphs, LayoutOptions, TableStage, layout, layout_record, line_width};
+use pathlamp_text::AmbiguousWidth;
 
 /// A table of `columns` columns over the rows `| | y |` and `|x`, and then so
 /// many rows `x` that the parser leaves their missing cells out. The first
@@ -67,4 +68,30 @@ fn the_record_of_such_a_row_has_every_field() {
     let mut expected = vec!["h │ x"];
     expected.resize(20, "h │ ");
     assert_eq!(texts(&record), expected);
+}
+
+/// The table's own width is its header's in every stage, in containers and
+/// with bars of two cells, whatever its rows are.
+#[test]
+fn a_table_is_as_wide_as_its_header_and_divider() {
+    let mut wide = LayoutOptions::default();
+    wide.width.ambiguous = AmbiguousWidth::Wide;
+    let quoted = "> - | a | long words in a cell |\n>   |---|---|\n>   | b |\n";
+    for md in [
+        &table(20, "h"),
+        &table(40, "head"),
+        quoted,
+        "| a |\n|---|\n",
+    ] {
+        for (at, options) in [(80, LayoutOptions::default()), (24, wide.clone())] {
+            let laid = layout(&doc(md), at, &options, Glyphs::Unicode);
+            let [table] = laid.tables.as_slice() else {
+                panic!("{} tables", laid.tables.len());
+            };
+            let header = laid.lines.iter().filter(|line| line.row == Some(0));
+            let widths: Vec<usize> = header.map(|line| line_width(line, &options)).collect();
+            assert!(widths.len() >= 2);
+            assert_eq!(widths, vec![table.width; widths.len()], "{:?}", table.stage);
+        }
+    }
 }
