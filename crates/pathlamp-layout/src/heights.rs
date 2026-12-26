@@ -37,7 +37,9 @@
 //! such a piece's rows are counted without laying it out too: its
 //! graphemes are collected as the builder collects them and placed in
 //! rows by the hard wrap's rules, keeping none, a run of printable ASCII
-//! a row at a time (`wrapped_measure`). With a plan of formatted data
+//! a row at a time (`wrapped_measure`). An entry of a list, a `line`
+//! block that is one link, is measured as such a piece when the layout
+//! does not wrap lines. With a plan of formatted data
 //! in the options ([`LayoutOptions::format`]) such a line is laid out as the plan's
 //! rows, so its height is counted from them instead: each row's cells
 //! (indent, pieces, the space after a key's colon) over the room its
@@ -168,6 +170,13 @@ pub(crate) fn measure(
             return plain_measure(lengths, width, options);
         }
         return plain_measure(std::iter::once(cells), width, options);
+    } else if !options.wrap_lines
+        && let Some(entry) = fallback::entry_text(document.text.text(), block)
+    {
+        return match plain_cells(entry) {
+            Some(cells) => plain_measure(std::iter::once(cells), width, options),
+            None => chopped_measure(entry, options),
+        };
     }
     let b = build_block(document, index, width, options, glyphs);
     summarise(&b.lines, options)
@@ -224,7 +233,8 @@ pub(crate) fn plain_cells(source: &str) -> Option<usize> {
     is_printable_ascii(source).then_some(source.len())
 }
 
-/// The measure of `text`, a piece of a cut line, laid out as one row
+/// The measure of `text`, a piece of a cut line or an entry of a list,
+/// laid out as one row
 /// (the layout does not wrap lines), counted without laying it out: one
 /// line, with text unless the piece is empty (every grapheme shows as
 /// something), as wide as the row the builder shows. The width is

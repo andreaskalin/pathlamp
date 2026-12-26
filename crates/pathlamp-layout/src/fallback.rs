@@ -89,6 +89,19 @@ pub(crate) fn one_row(b: &mut Builder<'_>, text: &str, block: &Block) {
     b.end(block.source.end.offset);
 }
 
+/// The text of the `line` block `block` when it is an entry of a list
+/// that shows its line of `text` as it is, in one link: what
+/// [`one_row`] lays out.
+pub(crate) fn entry_text<'t>(text: &'t str, block: &Block) -> Option<&'t str> {
+    let [span] = &block.spans[..] else {
+        return None;
+    };
+    let own = block.entry.is_none() && block.children.is_empty() && block.rows.is_empty();
+    let line = text.get(block.source.start.offset..block.source.end.offset)?;
+    let whole = span.kind == SpanKind::Link && span.children.is_empty() && span.text == line;
+    (block.kind == BlockKind::Line && own && whole && !line.contains('\n')).then_some(line)
+}
+
 /// A piece of the `line` block `block`, the bytes `bytes` of its source
 /// (see the `pieces` module): its text, wrapped hard at the width on its
 /// own when the layout wraps lines, one line when it does not.
