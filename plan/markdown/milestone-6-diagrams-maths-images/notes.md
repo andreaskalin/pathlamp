@@ -24,18 +24,40 @@
   * **`red`: 12 of 12** acceptance commits proven. The build turn is with the
     session of release 5 (18 red checks and a `ci` of send-key, about two
     hours); it says by message when it is over.
-  * **Running since 21:05:** an opus review in `../pathlamp-wt/written-review`,
-    with `../pathlamp-wt/written-main` beside it, random walks included.
-  * **Then:** mend what it finds, ask for the turn, `red` for the implementer's
-    own red commits (`9c6ed330`, `3dac5f93`, `8ab18776`, `898f28a0`,
-    `e95d0bd1`), `ci`, merge, tick, a demo file, a message to both sessions.
+  * **Reviewed** (21:55, opus): 250 walks of 20,000 steps equal to `main` where
+    nobody asks for the source; 260 walks with 2,334 switches without a wrong
+    row or a panic. Three defects: (1) found links make the whole second
+    document again on the loop's thread, 54 ms at 1 MB; (2) the screen creeps
+    up at each `=` `=` in a long paragraph; (3) `nav.back` brings the sideways
+    scroll of the other view, for JSON too.
+  * **Mended** (23:05), each with a red test first (`226d1c66`, `8f976d84`,
+    `51bbb469`, `4efcf1f4`, `e77ccf0e`): found links are put on the lines that
+    are there, 17 ms at 1 MB and about 120 ms at 10 MB; `=` `=` gives back the
+    screen that was left; the sideways scroll is of its own view.
+  * **Known and accepted:** at 10 MB found links and the first switch take
+    longer than a frame; `=` `=` on JSON may still creep.
   * **Measured** (release build): the first switch takes 3 to 20 ms at 1 MB and
     130 to 430 ms at 10 MB, later ones 1 to 40 ms.
 * **In progress: format-choice-kept** (JSON and XML keep the choice made with
   `=`), branch of that name in `../pathlamp-wt/choice-kept`, on top of
-  markdown-as-written. The contract is in (`c2d91177`); since 21:05 an opus test
-  writer makes the `red:` commits. Then: read them, `red`, merge
-  markdown-as-written's mends in, an opus implementer.
+  markdown-as-written. The contract (`c2d91177`) and the tests are in, 34 red
+  and 4 guards (`6e29e14c`, `6fe3844b`, `c9a602f2`, `ea792f3f`), read by the
+  orchestrator. Implemented (22:00): one memory of the choice for markdown and
+  data; the diff is read. Two faults beside it are mended, each with a red test
+  (`cb589576`, `f17ae659`): a "not formatted" message that stayed over the next
+  document, and a choice lost when a file was empty for a while.
+* **One review and one `ci` for the three:** markdown-as-written,
+  format-choice-kept and diagram-arrows are together on the branch
+  format-choice-kept (`d23f1dbe`) in `../pathlamp-wt/choice-kept`; lint is
+  clean. Since 23:10 the second opus review of that tip. Then: `main` merged
+  in (ten stories of release 5 are coming), `red` for each story's own commits
+  (quick once `main` has red-runs-the-commits-own-tests), `ci`, merge, ticks.
+* **In progress: mermaid-copy** (copying a drawing copies its source), branch of
+  that name in `../pathlamp-wt/mermaid-copy`, on top of format-choice-kept. The
+  contract and the tests are in (27 red, 5 guards, `246d4116` to `c88ae3ab`),
+  read by the orchestrator. By characters a drawing is its block, by lines it
+  is whole lines of the file, the prefix of a quote or a list included. Since
+  22:55 an opus implementer.
 * **How a story goes here:** briefs are kept outside git with the other
   working files; each names the exact cargo prefix, what is not allowed and
   what to report. The `red` helper takes one range: run it once for each commit
@@ -47,7 +69,10 @@
 * **The mermaid demo is approved** (Andreas, 2026-12-26): readable, the colours
   work (it is not said in which themes), but the arrowheads are too small: that
   is the story **diagram-arrows**, 2 pts, taken at once, on a branch from
-  `main` in `../pathlamp-wt/diagram-arrows`; its test writer began at 21:25.
+  `main` in `../pathlamp-wt/diagram-arrows`; its tests are in
+  (`375804ad` to `e9ebb4ce`, three `red:` commits), read by the orchestrator;
+  implemented (`4114f07c`), read and tried. Waits for the build turn: `red`,
+  `ci`, merge.
 * **Stress, soak and mutants are allowed while Andreas is away** (2026-12-26),
   with a time limit, one heavy job at a time over both sessions. The mutants of
   this milestone's code are due when the milestone ends.

@@ -151,7 +151,7 @@ Design stances:
   cursor.
   Demo: `f1` opens help on the key sheet, `space` pages into the
   reference, `q` returns; `esc` removes the search highlight.
-* [ ] **Milestone 10 — Reading polish** ([milestone-10-reading-polish.md](milestone-10-reading-polish.md)) — 8 pts
+* [ ] **Milestone 10 — Reading polish** ([milestone-10-reading-polish.md](milestone-10-reading-polish.md)) — 11 pts
   Phase 6 (0.4), planned late on purpose: rows of a wrapped table told
   apart, a row number in the record view, the active profile shown.
   Demo: a wrapped table shows where each row starts; `x` says "row 3
@@ -175,4 +175,4 @@ Design stances:
   typed, line numbers in markdown, resume after quitting.
   Demo: search, name a line in a markdown file, quit, and resume there.
 
-Total: 258 pts across 13 milestones.
+Total: 261 pts across 13 milestones.

@@ -323,6 +323,8 @@ fn a_send_delivers_the_rendered_refactor_text_as_one_body_and_no_enter() {
     scratch.pane("terminal_7");
     let (selection, line) = select(&scratch);
     scratch.call(&["user.send", "target=zellij", "template=refactor"]);
+    // One blank line before the place (P119).
+    let selection = selection.strip_suffix('\n').unwrap_or(&selection);
     let body = format!("Refactor this code:\n\n{selection}\n\nmain.rs:{line}");
     let seen = scratch.seen_n(1);
     std::thread::sleep(Duration::from_millis(300));

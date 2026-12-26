@@ -12,7 +12,8 @@
 //!    elapses first, the pending binding runs.
 //! 2. Drain every event already queued, applying each in arrival order:
 //!    a key goes through the session's keymap and dispatches what it
-//!    resolves to, exactly as `keys.feed` does; a command is dispatched
+//!    resolves to, exactly as `keys.feed` does, unless the front end
+//!    drops it ([`FrontEnd::drops`]); a command is dispatched
 //!    and its result sent back; a request line goes through
 //!    [`wire::handle_line`] and its response line, if any, is sent back;
 //!    a resize is passed to the front end, and it and a resume ask for a
@@ -64,6 +65,17 @@ pub trait FrontEnd {
     /// The client's size changed to `size` (or is first told it, from
     /// [`Runtime::new`]). The next present is a full one.
     fn resize(&mut self, session: &mut Session, size: Self::Size);
+
+    /// `key` was typed, and the session is fed it next. Returns whether it
+    /// is dropped instead, one that is only held down still: nothing runs
+    /// for it and nothing changes. The default drops none.
+    fn drops(&mut self, _session: &mut Session, _key: Key) -> bool {
+        false
+    }
+
+    /// No key came in time after those typed: what they are bound to runs
+    /// next. The default changes nothing.
+    fn keys_elapsed(&mut self, _session: &mut Session) {}
 
     /// Keys or the key timeout resolved to commands, which ran with
     /// these outcomes, in order; called before [`dispatched`](Self::dispatched).
@@ -356,6 +368,7 @@ impl<F: FrontEnd> Runtime<F> {
             Some(event) => self.apply(event, &mut batch),
             None => {
                 self.key_deadline = None;
+                self.front_end.keys_elapsed(&mut self.session);
                 let ran = self.session.key_timeout();
                 self.front_end.keys_ran(&mut self.session, &ran);
                 self.dispatched(&mut batch);
@@ -487,6 +500,9 @@ impl<F: FrontEnd> Runtime<F> {
     fn apply_now(&mut self, event: Event<F::Size>, batch: &mut Batch) {
         match event {
             Event::Key(key) => {
+                if self.front_end.drops(&mut self.session, key) {
+                    return;
+                }
                 let fed = self.session.feed_key(key);
                 self.fed(fed, batch);
             }

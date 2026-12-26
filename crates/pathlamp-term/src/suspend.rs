@@ -253,6 +253,13 @@ fn give_back(state: &mut State) -> io::Result<()> {
     lifecycle::restore(state)
 }
 
+/// The suspend half without the stop, whose `SIGCONT` would be handled at
+/// a time of its own: for the tests of what happens between the two.
+#[doc(hidden)]
+pub fn give_back_only() -> io::Result<()> {
+    give_back(&mut lifecycle::lock())
+}
+
 /// Takes the terminal back after a stop, or re-asserts it when
 /// `SIGCONT` arrives while it is entered, then clears the screen and
 /// calls the registered [`Redraw`]. Does nothing when the terminal is

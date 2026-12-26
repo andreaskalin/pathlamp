@@ -49,10 +49,10 @@ struct WrapResult {
     reason: Option<&'static str>,
 }
 
-/// The keys the active keymap binds in the `document` context, as the
-/// key sheet finds them.
-fn bound(context: &mut Context<'_, ViewState>) -> Vec<Bound> {
-    let Ok(listed) = context.dispatch("keys.effective", json!({ "context": "document" })) else {
+/// The keys the active keymap binds in the key context `of`, as the key
+/// sheet finds them.
+pub(crate) fn bound(context: &mut Context<'_, ViewState>, of: &str) -> Vec<Bound> {
+    let Ok(listed) = context.dispatch("keys.effective", json!({ "context": of })) else {
         return Vec::new();
     };
     let text = |value: &serde_json::Value| value.as_str().unwrap_or_default().to_owned();
@@ -161,7 +161,7 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             let too_wide = table && asked && !enabled;
             if too_wide {
                 let width = view.document_width();
-                let bound = bound(context);
+                let bound = bound(context, "document");
                 context
                     .state_mut()
                     .set_message(Some(too_wide_message(width, &bound)));

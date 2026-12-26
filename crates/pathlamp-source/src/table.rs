@@ -127,7 +127,9 @@ fn natural_widths(records: &[Vec<Field>], columns: usize) -> Vec<usize> {
 }
 
 /// The records of `text`; blank lines are not records, and a byte order
-/// mark is no part of the first field.
+/// mark is no part of the first field. Neither is one more before the first
+/// record, which the CSV reader leaves out of the value: it does so with the
+/// first input it is given.
 fn records(text: &str, delimiter: u8) -> Vec<Vec<Field>> {
     let bytes = text.as_bytes();
     let mut reader = ReaderBuilder::new().delimiter(delimiter).build();
@@ -136,14 +138,17 @@ fn records(text: &str, delimiter: u8) -> Vec<Vec<Field>> {
     let mut at = byte_order_mark_len(text);
     loop {
         if record.is_empty() {
-            while matches!(bytes.get(at), Some(b'\r' | b'\n')) {
-                at += 1;
-            }
+            at = after_blank_lines(bytes, at);
             if at >= bytes.len() {
                 break;
             }
         }
-        let (field, next, record_end) = field(&mut reader, bytes, at);
+        let start = if records.is_empty() && record.is_empty() {
+            after_blank_lines(bytes, at + byte_order_mark_len(&text[at..]))
+        } else {
+            at
+        };
+        let (field, next, record_end) = field(&mut reader, bytes, at, start);
         at = next;
         record.push(field);
         if record_end {
@@ -153,10 +158,17 @@ fn records(text: &str, delimiter: u8) -> Vec<Vec<Field>> {
     records
 }
 
-/// The field that starts at `start`, the offset after it and whether it
-/// ends its record.
-fn field(reader: &mut Reader, bytes: &[u8], start: usize) -> (Field, usize, bool) {
-    let mut at = start;
+/// The first offset from `at` on that is not of a line end.
+fn after_blank_lines(bytes: &[u8], at: usize) -> usize {
+    let blank = bytes[at..]
+        .iter()
+        .take_while(|b| matches!(b, b'\r' | b'\n'));
+    at + blank.count()
+}
+
+/// The field that is read from `at` on and starts at `start`, the offset
+/// after it and whether it ends its record.
+fn field(reader: &mut Reader, bytes: &[u8], mut at: usize, start: usize) -> (Field, usize, bool) {
     let mut value = Vec::new();
     let mut chunk = [0; CHUNK];
     loop {

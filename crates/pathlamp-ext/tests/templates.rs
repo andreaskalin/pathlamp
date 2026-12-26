@@ -134,6 +134,114 @@ fn text_that_is_not_toml_or_has_no_templates_changes_nothing() {
     assert_eq!(templates, shipped);
 }
 
+// A selection of whole lines ends in a line feed, and the shipped
+// templates add two: one blank line before `path:line`, not two (P119;
+// `user.send` in docs/command-signatures.md). The line feed at the end of
+// the selection is left out where the template goes on with one.
+
+/// `template` filled with `selection` in `src/main.rs`, line 42.
+fn filled(template: &str, selection: &str) -> String {
+    let f = Fill {
+        selection: selection.into(),
+        ..fill()
+    };
+    render(template, &f).text
+}
+
+#[test]
+fn whole_lines_have_one_blank_line_before_the_place_in_every_shipped_template() {
+    let templates = Templates::shipped();
+    for (name, lead) in [
+        ("refactor", "Refactor this code:"),
+        ("explain", "Explain what this code does:"),
+        ("fix", "Find and fix the bug in this code:"),
+    ] {
+        let template = templates.get(name).unwrap();
+        assert_eq!(
+            filled(template, "alpha\nbravo\n"),
+            format!("{lead}\n\nalpha\nbravo\n\nsrc/main.rs:42"),
+        );
+    }
+}
+
+#[test]
+fn a_part_of_a_line_has_one_blank_line_before_the_place_too() {
+    let templates = Templates::shipped();
+    assert_eq!(
+        filled(templates.get("refactor").unwrap(), "alp"),
+        "Refactor this code:\n\nalp\n\nsrc/main.rs:42",
+    );
+    // Beside it the whole line, which renders the same way.
+    assert_eq!(
+        filled(templates.get("refactor").unwrap(), "alp\n"),
+        "Refactor this code:\n\nalp\n\nsrc/main.rs:42",
+    );
+}
+
+#[test]
+fn one_line_feed_is_left_out_so_that_a_blank_line_in_the_selection_stays() {
+    assert_eq!(filled("{selection}\n\nP", "a\n\n"), "a\n\n\nP");
+    assert_eq!(filled("{selection}\n\nP", "a\n\nb\n"), "a\n\nb\n\nP");
+    assert_eq!(filled("{selection}\nP", "a\n"), "a\nP");
+}
+
+#[test]
+fn a_selection_of_only_line_feeds_loses_one_of_them() {
+    assert_eq!(filled("a{selection}\nb", "\n"), "a\nb");
+    assert_eq!(filled("a{selection}\nb", "\n\n\n"), "a\n\n\nb");
+}
+
+#[test]
+fn a_selection_that_ends_in_cr_lf_has_one_blank_line_before_the_place() {
+    // What is sent has CR LF made a line feed, so either is as good here.
+    let out = filled("{selection}\n\nP", "a\r\nb\r\n");
+    assert_eq!(out.replace("\r\n", "\n"), "a\nb\n\nP");
+}
+
+#[test]
+fn a_template_with_cr_lf_line_ends_has_one_blank_line_before_the_place() {
+    // Either line end of the selection, and no carriage return left alone.
+    for selection in ["a\nb\n", "a\r\nb\r\n"] {
+        let out = filled("{selection}\r\n\r\nP", selection);
+        assert_eq!(out.replace("\r\n", "\n"), "a\nb\n\nP", "{selection:?}");
+    }
+}
+
+#[test]
+fn the_line_feed_stays_where_the_template_does_not_go_on_with_one() {
+    // Last in the template.
+    assert_eq!(filled("Look:\n{selection}", "a\n"), "Look:\na\n");
+    // In the middle of a line.
+    assert_eq!(filled("<{selection}>", "a\n"), "<a\n>");
+    assert_eq!(filled("{selection} -- {path}", "a\n"), "a\n -- src/main.rs");
+    assert_eq!(filled("{selection}{path}\n", "a\n"), "a\nsrc/main.rs\n");
+}
+
+#[test]
+fn a_users_own_template_has_the_same_rule_at_each_place_of_the_selection() {
+    let mut templates = Templates::shipped();
+    let issues = templates.apply(
+        "[send.templates.mine]\ntext = \"```\\n{selection}\\n```\\n[{selection}]\\n{selection}\"\n",
+    );
+    assert!(issues.is_empty(), "{issues:?}");
+    assert_eq!(
+        filled(templates.get("mine").unwrap(), "a\n"),
+        "```\na\n```\n[a\n]\na\n",
+    );
+}
+
+proptest! {
+    #[test]
+    fn only_one_line_feed_and_only_before_a_line_feed_is_left_out(
+        selection in "[a-z \n{}]{0,12}",
+    ) {
+        let trimmed = selection.strip_suffix('\n').unwrap_or(&selection);
+        prop_assert_eq!(filled("{selection}\nz", &selection), format!("{trimmed}\nz"));
+        prop_assert_eq!(filled("{selection}z", &selection), format!("{selection}z"));
+        prop_assert_eq!(filled("z{selection}", &selection), format!("z{selection}"));
+    }
+}
+
 proptest! {
     #[test]
     fn rendering_never_panics_and_values_occur_literally(

@@ -27,6 +27,7 @@ The tables are what `pathlamp run keys.effective format=markdown context=CONTEXT
 | `L`, `right` | `nav.forward` | profile:vi, base |
 | `M` | `term.mouse toggle=true` | profile:vi |
 | `N` | `search.prev` | profile:vi |
+| `S` | `view.send` | profile:vi |
 | `T` | `pane.open name=toc focus=false` | profile:vi |
 | `V` | `sel.start mode=line` | profile:vi |
 | `W` | `view.wrap` | base |
@@ -89,6 +90,7 @@ The tables are what `pathlamp run keys.effective format=markdown context=CONTEXT
 | `L` | `nav.forward` | profile:vi |
 | `M` | `term.mouse toggle=true` | profile:vi |
 | `N` | `search.prev` | profile:vi |
+| `S` | `view.send` | profile:vi |
 | `T` | `pane.open name=toc focus=false` | profile:vi |
 | `V` | `sel.start mode=line` | profile:vi |
 | `W` | `view.wrap` | base |
@@ -152,6 +154,7 @@ The tables are what `pathlamp run keys.effective format=markdown context=CONTEXT
 | `L` | `nav.forward` | profile:vi |
 | `M` | `term.mouse toggle=true` | profile:vi |
 | `N` | `search.prev` | profile:vi |
+| `S` | `view.send` | profile:vi |
 | `T` | `pane.open name=toc focus=false` | profile:vi |
 | `V` | `sel.start mode=line` | profile:vi |
 | `W` | `view.wrap` | base |
@@ -215,6 +218,7 @@ The tables are what `pathlamp run keys.effective format=markdown context=CONTEXT
 | `L`, `right` | `nav.forward` | profile:vi, base |
 | `M` | `term.mouse toggle=true` | profile:vi |
 | `N` | `search.prev` | profile:vi |
+| `S` | `view.send` | profile:vi |
 | `T` | `pane.open name=toc focus=false` | profile:vi |
 | `V` | `sel.start mode=line` | profile:vi |
 | `W` | `view.wrap` | base |
@@ -341,6 +345,7 @@ The tables are what `pathlamp run keys.effective format=markdown context=CONTEXT
 | `L`, `right` | `nav.forward` | profile:vi, base |
 | `M` | `term.mouse toggle=true` | profile:vi |
 | `N` | `search.prev` | profile:vi |
+| `S` | `view.send` | profile:vi |
 | `T` | `pane.open name=toc focus=false` | profile:vi |
 | `V` | `sel.start mode=line` | profile:vi |
 | `W` | `view.wrap` | base |
@@ -404,6 +409,7 @@ The tables are what `pathlamp run keys.effective format=markdown context=CONTEXT
 | `L`, `right` | `nav.forward` | profile:vi, base |
 | `M` | `term.mouse toggle=true` | profile:vi |
 | `N` | `search.prev` | profile:vi |
+| `S` | `view.send` | profile:vi |
 | `T` | `pane.open name=toc focus=false` | profile:vi |
 | `V` | `sel.start mode=line` | profile:vi |
 | `W` | `view.wrap` | base |
@@ -467,6 +473,7 @@ The tables are what `pathlamp run keys.effective format=markdown context=CONTEXT
 | `L`, `right` | `nav.forward` | profile:vi, base |
 | `M` | `term.mouse toggle=true` | profile:vi |
 | `N` | `search.prev` | profile:vi |
+| `S` | `view.send` | profile:vi |
 | `T <char>` | `view.goto target=till value={char} direction=prev` | profile:vi |
 | `V` | `sel.start mode=line` | profile:vi |
 | `W` | `view.wrap` | base |
@@ -535,6 +542,7 @@ The tables are what `pathlamp run keys.effective format=markdown context=CONTEXT
 | `L`, `right` | `nav.forward` | profile:vi, base |
 | `M` | `term.mouse toggle=true` | profile:vi |
 | `N` | `search.prev` | profile:vi |
+| `S` | `view.send` | profile:vi |
 | `T` | `pane.open name=toc focus=false` | profile:vi |
 | `V` | `sel.start mode=line` | profile:vi |
 | `W` | `view.wrap` | base |
@@ -597,6 +605,7 @@ The tables are what `pathlamp run keys.effective format=markdown context=CONTEXT
 | `L`, `right` | `nav.forward` | profile:vi, base |
 | `M` | `term.mouse toggle=true` | profile:vi |
 | `N` | `search.prev` | profile:vi |
+| `S` | `view.send` | profile:vi |
 | `T` | `pane.open name=toc focus=false` | profile:vi |
 | `V` | `sel.start mode=line` | profile:vi |
 | `W` | `view.wrap` | base |
@@ -665,6 +674,7 @@ The tables are what `pathlamp run keys.effective format=markdown context=CONTEXT
 | `M` | `term.mouse toggle=true` | profile:emacs |
 | `N` | `search.prev` | profile:emacs |
 | `R`, `alt-,` | `sym.references` | profile:emacs |
+| `S` | `view.send` | profile:emacs |
 | `T` | `pane.open name=toc focus=false` | profile:emacs |
 | `V` | `sel.start mode=line` | profile:emacs |
 | `W` | `view.wrap` | base |
@@ -726,6 +736,7 @@ The tables are what `pathlamp run keys.effective format=markdown context=CONTEXT
 | `M` | `term.mouse toggle=true` | profile:emacs |
 | `N` | `search.prev` | profile:emacs |
 | `R`, `alt-,` | `sym.references` | profile:emacs |
+| `S` | `view.send` | profile:emacs |
 | `T` | `pane.open name=toc focus=false` | profile:emacs |
 | `V` | `sel.start mode=line` | profile:emacs |
 | `W` | `view.wrap` | base |
@@ -788,6 +799,7 @@ The tables are what `pathlamp run keys.effective format=markdown context=CONTEXT
 | `M` | `term.mouse toggle=true` | profile:emacs |
 | `N` | `search.prev` | profile:emacs |
 | `R`, `alt-,` | `sym.references` | profile:emacs |
+| `S` | `view.send` | profile:emacs |
 | `T` | `pane.open name=toc focus=false` | profile:emacs |
 | `V` | `sel.start mode=line` | profile:emacs |
 | `W` | `view.wrap` | base |
@@ -850,6 +862,7 @@ The tables are what `pathlamp run keys.effective format=markdown context=CONTEXT
 | `M` | `term.mouse toggle=true` | profile:emacs |
 | `N` | `search.prev` | profile:emacs |
 | `R`, `alt-,` | `sym.references` | profile:emacs |
+| `S` | `view.send` | profile:emacs |
 | `T` | `pane.open name=toc focus=false` | profile:emacs |
 | `V` | `sel.start mode=line` | profile:emacs |
 | `W` | `view.wrap` | base |
@@ -980,6 +993,7 @@ The tables are what `pathlamp run keys.effective format=markdown context=CONTEXT
 | `M` | `term.mouse toggle=true` | profile:emacs |
 | `N` | `search.prev` | profile:emacs |
 | `R`, `alt-,` | `sym.references` | profile:emacs |
+| `S` | `view.send` | profile:emacs |
 | `T` | `pane.open name=toc focus=false` | profile:emacs |
 | `V` | `sel.start mode=line` | profile:emacs |
 | `W` | `view.wrap` | base |
@@ -1042,6 +1056,7 @@ The tables are what `pathlamp run keys.effective format=markdown context=CONTEXT
 | `M` | `term.mouse toggle=true` | profile:emacs |
 | `N` | `search.prev` | profile:emacs |
 | `R`, `alt-,` | `sym.references` | profile:emacs |
+| `S` | `view.send` | profile:emacs |
 | `T` | `pane.open name=toc focus=false` | profile:emacs |
 | `V` | `sel.start mode=line` | profile:emacs |
 | `W` | `view.wrap` | base |
@@ -1103,6 +1118,7 @@ The tables are what `pathlamp run keys.effective format=markdown context=CONTEXT
 | `M` | `term.mouse toggle=true` | profile:emacs |
 | `N` | `search.prev` | profile:emacs |
 | `R`, `alt-,` | `sym.references` | profile:emacs |
+| `S` | `view.send` | profile:emacs |
 | `T <char>` | `view.goto target=till value={char} direction=prev` | profile:emacs |
 | `V` | `sel.start mode=line` | profile:emacs |
 | `W` | `view.wrap` | base |
@@ -1170,6 +1186,7 @@ The tables are what `pathlamp run keys.effective format=markdown context=CONTEXT
 | `M` | `term.mouse toggle=true` | profile:emacs |
 | `N` | `search.prev` | profile:emacs |
 | `R`, `alt-,` | `sym.references` | profile:emacs |
+| `S` | `view.send` | profile:emacs |
 | `T` | `pane.open name=toc focus=false` | profile:emacs |
 | `V` | `sel.start mode=line` | profile:emacs |
 | `W` | `view.wrap` | base |
@@ -1231,6 +1248,7 @@ The tables are what `pathlamp run keys.effective format=markdown context=CONTEXT
 | `M` | `term.mouse toggle=true` | profile:emacs |
 | `N` | `search.prev` | profile:emacs |
 | `R`, `alt-,` | `sym.references` | profile:emacs |
+| `S` | `view.send` | profile:emacs |
 | `T` | `pane.open name=toc focus=false` | profile:emacs |
 | `V` | `sel.start mode=line` | profile:emacs |
 | `W` | `view.wrap` | base |
@@ -1288,6 +1306,7 @@ The tables are what `pathlamp run keys.effective format=markdown context=CONTEXT
 | `H`, `f1`, `h` | `help.open` | profile:less, base |
 | `M` | `term.mouse toggle=true` | profile:less |
 | `N` | `search.prev` | profile:less |
+| `S` | `view.send` | profile:less |
 | `T` | `sym.references` | profile:less |
 | `W` | `view.wrap` | base |
 | `b`, `ctrl-b`, `pgup` | `view.scroll unit=page count=-1` | profile:less, base |
@@ -1337,6 +1356,7 @@ The tables are what `pathlamp run keys.effective format=markdown context=CONTEXT
 | `H`, `f1`, `h` | `help.open` | profile:less, base |
 | `M` | `term.mouse toggle=true` | profile:less |
 | `N` | `search.prev` | profile:less |
+| `S` | `view.send` | profile:less |
 | `T` | `sym.references` | profile:less |
 | `W` | `view.wrap` | base |
 | `b`, `ctrl-b`, `pgup` | `view.scroll unit=page count=-1` | profile:less, base |
@@ -1387,6 +1407,7 @@ The tables are what `pathlamp run keys.effective format=markdown context=CONTEXT
 | `H`, `f1` | `help.open` | profile:less, base |
 | `M` | `term.mouse toggle=true` | profile:less |
 | `N` | `search.prev` | profile:less |
+| `S` | `view.send` | profile:less |
 | `T` | `sym.references` | profile:less |
 | `W` | `view.wrap` | base |
 | `b`, `ctrl-b`, `pgup` | `view.scroll unit=page count=-1` | profile:less, base |
@@ -1430,6 +1451,7 @@ The tables are what `pathlamp run keys.effective format=markdown context=CONTEXT
 | `H`, `f1`, `h` | `help.open` | profile:less, base |
 | `M` | `term.mouse toggle=true` | profile:less |
 | `N` | `search.prev` | profile:less |
+| `S` | `view.send` | profile:less |
 | `T` | `sym.references` | profile:less |
 | `W` | `view.wrap` | base |
 | `b`, `ctrl-b`, `pgup` | `view.scroll unit=page count=-1` | profile:less, base |
@@ -1543,6 +1565,7 @@ The tables are what `pathlamp run keys.effective format=markdown context=CONTEXT
 | `H`, `f1`, `h` | `help.open` | profile:less, base |
 | `M` | `term.mouse toggle=true` | profile:less |
 | `N` | `search.prev` | profile:less |
+| `S` | `view.send` | profile:less |
 | `T` | `sym.references` | profile:less |
 | `W` | `view.wrap` | base |
 | `b`, `ctrl-b`, `pgup` | `view.scroll unit=page count=-1` | profile:less, base |
@@ -1592,6 +1615,7 @@ The tables are what `pathlamp run keys.effective format=markdown context=CONTEXT
 | `H`, `f1`, `h`, `left`, `q` | `nav.back` | profile:less, base |
 | `M` | `term.mouse toggle=true` | profile:less |
 | `N` | `search.prev` | profile:less |
+| `S` | `view.send` | profile:less |
 | `T` | `sym.references` | profile:less |
 | `W` | `view.wrap` | base |
 | `b`, `ctrl-b`, `pgup` | `view.scroll unit=page count=-1` | profile:less, base |
@@ -1642,6 +1666,7 @@ The tables are what `pathlamp run keys.effective format=markdown context=CONTEXT
 | `H`, `f1` | `help.open` | profile:less, base |
 | `M` | `term.mouse toggle=true` | profile:less |
 | `N` | `search.prev` | profile:less |
+| `S` | `view.send` | profile:less |
 | `T` | `sym.references` | profile:less |
 | `V` | `sel.start mode=line` | profile:less |
 | `W` | `view.wrap` | base |
@@ -1693,6 +1718,7 @@ The tables are what `pathlamp run keys.effective format=markdown context=CONTEXT
 | `H`, `f1`, `h` | `help.open` | profile:less, base |
 | `M` | `term.mouse toggle=true` | profile:less |
 | `N` | `search.prev` | profile:less |
+| `S` | `view.send` | profile:less |
 | `T` | `sym.references` | profile:less |
 | `W` | `view.wrap` | base |
 | `b`, `ctrl-b`, `pgup` | `view.scroll unit=page count=-1` | profile:less, base |
@@ -1742,6 +1768,7 @@ The tables are what `pathlamp run keys.effective format=markdown context=CONTEXT
 | `H`, `f1`, `h` | `help.open` | profile:less, base |
 | `M` | `term.mouse toggle=true` | profile:less |
 | `N` | `search.prev` | profile:less |
+| `S` | `view.send` | profile:less |
 | `T` | `sym.references` | profile:less |
 | `W` | `view.wrap` | base |
 | `b`, `ctrl-b`, `pgup` | `view.scroll unit=page count=-1` | profile:less, base |

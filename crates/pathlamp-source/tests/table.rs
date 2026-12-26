@@ -204,17 +204,19 @@ fn text_after_a_closing_quote_does_not_lose_the_following_fields() {
 proptest! {
     /// Whatever the bytes: no panic, one table block (or none for no
     /// input), rows in order and apart, cells inside their rows, and an
-    /// unquoted field reads as its source.
+    /// unquoted field reads as its source, also after byte order marks and
+    /// blank lines.
     #[test]
     fn ranges_are_sound_for_any_text(
-        text in "[a-c,\"\\t \\r\\n日]{0,60}",
+        text in "[\u{feff}\\r\\n]{0,4}[a-c,\"\\t \\r\\n日]{0,60}",
         tsv in any::<bool>(),
     ) {
         let d = doc(if tsv { "x.tsv" } else { "x.csv" }, &text);
         prop_assert_eq!(d.kind, DocumentKind::Table);
         prop_assert!(d.blocks.len() <= 1);
         let Some(block) = d.blocks.first() else {
-            prop_assert!(text.chars().all(|c| c == '\r' || c == '\n'));
+            let blank = |c| matches!(c, '\r' | '\n' | '\u{feff}');
+            prop_assert!(text.chars().all(blank), "{text:?}");
             return Ok(());
         };
         prop_assert!(block.source.end.offset <= text.len());

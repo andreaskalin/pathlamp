@@ -30,14 +30,33 @@
 //! `text-frame` (a frame without pictures), `picture` (a frame with one,
 //! sent to its end), `half-picture` (a frame with one of 3 MB, and one
 //! turn of sending it), and `show` ([`show_pictures`]).
+//! The steps for a panic while the lock of the terminal is held:
+//! `frame-worker-panic` (another thread panics in the middle of a frame,
+//! which goes on) and `turn-worker-panic=BYTES` (the same in the turns of
+//! sending a picture, once that many bytes are written),
+//! `turn-panic=BYTES` (there the main thread panics), `frame-panic`
+//! (the main thread panics in the middle of a frame), `cut-frame-panic`
+//! (the same in the middle of a sequence) and `caught-frame-panic` (the
+//! next step runs all the same); `clean-up` registers one that says that
+//! it runs. The main thread panics while another one holds the lock in
+//! `panic-beside-a-frame` (one that ends), `panic-beside-a-stuck-frame`
+//! (one that never does) and `panic-beside-a-resume`; `panic-limit=MS` is
+//! `lifecycle::limit_panic` with that time. In `panic-beside-a-late-frame`
+//! that other frame ends once the terminal is given back past it, and the
+//! process when a line is typed. `signal-in-panic` sends this process
+//! `SIGTERM` in the hook of the next panic, and `panic-in-the-end` panics in
+//! a frame during the clean-up of an end by `SIGTERM` that was forced past
+//! it, which ends when a line is typed. `suspended-panic` panics while the
+//! terminal is given back by a suspend, and then resumes.
 //! It accepts `--no-query`, which the harness passes by default, and
 //! ignores it.
 
-use std::cell::LazyCell;
+use std::cell::{Cell, LazyCell};
 use std::io::{self, IsTerminal, Write};
+use std::panic;
 use std::process::{Command, ExitCode, Stdio};
-use std::sync::OnceLock;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::{Mutex, OnceLock, mpsc};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -365,6 +384,235 @@ fn draw_pictures(text: &str, clear: bool, shown: &[Placement]) -> io::Result<()>
     .map(drop)
 }
 
+/// Panics on another thread and waits for it to end.
+fn worker_panic() {
+    let worker = thread::spawn(|| panic!("a worker panics"));
+    assert!(worker.join().is_err(), "the worker did not panic");
+}
+
+/// Draws a frame in the middle of which another thread panics.
+fn draw_beside_a_worker_panic() -> io::Result<()> {
+    frame::draw_terminal(&caps(), |frame| {
+        frame.put(0, 0, "the frame begins", &Style::default())?;
+        worker_panic();
+        frame.put(0, 1, "the frame goes on", &Style::default())
+    })
+    .map(drop)
+}
+
+/// Draws a frame, as one update where the terminal can, that panics once
+/// it has written some text and `more`.
+fn panic_in_a_frame(more: &str) -> io::Result<()> {
+    let mut caps = caps();
+    caps.synchronized_output = true;
+    frame::draw_terminal(&caps, |frame| {
+        frame.put(0, 1, "half a frame", &Style::default())?;
+        if !more.is_empty() {
+            // The thread that draws has this lock already.
+            let mut stdout = io::stdout().lock();
+            stdout.write_all(more.as_bytes())?;
+            stdout.flush()?;
+        }
+        panic!("the main thread panics in a frame")
+    })
+    .map(drop)
+}
+
+/// As a caller that survives its own panic, or has something to do as it
+/// unwinds.
+fn catch_a_panic_in_a_frame() {
+    let caught = panic::catch_unwind(|| panic_in_a_frame(""));
+    assert!(caught.is_err(), "the frame did not panic");
+}
+
+/// The start of a hyperlink, which a terminal reads on to its end.
+const HALF_A_LINK: &str = "\x1b]8;;https://example.org/half";
+
+/// How long another thread keeps the lock once the main thread is about to
+/// panic: long enough for that to find it held.
+const HOLD: Duration = Duration::from_millis(500);
+
+/// Panics while another thread draws a frame, which ends after [`HOLD`].
+/// Once the terminal is given back, that thread draws another one.
+fn panic_beside_a_frame() -> ! {
+    let (holds, held) = mpsc::channel();
+    let (panics, panicking) = mpsc::channel();
+    let (given_back, go_on) = mpsc::channel();
+    let (tried, late) = mpsc::channel();
+    let (given_back, late) = (Mutex::new(given_back), Mutex::new(late));
+    lifecycle::on_panic(move || {
+        let _ = given_back.lock().map(|given_back| given_back.send(()));
+        let late = late.lock().expect("one panic");
+        let _: Result<(), _> = late.recv_timeout(Duration::from_secs(10));
+    });
+    thread::spawn(move || -> io::Result<()> {
+        let caps = caps();
+        frame::draw_terminal(&caps, |frame| {
+            frame.put(0, 0, "the other frame begins", &Style::default())?;
+            let _ = holds.send(());
+            let _: Result<(), _> = panicking.recv();
+            thread::sleep(HOLD);
+            frame.put(0, 1, "the other frame ends", &Style::default())
+        })?;
+        let _: Result<(), _> = go_on.recv();
+        draw_pictures("late frame", true, &[])?;
+        let _ = tried.send(());
+        Ok(())
+    });
+    held.recv().expect("the other thread draws");
+    panics.send(()).expect("the other thread waits");
+    panic!("the main thread panics beside another")
+}
+
+/// Panics while another thread is in the middle of a sequence of a frame
+/// that never ends, and says before the message how long that took.
+fn panic_beside_a_stuck_frame() -> ! {
+    let (holds, held) = mpsc::channel();
+    thread::spawn(move || {
+        frame::draw_terminal(&caps(), |frame| {
+            frame.put(0, 0, "the other frame begins", &Style::default())?;
+            let mut stdout = io::stdout().lock();
+            stdout.write_all(HALF_A_LINK.as_bytes())?;
+            stdout.flush()?;
+            let _ = holds.send(());
+            loop {
+                thread::park();
+            }
+        })
+    });
+    held.recv().expect("the other thread draws");
+    let start = Instant::now();
+    lifecycle::on_panic(move || eprintln!("waited {} ms", start.elapsed().as_millis()));
+    panic!("the main thread panics beside another")
+}
+
+/// Panics while another thread draws a frame, which ends once the terminal
+/// was given back past it. Says so, and then waits for a line.
+fn panic_beside_a_late_frame() -> ! {
+    let (holds, held) = mpsc::channel();
+    let (given_back, go_on) = mpsc::channel();
+    let (ends, ended) = mpsc::channel();
+    let (given_back, ended) = (Mutex::new(given_back), Mutex::new(ended));
+    lifecycle::on_panic(move || {
+        let _ = given_back.lock().map(|given_back| given_back.send(()));
+        let ended = ended.lock().expect("one panic");
+        let _: Result<(), _> = ended.recv_timeout(Duration::from_secs(10));
+        eprintln!("it is over");
+        let _ = io::stdin().read_line(&mut String::new());
+    });
+    thread::spawn(move || -> io::Result<()> {
+        frame::draw_terminal(&caps(), |frame| {
+            // Left in the buffer of standard output.
+            frame.put(0, 0, "the other frame begins", &Style::default())?;
+            let _ = holds.send(());
+            let _: Result<(), _> = go_on.recv();
+            frame.put(0, 1, "the other frame ends", &Style::default())
+        })?;
+        let _ = ends.send(());
+        Ok(())
+    });
+    held.recv().expect("the other thread draws");
+    panic!("the main thread panics beside another")
+}
+
+/// Sends this process `SIGTERM` in the hook of the next panic, and gives the
+/// signal thread time to receive it there.
+fn signal_in_the_next_panic() {
+    lifecycle::on_panic(|| {
+        let _ = signals::send(std::process::id(), Signal::Term);
+        thread::sleep(Duration::from_millis(200));
+    });
+}
+
+/// Panics between a suspend and its resume, which comes before the process
+/// has ended. It is called here, as the signal thread does for a
+/// `SIGCONT`, so that it is surely after the panic and before the end.
+fn panic_while_suspended() -> io::Result<()> {
+    suspend::give_back_only()?;
+    let caught = panic::catch_unwind(|| panic!("the main thread panics suspended"));
+    assert!(caught.is_err());
+    suspend::resume()
+}
+
+/// Panics in a frame once the terminal is given back past it for
+/// `SIGTERM`, whose clean-up then waits for a line.
+fn panic_in_the_end() -> io::Result<()> {
+    let (given_back, go_on) = mpsc::channel();
+    lifecycle::on_signal_exit(move || {
+        let _ = given_back.send(());
+        let _ = io::stdin().read_line(&mut String::new());
+    });
+    frame::draw_terminal(&caps(), |_| {
+        signals::send(std::process::id(), Signal::Term)?;
+        let _: Result<(), _> = go_on.recv();
+        panic!("the main thread panics in the end")
+    })
+    .map(drop)
+}
+
+/// Panics while the signal thread takes the terminal again for a
+/// `SIGCONT`, whose redraw ends after [`HOLD`].
+fn panic_beside_a_resume() -> io::Result<()> {
+    let (holds, held) = mpsc::channel();
+    let (panics, panicking) = mpsc::channel();
+    suspend::set_redraw(Some(Box::new(move |_| {
+        let _ = holds.send(());
+        let _: Result<(), _> = panicking.recv();
+        thread::sleep(HOLD);
+        say("drawn again")
+    })));
+    signals::send(std::process::id(), Signal::Cont)?;
+    held.recv().expect("the signal thread draws");
+    panics.send(()).expect("the signal thread waits");
+    panic!("the main thread panics beside another")
+}
+
+/// Standard output that calls `then` once `left` bytes are written and on
+/// their way to the terminal, wherever in a sequence that is.
+struct Interrupted<'a> {
+    out: io::StdoutLock<'static>,
+    left: &'a Cell<Option<usize>>,
+    then: fn(),
+}
+
+impl Write for Interrupted<'_> {
+    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+        let Some(left) = self.left.get() else {
+            return self.out.write(bytes);
+        };
+        let written = self.out.write(&bytes[..left.min(bytes.len())])?;
+        self.left.set(Some(left - written));
+        if written == left {
+            self.out.flush()?;
+            self.left.set(None);
+            (self.then)();
+        }
+        Ok(written)
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        self.out.flush()
+    }
+}
+
+/// Shows the small picture and sends it to its end, with a call of `then`
+/// once `bytes` of it are written.
+fn send_interrupted(bytes: usize, then: fn()) -> io::Result<()> {
+    assert!(bytes > 0, "nothing is written yet");
+    draw_pictures("a picture", false, &[placement(&small_picture(), 4, 2)])?;
+    let left = Cell::new(Some(bytes));
+    while pictures::send_through(|out| Interrupted {
+        out,
+        left: &left,
+        then,
+    })? == Next::Now
+    {}
+    match left.get() {
+        None => Ok(()),
+        Some(left) => Err(io::Error::other(format!("{left} bytes too few"))),
+    }
+}
+
 /// Shows the small picture and reads keys until `q`: `j` and `k` move it
 /// a row down and up, `b` shows the large one beside it or takes it away,
 /// `p` panics and Ctrl-Z suspends. The first row says how many keys and
@@ -426,6 +674,11 @@ fn millis(text: &str) -> Duration {
     Duration::from_millis(text.parse().expect("a number of milliseconds"))
 }
 
+/// The `BYTES` of a step.
+fn count(text: &str) -> usize {
+    text.parse().expect("a number of bytes")
+}
+
 fn main() -> ExitCode {
     for step in std::env::args().skip(1) {
         let result = match step.as_str() {
@@ -450,10 +703,30 @@ fn main() -> ExitCode {
             }
             "frame" => draw_frame(),
             "worker-panic" => {
-                let worker = std::thread::spawn(|| panic!("a worker panics"));
-                assert!(worker.join().is_err(), "the worker did not panic");
+                worker_panic();
                 Ok(())
             }
+            "clean-up" => {
+                lifecycle::on_panic(|| eprintln!("the clean-up runs"));
+                Ok(())
+            }
+            "frame-panic" => panic_in_a_frame(""),
+            "cut-frame-panic" => panic_in_a_frame(HALF_A_LINK),
+            "panic-beside-a-frame" => panic_beside_a_frame(),
+            "panic-beside-a-stuck-frame" => panic_beside_a_stuck_frame(),
+            "panic-beside-a-late-frame" => panic_beside_a_late_frame(),
+            "signal-in-panic" => {
+                signal_in_the_next_panic();
+                Ok(())
+            }
+            "panic-in-the-end" => panic_in_the_end(),
+            "suspended-panic" => panic_while_suspended(),
+            "panic-beside-a-resume" => panic_beside_a_resume(),
+            "caught-frame-panic" => {
+                catch_a_panic_in_a_frame();
+                Ok(())
+            }
+            "frame-worker-panic" => draw_beside_a_worker_panic(),
             "panic" => panic!("the main thread panics"),
             "hostile-worker-panic" => {
                 hostile_worker_panic();
@@ -492,16 +765,28 @@ fn main() -> ExitCode {
                 lifecycle::limit_end(Some(millis(&step["limit=".len()..])));
                 Ok(())
             }
+            _ if step.starts_with("panic-limit=") => {
+                lifecycle::limit_panic(millis(&step["panic-limit=".len()..]));
+                Ok(())
+            }
             _ if step.starts_with("held-frame=") => {
                 draw_held_frame(millis(&step["held-frame=".len()..]))
             }
             _ if step.starts_with("held-output=") => {
                 hold_output(millis(&step["held-output=".len()..]))
             }
+            _ if step.starts_with("turn-panic=") => {
+                send_interrupted(count(&step["turn-panic=".len()..]), || {
+                    panic!("the main thread panics in a turn")
+                })
+            }
+            _ if step.starts_with("turn-worker-panic=") => {
+                send_interrupted(count(&step["turn-worker-panic=".len()..]), worker_panic)
+            }
             _ if step.starts_with("title=") => title::set(&step["title=".len()..]),
             _ => {
                 eprintln!(
-                    "usage: pathlamp-term-fixture [--no-query] [enter|leave|mouse|mouse-on|mouse-off|in-place|no-paste|print|frame|worker-panic|panic|hostile-worker-panic|hostile-panic|title-allow|title=TEXT|limit=MS|stuck-frame|held-frame=MS|held-output=MS|slow-end|cell=WxH|text-frame|picture|half-picture|show|hold|keys|keys-beside-a-document]..."
+                    "usage: pathlamp-term-fixture [--no-query] [enter|leave|mouse|mouse-on|mouse-off|in-place|no-paste|print|frame|worker-panic|panic|hostile-worker-panic|hostile-panic|title-allow|title=TEXT|limit=MS|stuck-frame|held-frame=MS|held-output=MS|slow-end|cell=WxH|text-frame|picture|half-picture|clean-up|frame-panic|cut-frame-panic|caught-frame-panic|panic-beside-a-frame|panic-beside-a-stuck-frame|panic-beside-a-late-frame|signal-in-panic|panic-in-the-end|suspended-panic|panic-beside-a-resume|panic-limit=MS|frame-worker-panic|turn-panic=BYTES|turn-worker-panic=BYTES|show|hold|keys|keys-beside-a-document]..."
                 );
                 return ExitCode::from(2);
             }

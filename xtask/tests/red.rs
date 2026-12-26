@@ -64,6 +64,9 @@ impl Repo {
             // repository builds into its own directory.
             .env("CARGO_TARGET_DIR", self.0.path().join("build"))
             .env("CARGO_INCREMENTAL", "0")
+            // What a dying program has printed does not depend on the
+            // machine.
+            .env("RUST_TEST_THREADS", "4")
             .output()
             .unwrap()
     }
@@ -707,4 +710,484 @@ fn a_red_run_that_ends_leaves_no_checkout_and_the_next_step_keeps_its_evidence()
             .join(sha.trim())
             .join("output.txt");
     assert!(kept.exists(), "{}", kept.display());
+}
+
+// Only the tests of what the commit changed are run
+// (red-runs-the-commits-own-tests).
+
+/// The test programs of `alpha` and `beta` in [`Workspace::marked`], by
+/// the mark each leaves when it runs.
+const ALPHA_UNIT_AND_DOC: [&str; 3] = ["alpha_lib_unit", "alpha_bin_unit", "alpha_doc"];
+const ALPHA_ALL: [&str; 8] = [
+    "alpha_lib_unit",
+    "alpha_bin_unit",
+    "alpha_doc",
+    "alpha_first",
+    "alpha_second",
+    "alpha_dir_root",
+    "alpha_dir_part",
+    "alpha_renamed",
+];
+const EVERY_MARK: [&str; 12] = [
+    "alpha_lib_unit",
+    "alpha_bin_unit",
+    "alpha_doc",
+    "alpha_first",
+    "alpha_second",
+    "alpha_dir_root",
+    "alpha_dir_part",
+    "alpha_renamed",
+    "beta_lib_unit",
+    "beta_doc",
+    "beta_first",
+    "beta_second",
+];
+
+impl Workspace {
+    /// Two packages whose every test leaves a mark in `ran/` when it
+    /// runs, and then fails, so that what a red check ran can be read.
+    ///
+    /// `alpha` has a library with a doc test, a binary, and the
+    /// integration tests `first_target` (with a module in the directory
+    /// of its name), `second_target`, `dir_target` (`main.rs` and a
+    /// module) and `renamed_target` (declared in the manifest). `beta`
+    /// has a library and integration tests with two of the same names.
+    fn marked() -> Self {
+        let tmp = tempfile::Builder::new()
+            .prefix("xtask-red-marked-")
+            .tempdir()
+            .unwrap();
+        let ws = Workspace(tmp);
+        ws.git(&["init", "-q"]);
+        let manifest = |name: &str| {
+            format!("[package]\nname = \"{name}\"\nversion = \"0.1.0\"\nedition = \"2024\"\n")
+        };
+        ws.write(
+            "Cargo.toml",
+            "[workspace]\nmembers = [\"crates/alpha\", \"crates/beta\"]\nresolver = \"3\"\n",
+        );
+        ws.write(".gitignore", "target\nbuild\nran\n");
+
+        ws.write(
+            "crates/alpha/Cargo.toml",
+            &format!(
+                "{}\n[[test]]\nname = \"renamed_target\"\npath = \"tests/odd_file.rs\"\n",
+                manifest("alpha")
+            ),
+        );
+        ws.library("alpha", false);
+        ws.write(
+            "crates/alpha/src/bin/tool.rs",
+            &format!("fn main() {{}}\n\n{}", ws.test("alpha_bin_unit", false)),
+        );
+        ws.write("crates/alpha/src/notes.md", "notes\n");
+        ws.first_target(false);
+        ws.write("crates/alpha/tests/first_target/helper.rs", "// helper\n");
+        ws.write(
+            "crates/alpha/tests/second_target.rs",
+            &ws.test("alpha_second", false),
+        );
+        ws.write(
+            "crates/alpha/tests/dir_target/main.rs",
+            &format!("mod part;\n\n{}", ws.test("alpha_dir_root", false)),
+        );
+        ws.write(
+            "crates/alpha/tests/dir_target/part.rs",
+            &ws.test("alpha_dir_part", false),
+        );
+        ws.write(
+            "crates/alpha/tests/odd_file.rs",
+            &ws.test("alpha_renamed", false),
+        );
+        ws.write("crates/alpha/tests/common/mod.rs", "// shared\n");
+        ws.write("crates/alpha/tests/data/input.txt", "input\n");
+        ws.write("crates/alpha/tests/data/page.md", "# input\n");
+        ws.write("crates/alpha/snapshots/screen.snap", "screen\n");
+        ws.write("crates/alpha/README.md", "# alpha\n");
+        ws.write("crates/alpha/docs/guide.md", "# guide\n");
+        ws.write("crates/alpha/proptest-regressions/lib.txt", "cc 1\n");
+
+        ws.write("crates/beta/Cargo.toml", &manifest("beta"));
+        ws.library("beta", false);
+        ws.write(
+            "crates/beta/tests/first_target.rs",
+            &ws.test("beta_first", false),
+        );
+        ws.write(
+            "crates/beta/tests/second_target.rs",
+            &ws.test("beta_second", false),
+        );
+        ws.commit("base");
+        ws
+    }
+
+    /// The statements that leave the mark `name`.
+    fn mark(&self, name: &str) -> String {
+        let ran = self.0.path().join("ran");
+        format!(
+            "std::fs::create_dir_all(r\"{0}\").unwrap();\nstd::fs::write(r\"{0}/{name}\", \"\").unwrap();\n",
+            ran.display()
+        )
+    }
+
+    /// The source of a test that leaves the mark `name`, then passes or
+    /// fails.
+    fn test(&self, name: &str, passes: bool) -> String {
+        format!(
+            "#[test]\nfn {name}_marks() {{\n{}assert!({passes});\n}}\n",
+            self.mark(name)
+        )
+    }
+
+    /// The library of `package`: a doc test and a unit test.
+    fn library(&self, package: &str, passes: bool) {
+        let doc: String = format!(
+            "{}assert!({passes});\n",
+            self.mark(&format!("{package}_doc"))
+        )
+        .lines()
+        .map(|line| format!("/// {line}\n"))
+        .collect();
+        self.write(
+            &format!("crates/{package}/src/lib.rs"),
+            &format!(
+                "/// ```\n{doc}/// ```\npub fn one() -> u32 {{\n    1\n}}\n\n{}",
+                self.test(&format!("{package}_lib_unit"), passes)
+            ),
+        );
+    }
+
+    fn first_target(&self, passes: bool) {
+        self.write(
+            "crates/alpha/tests/first_target.rs",
+            &format!(
+                "#[path = \"first_target/helper.rs\"]\nmod helper;\n\n{}",
+                self.test("alpha_first", passes)
+            ),
+        );
+    }
+
+    /// Changes each of `files` by a line that is a comment where the
+    /// file has any.
+    fn change(&self, files: &[&str]) {
+        for file in files {
+            let path = self.0.path().join(file);
+            let mut text = fs::read_to_string(&path).unwrap();
+            text.push_str(if file.ends_with(".rs") {
+                "// changed\n"
+            } else {
+                "# changed\n"
+            });
+            fs::write(path, text).unwrap();
+        }
+    }
+
+    /// Commits a change of `files` as a red commit, checks it, and
+    /// returns what `red` said and the marks its tests left.
+    fn check_change(&self, files: &[&str]) -> (Output, Vec<String>) {
+        self.change(files);
+        self.commit(&format!("red: changes {}", files.join(" ")));
+        self.check_last()
+    }
+
+    fn check_last(&self) -> (Output, Vec<String>) {
+        let ran = self.0.path().join("ran");
+        let _ = fs::remove_dir_all(&ran);
+        let out = self.red("HEAD~1..HEAD");
+        let mut marks: Vec<String> = fs::read_dir(&ran)
+            .map(|dir| {
+                dir.map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+                    .collect()
+            })
+            .unwrap_or_default();
+        marks.sort();
+        (out, marks)
+    }
+
+    /// The commit that changes `files` is red, the tests run are those
+    /// of `expected`, and the failing tests named are those.
+    fn assert_runs(&self, files: &[&str], expected: &[&str]) {
+        let (out, marks) = self.check_change(files);
+        let report = text(&out);
+        let mut expected = expected.to_vec();
+        expected.sort();
+        assert_eq!(marks, expected, "run for {files:?}\n{report}");
+        assert!(out.status.success(), "{files:?}\n{report}");
+        for mark in EVERY_MARK.iter().filter(|m| !m.ends_with("_doc")) {
+            assert_eq!(
+                report.contains(&format!("{mark}_marks")),
+                expected.contains(mark),
+                "{mark} for {files:?}\n{report}"
+            );
+        }
+    }
+}
+
+#[test]
+fn a_changed_integration_test_runs_that_test_program_only() {
+    let ws = Workspace::marked();
+    ws.assert_runs(&["crates/alpha/tests/first_target.rs"], &["alpha_first"]);
+}
+
+#[test]
+fn a_file_in_the_directory_of_a_tests_name_runs_that_test() {
+    let ws = Workspace::marked();
+    let dir = ["alpha_dir_root", "alpha_dir_part"];
+    ws.assert_runs(&["crates/alpha/tests/dir_target/main.rs"], &dir);
+    ws.assert_runs(&["crates/alpha/tests/dir_target/part.rs"], &dir);
+    ws.assert_runs(
+        &["crates/alpha/tests/first_target/helper.rs"],
+        &["alpha_first"],
+    );
+}
+
+#[test]
+fn the_targets_of_the_manifest_say_which_test_a_file_is_the_root_of() {
+    let ws = Workspace::marked();
+    ws.assert_runs(&["crates/alpha/tests/odd_file.rs"], &["alpha_renamed"]);
+}
+
+/// What `red` said of a commit it refused because its own tests pass.
+fn assert_refused_as_passing(out: &Output, named: &[&str], not_named: &[&str]) {
+    let report = text(out);
+    assert!(!out.status.success(), "{report}");
+    assert!(report.contains("not a red step"), "{report}");
+    let why = report.split_once("FAILED: ").unwrap().1;
+    for name in named {
+        assert!(why.contains(name), "{name} is not named\n{report}");
+    }
+    for name in not_named {
+        assert!(!report.contains(name), "{name} is named\n{report}");
+    }
+}
+
+#[test]
+fn a_commit_whose_own_integration_test_passes_is_refused_though_another_fails() {
+    let ws = Workspace::marked();
+    ws.first_target(true);
+    ws.commit("core: the first target passes");
+    let (out, marks) = ws.check_change(&["crates/alpha/tests/first_target.rs"]);
+    assert_eq!(marks, ["alpha_first"], "{}", text(&out));
+    assert_refused_as_passing(
+        &out,
+        &["first_target"],
+        &[
+            "second_target",
+            "dir_target",
+            "renamed_target",
+            "alpha_second",
+        ],
+    );
+}
+
+#[test]
+fn a_commit_whose_own_unit_and_doc_tests_pass_is_refused_and_they_are_named() {
+    let ws = Workspace::marked();
+    ws.library("alpha", true);
+    ws.write(
+        "crates/alpha/src/bin/tool.rs",
+        &format!("fn main() {{}}\n\n{}", ws.test("alpha_bin_unit", true)),
+    );
+    ws.commit("core: the unit and doc tests pass");
+    let (out, marks) = ws.check_change(&["crates/alpha/src/lib.rs"]);
+    assert_eq!(
+        marks,
+        ["alpha_bin_unit", "alpha_doc", "alpha_lib_unit"],
+        "{}",
+        text(&out)
+    );
+    assert_refused_as_passing(
+        &out,
+        &["(lib)", "tool (bin)", "doc tests"],
+        &[
+            "first_target",
+            "second_target",
+            "dir_target",
+            "renamed_target",
+        ],
+    );
+}
+
+#[test]
+fn a_file_under_src_runs_the_unit_and_doc_tests_of_its_package() {
+    let ws = Workspace::marked();
+    for file in ["src/lib.rs", "src/bin/tool.rs", "src/notes.md"] {
+        ws.assert_runs(&[&format!("crates/alpha/{file}")], &ALPHA_UNIT_AND_DOC);
+    }
+}
+
+#[test]
+fn src_and_an_integration_test_run_both() {
+    let ws = Workspace::marked();
+    let mut expected = ALPHA_UNIT_AND_DOC.to_vec();
+    expected.push("alpha_first");
+    ws.assert_runs(
+        &[
+            "crates/alpha/src/lib.rs",
+            "crates/alpha/tests/first_target.rs",
+        ],
+        &expected,
+    );
+}
+
+#[test]
+fn any_other_file_of_a_package_runs_all_its_tests() {
+    let ws = Workspace::marked();
+    for file in [
+        "tests/common/mod.rs",
+        "tests/data/input.txt",
+        "tests/data/page.md",
+        "snapshots/screen.snap",
+        "Cargo.toml",
+    ] {
+        ws.assert_runs(&[&format!("crates/alpha/{file}")], &ALPHA_ALL);
+    }
+    // A test file that is gone is no target any more.
+    fs::remove_file(ws.0.path().join("crates/alpha/tests/second_target.rs")).unwrap();
+    ws.commit("red: the second target is gone");
+    let (out, marks) = ws.check_last();
+    let mut left: Vec<_> = ALPHA_ALL
+        .into_iter()
+        .filter(|m| *m != "alpha_second")
+        .collect();
+    left.sort();
+    assert_eq!(marks, left, "{}", text(&out));
+}
+
+#[test]
+fn regression_files_and_markdown_outside_src_and_tests_choose_nothing() {
+    let ws = Workspace::marked();
+    for file in ["proptest-regressions/lib.txt", "README.md", "docs/guide.md"] {
+        let (out, marks) = ws.check_change(&[&format!("crates/alpha/{file}")]);
+        let report = text(&out);
+        assert!(marks.is_empty(), "{file} ran {marks:?}\n{report}");
+        assert!(!out.status.success(), "{file}\n{report}");
+        assert!(report.contains("not a red step"), "{file}\n{report}");
+    }
+    // Beside a file that chooses, they add nothing.
+    ws.assert_runs(
+        &[
+            "crates/alpha/proptest-regressions/lib.txt",
+            "crates/alpha/README.md",
+            "crates/alpha/tests/first_target.rs",
+        ],
+        &["alpha_first"],
+    );
+}
+
+#[test]
+fn a_commit_in_two_packages_runs_what_each_package_chooses() {
+    let ws = Workspace::marked();
+    ws.assert_runs(
+        &[
+            "crates/alpha/tests/first_target.rs",
+            "crates/beta/tests/second_target.rs",
+        ],
+        &["alpha_first", "beta_second"],
+    );
+    let mut expected = ALPHA_UNIT_AND_DOC.to_vec();
+    expected.push("beta_first");
+    ws.assert_runs(
+        &[
+            "crates/alpha/src/lib.rs",
+            "crates/beta/tests/first_target.rs",
+        ],
+        &expected,
+    );
+    let mut expected = ALPHA_ALL.to_vec();
+    expected.extend(["beta_lib_unit", "beta_doc"]);
+    ws.assert_runs(
+        &["crates/alpha/Cargo.toml", "crates/beta/src/lib.rs"],
+        &expected,
+    );
+}
+
+#[test]
+fn a_commit_that_breaks_a_test_it_would_not_run_does_not_compile() {
+    let ws = Workspace::marked();
+    ws.write("crates/alpha/tests/second_target.rs", "fn broken( {\n");
+    let (out, marks) = ws.check_change(&["crates/alpha/tests/first_target.rs"]);
+    assert!(!out.status.success(), "{}", text(&out));
+    assert!(text(&out).contains("does not compile"), "{}", text(&out));
+    assert!(marks.is_empty(), "{marks:?}");
+}
+
+/// Signals are Unix.
+#[cfg(unix)]
+mod a_program_that_dies {
+    use super::*;
+
+    /// Adds the integration test `name` and commits it as a red step.
+    fn commit_program(repo: &Repo, name: &str, source: &str) {
+        fs::create_dir_all(repo.0.path().join("tests")).unwrap();
+        fs::write(repo.0.path().join(format!("tests/{name}.rs")), source).unwrap();
+        repo.commit(&format!("red: {name}"), BASE);
+    }
+
+    /// Aborts, a second after the tests beside it have been printed.
+    const ABORTS: &str = "#[test]\nfn calls_abort() {\n    \
+        std::thread::sleep(std::time::Duration::from_secs(1));\n    std::process::abort();\n}\n";
+    const FAILS_FIRST: &str = "#[test]\nfn fails_first() {\n    assert_eq!(1 + 1, 3);\n}\n";
+
+    /// The one line of `output` that says `program` ended as `how`.
+    fn line_saying<'a>(output: &'a str, program: &str, how: &str) -> &'a str {
+        output
+            .lines()
+            .find(|line| line.contains(program) && line.contains(how))
+            .unwrap_or_else(|| panic!("no line says that {program} ended with {how}:\n{output}"))
+    }
+
+    #[test]
+    fn a_program_that_dies_is_no_proof_of_red_and_the_refusal_says_how_it_died() {
+        let repo = Repo::new();
+        commit_program(&repo, "dies_alone", ABORTS);
+        let out = repo.red(&["HEAD~1..HEAD"]);
+        let report = text(&out);
+        assert!(!out.status.success(), "{report}");
+        assert!(report.contains("0 of 1 red commits are red"), "{report}");
+        let line = line_saying(&report, "dies_alone", "signal 6 (SIGABRT)");
+        assert!(line.contains("calls_abort"), "{line}");
+    }
+
+    #[test]
+    fn a_program_that_exits_in_the_middle_with_status_zero_is_said_not_to_have_passed() {
+        let repo = Repo::new();
+        commit_program(
+            &repo,
+            "leaves_early",
+            "#[test]\nfn leaves_with_zero() {\n    std::process::exit(0);\n}\n",
+        );
+        let out = repo.red(&["HEAD~1..HEAD"]);
+        let report = text(&out);
+        assert!(!out.status.success(), "{report}");
+        assert!(!report.contains("what was run passes"), "{report}");
+        let line = line_saying(&report, "leaves_early", "exit status 0");
+        assert!(line.contains("leaves_with_zero"), "{line}");
+    }
+
+    #[test]
+    fn a_test_that_failed_by_name_before_the_program_died_makes_the_commit_red() {
+        let repo = Repo::new();
+        commit_program(&repo, "fails_then_dies", &format!("{FAILS_FIRST}{ABORTS}"));
+        let out = repo.red(&["HEAD~1..HEAD"]);
+        let report = text(&out);
+        assert!(out.status.success(), "{report}");
+        let line = line_saying(&report, "fails_then_dies", "signal 6 (SIGABRT)");
+        assert!(line.contains("calls_abort"), "{line}");
+        assert!(!line.contains("fails_first"), "{line}");
+    }
+
+    #[test]
+    fn a_program_that_dies_beside_one_with_a_failing_test_is_said() {
+        let repo = Repo::new();
+        fs::create_dir_all(repo.0.path().join("tests")).unwrap();
+        fs::write(repo.0.path().join("tests/by_name.rs"), FAILS_FIRST).unwrap();
+        commit_program(&repo, "dies_beside", ABORTS);
+        let out = repo.red(&["HEAD~1..HEAD"]);
+        let report = text(&out);
+        assert!(out.status.success(), "{report}");
+        assert!(report.contains("\n    fails_first\n"), "{report}");
+        let line = line_saying(&report, "dies_beside", "signal 6 (SIGABRT)");
+        assert!(line.contains("calls_abort"), "{line}");
+    }
 }

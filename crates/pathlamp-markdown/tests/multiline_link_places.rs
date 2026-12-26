@@ -489,10 +489,18 @@ const CONTAINERS: &[(&str, &[&str])] = &[
     ("1. - ", &["     ", "\t", "\t\t", ""]),
     ("> - ", &[">   ", ""]),
     ("- [ ] ", &["  ", "\t", ""]),
+    // A task's marker alone on its line, with and without a blank line.
+    ("- [ ]\n  ", &["  ", "\t", " ", ""]),
+    ("1. [x]\n   ", &["   ", "\t", " ", ""]),
+    ("> - [ ]\n>   ", &[">   ", ""]),
+    ("- [ ]\n\n  ", &["  ", "\t", " ", ""]),
+    ("* [x]\n\n  ", &["  ", "\t", " ", ""]),
+    ("> - [ ]\n>\n>   ", &[">   ", ""]),
 ];
 
 /// A document of one paragraph, the byte where it starts, the byte where
-/// it ends, and its links.
+/// it ends, and its links. Right under a task's marker the paragraph starts
+/// at the end of the marker's line.
 fn paragraph() -> impl Strategy<Value = (String, (usize, usize), Vec<(LinkKind, &'static str)>)> {
     let words = prop::collection::vec(prop::sample::select(PIECES), 1..4);
     let line = (
@@ -506,6 +514,12 @@ fn paragraph() -> impl Strategy<Value = (String, (usize, usize), Vec<(LinkKind, 
         prop::sample::select(&ENDINGS[..]),
     )
         .prop_map(|((first, later), lines, ending)| {
+            let blank = first.contains("\n\n") || first.contains("\n>\n");
+            let first = first.replace('\n', ending);
+            let start = match first.find(ending) {
+                Some(marker_end) if !blank => marker_end,
+                _ => first.len(),
+            };
             let mut all = Vec::new();
             let mut links = Vec::new();
             for (i, (words, _, end)) in lines.iter().enumerate() {
@@ -519,14 +533,14 @@ fn paragraph() -> impl Strategy<Value = (String, (usize, usize), Vec<(LinkKind, 
             for (i, line) in all.iter_mut().enumerate() {
                 let (_, at, _) = &lines[i % lines.len()];
                 let prefix = if i == 0 {
-                    first
+                    first.as_str()
                 } else {
                     later[at.index(later.len())]
                 };
                 line.insert_str(0, prefix);
             }
             let text = all.join(ending);
-            let within = (first.len(), text.len());
+            let within = (start, text.len());
             let md = format!("{text}{}", REFERENCES.replace('\n', ending));
             (md, within, links)
         })
