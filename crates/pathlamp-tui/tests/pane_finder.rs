@@ -420,6 +420,26 @@ impl Viewer {
             .collect()
     }
 
+    /// The pane of the row that is drawn as the selected one.
+    fn selected(&mut self) -> Option<String> {
+        let mut screen = self.screen();
+        screen.pop();
+        screen.iter().enumerate().find_map(|(y, row)| {
+            let id = id_in(row).filter(|_| !is_message(row))?;
+            let y = u16::try_from(y).ok()?;
+            let style = self.view.front_end().style_at(0, y)?;
+            style.reverse.then_some(id)
+        })
+    }
+
+    /// Enter as a key held down gives it, `times` times.
+    fn hold_enter(&mut self, times: usize) {
+        for _ in 0..times {
+            self.key("enter");
+            std::thread::sleep(Duration::from_millis(33));
+        }
+    }
+
     fn ids(&mut self) -> Vec<String> {
         self.rows().iter().filter_map(|row| id_in(row)).collect()
     }
@@ -1336,6 +1356,160 @@ fn a_changed_title_or_directory_alone_is_no_refusal() {
         v.sent_to("terminal_4 (claude)");
         assert_eq!(s.pasted(), [paste("terminal_4", &text)]);
         assert_eq!(v.paired("zellij"), "terminal_4");
+    });
+}
+
+// After a refused pick no row is selected.
+
+/// Selects `terminal_4`, the second row of [`agents`], and makes the
+/// list be `now` before anything is picked.
+fn select_the_second_of_agents(s: &Scratch, v: &mut Viewer, now: &[Value]) {
+    v.open_list();
+    assert_eq!(
+        v.ids(),
+        ["terminal_2", "terminal_4", "terminal_0", "terminal_1"]
+    );
+    assert_eq!(v.selected().as_deref(), Some("terminal_2"));
+    v.key("down");
+    assert_eq!(v.selected().as_deref(), Some("terminal_4"));
+    s.panes(now);
+}
+
+/// Enter held over the refusal and the reading of the list anew, and
+/// after it: nothing is sent or paired, and no row is selected.
+fn a_held_enter_takes_nothing(s: &Scratch, now: &[Value], ids: &[&str]) {
+    let mut v = s.viewer();
+    v.select();
+    select_the_second_of_agents(s, &mut v, now);
+    v.hold_enter(45);
+    v.until("the list read again, or the prompt gone", |v| {
+        !v.is_open()
+            || !v.all().contains("listing panes")
+                && v.ids() == ids
+                && !v.rows().iter().any(|row| row.contains("claude  /srv/proj"))
+    });
+    v.settle();
+    assert_eq!(s.pasted(), Vec::<Vec<String>>::new(), "a held Enter");
+    assert!(v.is_open(), "{}", v.all());
+    let calls = s.calls().len();
+    v.hold_enter(15);
+    v.key("enter");
+    v.key("enter");
+    let error = v.dispatch("prompt.accept", json!({})).unwrap_err();
+    assert_eq!(error["code"], 1002, "{error}");
+    assert_eq!(error["data"]["kind"], "prompt.no_match", "{error}");
+    v.settle();
+    assert_eq!(s.pasted(), Vec::<Vec<String>>::new());
+    assert_eq!(v.paired("zellij"), Value::Null);
+    assert_eq!(s.calls().len(), calls, "{:?}", s.calls());
+    assert!(v.is_open());
+    assert_eq!(v.ids(), ids);
+    assert_eq!(v.selected(), None, "{}", v.all());
+}
+
+#[test]
+fn a_held_enter_after_a_changed_pane_sends_and_pairs_nothing() {
+    isolated(
+        "a_held_enter_after_a_changed_pane_sends_and_pairs_nothing",
+        |s| {
+            s.zellij(&agents());
+            // The shell is no agent: it comes after `terminal_2`, by id.
+            a_held_enter_takes_nothing(
+                &s,
+                &agents_with("/bin/bash", "/srv/proj", "shell"),
+                &["terminal_2", "terminal_0", "terminal_1", "terminal_4"],
+            );
+        },
+    );
+}
+
+#[test]
+fn a_held_enter_after_a_pane_that_is_gone_sends_and_pairs_nothing() {
+    isolated(
+        "a_held_enter_after_a_pane_that_is_gone_sends_and_pairs_nothing",
+        |s| {
+            s.zellij(&agents());
+            let left: Vec<Value> = agents().into_iter().filter(|p| p["id"] != 4).collect();
+            a_held_enter_takes_nothing(&s, &left, &["terminal_2", "terminal_0", "terminal_1"]);
+        },
+    );
+}
+
+#[test]
+fn after_a_refused_pick_down_up_or_typing_selects_and_enter_then_picks() {
+    isolated(
+        "after_a_refused_pick_down_up_or_typing_selects_and_enter_then_picks",
+        |s| {
+            // What is done, the text then, and the row it selects, by
+            // its place in the list.
+            let cases = [
+                ("down", "", 0),
+                ("ctrl-n", "", 0),
+                ("up", "", 3),
+                ("ctrl-p", "", 3),
+                ("", "srv", 0),
+                ("", "proj", 0),
+            ];
+            for (key, typed, at) in cases {
+                let case = format!("{key}{typed}");
+                s.zellij(&agents());
+                let mut v = s.viewer();
+                v.select();
+                let text = v.rendered(None);
+                select_the_second_of_agents(
+                    &s,
+                    &mut v,
+                    &agents_with("/bin/bash", "/srv/proj", "shell"),
+                );
+                v.key("enter");
+                v.until("the list read again", |v| {
+                    !v.all().contains("listing panes")
+                        && v.rows()
+                            .iter()
+                            .any(|row| row.contains("/bin/bash  /srv/proj"))
+                });
+                assert_eq!(v.selected(), None, "{case}:\n{}", v.all());
+                s.clear_calls();
+                if typed.is_empty() {
+                    v.key(key);
+                } else {
+                    v.insert(typed);
+                    assert!(v.last().contains(typed), "{case}: {:?}", v.last());
+                }
+                let id = v.ids()[at].clone();
+                assert_eq!(v.selected(), Some(id.clone()), "{case}");
+                v.key("enter");
+                v.sent_to(&id);
+                v.closed();
+                assert_eq!(s.pasted(), [paste(&id, &text)], "{case}");
+                assert_eq!(v.paired("zellij"), id.as_str(), "{case}");
+            }
+        },
+    );
+}
+
+#[test]
+fn the_typed_text_stays_when_no_row_is_selected() {
+    isolated("the_typed_text_stays_when_no_row_is_selected", |s| {
+        s.zellij(&agents());
+        let mut v = s.viewer();
+        v.select();
+        v.open_list();
+        v.insert("proj");
+        s.panes(&agents_with("/bin/bash", "/srv/proj", "shell"));
+        v.key("enter");
+        v.until("the list read again", |v| {
+            !v.all().contains("listing panes")
+                && v.rows().iter().any(|row| row.contains("/bin/bash"))
+        });
+        assert!(v.last().contains("proj"), "{:?}", v.last());
+        assert_eq!(v.ids(), ["terminal_4"]);
+        assert_eq!(v.selected(), None, "also the only row:\n{}", v.all());
+        v.key("enter");
+        v.settle();
+        assert!(v.is_open());
+        assert_eq!(s.pasted(), Vec::<Vec<String>>::new());
+        assert_eq!(v.paired("zellij"), Value::Null);
     });
 }
 
