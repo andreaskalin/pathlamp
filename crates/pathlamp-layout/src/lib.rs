@@ -313,8 +313,9 @@ pub struct LayoutOptions {
     /// chopped and scrolled sideways by the client), but for a line
     /// longer than [`PIECE_BYTES`], which is one line per piece. Wrapped
     /// or not, each piece of such a line is laid out on its own (see
-    /// [`pieces`]). The `view.wrap`
-    /// option. Part of what makes a layout reusable.
+    /// [`pieces`]). An entry of a results or directory document is one
+    /// line when this is false; wrapped, it breaks at words. The
+    /// `view.wrap` option. Part of what makes a layout reusable.
     pub wrap_lines: bool,
     /// The columns a client draws before a directory entry's indent
     /// (the directory pane's marker and fold glyph): a wrapped entry's

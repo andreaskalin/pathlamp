@@ -25,11 +25,14 @@
 //! one that is not ASCII makes fewer than 100, and laying one out fewer
 //! than 1.1 per grapheme, ASCII or not.
 //!
+//! An entry of a list on one row is measured without being laid out too,
+//! with fewer than 10 allocations: a sideways scroll measures them all.
+//!
 //! A timing test, so its file name ends in `_budget` and it runs alone
 //! in `cargo xtask ci` (`docs/execution-guide.md`, "Budgets").
 
 use pathlamp_layout::{Glyphs, LayoutOptions, PIECE_BYTES, heights_pieces, layout_pieces, pieces};
-use pathlamp_model::Document;
+use pathlamp_model::{Document, Link, LinkKind, Span, SpanKind};
 use pathlamp_text::TextStore;
 use std::alloc::{GlobalAlloc, Layout as AllocLayout, System};
 use std::cell::Cell;
@@ -376,5 +379,35 @@ fn a_chopped_piece_is_laid_out_with_fewer_than_1_1_allocations_per_grapheme() {
                 }
             }
         }
+    }
+}
+
+/// With wrapping off, measuring an entry of a list, a `line` block that
+/// is one link, makes fewer than 10 allocations, ASCII or not.
+#[test]
+fn an_entry_on_one_row_is_measured_with_fewer_than_10_allocations() {
+    const ENTRIES: usize = 100;
+    let options = LayoutOptions {
+        wrap_lines: false,
+        ..LayoutOptions::default()
+    };
+    for ascii in [true, false] {
+        // A tab is no part of an entry: a list shows it replaced.
+        let line = pattern(ascii).replace('\t', " ");
+        let text = format!("{line}\n").repeat(ENTRIES);
+        let mut document = Document::from_text("t", TextStore::from_bytes(text.as_bytes()));
+        for block in &mut document.blocks {
+            let link = Link::new("/a.txt:1".to_owned(), LinkKind::Explicit);
+            block
+                .spans
+                .push(Span::new(SpanKind::Link, block.source, line.as_str()).with_link(link));
+        }
+        let table = pieces(&document, &options);
+        let (d, p, o) = (&document, &table, &options);
+        let made = allocations_by(|| heights_pieces(d, p, 40, o, Glyphs::Unicode, 0..ENTRIES));
+        assert!(
+            made < 10 * ENTRIES,
+            "ascii {ascii}: measuring {ENTRIES} entries made {made} allocations"
+        );
     }
 }

@@ -8,8 +8,8 @@
 //! offset ([`crate::view::render`]). It stops at 0 and at the last offset
 //! that still shows something of the widest line, never in blank space.
 //!
-//! A source or text document that wraps its lines (`view.wrap`) is
-//! scrolled as less scrolls a wrapping file: from an offset above 0
+//! A source, text or results document that wraps its lines (`view.wrap`)
+//! is scrolled as less scrolls a wrapping file: from an offset above 0
 //! every line is chopped and shifted by that many columns, and back at
 //! 0 the lines wrap again. The wrap state itself does not change.
 
@@ -43,7 +43,7 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             "Scrolls the lines wider than the document area sideways: by \
              `count` columns (signed), or to `offset` (from 0), one of the \
              two. Stops at 0 and at the widest line's end. A table's first \
-             column stays in place. In a source or text document that wraps \
+             column stays in place. In a source, text or results document that wraps \
              its lines, an offset above 0 shows every line chopped from that \
              column, and 0 wraps them again. Returns the new `offset`. Error 1006 \
              (view.no_client) when no client is attached, invalid \

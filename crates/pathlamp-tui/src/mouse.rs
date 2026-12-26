@@ -498,8 +498,8 @@ fn doc_cell(view: &ViewState, x: usize, row: usize) -> Option<DocCell> {
 /// [`crate::view::render_screen`] draws a line: from its start, or,
 /// when it moves sideways in the `avail` columns
 /// ([`DocView::moves_sideways`]), its frozen columns in place and the rest
-/// from the scroll offset on. It may be right of the line's end, where the line has
-/// nothing: no source and no link.
+/// from the scroll offset on. It may be right of the line's end, where the
+/// line has nothing: no source and no link.
 fn layout_col(area: &DocView, line: &Line, x: usize, avail: usize) -> Option<usize> {
     let frozen = area.frozen_width(line).min(avail);
     if x < frozen || !area.moves_sideways(line, avail) {

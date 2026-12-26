@@ -835,9 +835,11 @@ offset above 0 every line is one row, shifted by that many columns, and
 back at offset 0 the lines wrap again, the cursor staying on its
 text. The `view.wrap` command outside a table or code block
 flips wrapping for the whole document shown, for as long as the same
-revision is shown; inside one it acts on that block. A markdown
-document is not changed by the option: its paragraphs wrap, and its
-tables and code blocks keep their own choice.
+revision is shown; inside one it acts on that block. A list of search
+results starts wrapped whatever the option says; `view.wrap` cuts it to
+one row for each result, scrolled sideways in the same way, and wraps it
+again. A markdown document is not changed by the option: its paragraphs
+wrap, and its tables and code blocks keep their own choice.
 
 ### Line numbers
 

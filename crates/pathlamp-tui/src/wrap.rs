@@ -12,7 +12,8 @@
 //! the document: the lines of a source or text document wrap at the
 //! width or are chopped and scroll sideways. That choice starts as the
 //! option `view.wrap` says and is kept, too, while the same revision is
-//! shown.
+//! shown. The entries of a list of results do the same, but start
+//! wrapped whatever the option says.
 
 use pathlamp_core::command::{
     CommandSpec, Context, Error, Layer, RegisterError, Registry, Stability,
@@ -119,7 +120,9 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              outside a table or code block it does the same for the lines \
              of the whole document: a source or text document wraps its \
              long lines at the width, or chops them and scrolls sideways; \
-             it starts as the option `view.wrap` says. The choice is \
+             it starts as the option `view.wrap` says. A results document \
+             does so with its entries, one row for each when they are \
+             chopped; it starts wrapped, whatever the option says. The choice is \
              remembered for that block, or that document, only while the \
              same revision of the document is shown; other blocks keep the \
              layout's own choice. Scrolling resets the horizontal offset to \
