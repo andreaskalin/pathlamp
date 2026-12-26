@@ -14,9 +14,16 @@
 //! 12 s in a debug build. The time of a full history is bounded in
 //! `full_history_budget.rs` of pathlamp-nav.
 
+#[path = "../../../test-support/in_turns.rs"]
+mod in_turns;
+#[path = "../../../test-support/thread_time.rs"]
+mod thread_time;
+
+use in_turns::in_turns;
 use std::fmt::Write as _;
 use std::fs;
-use std::time::{Duration, Instant};
+use std::time::Duration;
+use thread_time::thread_time;
 
 use pathlamp_core::Session;
 use serde_json::{Value, json};
@@ -82,9 +89,7 @@ fn reload(old: &str, new: &str, entries: usize) -> (Duration, u64, u64) {
     let history = call(&mut session, "nav.history", json!({}));
     assert_eq!(history["entries"].as_array().unwrap().len(), entries);
     fs::write(&file, new).unwrap();
-    let started = Instant::now();
-    call(&mut session, "doc.reload", json!({"path": path}));
-    let took = started.elapsed();
+    let (_, took) = thread_time(|| call(&mut session, "doc.reload", json!({"path": path})));
     let info = call(&mut session, "session.info", json!({}));
     let after = info["location"]["pos"]["line"].as_u64().unwrap();
     (took, line as u64, after)
@@ -92,9 +97,18 @@ fn reload(old: &str, new: &str, entries: usize) -> (Duration, u64, u64) {
 
 fn within_the_budget(what: &str, old: &str, new: &str) -> (u64, u64) {
     let (short, ..) = reload(old, new, 2);
-    let (long, before, after) = reload(old, new, ENTRIES);
-    println!("doc.reload, {what}: {short:?} with 2 entries, {long:?} with {ENTRIES}");
-    assert!(long < BUDGET, "{long:?} for {what}");
+    // A busy machine can make any one reload slow: the fastest of some
+    // counts.
+    let mut places = None;
+    let round = || {
+        let (long, before, after) = reload(old, new, ENTRIES);
+        println!("doc.reload, {what}: {short:?} with 2 entries, {long:?} with {ENTRIES}");
+        places = Some((before, after));
+        [long]
+    };
+    in_turns(1, round, |&[long]| long < BUDGET)
+        .unwrap_or_else(|[long]| panic!("{long:?} for {what}"));
+    let (before, after) = places.expect("one round at least");
     (before, after)
 }
 

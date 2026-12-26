@@ -17,7 +17,14 @@
 //! neighbours, so they do not tell the lines apart and the one nearest the
 //! old place shifted by what was inserted above is taken: the next line.
 
-use std::time::{Duration, Instant};
+#[path = "../../../test-support/in_turns.rs"]
+mod in_turns;
+#[path = "../../../test-support/thread_time.rs"]
+mod thread_time;
+
+use in_turns::in_turns;
+use std::time::Duration;
+use thread_time::thread_time;
 
 use pathlamp_nav::re_anchor;
 use pathlamp_text::TextStore;
@@ -49,11 +56,16 @@ fn reanchor_within_the_budget(line: &str, what: &str) {
         TextStore::from_bytes(new.as_bytes()),
     );
     let offset = middle * line.len();
-    let started = Instant::now();
-    let (found, stage) = re_anchor(&old, &new, &[], &[], offset);
-    let took = started.elapsed();
-    println!("re_anchor, {what}: {} ms, {BUILD}", took.as_millis());
-    assert!(took < BUDGET, "{took:?} for re_anchor, {what}, {BUILD}");
+    let mut answer = None;
+    let round = || {
+        let (found, took) = thread_time(|| re_anchor(&old, &new, &[], &[], offset));
+        println!("re_anchor, {what}: {} ms, {BUILD}", took.as_millis());
+        answer = Some(found);
+        [took]
+    };
+    in_turns(1, round, |&[took]| took < BUDGET)
+        .unwrap_or_else(|[took]| panic!("{took:?} for re_anchor, {what}, {BUILD}"));
+    let (found, stage) = answer.expect("one round at least");
     assert_eq!(
         found,
         offset + 2,
