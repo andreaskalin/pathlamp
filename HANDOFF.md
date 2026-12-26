@@ -21,7 +21,7 @@ history of 0.1.x on Windows are not found again; a configuration under `HOME\.co
 name to one; links to files are no longer the terminal's there (P115); the fault in 0.1.0 that
 windows-open-runs-nothing mended.
 
-**0.4** (P116): language servers and Emacs's `TAGS`.
+**0.4** (P118): mermaid, mathematics, images. **0.5:** language servers and Emacs's `TAGS`.
 
 **Windows and Macs:** tests that need them come from temporary branches on GitHub with one small
 workflow: `untracked/tools/ci-probe` (probe2.sh pushes, probe-wait2.sh reads; `example-*.yml`,
@@ -107,5 +107,5 @@ history, `main` merged in, `red` and full `ci`, merge, "Verified" paragraph, pus
 
 * Plan: `plan/README.md`, track READMEs, `python3 plan/status.py`,
   `python3 plan/check.py .`, each milestone's `notes.md`. Decisions:
-  `docs/decisions.md` (next P118). History: `plan/journal.md`. Method:
+  `docs/decisions.md` (next P119). History: `plan/journal.md`. Method:
   `docs/execution-guide.md`.

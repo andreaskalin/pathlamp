@@ -16,6 +16,8 @@ were open then and are done now: the plan's checkboxes and
 release 3 and term 5 are ticked; their 32 open stories (80 points) moved, unfinished, to three new
 milestones of phase 5: release 4 (installing without cargo), release 5 (after 0.2.0) and term 6
 (platforms after 0.2.0). What was not checked at the milestones' end is in release 2's notes.
+The same day, in a session beside: 0.4 was planned anew (P118): mermaid, mathematics and images first,
+language servers and `TAGS` in 0.5.
 
 **2026-12-26. Releasing, after 0.2.0.** Andreas asked for release notes from the next publish on, and
 `docs/releasing.md` now separates a normal release (automated but for his go-ahead) from the first
