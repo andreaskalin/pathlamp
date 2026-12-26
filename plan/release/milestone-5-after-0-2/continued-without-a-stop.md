@@ -36,6 +36,11 @@ so that nothing I had there is lost.
   * A resume that fails before it has the terminal leaves the state as suspended, so that the next one tries.
   * In place, without the alternate screen, a continue draws the frame once more below, as now.
 
+* **From the review, 2026-12-26,** older and left as they are, each very rare: Ctrl-Z in the instant that the
+  terminal is cooked again makes the kernel throw away what the terminal has not read, so the whole give-back
+  can be lost (3 of 1008 rapid runs); a `SIGTSTP` sent to the whole group under `git commit` needs `fg` twice
+  (a typed Ctrl-Z does not); so does a bare `SIGSTOP` while the editor runs.
+
 ## Acceptance criteria
 
 - [ ] After a `SIGCONT` that no suspend of ours came before, the entry of the alternate screen is not
