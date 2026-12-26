@@ -1407,3 +1407,98 @@ fn the_wheel_and_a_click_do_nothing_as_in_the_file_finder() {
         },
     );
 }
+
+// tmux.
+
+const TMUX_PANES: [(&str, &str, &str, &str); 4] = [
+    ("%0", "bash", "/srv/tools", "shell"),
+    ("%1", "pathlamp", "/srv/own", "own"),
+    ("%3", "claude", "/srv/proj", "Review"),
+    ("%5", "vim", "/srv/notes", "claude"),
+];
+
+/// The tmux pane ids in the order the list's rows name them.
+fn tmux_ids(v: &mut Viewer) -> Vec<String> {
+    v.screen()
+        .iter()
+        .filter(|row| !is_message(row))
+        .filter_map(|row| {
+            row.split_whitespace()
+                .find(|word| {
+                    word.strip_prefix('%')
+                        .is_some_and(|n| n.parse::<u64>().is_ok())
+                })
+                .map(str::to_owned)
+        })
+        .collect()
+}
+
+fn open_tmux_list(v: &mut Viewer) {
+    v.ok("prompt.open", json!({"kind": "panes"}));
+    v.until("the rows of the list", |v| !tmux_ids(v).is_empty());
+}
+
+#[test]
+fn in_tmux_the_picked_pane_gets_the_text_through_a_buffer() {
+    isolated_in(
+        Mux::Tmux,
+        "in_tmux_the_picked_pane_gets_the_text_through_a_buffer",
+        |s| {
+            s.tmux(&TMUX_PANES);
+            let mut v = s.viewer();
+            v.select();
+            let text = v.ok(
+                "user.send",
+                json!({"target": "tmux", "pane": "%3", "dry": true}),
+            )["text"]
+                .as_str()
+                .unwrap()
+                .to_owned();
+            open_tmux_list(&mut v);
+            assert_eq!(tmux_ids(&mut v), ["%3", "%0", "%5"]);
+            v.settle();
+            assert_eq!(s.sent(), []);
+            v.key("enter");
+            v.sent_to("%3 (claude)");
+            v.closed();
+            v.settle();
+            let sent = s.sent();
+            assert_eq!(sent.len(), 2, "{sent:?}");
+            assert_eq!(sent[0].argv[1], "load-buffer", "{sent:?}");
+            assert_eq!(sent[0].input, text);
+            let buffer = &sent[0].argv[3];
+            assert_eq!(
+                sent[1].argv,
+                ["tmux", "paste-buffer", "-p", "-d", "-b", buffer, "-t", "%3"]
+            );
+            assert_eq!(v.paired("tmux"), "%3");
+        },
+    );
+}
+
+#[test]
+fn in_tmux_a_pane_gone_at_the_pick_is_told_and_escape_sends_nothing() {
+    isolated_in(
+        Mux::Tmux,
+        "in_tmux_a_pane_gone_at_the_pick_is_told_and_escape_sends_nothing",
+        |s| {
+            s.tmux(&TMUX_PANES);
+            let mut v = s.viewer();
+            v.select();
+            let state = v.state();
+            open_tmux_list(&mut v);
+            s.tmux_panes(&TMUX_PANES[..2]);
+            v.key("enter");
+            v.until("the refusal", |v| {
+                v.all().contains("%3 is no pane") && tmux_ids(v) == ["%0"]
+            });
+            assert!(v.is_open());
+            v.key("esc");
+            assert!(!v.is_open());
+            v.settle();
+            assert_eq!(s.sent(), []);
+            assert_eq!(v.paired("tmux"), Value::Null);
+            assert_eq!(v.state(), state);
+        },
+    );
+}
