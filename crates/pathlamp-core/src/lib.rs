@@ -30,6 +30,7 @@ mod symbols;
 mod thread_time;
 mod watch;
 pub mod wire;
+mod written;
 
 pub use commands::{
     ChangeSink, Edition, EditorEnv, FilledList, Handoff, Handover, KeyFeed, Opener, PairedSend,
@@ -46,3 +47,4 @@ pub use pathlamp_fs::{Change, ChangeKind, Read, Stamp};
 pub use pathlamp_model::Document;
 pub use session::Session;
 pub use watch::{FileWatcher, WatcherFactory};
+pub use written::{as_written, relink};

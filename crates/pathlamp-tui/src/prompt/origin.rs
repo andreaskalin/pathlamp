@@ -8,11 +8,10 @@
 //! goes back where it was in its line, which the view does not know outside
 //! the cursor mode; the mode, on or off, stays as it is.
 
-use std::sync::Arc;
-
 use pathlamp_core::command::Context;
-use pathlamp_core::{Document, Edition, Session, hold_history_entry};
+use pathlamp_core::{Edition, Session, hold_history_entry};
 use pathlamp_nav::{ReAnchor, Stage};
+use pathlamp_text::TextStore;
 use serde_json::{Value, json};
 
 use super::PromptState;
@@ -32,8 +31,10 @@ pub(super) struct Origin {
 
 /// Where the view was, and the session in what it showed.
 struct Shown {
-    /// The text the place is counted in.
-    text: Arc<Document>,
+    /// The document's path, and the text the place is counted in. The
+    /// document itself is the view's alone, which puts found links on it.
+    path: String,
+    text: TextStore,
     edition: Option<Edition>,
     place: search_mode::Origin,
     /// The offset of the session's cursor.
@@ -114,8 +115,10 @@ impl Shown {
             ),
         };
         let active = view.active();
+        let document = active.shown.as_deref()?;
         Some(Shown {
-            text: active.shown.clone()?,
+            path: document.path.clone(),
+            text: document.text.clone(),
             edition: active.edition(),
             place,
             at,
@@ -138,7 +141,7 @@ pub(crate) fn give_back(session: &mut Session) {
     };
     let same = active.edition() == shown.edition;
     // A listing or a help made anew says itself what line is current.
-    if now.path != shown.text.path || (!same && is_generated(&now)) {
+    if now.path != shown.path || (!same && is_generated(&now)) {
         return;
     }
     let mut at = shown.at;
@@ -146,7 +149,7 @@ pub(crate) fn give_back(session: &mut Session) {
     if !same {
         // A reload: found again as the session finds its location. Where
         // the line is gone, that is where the session has it.
-        let places = ReAnchor::new(&shown.text.text, &now.text, &[], &[]);
+        let places = ReAnchor::new(&shown.text, &now.text, &[], &[]);
         let (found, stage) = places.place(shown.at);
         let known = session.current_location().map(|known| known.pos.offset);
         at = known.filter(|_| stage == Stage::Line).unwrap_or(found);

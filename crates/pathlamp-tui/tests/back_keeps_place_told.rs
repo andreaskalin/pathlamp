@@ -206,10 +206,18 @@ fn a_row_of_one_line_json_is_found_by_its_text_in_another_layout() {
 #[test]
 fn a_match_left_in_the_text_as_written_is_found_in_the_formatted() {
     let mut viewer = wrapping_json();
-    viewer.ok("view.format", json!({"enabled": false}));
+    viewer.ok(
+        "config.set",
+        json!({"name": "format.auto", "value": "never"}),
+    );
     viewer.ok("search.start", json!({"pattern": "\"id\":40"}));
     viewer.ok("search.accept", json!({}));
-    back_after(&mut viewer, |_| {});
+    back_after(&mut viewer, |viewer| {
+        viewer.ok(
+            "config.set",
+            json!({"name": "format.auto", "value": "always"}),
+        );
+    });
     assert!(cursor_text(&mut viewer).contains("\"id\": 40"));
 }
 

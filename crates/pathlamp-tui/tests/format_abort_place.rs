@@ -367,10 +367,24 @@ proptest! {
 
 // ----- guards: right already
 
+/// Asking for the view that markdown is shown in already: rendered, or
+/// as it is written.
+#[test]
+fn a_format_of_markdown_that_changes_nothing_keeps_the_place() {
+    for column in [false, true] {
+        for enabled in [true, false] {
+            let (mut view, _tmp) = open("a.md", &lines(), column);
+            let answer = format(&mut view, enabled).unwrap();
+            assert_eq!(answer["formatted"], enabled);
+            format_stays(&mut view, enabled);
+        }
+    }
+}
+
 /// Guard: a document `view.format` does not apply to.
 #[test]
-fn a_format_of_what_is_not_data_is_an_error_and_keeps_the_place() {
-    for name in ["a.txt", "a.md", "a.rs"] {
+fn a_format_of_a_document_with_one_view_is_an_error_and_keeps_the_place() {
+    for name in ["a.txt", "a.csv", "a.rs"] {
         for column in [false, true] {
             let (mut view, _tmp) = open(name, &lines(), column);
             go_to_row(&mut view, 7);

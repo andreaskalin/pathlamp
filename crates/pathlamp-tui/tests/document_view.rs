@@ -317,6 +317,7 @@ fn view_info_reports_size_top_cursor_percent_and_panes() {
             "percent": 0,
             "document": {"cols": 40, "rows": 8},
             "panes": [],
+            "format": {"kind": "markdown", "enabled": true, "formatted": true},
         })
     );
 }

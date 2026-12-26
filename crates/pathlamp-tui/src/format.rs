@@ -1,16 +1,23 @@
 //! `view.format`: show the JSON, JSON Lines or XML document as rows,
-//! one value or element to a row, or as written.
+//! one value or element to a row, or as written; and a markdown document
+//! rendered, or as it is written ([`crate::written`]).
 //!
 //! The rows come from a plan the core makes once for a document and
 //! revision ([`pathlamp_core::Formats`]); the layout lays a `line` block
 //! out with it (`LayoutOptions::format`), so every position stays a
 //! position in the file. This command changes that option of the
 //! document area's view, as `view.wrap` changes `wrap_lines`, and puts
-//! the view back on the place it showed. The reader's choice is kept
-//! while the same document is shown, a reload included
-//! ([`crate::view::follow`]), and ends when another is shown.
+//! the view back on the place it showed.
+//!
+//! What the reader chose for a document, of data or markdown, is
+//! remembered by its path for as long as the viewer runs ([`Choices`],
+//! P122): over a reload, whatever is shown in between, and when it was
+//! closed ([`crate::view::follow`]). Without a choice markdown starts
+//! rendered, and data as `format.auto` says.
 //!
 //! Only the document area is formatted; the directory pane never is.
+
+use std::collections::HashMap;
 
 use pathlamp_core::command::{
     CommandSpec, Context, Error, Layer, RegisterError, Registry, Stability,
@@ -24,19 +31,20 @@ use crate::view::{DocView, ViewState};
 
 #[derive(Deserialize, JsonSchema)]
 struct FormatParams {
-    /// Whether the document is shown formatted. Omitted: flips what it
-    /// does now.
+    /// Whether the document is shown formatted, or a markdown document
+    /// rendered. Omitted: flips what it does now.
     enabled: Option<bool>,
 }
 
 /// What `view.format` returns, and `view.info` as `format`.
 #[derive(Serialize, JsonSchema)]
 pub(crate) struct FormatInfo {
-    /// `json`, `jsonl` or `xml`.
+    /// `json`, `jsonl`, `xml` or `markdown`.
     kind: &'static str,
-    /// Whether formatting is asked for.
+    /// Whether formatting is asked for; for markdown, whether it is
+    /// rendered.
     enabled: bool,
-    /// Whether the view shows the rows now.
+    /// Whether the view shows the rows now, or markdown rendered.
     formatted: bool,
     /// Why formatting was asked for and the view does not show it:
     /// `invalid`, the text is not valid; `pending`, the plan is being
@@ -48,6 +56,23 @@ pub(crate) struct FormatInfo {
     /// `view.format` says it.
     #[serde(skip_serializing_if = "Option::is_none")]
     job: Option<String>,
+}
+
+/// How the reader chose to see each document (`enabled` of `view.format`),
+/// by its path: kept while the viewer runs, also when the document is
+/// closed. It is no part of the history, which has places.
+#[derive(Default)]
+pub(crate) struct Choices(HashMap<String, bool>);
+
+impl Choices {
+    /// What was chosen for the document at `path`; `None` when nothing was.
+    pub(crate) fn of(&self, path: &str) -> Option<bool> {
+        self.0.get(path).copied()
+    }
+
+    pub(crate) fn keep(&mut self, path: String, enabled: bool) {
+        self.0.insert(path, enabled);
+    }
 }
 
 fn kind_name(kind: Kind) -> &'static str {
@@ -82,8 +107,11 @@ pub(crate) fn invalid_message(made: &Format) -> String {
 }
 
 /// What the document area says of formatting: `None` for a document
-/// that is not data.
+/// that has only one view.
 pub(crate) fn info(area: &DocView) -> Option<FormatInfo> {
+    if area.is_markdown() {
+        return Some(markdown_info(!area.written));
+    }
     let kind = area.data_kind()?;
     let formatted = area.options.format.is_some();
     Some(FormatInfo {
@@ -130,12 +158,24 @@ fn min_line(session: &mut Session) -> usize {
         .unwrap_or(200)
 }
 
-/// What `format.auto` decides for the current document: `Some` with its
-/// plan, the job making it, or the text to say why it is not formatted,
-/// when it opens formatted; `None` when it opens as written. A minified
-/// file is one with a line longer than `format.auto_min_line` that
-/// formatting splits into rows.
-pub(crate) fn auto(session: &mut Session) -> Option<Format> {
+/// How the current document starts when another was shown: `Some` with
+/// its plan, the job making it, or the text to say why it is not
+/// formatted, when it is to be formatted; `None` when it is shown as
+/// written. What the reader chose for it decides, else `format.auto`.
+pub(crate) fn start(session: &mut Session) -> Option<Format> {
+    let path = session.current_plain()?.path.clone();
+    match crate::view::view_state(session).choices.of(&path) {
+        // Not asked for its plan, which could start a job.
+        Some(false) => None,
+        Some(true) => Some(session.format()),
+        None => auto(session),
+    }
+}
+
+/// What `format.auto` decides for the current document, as [`start`]
+/// returns it. A minified file is one with a line longer than
+/// `format.auto_min_line` that formatting splits into rows.
+fn auto(session: &mut Session) -> Option<Format> {
     let always = auto_mode(session)?;
     let made = session.format();
     decide(session, made, always)
@@ -182,8 +222,7 @@ pub(crate) fn refresh(session: &mut Session) {
         }
         return;
     }
-    let chosen = crate::view::view_state(session).area().format_chosen;
-    let (asked, made) = if chosen {
+    let (asked, made) = if crate::view::view_state(session).choice().is_some() {
         (true, made)
     } else {
         let decided = auto_mode(session).and_then(|always| decide(session, made, always));
@@ -194,7 +233,6 @@ pub(crate) fn refresh(session: &mut Session) {
     let as_written = view.area().typed_as_written();
     let moved = view.area().typed_and_moved();
     if view.resume_document_format(asked, &made).is_ok() {
-        view.area_mut().format_chosen = chosen;
         let message = view.area().format_invalid.clone();
         view.set_message(message);
         // The line was typed in other rows than these.
@@ -211,8 +249,9 @@ pub(crate) fn refresh(session: &mut Session) {
 /// chosen for it, is formatted or not as `format.auto` now says.
 pub(crate) fn follow_auto(session: &mut Session) {
     let current = session.current_plain().map(|d| d.id.clone());
-    let area = crate::view::view_state(session).area();
-    let unchosen = !area.format_chosen
+    let view = crate::view::view_state(session);
+    let area = view.area();
+    let unchosen = view.choice().is_none()
         && area.format_pending.is_none()
         && current.is_some()
         && area.document_shown().map(|d| d.id.clone()) == current;
@@ -227,14 +266,33 @@ pub(crate) fn follow_auto(session: &mut Session) {
     let asked = decided.is_some();
     let made = decided.unwrap_or(Format::NotData);
     if view.set_document_format(asked, &made).is_ok() {
-        view.area_mut().format_chosen = false;
         let message = view.area().format_invalid.clone();
         view.set_message(message);
     }
 }
 
 fn not_data() -> Error {
-    Error::nothing_to_do("view.not_data", "not JSON or XML")
+    Error::nothing_to_do("view.not_data", "only one view: not markdown, JSON or XML")
+}
+
+fn markdown_info(rendered: bool) -> FormatInfo {
+    FormatInfo {
+        kind: "markdown",
+        enabled: rendered,
+        formatted: rendered,
+        reason: None,
+        job: None,
+    }
+}
+
+/// Shows the markdown document of the area rendered or as it is written,
+/// the other way than now when `enabled` does not say, and remembers it.
+fn switch_markdown(view: &mut ViewState, enabled: Option<bool>) -> Result<FormatInfo, Error> {
+    let rendered = enabled.unwrap_or(view.area().written);
+    view.set_document_written(!rendered)?;
+    view.keep_choice(rendered);
+    view.set_message(None);
+    Ok(markdown_info(rendered))
 }
 
 /// Registers `view.format`.
@@ -249,9 +307,10 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              true, or as written with false, or flips it without. The view stays on the place \
              it showed, exactly as it was when the rows do not change, and \
              every position stays a position in the file, \
-             which is never changed. The choice is kept while the same \
-             document is shown, a reload included, and ends when another \
-             is shown. Returns the `kind` (`json`, `jsonl` or `xml`), whether it \
+             which is never changed. A document starts as the option \
+             `format.auto` says; the choice made here is kept for it \
+             while the viewer runs, over a reload, when others are shown \
+             in between and when it was closed. Returns the `kind` (`json`, `jsonl` or `xml`), whether it \
              is `enabled` and whether the view shows the rows now \
              (`formatted`). A text that is not valid is shown as written: \
              `formatted` is false, `reason` is `invalid` and the message \
@@ -260,13 +319,20 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              is `pending`, `job` is its id, the view shows the file as \
              written, and switches on the place it showed when the job is \
              done. A document with a line longer than `format.max_line` \
-             has `reason` `too_long`. Error \
-             1002 (view.not_data) for a document that is not JSON, JSON \
-             Lines or XML; 1006 (view.no_client) when no client is attached.",
+             has `reason` `too_long`. A markdown document (`kind` \
+             `markdown`) is shown rendered with `enabled` true, as it \
+             opens, or as it is written with false: one source line to a \
+             line, with links that can be followed. It is the same \
+             document, and the choice is kept for it in the same way. Error \
+             1002 (view.not_data) for a document that has only one view, \
+             which is any other; 1006 (view.no_client) when no client is attached.",
         ),
         |context: &mut Context<'_, ViewState>, p: FormatParams| {
             let view = context.state_mut();
             view.client_size()?;
+            if view.area().is_markdown() {
+                return switch_markdown(view, p.enabled);
+            }
             let kind = view.area().data_kind().ok_or_else(not_data)?;
             let document = view.area().document_shown().ok_or_else(not_data)?;
             let asked = p.enabled.unwrap_or(!view.area().format_asked);
@@ -281,6 +347,7 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             };
             let view = context.state_mut();
             view.set_document_format(asked, &made)?;
+            view.keep_choice(asked);
             let message = view.area().format_invalid.clone();
             view.set_message(message);
             let mut info = info(view.area()).unwrap_or(FormatInfo {
