@@ -41,6 +41,7 @@ published moves on in the same way.
 * [x] [The markdown parser is comrak 1](milestone-5-after-0-2/comrak-1.md) — 8 pts (found 2026-12-26 by table-of-missing-cells; security; before it; one agent)
 * [ ] [The Rust version that pathlamp says it needs is enough](milestone-5-after-0-2/rust-version-is-true.md) — 2 pts (found 2026-12-26 by comrak-1; 0.2.0 has it; split roles)
 * [ ] [A small file with a wide table does not take gigabytes](milestone-5-after-0-2/table-of-missing-cells.md) — 3 pts (found 2026-12-26 by the review of the inline places; older; security; split roles)
+* [ ] [A small CSV file with one wide record does not take gigabytes](milestone-5-after-0-2/csv-missing-fields.md) — 2 pts (found 2026-12-26 by table-of-missing-cells; older; security; split roles)
 * [ ] [The padding of a table with one very wide cell costs little](milestone-5-after-0-2/table-padding-cost.md) — 5 pts (found 2026-12-26 by table-of-missing-cells; older; security; split roles)
 * [ ] [Text after an empty task and a definition has its own places](milestone-5-after-0-2/empty-task-then-definition.md) — 1 pts (found 2026-12-26 by the review of the inline places; rare; split roles)
 * [x] [`&` asks for the pattern to filter on](milestone-5-after-0-2/filter-key-asks.md) — 2 pts (found 2026-12-26 by empty-entry-opens; older; split roles)
@@ -50,4 +51,4 @@ published moves on in the same way.
 * [ ] [Going to the end of a long list of results does not hold the viewer](milestone-5-after-0-2/long-list-measured.md) — 3 pts (found 2026-12-26 by wrap-off-in-results; older; split roles)
 * [ ] [A hint of two letters is shown whole](milestone-5-after-0-2/two-letter-hint-cut.md) — 1 pts (found 2026-12-26 by wrap-off-in-results; older; split roles)
 
-Total: 84 pts (80 before the two found by wrap-off-in-results; 75 before table-padding-cost; 73 before rust-version-is-true; 72 before prompt-open-says-its-words; 69 before less-follows-links; 68 before the new prompt of filter-key-asks; 60 before comrak-1; 57 before the two found by empty-entry-opens; 50 before the review of 2026-12-26)
+Total: 86 pts (84 before csv-missing-fields; 80 before the two found by wrap-off-in-results; 75 before table-padding-cost; 73 before rust-version-is-true; 72 before prompt-open-says-its-words; 69 before less-follows-links; 68 before the new prompt of filter-key-asks; 60 before comrak-1; 57 before the two found by empty-entry-opens; 50 before the review of 2026-12-26)
