@@ -526,6 +526,17 @@ pub(crate) fn contexts_mut(registry: &mut Registry) -> &mut ContextStack {
     &mut state.contexts
 }
 
+/// The active key contexts, as [`contexts_mut`] gives them, with what is
+/// typed kept: a count goes on, and a sequence begun ends by the bindings
+/// it began with.
+pub(crate) fn contexts_mut_keeping_typed(registry: &mut Registry) -> &mut ContextStack {
+    let state = keys_state(registry);
+    if !state.resolver.pending_keys().is_empty() {
+        freeze_pending(state);
+    }
+    &mut state.contexts
+}
+
 /// The `user` layer the `[keys.<context>]` tables of `file` make, and
 /// the problems in them. A binding to a command string that does not
 /// parse or names a command that is not registered is skipped. No file

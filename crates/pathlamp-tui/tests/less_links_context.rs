@@ -9,6 +9,7 @@ use pathlamp_core::Session;
 use pathlamp_core::config_files::{ConfigSpec, load};
 use pathlamp_layout::Glyphs;
 use pathlamp_tui::{Client, Event, EventLoop, Size, Viewing};
+use serde_json::json;
 
 /// A key as the terminal sends it, in a turn of its own: nothing runs
 /// between it and what came before.
@@ -56,4 +57,35 @@ fn after_a_resize_of_the_terminal_that_ends_the_focus_enter_is_a_line_down() {
     typed(&mut view, "enter");
     assert_eq!(current(&mut view), "start.md");
     assert_eq!(row(&mut view), before + 1);
+}
+
+// ----- keys half typed when something else changes what there is to follow
+
+/// The file changes on the disk after the count: the link goes with the
+/// old text.
+#[test]
+fn a_count_typed_outlives_the_link_that_a_reload_takes_away() {
+    let (mut view, tmp) = less(THREE);
+    key(&mut view, "tab");
+    let before = row(&mut view);
+    typed(&mut view, "2");
+    let path = tmp.path().join("start.md");
+    std::fs::write(&path, "p0\n\np1\n\np2\n\np3\n\np4\n\np5\n\np6\n").unwrap();
+    ok(&mut view, "doc.reload", json!({ "path": path }));
+    typed(&mut view, "enter");
+    assert_eq!(current(&mut view), "start.md");
+    assert_eq!(row(&mut view), before + 2);
+}
+
+#[test]
+fn a_sequence_begun_before_a_link_was_selected_ends_as_it_began() {
+    let config = "[keys.link]\nm = \"view.scroll unit=page\"\n";
+    let (mut view, _tmp) = configured(THREE, "less", config);
+    select_link(&mut view);
+    assert_eq!(key(&mut view, "m"), ["view.scroll unit=page"], "premise");
+    let (mut view, _tmp) = configured(THREE, "less", config);
+    typed(&mut view, "m");
+    select_link(&mut view);
+    typed(&mut view, "a");
+    ok(&mut view, "mark.jump", json!({"name": "a"}));
 }

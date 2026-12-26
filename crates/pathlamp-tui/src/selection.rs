@@ -1038,7 +1038,8 @@ pub(crate) fn is_applied(view: &ViewState) -> bool {
 /// stay when they are still the ones wanted and the pane layer under
 /// them will not change: touching the stack drops the keys typed so
 /// far, and a count or `f` and its character are typed over several
-/// dispatches.
+/// dispatches. What `link` comes to or goes from keeps them
+/// ([`stack_for`]).
 pub(crate) fn release(session: &mut pathlamp_core::Session) {
     let view = view_of(session);
     let applied = applied(view);
@@ -1049,8 +1050,8 @@ pub(crate) fn release(session: &mut pathlamp_core::Session) {
     view.select_applied = false;
     view.record_applied = false;
     view.link_applied = false;
-    for _ in &applied {
-        session.key_contexts_mut().pop();
+    for context in applied {
+        stack_for(session, context).pop();
     }
 }
 
@@ -1067,9 +1068,21 @@ pub(crate) fn apply(session: &mut pathlamp_core::Session) {
     view.record_applied = wanted.contains(&"record");
     view.link_applied = wanted.contains(&LINK);
     for context in wanted {
-        session
-            .key_contexts_mut()
-            .push(context.parse().expect("a key context"));
+        stack_for(session, context).push(context.parse().expect("a key context"));
+    }
+}
+
+/// The key stack, to put `context` on it or take it off. `link` leaves the
+/// keys typed so far: a reload or a job takes it away or brings it while
+/// the reader types.
+fn stack_for<'a>(
+    session: &'a mut pathlamp_core::Session,
+    context: &str,
+) -> &'a mut pathlamp_keymap::ContextStack {
+    if context == LINK {
+        session.key_contexts_mut_keeping_typed()
+    } else {
+        session.key_contexts_mut()
     }
 }
 
