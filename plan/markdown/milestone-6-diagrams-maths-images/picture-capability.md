@@ -36,15 +36,15 @@ so that I see them where they do and no rubbish where they do not.
 
 ## Acceptance criteria
 
-- [ ] `term.caps` and `pathlamp caps` report `images` and the cell size
+- [x] `term.caps` and `pathlamp caps` report `images` and the cell size
       with the source of each: override, query or default.
-- [ ] With a terminal that answers both, `images` is `kitty`; when one is
+- [x] With a terminal that answers both, `images` is `kitty`; when one is
       missing, late or an error, it is `none` (PTY test).
-- [ ] With `TMUX` set no graphics sequence is written (PTY test on the
+- [x] With `TMUX` set no graphics sequence is written (PTY test on the
       bytes); nor with `TERM` `tmux-256color` or `screen`.
-- [ ] No reply, whole, cut in two or malformed, ever becomes a key
+- [x] No reply, whole, cut in two or malformed, ever becomes a key
       (property test).
-- [ ] After a resize the new cell size is used; `images` stays.
+- [x] After a resize the new cell size is used; `images` stays.
 
 ## Execution notes
 
@@ -53,3 +53,21 @@ so that I see them where they do and no rubbish where they do not.
 * **Commands:** `term.caps` (adds two fields).
 * **Split roles** (P100).
 * **Model:** opus.
+
+## As built
+
+* Everything is in `pathlamp-term`: the queries and the question after a
+  resize in `query.rs`, the replies in `input/decode.rs`. The viewer needed
+  no change.
+* The cell size is also asked for again when the terminal is taken back
+  (after a suspend or a program in the foreground): a stopped viewer is told
+  of no resize.
+* `STY` counts as GNU screen too.
+* A reply cut by the reader's timeout after `ESC _ G` is swallowed to its
+  end; before, the rest was typed as keys.
+* While the question after a resize is open, at most a second, a lone
+  Escape waits, and so does quitting.
+
+**Verified** 2026-12-26 by the orchestrator: the diff read; `xtask red` 10 of
+10; the full `ci` at `915a9f7e`. It failed twice before that, each time on one
+timing test of another crate (ansi-ratio-on-runners, mended since).
