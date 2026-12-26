@@ -13,7 +13,10 @@
 //! ([`size`] and [`lines`] give `None`): it is laid out to be measured.
 
 use crate::builder::Builder;
+use crate::inline::{Shows, parts};
+use crate::wrap::is_space;
 use pathlamp_model::Span;
+use pathlamp_text::{LineUnit, WidthOptions, joins, line_units};
 
 /// The size of a cell on one line, a line ending in it a space.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -28,8 +31,99 @@ pub(crate) struct Size {
 }
 
 /// The size of the cell `spans`, laid out with the options of `b`.
-pub(crate) fn size(_b: &Builder<'_>, _spans: &[Span]) -> Option<Size> {
-    None
+pub(crate) fn size(b: &Builder<'_>, spans: &[Span]) -> Option<Size> {
+    let mut size = Size::default();
+    let mut word = 0;
+    units(b, spans, &mut |unit| match unit {
+        Unit::Plain(run) => {
+            size.width += run.len();
+            for (i, part) in run.split(' ').enumerate() {
+                word = if i > 0 { part.len() } else { word + part.len() };
+                size.word = size.word.max(word);
+            }
+        }
+        Unit::Grapheme(g, width) => {
+            size.width += width;
+            word = if is_space(g) { 0 } else { word + width };
+            size.word = size.word.max(word);
+        }
+        Unit::End => {
+            size.width += 1;
+            size.breaks = true;
+            word = 0;
+        }
+    })
+    .then_some(size)
+}
+
+/// What a cell is made of.
+enum Unit<'s> {
+    /// A run of printable ASCII, a unit for each byte.
+    Plain(&'s str),
+    /// Another grapheme shown as itself, and its width.
+    Grapheme(&'s str, usize),
+    /// A line ending.
+    End,
+}
+
+/// Calls `f` with the units of the cell `spans` in order. Whether that is
+/// all of them: it stops before one that is not shown as itself or joins the
+/// one before it, a line ending taken as a space.
+fn units<'s>(b: &Builder<'_>, spans: &'s [Span], f: &mut dyn FnMut(Unit<'s>)) -> bool {
+    let mut units = Units {
+        last: "",
+        whole: true,
+        f,
+    };
+    parts(spans, b.joins_lines(), &mut |part| match part.shows {
+        Shows::Text => units.text(&part.span.text, b.width_options()),
+        Shows::Space => units.unit(Unit::Plain(" "), true),
+        Shows::Break => units.unit(Unit::End, true),
+    });
+    units.whole
+}
+
+struct Units<'s, 'f> {
+    /// The grapheme before.
+    last: &'s str,
+    /// Whether all units so far were given to `f`.
+    whole: bool,
+    f: &'f mut dyn FnMut(Unit<'s>),
+}
+
+impl<'s> Units<'s, '_> {
+    /// The text of a span. Its own graphemes do not join one another.
+    fn text(&mut self, text: &'s str, width: WidthOptions) {
+        let mut seam = true;
+        line_units(text, width, &mut |unit| {
+            let unit = match unit {
+                LineUnit::Plain(run) => Unit::Plain(run),
+                LineUnit::Grapheme("\n" | "\r\n", _) => Unit::End,
+                LineUnit::Grapheme(g, Some(width)) => Unit::Grapheme(g, width),
+                LineUnit::Grapheme(_, None) => {
+                    self.whole = false;
+                    return;
+                }
+            };
+            let ends = matches!(unit, Unit::End);
+            self.unit(unit, seam || ends);
+            seam = ends;
+        });
+    }
+
+    /// The next unit; at a `seam` it may join the one before.
+    fn unit(&mut self, unit: Unit<'s>, seam: bool) {
+        let (first, last) = match unit {
+            Unit::Plain(run) => (run, &run[run.len() - 1..]),
+            Unit::Grapheme(g, _) => (g, g),
+            Unit::End => (" ", " "),
+        };
+        self.whole &= !(seam && joins(self.last, first));
+        self.last = last;
+        if self.whole {
+            (self.f)(unit);
+        }
+    }
 }
 
 #[cfg(test)]
@@ -38,7 +132,7 @@ mod tests {
     use crate::LayoutOptions;
     use crate::table::laid_out_size;
     use pathlamp_model::SpanKind;
-    use pathlamp_text::{AmbiguousWidth, Pos, Range, TextStore, WidthOptions};
+    use pathlamp_text::{AmbiguousWidth, Pos, Range, TextStore};
     use proptest::prelude::*;
 
     const NOWHERE: Range = {
