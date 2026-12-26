@@ -51,6 +51,8 @@ pub struct Frame<'w> {
     out: &'w mut dyn Write,
     caps: &'w Caps,
     painted: Painted,
+    /// The buffer of the next run.
+    scratch: Vec<u8>,
 }
 
 impl Frame<'_> {
@@ -112,13 +114,19 @@ impl Frame<'_> {
     ) -> io::Result<()> {
         let degraded = degrade(style, self.caps);
         let text = sgr::printable_run(text, degraded.decoration);
-        // Kept whole, to be written again after a new picture.
-        let run = &mut self.painted.run;
+        let mut run = std::mem::take(&mut self.scratch);
         run.clear();
         queue!(run, MoveTo(x, y), SetAttribute(Attribute::Reset))?;
-        set_style(run, &degraded.style)?;
+        set_style(&mut run, &degraded.style)?;
         queue!(run, Print(hyperlink::enclose(&text, uri, self.caps)))?;
-        self.out.write_all(run)
+        self.out.write_all(&run)?;
+        // Kept, to be written again after a new picture, unless it shows
+        // nothing.
+        if !text.is_empty() {
+            std::mem::swap(&mut self.painted.run, &mut run);
+        }
+        self.scratch = run;
+        Ok(())
     }
 }
 
@@ -148,6 +156,7 @@ fn draw_then<W: Write>(
         out,
         caps,
         painted: Painted::default(),
+        scratch: Vec::new(),
     };
     let painted = paint(&mut frame).map(|()| frame.painted);
     let painted = painted.and_then(|painted| out.write_all(&finish(painted)));
