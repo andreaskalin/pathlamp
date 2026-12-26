@@ -411,7 +411,10 @@ impl Session {
     ) -> pathlamp_layout::Drawings {
         loop {
             let drawn = self.drawings(document, width, measured, glyphs);
-            let Some(slot) = self.registry.state::<Drawings>() else {
+            // Turned off, what is under way is not asked for again.
+            let wanted = Drawings::are_wanted(&self.registry);
+            let slot = self.registry.state::<Drawings>().filter(|_| wanted);
+            let Some(slot) = slot else {
                 return drawn;
             };
             let Some(job) = slot.awaited(document) else {

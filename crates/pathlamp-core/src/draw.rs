@@ -148,10 +148,7 @@ impl Drawings {
         measured: WidthOptions,
         glyphs: layout::Glyphs,
     ) -> layout::Drawings {
-        let on = registry
-            .state::<ConfigLoad>()
-            .is_none_or(ConfigLoad::draws_diagrams);
-        if !on || document.kind != DocumentKind::Markdown {
+        if !Self::are_wanted(registry) || document.kind != DocumentKind::Markdown {
             return layout::Drawings::new();
         }
         Self::with(registry, |drawings, jobs| {
@@ -160,6 +157,12 @@ impl Drawings {
             drawings.view(document, width, measured, glyphs, jobs)
         })
         .unwrap_or_default()
+    }
+
+    /// Whether a client shows drawings: `view.draw`.
+    pub(crate) fn are_wanted(registry: &Registry) -> bool {
+        let config = registry.state::<ConfigLoad>();
+        config.is_none_or(ConfigLoad::draws_diagrams)
     }
 
     /// Starts the job of the command `doc.draw` for `block`, a diagram
@@ -816,5 +819,15 @@ mod tests {
         gate.1.notify_all();
         assert_eq!(begun, MAX_RUNNING);
         assert_eq!(ask_all(&mut session, &document, 40).len(), 1, "the last");
+    }
+
+    /// Turned off while one is under way: nothing is waited for.
+    #[test]
+    fn all_drawings_are_none_once_they_are_turned_off() {
+        let (mut session, document, _dir) = opened(AB);
+        assert!(ask(&mut session, &document, 40).is_empty());
+        let off = json!({"name": "view.draw", "value": false});
+        session.dispatch("config.set", off).unwrap();
+        assert!(ask_all(&mut session, &document, 40).is_empty());
     }
 }
