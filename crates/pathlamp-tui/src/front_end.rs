@@ -199,6 +199,8 @@ impl FrontEnd for Client {
     /// terminal is asked for its size, and the screen painted anew, at
     /// the end of the request (`owes_full`).
     fn between_commands(session: &mut Session) {
+        // The commands of a request are as if sent alone.
+        view_of(session).paced.start();
         if is_caught_up(session) {
             tell_place(session);
         } else {
@@ -229,6 +231,9 @@ impl FrontEnd for Client {
         let screen = view::render_screen(view, size);
         if let Some(title) = window_title(session) {
             self.set_title(&title)?;
+        }
+        if view_of(session).paced.next() {
+            session.turn_again();
         }
         Client::present(self, screen, full)
     }

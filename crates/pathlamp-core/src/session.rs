@@ -12,7 +12,7 @@ use serde_json::Value;
 
 use pathlamp_keymap::Key;
 
-use pathlamp_layout::Glyphs;
+use pathlamp_layout::{BlockId, Glyphs};
 use pathlamp_model::{Document, DocumentKind, Location};
 use pathlamp_platform::sight::Sight;
 use pathlamp_text::WidthOptions;
@@ -383,10 +383,12 @@ impl Session {
 
     /// The drawings there are of the diagrams of `document`, for a client
     /// that lays it out at `width` columns with `glyphs`, its text
-    /// `measured` so, and hands them to the layout (`LayoutOptions::drawings`). Those
-    /// that are missing are started as jobs (`doc.draw`); a client asks
-    /// again when a job has ended. None while `view.draw` is false. Not
-    /// part of the command API.
+    /// `measured` so, and hands them to the layout
+    /// (`LayoutOptions::drawings`). Those that are missing are started as
+    /// jobs (`doc.draw`), the blocks `on_screen` first; a client asks
+    /// again when a job has ended. With them whether one had come since it
+    /// asked last, or was started now. None while `view.draw` is false.
+    /// Not part of the command API.
     #[doc(hidden)]
     pub fn drawings(
         &mut self,
@@ -394,8 +396,40 @@ impl Session {
         width: usize,
         measured: WidthOptions,
         glyphs: Glyphs,
+        on_screen: &[BlockId],
+    ) -> (pathlamp_layout::Drawings, bool) {
+        let on_screen = Some(on_screen);
+        Drawings::of_view(
+            &mut self.registry,
+            document,
+            width,
+            measured,
+            glyphs,
+            on_screen,
+        )
+    }
+
+    /// The [`drawings`](Session::drawings) known already: none that came
+    /// since a client asked last, and none is started. Not part of the
+    /// command API.
+    #[doc(hidden)]
+    pub fn known_drawings(
+        &mut self,
+        document: &Document,
+        width: usize,
+        measured: WidthOptions,
+        glyphs: Glyphs,
     ) -> pathlamp_layout::Drawings {
-        Drawings::of_view(&mut self.registry, document, width, measured, glyphs)
+        Drawings::of_view(&mut self.registry, document, width, measured, glyphs, None).0
+    }
+
+    /// Has the main loop turn once more, as the end of a job does: for a
+    /// client that left something for after its frame. Not part of the
+    /// command API.
+    #[doc(hidden)]
+    pub fn turn_again(&mut self) {
+        let wake = self.jobs().waker();
+        wake();
     }
 
     /// [`drawings`](Session::drawings), all there will be: waits for the
@@ -410,7 +444,7 @@ impl Session {
         glyphs: Glyphs,
     ) -> pathlamp_layout::Drawings {
         loop {
-            let drawn = self.drawings(document, width, measured, glyphs);
+            let (drawn, _) = self.drawings(document, width, measured, glyphs, &[]);
             // Turned off, what is under way is not asked for again.
             let wanted = Drawings::are_wanted(&self.registry);
             let slot = self.registry.state::<Drawings>().filter(|_| wanted);

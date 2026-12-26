@@ -115,8 +115,9 @@ struct Rooms {
 /// The diagrams of one revision of a document.
 struct Diagrams {
     revision: u64,
-    /// The place in `texts` of the source of each.
-    blocks: BTreeMap<BlockId, usize>,
+    /// Each block in document order, and the place in `texts` of its
+    /// source.
+    blocks: Vec<(BlockId, usize)>,
     texts: Vec<Text>,
     rooms: Option<Rooms>,
     /// Whether a drawing was not started, for [`MAX_RUNNING`].
@@ -137,8 +138,10 @@ impl Drawings {
     /// The drawings there are for a client that lays `document` out at
     /// `width` columns with `glyphs`, its text `measured` so
     /// ([`LayoutOptions::drawings`]), each at the width its block has
-    /// there or the more it needs; and starts those that are missing.
-    /// None, and nothing started, while `view.draw` is false and for a
+    /// there or the more it needs. With `on_screen` those that have come
+    /// since are among them and those that are missing are started, the
+    /// blocks of `on_screen` first; and it is told whether there was one
+    /// of either. None, and nothing started, while `view.draw` is false and for a
     /// document that is not markdown. `document` must not be one the
     /// registry holds borrowed.
     pub(crate) fn of_view(
@@ -147,14 +150,24 @@ impl Drawings {
         width: usize,
         measured: WidthOptions,
         glyphs: layout::Glyphs,
-    ) -> layout::Drawings {
+        on_screen: Option<&[BlockId]>,
+    ) -> (layout::Drawings, bool) {
         if !Self::are_wanted(registry) || document.kind != DocumentKind::Markdown {
-            return layout::Drawings::new();
+            return Default::default();
         }
         Self::with(registry, |drawings, jobs| {
+            let Some(on_screen) = on_screen else {
+                let diagrams = drawings.diagrams(document, jobs);
+                diagrams.measure(document, width, measured, glyphs);
+                return (diagrams.look().0, false);
+            };
             jobs.collect();
-            drawings.settle(jobs);
-            drawings.view(document, width, measured, glyphs, jobs)
+            let came = drawings.settle(jobs);
+            let diagrams = drawings.diagrams(document, jobs);
+            diagrams.measure(document, width, measured, glyphs);
+            let (drawn, missing) = diagrams.look();
+            let begun = drawings.begin_missing(document, missing, on_screen, jobs);
+            (drawn, came || begun)
         })
         .unwrap_or_default()
     }
@@ -186,9 +199,12 @@ impl Drawings {
                 return Some(running.job);
             }
             let diagrams = drawings.diagrams(document, jobs);
-            let text = &mut diagrams.texts[*diagrams.blocks.get(&block.id)?];
+            let mut blocks = diagrams.blocks.iter();
+            let (_, at) = blocks.find(|(id, _)| *id == block.id)?;
+            let text = &mut diagrams.texts[*at];
             let same = || text.running.iter().filter(|r| r.size == size);
             if let Some(running) = same().find(|r| r.block == block.id) {
+                jobs.hand_out(running.number);
                 return Some(running.job.clone());
             }
             // The job of another block with this text draws it for both.
@@ -242,13 +258,15 @@ impl Drawings {
         made
     }
 
-    /// Takes the answers of the jobs that have ended.
-    fn settle(&mut self, jobs: &Jobs) {
+    /// Takes the answers of the jobs that have ended. Whether one had.
+    fn settle(&mut self, jobs: &Jobs) -> bool {
+        let mut came = false;
         for text in self.of.values_mut().flat_map(|of| &mut of.texts) {
             let state = |r: &Running| jobs.table().state(r.number);
             let ended = |r: &mut Running| state(r) != Some(State::Running);
             let ended: Vec<_> = text.running.extract_if(.., ended).collect();
             for running in ended {
+                came = true;
                 let answer = match state(&running) {
                     // Whoever asked for it does not want it any more.
                     Some(State::Cancelled) if !running.for_view => continue,
@@ -263,6 +281,7 @@ impl Drawings {
                 text.keep(running.size, answer);
             }
         }
+        came
     }
 
     /// The diagrams of `document` as it is now; what was known of its
@@ -302,50 +321,39 @@ impl Drawings {
         self.of.insert(path.to_owned(), now);
     }
 
-    fn view(
+    /// Starts the jobs of the diagrams of `document` that are `missing`,
+    /// those `on_screen` first, as far as there are threads for them.
+    /// Whether it started one.
+    fn begin_missing(
         &mut self,
         document: &Document,
-        width: usize,
-        measured: WidthOptions,
-        glyphs: layout::Glyphs,
+        mut missing: Vec<Missing>,
+        on_screen: &[BlockId],
         jobs: &mut Jobs,
-    ) -> layout::Drawings {
+    ) -> bool {
+        missing.sort_by_key(|(id, ..)| !on_screen.contains(id));
         let begin = self.begin();
         // The slot's own and the one just taken are no thread's.
         let mut under_way = Arc::strong_count(&self.threads) - 2;
         let diagrams = self.diagrams(document, jobs);
-        diagrams.measure(document, width, measured, glyphs);
-        let rooms = diagrams.rooms.iter().flat_map(|rooms| &rooms.cells);
-        let mut drawn = layout::Drawings::new();
-        let mut missing = Vec::new();
-        for (id, &width) in rooms {
-            let glyphs = drawn_with(glyphs, measured);
-            let at = diagrams.blocks[id];
-            match diagrams.texts[at].shown(Size { width, glyphs }) {
-                Ok(Some(drawing)) => {
-                    drawn.insert(id.clone(), drawing);
-                }
-                Ok(None) => {}
-                Err(size) => missing.push((id, at, size)),
-            }
-        }
-        let mut put_off = false;
+        diagrams.put_off = false;
+        let mut begun = false;
         for (id, at, size) in missing {
             let text = &mut diagrams.texts[at];
             if !text.running.is_empty() {
                 continue;
             }
             if under_way >= MAX_RUNNING {
-                put_off = true;
+                diagrams.put_off = true;
                 break;
             }
             let (begin, answer) = (begin.clone(), Arc::default());
-            let running = spawn(jobs, begin, id, &text.source, size, answer, true);
+            let running = spawn(jobs, begin, &id, &text.source, size, answer, true);
             text.running.push(running);
             under_way += 1;
+            begun = true;
         }
-        diagrams.put_off = put_off;
-        drawn
+        begun
     }
 
     /// Drops the drawings of the document at `path`, which was closed.
@@ -425,7 +433,7 @@ impl Diagrams {
             width: measured,
             ..LayoutOptions::default()
         };
-        let ids: Vec<BlockId> = self.blocks.keys().cloned().collect();
+        let ids: Vec<BlockId> = self.blocks.iter().map(|(id, _)| id.clone()).collect();
         self.rooms = Some(Rooms {
             width,
             glyphs,
@@ -433,7 +441,34 @@ impl Diagrams {
             cells: code_rooms(document, &ids, width, &options, glyphs),
         });
     }
+
+    /// The drawings that fit the rooms measured, and the diagrams that are
+    /// not drawn for them, in document order.
+    fn look(&mut self) -> (layout::Drawings, Vec<Missing>) {
+        let (mut drawn, mut missing) = (layout::Drawings::new(), Vec::new());
+        let Some(rooms) = &self.rooms else {
+            return (drawn, missing);
+        };
+        let glyphs = drawn_with(rooms.glyphs, rooms.measured);
+        for (id, at) in &self.blocks {
+            let Some(&width) = rooms.cells.get(id) else {
+                continue;
+            };
+            match self.texts[*at].shown(Size { width, glyphs }) {
+                Ok(Some(drawing)) => {
+                    drawn.insert(id.clone(), drawing);
+                }
+                Ok(None) => {}
+                Err(size) => missing.push((id.clone(), *at, size)),
+            }
+        }
+        (drawn, missing)
+    }
 }
+
+/// A diagram that is not drawn: its block, the place of its text, and the
+/// size it is wanted at.
+type Missing = (BlockId, usize, Size);
 
 impl Text {
     fn new(source: Arc<str>) -> Text {
@@ -504,7 +539,11 @@ fn spawn(
             Ok(told(&block, answer))
         })
     };
-    let job = jobs.spawn(COMMAND, work);
+    let job = if for_view {
+        jobs.spawn_own(COMMAND, work)
+    } else {
+        jobs.spawn(COMMAND, work)
+    };
     Running {
         block: block.to_owned(),
         size,
@@ -624,7 +663,8 @@ mod tests {
 
     fn ask(session: &mut Session, document: &Document, width: usize) -> layout::Drawings {
         let measured = WidthOptions::default();
-        session.drawings(document, width, measured, LayoutGlyphs::Unicode)
+        let glyphs = LayoutGlyphs::Unicode;
+        session.drawings(document, width, measured, glyphs, &[]).0
     }
 
     fn ask_all(session: &mut Session, document: &Document, width: usize) -> layout::Drawings {

@@ -1321,6 +1321,8 @@ pub struct ViewState {
     pub(crate) user_output: crate::user_output::UserOutput,
     /// The change marks of the files shown ([`crate::marks`]).
     pub(crate) change_marks: crate::marks::Marks,
+    /// What this turn has done for drawings ([`crate::drawings`]).
+    pub(crate) paced: crate::drawings::Paced,
 }
 
 /// How many lines a cursor keeps from the edges of the viewport unless
@@ -1380,6 +1382,7 @@ impl Default for ViewState {
             closed: crate::closed::Closed::default(),
             user_output: crate::user_output::UserOutput::default(),
             change_marks: crate::marks::Marks::default(),
+            paced: crate::drawings::Paced::default(),
         }
     }
 }
@@ -2206,9 +2209,9 @@ pub fn follow(session: &mut Session) {
         .map(|_| session.format());
     // A document shown before has the drawings it had, before its place is
     // looked for.
-    let drawings = match &document {
-        Some(document) if !generated => crate::drawings::known(session, document),
-        _ => pathlamp_layout::Drawings::default(),
+    let (drawings, drawn_for) = match &document {
+        Some(document) if !generated => crate::drawings::known(session, document, marks.is_some()),
+        _ => Default::default(),
     };
     // A document that is not the one shown starts as `format.auto` says.
     let auto = current
@@ -2352,7 +2355,7 @@ pub fn follow(session: &mut Session) {
                 Some(document) => {
                     show_document!(shown, document, glyphs);
                     shown.options.drawings = drawings;
-                    shown.drawn_for = shown.text_width;
+                    shown.drawn_for = drawn_for;
                     shown.restart();
                     shown.identity = Some((current.id, current.edition));
                     shown.path = Some(current.path);

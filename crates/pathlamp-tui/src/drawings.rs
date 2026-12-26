@@ -10,6 +10,13 @@
 //! ([`crate::held`]), as over every new layout the reader did not ask
 //! for.
 //!
+//! **A frame between two layouts.** Every drawing that comes may lay the
+//! document out, and has the next ones started, which may come before the
+//! events of the turn are at an end. So a turn takes what has come, and
+//! starts what is missing, once ([`Paced`]); what comes after that is for
+//! the next turn, which the present of this one asks for. So a key is
+//! shown in the next frame however many diagrams there are.
+//!
 //! A drawing is of one text at one width: a view that shows another text
 //! ([`crate::view::follow`]) or has another width
 //! ([`DocView::lay_out`]) has none until it has asked again.
@@ -20,10 +27,31 @@
 //! painted on them ([`DocView::is_drawn`]).
 
 use pathlamp_core::{Document, Session};
-use pathlamp_layout::Drawings;
+use pathlamp_layout::{BlockId, Drawings};
 
 use crate::mouse::markup_only;
-use crate::view::{DocView, view_state};
+use crate::view::{DocView, ViewState, view_state};
+
+/// What the turn has done for drawings.
+#[derive(Default)]
+pub(crate) struct Paced {
+    /// Drawings that had come were taken, or some were started.
+    taken: bool,
+    /// The view was refreshed after that: there may be more to take.
+    left: bool,
+}
+
+impl Paced {
+    /// Another command of a request begins, which is as if sent alone.
+    pub(crate) fn start(&mut self) {
+        self.taken = false;
+    }
+
+    /// A frame is presented. Whether something was left for the next.
+    pub(crate) fn next(&mut self) -> bool {
+        std::mem::take(self).left
+    }
+}
 
 /// Shows the drawings there are of the document the area shows, and has
 /// the core make those that are missing. While the link hints show, the
@@ -42,19 +70,50 @@ pub(crate) fn refresh(session: &mut Session) {
     if edition.is_none() || session.edition_of(&path) != edition {
         return;
     }
-    let drawings = known(session, &document);
+    let view = view_state(session);
+    let (glyphs, width) = (view.glyphs, view.area().text_width);
+    let measured = view.area().options.width;
+    let drawings = if view.paced.taken {
+        view.paced.left = true;
+        session.known_drawings(&document, width, measured, glyphs)
+    } else {
+        let on_screen = view.blocks_on_screen();
+        let (drawings, taken) = session.drawings(&document, width, measured, glyphs, &on_screen);
+        view_state(session).paced.taken = taken;
+        drawings
+    };
     view_state(session).set_drawings(drawings);
 }
 
-/// The drawings there are of `document` at the width the area has now.
-pub(crate) fn known(session: &mut Session, document: &Document) -> Drawings {
+/// The drawings known of `document`, which the area is to show with change
+/// marks or without, and the width they are for: another than that of the
+/// text shown now, which may have line numbers.
+pub(crate) fn known(session: &mut Session, document: &Document, marked: bool) -> (Drawings, usize) {
     let view = view_state(session);
-    let (glyphs, area) = (view.glyphs, view.area());
-    let (width, measured) = (area.text_width, area.options.width);
+    let marks = if marked {
+        crate::marks::width(false)
+    } else {
+        0
+    };
+    let width = usize::from(view.document_width()).saturating_sub(marks);
     if width == 0 {
-        return Drawings::default();
+        return Default::default();
     }
-    session.drawings(document, width, measured, glyphs)
+    let (glyphs, measured) = (view.glyphs, view.area().options.width);
+    let drawings = session.known_drawings(document, width, measured, glyphs);
+    (drawings, width)
+}
+
+impl ViewState {
+    /// The blocks with a row on the screen.
+    fn blocks_on_screen(&self) -> Vec<BlockId> {
+        let area = self.area();
+        let rows = self.doc_rows().unwrap_or(0);
+        let lines = area.layout.lines.iter().skip(area.top).take(rows);
+        let mut blocks: Vec<BlockId> = lines.map(|line| line.block.clone()).collect();
+        blocks.dedup();
+        blocks
+    }
 }
 
 impl DocView {
