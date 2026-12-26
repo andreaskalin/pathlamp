@@ -119,14 +119,13 @@ fn the_cursor_mode_and_a_selection_reach_the_end_of_a_cut_entry() {
     assert_eq!(copied().pop().unwrap(), entries()[2]);
 }
 
-/// Farther right than a terminal can have columns.
+/// Farther right than a screen can have columns, 65,535.
 #[test]
-fn an_entry_of_a_megabyte_is_one_row_shown_to_its_end() {
-    const LINE: usize = 1_000_000;
+fn a_very_long_entry_is_one_row_shown_to_its_end() {
     // `ö` and Cyrillic too: the columns are counted, not the bytes.
     for unit in ["0123456789", "ö12345678я", "日本語かな"] {
         let columns = if unit.starts_with('日') { 2 } else { 1 };
-        let long = unit.repeat(LINE / 10);
+        let long = unit.repeat(10_000);
         let last = long.chars().count() * columns - usize::from(WIDTH);
         let text = format!("zz\n{long}\nzz\n");
         let (mut view, _dir) = filtered(&text, ".", WIDTH, HEIGHT);

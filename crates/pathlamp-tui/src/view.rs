@@ -2641,9 +2641,9 @@ fn render_body(view: &ViewState, size: Size) -> Screen {
     };
     let area = view.area();
     let record = area.record_view();
-    let (layout, top, hscroll) = match &record {
-        Some(record) => (&record.layout, 0, 0),
-        None => (&area.layout, area.top, area.hscroll),
+    let (layout, top) = match &record {
+        Some(record) => (&record.layout, 0),
+        None => (&area.layout, area.top),
     };
     let lines = layout.lines.iter().enumerate().skip(top);
     let pane = size.width - view.panes.document_width(size.width);
@@ -2658,8 +2658,16 @@ fn render_body(view: &ViewState, size: Size) -> Screen {
     });
     let mut labelled: Vec<String> = Vec::new();
     crate::pane::draw(view, &mut screen.buffer, rows);
-    let mut paint = |target: &mut Screen, x0: u16, y: u16, index: usize, line: &Line| {
-        let mut x = x0;
+    // Draws the columns `cols` of `line` from column `x0` of `target` on.
+    let mut paint = |target: &mut Screen,
+                     (x0, y): (u16, u16),
+                     (index, line): (usize, &Line),
+                     cols: std::ops::Range<usize>| {
+        let x_of = |col: usize| {
+            let x = u16::try_from(col.saturating_sub(cols.start)).unwrap_or(u16::MAX);
+            x0.saturating_add(x)
+        };
+        let mut col = 0;
         // The one cell of an empty entry shows only that its link has the
         // focus; a hint is drawn over it as over any link.
         let entry = area.empty_entry(index).filter(|_| record.is_none());
@@ -2673,6 +2681,15 @@ fn render_body(view: &ViewState, size: Size) -> Screen {
             }
         });
         for run in line.runs.iter().chain(&cell) {
+            let first = col;
+            if first >= cols.end {
+                break;
+            }
+            let (text, left_of) = from_column(&run.text, cols.start.saturating_sub(first));
+            col += left_of;
+            if text.is_empty() && first < cols.start && col <= cols.start {
+                continue;
+            }
             let mut style = view.theme.resolve_run(&run.class, run.link.is_some());
             if let Some(span) = &run.style {
                 style = crate::style::with_span_style(style, span);
@@ -2684,13 +2701,13 @@ fn render_body(view: &ViewState, size: Size) -> Screen {
                 style = overlaid(style, &overlay);
             }
             let style = cell_style(&style);
-            let start = x;
-            (x, _) = target
-                .buffer
-                .set_stringn(x, y, &run.text, usize::MAX, style);
+            let (start, x) = (x_of(first), x_of(col));
+            let (end, _) = target.buffer.set_stringn(x, y, text, usize::MAX, style);
+            col += usize::from(end - x);
             if let Some(uri) = run.link.as_ref().and_then(|id| area.uris.get(id)) {
-                target.link(start, y, x - start, uri);
+                target.link(start, y, end - start, uri);
             }
+            // On the first cell of the link that is on the screen.
             let hint = run
                 .link
                 .as_deref()
@@ -2721,24 +2738,23 @@ fn render_body(view: &ViewState, size: Size) -> Screen {
             let place = (x, y, gutter - mark_width);
             crate::gutter::draw(&mut screen.buffer, &view.theme, place, line, previous);
         }
-        let width = line_width(line);
-        if hscroll == 0 || width <= avail {
-            paint(&mut screen, left, y, index, line);
+        let [frozen, scrolled] = match &record {
+            Some(_) => [0..avail, avail..avail],
+            None => area.shown_columns(line, avail),
+        };
+        if scrolled.is_empty() {
+            paint(&mut screen, (left, y), (index, line), frozen);
             continue;
         }
-        let reach = u16::try_from(width).unwrap_or(u16::MAX);
-        let mut row = Screen::empty(Rect::new(0, 0, reach, 1));
-        paint(&mut row, 0, 0, index, line);
-        let frozen = area.frozen_width(line).min(avail);
-        copy_cells(&row, 0, &mut screen, left, y, frozen);
-        copy_cells(
-            &row,
-            frozen + hscroll,
-            &mut screen,
-            left + u16::try_from(frozen).unwrap_or(0),
-            y,
-            avail - frozen,
-        );
+        let mut x = left;
+        for cols in [frozen, scrolled] {
+            let count = u16::try_from(cols.len()).unwrap_or(u16::MAX);
+            // Room for a wide character that the right edge cuts.
+            let mut row = Screen::empty(Rect::new(0, 0, count.saturating_add(2), 1));
+            paint(&mut row, (0, 0), (index, line), cols);
+            copy_cells(&row, &mut screen, (x, y), count);
+            x += count;
+        }
     }
     let buffer = &mut screen.buffer;
     crate::tokens::paint(view, buffer, left, size.height.saturating_sub(1));
@@ -2753,26 +2769,42 @@ fn render_body(view: &ViewState, size: Size) -> Screen {
     screen
 }
 
-/// Copies `count` cells of `row`'s only row, from column `from`, to
-/// row `y` of `target` from column `x`. A wide character cut by either
-/// end of the window is blanked: half of one is never drawn. Each cell
-/// keeps the link it had.
-fn copy_cells(row: &Screen, from: usize, target: &mut Screen, x: u16, y: u16, count: usize) {
+/// `text` from its first character that starts at column `columns` or
+/// right of it, and the columns of what is before, each character as wide
+/// as a buffer draws it.
+fn from_column(text: &str, columns: usize) -> (&str, usize) {
+    let (mut rest, mut col) = (text, 0);
+    while col < columns && !rest.is_empty() {
+        // A column a byte, but for the last, which a mark may follow.
+        let plain = |byte: &u8| matches!(byte, b' '..=b'~');
+        let ahead = rest.bytes().take(columns - col + 1);
+        let sure = ahead.take_while(plain).count().saturating_sub(1);
+        let (bytes, width) = if sure > 0 {
+            (sure, sure)
+        } else {
+            let next = pathlamp_text::graphemes(rest).next().unwrap_or(rest);
+            let drawn = !next.contains(char::is_control);
+            (next.len(), if drawn { next.cell_width() } else { 0 }.into())
+        };
+        rest = &rest[bytes..];
+        col += width;
+    }
+    (rest, col)
+}
+
+/// Copies the first `count` cells of `row`'s only row to `target` from
+/// the cell `at` on. A wide character cut by the right end is blanked:
+/// half of one is never drawn. Each cell keeps the link it had.
+fn copy_cells(row: &Screen, target: &mut Screen, (x, y): (u16, u16), count: u16) {
     for i in 0..count {
-        let Some((column, cell)) = u16::try_from(from + i)
-            .ok()
-            .and_then(|column| Some((column, row.buffer.cell((column, 0))?)))
-        else {
+        let Some(cell) = row.buffer.cell((i, 0)) else {
             return;
         };
         // The cell after a wide character is blank already (ratatui
         // resets it), so only the right edge can show half of one.
         let cut = cell.cell_width() > 1 && i + 1 >= count;
-        let Some(at) = u16::try_from(i).ok().map(|i| x + i) else {
-            return;
-        };
-        target.copy_link(at, y, row, (column, 0));
-        let Some(to) = target.buffer.cell_mut((at, y)) else {
+        target.copy_link(x + i, y, row, (i, 0));
+        let Some(to) = target.buffer.cell_mut((x + i, y)) else {
             return;
         };
         *to = if cut {
@@ -2975,6 +3007,38 @@ mod tests {
 
     proptest::proptest! {
         #![proptest_config(proptest::prelude::ProptestConfig::with_cases(64))]
+
+        /// A text drawn from a column on has the cells the whole text has
+        /// there; of a character that starts before it nothing is drawn.
+        #[test]
+        fn a_text_from_a_column_on_is_drawn_as_in_the_whole(
+            text in proptest::collection::vec(
+                proptest::sample::select(vec![
+                    "ab", "1", "#", " ", "é", "日", "日本", "──", "\u{301}", "\u{fe0f}", "\u{200d}",
+                    "\u{20e3}", "👨\u{200d}👩", "\u{644}", "\u{627}", "\u{ff76}\u{ff9e}", "\u{1f1f8}",
+                ]),
+                0..40,
+            ),
+            columns in 0..60_usize,
+        ) {
+            let text = text.concat();
+            let mut whole = Buffer::empty(Rect::new(0, 0, 200, 1));
+            let (end, _) = whole.set_stringn(0, 0, &text, usize::MAX, ratatui::style::Style::new());
+            let (rest, before) = from_column(&text, columns);
+            proptest::prop_assert!(text.ends_with(rest));
+            proptest::prop_assert!(before >= columns || rest.is_empty());
+            let first = u16::try_from(before).unwrap();
+            let mut part = Buffer::empty(Rect::new(0, 0, 200, 1));
+            let (to, _) = part.set_stringn(first, 0, rest, usize::MAX, ratatui::style::Style::new());
+            proptest::prop_assert_eq!(to, end);
+            for x in first..end {
+                proptest::prop_assert_eq!(&part[(x, 0)], &whole[(x, 0)], "column {}", x);
+            }
+            // No character of the rest could have been drawn earlier.
+            if before > columns {
+                proptest::prop_assert!(whole[(first - 1, 0)].symbol() == " ");
+            }
+        }
 
         /// Characters whose width depends on the ones beside them too.
         #[test]
