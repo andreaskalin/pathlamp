@@ -108,3 +108,12 @@ fn a_wide_cell_in_the_body_is_reached_to_its_end() {
     );
     assert_all_reached(&screens(&md));
 }
+
+/// The first column stays in place when the table scrolls sideways, also
+/// when it is wider than the screen.
+#[test]
+fn a_wide_cell_in_the_first_column_is_reached_to_its_end() {
+    let rows: String = (1..ROWS).map(|i| format!("| x | z{i}. |\n")).collect();
+    let md = format!("| {} | zz. |\n|---|---|\n| x | z0. |\n{rows}", wide());
+    assert_all_reached(&screens(&md));
+}
