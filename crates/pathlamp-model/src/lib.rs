@@ -152,6 +152,20 @@ impl Document {
         collect_links(&self.blocks, &mut out);
         out.into_iter()
     }
+
+    /// The link `id`, which is in the block with the id `block` or in one
+    /// beside it in the same top-level block: found without a look at the
+    /// rest of the document, unless it is not there.
+    pub fn link_near(&self, block: &str, id: &str) -> Option<&Link> {
+        let top = block.strip_prefix('b').and_then(|id| id.split('.').next());
+        let number = top.and_then(|top| top.parse::<usize>().ok());
+        let index = number.and_then(|number| number.checked_sub(1));
+        let near = index.and_then(|index| self.blocks.get(index..=index));
+        let mut links = Vec::new();
+        collect_links(near.unwrap_or_default(), &mut links);
+        let found = links.into_iter().find(|link| link.id == id);
+        found.or_else(|| self.links().find(|link| link.id == id))
+    }
 }
 
 fn collect_span_links<'a>(spans: &'a [Span], out: &mut Vec<&'a Link>) {

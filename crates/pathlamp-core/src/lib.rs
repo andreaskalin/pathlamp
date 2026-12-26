@@ -47,4 +47,4 @@ pub use pathlamp_fs::{Change, ChangeKind, Read, Stamp};
 pub use pathlamp_model::Document;
 pub use session::Session;
 pub use watch::{FileWatcher, WatcherFactory};
-pub use written::as_written;
+pub use written::{as_written, relink};

@@ -257,6 +257,13 @@ fn links_get_unique_ids_in_document_order() {
     let ids: Vec<String> = doc.links().map(|l| l.id.clone()).collect();
     assert_eq!(ids, ["l1", "l2", "l3", "l4", "l5", "l6"]);
     assert_eq!(ids.iter().collect::<HashSet<_>>().len(), ids.len());
+    // Each is found from its block, from one beside it and from afar.
+    for link in doc.links() {
+        for block in ["b1", "b2", "b2.1", "b3", "b9", "", "x"] {
+            assert_eq!(doc.link_near(block, &link.id), Some(link), "{block}");
+        }
+    }
+    assert_eq!(doc.link_near("b1", "l7"), None);
 }
 
 #[test]
