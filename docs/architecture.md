@@ -399,9 +399,15 @@ All terminal knowledge lives in `pathlamp-term`.
 - One `Caps` struct: colour depth, italic, underline style,
   strikethrough, mouse, alternate screen, bracketed paste, OSC 52,
   OSC 8, unicode level, keyboard protocol, synchronised output, window
-  title.
+  title, pictures (`images`: `none` or `kitty`, the kitty graphics
+  protocol) and the size of a cell in pixels (`cell_size`).
 - Filled in order: user override → environment → terminal queries. The
   first frame renders from the environment; query replies upgrade it.
+- `images` is `kitty` only when the terminal answered the graphics query
+  and gave its cell size, both before the DA1 fence; no environment
+  variable decides it. Nothing about pictures is asked in tmux or GNU
+  screen, which show such a sequence as a title. The cell size is asked
+  for again after a resize, since a new font size changes it.
 - Styles are degraded once, where a theme style meets `Caps`.
 - One restore routine serves quit, panic, SIGTERM, SIGHUP and suspend,
   and on Windows the console's events, which come to the signal thread
