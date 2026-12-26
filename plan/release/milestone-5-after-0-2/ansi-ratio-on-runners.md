@@ -19,14 +19,17 @@ so that a red run means something.
   programs; 5 runs of 5 passed right after. Load 43 on 30 CPUs: builds and random walks of four other
   worktrees. It runs alone and takes the fastest of several, but all
   the short ones first and then the long ones: a lull and then a busy stretch looks like slow code.
-  The two are to be measured in turns, and the tests with the same helper too.
+  A third, the same day and the same way: `many_links_on_one_long_line_of_content`
+  (`crates/pathlamp-markdown/tests/multiline_link_budget.rs`), 247 ms with a bound of 230, the only one of
+  1,051 programs, load about 45; 5 of 5 passed right after.
+  They are to be measured in turns, and the tests with the same helper too.
 * Other tests that compare times outside that rule are looked for at the same time.
 
 ## Acceptance criteria
 
 - [ ] The two timing tests of `ansi_review.rs` run alone and measure the fastest of several; a
       quadratic parser still fails them (tried with one).
-- [ ] The tests that compare a short run with a long one measure them in turns (`cells_budget.rs` and
+- [ ] The tests that compare a short run with a long one measure them in turns (`cells_budget.rs`, `multiline_link_budget.rs` and
       those like it).
 - [ ] The other timing tests of the workspace that do not run alone are listed here, and mended.
 
