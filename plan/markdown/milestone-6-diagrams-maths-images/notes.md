@@ -1,6 +1,6 @@
 # Notes of milestone 6: diagrams, mathematics and images
 
-## Where the work is (2026-12-26, evening)
+## Where the work is (2026-12-26, 21:05)
 
 * **Three sessions work at the same time.** One orchestrates pathlamp and
   collects questions for Andreas ("Pathlamp session orchestration"). One runs the bug queue of 0.3
@@ -11,18 +11,58 @@
 * **Done:** drawing-study, diagram-text-crate (the crate `pathlamp-draw`),
   picture-capability, picture-output (not called by the viewer yet),
   mermaid-diagrams.
-* **In progress: markdown-as-written** (`=`), branch of that name in
-  `../pathlamp-wt/as-written`: contract and tests are in (12 `red:` commits up
-  to `3bac19d2`, 92 or so failing tests, read by the orchestrator), an opus
-  implementer is at work since 20:10, its brief is written. **`xtask red` has not
-  been run on the tests**: in a worktree of its own, when it is our turn.
-  Then the diff read, an opus review before the merge, `ci`, a demo.
+* **Full builds day and night** for the next few days (Andreas, 2026-12-26: he
+  is travelling); still one at a time. Nothing is published, tagged
+  or released. No waiting for a demo: they are collected for him.
+* **In progress: markdown-as-written** (`=`), branch of that name. The
+  contract (`9ee4c14b`) and the tests are in: 12 `red:` commits, `d704ff34` to
+  `3bac19d2`, read by the orchestrator.
+  * **Implemented** (21:00): the acceptance tests are green and untouched, the
+    diff is read, `main` is merged in. One old test (`document_view.rs`) got the
+    `format` the contract gives `view.info`; the budget test got a new viewer
+    for each round, as only the first switch makes the second document.
+  * **`red`: 12 of 12** acceptance commits proven. The build turn is with the
+    session of release 5 (18 red checks and a `ci` of send-key, about two
+    hours); it says by message when it is over.
+  * **Reviewed** (21:55, opus): 250 walks of 20,000 steps equal to `main` where
+    nobody asks for the source; 260 walks with 2,334 switches without a wrong
+    row or a panic. Three defects: (1) found links make the whole second
+    document again on the loop's thread, 54 ms at 1 MB; (2) the screen creeps
+    up at each `=` `=` in a long paragraph; (3) `nav.back` brings the sideways
+    scroll of the other view, for JSON too.
+  * **Running since 21:57:** the implementer mends the three in
+    `../pathlamp-wt/as-written`, each with a red test first. The probes of the
+    review are kept with `../pathlamp-wt/written-review` and `-main`.
+  * **Then:** a short second review of the mends with the same walks, `red` for
+    the implementer's red commits (`9c6ed330`, `3dac5f93`, `8ab18776`,
+    `898f28a0`, `e95d0bd1` and the new ones), `ci`, merge, tick, a demo file, a
+    message to both sessions.
+  * **Measured** (release build): the first switch takes 3 to 20 ms at 1 MB and
+    130 to 430 ms at 10 MB, later ones 1 to 40 ms.
+* **In progress: format-choice-kept** (JSON and XML keep the choice made with
+  `=`), branch of that name in `../pathlamp-wt/choice-kept`, on top of
+  markdown-as-written. The contract (`c2d91177`) and the tests are in, 34 red
+  and 4 guards (`6e29e14c`, `6fe3844b`, `c9a602f2`, `ea792f3f`), read by the
+  orchestrator. Since 21:30 an opus implementer. Then: `red`, the mends of
+  markdown-as-written merged in, a review, `ci`.
+* **How a story goes here:** briefs are kept outside git with the other
+  working files; each names the exact cargo prefix, what is not allowed and
+  what to report. The `red` helper takes one range: run it once for each commit
+  (`c^..c`) when `main` is merged into the branch.
 * **One at a time over both sessions** (agreed 2026-12-26, 19:45): a full
   `ci` or a series of red checks, never two beside each other. At a load of
   100 on 30 CPUs timing tests fail and each check takes five times as long.
-* **A demo waits for Andreas**: the mermaid diagrams, five minutes; are they
-  easy to read in his kitty and zellij, and do the colours work in both
-  themes?
+  A turn is asked for by message, and handed on by message.
+* **The mermaid demo is approved** (Andreas, 2026-12-26): readable, the colours
+  work (it is not said in which themes), but the arrowheads are too small: that
+  is the story **diagram-arrows**, 2 pts, taken at once, on a branch from
+  `main` in `../pathlamp-wt/diagram-arrows`; its tests are in
+  (`375804ad` to `e9ebb4ce`, three `red:` commits), read by the orchestrator;
+  implemented (`4114f07c`), read and tried. Waits for the build turn: `red`,
+  `ci`, merge.
+* **Stress, soak and mutants are allowed while Andreas is away** (2026-12-26),
+  with a time limit, one heavy job at a time over both sessions. The mutants of
+  this milestone's code are due when the milestone ends.
 * **The next stories are adjusted against the code** and split: see
   "Adjusted" in markdown-as-written and mermaid-source. Their line numbers and
   file names are of before mermaid-diagrams: look them up again.
