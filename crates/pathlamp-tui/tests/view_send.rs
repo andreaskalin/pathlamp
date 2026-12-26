@@ -15,7 +15,6 @@ mod mouse_select_common;
 mod prompt_keeps_selection_common;
 mod view_send_common;
 
-
 use std::time::Instant;
 
 use prompt_keeps_selection_common::{LINES, TEXT};
@@ -179,7 +178,10 @@ fn a_selection_of_only_line_feeds_is_sent_with_one_of_them_left_out() {
             v.send();
             assert_eq!(
                 v.sent(&s, 1),
-                [paste("terminal_4", "Refactor this code:\n\n\n\n\ndoc.txt:2")]
+                [paste(
+                    "terminal_4",
+                    "Refactor this code:\n\n\n\n\ndoc.txt:2"
+                )]
             );
         },
     );
@@ -276,10 +278,7 @@ fn in_tmux_it_lists_then_sends_at_once_and_lists_again_for_a_pane_that_is_gone()
 
             std::thread::sleep(APART);
             s.clear_calls();
-            s.tmux_panes(&[
-                ("%1", "pathlamp", "/srv/own"),
-                ("%4", "bash", "/srv/tools"),
-            ]);
+            s.tmux_panes(&[("%1", "pathlamp", "/srv/own"), ("%4", "bash", "/srv/tools")]);
             v.send();
             v.listed();
             v.wait("%2 is no pane");
@@ -307,12 +306,7 @@ fn assert_tmux_paste(sent: &[Seen], pane: &str, text: &str) {
 
 /// Pairs with `terminal_4`, sends while the list call waits, so that
 /// `now` is what it lists, and lets `meanwhile` act before it answers.
-fn refused(
-    s: &Scratch,
-    v: &mut Viewer,
-    now: &[Value],
-    meanwhile: impl FnOnce(&mut Viewer),
-) {
+fn refused(s: &Scratch, v: &mut Viewer, now: &[Value], meanwhile: impl FnOnce(&mut Viewer)) {
     v.pair(s, "zellij", "terminal_4");
     v.select();
     s.panes(now);
