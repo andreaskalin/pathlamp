@@ -73,8 +73,8 @@ Design stances:
   the user guide's install section.
   Demo: an Arch package; a Debian package; a static binary copied to a
   fresh remote host runs.
-* [ ] **Milestone 5 — After 0.2.0** ([milestone-5-after-0-2.md](milestone-5-after-0-2.md)) — 60 pts
+* [ ] **Milestone 5 — After 0.2.0** ([milestone-5-after-0-2.md](milestone-5-after-0-2.md)) — 68 pts
   The bugs and small findings open when 0.2.0 was published, mended
   before 0.3.
 
-Total: 743 pts across 5 milestones.
+Total: 751 pts across 5 milestones.
