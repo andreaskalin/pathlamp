@@ -181,6 +181,11 @@ program of your choice, as `docs/configuration.md` describes under
 that its text names (`\\server\share\x.md`); following a link to one does.
 The document's own server, the project root's, and a drive letter you have
 mapped count as yours.
+
+A link can lead to a named pipe, a socket or a device. Reading one might
+never end, so it is not opened, and pathlamp says which it is. The same
+goes for such an entry in a directory list. A step to the next file
+passes over it. A pipe whose path you type yourself is read.
 Following a link, opening another file, going to a
 heading, to a search result or to a definition is a jump, and every jump
 is remembered in the history.
