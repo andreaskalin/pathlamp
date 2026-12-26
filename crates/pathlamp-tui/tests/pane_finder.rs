@@ -1361,6 +1361,42 @@ fn with_nothing_selected_it_is_sel_none_and_nothing_opens() {
     );
 }
 
+#[test]
+fn template_with_another_kind_is_1002_naming_it_and_nothing_opens() {
+    isolated(
+        "template_with_another_kind_is_1002_naming_it_and_nothing_opens",
+        |s| {
+            s.zellij(&s.five());
+            let mut v = s.viewer();
+            v.select();
+            for kind in ["command", "search", "lines", "files", "headings", "project"] {
+                let error = v
+                    .dispatch("prompt.open", json!({"kind": kind, "template": "explain"}))
+                    .unwrap_err();
+                assert_eq!(error["code"], 1002, "{kind}: {error}");
+                let message = error["message"].as_str().unwrap();
+                assert!(message.contains("template"), "{kind}: {error}");
+                let closed = v.dispatch("prompt.abort", json!({})).unwrap_err();
+                assert_eq!(closed["data"]["kind"], "prompt.not_open", "{kind}");
+            }
+            assert_eq!(s.calls(), []);
+        },
+    );
+}
+
+#[test]
+fn with_no_document_it_is_sel_no_document_and_nothing_opens() {
+    isolated(
+        "with_no_document_it_is_sel_no_document_and_nothing_opens",
+        |s| {
+            s.zellij(&s.five());
+            let mut v = s.viewer();
+            v.ok("doc.close", json!({}));
+            refused_at_once(&s, &mut v, "sel.no_document");
+        },
+    );
+}
+
 fn refused_without_a_list(mux: Mux, name: &str) {
     isolated_in(mux, name, |s| {
         s.zellij(&s.five());
