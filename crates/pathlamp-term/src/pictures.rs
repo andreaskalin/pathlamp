@@ -33,6 +33,11 @@ const CHUNK: usize = 4096 / 4 * 3;
 /// not show the picture before a later cell is written.
 const REPAINT: Duration = Duration::from_millis(100);
 
+/// How long no frame may have cut off a picture half sent, or have had
+/// to, before the next one is begun: while something moves in every frame
+/// it would be begun and thrown away again and again.
+const PAUSE: Duration = Duration::from_millis(100);
+
 /// The most the terminal is to keep of pictures, unless more is shown at
 /// once. kitty drops pictures by itself above some 320 MB of pixels, and
 /// does not say so.
@@ -236,6 +241,8 @@ pub struct Engine {
     /// The last number given to a placement.
     placements: u32,
     transfer: Option<Transfer>,
+    /// No transfer begins before this, after one was cut off.
+    pause: Option<Instant>,
     /// The last run of text on the screen, and when it is to be written
     /// again.
     run: Vec<u8>,
@@ -260,6 +267,7 @@ impl Engine {
             placed: Vec::new(),
             placements: 0,
             transfer: None,
+            pause: None,
             run: Vec::new(),
             repaint: None,
             used: false,
@@ -317,10 +325,10 @@ impl Engine {
         let (mut now, mut written) = (start, 0);
         let next = loop {
             let Some(act) = self.next_act(now) else {
-                break match self.repaint {
-                    Some(due) if !self.run.is_empty() => Next::At(due),
-                    _ => Next::Idle,
-                };
+                let repaint = self.repaint.filter(|_| !self.run.is_empty());
+                let transfer = self.pause.filter(|_| self.next_picture().is_some());
+                let due = repaint.into_iter().chain(transfer).min();
+                break due.map_or(Next::Idle, Next::At);
             };
             let bytes = self.bytes(&act);
             // The first is written however long it is, or it never would be.
@@ -351,17 +359,20 @@ impl Engine {
         if let Some(Transfer { picture, sent }) = &self.transfer {
             return Some(self.chunk_from(picture, *sent));
         }
-        let next = self
-            .wanted
-            .iter()
-            .map(|placement| &placement.picture)
-            .find(|picture| !self.has(picture));
+        let is_paused = self.pause.is_some_and(|until| now < until);
+        let next = self.next_picture().filter(|_| !is_paused);
         if self.stored_with(next).exceeds(STORE)
             && let Some(oldest) = self.longest_not_shown()
         {
             return Some(Act::Forget(oldest));
         }
         next.map(|picture| self.chunk_from(picture, 0))
+    }
+
+    /// The first picture that is wanted and that the terminal does not have.
+    fn next_picture(&self) -> Option<&Picture> {
+        let mut wanted = self.wanted.iter().map(|placement| &placement.picture);
+        wanted.find(|picture| !self.has(picture))
     }
 
     fn chunk_from(&self, picture: &Picture, from: usize) -> Act {
@@ -529,11 +540,15 @@ impl Engine {
         commands.extend(self.place(&new));
         self.placed(new);
 
+        let cuts = cleared || !commands.is_empty();
         if let Some(Transfer { picture, .. }) = &self.transfer
-            && (cleared || !commands.is_empty() || !self.is_wanted(picture.id()))
+            && (cuts || !self.is_wanted(picture.id()))
         {
             commands.splice(..0, END_TRANSFER.iter().copied());
             self.transfer = None;
+            self.pause = Some(now + PAUSE);
+        } else if cuts && self.pause.is_some_and(|until| now < until) {
+            self.pause = Some(now + PAUSE);
         }
         commands
     }
