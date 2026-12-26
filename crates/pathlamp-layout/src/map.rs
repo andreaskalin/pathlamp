@@ -17,7 +17,8 @@
 //!   `U+FFFD`, …) is one unit whose cells all come from that character;
 //! * one expanded tab: all its spaces come from the tab;
 //! * one grapheme of text that differs from its source, aligned by the
-//!   inline layout (see the `inline` module): a resolved entity
+//!   inline layout (see the `inline` module, and `field` for a delimited
+//!   file, where a doubled quote is one unit): a resolved entity
 //!   (`&copy;` → `©`) is one unit covering the whole entity; an escaped
 //!   character (`\*`) is a unit covering only the `*`, and its backslash
 //!   renders nothing; an entity shown as two graphemes (`&fjlig;`) is two

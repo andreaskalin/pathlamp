@@ -301,6 +301,9 @@ pub(crate) struct Builder<'a> {
     /// the layout width (see [`Builder::set_hard_wrap`]).
     hard_wrap: bool,
     glyphs: Glyphs,
+    /// Whether the text is a delimited file's
+    /// (see [`Builder::set_delimited`]).
+    delimited: bool,
     /// Prefixes of the enclosing containers, outermost first.
     context: Vec<Prefix>,
     /// Replacements of context entries (by index) for the next line.
@@ -335,6 +338,7 @@ impl<'a> Builder<'a> {
             wrapping: None,
             hard_wrap: false,
             glyphs: Glyphs::Unicode,
+            delimited: false,
             context: Vec::new(),
             lead: Vec::new(),
             list_depth: 0,
@@ -350,7 +354,7 @@ impl<'a> Builder<'a> {
         }
     }
 
-    /// An empty builder over the same text, options and glyph set, of
+    /// An empty builder over the same text, options, glyph set and rules, of
     /// layout width `width` and without containers: for laying out a
     /// piece of a line (a table cell) on its own. The piece is measured
     /// from an empty line: the renderer draws each style run on its own,
@@ -358,6 +362,7 @@ impl<'a> Builder<'a> {
     pub fn scratch(&self, width: usize) -> Builder<'a> {
         let mut b = Builder::new(self.text, self.options.clone(), width);
         b.glyphs = self.glyphs;
+        b.delimited = self.delimited;
         b
     }
 
@@ -413,6 +418,16 @@ impl<'a> Builder<'a> {
 
     pub fn glyphs(&self) -> Glyphs {
         self.glyphs
+    }
+
+    /// Set whether the text is a delimited file's: then spans are aligned
+    /// with it by the rules of its fields, not by those of markdown.
+    pub fn set_delimited(&mut self, delimited: bool) {
+        self.delimited = delimited;
+    }
+
+    pub fn is_delimited(&self) -> bool {
+        self.delimited
     }
 
     /// The text being laid out.
