@@ -47,13 +47,29 @@ so that the keys of `less` do not leave me without what the other profiles have.
 
 ## Acceptance criteria
 
-- [ ] In the less profile `enter` in a list of results (`&`, project search, references) opens the
+- [x] In the less profile `enter` in a list of results (`&`, project search, references) opens the
       entry at the cursor; `j` and `e` scroll there.
-- [ ] A link in a document is selected and followed: `tab` and `shift-tab` select, `enter` follows,
+- [x] A link in a document is selected and followed: `tab` and `shift-tab` select, `enter` follows,
       and `enter` with none selected is a line down.
-- [ ] The vi and emacs profiles, and a user's own bindings of `results`, are as before.
+- [x] The vi and emacs profiles, and a user's own bindings of `results`, are as before.
 
 ## Execution notes
 
 * **Crates:** pathlamp-keymap, pathlamp-tui. **Split roles** (P100). After filter-key-asks.
 * **Points:** 3. **Model:** sonnet (writer), opus (implementer).
+
+## As built (2026-12-26)
+
+* The key context `link` (`wanted` in `crates/pathlamp-tui/src/selection.rs`) is in effect when
+  `follows_on_screen` in `link.rs` says that `view.follow` has something to follow that is drawn. The
+  command and the context share one rule, `to_follow`. It reads the rows of the screen only: 9 µs at worst
+  in 200,000 lines of markdown, unoptimised.
+* `link` coming or going leaves a count or a half-typed sequence alone.
+* From the review: a link beside the screen is not followed; in a list a selected entry that is out of sight
+  counts as none, in every profile; a hint opens its own entry.
+* The less key sheet has two more rows, and scrolls at 80x24.
+* To be tried by Andreas (P121): the demo of 2026-12-26, section 9. Filed: tab-selects-what-is-seen.
+
+**Verified** 2026-12-26 by the orchestrator: `xtask red` 9 of 9; the opus review with random walks (vi and
+emacs against `main`: no difference but the longer help); the full `ci` at `c93ebffb` with
+send-picks-the-pane, then joined with picture-output as said there.

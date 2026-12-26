@@ -40,11 +40,7 @@ history, `main` merged in, `red` and full `ci`, merge, "Verified" paragraph, pus
 * **Phases 1 to 4 (0.2) are closed.** Phase 5 (0.3) has release 4 (installing without cargo), release 5
   (after 0.2.0; **new findings go there**) and term 6 (platforms) open.
 * **In progress, worktrees in `../pathlamp-wt/`:**
-  * `less-links` (less-follows-links, with `send-picks-the-pane` in it): both done, full `ci` passed at
-    `c93ebffb`; the last `red` checks run in `red-callers`. Then merge `send-picks-the-pane`, then
-    `less-follows-links`, tick both, demos.
-  * `prompt-sel` (prompt-keeps-the-selection, on top of both): built, the diff read; an opus review is at
-    work. Then `red` (`main..`, the 7 of its tests and `89d1f3f7`), `ci`, merge.
+  * `prompt-sel` (prompt-keeps-the-selection): built, reviewed (opus), one finding is being mended. Then `red` (`main..`, the 7 of its tests and `89d1f3f7`), `ci`, merge.
   * `send-key` (on top of that): contract settled (`view.send`), tests written; an opus implementer is at
     work. Then diff read, opus review, `red`, `ci`, merge, demo.
   * `red-callers`: a detached worktree for red checks, `red_each.py`; delete it when that is merged.
