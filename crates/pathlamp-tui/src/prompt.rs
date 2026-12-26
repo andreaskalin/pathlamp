@@ -1045,14 +1045,6 @@ pub(crate) fn is_open(session: &mut Session) -> bool {
         .is_some_and(|prompt| prompt.open)
 }
 
-/// Whether a prompt is open that takes the keys from the cursor mode:
-/// any but the search prompt, which the mode searches with.
-pub(crate) fn leaves_cursor_mode(session: &mut Session) -> bool {
-    session
-        .state_mut::<PromptState>()
-        .is_some_and(|prompt| prompt.open && prompt.kind != PromptKind::Search)
-}
-
 /// What the line that `prompt.accept` last ran asked, when its answer was
 /// not complete.
 pub(crate) fn take_asked(session: &mut Session) -> Option<Noted> {

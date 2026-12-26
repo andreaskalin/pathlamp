@@ -17,11 +17,18 @@ so that a command can use what I selected.
   the reader to another document or changed them itself; vim ends visual mode here, but a reader who
   sends a selection may send it again. The finders of files and headings, the project search and `&`
   end the mode as now when they go somewhere, not when they open.
+* **Settled after the tests, 2026-12-26:** a command from the prompt does to the mode what the same
+  command does without a prompt: a jump ends it, in the same document too (`:nav.goto line=4`), a motion
+  extends the selection. A finder, the project prompt or `&` accepted without going anywhere (an empty
+  line, the place already shown) leaves the mode on. A reload that changed the text ends the selection
+  and keeps the column, as without a prompt. `:sel.yank` ends the mode as `y` does.
+* `v l l` above selects nothing: the first `v` in the document turns the column cursor on, the second
+  anchors (`v v l l`; in the less profile `esc v`, then `v` or `V`). The tests say it right.
 * Send-key needs it: `S` in the cursor mode.
 
 ## Acceptance criteria
 
-- [ ] `V j` and `v l l`, then `:user.send` with a fake multiplexer: the selected text is sent. The same
+- [ ] `V j` and `v v l l`, then `:user.send` with a fake multiplexer: the selected text is sent. The same
       for `:sel.yank` and `:prompt.open kind=panes`.
 - [ ] Escape in any prompt gives back the mode, the cursor and the selection, in the vi, emacs and less
       profiles.

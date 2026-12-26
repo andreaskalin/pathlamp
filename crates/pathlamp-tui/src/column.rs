@@ -40,10 +40,12 @@
 //!   motions move the selection's free end. It is left, the
 //!   cursor off and the selection ended, by `view.column enabled=false`,
 //!   by `sel.yank target=selection` once the text is copied, by a jump
-//!   ([`crate::view::follow`]), and when a pane takes the focus or a
-//!   prompt but the search prompt opens ([`leave_unfocused`]). A search
-//!   within the document keeps it ([`crate::search_mode`]). Left by
-//!   anything but a jump, it leaves the session on its character
+//!   ([`crate::view::follow`]), and when a pane takes the focus
+//!   ([`leave_unfocused`]). A search within the document keeps it
+//!   ([`crate::search_mode`]), and so does a prompt that is open: its
+//!   keys are its own, and what is run from it, or accepted in it, does
+//!   to the mode what it does without a prompt. Left by anything but a
+//!   jump, it leaves the session on its character
 //!   ([`crate::view::Position::same_place`]), which a copy puts at the start
 //!   of the selection first ([`crate::yank`]).
 //!
@@ -563,22 +565,14 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
     )
 }
 
-/// Leaves the cursor mode when it was in effect and the document lost
-/// the keys since: a pane has the focus, or a prompt but the search
-/// prompt is open ([`crate::search_mode`]). A column cursor turned on
-/// while a pane had the focus was no mode yet, and stays.
+/// Leaves the cursor mode when it was in effect and a pane has taken the
+/// focus since. A column cursor turned on while a pane had the focus was no
+/// mode yet, and stays.
 pub(crate) fn leave_unfocused(session: &mut pathlamp_core::Session) {
-    if leaves_unfocused(session) {
-        view_of(session).area_mut().leave_cursor_mode();
-    }
-}
-
-/// Whether [`leave_unfocused`] would leave the cursor mode: also right
-/// after a catch-up, for one turned on in a prompt.
-pub(crate) fn leaves_unfocused(session: &mut pathlamp_core::Session) -> bool {
-    let prompt = crate::prompt::leaves_cursor_mode(session);
     let view = view_of(session);
-    view.cursor_applied && (prompt || view.panes.focused_context().is_some())
+    if view.cursor_applied && view.panes.focused_context().is_some() {
+        view.area_mut().leave_cursor_mode();
+    }
 }
 
 fn view_of(session: &mut pathlamp_core::Session) -> &mut ViewState {

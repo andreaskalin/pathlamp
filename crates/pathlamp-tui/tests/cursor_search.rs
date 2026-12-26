@@ -2,8 +2,9 @@
 //! mode, accepting a search and `search.next` and `search.prev` put the
 //! column cursor on the first character of the match, a selection's free
 //! end goes with it, and cancelling puts the cursor and the view back.
-//! The jumps that are no search (history, a mark, another document) and
-//! the command prompt still leave the mode (`cursor_mode.rs`).
+//! The jumps that are no search (history, a mark, another document) still
+//! leave the mode (`cursor_mode.rs`); the command prompt keeps it too
+//! (`prompt_keeps_selection.rs`).
 
 mod column_motions_common;
 mod mouse_common;
@@ -326,13 +327,13 @@ fn a_jump_while_the_search_prompt_is_not_open_still_leaves_the_mode() {
 }
 
 #[test]
-fn the_command_prompt_still_leaves_the_mode() {
+fn the_command_prompt_keeps_the_mode_too() {
     let (mut view, _tmp) = doc();
     place(&mut view, 2, 3);
 
     key(&mut view, ":");
 
-    assert!(!is_on(&mut view));
+    assert!(is_on(&mut view));
 }
 
 #[test]

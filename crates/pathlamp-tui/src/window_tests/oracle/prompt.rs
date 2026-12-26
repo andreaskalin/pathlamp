@@ -624,19 +624,11 @@ fn complete(ctx: &mut Context<'_, PromptState>) -> Result<(), Error> {
     Ok(())
 }
 
-/// Whether a prompt is open.
-pub(crate) fn is_open(session: &mut Session) -> bool {
+/// Whether the search prompt is open.
+pub(crate) fn is_searching(session: &mut Session) -> bool {
     session
         .state_mut::<PromptState>()
-        .is_some_and(|prompt| prompt.open)
-}
-
-/// Whether a prompt is open that takes the keys from the cursor mode:
-/// any but the search prompt, which the mode searches with.
-pub(crate) fn leaves_cursor_mode(session: &mut Session) -> bool {
-    session
-        .state_mut::<PromptState>()
-        .is_some_and(|prompt| prompt.open && prompt.kind != PromptKind::Search)
+        .is_some_and(|prompt| prompt.open && prompt.kind == PromptKind::Search)
 }
 
 /// Whether a search was accepted since this was last asked.
