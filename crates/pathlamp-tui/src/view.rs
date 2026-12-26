@@ -426,6 +426,9 @@ pub(crate) struct DocView {
     /// The selection, if any ([`crate::selection`]); it ends when the
     /// view shows another document or revision.
     pub(crate) selection: Option<crate::selection::Selection>,
+    /// How often a document was made as it is written; for tests.
+    #[cfg(test)]
+    pub(crate) made: usize,
     /// Told of every run of blocks laid out ([`Probe`]); for tests.
     #[cfg(test)]
     pub(crate) probe: Option<Probe>,
@@ -671,9 +674,21 @@ impl DocView {
             self.other = None;
             return document;
         }
-        let made = std::sync::Arc::new(pathlamp_core::as_written(&document));
+        let made = self.make_written(&document);
         self.other = Some(Other::unseen(document));
         made
+    }
+
+    /// `document`, the session's, as it is written.
+    fn make_written(
+        &mut self,
+        document: &pathlamp_core::Document,
+    ) -> std::sync::Arc<pathlamp_core::Document> {
+        #[cfg(test)]
+        {
+            self.made += 1;
+        }
+        std::sync::Arc::new(pathlamp_core::as_written(document))
     }
 
     /// Gives each link of `document`, the session's, that is markdown its
@@ -709,10 +724,8 @@ impl DocView {
     /// made. `None` without a document.
     fn put_aside(&mut self) -> Option<Other> {
         let document = self.shown.clone()?;
-        let next = self.other.take().unwrap_or_else(|| {
-            let made = pathlamp_core::as_written(&document);
-            Other::unseen(std::sync::Arc::new(made))
-        });
+        let other = self.other.take();
+        let next = other.unwrap_or_else(|| Other::unseen(self.make_written(&document)));
         self.other = Some(Other {
             document,
             kept: self.kept_as_is(),

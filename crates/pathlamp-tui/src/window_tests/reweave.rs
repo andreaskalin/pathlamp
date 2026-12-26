@@ -209,3 +209,67 @@ fn links_that_change_no_row_do_not_scroll_a_search_being_typed() {
     ok(&mut event_loop, "prompt.abort", json!({}));
     assert_eq!(event_loop.view_mut().area().position(), began);
 }
+
+/// The links are on or off, and what the view shows has taken it up.
+fn links_are(event_loop: &mut EventLoop, finished: &Receiver<Published>, on: bool) {
+    let option = json!({"name": "nav.implicit_links", "value": on});
+    ok(event_loop, "config.set", option);
+    if on {
+        until_job_collected(event_loop, finished);
+    }
+    let shown = event_loop.view_mut().area().document_shown().unwrap();
+    assert_eq!(shown.links().count(), usize::from(on), "the premise");
+}
+
+/// Markdown shown as it is written has the same lines with links and
+/// without: found links are put on the lines that are there.
+#[test]
+fn links_come_and_go_on_the_lines_of_markdown_as_it_is_written() {
+    let size = Size {
+        width: 40,
+        height: 10,
+    };
+    let (_tmp, mut event_loop, finished) = viewer("see other.md\n\nend\n", size);
+    ok(&mut event_loop, "view.format", json!({"enabled": false}));
+    let shown = event_loop.view_mut().area().document_shown().unwrap();
+    let before = shown.blocks.as_ptr();
+    drop(shown);
+    for on in [true, false, true] {
+        links_are(&mut event_loop, &finished, on);
+        let shown = event_loop.view_mut().area().document_shown().unwrap();
+        assert_eq!(shown.blocks.as_ptr(), before, "links {on}");
+    }
+}
+
+/// The lines of a text are made once, whatever comes for it: its links, in
+/// the same request as the reload or later, in either view, or a reload of
+/// the same text.
+#[test]
+fn a_text_is_made_as_it_is_written_once() {
+    let size = Size {
+        width: 40,
+        height: 10,
+    };
+    let (tmp, mut event_loop, finished) = viewer("see other.md\n", size);
+    let made = |event_loop: &mut EventLoop| event_loop.view_mut().area().made;
+    ok(&mut event_loop, "view.format", json!({"enabled": false}));
+    links_are(&mut event_loop, &finished, true);
+    assert_eq!(made(&mut event_loop), 1, "its links came");
+    ok(&mut event_loop, "doc.reload", json!({}));
+    until_job_collected(&mut event_loop, &finished);
+    assert_eq!(made(&mut event_loop), 1, "the same text again");
+    std::fs::write(tmp.path().join("reweave.md"), "new: see other.md\n").unwrap();
+    ok(&mut event_loop, "doc.reload", json!({}));
+    until_job_collected(&mut event_loop, &finished);
+    assert_eq!(made(&mut event_loop), 2, "another text, and its links");
+    ok(&mut event_loop, "view.format", json!({"enabled": true}));
+    links_are(&mut event_loop, &finished, false);
+    ok(&mut event_loop, "view.format", json!({"enabled": false}));
+    assert_eq!(
+        made(&mut event_loop),
+        2,
+        "the links went while it was rendered"
+    );
+    let shown = event_loop.view_mut().area().document_shown().unwrap();
+    assert_eq!(shown.links().count(), 0, "a link that is gone");
+}
