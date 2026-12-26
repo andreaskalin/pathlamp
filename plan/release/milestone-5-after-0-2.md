@@ -43,6 +43,7 @@ published moves on in the same way.
 * [x] [A small file with a wide table does not take gigabytes](milestone-5-after-0-2/table-of-missing-cells.md) — 3 pts (found 2026-12-26 by the review of the inline places; older; security; split roles)
 * [ ] [A small CSV file with one wide record does not take gigabytes](milestone-5-after-0-2/csv-missing-fields.md) — 2 pts (found 2026-12-26 by table-of-missing-cells; older; security; split roles)
 * [ ] [The padding of a table with one very wide cell costs little](milestone-5-after-0-2/table-padding-cost.md) — 5 pts (found 2026-12-26 by table-of-missing-cells; older; security; split roles)
+* [ ] [A CSV file of some megabytes opens at once](milestone-5-after-0-2/large-tables-open.md) — 8 pts (found 2026-12-26 after csv-missing-fields; older; holds the main loop; split at the adjustment)
 * [ ] [Text after an empty task and a definition has its own places](milestone-5-after-0-2/empty-task-then-definition.md) — 1 pts (found 2026-12-26 by the review of the inline places; rare; split roles)
 * [x] [`&` asks for the pattern to filter on](milestone-5-after-0-2/filter-key-asks.md) — 2 pts (found 2026-12-26 by empty-entry-opens; older; split roles)
 * [ ] [`prompt.open` describes the words it takes](milestone-5-after-0-2/prompt-open-says-its-words.md) — 1 pts (found 2026-12-26 by filter-key-asks; older; split roles)
@@ -55,4 +56,4 @@ published moves on in the same way.
 * [ ] [The send key asks which pane, and remembers it](milestone-5-after-0-2/send-picks-the-pane.md) — 5 pts (Andreas, 2026-12-26, ext 3's demo, P119; after send-says-what-happened; split roles)
 * [ ] [One key sends the selection to the agent](milestone-5-after-0-2/send-key.md) — 3 pts (split from the story above, 2026-12-26; P119; split roles)
 
-Total: 99 pts (96 before the split of send-picks-the-pane; 86 before the three of the demos; 84 before csv-missing-fields; 80 before the two found by wrap-off-in-results; 75 before table-padding-cost; 73 before rust-version-is-true; 72 before prompt-open-says-its-words; 69 before less-follows-links; 68 before the new prompt of filter-key-asks; 60 before comrak-1; 57 before the two found by empty-entry-opens; 50 before the review of 2026-12-26)
+Total: 107 pts (99 before large-tables-open; 96 before the split of send-picks-the-pane; 86 before the three of the demos; 84 before csv-missing-fields; 80 before the two found by wrap-off-in-results; 75 before table-padding-cost; 73 before rust-version-is-true; 72 before prompt-open-says-its-words; 69 before less-follows-links; 68 before the new prompt of filter-key-asks; 60 before comrak-1; 57 before the two found by empty-entry-opens; 50 before the review of 2026-12-26)

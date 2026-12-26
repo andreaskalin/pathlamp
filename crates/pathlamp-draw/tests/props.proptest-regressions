@@ -1,0 +1,7 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc 3040f2a91bcc5ae01b94cbdd47bb874595b4039c222775e96989965641f479b2 # shrinks to source = "flowchart LR\n    w[Write] --> c{Check}\n    c -->|\0good| s([Ship])\n    c -->|bad| f[Fix]\n    subgraph later [Later]\n        r[Rest]\n    end\n", width = 13, glyphs = Ascii

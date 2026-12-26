@@ -216,7 +216,9 @@ of date; regenerate it with `XTASK_BLESS=1 cargo xtask third-party`.
 | unicode-normalization | 0.1.25 | MIT OR Apache-2.0 |
 | unicode-segmentation | 1.13.3 | MIT OR Apache-2.0 |
 | unicode-truncate | 2.0.1 | MIT OR Apache-2.0 |
-| unicode-width | 0.2.2 | MIT OR Apache-2.0 |
+| unicode-width | 0.2.3 | MIT OR Apache-2.0 |
+| vt-canvas | 0.2.0 | MIT |
+| vt-mermaid | 0.6.1 | MIT |
 | vt100 | 0.16.2 | MIT |
 | vte | 0.15.0 | Apache-2.0 OR MIT |
 | walkdir | 2.5.0 | Unlicense/MIT |
@@ -258,6 +260,37 @@ themes are not.
   SystemVerilog, TypeScript
 * BSD-2-Clause (2): Org mode; Apache (FreeBSD variant)
 * BSD-3-Clause (1): HTML (Twig)
+
+## Mermaid's grammars, in vt-mermaid
+
+vt-mermaid 0.6.1 (MIT) reads diagrams as mermaid 12.3.0 does. Its lexers
+and grammars are written by hand after mermaid's, and one table of letters
+is copied from them (its `src/source/unicode.rs`). Mermaid's own licence,
+as vt-mermaid's package has it:
+
+```
+The MIT License (MIT)
+
+Copyright (c) 2014 - 2022 Knut Sveidqvist
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
 
 ## Tree-sitter grammars and queries
 
