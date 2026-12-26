@@ -1,0 +1,39 @@
+# The further rows of a wrapped table row are the lines they show
+
+As a reader of a CSV file with long fields of several lines
+I want the cursor, a click and `n` to go by what I see
+so that a long record is read like any other text.
+
+## Refinement
+
+* **Found 2026-12-26** by the review of csv-breaks-and-quotes; older. A table row that wraps has layout lines
+  after its first whose source is an empty range at the row's end. Who takes that for "the source line
+  shown" is wrong when the record is several source lines long, and here and there in one of a single line.
+  csv-breaks-and-quotes mended three such places. With a record on source lines 3 to 33, wrapped, 30x12:
+  1. `j` onto a further row says line 33: the status line shows `33/35 95%`, `n` after it goes back to the
+     record's first match, `Y` copies the last line, a mark there comes back elsewhere
+     (`cursor_source_line`, `cursor_place`, `held_place`, `text_at_cursor`).
+  2. A click without the column cursor on a further row jumps to the record's first row and scrolls the
+     screen away (`mouse.rs` sends only `cell.source_line`).
+  3. Going to a line lands on the record's first row, not on the row that shows it (`go_to_line` in
+     `motion.rs`, `view.cursor` without `col`).
+  4. After a search `view.column` and `V` start at the row's first character and not on the match, also in
+     markdown tables and fields of one line (`mark_span` in `column.rs`).
+  5. The column cursor on a record whose cells are all empty says offset 0, line 1 (`no_place`).
+* **Settled:** one question is asked in one place: "which source does layout line N show": for a further line of
+  a table row the units it draws, as `cursor_start` in `selection.rs` does; for one that draws nothing, the
+  nearest row of the same record that does. The lines keep their `source` as it is: the anchors and the
+  pieces of large-tables-open rest on it. All users of a line's `source.start.line` in pathlamp-tui are
+  looked at, and use it.
+
+## Acceptance criteria
+
+- [ ] The five above, each by a command test with the example, and by a click through the mouse.
+- [ ] A record written over several source lines and the same with spaces for its breaks behave alike under
+      random motions, searches, clicks, marks and copies (property).
+- [ ] Markdown, source files and CSV files without breaks behave as before.
+
+## Execution notes
+
+* **Crates:** pathlamp-tui. **Split roles** (P100). After csv-breaks-and-quotes, before large-tables-open.
+* **Points:** 5. **Model:** opus.
