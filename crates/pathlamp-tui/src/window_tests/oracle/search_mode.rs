@@ -11,8 +11,8 @@
 //! began at, and the match); the prompt says it was a search
 //! ([`crate::window_tests::oracle::prompt::take_searched`]).
 //!
-//! The search prompt keeps the mode while it is open ([`crate::window_tests::oracle::column`]
-//! leaves it for the other prompts). While the line is typed the column
+//! The mode stays while the search prompt is open, as for any prompt
+//! ([`crate::window_tests::oracle::column`]). While the line is typed the column
 //! cursor is where it was, if its row is on the screen the search
 //! scrolls to; it moves to the match when the search is accepted and on
 //! `n` and `N`, and cancelling puts it and the view back. The text

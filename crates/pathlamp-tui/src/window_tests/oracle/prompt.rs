@@ -631,14 +631,6 @@ pub(crate) fn is_open(session: &mut Session) -> bool {
         .is_some_and(|prompt| prompt.open)
 }
 
-/// Whether a prompt is open that takes the keys from the cursor mode:
-/// any but the search prompt, which the mode searches with.
-pub(crate) fn leaves_cursor_mode(session: &mut Session) -> bool {
-    session
-        .state_mut::<PromptState>()
-        .is_some_and(|prompt| prompt.open && prompt.kind != PromptKind::Search)
-}
-
 /// Whether a search was accepted since this was last asked.
 pub(crate) fn take_searched(session: &mut Session) -> bool {
     session
