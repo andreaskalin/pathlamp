@@ -3,10 +3,8 @@
 The state of the work now, for the next session. Read this file
 whole; it answers "status?".
 
-**Rules for this file.** Rewrite it at the end of every session; never
-append to it. Keep it under 120 lines. What a session did goes to
-`plan/journal.md` as one dated entry, newest first, and leaves this
-file. Progress bars: `python3 plan/status.py`, never here.
+**Rules for this file.** Rewrite it at the end of every session, under 120 lines; never append.
+What a session did goes to `plan/journal.md`, one dated entry, newest first. Progress bars: `python3 plan/status.py`, never here.
 
 Updated 2026-12-26, evening. **pathlamp 0.2.0 is on crates.io** (tag `v0.2.0`, `936a5e9e`). `main` is
 far ahead of it: the journal of 12-26 has what. The last full `ci`
@@ -100,8 +98,7 @@ history, `main` merged in, `red` and full `ci`, merge, "Verified" paragraph, pus
   (20 to 50 GB each time): between a red check and the suite, never during a stress run
   (it took a program from one on 12-25).
 * Agents never run `cargo xtask ci`, `red`, `stress` or `cargo mutants`;
-  the orchestrator runs `ci --affected` and `red` per story, the full suite
-  before a push.
+  the orchestrator runs them, the full suite before a push.
 * Split roles for every story with behaviour (P100). The orchestrator may
   fix a test's premise or hygiene, noted in the story. Agents sometimes delete tracked `.proptest-regressions` files and
   put them back: check `git status` before merging.

@@ -22,10 +22,9 @@
     diff is read, `main` is merged in. One old test (`document_view.rs`) got the
     `format` the contract gives `view.info`; the budget test got a new viewer
     for each round, as only the first switch makes the second document.
-  * **Running since 20:30:** `red` for the 12, six each in
-    `../pathlamp-wt/written-red-a` and `-b`; nine proven at 21:00. Then delete
-    both worktrees and tell the session of release 5 that the turn is theirs
-    (18 red checks and a `ci` of send-key, about two hours).
+  * **`red`: 12 of 12** acceptance commits proven. The build turn is with the
+    session of release 5 (18 red checks and a `ci` of send-key, about two
+    hours); it says by message when it is over.
   * **Running since 21:05:** an opus review in `../pathlamp-wt/written-review`,
     with `../pathlamp-wt/written-main` beside it, random walks included.
   * **Then:** mend what it finds, ask for the turn, `red` for the implementer's
