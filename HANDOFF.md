@@ -47,20 +47,17 @@ history, `main` merged in, `red` and full `ci`, merge, "Verified" paragraph, pus
   * `callers` (callers-list-fills-itself): tests written, 23 red, 12 guards, run with
     `--features pathlamp-core/tree-sitter`; an opus implementer was at work. See `git log` there.
     Then: diff read, opus review (view), `red`, `ci`, merge.
-* **Ready to do, release 5:** send-picks-the-pane and send-key (P119; the first waits for the answer below),
+* **Ready to do, release 5:** send-picks-the-pane, then send-key (P119, P121), less-follows-links (P121; demo it),
   large-tables-open (an ordinary CSV of 5 MB holds the viewer 7 s), rust-version-is-true (1.92),
   empty-task-then-definition, prompt-open-says-its-words, long-list-measured, two-letter-hint-cut, ansi-ratio-on-runners, test-program-died-on-macos (the first
   criterion), copy-refused-in-vte, daily-ci-only-after-a-change, links-to-a-pipe, blank-past-column-65535 (probably mended by wrap-off-in-results: test it),
   code-span-places-crlf, back-to-the-row-in-a-changed-file,
   lower-screen-keeps-cursor, blank-last-line-after-reload,
-  heading-letter-over-reload, prompt-over-several-reloads, long-line-reload-cost, fmt-in-parts.
+  heading-letter-over-reload, prompt-over-several-reloads, long-line-reload-cost, fmt-in-parts, click-keeps-the-view,
+  filter-key-in-vi (last).
 * **Waiting for CI runs:** long-line-budgets-on-runners (five in a row, from the first run on
   `main` after 2026-12-25); tags-hostile-on-runners (five in a row, from run 51637303209);
   stdin-pipe-test-macos (one on an arm64 Mac).
-* **Asked of Andreas 12-26, no answer yet:** (1) the list of panes as a finder, where one types to narrow
-  it and moves with the arrows, not `j` and `k` (send-picks-the-pane); (2) in the less profile `tab`
-  selects a link and Enter follows it, else is a line down (less-follows-links); (3) a key in the vi
-  profile for `prompt.open kind=lines`, as `&` in less.
 * **For Andreas to try:** `untracked/demos-2026-12-26.md`, ten minutes. When it suits: codegraph on
   Windows (question 15 of code 3's notes).
 * **Waiting for Andreas ("later"):** release 5's record-view-scroll and the try in Ptyxis; all of
