@@ -609,3 +609,91 @@ pub fn send() -> io::Result<Next> {
     let mut out = UntilTheEnd(io::stdout().lock());
     state.pictures.send(&mut out, &Instant::now)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::frame::{Frame, draw_with_pictures};
+    use crate::{Caps, Images, Overrides, detect};
+
+    /// An engine and what it has written, for cells of 10 by 20 pixels.
+    struct Session {
+        engine: Engine,
+        caps: Caps,
+        now: Instant,
+    }
+
+    impl Session {
+        fn new() -> Session {
+            let mut caps = detect(&|_| None, &Overrides::default()).caps;
+            caps.images = Images::Kitty;
+            let mut session = Session {
+                engine: Engine::new(),
+                caps,
+                now: Instant::now(),
+            };
+            session.set_cell(10, 20);
+            session
+        }
+
+        fn set_cell(&mut self, width: u16, height: u16) {
+            self.caps.cell_size = Some(CellSize { width, height });
+        }
+
+        fn frame(&mut self, paint: impl FnOnce(&mut Frame<'_>) -> io::Result<()>) -> String {
+            let mut out = Vec::new();
+            let (caps, engine) = (&self.caps, &mut self.engine);
+            draw_with_pictures(&mut out, caps, engine, self.now, paint).unwrap();
+            String::from_utf8(out).unwrap()
+        }
+
+        fn show(&mut self, shown: &[Placement]) -> String {
+            self.frame(|frame| frame.pictures(shown))
+        }
+
+        /// Turns until nothing waits.
+        fn send(&mut self) -> String {
+            let mut out = Vec::new();
+            while self.engine.send(&mut out, &|| self.now).unwrap() == Next::Now {}
+            String::from_utf8(out).unwrap()
+        }
+    }
+
+    /// `cols` by `rows` cells of 10 by 20 pixels, of `length` bytes.
+    fn picture(cols: u16, rows: u16, length: usize) -> Picture {
+        Picture::new(vec![7; length], u32::from(cols) * 10, u32::from(rows) * 20)
+    }
+
+    /// The first `cols` by `rows` cells of `picture`, at the top left.
+    fn placed(picture: &Picture, cols: u16, rows: u16) -> Placement {
+        Placement {
+            picture: picture.clone(),
+            x: 0,
+            y: 0,
+            part: Part {
+                x: 0,
+                y: 0,
+                cols,
+                rows,
+            },
+        }
+    }
+
+    fn count(bytes: &str, action: &str) -> usize {
+        bytes.matches(&format!("q=2,a={action},")).count()
+    }
+
+    /// The font has changed, and the client has not made it anew yet.
+    #[test]
+    fn a_picture_made_for_another_cell_size_is_not_shown() {
+        let mut session = Session::new();
+        let shown = [placed(&picture(4, 2, 100), 4, 2)];
+        session.show(&shown);
+        assert_eq!(count(&session.send(), "p"), 1);
+        session.set_cell(14, 28);
+        let frame = session.show(&shown);
+        assert!(count(&frame, "d") > 0, "{frame:?}");
+        assert_eq!(count(&frame, "p"), 0, "{frame:?}");
+        assert_eq!(count(&session.send(), "t"), 0);
+    }
+}
