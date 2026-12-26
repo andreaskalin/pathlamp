@@ -28,12 +28,18 @@
   defects with diagrams, each with a failing test. They are with the
   implementer (the worst: 200 diagrams in one list hold the screen for
   0.6 s). Then: the diff read, `red`, `ci`, merge, a demo file.
-* **picture-output is implemented** (`../pathlamp-wt/picture-output`,
-  `630dc85f`), tried in kitty and zellij. An opus review of
-  it and of picture-capability runs in `../pathlamp-wt/output-review`. Known: the red commit
-  `4eb0cbd2` lacks an import and does not compile; `0d164a5e`, the next, does
-  and fails. Accepted, `red` will say so. Then: findings mended, `red`,
-  `ci`, merge.
+* **picture-output is implemented** (`../pathlamp-wt/picture-output`), tried
+  in kitty and zellij, and reviewed: nine defects, each with a test, with the
+  implementer now. **Four of them are in `main` already, with
+  picture-capability**: Ctrl-Z right after a resize types the terminal's
+  answer at the shell; one lost answer makes each later resize hold Escape
+  and quitting for a second; after a cut graphics reply keys are swallowed
+  until a pause; the question can fall into an unfinished picture. They are
+  mended on this branch, so **nothing is released from `main` before it is
+  merged**. One, a panic inside a frame, is older: panic-in-a-frame,
+  release 5. Known: the red commit `4eb0cbd2` lacks an import and does not
+  compile; `0d164a5e`, the next, does and fails. Accepted. Then: the diff
+  read, `red`, `ci`, merge.
 * **The next two stories are adjusted against the code** and split: see
   "Adjusted" in markdown-as-written and mermaid-source. For the
   implementer of mermaid-diagrams: `drawn_search_copy.rs` pins what
