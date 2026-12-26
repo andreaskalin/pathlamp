@@ -280,3 +280,92 @@ fn a_terminals_tab_and_enter_select_and_follow() {
     }
     assert_eq!(current(&mut view), "a.md");
 }
+
+// ----- where `enter` is another context's, and the link's again after
+
+#[test]
+fn the_cursor_mode_keeps_enter_and_the_link_is_followed_after_it() {
+    let (mut view, _tmp) = less(THREE);
+    key(&mut view, "tab esc v");
+    let ran = key(&mut view, "enter");
+    assert!(ran[0].starts_with("sel.yank target=selection"), "{ran:?}");
+    assert_eq!(current(&mut view), "start.md");
+    key(&mut view, "q");
+    follows(&mut view, "enter", "a.md");
+}
+
+#[test]
+fn with_a_selection_enter_is_a_line_down_and_the_link_is_followed_after_it() {
+    let (mut view, _tmp) = less(THREE);
+    key(&mut view, "tab");
+    select_text(&mut view, 7);
+    goes_down(&mut view, "enter");
+    ok(&mut view, "sel.clear", json!({}));
+    follows(&mut view, "enter", "a.md");
+}
+
+#[test]
+fn a_focused_pane_keeps_enter_and_the_link_is_followed_after_it() {
+    let (mut view, _tmp) = less(&format!("# T\n\n{THREE}"));
+    ok(
+        &mut view,
+        "pane.open",
+        json!({"name": "toc", "focus": false}),
+    );
+    key(&mut view, "tab");
+    ok(&mut view, "pane.focus", json!({"name": "toc"}));
+    assert_eq!(key(&mut view, "enter"), ["pane.focus name=document"]);
+    follows(&mut view, "enter", "a.md");
+}
+
+#[test]
+fn open_hints_take_no_enter_and_the_link_is_followed_after_them() {
+    let (mut view, _tmp) = less(THREE);
+    key(&mut view, "tab");
+    ok(&mut view, "hints.show", json!({}));
+    assert_eq!(key(&mut view, "enter"), Vec::<String>::new());
+    assert_eq!(current(&mut view), "start.md");
+    assert_eq!(key(&mut view, "esc"), ["hints.cancel"]);
+    follows(&mut view, "enter", "a.md");
+}
+
+#[test]
+fn an_open_prompt_keeps_enter_and_the_link_is_followed_after_it() {
+    let (mut view, _tmp) = less(THREE);
+    assert_eq!(
+        key(&mut view, "tab : enter"),
+        [
+            "view.goto direction=next target=link",
+            "prompt.open kind=command",
+            "prompt.accept",
+        ]
+    );
+    assert_eq!(current(&mut view), "start.md");
+    follows(&mut view, "enter", "a.md");
+}
+
+// ----- the user's `[keys.link]`
+
+#[test]
+fn a_users_link_binding_is_in_effect_only_with_something_to_follow() {
+    let (mut view, _tmp) = configured(THREE, "vi", "[keys.link]\n\"@\" = \"view.follow\"\n");
+    assert_eq!(key(&mut view, "@"), Vec::<String>::new());
+    follows(&mut view, "tab @", "a.md");
+}
+
+#[test]
+fn a_users_link_binding_wins_over_the_less_profiles() {
+    let (mut view, _tmp) = configured(
+        THREE,
+        "less",
+        "[keys.link]\nenter = \"view.scroll unit=half_page\"\n",
+    );
+    assert_eq!(key(&mut view, "enter"), [LINE_DOWN]);
+    assert_eq!(
+        key(&mut view, "tab enter"),
+        [
+            "view.goto direction=next target=link",
+            "view.scroll unit=half_page",
+        ]
+    );
+}
