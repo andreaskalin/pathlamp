@@ -87,21 +87,21 @@ throwaway implementation):
 
 ## Acceptance criteria
 
-- [ ] The bytes of a frame with a picture that is new, moved, cut at the
+- [x] The bytes of a frame with a picture that is new, moved, cut at the
       top, at the bottom and at both sides, and gone, follow the rules.
-- [ ] A frame with the same pictures as the one before writes no graphics
+- [x] A frame with the same pictures as the one before writes no graphics
       sequence.
-- [ ] Quit, a panic, SIGTERM and Ctrl-Z each delete every placement before
+- [x] Quit, a panic, SIGTERM and Ctrl-Z each delete every placement before
       the alternate screen is left; after `fg` the pictures come back
       (PTY tests).
-- [ ] While a picture of 3 MB is sent to a slow terminal, a key is
+- [x] While a picture of 3 MB is sent to a slow terminal, a key is
       answered in the next frame.
-- [ ] A scroll while a picture is half sent moves what is on the screen in
+- [x] A scroll while a picture is half sent moves what is on the screen in
       that frame, and the picture comes afterwards.
-- [ ] Property: after any sequence of frames, clears, sends and a restore,
+- [x] Property: after any sequence of frames, clears, sends and a restore,
       a model of the terminal that reads the bytes shows the placements of
       the last frame that have been sent, and nothing after the restore.
-- [ ] With `images` at `none` not one byte of the protocol is written.
+- [x] With `images` at `none` not one byte of the protocol is written.
 
 ## Execution notes
 
@@ -110,3 +110,33 @@ throwaway implementation):
 * **Commands:** none; seen through mathematics and images-in-the-terminal.
 * **Split roles** (P100). Changes the loop's work per turn: stress.
 * **Model:** opus.
+
+## As built
+
+* `pathlamp_term::pictures`: `Engine`, pure, behind the terminal lock;
+  `Frame::pictures` and `pictures::send`. **The viewer calls neither yet**:
+  the first story that shows a picture wires them into the loop, and is
+  stressed for it.
+* After a transfer was cut off none begins until 100 ms have passed without
+  a cut: a slow line was filled with pictures begun and thrown away.
+* The terminal is taken to keep 64 MB of PNG and 160 MB of pixels; kitty
+  drops pictures by itself above some 320 MB of pixels, and does not say so.
+* A write that failed is recovered from: what was cut off is ended, and what
+  could not be deleted is deleted the next time.
+* **Before a suspend the terminal's answers are waited for**, at most half a
+  second: they would be typed at the shell. Keys typed meanwhile are
+  dropped, and all requests made during one wait are for one stop. An answer
+  that is slower still reaches the shell. A key that comes in the same
+  instant as Ctrl-Z, as in a paste, is still carried out after `fg`, as
+  before this story.
+* For who makes the pictures: a terminal may report absurd cell sizes, up
+  to 65535 pixels; set a limit there.
+
+**Verified** 2026-12-26 by the orchestrator: the diff read; `xtask red` 22 of
+23 (`4eb0cbd2` lacks an import and does not compile; `0d164a5e`, the next,
+proves the same test); two opus reviews, thirteen defects, all mended but one
+of an older kind (panic-in-a-frame, release 5); looked at in kitty 0.45.0 and
+zellij 0.45.1 under Xvfb; the full `ci` at `92e1935e`.
+
+**Still to be seen by Andreas** in his own kitty and zellij, when the first
+picture is shown in a document.
