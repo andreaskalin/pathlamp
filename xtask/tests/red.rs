@@ -932,3 +932,64 @@ fn the_targets_of_the_manifest_say_which_test_a_file_is_the_root_of() {
     let ws = Workspace::marked();
     ws.assert_runs(&["crates/alpha/tests/odd_file.rs"], &["alpha_renamed"]);
 }
+
+/// What `red` said of a commit it refused because its own tests pass.
+fn assert_refused_as_passing(out: &Output, named: &[&str], not_named: &[&str]) {
+    let report = text(out);
+    assert!(!out.status.success(), "{report}");
+    assert!(report.contains("not a red step"), "{report}");
+    let why = report.split_once("FAILED: ").unwrap().1;
+    for name in named {
+        assert!(why.contains(name), "{name} is not named\n{report}");
+    }
+    for name in not_named {
+        assert!(!report.contains(name), "{name} is named\n{report}");
+    }
+}
+
+#[test]
+fn a_commit_whose_own_integration_test_passes_is_refused_though_another_fails() {
+    let ws = Workspace::marked();
+    ws.first_target(true);
+    ws.commit("core: the first target passes");
+    let (out, marks) = ws.check_change(&["crates/alpha/tests/first_target.rs"]);
+    assert_eq!(marks, ["alpha_first"], "{}", text(&out));
+    assert_refused_as_passing(
+        &out,
+        &["first_target"],
+        &[
+            "second_target",
+            "dir_target",
+            "renamed_target",
+            "alpha_second",
+        ],
+    );
+}
+
+#[test]
+fn a_commit_whose_own_unit_and_doc_tests_pass_is_refused_and_they_are_named() {
+    let ws = Workspace::marked();
+    ws.library("alpha", true);
+    ws.write(
+        "crates/alpha/src/bin/tool.rs",
+        &format!("fn main() {{}}\n\n{}", ws.test("alpha_bin_unit", true)),
+    );
+    ws.commit("core: the unit and doc tests pass");
+    let (out, marks) = ws.check_change(&["crates/alpha/src/lib.rs"]);
+    assert_eq!(
+        marks,
+        ["alpha_bin_unit", "alpha_doc", "alpha_lib_unit"],
+        "{}",
+        text(&out)
+    );
+    assert_refused_as_passing(
+        &out,
+        &["(lib)", "tool (bin)", "doc tests"],
+        &[
+            "first_target",
+            "second_target",
+            "dir_target",
+            "renamed_target",
+        ],
+    );
+}
