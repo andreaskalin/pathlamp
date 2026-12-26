@@ -2058,9 +2058,10 @@ pathlamp ctl user.send_pane tool=zellij pane=terminal_3
 ```
 
 or `:user.send_pane tool=zellij pane=terminal_3` at the command prompt
-of the viewer. For zellij the pane is picked from a list: `user.send_panes`
-(the command prompt: `:user.send_panes`) lists the terminal panes of the
-viewer's own zellij session and opens them as the document
+of the viewer. In zellij and tmux you need not type an id: [pick the pane
+from a list](#picking-the-pane-from-a-list). To read the panes as a
+document, `user.send_panes` (the command prompt: `:user.send_panes`) lists
+the terminal panes of the viewer's own zellij session and opens them as
 `results:user.send_panes`, one line each with the id, the command, the
 directory and the title, and a first line saying how to pair, such as:
 
@@ -2079,9 +2080,10 @@ program in a pane can set it, so it is made safe (an escape sequence is
 shown as visible characters), cut to 60 characters, and never used to
 choose, sort or check anything; it is the title as it was when the list
 was made. The command and the directory are zellij's own facts about the
-pane. Pairing is still one command, with the id from the list, and for
-zellij it checks: the pane must be a terminal pane of the session that has
-not exited and is not the viewer's own (1004 `send.pane_gone`, 1001
+pane. With `open=false` no document is opened, and the result is `panes`
+alone, for a script. Pairing from here is one command, with the id from the
+list, and for zellij it checks: the pane must be a terminal pane of the
+session that has not exited and is not the viewer's own (1004 `send.pane_gone`, 1001
 `send.own_pane`), and its command is recorded.
 
 Each later send to zellij lists the panes first, in the same job and
@@ -2372,6 +2374,38 @@ real send does. An escape in a template's text, or in the selection, is made saf
 by `user.send_<target>` as for any text, and `dry=true` shows it made
 safe.
 
+### Picking the pane from a list
+
+Inside zellij or tmux, with something selected, `:prompt.open kind=panes`
+lists the panes over the document, in the order of `user.send_panes`: the
+agents first. Each row has the id, `(paired)` for the pane the sends go to
+now, the command, the directory and the title.
+
+* Type to narrow the list: `cl` leaves `claude`. Each word you type is
+  looked for in the command, the directory and the id, never in the title,
+  which any program in a pane can set. `up` and `down` (or `ctrl-p` and
+  `ctrl-n`) move.
+* `enter` pairs with the pane, as `user.send_pane` does, and sends the
+  selection there. Later sends (`user.send`) go to that pane without the
+  list. Nothing is sent before you pick, also when there is one pane only.
+* `esc` sends nothing and pairs with nothing; the selection stays. After
+  `enter` it still stops the send until the pane has been checked; then the
+  text is on its way, and the status line says where it went.
+
+What is sent is made when the list opens, with the template that `user.send`
+would use, or the one you name (`prompt.open kind=panes template=explain`). A
+file that is read again meanwhile does not change it. It is kept in memory
+only, and dropped when the prompt closes.
+
+The pane is listed again right before the paste. If it is gone, or runs
+another command than its row showed (the agent has quit and left a shell),
+nothing is sent and it is not paired: the status line says why, and the list
+is read again for another pick. Outside zellij and tmux, and inside both at
+once, there is no list: the command is 1001 (`send.no_pane_list`), and the
+pane is set with `user.send_pane`.
+
+### A key for sending
+
 No key is bound to `user.send`; bind one in your own file, in
 `[keys.document]` (the key here is an example, pick one that is free in
 your profile):
@@ -2415,9 +2449,11 @@ that acts on text:
 
 The recipe, for a Claude Code that runs in a zellij pane. It sends the
 `refactor` template (shipped; see [Instruction
-templates](#instruction-templates)) to that pane. First find the pane,
+templates](#instruction-templates)) to that pane. The first time, select
+something and pick the pane [from the
+list](#picking-the-pane-from-a-list), which also sends. Or find the pane
 by `:user.send_panes` in the viewer (it lists the session's panes, the
-agents first, as [above](#sending-to-a-terminal) shows), or `echo
+agents first, as [above](#sending-to-a-terminal) shows), or by `echo
 $ZELLIJ_PANE_ID` in the agent's pane, and tell the viewer, in the
 viewer, before you use the key:
 
