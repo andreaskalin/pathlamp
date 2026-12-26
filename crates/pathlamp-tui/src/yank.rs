@@ -8,7 +8,8 @@
 //!   what `doc.text` returns for the range
 //!   ([`crate::selection::range_text`]): sanitised, with its tabs and
 //!   line ends. The line is the source line the cursor is on, without
-//!   its terminator, so it has no gutter, line number or frame. In the
+//!   its terminator, so it has no gutter, line number or frame; on a
+//!   drawing it is the lines its block is on. In the
 //!   record view the selection's text is the selected part of each
 //!   value, one per line ([`crate::selection::selection_text`]).
 //!   In a formatted view (`view.format`) with `format.copy = shown`
@@ -115,6 +116,7 @@ fn resolve(context: &mut Context<'_, ViewState>, target: Target) -> Result<Resol
                 .cursor_source_line()
                 .and_then(|line| source.line_text(line))
                 .ok_or_else(no_document)?;
+            let range = view.with_drawings(range, |drawing| source.lines_around(&drawing));
             let text = range_text(context, Shown::Active, &range)?;
             Ok(Resolved { text, lines: true })
         }
