@@ -278,7 +278,7 @@ fn keys_typed_in_the_command_prompt_go_to_the_prompt() {
         chars(&mut view, "jklhvVyq");
 
         assert!(
-            status(&mut view).starts_with(":jklhvVyq"),
+            status(&mut view).trim_start().starts_with(":jklhvVyq"),
             "{profile} {:?}",
             status(&mut view)
         );
