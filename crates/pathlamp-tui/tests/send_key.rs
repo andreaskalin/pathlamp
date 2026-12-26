@@ -255,10 +255,7 @@ fn linked() -> String {
 fn on_a_link(s: &Scratch, profile: &str) -> Viewer {
     std::fs::write(s.path("a.md"), "# a\n\ntext\n").unwrap();
     let mut v = s.viewer_on("doc.md", &linked(), profile, "");
-    v.ok(
-        "view.goto",
-        json!({"target": "link", "direction": "next"}),
-    );
+    v.ok("view.goto", json!({"target": "link", "direction": "next"}));
     v.set_selection(11, 16);
     v
 }
@@ -442,4 +439,125 @@ fn enter_is_not_dropped_after_a_send_that_had_no_list() {
         v.key("enter");
         assert_eq!(current(&mut v), "a.md");
     });
+}
+
+// What stays as it is. These also show that the set-ups above are ones
+// where an Enter does something.
+
+/// Opens the list by the command, picks its first row by the command,
+/// and waits for the delivery.
+fn send_from_the_list(v: &mut Viewer) {
+    v.ok("prompt.open", json!({"kind": "panes"}));
+    v.listed();
+    v.ok("prompt.accept", json!({}));
+    v.wait("sent to terminal_2");
+}
+
+#[test]
+fn guard_enter_follows_a_link_a_second_after_a_delivery_from_the_list() {
+    isolated(
+        "guard_enter_follows_a_link_a_second_after_a_delivery_from_the_list",
+        |s| {
+            for profile in PROFILES {
+                let mut v = on_a_link(&s, profile);
+                let before = place(&mut v);
+                send_from_the_list(&mut v);
+                assert_eq!(place(&mut v), before, "{profile}");
+                std::thread::sleep(APART);
+                v.key("enter");
+                if profile == "less" {
+                    assert_ne!(place(&mut v), before, "{profile}");
+                } else {
+                    assert_eq!(current(&mut v), "a.md", "{profile}");
+                }
+            }
+        },
+    );
+}
+
+#[test]
+fn guard_enter_opens_an_entry_a_second_after_a_delivery_from_the_list() {
+    isolated(
+        "guard_enter_opens_an_entry_a_second_after_a_delivery_from_the_list",
+        |s| {
+            let mut v = on_results(&s);
+            send_from_the_list(&mut v);
+            std::thread::sleep(APART);
+            v.key("enter");
+            assert_eq!(current(&mut v), "lines.txt");
+        },
+    );
+}
+
+#[test]
+fn guard_enter_follows_at_once_after_escape_from_the_list() {
+    isolated(
+        "guard_enter_follows_at_once_after_escape_from_the_list",
+        |s| {
+            let mut v = on_a_link(&s, "vi");
+            v.ok("prompt.open", json!({"kind": "panes"}));
+            v.listed();
+            v.key("esc");
+            v.key("enter");
+            assert_eq!(current(&mut v), "a.md");
+            assert_eq!(s.sent(), []);
+        },
+    );
+}
+
+#[test]
+fn guard_user_send_of_a_script_sends_twice_and_enter_follows_at_once() {
+    isolated(
+        "guard_user_send_of_a_script_sends_twice_and_enter_follows_at_once",
+        |s| {
+            let mut v = on_a_link(&s, "vi");
+            v.pair(&s, "zellij", "terminal_2");
+            v.ok("user.send", json!({}));
+            v.ok("user.send", json!({}));
+            assert_eq!(v.sent(&s, 2).len(), 2);
+            v.key("enter");
+            assert_eq!(current(&mut v), "a.md");
+        },
+    );
+}
+
+#[test]
+fn guard_enter_follows_at_once_after_a_file_picked_in_the_finder() {
+    isolated(
+        "guard_enter_follows_at_once_after_a_file_picked_in_the_finder",
+        |s| {
+            std::fs::write(s.path("a.md"), "# a\n").unwrap();
+            std::fs::write(s.path("zzlinks.md"), "[a](a.md)\n").unwrap();
+            let mut v = s.viewer();
+            v.keys("g f");
+            v.insert("zzlinks");
+            v.wait("zzlinks.md");
+            v.key("enter");
+            v.until("the file", |v| current(v) == "zzlinks.md");
+            v.ok("view.goto", json!({"target": "link", "direction": "next"}));
+            v.key("enter");
+            assert_eq!(current(&mut v), "a.md");
+        },
+    );
+}
+
+#[test]
+fn guard_enter_copies_in_the_cursor_mode_a_second_after_a_delivery() {
+    isolated(
+        "guard_enter_copies_in_the_cursor_mode_a_second_after_a_delivery",
+        |s| {
+            std::fs::write(s.path("a.md"), "# a\n").unwrap();
+            for profile in PROFILES {
+                let mut v = s.viewer_on("doc.md", &linked(), profile, "");
+                v.keys(if profile == "less" { "esc v V" } else { "V" });
+                let before = place(&mut v);
+                assert_eq!(before["column"], true, "{profile}");
+                send_from_the_list(&mut v);
+                assert_eq!(place(&mut v), before, "{profile}");
+                std::thread::sleep(APART);
+                v.key("enter");
+                assert_eq!(copied().len(), 1, "{profile}");
+            }
+        },
+    );
 }
