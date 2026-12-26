@@ -179,17 +179,22 @@ pub fn rows_for(
         } else {
             ""
         };
-        let directory = match home.and_then(|h| Path::new(&pane.directory).strip_prefix(h).ok()) {
-            Some(rest) if rest.as_os_str().is_empty() => "~".to_owned(),
-            Some(rest) => format!("~/{}", rest.display()),
-            None => pane.directory.clone(),
-        };
+        let directory = shown_directory(&pane.directory, home);
         lines.push(format!(
             "{}{mark}  {}  {directory}  {}",
             pane.id, pane.command, pane.title
         ));
     }
     lines
+}
+
+/// `directory` as it is shown: relative to `home` when it is under it.
+pub fn shown_directory(directory: &str, home: Option<&Path>) -> String {
+    match home.and_then(|h| Path::new(directory).strip_prefix(h).ok()) {
+        Some(rest) if rest.as_os_str().is_empty() => "~".to_owned(),
+        Some(rest) => format!("~/{}", rest.display()),
+        None => directory.to_owned(),
+    }
 }
 
 /// The pane of `panes` that `pane` names: `terminal_N` or `N` for a

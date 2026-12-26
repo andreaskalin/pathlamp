@@ -1,4 +1,5 @@
-//! The finders: `prompt.open kind=files` and `kind=headings`.
+//! The finders: `prompt.open kind=files` and `kind=headings`, and what
+//! the one of panes ([`super::panes`]) shares with them.
 //!
 //! The finder is the command prompt's machinery with a candidate list
 //! beneath the line. Opening dispatches `search.files` with `refresh`
@@ -39,11 +40,11 @@ use pathlamp_core::command::{Context, Error, Event as Published, RegisterError, 
 use pathlamp_platform::paths;
 use serde_json::{Value, json};
 
-use super::{Direction, Empty, PromptKind, PromptState, close, mirror, refused};
+use super::{Direction, Empty, PromptKind, PromptState, begin, close, mirror, refused};
 use crate::view::ViewState;
 
-/// A listed file or heading: its path relative to the walked root, or
-/// the text of the heading, and the indices of the characters of it that
+/// A listed file, heading or pane: its path relative to the walked root,
+/// the text of the heading or the row of the pane, and the indices of the characters of it that
 /// matched the line.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct Candidate {
@@ -75,6 +76,8 @@ pub(crate) struct Finder {
     walk: Option<String>,
     /// The job scoring the list for the last question, when it is one.
     scoring: Option<String>,
+    /// What the finder of panes holds, while it is open.
+    pub(super) panes: Option<super::panes::Picker>,
 }
 
 /// The `search.*` events, taken from the start so that no walk is
@@ -263,23 +266,17 @@ pub(super) fn open(ctx: &mut Context<'_, PromptState>, kind: PromptKind) -> Resu
     if kind == PromptKind::Headings {
         let under = reading_line(ctx);
         let found = ctx.dispatch("search.headings", json!({ "pattern": "" }))?;
-        let prompt = ctx.state_mut();
-        prompt.open(kind);
-        prompt.candidates.clear();
+        let prompt = begin(ctx, kind);
         prompt.applied_text.clear();
         prompt.finder.take_headings(&found, true, under);
-        prompt.open = true;
         mirror(ctx);
         return Ok(());
     }
     let rows = height(ctx);
     let found = ctx.dispatch("search.files", question("", rows, true))?;
-    let prompt = ctx.state_mut();
-    prompt.open(kind);
-    prompt.candidates.clear();
+    let prompt = begin(ctx, kind);
     prompt.applied_text.clear();
     prompt.finder.take(&answer(&found), true, true);
-    prompt.open = true;
     announce(ctx);
     mirror(ctx);
     Ok(())
@@ -293,6 +290,10 @@ pub(super) fn sync(ctx: &mut Context<'_, PromptState>) {
         return;
     }
     prompt.applied_text = prompt.text().to_owned();
+    if prompt.kind == PromptKind::Panes {
+        super::panes::sync(ctx);
+        return;
+    }
     if prompt.kind == PromptKind::Headings {
         let under = reading(ctx);
         let pattern = ctx.state_mut().text().to_owned();
@@ -355,6 +356,17 @@ pub(super) fn select(
     }
     let finder = &mut prompt.finder;
     let last = finder.list.len().saturating_sub(1);
+    if let Some(picker) = finder.panes.as_mut().filter(|picker| !picker.selects()) {
+        // The first move selects the row at the end it comes from.
+        if !finder.list.is_empty() {
+            picker.choose();
+            finder.selected = match direction {
+                Some(Direction::Back) => last,
+                _ => 0,
+            };
+        }
+        return Ok(());
+    }
     finder.selected = match direction {
         Some(Direction::Back) => finder.selected.saturating_sub(1),
         _ => (finder.selected + 1).min(last),

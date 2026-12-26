@@ -708,6 +708,14 @@ impl Session {
         self.open_mut().end_search();
     }
 
+    /// Starts the job that lists the panes `send` can go to, again
+    /// ([`PaneSend::list`](crate::PaneSend::list)). Not part of the
+    /// command API.
+    #[doc(hidden)]
+    pub fn list_panes(&mut self, send: &crate::PaneSend) -> Result<crate::PaneJob, Error> {
+        send.list(&mut self.registry)
+    }
+
     /// Runs `draw`, by which a client asks for what it draws: a command in
     /// it that needs the search worker for longer than a turn may wait
     /// fails, with an error that [`is_put_back`](crate::is_put_back) knows.
