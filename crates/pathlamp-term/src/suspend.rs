@@ -151,12 +151,14 @@ fn may_suspend(state: &State) -> Result<(), SuspendError> {
 }
 
 /// Waits for the answers to what the terminal was asked, if anything is
-/// open, not past `limit`; and then until it is quiet, since an answer
-/// to an earlier question may come after the first.
+/// open, not past `limit`; and then, if one has not come, which may be on
+/// its way all the same, until the terminal is quiet.
 fn let_answers_come(limit: Option<Instant>) {
     if query::deadline().is_some() {
         query::settle_until(limit);
-        input::quiesce();
+        if query::is_owed_an_answer() {
+            input::quiesce();
+        }
     }
 }
 

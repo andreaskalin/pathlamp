@@ -81,3 +81,30 @@ fn an_answer_still_owed_after_the_time_of_the_last_question_counts_for_nothing()
     assert!(!engine.answer(cells(11), now + TIMEOUT));
     assert_eq!(width(&engine, now + TIMEOUT), 10);
 }
+
+/// Suspending waits for quiet only if one may still be on its way.
+#[test]
+fn an_answer_is_owed_until_as_many_have_come_as_were_asked_for() {
+    let start = Instant::now();
+    let mut engine = one_answer_lost(start);
+    assert!(engine.is_owed_an_answer());
+    let later = start + TIMEOUT * 10;
+    engine.resized();
+    assert!(engine.send(later).is_some());
+    engine.answer(cells(10), later);
+    assert!(engine.is_owed_an_answer(), "one of two");
+    engine.answer(cells(11), later);
+    assert!(!engine.is_owed_an_answer());
+}
+
+#[test]
+fn an_answer_is_owed_while_the_batch_is_not_answered() {
+    let now = Instant::now();
+    let report = detect(&|_| None, &Overrides::default());
+    let mut engine = Engine::new(report, vec![], TIMEOUT);
+    assert!(!engine.is_owed_an_answer(), "not asked yet");
+    engine.send(now);
+    assert!(engine.is_owed_an_answer());
+    engine.answer(Reply::PrimaryAttributes(vec![62]), now);
+    assert!(!engine.is_owed_an_answer());
+}

@@ -378,6 +378,12 @@ impl Engine {
         self.batch_deadline(now).max(self.question_deadline(now))
     }
 
+    /// Whether an answer to anything that was asked has not come, however
+    /// long ago it was asked.
+    pub fn is_owed_an_answer(&self) -> bool {
+        true
+    }
+
     fn batch_deadline(&self, now: Instant) -> Option<Instant> {
         let deadline = self.sent? + self.timeout;
         (!self.open.is_empty() && now < deadline).then_some(deadline)
@@ -712,6 +718,11 @@ pub(crate) fn settle_until(limit: Option<Instant>) {
             .unwrap_or_else(|poisoned| poisoned.into_inner())
             .0;
     }
+}
+
+/// Whether an answer may still come; see [`Engine::is_owed_an_answer`].
+pub(crate) fn is_owed_an_answer() -> bool {
+    engine().as_ref().is_some_and(Engine::is_owed_an_answer)
 }
 
 /// The terminal was resized, or may have been while another program had
