@@ -108,8 +108,8 @@ history, `main` merged in, `red` and full `ci`, merge, "Verified" paragraph, pus
 * Pushing: `git push origin main` over ssh (`github-private`); the key has
   no passphrase now. `gh auth status` (only `andreaskalin`) before every `gh` call.
 * Kill by PID only; never SIGSTOP a background job's top process.
-* Andreas travels (from 12-26, some days): `red` and `ci` may run day and night, still one at a time; stress,
-  soak and mutants runs wait. They cannot press keys here: do not wait for a demo.
+* Andreas travels (from 12-26, some days): `red`, `ci`, stress, soak and mutants may run day and night
+  until they are back, one at a time over both sessions, with a time limit. They cannot press keys here: do not wait for a demo.
 
 ## Where to find more
 
