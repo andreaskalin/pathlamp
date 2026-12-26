@@ -21,6 +21,12 @@
   **before** the merge, with random sequences compared with `main`, as for
   every change to the view; `red` for the implementer's own red commits;
   `ci`; merge; a demo file for Andreas.
+* **Agreed 2026-12-26, 15:30:** nothing of this session builds until the
+  other says that table-padding-cost is in `main` and its worktree is
+  deleted. Then `main` is merged into `mermaid-diagrams` and the
+  implementer starts; its brief is written. Meanwhile an agent reads
+  markdown-as-written and mermaid-source against the code; what it finds
+  goes into an "Adjusted" section of each.
 * **Disk:** a red run over the viewer took 170 GB in the usual way, and 47
   GB for seven commits without debug information and incremental builds
   (`CARGO_PROFILE_DEV_DEBUG=0 CARGO_PROFILE_TEST_DEBUG=0
