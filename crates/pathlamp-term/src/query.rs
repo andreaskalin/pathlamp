@@ -791,4 +791,40 @@ mod tests {
         assert!(engine.answer(cells(13), last + TIMEOUT));
         assert_eq!(width(&engine, last + TIMEOUT), Some(13));
     }
+
+    #[test]
+    fn a_resize_while_the_batch_is_out_asks_for_the_cell_size_once_the_batch_is_over() {
+        let now = Instant::now();
+        let mut engine = asked(&Overrides::default(), now);
+        let [graphics, size, attributes, background] = answers();
+        engine.answer(graphics, now);
+        // The size of before the resize, or not: nobody knows.
+        engine.answer(size, now);
+        engine.resized();
+        assert_eq!(engine.send(now), None, "the batch is out");
+        engine.answer(attributes, now);
+        assert_eq!(engine.send(now), None, "the colour is still to come");
+        engine.answer(background, now);
+        assert_eq!(engine.report(now).query.state, QueryState::Answered);
+        assert_eq!(engine.send(now), Some(Query::CellSize.bytes()));
+        assert_eq!(engine.send(now), None, "once");
+        assert!(engine.answer(cells(12), now));
+        assert_eq!(width(&engine, now), Some(12));
+    }
+
+    #[test]
+    fn a_resize_while_the_batch_is_out_asks_once_the_batch_has_timed_out() {
+        let start = Instant::now();
+        let mut engine = asked(&Overrides::default(), start);
+        engine.resized();
+        // All but the colour, which never comes.
+        for reply in answers().into_iter().take(3) {
+            engine.answer(reply, start);
+        }
+        let over = start + TIMEOUT;
+        assert_eq!(engine.send(over - Duration::from_millis(1)), None);
+        assert_eq!(engine.send(over), Some(Query::CellSize.bytes()));
+        assert!(engine.answer(cells(12), over));
+        assert_eq!(engine.report(over).query.state, QueryState::TimedOut);
+    }
 }
