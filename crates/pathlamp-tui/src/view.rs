@@ -2651,7 +2651,19 @@ fn render_body(view: &ViewState, size: Size) -> Screen {
     crate::pane::draw(view, &mut screen.buffer, rows);
     let mut paint = |target: &mut Screen, x0: u16, y: u16, index: usize, line: &Line| {
         let mut x = x0;
-        for run in &line.runs {
+        // The one cell of an empty entry shows only that its link has the
+        // focus; a hint is drawn over it as over any link.
+        let entry = area.empty_entry(index).filter(|_| record.is_none());
+        let cell = entry.map(|entry| {
+            let on = area.focus.as_deref() == Some(entry.link);
+            Run {
+                text: if on { " " } else { "" }.to_owned(),
+                class: entry.class.to_owned(),
+                link: Some(entry.link.to_owned()),
+                style: None,
+            }
+        });
+        for run in line.runs.iter().chain(&cell) {
             let mut style = view.theme.resolve_run(&run.class, run.link.is_some());
             if let Some(span) = &run.style {
                 style = crate::style::with_span_style(style, span);

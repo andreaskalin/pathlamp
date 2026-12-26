@@ -35,6 +35,8 @@ use crate::view::{DocView, ViewState, is_wider, run_width};
 pub(crate) struct EmptyEntry<'a> {
     /// The link's id, as `Run.link` carries it for other rows.
     pub(crate) link: &'a str,
+    /// The class its text would have.
+    pub(crate) class: &'a str,
 }
 
 impl DocView {
@@ -59,6 +61,7 @@ impl DocView {
         block.spans.iter().find_map(|span| {
             Some(EmptyEntry {
                 link: &span.link.as_ref()?.id,
+                class: span.class.as_deref().unwrap_or("link"),
             })
         })
     }
