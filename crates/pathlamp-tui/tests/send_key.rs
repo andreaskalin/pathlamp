@@ -628,28 +628,34 @@ fn shift_s_held_down_while_the_pane_is_refused_types_nothing_into_the_list() {
 
 #[test]
 fn after_another_key_shift_s_is_typed_in_the_list_at_once() {
-    isolated("after_another_key_shift_s_is_typed_in_the_list_at_once", |s| {
-        let mut v = s.viewer();
-        v.select();
-        v.key("S");
-        v.listed();
-        v.key("u");
-        v.key("S");
-        assert_eq!(prompt_line(&mut v), line_of("uS"));
-    });
+    isolated(
+        "after_another_key_shift_s_is_typed_in_the_list_at_once",
+        |s| {
+            let mut v = s.viewer();
+            v.select();
+            v.key("S");
+            v.listed();
+            v.key("u");
+            v.key("S");
+            assert_eq!(prompt_line(&mut v), line_of("uS"));
+        },
+    );
 }
 
 #[test]
 fn a_second_without_shift_s_and_it_is_typed_in_the_list() {
-    isolated("a_second_without_shift_s_and_it_is_typed_in_the_list", |s| {
-        let mut v = s.viewer();
-        v.select();
-        v.key("S");
-        v.listed();
-        std::thread::sleep(APART);
-        v.key("S");
-        assert_eq!(prompt_line(&mut v), line_of("S"));
-    });
+    isolated(
+        "a_second_without_shift_s_and_it_is_typed_in_the_list",
+        |s| {
+            let mut v = s.viewer();
+            v.select();
+            v.key("S");
+            v.listed();
+            std::thread::sleep(APART);
+            v.key("S");
+            assert_eq!(prompt_line(&mut v), line_of("S"));
+        },
+    );
 }
 
 #[test]
