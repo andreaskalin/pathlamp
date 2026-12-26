@@ -51,7 +51,7 @@ use pathlamp_platform::paths;
 use pathlamp_term::Background;
 use pathlamp_term::mouse::Reporting;
 use pathlamp_theme::{Style, Theme};
-use ratatui::buffer::{Buffer, Cell, CellWidth};
+use ratatui::buffer::{Buffer, CellWidth};
 use ratatui::layout::Rect;
 use schemars::JsonSchema;
 use serde::Serialize;
@@ -2670,7 +2670,8 @@ fn render_body(view: &ViewState, size: Size) -> Screen {
     });
     let mut labelled: Vec<String> = Vec::new();
     crate::pane::draw(view, &mut screen.buffer, rows);
-    // Draws the columns `cols` of `line` from column `x0` of `target` on.
+    // Draws the columns `cols` of `line` from column `x0` of `target` on,
+    // to its right edge.
     let mut paint = |target: &mut Screen,
                      (x0, y): (u16, u16),
                      (index, line): (usize, &Line),
@@ -2714,8 +2715,16 @@ fn render_body(view: &ViewState, size: Size) -> Screen {
             }
             let style = cell_style(&style);
             let (start, x) = (x_of(first), x_of(col));
-            let (end, _) = target.buffer.set_stringn(x, y, text, usize::MAX, style);
+            let (mut end, _) = target.buffer.set_stringn(x, y, text, usize::MAX, style);
             col += usize::from(end - x);
+            let right = target.buffer.area.right();
+            if end < right && is_cut(text, usize::from(end - x)) {
+                // Half a wide character is never drawn: its cells are
+                // blank, and no run after it is drawn in them.
+                let blank = " ".repeat(usize::from(right - end));
+                (end, _) = target.buffer.set_stringn(end, y, blank, usize::MAX, style);
+                col = cols.end;
+            }
             if let Some(uri) = run.link.as_ref().and_then(|id| area.uris.get(id)) {
                 target.link(start, y, end - start, uri);
             }
@@ -2761,10 +2770,9 @@ fn render_body(view: &ViewState, size: Size) -> Screen {
         let mut x = left;
         for cols in [frozen, scrolled] {
             let count = u16::try_from(cols.len()).unwrap_or(u16::MAX);
-            // Room for a wide character that the right edge cuts.
-            let mut row = Screen::empty(Rect::new(0, 0, count.saturating_add(2), 1));
+            let mut row = Screen::empty(Rect::new(0, 0, count, 1));
             paint(&mut row, (0, 0), (index, line), cols);
-            copy_cells(&row, &mut screen, (x, y), count);
+            copy_cells(&row, &mut screen, (x, y));
             x += count;
         }
     }
@@ -2804,28 +2812,22 @@ fn from_column(text: &str, columns: usize) -> (&str, usize) {
     (rest, col)
 }
 
-/// Copies the first `count` cells of `row`'s only row to `target` from
-/// the cell `at` on. A wide character cut by the right end is blanked:
-/// half of one is never drawn. Each cell keeps the link it had.
-fn copy_cells(row: &Screen, target: &mut Screen, (x, y): (u16, u16), count: u16) {
-    for i in 0..count {
-        let Some(cell) = row.buffer.cell((i, 0)) else {
-            return;
-        };
-        // The cell after a wide character is blank already (ratatui
-        // resets it), so only the right edge can show half of one.
-        let cut = cell.cell_width() > 1 && i + 1 >= count;
+/// Whether `text`, of which a buffer drew `columns` columns before its
+/// right edge, goes on with a character that did not fit there.
+fn is_cut(text: &str, columns: usize) -> bool {
+    let (rest, _) = from_column(text, columns);
+    // What has no width is not drawn, and is not cut.
+    from_column(rest, 1).1 > 0
+}
+
+/// Copies the cells of `row`'s only row to `target` from the cell
+/// (`x`, `y`) on, each with the link it has.
+fn copy_cells(row: &Screen, target: &mut Screen, (x, y): (u16, u16)) {
+    for i in 0..row.buffer.area.width {
         target.copy_link(x + i, y, row, (i, 0));
-        let Some(to) = target.buffer.cell_mut((x + i, y)) else {
-            return;
-        };
-        *to = if cut {
-            let mut blank = Cell::default();
-            blank.set_style(cell.style());
-            blank
-        } else {
-            cell.clone()
-        };
+        if let Some(to) = target.buffer.cell_mut((x + i, y)) {
+            *to = row.buffer[(i, 0)].clone();
+        }
     }
 }
 
