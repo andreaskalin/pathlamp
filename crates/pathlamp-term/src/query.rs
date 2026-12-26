@@ -381,7 +381,7 @@ impl Engine {
     /// Whether an answer to anything that was asked has not come, however
     /// long ago it was asked.
     pub fn is_owed_an_answer(&self) -> bool {
-        true
+        self.question.owed > 0 || (self.sent.is_some() && !self.open.is_empty())
     }
 
     fn batch_deadline(&self, now: Instant) -> Option<Instant> {
