@@ -108,3 +108,175 @@ fn enter_opens_the_entry_at_the_cursor_in_a_directory() {
     assert_eq!(current(&mut view), "sub");
     follows(&mut view, "enter", "inner.md");
 }
+
+// ----- links of a document
+
+#[test]
+fn tab_selects_a_link_and_enter_follows_it() {
+    for (keys, name) in [
+        ("tab enter", "a.md"),
+        ("tab tab enter", "b.md"),
+        ("tab tab tab enter", "c.md"),
+    ] {
+        let (mut view, _tmp) = less(THREE);
+        follows(&mut view, keys, name);
+    }
+}
+
+#[test]
+fn shift_tab_selects_backwards() {
+    for (keys, name) in [
+        ("shift-tab enter", "c.md"),
+        ("tab tab shift-tab enter", "a.md"),
+    ] {
+        let (mut view, _tmp) = less(THREE);
+        follows(&mut view, keys, name);
+    }
+}
+
+#[test]
+fn a_link_still_on_the_screen_after_a_scroll_is_followed() {
+    let (mut view, _tmp) = less(THREE);
+    assert_eq!(
+        key(&mut view, "tab tab"),
+        ["view.goto direction=next target=link"; 2]
+    );
+    scroll_to_top(&mut view, 1);
+    assert!(
+        body(&mut view).contains('b'),
+        "premise: still on the screen"
+    );
+    follows(&mut view, "enter", "b.md");
+}
+
+#[test]
+fn with_the_link_scrolled_off_enter_is_a_line_down_until_it_is_back() {
+    let (mut view, _tmp) = less(AT_THE_TOP);
+    key(&mut view, "tab space");
+    assert!(!body(&mut view).contains('a'), "premise: off the screen");
+    let before = row(&mut view);
+    goes_down(&mut view, "enter");
+    assert_eq!(row(&mut view), before + 1);
+    key(&mut view, "home");
+    assert!(body(&mut view).contains('a'), "premise: back");
+    follows(&mut view, "enter", "a.md");
+}
+
+/// The same with all the keys of one request, between which nothing but
+/// the view moves.
+#[test]
+fn the_keys_of_one_request_see_the_link_leave_and_return() {
+    let (mut view, _tmp) = less(AT_THE_TOP);
+    assert_eq!(
+        key(&mut view, "tab space enter home enter"),
+        [
+            "view.goto direction=next target=link",
+            "view.scroll unit=page",
+            LINE_DOWN,
+            "view.goto target=top",
+            FOLLOW,
+        ]
+    );
+    assert_eq!(current(&mut view), "a.md");
+}
+
+/// The link's row is the one just above the screen.
+#[test]
+fn a_link_one_row_above_the_screen_is_not_followed() {
+    let (mut view, _tmp) = less(AT_THE_TOP);
+    key(&mut view, "tab");
+    scroll_to_top(&mut view, 1);
+    let before = row(&mut view);
+    goes_down(&mut view, "enter");
+    assert_eq!(row(&mut view), before + 1);
+    key(&mut view, "home");
+    follows(&mut view, "enter", "a.md");
+}
+
+/// The link's row is the one just below the screen.
+#[test]
+fn a_link_one_row_below_the_screen_is_not_followed_until_it_is_back() {
+    let (mut view, _tmp) = less("p1\n\np2\n\np3\n\np4\n\n[a](a.md)\n\np5\n\np6\n");
+    scroll_to_top(&mut view, 3);
+    key(&mut view, "tab");
+    for _ in 0..40 {
+        if top(&mut view) == 2 {
+            break;
+        }
+        key(&mut view, "y");
+    }
+    assert_eq!(top(&mut view), 2, "premise: the link's row is 8");
+    assert!(!body(&mut view).contains('a'), "premise: below");
+    goes_down(&mut view, "enter");
+    scroll_to_top(&mut view, 3);
+    assert!(body(&mut view).contains('a'), "premise: back");
+    follows(&mut view, "enter", "a.md");
+}
+
+/// A link of three rows at width 40.
+const WRAPPED: &str = "[first one two three four five six seven eight nine ten \
+    eleven twelve thirteen fourteen fifteen sixteen seventeen last](a.md)";
+
+#[test]
+fn a_wrapped_link_of_which_the_last_rows_are_on_the_screen_is_followed() {
+    let (mut view, _tmp) = less(&format!("{WRAPPED}\n\np1\n\np2\n\np3\n\np4\n\np5\n\np6\n"));
+    key(&mut view, "tab");
+    scroll_to_top(&mut view, 1);
+    let shown = body(&mut view);
+    assert!(
+        !shown.contains("first") && shown.contains("last"),
+        "{shown}"
+    );
+    follows(&mut view, "enter", "a.md");
+}
+
+#[test]
+fn a_wrapped_link_of_which_the_first_row_is_on_the_screen_is_followed() {
+    let (mut view, _tmp) = less(&format!("p1\n\np2\n\n{WRAPPED}\n\np3\n\np4\n\np5\n"));
+    let shown = body(&mut view);
+    assert!(
+        shown.contains("first") && !shown.contains("last"),
+        "{shown}"
+    );
+    key(&mut view, "tab");
+    let shown = body(&mut view);
+    assert!(
+        shown.contains("first") && !shown.contains("last"),
+        "{shown}"
+    );
+    follows(&mut view, "enter", "a.md");
+}
+
+#[test]
+fn a_count_before_enter_with_a_link_selected_follows_it() {
+    let (mut view, _tmp) = less(THREE);
+    key(&mut view, "tab");
+    follows(&mut view, "2 enter", "a.md");
+}
+
+#[test]
+fn after_following_and_going_back_enter_is_a_line_down_until_a_link_is_selected() {
+    let (mut view, _tmp) = less(THREE);
+    follows(&mut view, "tab enter", "a.md");
+    goes_down(&mut view, "enter");
+    assert_eq!(key(&mut view, "left"), ["nav.back"]);
+    assert_eq!(current(&mut view), "start.md");
+    goes_down(&mut view, "enter");
+    key(&mut view, "home");
+    follows(&mut view, "tab enter", "a.md");
+}
+
+/// The events of a terminal, one turn each.
+#[test]
+fn a_terminals_tab_and_enter_select_and_follow() {
+    let (mut view, _tmp) = less(THREE);
+    for notation in ["tab", "enter"] {
+        view.sender()
+            .send(pathlamp_tui::Event::Key(
+                pathlamp_keymap::parse(notation).unwrap(),
+            ))
+            .unwrap();
+        view.turn().unwrap();
+    }
+    assert_eq!(current(&mut view), "a.md");
+}
