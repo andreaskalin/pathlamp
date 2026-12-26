@@ -37,6 +37,7 @@
 //! | `image` | an image's alt text |
 //! | `code.inline`, `html.inline`, `footnote.ref`, … | a span's own class, passed through unchanged |
 //! | `code.block`, `code.frame`, `code.lang` | a code block's code, its border glyphs, and its language label (see `code.rs`) |
+//! | `diagram.node`, `diagram.edge`, `diagram.label`, `diagram.group` | the parts of a drawing in a code block's frame (see `code.rs`) |
 //! | `html.block` | the source lines of an HTML block (fallback) |
 //! | `heading.N`, `heading.N.prefix`, `heading.N.<class>` | a heading's text, its kept `#` prefix, and inline markup inside it (see `heading.rs`) |
 //! | `prefix` | generic indentation (a hanging indent) |
@@ -290,6 +291,9 @@ pub enum BlockMode {
     Scroll,
 }
 
+/// The finished drawings of diagrams, by the id of their code block.
+pub type Drawings = BTreeMap<BlockId, Arc<pathlamp_draw::TextDrawing>>;
+
 /// How text is measured, and how single blocks are fitted.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LayoutOptions {
@@ -335,6 +339,12 @@ pub struct LayoutOptions {
     /// (the default) lays such a block out as its source text. Part of
     /// what makes a layout reusable.
     pub format: Option<Arc<pathlamp_data::Plan>>,
+    /// The finished drawings of diagrams, by block id, for code blocks at
+    /// any depth: such a block is laid out as the rows of its drawing in
+    /// its own frame, as wide as the drawing needs. A block without an
+    /// entry is laid out as its source; layout never draws. Part of what
+    /// makes a layout reusable.
+    pub drawings: Drawings,
 }
 
 impl Default for LayoutOptions {
@@ -350,6 +360,7 @@ impl Default for LayoutOptions {
             wrap_lines: true,
             entry_lead: 0,
             format: None,
+            drawings: BTreeMap::new(),
         }
     }
 }
@@ -448,13 +459,31 @@ pub(crate) fn build_block<'a>(
     glyphs: Glyphs,
 ) -> Builder<'a> {
     let block = &document.blocks[index];
-    let mut b = Builder::new(&document.text, options.clone(), width);
+    let options = LayoutOptions {
+        block_modes: options.block_modes.clone(),
+        format: options.format.clone(),
+        drawings: drawings_in(&block.id, options),
+        ..*options
+    };
+    let mut b = Builder::new(&document.text, options, width);
     b.set_glyphs(glyphs);
     let gap = spacing::blank_lines_above(&block.kind, index);
     let previous = index.checked_sub(1).map(|i| &document.blocks[i]);
     spacing::blank_lines(&mut b, &block.id, previous, block, gap);
     lay_out_block(&mut b, document.text.text(), block);
     b
+}
+
+/// The drawings `options` have for the top-level block `id` and the
+/// blocks in it. The builder of a block gets no others: it copies its
+/// options, also for every cell of a table, and a document may have many
+/// diagrams.
+fn drawings_in(id: &str, options: &LayoutOptions) -> Drawings {
+    // `b1.1` sorts between `b1` and `b10`: those of a block are together.
+    let from = options.drawings.range(id.to_owned()..);
+    from.take_while(|(at, _)| top_level(at) == id)
+        .map(|(at, drawing)| (at.clone(), Arc::clone(drawing)))
+        .collect()
 }
 
 /// Lay out the top-level block at `index` alone: the same lines as it
@@ -477,6 +506,27 @@ pub fn layout_block(
         ),
         None => Layout::default(),
     }
+}
+
+/// The cells there are between the borders of the frame of each of the
+/// code blocks `ids`, at any depth, in a document laid out at `width`
+/// columns: the width a drawing of the block may take without widening
+/// its frame ([`LayoutOptions::drawings`]). 1 where the layout has no
+/// room for a frame. A block that is not there has none.
+pub fn code_rooms(
+    document: &Document,
+    ids: &[BlockId],
+    width: usize,
+    options: &LayoutOptions,
+    glyphs: Glyphs,
+) -> BTreeMap<BlockId, usize> {
+    let within: HashSet<&str> = ids.iter().map(|id| top_level(id)).collect();
+    let wanted: HashSet<&str> = ids.iter().map(String::as_str).collect();
+    let tops = document.blocks.iter().enumerate();
+    tops.filter(|(_, block)| within.contains(block.id.as_str()))
+        .flat_map(|(index, _)| build_block(document, index, width, options, glyphs).code_rooms)
+        .filter(|(id, _)| wanted.contains(id.as_str()))
+        .collect()
 }
 
 /// Lay out one row of the table `block_id` (at any depth) as field and

@@ -53,10 +53,15 @@ struct Entry {
     /// The result or error, once the job is `done` or `error`.
     outcome: Option<Result<Value, Error>>,
     cancel: Arc<AtomicBool>,
+    /// Whether the client started it for what it shows, and nobody was
+    /// told its id.
+    own: bool,
 }
 
 /// Every known job: running ones, and finished ones until
-/// [`KEPT_NEWER`] newer jobs have finished after them.
+/// [`KEPT_NEWER`] newer jobs have finished after them. The client's own
+/// ([`Table::start_own`]) are counted by themselves, so that however many
+/// they are, they cost no result that somebody waits for.
 #[derive(Default)]
 pub struct Table {
     /// The number of the last job started; ids are `j1`, `j2`, …
@@ -64,6 +69,8 @@ pub struct Table {
     entries: BTreeMap<u64, Entry>,
     /// The finished jobs still kept, oldest first.
     finished: VecDeque<u64>,
+    /// The client's own among them, which are not in `finished`.
+    finished_own: VecDeque<u64>,
 }
 
 /// A job's id as clients see it.
@@ -83,6 +90,26 @@ impl Table {
     /// Starts a job of `command`: its number, and the flag that
     /// cancellation sets.
     pub fn start(&mut self, command: &str) -> (u64, Arc<AtomicBool>) {
+        self.enter(command, false)
+    }
+
+    /// [`start`](Table::start) for a job the client needs for what it
+    /// shows.
+    pub fn start_own(&mut self, command: &str) -> (u64, Arc<AtomicBool>) {
+        self.enter(command, true)
+    }
+
+    /// Somebody is told the id of the running job `number`: it is no
+    /// longer the client's own.
+    pub fn hand_out(&mut self, number: u64) {
+        if let Some(entry) = self.entries.get_mut(&number)
+            && entry.state == State::Running
+        {
+            entry.own = false;
+        }
+    }
+
+    fn enter(&mut self, command: &str, own: bool) -> (u64, Arc<AtomicBool>) {
         self.last += 1;
         let cancel = Arc::new(AtomicBool::new(false));
         self.entries.insert(
@@ -92,6 +119,7 @@ impl Table {
                 state: State::Running,
                 outcome: None,
                 cancel: Arc::clone(&cancel),
+                own,
             },
         );
         (self.last, cancel)
@@ -128,13 +156,19 @@ impl Table {
     }
 
     /// Records that `number` finished, drops the finished job that now
-    /// has more than [`KEPT_NEWER`] newer finished jobs, and returns the
-    /// status of `number`.
+    /// has more than [`KEPT_NEWER`] newer finished jobs of its sort, and
+    /// returns the status of `number`.
     fn finished(&mut self, number: u64) -> Option<Status> {
         let status = self.status(number);
-        self.finished.push_back(number);
-        while self.finished.len() > KEPT_NEWER + 1 {
-            if let Some(dropped) = self.finished.pop_front() {
+        let own = self.entries.get(&number).is_some_and(|entry| entry.own);
+        let finished = if own {
+            &mut self.finished_own
+        } else {
+            &mut self.finished
+        };
+        finished.push_back(number);
+        while finished.len() > KEPT_NEWER + 1 {
+            if let Some(dropped) = finished.pop_front() {
                 self.entries.remove(&dropped);
             }
         }
@@ -244,6 +278,25 @@ mod tests {
         let (n, _) = table.start("test.slow");
         table.finish(n, Ok(json!(null)));
         assert_eq!(table.state(first), None);
+    }
+
+    /// The client's own, also those that a command has told the id of.
+    #[test]
+    fn the_clients_own_jobs_drop_only_each_other() {
+        let mut table = Table::default();
+        let (asked, _) = table.start("test.slow");
+        table.finish(asked, Ok(json!(null)));
+        let (own, _) = table.start_own("test.slow");
+        table.finish(own, Ok(json!(null)));
+        let (told, _) = table.start_own("test.slow");
+        table.hand_out(told);
+        table.finish(told, Ok(json!(null)));
+        for _ in 0..=KEPT_NEWER {
+            let (n, _) = table.start_own("test.slow");
+            table.finish(n, Ok(json!(null)));
+        }
+        let known = [asked, own, told].map(|n| table.state(n));
+        assert_eq!(known, [Some(State::Done), None, Some(State::Done)]);
     }
 
     #[derive(Debug, Clone)]

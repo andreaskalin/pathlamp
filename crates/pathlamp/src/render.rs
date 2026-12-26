@@ -11,6 +11,10 @@
 //! `caps.background`) turns classes into styles, and `pathlamp-term`
 //! writes them as SGR.
 //!
+//! **Diagrams.** The drawings of a markdown document's diagrams are
+//! waited for, plain and in colour. There is no scrolling on paper: one
+//! wider than the width is printed whole, in a frame as wide as it needs.
+//!
 //! **Hyperlinks.** In the coloured rendering a link's runs are
 //! hyperlinks (OSC 8) when `caps.osc8` is set. This module only names a
 //! candidate URI for each link ([`link_uris`]); whether it may be a
@@ -74,7 +78,7 @@ pub fn render_file(
     };
     let Parsed { document } =
         serde_json::from_value(result).expect("doc.parse and dir.open return a document");
-    let options = layout_options(session, &document)?;
+    let options = layout_options(session, &document, width, glyphs)?;
     Ok(render_plain(&document, width, &options, glyphs))
 }
 
@@ -91,7 +95,7 @@ pub fn render_current(
         .current_document()
         .ok_or_else(|| Error::internal("doc.no_current", "no document is open"))?
         .into_owned();
-    let options = layout_options(session, &document)?;
+    let options = layout_options(session, &document, width, glyphs)?;
     Ok(render_plain(&document, width, &options, glyphs))
 }
 
@@ -129,7 +133,7 @@ pub fn render_file_styled(
         .filter(|event| event.data["progress"]["path"] == document.path.as_str())
         .flat_map(|event| tokens(&event.data["progress"]["tokens"]))
         .collect();
-    let options = layout_options(session, &document)?;
+    let options = layout_options(session, &document, width, glyphs)?;
     let mut laid_out = layout(&document, width, &options, glyphs);
     if document.kind == DocumentKind::Source && !tokens.is_empty() {
         code_runs(&mut laid_out);
@@ -245,8 +249,14 @@ fn trimmed(line: &Line) -> Vec<(&str, &Run)> {
 
 /// The layout options the session's configuration asks for, for
 /// `document`: its own tab width when its `.editorconfig` gave it one,
-/// else the option `tabs.width`.
-fn layout_options(session: &mut Session, document: &Document) -> Result<LayoutOptions, Error> {
+/// else the option `tabs.width`; and the drawings of its diagrams at
+/// `width` with `glyphs`, waited for (none while `view.draw` is false).
+fn layout_options(
+    session: &mut Session,
+    document: &Document,
+    width: usize,
+    glyphs: Glyphs,
+) -> Result<LayoutOptions, Error> {
     let join_lines = session
         .dispatch("config.get", json!({ "name": "view.join_lines" }))?
         .as_bool()
@@ -259,10 +269,14 @@ fn layout_options(session: &mut Session, document: &Document) -> Result<LayoutOp
             .and_then(|width| usize::try_from(width).ok())
             .expect("tabs.width is an integer option"),
     };
-    Ok(LayoutOptions {
+    let options = LayoutOptions {
         join_lines,
         tab_width,
         ..LayoutOptions::default()
+    };
+    Ok(LayoutOptions {
+        drawings: session.all_drawings(document, width, options.width, glyphs),
+        ..options
     })
 }
 

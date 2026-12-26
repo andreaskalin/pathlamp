@@ -35,6 +35,9 @@
 //! * A markdown document shown is asked for its implicit links once
 //!   per revision, and laid out again, keeping the view, in the turn
 //!   that collects the detection job ([`crate::implicit`]).
+//! * The diagrams of the document shown are asked for, at a resize too,
+//!   and it is laid out again when a drawing has come
+//!   ([`crate::drawings`]).
 //! * What a finished user command or hook said is told in the status
 //!   line ([`crate::user_output`]).
 //! * A reload of the document shown is told in the status line
@@ -87,6 +90,7 @@ impl FrontEnd for Client {
         if crate::help::fit(session) {
             self.dispatched(session);
         } else {
+            crate::drawings::refresh(session);
             // The marks are those of the cells shown, which are others now,
             // and a link focused may be on the screen no more.
             crate::search_marks::refresh(session);
@@ -199,6 +203,8 @@ impl FrontEnd for Client {
     /// terminal is asked for its size, and the screen painted anew, at
     /// the end of the request (`owes_full`).
     fn between_commands(session: &mut Session) {
+        // The commands of a request are as if sent alone.
+        view_of(session).paced.start();
         if is_caught_up(session) {
             tell_place(session);
         } else {
@@ -229,6 +235,9 @@ impl FrontEnd for Client {
         let screen = view::render_screen(view, size);
         if let Some(title) = window_title(session) {
             self.set_title(&title)?;
+        }
+        if view_of(session).paced.next() {
+            session.turn_again();
         }
         Client::present(self, screen, full)?;
         crate::prompt::drawn(session, size.height, size.width);
@@ -350,6 +359,7 @@ fn catch_up(session: &mut Session, coloured: Option<bool>) {
     crate::format::refresh(session);
     crate::implicit::refresh(session);
     crate::marks::refresh(session);
+    crate::drawings::refresh(session);
     crate::reload::refresh(session);
     crate::reload::unwatched(session);
     crate::user_output::refresh(session);
@@ -540,6 +550,7 @@ impl Viewing for EventLoop {
         crate::closed::subscribe(self.session_mut());
         crate::reload::unwatched(self.session_mut());
         crate::implicit::refresh(self.session_mut());
+        crate::drawings::refresh(self.session_mut());
         let coloured = self.front_end().coloured();
         crate::tokens::refresh(self.session_mut(), coloured);
         crate::toc::refresh(self.session_mut());

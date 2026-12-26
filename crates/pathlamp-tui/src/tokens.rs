@@ -416,6 +416,10 @@ pub(crate) fn paint(view: &ViewState, buffer: &mut Buffer, left: u16, rows: u16)
         rows,
         |line, offset| {
             let style = styles[held.class_at(offset)?];
+            // The code of a drawn diagram is not in its cells.
+            if area.is_drawn(line) {
+                return None;
+            }
             Some(if line == area.cursor {
                 overlaid(style, &overlay)
             } else {

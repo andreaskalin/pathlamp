@@ -491,6 +491,9 @@ pub(crate) struct DocView {
     /// The columns of the text the layout was made at, the gutter left
     /// out.
     pub(crate) text_width: usize,
+    /// The [`text_width`](DocView::text_width) the drawings of the layout
+    /// options are for ([`crate::drawings`]).
+    drawn_for: usize,
 }
 
 impl DocView {
@@ -512,6 +515,7 @@ impl DocView {
         show_document!(self, document, glyphs);
         self.identity = None;
         self.options.block_modes.clear();
+        self.options.drawings.clear();
         self.options.wrap_lines = self.wrap_default();
         self.reset_format();
         self.column = None;
@@ -785,6 +789,7 @@ impl DocView {
         self.own_tab_width = None;
         self.reach = None;
         self.options.block_modes.clear();
+        self.options.drawings.clear();
         self.options.wrap_lines = self.wrap_default();
         self.reset_format();
         self.identity = None;
@@ -841,7 +846,7 @@ impl DocView {
         self.focus = None;
         self.hints = None;
         self.width = usize::from(width.unwrap_or(0));
-        let options = self.layout_options();
+        let mut options = self.layout_options();
         let (top, cursor) = (self.base + self.top, self.base + self.cursor);
         self.gutter = 0;
         self.mark_width = 0;
@@ -864,6 +869,10 @@ impl DocView {
             }
             let text = usize::from(width).saturating_sub(self.gutter).max(1);
             self.text_width = text;
+            if self.drawn_for != text {
+                self.options.drawings.clear();
+                options.drawings.clear();
+            }
             self.source_lines = self.document_lines;
             if self.wants_wide() {
                 self.layout = document(text, &options);
@@ -1348,6 +1357,8 @@ pub struct ViewState {
     pub(crate) user_output: crate::user_output::UserOutput,
     /// The change marks of the files shown ([`crate::marks`]).
     pub(crate) change_marks: crate::marks::Marks,
+    /// What this turn has done for drawings ([`crate::drawings`]).
+    pub(crate) paced: crate::drawings::Paced,
 }
 
 /// How many lines a cursor keeps from the edges of the viewport unless
@@ -1408,6 +1419,7 @@ impl Default for ViewState {
             closed: crate::closed::Closed::default(),
             user_output: crate::user_output::UserOutput::default(),
             change_marks: crate::marks::Marks::default(),
+            paced: crate::drawings::Paced::default(),
         }
     }
 }
@@ -1935,6 +1947,25 @@ impl ViewState {
         self.lay_out_in_place(|view| view.area.marks = marks);
     }
 
+    /// Lays the area out with `drawings`, made for the width it has now,
+    /// when it has others, on the place it showed; the focused link stays.
+    /// Only the blocks with another drawing are measured again.
+    pub(crate) fn set_drawings(&mut self, drawings: pathlamp_layout::Drawings) {
+        self.area.drawn_for = self.area.text_width;
+        if self.area.options.drawings == drawings {
+            return;
+        }
+        let focus = self.area.focus.clone();
+        let began = self.origin_rows();
+        let held = self.places_to_keep();
+        let kept = self.area.kept_but_drawings(&drawings);
+        self.area.options.drawings = drawings;
+        self.relayout_keeping(kept);
+        self.recount_origin(began);
+        self.show_again(held);
+        self.area.focus = focus;
+    }
+
     /// Lays both views out with the line-number gutter on or off
     /// (`view.line_numbers`), when that changes, each on the place it
     /// showed.
@@ -2218,6 +2249,12 @@ pub fn follow(session: &mut Session) {
                 && shown.edition() != Some(c.edition)
         })
         .map(|_| session.format());
+    // A document shown before has the drawings it had, before its place is
+    // looked for.
+    let (drawings, drawn_for) = match &document {
+        Some(document) if !generated => crate::drawings::known(session, document, marks.is_some()),
+        _ => Default::default(),
+    };
     // A document that is not the one shown starts as `format.auto` says.
     let auto = current
         .as_ref()
@@ -2297,7 +2334,10 @@ pub fn follow(session: &mut Session) {
                     let from = position
                         .filter(|_| stepped || moved_to.is_some())
                         .map_or(session_line, |position| shown.told_line(position));
-                    held = match shown.standing() {
+                    // In the cursor mode the session is at the start of a
+                    // drawing's code, wherever in it the place is held.
+                    let on_drawing = shown.column.is_some() && shown.is_drawn(shown.cursor);
+                    held = match shown.standing().filter(|_| !on_drawing) {
                         Some(place) => {
                             hscroll = place.hscroll();
                             // The session may have been told another line
@@ -2359,6 +2399,8 @@ pub fn follow(session: &mut Session) {
             match document {
                 Some(document) => {
                     show_document!(shown, document, glyphs);
+                    shown.options.drawings = drawings;
+                    shown.drawn_for = drawn_for;
                     shown.restart();
                     shown.identity = Some((current.id, current.edition));
                     shown.path = Some(current.path);

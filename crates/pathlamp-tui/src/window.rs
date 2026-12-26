@@ -77,6 +77,7 @@
 //! ([`DocView::lay_out`]); attaching a client gives the area its rows
 //! before it is laid out.
 
+use std::collections::HashSet;
 use std::ops::Range;
 
 use pathlamp_layout::{BlockHeight, Layout, LayoutOptions, Line, Piece, Pieces, line_width};
@@ -152,7 +153,8 @@ impl Measure {
 }
 
 /// The height pass of a view kept for its next layout, which shows the
-/// same text with more links woven in ([`DocView::kept`]).
+/// same text with more links woven in ([`DocView::kept`]) or with other
+/// drawings ([`DocView::kept_but_drawings`]).
 pub(crate) struct Kept {
     /// The text width and the options it was measured at: the next
     /// layout keeps it only at the same.
@@ -413,24 +415,57 @@ impl DocView {
         if !same {
             return None;
         }
+        let changed = |block: usize| old.blocks[block] != new.blocks[block];
+        Some(self.kept_unless(old, self.layout_options(), changed))
+    }
+
+    /// The height pass to keep for a layout of the document shown with
+    /// `drawings` in place of those it has: only the blocks that have
+    /// another drawing, or one in them, are measured again. `None` for a
+    /// view that lays out no window.
+    pub(crate) fn kept_but_drawings(&self, drawings: &pathlamp_layout::Drawings) -> Option<Kept> {
+        let shown = self.shown.as_deref().filter(|_| self.windowed)?;
+        let had = &self.options.drawings;
+        let ids = had.keys().chain(drawings.keys());
+        let others: HashSet<&str> = ids
+            .filter(|id| had.get(*id) != drawings.get(*id))
+            .filter_map(|id| id.split('.').next())
+            .collect();
+        let options = LayoutOptions {
+            drawings: drawings.clone(),
+            ..self.layout_options()
+        };
+        let changed = |block: usize| others.contains(shown.blocks[block].id.as_str());
+        Some(self.kept_unless(shown, options, changed))
+    }
+
+    /// What the view has measured of `document`, which it shows, for a
+    /// layout with `options` that has the blocks that are `changed`
+    /// otherwise.
+    fn kept_unless(
+        &self,
+        document: &pathlamp_core::Document,
+        options: LayoutOptions,
+        changed: impl Fn(usize) -> bool,
+    ) -> Kept {
         let measured = self.measure.heights.len();
         let blocks = measured
             .checked_sub(1)
-            .and_then(|last| self.pieces.piece(old, last))
+            .and_then(|last| self.pieces.piece(document, last))
             .map_or(0, |piece| piece.block + 1);
         let changed = (0..blocks)
-            .filter(|&block| old.blocks[block] != new.blocks[block])
+            .filter(|&block| changed(block))
             .flat_map(|block| self.pieces.of_block(block))
             .filter(|&piece| piece < measured)
             .collect();
-        Some(Kept {
+        Kept {
             width: self.text_width,
-            options: self.layout_options(),
+            options,
             pieces: self.pieces.clone(),
             measure: self.measure.clone(),
             changed,
             window: self.window.clone(),
-        })
+        }
     }
 
     /// Takes the height pass `kept` as this layout's, if it was measured
@@ -880,8 +915,8 @@ impl DocView {
     /// `text` of line `line`: the one that draws its character when it is
     /// a `character`, else the one that holds it ([`Self::locate_holding`]).
     /// Of several that start there (a table row that wraps) it is
-    /// `within` rows below the first, or the last. The window slides to
-    /// hold it.
+    /// `within` rows below the first, or the last; of a drawing it is the
+    /// first. The window slides to hold it.
     pub(crate) fn row_of_text(
         &mut self,
         line: usize,
@@ -1118,10 +1153,29 @@ fn row_holding(layout: &Layout, line: usize, offset: usize) -> Option<usize> {
 /// [`row_holding`], but in a table row of several lines the one that draws
 /// the character at `offset`: the source of such a row's first line is all of
 /// the row's, and its other lines are at its end. An offset that draws nothing
-/// is on the line with the row's next text, or on its last.
+/// is on the line with the row's next text, or on its last. Of the rows of a
+/// drawing, which all show the same source, it is the first.
 pub(crate) fn row_showing(layout: &Layout, line: usize, offset: usize) -> Option<usize> {
     let held = row_holding(layout, line, offset)?;
+    if let Some(rows) = drawing_rows(layout, held) {
+        return Some(rows.start);
+    }
     Some(drawn_in_table_row(layout, held, offset).unwrap_or(held))
+}
+
+/// The rows of the drawing of a diagram that line `at` of `layout` is one
+/// of: each shows the whole code of the block. `None` for any other line.
+pub(crate) fn drawing_rows(layout: &Layout, at: usize) -> Option<Range<usize>> {
+    let row = layout.lines.get(at)?;
+    let of_it = |line: &&Line| line.block == row.block && line.source == row.source;
+    let above = layout.lines[..at].iter().rev().take_while(of_it).count();
+    let rest = layout.lines[at..].iter().take_while(of_it).count();
+    let rows = at - above..at + rest;
+    let mut runs = layout.lines[rows.clone()]
+        .iter()
+        .flat_map(|line| &line.runs);
+    runs.any(|run| run.class.starts_with("diagram."))
+        .then_some(rows)
 }
 
 /// The line that shows source `offset` in the table row that line `at` of

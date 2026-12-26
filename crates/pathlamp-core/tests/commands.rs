@@ -48,6 +48,7 @@ fn every_command_is_registered_once_in_the_session() {
             "dir.up",
             "doc.blocks",
             "doc.close",
+            "doc.draw",
             "doc.info",
             "doc.links",
             "doc.list",
