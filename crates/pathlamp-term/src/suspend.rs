@@ -51,7 +51,7 @@
 use std::fmt;
 use std::io;
 use std::sync::{Mutex, MutexGuard};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use crossterm::cursor::MoveTo;
 use crossterm::execute;
@@ -61,7 +61,11 @@ use pathlamp_platform::tty;
 pub use pathlamp_platform::tty::Size;
 
 use crate::lifecycle::{self, State};
-use crate::{input, query};
+use crate::query;
+
+/// The longest a suspend waits for the answers the terminal owes, whatever
+/// the timeout of a query is. One that is slower may reach the shell.
+const PATIENCE: Duration = Duration::from_millis(500);
 
 /// Redraws the whole screen after a resume, at the size given.
 pub type Redraw = Box<dyn FnMut(Size) -> io::Result<()> + Send>;
@@ -116,15 +120,14 @@ impl std::error::Error for SuspendError {}
 /// Refused, without touching the terminal, when there is no job-control
 /// shell to return to or the terminal is not entered.
 ///
-/// Waits first for the terminal's answer to a question that is still
-/// open, until its timeout at most: it would be typed at the shell. The
-/// input must be read meanwhile, on another thread
-/// ([`crate::input::Reader`]).
+/// Waits first for the answers the terminal still owes, for half a second
+/// at most: they would be typed at the shell. The input must be read
+/// meanwhile, on another thread ([`crate::input::Reader`]).
 pub fn suspend() -> Result<(), SuspendError> {
     // A refusal does not wait.
     may_suspend(&lifecycle::lock())?;
     // Without the lock: a signal may end the process meanwhile.
-    let_answers_come(None);
+    let_answers_come();
     {
         let mut state = lifecycle::lock();
         may_suspend(&state)?;
@@ -150,16 +153,10 @@ fn may_suspend(state: &State) -> Result<(), SuspendError> {
     }
 }
 
-/// Waits for the answers to what the terminal was asked, if anything is
-/// open, not past `limit`; and then, if one has not come, which may be on
-/// its way all the same, until the terminal is quiet.
-fn let_answers_come(limit: Option<Instant>) {
-    if query::deadline().is_some() {
-        query::settle_until(limit);
-        if query::is_owed_an_answer() {
-            input::quiesce();
-        }
-    }
+/// Waits for the answers the terminal still owes ([`query::settle`]), not
+/// for longer than [`PATIENCE`].
+fn let_answers_come() {
+    query::settle_until(Some(Instant::now() + PATIENCE));
 }
 
 /// `SIGTSTP` from outside: what the default action would do, with the
@@ -170,10 +167,8 @@ pub(crate) fn on_tstp() {
     if signals::job_control() != JobControl::Available {
         return;
     }
-    // Not for as long as the reader may have set: no other signal is
-    // received meanwhile, not the one that ends the process either.
     if lifecycle::entered() {
-        let_answers_come(Some(Instant::now() + query::DEFAULT_TIMEOUT));
+        let_answers_come();
     }
     // Stopping matters more than a failed write: stop regardless.
     let _ = give_back(&mut lifecycle::lock());

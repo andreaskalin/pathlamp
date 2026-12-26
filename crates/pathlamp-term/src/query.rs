@@ -42,7 +42,7 @@
 //! engine, behind [`arm`], [`skip`], [`report`], [`answer`] and
 //! [`settle`]; the input reader ([`crate::input`]) hands it every reply.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, VecDeque};
 use std::io::{self, Write};
 use std::sync::{Condvar, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
@@ -279,9 +279,9 @@ struct Question {
     /// although it may be to a question before: that one's own may have
     /// been lost, and would be waited for after every question.
     open: bool,
-    /// How many replies may still come, one for each time it was asked.
-    /// One that nobody asked for counts for nothing.
-    owed: u32,
+    /// When it was asked each time that no reply has come to: so many may
+    /// still come. One that nobody asked for counts for nothing.
+    owed: VecDeque<Instant>,
 }
 
 impl Engine {
@@ -360,7 +360,7 @@ impl Engine {
         }
         self.question.sent = Some(now);
         self.question.open = true;
-        self.question.owed += 1;
+        self.question.owed.push_back(now);
         Some(Query::CellSize.bytes())
     }
 
@@ -378,10 +378,15 @@ impl Engine {
         self.batch_deadline(now).max(self.question_deadline(now))
     }
 
-    /// Whether an answer to anything that was asked has not come, however
-    /// long ago it was asked.
-    pub fn is_owed_an_answer(&self) -> bool {
-        self.question.owed > 0 || (self.sent.is_some() && !self.open.is_empty())
+    /// Until when answers may come that are still owed at `now`: to the
+    /// batch while it is not over, and to every question after a resize
+    /// that was sent within the timeout, also when a reply has closed the
+    /// last one ([`Engine::deadline`]). An answer that was lost longer ago
+    /// is owed no more.
+    pub fn owed_until(&self, now: Instant) -> Option<Instant> {
+        let last = self.question.owed.back().map(|sent| *sent + self.timeout);
+        self.batch_deadline(now)
+            .max(last.filter(|until| now < *until))
     }
 
     fn batch_deadline(&self, now: Instant) -> Option<Instant> {
@@ -400,12 +405,17 @@ impl Engine {
     /// whether that changed the caps.
     pub fn answer(&mut self, reply: Reply, now: Instant) -> bool {
         if let Reply::CellSize(size) = reply
-            && self.question.owed > 0
+            && !self.question.owed.is_empty()
         {
             self.question.open = false;
-            self.question.owed -= 1;
-            // Of several in time the last one counts.
             let in_time = |sent| now < sent + self.timeout;
+            // It is taken for the answer to the first one that is not too
+            // old for it: an answer that was lost does not make a later one
+            // count as missing.
+            let owed = &mut self.question.owed;
+            let to = owed.iter().position(|sent| in_time(*sent)).unwrap_or(0);
+            owed.remove(to);
+            // Of several in time the last one counts.
             if !self.question.sent.is_some_and(in_time) {
                 return false;
             }
@@ -693,9 +703,9 @@ pub fn answer(reply: Reply) -> bool {
     changed
 }
 
-/// Waits until the batch and the question after a resize are over:
-/// answered, or the deadline passed. Returns at once when neither is
-/// out. The replies are read meanwhile by whoever reads the input, which
+/// Waits until all answers have come that are owed
+/// ([`Engine::owed_until`]), or can come no more. Returns at once when none
+/// is. The replies are read meanwhile by whoever reads the input, which
 /// must still be running.
 pub fn settle() {
     settle_until(None);
@@ -706,7 +716,7 @@ pub(crate) fn settle_until(limit: Option<Instant>) {
     let mut guard = engine();
     while let Some(deadline) = guard
         .as_ref()
-        .and_then(|engine| engine.deadline(Instant::now()))
+        .and_then(|engine| engine.owed_until(Instant::now()))
     {
         let until = limit.map_or(deadline, |limit| limit.min(deadline));
         let wait = until.saturating_duration_since(Instant::now());
@@ -718,11 +728,6 @@ pub(crate) fn settle_until(limit: Option<Instant>) {
             .unwrap_or_else(|poisoned| poisoned.into_inner())
             .0;
     }
-}
-
-/// Whether an answer may still come; see [`Engine::is_owed_an_answer`].
-pub(crate) fn is_owed_an_answer() -> bool {
-    engine().as_ref().is_some_and(Engine::is_owed_an_answer)
 }
 
 /// The terminal was resized, or may have been while another program had

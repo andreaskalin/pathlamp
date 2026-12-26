@@ -82,29 +82,38 @@ fn an_answer_still_owed_after_the_time_of_the_last_question_counts_for_nothing()
     assert_eq!(width(&engine, now + TIMEOUT), 10);
 }
 
-/// Suspending waits for quiet only if one may still be on its way.
+/// What a suspend waits for: each answer of the last second, though the
+/// first of them has closed the question.
 #[test]
-fn an_answer_is_owed_until_as_many_have_come_as_were_asked_for() {
+fn an_answer_is_owed_to_each_question_of_the_last_timeout() {
     let start = Instant::now();
     let mut engine = one_answer_lost(start);
-    assert!(engine.is_owed_an_answer());
-    let later = start + TIMEOUT * 10;
-    engine.resized();
-    assert!(engine.send(later).is_some());
-    engine.answer(cells(10), later);
-    assert!(engine.is_owed_an_answer(), "one of two");
-    engine.answer(cells(11), later);
-    assert!(!engine.is_owed_an_answer());
+    assert_eq!(engine.owed_until(start), Some(start + TIMEOUT));
+    let now = start + TIMEOUT * 10;
+    assert_eq!(engine.owed_until(now), None, "lost long ago");
+    let second = now + TIMEOUT / 2;
+    for sent in [now, second] {
+        engine.resized();
+        assert!(engine.send(sent).is_some());
+    }
+    engine.answer(cells(10), second);
+    assert_eq!(engine.deadline(second), None);
+    assert_eq!(engine.owed_until(second), Some(second + TIMEOUT));
+    assert_eq!(engine.owed_until(second + TIMEOUT), None);
+    // Both have come: the one that was lost is not waited for.
+    engine.answer(cells(11), second);
+    assert_eq!(engine.owed_until(second), None);
 }
 
 #[test]
-fn an_answer_is_owed_while_the_batch_is_not_answered() {
+fn an_answer_is_owed_while_the_batch_is_not_over() {
     let now = Instant::now();
     let report = detect(&|_| None, &Overrides::default());
     let mut engine = Engine::new(report, vec![], TIMEOUT);
-    assert!(!engine.is_owed_an_answer(), "not asked yet");
+    assert_eq!(engine.owed_until(now), None, "not asked yet");
     engine.send(now);
-    assert!(engine.is_owed_an_answer());
+    assert_eq!(engine.owed_until(now), Some(now + TIMEOUT));
+    assert_eq!(engine.owed_until(now + TIMEOUT), None);
     engine.answer(Reply::PrimaryAttributes(vec![62]), now);
-    assert!(!engine.is_owed_an_answer());
+    assert_eq!(engine.owed_until(now), None);
 }
