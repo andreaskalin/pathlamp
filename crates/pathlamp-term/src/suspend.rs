@@ -5,10 +5,11 @@
 //! [`resume`] takes it over again. The order follows research section 2:
 //!
 //! * suspend: (pop the kitty keyboard flags and switch off focus
-//!   reporting, once something turns them on; nothing does yet) mouse
-//!   reporting off, bracketed paste off, attributes reset, the main
+//!   reporting, once something turns them on; nothing does yet) the
+//!   pictures deleted, mouse reporting off, bracketed paste off, attributes reset, the main
 //!   screen, the cursor shown, raw mode off, flushed; then stop;
-//! * resume: raw mode on, the alternate screen, the cursor hidden,
+//! * resume: raw mode on, the pictures deleted if any are left (there was
+//!   no suspend), the alternate screen, the cursor hidden,
 //!   bracketed paste on, mouse reporting on if it was on, the screen
 //!   cleared, the size read again, and a full redraw by whoever owns
 //!   the screen.

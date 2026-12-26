@@ -101,9 +101,9 @@ use crate::{mouse, panics, pictures, query, suspend, title};
 /// the mouse and whether reporting is wanted now (see [`crate::mouse`]),
 /// which modes [`configure`] wants (restoring undoes those in
 /// [`TAKEN`]), what the terminal has of the pictures (see
-/// [`crate::pictures`]), and whether the panic hook and the signal thread exist yet
-/// (they are set up once, by the first [`enter`], and stay for the life
-/// of the process).
+/// [`crate::pictures`]), and whether the panic hook and the signal
+/// thread exist yet (they are set up once, by the first [`enter`], and
+/// stay for the life of the process).
 pub(crate) struct State {
     pub(crate) entered: bool,
     pub(crate) suspended: bool,
@@ -352,11 +352,11 @@ pub(crate) fn take_over(state: &mut State) -> io::Result<()> {
     Ok(())
 }
 
-/// Gives the terminal back: the pictures deleted, mouse reporting off, bracketed paste off,
-/// attributes reset, the main screen (in place: the cursor at the start
-/// of the last row, which is erased), the cursor shown, then raw mode off,
-/// everything flushed. Calling it when not entered does nothing,
-/// so calling it twice is harmless.
+/// Gives the terminal back: the pictures deleted, mouse reporting off,
+/// bracketed paste off, attributes reset, the main screen (in place: the
+/// cursor at the start of the last row, which is erased), the cursor
+/// shown, then raw mode off, everything flushed. Calling it when not
+/// entered does nothing, so calling it twice is harmless.
 pub fn leave() -> io::Result<()> {
     let mut state = lock_to_switch();
     state.suspended = false;
