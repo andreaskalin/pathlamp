@@ -53,3 +53,21 @@ From the backlog, as it stood 2026-12-26:
 * **Depends on:** nothing.
 * No behaviour.
 * **Model:** opus.
+
+## As done
+
+* The note is `docs/research/diagrams-maths-images.md`. In short: mermaid
+  as text with `vt-mermaid`, later also as pictures with `mermaid-svg`;
+  TeX as pictures with `mathra` and `resvg`; images with `image`; the
+  kitty protocol written by `pathlamp-term`, not by ratatui-image.
+* A flowchart, a block formula and an inline formula were seen in kitty
+  0.45.0 and in zellij 0.45.1, on a virtual screen, also scrolled, under
+  a popup, and after suspend, resume and quit.
+* The backlog was wrong: there is no image renderer interface in
+  `crates/`.
+* The contract changes are listed in the note, under "How it fits the
+  code", and per story as **Contract**.
+* The three provisional stories became nine, and the milestone went from
+  27 to 51 points. New are the terminal side, telling formulas from
+  prices, switching to the source, and mermaid as pictures as well.
+* Not tried: a real screen, ssh, et and mosh, resizing.

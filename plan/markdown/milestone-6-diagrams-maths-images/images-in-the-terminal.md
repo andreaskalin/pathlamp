@@ -6,25 +6,41 @@ so that I see what the text talks about.
 
 ## Refinement
 
-* **Provisional**, written before drawing-study: the study decides the
-  way, the order and the points, and splits what is larger than 8.
-* Third in the order of wishes, but it comes first if mermaid or
-  mathematics is drawn as images.
-* Local files only, inside the rules for links: no image is fetched
-  from the network.
+* Third in the order of wishes. The room in the layout and the placing
+  exist after mathematics; new here is the file.
+* PNG, JPEG, GIF (the first frame) and WebP, by the `image` crate without
+  its default features. SVG files are not in this story.
+* **Local files only**, by the rules for links. An image with an address
+  on the network is never fetched: it shows `[image: alt]` with a link.
+* An image alone in its paragraph is drawn. One within a sentence keeps
+  its alt text.
+* Size: its own pixels, scaled down to the width of the text and to three
+  quarters of the height of the document area. Never scaled up.
+* The size is read from the header first, so the room is right before the
+  picture is decoded. Reading and decoding run on a worker.
+* Limits: a file of 64 MB, 16 384 pixels a side, 256 MB of memory.
+* The file is watched with the document and drawn again when it changes.
 
 ## Acceptance criteria
 
-- [ ] An image file a document refers to is shown where the terminal is
-      known to support it, and as `[image: alt]` with a link elsewhere.
-- [ ] Scrolling, resizing, panes and Ctrl-Z leave no remains of an image
-      on the screen.
-- [ ] A broken or hostile image file neither hangs nor crashes the viewer,
-      and no image is fetched from the network.
+- [ ] An image file a document refers to is shown where the terminal can
+      show pictures, and as `[image: alt]` with a link elsewhere.
+- [ ] An image on the network, a missing file, a directory, a named pipe
+      and a target the link rules refuse show the alt text; nothing is
+      fetched and nothing hangs.
+- [ ] A broken file, one that claims 2 000 000 000 pixels a side and a
+      small file that unpacks to 1 GB neither hang nor crash the viewer
+      nor pass the memory limit (property test on damaged files).
+- [ ] Scrolling, resizing, panes and Ctrl-Z leave no remains (PTY test on
+      the placements).
+- [ ] While a 12-megapixel photograph is decoded and sent, a key is
+      answered in the next frame.
 
 ## Execution notes
 
-* **Crates:** decided by drawing-study.
-* **Depends on:** drawing-study.
+* **Crates:** pathlamp-draw, pathlamp-fs, pathlamp-core, pathlamp-layout,
+  pathlamp-tui.
+* **Depends on:** mathematics.
+* **Commands:** none new.
 * **Split roles** (P100).
 * **Model:** opus.
