@@ -8,20 +8,25 @@ append to it. Keep it under 120 lines. What a session did goes to
 `plan/journal.md` as one dated entry, newest first, and leaves this
 file. Progress bars: `python3 plan/status.py`, never here.
 
-Updated 2026-12-25, late night. **pathlamp 0.2.0 is on crates.io** (tag `v0.2.0` on `936a5e9e`,
-published 23:30 UTC by GitHub, run 51855329441; `cargo install` checked there). `main` has version
-0.2.0 and after the tag only a test and the plan. One story branch is open: `file-links` (the review
-is in windows-file-links); it was kept for after 0.2.0.
+Updated 2026-12-26, afternoon. **pathlamp 0.2.0 is on crates.io** (tag `v0.2.0`, `936a5e9e`). `main` is
+far ahead of it: the journal of 12-26 has what. The full `ci` passed on `main` at `d734617f`. The branch
+`file-links` is old and stays unmerged (windows-file-links waits for Andreas, P115).
+
+**Two sessions work here.** The other one has 0.4; its state is in
+`plan/markdown/milestone-6-diagrams-maths-images/notes.md` (its name may change: see `ListAgents`):
+the worktree `../pathlamp-wt/mermaid`, and `pathlamp-draw`, merged. Agreed with it: one full build
+(`ci` or `red`) at a time, asked for by message; it pushes nothing, `main` is pushed after our `ci`;
+who edits `plan/README.md` says so. **It waits to be told when table-padding-cost is in `main`**, and
+when callers-list-fills-itself is (it wants `reload.rs`).
 
 **Release notes start with the next release** (Andreas, 2026-12-26): `CHANGELOG.md` and a GitHub release,
-steps 2 and 6 of "A normal release" in `docs/releasing.md`. It may get a section for 0.2.0 too: a viewer on Windows; `E` opens the
+steps 2 and 6 of "A normal release" in `docs/releasing.md`. **Before a release from `main` Andreas publishes
+`pathlamp-draw` by hand**, a new crate; a patch before that is cut from the tag. It may get a section for 0.2.0 too: a viewer on Windows; `E` opens the
 editor (P117); `/` takes a regular expression, and `/^$` finds empty lines; bookmarks and search
 history of 0.1.x on Windows are not found again; a configuration under `HOME\.config` there moves to
 `%APPDATA%\pathlamp`; more file types are refused by `user.open_with` there, and a link or a short
 name to one; links to files are no longer the terminal's there (P115); the fault in 0.1.0 that
 windows-open-runs-nothing mended.
-
-**0.4** (P118): mermaid, mathematics, images. **0.5:** language servers and Emacs's `TAGS`.
 
 **Windows and Macs:** tests that need them come from temporary branches on GitHub with one small
 workflow: `untracked/tools/ci-probe` (probe2.sh pushes, probe-wait2.sh reads; `example-*.yml`,
@@ -32,21 +37,29 @@ history, `main` merged in, `red` and full `ci`, merge, "Verified" paragraph, pus
 
 ## Now
 
-* **0.2 (phases 1 to 4) is closed** in the plan. What was open is in phase 5: release 4 (installing
-  without cargo), release 5 (after 0.2.0; **new findings go there**), term 6 (platforms).
-* **Phase 5 (0.3):** code 3, code 6, git 2 and ext 3 are closed (demos ok, 12-26); release 4, release 5 and term 6 are open.
-* **In progress:** table-padding-cost (branches of those names in `../pathlamp-wt/`).
-* **Ready to do, release 5:** send-picks-the-pane and send-key (P119), callers-list-fills-itself, large-tables-open, rust-version-is-true,
+* **Phases 1 to 4 (0.2) are closed.** Phase 5 (0.3) has release 4 (installing without cargo), release 5
+  (after 0.2.0; **new findings go there**) and term 6 (platforms) open.
+* **In progress, worktrees in `../pathlamp-wt/`:**
+  * `callers` (callers-list-fills-itself): done once, `red` 7 of 7; an opus review found five faults and
+    the implementer mends them (commits after `ee8d0035`). Then: diff read, `red` of the new commits,
+    `main` merged in, full `ci` (list_fill tests need `--features pathlamp-core/tree-sitter`), merge.
+  * `send-pane` (send-picks-the-pane): tests written, 43 red in `pane_finder.rs` and 4 of `open=false`;
+    an opus implementer is at work. Then: diff read, opus review, `red`, `ci`, merge.
+  * `red-callers`: a detached worktree for red checks, `red_each.py`; delete it when both are merged.
+* **Ready to do, release 5:** send-key (P119, after send-picks-the-pane), less-follows-links (P121; demo it),
+  large-tables-open (an ordinary CSV of 5 MB holds the viewer 7 s), rust-version-is-true (1.92),
   empty-task-then-definition, prompt-open-says-its-words, long-list-measured, two-letter-hint-cut, ansi-ratio-on-runners, test-program-died-on-macos (the first
-  criterion), copy-refused-in-vte, daily-ci-only-after-a-change, links-to-a-pipe, blank-past-column-65535,
+  criterion), copy-refused-in-vte, daily-ci-only-after-a-change, links-to-a-pipe, blank-past-column-65535 (probably mended by wrap-off-in-results: test it),
   code-span-places-crlf, back-to-the-row-in-a-changed-file,
   lower-screen-keeps-cursor, blank-last-line-after-reload,
-  heading-letter-over-reload, prompt-over-several-reloads, long-line-reload-cost, fmt-in-parts.
+  heading-letter-over-reload, prompt-over-several-reloads, long-line-reload-cost, fmt-in-parts, click-keeps-the-view,
+  undrawn-match-in-a-tall-row, csv-breaks-and-quotes,
+  filter-key-in-vi (last).
 * **Waiting for CI runs:** long-line-budgets-on-runners (five in a row, from the first run on
   `main` after 2026-12-25); tags-hostile-on-runners (five in a row, from run 51637303209);
   stdin-pipe-test-macos (one on an arm64 Mac).
-* **Asked of Andreas 12-26:** a finder as the list of panes (send-picks-the-pane);
-  keys for links and results in the less profile (less-follows-links).
+* **For Andreas to try:** `untracked/demos-2026-12-26.md`, ten minutes. When it suits: codegraph on
+  Windows (question 15 of code 3's notes).
 * **Waiting for Andreas ("later"):** release 5's record-view-scroll and the try in Ptyxis; all of
   release 4 (release-builds, release-pipeline, packages, user-guide-install); term 6's windows-file-links.
 
@@ -64,10 +77,6 @@ history, `main` merged in, `red` and full `ci`, merge, "Verified" paragraph, pus
 6. A change to the view or the history is reviewed **before** its merge,
    with random sequences compared with `main`: each has found something.
 
-## Waiting on Andreas
-* **Asked when it suits:** codegraph on Windows (question 15 of code 3's notes): its risk is
-  gone since windows-cmd-finds-its-own.
-
 ## How to verify on this machine (the incus container)
 
 * Run cargo and tests as `nice -n 19 ionice -c3 taskset -c 0-7,10-31`,
@@ -75,10 +84,10 @@ history, `main` merged in, `red` and full `ci`, merge, "Verified" paragraph, pus
   off the host's faulty CPUs 8 and 9. Brief agents the same.
 * Andreas's `pathlamp` runs `~/devel/pathlamp/target/release/pathlamp`, the
   same path on the host: rebuild it here after merges.
-* At most two story worktrees, in `../pathlamp-wt/`; keep 60 GB free. A
-  worktree's `target/` grows to 70-110 GB; `main`'s `target/debug` (50 GB
-  after a full run) may be deleted when the disk is low. A full `ci` beside a stress run filled it on 12-25, which stops the
-  host too: one full build at a time, and never beside a stress run.
+* **Disk:** a `ci` or `red` of a viewer story grows a `target/` to 170-220 GB. Start one only with 120 GB
+  free, one at a time, never beside a stress run; keep 60 GB free; delete a worktree when it is
+  merged. `main`'s `target/debug` may be deleted. A red check beside an implementer: in a worktree
+  of its own, on fixed commits.
 * `python3 untracked/tools/prune.py <worktree>` deletes superseded test programs
   (20 to 50 GB each time): between a red check and the suite, never during a stress run
   (it took a program from one on 12-25).

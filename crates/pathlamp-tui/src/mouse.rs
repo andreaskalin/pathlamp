@@ -494,18 +494,14 @@ fn doc_cell(view: &ViewState, x: usize, row: usize) -> Option<DocCell> {
     })
 }
 
-/// The column of `line` drawn `x` columns right of the gutter, as
-/// [`crate::view::render_screen`] draws a line: from its start, or,
-/// when it moves sideways in the `avail` columns
-/// ([`DocView::moves_sideways`]), its frozen columns in place and the rest
-/// from the scroll offset on. It may be right of the line's end, where the
-/// line has nothing: no source and no link.
+/// The column of `line` drawn `x` columns right of the gutter in the
+/// `avail` columns there ([`DocView::shown_columns`]). It may be right of
+/// the line's end, where the line has nothing: no source and no link.
 fn layout_col(area: &DocView, line: &Line, x: usize, avail: usize) -> Option<usize> {
-    let frozen = area.frozen_width(line).min(avail);
-    if x < frozen || !area.moves_sideways(line, avail) {
-        Some(x)
-    } else {
-        x.checked_add(area.hscroll)
+    let [frozen, scrolled] = area.shown_columns(line, avail);
+    match x.checked_sub(frozen.len()) {
+        Some(beside) => scrolled.start.checked_add(beside),
+        None => Some(x),
     }
 }
 

@@ -1,0 +1,29 @@
+# A match in a link's address in a tall table row shows the link
+
+As a reader who searches a table
+I want a match in text that is not drawn to show the text beside it
+so that I see where in a long cell it is.
+
+## Refinement
+
+* **Found 2026-12-26** by the second review of table-padding-cost; older. A row of a table whose wide
+  cell ends in `[lnk](zurl)`: a search for `lnk` goes to the line that draws it, a search for `zurl`
+  to the first line of the row, 64 lines up. The same for a `nav.goto` on a closing `**`, a backtick,
+  a `)` or the last `|`, and in a header row.
+* `drawn_in_table_row` in `crates/pathlamp-tui/src/window.rs`: the position map answers with the next
+  text, which is in the next row, or in the next cell on the row's first line.
+* Settled: the line of the last text drawn before the place in the same cell; where the cell has none
+  before it, that of the first text after it in the cell.
+
+## Acceptance criteria
+
+- [ ] A search for text in a link's address deep in a tall row shows the link, when its cell is the
+      last of the row and when another follows, in markdown with the table capped and with wrap on.
+- [ ] A place in the bar after a cell shows the end of that cell; one in an empty cell shows the
+      row's first line.
+- [ ] A place that is drawn is found as before.
+
+## Execution notes
+
+* **Crates:** pathlamp-tui. **Split roles** (P100). After table-padding-cost.
+* **Points:** 2. **Model:** sonnet, both.

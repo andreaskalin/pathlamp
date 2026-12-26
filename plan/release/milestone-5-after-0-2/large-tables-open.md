@@ -24,6 +24,10 @@ so that the viewer does not stand still and take gigabytes.
   the parser (`widths` is there) and the heights measured apart; what a cell costs in the model and
   in the layout (spans, runs, the map back to the source); a large markdown table and the formatted
   JSON lines have the same shape; what `render` writes may go out a piece at a time.
+* From the review of table-padding-cost (2026-12-26): a CSV file whose first record is one cell of a
+  third of the file and very many short fields still costs more than its size: 128, 256 and 512 kB
+  take 1.5, 5.7 and 15.3 s of CPU and 0.3, 0.7 and 2.0 GB (before that story: 8.6 s for 128 kB). By
+  reading, it is the wide cell's lines times the columns, about the size to the power 1.5.
 * 8 points or more: split at the adjustment.
 
 ## Acceptance criteria

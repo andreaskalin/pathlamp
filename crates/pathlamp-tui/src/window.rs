@@ -839,7 +839,7 @@ impl DocView {
         let Some(start) = start.map(|text| text.start) else {
             return self.locate_from(line);
         };
-        let found = self.locate_holding(line, start);
+        let found = self.locate_by(row_holding, line, start);
         let Some(at) = found.checked_sub(self.base) else {
             return found;
         };
@@ -947,16 +947,26 @@ impl DocView {
     /// The global layout line that holds source offset `offset`, which
     /// is on source line `line`: the last that starts at or before the
     /// offset and on or before the line, so that the second source line
-    /// of a joined paragraph is the paragraph's row. [`Self::locate_from`]
+    /// of a joined paragraph is the paragraph's row; in a table row that
+    /// wraps, the line that draws it ([`row_showing`]). [`Self::locate_from`]
     /// when no line does, or the one found ends before `line` (an offset
     /// that does not belong to the line); the window slides to hold it.
     pub(crate) fn locate_holding(&mut self, line: usize, offset: usize) -> usize {
+        self.locate_by(row_showing, line, offset)
+    }
+
+    /// [`Self::locate_holding`] with the line of the layout that `row` finds.
+    fn locate_by(
+        &mut self,
+        row: fn(&Layout, usize, usize) -> Option<usize>,
+        line: usize,
+        offset: usize,
+    ) -> usize {
         let pieces = self.pieces_of_line(line);
         let last = pieces.end.saturating_sub(1).max(pieces.start);
         let piece = self.block_of_offset(offset).clamp(pieces.start, last);
         self.hold_around(piece, 3);
-        let found = row_holding(&self.layout, line, offset);
-        match found {
+        match row(&self.layout, line, offset) {
             Some(index) => self.base + index,
             None => self.locate_from(line),
         }
@@ -1099,10 +1109,30 @@ impl DocView {
 
 /// The line of `layout` that holds source offset `offset`, which is on
 /// source line `line`; see [`DocView::locate_holding`].
-pub(crate) fn row_holding(layout: &Layout, line: usize, offset: usize) -> Option<usize> {
+fn row_holding(layout: &Layout, line: usize, offset: usize) -> Option<usize> {
     let holds = |l: &Line| l.source.start.offset <= offset && l.source.start.line <= line;
     let found = layout.lines.iter().rposition(holds)?;
     (layout.lines[found].source.end.line >= line).then_some(found)
+}
+
+/// [`row_holding`], but in a table row of several lines the one that draws
+/// the character at `offset`: the source of such a row's first line is all of
+/// the row's, and its other lines are at its end. An offset that draws nothing
+/// is on the line with the row's next text, or on its last.
+pub(crate) fn row_showing(layout: &Layout, line: usize, offset: usize) -> Option<usize> {
+    let held = row_holding(layout, line, offset)?;
+    Some(drawn_in_table_row(layout, held, offset).unwrap_or(held))
+}
+
+/// The line that shows source `offset` in the table row that line `at` of
+/// `layout` is of, as the position map has it; `None` when no line of the row
+/// does, or `at` is of no table.
+pub(crate) fn drawn_in_table_row(layout: &Layout, at: usize, offset: usize) -> Option<usize> {
+    let row = layout.lines.get(at)?;
+    row.row?;
+    let drawn = layout.map.to_cell(offset)?.line;
+    let line = layout.lines.get(drawn)?;
+    (line.row == row.row && line.block == row.block).then_some(drawn)
 }
 
 /// How many lines just above line `at` of `layout` show the same source

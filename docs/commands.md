@@ -1854,7 +1854,7 @@ Result: object {line, top} or any
 
 Layer: view · Stability: unstable
 
-Scrolls the lines wider than the document area sideways: by `count` columns (signed), or to `offset` (from 0), one of the two. Stops at 0 and at the widest line's end. A table's first column stays in place. In a source, text or results document that wraps its lines, an offset above 0 shows every line chopped from that column, and 0 wraps them again. Returns the new `offset`. Error 1006 (view.no_client) when no client is attached, invalid parameters when neither or both are given.
+Scrolls the lines wider than the document area sideways: by `count` columns (signed), or to `offset` (from 0), one of the two. Stops at 0 and at the widest line's end. A table's first column stays in place, unless it leaves fewer than 9 columns for the others. In a source, text or results document that wraps its lines, an offset above 0 shows every line chopped from that column, and 0 wraps them again. Returns the new `offset`. Error 1006 (view.no_client) when no client is attached, invalid parameters when neither or both are given.
 
 | Parameter | Required | Type | Default | Description |
 | --- | --- | --- | --- | --- |
