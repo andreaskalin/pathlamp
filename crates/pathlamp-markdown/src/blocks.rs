@@ -362,7 +362,7 @@ impl<'t> Ctx<'t> {
         let at = ast.sourcepos;
         match &ast.value {
             NodeValue::Table(_) => Some(self.last_column(at.end.line)),
-            NodeValue::ThematicBreak => Some(self.last_column(at.start.line)),
+            NodeValue::ThematicBreak(_) => Some(self.last_column(at.start.line)),
             NodeValue::CodeBlock(code) if !code.fenced => {
                 let line = at.start.line + line_endings(code.literal.trim_end());
                 let text = self.text.line_text(line).unwrap_or("");
@@ -423,6 +423,8 @@ impl<'t> Ctx<'t> {
                     AlertType::Important => AlertKind::Important,
                     AlertType::Warning => AlertKind::Warning,
                     AlertType::Caution => AlertKind::Caution,
+                    // The list can grow; these five are what GitHub has.
+                    _ => AlertKind::Note,
                 },
             },
             NodeValue::CodeBlock(c) => {
@@ -447,7 +449,7 @@ impl<'t> Ctx<'t> {
                     .collect(),
                 widths: Vec::new(),
             },
-            NodeValue::ThematicBreak => BlockKind::Rule,
+            NodeValue::ThematicBreak(_) => BlockKind::Rule,
             NodeValue::HtmlBlock(_) => BlockKind::Html,
             NodeValue::FootnoteDefinition(f) => BlockKind::Footnote {
                 label: f.name.clone(),
@@ -512,7 +514,7 @@ impl<'t> Ctx<'t> {
     fn row(&self, node: Node<'_>, table: usize, around: &[Container]) -> Row {
         let ast = node.data();
         let line = ast.sourcepos.start.line;
-        let is_header = matches!(ast.value, NodeValue::TableRow(true));
+        let is_header = matches!(&ast.value, NodeValue::TableRow(row) if row.header);
         let prefix = prefix(self.read_line(line), line, around);
         let first = self.line_bytes(line).0;
         let end = first + self.read_line(line).len();

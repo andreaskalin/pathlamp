@@ -308,10 +308,10 @@ impl Ctx<'_> {
                 NodeValue::HtmlInline(h) => {
                     Span::new(SpanKind::Text, range, h.as_str()).with_class("html.inline")
                 }
-                NodeValue::Emph | NodeValue::Strong | NodeValue::Strikethrough => {
+                NodeValue::Emph(_) | NodeValue::Strong(_) | NodeValue::Strikethrough(_) => {
                     let kind = match ast.value {
-                        NodeValue::Emph => SpanKind::Emphasis,
-                        NodeValue::Strong => SpanKind::Strong,
+                        NodeValue::Emph(_) => SpanKind::Emphasis,
+                        NodeValue::Strong(_) => SpanKind::Strong,
                         _ => SpanKind::Strike,
                     };
                     if depth >= MAX_SPAN_DEPTH {
