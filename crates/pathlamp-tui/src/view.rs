@@ -46,7 +46,9 @@ use pathlamp_core::command::{
     CommandSpec, Error, Layer, NoParams, RegisterError, Registry, Stability,
 };
 use pathlamp_core::{Edition, Session};
-use pathlamp_layout::{BlockMode, Glyphs, Layout, LayoutOptions, Line, Run, TableStage, layout};
+use pathlamp_layout::{
+    BlockMode, Glyphs, Layout, LayoutOptions, Line, Run, TableLayout, TableStage, layout,
+};
 use pathlamp_platform::paths;
 use pathlamp_term::Background;
 use pathlamp_term::mouse::Reporting;
@@ -918,12 +920,27 @@ impl DocView {
         table.or_else(code).unwrap_or(0)
     }
 
+    /// Whether `line` is drawn from the scroll offset on in `avail` columns,
+    /// but for its frozen ones: it is wider than they are, or it is a row
+    /// that ends early in a table whose header is, so that its cells stay
+    /// under their columns.
+    pub(crate) fn moves_sideways(&self, line: &Line, avail: usize) -> bool {
+        let header = || {
+            let scrolls = |table: &TableLayout| table.block == line.block && table.frozen.is_some();
+            let table = self.layout.tables.iter().find(|table| scrolls(table))?;
+            let mut lines = self.layout.lines.iter();
+            lines.find(|line| line.block == table.block)
+        };
+        self.hscroll != 0
+            && (is_wider(line, avail) || header().is_some_and(|header| is_wider(header, avail)))
+    }
+
     /// The columns of `line` that the `avail` columns right of the gutter
     /// show, `avail` of them, also past the line's end: its first ones, or
-    /// in a line wider than that scrolled sideways the frozen ones and those
-    /// from the scroll offset on.
+    /// in a line that moves sideways ([`DocView::moves_sideways`]) the
+    /// frozen ones and those from the scroll offset on.
     pub(crate) fn shown_columns(&self, line: &Line, avail: usize) -> [std::ops::Range<usize>; 2] {
-        if self.hscroll == 0 || !is_wider(line, avail) {
+        if !self.moves_sideways(line, avail) {
             return [0..avail, avail..avail];
         }
         let frozen = self.frozen_width(line).min(avail);
@@ -2712,12 +2729,11 @@ fn render_body(view: &ViewState, size: Size) -> Screen {
             let place = (x, y, gutter - mark_width);
             crate::gutter::draw(&mut screen.buffer, &view.theme, place, line, previous);
         }
-        let width = line_width(line);
-        if hscroll == 0 || width <= avail {
+        if hscroll == 0 || !area.moves_sideways(line, avail) {
             paint(&mut screen, left, y, index, line);
             continue;
         }
-        let reach = u16::try_from(width).unwrap_or(u16::MAX);
+        let reach = u16::try_from(line_width(line)).unwrap_or(u16::MAX);
         let mut row = Screen::empty(Rect::new(0, 0, reach, 1));
         paint(&mut row, 0, 0, index, line);
         let frozen = area.frozen_width(line).min(avail);
