@@ -50,8 +50,8 @@ const COMMAND: &str = "doc.draw";
 /// The language of the code blocks that are diagrams.
 const LANGUAGE: &str = "mermaid";
 
-/// How many drawings of all documents are under way before a client
-/// starts no more: each has a thread of its own.
+/// How many threads of all documents draw before a client starts no more,
+/// those of cancelled jobs included: they run to the end of their drawing.
 const MAX_RUNNING: usize = 4;
 
 /// How many answers are kept of a text for each block that has it.
@@ -59,6 +59,14 @@ const KEPT: usize = 8;
 
 /// What a worker calls before it draws; a test holds it.
 type Hold = Arc<dyn Fn() + Send + Sync>;
+
+/// What a worker has while it draws: the hook to call first, and what its
+/// thread is counted by.
+#[derive(Clone)]
+struct Begin {
+    hold: Option<Hold>,
+    thread: Arc<()>,
+}
 
 /// A drawing, or why there is none.
 type Answer = Result<Arc<TextDrawing>, NotDrawn>;
@@ -111,6 +119,8 @@ struct Diagrams {
     blocks: BTreeMap<BlockId, usize>,
     texts: Vec<Text>,
     rooms: Option<Rooms>,
+    /// Whether a drawing was not started, for [`MAX_RUNNING`].
+    put_off: bool,
 }
 
 /// The slot of the drawings, by document path, and of the jobs making
@@ -119,6 +129,8 @@ struct Diagrams {
 pub(crate) struct Drawings {
     of: HashMap<String, Diagrams>,
     hold: Option<Hold>,
+    /// Held by every worker for as long as its thread draws.
+    threads: Arc<()>,
 }
 
 impl Drawings {
@@ -163,11 +175,11 @@ impl Drawings {
         Self::with(registry, |drawings, jobs| {
             jobs.collect();
             drawings.settle(jobs);
-            let hold = drawings.hold.clone();
+            let begin = drawings.begin();
             if !open {
                 let source = source_of(document, block).into();
                 let answer = Arc::default();
-                let running = spawn(jobs, hold, &block.id, &source, size, answer, false);
+                let running = spawn(jobs, begin, &block.id, &source, size, answer, false);
                 return Some(running.job);
             }
             let diagrams = drawings.diagrams(document, jobs);
@@ -182,7 +194,7 @@ impl Drawings {
                 let known = text.answer(size).map(OnceLock::from);
                 Arc::new(known.unwrap_or_default())
             });
-            let running = spawn(jobs, hold, &block.id, &text.source, size, answer, false);
+            let running = spawn(jobs, begin, &block.id, &text.source, size, answer, false);
             let job = running.job.clone();
             text.running.push(running);
             Some(job)
@@ -195,6 +207,20 @@ impl Drawings {
         let diagrams = self.of.get(&document.path)?;
         let mut running = diagrams.texts.iter().flat_map(|text| &text.running);
         running.next().map(|r| r.job.job.as_str())
+    }
+
+    /// Whether a drawing for the client of `document` waits for a thread to
+    /// end, maybe of a job that is cancelled and so can not be waited for.
+    pub(crate) fn puts_off(&self, document: &Document) -> bool {
+        self.of.get(&document.path).is_some_and(|of| of.put_off)
+    }
+
+    /// What a worker is given.
+    fn begin(&self) -> Begin {
+        Begin {
+            hold: self.hold.clone(),
+            thread: Arc::clone(&self.threads),
+        }
     }
 
     /// Runs `f` with the slot and the jobs, the slot taken out while it
@@ -281,9 +307,9 @@ impl Drawings {
         glyphs: layout::Glyphs,
         jobs: &mut Jobs,
     ) -> layout::Drawings {
-        let hold = self.hold.clone();
-        let texts = self.of.values().flat_map(|of| &of.texts);
-        let mut under_way: usize = texts.map(|text| text.running.len()).sum();
+        let begin = self.begin();
+        // The slot's own and the one just taken are no thread's.
+        let mut under_way = Arc::strong_count(&self.threads) - 2;
         let diagrams = self.diagrams(document, jobs);
         diagrams.measure(document, width, measured, glyphs);
         let rooms = diagrams.rooms.iter().flat_map(|rooms| &rooms.cells);
@@ -300,15 +326,22 @@ impl Drawings {
                 Err(size) => missing.push((id, at, size)),
             }
         }
+        let mut put_off = false;
         for (id, at, size) in missing {
             let text = &mut diagrams.texts[at];
-            if under_way < MAX_RUNNING && text.running.is_empty() {
-                let (hold, answer) = (hold.clone(), Arc::default());
-                let running = spawn(jobs, hold, id, &text.source, size, answer, true);
-                text.running.push(running);
-                under_way += 1;
+            if !text.running.is_empty() {
+                continue;
             }
+            if under_way >= MAX_RUNNING {
+                put_off = true;
+                break;
+            }
+            let (begin, answer) = (begin.clone(), Arc::default());
+            let running = spawn(jobs, begin, id, &text.source, size, answer, true);
+            text.running.push(running);
+            under_way += 1;
         }
+        diagrams.put_off = put_off;
         drawn
     }
 
@@ -349,6 +382,7 @@ impl Diagrams {
             blocks: blocks.collect(),
             texts,
             rooms: None,
+            put_off: false,
         }
     }
 
@@ -445,7 +479,7 @@ impl Text {
 /// nothing yet, it draws `source` first, or waits for the job that does.
 fn spawn(
     jobs: &mut Jobs,
-    hold: Option<Hold>,
+    begin: Begin,
     block: &str,
     source: &Arc<str>,
     size: Size,
@@ -456,8 +490,10 @@ fn spawn(
         let (source, block) = (Arc::clone(source), block.to_owned());
         let answer = Arc::clone(&answer);
         Box::new(move |_| {
+            // Dropped before the end of the job is told, also by a panic.
+            let _thread = begin.thread;
             let answer = answer.get_or_init(|| {
-                if let Some(hold) = hold {
+                if let Some(hold) = begin.hold {
                     hold();
                 }
                 mermaid_text(&source, size.width, size.glyphs).map(Arc::new)

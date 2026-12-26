@@ -411,8 +411,14 @@ impl Session {
     ) -> pathlamp_layout::Drawings {
         loop {
             let drawn = self.drawings(document, width, measured, glyphs);
-            let slot = self.registry.state::<Drawings>();
-            let Some(job) = slot.and_then(|slot| slot.awaited(document)) else {
+            let Some(slot) = self.registry.state::<Drawings>() else {
+                return drawn;
+            };
+            let Some(job) = slot.awaited(document) else {
+                if slot.puts_off(document) {
+                    std::thread::sleep(Duration::from_millis(1));
+                    continue;
+                }
                 return drawn;
             };
             let job = job.to_owned();
