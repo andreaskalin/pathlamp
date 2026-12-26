@@ -40,30 +40,28 @@ history, `main` merged in, `red` and full `ci`, merge, "Verified" paragraph, pus
 * **Phases 1 to 4 (0.2) are closed.** Phase 5 (0.3) has release 4 (installing without cargo), release 5
   (after 0.2.0; **new findings go there**) and term 6 (platforms) open.
 * **In progress, worktrees in `../pathlamp-wt/`:**
-  * `send-key` (send-key, `S` and `view.send`): **done**: built, opus review mended, diff read, `main` merged in
-    (`bd853d8c`), no agent. Left, when the other session gives the turn: `red` of its 18 commits (`git log
-    main..send-key --grep='^red:'`; `red_each.py` in `red-callers`), full `ci`, merge, tick, push, rebuild
+  * `send-key` (send-key, `S` and `view.send`): **done**, reviewed and read. Left: `red` of its 18 commits (running since
+    21:10, results in `~/.claude/jobs/73a2bd37/tmp/red-skey/`), full `ci`, merge, tick, push, rebuild
     `target/release/pathlamp`, and a demo of `S` and the list of panes in place of section 5 and "Not yet"
     in `untracked/demos-2026-12-26.md` (tried with a fake first; only Andreas can try a real zellij).
-  * `csv-quotes` (csv-breaks-and-quotes): tests written (`red:` 4), rule settled in the story; **an opus
-    implementer is at work** and reports which way it took, counts and cost. Then: diff read, opus review
-    (it changes where clicks and searches land), `red`, `ci`, merge.
-  * `rust-version` (rust-version-is-true) and `empty-task` (empty-task-then-definition, tests only): **done**, read;
-    left: `red` for the first (d90205dd 6597a276 8216dfe3), one `ci` together with another story, merge.
-  * `prompt-words` (prompt-open-says-its-words), `panic-frame` (panic-in-a-frame): test writers at work.
-  * `red-callers`: a detached worktree for red checks; delete it when send-key is merged. No report from
-    an agent? See `git log` and `git status` in its worktree, and start a new one on the story file.
+  * `csv-quotes` (csv-breaks-and-quotes): implemented and read, `main` merged in; an opus review is at work. Then mend,
+    `red` (579bcb08 2dc5909d 11b429d5 a5e0abcd e865e2c2 5b432dc3 509a102b), `ci`, merge.
+  * **Merged into `send-key` already, for one `ci` of all:** rust-version-is-true, empty-task-then-definition,
+    prompt-open-says-its-words, red-runs-the-commits-own-tests (`red` runs only the commit's own tests), daily-ci-only-after-a-change,
+    test-program-died-on-macos (first criterion; the second needs runs on GitHub). The red commits of the last four are checked with the new tool after the `ci`; rust-version's run with send-key's.
+  * `panic-frame` (panic-in-a-frame): implemented and read; an opus review is at work. Then `red`, `ci`, merge.
+  * `red-callers`, `red-two`: detached, for red checks; delete them after. No report from an agent? See `git log` and `git status` in its worktree, and start a new one on the story file.
 * **Ready to do, release 5:** large tables (after csv-quotes): table-measured-without-layout, table-rows-as-pieces, large-tables-open,
   plain-cell-costs-little, wide-cell-beside-many-columns, large-file-parsed-beside-the-loop (a contract to settle);
   long-list-measured, two-letter-hint-cut, copy-refused-in-vte,
-  test-program-died-on-macos (the first criterion), daily-ci-only-after-a-change, links-to-a-pipe, blank-past-column-65535 (probably mended by wrap-off-in-results: test it),
+  links-to-a-pipe, blank-past-column-65535 (probably mended by wrap-off-in-results: test it),
   code-span-places-crlf, back-to-the-row-in-a-changed-file,
   lower-screen-keeps-cursor, blank-last-line-after-reload,
   heading-letter-over-reload, prompt-over-several-reloads, long-line-reload-cost, fmt-in-parts, click-keeps-the-view,
   undrawn-match-in-a-tall-row, empty-list-asks-its-project, history-pane-current-line, command-line-history-kept, tmux-buffer-left-behind, tab-selects-what-is-seen,
   prompt-over-a-record and filter-key-in-vi (last). continued-without-a-stop (after panic-in-a-frame).
 * **Waiting for CI runs:** long-line-budgets-on-runners (five in a row, from the first run on
-  `main` after 2026-12-25); tags-hostile-on-runners (five in a row, from run 51637303209);
+  `main` after 2026-12-25); tags-hostile-on-runners (five in a row, from run 51637303209); daily-ci-only-after-a-change (one full run, one skipped);
   stdin-pipe-test-macos (one on an arm64 Mac).
 * **For Andreas to try:** `untracked/demos-2026-12-26.md`, ten minutes. When it suits: codegraph on
   Windows (question 15 of code 3's notes).
@@ -97,7 +95,7 @@ history, `main` merged in, `red` and full `ci`, merge, "Verified" paragraph, pus
   of its own, on fixed commits (tests may get the fixed binary otherwise).
 * `python3 untracked/tools/prune.py <worktree>` deletes superseded test programs
   (20 to 50 GB each time): between a red check and the suite, never during a stress run
-  (it took a program from one on 12-25).
+  (12-25).
 * Agents never run `cargo xtask ci`, `red`, `stress` or `cargo mutants`;
   the orchestrator runs them, the full suite before a push.
 * Split roles for every story with behaviour (P100). The orchestrator may
