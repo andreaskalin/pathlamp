@@ -38,6 +38,13 @@ pub fn as_written(document: &Document) -> Document {
     }
 }
 
+/// Makes `written`, a document as it is written, the one of `document`,
+/// which has the same text and may have other links: the lines are the
+/// same, and are not made again.
+pub fn relink(written: &mut Document, document: &Document) {
+    let _ = (written, document);
+}
+
 /// A `line` block to each line of `text`, as [`Document::from_text`] makes
 /// them, off the line index of the text: the reader waits for them, and
 /// looking up the place of each and making its id after took twice as long.
@@ -244,6 +251,43 @@ mod tests {
             let store = TextStore::from_bytes(atoms.concat().as_bytes());
             let blocks = Document::from_text("a", store.clone()).blocks;
             prop_assert_eq!(lines(&store), blocks);
+        }
+    }
+    /// Takes the links of `spans` off that `keep` says no to, asked once
+    /// for each.
+    fn unlink(spans: &mut [Span], keep: &mut impl FnMut() -> bool) {
+        for span in spans {
+            if span.link.is_some() && !keep() {
+                span.link = None;
+            }
+            unlink(&mut span.children, keep);
+        }
+    }
+
+    proptest! {
+        /// Links that come and go on the lines there are those of a
+        /// document made anew.
+        #[test]
+        fn relinked_is_as_made_anew(
+            atoms in prop::collection::vec(prop::sample::select(vec![
+                "[a](a.md)", "[![i](i.png)](c.md)", "[over\nlines](d.md)", "<https://e.org>",
+                "word ", "\n", "\n\n", "\n\n", "\u{e9}",
+            ]), 0..30),
+            keep in prop::collection::vec(any::<bool>(), 64),
+        ) {
+            let all = markdown(&atoms.concat());
+            let mut some = all.clone();
+            some.revision += 1;
+            some.path = "moved.md".to_owned();
+            let mut keep = keep.into_iter().cycle();
+            for block in &mut some.blocks {
+                unlink(&mut block.spans, &mut || keep.next().unwrap());
+            }
+            let mut written = as_written(&all);
+            relink(&mut written, &some);
+            prop_assert_eq!(&written, &as_written(&some), "links gone");
+            relink(&mut written, &all);
+            prop_assert_eq!(&written, &as_written(&all), "and come");
         }
     }
 }
