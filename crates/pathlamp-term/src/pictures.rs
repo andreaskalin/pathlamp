@@ -33,9 +33,13 @@ const CHUNK: usize = 4096 / 4 * 3;
 /// not show the picture before a later cell is written.
 const REPAINT: Duration = Duration::from_millis(100);
 
-/// The most bytes of pictures the terminal is to keep, unless more are
-/// shown at once.
-const STORE: usize = 64 * 1024 * 1024;
+/// The most the terminal is to keep of pictures, unless more is shown at
+/// once. kitty drops pictures by itself above some 320 MB of pixels, and
+/// does not say so.
+const STORE: Size = Size {
+    png: 64 * 1024 * 1024,
+    pixels: 160 * 1024 * 1024,
+};
 
 /// The id of the first picture. All ids have ten digits: one cut off is
 /// not another's, and a program before this one that numbers its
@@ -70,6 +74,13 @@ impl Picture {
 
     fn id(&self) -> u32 {
         self.0.id
+    }
+
+    fn size(&self) -> Size {
+        Size {
+            png: self.png().len() as u64,
+            pixels: (u64::from(self.width()) * u64::from(self.height())).saturating_mul(4),
+        }
     }
 
     /// The PNG, as it was given.
@@ -152,11 +163,33 @@ pub(crate) struct Painted {
     pub(crate) run: Vec<u8>,
 }
 
+/// The bytes of pictures, as they are sent and as the terminal keeps
+/// them: four for a pixel.
+#[derive(Debug, Clone, Copy, Default)]
+struct Size {
+    png: u64,
+    pixels: u64,
+}
+
+impl Size {
+    fn plus(self, other: Size) -> Size {
+        Size {
+            png: self.png.saturating_add(other.png),
+            pixels: self.pixels.saturating_add(other.pixels),
+        }
+    }
+
+    /// Whether either is more than in `limit`.
+    fn exceeds(self, limit: Size) -> bool {
+        self.png > limit.png || self.pixels > limit.pixels
+    }
+}
+
 /// A picture the terminal has, or may have some or all of.
 #[derive(Debug)]
 struct Held {
     id: u32,
-    bytes: usize,
+    size: Size,
     /// All of it is there, for certain: it can be placed.
     whole: bool,
     /// The size of a cell when it was last shown.
@@ -323,7 +356,7 @@ impl Engine {
             .iter()
             .map(|placement| &placement.picture)
             .find(|picture| !self.has(picture));
-        if self.stored_with(next) > STORE
+        if self.stored_with(next).exceeds(STORE)
             && let Some(oldest) = self.longest_not_shown()
         {
             return Some(Act::Forget(oldest));
@@ -402,7 +435,7 @@ impl Engine {
             self.held.retain(|held| held.id != picture.id());
             self.held.extend(self.cell.map(|cell| Held {
                 id: picture.id(),
-                bytes: picture.png().len(),
+                size: picture.size(),
                 whole: false,
                 cell,
                 frame: self.frames,
@@ -430,14 +463,14 @@ impl Engine {
             .any(|placement| placement.picture.id() == id)
     }
 
-    /// The bytes the terminal keeps, or may keep, once it has `next` too.
-    fn stored_with(&self, next: Option<&Picture>) -> usize {
+    /// What the terminal keeps, or may keep, once it has `next` too.
+    fn stored_with(&self, next: Option<&Picture>) -> Size {
         let others = self
             .held
             .iter()
             .filter(|held| next.is_none_or(|next| next.id() != held.id));
-        let next = next.map_or(0, |next| next.png().len());
-        others.map(|held| held.bytes).sum::<usize>() + next
+        let next = next.map_or(Size::default(), Picture::size);
+        others.map(|held| held.size).fold(next, Size::plus)
     }
 
     fn longest_not_shown(&self) -> Option<u32> {
@@ -779,7 +812,7 @@ mod tests {
     #[test]
     fn what_is_too_much_goes_once_it_is_not_shown_any_more() {
         let mut session = Session::new();
-        let photos = [0, 1].map(|n| picture(4, 2, STORE / 2 + 1 + n));
+        let photos = [0, 1].map(|n| picture(4, 2, STORE.png as usize / 2 + 1 + n));
         let shown = photos.each_ref().map(|photo| placed(photo, 4, 2));
         session.show(&shown);
         assert_eq!(count(&session.send(), "d"), 0);
