@@ -226,13 +226,25 @@ impl Session {
     /// known now: no jump and no history entry, and the reader's place on
     /// its entry. Only a list that a `sym.*` command made and whose answer
     /// was not complete, `None` for any other; an error leaves it as it
-    /// was. For a client whose reader has the list in front when what it
-    /// waited for is there. Not a command.
+    /// was. When the index of the list's project is not there, the list is
+    /// left as it is and the index awaited, started again when another
+    /// project's took its place. For a client whose reader has the list in
+    /// front when what it waited for is there. Not a command.
     #[doc(hidden)]
     pub fn fill_list(&mut self, path: &str) -> Option<Result<FilledList, Error>> {
         let filled = commands::fill_list(&mut self.registry, path);
         self.settle(true);
         filled
+    }
+
+    /// The root of the project that a name on `line` of the open `results`
+    /// document `path` is looked up in, as `sym.definition` does there: that
+    /// of the file the line links to, else the one the list was made for.
+    /// `None` for any other document. For a client that asks again what was
+    /// asked there. Not a command.
+    #[doc(hidden)]
+    pub fn project_in_list(&self, path: &str, line: usize) -> Option<PathBuf> {
+        commands::project_in_list(self.open(), path, line)
     }
 
     /// Whether `session.close` has run. The session's owner ends it

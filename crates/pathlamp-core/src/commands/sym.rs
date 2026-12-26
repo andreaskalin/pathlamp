@@ -61,6 +61,7 @@ mod fill;
 
 pub use fill::FilledList;
 pub(crate) use fill::fill as fill_list;
+pub(super) use fill::forget as forget_list;
 use fill::{Question, Unfinished};
 
 #[derive(Deserialize, JsonSchema)]
@@ -330,33 +331,45 @@ fn root_here(open: &Open, line: Option<usize>, last_indexed: Option<&Path>) -> P
         return default_root(open);
     };
     let line = line.or_else(|| open.location().map(|location| location.pos.line));
-    let target = line
-        .and_then(|line| document.blocks.get(line.checked_sub(1)?))
-        .and_then(|block| block.spans.iter().find_map(|span| span.link.as_ref()))
-        .map(|link| link.target.as_str());
-    let file = target.map(|target| resolve_written(open.sight(), target, open.written(document)));
+    line.and_then(|line| root_of_entry(open, document, line))
+        .or_else(|| last_indexed.map(Path::to_path_buf))
+        .unwrap_or_else(|| default_root(open))
+}
+
+/// The project root of the file that `line` of the `results` document
+/// `document` links to; `None` for a line with no target, or one on
+/// another server than the list is about.
+fn root_of_entry(open: &Open, document: &Document, line: usize) -> Option<PathBuf> {
+    let block = document.blocks.get(line.checked_sub(1)?)?;
+    let link = block.spans.iter().find_map(|span| span.link.as_ref())?;
+    let file = resolve_written(open.sight(), &link.target, open.written(document));
     // To find the root of a file is to look at it.
-    match file.filter(|file| !file.unchecked) {
-        Some(file) => canonical_root(&file.path),
-        None => last_indexed.map_or_else(|| default_root(open), Path::to_path_buf),
-    }
+    (!file.unchecked).then(|| canonical_root(&file.path))
+}
+
+/// The project that a name on `line` of the open `results` document `path`
+/// is looked up in: that of the file the line links to, else the one the
+/// list was made for. `None` for any other document.
+pub(crate) fn project_in_list(open: &Open, path: &str, line: usize) -> Option<PathBuf> {
+    let list = open.get(path).filter(|d| d.kind == DocumentKind::Results)?;
+    root_of_entry(open, list, line).or_else(|| open.project_of(path).map(Path::to_path_buf))
 }
 
 /// Starts the job that indexes `root`; one already indexing is
 /// cancelled first.
-fn start_index(context: &mut Context<'_, Open>, root: PathBuf, rebuild: bool) -> Handle {
-    let threshold = long_line_threshold(context);
-    let slot = indexing(context);
-    let before = slot.job();
-    let (work, done) = slot.plan(root.clone(), rebuild, threshold);
-    let jobs = jobs(context);
+fn start_index(registry: &mut Registry, root: PathBuf, rebuild: bool) -> Handle {
+    let threshold = threshold(registry);
+    let indexing = slot::<Indexing>(registry);
+    let before = indexing.job();
+    let (work, done) = indexing.plan(root.clone(), rebuild, threshold);
+    let jobs = slot::<Jobs>(registry);
     if let Some(before) = before {
         jobs.cancel(before);
     }
     let handle = jobs.spawn("sym.index", work);
     if let Some(started) = number(&handle.job) {
         jobs.when_done(started, done);
-        indexing(context).started(started, root);
+        slot::<Indexing>(registry).started(started, root);
     }
     handle
 }
@@ -838,15 +851,15 @@ fn checked(open: &Open, texts: &mut Texts, candidates: Vec<Symbol>) -> Vec<Check
 /// does, unless a job is indexing it now. Only in a session with a
 /// main loop, which collects the job: under `pathlamp run` the
 /// process would end before the index is there.
-fn ensure_index(context: &mut Context<'_, Open>, root: &Path) {
-    if !jobs(context).has_loop() {
+fn ensure_index(registry: &mut Registry, root: &Path) {
+    if !slot::<Jobs>(registry).has_loop() {
         return;
     }
-    let job = indexing(context).job_of(root);
-    if job.is_some_and(|job| jobs(context).table().state(job) == Some(State::Running)) {
+    let job = slot::<Indexing>(registry).job_of(root);
+    if job.is_some_and(|job| slot::<Jobs>(registry).table().state(job) == Some(State::Running)) {
         return;
     }
-    start_index(context, root.to_owned(), false);
+    start_index(registry, root.to_owned(), false);
 }
 
 /// What the session knows now of the project of the file at `path`,
@@ -911,7 +924,7 @@ fn definition_of(context: &mut Context<'_, Open>, named: Named) -> Result<Defini
     let mut found = definitions(context.registry_mut(), &named, Later::Take);
     let mut awaited = None;
     if !found.indexed {
-        ensure_index(context, &named.root);
+        ensure_index(context.registry_mut(), &named.root);
     }
     if !found.later.is_empty() {
         let later = std::mem::take(&mut found.later);
@@ -952,6 +965,16 @@ struct Definitions {
     later: Vec<Arc<dyn Provider>>,
     /// What those that answered later said.
     heard: Option<Hints>,
+}
+
+impl Definitions {
+    /// The `results` document of them, asked as `named`; `None` when there
+    /// are none.
+    fn document(&self, named: &Named) -> Option<Document> {
+        let name = &self.result.name;
+        (!self.checked.is_empty())
+            .then(|| definitions_document(name, &self.checked, &named.root, self.unread))
+    }
 }
 
 /// The definitions of `named`'s name, ranked and checked, the answers
@@ -1046,6 +1069,7 @@ fn follow(
         checked,
         unread,
         heard,
+        indexed,
         ..
     } = found;
     let name = &result.name;
@@ -1072,6 +1096,8 @@ fn follow(
             named: named.clone(),
             query: Query::Definitions(named.name.clone()),
             heard,
+            source: result.source.clone(),
+            indexed,
         };
         slot::<Unfinished>(context.registry_mut()).made(&id, question, result.complete);
         listed = true;
@@ -1166,8 +1192,8 @@ fn upgraded(registry: &mut Registry, named: &Named, query: Query, ran: Ran, star
             // question made is left alone.
             let path = &found.result.document.path;
             if slot::<Providers>(registry).shows(path, started, named.from.as_deref()) {
-                slot::<Unfinished>(registry).heard(path, hints);
-                slot::<Open>(registry).refill(found.result.document.clone());
+                let document = Some(found.result.document.clone());
+                fill::upgrade(registry, path, hints, document, &found.result.source);
             }
             (
                 serde_json::to_value(&found.result).unwrap_or(Value::Null),
@@ -1180,16 +1206,13 @@ fn upgraded(registry: &mut Registry, named: &Named, query: Query, ran: Ran, star
             // is this answer's now; one jumped to, or none, stays.
             let id = results_id(&found.result.name);
             if slot::<Providers>(registry).shows(&id, started, named.from.as_deref()) {
-                slot::<Unfinished>(registry).heard(&id, hints);
-                if !found.checked.is_empty() {
-                    let document = definitions_document(
-                        &found.result.name,
-                        &found.checked,
-                        &named.root,
-                        found.unread,
-                    );
-                    slot::<Open>(registry).refill(document);
-                }
+                fill::upgrade(
+                    registry,
+                    &id,
+                    hints,
+                    found.document(named),
+                    &found.result.source,
+                );
             }
             (
                 serde_json::to_value(&found.result).unwrap_or(Value::Null),
@@ -1335,7 +1358,7 @@ fn references(context: &mut Context<'_, Open>, p: &NameParams) -> Result<Referen
         heard,
     } = uses(context.registry_mut(), &named, Later::Take);
     if !indexed {
-        ensure_index(context, &named.root);
+        ensure_index(context.registry_mut(), &named.root);
     }
     let open = context.state_mut();
     if open.current().is_some() {
@@ -1344,6 +1367,8 @@ fn references(context: &mut Context<'_, Open>, p: &NameParams) -> Result<Referen
             query: Query::References(named.name.clone()),
             named,
             heard,
+            source: result.source.clone(),
+            indexed,
         };
         let path = &result.document.path;
         slot::<Unfinished>(context.registry_mut()).made(path, question, result.complete);
@@ -1412,7 +1437,7 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
         ),
         |context: &mut Context<'_, Open>, p: IndexParams| {
             let root = index_root(context.state_mut(), p.path.as_deref())?;
-            Ok::<_, Error>(start_index(context, root, p.rebuild))
+            Ok::<_, Error>(start_index(context.registry_mut(), root, p.rebuild))
         },
     )?;
     registry.register_with_context(

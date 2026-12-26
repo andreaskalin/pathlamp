@@ -70,11 +70,11 @@ pub(super) struct CallsResult {
 pub(super) struct Answer {
     pub(super) result: CallsResult,
     /// The session has an index of the root.
-    indexed: bool,
+    pub(super) indexed: bool,
     /// The providers whose answer comes later.
     pub(super) later: Vec<Arc<dyn Provider>>,
     /// What those that answered later said.
-    heard: Option<Hints>,
+    pub(super) heard: Option<Hints>,
 }
 
 fn word(direction: Direction) -> &'static str {
@@ -353,7 +353,7 @@ fn calls(
         heard,
     } = answer(context.registry_mut(), &named, direction, Later::Take);
     if !indexed {
-        ensure_index(context, &named.root);
+        ensure_index(context.registry_mut(), &named.root);
     }
     let query = query_of(&named, direction);
     let mut awaited = None;
@@ -382,6 +382,8 @@ fn calls(
             named,
             query,
             heard,
+            source: result.source.clone(),
+            indexed,
         };
         slot::<Unfinished>(context.registry_mut()).made(path, question, result.complete);
     }
