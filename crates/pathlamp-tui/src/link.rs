@@ -226,6 +226,17 @@ fn no_link() -> Error {
     )
 }
 
+/// Follows `link` as `view.follow` does the focused one, wherever it is:
+/// reports the cursor and the top line first, for the way back.
+pub(crate) fn follow_from_here(
+    context: &mut Context<'_, ViewState>,
+    link: &str,
+) -> Result<Value, Error> {
+    tell_place(context)?;
+    crate::results::note_followed(context, link);
+    follow_link(context, link)
+}
+
 /// Calls `nav.follow` with `link`; an external URL goes to the external
 /// URL policy.
 fn follow_link(context: &mut Context<'_, ViewState>, link: &str) -> Result<Value, Error> {
@@ -268,9 +279,7 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
                 _ if view.dir_current() => return enter_entry(context),
                 _ => return Err(no_link()),
             };
-            tell_place(context)?;
-            crate::results::note_followed(context, &link);
-            follow_link(context, &link)
+            follow_from_here(context, &link)
         },
     )
 }
