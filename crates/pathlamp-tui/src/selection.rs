@@ -69,6 +69,7 @@
 //! character in the range comes back as its visible replacement, since a
 //! selection's text is pasted into shells and editors.
 
+use std::cell::OnceCell;
 use std::ops::Range;
 use std::sync::Arc;
 
@@ -99,6 +100,8 @@ pub(crate) fn is_word_char(c: char) -> bool {
 pub(crate) struct Source {
     text: Arc<str>,
     starts: Vec<usize>,
+    /// The empty lines, from 1, once they are asked for.
+    empty: OnceCell<Vec<usize>>,
 }
 
 impl Source {
@@ -120,6 +123,7 @@ impl Source {
         Source {
             text: text.into(),
             starts,
+            empty: OnceCell::new(),
         }
     }
 
@@ -145,9 +149,26 @@ impl Source {
         self.starts.partition_point(|&s| s <= offset) - 1
     }
 
-    /// The last line, from 1, that is not empty; 1 without one.
-    pub(crate) fn last_line_written(&self) -> usize {
-        self.line_at(self.text.trim_end_matches(['\r', '\n']).len())
+    /// The line that is `count` lines after `line`, both from 1, with empty
+    /// lines not counted.
+    pub(crate) fn written_after(&self, line: usize, count: usize) -> usize {
+        let empty = self.empty.get_or_init(|| {
+            let lines = 1..=self.starts.len();
+            let empty = |line: &usize| self.line_text(*line).is_some_and(|text| text.is_empty());
+            lines.filter(empty).collect()
+        });
+        let after = &empty[empty.partition_point(|&empty| empty <= line)..];
+        // Each empty line up to the one looked for puts it a line further on.
+        let (mut low, mut high) = (0, after.len());
+        while low < high {
+            let middle = low + (high - low) / 2;
+            if after[middle] <= line + count + middle {
+                low = middle + 1;
+            } else {
+                high = middle;
+            }
+        }
+        line + if count == 0 { 0 } else { count + low }
     }
 
     /// The line, from 1, that `offset` is on.

@@ -28,6 +28,7 @@ use std::ops::Range;
 
 use pathlamp_layout::{Layout, Line};
 
+use crate::motion::{first_layout_line, last_layout_line, shows_line, shows_source};
 use crate::selection::Source;
 use crate::view::DocView;
 use crate::window::{drawing_rows, drawn_in_table_row};
@@ -143,7 +144,13 @@ impl Lines<'_> {
             Some(last) => self.layout.lines[last].row?,
             None => 0,
         };
-        let number = self.record_after((from, at.line), (index, line.row?), &table);
+        let row = line.row?;
+        let number = if self.delimited {
+            self.source.written_after(at.line, row - from)
+        } else {
+            // A line for each row, and the delimiter line after the header.
+            at.line + row - from + usize::from(from == 0 && row > 0)
+        };
         Some(LineSource {
             line: number,
             bytes: self.source.line_text(number)?,
@@ -164,49 +171,6 @@ impl Lines<'_> {
         let start = if shown_before { first } else { head.start };
         let end = if shown_after { last.end } else { tail.end };
         start..end
-    }
-
-    /// The source line of the record of line `index`, which is empty as all are
-    /// after record `from`; that one ends on source line `line`. `table` are the
-    /// lines of the table.
-    fn record_after(
-        &self,
-        (from, line): (usize, usize),
-        (index, row): (usize, usize),
-        table: &Range<usize>,
-    ) -> usize {
-        let records = row - from;
-        let count = line + records;
-        if !self.delimited {
-            // A line for each row, and the delimiter line after the header.
-            return count + usize::from(from == 0 && row > 0);
-        }
-        // Counted at once when there are as many lines as records to the next one
-        // with text, or to the last of the file; else blank lines are among them.
-        let lines = &self.layout.lines;
-        let with_text = partition_point(index..table.end, |i| {
-            lines[i].source.start.offset <= lines[index].source.start.offset
-        });
-        let (other, other_line) = if with_text < table.end {
-            let next = &lines[with_text];
-            (next.row, next.source.start.line)
-        } else {
-            (lines[table.end - 1].row, self.source.last_line_written())
-        };
-        if other.is_some_and(|other| other_line == line + (other - from)) {
-            return count;
-        }
-        let written = |line: &usize| {
-            let text = self.source.line_text(*line);
-            text.is_some_and(|text| !text.is_empty())
-        };
-        let Some(before) = records.checked_sub(1) else {
-            return line;
-        };
-        (line + 1..=other_line)
-            .filter(written)
-            .nth(before)
-            .unwrap_or(count)
     }
 
     /// The source from the start of the source line that line `index` starts on
@@ -353,38 +317,27 @@ impl Lines<'_> {
         (0..index).rev().take_while(shows).count()
     }
 
-    /// The first line that shows source line `line` (from 1): the
-    /// first that shows text of the source and whose source range holds the
-    /// line's start, in a table row the one that draws that; or else the last
-    /// line that starts at or before it,
-    /// which for a blank source line is the blank spacing line that stands
-    /// for it, and for a line drawn as a frame or a divider (a fence, a
-    /// table's delimiter line) is that frame or divider.
-    ///
-    /// A line that shows nothing of the source is not asked whether its
-    /// range holds the line: a table's divider reaches to the first cell of
-    /// the first row, and that row's source line is the row, not the
-    /// divider.
+    /// The first line that shows source line `line`, as [`first_layout_line`]
+    /// finds it, but in a table the line of the row that draws its start, the
+    /// row's last when none does.
     pub(crate) fn first_showing(&self, line: usize) -> usize {
-        let lines = &self.layout.lines;
-        let shows = |&i: &usize| range_shows(&lines[i], line) && self.draws(i);
-        if let Some(found) = (0..lines.len()).find(shows) {
-            if !self.is_of_record(found) {
-                return found;
-            }
+        let found = first_layout_line(self.layout, line);
+        let Some(table) = self.table_lines(found) else {
+            return found;
+        };
+        let row = &self.layout.lines[found];
+        if self.is_of_record(found)
+            && shows_line(row, line)
+            && shows_source(self.layout, found, row)
+        {
             let start = self.source.line_text(line).map(|text| text.start);
             let drawn = start.and_then(|at| drawn_in_table_row(self.layout, found, at));
             return drawn.or(self.last_of_record(found)).unwrap_or(found);
         }
-        let Some(last) = lines.iter().rposition(|l| l.source.start.line <= line) else {
-            return 0;
-        };
-        let Some(table) = self.table_lines(last) else {
-            return last;
-        };
-        // Of a header with empty cells the row itself, not the rule under it.
-        let first = partition_point(table.start..last + 1, |i| self.start(i) < line);
-        if first <= last && self.start(first) == line {
+        // No line has text of it: a record with empty cells, or the rule. Of a
+        // header with empty cells it is the row itself, not the rule under it.
+        let first = partition_point(table.start..found + 1, |i| self.start(i) < line);
+        if first <= found && self.start(first) == line {
             return first;
         }
         first.saturating_sub(1).max(table.start)
@@ -394,36 +347,20 @@ impl Lines<'_> {
     /// [`Self::first_showing`] on, as long as the next line shows text of the
     /// same source line (a wrapped line has a row for each piece).
     pub(crate) fn last_showing(&self, line: usize) -> usize {
-        let lines = &self.layout.lines;
         let first = self.first_showing(line);
+        if !self.is_of_record(first) {
+            return last_layout_line(self.layout, line);
+        }
         let text = self.source.line_text(line).unwrap_or(0..0);
-        let of_record = self.is_of_record(first);
         let shows = |i: &usize| {
-            if of_record {
-                let mut units = self.layout.map.sources(*i, 0..usize::MAX);
-                return units.any(|unit| unit.start < text.end && text.start < unit.end);
-            }
-            range_shows(&lines[*i], line) && self.draws(*i)
+            let mut units = self.layout.map.sources(*i, 0..usize::MAX);
+            units.any(|unit| unit.start < text.end && text.start < unit.end)
         };
-        first + (first + 1..lines.len()).take_while(shows).count()
+        first
+            + (first + 1..self.layout.lines.len())
+                .take_while(shows)
+                .count()
     }
-
-    /// Whether a cell of line `index` shows something of the source.
-    fn draws(&self, index: usize) -> bool {
-        self.layout.map.units(index).any(|unit| unit.width > 0)
-    }
-}
-
-/// Whether the source range of `l` holds source line `line`.
-fn range_shows(l: &Line, line: usize) -> bool {
-    let (start, end) = (l.source.start, l.source.end);
-    // An end at column 1 is the start of the next line, not on it.
-    let end_line = if end.col == 1 && end.offset > start.offset {
-        end.line - 1
-    } else {
-        end.line
-    };
-    start.line <= line && line <= end_line
 }
 
 /// Whether `line` is of a table row, and not the rule under the header, which
@@ -476,4 +413,58 @@ fn partition_point(among: Range<usize>, before: impl Fn(usize) -> bool) -> usize
         }
     }
     start
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{partition_point, run_around};
+    use crate::selection::Source;
+
+    #[test]
+    fn a_line_is_counted_from_another_without_the_empty_ones() {
+        let source = Source::new("a\n\n\nb\r\n\r\nc\nd\n\ne\n");
+        let written = [1, 4, 6, 7, 9];
+        for (at, &line) in written.iter().enumerate() {
+            let after: Vec<usize> = (0..written.len() - at)
+                .map(|count| source.written_after(line, count))
+                .collect();
+            assert_eq!(after, written[at..]);
+        }
+    }
+
+    #[test]
+    fn a_run_is_found_from_any_line_of_it() {
+        let line = |row| pathlamp_layout::Line {
+            runs: Vec::new(),
+            source: pathlamp_text::Range {
+                start: pathlamp_text::Pos {
+                    offset: 0,
+                    line: 1,
+                    col: 1,
+                },
+                end: pathlamp_text::Pos {
+                    offset: 0,
+                    line: 1,
+                    col: 1,
+                },
+            },
+            block: String::new(),
+            row: Some(row),
+        };
+        for (before, run, after) in [(0, 1, 0), (0, 5, 3), (4, 9, 0), (7, 1, 1), (3, 40, 12)] {
+            let rows = [vec![1; before], vec![2; run], vec![3; after]].concat();
+            let lines: Vec<_> = rows.into_iter().map(line).collect();
+            for at in before..before + run {
+                let found = run_around(&lines, at, |line| line.row == Some(2));
+                assert_eq!(found, before..before + run, "from {at}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_partition_may_be_at_either_end() {
+        for point in 3..=8 {
+            assert_eq!(partition_point(3..8, |i| i < point), point);
+        }
+    }
 }
