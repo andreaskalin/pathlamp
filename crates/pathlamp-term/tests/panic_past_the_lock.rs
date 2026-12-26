@@ -57,3 +57,14 @@ fn what_a_frame_draws_after_the_terminal_was_given_back_past_it_is_not_written()
     assert!(!after.contains("the other frame"), "{output:?}");
     assert!(after.contains("panics beside another"), "{output:?}");
 }
+
+/// Nobody could give it back again: it counts as not entered for good.
+#[test]
+fn a_terminal_given_back_past_the_lock_is_not_entered_again() {
+    let harness = start(&["enter", "caught-frame-panic", "enter"]);
+    let status = harness.wait_exit(TIMEOUT).unwrap();
+    let output = output(&harness);
+    assert_eq!(harness.modes().unwrap(), RESTORED, "{output:?}");
+    assert_eq!(status.exit_code(), 1, "{output:?}");
+    assert_eq!(output.matches("\x1b[?1049h").count(), 1, "{output:?}");
+}
