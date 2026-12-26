@@ -804,11 +804,11 @@ again on the place it showed: the cursor stays on its text and on its row
 of the screen, as far as the ends of the document allow, and setting the
 option back brings back the same screen unless you have moved. The same
 holds for the other options that change the layout (`view.wrap`,
-`view.line_numbers`, `view.code_line_numbers`, `tabs.width`) and for a
-terminal or a pane that changes its width. Closing the directory pane
-and leaving the help bring you back to the place in the same way, also
-when the layout or the file changed meanwhile; a jump made from there goes
-where it goes.
+`view.line_numbers`, `view.code_line_numbers`, `view.draw`,
+`tabs.width`) and for a terminal or a pane that changes its width.
+Closing the directory pane and leaving the help bring you back to the
+place in the same way, also when the layout or the file changed
+meanwhile; a jump made from there goes where it goes.
 
 ### Long lines
 
@@ -870,6 +870,33 @@ columns of code is drawn without it. When the block scrolls sideways
 numbers are not part of the text: they map to no source position.
 It is off by default; `config.toggle name=view.code_line_numbers` flips
 it in a running viewer, which lays the document out again.
+
+## Diagrams
+
+A `mermaid` code block in a markdown document is shown as its diagram,
+drawn as text in the block's frame: flowcharts, sequence, class, state,
+entity relationship and gantt diagrams. The source is shown until the
+drawing is ready, and for a diagram that cannot be drawn: one of another
+kind (a pie chart, a mind map), one with an error in it, or a very large
+one. No error is shown for it. The view stays on its place when a drawing
+comes.
+
+A diagram is drawn for the width of its frame, and again when that
+changes. One that does not fit is drawn at the width it needs and scrolls
+sideways (`view.hscroll`), as a wide code block does; `pathlamp render`
+prints it whole. `view.wrap` and `view.code_line_numbers` do not change a
+drawing. With the glyph set `ascii` or `basic` it is drawn with ASCII
+characters only; its labels keep their own.
+
+```toml
+view.draw = false
+```
+
+shows the source, always, and draws nothing; `config.set` and
+`config.toggle name=view.draw` change it in a running viewer. The parts of
+a drawing have the theme classes `diagram.node`, `diagram.edge`,
+`diagram.label` and `diagram.group`. A script gets the rows of a diagram
+from `doc.draw`.
 
 ## The window title
 
