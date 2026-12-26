@@ -12,9 +12,11 @@
   picture-capability, picture-output (not called by the viewer yet),
   mermaid-diagrams.
 * **In progress: markdown-as-written** (`=`), branch of that name in
-  `../pathlamp-wt/as-written`: the contract is in (`9ee4c14b`), an opus test
-  writer is at work. Then `red`, the implementer, the diff read, an opus
-  review before the merge, `ci`.
+  `../pathlamp-wt/as-written`: contract and tests are in (12 `red:` commits up
+  to `3bac19d2`, 92 or so failing tests, read by the orchestrator), an opus
+  implementer is at work since 20:10, its brief is written. **`xtask red` has not
+  been run on the tests**: in a worktree of its own, when it is our turn.
+  Then the diff read, an opus review before the merge, `ci`, a demo.
 * **One at a time over both sessions** (agreed 2026-12-26, 19:45): a full
   `ci` or a series of red checks, never two beside each other. At a load of
   100 on 30 CPUs timing tests fail and each check takes five times as long.
