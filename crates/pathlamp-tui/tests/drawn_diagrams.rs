@@ -221,7 +221,7 @@ fn a_drawing_has_the_colours_of_its_parts_and_is_whole_without() {
         (3, 2, '│', "diagram.node"),
         (3, 4, 'A', "diagram.label"),
         (5, 6, '│', "diagram.edge"),
-        (7, 6, '▾', "diagram.edge"),
+        (7, 6, '▼', "diagram.edge"),
     ] {
         assert_eq!(shown[row].chars().nth(col), Some(c), "{shown:#?}");
         let (x, y) = (u16::try_from(col).unwrap(), u16::try_from(row).unwrap());

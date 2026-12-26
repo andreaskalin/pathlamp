@@ -12,28 +12,30 @@
   picture-capability, picture-output (not called by the viewer yet),
   mermaid-diagrams.
 * **Full builds day and night** for the next few days (Andreas, 2026-12-26: he
-  is travelling); still one at a time, and still no stress, soak or mutants
-  runs without asking the orchestrating session. Nothing is published, tagged
+  is travelling); still one at a time. Nothing is published, tagged
   or released. No waiting for a demo: they are collected for him.
 * **In progress: markdown-as-written** (`=`), branch of that name. The
   contract (`9ee4c14b`) and the tests are in: 12 `red:` commits, `d704ff34` to
   `3bac19d2`, read by the orchestrator.
-  * **Running since 20:07:** an opus implementer in
-    `../pathlamp-wt/as-written` (it began at `0470c97a`). It is to deliver: all
-    those tests green without a change to them, the suites of model, layout,
-    core, tui and pathlamp, the user guide, and measured times of the switch at
-    1 and 10 MB. Not allowed: `ci`, `red`, contracts, pushing.
-  * **Running since 20:30:** `red` for the 12, six each in
-    `../pathlamp-wt/written-red-a` and `-b`, one commit at a time. Each writes a
-    line `<commit> RED` or `NOT PROVEN`. Then delete both worktrees and tell the
-    session of release 5 that the turn is theirs (20 red checks and a `ci` of
-    send-key).
-  * **Then:** check that the tests are untouched (compare the test files of the
-    red commits with `0470c97a`), read the diff, `main` merged in, an opus
-    review with random walks against `main` before the merge (documents that are
-    not markdown, JSON, and markdown that nobody pressed `=` on must be as on
-    `main`), `red` for the implementer's own red commits, `ci`, merge, tick, a
-    demo file, a message to both sessions.
+  * **Implemented** (21:00): the acceptance tests are green and untouched, the
+    diff is read, `main` is merged in. One old test (`document_view.rs`) got the
+    `format` the contract gives `view.info`; the budget test got a new viewer
+    for each round, as only the first switch makes the second document.
+  * **`red`: 12 of 12** acceptance commits proven. The build turn is with the
+    session of release 5 (18 red checks and a `ci` of send-key, about two
+    hours); it says by message when it is over.
+  * **Running since 21:05:** an opus review in `../pathlamp-wt/written-review`,
+    with `../pathlamp-wt/written-main` beside it, random walks included.
+  * **Then:** mend what it finds, ask for the turn, `red` for the implementer's
+    own red commits (`9c6ed330`, `3dac5f93`, `8ab18776`, `898f28a0`,
+    `e95d0bd1`), `ci`, merge, tick, a demo file, a message to both sessions.
+  * **Measured** (release build): the first switch takes 3 to 20 ms at 1 MB and
+    130 to 430 ms at 10 MB, later ones 1 to 40 ms.
+* **In progress: format-choice-kept** (JSON and XML keep the choice made with
+  `=`), branch of that name in `../pathlamp-wt/choice-kept`, on top of
+  markdown-as-written. The contract is in (`c2d91177`); since 21:05 an opus test
+  writer makes the `red:` commits. Then: read them, `red`, merge
+  markdown-as-written's mends in, an opus implementer.
 * **How a story goes here:** briefs are kept outside git with the other
   working files; each names the exact cargo prefix, what is not allowed and
   what to report. The `red` helper takes one range: run it once for each commit
@@ -42,9 +44,13 @@
   `ci` or a series of red checks, never two beside each other. At a load of
   100 on 30 CPUs timing tests fail and each check takes five times as long.
   A turn is asked for by message, and handed on by message.
-* **A demo waits for Andreas**: the mermaid diagrams, five minutes; are they
-  easy to read in his kitty and zellij, and do the colours work in both
-  themes?
+* **The mermaid demo is approved** (Andreas, 2026-12-26): readable, the colours
+  work (it is not said in which themes), but the arrowheads are too small: that
+  is the story **diagram-arrows**, 2 pts, taken at once, on a branch from
+  `main` in `../pathlamp-wt/diagram-arrows`; its test writer began at 21:25.
+* **Stress, soak and mutants are allowed while Andreas is away** (2026-12-26),
+  with a time limit, one heavy job at a time over both sessions. The mutants of
+  this milestone's code are due when the milestone ends.
 * **The next stories are adjusted against the code** and split: see
   "Adjusted" in markdown-as-written and mermaid-source. Their line numbers and
   file names are of before mermaid-diagrams: look them up again.
