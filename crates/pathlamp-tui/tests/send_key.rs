@@ -760,3 +760,42 @@ fn shift_s_right_after_nothing_was_selected_sends() {
         assert_eq!(v.sent(&s, 1), [paste("terminal_2", &refactor(LINES, 1))]);
     });
 }
+
+// The second of Enter counts from the closing of the list or the last
+// Enter, whichever is later.
+
+/// Picks the first row by one Enter in a send that takes 1.5 s, and
+/// waits for the list to close. Returns a moment before it closed.
+fn pick_slowly(s: &Scratch, v: &mut Viewer) -> Instant {
+    v.ok("prompt.open", json!({"kind": "panes"}));
+    v.listed();
+    s.hold();
+    v.key("enter");
+    std::thread::sleep(std::time::Duration::from_millis(1500));
+    s.release();
+    let mut open = Instant::now();
+    v.until("the list to close", |v| {
+        let asked = Instant::now();
+        let is_open = v.list_is_open();
+        if is_open {
+            open = asked;
+        }
+        !is_open
+    });
+    open
+}
+
+#[test]
+fn enter_right_after_a_slow_send_has_closed_the_list_is_dropped() {
+    isolated(
+        "enter_right_after_a_slow_send_has_closed_the_list_is_dropped",
+        |s| {
+            let mut v = on_a_link(&s, "vi");
+            let open = pick_slowly(&s, &mut v);
+            v.key("enter");
+            if open.elapsed() < LATE {
+                assert_eq!(current(&mut v), "doc.md");
+            }
+        },
+    );
+}
