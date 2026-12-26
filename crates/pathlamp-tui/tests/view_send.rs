@@ -300,3 +300,153 @@ fn assert_tmux_paste(sent: &[Seen], pane: &str, text: &str) {
         "{sent:?}"
     );
 }
+
+// A pane that is refused: nothing is pasted, and the list opens.
+
+/// Pairs with `terminal_4`, sends while the list call waits, so that
+/// `now` is what it lists, and lets `meanwhile` act before it answers.
+fn refused(
+    s: &Scratch,
+    v: &mut Viewer,
+    now: &[Value],
+    meanwhile: impl FnOnce(&mut Viewer),
+) {
+    v.pair(s, "zellij", "terminal_4");
+    v.select();
+    s.panes(now);
+    s.hold();
+    v.send();
+    meanwhile(v);
+    s.release();
+}
+
+fn gone() -> Vec<Value> {
+    let mut left = panes();
+    left.retain(|p| p["id"] != 4);
+    left
+}
+
+fn changed() -> Vec<Value> {
+    let mut now = panes();
+    now[3] = pane(4, "/bin/bash", "/srv/proj");
+    now
+}
+
+/// Writes the document anew, reads it again, and selects other text.
+fn rewrite(s: &Scratch, v: &mut Viewer) {
+    std::fs::write(s.path("doc.txt"), "changed one\nchanged two\nthree\n").unwrap();
+    let document = v.document.clone();
+    v.ok("doc.reload", json!({"path": document}));
+    v.set_selection(24, 29);
+}
+
+/// The list is open with `reason` shown and nothing pasted; a pick in it
+/// sends the text of the call.
+fn assert_picks_again(s: &Scratch, v: &mut Viewer, reason: &str) {
+    v.listed();
+    v.wait(reason);
+    v.settle();
+    assert_eq!(s.sent(), [], "nothing is pasted before a new pick");
+    // Typing selects the first row that matches.
+    v.insert("sub");
+    v.screen();
+    v.key("enter");
+    v.wait("sent to terminal_2");
+    assert_eq!(v.sent(s, 1), [paste("terminal_2", &text())]);
+    assert_eq!(v.paired("zellij"), "terminal_2");
+}
+
+#[test]
+fn a_pane_that_is_gone_opens_the_list_with_the_reason_and_the_text_of_the_call() {
+    isolated(
+        "a_pane_that_is_gone_opens_the_list_with_the_reason_and_the_text_of_the_call",
+        |s| {
+            let mut v = s.viewer();
+            refused(&s, &mut v, &gone(), |v| rewrite(&s, v));
+            assert_picks_again(&s, &mut v, "terminal_4 is no pane");
+        },
+    );
+}
+
+#[test]
+fn a_pane_that_runs_something_else_opens_the_list_with_the_reason() {
+    isolated(
+        "a_pane_that_runs_something_else_opens_the_list_with_the_reason",
+        |s| {
+            let mut v = s.viewer();
+            refused(&s, &mut v, &changed(), |_| {});
+            assert_picks_again(&s, &mut v, "now runs `/bin/bash`");
+        },
+    );
+}
+
+#[test]
+fn with_another_prompt_open_at_the_refusal_the_reason_is_told_and_no_list_opens() {
+    isolated(
+        "with_another_prompt_open_at_the_refusal_the_reason_is_told_and_no_list_opens",
+        |s| {
+            let mut v = s.viewer();
+            refused(&s, &mut v, &gone(), |v| {
+                v.ok("prompt.open", json!({"kind": "command"}));
+                v.insert("xyzzy");
+            });
+            v.wait("terminal_4 is no pane");
+            v.settle();
+            assert!(!v.list_is_open(), "{}", v.all());
+            assert!(v.last().contains("xyzzy"), "{:?}", v.last());
+            assert_eq!(s.sent(), []);
+            assert_eq!(s.calls().len(), 1, "no second list: {:?}", s.calls());
+            // Nor does it open when that prompt closes.
+            v.key("esc");
+            v.settle();
+            assert!(!v.list_is_open(), "{}", v.all());
+            assert_eq!(s.calls().len(), 1, "{:?}", s.calls());
+        },
+    );
+}
+
+// What is refused at once.
+
+#[test]
+fn with_nothing_selected_it_is_sel_none_paired_or_not_and_nothing_opens() {
+    isolated(
+        "with_nothing_selected_it_is_sel_none_paired_or_not_and_nothing_opens",
+        |s| {
+            for paired in [false, true] {
+                let mut v = s.viewer();
+                if paired {
+                    v.pair(&s, "zellij", "terminal_4");
+                }
+                let error = v.dispatch("view.send", json!({})).unwrap_err();
+                assert_eq!(error["code"], 1002, "paired {paired}: {error}");
+                assert_eq!(error["data"]["kind"], "sel.none", "{error}");
+                v.settle();
+                assert!(!v.list_is_open(), "paired {paired}: {}", v.all());
+                assert_eq!(s.calls(), [], "paired {paired}");
+            }
+        },
+    );
+}
+
+#[test]
+fn an_unknown_template_is_refused_paired_or_not_and_nothing_opens() {
+    isolated(
+        "an_unknown_template_is_refused_paired_or_not_and_nothing_opens",
+        |s| {
+            for paired in [false, true] {
+                let mut v = s.viewer();
+                if paired {
+                    v.pair(&s, "zellij", "terminal_4");
+                }
+                v.select();
+                let error = v
+                    .dispatch("view.send", json!({"template": "nothing"}))
+                    .unwrap_err();
+                assert_eq!(error["data"]["kind"], "send.unknown_template", "{error}");
+                v.settle();
+                assert!(!v.list_is_open(), "paired {paired}: {}", v.all());
+                assert_eq!(s.calls(), [], "paired {paired}");
+            }
+        },
+    );
+}
