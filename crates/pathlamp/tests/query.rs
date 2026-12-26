@@ -774,3 +774,81 @@ fn in_tmux_and_screen_nothing_is_written_about_pictures() {
         assert_eq!(count(&output, CELL_SIZE), times, "{term} {vars:?}");
     }
 }
+
+/// Erases the screen: at the start of every full redraw.
+const ERASE: &[u8] = b"\x1b[2J";
+
+/// Resizes the terminal; how much had been written before.
+fn resize(harness: &Harness, size: Size) -> usize {
+    let written = harness.output().len();
+    harness.resize(size).unwrap();
+    written
+}
+
+/// A changed font size changes how many cells fit, and how large they
+/// are.
+#[test]
+fn after_a_resize_the_viewer_asks_for_the_cell_size_before_it_draws_and_takes_the_answer() {
+    let runtime = RuntimeDir::new();
+    let harness = view(&runtime, "--query-timeout 60000");
+    let mut client = connect(&runtime);
+    wait_for_batch(&harness);
+    let batch = batch_of(&harness.output()).unwrap().to_vec();
+    let ok = graphics_reply(&batch, "OK");
+    harness
+        .send_raw(&[&ok, CELL_SIZE_REPLY, DA1, DARK_BACKGROUND].concat())
+        .unwrap();
+    client.caps_when("answered");
+
+    for (size, reply, cell) in [
+        (
+            Size { cols: 60, rows: 18 },
+            &b"\x1b[6;26;12t"[..],
+            json!({"width": 12, "height": 26}),
+        ),
+        (SIZE, CELL_SIZE_REPLY, json!({"width": 9, "height": 20})),
+    ] {
+        let before = resize(&harness, size);
+        // Asked, and the frame after it.
+        let output = harness
+            .wait_for_output(
+                |bytes| {
+                    find(&bytes[before..], CELL_SIZE)
+                        .is_some_and(|asked| contains(&bytes[before + asked..], ERASE))
+                },
+                TIMEOUT,
+            )
+            .unwrap();
+        assert_eq!(count(&output, GRAPHICS), 1, "the cell size alone");
+        let start = client.call("view.info");
+        harness.send_bytewise(reply).unwrap();
+        let caps = until("the new cell size", || {
+            let caps = client.call("term.caps");
+            (caps["caps"]["cell_size"] == cell).then_some(caps)
+        });
+        assert_eq!(pictures(&caps), json!(["kitty", "query", cell, "query"]));
+        assert_eq!(client.call("view.info"), start, "the reply was no key");
+    }
+    quit(&harness);
+    assert_eq!(count(&harness.output(), CELL_SIZE), 3, "once a resize");
+}
+
+#[test]
+fn after_a_resize_nothing_is_asked_where_there_are_no_pictures() {
+    let runtime = RuntimeDir::new();
+    let harness = view(&runtime, "--query-timeout 60000");
+    let mut client = connect(&runtime);
+    wait_for_batch(&harness);
+    harness
+        .send_raw(&[CELL_SIZE_REPLY, DA1, DARK_BACKGROUND].concat())
+        .unwrap();
+    client.caps_when("answered");
+    let before = resize(&harness, Size { cols: 60, rows: 18 });
+    harness
+        .wait_for_output(|bytes| contains(&bytes[before..], ERASE), TIMEOUT)
+        .unwrap();
+    quit(&harness);
+    let output = harness.output();
+    assert_eq!(count(&output, CELL_SIZE), 1, "in the batch alone");
+    assert_eq!(count(&output, GRAPHICS), 1, "in the batch alone");
+}

@@ -567,3 +567,152 @@ fn a_reply_broken_off_by_the_next_one_is_no_key_and_the_next_one_counts() {
     assert_eq!(terminal.keys, []);
     assert_eq!(terminal.pictures(), (Images::Kitty, Some(CELL)));
 }
+
+/// Cells after the font has grown: 12 pixels wide and 26 high.
+const LARGER_REPLY: &str = "\x1b[6;26;12t";
+const LARGER: CellSize = CellSize {
+    width: 12,
+    height: 26,
+};
+
+#[test]
+fn after_a_resize_the_cell_size_alone_is_asked_for_again_and_the_reply_counts() {
+    let mut terminal = Terminal::with_pictures();
+    assert_eq!(terminal.send(), None, "nothing more is asked by itself");
+    // Long after the batch is over.
+    terminal.wait(100 * TIMEOUT);
+    terminal.engine.resized();
+    assert_eq!(terminal.send().as_deref(), Some(CELL_SIZE));
+    assert_eq!(terminal.send(), None, "once for a resize");
+    assert_eq!(terminal.pictures(), (Images::Kitty, Some(CELL)));
+
+    assert!(terminal.reply(&[LARGER_REPLY]));
+    assert_eq!(terminal.pictures(), (Images::Kitty, Some(LARGER)));
+    let sources = terminal.sources();
+    assert_eq!(
+        (sources.images, sources.cell_size),
+        (Source::Query, Source::Query)
+    );
+    // And after the next one.
+    terminal.wait(100 * TIMEOUT);
+    terminal.engine.resized();
+    assert_eq!(terminal.send().as_deref(), Some(CELL_SIZE));
+    assert!(terminal.reply(&[SIZE_REPLY]));
+    assert_eq!(terminal.pictures(), (Images::Kitty, Some(CELL)));
+}
+
+#[test]
+fn without_an_answer_after_a_resize_the_cell_size_stays() {
+    // Nothing, a size that is none, and what is no size at all.
+    for reply in ["", "\x1b[6;0;12t", "\x1b[6;26;0t", "\x1b[6;26t"] {
+        let mut terminal = Terminal::with_pictures();
+        terminal.engine.resized();
+        assert_eq!(terminal.send().as_deref(), Some(CELL_SIZE));
+        assert!(!terminal.reply(&[reply]), "{reply:?}");
+        terminal.wait(100 * TIMEOUT);
+        assert_eq!(
+            terminal.pictures(),
+            (Images::Kitty, Some(CELL)),
+            "{reply:?}"
+        );
+    }
+}
+
+#[test]
+fn two_resizes_before_a_frame_ask_once() {
+    let mut terminal = Terminal::with_pictures();
+    terminal.engine.resized();
+    terminal.engine.resized();
+    assert_eq!(terminal.send().as_deref(), Some(CELL_SIZE));
+    assert_eq!(terminal.send(), None);
+}
+
+#[test]
+fn of_two_resizes_before_a_reply_the_last_reply_counts() {
+    let mut terminal = Terminal::with_pictures();
+    for _ in 0..2 {
+        terminal.engine.resized();
+        assert_eq!(terminal.send().as_deref(), Some(CELL_SIZE));
+    }
+    terminal.reply(&["\x1b[6;30;14t"]);
+    assert!(terminal.reply(&[LARGER_REPLY]));
+    assert_eq!(terminal.pictures(), (Images::Kitty, Some(LARGER)));
+    // Both have come: a third was not asked for.
+    assert!(!terminal.reply(&[SIZE_REPLY]));
+    assert_eq!(terminal.pictures(), (Images::Kitty, Some(LARGER)));
+}
+
+#[test]
+fn a_cell_size_nobody_asked_for_is_dropped() {
+    let mut terminal = Terminal::with_pictures();
+    assert!(!terminal.reply(&[LARGER_REPLY]));
+    // Not asked yet: the question goes out before the next frame.
+    terminal.engine.resized();
+    assert!(!terminal.reply(&[LARGER_REPLY]));
+    assert_eq!(terminal.pictures(), (Images::Kitty, Some(CELL)));
+    // The control: asked for, it counts, and once.
+    assert!(terminal.send().is_some());
+    assert!(terminal.reply(&[LARGER_REPLY]));
+    assert!(!terminal.reply(&[SIZE_REPLY]));
+    assert_eq!(terminal.pictures(), (Images::Kitty, Some(LARGER)));
+}
+
+#[test]
+fn a_resize_asks_nothing_where_no_reply_showed_pictures() {
+    let ok = Terminal::xterm().ok();
+    for replies in [
+        &[DA1_REPLY][..],
+        &[&ok, DA1_REPLY],
+        &[SIZE_REPLY, DA1_REPLY],
+    ] {
+        let mut terminal = Terminal::xterm();
+        terminal.reply(replies);
+        terminal.engine.resized();
+        assert_eq!(terminal.send(), None, "{replies:?}");
+    }
+    // Pictures by an override are not pictures by a query.
+    let kitty = Overrides {
+        images: Some(Images::Kitty),
+        ..Overrides::default()
+    };
+    let mut terminal = Terminal::asked(XTERM, &kitty);
+    terminal.reply(&[&ok, SIZE_REPLY, DA1_REPLY]);
+    terminal.engine.resized();
+    assert_eq!(terminal.send(), None);
+
+    let mut skipped = Terminal::xterm();
+    skipped.engine = Engine::skipped(env(XTERM, &Overrides::default()));
+    skipped.engine.resized();
+    assert_eq!(skipped.send(), None, "--no-query");
+    // The control.
+    let mut terminal = Terminal::with_pictures();
+    terminal.engine.resized();
+    assert!(terminal.send().is_some());
+}
+
+#[test]
+fn a_resize_before_the_batch_is_sent_changes_nothing_about_it() {
+    let mut terminal = Terminal::unasked(env(XTERM, &Overrides::default()));
+    terminal.engine.resized();
+    let batch = terminal.send().unwrap();
+    assert_eq!(batch, Terminal::xterm().asked);
+    assert_eq!(batch.matches(CELL_SIZE).count(), 1, "{batch:?}");
+    assert_eq!(terminal.send(), None);
+}
+
+#[test]
+fn a_cell_size_by_override_stays_after_a_resize() {
+    let size = Overrides {
+        cell_size: Some(CELL),
+        ..Overrides::default()
+    };
+    let mut terminal = Terminal::asked(XTERM, &size);
+    let ok = terminal.ok();
+    terminal.reply(&[&ok, LARGER_REPLY, DA1_REPLY]);
+    assert_eq!(terminal.pictures(), (Images::Kitty, Some(CELL)));
+    terminal.engine.resized();
+    terminal.send();
+    assert!(!terminal.reply(&[LARGER_REPLY]));
+    assert_eq!(terminal.pictures(), (Images::Kitty, Some(CELL)));
+    assert_eq!(terminal.sources().cell_size, Source::Override);
+}
