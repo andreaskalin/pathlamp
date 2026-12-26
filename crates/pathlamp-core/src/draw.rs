@@ -241,12 +241,7 @@ impl Drawings {
     fn diagrams(&mut self, document: &Document, jobs: &mut Jobs) -> &mut Diagrams {
         let known = self.of.get(&document.path);
         if known.is_none_or(|known| known.revision != document.revision) {
-            let mut now = Diagrams::of(document);
-            let before = self.of.remove(&document.path);
-            for running in before.into_iter().flat_map(|before| now.take_over(before)) {
-                jobs.cancel(running.number);
-            }
-            self.of.insert(document.path.clone(), now);
+            self.revise(&document.path, Diagrams::of(document), jobs);
         }
         self.of
             .get_mut(&document.path)
@@ -264,14 +259,18 @@ impl Drawings {
         let Some(document) = registry.state::<Open>().and_then(|open| open.get(path)) else {
             return;
         };
-        let mut now = Diagrams::of(document);
-        Self::with(registry, |drawings, jobs| {
-            let before = drawings.of.remove(path);
-            for running in before.into_iter().flat_map(|before| now.take_over(before)) {
-                jobs.cancel(running.number);
-            }
-            drawings.of.insert(path.to_owned(), now);
-        });
+        let now = Diagrams::of(document);
+        Self::with(registry, |drawings, jobs| drawings.revise(path, now, jobs));
+    }
+
+    /// Has the document at `path` the diagrams `now`, with what is known
+    /// of their texts, and cancels the jobs that draw others.
+    fn revise(&mut self, path: &str, mut now: Diagrams, jobs: &mut Jobs) {
+        let before = self.of.remove(path);
+        for running in before.into_iter().flat_map(|before| now.take_over(before)) {
+            jobs.cancel(running.number);
+        }
+        self.of.insert(path.to_owned(), now);
     }
 
     fn view(
