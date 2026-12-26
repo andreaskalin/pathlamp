@@ -41,7 +41,7 @@ before
 │ └───┬───┘                  │
 │     │                      │
 │     │                      │
-│     ▾                      │
+│     ▼                      │
 │  ┌──────┐                  │
 │  │ Beta │                  │
 │  └──────┘                  │
@@ -176,7 +176,7 @@ sequenceDiagram
         "{shown}"
     );
     assert!(
-        shown.contains("▸") && !shown.contains("participant"),
+        shown.contains("▶") && !shown.contains("participant"),
         "{shown}"
     );
 }

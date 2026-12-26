@@ -209,3 +209,86 @@ fn a_json_lines_file_opens_formatted_in_the_real_binary() {
         "{shown:?}"
     );
 }
+
+/// What `pathlamp render --width 40` printed for [`MARKDOWN`] before
+/// markdown could be shown as it is written.
+const RENDERED: &str = "\
+# Title
+
+A link over two lines.
+
+• item
+
+ a │ b
+───┼───
+ 1 │ 2
+";
+
+/// Markdown that a rendered view shows otherwise.
+const MARKDOWN: &str = "\
+---
+title: T
+---
+
+# Title
+
+A [link](a.md) over
+two lines.
+
+- item
+
+| a | b |
+|---|---|
+| 1 | 2 |
+
+[ref]: a.md
+";
+
+#[test]
+fn ctl_view_format_shows_markdown_as_it_is_written_and_back() {
+    let runtime = RuntimeDir::new();
+    let _server = Server::start(&runtime);
+    let dir = tempfile::Builder::new()
+        .prefix("cl-fmt-written-")
+        .tempdir()
+        .unwrap();
+    let file = dir.path().join("doc.md");
+    fs::write(&file, MARKDOWN).unwrap();
+    runtime.ctl(&["doc.open", &format!("path={}", file.display())]);
+    let rendered = lines(&runtime.ctl_json(&["view.render"]));
+    let written = json!({"kind": "markdown", "enabled": false, "formatted": false});
+    assert_eq!(runtime.ctl_json(&["view.format"]), written);
+    assert_eq!(runtime.ctl_json(&["view.info"])["format"], written);
+    let shown = lines(&runtime.ctl_json(&["view.render"]));
+    for line in ["A [link](a.md) over", "|---|---|", "[ref]: a.md"] {
+        assert!(shown.iter().any(|row| row == line), "{line}: {shown:#?}");
+    }
+    assert_eq!(
+        runtime.ctl_json(&["view.format"]),
+        json!({"kind": "markdown", "enabled": true, "formatted": true})
+    );
+    assert_eq!(lines(&runtime.ctl_json(&["view.render"])), rendered);
+}
+
+/// `pathlamp render` prints markdown rendered, as before: there is no
+/// option for the other view.
+#[test]
+fn render_of_a_markdown_file_prints_it_rendered() {
+    let dir = tempfile::Builder::new()
+        .prefix("cl-fmt-render-md-")
+        .tempdir()
+        .unwrap();
+    let file = dir.path().join("doc.md");
+    fs::write(&file, MARKDOWN).unwrap();
+    let output = common::pathlamp()
+        .args(["render", "--no-query", "--width", "40", "--color", "never"])
+        .arg(&file)
+        .current_dir(repo_root())
+        .env_clear()
+        .env("XDG_CONFIG_HOME", repo_root().join("target/no-config"))
+        .env("LANG", "C.UTF-8")
+        .output()
+        .unwrap();
+    assert_eq!(output.status.code(), Some(0), "{output:?}");
+    assert_eq!(String::from_utf8(output.stdout).unwrap(), RENDERED);
+}

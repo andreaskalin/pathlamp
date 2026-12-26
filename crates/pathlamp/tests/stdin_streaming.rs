@@ -402,6 +402,41 @@ fn a_reader_in_the_middle_stays_on_that_text_while_lines_arrive_after_it() {
     assert_eq!(places(&runtime.result(&["nav.history"])), places(&history));
 }
 
+/// Markdown from a pipe is shown as it is written (`view.format`), stays
+/// so as more comes and when the stream has ended, and goes back.
+#[test]
+fn markdown_shown_as_it_is_written_stays_so_while_the_stream_goes_on() {
+    let (runtime, mut server) = streaming("# Streamed\n\na [link](a.md) here\n\n");
+    let written = json!({"kind": "markdown", "enabled": false, "formatted": false});
+    assert_eq!(runtime.result(&["view.format"]), written);
+    let shown = render(&runtime);
+    assert!(shown.contains("a [link](a.md) here"), "{shown}");
+    let events = Events::subscribe(&runtime);
+    for (more, what) in [
+        ("some **bold** words\n\n", "a paragraph"),
+        ("```rust\nfn open() {\n", "a fence left open"),
+        ("}\n```\n\n[ref]: a.md\n", "the end of the fence"),
+    ] {
+        server.write(more.as_bytes());
+        events.revision(what);
+        let shown = render(&runtime);
+        for line in more.lines() {
+            assert!(shown.contains(line), "{what}, {line:?}: {shown}");
+        }
+        assert!(shown.contains("a [link](a.md) here"), "{what}: {shown}");
+        assert_eq!(runtime.result(&["view.info"])["format"], written, "{what}");
+    }
+    server.close_producer();
+    until("the stream to end", || {
+        (info(&runtime)["complete"] == true).then_some(())
+    });
+    assert_eq!(runtime.result(&["view.info"])["format"], written);
+    let back = runtime.result(&["view.format"]);
+    assert_eq!(back["formatted"], true, "{back}");
+    let shown = render(&runtime);
+    assert!(shown.contains("some bold words"), "{shown}");
+}
+
 /// The path and position of each history entry, without its anchor.
 fn places(history: &serde_json::Value) -> Vec<serde_json::Value> {
     history["entries"]
