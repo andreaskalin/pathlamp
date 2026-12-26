@@ -206,9 +206,26 @@ pub fn draw_terminal(
         return Ok(false);
     }
     let mut out = UntilTheEnd(io::stdout().lock());
-    query::send_armed(&mut out)?;
-    draw_with_pictures(&mut out, caps, &mut state.pictures, Instant::now(), paint)?;
+    draw_asking(
+        &mut out,
+        caps,
+        &mut state.pictures,
+        query::send_armed,
+        paint,
+    )?;
     Ok(true)
+}
+
+/// Draws a frame after what `ask` writes.
+fn draw_asking<W: Write>(
+    out: &mut W,
+    caps: &Caps,
+    pictures: &mut Engine,
+    ask: impl FnOnce(&mut W) -> io::Result<()>,
+    paint: impl FnOnce(&mut Frame<'_>) -> io::Result<()>,
+) -> io::Result<()> {
+    ask(out)?;
+    draw_with_pictures(out, caps, pictures, Instant::now(), paint)
 }
 
 /// Writes to the terminal until the process is ending. A frame, or a turn
