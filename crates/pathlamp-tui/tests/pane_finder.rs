@@ -1369,7 +1369,9 @@ fn refused_without_a_list(mux: Mux, name: &str) {
         v.select();
         let state = v.state();
         let message = refused_at_once(&s, &mut v, "send.no_pane_list");
-        assert!(message.contains("tool"), "what to type: {message}");
+        for part in ["user.send_pane ", "tool=", "pane="] {
+            assert!(message.contains(part), "what to type: {message}");
+        }
         assert_eq!(v.state(), state);
     });
 }
