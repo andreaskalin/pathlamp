@@ -983,7 +983,11 @@ impl DocView {
         let wanted = first.saturating_add(row.unsigned_abs());
         if let Some(at) = self.reach(wanted) {
             let from = first.saturating_sub(self.base);
-            match (from..=at).find(|&at| starts_on(self, at) > line) {
+            // The further lines of a table row are at its end, which can be
+            // on a later source line.
+            let of_row = table_row_lines(&self.layout, from).unwrap_or(from..from);
+            let next = |at: &usize| !of_row.contains(at) && starts_on(self, *at) > line;
+            match (from..=at).find(next) {
                 None => return wanted,
                 Some(next) if next > from => return self.base + next - 1,
                 // The line ends above the window.
@@ -1202,6 +1206,17 @@ pub(crate) fn drawn_in_table_row(layout: &Layout, at: usize, offset: usize) -> O
     let drawn = layout.map.to_cell(offset)?.line;
     let line = layout.lines.get(drawn)?;
     (line.row == row.row && line.block == row.block).then_some(drawn)
+}
+
+/// The lines of `layout` of the table row that line `at` is of; `None` when
+/// it is of no table.
+pub(crate) fn table_row_lines(layout: &Layout, at: usize) -> Option<Range<usize>> {
+    let row = layout.lines.get(at)?;
+    row.row?;
+    let of_it = |line: &&Line| line.row == row.row && line.block == row.block;
+    let above = layout.lines[..at].iter().rev().take_while(of_it).count();
+    let rest = layout.lines[at..].iter().take_while(of_it).count();
+    Some(at - above..at + rest)
 }
 
 /// How many lines just above line `at` of `layout` show the same source

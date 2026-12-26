@@ -17,6 +17,14 @@ so that I do not paste something old and believe it is what I copied.
 * To settle before the tests: the source of the false in `term.caps` (two tests of
   vte-terminals pin `default`), and `osc52+native`, where the other leg may work.
 
+* **Settled 2026-12-26:** where the VTE rule counts (not inside a multiplexer, which takes the sequence itself;
+  any version of VTE, also one before 0.52), `osc52` is false with the source that told of VTE: `env` for the
+  variable, `query` for the reply. The two tests that pin `default` change. `clip.copy` refuses whenever
+  `osc52` is false from `env` or `query`; a false from `default` is sent, as now, and an override wins both ways.
+  In `osc52+native` the OSC 52 leg is the `failed` entry, as with the console class: the copy succeeds when the
+  native one does. The message names the terminal's fault and one way out: `clipboard=native` where there is a
+  display, else marking with the mouse and Shift, as `docs/terminal-setup.md` says.
+
 ## Acceptance criteria
 
 - [ ] In a VTE terminal, told by the environment or by the reply, a copy that would go

@@ -27,6 +27,9 @@ enum Node {
     Table(usize),
     Quote(Blocks),
     Item(&'static str, Blocks),
+    /// An item whose task marker is alone on its line: whether a blank
+    /// line follows it, and then a link definition.
+    EmptyTask(&'static str, bool, bool, Blocks),
     Footnote(Blocks),
 }
 
@@ -109,6 +112,17 @@ impl Writer {
                 let lines = self.blocks(inside);
                 prefixed(marker, width, lines)
             }
+            Node::EmptyTask(marker, blank, definition, inside) => {
+                let width = marker.find('[').expect("a task marker");
+                let mut lines = vec![String::new(); usize::from(*blank)];
+                if *definition {
+                    lines.push("[z]: /z".to_string());
+                }
+                lines.extend(self.blocks(inside));
+                // The marker is the first line; all of `lines` are later.
+                lines.insert(0, (*marker).to_string());
+                prefixed("", width, lines)
+            }
             Node::Footnote(inside) => {
                 self.footnotes += 1;
                 let marker = format!("[^f{}]: ", self.footnotes);
@@ -186,10 +200,20 @@ fn blocks_of(node: impl Strategy<Value = Node>) -> impl Strategy<Value = Blocks>
 fn document() -> impl Strategy<Value = Blocks> {
     let node = leaf().prop_recursive(3, 20, 3, |inner| {
         let markers = ["- ", "* ", "1. ", "10) ", "- [ ] ", "- [x] "];
+        let alone = ["- [ ]", "* [x]", "1. [ ]", "10) [x]"];
         prop_oneof![
             2 => blocks_of(inner.clone()).prop_map(Node::Quote),
             4 => (prop::sample::select(markers.to_vec()), blocks_of(inner.clone()))
                 .prop_map(|(marker, inside)| Node::Item(marker, inside)),
+            2 => (
+                prop::sample::select(alone.to_vec()),
+                any::<bool>(),
+                any::<bool>(),
+                blocks_of(inner.clone()),
+            )
+                .prop_map(|(marker, blank, definition, inside)| {
+                    Node::EmptyTask(marker, blank, definition, inside)
+                }),
             1 => blocks_of(inner.clone()).prop_map(Node::Alert),
             1 => blocks_of(inner).prop_map(Node::Footnote),
         ]

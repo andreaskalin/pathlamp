@@ -57,6 +57,7 @@ document = [
     ["V", "sel.start mode=line"],
     ["Y", "sel.yank target=line"],
     ["g y", "sel.yank target=location"],
+    ["S", "view.send"],
     ["m <char>", "mark.set name={char}"],
     ["' <char>", "mark.jump name={char}"],
     ["` <char>", "mark.jump name={char}"],

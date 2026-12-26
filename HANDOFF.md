@@ -3,14 +3,12 @@
 The state of the work now, for the next session. Read this file
 whole; it answers "status?".
 
-**Rules for this file.** Rewrite it at the end of every session; never
-append to it. Keep it under 120 lines. What a session did goes to
-`plan/journal.md` as one dated entry, newest first, and leaves this
-file. Progress bars: `python3 plan/status.py`, never here.
+**Rules for this file.** Rewrite it at the end of every session, under 120 lines; never append.
+What a session did goes to `plan/journal.md`, one dated entry, newest first. Progress bars: `python3 plan/status.py`, never here.
 
-Updated 2026-12-26, evening. **pathlamp 0.2.0 is on crates.io** (tag `v0.2.0`, `936a5e9e`). `main` is
+Updated 2026-12-26, night. **pathlamp 0.2.0 is on crates.io** (tag `v0.2.0`, `936a5e9e`). `main` is
 far ahead of it: the journal of 12-26 has what. The last full `ci`
-passed at `e4aafeba`, which is `main` but for `plan/`. The branch
+passed at `5278ce08`, which is `main` but for `plan/`. The branch
 `file-links` is old and stays unmerged (windows-file-links waits for Andreas, P115).
 
 **Two sessions work here.** The other one has 0.4; its state is in
@@ -42,26 +40,23 @@ history, `main` merged in, `red` and full `ci`, merge, "Verified" paragraph, pus
 * **Phases 1 to 4 (0.2) are closed.** Phase 5 (0.3) has release 4 (installing without cargo), release 5
   (after 0.2.0; **new findings go there**) and term 6 (platforms) open.
 * **In progress, worktrees in `../pathlamp-wt/`:**
-  * `send-key` (send-key, `S` and `view.send`): **done**: built, opus review mended, diff read, `main` merged in
-    (`bd853d8c`), no agent. Left, when the other session gives the turn: `red` of its 18 commits (`git log
-    main..send-key --grep='^red:'`; `red_each.py` in `red-callers`), full `ci`, merge, tick, push, rebuild
-    `target/release/pathlamp`, and a demo of `S` and the list of panes in place of section 5 and "Not yet"
-    in `untracked/demos-2026-12-26.md` (tried with a fake first; only Andreas can try a real zellij).
-  * `csv-quotes` (csv-breaks-and-quotes): tests written (`red:` 4), rule settled in the story; **an opus
-    implementer is at work** and reports which way it took, counts and cost. Then: diff read, opus review
-    (it changes where clicks and searches land), `red`, `ci`, merge.
-  * `red-callers`: a detached worktree for red checks; delete it when send-key is merged. No report from
-    an agent? See `git log` and `git status` in its worktree, and start a new one on the story file.
-* **Ready to do, release 5:** large-tables-open (5 MB of CSV hold the viewer 7 s), rust-version-is-true (1.92), empty-task-then-definition,
-  prompt-open-says-its-words, long-list-measured, two-letter-hint-cut, copy-refused-in-vte,
-  test-program-died-on-macos (the first criterion), daily-ci-only-after-a-change, links-to-a-pipe, blank-past-column-65535 (probably mended by wrap-off-in-results: test it),
+  * `continued` (continued-without-a-stop): implemented and read; an opus review is at work. Then mend, `red`
+    (5f230b4a e0636490 94038ef6 cf177263 9403e432 62f6268b), `ci`, merge.
+  * `further-rows` (further-rows-of-a-record): an opus implementer is at work; then a review.
+  * `table-measured` (table-measured-without-layout, the first of five for large tables): an opus implementer is at work; then `red` (a1b500d4 and its own), `ci`.
+  * `copy-vte` (copy-refused-in-vte): a test writer is at work.
+  * No report from an agent? See `git log` and `git status` in its worktree, and start a new one on the story file.
+* **Ready to do, release 5:** process-substitution-opens; large tables, in this order: table-rows-as-pieces, large-tables-open,
+  plain-cell-costs-little, wide-cell-beside-many-columns, large-file-parsed-beside-the-loop (a contract to settle);
+  long-list-measured, two-letter-hint-cut,
+  blank-past-column-65535 (probably mended by wrap-off-in-results: test it),
   code-span-places-crlf, back-to-the-row-in-a-changed-file,
   lower-screen-keeps-cursor, blank-last-line-after-reload,
   heading-letter-over-reload, prompt-over-several-reloads, long-line-reload-cost, fmt-in-parts, click-keeps-the-view,
   undrawn-match-in-a-tall-row, empty-list-asks-its-project, history-pane-current-line, command-line-history-kept, tmux-buffer-left-behind, tab-selects-what-is-seen,
-  prompt-over-a-record and filter-key-in-vi (last). continued-without-a-stop and panic-in-a-frame.
+  copy-ends-with-the-whole-pair, prompt-over-a-record and filter-key-in-vi (last).
 * **Waiting for CI runs:** long-line-budgets-on-runners (five in a row, from the first run on
-  `main` after 2026-12-25); tags-hostile-on-runners (five in a row, from run 51637303209);
+  `main` after 2026-12-25); tags-hostile-on-runners (five in a row, from run 51637303209); daily-ci-only-after-a-change (one full run, one skipped);
   stdin-pipe-test-macos (one on an arm64 Mac).
 * **For Andreas to try:** `untracked/demos-2026-12-26.md`, ten minutes. When it suits: codegraph on
   Windows (question 15 of code 3's notes).
@@ -89,16 +84,15 @@ history, `main` merged in, `red` and full `ci`, merge, "Verified" paragraph, pus
   off the host's faulty CPUs 8 and 9. Brief agents the same.
 * Andreas's `pathlamp` runs `~/devel/pathlamp/target/release/pathlamp`, the
   same path on the host: rebuild it here after merges.
-* **Disk:** a `ci` or `red` of a viewer story grows a `target/` to 170-220 GB. Start one only with 120 GB
+* **Disk:** a `ci` without debug information takes some 50 GB, a `red` as much. Start one only with 120 GB
   free, one at a time, never beside a stress run; keep 60 GB free; delete a worktree when it is
   merged. `main`'s `target/debug` may be deleted. A red check beside an implementer: in a worktree
-  of its own, on fixed commits.
+  of its own, on fixed commits (tests may get the fixed binary otherwise).
 * `python3 untracked/tools/prune.py <worktree>` deletes superseded test programs
   (20 to 50 GB each time): between a red check and the suite, never during a stress run
-  (it took a program from one on 12-25).
+  (12-25).
 * Agents never run `cargo xtask ci`, `red`, `stress` or `cargo mutants`;
-  the orchestrator runs `ci --affected` and `red` per story, the full suite
-  before a push.
+  the orchestrator runs them, the full suite before a push.
 * Split roles for every story with behaviour (P100). The orchestrator may
   fix a test's premise or hygiene, noted in the story. Agents sometimes delete tracked `.proptest-regressions` files and
   put them back: check `git status` before merging.
@@ -106,15 +100,13 @@ history, `main` merged in, `red` and full `ci`, merge, "Verified" paragraph, pus
   editing `ci.yml`, run `cargo test -p xtask --test workflow`.
 * Pushing: `git push origin main` over ssh (`github-private`); the key has
   no passphrase now. `gh auth status` (only `andreaskalin`) before every `gh` call.
-* `xtask red` never beside an implementer in the same worktree: tests that
-  run the real binary may get the fixed one.
 * Kill by PID only; never SIGSTOP a background job's top process.
-* Andreas travels (from 12-26, some days): `red` and `ci` may run day and night, still one at a time; stress,
-  soak and mutants runs wait. They cannot press keys here: do not wait for a demo.
+* Andreas travels (from 12-26, some days): `red`, `ci`, stress, soak and mutants may run day and night
+  until they are back, one at a time over both sessions, with a time limit. They cannot press keys here: do not wait for a demo.
 
 ## Where to find more
 
 * Plan: `plan/README.md`, track READMEs, `python3 plan/status.py`,
   `python3 plan/check.py .`, each milestone's `notes.md`. Decisions:
-  `docs/decisions.md` (next P123). History: `plan/journal.md`. Method:
+  `docs/decisions.md` (next P124). History: `plan/journal.md`. Method:
   `docs/execution-guide.md`.

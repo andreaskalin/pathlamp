@@ -2,8 +2,7 @@
 //! and language filled in.
 //!
 //! Pure: values come in as [`Fill`], text comes out. Nothing here makes
-//! text safe for a terminal; that is the sending adapter's job, and
-//! [`render`] passes every value through as it is.
+//! text safe for a terminal; that is the sending adapter's job.
 
 use std::collections::BTreeMap;
 
@@ -149,9 +148,12 @@ impl Templates {
 
 /// Fills the placeholders `{selection}`, `{path}`, `{line}` and
 /// `{language}` of `text`. The template is scanned once: what is put in
-/// is never scanned again. Values go in as they are. A name in braces
-/// that is not a placeholder stays and is listed in `unknown`; braces
-/// around anything else are literal text.
+/// is never scanned again. Values go in as they are, but that a line feed
+/// (or CR LF) at the end of the selection is left out where `text` goes on
+/// with one:
+/// whole lines selected do not add a blank line. A name in braces that is
+/// not a placeholder stays and is listed in `unknown`; braces around
+/// anything else are literal text.
 pub fn render(text: &str, fill: &Fill) -> Rendered {
     let mut out = String::with_capacity(text.len());
     let mut unknown: Vec<String> = Vec::new();
@@ -166,7 +168,15 @@ pub fn render(text: &str, fill: &Fill) -> Rendered {
         if name_len > 0 && after[name_len..].starts_with('}') {
             let name = &after[..name_len];
             match name {
-                "selection" => out.push_str(&fill.selection),
+                "selection" => {
+                    let goes_on = &after[name_len + 1..];
+                    let ends_there = goes_on.starts_with('\n') || goes_on.starts_with("\r\n");
+                    let selection = &fill.selection;
+                    let lines = selection
+                        .strip_suffix("\r\n")
+                        .or_else(|| selection.strip_suffix('\n'));
+                    out.push_str(lines.filter(|_| ends_there).unwrap_or(selection));
+                }
                 "path" => out.push_str(&fill.path),
                 "line" => out.push_str(&fill.line.to_string()),
                 "language" => out.push_str(fill.language.as_deref().unwrap_or("")),

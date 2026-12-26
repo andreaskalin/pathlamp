@@ -15,6 +15,44 @@ pub struct Package {
     pub has_lib: bool,
 }
 
+/// One target of a workspace package.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Target {
+    pub package: String,
+    pub name: String,
+    /// The first of its kinds, e.g. `lib`, `bin` or `test`.
+    pub kind: String,
+    /// Its root file, relative to the workspace root.
+    pub src: PathBuf,
+}
+
+/// The targets of every package in `cargo metadata --no-deps` output,
+/// their root files relative to `root`.
+pub fn targets_in(metadata: &str, root: &Path) -> Vec<Target> {
+    let Ok(metadata) = serde_json::from_str::<serde_json::Value>(metadata) else {
+        return Vec::new();
+    };
+    let list = |value: &serde_json::Value| value.as_array().cloned().unwrap_or_default();
+    let mut targets = Vec::new();
+    for package in list(&metadata["packages"]) {
+        for target in list(&package["targets"]) {
+            let read = || {
+                Some(Target {
+                    package: package["name"].as_str()?.to_string(),
+                    name: target["name"].as_str()?.to_string(),
+                    kind: target["kind"][0].as_str()?.to_string(),
+                    src: Path::new(target["src_path"].as_str()?)
+                        .strip_prefix(root)
+                        .ok()?
+                        .to_path_buf(),
+                })
+            };
+            targets.extend(read());
+        }
+    }
+    targets
+}
+
 /// The packages in `cargo metadata --no-deps` output, their directories
 /// relative to `root`.
 pub fn packages_in(metadata: &str, root: &Path) -> Vec<Package> {
@@ -45,19 +83,21 @@ pub fn packages_in(metadata: &str, root: &Path) -> Vec<Package> {
         .collect()
 }
 
-/// Names of the packages that own the `changed` files (paths relative to
-/// the workspace root), each file going to the package whose directory
-/// is the longest prefix of it. Sorted; files of no package count for
-/// nothing.
+/// The package that owns `file` (relative to the workspace root): the one
+/// whose directory is the longest prefix of it.
+pub fn owner<'a>(file: &str, packages: &'a [Package]) -> Option<&'a Package> {
+    packages
+        .iter()
+        .filter(|package| Path::new(file).starts_with(&package.dir))
+        .max_by_key(|package| package.dir.components().count())
+}
+
+/// Names of the packages that own the `changed` files. Sorted; files of
+/// no package count for nothing.
 pub fn touched_packages(changed: &[String], packages: &[Package]) -> Vec<String> {
     let names: BTreeSet<&str> = changed
         .iter()
-        .filter_map(|file| {
-            packages
-                .iter()
-                .filter(|package| Path::new(file).starts_with(&package.dir))
-                .max_by_key(|package| package.dir.components().count())
-        })
+        .filter_map(|file| owner(file, packages))
         .map(|package| package.name.as_str())
         .collect();
     names.into_iter().map(String::from).collect()
@@ -77,12 +117,6 @@ pub fn workspace_metadata(dir: &Path) -> Result<String, String> {
         ));
     }
     Ok(String::from_utf8_lossy(&out.stdout).into_owned())
-}
-
-/// The workspace's packages at the checkout in `dir`, whose root is `dir`.
-pub fn workspace_packages(dir: &Path) -> Result<Vec<Package>, String> {
-    let root = dir.canonicalize().unwrap_or_else(|_| dir.to_path_buf());
-    Ok(packages_in(&workspace_metadata(dir)?, &root))
 }
 
 #[cfg(test)]
@@ -134,6 +168,30 @@ mod tests {
         let packages = [package("scratch", "", true), package("a", "crates/a", true)];
         let changed = files(&["src/lib.rs", "crates/a/src/lib.rs"]);
         assert_eq!(touched_packages(&changed, &packages), ["a", "scratch"]);
+    }
+
+    #[test]
+    fn targets_come_from_metadata_with_their_kind_and_relative_root_file() {
+        let metadata = serde_json::json!({"packages": [
+            {"name": "a", "targets": [
+                {"name": "a", "kind": ["lib"], "src_path": "/w/crates/a/src/lib.rs"},
+                {"name": "t", "kind": ["test"], "src_path": "/w/crates/a/tests/t.rs"},
+            ]},
+        ]})
+        .to_string();
+        let target = |name: &str, kind: &str, src: &str| Target {
+            package: "a".into(),
+            name: name.into(),
+            kind: kind.into(),
+            src: src.into(),
+        };
+        assert_eq!(
+            targets_in(&metadata, Path::new("/w")),
+            [
+                target("a", "lib", "crates/a/src/lib.rs"),
+                target("t", "test", "crates/a/tests/t.rs"),
+            ]
+        );
     }
 
     #[test]

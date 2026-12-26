@@ -44,11 +44,11 @@ their `Depends on:` lines allow.
 | 2 | Navigator | Links followed and history walked back; directory and contents panes; drivable from bash over a socket | 45 | 182 |
 | 3 | Daily driver | **MVP, version 0.1: replaces markless.** Search, reflowing tables, syntax highlighting, copy by keyboard and mouse, configuration | 79 | 254 |
 | 4 | Pager and project | Version 0.2: usable as `$PAGER`; project search; source files; user commands; editor handoff; on crates.io | 366 | 1032 |
-| 5 | Code and agents | Version 0.3: definitions and references without a language server; git blame and diff; send a selection to an agent; follow an agent's changes; packages | 135 | 430 |
-| 6 | Diagrams and reading | Version 0.4: mermaid diagrams, TeX mathematics, images; daily reading; upkeep (P118) | 27 | 106 |
+| 5 | Code and agents | Version 0.3: definitions and references without a language server; git blame and diff; send a selection to an agent; follow an agent's changes; packages | 146 | 465 |
+| 6 | Diagrams and reading | Version 0.4: mermaid diagrams, TeX mathematics, images; daily reading; upkeep (P118) | 29 | 111 |
 | 7 | Language servers | Version 0.5: language servers and Emacs `TAGS` files (P118) | 8 | 37 |
 | 8 | Plugins and web | Later, no version set: plugins, web client, web shell | 12 | 58 |
-| | **Total** | | **722** | **2270** |
+| | **Total** | | **735** | **2310** |
 
 The MVP is phases 1 to 3: 174 stories, 607 points.
 
@@ -86,7 +86,7 @@ All tracks are fully broken out to story files.
   7 milestones (0–6), 127 pts.
 * [**Markdown**](markdown/README.md) — markdown to model, the layout
   engine, tables that reflow, highlighting, themes, live documents,
-  diagrams, mathematics and images. 6 milestones, 219 pts.
+  diagrams, mathematics and images. 6 milestones, 221 pts.
 * [**Navigation**](nav/README.md) — history with positions, marks,
   links, directories with cursor memory, file names in prose,
   file-manager conveniences. 5 milestones, 98 pts.
@@ -100,7 +100,7 @@ All tracks are fully broken out to story files.
   safe inside a multiplexer. 3 milestones, 57 pts.
 * [**Terminal UI**](tui/README.md) — the document view, motions, link
   hints, panes, prompt with completion, selection, mouse, wide content,
-  pickers. 13 milestones, 258 pts.
+  pickers. 13 milestones, 261 pts.
 * [**Extension**](ext/README.md) — user commands as external programs,
   hooks, editor handoff, send to a terminal running an agent, follow an
   agent's changes, plugins. 5 milestones, 133 pts.
@@ -113,7 +113,7 @@ All tracks are fully broken out to story files.
 * [**Web**](web/README.md) — a web client as a second client of the
   core; web shell integration. 2 milestones, 42 pts.
 * [**Release**](release/README.md) — pager integration, packaging,
-  documentation. 5 milestones, 816 pts.
+  documentation. 5 milestones, 851 pts.
 
 ## Wishes
 

@@ -235,22 +235,22 @@ pub(crate) fn draw_asking<W: Write>(
     draw_with_pictures(out, caps, pictures, Instant::now(), paint)
 }
 
-/// Writes to the terminal until the process is ending. A frame, or a turn
-/// of sending pictures, can be cut off then: the terminal was forced back
-/// past the lock it holds, and the rest of it would come on the shell's
-/// screen.
+/// Writes to the terminal until the process is ending, by a signal or a
+/// panic. A frame, or a turn of sending pictures, can be cut off then: the
+/// terminal was forced back past the lock it holds, and the rest of it
+/// would come on the shell's screen.
 pub(crate) struct UntilTheEnd<W>(pub(crate) W);
 
 impl<W: Write> Write for UntilTheEnd<W> {
     fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
-        if lifecycle::ending() {
+        if lifecycle::no_longer_ours() {
             return Ok(bytes.len());
         }
         self.0.write(bytes)
     }
 
     fn flush(&mut self) -> io::Result<()> {
-        if lifecycle::ending() {
+        if lifecycle::no_longer_ours() {
             return Ok(());
         }
         self.0.flush()

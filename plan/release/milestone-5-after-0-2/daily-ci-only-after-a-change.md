@@ -20,14 +20,18 @@ so that GitHub's few Macs are not taken for nothing.
 
 ## Acceptance criteria
 
-- [ ] `xtask/tests/workflow.rs`: the gate applies to the schedule only; every check job waits
+- [x] `xtask/tests/workflow.rs`: the gate applies to the schedule only; every check job waits
       for it; `publish` still needs every job it needs today, and cannot run when one of
       them was skipped.
 - [ ] A scheduled run on a commit that has passed runs only the gate and `cargo deny check`;
       the first one after a change to `main` is full. Seen once each on GitHub.
-- [ ] `docs/execution-guide.md` and the workflow's comment say so.
+- [x] `docs/execution-guide.md` and the workflow's comment say so.
 
 ## Execution notes
 
 * **Files:** `.github/workflows/ci.yml`, xtask (test). **Split roles:** none.
 * **Points:** 2. **Model:** sonnet.
+
+**As built:** the jobs `gate` and `deny` in `ci.yml`, and `scripts/passed-before.sh`, which judges the jobs of earlier runs of the commit; any doubt means a full run. A run that still waits for an arm64 Mac counts when the required jobs have passed.
+
+**Verified 2026-12-26:** full `ci`: passed at 5278ce08 at the first try, 461 s. To be seen on GitHub: a full scheduled run, and a skipped one the day after without a commit.

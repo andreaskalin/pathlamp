@@ -68,40 +68,40 @@ Traps:
 
 ## Acceptance criteria
 
-- [ ] `view.format` on a markdown document gives `kind` `markdown`,
+- [x] `view.format` on a markdown document gives `kind` `markdown`,
       `enabled` and `formatted` false, and the screen shows the source;
       again, both true and the rendered screen. `view.info` says the same.
-- [ ] Property: for any text and width, with `view.wrap` and
+- [x] Property: for any text and width, with `view.wrap` and
       `view.line_numbers` on and off, the rows are those of the same text
       opened as a `.txt` file. Front matter, reference definitions, HTML
       comments, fences, link targets and table dividers are there.
-- [ ] The cursor stays on its source line, and in the cursor mode on its
+- [x] The cursor stays on its source line, and in the cursor mode on its
       character where both views draw it. The top line stays when the
       cursor then fits, and the very top of the document leads to the very
       top, front matter included. From a joined paragraph, a wrapped table
       row, a list in a quote, a code block and a drawn diagram. From a line
       that renders nothing it goes to the nearest row.
-- [ ] In the source view a match of a search is marked; `sel.yank` copies
+- [x] In the source view a match of a search is marked; `sel.yank` copies
       the source line, and a selection the file's text; the next heading,
       the contents pane and a mark land on the right line.
-- [ ] Links are selected, followed and copied there, with the ids of
+- [x] Links are selected, followed and copied there, with the ids of
       `doc.links`: in a table cell, over two lines, an image in a link, an
       implicit link.
-- [ ] The source view stays over a reload, one in the same turn as a key
+- [x] The source view stays over a reload, one in the same turn as a key
       included, the implicit links, change marks, a resize, a new pane,
       `config.set` of a `view.*` option, and a link within the document and
       back.
-- [ ] The choice is kept for each file: after the help and back, after
+- [x] The choice is kept for each file: after the help and back, after
       another document and back (`nav.back`, `doc.open`, a list, a pane),
       and after the document was closed and opened again, the file is shown as
       it was left, on its place, in the first frame. Another markdown file
       starts rendered. A new viewer remembers nothing.
-- [ ] The status line says `source` there, and nothing when rendered.
-- [ ] A document with one view (source code, text, CSV, a diff, the help, a
+- [x] The status line says `source` there, and nothing when rendered.
+- [x] A document with one view (source code, text, CSV, a diff, the help, a
       list, a directory) gives 1002, says so, and keeps its place.
-- [ ] Markdown on standard input can be switched, and stays so as more
+- [x] Markdown on standard input can be switched, and stays so as more
       comes. `pathlamp render` prints as before.
-- [ ] Switching a file of 1 MB lays out the window only (a budget test).
+- [x] Switching a file of 1 MB lays out the window only (a budget test).
 
 ## Execution notes
 
@@ -114,3 +114,13 @@ Traps:
 * **Commands:** `view.format`.
 * **Split roles** (P100). An opus review before the merge.
 * **Model:** opus.
+
+**Verified** 2026-12-26 by the orchestrator: the diff read; `xtask red` 22 of
+22 (12 of the acceptance tests, 10 of the implementer's); two opus reviews:
+the first found three defects (found links made the whole second document
+again, the screen crept at `=` `=`, `nav.back` brought the other view's
+sideways scroll), all mended; the second compared 4,026 screens over 1,386
+switches without a wrong row, and 20,000 steps equal to `main` where nobody
+asks for the source. The full `ci` at `13a32346`, 11,462 tests; tried in
+tmux. Known and accepted: at 10 MB the first switch takes some 250 ms and
+found links some 90 ms, longer than a frame.

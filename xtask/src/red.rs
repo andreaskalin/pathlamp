@@ -10,6 +10,10 @@
 //! process that is gone, and refuses only while that process runs. The
 //! steps of `ci` that build, and `stress`, do the same before they build.
 //!
+//! A check compiles the whole workspace and runs the test programs that
+//! the files of the commit belong to (see `chosen`), so that only the
+//! commit's own tests can make it red.
+//!
 //! When a red commit's tests fail, what the run printed and any
 //! `proptest-regressions` files it wrote are copied to
 //! `target/xtask-red-evidence/<short sha>/` before the worktree goes.
@@ -17,8 +21,9 @@
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
 
+use crate::chosen::{Change, Choice, choose};
 use crate::tempguard::{self, PrivateTemp};
-use crate::workspace::{touched_packages, workspace_packages};
+use crate::workspace::{Package, packages_in, targets_in, touched_packages, workspace_metadata};
 
 const USAGE: &str = "usage: xtask red <range> [--allow-none] [--root <dir>]";
 
@@ -268,26 +273,15 @@ fn check(root: &Path, sha: &str, temp: &Path) -> Verdict {
         Ok(worktree) => worktree,
         Err(why) => return Verdict::Bad(format!("cannot check out: {why}")),
     };
-    let touched = match changed_files(root, sha)
-        .and_then(|files| workspace_packages(&worktree.path).map(|all| (files, all)))
-    {
-        Ok((files, all)) => {
-            let names = touched_packages(&files, &all);
-            let docs: Vec<String> = all
-                .iter()
-                .filter(|p| p.has_lib && names.contains(&p.name))
-                .map(|p| p.name.clone())
-                .collect();
-            (names, docs)
-        }
-        Err(why) => return Verdict::Bad(format!("cannot tell which crates it changes: {why}")),
+    let (packages, choice) = match chosen_tests(root, &worktree.path, sha) {
+        Ok(chosen) => chosen,
+        Err(why) => return Verdict::Bad(why),
     };
-    let (touched, with_docs) = touched;
-    if touched.is_empty() {
-        return Verdict::Bad(
-            "changes no crate, so no test can fail: this is not a red step".into(),
-        );
-    }
+    let with_docs: Vec<&str> = packages
+        .iter()
+        .filter(|p| p.has_lib && choice.docs(&p.name))
+        .map(|p| p.name.as_str())
+        .collect();
     let target = std::env::var_os("CARGO_TARGET_DIR")
         .map_or_else(|| root.join("target"), |dir| root.join(dir));
     let build = cargo_command(
@@ -301,8 +295,8 @@ fn check(root: &Path, sha: &str, temp: &Path) -> Verdict {
         ],
     );
     let doc = (!with_docs.is_empty()).then(|| {
-        let mut args = vec!["test", "--doc"];
-        for name in &with_docs {
+        let mut args = vec!["test", "--doc", "--no-fail-fast"];
+        for &name in &with_docs {
             args.extend(["-p", name]);
         }
         let mut command = cargo_command(&worktree.path, &target, &args);
@@ -317,7 +311,7 @@ fn check(root: &Path, sha: &str, temp: &Path) -> Verdict {
     let finished = match crate::runner::test_workspace(
         build,
         doc,
-        Some(&touched),
+        |exe| choice.runs(&exe.package, &exe.target, &exe.kind),
         Some(temp),
         prepare,
         |_| {},
@@ -329,10 +323,31 @@ fn check(root: &Path, sha: &str, temp: &Path) -> Verdict {
             return Verdict::Bad(format!("does not compile\n{}", tail.join("\n")));
         }
     };
+    if finished.is_empty() {
+        return Verdict::Bad(
+            "no test program is built for what it changes, so this is not a red step".into(),
+        );
+    }
+    let programs = finished.len() - usize::from(!with_docs.is_empty());
+    println!(
+        "xtask: red: {sha}: ran {programs} test program{}{}",
+        if programs == 1 { "" } else { "s" },
+        if with_docs.is_empty() {
+            ""
+        } else {
+            " and the doc tests"
+        }
+    );
+    let died: Vec<&String> = finished.iter().filter_map(|f| f.died.as_ref()).collect();
+    for line in &died {
+        println!("xtask: red: {sha}: {line}");
+    }
     if finished.iter().all(|f| f.success) {
+        let mut names: Vec<&str> = finished.iter().map(|f| f.name.as_str()).collect();
+        names.sort_unstable();
         return Verdict::Bad(format!(
-            "the tests of {} pass, so this is not a red step",
-            touched.join(", ")
+            "what was run passes, so this is not a red step: {}",
+            names.join(", ")
         ));
     }
     let stdout: String = finished
@@ -341,7 +356,12 @@ fn check(root: &Path, sha: &str, temp: &Path) -> Verdict {
         .collect();
     let failed = failed_tests(&stdout);
     if failed.is_empty() {
-        return Verdict::Bad("cargo test failed but no test is reported as failed".into());
+        let why = if died.is_empty() {
+            "cargo test failed but no test is reported as failed"
+        } else {
+            "no test is reported as failed, and a program that dies is no proof of red"
+        };
+        return Verdict::Bad(why.into());
     }
     match keep_evidence(root, &worktree.path, sha, &stdout) {
         Ok(dir) => println!(
@@ -351,6 +371,36 @@ fn check(root: &Path, sha: &str, temp: &Path) -> Verdict {
         Err(why) => println!("xtask: red: {sha}: could not keep the output: {why}"),
     }
     Verdict::Red(failed)
+}
+
+/// The packages of the checkout of `sha`, and the test programs that
+/// the commit's files choose. `Err` says why there is nothing to run.
+fn chosen_tests(root: &Path, checkout: &Path, sha: &str) -> Result<(Vec<Package>, Choice), String> {
+    let cannot = |why| format!("cannot tell which tests it changes: {why}");
+    let files = changed_files(root, sha).map_err(cannot)?;
+    let metadata = workspace_metadata(checkout).map_err(cannot)?;
+    let dir = checkout
+        .canonicalize()
+        .unwrap_or_else(|_| checkout.to_path_buf());
+    let packages = packages_in(&metadata, &dir);
+    if touched_packages(&files, &packages).is_empty() {
+        return Err("changes no crate, so no test can fail: this is not a red step".into());
+    }
+    let changes: Vec<Change> = files
+        .into_iter()
+        .map(|file| Change {
+            deleted: checkout.join(&file).symlink_metadata().is_err(),
+            file,
+        })
+        .collect();
+    let choice = choose(&changes, &packages, &targets_in(&metadata, &dir));
+    if choice.is_empty() {
+        return Err(
+            "changes no file that chooses a test, so no test can fail: this is not a red step"
+                .into(),
+        );
+    }
+    Ok((packages, choice))
 }
 
 /// The cargo command for one step of a check, run in `dir`.
@@ -396,7 +446,14 @@ fn keep_evidence(root: &Path, worktree: &Path, sha: &str, output: &str) -> Resul
 fn changed_files(root: &Path, sha: &str) -> Result<Vec<String>, String> {
     let out = Command::new("git")
         .current_dir(root)
-        .args(["diff-tree", "--no-commit-id", "--name-only", "-r", "--root"])
+        .args([
+            "diff-tree",
+            "--no-commit-id",
+            "--name-only",
+            "-r",
+            "--root",
+            "-z",
+        ])
         .arg(sha)
         .output()
         .map_err(|e| format!("cannot run git: {e}"))?;
@@ -404,7 +461,7 @@ fn changed_files(root: &Path, sha: &str) -> Result<Vec<String>, String> {
         return Err(String::from_utf8_lossy(&out.stderr).trim().to_string());
     }
     Ok(String::from_utf8_lossy(&out.stdout)
-        .lines()
+        .split_terminator('\0')
         .map(String::from)
         .collect())
 }

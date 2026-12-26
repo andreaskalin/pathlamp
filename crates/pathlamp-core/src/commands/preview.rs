@@ -15,7 +15,7 @@ use pathlamp_model::{Document, DocumentKind};
 use serde::Serialize;
 
 use super::dir::list_error;
-use super::doc::{long_line_threshold, parse_text, read_prefix};
+use super::doc::{long_line_threshold, parse_text, read_prefix, refuse_special};
 use super::open::Open;
 use crate::config_files::ConfigLoad;
 use crate::jobs::{Handle, Jobs, Worker, number};
@@ -125,7 +125,9 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              hidden state; each with `truncated` true when the file or \
              directory has more; `image`, with `width` and `height` in pixels when its \
              header gives them; `binary`, with `text` false and \
-             `document_kind` `binary`, as `fs.classify` reports it. The \
+             `document_kind` `binary`, as `fs.classify` reports it. A \
+             named pipe, a socket or a device is not opened: the job \
+             fails with error 1003 `doc.unreadable`, saying which. The \
              current document is not a directory, or the cursor is on no \
              entry: error 1001, and no job is started.",
         ),
@@ -240,6 +242,7 @@ fn preview(entry: &Entry, threshold: usize, blocks: usize) -> Result<Preview, Er
             truncated,
         });
     }
+    refuse_special(file, &path)?;
     if pathlamp_fs::is_image(file) {
         let size = pathlamp_fs::image_size_of(file).ok().flatten();
         return Ok(Preview::Image {

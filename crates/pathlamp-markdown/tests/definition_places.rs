@@ -381,6 +381,12 @@ const CONTAINERS: &[(&str, &[&str])] = &[
     ("- - ", &["    ", "\t", ""]),
     ("1. - ", &["     ", "\t", "\t\t", ""]),
     ("> - ", &[">   ", ""]),
+    // A task's marker alone on its line, and the paragraph below it.
+    ("- [ ]\n\n  ", &["  ", "\t", " ", ""]),
+    ("* [x]\n\n  ", &["  ", "\t", " ", ""]),
+    ("1. [ ]\n\n   ", &["   ", "\t", " ", ""]),
+    ("- - [X]\n\n    ", &["    ", "\t", " ", ""]),
+    ("> - [ ]\n>\n>   ", &[">   ", "> ", ""]),
 ];
 
 /// A document that is one paragraph, or one setext heading, of
@@ -421,9 +427,11 @@ fn paragraph() -> impl Strategy<Value = (String, usize)> {
                     let line = format!("x {} y{end}", words.join(" "));
                     all.extend(line.split('\n').map(str::to_string));
                 }
+                let end = if crlf { "\r\n" } else { "\n" };
+                let first = first.replace('\n', end);
                 for (i, line) in all.iter_mut().enumerate() {
                     let prefix = if i == 0 {
-                        first
+                        first.as_str()
                     } else {
                         let (_, at, _) = &lines[i % lines.len()];
                         later[at.index(later.len())]
@@ -440,7 +448,6 @@ fn paragraph() -> impl Strategy<Value = (String, usize)> {
                 if !underline.is_empty() {
                     all.push(under);
                 }
-                let end = if crlf { "\r\n" } else { "\n" };
                 let mut md = String::new();
                 let mut start = 0;
                 for (i, line) in all.iter().enumerate() {

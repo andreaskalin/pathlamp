@@ -1,5 +1,7 @@
 //! Mermaid diagrams, drawn by `vt-mermaid`: the only module that names it.
 
+use std::borrow::Cow;
+
 use pathlamp_text::{WidthOptions, width_of};
 use vt_mermaid::{Canvas, Error, GlyphSet, MAX_NODES, MAX_WIDTH, Paint, Settings, Styles};
 
@@ -111,7 +113,15 @@ impl Diagram {
             let mut row: Vec<Run> = Vec::new();
             for run in runs {
                 let role = role(run.role.role, &run.text);
-                let text = self.stand_ins.show(&run.text);
+                // Only what the library draws itself: the titles of a
+                // group, as the labels, are the author's.
+                let drawn = match role {
+                    Role::Node | Role::Edge if run.text.chars().any(|c| larger(c) != c) => {
+                        Cow::Owned(run.text.chars().map(larger).collect())
+                    }
+                    _ => Cow::Borrowed(run.text.as_str()),
+                };
+                let text = self.stand_ins.show(&drawn);
                 match row.last_mut() {
                     Some(last) if last.role == role => last.text.push_str(&text),
                     _ => row.push(Run { text, role }),
@@ -120,6 +130,28 @@ impl Diagram {
             row
         };
         canvas.rows(self.glyphs).map(row).collect()
+    }
+}
+
+/// The mark drawn in place of `c`, one of the library's.
+///
+/// The library takes small arrows, triangles and diamonds, which look like
+/// dots, to keep clear of characters of ambiguous width. A terminal that
+/// draws those two cells wide gets an ASCII drawing already, so the larger
+/// ones can be used here.
+fn larger(c: char) -> char {
+    match c {
+        '▴' => '▲',
+        '▸' => '▶',
+        '▾' => '▼',
+        '◂' => '◀',
+        '▵' => '△',
+        '▹' => '▷',
+        '▿' => '▽',
+        '◃' => '◁',
+        '⬥' => '◆',
+        '⬦' => '◇',
+        c => c,
     }
 }
 
