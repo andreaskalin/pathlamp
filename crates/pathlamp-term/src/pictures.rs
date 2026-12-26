@@ -422,7 +422,12 @@ impl Engine {
             run,
         } = painted;
         shown.retain(|placement| cell.is_some_and(|cell| can_be_shown(placement, cell)));
-        self.wanted = shown;
+        self.wanted.clear();
+        for placement in shown {
+            if !self.wanted.contains(&placement) {
+                self.wanted.push(placement);
+            }
+        }
         self.cell = cell;
         self.frames += 1;
         if cleared || !run.is_empty() {
