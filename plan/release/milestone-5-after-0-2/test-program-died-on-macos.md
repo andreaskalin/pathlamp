@@ -23,6 +23,17 @@ so that a crash of pathlamp on macOS is not taken for noise.
   died. The program ran beside other test programs when it did: memory, or a kill
   from outside, is possible. So the first criterion comes first.
 
+* **Settled 2026-12-26 for the first criterion:**
+  * One line names the program, how it ended (`signal 6 (SIGABRT)`, `exit status 3`) and the tests without a
+    result: those of `--list` that have no result line, at most ten and then "and N more"; an ignored
+    test is not named. It comes for a signal at any time, also after the result line (then it says that every
+    test had its result), and for an end without a result line, whatever the status: 0 is a failure then.
+  * An ordinary failure prints what it did. Doc tests are left out of the rule about the result line: when
+    they do not compile there is none, and rustdoc says why.
+  * In `red` the line comes with either verdict; dying alone proves nothing.
+  * `stress` is as it was: cargo says there how a program ended, though not which test, and an exit with
+    status 0 is not seen. The full suite sees that one.
+
 ## Acceptance criteria
 
 - [ ] When a test program ends by a signal or without a result, `ci` and `red` say

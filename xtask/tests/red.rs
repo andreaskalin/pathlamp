@@ -64,6 +64,9 @@ impl Repo {
             // repository builds into its own directory.
             .env("CARGO_TARGET_DIR", self.0.path().join("build"))
             .env("CARGO_INCREMENTAL", "0")
+            // What a dying program has printed does not depend on the
+            // machine.
+            .env("RUST_TEST_THREADS", "4")
             .output()
             .unwrap()
     }
@@ -1107,4 +1110,84 @@ fn a_commit_that_breaks_a_test_it_would_not_run_does_not_compile() {
     assert!(!out.status.success(), "{}", text(&out));
     assert!(text(&out).contains("does not compile"), "{}", text(&out));
     assert!(marks.is_empty(), "{marks:?}");
+}
+
+/// Signals are Unix.
+#[cfg(unix)]
+mod a_program_that_dies {
+    use super::*;
+
+    /// Adds the integration test `name` and commits it as a red step.
+    fn commit_program(repo: &Repo, name: &str, source: &str) {
+        fs::create_dir_all(repo.0.path().join("tests")).unwrap();
+        fs::write(repo.0.path().join(format!("tests/{name}.rs")), source).unwrap();
+        repo.commit(&format!("red: {name}"), BASE);
+    }
+
+    /// Aborts, a second after the tests beside it have been printed.
+    const ABORTS: &str = "#[test]\nfn calls_abort() {\n    \
+        std::thread::sleep(std::time::Duration::from_secs(1));\n    std::process::abort();\n}\n";
+    const FAILS_FIRST: &str = "#[test]\nfn fails_first() {\n    assert_eq!(1 + 1, 3);\n}\n";
+
+    /// The one line of `output` that says `program` ended as `how`.
+    fn line_saying<'a>(output: &'a str, program: &str, how: &str) -> &'a str {
+        output
+            .lines()
+            .find(|line| line.contains(program) && line.contains(how))
+            .unwrap_or_else(|| panic!("no line says that {program} ended with {how}:\n{output}"))
+    }
+
+    #[test]
+    fn a_program_that_dies_is_no_proof_of_red_and_the_refusal_says_how_it_died() {
+        let repo = Repo::new();
+        commit_program(&repo, "dies_alone", ABORTS);
+        let out = repo.red(&["HEAD~1..HEAD"]);
+        let report = text(&out);
+        assert!(!out.status.success(), "{report}");
+        assert!(report.contains("0 of 1 red commits are red"), "{report}");
+        let line = line_saying(&report, "dies_alone", "signal 6 (SIGABRT)");
+        assert!(line.contains("calls_abort"), "{line}");
+    }
+
+    #[test]
+    fn a_program_that_exits_in_the_middle_with_status_zero_is_said_not_to_have_passed() {
+        let repo = Repo::new();
+        commit_program(
+            &repo,
+            "leaves_early",
+            "#[test]\nfn leaves_with_zero() {\n    std::process::exit(0);\n}\n",
+        );
+        let out = repo.red(&["HEAD~1..HEAD"]);
+        let report = text(&out);
+        assert!(!out.status.success(), "{report}");
+        assert!(!report.contains("what was run passes"), "{report}");
+        let line = line_saying(&report, "leaves_early", "exit status 0");
+        assert!(line.contains("leaves_with_zero"), "{line}");
+    }
+
+    #[test]
+    fn a_test_that_failed_by_name_before_the_program_died_makes_the_commit_red() {
+        let repo = Repo::new();
+        commit_program(&repo, "fails_then_dies", &format!("{FAILS_FIRST}{ABORTS}"));
+        let out = repo.red(&["HEAD~1..HEAD"]);
+        let report = text(&out);
+        assert!(out.status.success(), "{report}");
+        let line = line_saying(&report, "fails_then_dies", "signal 6 (SIGABRT)");
+        assert!(line.contains("calls_abort"), "{line}");
+        assert!(!line.contains("fails_first"), "{line}");
+    }
+
+    #[test]
+    fn a_program_that_dies_beside_one_with_a_failing_test_is_said() {
+        let repo = Repo::new();
+        fs::create_dir_all(repo.0.path().join("tests")).unwrap();
+        fs::write(repo.0.path().join("tests/by_name.rs"), FAILS_FIRST).unwrap();
+        commit_program(&repo, "dies_beside", ABORTS);
+        let out = repo.red(&["HEAD~1..HEAD"]);
+        let report = text(&out);
+        assert!(out.status.success(), "{report}");
+        assert!(report.contains("\n    fails_first\n"), "{report}");
+        let line = line_saying(&report, "dies_beside", "signal 6 (SIGABRT)");
+        assert!(line.contains("calls_abort"), "{line}");
+    }
 }
