@@ -6,10 +6,9 @@
 // fastest of each counts: load only adds time, and a quiet moment or a
 // busy stretch then falls on all of them alike.
 //
-// Wall time, not CPU time: the standard library has no clock of a
-// thread's CPU time, one costs `cfg(unix)` and `cfg(windows)`, which only
-// `pathlamp-platform` may have, or a new dependency, and many of these
-// tests wait for another thread or process.
+// What a time is, the caller says. `thread_time.rs` measures the CPU time
+// of work that is all on one thread, which is steadier under load; a test
+// that waits for another thread or process measures the time passed.
 
 use std::time::{Duration, Instant};
 
