@@ -1,0 +1,32 @@
+# A click in a long line leaves the view where it is
+
+As a reader deep in a long paragraph or a tall table row
+I want a click to put the cursor where I clicked
+so that the text I read does not move away.
+
+## Refinement
+
+* **Found 2026-12-26** by the review of table-padding-cost; older. With the view some screen lines
+  down in a line that wraps into more than a screen, a plain click moves the view to the first
+  screen line of that line (from line 38 to line 1 in the case seen). It happens in a long `.txt`
+  line, a long markdown paragraph and a tall table row, with the column cursor off; with it on, the
+  click stays put.
+* Settled, as vim does: a click never scrolls. The cursor goes to what was clicked.
+* The same place in a tall table row over a resize: the view keeps the number of the screen line in
+  the row, not the text, when the new width gives the columns another cap (100 to 250 columns went
+  from the word 630 to the word 1,120; back at 100 it was right again). Look at it with this story:
+  the text at the top should stay, as in a paragraph. If that is more than a small change, split it
+  off.
+
+## Acceptance criteria
+
+- [ ] A click on any screen line of a line taller than the screen leaves the view where it is, in a
+      `.txt` file, a markdown paragraph and a table row, with the column cursor on and off.
+- [ ] After a resize that changes the cap of a table's columns, the top of the view is in the same
+      text as before.
+
+## Execution notes
+
+* **Crates:** pathlamp-tui. **Split roles** (P100). After table-padding-cost. Opus review: it
+  changes the view.
+* **Points:** 3. **Model:** sonnet (writer), opus (implementer).
