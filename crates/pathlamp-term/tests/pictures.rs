@@ -438,3 +438,43 @@ fn a_reply_before_the_batch_is_sent_and_one_to_no_batch_count_for_nothing() {
     assert!(!terminal.reply(&replies));
     assert_eq!(terminal.pictures(), (Images::None, None));
 }
+
+/// tmux and GNU screen take a graphics sequence for a title. `TERM`
+/// tells of them where `TMUX` does not: over ssh from within tmux.
+#[test]
+fn tmux_and_screen_are_asked_everything_but_what_concerns_pictures() {
+    const TMUX: (&str, &str) = ("TMUX", "/nonexistent/tmux-1000/default,1,0");
+    let cases: &[&[(&str, &str)]] = &[
+        &[("TERM", "xterm-256color"), TMUX],
+        &[("TERM", "xterm-kitty"), TMUX],
+        &[("TERM", "tmux-256color"), TMUX],
+        &[("TERM", "tmux")],
+        &[("TERM", "tmux-256color")],
+        &[("TERM", "tmux-direct")],
+        &[("TERM", "screen")],
+        &[("TERM", "screen-256color")],
+        &[("TERM", "screen.xterm-256color")],
+        // zellij in tmux, or tmux in zellij: tmux may be the outer one.
+        &[("TERM", "xterm-256color"), TMUX, ("ZELLIJ", "0")],
+        &[("TERM", "screen-256color"), ("ZELLIJ", "0")],
+    ];
+    for vars in cases {
+        let mut terminal = Terminal::asked(vars, &Overrides::default());
+        assert_eq!(terminal.asked, [OTHERS, DA1].concat(), "{vars:?}");
+        // Replies come to what nobody asked, and a resize asks nothing.
+        terminal.reply(&["\x1b_Gi=31;OK\x1b\\", SIZE_REPLY, DA1_REPLY]);
+        assert_eq!(terminal.pictures(), (Images::None, None), "{vars:?}");
+        terminal.engine.resized();
+        assert_eq!(terminal.send(), None, "{vars:?}");
+    }
+    // The control: zellij alone, and an empty variable, which is unset.
+    let asked: &[&[(&str, &str)]] = &[
+        &[("TERM", "xterm-256color"), ("ZELLIJ", "0")],
+        &[("TERM", "xterm-256color"), ("TMUX", "")],
+    ];
+    for vars in asked {
+        let terminal = Terminal::asked(vars, &Overrides::default());
+        assert_eq!(graphics_queries(&terminal.asked).len(), 1, "{vars:?}");
+        assert_eq!(terminal.asked.matches(CELL_SIZE).count(), 1, "{vars:?}");
+    }
+}

@@ -735,3 +735,40 @@ fn a_terminal_that_leaves_out_one_answer_or_is_late_or_says_no_shows_no_pictures
         quit(&harness);
     }
 }
+
+/// tmux takes a graphics sequence for a title, and says so in `TMUX`,
+/// or over ssh in `TERM` alone; GNU screen as well.
+#[test]
+fn in_tmux_and_screen_nothing_is_written_about_pictures() {
+    let tmux = ("TMUX", "/nonexistent/tmux-1000/default,1,0");
+    let zellij = ("ZELLIJ", "0");
+    let cases: [(&str, &[(&str, &str)], usize); 6] = [
+        ("xterm-256color", &[tmux], 0),
+        ("xterm-256color", &[tmux, zellij], 0),
+        ("tmux-256color", &[], 0),
+        ("screen", &[], 0),
+        // The control: these are asked.
+        ("xterm-256color", &[], 1),
+        ("xterm-256color", &[zellij], 1),
+    ];
+    for (term, vars, times) in cases {
+        let runtime = RuntimeDir::new();
+        let options = Options {
+            term: term.into(),
+            env: vars
+                .iter()
+                .map(|(name, value)| ((*name).into(), (*value).into()))
+                .collect(),
+            ..shell()
+        };
+        let harness = view_in(&runtime, "--query-timeout 60000", &file(), options);
+        let mut client = connect(&runtime);
+        wait_for_batch(&harness);
+        harness.send_raw(&[DA1, DARK_BACKGROUND].concat()).unwrap();
+        client.caps_when("answered");
+        quit(&harness);
+        let output = harness.output();
+        assert_eq!(count(&output, GRAPHICS), times, "{term} {vars:?}");
+        assert_eq!(count(&output, CELL_SIZE), times, "{term} {vars:?}");
+    }
+}
