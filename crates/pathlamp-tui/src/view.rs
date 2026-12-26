@@ -177,6 +177,7 @@ macro_rules! show_document {
         $view.reach = None;
         $view.source = kind == "source" || kind == "text" || kind == "blame";
         $view.diff = kind == "diff";
+        $view.delimited = kind == "table";
         $view.help = kind == "help";
         $view.results = kind == "results";
         $view.list = $view.results || kind == "directory";
@@ -374,6 +375,9 @@ pub(crate) struct DocView {
     /// `view.goto` steps between. (Not `source`: that turns on the
     /// line-number gutter, which would number the diff's own lines.)
     pub(crate) diff: bool,
+    /// Whether the document is a delimited file, whose blank lines are no
+    /// records.
+    pub(crate) delimited: bool,
     /// Whether the document is the generated help (kind `help`).
     help: bool,
     /// Whether the document is a list, results or a directory: a step of
@@ -782,6 +786,7 @@ impl DocView {
         self.record = false;
         self.source = false;
         self.diff = false;
+        self.delimited = false;
         self.help = false;
         self.list = false;
         self.results = false;

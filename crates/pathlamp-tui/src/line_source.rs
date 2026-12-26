@@ -45,6 +45,9 @@ pub(crate) struct LineSource {
 pub(crate) struct Lines<'a> {
     layout: &'a Layout,
     source: &'a Source,
+    /// Whether the document is a delimited file, whose blank lines are no
+    /// records.
+    delimited: bool,
 }
 
 impl DocView {
@@ -56,7 +59,11 @@ impl DocView {
     /// The lines of `layout`, a layout of the document shown.
     pub(crate) fn lines_of<'a>(&'a self, layout: &'a Layout) -> Option<Lines<'a>> {
         let source = self.text.as_ref()?;
-        Some(Lines { layout, source })
+        Some(Lines {
+            layout,
+            source,
+            delimited: self.delimited,
+        })
     }
 
     /// The source from the start of the first of the layout lines `rows` to the
@@ -128,15 +135,15 @@ impl Lines<'_> {
         let table = self.table_lines(index)?;
         let line = &self.layout.lines[index];
         let at = line.source.start;
-        let same_place = |i: usize| self.layout.lines[i].source.start.offset >= at.offset;
-        let first = partition_point(table.start..index, |i| !same_place(i));
+        let starts_above = |i: usize| self.layout.lines[i].source.start.offset < at.offset;
+        let first = partition_point(table.start..index, starts_above);
         // The last record with text, which starts before `at`; without one the
         // table starts there.
         let from = match first.checked_sub(1).filter(|last| *last >= table.start) {
             Some(last) => self.layout.lines[last].row?,
             None => 0,
         };
-        let number = at.line + (line.row? - from);
+        let number = self.record_after((from, at.line), (index, line.row?), &table);
         Some(LineSource {
             line: number,
             bytes: self.source.line_text(number)?,
@@ -157,6 +164,49 @@ impl Lines<'_> {
         let start = if shown_before { first } else { head.start };
         let end = if shown_after { last.end } else { tail.end };
         start..end
+    }
+
+    /// The source line of the record of line `index`, which is empty as all are
+    /// after record `from`; that one ends on source line `line`. `table` are the
+    /// lines of the table.
+    fn record_after(
+        &self,
+        (from, line): (usize, usize),
+        (index, row): (usize, usize),
+        table: &Range<usize>,
+    ) -> usize {
+        let records = row - from;
+        let count = line + records;
+        if !self.delimited {
+            // A line for each row, and the delimiter line after the header.
+            return count + usize::from(from == 0 && row > 0);
+        }
+        // Counted at once when there are as many lines as records to the next one
+        // with text, or to the last of the file; else blank lines are among them.
+        let lines = &self.layout.lines;
+        let with_text = partition_point(index..table.end, |i| {
+            lines[i].source.start.offset <= lines[index].source.start.offset
+        });
+        let (other, other_line) = if with_text < table.end {
+            let next = &lines[with_text];
+            (next.row, next.source.start.line)
+        } else {
+            (lines[table.end - 1].row, self.source.last_line_written())
+        };
+        if other.is_some_and(|other| other_line == line + (other - from)) {
+            return count;
+        }
+        let written = |line: &usize| {
+            let text = self.source.line_text(*line);
+            text.is_some_and(|text| !text.is_empty())
+        };
+        let Some(before) = records.checked_sub(1) else {
+            return line;
+        };
+        (line + 1..=other_line)
+            .filter(written)
+            .nth(before)
+            .unwrap_or(count)
     }
 
     /// The source from the start of the source line that line `index` starts on
@@ -332,8 +382,12 @@ impl Lines<'_> {
         let Some(table) = self.table_lines(last) else {
             return last;
         };
-        let after = partition_point(table.start..last + 1, |i| self.start(i) <= line);
-        after.saturating_sub(1).max(table.start)
+        // Of a header with empty cells the row itself, not the rule under it.
+        let first = partition_point(table.start..last + 1, |i| self.start(i) < line);
+        if first <= last && self.start(first) == line {
+            return first;
+        }
+        first.saturating_sub(1).max(table.start)
     }
 
     /// The last line of the run that shows source line `line`: from

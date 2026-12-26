@@ -145,6 +145,11 @@ impl Source {
         self.starts.partition_point(|&s| s <= offset) - 1
     }
 
+    /// The last line, from 1, that is not empty; 1 without one.
+    pub(crate) fn last_line_written(&self) -> usize {
+        self.line_at(self.text.trim_end_matches(['\r', '\n']).len())
+    }
+
     /// The line, from 1, that `offset` is on.
     pub(crate) fn line_at(&self, offset: usize) -> usize {
         self.line_index(offset.min(self.len())) + 1
