@@ -97,4 +97,10 @@ mod tests {
         assert_eq!(ran("tests/two/main.rs"), ["two"]);
         assert_eq!(ran("tests/odd.rs"), ["renamed"]);
     }
+
+    #[test]
+    fn a_file_in_the_directory_of_a_tests_name_chooses_that_test() {
+        assert_eq!(ran("tests/one/helper.rs"), ["one"]);
+        assert_eq!(ran("tests/two/part/deep.txt"), ["two"]);
+    }
 }
