@@ -888,3 +888,50 @@ fn an_own_pane_that_is_no_number_is_no_pane_a_send_could_be_refused_for() {
     assert_eq!(result["command"], ORCHESTRATOR, "{result}");
     assert_eq!(scratch.paired(), "terminal_2");
 }
+
+// The list that is picked from (send-picks-the-pane): `open=false`.
+
+#[test]
+fn open_false_gives_the_panes_alone_and_opens_no_document() {
+    let scratch = Scratch::new();
+    let _server = Server::start(&scratch);
+    scratch.pair("terminal_4");
+    let documents = scratch.call(&["doc.list"]);
+    let history = scratch.call(&["nav.history"]);
+    scratch.clear_seen();
+
+    let result = scratch.call(&["user.send_panes", "open=false", "--wait"]);
+    let keys: Vec<&String> = result.as_object().unwrap().keys().collect();
+    assert_eq!(keys, ["panes"], "{result}");
+    assert_eq!(
+        ids(&result["panes"]),
+        ["terminal_2", "terminal_4", "terminal_0"]
+    );
+    assert_eq!(result["panes"][0]["command"], ORCHESTRATOR, "{result}");
+    assert_eq!(result["panes"][1]["paired"], true, "{result}");
+    settle();
+    assert_eq!(scratch.seen(), [argv(&LIST)]);
+    assert_eq!(scratch.call(&["doc.list"]), documents);
+    assert_eq!(scratch.call(&["nav.history"]), history);
+}
+
+#[test]
+fn open_false_leaves_the_document_of_an_earlier_list_as_it_is() {
+    let scratch = Scratch::new();
+    let _server = Server::start(&scratch);
+    scratch.call(&["user.send_panes", "--wait"]);
+    let before = scratch.lines();
+    scratch.panes(&five_with(&scratch, 4, |pane| *pane = Value::Null));
+    let result = scratch.call(&["user.send_panes", "open=false", "--wait"]);
+    assert_eq!(ids(&result["panes"]), ["terminal_2", "terminal_0"]);
+    assert_eq!(scratch.lines(), before);
+}
+
+#[test]
+fn open_false_refuses_a_list_that_cannot_be_read_as_before() {
+    let scratch = Scratch::new();
+    let _server = Server::start(&scratch);
+    scratch.zellij("echo 'not json'; exit 0");
+    let error = scratch.refused(&["user.send_panes", "open=false", "--wait"]);
+    assert_error(&error, 1004, "send.panes_unreadable");
+}

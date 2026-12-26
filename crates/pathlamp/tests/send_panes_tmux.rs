@@ -1225,3 +1225,22 @@ fn a_send_whose_next_call_cannot_start_is_1004_program_missing() {
     assert_eq!(seen.len(), 2, "{seen:?}");
     assert_eq!(seen[1][1], "load-buffer", "{seen:?}");
 }
+
+// The list that is picked from (send-picks-the-pane): `open=false`.
+
+#[test]
+fn open_false_gives_the_tmux_panes_alone_and_opens_no_document() {
+    let scratch = Scratch::new();
+    let _server = Server::start(&scratch);
+    let listed = scratch.call(&["user.send_panes", "--wait"]);
+    scratch.call(&["nav.back"]);
+    let history = scratch.call(&["nav.history"]);
+    let current = scratch.call(&["doc.info"]);
+
+    let result = scratch.call(&["user.send_panes", "open=false", "--wait"]);
+    let keys: Vec<&String> = result.as_object().unwrap().keys().collect();
+    assert_eq!(keys, ["panes"], "{result}");
+    assert_eq!(result["panes"], listed["panes"]);
+    assert_eq!(scratch.call(&["nav.history"]), history);
+    assert_eq!(scratch.call(&["doc.info"]), current);
+}
