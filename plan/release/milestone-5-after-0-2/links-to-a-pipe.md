@@ -13,17 +13,23 @@ so that a document cannot make pathlamp wait for ever.
 * `refuse_device` lets a pipe through on purpose, for `pathlamp <(command)`: a path the reader
   typed. A target from a document is another matter: only a regular file or a directory.
 
-* **Settled 2026-12-26:** the error is the one for a device, 1004 `doc.unreadable`, with what it is: "is a named
+* **Settled 2026-12-26:** the error is the one for a device, 1003 `doc.unreadable`, with what it is: "is a named
   pipe", "is a socket", "is a device". `doc.links check=true` says `broken` of such a link, with or without a
   heading: it cannot be followed. The same goes for an implicit link in source text, an image (whose size is
   read from the file), a link through a symbolic link, and Enter on such an entry in a directory list,
   which nobody typed either. Whoever wants the pipe types its path or `doc.open`s it.
 
+* **After the first tests:** a list that the reader made by typing the paths (`pathlamp a b`) is not refused.
+  `dir.sibling` and `dir.preview` look into neighbours that nobody typed: they pass over a pipe, a socket
+  and a device, or say what it is, without opening it. That `pathlamp <(command)` does not work in the
+  viewer today is a story of its own: process-substitution-opens.
+
 ## Acceptance criteria
 
 - [ ] `doc.links check=true` and `nav.follow` answer at once for a link to a named pipe, a
       socket and a device, with an error that says what it is; nothing is opened.
-- [ ] `pathlamp <(command)` and a typed path to a pipe work as before.
+- [ ] A step to the next file in a directory and a preview do not open one either.
+- [ ] `pathlamp render <(command)` and a typed path to a pipe work as before.
 
 ## Execution notes
 
