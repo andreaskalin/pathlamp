@@ -210,7 +210,7 @@ pub(super) fn accept(ctx: &mut Context<'_, PromptState>, line: &str) -> Result<A
 fn filter_lines(ctx: &mut Context<'_, PromptState>, line: &str) -> Result<Value, Error> {
     // All of them, as a search in progress gives those left out.
     let mut params = json!({
-        "pattern": line, "mode": "regex", "case": "smart", "word": false,
+        "pattern": pattern_of(line), "mode": "regex", "case": "smart", "word": false,
     });
     let view = ctx.other_state::<ViewState>();
     let beside = view.filter(|view| view.dir_shown());
