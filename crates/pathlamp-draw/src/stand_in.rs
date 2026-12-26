@@ -108,6 +108,8 @@ fn width(grapheme: &str) -> usize {
 
 #[cfg(test)]
 mod tests {
+    use pathlamp_text::width_of;
+
     use super::*;
 
     #[test]
@@ -143,10 +145,21 @@ mod tests {
         }
     }
 
+    /// As everywhere in pathlamp. The library has it as one character: the
+    /// bracket of an escape's `^[` would end or open a label.
     #[test]
-    fn an_unsafe_character_is_replaced_going_in_and_coming_out() {
-        let (hidden, stand_ins) = StandIns::hide("a\u{1b}b\u{202e}c\u{9b}\u{e0041}\n");
-        assert_eq!(hidden, "a\u{fffd}b\u{fffd}c\u{fffd}\u{fffd}\n");
+    fn a_control_character_shows_as_its_caret_form() {
+        let (hidden, stand_ins) = StandIns::hide("a\u{1b}b\u{0}c\u{7f}\n");
+        assert_eq!(hidden.chars().count(), 7);
+        assert!(!hidden.contains(['[', '\u{1b}']));
+        assert_eq!(width_of(&hidden, WidthOptions::default()), 9);
+        assert_eq!(stand_ins.show(hidden.trim_end()), "a^[b^@c^?");
+    }
+
+    #[test]
+    fn any_other_unsafe_character_is_replaced_going_in_and_coming_out() {
+        let (hidden, stand_ins) = StandIns::hide("b\u{202e}c\u{9b}\u{e0041}\n");
+        assert_eq!(hidden, "b\u{fffd}c\u{fffd}\u{fffd}\n");
         assert_eq!(
             stand_ins.show("a\u{1b}b\u{202e}\n"),
             "a\u{fffd}b\u{fffd}\u{fffd}"
