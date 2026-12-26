@@ -110,11 +110,10 @@ pub(crate) type RecordKey = (String, usize, usize, usize);
 /// (`Line::row`), not worked out from source lines: a markdown table's
 /// divider shows the header's record, a delimited file has no divider
 /// line and its records may span lines or be separated by blank ones.
-/// The URIs of its links are [`DocView::note_uris`]'s. With
-/// `shared`, `$document` is already in an `Arc`, which the
-/// view keeps without a copy.
+/// The URIs of its links are [`DocView::note_uris`]'s. `$document` is in
+/// an `Arc`, which the view keeps without a copy.
 macro_rules! show_document {
-    (shared $view:expr, $document:expr, $glyphs:expr) => {{
+    ($view:expr, $document:expr, $glyphs:expr) => {{
         let document: std::sync::Arc<_> = $document;
         let glyphs = $glyphs;
         let whole = std::sync::Arc::clone(&document);
@@ -250,9 +249,6 @@ macro_rules! show_document {
         $view.record_cache.get_mut().take();
         $view.record_line = None;
     }};
-    ($view:expr, $document:expr, $glyphs:expr) => {
-        show_document!(shared $view, std::sync::Arc::new($document), $glyphs)
-    };
 }
 
 /// What the tests are told of each run of consecutive top-level blocks
@@ -497,7 +493,7 @@ impl DocView {
         })?;
         let document = std::sync::Arc::new(document);
         let document = self.take_document(document, false);
-        show_document!(shared self, document, glyphs);
+        show_document!(self, document, glyphs);
         self.identity = None;
         self.options.block_modes.clear();
         self.options.drawings.clear();
@@ -1945,7 +1941,7 @@ impl ViewState {
             return Ok(());
         };
         // The links are the same, by the same ids, so their URIs stay.
-        show_document!(shared shown, document, glyphs);
+        show_document!(shown, document, glyphs);
         shown.written = written;
         shown.options.drawings = drawings;
         shown.drawn_for = drawn_for;
@@ -2514,7 +2510,7 @@ pub fn follow(session: &mut Session) {
             match document {
                 Some(document) => {
                     let document = shown.take_document(std::sync::Arc::new(document), written);
-                    show_document!(shared shown, document, glyphs);
+                    show_document!(shown, document, glyphs);
                     shown.options.drawings = drawings;
                     shown.drawn_for = drawn_for;
                     shown.restart();
@@ -2750,7 +2746,7 @@ pub(crate) fn reweave(session: &mut Session) {
         .clone()
         .filter(|id| document.links().any(|link| &link.id == id));
     let began = view.origin_rows();
-    show_document!(shared view.area, document, glyphs);
+    show_document!(view.area, document, glyphs);
     view.relayout_keeping(kept);
     view.recount_origin(began);
     let shown = &mut view.area;
@@ -3118,10 +3114,11 @@ struct InfoResult {
     document: InfoSize,
     /// The open panes, left to right, as `pane.list` reports them.
     panes: Vec<PaneInfo>,
-    /// For a document of JSON, JSON Lines or XML, what `view.format` returns:
-    /// its `kind`, whether it is `enabled`, whether the view shows the
-    /// rows (`formatted`), and `reason` it does not when it was asked
-    /// for. Absent for any other document.
+    /// For a document of JSON, JSON Lines, XML or markdown, what
+    /// `view.format` returns: its `kind`, whether it is `enabled`, whether
+    /// the view shows the rows, or the markdown rendered (`formatted`), and
+    /// `reason` it does not when it was asked for. Absent for any other
+    /// document.
     #[serde(skip_serializing_if = "Option::is_none")]
     format: Option<crate::format::FormatInfo>,
 }

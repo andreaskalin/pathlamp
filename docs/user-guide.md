@@ -445,6 +445,28 @@ Known limits:
 - XML entities are not resolved and no DTD is read: `&amp;` is shown
   as written.
 
+## Markdown as it is written
+
+A markdown file opens rendered: a link shows its text and not its target,
+a table is drawn, front matter and link definitions are not shown. The
+key `=` (`view.format`) shows the file as it is written, one source line to
+a line, and rendered again when you press it a second time. So you see
+where a link goes, how a table is typed, and the source of a diagram.
+
+It is the same document. The cursor stays on its line, and in the cursor
+mode on its character. Search, copying, headings, the contents pane, marks
+and `t` work as before, and links are selected and followed in either view.
+Line numbers (`view.line_numbers`) and wrapping (`view.wrap`) are those of a
+source file. The status line says `source` while the file is shown so.
+
+Your choice is kept for the file as long as pathlamp runs: it is shown as you
+left it after the help, after another file, and when you closed it and opened
+it again, until you press `=` once more. Another markdown file opens
+rendered. Nothing is remembered between sessions, and `pathlamp render`
+prints the file rendered. The options `format.*` are for JSON and XML only.
+
+A document of any other kind has only one view, and `=` says so.
+
 ## The status line
 
 The last row of the screen is the status line. From the left it shows the

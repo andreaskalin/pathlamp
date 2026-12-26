@@ -31,8 +31,8 @@ use crate::view::{DocView, ViewState};
 
 #[derive(Deserialize, JsonSchema)]
 struct FormatParams {
-    /// Whether the document is shown formatted. Omitted: flips what it
-    /// does now.
+    /// Whether the document is shown formatted, or a markdown document
+    /// rendered. Omitted: flips what it does now.
     enabled: Option<bool>,
 }
 
@@ -44,7 +44,7 @@ pub(crate) struct FormatInfo {
     /// Whether formatting is asked for; for markdown, whether it is
     /// rendered.
     enabled: bool,
-    /// Whether the view shows the rows now.
+    /// Whether the view shows the rows now, or markdown rendered.
     formatted: bool,
     /// Why formatting was asked for and the view does not show it:
     /// `invalid`, the text is not valid; `pending`, the plan is being
