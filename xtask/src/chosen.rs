@@ -74,10 +74,7 @@ pub fn choose(changes: &[Change], packages: &[Package], targets: &[Target]) -> C
         let in_tests = file.starts_with(package.dir.join("tests"));
         let away = !in_src && !in_tests;
         let markdown = file.extension().is_some_and(|e| e == "md");
-        let regressions = file
-            .components()
-            .any(|part| part.as_os_str() == "proptest-regressions");
-        if away && (markdown || regressions) {
+        if away && (markdown || in_regressions(file)) {
             continue;
         }
         if change.deleted
@@ -116,9 +113,12 @@ fn is_recorded(file: &Path) -> bool {
     name.ends_with(".proptest-regressions")
         || name.ends_with(".snap")
         || name.ends_with(".snap.new")
-        || file
-            .components()
-            .any(|part| part.as_os_str() == "proptest-regressions")
+        || in_regressions(file)
+}
+
+fn in_regressions(file: &Path) -> bool {
+    file.components()
+        .any(|part| part.as_os_str() == "proptest-regressions")
 }
 
 #[cfg(test)]
