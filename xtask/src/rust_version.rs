@@ -5,6 +5,19 @@
 
 #![cfg_attr(not(test), allow(dead_code))]
 
+use std::path::Path;
+
+/// The arguments `check_workspace` gives `cargo metadata`.
+fn metadata_args() -> &'static [&'static str] {
+    todo!("the arguments of cargo metadata")
+}
+
+/// The check of the workspace at `root`.
+pub fn check_workspace(_root: &Path) -> Result<(), String> {
+    let _ = metadata_args();
+    todo!("the rust-version check of a workspace")
+}
+
 /// Fails when a crate that a published crate builds with, as
 /// `metadata` (the output of `cargo metadata`) has it, needs a newer
 /// Rust than the published crates name. `Err` names each such crate.
@@ -137,6 +150,32 @@ mod tests {
             published("app", ours).dep("dep"),
             external("dep", "3.1.4", theirs),
         ])
+    }
+
+    /// The default features (neither all nor none), every platform (no
+    /// `--filter-platform`) and the whole graph (no `--no-deps`).
+    #[test]
+    fn the_graph_is_the_one_of_a_build_with_default_features_on_every_platform() {
+        assert_eq!(
+            metadata_args(),
+            ["metadata", "--format-version", "1", "--locked"]
+        );
+    }
+
+    #[test]
+    fn this_workspace_passes() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+        assert_eq!(check_workspace(&root), Ok(()));
+    }
+
+    /// A workspace that cannot be read is no pass.
+    #[test]
+    fn a_workspace_that_cargo_cannot_read_fails() {
+        let tmp = tempfile::Builder::new()
+            .prefix("pathlamp-rust-version-")
+            .tempdir()
+            .unwrap();
+        assert!(check_workspace(&tmp.path().join("missing")).is_err());
     }
 
     #[test]
