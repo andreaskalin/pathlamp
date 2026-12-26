@@ -59,6 +59,14 @@ pub(crate) struct Shape {
     block_modes: usize,
 }
 
+impl Shape {
+    /// Whether the two are of the same view of a document that has two
+    /// (`view.format`): a column of one is not that of the other.
+    fn same_view(&self, other: &Shape) -> bool {
+        (self.formatted, self.written) == (other.formatted, other.written)
+    }
+}
+
 /// Where the cursor stood in a view before a new layout: its row, counted
 /// from the one that shows the start of a source line
 /// ([`DocView::row_starting`]), and its row on the screen. After a reload
@@ -150,6 +158,10 @@ pub(crate) struct HeldPlace {
 }
 
 impl Held {
+    pub(crate) fn hscroll(&self) -> usize {
+        self.hscroll
+    }
+
     /// This place on the text `at` bytes into the line, when that is in the
     /// cursor's row, which ends at `end`; else on the text it is on.
     pub(crate) fn on_text(self, at: usize, end: usize) -> Held {
@@ -219,6 +231,17 @@ impl DocView {
             written: self.written,
             block_modes: self.block_mode_changes,
         }
+    }
+
+    /// Whether a place left in a layout of `shape` was left in the view of
+    /// the document shown now, or to be shown once its plan is made: what
+    /// it was scrolled sideways says nothing in the other.
+    pub(crate) fn is_view_of(&self, shape: &Shape) -> bool {
+        let shown = Shape {
+            formatted: self.options.format.is_some() || self.format_pending.is_some(),
+            ..self.shape()
+        };
+        shown.same_view(shape)
     }
 
     /// The place held since the last new layout, while the view still

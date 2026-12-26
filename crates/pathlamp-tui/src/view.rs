@@ -65,7 +65,7 @@ use crate::hints::{DEFAULT_ALPHABET, Hints};
 use crate::history::History;
 use crate::motion::percent_of_line;
 use crate::pane::{PaneInfo, Panes};
-use crate::place::{Rows, Screens};
+use crate::place::{LeftOn, Rows, Screens};
 use crate::record::{Landing, row_step};
 use crate::screen::Screen;
 use crate::style::{cell_style, overlaid};
@@ -2640,6 +2640,10 @@ pub fn follow(session: &mut Session) {
             shown.show_held(pos.line, Some(pos.offset), from, rows);
             kept = shown.keep_for_search(moved);
         }
+        let left_on = left_at.map_or_else(Vec::new, |at| view.left_on(line, at));
+        if again.is_none() && held.is_none() {
+            hscroll = LeftOn::sideways(&left_on, hscroll, view.active());
+        }
         // A search that keeps the mode lands on rows of the layout it
         // left, so the document is laid out in that shape first (chopped
         // if the view was scrolled sideways) and scrolled to where the
@@ -2648,7 +2652,6 @@ pub fn follow(session: &mut Session) {
             .as_ref()
             .map_or(hscroll, crate::search_mode::Kept::hscroll);
         view.lay_out_sideways(shape);
-        let left_on = left_at.map_or_else(Vec::new, |at| view.left_on(line, at));
         let shown = view.active_mut();
         if let Some(place) = again {
             shown.hscroll = hscroll;
