@@ -41,8 +41,9 @@ history, `main` merged in, `red` and full `ci`, merge, "Verified" paragraph, pus
   (after 0.2.0; **new findings go there**) and term 6 (platforms) open.
 * **In progress, worktrees in `../pathlamp-wt/`:**
   * `prompt-sel` (prompt-keeps-the-selection): built, reviewed (opus), one finding is being mended. Then `red` (`main..`, the 7 of its tests and `89d1f3f7`), `ci`, merge.
-  * `send-key` (on top of that): contract settled (`view.send`), tests written; an opus implementer is at
-    work. Then diff read, opus review, `red`, `ci`, merge, demo.
+  * `send-key` (on top of that): contract settled (`view.send`), built, the diff read; an opus review is at
+    work. Then `red`, `ci`, merge, demo.
+  * `ceilings` (ceilings-on-a-busy-machine): a sonnet agent mends the time limits that failed a `ci` at load 107.
   * `red-callers`: a detached worktree for red checks, `red_each.py`; delete it when that is merged.
 * **Ready to do, release 5:**
   large-tables-open (an ordinary CSV of 5 MB holds the viewer 7 s), rust-version-is-true (1.92),
