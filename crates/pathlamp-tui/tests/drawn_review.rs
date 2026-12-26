@@ -1,0 +1,166 @@
+//! Findings of the review of mermaid-diagrams: each test fails at 06bb253a.
+mod draw_common;
+use draw_common::*;
+use pathlamp_tui::{Event, Size};
+use serde_json::json;
+
+const STATE: &str = "stateDiagram-v2\n    [*] --> Six\n\n    Six --> Ten: go on\n    Ten --> [*]\n";
+
+/// The fences are the lines 41 and 47, the code is between them.
+fn text() -> String {
+    let below: String = (0..30).map(|n| format!("below {n}\n\n")).collect();
+    format!("{}{}\n{below}", "above\n\n".repeat(20), fenced(STATE))
+}
+
+fn small(open: bool) -> Setup {
+    let size = Size {
+        width: 60,
+        height: 24,
+    };
+    Setup {
+        size,
+        open,
+        ..Setup::default()
+    }
+}
+
+/// The cursor's source line, its row on the screen and what that shows.
+/// Only for a settled viewer.
+fn at(v: &mut Viewer) -> (u64, usize, String) {
+    let index = ok(&mut v.view, "view.cursor", json!({}))["index"]
+        .as_u64()
+        .unwrap();
+    let row = usize::try_from(index - top(&mut v.view)).unwrap();
+    let shown = body(&mut v.view)[row].clone();
+    (cursor(&mut v.view), row, shown)
+}
+
+fn save(v: &mut Viewer, text: &str) {
+    std::fs::write(&v.path, text).unwrap();
+    ok(&mut v.view, "doc.reload", json!({}));
+    settle(&mut v.view);
+}
+
+/// A key pressed while many drawings come is shown before all have come.
+#[test]
+fn a_key_is_shown_before_all_the_drawings_have_come() {
+    let list: String = (0..80)
+        .map(|n| {
+            let one = fenced(&format!(
+                "flowchart TD\n    a[A{n}] --> b[B{n}]\n    b --> c[C{n}]\n"
+            ));
+            let one: String = one.lines().map(|l| format!("  {l}\n")).collect();
+            format!("- item {n}\n\n{one}\n")
+        })
+        .collect();
+    let mut v = viewer(&list, Setup::default());
+    let before = peek(&mut v.view, "").0;
+    let key = Event::Key(pathlamp_keymap::parse("j").unwrap());
+    v.view.sender().send(key).unwrap();
+    let began = std::time::Instant::now();
+    v.view.turn().unwrap();
+    let took = began.elapsed();
+    let more = peek(&mut v.view, "").0 - before;
+    assert!(
+        more < 20,
+        "{more} more drawings begun in the turn of one key, {took:?}"
+    );
+}
+
+/// The cursor mode on a line of the source, the drawing comes, the
+/// diagram is edited: the cursor stays in the diagram.
+#[test]
+fn an_edited_diagram_keeps_the_column_cursor_in_it() {
+    for line in [44, 45, 46] {
+        let mut v = viewer(&text(), small(false));
+        ok(&mut v.view, "view.column", json!({}));
+        ok(&mut v.view, "view.cursor", json!({"line": line}));
+        v.gate.open();
+        settle(&mut v.view);
+        save(&mut v, &text().replace("go on", "go further"));
+        let now = at(&mut v);
+        assert!((41..=47).contains(&now.0), "from line {line} to {now:?}");
+    }
+}
+
+/// The cursor mode on a row of a drawing, another place of the file is
+/// changed: the screen stays.
+#[test]
+fn a_reload_keeps_the_row_of_a_drawing_the_column_cursor_is_on() {
+    let mut v = viewer(&text(), small(true));
+    settle(&mut v.view);
+    ok(&mut v.view, "view.cursor", json!({"line": 42}));
+    ok(
+        &mut v.view,
+        "view.scroll",
+        json!({"unit": "line", "count": 5}),
+    );
+    ok(&mut v.view, "view.column", json!({}));
+    let was = at(&mut v);
+    save(&mut v, &(text() + "more\n"));
+    assert_eq!(at(&mut v), was);
+}
+
+/// From a numbered source file: drawn once, at the width shown.
+#[test]
+fn a_diagram_opened_from_a_numbered_file_is_drawn_once() {
+    let mut v = viewer("text\n", Setup::default());
+    let (c, d) = (v.dir.path().join("c.rs"), v.dir.path().join("d.md"));
+    std::fs::write(&c, "fn a() {}\n".repeat(50)).unwrap();
+    std::fs::write(&d, fenced(AB)).unwrap();
+    ok(
+        &mut v.view,
+        "config.set",
+        json!({"name": "view.line_numbers", "value": true}),
+    );
+    ok(&mut v.view, "doc.open", json!({"path": c}));
+    ok(&mut v.view, "doc.open", json!({"path": d}));
+    settle(&mut v.view);
+    assert_eq!(drawings(&mut v.view).len(), 1);
+}
+
+/// The result of a script's job is not pushed out by the viewer's own.
+#[test]
+fn the_job_of_a_script_is_kept_when_many_diagrams_are_drawn() {
+    let many: String = (0..150)
+        .map(|n| fenced(&format!("flowchart TD\n    a[A{n}] --> b[B{n}]\n")) + "\n")
+        .collect();
+    let mut v = viewer("text\n", Setup::default());
+    let path = v.dir.path().join("many.md");
+    std::fs::write(&path, &many).unwrap();
+    let dir = v.dir.path().to_owned();
+    let job = ok(
+        &mut v.view,
+        "search.tree",
+        json!({"pattern": "body", "path": dir}),
+    )["job"]
+        .clone();
+    while ok(&mut v.view, "job.status", json!({"job": job}))["state"] == "running" {
+        std::thread::yield_now();
+    }
+    ok(&mut v.view, "doc.open", json!({"path": path}));
+    settle(&mut v.view);
+    dispatch(&mut v.view, "job.status", json!({"job": job})).expect("the job is still known");
+}
+
+/// The same for a place come back to from another document.
+#[test]
+fn going_back_shows_the_row_of_a_drawing_the_column_cursor_was_on() {
+    let mut v = viewer(&text(), small(true));
+    settle(&mut v.view);
+    let other = v.dir.path().join("other.md");
+    std::fs::write(&other, "other\n").unwrap();
+    ok(&mut v.view, "view.cursor", json!({"line": 42}));
+    ok(
+        &mut v.view,
+        "view.scroll",
+        json!({"unit": "line", "count": 5}),
+    );
+    ok(&mut v.view, "view.column", json!({}));
+    let was = at(&mut v);
+    ok(&mut v.view, "doc.open", json!({"path": other}));
+    settle(&mut v.view);
+    ok(&mut v.view, "nav.back", json!({}));
+    settle(&mut v.view);
+    assert_eq!(at(&mut v), was);
+}
