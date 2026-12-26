@@ -176,7 +176,8 @@ macro_rules! show_document {
         $view.source = kind == "source" || kind == "text" || kind == "blame";
         $view.diff = kind == "diff";
         $view.help = kind == "help";
-        $view.list = kind == "results" || kind == "directory";
+        $view.results = kind == "results";
+        $view.list = $view.results || kind == "directory";
         // A reweave shows the same text: finding its line starts again
         // took 1.6 ms of the turn in a release build.
         $view.text = Some(crate::selection::Source::renewed(
@@ -356,8 +357,8 @@ pub(crate) struct DocView {
     /// `view.hscroll` may reach. Ends when another document is shown.
     pub(crate) reach: Option<(usize, LayoutOptions, usize)>,
     /// What the option `view.wrap` says; `None` until it is read, which
-    /// is wrapping. The document shown starts with it
-    /// (`options.wrap_lines`), and `view.wrap` outside a block changes
+    /// is wrapping. The document shown, unless it is a list, starts with
+    /// it (`options.wrap_lines`), and `view.wrap` outside a block changes
     /// that for as long as the same revision is shown.
     wrap_default: Option<bool>,
     /// The columns the layout is made for, the gutter included; 0
@@ -376,6 +377,9 @@ pub(crate) struct DocView {
     /// Whether the document is a list, results or a directory: a step of
     /// a line is a step of an entry ([`crate::entries`]).
     pub(crate) list: bool,
+    /// Whether the document is a list of results: it starts wrapped, and
+    /// the option `view.wrap` is not about it.
+    results: bool,
     /// Whether line numbers are on (`view.line_numbers`).
     pub(crate) numbered: bool,
     /// The columns of the gutter the layout was made without: the mark
@@ -775,6 +779,7 @@ impl DocView {
         self.diff = false;
         self.help = false;
         self.list = false;
+        self.results = false;
         self.own_tab_width = None;
         self.reach = None;
         self.options.block_modes.clear();
@@ -883,8 +888,8 @@ impl DocView {
         }
     }
 
-    /// Whether the lines of a source or text document are laid out
-    /// chopped: wrapping is off, or the view is scrolled sideways, as
+    /// Whether the lines of a source or text document, or the entries of
+    /// a list, are laid out chopped: wrapping is off, or the view is scrolled sideways, as
     /// less shows a wrapping file once the reader scrolls right.
     pub(crate) fn chops(&self) -> bool {
         !self.options.wrap_lines || self.hscroll > 0
@@ -1727,7 +1732,8 @@ impl ViewState {
         Ok(())
     }
 
-    /// Makes the lines of the active document wrap or be chopped
+    /// Makes the lines of the active document, or the entries of a list,
+    /// wrap or be chopped
     /// (`view.wrap` outside a table or code block), with the horizontal
     /// scroll at 0, the view staying on the place it showed. Kept while
     /// the same revision is shown.
@@ -1877,7 +1883,7 @@ impl ViewState {
 
     /// Lays both views out wrapping the lines of source and text
     /// documents or not (`view.wrap`), when that changes, each on the
-    /// place it showed.
+    /// place it showed. A list of results stays as it is.
     pub(crate) fn set_wrap_lines(&mut self, wrap: bool) {
         if self.area.wrap_default() == wrap && self.dir.wrap_default() == wrap {
             return;
@@ -1885,7 +1891,9 @@ impl ViewState {
         self.lay_out_in_place(|view| {
             for view in [&mut view.area, &mut view.dir] {
                 view.wrap_default = Some(wrap);
-                view.options.wrap_lines = wrap;
+                if !view.results {
+                    view.options.wrap_lines = wrap;
+                }
             }
         });
     }
@@ -2154,7 +2162,7 @@ pub fn follow(session: &mut Session) {
     match current {
         Some(current) => {
             let glyphs = view.glyphs;
-            let is_directory = view.dir_current;
+            let (is_directory, is_results) = (view.dir_current, view.results_current);
             let shown = view.active_mut();
             // A reload is the same document in another edition; so is a
             // file closed and opened again behind the directory pane.
@@ -2166,9 +2174,10 @@ pub fn follow(session: &mut Session) {
                     shown.options.block_modes.clear();
                     shown.block_mode_changes += 1;
                 }
-                // A directory document starts cut (one row to an entry),
-                // whatever the option `view.wrap` says.
-                shown.options.wrap_lines = shown.wrap_default() && !is_directory;
+                // Whatever the option `view.wrap` says, a directory
+                // document starts cut (one row to an entry), and a list of
+                // results wrapped.
+                shown.options.wrap_lines = is_results || (shown.wrap_default() && !is_directory);
                 shown.reset_format();
                 if let Some(Some(made)) = &auto {
                     shown.start_format(made);
