@@ -10,7 +10,8 @@
 //! * A table lays out one line per non-empty cell, header row first.
 //! * A block with spans lays them out like a paragraph, except a
 //!   `line` block of `token` spans (a source document's), which is laid
-//!   out as its source text, and a `line` block of `text` spans
+//!   out as its source text, the link of a span on its runs (markdown
+//!   shown as it is written), and a `line` block of `text` spans
 //!   (coloured input's, P58), which [`line_spans`] lays out. A `line`
 //!   block is wrapped hard at the width unless the layout's
 //!   `wrap_lines` is off. A `line` block of other spans, an entry of a
@@ -76,7 +77,7 @@ pub(crate) fn lay_out(b: &mut Builder<'_>, text: &str, block: &Block) {
                 BlockKind::Html => "html.block",
                 _ => "text",
             };
-            source_lines(b, text, &block.id, start..end, class);
+            source_lines(b, text, block, start..end, class);
         }
     }
 }
@@ -104,7 +105,8 @@ pub(crate) fn entry_text<'t>(text: &'t str, block: &Block) -> Option<&'t str> {
 
 /// A piece of the `line` block `block`, the bytes `bytes` of its source
 /// (see the `pieces` module): its text, wrapped hard at the width on its
-/// own when the layout wraps lines, one line when it does not.
+/// own when the layout wraps lines, one line when it does not. The text
+/// of a `token` span with a link is that link's.
 pub(crate) fn source_piece(
     b: &mut Builder<'_>,
     text: &str,
@@ -112,7 +114,7 @@ pub(crate) fn source_piece(
     bytes: std::ops::Range<usize>,
 ) {
     b.set_hard_wrap(b.wraps_lines());
-    source_lines(b, text, &block.id, bytes, "text");
+    source_lines(b, text, block, bytes, "text");
     b.set_hard_wrap(false);
 }
 
@@ -170,20 +172,37 @@ fn is_text_line(block: &Block) -> bool {
         && block.spans.iter().all(|s| s.kind == SpanKind::Text)
 }
 
-/// The source text `bytes` of the block `id`, a line per source line.
+/// The source text `bytes` of `block`, a line per source line. A grapheme
+/// that starts in a span of the block with a link has its id.
 fn source_lines(
     b: &mut Builder<'_>,
     text: &str,
-    id: &str,
+    block: &Block,
     bytes: std::ops::Range<usize>,
     class: &str,
 ) {
     let (start, end) = (bytes.start, bytes.end);
-    b.begin(id, start);
+    let mut links = linked(block, start).peekable();
+    b.begin(&block.id, start);
     let mut at = start;
     for g in graphemes(&text[start..end]) {
-        b.push(g, at..at + g.len(), class, None);
+        while links.next_if(|(bytes, _)| bytes.end <= at).is_some() {}
+        let link = links.peek().filter(|(bytes, _)| bytes.contains(&at));
+        b.push(g, at..at + g.len(), class, link.map(|(_, id)| *id));
         at += g.len();
     }
     b.end(end);
+}
+
+/// The spans of `block` with a link that end after source offset `from`,
+/// in order: the bytes of each and the id of its link.
+fn linked(block: &Block, from: usize) -> impl Iterator<Item = (std::ops::Range<usize>, &str)> {
+    let first = block
+        .spans
+        .partition_point(|span| span.source.end.offset <= from);
+    block.spans[first..].iter().filter_map(|span| {
+        let link = span.link.as_ref()?;
+        let bytes = span.source.start.offset..span.source.end.offset;
+        Some((bytes, link.id.as_str()))
+    })
 }
