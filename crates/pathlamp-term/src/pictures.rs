@@ -14,7 +14,34 @@
 use std::fmt;
 use std::io::{self, Write};
 use std::sync::Arc;
-use std::time::Instant;
+use std::sync::atomic::{AtomicU32, Ordering};
+use std::time::{Duration, Instant};
+
+use crate::{CellSize, clipboard};
+
+/// The most bytes a turn of [`Engine::send`] writes, and the time after
+/// which it begins nothing more.
+const TURN_BYTES: usize = 64 * 1024;
+const TURN_TIME: Duration = Duration::from_millis(8);
+
+/// The bytes of a PNG in one chunk: 4096 of base64, the most the
+/// protocol allows.
+const CHUNK: usize = 4096 / 4 * 3;
+
+/// How long after a picture is placed a cell is written again: kitty may
+/// not show the picture before a later cell is written.
+const REPAINT: Duration = Duration::from_millis(100);
+
+/// The most bytes of pictures the terminal is to keep, unless more are
+/// shown at once.
+const STORE: usize = 64 * 1024 * 1024;
+
+/// The id of the first picture. All ids have ten digits: one cut off is
+/// not another's, and a program before this one that numbers its
+/// pictures from 1 keeps them.
+const FIRST_ID: u32 = 1_886_000_000;
+
+static NEXT_ID: AtomicU32 = AtomicU32::new(FIRST_ID);
 
 /// A PNG and its size in pixels, padded to whole cells by who made it.
 /// Each one made has an id of its own in the terminal; a clone is the
@@ -23,6 +50,7 @@ use std::time::Instant;
 pub struct Picture(Arc<Bitmap>);
 
 struct Bitmap {
+    id: u32,
     png: Vec<u8>,
     width: u32,
     height: u32,
@@ -31,7 +59,16 @@ struct Bitmap {
 impl Picture {
     /// The picture `png` is, `width` by `height` pixels.
     pub fn new(png: Vec<u8>, width: u32, height: u32) -> Picture {
-        Picture(Arc::new(Bitmap { png, width, height }))
+        Picture(Arc::new(Bitmap {
+            id: NEXT_ID.fetch_add(1, Ordering::Relaxed),
+            png,
+            width,
+            height,
+        }))
+    }
+
+    fn id(&self) -> u32 {
+        self.0.id
     }
 
     /// The PNG, as it was given.
@@ -102,22 +139,312 @@ pub enum Next {
     Idle,
 }
 
+/// What a frame has put on the screen, as far as the pictures go.
+#[derive(Debug, Default)]
+pub(crate) struct Painted {
+    /// The list of the frame.
+    pub(crate) shown: Vec<Placement>,
+    /// Whether the screen was erased, and the pictures with it.
+    pub(crate) cleared: bool,
+    /// The bytes of the last run of text, from the move of the cursor;
+    /// empty when there was none.
+    pub(crate) run: Vec<u8>,
+}
+
+/// A picture the terminal has, or may have some or all of.
+#[derive(Debug)]
+struct Held {
+    id: u32,
+    bytes: usize,
+    /// All of it is there, for certain: it can be placed.
+    whole: bool,
+    /// The size of a cell when it was last shown.
+    cell: CellSize,
+    /// The number of the last frame that showed it.
+    frame: u64,
+}
+
+/// A picture of which more chunks are to be sent.
+#[derive(Debug)]
+struct Transfer {
+    picture: Picture,
+    sent: usize,
+}
+
+/// One thing [`Engine::send`] writes.
+enum Act {
+    /// The last run of text once more.
+    Repaint,
+    /// The chunk of the picture from this byte on.
+    Chunk(Picture, usize),
+    /// The placement, under this number.
+    Place(Placement, u32),
+    /// A picture with its data is deleted.
+    Forget(u32),
+}
+
 /// What the terminal has of the pictures, and what it is still to get.
 #[derive(Debug, Default)]
-pub struct Engine {}
+pub struct Engine {
+    /// The placements of the last frame that can be shown.
+    wanted: Vec<Placement>,
+    /// The size of a cell in that frame.
+    cell: Option<CellSize>,
+    /// How many frames there were.
+    frames: u64,
+    held: Vec<Held>,
+    /// What is on the screen, each with its number.
+    placed: Vec<(u32, Placement)>,
+    /// The last number given to a placement.
+    placements: u32,
+    transfer: Option<Transfer>,
+    /// The last run of text on the screen, and when it is to be written
+    /// again.
+    run: Vec<u8>,
+    repaint: Option<Instant>,
+    /// Writing failed: the last sequence may have been cut off anywhere.
+    cut: bool,
+}
 
 impl Engine {
     /// An engine for a terminal that has no pictures.
-    pub fn new() -> Engine {
-        Engine::default()
+    pub const fn new() -> Engine {
+        Engine {
+            wanted: Vec::new(),
+            cell: None,
+            frames: 0,
+            held: Vec::new(),
+            placed: Vec::new(),
+            placements: 0,
+            transfer: None,
+            run: Vec::new(),
+            repaint: None,
+            cut: false,
+        }
     }
 
     /// One turn: writes on `out` what waits, until 64 kB are written or
     /// 8 ms have passed by `clock`, which is read after every chunk, and
     /// flushes it.
     pub fn send(&mut self, out: &mut dyn Write, clock: &dyn Fn() -> Instant) -> io::Result<Next> {
-        let _ = (out, clock);
-        Ok(Next::Idle)
+        let sent = self.send_a_turn(out, clock);
+        self.cut |= sent.is_err();
+        sent
+    }
+
+    fn send_a_turn(
+        &mut self,
+        out: &mut dyn Write,
+        clock: &dyn Fn() -> Instant,
+    ) -> io::Result<Next> {
+        let start = clock();
+        let (mut now, mut written) = (start, 0);
+        let next = loop {
+            let Some(act) = self.next_act(now) else {
+                break match self.repaint {
+                    Some(due) if !self.run.is_empty() => Next::At(due),
+                    _ => Next::Idle,
+                };
+            };
+            let bytes = self.bytes(&act);
+            // The first is written however long it is, or it never would be.
+            let is_full = written + bytes.len() > TURN_BYTES || now - start >= TURN_TIME;
+            if written > 0 && is_full {
+                break Next::Now;
+            }
+            let is_placement = matches!(act, Act::Place(..));
+            // Before it is written: if that fails, some of it may be there.
+            self.apply(act);
+            out.write_all(&bytes)?;
+            written += bytes.len();
+            now = clock();
+            if is_placement {
+                self.repaint = Some(now + REPAINT);
+            }
+        };
+        if written > 0 {
+            out.flush()?;
+        }
+        Ok(next)
+    }
+
+    fn next_act(&self, now: Instant) -> Option<Act> {
+        if self.repaint.is_some_and(|due| due <= now) && !self.run.is_empty() {
+            return Some(Act::Repaint);
+        }
+        // No other command may come before the end of a transfer.
+        if let Some(Transfer { picture, sent }) = &self.transfer {
+            return Some(Act::Chunk(picture.clone(), *sent));
+        }
+        if let Some(placement) = self.to_place().next() {
+            return Some(Act::Place(placement.clone(), self.placements + 1));
+        }
+        let next = self
+            .wanted
+            .iter()
+            .map(|placement| &placement.picture)
+            .find(|picture| !self.has(picture))?;
+        if self.stored_without(next.id()) + next.png().len() > STORE
+            && let Some(oldest) = self.longest_not_shown()
+        {
+            return Some(Act::Forget(oldest));
+        }
+        Some(Act::Chunk(next.clone(), 0))
+    }
+
+    fn bytes(&self, act: &Act) -> Vec<u8> {
+        match act {
+            Act::Repaint => [&self.run, &b"\x1b[0m"[..]].concat(),
+            Act::Chunk(picture, from) => chunk(picture, *from),
+            Act::Place(placement, number) => self
+                .cell
+                .map(|cell| place(placement, *number, cell))
+                .unwrap_or_default(),
+            Act::Forget(id) => forget(*id),
+        }
+    }
+
+    fn apply(&mut self, act: Act) {
+        match act {
+            Act::Repaint => self.repaint = None,
+            Act::Chunk(picture, from) => self.sent_chunk(picture, from),
+            Act::Place(placement, number) => {
+                self.placed.push((number, placement));
+                self.placements = number;
+            }
+            Act::Forget(id) => self.held.retain(|held| held.id != id),
+        }
+    }
+
+    fn sent_chunk(&mut self, picture: Picture, from: usize) {
+        let sent = from + CHUNK;
+        let whole = sent >= picture.png().len();
+        if from == 0 {
+            self.held.retain(|held| held.id != picture.id());
+            self.held.extend(self.cell.map(|cell| Held {
+                id: picture.id(),
+                bytes: picture.png().len(),
+                whole: false,
+                cell,
+                frame: self.frames,
+            }));
+        }
+        if whole {
+            let mut held = self.held.iter_mut();
+            if let Some(held) = held.find(|held| held.id == picture.id()) {
+                held.whole = true;
+            }
+        }
+        self.transfer = (!whole).then_some(Transfer { picture, sent });
+    }
+
+    /// Whether the terminal has all of `picture`.
+    fn has(&self, picture: &Picture) -> bool {
+        self.held
+            .iter()
+            .any(|held| held.id == picture.id() && held.whole)
+    }
+
+    fn is_wanted(&self, id: u32) -> bool {
+        self.wanted
+            .iter()
+            .any(|placement| placement.picture.id() == id)
+    }
+
+    /// What is to be on the screen, is not, and can be.
+    fn to_place(&self) -> impl Iterator<Item = &Placement> {
+        self.wanted.iter().filter(|wanted| {
+            self.has(&wanted.picture) && !self.placed.iter().any(|(_, placed)| placed == *wanted)
+        })
+    }
+
+    /// The bytes the terminal keeps, or may keep, of all pictures but
+    /// `id`.
+    fn stored_without(&self, id: u32) -> usize {
+        let others = self.held.iter().filter(|held| held.id != id);
+        others.map(|held| held.bytes).sum()
+    }
+
+    fn longest_not_shown(&self) -> Option<u32> {
+        let hidden = self.held.iter().filter(|held| !self.is_wanted(held.id));
+        hidden.min_by_key(|held| held.frame).map(|held| held.id)
+    }
+
+    /// What a frame that has `painted` still has to write at its end, in
+    /// a terminal whose cells are `cell`; `None` for one that shows no
+    /// pictures.
+    pub(crate) fn frame(
+        &mut self,
+        painted: Painted,
+        cell: Option<CellSize>,
+        now: Instant,
+    ) -> Vec<u8> {
+        let Painted {
+            mut shown,
+            cleared,
+            run,
+        } = painted;
+        shown.retain(|placement| cell.is_some_and(|cell| can_be_shown(placement, cell)));
+        self.wanted = shown;
+        self.cell = cell;
+        self.frames += 1;
+        if cleared || !run.is_empty() {
+            self.run = run;
+        }
+        if cleared {
+            // Perhaps their data is still there, but that is not certain.
+            self.held.iter_mut().for_each(|held| held.whole = false);
+            self.placed.clear();
+            self.repaint = None;
+        }
+
+        let mut commands = Vec::new();
+        let (kept, gone): (Vec<_>, Vec<_>) = std::mem::take(&mut self.placed)
+            .into_iter()
+            .partition(|(_, placed)| self.wanted.contains(placed));
+        self.placed = kept;
+        for (number, placement) in gone {
+            commands.extend(take_away(placement.picture.id(), number));
+        }
+        if let Some(cell) = cell {
+            commands.extend(self.forget_other_cells(cell));
+        }
+        let new: Vec<Placement> = self.to_place().cloned().collect();
+        if !new.is_empty() {
+            self.repaint = Some(now + REPAINT);
+        }
+        for placement in new {
+            let act = Act::Place(placement, self.placements + 1);
+            commands.extend(self.bytes(&act));
+            self.apply(act);
+        }
+
+        if let Some(Transfer { picture, .. }) = &self.transfer
+            && (cleared || !commands.is_empty() || !self.is_wanted(picture.id()))
+        {
+            commands.splice(..0, END_TRANSFER.iter().copied());
+            self.transfer = None;
+        }
+        commands
+    }
+
+    /// Deletes the pictures that were made for cells of another size and
+    /// are not shown any more: nobody will show them again.
+    fn forget_other_cells(&mut self, cell: CellSize) -> Vec<u8> {
+        let mut commands = Vec::new();
+        let (frame, wanted) = (self.frames, &self.wanted);
+        self.held.retain_mut(|held| {
+            if wanted.iter().any(|w| w.picture.id() == held.id) {
+                held.cell = cell;
+                held.frame = frame;
+            }
+            let stays = held.cell == cell;
+            if !stays {
+                commands.extend(forget(held.id));
+            }
+            stays
+        });
+        commands
     }
 
     /// The bytes that take every picture away, whatever was cut off
@@ -126,6 +453,78 @@ impl Engine {
     pub fn restore(&mut self) -> Vec<u8> {
         Vec::new()
     }
+}
+
+/// Whether `placement` is a part, and within a picture of whole cells of
+/// this size.
+fn can_be_shown(placement: &Placement, cell: CellSize) -> bool {
+    let (picture, part) = (&placement.picture, placement.part);
+    let fits = |pixels: u32, cell: u16, from: u16, length: u16| {
+        let cells = pixels / u32::from(cell);
+        pixels.is_multiple_of(cell.into())
+            && length > 0
+            && u32::from(from) + u32::from(length) <= cells
+    };
+    fits(picture.width(), cell.width, part.x, part.cols)
+        && fits(picture.height(), cell.height, part.y, part.rows)
+}
+
+// The commands. `q=2` asks for no answer, and comes first: a command that
+// is cut off is an error, which is answered unless that was read.
+
+/// Ends a picture half sent, which the terminal then does not have.
+const END_TRANSFER: &[u8] = b"\x1b_Gq=2,m=0\x1b\\";
+
+/// The chunk of `picture` from the byte `from` on.
+fn chunk(picture: &Picture, from: usize) -> Vec<u8> {
+    let rest = &picture.png()[from..];
+    let data = &rest[..rest.len().min(CHUNK)];
+    let more = u8::from(data.len() < rest.len());
+    let begin = match from {
+        0 => format!(",a=t,f=100,i={}", picture.id()),
+        _ => String::new(),
+    };
+    format!(
+        "\x1b_Gq=2{begin},m={more};{}\x1b\\",
+        clipboard::encode(data)
+    )
+    .into_bytes()
+}
+
+/// Shows `placement` under `number`. The part in pixels and its size in
+/// cells always go together: zellij ignores the one without the other.
+/// `C=1`: the cursor stays, and nothing scrolls.
+fn place(placement: &Placement, number: u32, cell: CellSize) -> Vec<u8> {
+    let Placement {
+        picture,
+        x: column,
+        y: row,
+        part,
+    } = placement;
+    let pixels = |cells: u16, cell: u16| u32::from(cells) * u32::from(cell);
+    format!(
+        "\x1b[{};{}H\x1b_Gq=2,a=p,i={},p={number},x={},y={},w={},h={},c={},r={},C=1\x1b\\",
+        u32::from(*row) + 1,
+        u32::from(*column) + 1,
+        picture.id(),
+        pixels(part.x, cell.width),
+        pixels(part.y, cell.height),
+        pixels(part.cols, cell.width),
+        pixels(part.rows, cell.height),
+        part.cols,
+        part.rows,
+    )
+    .into_bytes()
+}
+
+/// Takes the placement `number` of the picture `id` off the screen.
+fn take_away(id: u32, number: u32) -> Vec<u8> {
+    format!("\x1b_Gq=2,a=d,d=i,i={id},p={number}\x1b\\").into_bytes()
+}
+
+/// Deletes the picture `id`, wherever it is placed, and its data.
+fn forget(id: u32) -> Vec<u8> {
+    format!("\x1b_Gq=2,a=d,d=I,i={id}\x1b\\").into_bytes()
 }
 
 /// One turn of [`Engine::send`] on standard output, holding the terminal
