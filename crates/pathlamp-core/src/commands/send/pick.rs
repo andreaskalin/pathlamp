@@ -217,7 +217,8 @@ pub enum PairedSend {
 
 /// `user.send` for a client that has a list to offer when no pane is
 /// paired: renders `template` with the selection, once, and sends it to
-/// the pane that is paired. Error as `user.send`.
+/// the pane that is paired. Error as `user.send`, but with nothing selected
+/// that is the one, whatever else is wrong.
 pub fn send_to_paired<S: 'static>(
     ctx: &mut Context<'_, S>,
     template: Option<&str>,
@@ -229,6 +230,7 @@ pub fn send_to_paired<S: 'static>(
         }
         return ctx.dispatch(SEND, params).map(PairedSend::Declared);
     }
+    let fill = fill_with_selection(ctx)?;
     let registry = ctx.registry_mut();
     let own = multiplexer(registry).ok();
     let slot = registry
@@ -238,7 +240,7 @@ pub fn send_to_paired<S: 'static>(
         return Ok(PairedSend::NotPaired);
     };
     let template = choose_template(slot, template)?;
-    let rendered = render_selection(ctx, &template)?;
+    let rendered = render_with(registry, &template, &fill);
     let handle = deliver(ctx, tool, &template, &rendered.text, None)?;
     Ok(PairedSend::Started {
         handle,

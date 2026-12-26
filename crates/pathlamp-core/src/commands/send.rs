@@ -1342,6 +1342,13 @@ fn render_selection<S: 'static>(
     ctx: &mut Context<'_, S>,
     template: &str,
 ) -> Result<Rendered, Error> {
+    let fill = fill_with_selection(ctx)?;
+    Ok(render_with(ctx.registry_mut(), template, &fill))
+}
+
+/// The selection and the values of the current document; error as
+/// `sel.get`.
+fn fill_with_selection<S: 'static>(ctx: &mut Context<'_, S>) -> Result<Fill, Error> {
     let selected = ctx.dispatch("sel.get", json!({}))?;
     let selection = selected["text"].as_str().unwrap_or_default().to_owned();
     let line = selected["range"]["start"]["line"]
@@ -1349,20 +1356,21 @@ fn render_selection<S: 'static>(
         .and_then(|line| usize::try_from(line).ok())
         .unwrap_or(1);
     let (path, language) = document_values(ctx.registry_mut());
-    let text = ctx
-        .registry_mut()
+    Ok(Fill {
+        selection,
+        path,
+        line,
+        language,
+    })
+}
+
+/// `template`, one there is, filled with `fill`.
+fn render_with(registry: &Registry, template: &str, fill: &Fill) -> Rendered {
+    let text = registry
         .state::<SendTargets>()
         .and_then(|slot| slot.templates.get(template))
         .expect("choose_template found the template");
-    Ok(render(
-        text,
-        &Fill {
-            selection,
-            path,
-            line,
-            language,
-        },
-    ))
+    render(text, fill)
 }
 
 /// The tool to send through: the one named, else the last used, else
