@@ -36,7 +36,7 @@ so that a crash of pathlamp on macOS is not taken for noise.
 
 ## Acceptance criteria
 
-- [ ] When a test program ends by a signal or without a result, `ci` and `red` say
+- [x] When a test program ends by a signal or without a result, `ci` and `red` say
       so, with the signal or the status, and the test that was running.
 - [ ] The property is run some thousand times on macOS arm64 in CI: the crash is
       found and corrected, or the story says what was tried.
@@ -45,3 +45,7 @@ so that a crash of pathlamp on macOS is not taken for noise.
 
 * **Crates:** xtask; then what the cause is in. **Split roles** (P100).
 * **Points:** 3. **Model:** opus.
+
+**As built (first criterion):** `xtask/src/died.rs` judges how a program ended; `runner.rs` lists the tests without a result.
+
+**Verified 2026-12-26:** full `ci`: passed at 5278ce08 at the first try, 461 s. The second criterion waits for runs on GitHub.

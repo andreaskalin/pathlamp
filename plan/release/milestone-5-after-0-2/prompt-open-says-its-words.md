@@ -20,11 +20,15 @@ so that a check against it does not call a right command wrong.
 
 ## Acceptance criteria
 
-- [ ] Every value that a shipped binding or `docs/command-signatures.md` uses is in the schema, and
+- [x] Every value that a shipped binding or `docs/command-signatures.md` uses is in the schema, and
       the list of aliases in `crates/pathlamp/tests/shipped_bindings.rs` is gone.
-- [ ] What was accepted still is.
+- [x] What was accepted still is.
 
 ## Execution notes
 
 * **Crates:** pathlamp-tui, perhaps pathlamp-core. **Split roles** (P100).
 * **Points:** 1. **Model:** sonnet (writer), sonnet (implementer).
+
+**As built:** One variant for each word in `Direction` (`crates/pathlamp-tui/src/prompt.rs`), so parsing and schema are one list. A sweep holds every value of the contract against every schema (`crates/pathlamp/tests/contract_values.rs`).
+
+**Verified 2026-12-26:** The red commits proven with the new `red`. Full `ci` with nine other stories: passed at 5278ce08 at the first try, 461 s.

@@ -31,12 +31,16 @@ so that I do not meet an error from a crate I have not heard of.
 
 ## Acceptance criteria
 
-- [ ] `cargo xtask ci` fails when a dependency of the build needs a newer Rust than `rust-version`,
+- [x] `cargo xtask ci` fails when a dependency of the build needs a newer Rust than `rust-version`,
       and names it.
-- [ ] The READMEs, the user guide and `docs/architecture.md` are held to the same number by a test.
-- [ ] The daily CI builds pathlamp once with that version.
+- [x] The READMEs, the user guide and `docs/architecture.md` are held to the same number by a test.
+- [x] The daily CI builds pathlamp once with that version.
 
 ## Execution notes
 
 * **Crates:** xtask, `.github/workflows/ci.yml`. **Split roles** (P100).
 * **Points:** 2. **Model:** sonnet (writer), sonnet (implementer).
+
+**As built:** The step `rust-version` of `ci` (`xtask/src/rust_version.rs`; the walk of the graph is shared with `no-c` in `graph.rs`), a job of that name in the daily CI, and a test over the documents.
+
+**Verified 2026-12-26:** 3 red commits proven. pathlamp was built here once with Rust 1.92.0 itself. The job is first seen in the next run on GitHub. Full `ci` with nine other stories: passed at 5278ce08 at the first try, 461 s.

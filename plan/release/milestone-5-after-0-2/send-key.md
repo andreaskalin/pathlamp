@@ -57,17 +57,21 @@ so that I do not type a command for something I do many times a day.
 
 ## Acceptance criteria
 
-- [ ] `S` does this in the vi, emacs and less profiles, also in the cursor mode with a selection.
-- [ ] A second send needs the key only, and says where the text went.
-- [ ] A paired pane that is gone or changed opens the list with the reason; nothing is pasted before
+- [x] `S` does this in the vi, emacs and less profiles, also in the cursor mode with a selection.
+- [x] A second send needs the key only, and says where the text went.
+- [x] A paired pane that is gone or changed opens the list with the reason; nothing is pasted before
       a new pick.
-- [ ] `S` held down for three seconds sends once; so does Enter held down in the list, and nothing in the
+- [x] `S` held down for three seconds sends once; so does Enter held down in the list, and nothing in the
       document is followed or opened by it.
-- [ ] With nothing selected it says so, and sends nothing.
-- [ ] A selection of whole lines is sent with one blank line before `path:line`; so is a part of one.
+- [x] With nothing selected it says so, and sends nothing.
+- [x] A selection of whole lines is sent with one blank line before `path:line`; so is a part of one.
 
 ## Execution notes
 
 * **Crates:** pathlamp-ext, pathlamp-core, pathlamp-tui, pathlamp-keymap. **Split roles** (P100). After
   send-picks-the-pane.
 * **Points:** 3. **Model:** sonnet (writer), opus (implementer).
+
+**As built:** `S` in all three profiles runs the new command `view.send` (`crates/pathlamp-tui/src/send.rs`); a key held down and the Enter after a delivery are dropped by one rule (`repeats.rs`). The template leaves one line feed out where the selection ends in one.
+
+**Verified 2026-12-26:** 18 red commits proven one by one; opus review: 405 random sends, none to a wrong pane, of a wrong text or twice; five minor faults mended. A real zellij is for Andreas and the daily CI. Full `ci` with nine other stories: passed at 5278ce08 at the first try, 461 s.
