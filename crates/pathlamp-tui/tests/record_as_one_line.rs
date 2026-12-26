@@ -63,3 +63,71 @@ fn a_reload_keeps_the_character_of_the_right_field() {
         assert!(words.starts_with("yew"), "column cursor {column}: {words}");
     }
 }
+
+/// The source line of each row that `view.cursor line=` goes to and that the
+/// status line says there.
+#[track_caller]
+fn assert_rows(name: &str, text: &str, rows: &[(usize, usize)]) {
+    let (mut view, _dir) = wrapped(name, text);
+    for &(row, line) in rows {
+        while index(&mut view) < row {
+            key(&mut view, "j");
+        }
+        assert_eq!(status_line(&mut view), line, "row {row} of {text}");
+    }
+    for &(row, line) in rows {
+        ok(&mut view, "view.cursor", json!({ "line": line }));
+        assert_eq!(index(&mut view), row, "line {line} of {text}");
+        assert_eq!(status_line(&mut view), line, "line {line} of {text}");
+    }
+}
+
+/// A blank line is no record, and neither is a table's delimiter line.
+#[test]
+fn a_record_of_empty_cells_is_on_its_line_beside_lines_that_are_no_record() {
+    let blank = "k,wide\n,\n\n\n,\na,b\n\n,\n,\n\n,\n\n";
+    let rows = [(2, 2), (3, 5), (4, 6), (5, 8), (6, 9), (7, 11)];
+    assert_rows("t.csv", blank, &rows);
+    assert_rows("t.csv", &blank.replace('\n', "\r\n"), &rows);
+    let markdown = "| k | wide |\n|--|--|\n|  |  |\n|  |  |\n| a | b |\n|  |  |\n";
+    assert_rows("t.md", markdown, &[(2, 3), (3, 4), (4, 5), (5, 6)]);
+    let no_header = "first\n\n|  |  |\n|--|--|\n|  |  |\n| a | b |\n";
+    assert_rows("t.md", no_header, &[(2, 3), (4, 5), (5, 6)]);
+}
+
+/// The quote that ends a field may be on a line of its own.
+#[test]
+fn the_line_of_the_last_quote_is_on_the_last_row_of_its_record() {
+    let text = text().replacen("end\"", "end\n\"", 1);
+    let (mut view, _dir) = wrapped("t.csv", &text);
+    ok(&mut view, "view.cursor", json!({"line": 34}));
+    assert_eq!(cursor_words(&mut view), "cccc w29 end");
+    assert_eq!(status_line(&mut view), 34);
+    ok(&mut view, "view.cursor", json!({"line": 35}));
+    assert_eq!(cursor_words(&mut view), "y");
+}
+
+/// The rule under the header is not a row of it, also where bars or blanks
+/// stand before the table.
+#[test]
+fn the_rule_of_a_table_in_a_quote_is_no_row() {
+    let header = "words ".repeat(12);
+    let table = format!("| k | {header} |\n|--|--|\n| a | b |\n");
+    let quoted: String = table.lines().map(|line| format!("> {line}\n")).collect();
+    let listed = format!("- {}", table.replacen("\n|", "\n  |", 2));
+    for text in [table, quoted, listed] {
+        let (mut view, _dir) = wrapped("t.md", &text);
+        let rows = screen(&mut view);
+        let rule = rows.iter().position(|row| row.contains('┼')).unwrap() - 1;
+        assert!(rule > 1, "the header wraps: {rows:#?}");
+        while index(&mut view) < rule {
+            assert_eq!(status_line(&mut view), 1);
+            key(&mut view, "j");
+        }
+        let on = ok(&mut view, "view.column", json!({"enabled": true}));
+        assert_eq!(on["line"], 2, "{text}");
+        ok(&mut view, "view.column", json!({"enabled": false}));
+        key(&mut view, "j");
+        assert_eq!(status_line(&mut view), 3, "{text}");
+    }
+}
