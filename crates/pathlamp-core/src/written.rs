@@ -12,11 +12,18 @@
 //! brackets and its target too; of a link in another (an image) the inner
 //! one has its text. One over several lines is a span on each.
 
-use pathlamp_model::{Document, DocumentKind};
+use std::cmp::Reverse;
+use std::ops::Range;
+
+use pathlamp_model::{Block, Document, DocumentKind, Link, Span, SpanKind};
+use pathlamp_text::{Range as Source, TextStore};
 
 /// `document`, a markdown document, as it is written.
 pub fn as_written(document: &Document) -> Document {
-    let lines = Document::from_text(document.path.clone(), document.text.clone());
+    let mut lines = Document::from_text(document.path.clone(), document.text.clone());
+    for (bytes, link) in apart(links_of(document)) {
+        put(&mut lines.blocks, &document.text, bytes, link);
+    }
     Document {
         id: document.id.clone(),
         kind: DocumentKind::Source,
@@ -27,10 +34,94 @@ pub fn as_written(document: &Document) -> Document {
     }
 }
 
+/// The links of `document`, each with the bytes it is written in, by where
+/// they start, a link before those in it.
+fn links_of(document: &Document) -> Vec<(Range<usize>, &Link)> {
+    let mut found = Vec::new();
+    in_blocks(&document.blocks, &mut found);
+    found.sort_by_key(|(bytes, _)| (bytes.start, Reverse(bytes.end)));
+    found
+}
+
+fn in_blocks<'a>(blocks: &'a [Block], found: &mut Vec<(Range<usize>, &'a Link)>) {
+    for block in blocks {
+        in_spans(&block.spans, found);
+        for cell in block.rows.iter().flatten() {
+            in_spans(cell, found);
+        }
+        in_blocks(&block.children, found);
+    }
+}
+
+fn in_spans<'a>(spans: &'a [Span], found: &mut Vec<(Range<usize>, &'a Link)>) {
+    for span in spans {
+        let bytes = span.source.start.offset..span.source.end.offset;
+        found.extend(span.link.as_ref().map(|link| (bytes, link)));
+        in_spans(&span.children, found);
+    }
+}
+
+/// `links`, in the order of [`links_of`], cut so that no two share a byte:
+/// a link in another has its own, and the other what is around it.
+fn apart(links: Vec<(Range<usize>, &Link)>) -> Vec<(Range<usize>, &Link)> {
+    let mut cut = Vec::with_capacity(links.len());
+    // The links that `at` is in, the innermost last.
+    let mut around: Vec<(usize, &Link)> = Vec::new();
+    let mut at = 0;
+    for (bytes, link) in links {
+        close(&mut around, &mut at, bytes.start, &mut cut);
+        if let Some(&(_, outer)) = around.last() {
+            cut.push((at..bytes.start, outer));
+        }
+        at = bytes.start.max(at);
+        around.push((bytes.end, link));
+    }
+    close(&mut around, &mut at, usize::MAX, &mut cut);
+    cut.retain(|(bytes, _)| !bytes.is_empty());
+    cut
+}
+
+/// Ends the links of `around` that end at `to` or before it, from `at` on.
+fn close<'a>(
+    around: &mut Vec<(usize, &'a Link)>,
+    at: &mut usize,
+    to: usize,
+    cut: &mut Vec<(Range<usize>, &'a Link)>,
+) {
+    while let Some((end, link)) = around.pop_if(|(end, _)| *end <= to) {
+        cut.push((*at..end, link));
+        *at = end.max(*at);
+    }
+}
+
+/// Puts `link` on the text `bytes` of `text` in `blocks`, a block to a
+/// line: a span on each line it has text on, after those there.
+fn put(blocks: &mut [Block], text: &TextStore, bytes: Range<usize>, link: &Link) {
+    let first = blocks.partition_point(|line| line.source.end.offset <= bytes.start);
+    for line in &mut blocks[first..] {
+        let (start, end) = (line.source.start, line.source.end);
+        if start.offset >= bytes.end {
+            return;
+        }
+        let known = line.spans.last().map_or(start, |span| span.source.end);
+        let from = bytes.start.max(start.offset);
+        let to = bytes.end.min(end.offset);
+        let place = |known, at| text.offset_to_pos_from(known, at);
+        let Ok(start) = place(known, from) else {
+            return;
+        };
+        let Ok(end) = place(start, to) else { return };
+        if from < to {
+            let written = &text.text()[from..to];
+            let span = Span::new(SpanKind::Token, Source { start, end }, written);
+            line.spans.push(span.with_link(link.clone()));
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
-    use pathlamp_model::{BlockKind, DocumentKind, SpanKind};
-    use pathlamp_text::TextStore;
+    use pathlamp_model::BlockKind;
 
     use super::*;
 
