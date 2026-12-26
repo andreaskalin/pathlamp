@@ -505,7 +505,7 @@ impl Text {
         while self.answers.len() > most {
             let unseen = |(of, _): &(Size, Answer)| !self.looked_for.contains(of);
             let oldest = self.answers.iter().position(unseen).unwrap_or(0);
-            self.answers.remove(oldest);
+            let _ = self.answers.remove(oldest);
         }
     }
 
