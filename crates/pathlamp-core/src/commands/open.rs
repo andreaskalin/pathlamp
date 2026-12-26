@@ -420,6 +420,12 @@ impl Open {
         self.search_again_within(index);
     }
 
+    /// Replaces the open list that has `document`'s path by `document`,
+    /// the same list with more of its answer.
+    pub(crate) fn refill(&mut self, document: Document) {
+        self.replace_derived(document);
+    }
+
     /// Replaces the open document that has `document`'s path by
     /// `document` in place, one revision higher than it was: what
     /// `doc.reload` does. Every location in it is re-anchored from the
@@ -1682,6 +1688,98 @@ mod tests {
             ..View::default()
         };
         assert_eq!(open.location().unwrap().view, Some(kept));
+    }
+
+    /// The list `results:x` of `entries`, each its text and its target.
+    fn entries(entries: &[(&str, &str)]) -> Document {
+        let entries: Vec<_> = entries
+            .iter()
+            .map(|(text, target)| super::super::search::Entry {
+                text: (*text).to_owned(),
+                target: (!target.is_empty()).then(|| (*target).to_owned()),
+            })
+            .collect();
+        super::super::search::results_document("results:x".to_owned(), &entries)
+    }
+
+    /// `open`'s place in the list, and the top line of its view.
+    fn stands(open: &Open) -> (usize, usize, usize, Option<usize>) {
+        let location = open.location().unwrap();
+        let top = location.view.map(|view| view.top_line);
+        (
+            location.pos.line,
+            location.pos.col,
+            location.pos.offset,
+            top,
+        )
+    }
+
+    #[test]
+    fn a_list_refilled_keeps_the_entry_with_its_column_and_its_row() {
+        let mut open = Open::default();
+        open.jump_derived(entries(&[("one", "/a:1"), ("two", "/b:1"), ("more", "")]));
+        let second = open.current().unwrap().text.offset_to_pos(6).unwrap();
+        open.update(Some(second), Some(2), None);
+        open.marks_mut()
+            .set('a', Location::new("results:x", second))
+            .unwrap();
+        let (moved, revision) = (open.moved_generation(), open.current().unwrap().revision);
+
+        open.refill(entries(&[
+            ("one", "/a:1"),
+            ("new", "/aa:1"),
+            ("two", "/aa:2"),
+            ("two", "/b:1"),
+        ]));
+
+        assert_eq!(stands(&open), (4, 3, 14, Some(4)));
+        assert_eq!(open.marks().get('a', None).unwrap().pos.line, 4);
+        assert_eq!(open.current().unwrap().revision, revision + 1);
+        assert_eq!(open.moved_generation(), moved, "no move");
+        assert_eq!(open.history().entries().len(), 1);
+    }
+
+    #[test]
+    fn a_line_that_is_no_entry_of_the_list_refilled_stays_the_line_or_the_last() {
+        let full = [("one", "/a:1"), ("two", "/b:1"), ("more", "")];
+        for (now, line) in [
+            (&[("a", "/a:2"), ("b", ""), ("c", "")][..], 3),
+            (&full[..1], 1),
+        ] {
+            let mut open = Open::default();
+            open.jump_derived(entries(&full));
+            let third = open.current().unwrap().text.offset_to_pos(8).unwrap();
+            open.update(Some(third), None, None);
+
+            open.refill(entries(now));
+
+            assert_eq!(open.location().unwrap().pos.line, line);
+        }
+    }
+
+    #[test]
+    fn the_same_list_refilled_is_left_as_it_is() {
+        let list = [("one", "/a:1"), ("two", "/b:1")];
+        let mut open = Open::default();
+        open.jump_derived(entries(&list));
+        let (generation, edition) = (open.generation(), open.edition());
+
+        open.refill(entries(&list));
+
+        assert_eq!((open.generation(), open.edition()), (generation, edition));
+    }
+
+    #[test]
+    fn the_matches_highlighted_in_a_list_stay_highlighted_when_it_is_refilled() {
+        let mut open = searching("results:x");
+        let live = open.end_search().unwrap();
+        open.accepted(live);
+
+        open.refill(entries(&[("x", "/a:1"), ("x", "/a:2"), ("ab", "/b:1")]));
+
+        let first = open.highlights(0..9).unwrap().first();
+        assert_eq!(first.map(|found| found.start.offset), Some(4));
+        assert_eq!(open.location().unwrap().pos.line, 1);
     }
 
     /// `open` with the document `path` searched for `ab`, begun at its
