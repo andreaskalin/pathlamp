@@ -255,6 +255,12 @@ impl Viewer {
     }
 }
 
+/// Whether nothing in `row` could act on a terminal.
+fn is_safe(row: &str) -> bool {
+    row.chars()
+        .all(|c| !c.is_control() && !matches!(c, '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}'))
+}
+
 const PAIR: &str = "user.send_pane tool=zellij pane=terminal_2";
 
 // Guards: how a program ended.
@@ -613,6 +619,45 @@ fn a_send_whose_pane_list_cannot_be_read_shows_why() {
             scratch.stub("zellij", "echo 'not a list'");
             let mut v = scratch.viewer(WIDE, "");
             v.refused("user.send_zellij text=hi pane=2", "send.panes_unreadable");
+        },
+    );
+}
+
+// What a pane says of itself reaches the status line made safe.
+
+/// An OSC title sequence, a carriage return, a C1 control and a bidi
+/// override.
+const HOSTILE: &str = "claude \u{1b}]0;owned\u{7}\r\u{9b}2J\u{202e}end";
+
+#[test]
+fn a_paired_panes_command_and_title_with_escapes_are_told_sanitised() {
+    isolated(
+        "a_paired_panes_command_and_title_with_escapes_are_told_sanitised",
+        |scratch| {
+            scratch.zellij_with(HOSTILE, HOSTILE, "exit 0");
+            let mut v = scratch.viewer(WIDE, "");
+            v.run(PAIR);
+            let row = v.status();
+            assert!(row.contains("terminal_2"), "{row:?}");
+            assert!(row.contains("claude ^[]0;owned"), "{row:?}");
+            assert!(is_safe(&row), "{row:?}");
+        },
+    );
+}
+
+#[test]
+fn a_changed_panes_command_with_escapes_is_told_sanitised() {
+    isolated(
+        "a_changed_panes_command_with_escapes_is_told_sanitised",
+        |scratch| {
+            scratch.zellij(AGENT);
+            let mut v = scratch.viewer(WIDE, "");
+            v.run(PAIR);
+            scratch.zellij_with(HOSTILE, HOSTILE, "exit 0");
+            v.refused("user.send_zellij text=hi", "send.pane_changed");
+            let row = v.status();
+            assert!(row.contains("claude ^[]0;owned"), "{row:?}");
+            assert!(is_safe(&row), "{row:?}");
         },
     );
 }
