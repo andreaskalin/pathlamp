@@ -730,6 +730,12 @@ impl DocView {
         std::sync::Arc::new(pathlamp_core::as_written(document))
     }
 
+    /// How many URIs of links are known; for tests.
+    #[cfg(test)]
+    pub(crate) fn uris_known(&self) -> usize {
+        self.uris.len()
+    }
+
     /// Gives each link of `document`, the session's, that is markdown its
     /// candidate URI, but for a footnote: the target itself when it has a
     /// scheme, the `file://` URI of the path it names otherwise, a relative

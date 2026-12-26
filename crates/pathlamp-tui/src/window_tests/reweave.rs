@@ -202,8 +202,8 @@ fn links_that_change_no_row_do_not_scroll_a_search_being_typed() {
     );
     ok(&mut event_loop, "doc.links", json!({}));
     until_job_collected(&mut event_loop, &finished);
-    let links = event_loop.view_mut().area().uris.len();
-    assert_eq!(links, 1, "the link is woven in");
+    let shown = event_loop.view_mut().area().document_shown().unwrap();
+    assert_eq!(shown.links().count(), 1, "the link is woven in");
     typed(&mut event_loop, "b");
     assert_eq!(event_loop.view_mut().area().global_top(), top);
     ok(&mut event_loop, "prompt.abort", json!({}));
@@ -272,4 +272,30 @@ fn a_text_is_made_as_it_is_written_once() {
     );
     let shown = event_loop.view_mut().area().document_shown().unwrap();
     assert_eq!(shown.links().count(), 0, "a link that is gone");
+}
+
+/// The URI of a link is worked out when a frame first shows it, not that of
+/// every link of the document at each turn that brings links: in a large
+/// file that took many frames.
+#[test]
+fn only_the_links_on_the_screen_get_their_uris() {
+    let size = Size {
+        width: 40,
+        height: 10,
+    };
+    let text: String = (0..500)
+        .map(|n| format!("[link {n}](f{n}.md)\n\n"))
+        .collect();
+    let (_tmp, mut event_loop, _finished) = viewer(&text, size);
+    for enabled in [true, false] {
+        ok(&mut event_loop, "view.format", json!({"enabled": enabled}));
+        ok(&mut event_loop, "view.goto", json!({"target": "bottom"}));
+        ok(&mut event_loop, "doc.reload", json!({}));
+        event_loop.draw().unwrap();
+        let known = event_loop.view_mut().area().uris_known();
+        assert!(
+            (1..100).contains(&known),
+            "{known} URIs, rendered {enabled}"
+        );
+    }
 }
