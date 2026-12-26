@@ -724,4 +724,18 @@ mod tests {
         assert!(frame.contains("w=40,h=40,c=2,r=2"), "{frame:?}");
         assert_eq!(count(&session.send(), "t"), 0, "sent again");
     }
+
+    #[test]
+    fn what_is_too_much_goes_once_it_is_not_shown_any_more() {
+        let mut session = Session::new();
+        let photos = [0, 1].map(|n| picture(4, 2, STORE / 2 + 1 + n));
+        let shown = photos.each_ref().map(|photo| placed(photo, 4, 2));
+        session.show(&shown);
+        assert_eq!(count(&session.send(), "d"), 0);
+        session.show(&shown[1..]);
+        let turn = session.send();
+        let deleted = format!("a=d,d=I,i={}\x1b", photos[0].id());
+        assert_eq!((count(&turn, "d"), count(&turn, "t")), (1, 0));
+        assert!(turn.contains(&deleted), "{turn:?}");
+    }
 }
