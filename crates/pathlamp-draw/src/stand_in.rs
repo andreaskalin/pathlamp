@@ -4,12 +4,14 @@
 //! The library lays text out by `char` and leaves out each one with no
 //! width of its own: an accent, a joiner, a selector. A grapheme that
 //! would be changed by that is handed over as one character of the same
-//! width, and put back in what the library draws.
+//! width, and put back in what the library draws. So is the caret form of
+//! a control character, whose `[` is a bracket to a mermaid reader.
 
+use std::borrow::Cow;
 use std::collections::HashMap;
 use std::ops::RangeInclusive;
 
-use pathlamp_text::{WidthOptions, grapheme_width, graphemes, is_unsafe};
+use pathlamp_text::{WidthOptions, grapheme_width, graphemes, is_unsafe, sanitise, width_of};
 
 /// The stand-ins one cell wide: a private use plane.
 const NARROW: RangeInclusive<u32> = 0xF_0000..=0xF_FFFD;
@@ -24,37 +26,48 @@ pub(crate) struct StandIns {
 }
 
 impl StandIns {
-    /// `source` as the library gets it: a character that could act on a
-    /// terminal is U+FFFD, and a grapheme the library would change has a
-    /// stand-in, the same one wherever it stands.
+    /// `source` as the library gets it: a grapheme the library would
+    /// change has a stand-in, the same one wherever it stands. So has a
+    /// control character, for its caret form; any other character that
+    /// could act on a terminal is U+FFFD.
     pub(crate) fn hide(source: &str) -> (String, Self) {
         let safe: String = source
             .chars()
             .map(|c| match c {
-                '\n' | '\r' | '\t' => c,
+                c if c.is_ascii() => c,
                 c => made_safe(c),
             })
             .collect();
         let mut hidden = String::with_capacity(safe.len());
-        let mut given: HashMap<&str, char> = HashMap::new();
+        let mut given: HashMap<Cow<'_, str>, char> = HashMap::new();
         let (mut narrow, mut wide) = (chars(NARROW), chars(WIDE));
         for grapheme in graphemes(&safe) {
-            if !is_changed(grapheme) {
+            // A line end, a tab and all that is printed stay as they are.
+            let caret = !matches!(grapheme, "\n" | "\r" | "\r\n" | "\t");
+            let shown = if caret {
+                sanitise(grapheme)
+            } else {
+                grapheme.into()
+            };
+            if matches!(shown, Cow::Borrowed(_)) && !is_changed(grapheme) {
                 hidden.push_str(grapheme);
                 continue;
             }
-            let free = match width(grapheme) {
+            let free = match width_of(&shown, WidthOptions::default()) {
                 1 => &mut narrow,
                 _ => &mut wide,
             };
-            let stand_in = given.get(grapheme).copied().or_else(|| free.next());
+            let stand_in = given.get(&shown).copied().or_else(|| free.next());
             // A source within the limit has too few graphemes to use up
             // the stand-ins.
             let Some(stand_in) = stand_in else { continue };
-            given.insert(grapheme, stand_in);
+            given.insert(shown, stand_in);
             hidden.push(stand_in);
         }
-        let graphemes = given.into_iter().map(|(g, c)| (c, g.to_owned())).collect();
+        let graphemes = given
+            .into_iter()
+            .map(|(g, c)| (c, g.into_owned()))
+            .collect();
         (hidden, Self { graphemes })
     }
 
@@ -74,8 +87,7 @@ impl StandIns {
     }
 }
 
-/// `c`, or U+FFFD for one that could act on a terminal. Not the caret
-/// form, whose `[` is a bracket to a mermaid reader.
+/// `c`, or U+FFFD for one that could act on a terminal.
 fn made_safe(c: char) -> char {
     if is_unsafe(c) { '\u{fffd}' } else { c }
 }
@@ -108,8 +120,6 @@ fn width(grapheme: &str) -> usize {
 
 #[cfg(test)]
 mod tests {
-    use pathlamp_text::width_of;
-
     use super::*;
 
     #[test]
