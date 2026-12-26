@@ -275,10 +275,13 @@ struct Question {
     wanted: bool,
     /// When it was last asked.
     sent: Option<Instant>,
-    /// How many times it was asked without a reply. A reply too late to
-    /// count is one all the same, so that it does not stand for the
-    /// reply to a later question.
-    unanswered: u32,
+    /// Whether no reply has come since. The first one ends the waiting,
+    /// although it may be to a question before: that one's own may have
+    /// been lost, and would be waited for after every question.
+    open: bool,
+    /// How many replies may still come, one for each time it was asked.
+    /// One that nobody asked for counts for nothing.
+    owed: u32,
 }
 
 impl Engine {
@@ -355,8 +358,9 @@ impl Engine {
         if !wanted || sources.images != Source::Query || sources.cell_size == Source::Override {
             return None;
         }
-        self.question.unanswered += 1;
         self.question.sent = Some(now);
+        self.question.open = true;
+        self.question.owed += 1;
         Some(Query::CellSize.bytes())
     }
 
@@ -368,7 +372,8 @@ impl Engine {
     }
 
     /// The deadline, while the batch or the question after a resize is
-    /// out and not over at `now`; the later one when both are.
+    /// out and not over at `now`; the later one when both are. The
+    /// question is over with the first reply after it.
     pub fn deadline(&self, now: Instant) -> Option<Instant> {
         self.batch_deadline(now).max(self.question_deadline(now))
     }
@@ -380,19 +385,22 @@ impl Engine {
 
     fn question_deadline(&self, now: Instant) -> Option<Instant> {
         let deadline = self.question.sent? + self.timeout;
-        (self.question.unanswered > 0 && now < deadline).then_some(deadline)
+        (self.question.open && now < deadline).then_some(deadline)
     }
 
     /// Takes `reply` if it answers an open query of a batch that is
-    /// not over at `now`, or the question for the cell size after a
-    /// resize, and returns whether that changed the caps.
+    /// not over at `now`, or may answer a question for the cell size
+    /// after a resize and comes in the time of the last one, and returns
+    /// whether that changed the caps.
     pub fn answer(&mut self, reply: Reply, now: Instant) -> bool {
         if let Reply::CellSize(size) = reply
-            && self.question.unanswered > 0
+            && self.question.owed > 0
         {
-            let in_time = self.question_deadline(now).is_some();
-            self.question.unanswered -= 1;
-            if !in_time {
+            self.question.open = false;
+            self.question.owed -= 1;
+            // Of several in time the last one counts.
+            let in_time = |sent| now < sent + self.timeout;
+            if !self.question.sent.is_some_and(in_time) {
                 return false;
             }
             let before = self.report.caps.cell_size;
