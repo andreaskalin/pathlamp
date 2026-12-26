@@ -1,5 +1,5 @@
 //! The first column of a table that scrolls sideways stays in place while it
-//! leaves 8 columns or more for the others; a wider one moves with them, for
+//! leaves 9 columns or more for the others; a wider one moves with them, for
 //! the drawing, the search marks, the mouse and the farthest offset alike.
 //!
 //! The viewer is 40 columns wide.
@@ -57,20 +57,20 @@ fn assert_kept(text: usize, indent: &str, prefix: &str, frozen: usize) {
 }
 
 #[test]
-fn a_first_column_that_leaves_eight_columns_stays() {
-    // With its padding and its bar it is 32 columns.
-    assert_kept(29, "", "", 32);
+fn a_first_column_that_leaves_nine_columns_stays() {
+    // With its padding and its bar it is 31 columns.
+    assert_kept(28, "", "", 31);
 }
 
 #[test]
-fn a_first_column_that_leaves_seven_columns_moves() {
-    assert_kept(30, "", "", 0);
+fn a_first_column_that_leaves_eight_columns_moves() {
+    assert_kept(29, "", "", 0);
 }
 
 #[test]
 fn what_a_container_puts_before_the_table_counts() {
-    assert_kept(27, "> ", "│ ", 32);
-    assert_kept(28, "> ", "│ ", 0);
+    assert_kept(26, "> ", "│ ", 31);
+    assert_kept(27, "> ", "│ ", 0);
 }
 
 #[test]
@@ -103,4 +103,26 @@ fn the_mouse_and_the_search_marks_find_what_a_moved_first_column_shows() {
         .filter(|&x| view.front_end().style_at(x, y - 1).unwrap().reverse)
         .collect();
     assert_eq!(marked, [x - 1, x, x + 1]);
+}
+
+/// The keys scroll by 8 columns: a character of two columns that one screen
+/// cuts is whole on the next.
+#[test]
+fn the_keys_leave_out_no_wide_character_beside_the_first_column() {
+    // The first column is 10 columns with its bar, or 9.
+    for (first, columns) in [("abcdefg", 18), ("abcdefg", 19), ("abcdef", 18)] {
+        let wide: String = ('一'..).take(48).collect();
+        let md = format!("| {first} | {wide} | n |\n|--|--|--|\n| a | b | c |\n");
+        let (mut view, _tmp) = viewing(&md, columns, 12);
+        ok(&mut view, "view.wrap", json!({"enabled": false}));
+        let mut shown = String::new();
+        for _ in 0..16 {
+            shown += &screen(&mut view)[1];
+            key(&mut view, ".");
+        }
+        for character in wide.chars() {
+            let what = format!("{character} at {first}, {columns}");
+            assert!(shown.contains(character), "{what}: {shown}");
+        }
+    }
 }
