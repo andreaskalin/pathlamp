@@ -5,7 +5,7 @@ the socket. Where a user command is a one-shot external program,
 a plugin is a client that stays connected and offers commands for as
 long as it is running.
 
-Phase: 6
+Phase: 8
 Depends on: ext/milestone-1, core/milestone-2
 
 Demo: a Python program of about thirty lines connects, registers

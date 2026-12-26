@@ -6,7 +6,8 @@ so that I need no other tool.
 
 ## Refinement
 
-* **Andreas, 2026-12-25 (P116):** for 0.4, with the language servers.
+* **Andreas, 2026-12-25 (P116):** with the language servers; both moved
+  from 0.4 to 0.5 on 2026-12-26 (P118).
 * `docs/configuration.md` ("Tags files") says that the format is not read. It has a section per
   file (a form feed, `file,size`), and lines `text DEL name SOH line,offset`; the name may be
   missing and is then taken from the text. It is not sorted, so it is read whole: a limit on

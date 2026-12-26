@@ -103,4 +103,9 @@ Design stances:
   Demo: a subscriber that stops reading; the server's memory stays
   flat and the subscriber sees a gap in `seq`.
 
-Total: 111 pts across 6 milestones.
+* [ ] **Milestone 6 — Upkeep before the language servers** ([milestone-6-upkeep.md](milestone-6-upkeep.md)) — 16 pts
+  Phase 6 (0.4): one language table, `view.rs` and `sym.rs` split, large
+  files opened faster.
+  Demo: a 2 MiB markdown file opens with no wait to notice.
+
+Total: 127 pts across 7 milestones.

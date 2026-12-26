@@ -29,7 +29,7 @@ built, and it sits ahead of nothing else: no other track depends on
 `sym` or `lsp`.
 
 Execution order: milestone 1 is phase 4. Milestones 2, 5 and 3 are
-phase 5, in that order. Milestone 4 is phase 6.
+phase 5, in that order. Milestone 4 is phase 7 (0.5).
 
 Design stances:
 
