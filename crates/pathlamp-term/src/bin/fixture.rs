@@ -33,7 +33,8 @@
 //! The steps for a panic while the lock of the terminal is held:
 //! `frame-worker-panic` (another thread panics in the middle of a frame,
 //! which goes on) and `turn-worker-panic=BYTES` (the same in the turns of
-//! sending a picture, once that many bytes are written), `frame-panic`
+//! sending a picture, once that many bytes are written),
+//! `turn-panic=BYTES` (there the main thread panics), `frame-panic`
 //! (the main thread panics in the middle of a frame), `cut-frame-panic`
 //! (the same in the middle of a sequence) and `caught-frame-panic` (the
 //! next step runs all the same); `clean-up` registers one that says that
@@ -612,13 +613,18 @@ fn main() -> ExitCode {
             _ if step.starts_with("held-output=") => {
                 hold_output(millis(&step["held-output=".len()..]))
             }
+            _ if step.starts_with("turn-panic=") => {
+                send_interrupted(count(&step["turn-panic=".len()..]), || {
+                    panic!("the main thread panics in a turn")
+                })
+            }
             _ if step.starts_with("turn-worker-panic=") => {
                 send_interrupted(count(&step["turn-worker-panic=".len()..]), worker_panic)
             }
             _ if step.starts_with("title=") => title::set(&step["title=".len()..]),
             _ => {
                 eprintln!(
-                    "usage: pathlamp-term-fixture [--no-query] [enter|leave|mouse|mouse-on|mouse-off|in-place|no-paste|print|frame|worker-panic|panic|hostile-worker-panic|hostile-panic|title-allow|title=TEXT|limit=MS|stuck-frame|held-frame=MS|held-output=MS|slow-end|cell=WxH|text-frame|picture|half-picture|clean-up|frame-panic|cut-frame-panic|caught-frame-panic|frame-worker-panic|turn-worker-panic=BYTES|show|hold|keys|keys-beside-a-document]..."
+                    "usage: pathlamp-term-fixture [--no-query] [enter|leave|mouse|mouse-on|mouse-off|in-place|no-paste|print|frame|worker-panic|panic|hostile-worker-panic|hostile-panic|title-allow|title=TEXT|limit=MS|stuck-frame|held-frame=MS|held-output=MS|slow-end|cell=WxH|text-frame|picture|half-picture|clean-up|frame-panic|cut-frame-panic|caught-frame-panic|frame-worker-panic|turn-panic=BYTES|turn-worker-panic=BYTES|show|hold|keys|keys-beside-a-document]..."
                 );
                 return ExitCode::from(2);
             }
