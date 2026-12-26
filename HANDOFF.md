@@ -40,8 +40,8 @@ history, `main` merged in, `red` and full `ci`, merge, "Verified" paragraph, pus
 * **Phases 1 to 4 (0.2) are closed.** Phase 5 (0.3) has release 4 (installing without cargo), release 5
   (after 0.2.0; **new findings go there**) and term 6 (platforms) open.
 * **In progress, worktrees in `../pathlamp-wt/`:**
-  * `send-pane` (send-picks-the-pane): built, `main` merged in; the opus review found four faults (story,
-    "Settled after the review"): tests written (9 red), the implementer mends them. Then: `red` (from `c52b8ead`), full `ci`, merge.
+  * `send-pane` (send-picks-the-pane): done; review findings mended, diff read, `main` merged in. Left:
+    `red` (`main..0612b79a`, running in `red-callers`), full `ci` after `timing` is in, merge, a demo.
   * `less-links` (less-follows-links): built, the diff read, `main` merged in; reviewed (opus); three findings
     are being mended. Then: `red` (`main..998a0b26`, running in `red-callers`), `ci`, merge, a demo section (P121: to be tried).
   * `timing` (ansi-ratio-on-runners): timing tests that failed three full runs on a busy machine; a sonnet
