@@ -9,27 +9,18 @@
   **one full build at a time** (`xtask ci`, `red`), none with less than
   120 GB free, and whoever edits `plan/README.md` says so first.
 * **Done:** drawing-study, diagram-text-crate (the crate `pathlamp-draw`),
-  picture-capability, picture-output (not called by the viewer yet).
-* **In progress: mermaid-diagrams**, branch of that name in
-  `../pathlamp-wt/mermaid`. The contract and the tests are written
-  (scaffold `c2137251`, eight `red:` commits up to `a345a72f`, 49 failing
-  tests) and read by the orchestrator. The writer tried them against a
-  throwaway prototype, and all passed. **`xtask red`: 8 of 8 red**
-  (2026-12-26). The worktree has no `target/`; nothing runs.
-* **Next, for that story:** wait until table-padding-cost is in `main`
-  (the other session says when) and merge `main` in; the implementer
-  (opus), who may not change the tests; read the diff; an opus review
-  **before** the merge, with random sequences compared with `main`, as for
-  every change to the view; `red` for the implementer's own red commits;
-  `ci`; merge; a demo file for Andreas.
-* **mermaid-diagrams is ready to merge** when two runs have passed, both
-  since 19:00: the full `ci` at `a63f0950` (with `main` at `9a53a39e`), and
-  `red` for its 16 red commits in `../pathlamp-wt/mermaid-red`. Implemented,
-  reviewed twice, the diff read, tried in tmux. The demo for Andreas is
-  written; his binary must be rebuilt after the merge.
-* **markdown-as-written comes next**: the brief of its test writer is
-  written; the contract of its "Adjusted" goes into `docs/` first, on the
-  branch.
+  picture-capability, picture-output (not called by the viewer yet),
+  mermaid-diagrams.
+* **In progress: markdown-as-written** (`=`), branch of that name in
+  `../pathlamp-wt/as-written`: the contract is in (`9ee4c14b`), an opus test
+  writer is at work. Then `red`, the implementer, the diff read, an opus
+  review before the merge, `ci`.
+* **One at a time over both sessions** (agreed 2026-12-26, 19:45): a full
+  `ci` or a series of red checks, never two beside each other. At a load of
+  100 on 30 CPUs timing tests fail and each check takes five times as long.
+* **A demo waits for Andreas**: the mermaid diagrams, five minutes; are they
+  easy to read in his kitty and zellij, and do the colours work in both
+  themes?
 * **The next two stories are adjusted against the code** and split: see
   "Adjusted" in markdown-as-written and mermaid-source. For the
   implementer of mermaid-diagrams: `drawn_search_copy.rs` pins what
