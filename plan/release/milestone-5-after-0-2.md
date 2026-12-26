@@ -38,10 +38,11 @@ published moves on in the same way.
 * [ ] [A code span over lines that end in CRLF maps back right](milestone-5-after-0-2/code-span-places-crlf.md) — 2 pts (found 2026-12-24 by narrow-quoted-code-cell; older; split roles)
 * [ ] [A row scrolled past column 65,535 shows its text](milestone-5-after-0-2/blank-past-column-65535.md) — 2 pts (found 2026-12-24 by marks-of-a-chopped-long-line; older; split roles)
 * [x] [The code of an unclosed fence in a list is shown](milestone-5-after-0-2/blocks-end-with-their-line.md) — 3 pts (found 2026-12-26 by the review of the inline places; older; hides text; split roles)
+* [ ] [The markdown parser is comrak 1](milestone-5-after-0-2/comrak-1.md) — 8 pts (found 2026-12-26 by table-of-missing-cells; security; before it; one agent)
 * [ ] [A small file with a wide table does not take gigabytes](milestone-5-after-0-2/table-of-missing-cells.md) — 3 pts (found 2026-12-26 by the review of the inline places; older; security; split roles)
 * [ ] [Text after an empty task and a definition has its own places](milestone-5-after-0-2/empty-task-then-definition.md) — 1 pts (found 2026-12-26 by the review of the inline places; rare; split roles)
 * [ ] [`&` asks for the pattern to filter on](milestone-5-after-0-2/filter-key-asks.md) — 2 pts (found 2026-12-26 by empty-entry-opens; older; split roles)
 * [ ] [The less profile has keys for links and results](milestone-5-after-0-2/less-follows-links.md) — 3 pts (found 2026-12-26 by filter-key-asks; waits for Andreas; split roles)
 * [ ] [A list of results can be shown without wrapping](milestone-5-after-0-2/wrap-off-in-results.md) — 2 pts (found 2026-12-26 by empty-entry-opens; older; split roles)
 
-Total: 64 pts (61 before less-follows-links; 60 before the new prompt of filter-key-asks; 57 before the two found by empty-entry-opens; 50 before the review of 2026-12-26)
+Total: 72 pts (69 before less-follows-links; 68 before the new prompt of filter-key-asks; 60 before comrak-1; 57 before the two found by empty-entry-opens; 50 before the review of 2026-12-26)

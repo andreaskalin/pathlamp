@@ -12,11 +12,10 @@ so that opening a file is always safe.
   2.7 s and 1.0 GB, 17 kB 8.5 s and 3.8 GB.
 * comrak 0.55 has a limit of 500,000 filled-in cells that never counts: in its `table.rs`,
   `try_opening_row` gives `adjust_table_counters` an `i` that counts the filled-in cells already
-  (from reading the source). Look first whether a newer comrak has mended it.
+  (from reading the source). comrak 1 has mended it: after comrak-1, the 8 kB file takes 380 MB.
 * Most of the memory is ours: `parse` and then the layout. A limit of our own is needed in any
   case; what is shown above it is all the text, as rows of text or a table without the cells
   that are missing. Nothing may be hidden.
-* A report to comrak is written for Andreas to send, not sent.
 
 ## Acceptance criteria
 
@@ -27,5 +26,5 @@ so that opening a file is always safe.
 
 ## Execution notes
 
-* **Crates:** pathlamp-markdown, perhaps pathlamp-layout. **Split roles** (P100).
+* **Crates:** pathlamp-markdown, perhaps pathlamp-layout. **Split roles** (P100). After comrak-1.
 * **Points:** 3. **Model:** sonnet (writer), opus (implementer).

@@ -6,25 +6,40 @@ document, not only their source.
 Phase: 6
 Depends on: markdown/milestone-5.
 
-Demo: open a design document in kitty and see its mermaid diagram, a
-formula and a picture; open it where images do not work and read the
-source instead.
+Demo: open a design document over mosh and read its mermaid diagram,
+drawn as text; open it in kitty, and in zellij on the remote host, and
+see a formula, a picture and the diagram as a picture; scroll, open a
+pane, press Ctrl-Z and quit, and nothing is left on the screen.
 
 ## Design notes (apply to all stories)
 
 * Order of wishes (Andreas, 2026-10-27; before the language servers,
-  2026-12-26, P118): mermaid, mathematics, images. The study may put
-  images first if the others need them.
-* All but the study are provisional: their points are placeholders
-  until it is done.
-* Images need zellij 0.45.0 or later on the remote host, and never work
-  over mosh.
+  2026-12-26, P118): mermaid, mathematics, images.
+* The ways are chosen in `docs/research/diagrams-maths-images.md`:
+  mermaid as text first, since that is the shorter path; formulas and
+  images as pictures; mermaid as pictures last.
+* Each stage is useful alone. The milestone can stop after the second
+  story, after mathematics or after images.
+* Pictures need the kitty graphics protocol: kitty, or zellij 0.45.0 or
+  later on the remote host. They never work over mosh, and not in tmux.
+* All drawing goes through one new pure crate, `pathlamp-draw`. The
+  renderers are young crates: no other crate of ours names one.
+* What cannot be drawn shows its source, and no error.
+* ⚠️ Before mathematics, Andreas decides on the font licence OFL-1.1.
+  In picture-output he looks at the result in his real chain: the study
+  saw only a kitty without a real screen.
 
 ## Stories
 
-* [ ] [How diagrams, mathematics and images are drawn](milestone-6-diagrams-maths-images/drawing-study.md) — 3 pts
-* [ ] [Mermaid diagrams are drawn](milestone-6-diagrams-maths-images/mermaid-diagrams.md) — 8 pts (provisional)
-* [ ] [Mathematics in TeX is drawn](milestone-6-diagrams-maths-images/mathematics.md) — 8 pts (provisional)
-* [ ] [Images are shown where the terminal can](milestone-6-diagrams-maths-images/images-in-the-terminal.md) — 8 pts (provisional)
+* [x] [How diagrams, mathematics and images are drawn](milestone-6-diagrams-maths-images/drawing-study.md) — 3 pts
+* [ ] [Mermaid diagrams are drawn as text](milestone-6-diagrams-maths-images/mermaid-diagrams.md) — 8 pts
+* [ ] [The source of a drawn block is a key away](milestone-6-diagrams-maths-images/mermaid-source.md) — 3 pts
+* [ ] [pathlamp knows whether the terminal shows pictures](milestone-6-diagrams-maths-images/picture-capability.md) — 3 pts
+* [ ] [The terminal crate sends, places and removes pictures](milestone-6-diagrams-maths-images/picture-output.md) — 5 pts
+* [ ] [Formulas are known as formulas](milestone-6-diagrams-maths-images/formulas-in-the-model.md) — 3 pts
+* [ ] [Block formulas are drawn](milestone-6-diagrams-maths-images/mathematics.md) — 8 pts
+* [ ] [Formulas within a line are drawn](milestone-6-diagrams-maths-images/inline-formulas.md) — 5 pts
+* [ ] [Images are shown where the terminal can](milestone-6-diagrams-maths-images/images-in-the-terminal.md) — 5 pts
+* [ ] [Mermaid diagrams are drawn as pictures where the terminal can](milestone-6-diagrams-maths-images/mermaid-as-pictures.md) — 8 pts
 
-Total: 27 pts
+Total: 51 pts

@@ -37,14 +37,14 @@ From the backlog, as it stood 2026-12-26:
 
 ## Acceptance criteria
 
-- [ ] A note in `docs/research/` compares the ways, with measured sizes,
+- [x] A note in `docs/research/` compares the ways, with measured sizes,
       times and licences, and recommends one each for mermaid, TeX and
       images.
-- [ ] At least one mermaid diagram and one formula are drawn by a
+- [x] At least one mermaid diagram and one formula are drawn by a
       throwaway program in kitty, directly and through zellij 0.45 or
       later; the note says what was seen.
-- [ ] The contract changes needed are listed for the orchestrator.
-- [ ] The other stories of this milestone are rewritten, put in order,
+- [x] The contract changes needed are listed for the orchestrator.
+- [x] The other stories of this milestone are rewritten, put in order,
       split where they exceed 8 points, and given new points.
 
 ## Execution notes
@@ -53,3 +53,23 @@ From the backlog, as it stood 2026-12-26:
 * **Depends on:** nothing.
 * No behaviour.
 * **Model:** opus.
+
+## As done
+
+* The note is `docs/research/diagrams-maths-images.md`. In short: mermaid
+  as text with `vt-mermaid`, later also as pictures with `mermaid-svg`;
+  TeX as pictures with `mathra` and `resvg`; images with `image`; the
+  kitty protocol written by `pathlamp-term`, not by ratatui-image.
+* A flowchart, a block formula and an inline formula were seen in kitty
+  0.45.0 and in zellij 0.45.1, on a virtual screen, also scrolled, under
+  a popup, and after suspend, resume and quit.
+* The backlog was wrong: there is no image renderer interface in
+  `crates/`.
+* The contract changes are listed in the note, under "How it fits the
+  code", and per story as **Contract**.
+* The three provisional stories became nine, and the milestone went from
+  27 to 51 points. New are the terminal side, telling formulas from
+  prices, switching to the source, and mermaid as pictures as well.
+* Not tried: a real screen, ssh, et and mosh, resizing.
+* **Verified** by the orchestrator, 2026-12-26: the note and the stories
+  read, the screenshots of kitty and of zellij looked at.
