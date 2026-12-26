@@ -68,7 +68,8 @@ fn an_empty_row_without_the_focus_is_blank_and_plain() {
     assert_plain(&mut view, "as opened");
     go(&mut view, 3);
     assert_plain(&mut view, "with the cursor on one");
-    go(&mut view, 2);
+    // The first step is to entry 1, the second to `alpha`.
+    step(&mut view, "next");
     step(&mut view, "next");
     assert_plain(&mut view, "with the focus on another row");
 }

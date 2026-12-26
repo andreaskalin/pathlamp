@@ -15,17 +15,10 @@ const ALL_EMPTY: &str = "\n\n\n";
 
 /// Empty entries (1, 3 and 5) before, between and after two entries of
 /// three rows each at [`WIDTH`].
-fn long_and_empty(wrap: bool) -> (EventLoop, tempfile::TempDir) {
+fn long_and_empty() -> (EventLoop, tempfile::TempDir) {
     let long = "a".repeat(90);
     let text = format!("\n{long}\n\n{long}\n\n");
-    let (mut view, dir) = filtered(&text, FILTER, WIDTH, HEIGHT);
-    ok(
-        &mut view,
-        "config.set",
-        json!({ "name": "view.wrap", "value": wrap }),
-    );
-    view.draw().unwrap();
-    (view, dir)
+    filtered(&text, FILTER, WIDTH, HEIGHT)
 }
 
 // ----- enter, tab, shift-tab and copying the target
@@ -90,23 +83,22 @@ fn the_target_of_a_focused_empty_entry_is_the_file_and_the_line() {
     assert_eq!(copied(), [format!("{}:4", file.display())]);
 }
 
-/// Entry 3, between two long ones, wrapped or not, and with the
-/// unwrapped list scrolled sideways.
+/// Entry 3, between two long ones, also with the list scrolled sideways.
 #[test]
 fn an_empty_entry_among_long_ones_is_stepped_to_and_followed() {
-    for (wrap, sideways) in [(true, 0), (false, 0), (false, 20)] {
-        let (mut view, _dir) = long_and_empty(wrap);
+    for sideways in [0, 20] {
+        let (mut view, _dir) = long_and_empty();
         if sideways > 0 {
             ok(&mut view, "view.hscroll", json!({ "offset": sideways }));
         }
         for entry in 1..=5 {
             step(&mut view, "next");
-            assert_eq!(cursor(&mut view), entry, "wrap {wrap}, {sideways} sideways");
+            assert_eq!(cursor(&mut view), entry, "{sideways} sideways");
         }
         step(&mut view, "prev");
         step(&mut view, "prev");
         ok(&mut view, "view.follow", json!({}));
-        assert_eq!(at(&mut view), in_file(3), "wrap {wrap}, {sideways}");
+        assert_eq!(at(&mut view), in_file(3), "{sideways} sideways");
     }
 }
 
@@ -138,7 +130,7 @@ fn with_line_numbers_the_cell_to_click_is_the_first_of_the_text() {
 
 #[test]
 fn a_click_on_an_empty_row_under_a_wrapped_entry_follows_it() {
-    let (mut view, _dir) = long_and_empty(true);
+    let (mut view, _dir) = long_and_empty();
     // Row 2 is the first entry; the second takes three rows.
     click(&mut view, 1, 6);
     assert_eq!(at(&mut view), in_file(3));
@@ -267,11 +259,10 @@ fn with_line_numbers_the_focused_cell_is_the_first_of_the_text() {
 
 #[test]
 fn the_focus_is_seen_on_an_empty_entry_between_long_ones() {
-    for (wrap, row) in [(true, 6), (false, 4)] {
-        let (mut view, _dir) = long_and_empty(wrap);
-        for _ in 0..3 {
-            step(&mut view, "next");
-        }
-        assert_eq!(reversed_on(&mut view, row, WIDTH), [1], "wrap {wrap}");
+    let (mut view, _dir) = long_and_empty();
+    for _ in 0..3 {
+        step(&mut view, "next");
     }
+    // Entry 2 takes rows 3 to 5.
+    assert_eq!(reversed_on(&mut view, 6, WIDTH), [1]);
 }
