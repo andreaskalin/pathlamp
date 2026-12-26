@@ -44,7 +44,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::caps::is_capable_vte;
-use crate::{Background, Caps, CapsReport, ColorDepth, Source, UnderlineStyle};
+use crate::{Background, Caps, CapsReport, CellSize, ColorDepth, Images, Source, UnderlineStyle};
 
 /// The deadline when nothing else is configured.
 pub const DEFAULT_TIMEOUT: Duration = Duration::from_millis(1000);
@@ -83,12 +83,19 @@ pub enum Query {
     Mode(u16),
     /// OSC 10, 11 or 4.
     Color(ColorSlot),
+    /// The kitty graphics query, `APC G a=q`: whether a picture of one
+    /// pixel could be shown. Nothing is.
+    Graphics,
+    /// The size of a cell in pixels, `CSI 16 t`.
+    CellSize,
 }
 
 impl Query {
     /// The batch every terminal session sends: DA2, XTVERSION, the
     /// kitty keyboard flags, DECRQM for synchronised output (mode
-    /// 2026) and the default background colour (OSC 11). DA1 is added to every batch, so it is not listed.
+    /// 2026), the default background colour (OSC 11), and for pictures
+    /// the graphics query and the cell size. DA1 is added to every
+    /// batch, so it is not listed.
     pub fn standard() -> Vec<Query> {
         vec![
             Query::SecondaryAttributes,
@@ -96,6 +103,8 @@ impl Query {
             Query::KittyKeyboard,
             Query::Mode(SYNCHRONIZED_OUTPUT),
             Query::Color(ColorSlot::Background),
+            Query::Graphics,
+            Query::CellSize,
         ]
     }
 
@@ -111,6 +120,11 @@ impl Query {
             Query::Color(ColorSlot::Palette(index)) => {
                 format!("\x1b]4;{index};?\x1b\\").into_bytes()
             }
+            // One pixel of 24 bits: `AAAA` is its three bytes.
+            Query::Graphics => {
+                format!("\x1b_Gi={GRAPHICS_ID},a=q,t=d,f=24,s=1,v=1;AAAA\x1b\\").into_bytes()
+            }
+            Query::CellSize => b"\x1b[16t".to_vec(),
         }
     }
 
@@ -136,6 +150,12 @@ pub enum Reply {
     Mode { mode: u16, setting: u16 },
     /// OSC 10, 11 or 4: `OSC slot ; rgb:r/g/b ST`.
     Color { slot: ColorSlot, rgb: Rgb },
+    /// A reply to a kitty graphics command, `APC G i=id ; message ST`:
+    /// the id the command had, and whether the message is `OK`.
+    Graphics { id: u32, ok: bool },
+    /// The size of a cell, `CSI 6 ; height ; width t`; `None` for a
+    /// size with a zero in it, which is no size.
+    CellSize(Option<CellSize>),
 }
 
 impl Reply {
@@ -144,15 +164,20 @@ impl Reply {
             (Reply::PrimaryAttributes(_), Query::PrimaryAttributes)
             | (Reply::SecondaryAttributes(_), Query::SecondaryAttributes)
             | (Reply::Version(_), Query::Version)
-            | (Reply::KittyKeyboard(_), Query::KittyKeyboard) => true,
+            | (Reply::KittyKeyboard(_), Query::KittyKeyboard)
+            | (Reply::CellSize(_), Query::CellSize) => true,
             (Reply::Mode { mode, .. }, Query::Mode(asked)) => *mode == asked,
             (Reply::Color { slot, .. }, Query::Color(asked)) => *slot == asked,
+            (Reply::Graphics { id, .. }, Query::Graphics) => *id == GRAPHICS_ID,
             _ => false,
         }
     }
 }
 
 const SYNCHRONIZED_OUTPUT: u16 = 2026;
+
+/// The id of the graphics query: without one there is no reply.
+const GRAPHICS_ID: u32 = 31;
 
 /// DA1's attribute for OSC 52 clipboard access.
 const DA1_CLIPBOARD: u16 = 52;
@@ -225,6 +250,10 @@ pub struct Engine {
     timeout: Duration,
     sent: Option<Instant>,
     skipped: bool,
+    /// The batch's graphics query was answered `OK`.
+    graphics_ok: bool,
+    /// The batch's cell size came, whether or not an override beats it.
+    cell_size_came: bool,
 }
 
 impl Engine {
@@ -246,6 +275,8 @@ impl Engine {
             timeout,
             sent: None,
             skipped: false,
+            graphics_ok: false,
+            cell_size_came: false,
         }
     }
 
@@ -261,6 +292,8 @@ impl Engine {
             timeout: Duration::ZERO,
             sent: None,
             skipped: true,
+            graphics_ok: false,
+            cell_size_came: false,
         }
     }
 
@@ -367,6 +400,40 @@ impl Engine {
                     query.palette.insert(index, rgb);
                 }
             },
+            Reply::Graphics { ok, .. } => {
+                self.graphics_ok = ok;
+                self.show_pictures();
+            }
+            Reply::CellSize(size) => {
+                self.cell_size_came = size.is_some();
+                self.set_cell_size(size);
+                self.show_pictures();
+            }
+        }
+    }
+
+    /// The cell size of a reply; one that is no size changes nothing.
+    fn set_cell_size(&mut self, size: Option<CellSize>) {
+        if size.is_some() {
+            let report = &mut self.report;
+            set_value(
+                &mut report.caps.cell_size,
+                &mut report.sources.cell_size,
+                size,
+            );
+        }
+    }
+
+    /// Pictures are shown once the terminal has said that it can and
+    /// how large its cells are.
+    fn show_pictures(&mut self) {
+        if self.graphics_ok && self.cell_size_came {
+            let report = &mut self.report;
+            set_value(
+                &mut report.caps.images,
+                &mut report.sources.images,
+                Images::Kitty,
+            );
         }
     }
 

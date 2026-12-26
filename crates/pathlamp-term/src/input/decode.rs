@@ -8,7 +8,7 @@
 //! modifier parameter, and the Linux console's `ESC [ [ A` to `E` as
 //! F1 to F5. A reply to a query is a [`Token::Reply`]; anything else
 //! that is a complete escape sequence (mouse and focus reports, kitty
-//! keys, XTGETTCAP, kitty graphics APC, unknown OSC) is
+//! keys, XTGETTCAP, an APC that names no graphics id, unknown OSC) is
 //! [`Token::Ignored`] whole. An SGR mouse report is parsed
 //! ([`parse_sgr_mouse`]) and folded into a gesture by the decoder's
 //! [`MouseAggregator`]: a click, a drag or a wheel turn is a
@@ -54,6 +54,7 @@
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 
 use super::mouse::{MouseAggregator, MouseReport, parse_sgr_mouse};
+use crate::CellSize;
 use crate::query::{ColorSlot, Reply, Rgb};
 
 const ESC: u8 = 0x1b;
@@ -500,7 +501,7 @@ fn escape(buffer: &[u8]) -> Step {
             Some(_) => alt(buffer),
         },
         b'P' => reply_string(buffer, DCS_REPLIES, dcs),
-        b'_' => reply_string(buffer, APC_REPLIES, |_| Token::Ignored),
+        b'_' => reply_string(buffer, APC_REPLIES, graphics),
         ESC => key(KeyCode::Esc, KeyModifiers::NONE).into(),
         _ => alt(buffer),
     }
@@ -629,6 +630,30 @@ fn dcs(body: &[u8]) -> Token {
     }
 }
 
+/// A kitty graphics string, `G`, `key=value` pairs, `;` and a message:
+/// the reply to the command with the id it names (`i`), or ignored when
+/// it names none.
+fn graphics(body: &[u8]) -> Token {
+    let Some(text) = std::str::from_utf8(body)
+        .ok()
+        .and_then(|text| text.strip_prefix('G'))
+    else {
+        return Token::Ignored;
+    };
+    let (control, message) = text.split_once(';').unwrap_or((text, ""));
+    let id = control
+        .split(',')
+        .find_map(|pair| pair.strip_prefix("i="))
+        .and_then(|id| id.parse().ok());
+    match id {
+        Some(id) => Token::Reply(Reply::Graphics {
+            id,
+            ok: message == "OK",
+        }),
+        None => Token::Ignored,
+    }
+}
+
 /// A CSI sequence: parameter bytes, intermediate bytes, a final byte.
 fn csi(buffer: &[u8]) -> Step {
     // The Linux console's F1 to F5: `ESC [ [ A` to `E`.
@@ -695,6 +720,12 @@ fn finish(buffer: &[u8], end: usize) -> Step {
         }
         (Some(b'?'), b"$", b'y') => match numbers[..] {
             [mode, setting] => Token::Reply(Reply::Mode { mode, setting }),
+            _ => Token::Ignored,
+        },
+        (None, b"", b't') => match numbers[..] {
+            [6, height, width] => Token::Reply(Reply::CellSize(
+                (width > 0 && height > 0).then_some(CellSize { width, height }),
+            )),
             _ => Token::Ignored,
         },
         (None, b"", last) => csi_key(last, &numbers).map_or(Token::Ignored, Token::Key),
