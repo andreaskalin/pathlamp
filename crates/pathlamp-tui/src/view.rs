@@ -110,8 +110,7 @@ pub(crate) type RecordKey = (String, usize, usize, usize);
 /// (`Line::row`), not worked out from source lines: a markdown table's
 /// divider shows the header's record, a delimited file has no divider
 /// line and its records may span lines or be separated by blank ones.
-/// The URIs of its links are [`DocView::note_uris`]'s. `$document` is in
-/// an `Arc`, which the view keeps without a copy.
+/// `$document` is in an `Arc`, which the view keeps without a copy.
 macro_rules! show_document {
     ($view:expr, $document:expr, $glyphs:expr) => {{
         let document: std::sync::Arc<_> = $document;
@@ -396,11 +395,10 @@ pub(crate) struct DocView {
     pub(crate) placed: Option<(usize, usize)>,
     /// The path the document was opened with, for the status line.
     pub(crate) path: Option<String>,
-    /// The candidate URI of each of the document's links that has one,
-    /// by the link's id as `Run.link` carries it: what the link's cells
-    /// may be a hyperlink to (`pathlamp_term::hyperlink::candidate`).
-    /// Made once, when the document is shown ([`DocView::note_uris`]).
-    pub(crate) uris: HashMap<String, String>,
+    /// The candidate URI of each link that was drawn, by the link's id as
+    /// `Run.link` carries it: what the link's cells may be a hyperlink to
+    /// ([`DocView::uri_of`]). `None` for a link that has none.
+    uris: std::cell::RefCell<HashMap<String, Option<String>>>,
     /// The document shown, as it was laid out, the implicit links woven
     /// in as they were then: a [`reweave`] to the same document lays
     /// nothing out again.
@@ -672,7 +670,7 @@ impl DocView {
         document: std::sync::Arc<pathlamp_core::Document>,
         written: bool,
     ) -> std::sync::Arc<pathlamp_core::Document> {
-        self.note_uris(&document);
+        self.uris.get_mut().clear();
         let shown = self.shown.as_deref();
         let same = shown.is_some_and(|shown| {
             shown.path == document.path && shown.text.text() == document.text.text()
@@ -733,35 +731,40 @@ impl DocView {
     /// How many URIs of links are known; for tests.
     #[cfg(test)]
     pub(crate) fn uris_known(&self) -> usize {
-        self.uris.len()
+        self.uris.borrow().len()
     }
 
-    /// Gives each link of `document`, the session's, that is markdown its
-    /// candidate URI, but for a footnote: the target itself when it has a
-    /// scheme, the `file://` URI of the path it names otherwise, a relative
-    /// one taken from the document's directory. In the other kinds of
-    /// document a target is not written that way (a search hit is
-    /// `path:line`), and no link has one.
-    fn note_uris(&mut self, document: &pathlamp_core::Document) {
-        self.uris.clear();
-        if kind_of(document) != "markdown" {
-            return;
+    /// The candidate URI of the link `id` on `line`, of a markdown document:
+    /// the target itself when it has a scheme, the `file://` URI of the path
+    /// it names otherwise, a relative one taken from the document's
+    /// directory. A footnote has none, and no link of another kind of
+    /// document: a target is not written that way there (a search hit is
+    /// `path:line`). Asked for what is drawn, and worked out once.
+    fn uri_of(&self, line: &Line, id: &str) -> Option<String> {
+        if let Some(known) = self.uris.borrow().get(id) {
+            return known.clone();
         }
-        let directory = std::path::absolute(&document.path)
-            .ok()
-            .and_then(|path| path.parent().map(Path::to_path_buf))
-            .unwrap_or_default();
+        let uri = self.make_uri(line, id);
+        let mut known = self.uris.borrow_mut();
+        known.insert(id.to_owned(), uri.clone());
+        uri
+    }
+
+    fn make_uri(&self, line: &Line, id: &str) -> Option<String> {
+        if !self.is_markdown() {
+            return None;
+        }
+        let document = self.shown.as_deref()?;
+        let link = document.link_near(&line.block, id)?;
+        let kind = serde_json::to_value(link.kind).ok()?;
+        let named = ["explicit", "reference", "autolink", "implicit-path"];
+        if !named.iter().any(|name| kind == *name) {
+            return None;
+        }
+        let path = std::path::absolute(&document.path).ok();
+        let directory = path.and_then(|path| path.parent().map(Path::to_path_buf));
         let host = pathlamp_term::hyperlink::hostname();
-        let links = document.links().filter(|link| {
-            let kind = serde_json::to_value(link.kind).unwrap_or_default();
-            let names = ["explicit", "reference", "autolink", "implicit-path"];
-            names.iter().any(|name| kind == *name)
-        });
-        let uris = links.filter_map(|link| {
-            let uri = pathlamp_term::hyperlink::candidate(&link.target, &directory, host)?;
-            Some((link.id.clone(), uri))
-        });
-        self.uris.extend(uris);
+        pathlamp_term::hyperlink::candidate(&link.target, &directory.unwrap_or_default(), host)
     }
 
     /// Puts the markdown document shown aside for the switch, and returns it
@@ -919,7 +922,7 @@ impl DocView {
         self.column = None;
         self.path = None;
         self.marks = None;
-        self.uris.clear();
+        self.uris.get_mut().clear();
         self.entries.clear();
         self.window_layout = None;
         self.measurer = None;
@@ -3041,8 +3044,8 @@ fn render_body(view: &ViewState, size: Size) -> Screen {
                 (end, _) = target.buffer.set_stringn(end, y, blank, usize::MAX, style);
                 col = cols.end;
             }
-            if let Some(uri) = run.link.as_ref().and_then(|id| area.uris.get(id)) {
-                target.link(start, y, end - start, uri);
+            if let Some(uri) = run.link.as_ref().and_then(|id| area.uri_of(line, id)) {
+                target.link(start, y, end - start, &uri);
             }
             // On the first cell of the link that is on the screen.
             let hint = run
