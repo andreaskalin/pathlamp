@@ -164,3 +164,68 @@ fn going_back_shows_the_row_of_a_drawing_the_column_cursor_was_on() {
     settle(&mut v.view);
     assert_eq!(at(&mut v), was);
 }
+
+/// The first are begun from the top; then the reader is at the end, whose
+/// diagrams come before the others.
+#[test]
+fn the_diagrams_on_the_screen_come_first() {
+    let many: String = (0..30)
+        .map(|n| fenced(&format!("flowchart TD\n    a[A{n}] --> b[B{n}]\n")) + "\n")
+        .collect();
+    let mut v = viewer(&many, small(false));
+    ok(&mut v.view, "view.goto", json!({"target": "bottom"}));
+    let begun = drawings(&mut v.view).len();
+    v.gate.open();
+    turn_until_shown(&mut v.view, "│ B29 │");
+    let began = std::time::Instant::now();
+    while drawings(&mut v.view).len() < 30 {
+        assert!(began.elapsed().as_secs() < 60, "not all are begun");
+    }
+    settle(&mut v.view);
+    let jobs = ok(&mut v.view, "job.list", json!({}))["jobs"].clone();
+    let blocks: Vec<usize> = jobs
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|job| job["command"] == "doc.draw")
+        .map(|job| ok(&mut v.view, "job.status", json!({"job": job["job"]})))
+        .map(|job| {
+            job["result"]["block"].as_str().unwrap()[1..]
+                .parse()
+                .unwrap()
+        })
+        .collect();
+    assert_eq!(blocks.len(), 30, "each once");
+    assert_eq!(blocks[..begun], (1..=begun).collect::<Vec<_>>());
+    // Five lines and a blank one each: at least three are on the screen.
+    let next = &blocks[begun..begun + 3];
+    assert!(next.iter().all(|&block| block > 24), "{blocks:?}");
+    let rest: Vec<usize> = blocks[begun..]
+        .iter()
+        .copied()
+        .filter(|b| *b < 20)
+        .collect();
+    assert!(rest.is_sorted(), "{blocks:?}");
+}
+
+/// More than are begun in one turn, and nothing is sent to the loop.
+#[test]
+fn every_drawing_comes_by_itself() {
+    let many: String = (0..14)
+        .map(|n| fenced(&format!("flowchart TD\n    a[A{n}] --> b[B{n}]\n")) + "\n")
+        .collect();
+    let size = Size {
+        width: 60,
+        height: 200,
+    };
+    let mut v = viewer(
+        &many,
+        Setup {
+            size,
+            ..Setup::default()
+        },
+    );
+    for n in 0..14 {
+        turn_until_shown(&mut v.view, &format!("│ B{n} │"));
+    }
+}

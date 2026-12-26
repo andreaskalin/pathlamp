@@ -51,11 +51,13 @@ fn drawn(text: &str, size: Size) -> (tempfile::TempDir, EventLoop) {
 }
 
 /// Turns the loop until no drawing is under way and none was started by
-/// the end of the last.
+/// the end of the last. A turn takes and starts drawings once, and one may
+/// have ended before the turn has: so more quiet turns than the drawings
+/// here have to be started one after the other.
 fn settle(event_loop: &mut EventLoop) {
     let started = Instant::now();
     let mut quiet = 0;
-    while quiet < 2 {
+    while quiet < 12 {
         assert!(started.elapsed() < Duration::from_secs(60), "never ended");
         let jobs = ok(event_loop, "job.list", json!({}));
         let mut jobs = jobs["jobs"].as_array().unwrap().iter();
