@@ -687,8 +687,8 @@ pub fn settle() {
     }
 }
 
-/// The terminal was resized: the cell size is asked for again before
-/// the next frame, where the terminal said that it shows pictures.
+/// The terminal was resized, or may have been while another program had
+/// it: the cell size is asked for again before the next frame, where the terminal said that it shows pictures.
 pub(crate) fn resized() {
     if let Some(engine) = engine().as_mut() {
         engine.resized();
