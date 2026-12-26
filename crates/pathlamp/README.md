@@ -17,7 +17,7 @@ such as OpenAI's Codex; not every line has been read by a human.
 cargo install pathlamp
 ```
 
-Requires Rust 1.89 or newer. Then `pathlamp README.md` or
+Requires Rust 1.90 or newer. Then `pathlamp README.md` or
 `pathlamp src/` to read.
 
 **Platforms:** Linux, macOS and Windows. On Windows, use Windows

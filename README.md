@@ -13,7 +13,7 @@ such as OpenAI's Codex; not every line has been read by a human.
 
 ## Building
 
-Requires Rust 1.89 or newer. Building will use the specific toolchain
+Requires Rust 1.90 or newer. Building will use the specific toolchain
 version pinned in `rust-toolchain.toml`.
 
 ```bash
