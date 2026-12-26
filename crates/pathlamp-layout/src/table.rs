@@ -139,7 +139,7 @@ use pathlamp_text::{WidthOptions, width_of};
 
 /// One rendered cell: runs and units from column 0.
 #[derive(Default)]
-struct Rendered {
+pub(crate) struct Rendered {
     runs: Vec<crate::Run>,
     units: Vec<Unit>,
     width: usize,
@@ -634,7 +634,13 @@ pub(crate) fn laid_out_size(b: &Builder<'_>, text: &str, id: &str, spans: &[Span
 
 /// A cell's spans wrapped at `width`, a [`Rendered`] per line; one empty
 /// line for an empty cell.
-fn wrap_cell(b: &Builder<'_>, text: &str, id: &str, spans: &[Span], width: usize) -> Vec<Rendered> {
+pub(crate) fn wrap_cell(
+    b: &Builder<'_>,
+    text: &str,
+    id: &str,
+    spans: &[Span],
+    width: usize,
+) -> Vec<Rendered> {
     let mut sb = b.scratch(width);
     sb.set_wrap(&[], &[]);
     let lines = cell_lines(sb, text, id, spans);

@@ -56,6 +56,11 @@ pub(crate) fn size(b: &Builder<'_>, spans: &[Span]) -> Option<Size> {
     .then_some(size)
 }
 
+/// The lines of the cell `spans` in a column `room` cells wide, at least 1.
+pub(crate) fn lines(_b: &Builder<'_>, _spans: &[Span], _room: usize) -> Option<usize> {
+    None
+}
+
 /// What a cell is made of.
 enum Unit<'s> {
     /// A run of printable ASCII, a unit for each byte.
@@ -130,7 +135,7 @@ impl<'s> Units<'s, '_> {
 mod tests {
     use super::*;
     use crate::LayoutOptions;
-    use crate::table::laid_out_size;
+    use crate::table::{laid_out_size, wrap_cell};
     use pathlamp_model::SpanKind;
     use pathlamp_text::{AmbiguousWidth, Pos, Range, TextStore};
     use proptest::prelude::*;
@@ -219,6 +224,58 @@ mod tests {
         }
     }
 
+    /// The lines counted and those laid out.
+    fn both_lines(spans: &[Span], room: usize, options: &LayoutOptions) -> (Option<usize>, usize) {
+        let store = TextStore::from_bytes(b"");
+        let b = Builder::new(&store, options.clone(), 80);
+        let laid_out = wrap_cell(&b, "", "b1", spans, room).len();
+        (lines(&b, spans, room), laid_out)
+    }
+
+    #[track_caller]
+    fn assert_lines(spans: &[Span], room: usize, expected: usize) {
+        let (counted, laid_out) = both_lines(spans, room, &LayoutOptions::default());
+        assert_eq!(laid_out, expected, "laid out in {room}");
+        assert_eq!(counted, Some(expected), "counted in {room}");
+    }
+
+    #[test]
+    fn words_go_on_a_line_as_long_as_they_fit() {
+        assert_lines(&[], 5, 1);
+        for (room, expected) in [(15, 1), (14, 2), (10, 2), (9, 2), (8, 3), (5, 3)] {
+            assert_lines(&[text("some words here")], room, expected);
+        }
+        assert_lines(&[text("ab    cd    ")], 3, 2);
+    }
+
+    #[test]
+    fn a_word_longer_than_a_line_is_broken() {
+        assert_lines(&[text("abcdefghijkl")], 4, 3);
+        assert_lines(&[text("a bcdefghijkl mn")], 4, 5);
+        assert_lines(&[text("日本語日本語 ab")], 5, 4);
+        assert_lines(&[text("ab"), span(SpanKind::Strong, "cdefg h")], 4, 2);
+    }
+
+    #[test]
+    fn space_before_the_first_word_is_kept_if_the_word_fits() {
+        assert_lines(&[text("   abc de")], 5, 2);
+        assert_lines(&[text("  abc de")], 5, 2);
+        assert_lines(&[text("      abc de")], 6, 1);
+    }
+
+    #[test]
+    fn a_line_ending_starts_a_line() {
+        assert_lines(&[text("ab\n\ncd ef\n")], 4, 5);
+        let hard = Span::line_break(NOWHERE, true);
+        assert_lines(&[text("ab"), hard, text("cd")], 10, 2);
+    }
+
+    #[test]
+    fn what_joins_the_line_it_goes_on_past_a_dropped_space_is_not_counted() {
+        let spans = [text("abc\u{1f469}\u{200d}\u{3000}\u{1f469}")];
+        assert_eq!(both_lines(&spans, 5, &LayoutOptions::default()), (None, 1));
+    }
+
     /// Text of which some joins what is before or after it, some is not
     /// shown as itself, and most neither.
     fn atoms() -> impl Strategy<Value = String> {
@@ -297,6 +354,16 @@ mod tests {
             options in any_options(),
         ) {
             let (counted, laid_out) = sizes(&spans, &options);
+            prop_assert_eq!(counted.unwrap_or(laid_out), laid_out);
+        }
+
+        #[test]
+        fn lines_that_are_counted_are_those_laid_out(
+            spans in any_spans(),
+            room in 1usize..12,
+            options in any_options(),
+        ) {
+            let (counted, laid_out) = both_lines(&spans, room, &options);
             prop_assert_eq!(counted.unwrap_or(laid_out), laid_out);
         }
     }
