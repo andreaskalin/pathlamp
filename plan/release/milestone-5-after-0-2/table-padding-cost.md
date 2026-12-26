@@ -25,12 +25,22 @@ so that opening a file is always safe.
   that is much wider than the screen wrapped at some width even where the table scrolls sideways;
   the rules above and below, which are as wide; what `render` writes, whose trailing blanks nobody
   sees. The way chosen in table-of-missing-cells may help.
+* **Settled by the orchestrator, 2026-12-26, after the tests:** `render` drops trailing blanks already,
+  and the megabytes lie between the wide cell and the next bar, so a cheaper way to keep the blanks
+  is not enough. When the padding of a table is far out of proportion to its bytes, its columns are
+  capped and the wide cells wrap at the cap; the table still scrolls sideways, and the blanks stay
+  in the text. Ordinary tables are drawn as before. The number is set by the implementer inside what
+  the tests leave (from 16 to 100 cells of padding for each byte) and said in the crate's notes.
+* **Found by the tests, in this story:** the first column is frozen, and when it is as wide as the
+  screen or wider nothing scrolls, so its end cannot be reached (0.2.0 has it). It is not frozen
+  when it leaves fewer than 8 columns for the others.
 
 ## Acceptance criteria
 
 - [ ] The memory and the output for the files above are in proportion to the file, or bounded, in a
       quote and a list too, by a count and not by time.
 - [ ] Every word is shown, and the end of the wide cell is reached by scrolling sideways.
+- [ ] The end of a first column wider than the screen is reached.
 - [ ] Ordinary tables are drawn as before, exact rows.
 
 ## Execution notes

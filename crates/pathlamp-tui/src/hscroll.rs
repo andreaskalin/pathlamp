@@ -5,7 +5,8 @@
 //! line that fits stays where it is, unless it is a row that ends early
 //! in a table that is wider, and the frozen cells of a table (its first
 //! column, `pathlamp_layout::FrozenRegion`) are drawn in place at every
-//! offset ([`crate::view::render`]). It stops at 0 and at the last offset
+//! offset ([`crate::view::render`]), unless the first column leaves the
+//! others fewer than 9 columns: then it moves with them. It stops at 0 and at the last offset
 //! that still shows something of the widest line, never in blank space.
 //!
 //! A source, text or results document that wraps its lines (`view.wrap`)
@@ -43,7 +44,8 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             "Scrolls the lines wider than the document area sideways: by \
              `count` columns (signed), or to `offset` (from 0), one of the \
              two. Stops at 0 and at the widest line's end. A table's first \
-             column stays in place. In a source, text or results document that wraps \
+             column stays in place, unless it leaves fewer than 9 columns \
+             for the others. In a source, text or results document that wraps \
              its lines, an offset above 0 shows every line chopped from that \
              column, and 0 wraps them again. Returns the new `offset`. Error 1006 \
              (view.no_client) when no client is attached, invalid \
