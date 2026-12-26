@@ -12,9 +12,9 @@
 //!   flushed; then stop;
 //! * resume: raw mode on; if there was no suspend, the pictures, the mouse,
 //!   the title, bracketed paste and the alternate screen given back as
-//!   above; then the alternate screen, the cursor hidden,
-//!   bracketed paste on, mouse reporting on if it was on, the title
-//!   pushed and written, the screen cleared, the size read again, and a full redraw by whoever owns
+//!   above; then the alternate screen, the cursor hidden, bracketed paste
+//!   on, mouse reporting on if it was on, the title pushed and written, the
+//!   screen cleared, the size read again, and a full redraw by whoever owns
 //!   the screen.
 //!
 //! The alternate screen and bracketed paste are those
