@@ -44,14 +44,12 @@ history, `main` merged in, `red` and full `ci`, merge, "Verified" paragraph, pus
     21:10, results in `~/.claude/jobs/73a2bd37/tmp/red-skey/`), full `ci`, merge, tick, push, rebuild
     `target/release/pathlamp`, and a demo of `S` and the list of panes in place of section 5 and "Not yet"
     in `untracked/demos-2026-12-26.md` (tried with a fake first; only Andreas can try a real zellij).
-  * `csv-quotes` (csv-breaks-and-quotes): implemented and read, `main` merged in; reviewed; one finding is being mended. Then
-    `red` (579bcb08 2dc5909d 11b429d5 a5e0abcd e865e2c2 5b432dc3 509a102b), `ci`, merge.
   * **Merged into `send-key` already, for one `ci` of all:** rust-version-is-true, empty-task-then-definition,
     prompt-open-says-its-words, red-runs-the-commits-own-tests (`red` runs only the commit's own tests), daily-ci-only-after-a-change,
-    test-program-died-on-macos (first criterion; the second needs runs on GitHub), panic-in-a-frame (reviewed, mended). The red commits of the last five are checked with the new tool after the `ci`; rust-version's run with send-key's.
-  * `continued` (continued-without-a-stop, on top of `send-key`), `pipe-links` (links-to-a-pipe): a test writer and an implementer at work.
+    test-program-died-on-macos (first criterion; the second needs runs on GitHub), panic-in-a-frame and csv-breaks-and-quotes (both reviewed, mended). The red commits of the last six are checked with the new tool after the `ci`; rust-version's run with send-key's.
+  * `continued` (continued-without-a-stop, on top of `send-key`), `pipe-links` (links-to-a-pipe): implementers at work; `further-rows` (further-rows-of-a-record, on top of `send-key`): a test writer.
   * `red-callers`, `red-two`: detached, for red checks; delete them after. No report from an agent? See `git log` and `git status` in its worktree, and start a new one on the story file.
-* **Ready to do, release 5:** further-rows-of-a-record (after csv-quotes, first), process-substitution-opens; large tables (after them): table-measured-without-layout, table-rows-as-pieces, large-tables-open,
+* **Ready to do, release 5:** process-substitution-opens; large tables (after them): table-measured-without-layout, table-rows-as-pieces, large-tables-open,
   plain-cell-costs-little, wide-cell-beside-many-columns, large-file-parsed-beside-the-loop (a contract to settle);
   long-list-measured, two-letter-hint-cut, copy-refused-in-vte,
   blank-past-column-65535 (probably mended by wrap-off-in-results: test it),
