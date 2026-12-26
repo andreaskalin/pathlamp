@@ -1919,8 +1919,11 @@ impl ViewState {
         }
         self.area.focus = focus;
         if !self.dir_shown() {
-            // The rows the session has are those of the other view.
-            self.reported = self.reported.map(Position::rows_untold);
+            // The rows the session has are those of the other view, and its
+            // line may be one that had no row there.
+            let now = self.area.position().map(|now| self.area.told_line(now));
+            let told = self.reported.filter(|_| now == Some(self.session_line));
+            self.reported = told.map(Position::rows_untold);
             self.screens.place_told();
         }
         Ok(())
