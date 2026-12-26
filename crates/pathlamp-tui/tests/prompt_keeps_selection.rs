@@ -72,6 +72,51 @@ fn assert_escape_from(kind: &str) {
     });
 }
 
+#[test]
+fn escape_from_the_file_finder_gives_them_back() {
+    assert_escape_from("files");
+}
+
+#[test]
+fn escape_from_the_heading_finder_gives_them_back() {
+    assert_escape_from("headings");
+}
+
+#[test]
+fn escape_from_the_project_prompt_gives_them_back() {
+    assert_escape_from("project");
+}
+
+#[test]
+fn escape_from_the_prompt_for_matching_lines_gives_them_back() {
+    assert_escape_from("lines");
+}
+
+/// The keys that open them fall through to the document from the mode.
+#[test]
+fn escape_from_a_prompt_opened_with_its_key_gives_them_back() {
+    let mut different = Vec::new();
+    for (profile, open) in [
+        ("vi", "g f"),
+        ("vi", "g t"),
+        ("vi", "g /"),
+        ("emacs", "g f"),
+        ("less", "&"),
+    ] {
+        different.extend(difference(
+            profile,
+            line_keys(profile),
+            nothing,
+            |view, _| {
+                keys(view, open);
+                assert!(!status_is_the_documents(view), "{profile} {open}");
+                key(view, "esc");
+            },
+        ));
+    }
+    assert!(different.is_empty(), "{}", different.join("\n"));
+}
+
 /// Whether the last row is the status line, with the document's name, and
 /// not a prompt's.
 fn status_is_the_documents(view: &mut pathlamp_tui::EventLoop) -> bool {
