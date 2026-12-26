@@ -242,6 +242,24 @@ impl Engine {
         self.cut = true;
     }
 
+    /// After a write that failed: ends what was cut off, which would
+    /// swallow what is written next, and begins anew with no picture in
+    /// the terminal.
+    pub(crate) fn recover(&mut self, out: &mut dyn Write) -> io::Result<()> {
+        if self.cut {
+            out.write_all(&self.delete_all())?;
+            // The run may have been written over by a frame that failed.
+            *self = Engine {
+                wanted: std::mem::take(&mut self.wanted),
+                cell: self.cell,
+                frames: self.frames,
+                placements: self.placements,
+                ..Engine::new()
+            };
+        }
+        Ok(())
+    }
+
     fn send_a_turn(
         &mut self,
         out: &mut dyn Write,

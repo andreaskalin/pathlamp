@@ -182,8 +182,10 @@ pub fn draw_with_pictures<W: Write>(
     paint: impl FnOnce(&mut Frame<'_>) -> io::Result<()>,
 ) -> io::Result<()> {
     let cell = caps.cell_size.filter(|_| caps.images == Images::Kitty);
-    let drawn = draw_then(out, caps, paint, |painted| {
-        pictures.frame(painted, cell, now)
+    let drawn = pictures.recover(out).and_then(|()| {
+        draw_then(out, caps, paint, |painted| {
+            pictures.frame(painted, cell, now)
+        })
     });
     if drawn.is_err() {
         pictures.cut_off();
