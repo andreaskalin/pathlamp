@@ -30,7 +30,8 @@
 //! * `code`, fenced: from the opening fence through the closing fence;
 //!   an unclosed fence runs to the end of its last content line.
 //!   Indented: from the first character after the four columns of
-//!   indent on the first line through the last non-blank code line.
+//!   indent on the first line through the last non-blank code line; a line
+//!   indented further keeps the rest of its indent.
 //! * `rule`: the thematic break line's characters.
 //! * `html`: the raw HTML lines of the block. The literal text is the
 //!   slice of the store at this range; the parser never interprets it.
@@ -72,13 +73,11 @@
 //! A range never includes a trailing line terminator or trailing blank
 //! lines, and always lies inside its parent's range.
 //!
-//! # Repairs of comrak's positions
+//! # What comrak is not taken at its word for
 //!
-//! * comrak ends some blocks (list items, indented code) on the blank
-//!   line after them, with column 0 (`11:0`). Trailing line terminators
-//!   and whitespace-only lines are trimmed off every range.
-//! * A list's range is recomputed from its first and last item, since
-//!   comrak can extend it into a directly following list.
+//! comrak's positions are right for nearly everything, and are used as they
+//! are. The rest is:
+//!
 //! * Positions are clamped to the text and moved to a character boundary,
 //!   and a child range is clamped into its parent's range, so no input
 //!   can produce an invalid range.
@@ -89,28 +88,17 @@
 //!   or a setext heading out of it. It is asked to leave them in the tree, and
 //!   the block starts at the first of them; its spans start after the last. It
 //!   then sees no marker of a task after them, so that is read here.
-//! * comrak ends an indented code block inside a list item at its start
-//!   column. The block ends at the last non-blank character of the last
-//!   line it covers, found from its start line and the number of lines of
-//!   its `literal`; the blocks that end with it reach it too. Code
-//!   columns beyond the four of indent are code: a line indented eight
-//!   spaces under an item whose content starts at column 3 keeps one
-//!   leading space.
-//! * comrak ends an unclosed fence in a list item or a footnote at its
-//!   start when a blank line follows. It ends with the last line of its
-//!   `literal` that is not blank, and the blocks that end with it reach it
-//!   too.
-//! * comrak ends a table without counting what the blocks around it take off
-//!   the start of its last line, and a rule likewise. Both end with that
-//!   line, spaces after a rule included, and the blocks that end with them
-//!   reach it too.
+//! * comrak ends an unclosed fence at its last line that is not blank. In a
+//!   quote the empty `>` lines after that are lines of the code too.
 //!
 //! # Nesting cap
 //!
 //! The model is a recursive tree (ids, serialisation and drop all
 //! recurse), so pathological nesting must not reach it. Blocks nested
 //! deeper than [`MAX_DEPTH`] levels keep their own block but lose their
-//! children. The walk itself is iterative.
+//! children. The walk itself is iterative. comrak reads the markers of lists
+//! and footnotes past its own cap of 100 as text, so that only quotes can
+//! nest that deep.
 
 mod blocks;
 mod inlines;

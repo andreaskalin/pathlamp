@@ -81,7 +81,7 @@ use crate::blocks::{Ctx, sound};
 use crate::links;
 use crate::places::{Places, places};
 use comrak::Node;
-use comrak::nodes::{NodeValue, Sourcepos};
+use comrak::nodes::NodeValue;
 use pathlamp_model::{Span, SpanKind};
 use pathlamp_text::Range;
 use std::collections::HashMap;
@@ -99,12 +99,8 @@ struct Ahead {
 }
 
 impl Ctx<'_> {
-    /// The source bytes of a node at `sp`.
-    fn reported(&self, sp: Sourcepos) -> (usize, usize) {
-        let (start, end) = (sp.start, sp.end);
-        self.offsets((start.line, start.column), (end.line, end.column))
-    }
-
+    /// The inline spans of the nodes below `parent`, whose text is `within`:
+    /// a paragraph, a heading, a table cell or, with a `depth` above 0, a span.
     pub(crate) fn level(&self, parent: Node<'_>, within: Range, depth: usize) -> Vec<Span> {
         let mut out: Vec<Span> = Vec::new();
         // The last span came from a comrak `Text` node and may absorb the
@@ -117,7 +113,7 @@ impl Ctx<'_> {
                 .last()
                 .map_or(within.start.offset, |s| s.source.end.offset);
             let lo = floor.max(within.start.offset);
-            let mut offsets = self.reported(ast.sourcepos);
+            let mut offsets = self.offsets(ast.sourcepos);
             match &ast.value {
                 NodeValue::Text(t) => {
                     offsets = self.anchor_literal(t, offsets, lo, within.end.offset, |from, to| {
@@ -306,7 +302,7 @@ impl Ctx<'_> {
             if let NodeValue::Text(text) = &ast.value
                 && !text.is_empty()
             {
-                let near = self.reported(ast.sourcepos).0;
+                let near = self.offsets(ast.sourcepos).0;
                 indexes.push(i);
                 wanted.push((text.to_string(), near.saturating_sub(from)));
             }

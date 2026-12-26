@@ -35,7 +35,6 @@ pub(crate) fn blocks(text: &TextStore) -> Parsed {
     });
     let arena = Arena::new();
     let root = comrak::parse_document(&arena, &input, &options());
-    ctx.end_blocks(root);
     let whole = Range {
         start: text.offset_to_pos(0).expect("0 is a boundary"),
         end: text
@@ -63,8 +62,7 @@ pub(crate) fn blocks(text: &TextStore) -> Parsed {
             } else {
                 push_child(&mut stack, &mut top, block);
             }
-        } else if let Some((mut block, _)) = stack.pop() {
-            fit_list_to_items(&mut block);
+        } else if let Some((block, _)) = stack.pop() {
             push_child(&mut stack, &mut top, block);
         } else {
             break;
@@ -104,19 +102,6 @@ fn front_matter(s: &str) -> Option<std::ops::Range<usize>> {
     None
 }
 
-/// comrak's end for a list can run into the next list (`* a` followed by
-/// `- b`); a list covers exactly its items.
-fn fit_list_to_items(block: &mut Block) {
-    if let (BlockKind::List { .. }, Some(first), Some(last)) =
-        (&block.kind, block.children.first(), block.children.last())
-    {
-        block.source = Range {
-            start: first.source.start,
-            end: last.source.end,
-        };
-    }
-}
-
 fn push_child(stack: &mut [(Block, Option<Node<'_>>)], top: &mut Vec<Block>, block: Block) {
     match stack.last_mut() {
         Some((parent, _)) => parent.children.push(block),
@@ -135,20 +120,6 @@ pub(crate) fn sound(spans: &[Span]) -> bool {
     })
 }
 
-/// How many quotes (or alerts) enclose `node`: the most `>` markers a
-/// line of its source can carry that are not content.
-fn quote_depth(node: Node<'_>) -> usize {
-    node.ancestors()
-        .skip(1)
-        .filter(|n| {
-            matches!(
-                n.data.borrow().value,
-                NodeValue::BlockQuote | NodeValue::Alert(_)
-            )
-        })
-        .count()
-}
-
 fn is_container(node: Node<'_>) -> bool {
     matches!(
         node.data.borrow().value,
@@ -159,38 +130,6 @@ fn is_container(node: Node<'_>) -> bool {
             | NodeValue::TaskItem(_)
             | NodeValue::FootnoteDefinition(_)
     )
-}
-
-/// Whether `node`, which a table follows, is a paragraph whose last line is
-/// `above`, the one above the table: comrak made both of one paragraph.
-/// Otherwise a blank line is between them.
-fn reaches_line(node: Node<'_>, above: usize) -> bool {
-    let ast = node.data();
-    let (start, end) = (ast.sourcepos.start, ast.sourcepos.end);
-    // comrak moved the end to the start, which a task's marker moves on
-    // later, unless the text is one byte and does end there.
-    let moved = (end.line, end.column) <= (start.line, start.column);
-    let one_byte = || {
-        node.first_child().is_some_and(|only| {
-            let is_byte = matches!(&only.data().value, NodeValue::Text(t) if t.len() == 1);
-            is_byte && only.next_sibling().is_none()
-        })
-    };
-    matches!(ast.value, NodeValue::Paragraph) && (end.line == above || moved && !one_byte())
-}
-
-/// Let `node`, and the blocks that end with it, end no earlier than `end`.
-fn reach(node: Node<'_>, end: LineColumn) {
-    let mut last = node;
-    loop {
-        let mut ast = last.data_mut();
-        ast.sourcepos.end = ast.sourcepos.end.max(end);
-        drop(ast);
-        match last.parent() {
-            Some(around) if last.next_sibling().is_none() => last = around,
-            _ => return,
-        }
-    }
 }
 
 fn is_definition(node: Node<'_>) -> bool {
@@ -217,11 +156,6 @@ fn first_definition(node: Node<'_>) -> Option<LineColumn> {
         line = at.start.line;
     }
     first
-}
-
-/// How many line endings `s` has: LF, CRLF or CR, as comrak ends lines.
-fn line_endings(s: &str) -> usize {
-    s.matches(['\n', '\r']).count() - s.matches("\r\n").count()
 }
 
 /// Number of columns of a table `node`.
@@ -282,70 +216,6 @@ impl<'t> Ctx<'t> {
         }
     }
 
-    /// Put right the end of every block that comrak ends too early, and of
-    /// the blocks that end with it.
-    fn end_blocks(&self, root: Node<'_>) {
-        for node in root.descendants() {
-            if matches!(node.data().value, NodeValue::Table(_)) {
-                self.end_paragraph_above(node);
-            }
-            if let Some(end) = self.true_end(node) {
-                reach(node, end);
-            }
-        }
-    }
-
-    /// Where `node` ends at least, when it is of a kind whose end comrak can
-    /// get wrong:
-    ///
-    /// * It ends a table without counting what the blocks around it take
-    ///   off the start of its last line, and a rule likewise.
-    /// * When a blank line ends the list item or footnote around it, it
-    ///   takes the start of an unclosed fence or of indented code for the
-    ///   end. The `literal` is right, so the last line is found from the
-    ///   lines of that. Indented code ends at its last non-blank character.
-    fn true_end(&self, node: Node<'_>) -> Option<LineColumn> {
-        let ast = node.data();
-        let at = ast.sourcepos;
-        match &ast.value {
-            NodeValue::Table(_) => Some(self.last_column(at.end.line)),
-            NodeValue::ThematicBreak(_) => Some(self.last_column(at.start.line)),
-            NodeValue::CodeBlock(code) if !code.fenced => {
-                let line = at.start.line + line_endings(code.literal.trim_end());
-                let text = self.text.line_text(line).unwrap_or("");
-                Some((line, text.trim_end().len()).into())
-            }
-            NodeValue::CodeBlock(code) if !code.closed => {
-                let text = code.literal.trim_end();
-                // The literal starts on the line after the fence.
-                let lines = if text.is_empty() {
-                    0
-                } else {
-                    1 + line_endings(text)
-                };
-                Some(self.last_column(at.start.line + lines))
-            }
-            _ => None,
-        }
-    }
-
-    /// When the last line above the header of `table` ends in CRLF, comrak
-    /// counts none of its bytes; when it is a lazy line of a list item
-    /// besides, the end is then moved to the paragraph's start.
-    fn end_paragraph_above(&self, table: Node<'_>) {
-        let above = table.data().sourcepos.start.line.saturating_sub(1);
-        if let Some(paragraph) = table.previous_sibling()
-            && reaches_line(paragraph, above)
-        {
-            paragraph.data_mut().sourcepos.end = self.last_column(above);
-        }
-    }
-
-    /// The place of the last byte of `line`.
-    fn last_column(&self, line: usize) -> LineColumn {
-        (line, self.text.line_text(line).map_or(0, str::len)).into()
-    }
-
     /// Make a task of `item` if its text starts with the marker of a task after
     /// link definitions, and take the marker off the text. comrak does so
     /// itself unless something is before the text, and the definitions it
@@ -400,6 +270,29 @@ impl<'t> Ctx<'t> {
         }
         let symbol = (marker != "[ ]").then_some('x');
         item.data_mut().value = NodeValue::TaskItem(NodeTaskItem::new(symbol));
+    }
+
+    /// Where the block `node` ends. comrak ends an unclosed fence with its last
+    /// line that is not blank, but the empty `>` lines of a quote after that
+    /// are lines of the code too.
+    fn end(&self, node: Node<'_>) -> LineColumn {
+        let ast = node.data();
+        let Sourcepos { start, end } = ast.sourcepos;
+        let NodeValue::CodeBlock(code) = &ast.value else {
+            return end;
+        };
+        if !code.fenced || code.closed {
+            return end;
+        }
+        let last = start.line + code.literal.matches('\n').count();
+        // The literal lacks a last line with no ending. The fence runs on to
+        // the end of what is around it, but a list item ends with its text.
+        let around = node.parent().map_or(0, |p| p.data().sourcepos.end.line);
+        let text = |line| self.text.line_text(line).unwrap_or("");
+        (end.line + 1..=last.max(around))
+            .rev()
+            .find(|&line| !text(line).trim().is_empty())
+            .map_or(end, |line| (line, text(line).len()).into())
     }
 
     /// The block for `node`, or `None` for a node that is not a block of
@@ -462,20 +355,7 @@ impl<'t> Ctx<'t> {
         };
         let sp = ast.sourcepos;
         let start = first_definition(node).unwrap_or(sp.start);
-        let range = self.range(
-            (start.line, start.column),
-            (sp.end.line, sp.end.column),
-            parent,
-            if matches!(
-                kind,
-                BlockKind::Code { .. } | BlockKind::Html | BlockKind::Paragraph
-            ) {
-                0
-            } else {
-                quote_depth(node)
-            },
-            self.content_end(node),
-        );
+        let range = self.range((start, self.end(node)).into(), parent);
         let inline = matches!(kind, BlockKind::Paragraph | BlockKind::Heading { .. });
         drop(ast);
         let mut block = Block::new(kind, range);
@@ -504,10 +384,7 @@ impl<'t> Ctx<'t> {
     }
 
     fn row(&self, node: Node<'_>) -> Vec<Vec<Span>> {
-        let place = |node: Node<'_>| {
-            let Sourcepos { start, end } = node.data().sourcepos;
-            self.offsets((start.line, start.column), (end.line, end.column))
-        };
+        let place = |node: Node<'_>| self.offsets(node.data().sourcepos);
         let (_, row_end) = place(node);
         node.children()
             .map(|cell| {
@@ -533,30 +410,16 @@ impl<'t> Ctx<'t> {
         (start + col.saturating_sub(1)).min(len)
     }
 
-    /// Byte offsets `[start, end)` of comrak's 1-based `(line, column)`
-    /// positions, the end being inclusive. Both are clamped into the text
-    /// and on a character boundary, and the end into its own line: comrak
-    /// counts columns after tabs and list indents in expanded columns, so a
-    /// block's end can name a column past the end of the line it ends on.
-    pub(crate) fn offsets(&self, start: (usize, usize), end: (usize, usize)) -> (usize, usize) {
-        self.on_characters(self.bytes(start, end))
-    }
-
-    /// As [`Ctx::offsets`], the byte offsets as they are, which can lie
-    /// inside a character.
-    pub(crate) fn bytes(&self, start: (usize, usize), end: (usize, usize)) -> (usize, usize) {
-        let a = self.offset(start.0, start.1);
-        // The end is inclusive: the last byte of the last character.
-        let end_line = end.0.clamp(1, self.text.line_count());
-        let line_end = self.offset(end_line, 1) + self.text.line_text(end_line).map_or(0, str::len);
-        let b = (self.offset(end.0, 1) + end.1).min(line_end.max(self.offset(end.0, 1)));
-        (a, b)
-    }
-
-    /// `(a, b)` with a place inside a character moved out of the range: `a`
-    /// back to the start of its character, `b` on to its end.
-    pub(crate) fn on_characters(&self, (mut a, mut b): (usize, usize)) -> (usize, usize) {
+    /// Byte offsets `[start, end)` of comrak's 1-based lines and columns, the
+    /// end being inclusive. Both are clamped into the text and moved out to
+    /// the bounds of a character, and the end into its own line, so no place
+    /// comrak gives can be one that is not in the text.
+    pub(crate) fn offsets(&self, Sourcepos { start, end }: Sourcepos) -> (usize, usize) {
         let s = self.text.text();
+        let mut a = self.offset(start.line, start.column);
+        // The end is inclusive: the last byte of the last character.
+        let next_line = self.line_start(end.line + 1).unwrap_or(s.len());
+        let mut b = (self.offset(end.line, 1) + end.column).min(next_line);
         while !s.is_char_boundary(a) {
             a -= 1;
         }
@@ -566,44 +429,11 @@ impl<'t> Ctx<'t> {
         (a, b)
     }
 
-    /// The end of the last leaf under `node`, or 0 for a leaf: what a
-    /// container's own end can never be trimmed back past. A `>` line that a
-    /// leaf (a lazy paragraph line) reaches is its text, not a marker.
-    ///
-    /// A paragraph is asked itself, as its inline nodes can be reported on
-    /// too early a line (see `crate::inlines`).
-    fn content_end(&self, node: Node<'_>) -> usize {
-        let whole = |node: Node<'_>| matches!(node.data().value, NodeValue::Paragraph);
-        let mut leaf = node;
-        while !whole(leaf)
-            && let Some(last) = leaf.last_child()
-        {
-            leaf = last;
-        }
-        if leaf.same_node(node) && !whole(node) {
-            return 0;
-        }
-        let sp = leaf.data.borrow().sourcepos;
-        self.offsets(
-            (sp.start.line, sp.start.column),
-            (sp.end.line, sp.end.column),
-        )
-        .1
-    }
-
-    fn range(
-        &self,
-        start: (usize, usize),
-        end: (usize, usize),
-        parent: Range,
-        markers: usize,
-        floor: usize,
-    ) -> Range {
-        let s = self.text.text();
-        let (mut a, mut b) = self.offsets(start, end);
-        a = a.max(parent.start.offset).min(parent.end.offset);
-        b = b.max(a).min(parent.end.offset);
-        b = trim_end(s, a, b, markers, floor);
+    /// The range of `at` within `parent`.
+    fn range(&self, at: Sourcepos, parent: Range) -> Range {
+        let (a, b) = self.offsets(at);
+        let a = a.max(parent.start.offset).min(parent.end.offset);
+        let b = b.max(a).min(parent.end.offset);
         Range {
             start: self.pos(a),
             end: self.pos(b),
@@ -671,32 +501,6 @@ impl<'t> Ctx<'t> {
             (offset, offset)
         } else {
             (start, end)
-        }
-    }
-}
-
-/// Move `end` back over trailing line terminators and whitespace-only
-/// lines, never past `start`. A line holding only whitespace and at most
-/// `markers` `>` characters counts as blank too: they are the markers of
-/// the enclosing quotes (comrak ends a list inside a quote on the quote's
-/// empty `>` line). Code and html blocks pass 0, as such lines are
-/// content there; a `>` beyond the enclosing quotes is text and stays. A
-/// paragraph passes 0 too: its last line is text. `floor` is the end of the
-/// last leaf under a container: no line that leaf reaches is trimmed.
-fn trim_end(s: &str, start: usize, mut end: usize, markers: usize, floor: usize) -> usize {
-    loop {
-        let body = s[start..end].trim_end_matches(['\n', '\r']);
-        end = start + body.len();
-        let line_start = s[start..end]
-            .rfind(['\n', '\r'])
-            .map_or(start, |i| start + i + 1);
-        let line = &s[line_start..end];
-        let blank = line.chars().all(|c| c.is_whitespace() || c == '>')
-            && line.matches('>').count() <= markers;
-        if line_start > start && line_start >= floor && blank {
-            end = line_start;
-        } else {
-            return end;
         }
     }
 }
