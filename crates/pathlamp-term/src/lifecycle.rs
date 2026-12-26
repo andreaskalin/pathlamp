@@ -317,7 +317,7 @@ pub(crate) fn take_over(state: &mut State) -> io::Result<()> {
     let mut stdout = io::stdout();
     // Still there when the process was continued without a suspend: zellij
     // would show them on the shell's screen after the end.
-    stdout.write_all(&state.pictures.restore())?;
+    state.pictures.give_back(&mut stdout)?;
     if screen.alternate_screen {
         queue!(stdout, EnterAlternateScreen)?;
     } else {
@@ -379,7 +379,7 @@ pub(crate) fn restore(state: &mut State) -> io::Result<()> {
     // `execute!` flushes. Raw mode goes last, and goes even if writing
     // failed: a line discipline left raw is the worst outcome. Mouse
     // reporting stays wanted, for a resume or another `enter`.
-    let deleted = write(&state.pictures.restore());
+    let deleted = state.pictures.give_back(&mut io::stdout());
     let modes = taken().modes.clone();
     let modes = modes.map_or(Ok(()), |modes| give_back_modes(state.mouse, modes));
     let written = deleted.and(modes);
@@ -389,12 +389,6 @@ pub(crate) fn restore(state: &mut State) -> io::Result<()> {
     // nothing is drawn over them.
     panics::write_kept();
     written.and(cooked)
-}
-
-fn write(bytes: &[u8]) -> io::Result<()> {
-    let mut stdout = io::stdout().lock();
-    stdout.write_all(bytes)?;
-    stdout.flush()
 }
 
 /// Raw mode off, if it is on. After an error it still counts as on, so
