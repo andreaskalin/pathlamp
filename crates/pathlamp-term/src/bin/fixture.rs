@@ -51,6 +51,12 @@
 //! The steps for a process that is stopped and continued: `pid` writes the
 //! line `pid N`, and `stopped-frame` stops the process in the middle of a
 //! frame, as `SIGSTOP` does.
+//! The steps for a take-over that has the lock of the terminal but comes no
+//! further, since another thread holds standard output, and that goes on
+//! once the terminal was given back past it: `panic-beside-a-stalled-resume`
+//! (the main thread panics when a line is typed, and catches it) and
+//! `stalled-enter` (the main thread enters; a signal then ends the process).
+//! Raw mode is on again once it has come that far.
 //! It accepts `--no-query`, which the harness passes by default, and
 //! ignores it.
 
@@ -585,6 +591,50 @@ fn stop_in_a_frame() -> io::Result<()> {
     .map(drop)
 }
 
+/// Holds standard output, says so, and panics once a line is typed. A resume
+/// that came meanwhile has written nothing yet, and goes on after it. Once
+/// that is over, waits for a line again.
+fn panic_beside_a_stalled_resume() -> io::Result<()> {
+    suspend::set_redraw(Some(Box::new(|_| say("drawn again"))));
+    let caught = panic::catch_unwind(|| {
+        let mut output = io::stdout().lock();
+        let _ = output.write_all(b"output held\r\n");
+        let _ = output.flush();
+        let _ = io::stdin().read_line(&mut String::new());
+        panic!("the main thread panics beside a resume")
+    });
+    assert!(caught.is_err());
+    // Waits for the lock, which the resume has to its end.
+    let entered = lifecycle::entered();
+    eprintln!("the resume is over, entered: {entered}");
+    io::stdin().read_line(&mut String::new()).map(drop)
+}
+
+/// Enters while another thread holds standard output, which it does until
+/// the clean-up of an end by a signal. That lasts until the entering is over.
+fn enter_stalled() -> io::Result<()> {
+    let (holds, held) = mpsc::channel();
+    let (release, released) = mpsc::channel::<()>();
+    thread::spawn(move || {
+        let mut output = io::stdout().lock();
+        let _ = output.write_all(b"output held\r\n");
+        let _ = output.flush();
+        let _ = holds.send(());
+        let _ = released.recv();
+    });
+    lifecycle::on_signal_exit(move || {
+        let _ = release.send(());
+        // Waits for the lock, which the main thread has as it enters.
+        let entered = lifecycle::entered();
+        eprintln!("the entering is over, entered: {entered}");
+    });
+    held.recv().expect("the other thread holds it");
+    lifecycle::enter()?;
+    loop {
+        thread::park();
+    }
+}
+
 /// Standard output that calls `then` once `left` bytes are written and on
 /// their way to the terminal, wherever in a sequence that is.
 struct Interrupted<'a> {
@@ -742,6 +792,8 @@ fn main() -> ExitCode {
             "panic-beside-a-resume" => panic_beside_a_resume(),
             "pid" => say(&format!("pid {}", std::process::id())),
             "stopped-frame" => stop_in_a_frame(),
+            "panic-beside-a-stalled-resume" => panic_beside_a_stalled_resume(),
+            "stalled-enter" => enter_stalled(),
             "caught-frame-panic" => {
                 catch_a_panic_in_a_frame();
                 Ok(())
@@ -806,7 +858,7 @@ fn main() -> ExitCode {
             _ if step.starts_with("title=") => title::set(&step["title=".len()..]),
             _ => {
                 eprintln!(
-                    "usage: pathlamp-term-fixture [--no-query] [enter|leave|mouse|mouse-on|mouse-off|in-place|no-paste|print|frame|worker-panic|panic|hostile-worker-panic|hostile-panic|title-allow|title=TEXT|limit=MS|stuck-frame|held-frame=MS|held-output=MS|slow-end|cell=WxH|text-frame|picture|half-picture|clean-up|frame-panic|cut-frame-panic|caught-frame-panic|panic-beside-a-frame|panic-beside-a-stuck-frame|panic-beside-a-late-frame|signal-in-panic|panic-in-the-end|suspended-panic|panic-beside-a-resume|pid|stopped-frame|panic-limit=MS|frame-worker-panic|turn-panic=BYTES|turn-worker-panic=BYTES|show|hold|keys|keys-beside-a-document]..."
+                    "usage: pathlamp-term-fixture [--no-query] [enter|leave|mouse|mouse-on|mouse-off|in-place|no-paste|print|frame|worker-panic|panic|hostile-worker-panic|hostile-panic|title-allow|title=TEXT|limit=MS|stuck-frame|held-frame=MS|held-output=MS|slow-end|cell=WxH|text-frame|picture|half-picture|clean-up|frame-panic|cut-frame-panic|caught-frame-panic|panic-beside-a-frame|panic-beside-a-stuck-frame|panic-beside-a-late-frame|signal-in-panic|panic-in-the-end|suspended-panic|panic-beside-a-resume|pid|stopped-frame|panic-beside-a-stalled-resume|stalled-enter|panic-limit=MS|frame-worker-panic|turn-panic=BYTES|turn-worker-panic=BYTES|show|hold|keys|keys-beside-a-document]..."
                 );
                 return ExitCode::from(2);
             }
