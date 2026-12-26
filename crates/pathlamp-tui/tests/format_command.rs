@@ -219,7 +219,7 @@ fn a_document_with_one_view_is_error_1002_and_no_client_is_1006() {
 }
 
 #[test]
-fn the_choice_holds_across_a_reload_and_ends_when_another_document_is_shown() {
+fn the_choice_holds_across_a_reload_and_when_another_document_is_shown() {
     let (mut view, tmp) = viewing_json("data.json", &minified());
     let path = tmp.path().join("data.json");
     ok(&mut view, "view.format", json!({"enabled": true}));
@@ -236,8 +236,11 @@ fn the_choice_holds_across_a_reload_and_ends_when_another_document_is_shown() {
     assert_eq!(info_format(&mut view)["enabled"], json!(false));
     assert!(shows(&mut view, "{\"x\":1}"), "{:?}", rows(&mut view));
     ok(&mut view, "doc.open", json!({"path": path}));
-    assert_eq!(info_format(&mut view)["enabled"], json!(false));
-    assert!(shows(&mut view, "{\"changed\":[1,2,3]"));
+    assert_eq!(
+        info_format(&mut view),
+        json!({"kind": "json", "enabled": true, "formatted": true})
+    );
+    assert!(shows(&mut view, "\"changed\": ["), "{:?}", rows(&mut view));
 }
 
 #[test]
