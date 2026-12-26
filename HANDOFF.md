@@ -44,11 +44,10 @@ history, `main` merged in, `red` and full `ci`, merge, "Verified" paragraph, pus
     read, `main` merged in. Left for both: `red` one by one in `red-callers` (of send: `4e6391ae`, `ffb9247a`,
     `9fa9871a`, `05f3f07f`, `0612b79a`, the earlier 8 are proven; of less: all 9), one full `ci` in
     `less-links`, then merge `send-picks-the-pane` first, `less-follows-links` second, tick both, demos.
-  * `send-pane` (send-picks-the-pane): nothing more to do there.
   * `prompt-sel` (prompt-keeps-the-selection): on top of `send-picks-the-pane`; a sonnet test writer is at
     work. Then an implementer, opus review, and so on.
   * `red-callers`: a detached worktree for red checks, `red_each.py`; delete it when that is merged.
-* **Ready to do, release 5:** prompt-keeps-the-selection, then send-key (P119; both after send-picks-the-pane), less-follows-links (P121; demo it),
+* **Ready to do, release 5:** prompt-keeps-the-selection, then send-key (P119; both after send-picks-the-pane),
   large-tables-open (an ordinary CSV of 5 MB holds the viewer 7 s), rust-version-is-true (1.92),
   empty-task-then-definition, prompt-open-says-its-words, long-list-measured, two-letter-hint-cut, test-program-died-on-macos (the first
   criterion), copy-refused-in-vte, daily-ci-only-after-a-change, links-to-a-pipe, blank-past-column-65535 (probably mended by wrap-off-in-results: test it),
@@ -56,7 +55,10 @@ history, `main` merged in, `red` and full `ci`, merge, "Verified" paragraph, pus
   lower-screen-keeps-cursor, blank-last-line-after-reload,
   heading-letter-over-reload, prompt-over-several-reloads, long-line-reload-cost, fmt-in-parts, click-keeps-the-view,
   undrawn-match-in-a-tall-row, csv-breaks-and-quotes, empty-list-asks-its-project, history-pane-current-line, command-line-history-kept, tmux-buffer-left-behind, tab-selects-what-is-seen,
-  filter-key-in-vi (last). continued-without-a-stop only after 0.4's branch picture-output is merged.
+  filter-key-in-vi (last). continued-without-a-stop and panic-in-a-frame only after 0.4's
+  branch picture-output is merged.
+* **Release nothing from `main`, and do not rebuild `target/release/pathlamp`** (Andreas runs it, in kitty),
+  until picture-output is merged: Ctrl-Z right after a resize can type a terminal's answer at the shell.
 * **Waiting for CI runs:** long-line-budgets-on-runners (five in a row, from the first run on
   `main` after 2026-12-25); tags-hostile-on-runners (five in a row, from run 51637303209);
   stdin-pipe-test-macos (one on an arm64 Mac).
