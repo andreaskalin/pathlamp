@@ -1141,7 +1141,7 @@ pub(crate) fn run_width(run: &Run) -> usize {
 
 /// Whether [`line_width`] is more than `columns`: known, for a line much
 /// wider, without its whole width.
-fn is_wider(line: &Line, columns: usize) -> bool {
+pub(crate) fn is_wider(line: &Line, columns: usize) -> bool {
     let mut left = columns;
     let mut pieces = line.runs.iter().flat_map(|run| measured_apart(&run.text));
     pieces.any(|piece| {

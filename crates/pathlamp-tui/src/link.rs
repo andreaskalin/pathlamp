@@ -8,6 +8,12 @@
 //! does not wrap, and it is cleared when the document changes or is
 //! laid out again.
 //!
+//! An entry of a list is its whole row, also when the line it shows is
+//! empty: such a row has no run, and its first text column stands for
+//! the entry's link ([`DocView::empty_entry`]). The cell is the view's
+//! alone: the laid-out text has none, so nothing copies, searches or
+//! measures it.
+//!
 //! `view.follow` reports the cursor, the top line and the horizontal scroll to the
 //! session with `nav.update`, so that going back restores them, and then calls
 //! `nav.follow` with the focused link's id. The view shows what the
@@ -22,21 +28,59 @@ use pathlamp_core::command::{
 use serde_json::{Value, json};
 
 use crate::motion::Direction;
-use crate::view::{DocView, ViewState};
+use crate::view::{DocView, ViewState, is_wider};
 
-/// The links with a run on a visible layout line, each once, in the
-/// order of their first visible run, with the layout line of it.
+/// The link that the one cell of an empty entry's row is of.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct EmptyEntry<'a> {
+    /// The link's id, as `Run.link` carries it for other rows.
+    pub(crate) link: &'a str,
+}
+
+impl DocView {
+    /// The entry on layout line `index` when the document is a list and
+    /// the line shows nothing of it, no column wide, though it has a
+    /// link: the row's first text column is that link's. `None` for any
+    /// other line. This is the one place that knows of such a cell.
+    pub(crate) fn empty_entry(&self, index: usize) -> Option<EmptyEntry<'_>> {
+        if !self.list {
+            return None;
+        }
+        let line = self.layout.lines.get(index)?;
+        if is_wider(line, 0) {
+            return None;
+        }
+        // An entry is a source line, a top-level block of its own.
+        let entry = line.source.start.line.checked_sub(1)?;
+        let block = self.shown.as_deref()?.blocks.get(entry)?;
+        if block.id != line.block {
+            return None;
+        }
+        block.spans.iter().find_map(|span| {
+            Some(EmptyEntry {
+                link: &span.link.as_ref()?.id,
+            })
+        })
+    }
+
+    /// The ids of the links that have a cell on layout line `index`, from
+    /// the left; a link of several runs is there for each.
+    fn links_on(&self, index: usize) -> impl Iterator<Item = &str> {
+        let runs = self.layout.lines.get(index).map(|line| &line.runs);
+        runs.into_iter()
+            .flatten()
+            .filter_map(|run| run.link.as_deref())
+            .chain(self.empty_entry(index).map(|entry| entry.link))
+    }
+}
+
+/// The links with a cell on a visible layout line, each once, in the
+/// order of their first visible one, with the layout line of it.
 pub(crate) fn visible_links(view: &DocView, rows: usize) -> Vec<(&str, usize)> {
     let mut links: Vec<(&str, usize)> = Vec::new();
-    for (index, line) in view
-        .layout
-        .lines
-        .iter()
-        .enumerate()
-        .skip(view.top)
-        .take(rows)
-    {
-        for id in line.runs.iter().filter_map(|run| run.link.as_deref()) {
+    let end = view.top.saturating_add(rows).min(view.layout.lines.len());
+    for index in view.top..end {
+        for id in view.links_on(index) {
             if !links.iter().any(|(seen, _)| *seen == id) {
                 links.push((id, index));
             }
@@ -79,11 +123,7 @@ fn enter_entry(context: &mut Context<'_, ViewState>) -> Result<Value, Error> {
 /// the cursor line. Error 1002 when the line has none.
 fn follow_cursor_line(context: &mut Context<'_, ViewState>) -> Result<Value, Error> {
     let shown = context.state_mut().active();
-    let link = shown
-        .layout
-        .lines
-        .get(shown.cursor)
-        .and_then(|layout_line| layout_line.runs.iter().find_map(|run| run.link.clone()));
+    let link = shown.links_on(shown.cursor).next().map(str::to_owned);
     let link = link.ok_or_else(no_link)?;
     tell_place(context)?;
     crate::results::note_followed(context, &link);
