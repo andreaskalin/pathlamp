@@ -10,7 +10,7 @@ use pathlamp_model::{
     Document, DocumentKind, INITIAL_REVISION, Link, LinkKind, Location, Span, SpanKind,
 };
 use pathlamp_search::{
-    Direction, PatternError, Query, Reached, Session, matching_lines, overlapping,
+    Direction, Matcher, PatternError, Query, Reached, Session, matching_lines, overlapping,
 };
 use pathlamp_text::{Pos, PosSpec, Range, RangeSpec, TextError, TextStore, sanitise_line};
 use schemars::JsonSchema;
@@ -431,6 +431,32 @@ pub fn typed_fault(registry: &mut Registry) -> Result<Option<Error>, Error> {
     Ok(fault.map(invalid_pattern))
 }
 
+/// What `search.filter_lines` with `params` refuses its pattern with, when
+/// `mode`, `case` and `word` are among them; `None` when it takes the
+/// pattern. For a command handler of the client that has something to do
+/// before it filters. Not part of the command API.
+///
+/// # Errors
+///
+/// `params` that are not those of the command.
+#[doc(hidden)]
+pub fn filter_fault(params: &serde_json::Value) -> Result<Option<Error>, Error> {
+    let p = FilterParams::deserialize(params)
+        .map_err(|e| Error::invalid_params("search.filter_params", e.to_string()))?;
+    let query = filter_query(p, Query::default());
+    Ok(Matcher::new(&query).err().map(invalid_pattern))
+}
+
+/// What `p` looks for, with the options of `live` for those it leaves out.
+fn filter_query(p: FilterParams, live: Query) -> Query {
+    Query {
+        pattern: p.pattern,
+        mode: p.mode.map_or(live.mode, Into::into),
+        case: p.case.map_or(live.case, Into::into),
+        word: p.word.unwrap_or(live.word),
+    }
+}
+
 fn open_of(registry: &mut Registry) -> Result<&mut Open, Error> {
     registry
         .state_mut::<Open>()
@@ -656,12 +682,7 @@ fn filter_lines(open: &mut Open, p: FilterParams) -> Result<Filtered, Error> {
         .filter(|live| live.start.path == path)
         .map(|live| live.session.query().clone())
         .unwrap_or_default();
-    let query = Query {
-        pattern: p.pattern,
-        mode: p.mode.map_or(live.mode, Into::into),
-        case: p.case.map_or(live.case, Into::into),
-        word: p.word.unwrap_or(live.word),
-    };
+    let query = filter_query(p, live);
     let lines = matching_lines(&text, &query).map_err(invalid_pattern)?;
     let entries: Vec<Entry> = lines
         .iter()

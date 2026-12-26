@@ -26,7 +26,9 @@
 //!   before, so there is nothing to put back.
 
 use pathlamp_core::command::{Context, Error};
-use pathlamp_core::{is_put_back, repeat_search, search_number, type_search, typed_fault};
+use pathlamp_core::{
+    filter_fault, is_put_back, repeat_search, search_number, type_search, typed_fault,
+};
 use pathlamp_platform::paths;
 use serde_json::{Value, json};
 
@@ -207,15 +209,21 @@ pub(super) fn accept(ctx: &mut Context<'_, PromptState>, line: &str) -> Result<A
 }
 
 /// Shows the lines that match `line` of the document in the document area.
+/// The directory pane gives the focus back only for a pattern that is
+/// taken: the document is then the current one, and nothing is left to
+/// refuse. A file that cannot be opened again leaves the pane the focus.
 fn filter_lines(ctx: &mut Context<'_, PromptState>, line: &str) -> Result<Value, Error> {
-    let view = ctx.other_state::<ViewState>();
-    if view.is_some_and(|view| view.dir_shown() && view.area_file().is_some()) {
-        ctx.dispatch("pane.focus", json!({ "name": "document" }))?;
-    }
     // All the options, as a search in progress gives those left out.
     let params = json!({
         "pattern": pattern_of(line), "mode": "regex", "case": "smart", "word": false,
     });
+    let view = ctx.other_state::<ViewState>();
+    if view.is_some_and(|view| view.dir_shown() && view.area_file().is_some()) {
+        if let Some(fault) = filter_fault(&params)? {
+            return Err(fault);
+        }
+        ctx.dispatch("pane.focus", json!({ "name": "document" }))?;
+    }
     ctx.dispatch("search.filter_lines", params)
 }
 
