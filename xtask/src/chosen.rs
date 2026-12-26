@@ -17,6 +17,8 @@ pub struct Change {
 /// The test programs chosen.
 #[derive(Default)]
 pub struct Choice {
+    /// The packages whose every test runs.
+    all: BTreeSet<String>,
     /// The packages whose unit and doc tests run.
     units: BTreeSet<String>,
     /// The integration tests, by package and target name.
@@ -26,11 +28,14 @@ pub struct Choice {
 impl Choice {
     /// Whether the doc tests of `package` run.
     pub fn docs(&self, package: &str) -> bool {
-        self.units.contains(package)
+        self.all.contains(package) || self.units.contains(package)
     }
 
     /// Whether the test program of this target runs.
     pub fn runs(&self, package: &str, name: &str, kind: &str) -> bool {
+        if self.all.contains(package) {
+            return true;
+        }
         match kind {
             "test" => self
                 .tests
@@ -54,15 +59,23 @@ pub fn choose(changes: &[Change], packages: &[Package], targets: &[Target]) -> C
         let Some(package) = owner(&change.file, packages) else {
             continue;
         };
-        if Path::new(&change.file).starts_with(package.dir.join("src")) {
+        let file = Path::new(&change.file);
+        let tests: Vec<_> = targets
+            .iter()
+            .filter(|target| target.kind == "test" && belongs(file, target))
+            .map(|target| (target.package.clone(), target.name.clone()))
+            .collect();
+        let in_src = file.starts_with(package.dir.join("src"));
+        let in_tests = file.starts_with(package.dir.join("tests"));
+        if change.deleted
+            || (in_src || in_tests) && is_recorded(file)
+            || !in_src && tests.is_empty()
+        {
+            choice.all.insert(package.name.clone());
+        } else if in_src {
             choice.units.insert(package.name.clone());
         }
-        choice.tests.extend(
-            targets
-                .iter()
-                .filter(|target| target.kind == "test" && belongs(&change.file, target))
-                .map(|target| (target.package.clone(), target.name.clone())),
-        );
+        choice.tests.extend(tests);
     }
     choice
 }
@@ -70,8 +83,7 @@ pub fn choose(changes: &[Change], packages: &[Package], targets: &[Target]) -> C
 /// Whether `file` is the root file of the integration test `target`, or
 /// lies in the directory of its name: `x/` beside `x.rs` or `x/main.rs`.
 /// A root file named otherwise has no such directory.
-fn belongs(file: &str, target: &Target) -> bool {
-    let file = Path::new(file);
+fn belongs(file: &Path, target: &Target) -> bool {
     if file == target.src {
         return true;
     }
@@ -82,6 +94,18 @@ fn belongs(file: &str, target: &Target) -> bool {
         Some(root.as_path())
     };
     dir.is_some_and(|dir| dir.ends_with(&target.name) && file.starts_with(dir))
+}
+
+/// Whether `file` is a regressions file or a snapshot: what some test
+/// reads, which its place does not say.
+fn is_recorded(file: &Path) -> bool {
+    let name = file.file_name().unwrap_or_default().to_string_lossy();
+    name.ends_with(".proptest-regressions")
+        || name.ends_with(".snap")
+        || name.ends_with(".snap.new")
+        || file
+            .components()
+            .any(|part| part.as_os_str() == "proptest-regressions")
 }
 
 #[cfg(test)]
