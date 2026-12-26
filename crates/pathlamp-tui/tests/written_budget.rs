@@ -65,8 +65,18 @@ fn switch(v: &mut Viewer, enabled: bool) -> Duration {
 fn switching_a_large_file_lays_out_the_window_only() {
     let text = text();
     let options = [("nav.implicit_links", json!(false))];
-    let mut v = viewer_in(ColorDepth::None, &[("doc.md", &text)], SIZE, &options);
-    v.settle();
+    // A viewer keeps the view it does not show, so only its first switch
+    // makes the line blocks: each round has a viewer of its own.
+    let fresh = || {
+        let mut v = viewer_in(ColorDepth::None, &[("doc.md", &text)], SIZE, &options);
+        v.settle();
+        v
+    };
+    let far_down = || {
+        let mut v = fresh();
+        v.ok("view.goto", json!({"target": "percent", "value": 60}));
+        v
+    };
     let store = TextStore::from_bytes(text.as_bytes());
     let making = || {
         let (made, took) = thread_time(|| Document::from_text("t.txt", store.clone()));
@@ -77,14 +87,17 @@ fn switching_a_large_file_lays_out_the_window_only() {
 
     let top = in_turns(
         3,
-        || [making(), switch(&mut v, false), switch(&mut v, true)],
+        || {
+            let mut v = fresh();
+            [making(), switch(&mut v, false), switch(&mut v, true)]
+        },
         |&[making, there, back]: &[Duration; 3]| {
             times(there, making) < BLOCKS && times(back, making) < BLOCKS
         },
     );
     println!("at the top, the line blocks, there and back: {top:.1?}");
 
-    v.ok("view.goto", json!({"target": "percent", "value": 60}));
+    let mut v = far_down();
     let line = usize::try_from(v.line()).unwrap();
     let document = v
         .view
@@ -116,6 +129,7 @@ fn switching_a_large_file_lays_out_the_window_only() {
     let far = in_turns(
         2,
         || {
+            let mut v = far_down();
             let there = switch(&mut v, false);
             [making(), measuring(), there, switch(&mut v, true)]
         },
