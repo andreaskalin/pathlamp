@@ -799,3 +799,17 @@ fn enter_right_after_a_slow_send_has_closed_the_list_is_dropped() {
         },
     );
 }
+
+#[test]
+fn guard_enter_follows_more_than_a_second_after_a_slow_send_has_closed() {
+    isolated(
+        "guard_enter_follows_more_than_a_second_after_a_slow_send_has_closed",
+        |s| {
+            let mut v = on_a_link(&s, "vi");
+            pick_slowly(&s, &mut v);
+            std::thread::sleep(APART);
+            v.key("enter");
+            assert_eq!(current(&mut v), "a.md");
+        },
+    );
+}
