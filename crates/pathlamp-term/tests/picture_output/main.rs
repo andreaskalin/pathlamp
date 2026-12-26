@@ -6,6 +6,8 @@
 mod bench;
 mod frames;
 mod png;
+mod property;
+mod restoring;
 mod sending;
 mod terminal;
 mod terminal_tests;
