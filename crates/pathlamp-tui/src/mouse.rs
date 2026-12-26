@@ -95,7 +95,7 @@ use crate::Client;
 use crate::client::LastClick;
 use crate::record::record_places;
 use crate::selection::Source;
-use crate::view::{DocView, ViewState, is_wider, line_width};
+use crate::view::{DocView, ViewState, line_width};
 use crate::{dir_pane, history};
 
 /// How soon after a click another one on the same cell is part of a
@@ -496,14 +496,13 @@ fn doc_cell(view: &ViewState, x: usize, row: usize) -> Option<DocCell> {
 
 /// The column of `line` drawn `x` columns right of the gutter, as
 /// [`crate::view::render_screen`] draws a line: from its start, or,
-/// when it is wider than the `avail` columns and the view is scrolled
-/// sideways, its frozen columns in place and the rest from the scroll
-/// offset on. It may be right of the line's end, where the line has
-/// nothing: no source and no link.
+/// when it moves sideways in the `avail` columns
+/// ([`DocView::moves_sideways`]), its frozen columns in place and the rest
+/// from the scroll offset on. It may be right of the line's end, where the
+/// line has nothing: no source and no link.
 fn layout_col(area: &DocView, line: &Line, x: usize, avail: usize) -> Option<usize> {
-    let scrolled = area.hscroll != 0 && is_wider(line, avail);
     let frozen = area.frozen_width(line).min(avail);
-    if !scrolled || x < frozen {
+    if x < frozen || !area.moves_sideways(line, avail) {
         Some(x)
     } else {
         x.checked_add(area.hscroll)

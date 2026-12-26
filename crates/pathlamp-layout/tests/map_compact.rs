@@ -370,7 +370,18 @@ fn agrees_with_oracle(d: &Document, w: usize, p: &Params) -> Result<Layout, Test
     let new = layout(d, w, &opts, glyphs);
     let old = oracle::layout(d, w, &oopts, oglyphs);
     prop_assert_eq!(format!("{:?}", new.lines), format!("{:?}", old.lines));
-    prop_assert_eq!(format!("{:?}", new.tables), format!("{:?}", old.tables));
+    // The oracle's tables have no width.
+    let new_tables: Vec<_> = new
+        .tables
+        .iter()
+        .map(|t| (&t.block, t.stage, t.frozen))
+        .collect();
+    let old_tables: Vec<_> = old
+        .tables
+        .iter()
+        .map(|t| (&t.block, t.stage, t.frozen))
+        .collect();
+    prop_assert_eq!(format!("{new_tables:?}"), format!("{old_tables:?}"));
     prop_assert_eq!(
         format!("{:?}", new.code_blocks),
         format!("{:?}", old.code_blocks)

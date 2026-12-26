@@ -923,12 +923,24 @@ impl DocView {
         table.or_else(code).unwrap_or(0)
     }
 
+    /// Whether `line` is drawn from the scroll offset on in `avail` columns,
+    /// but for its frozen ones: it is wider than they are, or it is a row
+    /// that ends early in a table that is wider, so that its cells stay
+    /// under their columns.
+    pub(crate) fn moves_sideways(&self, line: &Line, avail: usize) -> bool {
+        let in_wider_table = || {
+            let mut tables = self.layout.tables.iter();
+            tables.any(|table| table.block == line.block && table.width > avail)
+        };
+        self.hscroll != 0 && (is_wider(line, avail) || in_wider_table())
+    }
+
     /// The columns of `line` that the `avail` columns right of the gutter
     /// show, `avail` of them, also past the line's end: its first ones, or
-    /// in a line wider than that scrolled sideways the frozen ones and those
-    /// from the scroll offset on.
+    /// in a line that moves sideways ([`DocView::moves_sideways`]) the
+    /// frozen ones and those from the scroll offset on.
     pub(crate) fn shown_columns(&self, line: &Line, avail: usize) -> [std::ops::Range<usize>; 2] {
-        if self.hscroll == 0 || !is_wider(line, avail) {
+        if !self.moves_sideways(line, avail) {
             return [0..avail, avail..avail];
         }
         let frozen = self.frozen_width(line).min(avail);

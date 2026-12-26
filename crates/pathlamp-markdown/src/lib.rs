@@ -45,7 +45,11 @@
 //!   links numbered like any other). A cell has no block and no range of
 //!   its own: its spans carry exact ranges, and an empty or missing cell
 //!   is an empty list. Rows are padded to the column count and cut to it,
-//!   as GFM says. `alignments` come from the delimiter row and `widths`
+//!   as GFM says, but the padding is bounded by the text: in a table with
+//!   more than eight empty cells at the ends of its body rows for each of
+//!   its bytes, a body row stops at its last cell with content (or its
+//!   first, if it has none). Nothing written is lost, and the header row
+//!   always has every column. `alignments` come from the delimiter row and `widths`
 //!   holds per column the display width of the widest cell's plain text
 //!   (`WidthOptions::default()`), unwrapped. In a cell and in the paragraph
 //!   right above a table `\|` is read as `|`, also in code, and its source
