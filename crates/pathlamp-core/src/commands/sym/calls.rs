@@ -28,12 +28,12 @@ use schemars::JsonSchema;
 use serde::Serialize;
 
 use super::super::open::Open;
-use super::super::providers::Texts;
+use super::super::providers::{Hints, Texts};
 use super::super::search::{Entry, flat, results_document};
 use super::{
-    Later, NameParams, Named, Origins, READ_AT_MOST, ask_providers, checked, ensure_index, entries,
-    index_of, indexing, key, merged, named, number, open_documents, providers, slot, start_later,
-    tier_one_answers,
+    Later, NameParams, Named, Origins, Question, READ_AT_MOST, Unfinished, ask_providers, checked,
+    ensure_index, entries, index_of, indexing, key, merged, named, number, open_documents,
+    providers, slot, start_later, tier_one_answers,
 };
 use crate::highlight::Highlights;
 use crate::jobs::State;
@@ -45,10 +45,10 @@ pub(super) struct CallsResult {
     pub(super) name: String,
     /// False while `sym.index` runs or has not run for the project, or
     /// a provider's answer is still to come: there may be more.
-    complete: bool,
+    pub(super) complete: bool,
     /// The sources of the entries listed, sorted and joined with `+`;
     /// `none` for no entry.
-    source: String,
+    pub(super) source: String,
     /// The job that asks a provider whose answer comes later, while it
     /// runs: its result is this answer with the provider's, and
     /// `sym.upgraded` carries it.
@@ -72,13 +72,23 @@ pub(super) struct Answer {
     /// The session has an index of the root.
     indexed: bool,
     /// The providers whose answer comes later.
-    later: Vec<Arc<dyn Provider>>,
+    pub(super) later: Vec<Arc<dyn Provider>>,
+    /// What those that answered later said.
+    heard: Option<Hints>,
 }
 
 fn word(direction: Direction) -> &'static str {
     match direction {
         Direction::Callers => "callers",
         Direction::Callees => "callees",
+    }
+}
+
+/// The question about `named`'s name in `direction`.
+fn query_of(named: &Named, direction: Direction) -> Query {
+    match direction {
+        Direction::Callers => Query::Callers(named.name.clone()),
+        Direction::Callees => Query::Callees(named.name.clone()),
     }
 }
 
@@ -165,10 +175,7 @@ pub(super) fn answer(
         running,
     } = tier_one(registry, &named.root, &named.name, direction);
     let mut answers = tier_one_answers(sites);
-    let query = match direction {
-        Direction::Callers => Query::Callers(named.name.clone()),
-        Direction::Callees => Query::Callees(named.name.clone()),
-    };
+    let query = query_of(named, direction);
     let wanted = |hint: &Hint| hint.role == SymbolRole::Definition;
     let asked = ask_providers(
         registry,
@@ -257,6 +264,7 @@ pub(super) fn answer(
         },
         indexed,
         later: asked.waiting,
+        heard: asked.heard,
     }
 }
 
@@ -333,21 +341,18 @@ fn calls(
         mut result,
         indexed,
         later,
+        heard,
     } = answer(context.registry_mut(), &named, direction, Later::Take);
     if !indexed {
         ensure_index(context, &named.root);
     }
-    let (from, root) = (named.from.clone(), named.root.clone());
+    let query = query_of(&named, direction);
     let mut awaited = None;
     if !later.is_empty() {
         result
             .waiting_for
             .extend(later.iter().map(|provider| provider.name().to_owned()));
-        let query = match direction {
-            Direction::Callers => Query::Callers(named.name.clone()),
-            Direction::Callees => Query::Callees(named.name.clone()),
-        };
-        let handle = start_later(context, named, query, later);
+        let handle = start_later(context, named.clone(), query.clone(), later);
         awaited = number(&handle.job);
         result.complete = false;
         result.job = Some(handle.job);
@@ -356,10 +361,21 @@ fn calls(
     let open = context.state_mut();
     let shown = open.current().is_some();
     if shown {
-        open.jump_derived_for(result.document.clone(), &root);
+        open.jump_derived_for(result.document.clone(), &named.root);
     }
-    let path = result.document.path.clone();
-    providers(context).show(&path, awaited.filter(|_| shown).map(|job| (job, from)));
+    let path = &result.document.path;
+    let awaited = awaited
+        .filter(|_| shown)
+        .map(|job| (job, named.from.clone()));
+    providers(context).show(path, awaited);
+    if shown {
+        let question = Question {
+            named,
+            query,
+            heard,
+        };
+        slot::<Unfinished>(context.registry_mut()).made(path, question, result.complete);
+    }
     Ok(result)
 }
 

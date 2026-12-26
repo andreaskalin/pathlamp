@@ -222,12 +222,17 @@ impl Session {
         commands::grow(&mut self.registry);
     }
 
-    /// Makes the list `path` again in place, with what is known now, when
-    /// a `sym.*` command made it and its answer was not complete.
+    /// Makes the `results` document `path` again in place, with what is
+    /// known now: no jump and no history entry, and the reader's place on
+    /// its entry. Only a list that a `sym.*` command made and whose answer
+    /// was not complete, `None` for any other; an error leaves it as it
+    /// was. For a client whose reader has the list in front when what it
+    /// waited for is there. Not a command.
     #[doc(hidden)]
     pub fn fill_list(&mut self, path: &str) -> Option<Result<FilledList, Error>> {
-        let _ = path;
-        None
+        let filled = commands::fill_list(&mut self.registry, path);
+        self.settle(true);
+        filled
     }
 
     /// Whether `session.close` has run. The session's owner ends it

@@ -58,6 +58,11 @@ use crate::links::Known;
 use crate::symbols::{Definition, Outline, Source};
 
 mod calls;
+mod fill;
+
+pub use fill::FilledList;
+pub(crate) use fill::fill as fill_list;
+use fill::{Question, Unfinished};
 
 #[derive(Deserialize, JsonSchema)]
 struct OutlineParams {
@@ -371,6 +376,8 @@ struct Found {
     indexed: bool,
     /// The providers whose answer comes later, from a job.
     later: Vec<Arc<dyn Provider>>,
+    /// What those that answered later said.
+    heard: Option<Hints>,
 }
 
 /// Where the answers of the providers that answer later come from.
@@ -528,6 +535,7 @@ fn symbols_named(
         texts,
         waiting,
         unlisted,
+        heard,
     } = ask_providers(
         registry,
         root,
@@ -546,6 +554,7 @@ fn symbols_named(
         complete: index.is_some() && !running,
         indexed: index.is_some(),
         later: waiting,
+        heard,
     }
 }
 
@@ -557,6 +566,9 @@ struct Heard {
     waiting: Vec<Arc<dyn Provider>>,
     /// How many more some providers counted than they listed.
     unlisted: HashMap<&'static str, usize>,
+    /// What those that answered later said, now or for the same query
+    /// before.
+    heard: Option<Hints>,
 }
 
 /// Asks every provider of the project at the canonical `root` the
@@ -621,6 +633,7 @@ fn ask_providers(
         texts,
         waiting,
         unlisted,
+        heard: kept,
     }
 }
 
@@ -938,6 +951,8 @@ struct Definitions {
     indexed: bool,
     /// The providers whose answer comes later.
     later: Vec<Arc<dyn Provider>>,
+    /// What those that answered later said.
+    heard: Option<Hints>,
 }
 
 /// The definitions of `named`'s name, ranked and checked, the answers
@@ -950,6 +965,7 @@ fn definitions(registry: &mut Registry, named: &Named, later: Later<'_>) -> Defi
         complete,
         indexed,
         later,
+        heard,
     } = symbols_named(
         registry,
         &named.root,
@@ -990,6 +1006,27 @@ fn definitions(registry: &mut Registry, named: &Named, later: Later<'_>) -> Defi
         unread,
         indexed,
         later,
+        heard,
+    }
+}
+
+/// That `result` has no definition: 1001 `sym.not_found`, with `complete`
+/// and any later job in its data.
+fn none_found(result: &DefinitionResult) -> Error {
+    let name = &result.name;
+    let message = if result.complete {
+        format!("no definition of `{name}`")
+    } else if result.job.is_some() {
+        format!("no definition of `{name}` yet: an external index is still asked")
+    } else {
+        format!("no definition of `{name}` yet: the project is not indexed")
+    };
+    let error = Error::not_found("sym.not_found", message)
+        .with_data("name", name.as_str().into())
+        .with_data("complete", result.complete.into());
+    match &result.job {
+        Some(job) => error.with_data("job", job.as_str().into()),
+        None => error,
     }
 }
 
@@ -1009,26 +1046,14 @@ fn follow(
         mut result,
         checked,
         unread,
+        heard,
         ..
     } = found;
     let name = &result.name;
     let id = results_id(name);
     if checked.is_empty() {
         providers(context).show(&id, None);
-        let message = if result.complete {
-            format!("no definition of `{name}`")
-        } else if result.job.is_some() {
-            format!("no definition of `{name}` yet: an external index is still asked")
-        } else {
-            format!("no definition of `{name}` yet: the project is not indexed")
-        };
-        let mut error = Error::not_found("sym.not_found", message)
-            .with_data("name", name.as_str().into())
-            .with_data("complete", result.complete.into());
-        if let Some(job) = result.job {
-            error = error.with_data("job", job.into());
-        }
-        return Err(error);
+        return Err(none_found(&result));
     }
     let open = context.state_mut();
     // With no document there is nowhere to jump from: the result is
@@ -1044,6 +1069,12 @@ fn follow(
     } else if open.current().is_some() {
         let document = definitions_document(name, &checked, &named.root, unread);
         open.jump_derived_for(document, &named.root);
+        let question = Question {
+            named: named.clone(),
+            query: Query::Definitions(named.name.clone()),
+            heard,
+        };
+        slot::<Unfinished>(context.registry_mut()).made(&id, question, result.complete);
         listed = true;
     }
     providers(context).show(
@@ -1140,7 +1171,8 @@ fn upgraded(registry: &mut Registry, named: &Named, query: Query, ran: Ran, star
             // question made is left alone.
             let path = &found.result.document.path;
             if slot::<Providers>(registry).shows(path, started, named.from.as_deref()) {
-                slot::<Open>(registry).replace_derived(found.result.document.clone());
+                slot::<Unfinished>(registry).heard(path, hints);
+                slot::<Open>(registry).refill(found.result.document.clone());
             }
             (
                 serde_json::to_value(&found.result).unwrap_or(Value::Null),
@@ -1152,16 +1184,17 @@ fn upgraded(registry: &mut Registry, named: &Named, query: Query, ran: Ran, star
             // As the callers' list: the list this job's question made
             // is this answer's now; one jumped to, or none, stays.
             let id = results_id(&found.result.name);
-            if !found.checked.is_empty()
-                && slot::<Providers>(registry).shows(&id, started, named.from.as_deref())
-            {
-                let document = definitions_document(
-                    &found.result.name,
-                    &found.checked,
-                    &named.root,
-                    found.unread,
-                );
-                slot::<Open>(registry).replace_derived(document);
+            if slot::<Providers>(registry).shows(&id, started, named.from.as_deref()) {
+                slot::<Unfinished>(registry).heard(&id, hints);
+                if !found.checked.is_empty() {
+                    let document = definitions_document(
+                        &found.result.name,
+                        &found.checked,
+                        &named.root,
+                        found.unread,
+                    );
+                    slot::<Open>(registry).refill(document);
+                }
             }
             (
                 serde_json::to_value(&found.result).unwrap_or(Value::Null),
@@ -1235,36 +1268,43 @@ struct ReferencesResult {
     document: Document,
 }
 
-/// `sym.references`: see the command's description.
-fn references(context: &mut Context<'_, Open>, p: &NameParams) -> Result<ReferencesResult, Error> {
-    let last = indexing(context).last_root();
-    let Named { name, from, root } = named(context.state_mut(), p, last.as_deref())?;
-    let found = symbols_named(
-        context.registry_mut(),
-        &root,
-        &name,
-        SymbolRole::Reference,
-        Matching::Exact,
-        usize::MAX,
-        Later::Take,
-    );
-    if !found.indexed {
-        ensure_index(context, &root);
-    }
+/// What `sym.references` found, before anything is opened.
+struct Uses {
+    result: ReferencesResult,
+    /// The session has an index of the root.
+    indexed: bool,
+    /// What the providers that answered later said.
+    heard: Option<Hints>,
+}
+
+/// The uses of `named`'s name, ranked and checked, as a `results`
+/// document, the answers of the providers that answer later from `later`.
+fn uses(registry: &mut Registry, named: &Named, later: Later<'_>) -> Uses {
     let Found {
         symbols: mut candidates,
         origins,
         mut texts,
+        complete,
+        indexed,
+        heard,
         ..
-    } = found;
-    rank(&mut candidates, from.as_deref());
+    } = symbols_named(
+        registry,
+        &named.root,
+        &named.name,
+        SymbolRole::Reference,
+        Matching::Exact,
+        usize::MAX,
+        later,
+    );
+    rank(&mut candidates, named.from.as_deref());
     let unread = candidates.len().saturating_sub(READ_AT_MOST);
     candidates.truncate(READ_AT_MOST);
-    let checked = checked(context.state_mut(), &mut texts, candidates);
+    let checked = checked(slot::<Open>(registry), &mut texts, candidates);
     let source = origins.source(checked.iter().map(|candidate| &candidate.symbol));
-    let name = flat(&name);
+    let name = flat(&named.name);
     let entries = if checked.is_empty() {
-        let notice = if found.complete {
+        let notice = if complete {
             format!("no references to {name}")
         } else {
             format!("no references to {name} yet (indexing)")
@@ -1274,34 +1314,46 @@ fn references(context: &mut Context<'_, Open>, p: &NameParams) -> Result<Referen
             target: None,
         }]
     } else {
-        let more = (!found.complete).then(|| "(indexing: there may be more references)".to_owned());
-        entries(&checked, &root, unread, more)
+        let more = (!complete).then(|| "(indexing: there may be more references)".to_owned());
+        entries(&checked, &named.root, unread, more)
     };
     let document = results_document(format!("results:sym.references:{name}"), &entries);
-    let open = context.state_mut();
-    if open.current().is_some() {
-        open.jump_derived_for(document.clone(), &root);
+    Uses {
+        result: ReferencesResult {
+            name,
+            complete,
+            source,
+            document,
+        },
+        indexed,
+        heard,
     }
-    Ok(ReferencesResult {
-        name,
-        complete: found.complete,
-        source,
-        document,
-    })
 }
 
-/// A list as [`Session::fill_list`](crate::Session::fill_list) has made
-/// it again.
-#[doc(hidden)]
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct FilledList {
-    /// Whether nothing is awaited any more: the index is there, and every
-    /// provider has answered.
-    pub complete: bool,
-    /// The sources of the entries, as the commands' `source`.
-    pub source: String,
-    /// How many entries it has that link to a place.
-    pub entries: usize,
+/// `sym.references`: see the command's description.
+fn references(context: &mut Context<'_, Open>, p: &NameParams) -> Result<ReferencesResult, Error> {
+    let last = indexing(context).last_root();
+    let named = named(context.state_mut(), p, last.as_deref())?;
+    let Uses {
+        result,
+        indexed,
+        heard,
+    } = uses(context.registry_mut(), &named, Later::Take);
+    if !indexed {
+        ensure_index(context, &named.root);
+    }
+    let open = context.state_mut();
+    if open.current().is_some() {
+        open.jump_derived_for(result.document.clone(), &named.root);
+        let question = Question {
+            query: Query::References(named.name.clone()),
+            named,
+            heard,
+        };
+        let path = &result.document.path;
+        slot::<Unfinished>(context.registry_mut()).made(path, question, result.complete);
+    }
+    Ok(result)
 }
 
 fn indexing<'a>(context: &'a mut Context<'_, Open>) -> &'a mut Indexing {
@@ -1342,6 +1394,7 @@ fn jobs<'a>(context: &'a mut Context<'_, Open>) -> &'a mut Jobs {
 pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
     registry.insert_state(Indexing::default())?;
     registry.insert_state(Providers::default())?;
+    registry.insert_state(Unfinished::default())?;
     registry.register_with_context(
         CommandSpec::new(
             "sym.index",
