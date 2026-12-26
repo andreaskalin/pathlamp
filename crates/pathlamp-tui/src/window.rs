@@ -914,9 +914,9 @@ impl DocView {
     /// The global layout line that shows the text at source offset
     /// `text` of line `line`: the one that draws its character when it is
     /// a `character`, else the one that holds it ([`Self::locate_holding`]).
-    /// Of several that start there (a table row that wraps) it is
-    /// `within` rows below the first, or the last. The window slides to
-    /// hold it.
+    /// Of several that start there (a table row that wraps) or show the
+    /// same source (a drawing) it is `within` rows below the first, or the
+    /// last. The window slides to hold it.
     pub(crate) fn row_of_text(
         &mut self,
         line: usize,
@@ -924,13 +924,23 @@ impl DocView {
         within: usize,
         character: bool,
     ) -> usize {
-        if character {
+        let drawn = if character {
             self.hold_offset(text);
-            if let Some(cell) = self.layout.map.to_cell(text) {
-                return self.base + cell.line;
-            }
+            let cell = self.layout.map.to_cell(text);
+            cell.map(|cell| self.base + cell.line)
+        } else {
+            None
+        };
+        let found = match drawn {
+            Some(row) => row,
+            None => self.locate_holding(line, text),
+        };
+        if let Some(rows) = drawing_rows(&self.layout, found.saturating_sub(self.base)) {
+            return self.base + (rows.start + within).min(rows.end - 1);
         }
-        let found = self.locate_holding(line, text);
+        if drawn.is_some() {
+            return found;
+        }
         let starts = |line: &Line| line.source.start.offset == text;
         let rows = &self.layout.lines[..(found + 1).saturating_sub(self.base)];
         let same = rows.iter().rev().take_while(|line| starts(line)).count();
@@ -1153,10 +1163,29 @@ fn row_holding(layout: &Layout, line: usize, offset: usize) -> Option<usize> {
 /// [`row_holding`], but in a table row of several lines the one that draws
 /// the character at `offset`: the source of such a row's first line is all of
 /// the row's, and its other lines are at its end. An offset that draws nothing
-/// is on the line with the row's next text, or on its last.
+/// is on the line with the row's next text, or on its last. Of the rows of a
+/// drawing, which all show the same source, it is the first.
 pub(crate) fn row_showing(layout: &Layout, line: usize, offset: usize) -> Option<usize> {
     let held = row_holding(layout, line, offset)?;
+    if let Some(rows) = drawing_rows(layout, held) {
+        return Some(rows.start);
+    }
     Some(drawn_in_table_row(layout, held, offset).unwrap_or(held))
+}
+
+/// The rows of the drawing of a diagram that line `at` of `layout` is one
+/// of: each shows the whole code of the block. `None` for any other line.
+pub(crate) fn drawing_rows(layout: &Layout, at: usize) -> Option<Range<usize>> {
+    let row = layout.lines.get(at)?;
+    let of_it = |line: &&Line| line.block == row.block && line.source == row.source;
+    let above = layout.lines[..at].iter().rev().take_while(of_it).count();
+    let rest = layout.lines[at..].iter().take_while(of_it).count();
+    let rows = at - above..at + rest;
+    let mut runs = layout.lines[rows.clone()]
+        .iter()
+        .flat_map(|line| &line.runs);
+    runs.any(|run| run.class.starts_with("diagram."))
+        .then_some(rows)
 }
 
 /// The line that shows source `offset` in the table row that line `at` of

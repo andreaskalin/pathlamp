@@ -12,12 +12,18 @@
 //!
 //! A drawing is of one text at one width: a view that shows another text
 //! ([`crate::view::follow`]) or has another width
-//! ([`crate::view::DocView::lay_out`]) has none until it has asked again.
+//! ([`DocView::lay_out`]) has none until it has asked again.
+//!
+//! The rows of a drawing all lead to the whole code of the block, and no
+//! cell of them is a character of it. So what is painted by source
+//! offset, the colours of the code and the matches of a search, is not
+//! painted on them ([`DocView::is_drawn`]).
 
 use pathlamp_core::{Document, Session};
 use pathlamp_layout::Drawings;
 
-use crate::view::view_state;
+use crate::mouse::markup_only;
+use crate::view::{DocView, view_state};
 
 /// Shows the drawings there are of the document the area shows, and has
 /// the core make those that are missing. While the link hints show, the
@@ -49,4 +55,14 @@ pub(crate) fn known(session: &mut Session, document: &Document) -> Drawings {
         return Drawings::default();
     }
     session.drawings(document, width, measured, glyphs)
+}
+
+impl DocView {
+    /// Whether layout line `index` is a row of a drawing.
+    pub(crate) fn is_drawn(&self, index: usize) -> bool {
+        let line = self.layout.lines.get(index);
+        line.is_some_and(|line| {
+            self.options.drawings.contains_key(&line.block) && !markup_only(line)
+        })
+    }
 }

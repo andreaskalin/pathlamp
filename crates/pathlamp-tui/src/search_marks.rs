@@ -122,15 +122,13 @@ pub(crate) fn paint(view: &ViewState, buffer: &mut Buffer, left: u16, rows: u16)
     if view.marks.is_empty() {
         return;
     }
-    paint_cells(
-        view,
-        buffer,
-        left,
-        rows,
-        |offset| marked(&view.marks, offset),
-        |cell| cell.modifier.insert(Modifier::REVERSED),
-    );
     let area = view.area();
+    // A match in a diagram's code is in no cell of its drawing.
+    let found =
+        |index, offset| (marked(&view.marks, offset) && !area.is_drawn(index)).then_some(());
+    paint_source(view, buffer, left, rows, found, |cell, ()| {
+        cell.modifier.insert(Modifier::REVERSED);
+    });
     let lines = area.top..area.layout.lines.len();
     for index in lines.take(usize::from(rows)) {
         let found = area.empty_line(index);

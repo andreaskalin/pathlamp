@@ -7,6 +7,7 @@ use std::time::{Duration, Instant};
 
 use pathlamp_core::Session;
 use pathlamp_layout::Glyphs;
+use proptest::prelude::*;
 use ratatui::style::Modifier;
 use serde_json::json;
 
@@ -144,5 +145,121 @@ fn a_jump_into_the_code_lands_on_the_first_row_of_its_drawing() {
             ROWS.start,
             "{line}:{col}"
         );
+    }
+}
+
+/// The place on a drawing is a row of it, kept while the width changes
+/// there and back, its source shown between.
+#[test]
+fn a_resize_there_and_back_keeps_the_row_of_a_drawing() {
+    for column in [false, true] {
+        let (_tmp, mut event_loop) = drawn(TEXT, SIZE);
+        ok(&mut event_loop, "view.cursor", json!({"line": 4}));
+        ok(&mut event_loop, "view.column", json!({"enabled": column}));
+        ok(&mut event_loop, "keys.feed", json!({"keys": "j j j j"}));
+        for width in [40, SIZE.width] {
+            let size = json!({"width": width, "height": SIZE.height});
+            ok(&mut event_loop, "view.resize", size);
+            settle(&mut event_loop);
+            let cursor = event_loop.view_mut().area().global_cursor();
+            assert_eq!(cursor, ROWS.start + 4, "at {width}, column {column}");
+        }
+    }
+}
+
+/// Paragraphs before, between and after `diagrams` diagrams, and some of
+/// those in a list.
+fn long(paragraphs: usize, diagrams: usize) -> String {
+    let some = |n: usize| "Words of a paragraph that wraps at most widths.\n\n".repeat(n);
+    let mut text = some(paragraphs);
+    for n in 0..diagrams {
+        let nodes: String = (0..=n % 5)
+            .map(|m| format!("    a{m} --> b{m}[Node {m}]\n"))
+            .collect();
+        let block = format!("```mermaid\nflowchart TD\n{nodes}```\n");
+        if n % 3 == 2 {
+            text.push_str("- item\n\n");
+            text.extend(block.lines().map(|line| format!("  {line}\n")));
+            text.push('\n');
+        } else {
+            text.push_str(&format!("{block}\n"));
+        }
+        text.push_str(&some(paragraphs / 2));
+    }
+    text
+}
+
+/// When a drawing comes, the height pass above a reader far down is kept
+/// but for the blocks that are drawn.
+#[test]
+fn a_drawing_that_comes_measures_no_paragraph_again() {
+    let (tmp, path) = temp_file("drawings.md", &long(2000, 1));
+    let measured = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let mut session = Session::with_extensions(&[crate::register]);
+    session.set_cache_dir(None);
+    let off = json!({"name": "view.draw", "value": false});
+    session.dispatch("config.set", off).unwrap();
+    let mut event_loop = EventLoop::new(session, Client::new_virtual(caps()), SIZE);
+    let count = std::sync::Arc::clone(&measured);
+    event_loop.view_mut().area_mut().measure_probe =
+        Some(std::sync::Arc::new(move |run: std::ops::Range<usize>| {
+            count.fetch_add(run.len(), std::sync::atomic::Ordering::SeqCst);
+        }));
+    event_loop
+        .open(path.to_str().unwrap(), Glyphs::Unicode)
+        .unwrap();
+    event_loop.draw().unwrap();
+    ok(&mut event_loop, "view.goto", json!({"target": "bottom"}));
+    settle(&mut event_loop);
+    assert!(measured.swap(0, std::sync::atomic::Ordering::SeqCst) > 2000);
+    ok(
+        &mut event_loop,
+        "config.set",
+        json!({"name": "view.draw", "value": true}),
+    );
+    settle(&mut event_loop);
+    assert_eq!(event_loop.view_mut().area().options.drawings.len(), 1);
+    let again = measured.load(std::sync::atomic::Ordering::SeqCst);
+    assert!(again < 200, "{again} pieces measured again");
+    drop(tmp);
+}
+
+proptest! {
+    #![proptest_config(ProptestConfig::with_cases(24))]
+
+    /// Wherever the reader is and whatever the widths, the heights the
+    /// view keeps and the rows it holds are those of a fresh layout.
+    #[test]
+    fn what_is_kept_when_drawings_come_is_what_a_fresh_layout_makes(
+        paragraphs in 0usize..60,
+        diagrams in 1usize..8,
+        widths in prop::collection::vec(12u16..100, 1..4),
+        percent in 0u8..=100,
+        scroll in -20i64..=20,
+    ) {
+        let (_tmp, mut event_loop) = drawn(&long(paragraphs, diagrams), SIZE);
+        ok(&mut event_loop, "view.goto", json!({"target": "percent", "value": percent}));
+        ok(&mut event_loop, "view.scroll", json!({"unit": "line", "count": scroll}));
+        for width in widths {
+            ok(&mut event_loop, "view.resize", json!({"width": width, "height": 20}));
+            settle(&mut event_loop);
+            let view = event_loop.view_mut().area_mut();
+            prop_assert_eq!(view.options.drawings.len(), diagrams);
+            let (heights, starts) = view.measure.measured();
+            let (heights, starts) = (heights.to_vec(), starts.to_vec());
+            let options = view.layout_options();
+            let measurer = view.measurer.as_ref().unwrap();
+            let fresh = measurer(&view.pieces, view.text_width, &options, 0..heights.len());
+            prop_assert_eq!(&heights, &fresh);
+            let ends = fresh.iter().scan(0, |end, height| {
+                *end += height.height;
+                Some(*end)
+            });
+            let counted: Vec<usize> = std::iter::once(0).chain(ends).collect();
+            prop_assert_eq!(&starts, &counted);
+            let whole = (view.document.as_ref().unwrap())(view.text_width, &options);
+            let held = view.base..view.base + view.layout.lines.len();
+            prop_assert_eq!(&view.layout.lines, &whole.lines[held]);
+        }
     }
 }
