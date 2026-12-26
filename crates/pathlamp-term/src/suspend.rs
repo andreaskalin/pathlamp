@@ -63,7 +63,7 @@
 
 use std::fmt;
 use std::io;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Mutex, MutexGuard};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -75,6 +75,7 @@ use pathlamp_platform::signals::{self, JobControl};
 use pathlamp_platform::tty;
 pub use pathlamp_platform::tty::Size;
 
+use crate::frame::UntilTheEnd;
 use crate::lifecycle::{self, State};
 use crate::{input, query};
 
@@ -156,15 +157,26 @@ pub fn suspend() -> Result<(), SuspendError> {
         }
         may_suspend(&state)?;
         give_back(&mut state).map_err(SuspendError::Io)?;
+        // Not after the stop, when keys are pathlamp's again.
+        drop(keys);
+        if !lifecycle::ending() {
+            return stop(&state).map_err(SuspendError::Io);
+        }
     }
-    // Not after the stop, when keys are pathlamp's again.
-    drop(keys);
-    if lifecycle::ending() {
-        // Not stopped in the middle of the end.
-        lifecycle::wait_for_the_end();
-    }
-    // Stopped outside the lock, so that the signal thread can resume.
-    signals::stop_process_group().map_err(SuspendError::Io)
+    // Not stopped in the middle of the end.
+    lifecycle::wait_for_the_end();
+}
+
+/// How many times [`stop`] stopped the process, or is about to.
+static STOPS: AtomicU64 = AtomicU64::new(0);
+
+/// Stops the job and returns once it is continued, holding the lock from
+/// before the terminal was given back. So no thread sees the terminal
+/// given back and the stop still to come: when `SIGTSTP` is handled and
+/// finds it given back, that stop is over (see [`on_tstp`]).
+fn stop(_locked: &State) -> io::Result<()> {
+    STOPS.fetch_add(1, Ordering::SeqCst);
+    signals::stop_process_group()
 }
 
 fn may_suspend(state: &State) -> Result<(), SuspendError> {
@@ -190,14 +202,24 @@ fn let_answers_come() {
 /// shell can continue it; otherwise the signal is ignored, as the
 /// kernel ignores it for a process no shell controls. One that comes
 /// while the process is about to stop anyway is for that stop.
+///
+/// One that comes after that stop, and finds the terminal still given back,
+/// stops the process again: it was continued, and the system may have
+/// discarded the `SIGCONT` for this signal before it was received, so that
+/// nobody would take the terminal again. If it was not discarded, it is
+/// handled once the process is continued again.
 pub(crate) fn on_tstp() {
     if signals::job_control() != JobControl::Available {
         return;
     }
+    let stops = STOPS.load(Ordering::SeqCst);
     let made = {
         let state = lifecycle::lock();
         if state.suspended {
-            // Given back, and about to stop for another request.
+            // Not for a stop that came as this waited for the lock.
+            if STOPS.load(Ordering::SeqCst) == stops {
+                let _ = stop(&state);
+            }
             return;
         }
         state.suspends
@@ -229,20 +251,17 @@ static WAITING: AtomicBool = AtomicBool::new(false);
 /// Gives the terminal back and stops, unless there was a suspend since the
 /// request was `made`.
 fn stop_for_signal(made: u64, keys: input::Dropping) {
-    {
-        let mut state = lifecycle::lock();
-        if state.suspends != made {
-            return;
-        }
-        // Stopping matters more than a failed write: stop regardless.
-        let _ = give_back(&mut state);
-    }
-    drop(keys);
-    if lifecycle::ending() {
-        // Not stopped in the middle of the end.
+    let mut state = lifecycle::lock();
+    if state.suspends != made {
         return;
     }
-    let _ = signals::stop_process_group();
+    // Stopping matters more than a failed write: stop regardless.
+    let _ = give_back(&mut state);
+    drop(keys);
+    // Not stopped in the middle of the end.
+    if !lifecycle::ending() {
+        let _ = stop(&state);
+    }
 }
 
 /// The suspend half, holding the lock: restore, and remember that the
@@ -260,19 +279,28 @@ pub fn give_back_only() -> io::Result<()> {
     give_back(&mut lifecycle::lock())
 }
 
-/// Takes the terminal back after a stop, or re-asserts it when
-/// `SIGCONT` arrives while it is entered, then clears the screen and
-/// calls the registered [`Redraw`]. Does nothing when the terminal is
+/// Takes the terminal back after a stop, or gives it back and takes it
+/// again when `SIGCONT` arrives while it is entered, then clears the screen
+/// and calls the registered [`Redraw`]. Does nothing when the terminal is
 /// neither entered nor suspended, so calling it any number of times is
-/// safe.
+/// safe. If it fails before it has the terminal, the process stays
+/// suspended, and the next call tries again. If the terminal is given back
+/// past the lock meanwhile, for the end of the process, the rest is neither
+/// written nor drawn.
 pub fn resume() -> io::Result<()> {
     let mut state = lifecycle::lock();
     if !(state.entered || state.suspended) {
         return Ok(());
     }
-    state.suspended = false;
     lifecycle::take_over(&mut state)?;
-    execute!(io::stdout(), Clear(ClearType::All), MoveTo(0, 0))?;
+    execute!(
+        UntilTheEnd(io::stdout().lock()),
+        Clear(ClearType::All),
+        MoveTo(0, 0)
+    )?;
+    if lifecycle::no_longer_ours() {
+        return Ok(());
+    }
     let size = tty::size()?;
     match redraw_slot().as_mut() {
         Some(redraw) => redraw(size),
