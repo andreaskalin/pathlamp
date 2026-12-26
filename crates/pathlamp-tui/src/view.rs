@@ -1111,7 +1111,12 @@ impl DocView {
         let row = self.layout.lines.get(self.cursor)?;
         let first = row.source.start.line;
         if let Some(place) = self.column_place().filter(|place| place.drawn) {
-            return Some(place.line.clamp(first, row.source.end.line.max(first)));
+            // The further lines of a table row are at its end, whatever
+            // source line of it they show.
+            return Some(match row.row {
+                Some(_) => place.line,
+                None => place.line.clamp(first, row.source.end.line.max(first)),
+            });
         }
         let held = self.placed_in_row();
         let line = held.and_then(|offset| Some(self.text.as_ref()?.line_col(offset).0));
@@ -3021,7 +3026,9 @@ pub fn register(registry: &mut Registry) -> Result<(), RegisterError> {
     crate::resize::register(registry)?;
     crate::pane::register(registry)?;
     crate::toc::register(registry)?;
+    crate::repeats::register(registry)?;
     crate::prompt::register(registry)?;
+    crate::send::register(registry)?;
     registry.register_with_state(
         CommandSpec::new(
             "view.render",

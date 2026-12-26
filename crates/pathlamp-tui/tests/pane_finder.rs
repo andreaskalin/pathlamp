@@ -153,14 +153,16 @@ impl Scratch {
         ]
     }
 
-    /// The lines every stub starts with: the call is recorded.
+    /// The lines every stub starts with: the call is recorded, under a
+    /// number that no other stub running now can take.
     fn record(&self, name: &str) -> String {
         format!(
             "#!/bin/sh\n\
              PATH=/usr/bin:/bin\n\
              d='{calls}'\n\
              n=$(ls \"$d\" | wc -l); n=$((n))\n\
-             while [ -e \"$d/$n\" ] || ! mkdir \"$d/$n.tmp\" 2>/dev/null; do n=$((n+1)); done\n\
+             until (set -C; : > \"$d/$n.claim\") 2>/dev/null; do n=$((n+1)); done\n\
+             mkdir \"$d/$n.tmp\"\n\
              for a in {name} \"$@\"; do printf '%s\\0' \"$a\"; done > \"$d/$n.tmp/args\"\n\
              cat > \"$d/$n.tmp/input\"\n\
              mv \"$d/$n.tmp\" \"$d/$n\"\n",

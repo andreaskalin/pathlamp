@@ -18,6 +18,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::json;
 
 use pathlamp_nav::{Found, Heading};
+use pathlamp_platform::fs::{Special, special};
 use pathlamp_platform::paths;
 
 use super::changes::Changes;
@@ -386,7 +387,9 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              index of the project is there or another. With `check`, each link also has \
              `broken`, from the registered link resolver: true when its \
              target file, or the heading its `#slug` names, does not exist. \
-             External URLs are never looked up and are never broken. On \
+             External URLs are never looked up and are never broken. A \
+             target that is a named pipe, a socket or a device is broken, \
+             and is not opened. On \
              Windows a target on another server than the document's is not \
              looked at, as a look alone contacts that server: it has \
              `unchecked` true and no `broken`, and `nav.follow` opens it as \
@@ -1654,17 +1657,43 @@ fn decode(path: &str, bytes: &[u8]) -> (TextStore, Option<u8>) {
 }
 
 /// `1003 doc.unreadable` if `path`, symlinks followed, is a character
-/// or a block device: reading it may never end. A path that cannot be
-/// examined is left to the read, which reports it.
+/// or a block device: reading it may never end. A named pipe passes, as
+/// this is for a path the reader typed. A path that cannot be examined
+/// is left to the read, which reports it.
 fn refuse_device(path: &str) -> Result<(), Error> {
-    match std::fs::metadata(path) {
-        Ok(metadata) if pathlamp_platform::fs::is_device(&metadata) => Err(Error::not_permitted(
-            "doc.unreadable",
-            format!("cannot read `{path}`: is a device"),
-        )
-        .with_data("path", path.into())),
+    match special_file(Path::new(path)) {
+        Some(Special::Device) => Err(special_refusal(path, Special::Device)),
         _ => Ok(()),
     }
+}
+
+/// `1003 doc.unreadable` if `file` (shown as `path`), symlinks followed,
+/// is a named pipe, a socket or a device: for a target that nobody
+/// typed, which must not hold the program. It is not opened.
+pub(super) fn refuse_special(file: &Path, path: &str) -> Result<(), Error> {
+    match special_file(file) {
+        Some(what) => Err(special_refusal(path, what)),
+        None => Ok(()),
+    }
+}
+
+/// What special file `path` leads to; `None` for any other and for a
+/// path that cannot be examined. Looks without opening.
+pub(super) fn special_file(path: &Path) -> Option<Special> {
+    special(&std::fs::metadata(path).ok()?)
+}
+
+fn special_refusal(path: &str, what: Special) -> Error {
+    let what = match what {
+        Special::NamedPipe => "named pipe",
+        Special::Socket => "socket",
+        Special::Device => "device",
+    };
+    Error::not_permitted(
+        "doc.unreadable",
+        format!("cannot read `{path}`: is a {what}"),
+    )
+    .with_data("path", path.into())
 }
 
 fn io_error(path: &str, e: &io::Error) -> Error {

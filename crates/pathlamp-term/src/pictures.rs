@@ -704,12 +704,21 @@ fn forget(id: u32) -> Vec<u8> {
 /// One turn of [`Engine::send`] on standard output, holding the terminal
 /// lock. Writes nothing while the terminal is not entered.
 pub fn send() -> io::Result<Next> {
+    send_through(|out| out)
+}
+
+/// [`send`], with what `through` makes of standard output written to in
+/// its place: for the tests of what happens in the middle of a turn.
+#[doc(hidden)]
+pub fn send_through<W: Write>(
+    through: impl FnOnce(io::StdoutLock<'static>) -> W,
+) -> io::Result<Next> {
     let mut state = lifecycle::lock();
     if !state.entered {
         return Ok(Next::Idle);
     }
     lifecycle::may_have_pictures(state.pictures.ids());
-    let mut out = UntilTheEnd(io::stdout().lock());
+    let mut out = UntilTheEnd(through(io::stdout().lock()));
     state.pictures.send(&mut out, &Instant::now)
 }
 

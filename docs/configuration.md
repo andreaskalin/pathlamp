@@ -2111,7 +2111,8 @@ The text goes in as one bracketed paste, so the program in the pane
 sees it as pasted text and not as typed keys. It is not sent for you to
 read back: the job's result is the program's `exit`, `stdout` and
 `stderr`, and a nonzero exit shows in the status line as
-`user.send_zellij: exit <n>: <what it said>`. No key is bound to them.
+`user.send_zellij: exit <n>: <what it said>`. No key is bound to them;
+the key `S` sends what is selected ([below](#a-key-for-sending)).
 
 Where it goes is chosen for the viewer that is running, never in a
 file. A pane is a fact about one viewer and one agent pane while both
@@ -2380,7 +2381,7 @@ The placeholders are:
 
 | Placeholder | Filled with |
 | --- | --- |
-| `{selection}` | the selected text, exactly as the file has it |
+| `{selection}` | the selected text as the file has it; the line feed at its end is left out where the template goes on with one, so that whole lines are followed by one blank line and not two |
 | `{path}` | the file's path, relative to the project root when the file is under it; empty for a document that is not a file (standard input, the help, a list) |
 | `{line}` | the first line of the selection |
 | `{language}` | the document's language (`rust` for a `.rs` file), empty when it has none |
@@ -2399,7 +2400,8 @@ making it safe for a terminal is done once, when it is sent.
 
 ### Choosing the target and the template
 
-`user.send` is the command a key is bound to. It reads the selection
+`user.send` is the command for a script, and what the key `S` does with a
+pane paired ([below](#a-key-for-sending)). It reads the selection
 (`sel.get`), renders a template with it and the document's values, and
 sends the result through `user.send_<target>`:
 
@@ -2449,9 +2451,10 @@ safe.
 
 ### Picking the pane from a list
 
-Inside zellij or tmux, with something selected, `:prompt.open kind=panes`
+Inside zellij or tmux, with something selected, `S` with no pane paired
 lists the panes over the document, in the order of `user.send_panes`: the
-agents first. Each row has the id, `(paired)` for the pane the sends go to
+agents first. `:prompt.open kind=panes` does so at any time, to pick
+another pane. Each row has the id, `(paired)` for the pane the sends go to
 now, the command, the directory and the title.
 
 * Type to narrow the list: `cl` leaves `claude`. Each word you type is
@@ -2459,7 +2462,7 @@ now, the command, the directory and the title.
   which any program in a pane can set. `up` and `down` (or `ctrl-p` and
   `ctrl-n`) move.
 * `enter` pairs with the pane, as `user.send_pane` does, and sends the
-  selection there. Later sends (`user.send`) go to that pane without the
+  selection there. Later sends (`S`, `user.send`) go to that pane without the
   list. Nothing is sent before you pick, also when there is one pane only.
 * `esc` sends nothing and pairs with nothing; the selection stays. After
   `enter` it still stops the send until the pane has been checked; then the
@@ -2483,25 +2486,54 @@ pane is set with `user.send_pane`.
 
 ### A key for sending
 
-No key is bound to `user.send`; bind one in your own file, in
-`[keys.document]` (the key here is an example, pick one that is free in
+`S` sends the selection, in the vi, emacs and less profiles, also in the
+cursor mode. It runs `view.send`:
+
+* With no pane paired it opens [the list](#picking-the-pane-from-a-list),
+  and `enter` there pairs and sends. Outside zellij and tmux, or inside
+  both, there is no list, and the status line says how to pair with
+  `user.send_pane`.
+* With a pane paired it sends there at once, as `user.send` does, with the
+  template used last. With the panes of several tools paired and none used
+  yet it is that of zellij or tmux, whichever the viewer runs in.
+* When the paired pane is gone, or runs another command than when it was
+  paired, nothing is pasted. The list opens with the reason and no row
+  selected, and what you pick there gets the text as it was when you
+  pressed `S`. If you have opened another prompt meanwhile, you are only
+  told the reason.
+* With nothing selected it says which keys select, and sends nothing.
+
+The selection and the cursor mode stay after a send.
+
+**A key held down sends once.** A call of `view.send` less than a second
+after the one before does nothing, and neither does one while its send is
+under way (a declared `[commands.send]` may run for long, and only the
+second counts there). The key that opened the list is not typed into it, and the `enter`
+that picked a pane does nothing in the document after the list has closed,
+until you press another key or a second has passed without it.
+
+To send with a template of your choice, bind a key of your own in
+`[keys.document]` (the keys here are examples, pick ones that are free in
 your profile):
 
 ```toml
 [keys.document]
-"g s" = "user.send"
+"g s" = "view.send template=explain"
 "g x" = "user.send target=tmux template=fix"
 ```
 
-A declaration `[commands.send]` replaces the command
-([User commands](#user-commands)); when it is removed and the
-configuration read again, the shipped command is back.
+`user.send` never opens the list: with no pane paired it is an error. A
+declaration `[commands.send]` replaces it ([User
+commands](#user-commands)), and `S` then runs the declared command and
+never opens the list; when the declaration is removed and the configuration
+read again, the shipped command is back.
 
 ### Sending to Claude Code
 
 This is a recipe for sending the selection, with an instruction, to a
-coding agent such as Claude Code that runs in another pane. It is
-configuration and one key; nothing else is installed.
+coding agent such as Claude Code that runs in another pane. In zellij and
+tmux it needs no configuration: select, press `S`, and pick the pane the
+first time.
 
 Read this before you copy it. You send text from a file into a program
 that acts on text:
@@ -2527,7 +2559,7 @@ that acts on text:
 The recipe, for a Claude Code that runs in a zellij pane. It sends the
 `refactor` template (shipped; see [Instruction
 templates](#instruction-templates)) to that pane. The first time, select
-something and pick the pane [from the
+something, press `S` and pick the pane [from the
 list](#picking-the-pane-from-a-list), which also sends. Or find the pane
 by `:user.send_panes` in the viewer (it lists the session's panes, the
 agents first, as [above](#sending-to-a-terminal) shows), or by `echo
@@ -2548,9 +2580,11 @@ submit = false # the text arrives in the prompt; you press Enter
 ```
 <!-- /recipe:claude-code-config -->
 
-and a key for it in your own file. The key is an example; `g c` is free
-in the default profile, and every command bound in a shipped profile is
-reachable with unmodified keys, so the same is a good rule for yours:
+`S` is all you need. A key that always sends to zellij with this template,
+whatever was used last, goes in your own file. The key is an example; `g c`
+is free in the default profile, and every command bound in a shipped
+profile is reachable with unmodified keys, so the same is a good rule for
+yours:
 
 <!-- recipe:claude-code-key -->
 ```toml
@@ -2559,9 +2593,9 @@ reachable with unmodified keys, so the same is a good rule for yours:
 ```
 <!-- /recipe:claude-code-key -->
 
-Select some lines, press `g c`, and the instruction, the lines and their
-`path:line` arrive in Claude Code's prompt as one pasted input with its
-line breaks. Press Enter there to submit it. With no pane set the key
+Select some lines, press `S` (or `g c`), and the instruction, the lines and
+their `path:line` arrive in Claude Code's prompt as one pasted input with
+its line breaks. Press Enter there to submit it. With no pane set `g c`
 does nothing but report 1004, `send.no_target`: no pane is an error,
 never a guess. To submit from pathlamp, set `submit = true`; then a
 carriage return follows the paste within milliseconds, and Claude Code

@@ -67,6 +67,7 @@ document = [
     ["T", "pane.open name=toc focus=false"],
     ["-", "pane.toggle name=dir"],
     ["ctrl-x d", "pane.toggle name=dir"],
+    ["S", "view.send"],
     ["m <char>", "mark.set name={char}"],
     ["' <char>", "mark.jump name={char}"],
     ["ctrl-x r space <char>", "mark.set name={char}"],

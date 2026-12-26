@@ -371,13 +371,15 @@ fn select(scratch: &Scratch) -> (String, u64) {
 }
 
 /// What the shipped template `name` renders to for [`select`]'s
-/// selection, with the file as `{path}`.
+/// selection, with the file as `{path}`: one blank line before the
+/// place, also when the selection ends in a line feed (P119).
 fn rendered(name: &str, selection: &str, line: u64) -> String {
     let lead = match name {
         "refactor" => "Refactor this code:",
         "explain" => "Explain what this code does:",
         _ => "Find and fix the bug in this code:",
     };
+    let selection = selection.strip_suffix('\n').unwrap_or(selection);
     format!("{lead}\n\n{selection}\n\nmain.rs:{line}")
 }
 

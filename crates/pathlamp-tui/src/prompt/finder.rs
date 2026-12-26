@@ -345,7 +345,7 @@ fn tell(view: &mut ViewState, told: Option<String>) {
 /// the ends; an error without a list.
 pub(super) fn select(
     ctx: &mut Context<'_, PromptState>,
-    direction: Option<&Direction>,
+    direction: Option<Direction>,
 ) -> Result<(), Error> {
     let prompt = ctx.state_mut();
     if !prompt.open || !prompt.kind.is_finder() {
@@ -360,16 +360,18 @@ pub(super) fn select(
         // The first move selects the row at the end it comes from.
         if !finder.list.is_empty() {
             picker.choose();
-            finder.selected = match direction {
-                Some(Direction::Back) => last,
-                _ => 0,
+            finder.selected = if direction.is_some_and(|d| !d.is_forward()) {
+                last
+            } else {
+                0
             };
         }
         return Ok(());
     }
-    finder.selected = match direction {
-        Some(Direction::Back) => finder.selected.saturating_sub(1),
-        _ => (finder.selected + 1).min(last),
+    finder.selected = if direction.is_some_and(|d| !d.is_forward()) {
+        finder.selected.saturating_sub(1)
+    } else {
+        (finder.selected + 1).min(last)
     };
     Ok(())
 }

@@ -18,6 +18,7 @@
 # `tab` and `shift-tab` select a link on the screen; `enter` follows it,
 # and opens the entry in a list of results or a directory (`link`,
 # below), and is less's line down where there is nothing to follow.
+# `S`, which less does not have, sends the selection to another pane.
 # `ctrl-z` has no bare key: the command prompt (`:`) is its unmodified
 # path. Quit (`q`) and `f1` for help come from the base layer.
 
@@ -52,6 +53,7 @@ document = [
     ["&", "prompt.open kind=lines"],
     ["t", "sym.definition"],
     ["T", "sym.references"],
+    ["S", "view.send"],
     ["m <char>", "mark.set name={char}"],
     ["' <char>", "mark.jump name={char}"],
     ["esc u", "search.clear"],

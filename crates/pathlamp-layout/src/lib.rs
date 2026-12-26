@@ -116,6 +116,7 @@ mod builder;
 mod code;
 mod directory;
 mod fallback;
+mod field;
 mod format;
 mod heading;
 mod heights;
@@ -144,7 +145,7 @@ pub use table::TALL_ROW;
 pub use tokens::{TokenSpan, apply_tokens};
 
 use builder::Builder;
-use pathlamp_model::{Block, BlockKind, Document};
+use pathlamp_model::{Block, BlockKind, Document, DocumentKind};
 use pathlamp_text::{Range, WidthOptions};
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::Arc;
@@ -467,6 +468,7 @@ pub(crate) fn build_block<'a>(
     };
     let mut b = Builder::new(&document.text, options, width);
     b.set_glyphs(glyphs);
+    b.set_delimited(document.kind == DocumentKind::Table);
     let gap = spacing::blank_lines_above(&block.kind, index);
     let previous = index.checked_sub(1).map(|i| &document.blocks[i]);
     spacing::blank_lines(&mut b, &block.id, previous, block, gap);
@@ -553,6 +555,7 @@ pub fn layout_record(
     }
     let mut b = Builder::new(&document.text, options.clone(), width);
     b.set_glyphs(glyphs);
+    b.set_delimited(document.kind == DocumentKind::Table);
     if let Some(block) = find(&document.blocks, block_id)
         && matches!(block.kind, BlockKind::Table { .. })
     {
