@@ -9,10 +9,10 @@
 //! laid out again.
 //!
 //! An entry of a list is its whole row, also when the line it shows is
-//! empty: such a row has no run, and its first text column stands for
-//! the entry's link ([`DocView::empty_entry`]). The cell is the view's
-//! alone: the laid-out text has none, so nothing copies, searches or
-//! measures it.
+//! empty, or of characters that take no column: the first text column of
+//! such a row is the entry's link ([`DocView::empty_entry`]). The cell is
+//! the view's alone: the laid-out text has none, so nothing copies,
+//! searches or measures it.
 //!
 //! `view.follow` reports the cursor, the top line and the horizontal scroll to the
 //! session with `nav.update`, so that going back restores them, and then calls
@@ -40,10 +40,10 @@ pub(crate) struct EmptyEntry<'a> {
 }
 
 impl DocView {
-    /// The entry on layout line `index` when the document is a list and
-    /// the line shows nothing of it, no column wide, though it has a
-    /// link: the row's first text column is that link's. `None` for any
-    /// other line. This is the one place that knows of such a cell.
+    /// The entry on layout line `index`, when the document is a list and
+    /// the entry has a link but its row no text a column wide: the row's
+    /// first text column is that link's. `None` for any other line. This
+    /// is the one place that knows of such a cell.
     pub(crate) fn empty_entry(&self, index: usize) -> Option<EmptyEntry<'_>> {
         if !self.list {
             return None;
