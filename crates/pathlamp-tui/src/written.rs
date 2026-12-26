@@ -1,0 +1,119 @@
+//! Markdown shown as it is written (`view.format`).
+//!
+//! The area then lays out another document than the session's: the same
+//! text, a line to a source line ([`pathlamp_core::as_written`]). The one
+//! the session has is kept beside it ([`Rendered`]), and is shown again by
+//! the switch back. Whatever has the view show the session's document anew
+//! (a reload, links that were found, coming back to it) makes the other
+//! from it again ([`crate::view::follow`], [`crate::view::reweave`]).
+//!
+//! **The place.** The switch gives other rows than the reader saw, so it is
+//! none of the new layouts that [`crate::held`] keeps a place over. The
+//! cursor goes to the row that shows its text, or its source line, and in
+//! the cursor mode to its character. The text at the top of the screen
+//! stays there if the cursor is then on the screen; from the very top of
+//! one view it is the very top of the other, whatever that begins with.
+
+use std::sync::Arc;
+
+use pathlamp_core::Document;
+use pathlamp_layout::Drawings;
+
+use crate::view::DocView;
+
+/// The markdown document of an area that shows it as it is written.
+pub(crate) struct Rendered {
+    pub(crate) document: Arc<Document>,
+    /// The drawings it was shown with, and the width they are for.
+    pub(crate) drawings: Drawings,
+    pub(crate) drawn_for: usize,
+}
+
+impl Rendered {
+    /// `document`, which has not been shown rendered.
+    pub(crate) fn unseen(document: Arc<Document>) -> Rendered {
+        Rendered {
+            document,
+            drawings: Drawings::default(),
+            drawn_for: 0,
+        }
+    }
+}
+
+/// Text on a source line, by its offset.
+#[derive(Clone, Copy)]
+struct Text {
+    line: usize,
+    at: usize,
+}
+
+/// Where the reader is, in the text, before the switch.
+pub(crate) struct Before {
+    cursor: Text,
+    /// The line and the column of the cursor mode, while it is on.
+    column: Option<(usize, usize)>,
+    top: Text,
+    very_top: bool,
+}
+
+impl DocView {
+    /// Whether the document is markdown shown as it is written.
+    pub(crate) fn is_written(&self) -> bool {
+        self.rendered.is_some()
+    }
+
+    /// Where the reader is, to be found by [`DocView::show_switched`];
+    /// `None` without a layout.
+    pub(crate) fn before_switch(&self) -> Option<Before> {
+        let top = self.layout.lines.get(self.top)?.source.start;
+        Some(Before {
+            cursor: Text {
+                line: self.current_line(),
+                at: self.text_at_cursor()?,
+            },
+            column: self.column_place().map(|place| (place.line, place.col)),
+            top: Text {
+                line: top.line,
+                at: top.offset,
+            },
+            very_top: self.global_top() == 0,
+        })
+    }
+
+    /// Puts the view on the place `before` the switch, in `rows` rows. When
+    /// the top cannot stay the cursor is `margin` rows from the edge.
+    pub(crate) fn show_switched(&mut self, before: &Before, rows: usize, margin: usize) {
+        let cursor = if let Some((line, col)) = before.column {
+            self.place_column(line, col);
+            self.global_cursor()
+        } else {
+            self.row_with(before.cursor)
+        };
+        let fits = |top: usize| (top..top.saturating_add(rows)).contains(&cursor);
+        let top = if before.very_top && fits(0) {
+            0
+        } else {
+            let top = self.row_with(before.top);
+            let lines = self.lines_upto(top.saturating_add(rows));
+            top.min(lines.saturating_sub(rows))
+        };
+        let margin = if fits(top) { 0 } else { margin };
+        self.reveal_at(top, cursor, rows, margin);
+        self.placed = Some((self.global_cursor(), before.cursor.at));
+    }
+
+    /// The layout line that shows `text`: the one that holds it, when it is
+    /// past the start of its line, else the first of the line.
+    fn row_with(&mut self, Text { line, at }: Text) -> usize {
+        if self
+            .offset_in(line, Some(at))
+            .is_some_and(|within| within > 0)
+        {
+            let row = self.locate_holding(line, at);
+            if self.row_shows(row - self.base, line) {
+                return row;
+            }
+        }
+        self.locate(line)
+    }
+}

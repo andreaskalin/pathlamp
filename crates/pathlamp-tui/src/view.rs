@@ -70,6 +70,7 @@ use crate::record::{Landing, row_step};
 use crate::screen::Screen;
 use crate::style::{cell_style, overlaid};
 use crate::toc::Toc;
+use crate::written::Rendered;
 
 /// A client's size in character cells.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -112,7 +113,8 @@ pub(crate) type RecordKey = (String, usize, usize, usize);
 /// Each link of a markdown document that is not a footnote gets its
 /// candidate URI: the target itself when it has a scheme, the `file://`
 /// URI of the path it names otherwise, a relative one taken from the
-/// document's directory. In the other kinds of document a target is not
+/// document's directory; also when it is shown as it is written
+/// ([`DocView::rendered`], set before). In the other kinds of document a target is not
 /// written that way (a search hit is `path:line`), and no link has
 /// one. With `shared`, `$document` is already in an `Arc`, which the
 /// view keeps without a copy.
@@ -191,11 +193,12 @@ macro_rules! show_document {
             .and_then(|path| path.parent().map(Path::to_path_buf))
             .unwrap_or_default();
         let host = pathlamp_term::hyperlink::hostname();
+        let markdown = kind == "markdown" || $view.is_written();
         $view.uris = document
             .links()
             .filter(|link| {
                 let link = serde_json::to_value(link.kind).unwrap_or_default();
-                kind == "markdown"
+                markdown
                     && (link == "explicit"
                         || link == "reference"
                         || link == "autolink"
@@ -432,6 +435,10 @@ pub(crate) struct DocView {
     /// in as they were then: a [`reweave`] to the same document lays
     /// nothing out again.
     pub(crate) shown: Option<std::sync::Arc<pathlamp_core::Document>>,
+    /// The session's document while the view shows it as it is written
+    /// ([`crate::written`]): `shown` is then the one made of it. `None`
+    /// while the document is shown as the session has it.
+    pub(crate) rendered: Option<Rendered>,
     /// What each entry of a directory document is, by the id of its
     /// `line` block ([`crate::dir_pane`] draws the listing from it);
     /// empty for any other document.
@@ -512,6 +519,7 @@ impl DocView {
                 format!("not a document from doc.parse: {error}"),
             )
         })?;
+        self.rendered = None;
         show_document!(self, document, glyphs);
         self.identity = None;
         self.options.block_modes.clear();
@@ -677,6 +685,12 @@ impl DocView {
         self.renew_format(made);
     }
 
+    /// Whether the document is markdown, rendered or as it is written.
+    pub(crate) fn is_markdown(&self) -> bool {
+        let rendered = || self.shown.as_deref().map(kind_of);
+        self.is_written() || rendered().is_some_and(|kind| kind == "markdown")
+    }
+
     /// What kind of data the document is, if it is a `source` or `text`
     /// document that looks like JSON, JSON Lines or XML.
     pub(crate) fn data_kind(&self) -> Option<pathlamp_data::Kind> {
@@ -776,6 +790,7 @@ impl DocView {
     /// Shows no document.
     fn clear(&mut self) {
         self.document = None;
+        self.rendered = None;
         self.document_lines = 0;
         self.record_layout = None;
         self.record_cache.get_mut().take();
@@ -1357,6 +1372,8 @@ pub struct ViewState {
     pub(crate) user_output: crate::user_output::UserOutput,
     /// The change marks of the files shown ([`crate::marks`]).
     pub(crate) change_marks: crate::marks::Marks,
+    /// How the reader chose to see each document ([`crate::format`]).
+    pub(crate) choices: crate::format::Choices,
     /// What this turn has done for drawings ([`crate::drawings`]).
     pub(crate) paced: crate::drawings::Paced,
 }
@@ -1419,6 +1436,7 @@ impl Default for ViewState {
             closed: crate::closed::Closed::default(),
             user_output: crate::user_output::UserOutput::default(),
             change_marks: crate::marks::Marks::default(),
+            choices: crate::format::Choices::default(),
             paced: crate::drawings::Paced::default(),
         }
     }
@@ -1860,6 +1878,54 @@ impl ViewState {
         Ok(())
     }
 
+    /// Shows the markdown document of the area as it is `written` or
+    /// rendered, from the left edge and on the place it showed
+    /// ([`crate::written`]). The record view ends, the focused link stays.
+    /// When it is shown so already, nothing changes.
+    pub(crate) fn set_document_written(&mut self, written: bool) -> Result<(), Error> {
+        let rows = self.doc_rows()?;
+        let margin = self.effective_margin(rows);
+        if self.area.is_written() == written {
+            return Ok(());
+        }
+        self.note_screen();
+        let glyphs = self.glyphs;
+        let shown = &mut self.area;
+        let Some(document) = shown.shown.clone() else {
+            return Ok(());
+        };
+        let before = shown.before_switch();
+        let focus = shown.focus.take();
+        let drawings = std::mem::take(&mut shown.options.drawings);
+        if let Some(rendered) = shown.rendered.take() {
+            show_document!(shared shown, rendered.document, glyphs);
+            shown.options.drawings = rendered.drawings;
+            shown.drawn_for = rendered.drawn_for;
+        } else {
+            let made = std::sync::Arc::new(pathlamp_core::as_written(&document));
+            shown.rendered = Some(Rendered {
+                document,
+                drawings,
+                drawn_for: shown.drawn_for,
+            });
+            show_document!(shared shown, made, glyphs);
+        }
+        // From the top: how far down the place is in the new rows is not
+        // known, and the old rows would have too much of it measured.
+        shown.restart();
+        self.relayout();
+        if let Some(before) = before {
+            self.area.show_switched(&before, rows, margin);
+        }
+        self.area.focus = focus;
+        if !self.dir_shown() {
+            // The rows the session has are those of the other view.
+            self.reported = self.reported.map(Position::rows_untold);
+            self.screens.place_told();
+        }
+        Ok(())
+    }
+
     /// [`Self::set_document_format`] for the end of the job that made
     /// the plan. After a reload the reader asked for nothing: the view
     /// stays on its place, the one it had before the reload unless the
@@ -2249,10 +2315,17 @@ pub fn follow(session: &mut Session) {
                 && shown.edition() != Some(c.edition)
         })
         .map(|_| session.format());
+    // A markdown document is shown as the reader chose, whatever was shown
+    // since, and in every edition.
+    let written = current.as_ref().is_some_and(|c| {
+        c.kind == "markdown" && view_state(session).choices.of(&c.path) == Some(false)
+    });
     // A document shown before has the drawings it had, before its place is
     // looked for.
     let (drawings, drawn_for) = match &document {
-        Some(document) if !generated => crate::drawings::known(session, document, marks.is_some()),
+        Some(document) if !generated && !written => {
+            crate::drawings::known(session, document, marks.is_some())
+        }
         _ => Default::default(),
     };
     // A document that is not the one shown starts as `format.auto` says.
@@ -2398,7 +2471,14 @@ pub fn follow(session: &mut Session) {
             }
             match document {
                 Some(document) => {
-                    show_document!(shown, document, glyphs);
+                    let mut document = std::sync::Arc::new(document);
+                    shown.rendered = None;
+                    if written {
+                        let made = std::sync::Arc::new(pathlamp_core::as_written(&document));
+                        shown.rendered = Some(Rendered::unseen(document));
+                        document = made;
+                    }
+                    show_document!(shared shown, document, glyphs);
                     shown.options.drawings = drawings;
                     shown.drawn_for = drawn_for;
                     shown.restart();
@@ -2574,7 +2654,12 @@ pub fn follow(session: &mut Session) {
 ///
 /// When `session` was built without [`register`].
 pub(crate) fn reweave(session: &mut Session) {
-    let old = view_state(session).area.shown.clone();
+    let area = &view_state(session).area;
+    let old_shown = area.shown.clone();
+    let rendered = area.rendered.as_ref().map(|of| of.document.clone());
+    let written = rendered.is_some();
+    // The session's, whichever way it is shown.
+    let old = rendered.or_else(|| old_shown.clone());
     // The same document with the same links woven in lays out the same:
     // laying out a large document again took seconds in a debug build.
     // The one the detection job wove is shown as it is: copying it took
@@ -2596,6 +2681,12 @@ pub(crate) fn reweave(session: &mut Session) {
             std::sync::Arc::new(current.into_owned())
         }
     };
+    let rendered = written.then(|| Rendered::unseen(document.clone()));
+    let document = if written {
+        std::sync::Arc::new(pathlamp_core::as_written(&document))
+    } else {
+        document
+    };
     let view = view_state(session);
     let glyphs = view.glyphs;
     let rows = view.active_rows().ok();
@@ -2611,7 +2702,7 @@ pub(crate) fn reweave(session: &mut Session) {
     // The height pass stays, but for the blocks the links fall in:
     // measuring every block above a reader far down again took seconds
     // in a debug build.
-    let kept = old
+    let kept = old_shown
         .as_deref()
         .and_then(|old| view.area.kept(old, &document));
     let hscroll = view.area.hscroll;
@@ -2625,6 +2716,7 @@ pub(crate) fn reweave(session: &mut Session) {
         .clone()
         .filter(|id| document.links().any(|link| &link.id == id));
     let began = view.origin_rows();
+    let replaced = std::mem::replace(&mut view.area.rendered, rendered);
     show_document!(shared view.area, document, glyphs);
     view.relayout_keeping(kept);
     view.recount_origin(began);
@@ -2640,8 +2732,8 @@ pub(crate) fn reweave(session: &mut Session) {
         shown.hscroll = hscroll.min(shown.max_hscroll());
     }
     view.reported = view.active().position();
-    // The view held the last of the replaced document but this.
-    drop_aside(old);
+    // The view held the last of the replaced documents but these.
+    drop_aside((old, old_shown, replaced));
 }
 
 /// Drops `value` on a thread of its own, so that freeing it costs the

@@ -307,9 +307,13 @@ impl Held {
 
 /// The document the area shows and the source lines on screen; `None`
 /// without a client, or while the area shows no document of the
-/// session's.
+/// session's: also while it shows markdown as it is written, which has
+/// not the colours of the code that is rendered.
 fn shown(view: &ViewState) -> Option<Shown> {
     let area = view.area();
+    if area.is_written() {
+        return None;
+    }
     let path = area.path.clone()?;
     let revision = area.revision()?;
     let rows = view.doc_rows().ok()?;
@@ -394,6 +398,10 @@ pub(crate) fn listen(event_loop: &mut EventLoop) {
 /// document starts at column `left`, `rows` rows from row 0.
 pub(crate) fn paint(view: &ViewState, buffer: &mut Buffer, left: u16, rows: u16) {
     let area = view.area();
+    // The spans held are of the code of the rendered view.
+    if area.is_written() {
+        return;
+    }
     let tokens = &view.tokens;
     let Some(held) = tokens.held.iter().find(|held| {
         Some(held.path.as_str()) == area.path.as_deref() && Some(held.revision) == area.revision()

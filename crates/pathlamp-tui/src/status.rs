@@ -36,7 +36,8 @@
 //! when `user.follow` is on ([`crate::following`]), and goes with it.
 //! `formatted` comes after `follow` while the document area shows a
 //! document as the rows of formatted data (`view.format`), and goes
-//! before the mouse state's turn comes.
+//! before the mouse state's turn comes; in its place `source` while the
+//! area shows markdown as it is written.
 //! The path and the message come from outside: control characters and
 //! the like are replaced before they are drawn.
 
@@ -48,7 +49,7 @@ use ratatui::text::Span;
 
 use crate::selection::Mode;
 use crate::style::cell_style;
-use crate::view::ViewState;
+use crate::view::{DocView, ViewState};
 
 /// Two blank columns between the parts.
 const SEPARATOR: &str = "  ";
@@ -74,6 +75,15 @@ fn mode(view: &ViewState) -> Option<&'static str> {
         Some(Mode::Char) => "select",
         Some(Mode::Line) => "lines",
     })
+}
+
+/// How the document is shown, as a word, when it is not as it opens: the
+/// rows of formatted data, or markdown as it is written.
+fn format_word(area: &DocView) -> Option<&'static str> {
+    if area.is_written() {
+        return Some("source");
+    }
+    area.options.format.is_some().then_some("formatted")
 }
 
 /// Draws the status line of `view` on row `y` of `buffer`.
@@ -113,7 +123,7 @@ pub(crate) fn draw(view: &ViewState, buffer: &mut Buffer, y: u16) {
         mode(view),
         indexing.as_deref(),
         view.following.word(),
-        view.area().options.format.is_some().then_some("formatted"),
+        format_word(area),
         view.mouse.map(indicator),
     ]
     .into_iter()

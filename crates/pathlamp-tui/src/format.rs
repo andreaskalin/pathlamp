@@ -1,5 +1,6 @@
 //! `view.format`: show the JSON, JSON Lines or XML document as rows,
-//! one value or element to a row, or as written.
+//! one value or element to a row, or as written; and a markdown document
+//! rendered, or as it is written ([`crate::written`]).
 //!
 //! The rows come from a plan the core makes once for a document and
 //! revision ([`pathlamp_core::Formats`]); the layout lays a `line` block
@@ -10,7 +11,13 @@
 //! while the same document is shown, a reload included
 //! ([`crate::view::follow`]), and ends when another is shown.
 //!
+//! A markdown document starts rendered, and what the reader chose for it
+//! is remembered by its path for as long as the viewer runs ([`Choices`],
+//! P122), whatever is shown in between.
+//!
 //! Only the document area is formatted; the directory pane never is.
+
+use std::collections::HashMap;
 
 use pathlamp_core::command::{
     CommandSpec, Context, Error, Layer, RegisterError, Registry, Stability,
@@ -32,9 +39,10 @@ struct FormatParams {
 /// What `view.format` returns, and `view.info` as `format`.
 #[derive(Serialize, JsonSchema)]
 pub(crate) struct FormatInfo {
-    /// `json`, `jsonl` or `xml`.
+    /// `json`, `jsonl`, `xml` or `markdown`.
     kind: &'static str,
-    /// Whether formatting is asked for.
+    /// Whether formatting is asked for; for markdown, whether it is
+    /// rendered.
     enabled: bool,
     /// Whether the view shows the rows now.
     formatted: bool,
@@ -48,6 +56,23 @@ pub(crate) struct FormatInfo {
     /// `view.format` says it.
     #[serde(skip_serializing_if = "Option::is_none")]
     job: Option<String>,
+}
+
+/// How the reader chose to see each document (`enabled` of `view.format`),
+/// by its path: kept while the viewer runs, also when the document is
+/// closed. It is no part of the history, which has places.
+#[derive(Default)]
+pub(crate) struct Choices(HashMap<String, bool>);
+
+impl Choices {
+    /// What was chosen for the document at `path`; `None` when nothing was.
+    pub(crate) fn of(&self, path: &str) -> Option<bool> {
+        self.0.get(path).copied()
+    }
+
+    fn keep(&mut self, path: String, enabled: bool) {
+        self.0.insert(path, enabled);
+    }
 }
 
 fn kind_name(kind: Kind) -> &'static str {
@@ -82,8 +107,11 @@ pub(crate) fn invalid_message(made: &Format) -> String {
 }
 
 /// What the document area says of formatting: `None` for a document
-/// that is not data.
+/// that has only one view.
 pub(crate) fn info(area: &DocView) -> Option<FormatInfo> {
+    if area.is_markdown() {
+        return Some(markdown_info(!area.is_written()));
+    }
     let kind = area.data_kind()?;
     let formatted = area.options.format.is_some();
     Some(FormatInfo {
@@ -234,7 +262,29 @@ pub(crate) fn follow_auto(session: &mut Session) {
 }
 
 fn not_data() -> Error {
-    Error::nothing_to_do("view.not_data", "not JSON or XML")
+    Error::nothing_to_do("view.not_data", "only one view: not markdown, JSON or XML")
+}
+
+fn markdown_info(rendered: bool) -> FormatInfo {
+    FormatInfo {
+        kind: "markdown",
+        enabled: rendered,
+        formatted: rendered,
+        reason: None,
+        job: None,
+    }
+}
+
+/// Shows the markdown document of the area rendered or as it is written,
+/// the other way than now when `enabled` does not say, and remembers it.
+fn switch_markdown(view: &mut ViewState, enabled: Option<bool>) -> Result<FormatInfo, Error> {
+    let rendered = enabled.unwrap_or(view.area().is_written());
+    view.set_document_written(!rendered)?;
+    if let Some(path) = view.area().path.clone() {
+        view.choices.keep(path, rendered);
+    }
+    view.set_message(None);
+    Ok(markdown_info(rendered))
 }
 
 /// Registers `view.format`.
@@ -260,13 +310,21 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              is `pending`, `job` is its id, the view shows the file as \
              written, and switches on the place it showed when the job is \
              done. A document with a line longer than `format.max_line` \
-             has `reason` `too_long`. Error \
-             1002 (view.not_data) for a document that is not JSON, JSON \
-             Lines or XML; 1006 (view.no_client) when no client is attached.",
+             has `reason` `too_long`. A markdown document (`kind` \
+             `markdown`) is shown rendered with `enabled` true, as it \
+             opens, or as it is written with false: one source line to a \
+             line, with links that can be followed. It is the same \
+             document, and the choice is kept for it while the viewer \
+             runs, also when others are shown in between. Error \
+             1002 (view.not_data) for a document that has only one view, \
+             which is any other; 1006 (view.no_client) when no client is attached.",
         ),
         |context: &mut Context<'_, ViewState>, p: FormatParams| {
             let view = context.state_mut();
             view.client_size()?;
+            if view.area().is_markdown() {
+                return switch_markdown(view, p.enabled);
+            }
             let kind = view.area().data_kind().ok_or_else(not_data)?;
             let document = view.area().document_shown().ok_or_else(not_data)?;
             let asked = p.enabled.unwrap_or(!view.area().format_asked);
