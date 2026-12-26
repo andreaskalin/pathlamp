@@ -16,16 +16,28 @@ so that nothing I had there is lost.
   alternate screen for us, so entering it once more is what must not happen then.
 * picture-output deletes the pictures before that second entry; this story may make that needless.
 
+* **From the review of panic-in-a-frame, 2026-12-26** (some 9000 runs in PTYs), in the same functions, all older:
+  * Such a `SIGCONT` also pushes the title once more on the terminal's stack; the end takes one off.
+  * A terminal that takes no output for two seconds, a resume and the end by a panic or a signal at once: the
+    resume writes on after the terminal was forced back. Its clear wipes the message, or the mouse stays
+    reported. `take_over`, `mouse::write` and `resume` write to `io::stdout()` and not through `UntilTheEnd`.
+  * Under a rain of `SIGTSTP` and `SIGCONT` about one run in several hundred went on running and stayed
+    suspended for good, without a lock held. The cause is not known.
+  * Accepted: a message of another thread that panics while the main thread unwinds from its own may be lost.
+
 ## Acceptance criteria
 
 - [ ] After a `SIGCONT` that no suspend of ours came before, the entry of the alternate screen is not
       written a second time without the leave between (PTY test on the bytes); raw mode, the mouse,
       the paste mode and the whole screen are there again.
 - [ ] Ctrl-Z and `fg`, and a stop by `SIGTSTP`, write what they write now.
+- [ ] The title is pushed once for each take-over that a leave or a suspend came before.
+- [ ] After a forced give-back nothing of a resume is written.
+- [ ] The run that stays suspended is found and mended, or the story says what was tried.
 - [ ] Looked at in zellij: the shell's lines are there after quitting.
 
 ## Execution notes
 
 * **Crates:** pathlamp-term. **Split roles** (P100). After picture-output, which changes the same
   function.
-* **Points:** 2. **Model:** opus.
+* **Points:** 3. **Model:** opus.
