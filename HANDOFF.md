@@ -35,10 +35,9 @@ history, `main` merged in, `red` and full `ci`, merge, "Verified" paragraph, pus
 * **0.2 (phases 1 to 4) is closed** in the plan. What was open is in phase 5: release 4 (installing
   without cargo), release 5 (after 0.2.0; **new findings go there**), term 6 (platforms).
 * **Phase 5 (0.3):** four milestones wait for demos only; the three new ones are open.
-* **In progress:** filter-key-asks (branch of that name, `../pathlamp-wt/filter-key`; its review found
-  one bug, being mended) and comrak-1 (`../pathlamp-wt/comrak-1`).
+* **In progress:** comrak-1 and wrap-off-in-results (branches of those names in `../pathlamp-wt/`).
 * **Ready to do, release 5:** table-of-missing-cells (after comrak-1),
-  empty-task-then-definition, wrap-off-in-results, ansi-ratio-on-runners, test-program-died-on-macos (the first
+  empty-task-then-definition, prompt-open-says-its-words, ansi-ratio-on-runners, test-program-died-on-macos (the first
   criterion), copy-refused-in-vte, daily-ci-only-after-a-change, links-to-a-pipe, blank-past-column-65535,
   code-span-places-crlf, back-to-the-row-in-a-changed-file,
   lower-screen-keeps-cursor, blank-last-line-after-reload,
@@ -46,6 +45,7 @@ history, `main` merged in, `red` and full `ci`, merge, "Verified" paragraph, pus
 * **Waiting for CI runs:** long-line-budgets-on-runners (five in a row, from the first run on
   `main` after 2026-12-25); tags-hostile-on-runners (five in a row, from run 51637303209);
   stdin-pipe-test-macos (one on an arm64 Mac).
+* **Asked of Andreas 12-26:** keys for links and results in the less profile (less-follows-links).
 * **Waiting for Andreas ("later"):** release 5's record-view-scroll and the try in Ptyxis; all of
   release 4 (release-builds, release-pipeline, packages, user-guide-install); term 6's windows-file-links.
 
