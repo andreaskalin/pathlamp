@@ -168,13 +168,32 @@ impl Scratch {
         )
     }
 
+    /// Makes the next list call, and that one only, wait until
+    /// [`release_first`](Scratch::release_first).
+    fn hold_first(&self) {
+        fs::write(self.path("hold_first"), "").unwrap();
+    }
+
+    fn first_is_held(&self) -> bool {
+        self.path("held_first").exists()
+    }
+
+    fn release_first(&self) {
+        fs::remove_file(self.path("held_first")).unwrap();
+    }
+
     /// What a stub does with its list call before it answers: waits
     /// while the file `hold` is there (at most some 8 s), and fails when
     /// `fail_list` is.
     fn before_list(&self) -> String {
         format!(
-            "i=0; while [ -e '{hold}' ] && [ $i -lt 400 ]; do sleep 0.02; i=$((i+1)); done\n\
+            "if mv '{first}' '{held}' 2>/dev/null; then\n\
+             i=0; while [ -e '{held}' ] && [ $i -lt 400 ]; do sleep 0.02; i=$((i+1)); done\n\
+             fi\n\
+             i=0; while [ -e '{hold}' ] && [ $i -lt 400 ]; do sleep 0.02; i=$((i+1)); done\n\
              if [ -e '{fail}' ]; then echo 'no session' >&2; exit 1; fi\n",
+            first = self.path("hold_first").display(),
+            held = self.path("held_first").display(),
             hold = self.path("hold").display(),
             fail = self.path("fail_list").display(),
         )
@@ -1539,6 +1558,110 @@ fn the_typed_text_stays_when_no_row_is_selected() {
         assert_eq!(s.pasted(), Vec::<Vec<String>>::new());
         assert_eq!(v.paired("zellij"), Value::Null);
     });
+}
+
+// Of several pairings the newest that succeeds holds.
+
+impl Viewer {
+    /// Starts `user.send_pane` for the zellij pane `pane` and returns
+    /// its job.
+    fn pairing(&mut self, pane: &str) -> Value {
+        self.ok("user.send_pane", json!({"tool": "zellij", "pane": pane}))["job"].clone()
+    }
+
+    fn job_ended(&mut self, job: &Value) {
+        let job = job.clone();
+        self.until("the job to end", |v| {
+            v.ok("job.status", json!({ "job": job }))["state"] != "running"
+        });
+    }
+
+    /// Waits until no job runs, and a little more.
+    fn all_ended(&mut self) {
+        self.until("the jobs to end", |v| {
+            let jobs = v.ok("job.list", json!({}));
+            jobs["jobs"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .all(|job| job["state"] != "running")
+        });
+        self.settle();
+    }
+}
+
+#[test]
+fn a_script_s_pairing_holds_when_a_pick_started_after_it_is_taken_back() {
+    isolated(
+        "a_script_s_pairing_holds_when_a_pick_started_after_it_is_taken_back",
+        |s| {
+            s.zellij(&agents());
+            let mut v = s.viewer();
+            v.select();
+            v.open_list();
+            s.hold();
+            v.pairing("terminal_1");
+            v.key("enter");
+            v.key("esc");
+            s.release();
+            v.all_ended();
+            assert_eq!(v.paired("zellij"), "terminal_1");
+            assert_eq!(s.pasted(), Vec::<Vec<String>>::new());
+        },
+    );
+}
+
+#[test]
+fn a_pick_holds_when_a_later_pairing_with_a_missing_pane_fails() {
+    isolated(
+        "a_pick_holds_when_a_later_pairing_with_a_missing_pane_fails",
+        |s| {
+            s.zellij(&agents());
+            let mut v = s.viewer();
+            v.select();
+            let text = v.rendered(None);
+            v.open_list();
+            s.hold_first();
+            v.key("enter");
+            v.until("the pick's list call", |_| s.first_is_held());
+            let failing = v.pairing("terminal_9");
+            v.job_ended(&failing);
+            s.release_first();
+            v.all_ended();
+            assert_eq!(s.pasted(), [paste("terminal_2", &text)]);
+            assert_eq!(v.paired("zellij"), "terminal_2");
+        },
+    );
+}
+
+#[test]
+fn an_earlier_pairing_holds_when_a_later_one_fails_or_is_cancelled() {
+    isolated(
+        "an_earlier_pairing_holds_when_a_later_one_fails_or_is_cancelled",
+        |s| {
+            s.zellij(&agents());
+            let mut v = s.viewer();
+            for (earlier, cancelled) in [("terminal_1", false), ("terminal_0", true)] {
+                s.hold_first();
+                let first = v.pairing(earlier);
+                v.until("its list call", |_| s.first_is_held());
+                if cancelled {
+                    s.hold();
+                    let later = v.pairing("terminal_4");
+                    v.ok("job.cancel", json!({ "job": later }));
+                    v.job_ended(&later);
+                    s.release();
+                } else {
+                    let later = v.pairing("terminal_9");
+                    v.job_ended(&later);
+                }
+                s.release_first();
+                v.job_ended(&first);
+                v.settle();
+                assert_eq!(v.paired("zellij"), earlier, "cancelled: {cancelled}");
+            }
+        },
+    );
 }
 
 // Refusals at the opening.
