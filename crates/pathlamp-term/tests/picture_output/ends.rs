@@ -113,6 +113,21 @@ fn a_panic_on_another_thread_leaves_the_pictures_where_they_are() {
     assert_eq!(terminal.faults(), [] as [&str; 0]);
 }
 
+/// It neither cuts the picture off nor writes anything into it.
+#[test]
+fn a_panic_on_another_thread_while_a_picture_is_sent_lets_it_come_whole() {
+    for bytes in [10, 100, 6000] {
+        let turn = format!("turn-worker-panic={bytes}");
+        let output = output_after(&start(&["enter", &turn, "leave"]), 0);
+        let (session, after) = output.split_once(LEAVE).unwrap();
+        let (sent, _) = session.split_once("\x1b_Gq=2,a=d").unwrap();
+        assert_eq!(read(sent.as_bytes()).shown().len(), 1, "{turn}");
+        assert!(!session.contains("a worker panics"), "{turn}");
+        assert!(after.contains("a worker panics"), "{turn}: {after:?}");
+        nothing_is_left(&read(output.as_bytes()), true);
+    }
+}
+
 #[test]
 fn sigterm_deletes_the_pictures_before_the_alternate_screen_is_left() {
     for (step, placed) in [("picture", true), ("half-picture", false)] {

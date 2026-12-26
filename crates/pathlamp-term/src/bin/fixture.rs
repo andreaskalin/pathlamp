@@ -30,10 +30,14 @@
 //! `text-frame` (a frame without pictures), `picture` (a frame with one,
 //! sent to its end), `half-picture` (a frame with one of 3 MB, and one
 //! turn of sending it), and `show` ([`show_pictures`]).
+//! The steps for a panic while the lock of the terminal is held:
+//! `frame-worker-panic` (another thread panics in the middle of a frame,
+//! which goes on) and `turn-worker-panic=BYTES` (the same in the turns of
+//! sending a picture, once that many bytes are written).
 //! It accepts `--no-query`, which the harness passes by default, and
 //! ignores it.
 
-use std::cell::LazyCell;
+use std::cell::{Cell, LazyCell};
 use std::io::{self, IsTerminal, Write};
 use std::process::{Command, ExitCode, Stdio};
 use std::sync::OnceLock;
@@ -365,6 +369,68 @@ fn draw_pictures(text: &str, clear: bool, shown: &[Placement]) -> io::Result<()>
     .map(drop)
 }
 
+/// Panics on another thread and waits for it to end.
+fn worker_panic() {
+    let worker = thread::spawn(|| panic!("a worker panics"));
+    assert!(worker.join().is_err(), "the worker did not panic");
+}
+
+/// Draws a frame in the middle of which another thread panics.
+fn draw_beside_a_worker_panic() -> io::Result<()> {
+    frame::draw_terminal(&caps(), |frame| {
+        frame.put(0, 0, "the frame begins", &Style::default())?;
+        worker_panic();
+        frame.put(0, 1, "the frame goes on", &Style::default())
+    })
+    .map(drop)
+}
+
+/// Standard output that calls `then` once `left` bytes are written and on
+/// their way to the terminal, wherever in a sequence that is.
+struct Interrupted<'a> {
+    out: io::StdoutLock<'static>,
+    left: &'a Cell<Option<usize>>,
+    then: fn(),
+}
+
+impl Write for Interrupted<'_> {
+    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+        let Some(left) = self.left.get() else {
+            return self.out.write(bytes);
+        };
+        let written = self.out.write(&bytes[..left.min(bytes.len())])?;
+        self.left.set(Some(left - written));
+        if written == left {
+            self.out.flush()?;
+            self.left.set(None);
+            (self.then)();
+        }
+        Ok(written)
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        self.out.flush()
+    }
+}
+
+/// Shows the small picture and sends it to its end, with a call of `then`
+/// once `bytes` of it are written.
+fn send_interrupted(bytes: usize, then: fn()) -> io::Result<()> {
+    assert!(bytes > 0, "nothing is written yet");
+    draw_pictures("a picture", false, &[placement(&small_picture(), 4, 2)])?;
+    let left = Cell::new(Some(bytes));
+    while pictures::send_through(|out| Interrupted {
+        out,
+        left: &left,
+        then,
+    })? == Next::Now
+    {}
+    match left.get() {
+        None => Ok(()),
+        Some(left) => Err(io::Error::other(format!("{left} bytes too few"))),
+    }
+}
+
 /// Shows the small picture and reads keys until `q`: `j` and `k` move it
 /// a row down and up, `b` shows the large one beside it or takes it away,
 /// `p` panics and Ctrl-Z suspends. The first row says how many keys and
@@ -426,6 +492,11 @@ fn millis(text: &str) -> Duration {
     Duration::from_millis(text.parse().expect("a number of milliseconds"))
 }
 
+/// The `BYTES` of a step.
+fn count(text: &str) -> usize {
+    text.parse().expect("a number of bytes")
+}
+
 fn main() -> ExitCode {
     for step in std::env::args().skip(1) {
         let result = match step.as_str() {
@@ -450,10 +521,10 @@ fn main() -> ExitCode {
             }
             "frame" => draw_frame(),
             "worker-panic" => {
-                let worker = std::thread::spawn(|| panic!("a worker panics"));
-                assert!(worker.join().is_err(), "the worker did not panic");
+                worker_panic();
                 Ok(())
             }
+            "frame-worker-panic" => draw_beside_a_worker_panic(),
             "panic" => panic!("the main thread panics"),
             "hostile-worker-panic" => {
                 hostile_worker_panic();
@@ -498,10 +569,13 @@ fn main() -> ExitCode {
             _ if step.starts_with("held-output=") => {
                 hold_output(millis(&step["held-output=".len()..]))
             }
+            _ if step.starts_with("turn-worker-panic=") => {
+                send_interrupted(count(&step["turn-worker-panic=".len()..]), worker_panic)
+            }
             _ if step.starts_with("title=") => title::set(&step["title=".len()..]),
             _ => {
                 eprintln!(
-                    "usage: pathlamp-term-fixture [--no-query] [enter|leave|mouse|mouse-on|mouse-off|in-place|no-paste|print|frame|worker-panic|panic|hostile-worker-panic|hostile-panic|title-allow|title=TEXT|limit=MS|stuck-frame|held-frame=MS|held-output=MS|slow-end|cell=WxH|text-frame|picture|half-picture|show|hold|keys|keys-beside-a-document]..."
+                    "usage: pathlamp-term-fixture [--no-query] [enter|leave|mouse|mouse-on|mouse-off|in-place|no-paste|print|frame|worker-panic|panic|hostile-worker-panic|hostile-panic|title-allow|title=TEXT|limit=MS|stuck-frame|held-frame=MS|held-output=MS|slow-end|cell=WxH|text-frame|picture|half-picture|frame-worker-panic|turn-worker-panic=BYTES|show|hold|keys|keys-beside-a-document]..."
                 );
                 return ExitCode::from(2);
             }
