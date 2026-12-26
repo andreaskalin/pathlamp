@@ -145,3 +145,39 @@ fn a_very_long_entry_is_one_row_shown_to_its_end() {
         assert_eq!(answer["offset"], last, "no further than its end");
     }
 }
+
+/// Searches the project of `dir` again and waits for the end.
+fn search_again(view: &mut EventLoop, dir: &tempfile::TempDir, pattern: &str) {
+    let root = std::fs::canonicalize(dir.path()).unwrap();
+    let bus = view.session_mut().registry().bus();
+    let finished = bus.subscribe_in_process("search.finished");
+    ok(
+        view,
+        "search.tree",
+        json!({ "pattern": pattern, "path": root }),
+    );
+    while finished.try_recv().is_err() {
+        view.turn().unwrap();
+    }
+    ok(view, "view.info", json!({}));
+}
+
+/// The list of a project search is one document, made again as it grows
+/// and by the next search: cut while it is shown, as a text document is
+/// over a reload.
+#[test]
+fn a_list_made_again_while_it_is_shown_stays_cut() {
+    let (mut view, dir) = tree_listed();
+    cut(&mut view);
+    std::fs::write(dir.path().join("c.txt"), format!("zz {LONG}\n")).unwrap();
+    search_again(&mut view, &dir, "zz");
+    let mut rows = tree_entries();
+    rows.extend(["c.txt".to_owned(), format!("  1: zz {LONG}")]);
+    assert_eq!(body(&mut view), shown(&rows, 0));
+
+    // Left for a match and searched from there, it is a new one.
+    go(&mut view, 3);
+    key(&mut view, "enter");
+    search_again(&mut view, &dir, "zz");
+    assert!(body(&mut view)[3].starts_with("foxtrot"));
+}
