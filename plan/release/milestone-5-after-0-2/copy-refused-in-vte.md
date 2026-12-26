@@ -25,6 +25,11 @@ so that I do not paste something old and believe it is what I copied.
   native one does. The message names the terminal's fault and one way out: `clipboard=native` where there is a
   display, else marking with the mouse and Shift, as `docs/terminal-setup.md` says.
 
+* **Settled after the tests:** the message fits the 52 columns that an 80-column status line leaves beside a long
+  path: "the terminal drops copies: set clipboard=native", or without a display "the terminal drops copies:
+  use Shift and the mouse". An override of false is sent, as today (nothing can set one but a test).
+  `VTE_VERSION=0` is no version.
+
 ## Acceptance criteria
 
 - [ ] In a VTE terminal, told by the environment or by the reply, a copy that would go
