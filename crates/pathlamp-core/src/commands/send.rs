@@ -89,12 +89,13 @@ type SharedPairs = Arc<Mutex<Pairs>>;
 #[derive(Default)]
 struct Pairs {
     set: Vec<Pair>,
-    /// How many pairings of a tool were started: the one started last
-    /// is the one that sets the pane, whatever order the jobs end in.
-    started: Vec<(Tool, u64)>,
+    /// How many pairings were started; each has its number as `ticket`.
+    started: u64,
 }
 
 struct Pair {
+    /// The number of the pairing that set it.
+    ticket: u64,
     tool: Tool,
     pane: String,
     /// The command the pane ran when it was paired, for a tool whose
@@ -107,33 +108,25 @@ impl Pairs {
         self.set.iter().find(|pair| pair.tool == tool)
     }
 
-    fn set(&mut self, pair: Pair) {
+    /// Counts a pairing as started and returns its number.
+    fn start(&mut self) -> u64 {
+        self.started += 1;
+        self.started
+    }
+
+    /// Sets a pairing that succeeded, unless one of the tool that was
+    /// started after it has succeeded already: the newest that succeeds
+    /// holds, whatever order the jobs end in. One that does not succeed
+    /// never comes here and changes nothing.
+    fn finish(&mut self, pair: Pair) {
+        if self
+            .get(pair.tool)
+            .is_some_and(|set| set.ticket > pair.ticket)
+        {
+            return;
+        }
         self.set.retain(|other| other.tool != pair.tool);
         self.set.push(pair);
-    }
-
-    /// The number of the pairing of `tool` started last, 0 for none.
-    fn latest(&self, tool: Tool) -> u64 {
-        self.started
-            .iter()
-            .find(|(t, _)| *t == tool)
-            .map_or(0, |(_, n)| *n)
-    }
-
-    /// Counts a pairing of `tool` as started and returns its number.
-    fn start(&mut self, tool: Tool) -> u64 {
-        let next = self.latest(tool) + 1;
-        self.started.retain(|(t, _)| *t != tool);
-        self.started.push((tool, next));
-        next
-    }
-
-    /// Sets what the pairing numbered `ticket` found, unless another of
-    /// the tool was started after it.
-    fn finish(&mut self, ticket: u64, pair: Pair) {
-        if self.latest(pair.tool) == ticket {
-            self.set(pair);
-        }
     }
 }
 
@@ -418,7 +411,10 @@ fn pane_command(ctx: &mut Context<'_, SendTargets>, params: PaneParams) -> Resul
         if matches!(tool, Tool::Zellij | Tool::Tmux) {
             return pair(ctx, tool, pane);
         }
-        lock(&slot.pairs).set(Pair {
+        let mut pairs = lock(&slot.pairs);
+        let ticket = pairs.start();
+        pairs.finish(Pair {
+            ticket,
             tool,
             pane,
             command: None,
@@ -660,15 +656,16 @@ fn pair(ctx: &mut Context<'_, SendTargets>, tool: Tool, pane: String) -> Result<
     inspects.push(pairing(listing, pane, own, resolved));
     let handle = run_calls_chained(ctx.registry_mut(), calls, SEND_PANE, inspects)?;
     let pairs = ctx.state_mut().pairs.clone();
-    let ticket = lock(&pairs).start(tool);
+    let ticket = lock(&pairs).start();
     after(ctx.registry_mut(), &handle, move |_, result| {
         if let (Some(pane), Some(command)) = (result["pane"].as_str(), result["command"].as_str()) {
             let pair = Pair {
+                ticket,
                 tool,
                 pane: pane.to_owned(),
                 command: Some(command.to_owned()),
             };
-            lock(&pairs).finish(ticket, pair);
+            lock(&pairs).finish(pair);
         }
         result
     });

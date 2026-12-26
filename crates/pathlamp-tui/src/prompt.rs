@@ -178,9 +178,9 @@ pub(crate) struct PromptLine {
     text: String,
     cursor: usize,
     candidates: Vec<String>,
-    /// The finder's list, and the row selected in it.
+    /// The finder's list, and the row selected in it, if one is.
     list: Vec<finder::Candidate>,
-    selected: usize,
+    selected: Option<usize>,
     /// What is said in place of the list.
     note: Option<panes::Note>,
 }
@@ -239,7 +239,12 @@ impl PromptState {
             cursor: self.cursor(),
             candidates: self.candidates.clone(),
             list: self.finder.list.clone(),
-            selected: self.finder.selected,
+            selected: self
+                .finder
+                .panes
+                .as_ref()
+                .is_none_or(panes::Picker::selects)
+                .then_some(self.finder.selected),
             note: self.finder.panes.as_ref().and_then(panes::Picker::note),
         })
     }
@@ -572,7 +577,13 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              gone (`send.pane_gone`), or whose command is not the one its \
              row showed (`send.pane_changed`), is not paired and gets \
              nothing: that is told and the list is read again, the line and \
-             the text as they were. Until the pane is checked \
+             the text as they were, and no row is selected until \
+             `prompt.edit` moves (`action=select`: `next` the first, `prev` \
+             the last) or changes the line (the first that matches). With no \
+             row to take, the list still read or not drawn yet, none \
+             selected or none matching, it is error 1002, prompt.no_match, \
+             and the prompt stays open; a second one while the job runs \
+             answers that job. Until the pane is checked \
              `prompt.abort` stops the send. The others answer \
              nothing. Error 1002 (prompt.not_open) when no prompt is open.",
         ),
@@ -1179,6 +1190,23 @@ pub(crate) fn draw(view: &ViewState, buffer: &mut Buffer, y: u16) {
     draw_list(view, buffer, above);
 }
 
+/// The view was presented on a screen of `height` rows: the finder of
+/// panes is told, when there was room for a row of its list above the
+/// prompt, the message and the candidates.
+pub(crate) fn drawn(session: &mut Session, height: u16, width: u16) {
+    let view = crate::view::view_state(session);
+    let Some(prompt) = &view.prompt else { return };
+    let room = usize::from(width).saturating_sub(2);
+    let below = candidate_rows(&prompt.candidates, room).len()
+        + usize::from(view.message_shown().is_some());
+    // The breadcrumbs bar and the prompt take a row each.
+    if usize::from(height) > 2 + below
+        && let Some(prompt) = session.state_mut::<PromptState>()
+    {
+        panes::drawn(prompt);
+    }
+}
+
 /// Draws the finder's list in the rows above `below`, best first from
 /// the top, as many as fit: the selected row in the status line's style,
 /// the matched characters of each set apart by turning the reverse
@@ -1198,6 +1226,7 @@ fn draw_list(view: &ViewState, buffer: &mut Buffer, below: u16) {
     // in the middle, as the contents pane is.
     let first = prompt
         .selected
+        .unwrap_or(0)
         .saturating_sub(shown / 2)
         .min(prompt.list.len() - shown);
     let selected = cell_style(&view.theme.resolve("status"));
@@ -1206,7 +1235,7 @@ fn draw_list(view: &ViewState, buffer: &mut Buffer, below: u16) {
         let Some(y) = below.checked_sub(u16::try_from(shown - n).unwrap_or(u16::MAX)) else {
             continue;
         };
-        let row = if first + n == prompt.selected {
+        let row = if Some(first + n) == prompt.selected {
             selected
         } else {
             plain

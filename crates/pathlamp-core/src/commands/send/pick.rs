@@ -138,7 +138,7 @@ impl PaneSend {
         let name = send_command(tool);
         let stage = Arc::new(Mutex::new(Stage::Checking));
         let place = Place::default();
-        let ticket = lock(&pairs).start(tool);
+        let ticket = lock(&pairs).start();
         let inspect = Inspect {
             limit: panes::LIMIT + 1,
             look: Box::new({
@@ -158,11 +158,12 @@ impl PaneSend {
                     }
                     *stage = Stage::Sending;
                     let pair = Pair {
+                        ticket,
                         tool,
                         pane: found.id.clone(),
                         command: Some(found.command.clone()),
                     };
-                    lock(&pairs).finish(ticket, pair);
+                    lock(&pairs).finish(pair);
                     note(&place, named(found));
                     Ok(Flow::Continue)
                 }

@@ -15,6 +15,11 @@
 //! of a job is told on the status line by [`crate::user_output`], as of
 //! any user command's.
 //!
+//! Only a row that the reader has seen selected is taken, so that an
+//! Enter held down or pressed twice takes no other: rows that a job
+//! brought have to be drawn first ([`drawn`]), and after a refused pick no
+//! row is selected until the reader moves or changes the line.
+//!
 //! The text is here only, and goes when the prompt closes, for whatever
 //! reason ([`give_up`]). A job under way is taken back then, unless the
 //! text is on its way; an answer is taken from the job last started only.
@@ -38,6 +43,9 @@ const FIELD_LIMIT: usize = 40;
 /// What `prompt.accept` says while the list is read.
 const NOT_YET: &str = "no pane to pick yet";
 
+/// What it says when no row is selected and there is no other message.
+const CHOOSE: &str = "choose a pane: move to it, or type";
+
 /// What the open finder of panes holds.
 pub(crate) struct Picker {
     send: PaneSend,
@@ -45,9 +53,11 @@ pub(crate) struct Picker {
     /// The pane of each row of the finder's list.
     rows: Vec<usize>,
     step: Step,
-    /// The pane picked last, which stays selected when the list is read
-    /// again.
-    picked: Option<String>,
+    /// Whether the rows of the last list were on the screen.
+    drawn: bool,
+    /// Whether a pick was refused and nothing was chosen since: no row is
+    /// selected.
+    refused: bool,
 }
 
 enum Step {
@@ -79,6 +89,16 @@ impl Picker {
             _ if self.panes.is_empty() => Some(Note::NoOther),
             _ => None,
         }
+    }
+
+    /// Whether a row is selected.
+    pub(crate) fn selects(&self) -> bool {
+        !self.refused
+    }
+
+    /// Selects a row again, for a reader who moves in the list.
+    pub(crate) fn choose(&mut self) {
+        self.refused = false;
     }
 }
 
@@ -127,13 +147,16 @@ fn hits(
             json!({ "pattern": word, "candidates": candidates }),
         )?;
         let found = found["matches"].as_array().cloned().unwrap_or_default();
+        // Best first: the first of a pane's fields is its best.
+        let mut best: Vec<Option<(usize, &Value)>> = vec![None; panes.len()];
+        for m in &found {
+            let at = m["index"].as_u64().and_then(|at| usize::try_from(at).ok());
+            if let Some((at, slot)) = at.and_then(|at| Some((at, best.get_mut(at / FIELDS)?))) {
+                slot.get_or_insert((at % FIELDS, m));
+            }
+        }
         hits.retain_mut(|hit| {
-            // Best first: the first of the pane's fields is its best.
-            let best = found.iter().find_map(|m| {
-                let at = usize::try_from(m["index"].as_u64()?).ok()?;
-                (at / FIELDS == hit.pane).then_some((at % FIELDS, m))
-            });
-            let Some((field, m)) = best else {
+            let Some((field, m)) = best[hit.pane] else {
                 return false;
             };
             hit.score += m["score"].as_i64().unwrap_or(0);
@@ -200,7 +223,8 @@ pub(super) fn open(
         panes: Vec::new(),
         rows: Vec::new(),
         step: Step::Listing(job),
-        picked: None,
+        drawn: false,
+        refused: false,
     });
     mirror(ctx);
     Ok(())
@@ -217,7 +241,13 @@ pub(super) fn sync(ctx: &mut Context<'_, PromptState>) {
     };
     let line = prompt.text().to_owned();
     match hits(&panes, &line, |method, params| ctx.dispatch(method, params)) {
-        Ok(hits) => fill(ctx.state_mut(), &hits, glyphs, None),
+        Ok(hits) => {
+            let prompt = ctx.state_mut();
+            fill(prompt, &hits, glyphs);
+            if let Some(picker) = &mut prompt.finder.panes {
+                picker.choose();
+            }
+        }
         Err(error) => {
             refused(ctx, error);
         }
@@ -228,9 +258,8 @@ fn glyphs(view: Option<&mut ViewState>) -> Glyphs {
     view.map_or(Glyphs::Unicode, |view| view.glyphs)
 }
 
-/// Lists the panes of `hits`, the row of the pane `selected` selected, or
-/// the first.
-fn fill(prompt: &mut PromptState, hits: &[Hit], glyphs: Glyphs, selected: Option<&str>) {
+/// Lists the panes of `hits`, from the first row on.
+fn fill(prompt: &mut PromptState, hits: &[Hit], glyphs: Glyphs) {
     let finder = &mut prompt.finder;
     let Some(picker) = &mut finder.panes else {
         return;
@@ -240,16 +269,12 @@ fn fill(prompt: &mut PromptState, hits: &[Hit], glyphs: Glyphs, selected: Option
         .iter()
         .map(|hit| row(&picker.panes[hit.pane], &hit.positions, glyphs))
         .collect();
-    finder.selected = picker
-        .rows
-        .iter()
-        .position(|&pane| Some(picker.panes[pane].id.as_str()) == selected)
-        .unwrap_or(0);
+    finder.selected = 0;
 }
 
 /// `prompt.accept`: starts the send to the pane selected and answers its
-/// job; while that is under way, its job again. Without a row the prompt
-/// says so and stays open.
+/// job; while that is under way, its job again. Without a row to take the
+/// prompt says so and stays open.
 pub(super) fn accept(ctx: &mut Context<'_, PromptState>) -> Result<Accepted, Error> {
     let prompt = ctx.state_mut();
     let selected = prompt.finder.selected;
@@ -263,6 +288,7 @@ pub(super) fn accept(ctx: &mut Context<'_, PromptState>) -> Result<Accepted, Err
                 job: Some(job.id().to_owned()),
             });
         }
+        _ if picker.refused => return Err(choose(ctx)),
         Step::Listing(_) => NOT_YET,
         Step::Choosing if picker.panes.is_empty() => "there is no pane to pick",
         Step::Choosing => "no pane matches",
@@ -270,6 +296,9 @@ pub(super) fn accept(ctx: &mut Context<'_, PromptState>) -> Result<Accepted, Err
     let Some(&pane) = picker.rows.get(selected) else {
         return Err(refused(ctx, Error::nothing_to_do("prompt.no_match", none)));
     };
+    if !picker.drawn {
+        return Err(choose(ctx));
+    }
     let row = picker.panes[pane].clone();
     let send = picker.send.clone();
     let job = match send.send_to(ctx.registry_mut(), &row) {
@@ -281,10 +310,27 @@ pub(super) fn accept(ctx: &mut Context<'_, PromptState>) -> Result<Accepted, Err
     let line = prompt.text().to_owned();
     prompt.accept(&line);
     if let Some(picker) = &mut prompt.finder.panes {
-        picker.picked = Some(row.id);
         picker.step = Step::Sending(job);
     }
     Ok(Accepted { job: Some(id) })
+}
+
+/// The error for a list with no row the reader has chosen. Its message is
+/// the one shown, the reason of a refusal, so that it stays there.
+fn choose(ctx: &mut Context<'_, PromptState>) -> Error {
+    let shown = ctx
+        .other_state::<ViewState>()
+        .and_then(|view| view.message.clone());
+    let message = shown.unwrap_or_else(|| CHOOSE.to_owned());
+    refused(ctx, Error::nothing_to_do("prompt.no_match", message))
+}
+
+/// The open finder's rows were on the screen: from now on the one selected
+/// can be taken.
+pub(super) fn drawn(prompt: &mut PromptState) {
+    if let Some(picker) = &mut prompt.finder.panes {
+        picker.drawn = true;
+    }
 }
 
 /// Drops the send of the finder of panes, when it is open. Returns the job
@@ -325,6 +371,7 @@ fn job_finished(session: &mut Session, status: &Value) {
             match listed {
                 Some(panes) => {
                     picker.panes = panes;
+                    picker.drawn = false;
                     picker.step = Step::Choosing;
                     show(session);
                 }
@@ -334,6 +381,7 @@ fn job_finished(session: &mut Session, status: &Value) {
         Step::Sending(job) if status["job"] == job.id() => {
             let kind = status["error"]["data"]["kind"].as_str();
             if matches!(kind, Some("send.pane_gone" | "send.pane_changed")) {
+                picker.refused = true;
                 list_again(session);
             } else {
                 leave(session);
@@ -377,7 +425,7 @@ fn show(session: &mut Session) {
     let Some(picker) = &prompt.finder.panes else {
         return;
     };
-    let (panes, picked) = (picker.panes.clone(), picker.picked.clone());
+    let panes = picker.panes.clone();
     let hits = hits(&panes, &line, |method, params| {
         session.dispatch(method, params)
     })
@@ -385,7 +433,7 @@ fn show(session: &mut Session) {
     let Some(prompt) = session.state_mut::<PromptState>() else {
         return;
     };
-    fill(prompt, &hits, glyphs, picked.as_deref());
+    fill(prompt, &hits, glyphs);
     let line = prompt.line_view();
     view_state(session).prompt = line;
 }

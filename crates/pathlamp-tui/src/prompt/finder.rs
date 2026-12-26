@@ -356,6 +356,17 @@ pub(super) fn select(
     }
     let finder = &mut prompt.finder;
     let last = finder.list.len().saturating_sub(1);
+    if let Some(picker) = finder.panes.as_mut().filter(|picker| !picker.selects()) {
+        // The first move selects the row at the end it comes from.
+        if !finder.list.is_empty() {
+            picker.choose();
+            finder.selected = match direction {
+                Some(Direction::Back) => last,
+                _ => 0,
+            };
+        }
+        return Ok(());
+    }
     finder.selected = match direction {
         Some(Direction::Back) => finder.selected.saturating_sub(1),
         _ => (finder.selected + 1).min(last),

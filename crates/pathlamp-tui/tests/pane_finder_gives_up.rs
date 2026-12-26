@@ -1,6 +1,7 @@
 //! What the finder of panes drops when it closes or makes way with a job
 //! under way: the send that is not checked yet, the list that comes
-//! late, and what either would have said.
+//! late, and what either would have said; and what it says when there is
+//! no row to take.
 //!
 //! `zellij` is a stub. Each test runs again in a process of its own whose
 //! environment is made from nothing, with the stub's directory as the
@@ -66,7 +67,8 @@ struct Viewer {
 
 impl Viewer {
     /// The stub's list call leaves `listing`, waits while `hold_list` is
-    /// there and gives `panes.json` as it was when it was called; any
+    /// there and gives `panes.json` as it was when it was called; it holds
+    /// the list call after it when `hold_next` is there. Any
     /// other leaves `pasted` and waits while `hold_paste` is there.
     fn start(dir: PathBuf) -> Viewer {
         let script = format!(
@@ -74,6 +76,7 @@ impl Viewer {
              if [ \"$2\" = list-panes ]; then\n\
              panes=$(cat panes.json); : > listing\n\
              while [ -e hold_list ]; do sleep 0.02; done\n\
+             mv hold_next hold_list 2>/dev/null\n\
              printf '%s' \"$panes\"; exit 0\nfi\n\
              : > pasted\nwhile [ -e hold_paste ]; do sleep 0.02; done\n",
             dir.display()
@@ -184,6 +187,25 @@ impl Viewer {
         self.make("hold_list");
         self.ok("prompt.accept", json!({}));
         self.until("the check", |v| v.has("listing"));
+    }
+
+    /// Picks a pane that has changed, and waits for its new row.
+    fn pick_refused(&mut self) {
+        self.open_list();
+        self.panes("sh");
+        self.ok("prompt.accept", json!({}));
+        self.until("the new row", |v| v.all().contains("terminal_2  sh"));
+    }
+
+    /// `prompt.accept` with no row to take; returns what it says.
+    fn takes_none(&mut self) -> String {
+        let error = self.dispatch("prompt.accept", json!({})).unwrap_err();
+        assert_eq!(error["data"]["kind"], "prompt.no_match", "{error}");
+        let message = error["message"].as_str().unwrap().to_owned();
+        assert!(self.all().contains(&message), "{}", self.all());
+        self.settle();
+        assert!(!self.has("pasted"));
+        message
     }
 
     fn nothing_was_sent(&mut self) {
@@ -323,5 +345,65 @@ fn a_selection_too_long_to_send_opens_nothing() {
         assert_eq!(error["data"]["kind"], "send.too_long", "{error}");
         assert!(v.dispatch("prompt.abort", json!({})).is_err());
         assert!(!v.has("listing"));
+    });
+}
+
+#[test]
+fn accept_after_a_refusal_keeps_the_reason_and_without_one_says_to_choose() {
+    isolated(
+        "accept_after_a_refusal_keeps_the_reason_and_without_one_says_to_choose",
+        |mut v| {
+            v.pick_refused();
+            for _ in 0..2 {
+                assert!(v.takes_none().contains("now runs `sh`"));
+            }
+            // A key clears the reason; the cursor's moves choose nothing.
+            for key in ["left", "home", "right"] {
+                let key = pathlamp_keymap::parse(key).unwrap();
+                v.view.sender().send(Event::Key(key)).unwrap();
+                v.view.turn().unwrap();
+            }
+            assert!(!v.all().contains("now runs"), "{}", v.all());
+            assert!(v.takes_none().contains("choose a pane"));
+        },
+    );
+}
+
+#[test]
+fn accept_while_the_list_is_read_again_keeps_the_reason() {
+    isolated(
+        "accept_while_the_list_is_read_again_keeps_the_reason",
+        |mut v| {
+            v.open_list();
+            v.panes("sh");
+            v.make("hold_next");
+            v.ok("prompt.accept", json!({}));
+            v.until("the refusal", |v| v.all().contains("now runs `sh`"));
+            assert!(v.all().contains("listing panes"), "{}", v.all());
+            assert!(v.takes_none().contains("now runs `sh`"));
+            v.remove("hold_list");
+            v.until("the new row", |v| v.all().contains("terminal_2  sh"));
+            assert!(v.takes_none().contains("now runs `sh`"));
+        },
+    );
+}
+
+#[test]
+fn a_row_there_is_no_room_for_is_not_taken() {
+    isolated("a_row_there_is_no_room_for_is_not_taken", |mut v| {
+        let resize = |v: &mut Viewer, height| {
+            let size = Size { width: 120, height };
+            v.view.sender().send(Event::Resize(size)).unwrap();
+            v.view.turn().unwrap();
+        };
+        resize(&mut v, 2);
+        v.open();
+        v.settle();
+        let error = v.dispatch("prompt.accept", json!({})).unwrap_err();
+        assert_eq!(error["data"]["kind"], "prompt.no_match", "{error}");
+        resize(&mut v, 20);
+        assert!(v.all().contains("terminal_2  claude"), "{}", v.all());
+        v.ok("prompt.accept", json!({}));
+        v.until("the status", |v| v.all().contains("sent to terminal_2"));
     });
 }
