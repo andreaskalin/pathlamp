@@ -510,6 +510,8 @@ Platforms:
 
 Answers from a lower tier are shown at once and upgraded when a higher
 tier responds; the event `sym.upgraded` carries the better answer.
+A list that is shown is replaced in place, one revision higher, and the
+reader stays on the entry they were on.
 Within tier 1 there is no upgrade: for one language one source answers,
 tree-sitter when it is compiled in and has a query for the language,
 else the scopes. A source document's outline is the tier-0 answer

@@ -24,11 +24,14 @@
 //!   `config.toggle` names the option and its new value, `sel.yank`
 //!   says how much it copied, and following an external URL leaves
 //!   what the policy told ([`crate::external`]).
-//! * A definition or references asked before the project was indexed
-//!   is noted with the `sym.index` job it waits for, and asked again
-//!   when that job is done, unless the reader pressed a key or used the
-//!   mouse meanwhile ([`crate::indexing`]); this is the first thing a
-//!   dispatch does, so that its frame shows the answer.
+//! * A definition, references, callers or callees asked before the
+//!   project was indexed are noted with the `sym.index` job they wait
+//!   for, and asked again when that job is done
+//!   ([`crate::indexing`]). A definition followed in a file is, unless
+//!   the reader pressed a key or used the mouse meanwhile; this is the
+//!   first thing a dispatch does, so that its frame shows the answer. A
+//!   list is filled in, unless it was left, once the view has followed
+//!   the session.
 //! * A markdown document shown is asked for its implicit links once
 //!   per revision, and laid out again, keeping the view, in the turn
 //!   that collects the detection job ([`crate::implicit`]).
@@ -130,7 +133,7 @@ impl FrontEnd for Client {
     fn gesture(&mut self, session: &mut Session, mouse: Mouse) -> Option<bool> {
         let handled = crate::mouse::handle(self, session, mouse);
         if handled.is_some() {
-            view_of(session).indexing.forget();
+            view_of(session).indexing.acted();
         }
         handled
     }
@@ -260,7 +263,7 @@ fn pasted(client: &mut Client, session: &mut Session, text: &str, cut: bool) -> 
     if !crate::prompt::paste(session, text, cut) {
         return pending.then(|| client.dispatched(session));
     }
-    view_of(session).indexing.forget();
+    view_of(session).indexing.acted();
     Some(client.dispatched(session))
 }
 
@@ -336,6 +339,7 @@ fn catch_up(session: &mut Session, coloured: Option<bool>) {
     crate::help::fit(session);
     view::follow(session);
     crate::prompt::give_back(session);
+    crate::indexing::fill(session);
     view::follow_config(session);
     crate::format::refresh(session);
     crate::implicit::refresh(session);
@@ -388,7 +392,7 @@ fn tell_place(session: &mut Session) {
 /// restores it, whatever command or key made the jump. What the session
 /// holds is left alone while the view stays where it is, so a client
 /// that reports for itself is not overwritten.
-fn report_view(session: &mut Session) {
+pub(crate) fn report_view(session: &mut Session) {
     let view = view_of(session);
     let Some(position) = view.active().position() else {
         return;
