@@ -411,7 +411,10 @@ impl Viewer {
     /// (which names its command in backquotes, or says where a send
     /// went or what was paired).
     fn rows(&mut self) -> Vec<String> {
-        self.screen()
+        let mut screen = self.screen();
+        // The prompt's own line shows what is typed, an id too.
+        screen.pop();
+        screen
             .into_iter()
             .filter(|row| id_in(row).is_some() && !is_message(row))
             .collect()
