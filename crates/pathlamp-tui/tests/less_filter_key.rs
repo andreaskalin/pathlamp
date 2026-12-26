@@ -219,11 +219,11 @@ fn an_entry_of_the_list_opens_the_file_at_its_line() {
 }
 
 #[test]
-fn enter_in_a_document_still_scrolls_and_j_scrolls_in_a_list() {
+fn enter_in_a_document_still_goes_a_line_down_and_j_does_in_a_list() {
     let (mut view, _tmp) = viewing();
     let (file, _) = at(&mut view);
     key(&mut view, "enter");
-    assert_eq!(screen(&mut view)[1].trim_end(), "rhubarb");
+    assert!(last_row(&mut view).contains(" 2/11 "), "a line down");
     assert_eq!(at(&mut view).0, file);
     ampersand(&mut view);
     key(&mut view, "a enter j");
