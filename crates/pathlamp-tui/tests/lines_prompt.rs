@@ -1,0 +1,90 @@
+//! `prompt.open kind=lines` where the plain way of `less_filter_key.rs`
+//! does not go: over another search, with a paste, after the document
+//! moved under the prompt, and beside the directory pane.
+//!
+//! The viewer is 40 columns by 7 rows.
+
+use std::sync::mpsc;
+
+use pathlamp_core::Session;
+use pathlamp_layout::Glyphs;
+use pathlamp_term::{Caps, Overrides, detect};
+use pathlamp_tui::{Client, Event, EventLoop, Size, Viewing};
+use serde_json::{Value, json};
+use tempfile::TempDir;
+
+const TEXT: &str = "Alpha\nalpha\nx.y\nxzy\n5\n6\n7\n8\n9\n10\n11\n12\n";
+
+fn caps() -> Caps {
+    detect(&|_| None, &Overrides::default()).caps
+}
+
+fn viewing(text: &str) -> (EventLoop, TempDir) {
+    let tmp = tempfile::Builder::new()
+        .prefix("pathlamp-tui-lines-prompt-")
+        .tempdir()
+        .unwrap();
+    let path = tmp.path().join("lines.txt");
+    std::fs::write(&path, text).unwrap();
+    let session = Session::with_extensions(&[pathlamp_tui::register]);
+    let size = Size {
+        width: 40,
+        height: 7,
+    };
+    let mut view = EventLoop::new(session, Client::new_virtual(caps()), size);
+    view.open(path.to_str().unwrap(), Glyphs::Unicode).unwrap();
+    view.draw().unwrap();
+    (view, tmp)
+}
+
+fn dispatch(view: &mut EventLoop, method: &str, params: Value) -> Result<Value, Value> {
+    let (reply, answer) = mpsc::channel();
+    view.sender()
+        .send(Event::Command {
+            method: method.into(),
+            params,
+            reply: Some(reply),
+        })
+        .unwrap();
+    loop {
+        view.turn().unwrap();
+        if let Ok(result) = answer.try_recv() {
+            return result.map_err(|error| serde_json::to_value(error).unwrap());
+        }
+    }
+}
+
+fn ok(view: &mut EventLoop, method: &str, params: Value) -> Value {
+    dispatch(view, method, params).unwrap_or_else(|e| panic!("{method}: {e}"))
+}
+
+/// Opens the prompt and types `line`.
+fn typed(view: &mut EventLoop, line: &str) {
+    ok(view, "prompt.open", json!({"kind": "lines"}));
+    let insert = json!({"action": "insert", "text": line});
+    ok(view, "prompt.edit", insert);
+}
+
+/// The lines of the current document, a list of results.
+fn listed(view: &mut EventLoop) -> Vec<String> {
+    let info = ok(view, "session.info", json!({}));
+    let path = info["location"]["path"].as_str().unwrap();
+    assert!(path.starts_with("results:"), "no list of results: {path}");
+    let text = ok(view, "doc.text", json!({}));
+    let lines = text["text"].as_str().unwrap().lines();
+    lines.map(str::to_owned).collect()
+}
+
+#[test]
+fn case_is_judged_by_the_pattern_whatever_a_search_in_progress_has() {
+    let (mut view, _tmp) = viewing(TEXT);
+    let search = json!({"pattern": "x", "case": "sensitive", "word": true});
+    ok(&mut view, "search.start", search);
+    typed(&mut view, "alph");
+    ok(&mut view, "prompt.accept", json!({}));
+    assert_eq!(listed(&mut view), ["Alpha", "alpha"]);
+    ok(&mut view, "nav.back", json!({}));
+    typed(&mut view, "Alph");
+    ok(&mut view, "prompt.accept", json!({}));
+    assert_eq!(listed(&mut view), ["Alpha"]);
+}
