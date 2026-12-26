@@ -85,30 +85,70 @@ struct Style<'s> {
 /// `break` spans and joining at soft ones (see the module docs). `text`
 /// is the document text the spans' ranges index.
 pub(crate) fn spans(b: &mut Builder<'_>, text: &str, spans: &[Span]) {
-    walk(
-        b,
-        text,
-        spans,
-        Style {
-            class: "text",
-            link: None,
-        },
-    );
+    let joins_lines = b.joins_lines();
+    parts(spans, joins_lines, &mut |part| {
+        let Part { span: s, style, .. } = part;
+        let source = s.source.start.offset..s.source.end.offset;
+        match part.shows {
+            Shows::Space => b.push(" ", source, style.class, style.link),
+            Shows::Break => b.break_line(source.start, source.end),
+            Shows::Text => {
+                let aligned = if text.get(source.clone()) == Some(s.text.as_str()) {
+                    as_written(&s.text, source.start)
+                } else if b.is_delimited() {
+                    field::align(&s.text, text, source)
+                } else {
+                    align(&s.text, text, source, s.kind == SpanKind::Code)
+                };
+                for (g, range) in aligned {
+                    b.push(g, range, style.class, style.link);
+                }
+            }
+        }
+    });
 }
 
-fn walk(b: &mut Builder<'_>, text: &str, spans: &[Span], style: Style<'_>) {
-    for s in spans {
-        let link = s.link.as_ref().map(|l| l.id.as_str()).or(style.link);
-        let source = s.source.start.offset..s.source.end.offset;
+/// A span without spans in it, and what a line has of it.
+pub(crate) struct Part<'s> {
+    pub span: &'s Span,
+    pub shows: Shows,
+    style: Style<'s>,
+}
+
+/// What a line has of a [`Part`].
+pub(crate) enum Shows {
+    /// The span's text.
+    Text,
+    /// A space, for a line ending that joins the lines around it.
+    Space,
+    /// The end of the line.
+    Break,
+}
+
+/// Calls `f` with the parts of `spans` in order, `joins_lines` saying
+/// whether a soft break is a space (see the module docs).
+pub(crate) fn parts<'s>(spans: &'s [Span], joins_lines: bool, f: &mut dyn FnMut(Part<'s>)) {
+    let style = Style {
+        class: "text",
+        link: None,
+    };
+    walk(spans, joins_lines, style, f);
+}
+
+fn walk<'s>(spans: &'s [Span], joins_lines: bool, style: Style<'s>, f: &mut dyn FnMut(Part<'s>)) {
+    for span in spans {
+        let link = span.link.as_ref().map(|l| l.id.as_str()).or(style.link);
         let in_image = style.class == IMAGE;
-        if s.is_soft_break() && b.joins_lines() && !in_image {
-            b.push(" ", source, style.class, link);
-            continue;
-        } else if s.kind == SpanKind::Break {
-            b.break_line(source.start, source.end);
+        if span.kind == SpanKind::Break {
+            let joined = span.is_soft_break() && joins_lines && !in_image;
+            f(Part {
+                span,
+                shows: if joined { Shows::Space } else { Shows::Break },
+                style: Style { link, ..style },
+            });
             continue;
         }
-        let class = match (s.class.as_deref(), s.kind) {
+        let class = match (span.class.as_deref(), span.kind) {
             _ if in_image => IMAGE,
             (Some(class), _) => class,
             (_, SpanKind::Code) => "code.inline",
@@ -119,19 +159,15 @@ fn walk(b: &mut Builder<'_>, text: &str, spans: &[Span], style: Style<'_>) {
             (_, SpanKind::Strike) => "strike",
             _ => style.class,
         };
-        if s.children.is_empty() {
-            let aligned = if text.get(source.clone()) == Some(s.text.as_str()) {
-                as_written(&s.text, source.start)
-            } else if b.is_delimited() {
-                field::align(&s.text, text, source)
-            } else {
-                align(&s.text, text, source, s.kind == SpanKind::Code)
-            };
-            for (g, range) in aligned {
-                b.push(g, range, class, link);
-            }
+        let style = Style { class, link };
+        if span.children.is_empty() {
+            f(Part {
+                span,
+                shows: Shows::Text,
+                style,
+            });
         } else {
-            walk(b, text, &s.children, Style { class, link });
+            walk(&span.children, joins_lines, style, f);
         }
     }
 }
