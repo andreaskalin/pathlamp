@@ -101,6 +101,26 @@ fn a_cut_off_deletion_for_the_store_is_recovered_from() {
     assert!(faults.is_empty(), "{}", faults.join("\n"));
 }
 
+/// Taking the terminal over again deletes the pictures, and the write
+/// fails: what a normal end does then.
+#[test]
+fn pictures_whose_deletion_could_not_be_written_are_deleted_the_next_time() {
+    let mut bench = Bench::new();
+    bench.show_and_send(&[whole(&picture(10, 5, 900), 0, 2)]);
+    for room in [0, 5, 20] {
+        let mut taken = vec![0; room];
+        let given_back = bench.engine.give_back(&mut taken.as_mut_slice());
+        assert!(given_back.is_err());
+        bench.terminal.feed(&taken);
+        bench.terminal.cut_off();
+    }
+    let mut bytes = Vec::new();
+    bench.engine.give_back(&mut bytes).unwrap();
+    bench.terminal.feed(&bytes);
+    assert!(bench.terminal.is_clean());
+    assert_eq!(bench.restore(), "");
+}
+
 #[derive(Debug, Clone)]
 struct Part {
     picture: usize,

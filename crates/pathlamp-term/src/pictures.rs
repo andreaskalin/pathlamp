@@ -534,6 +534,13 @@ impl Engine {
         bytes
     }
 
+    /// [`Engine::restore`], written on `out`: what could not be written is
+    /// not forgotten, and is there for the next time.
+    pub fn give_back(&mut self, out: &mut dyn Write) -> io::Result<()> {
+        out.write_all(&self.restore())?;
+        out.flush()
+    }
+
     fn delete_all(&self) -> Vec<u8> {
         let mut bytes = Vec::new();
         if self.cut {
