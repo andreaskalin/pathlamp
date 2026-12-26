@@ -19,12 +19,14 @@ so that large diagrams are easier to read and look as their author meant.
   Source over 50 kB and SVG over 8 MB are refused.
 * Order of falling back: picture, text drawing, source.
 * The option `draw.mermaid` (`auto`, `text`, `source`; default `auto`).
-  `view.draw` goes on switching between drawing and source.
+  `=` shows the source, as for the text drawing.
 * The diagram has mermaid-svg's dark or light theme, by the background.
 * `merman` is the alternative if mermaid-svg stops being kept up: it has
   limits, but adds 14 to 26 MB.
 * **Contract (the orchestrator, before dispatch):** the hidden mode, in
   the process model; the option.
+* **The font for its labels** is one more to bundle: its licence is read
+  and met as in mathematics (P120).
 
 ## Acceptance criteria
 

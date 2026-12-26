@@ -18,22 +18,27 @@ pane, press Ctrl-Z and quit, and nothing is left on the screen.
 * The ways are chosen in `docs/research/diagrams-maths-images.md`:
   mermaid as text first, since that is the shorter path; formulas and
   images as pictures; mermaid as pictures last.
-* Each stage is useful alone. The milestone can stop after the second
-  story, after mathematics or after images.
+* Each stage is useful alone. The milestone can stop after mermaid-source,
+  after the formulas or after images.
 * Pictures need the kitty graphics protocol: kitty, or zellij 0.45.0 or
   later on the remote host. They never work over mosh, and not in tmux.
 * All drawing goes through one new pure crate, `pathlamp-draw`. The
   renderers are young crates: no other crate of ours names one.
 * What cannot be drawn shows its source, and no error.
-* ⚠️ Before mathematics, Andreas decides on the font licence OFL-1.1.
-  In picture-output he looks at the result in his real chain: the study
-  saw only a kitty without a real screen.
+* **`=` goes between as shown and as written**, for the whole document.
+* Fonts and young libraries are allowed on the terms of P120.
+* ⚠️ Andreas: the first publish of `pathlamp-draw` is by hand, before the
+  first release that has it (diagram-text-crate).
+* ⚠️ In picture-output Andreas looks at the result in his real chain: the
+  study saw only a kitty without a real screen.
 
 ## Stories
 
 * [x] [How diagrams, mathematics and images are drawn](milestone-6-diagrams-maths-images/drawing-study.md) — 3 pts
-* [ ] [Mermaid diagrams are drawn as text](milestone-6-diagrams-maths-images/mermaid-diagrams.md) — 8 pts
-* [ ] [The source of a drawn block is a key away](milestone-6-diagrams-maths-images/mermaid-source.md) — 3 pts
+* [ ] [A mermaid diagram becomes rows of text](milestone-6-diagrams-maths-images/diagram-text-crate.md) — 3 pts
+* [ ] [Mermaid diagrams are drawn as text](milestone-6-diagrams-maths-images/mermaid-diagrams.md) — 5 pts
+* [ ] [Markdown can be seen as it is written](milestone-6-diagrams-maths-images/markdown-as-written.md) — 5 pts (Andreas, 2026-12-26)
+* [ ] [Drawing a block hides nothing from search and copy](milestone-6-diagrams-maths-images/mermaid-source.md) — 3 pts
 * [ ] [pathlamp knows whether the terminal shows pictures](milestone-6-diagrams-maths-images/picture-capability.md) — 3 pts
 * [ ] [The terminal crate sends, places and removes pictures](milestone-6-diagrams-maths-images/picture-output.md) — 5 pts
 * [ ] [Formulas are known as formulas](milestone-6-diagrams-maths-images/formulas-in-the-model.md) — 3 pts
@@ -42,4 +47,4 @@ pane, press Ctrl-Z and quit, and nothing is left on the screen.
 * [ ] [Images are shown where the terminal can](milestone-6-diagrams-maths-images/images-in-the-terminal.md) — 5 pts
 * [ ] [Mermaid diagrams are drawn as pictures where the terminal can](milestone-6-diagrams-maths-images/mermaid-as-pictures.md) — 8 pts
 
-Total: 51 pts
+Total: 56 pts

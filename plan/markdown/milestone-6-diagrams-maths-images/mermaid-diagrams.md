@@ -10,10 +10,7 @@ so that I need no browser to understand it.
   shows that text is the shorter path (Andreas's condition of
   2026-10-27): no picture support, font or cell size is needed. It also
   works over mosh and in tmux.
-* New pure crate `pathlamp-draw`. Its first function takes the source of
-  a diagram, a width and a glyph set, and gives rows of runs with a role
-  each, or a reason why not. It wraps `vt-mermaid` 0.6; nobody else
-  depends on that crate.
+* The rows come from `pathlamp-draw` (diagram-text-crate).
 * Drawing runs on a worker: a hard diagram took 390 ms. The client asks
   with its width and keeps the answers by block, revision and width.
   Until one comes the source is shown.
@@ -25,11 +22,10 @@ so that I need no browser to understand it.
 * A type the crate does not draw (pie, mind map) shows its source, as
   today, with no error on the screen.
 * Labels are sanitised like all text of a file.
-* **Contract (the orchestrator, before dispatch):** the crate
-  `pathlamp-draw`; drawings in the layout options; `doc.draw path block
-  as=text width?`; the option `view.draw` (default true); the classes
-  `diagram.node`, `diagram.edge`, `diagram.label`, `diagram.group`; the
-  minimum Rust version 1.92 (today 1.88).
+* **Contract (the orchestrator, before dispatch):** drawings in the
+  layout options; `doc.draw path block as=text width?`; the option
+  `view.draw` (default true); the classes `diagram.node`,
+  `diagram.edge`, `diagram.label`, `diagram.group`.
 
 ## Acceptance criteria
 
@@ -50,9 +46,9 @@ so that I need no browser to understand it.
 
 ## Execution notes
 
-* **Crates:** pathlamp-draw (new), pathlamp-layout, pathlamp-core,
+* **Crates:** pathlamp-layout, pathlamp-core,
   pathlamp-theme, pathlamp-tui.
-* **Depends on:** drawing-study.
+* **Depends on:** diagram-text-crate.
 * **Commands:** `doc.draw`.
 * **Split roles** (P100).
 * **Model:** opus.
