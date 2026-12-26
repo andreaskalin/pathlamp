@@ -708,3 +708,227 @@ fn a_red_run_that_ends_leaves_no_checkout_and_the_next_step_keeps_its_evidence()
             .join("output.txt");
     assert!(kept.exists(), "{}", kept.display());
 }
+
+// Only the tests of what the commit changed are run
+// (red-runs-the-commits-own-tests).
+
+/// The test programs of `alpha` and `beta` in [`Workspace::marked`], by
+/// the mark each leaves when it runs.
+const EVERY_MARK: [&str; 12] = [
+    "alpha_lib_unit",
+    "alpha_bin_unit",
+    "alpha_doc",
+    "alpha_first",
+    "alpha_second",
+    "alpha_dir_root",
+    "alpha_dir_part",
+    "alpha_renamed",
+    "beta_lib_unit",
+    "beta_doc",
+    "beta_first",
+    "beta_second",
+];
+
+impl Workspace {
+    /// Two packages whose every test leaves a mark in `ran/` when it
+    /// runs, and then fails, so that what a red check ran can be read.
+    ///
+    /// `alpha` has a library with a doc test, a binary, and the
+    /// integration tests `first_target` (with a module in the directory
+    /// of its name), `second_target`, `dir_target` (`main.rs` and a
+    /// module) and `renamed_target` (declared in the manifest). `beta`
+    /// has a library and integration tests with two of the same names.
+    fn marked() -> Self {
+        let tmp = tempfile::Builder::new()
+            .prefix("xtask-red-marked-")
+            .tempdir()
+            .unwrap();
+        let ws = Workspace(tmp);
+        ws.git(&["init", "-q"]);
+        let manifest = |name: &str| {
+            format!("[package]\nname = \"{name}\"\nversion = \"0.1.0\"\nedition = \"2024\"\n")
+        };
+        ws.write(
+            "Cargo.toml",
+            "[workspace]\nmembers = [\"crates/alpha\", \"crates/beta\"]\nresolver = \"3\"\n",
+        );
+        ws.write(".gitignore", "target\nbuild\nran\n");
+
+        ws.write(
+            "crates/alpha/Cargo.toml",
+            &format!(
+                "{}\n[[test]]\nname = \"renamed_target\"\npath = \"tests/odd_file.rs\"\n",
+                manifest("alpha")
+            ),
+        );
+        ws.library("alpha", false);
+        ws.write(
+            "crates/alpha/src/bin/tool.rs",
+            &format!("fn main() {{}}\n\n{}", ws.test("alpha_bin_unit", false)),
+        );
+        ws.write("crates/alpha/src/notes.md", "notes\n");
+        ws.first_target(false);
+        ws.write("crates/alpha/tests/first_target/helper.rs", "// helper\n");
+        ws.write(
+            "crates/alpha/tests/second_target.rs",
+            &ws.test("alpha_second", false),
+        );
+        ws.write(
+            "crates/alpha/tests/dir_target/main.rs",
+            &format!("mod part;\n\n{}", ws.test("alpha_dir_root", false)),
+        );
+        ws.write(
+            "crates/alpha/tests/dir_target/part.rs",
+            &ws.test("alpha_dir_part", false),
+        );
+        ws.write(
+            "crates/alpha/tests/odd_file.rs",
+            &ws.test("alpha_renamed", false),
+        );
+        ws.write("crates/alpha/tests/common/mod.rs", "// shared\n");
+        ws.write("crates/alpha/tests/data/input.txt", "input\n");
+        ws.write("crates/alpha/tests/data/page.md", "# input\n");
+        ws.write("crates/alpha/snapshots/screen.snap", "screen\n");
+        ws.write("crates/alpha/README.md", "# alpha\n");
+        ws.write("crates/alpha/docs/guide.md", "# guide\n");
+        ws.write("crates/alpha/proptest-regressions/lib.txt", "cc 1\n");
+
+        ws.write("crates/beta/Cargo.toml", &manifest("beta"));
+        ws.library("beta", false);
+        ws.write(
+            "crates/beta/tests/first_target.rs",
+            &ws.test("beta_first", false),
+        );
+        ws.write(
+            "crates/beta/tests/second_target.rs",
+            &ws.test("beta_second", false),
+        );
+        ws.commit("base");
+        ws
+    }
+
+    /// The statements that leave the mark `name`.
+    fn mark(&self, name: &str) -> String {
+        let ran = self.0.path().join("ran");
+        format!(
+            "std::fs::create_dir_all(r\"{0}\").unwrap();\nstd::fs::write(r\"{0}/{name}\", \"\").unwrap();\n",
+            ran.display()
+        )
+    }
+
+    /// The source of a test that leaves the mark `name`, then passes or
+    /// fails.
+    fn test(&self, name: &str, passes: bool) -> String {
+        format!(
+            "#[test]\nfn {name}_marks() {{\n{}assert!({passes});\n}}\n",
+            self.mark(name)
+        )
+    }
+
+    /// The library of `package`: a doc test and a unit test.
+    fn library(&self, package: &str, passes: bool) {
+        let doc: String = format!(
+            "{}assert!({passes});\n",
+            self.mark(&format!("{package}_doc"))
+        )
+        .lines()
+        .map(|line| format!("/// {line}\n"))
+        .collect();
+        self.write(
+            &format!("crates/{package}/src/lib.rs"),
+            &format!(
+                "/// ```\n{doc}/// ```\npub fn one() -> u32 {{\n    1\n}}\n\n{}",
+                self.test(&format!("{package}_lib_unit"), passes)
+            ),
+        );
+    }
+
+    fn first_target(&self, passes: bool) {
+        self.write(
+            "crates/alpha/tests/first_target.rs",
+            &format!(
+                "#[path = \"first_target/helper.rs\"]\nmod helper;\n\n{}",
+                self.test("alpha_first", passes)
+            ),
+        );
+    }
+
+    /// Changes each of `files` by a line that is a comment where the
+    /// file has any.
+    fn change(&self, files: &[&str]) {
+        for file in files {
+            let path = self.0.path().join(file);
+            let mut text = fs::read_to_string(&path).unwrap();
+            text.push_str(if file.ends_with(".rs") {
+                "// changed\n"
+            } else {
+                "# changed\n"
+            });
+            fs::write(path, text).unwrap();
+        }
+    }
+
+    /// Commits a change of `files` as a red commit, checks it, and
+    /// returns what `red` said and the marks its tests left.
+    fn check_change(&self, files: &[&str]) -> (Output, Vec<String>) {
+        self.change(files);
+        self.commit(&format!("red: changes {}", files.join(" ")));
+        self.check_last()
+    }
+
+    fn check_last(&self) -> (Output, Vec<String>) {
+        let ran = self.0.path().join("ran");
+        let _ = fs::remove_dir_all(&ran);
+        let out = self.red("HEAD~1..HEAD");
+        let mut marks: Vec<String> = fs::read_dir(&ran)
+            .map(|dir| {
+                dir.map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+                    .collect()
+            })
+            .unwrap_or_default();
+        marks.sort();
+        (out, marks)
+    }
+
+    /// The commit that changes `files` is red, the tests run are those
+    /// of `expected`, and the failing tests named are those.
+    fn assert_runs(&self, files: &[&str], expected: &[&str]) {
+        let (out, marks) = self.check_change(files);
+        let report = text(&out);
+        let mut expected = expected.to_vec();
+        expected.sort();
+        assert_eq!(marks, expected, "run for {files:?}\n{report}");
+        assert!(out.status.success(), "{files:?}\n{report}");
+        for mark in EVERY_MARK.iter().filter(|m| !m.ends_with("_doc")) {
+            assert_eq!(
+                report.contains(&format!("{mark}_marks")),
+                expected.contains(mark),
+                "{mark} for {files:?}\n{report}"
+            );
+        }
+    }
+}
+
+#[test]
+fn a_changed_integration_test_runs_that_test_program_only() {
+    let ws = Workspace::marked();
+    ws.assert_runs(&["crates/alpha/tests/first_target.rs"], &["alpha_first"]);
+}
+
+#[test]
+fn a_file_in_the_directory_of_a_tests_name_runs_that_test() {
+    let ws = Workspace::marked();
+    let dir = ["alpha_dir_root", "alpha_dir_part"];
+    ws.assert_runs(&["crates/alpha/tests/dir_target/main.rs"], &dir);
+    ws.assert_runs(&["crates/alpha/tests/dir_target/part.rs"], &dir);
+    ws.assert_runs(
+        &["crates/alpha/tests/first_target/helper.rs"],
+        &["alpha_first"],
+    );
+}
+
+#[test]
+fn the_targets_of_the_manifest_say_which_test_a_file_is_the_root_of() {
+    let ws = Workspace::marked();
+    ws.assert_runs(&["crates/alpha/tests/odd_file.rs"], &["alpha_renamed"]);
+}
