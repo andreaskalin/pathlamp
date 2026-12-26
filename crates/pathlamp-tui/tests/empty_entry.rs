@@ -109,3 +109,102 @@ fn an_empty_entry_among_long_ones_is_stepped_to_and_followed() {
         assert_eq!(at(&mut view), in_file(3), "wrap {wrap}, {sideways}");
     }
 }
+
+// ----- a click
+
+#[test]
+fn a_click_on_the_first_column_of_an_empty_row_follows_it() {
+    for entry in EMPTY {
+        let (mut view, _dir) = list();
+        click(&mut view, 1, row_of(entry));
+        assert_eq!(at(&mut view), in_file(LINES[entry - 1]), "entry {entry}");
+    }
+}
+
+#[test]
+fn with_line_numbers_the_cell_to_click_is_the_first_of_the_text() {
+    for entry in EMPTY {
+        let (mut view, _dir) = list();
+        ok(
+            &mut view,
+            "config.set",
+            json!({ "name": "view.line_numbers", "value": true }),
+        );
+        let (col, _) = cell_of(&mut view, "alpha", 0);
+        click(&mut view, col, row_of(entry));
+        assert_eq!(at(&mut view), in_file(LINES[entry - 1]), "entry {entry}");
+    }
+}
+
+#[test]
+fn a_click_on_an_empty_row_under_a_wrapped_entry_follows_it() {
+    let (mut view, _dir) = long_and_empty(true);
+    // Row 2 is the first entry; the second takes three rows.
+    click(&mut view, 1, 6);
+    assert_eq!(at(&mut view), in_file(3));
+}
+
+// ----- hints
+
+/// The labels `hints.show` gave, in order, and the line each leads to.
+fn hinted(view: &mut EventLoop) -> Vec<(String, u64)> {
+    let shown = dispatch(view, "hints.show", json!({}));
+    assert!(shown.is_ok(), "{shown:?}");
+    shown.unwrap()["labels"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|label| {
+            let target = label["target"].as_str().unwrap();
+            (
+                label["label"].as_str().unwrap().to_owned(),
+                target.rsplit_once(':').unwrap().1.parse().unwrap(),
+            )
+        })
+        .collect()
+}
+
+#[test]
+fn every_empty_entry_on_the_screen_gets_a_hint_drawn_on_its_row() {
+    let (mut view, _dir) = list();
+    let hints = hinted(&mut view);
+    let lines: Vec<u64> = hints.iter().map(|hint| hint.1).collect();
+    assert_eq!(lines, LINES);
+    let rows = screen(&mut view);
+    for entry in EMPTY {
+        let row = &rows[usize::from(row_of(entry)) - 1];
+        assert_eq!(row.trim_end(), hints[entry - 1].0, "entry {entry}");
+    }
+}
+
+#[test]
+fn typing_the_hint_of_an_empty_entry_opens_its_line() {
+    for entry in EMPTY {
+        let (mut view, _dir) = list();
+        let label = hinted(&mut view)[entry - 1].0.clone();
+        key(&mut view, &label);
+        assert_eq!(at(&mut view), in_file(LINES[entry - 1]), "entry {entry}");
+    }
+}
+
+#[test]
+fn a_list_of_only_empty_entries_is_given_hints() {
+    let (mut view, _dir) = filtered(ALL_EMPTY, "^$", WIDTH, HEIGHT);
+    key(&mut view, "f");
+    assert_eq!(screen(&mut view)[1..5], ["a", "s", "d", ""]);
+    key(&mut view, "s");
+    assert_eq!(at(&mut view), in_file(2));
+}
+
+/// Twelve rows of thirty empty entries are on the screen; labels for
+/// twelve are of two keys, wider than the entry's one cell.
+#[test]
+fn only_the_empty_entries_on_the_screen_get_hints_whole_labels_too() {
+    let (mut view, _dir) = filtered(&"\n".repeat(30), "^$", WIDTH, HEIGHT);
+    let hints = hinted(&mut view);
+    let lines: Vec<u64> = hints.iter().map(|hint| hint.1).collect();
+    assert_eq!(lines, (1..=12).collect::<Vec<_>>());
+    let labels: Vec<&str> = hints.iter().map(|hint| hint.0.as_str()).collect();
+    assert!(labels.iter().all(|label| label.len() == 2), "{labels:?}");
+    assert_eq!(screen(&mut view)[1..13], labels[..]);
+}
