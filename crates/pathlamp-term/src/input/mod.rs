@@ -27,6 +27,11 @@
 //! device a slice at a time ([`tty::InputDevice::wait`]) rather than in
 //! a read, which nothing could interrupt.
 //!
+//! Before a suspend ([`crate::suspend`]) pathlamp waits for the answers it
+//! is owed, with the terminal still in raw mode. Keys, pastes and mouse
+//! gestures that come meanwhile are dropped: they are not meant for
+//! pathlamp, and cannot be given to the shell.
+//!
 //! Before exit, [`quiesce`] waits, still in raw mode, until the
 //! terminal has been quiet for a moment, so that a reply on its way is
 //! read and dropped here rather than echoed by the terminal once it is
@@ -38,6 +43,7 @@ mod decode;
 mod mouse;
 
 use std::io;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
 use std::sync::{Condvar, Mutex, MutexGuard};
 use std::thread;
@@ -98,6 +104,26 @@ fn pause_state() -> MutexGuard<'static, Pause> {
     PAUSE.lock().unwrap_or_else(|e| e.into_inner())
 }
 
+/// How many [`Dropping`] there are.
+static DROPPING: AtomicUsize = AtomicUsize::new(0);
+
+/// While it lives, the keys, pastes and mouse gestures the terminal sends
+/// are read and dropped; replies are taken as always.
+pub(crate) struct Dropping(());
+
+/// What is typed from now on is not for pathlamp any more, which only
+/// waits to give the terminal away.
+pub(crate) fn drop_keys() -> Dropping {
+    DROPPING.fetch_add(1, Ordering::SeqCst);
+    Dropping(())
+}
+
+impl Drop for Dropping {
+    fn drop(&mut self) {
+        DROPPING.fetch_sub(1, Ordering::SeqCst);
+    }
+}
+
 /// When a [`Reader`] last received bytes.
 static LAST_INPUT: Mutex<Option<Instant>> = Mutex::new(None);
 
@@ -118,7 +144,12 @@ pub enum Input {
 }
 
 enum Chunk {
-    Bytes(Vec<u8>),
+    Bytes {
+        bytes: Vec<u8>,
+        /// Whether they came while there was a [`Dropping`], however much
+        /// later they are decoded.
+        dropped: bool,
+    },
     Resized,
     Failed(io::Error),
 }
@@ -129,6 +160,8 @@ pub struct Reader {
     decoder: Decoder,
     /// Since when the decoder waits for this part of a graphics reply.
     cut: Option<(CutGraphics, Instant)>,
+    /// Whether what is decoded now came to be dropped.
+    dropping: bool,
 }
 
 impl Reader {
@@ -160,6 +193,7 @@ impl Reader {
             chunks,
             decoder: Decoder::default(),
             cut: None,
+            dropping: false,
         })
     }
 
@@ -170,7 +204,7 @@ impl Reader {
         loop {
             for token in self.decoder.by_ref() {
                 self.cut = None;
-                if let Some(input) = take(token) {
+                if let Some(input) = take(token, self.dropping) {
                     return Ok(input);
                 }
             }
@@ -179,7 +213,8 @@ impl Reader {
                 Some(wait) => match self.chunks.recv_timeout(wait) {
                     Ok(chunk) => Ok(chunk),
                     Err(RecvTimeoutError::Timeout) => {
-                        if let Some(input) = self.decoder.flush().and_then(take) {
+                        let token = self.decoder.flush();
+                        if let Some(input) = token.and_then(|token| take(token, self.dropping)) {
                             return Ok(input);
                         }
                         continue;
@@ -188,7 +223,10 @@ impl Reader {
                 },
             }?;
             match chunk {
-                Chunk::Bytes(bytes) => self.decoder.feed(&bytes),
+                Chunk::Bytes { bytes, dropped } => {
+                    self.dropping = dropped;
+                    self.decoder.feed(&bytes);
+                }
                 Chunk::Resized => {
                     query::resized();
                     let size = tty::size()?;
@@ -263,13 +301,15 @@ fn paused_while_asked() {
     state.paused = false;
 }
 
-/// What `token` is for the reader's caller, if anything.
-fn take(token: Token) -> Option<Input> {
+/// What `token` is for the reader's caller, if anything; only a reply is
+/// taken when what came is `dropped`.
+fn take(token: Token, dropped: bool) -> Option<Input> {
     match token {
+        Token::Reply(reply) => query::answer(reply).then_some(Input::CapsChanged),
+        _ if dropped => None,
         Token::Key(key) => Some(Input::Event(Event::Key(key))),
         Token::Paste(text) => Some(Input::Event(Event::Paste(text))),
         Token::PasteCut(text) => Some(Input::PasteCut(text)),
-        Token::Reply(reply) => query::answer(reply).then_some(Input::CapsChanged),
         Token::Mouse(event) => Some(Input::Mouse(event)),
         Token::Ignored => None,
     }
@@ -313,7 +353,8 @@ fn read(mut device: tty::InputDevice, chunks: &Sender<Chunk>) {
             let chunk = match output {
                 Output::Bytes(bytes) => {
                     *LAST_INPUT.lock().unwrap_or_else(|e| e.into_inner()) = Some(Instant::now());
-                    Chunk::Bytes(bytes)
+                    let dropped = DROPPING.load(Ordering::SeqCst) > 0;
+                    Chunk::Bytes { bytes, dropped }
                 }
                 Output::Resize => Chunk::Resized,
             };
@@ -383,9 +424,12 @@ mod tests {
     #[test]
     fn a_key_and_a_paste_reach_the_caller_as_events() {
         let key = crossterm::event::KeyEvent::new(KeyCode::Char('j'), KeyModifiers::NONE);
-        assert_eq!(take(Token::Key(key)), Some(Input::Event(Event::Key(key))));
         assert_eq!(
-            take(Token::Paste("hi".into())),
+            take(Token::Key(key), false),
+            Some(Input::Event(Event::Key(key)))
+        );
+        assert_eq!(
+            take(Token::Paste("hi".into()), false),
             Some(Input::Event(Event::Paste("hi".into())))
         );
     }
@@ -393,7 +437,7 @@ mod tests {
     #[test]
     fn a_cut_paste_reaches_the_caller_said_to_be_cut() {
         assert_eq!(
-            take(Token::PasteCut("hi".into())),
+            take(Token::PasteCut("hi".into()), false),
             Some(Input::PasteCut("hi".into()))
         );
     }
@@ -416,7 +460,7 @@ mod tests {
                 at,
             },
         ] {
-            assert_eq!(take(Token::Mouse(event)), Some(Input::Mouse(event)));
+            assert_eq!(take(Token::Mouse(event), false), Some(Input::Mouse(event)));
         }
     }
 
@@ -424,7 +468,10 @@ mod tests {
     fn the_bytes_of_a_click_and_a_wheel_tick_are_gestures_for_the_caller() {
         let mut decoder = Decoder::default();
         decoder.feed(b"\x1b[<0;9;4M\x1b[<0;9;4mj\x1b[<65;10;10M");
-        let inputs: Vec<Input> = decoder.by_ref().filter_map(take).collect();
+        let inputs: Vec<Input> = decoder
+            .by_ref()
+            .filter_map(|token| take(token, false))
+            .collect();
         let j = crossterm::event::KeyEvent::new(KeyCode::Char('j'), KeyModifiers::NONE);
         assert_eq!(
             inputs,
@@ -453,7 +500,7 @@ mod tests {
     #[cfg(unix)]
     fn next_bytes(chunks: &Receiver<Chunk>, wait: Duration) -> Option<Vec<u8>> {
         match chunks.recv_timeout(wait) {
-            Ok(Chunk::Bytes(bytes)) => Some(bytes),
+            Ok(Chunk::Bytes { bytes, .. }) => Some(bytes),
             Ok(Chunk::Resized) => panic!("a resize from a pipe"),
             Ok(Chunk::Failed(error)) => panic!("{error}"),
             Err(_) => None,
@@ -485,7 +532,7 @@ mod tests {
 
     #[test]
     fn what_is_ignored_reaches_nobody() {
-        assert_eq!(take(Token::Ignored), None);
+        assert_eq!(take(Token::Ignored, false), None);
     }
 
     #[cfg(unix)]
@@ -551,5 +598,42 @@ mod tests {
             paused,
             "pause returned before the running reader had paused"
         );
+    }
+
+    /// A reader of `chunks`, each with whether it came to be dropped, whose
+    /// terminal then closes; what it gives until then.
+    fn reads(chunks: &[(&str, bool)]) -> Vec<Input> {
+        let (sender, receiver) = mpsc::channel();
+        for (bytes, dropped) in chunks {
+            let bytes = bytes.as_bytes().to_vec();
+            let chunk = Chunk::Bytes {
+                bytes,
+                dropped: *dropped,
+            };
+            sender.send(chunk).unwrap_or_else(|_| panic!("no reader"));
+        }
+        drop(sender);
+        let mut reader = Reader {
+            chunks: receiver,
+            decoder: Decoder::default(),
+            cut: None,
+            dropping: false,
+        };
+        std::iter::from_fn(|| reader.read().ok()).collect()
+    }
+
+    fn key(c: char) -> Input {
+        let key = crossterm::event::KeyEvent::new(KeyCode::Char(c), KeyModifiers::NONE);
+        Input::Event(Event::Key(key))
+    }
+
+    #[test]
+    fn what_came_to_be_dropped_is_dropped_whenever_it_is_decoded() {
+        let paste = "\x1b[200~text\x1b[201~";
+        let click = "\x1b[<0;3;4M\x1b[<0;3;4m";
+        assert_eq!(reads(&[(paste, false), (click, false)]).len(), 2);
+        let dropped = [("a", false), ("q", true), (paste, true), (click, true)];
+        assert_eq!(reads(&dropped), [key('a')]);
+        assert_eq!(reads(&[("q", true), ("b", false)]), [key('b')]);
     }
 }

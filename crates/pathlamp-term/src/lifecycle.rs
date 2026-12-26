@@ -107,6 +107,8 @@ use crate::{mouse, panics, pictures, query, suspend, title};
 pub(crate) struct State {
     pub(crate) entered: bool,
     pub(crate) suspended: bool,
+    /// How many times it was given back by a suspend.
+    pub(crate) suspends: u64,
     pub(crate) mouse_allowed: bool,
     pub(crate) mouse: bool,
     /// Whether the session writes a window title and uses the title
@@ -134,6 +136,7 @@ const FULL: Screen = Screen {
 static STATE: Mutex<State> = Mutex::new(State {
     entered: false,
     suspended: false,
+    suspends: 0,
     mouse_allowed: false,
     mouse: false,
     title_allowed: false,

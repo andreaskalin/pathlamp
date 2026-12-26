@@ -730,6 +730,12 @@ pub(crate) fn settle_until(limit: Option<Instant>) {
     }
 }
 
+/// Whether an answer is owed ([`Engine::owed_until`]).
+pub(crate) fn is_owed() -> bool {
+    let owed = |engine: &Engine| engine.owed_until(Instant::now());
+    engine().as_ref().and_then(owed).is_some()
+}
+
 /// The terminal was resized, or may have been while another program had
 /// it: the cell size is asked for again before the next frame, where
 /// the terminal said that it shows pictures.
