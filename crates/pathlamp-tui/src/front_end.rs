@@ -336,6 +336,7 @@ fn catch_up(session: &mut Session, coloured: Option<bool>) {
     crate::help::fit(session);
     view::follow(session);
     crate::prompt::give_back(session);
+    crate::indexing::fill(session);
     view::follow_config(session);
     crate::format::refresh(session);
     crate::implicit::refresh(session);
@@ -388,7 +389,7 @@ fn tell_place(session: &mut Session) {
 /// restores it, whatever command or key made the jump. What the session
 /// holds is left alone while the view stays where it is, so a client
 /// that reports for itself is not overwritten.
-fn report_view(session: &mut Session) {
+pub(crate) fn report_view(session: &mut Session) {
     let view = view_of(session);
     let Some(position) = view.active().position() else {
         return;
