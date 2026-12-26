@@ -101,24 +101,24 @@ impl Ctx<'_> {
             let range = self.fit(offsets, floor, within);
             let span = match &ast.value {
                 NodeValue::Text(t) => {
+                    let t = self.text_of(node, t);
                     if let (true, Some(last)) = (mergeable, out.last_mut())
                         && last.source.end.offset == range.start.offset
                     {
-                        last.text.push_str(t);
+                        last.text.push_str(&t);
                         last.source.end = range.end;
                         continue;
                     }
                     mergeable = true;
-                    out.push(Span::new(SpanKind::Text, range, t.as_ref()));
+                    out.push(Span::new(SpanKind::Text, range, t));
                     continue;
                 }
                 NodeValue::SoftBreak => Span::line_break(range, false),
                 NodeValue::LineBreak => Span::line_break(range, true),
-                NodeValue::Code(c) => {
-                    Span::new(SpanKind::Code, range, c.literal.as_str()).with_class("code.inline")
-                }
+                NodeValue::Code(c) => Span::new(SpanKind::Code, range, self.written(&c.literal))
+                    .with_class("code.inline"),
                 NodeValue::HtmlInline(h) => {
-                    Span::new(SpanKind::Text, range, h.as_str()).with_class("html.inline")
+                    Span::new(SpanKind::Text, range, self.written(h)).with_class("html.inline")
                 }
                 NodeValue::Emph(_) | NodeValue::Strong(_) | NodeValue::Strikethrough(_) => {
                     let kind = match ast.value {
@@ -127,16 +127,20 @@ impl Ctx<'_> {
                         _ => SpanKind::Strike,
                     };
                     if depth >= MAX_SPAN_DEPTH {
-                        Span::new(SpanKind::Text, range, plain_text(node))
+                        Span::new(SpanKind::Text, range, self.plain_text(node))
                     } else {
                         Span::new(kind, range, "").with_children(self.level(node, range, depth + 1))
                     }
                 }
                 NodeValue::Link(l) => {
                     let raw = &self.text.text()[range.start.offset..range.end.offset];
-                    let link = links::link(raw, &l.url, &l.title);
+                    let link = if raw.starts_with('[') {
+                        links::link(raw, &self.unescaped(&l.url), &self.unescaped(&l.title))
+                    } else {
+                        links::link(raw, &self.written(&l.url), "")
+                    };
                     if depth >= MAX_SPAN_DEPTH {
-                        Span::new(SpanKind::Text, range, plain_text(node))
+                        Span::new(SpanKind::Text, range, self.plain_text(node))
                     } else {
                         Span::new(SpanKind::Link, range, "")
                             .with_children(self.level(node, range, depth + 1))
@@ -144,8 +148,8 @@ impl Ctx<'_> {
                     }
                 }
                 NodeValue::Image(l) => {
-                    let alt = plain_text(node);
-                    let link = links::image(&l.url, &alt);
+                    let alt = self.plain_text(node);
+                    let link = links::image(&self.unescaped(&l.url), &alt);
                     let children = if depth < MAX_SPAN_DEPTH {
                         leaves(self.level(node, range, depth + 1))
                     } else {
@@ -159,7 +163,7 @@ impl Ctx<'_> {
                     let raw = &self.text.text()[range.start.offset..range.end.offset];
                     Span::new(SpanKind::Link, range, raw)
                         .with_class("footnote.ref")
-                        .with_link(links::footnote(&r.name))
+                        .with_link(links::footnote(&self.written(&r.name)))
                 }
                 // Replaced by the gfm-extras story.
                 _ => {
@@ -195,6 +199,40 @@ impl Ctx<'_> {
         start - spaces.count()
     }
 
+    /// The text `t` of the text node `node`. comrak reads the escapes in every
+    /// text but that of an autolink.
+    fn text_of(&self, node: Node<'_>, t: &str) -> String {
+        if self.paired.is_none() {
+            return t.to_string();
+        }
+        let is_autolink = |link: Node<'_>| {
+            let ast = link.data();
+            matches!(ast.value, NodeValue::Link(_))
+                && !self.read[self.offsets(ast.sourcepos).0..].starts_with('[')
+        };
+        if node.parent().is_some_and(is_autolink) {
+            self.written(t)
+        } else {
+            self.unescaped(t)
+        }
+    }
+
+    /// The plain text below `node`: text and code literals, breaks as `"\n"`,
+    /// inline HTML literally.
+    fn plain_text(&self, node: Node<'_>) -> String {
+        let mut out = String::new();
+        for n in node.descendants().skip(1) {
+            match &n.data.borrow().value {
+                NodeValue::Text(t) => out.push_str(&self.text_of(n, t)),
+                NodeValue::Code(c) => out.push_str(&self.written(&c.literal)),
+                NodeValue::HtmlInline(h) => out.push_str(&self.written(h)),
+                NodeValue::SoftBreak | NodeValue::LineBreak => out.push('\n'),
+                _ => {}
+            }
+        }
+        out
+    }
+
     /// Turn byte offsets into a range inside `within` and not before
     /// `floor`.
     fn fit(&self, (a, b): (usize, usize), floor: usize, within: Range) -> Range {
@@ -220,22 +258,6 @@ fn leaves(spans: Vec<Span>) -> Vec<Span> {
             _ => leaves(span.children),
         })
         .collect()
-}
-
-/// The plain text below `node`: text and code literals, breaks as `"\n"`,
-/// inline HTML literally.
-fn plain_text(node: Node<'_>) -> String {
-    let mut out = String::new();
-    for n in node.descendants().skip(1) {
-        match &n.data.borrow().value {
-            NodeValue::Text(t) => out.push_str(t),
-            NodeValue::Code(c) => out.push_str(&c.literal),
-            NodeValue::HtmlInline(h) => out.push_str(h),
-            NodeValue::SoftBreak | NodeValue::LineBreak => out.push('\n'),
-            _ => {}
-        }
-    }
-    out
 }
 
 #[cfg(test)]

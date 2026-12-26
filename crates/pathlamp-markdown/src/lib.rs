@@ -49,7 +49,8 @@
 //!   holds per column the display width of the widest cell's plain text
 //!   (`WidthOptions::default()`), unwrapped. In a cell and in the paragraph
 //!   right above a table `\|` is read as `|`, also in code, and its source
-//!   has the backslash. A backslash that is escaped itself escapes no pipe.
+//!   has the backslash. A pipe after a backslash that is escaped itself belongs
+//!   to the cell too, as in GitHub's parser, and `\\|` is read as anywhere else.
 //!   Past half a million missing cells in a document, or as many as it has
 //!   bytes, comrak ends the table: the rows after that are a paragraph.
 //!   Cell spans never overlap, and a span with text never has an empty range.
@@ -84,6 +85,9 @@
 //! * NUL bytes are replaced by a space before parsing: comrak would
 //!   substitute the three-byte U+FFFD and shift every later column of
 //!   the line. The text in the store is untouched.
+//! * comrak ends a cell at the pipe of a `\\|`, and what is then a cell too
+//!   many is not shown. It is given one other character of three bytes for a
+//!   `\\|`, which is put back in what it reads.
 //! * comrak takes the link reference definitions at the start of a paragraph
 //!   or a setext heading out of it. It is asked to leave them in the tree, and
 //!   the block starts at the first of them; its spans start after the last. It

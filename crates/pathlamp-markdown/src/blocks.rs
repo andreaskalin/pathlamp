@@ -179,29 +179,93 @@ fn plain_text(spans: &[Span]) -> String {
         .collect()
 }
 
+/// A character that can stand for each `\\|` of `s`, a pipe after an even
+/// number of backslashes, or `None` if `s` has no such pipe.
+///
+/// GitHub's parser takes a pipe right after any backslash for a part of its
+/// table cell, and comrak ends the cell there if the backslash is escaped
+/// itself: cells that are too many for the table then hide the rest of the
+/// row. So comrak gets another character for it, as long as the `\\|` and
+/// punctuation as well, which makes no difference outside a table. It is one
+/// that `s` does not have, not as an entity either; a text with all of them
+/// is left as it is.
+fn stand_in(s: &str) -> Option<char> {
+    if !s.contains(r"\\|") {
+        return None;
+    }
+    let s = s.to_ascii_lowercase();
+    // Marks of old manuscripts.
+    ('\u{2e00}'..='\u{2e2e}').find(|&mark| {
+        let code = u32::from(mark);
+        let written = [mark.to_string(), format!("{code:x}"), code.to_string()];
+        written.iter().all(|mark| !s.contains(mark))
+    })
+}
+
+/// `s` with `paired` for the last two backslashes and the pipe wherever an
+/// even number of backslashes is before a pipe.
+fn stand_for_pairs(s: &str, paired: char) -> String {
+    let mut out = String::with_capacity(s.len());
+    for part in s.split_inclusive('|') {
+        let before = part.strip_suffix('|').unwrap_or(part);
+        let backslashes = before.len() - before.trim_end_matches('\\').len();
+        if before.len() < part.len() && backslashes > 0 && backslashes % 2 == 0 {
+            out.push_str(&before[..before.len() - 2]);
+            out.push(paired);
+        } else {
+            out.push_str(part);
+        }
+    }
+    out
+}
+
 pub(crate) struct Ctx<'t> {
     pub(crate) text: &'t TextStore,
-    /// The text as comrak reads it, byte for byte: a NUL is a space.
+    /// The text as comrak reads it, byte for byte: a NUL is a space, and a
+    /// `\\|` is `paired`.
     pub(crate) read: Cow<'t, str>,
+    /// What stands for a `\\|` in `read` (see [`stand_in`]).
+    pub(crate) paired: Option<char>,
     /// The last position given: the next is counted on from there.
     known: Cell<Pos>,
 }
 
 impl<'t> Ctx<'t> {
     pub(crate) fn new(text: &'t TextStore) -> Self {
-        let read = if text.text().contains('\0') {
-            text.text().replace('\0', " ").into()
-        } else {
-            text.text().into()
-        };
+        let mut read = Cow::from(text.text());
+        if read.contains('\0') {
+            read = read.replace('\0', " ").into();
+        }
+        let paired = stand_in(&read);
+        if let Some(paired) = paired {
+            read = stand_for_pairs(&read, paired).into();
+        }
         Ctx {
             text,
             read,
+            paired,
             known: Cell::new(Pos {
                 offset: 0,
                 line: 1,
                 col: 1,
             }),
+        }
+    }
+
+    /// `text`, which comrak has read the escapes in, with what a `\\|` is.
+    pub(crate) fn unescaped(&self, text: &str) -> String {
+        self.put_back(text, r"\|")
+    }
+
+    /// `text`, which comrak has as it is written, with each `\\|` again.
+    pub(crate) fn written(&self, text: &str) -> String {
+        self.put_back(text, r"\\|")
+    }
+
+    fn put_back(&self, text: &str, pair: &str) -> String {
+        match self.paired {
+            Some(paired) => text.replace(paired, pair),
+            None => text.to_string(),
         }
     }
 
@@ -314,7 +378,8 @@ impl<'t> Ctx<'t> {
                 },
             },
             NodeValue::CodeBlock(c) => {
-                let lang = c.info.split_whitespace().next().map(str::to_string);
+                let info = self.unescaped(&c.info);
+                let lang = info.split_whitespace().next().map(str::to_string);
                 BlockKind::Code {
                     lang: if c.fenced { lang } else { None },
                     fence: c
@@ -338,7 +403,7 @@ impl<'t> Ctx<'t> {
             NodeValue::ThematicBreak(_) => BlockKind::Rule,
             NodeValue::HtmlBlock(_) => BlockKind::Html,
             NodeValue::FootnoteDefinition(f) => BlockKind::Footnote {
-                label: f.name.clone(),
+                label: self.written(&f.name),
             },
             _ => return None,
         };
