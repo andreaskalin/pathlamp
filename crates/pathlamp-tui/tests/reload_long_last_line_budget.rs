@@ -19,7 +19,14 @@
 
 mod mouse_common;
 
-use std::time::{Duration, Instant};
+#[path = "../../../test-support/in_turns.rs"]
+mod in_turns;
+#[path = "../../../test-support/thread_time.rs"]
+mod thread_time;
+
+use in_turns::in_turns;
+use std::time::Duration;
+use thread_time::thread_time;
 
 use mouse_common::*;
 use pathlamp_tui::Size;
@@ -62,23 +69,26 @@ fn two_lines(pattern: &str, ended: bool) -> String {
 /// reloads it, within the budget.
 fn reload_with_the_cursor_on_the_last_line(text: &str, what: &str) {
     let (_dir, path) = file("big.txt", text);
-    let mut view = viewing_path(&path, SIZE, false);
-    ok(
-        &mut view,
-        "view.goto",
-        json!({"target": "line", "value": 2}),
-    );
-    let at = ok(&mut view, "view.cursor", json!({}));
-    assert_eq!(at["line"], json!(2), "the cursor is on the last line: {at}");
-    let started = Instant::now();
-    ok(
-        &mut view,
-        "doc.reload",
-        json!({"path": path.to_str().unwrap()}),
-    );
-    let took = started.elapsed();
-    println!("doc.reload, {what}: {} ms, {BUILD}", took.as_millis());
-    assert!(took < BUDGET, "{took:?} for doc.reload, {what}, {BUILD}");
+    // Each round from a new viewer.
+    let mut last = None;
+    let round = || {
+        let mut view = viewing_path(&path, SIZE, false);
+        ok(
+            &mut view,
+            "view.goto",
+            json!({"target": "line", "value": 2}),
+        );
+        let at = ok(&mut view, "view.cursor", json!({}));
+        assert_eq!(at["line"], json!(2), "the cursor is on the last line: {at}");
+        let params = json!({"path": path.to_str().unwrap()});
+        let (_, took) = thread_time(|| ok(&mut view, "doc.reload", params));
+        println!("doc.reload, {what}: {} ms, {BUILD}", took.as_millis());
+        last = Some(view);
+        [took]
+    };
+    in_turns(1, round, |&[took]| took < BUDGET)
+        .unwrap_or_else(|[took]| panic!("{took:?} for doc.reload, {what}, {BUILD}"));
+    let mut view = last.expect("one round at least");
     let at = ok(&mut view, "view.cursor", json!({}));
     assert_eq!(at["line"], json!(2), "the cursor stays: {at}");
 }

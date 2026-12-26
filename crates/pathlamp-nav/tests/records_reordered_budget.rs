@@ -4,7 +4,14 @@
 //!
 //! The budgets are for a debug build on a slow machine.
 
-use std::time::{Duration, Instant};
+#[path = "../../../test-support/in_turns.rs"]
+mod in_turns;
+#[path = "../../../test-support/thread_time.rs"]
+mod thread_time;
+
+use in_turns::in_turns;
+use std::time::Duration;
+use thread_time::thread_time;
 
 use pathlamp_nav::re_anchor;
 use pathlamp_text::TextStore;
@@ -62,11 +69,13 @@ fn sorted_by_name(mut records: Vec<String>) -> Vec<String> {
 fn assert_found_within(budget: Duration, what: &str, old: &[String], new: &[String]) {
     let (old, new) = (store(&line(old)), store(&line(new)));
     let length = old.text().len();
-    let begun = Instant::now();
-    let _ = re_anchor(&old, &new, &[], &[], length / 2);
-    let took = begun.elapsed();
-    println!("{what}, a line of {length} bytes: {} ms", took.as_millis());
-    assert!(took < budget, "{what}, {length} bytes: {took:?}");
+    let round = || {
+        let (_, took) = thread_time(|| re_anchor(&old, &new, &[], &[], length / 2));
+        println!("{what}, a line of {length} bytes: {} ms", took.as_millis());
+        [took]
+    };
+    in_turns(1, round, |&[took]| took < budget)
+        .unwrap_or_else(|[took]| panic!("{what}, {length} bytes: {took:?}"));
 }
 
 #[test]

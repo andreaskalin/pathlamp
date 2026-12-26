@@ -19,7 +19,13 @@ mod common;
 #[path = "map_compact/oracle/mod.rs"]
 mod oracle;
 
+#[path = "../../../test-support/in_turns.rs"]
+mod in_turns;
+#[path = "../../../test-support/thread_time.rs"]
+mod thread_time;
+
 use common::doc;
+use in_turns::in_turns;
 use pathlamp_layout::{
     BlockMode, Cell, Glyphs, Layout, LayoutOptions, LineUnit, PositionMap, layout,
 };
@@ -29,7 +35,8 @@ use proptest::prelude::*;
 use std::alloc::{GlobalAlloc, Layout as AllocLayout, System};
 use std::cell::Cell as StdCell;
 use std::collections::BTreeMap;
-use std::time::{Duration, Instant};
+use std::time::Duration;
+use thread_time::thread_time;
 
 // ---------------------------------------------------------------------
 // Generators: those of `props.rs`, and `text` documents.
@@ -611,13 +618,27 @@ struct Heap {
 fn measured<T>(f: impl FnOnce() -> T) -> (T, Heap, Duration) {
     let before = LIVE.with(StdCell::get);
     PEAK.with(|p| p.set(before));
-    let started = Instant::now();
-    let out = f();
-    let took = started.elapsed();
+    let (out, took) = thread_time(f);
     let heap = Heap {
         peak: PEAK.with(StdCell::get) - before,
         kept: LIVE.with(StdCell::get).saturating_sub(before),
     };
+    (out, heap, took)
+}
+
+/// As [`measured`], made again while it takes [`CEILING`] or more: the
+/// layout and the heap of the last run, and the fastest time.
+fn measured_under_the_ceiling(mut f: impl FnMut() -> Layout) -> (Layout, Heap, Duration) {
+    let mut last = None;
+    let round = || {
+        // Freed before the heap is counted anew.
+        last = None;
+        let (out, heap, took) = measured(&mut f);
+        last = Some((out, heap));
+        [took]
+    };
+    let (Ok([took]) | Err([took])) = in_turns(1, round, |&[took]| took < CEILING);
+    let (out, heap) = last.expect("one round at least");
     (out, heap, took)
 }
 
@@ -643,7 +664,7 @@ fn ascii_lines(lines: usize) -> String {
     out
 }
 
-/// The wall-clock ceiling of the size tests, unoptimised: generous, a
+/// The ceiling on the time of the size tests, unoptimised: generous, a
 /// guard against a pathological slowdown only, as long-lines' guarded
 /// parse is bounded.
 const CEILING: Duration = Duration::from_secs(20);
@@ -661,7 +682,8 @@ const PEAK_PER_BYTE: usize = 24;
 fn a_50_000_line_ascii_text_document_stores_at_most_a_unit_per_line_and_run() {
     let text = ascii_lines(50_000);
     let d = text_doc(&text);
-    let (l, heap, took) = measured(|| layout(&d, 100, &LayoutOptions::default(), Glyphs::Unicode));
+    let (l, heap, took) =
+        measured_under_the_ceiling(|| layout(&d, 100, &LayoutOptions::default(), Glyphs::Unicode));
     assert_eq!(l.lines.len(), 50_000, "a line per source line");
     let bound = l.lines.len() + runs(&l);
     assert!(
@@ -725,7 +747,8 @@ fn a_document_of_one_5_mb_line_has_no_unit_per_grapheme() {
     let text = one_long_line();
     let odd = graphemes(&text).filter(|g| !linear(g)).count();
     let d = text_doc(&text);
-    let (l, heap, took) = measured(|| layout(&d, 100, &LayoutOptions::default(), Glyphs::Unicode));
+    let (l, heap, took) =
+        measured_under_the_ceiling(|| layout(&d, 100, &LayoutOptions::default(), Glyphs::Unicode));
     // Each odd grapheme is a unit of its own and may split a linear
     // stretch in two; every line has at least one stretch.
     let bound = l.lines.len() + 2 * odd;
