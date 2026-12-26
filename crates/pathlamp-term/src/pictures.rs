@@ -709,4 +709,19 @@ mod tests {
         session.show(&[once.clone(), once.clone()]);
         assert_eq!(count(&session.send(), "p"), 1);
     }
+
+    /// Four cells by two are two by two when a cell is twice as wide, and
+    /// a part of them is another part.
+    #[test]
+    fn a_picture_that_is_whole_cells_of_a_new_size_too_is_placed_anew() {
+        let mut session = Session::new();
+        let shown = [placed(&picture(4, 2, 100), 2, 2)];
+        session.show(&shown);
+        session.send();
+        session.set_cell(20, 20);
+        let frame = session.show(&shown);
+        assert_eq!(count(&frame, "d"), 1, "{frame:?}");
+        assert!(frame.contains("w=40,h=40,c=2,r=2"), "{frame:?}");
+        assert_eq!(count(&session.send(), "t"), 0, "sent again");
+    }
 }
