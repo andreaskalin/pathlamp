@@ -42,7 +42,7 @@
 //! engine, behind [`arm`], [`skip`], [`report`], [`answer`] and
 //! [`settle`]; the input reader ([`crate::input`]) hands it every reply.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, VecDeque};
 use std::io::{self, Write};
 use std::sync::{Condvar, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
@@ -275,10 +275,13 @@ struct Question {
     wanted: bool,
     /// When it was last asked.
     sent: Option<Instant>,
-    /// How many times it was asked without a reply. A reply too late to
-    /// count is one all the same, so that it does not stand for the
-    /// reply to a later question.
-    unanswered: u32,
+    /// Whether no reply has come since. The first one ends the waiting,
+    /// although it may be to a question before: that one's own may have
+    /// been lost, and would be waited for after every question.
+    open: bool,
+    /// When it was asked each time that no reply has come to: so many may
+    /// still come. One that nobody asked for counts for nothing.
+    owed: VecDeque<Instant>,
 }
 
 impl Engine {
@@ -355,8 +358,9 @@ impl Engine {
         if !wanted || sources.images != Source::Query || sources.cell_size == Source::Override {
             return None;
         }
-        self.question.unanswered += 1;
         self.question.sent = Some(now);
+        self.question.open = true;
+        self.question.owed.push_back(now);
         Some(Query::CellSize.bytes())
     }
 
@@ -368,9 +372,21 @@ impl Engine {
     }
 
     /// The deadline, while the batch or the question after a resize is
-    /// out and not over at `now`; the later one when both are.
+    /// out and not over at `now`; the later one when both are. The
+    /// question is over with the first reply after it.
     pub fn deadline(&self, now: Instant) -> Option<Instant> {
         self.batch_deadline(now).max(self.question_deadline(now))
+    }
+
+    /// Until when answers may come that are still owed at `now`: to the
+    /// batch while it is not over, and to every question after a resize
+    /// that was sent within the timeout, also when a reply has closed the
+    /// last one ([`Engine::deadline`]). An answer that was lost longer ago
+    /// is owed no more.
+    pub fn owed_until(&self, now: Instant) -> Option<Instant> {
+        let last = self.question.owed.back().map(|sent| *sent + self.timeout);
+        self.batch_deadline(now)
+            .max(last.filter(|until| now < *until))
     }
 
     fn batch_deadline(&self, now: Instant) -> Option<Instant> {
@@ -380,19 +396,27 @@ impl Engine {
 
     fn question_deadline(&self, now: Instant) -> Option<Instant> {
         let deadline = self.question.sent? + self.timeout;
-        (self.question.unanswered > 0 && now < deadline).then_some(deadline)
+        (self.question.open && now < deadline).then_some(deadline)
     }
 
     /// Takes `reply` if it answers an open query of a batch that is
-    /// not over at `now`, or the question for the cell size after a
-    /// resize, and returns whether that changed the caps.
+    /// not over at `now`, or may answer a question for the cell size
+    /// after a resize and comes in the time of the last one, and returns
+    /// whether that changed the caps.
     pub fn answer(&mut self, reply: Reply, now: Instant) -> bool {
         if let Reply::CellSize(size) = reply
-            && self.question.unanswered > 0
+            && !self.question.owed.is_empty()
         {
-            let in_time = self.question_deadline(now).is_some();
-            self.question.unanswered -= 1;
-            if !in_time {
+            self.question.open = false;
+            let in_time = |sent| now < sent + self.timeout;
+            // It is taken for the answer to the first one that is not too
+            // old for it: an answer that was lost does not make a later one
+            // count as missing.
+            let owed = &mut self.question.owed;
+            let to = owed.iter().position(|sent| in_time(*sent)).unwrap_or(0);
+            owed.remove(to);
+            // Of several in time the last one counts.
+            if !self.question.sent.is_some_and(in_time) {
                 return false;
             }
             let before = self.report.caps.cell_size;
@@ -679,22 +703,37 @@ pub fn answer(reply: Reply) -> bool {
     changed
 }
 
-/// Waits until the batch and the question after a resize are over:
-/// answered, or the deadline passed. Returns at once when neither is
-/// out. The replies are read meanwhile by whoever reads the input, which
+/// Waits until all answers have come that are owed
+/// ([`Engine::owed_until`]), or can come no more. Returns at once when none
+/// is. The replies are read meanwhile by whoever reads the input, which
 /// must still be running.
 pub fn settle() {
+    settle_until(None);
+}
+
+/// [`settle`], but not past `limit`.
+pub(crate) fn settle_until(limit: Option<Instant>) {
     let mut guard = engine();
     while let Some(deadline) = guard
         .as_ref()
-        .and_then(|engine| engine.deadline(Instant::now()))
+        .and_then(|engine| engine.owed_until(Instant::now()))
     {
-        let wait = deadline.saturating_duration_since(Instant::now());
+        let until = limit.map_or(deadline, |limit| limit.min(deadline));
+        let wait = until.saturating_duration_since(Instant::now());
+        if wait.is_zero() {
+            return;
+        }
         guard = ANSWERED
             .wait_timeout(guard, wait)
             .unwrap_or_else(|poisoned| poisoned.into_inner())
             .0;
     }
+}
+
+/// Whether an answer is owed ([`Engine::owed_until`]).
+pub(crate) fn is_owed() -> bool {
+    let owed = |engine: &Engine| engine.owed_until(Instant::now());
+    engine().as_ref().and_then(owed).is_some()
 }
 
 /// The terminal was resized, or may have been while another program had

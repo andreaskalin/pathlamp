@@ -9,7 +9,7 @@
   **one full build at a time** (`xtask ci`, `red`), none with less than
   120 GB free, and whoever edits `plan/README.md` says so first.
 * **Done:** drawing-study, diagram-text-crate (the crate `pathlamp-draw`),
-  picture-capability.
+  picture-capability, picture-output (not called by the viewer yet).
 * **In progress: mermaid-diagrams**, branch of that name in
   `../pathlamp-wt/mermaid`. The contract and the tests are written
   (scaffold `c2137251`, eight `red:` commits up to `a345a72f`, 49 failing
@@ -22,18 +22,11 @@
   **before** the merge, with random sequences compared with `main`, as for
   every change to the view; `red` for the implementer's own red commits;
   `ci`; merge; a demo file for Andreas.
-* **mermaid-diagrams is implemented**, a drawing belongs to the text of its
-  block (`7ad660aa`), and the opus review is done: no difference for
-  documents without diagrams in 747 random walks against `main`, five
-  defects with diagrams, each with a failing test. They are with the
-  implementer (the worst: 200 diagrams in one list hold the screen for
-  0.6 s). Then: the diff read, `red`, `ci`, merge, a demo file.
-* **picture-output is implemented** (`../pathlamp-wt/picture-output`,
-  `630dc85f`), tried in kitty and zellij. An opus review of
-  it and of picture-capability runs in `../pathlamp-wt/output-review`. Known: the red commit
-  `4eb0cbd2` lacks an import and does not compile; `0d164a5e`, the next, does
-  and fails. Accepted, `red` will say so. Then: findings mended, `red`,
-  `ci`, merge.
+* **mermaid-diagrams is implemented and reviewed twice** (`fa29933a`): a
+  drawing belongs to the text of its block; no difference from `main` for
+  documents without diagrams in 1,123 random walks. Two low defects of the
+  second review are with the implementer. Then `red` (each red commit),
+  `ci`, merge, a demo file.
 * **The next two stories are adjusted against the code** and split: see
   "Adjusted" in markdown-as-written and mermaid-source. For the
   implementer of mermaid-diagrams: `drawn_search_copy.rs` pins what
