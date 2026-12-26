@@ -2,6 +2,9 @@
 //! files it changes belong to. A pure function of the files and of the
 //! packages and targets of `cargo metadata`.
 
+use std::collections::BTreeSet;
+use std::path::Path;
+
 use crate::workspace::{Package, Target};
 
 /// One file a commit changes.
@@ -12,17 +15,33 @@ pub struct Change {
 }
 
 /// The test programs chosen.
-pub struct Choice;
+pub struct Choice {
+    /// The integration tests, by package and target name.
+    tests: BTreeSet<(String, String)>,
+}
 
 impl Choice {
     /// Whether the test program of this target runs.
-    pub fn runs(&self, _package: &str, _name: &str, _kind: &str) -> bool {
-        false
+    pub fn runs(&self, package: &str, name: &str, kind: &str) -> bool {
+        kind == "test"
+            && self
+                .tests
+                .contains(&(package.to_string(), name.to_string()))
     }
 }
 
-pub fn choose(_changes: &[Change], _packages: &[Package], _targets: &[Target]) -> Choice {
-    Choice
+pub fn choose(changes: &[Change], _packages: &[Package], targets: &[Target]) -> Choice {
+    let tests = targets
+        .iter()
+        .filter(|target| target.kind == "test")
+        .filter(|target| {
+            changes
+                .iter()
+                .any(|change| Path::new(&change.file) == target.src)
+        })
+        .map(|target| (target.package.clone(), target.name.clone()))
+        .collect();
+    Choice { tests }
 }
 
 #[cfg(test)]
