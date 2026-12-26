@@ -184,6 +184,53 @@ fn assert_sends(dir: &Path, send: impl Fn(&mut EventLoop)) {
     }
 }
 
+#[test]
+fn user_send_typed_in_the_command_prompt_sends_the_selection() {
+    isolated(
+        "user_send_typed_in_the_command_prompt_sends_the_selection",
+        |dir| {
+            assert_sends(dir, |view| {
+                typed(view, SEND);
+                wait_sent(view);
+            });
+        },
+    );
+}
+
+#[test]
+fn the_list_of_panes_opened_from_the_command_prompt_sends_the_selection() {
+    isolated(
+        "the_list_of_panes_opened_from_the_command_prompt_sends_the_selection",
+        |dir| {
+            assert_sends(dir, |view| {
+                typed(view, OPEN);
+                wait_listed(view);
+                key(view, "enter");
+                wait_sent(view);
+            });
+        },
+    );
+}
+
+#[test]
+fn the_list_of_panes_opened_by_a_command_sends_the_selection() {
+    isolated(
+        "the_list_of_panes_opened_by_a_command_sends_the_selection",
+        |dir| {
+            assert_sends(dir, |view| {
+                ok(
+                    view,
+                    "prompt.open",
+                    json!({ "kind": "panes", "template": "bare" }),
+                );
+                wait_listed(view);
+                key(view, "enter");
+                wait_sent(view);
+            });
+        },
+    );
+}
+
 // What is right already: the text a selection made without the keyboard
 // is sent as, which the tests above expect of one made with them.
 
