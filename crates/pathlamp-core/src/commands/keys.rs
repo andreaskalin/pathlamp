@@ -57,8 +57,8 @@ impl KeysState {
 #[derive(Deserialize, JsonSchema)]
 struct EffectiveParams {
     /// The context to resolve: `document`, `toc`, `dir`, `results`,
-    /// `prompt`, `hints`, `select`, `help`, `cursor` or `record`. Omitted:
-    /// `document`.
+    /// `prompt`, `hints`, `select`, `help`, `cursor`, `record` or `link`.
+    /// Omitted: `document`.
     #[serde(default)]
     context: Option<String>,
     /// `json` (the default) or `markdown`: a cheat sheet with a table per
@@ -95,7 +95,8 @@ struct BindingInfo {
     /// The layer the binding comes from: `base`, `profile:<name>` or `user`.
     origin: String,
     /// The context holding the binding: the requested one, or the one it
-    /// falls through to (`document` for `toc`, `dir`, `results` and `help`).
+    /// falls through to (`document` for `toc`, `dir`, `results`, `help` and
+    /// `link`).
     context: String,
     /// A short label for the bound command string, from the label table
     /// (`profiles/labels.toml`); omitted when the table does not have it.
