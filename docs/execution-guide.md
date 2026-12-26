@@ -77,9 +77,13 @@ has answered the open questions that block it.
    runs `cargo xtask ci --affected main..<branch>` itself — subagent
    claims are not evidence — and `cargo xtask red main..<branch>`,
    which checks out each `red:` commit and requires it to compile and
-   fail (it builds the whole workspace but runs only the tests of the
-   crates the commit changes). A missing or passing red commit sends the story back. A
-   run that was killed leaves its checkout in `target/xtask-red`, and
+   fail. It builds the whole workspace but runs only the test programs
+   that the commit's files belong to: an integration test for its own
+   root file or directory, the unit and doc tests for a file under
+   `src/`, and all the tests of the package for any other file of it,
+   except that markdown and `proptest-regressions/` outside `src/` and
+   `tests/` choose nothing. A missing or passing red commit sends the
+   story back. A run that was killed leaves its checkout in `target/xtask-red`, and
    cargo can take the builds made from it for those of the worktree.
    Before `cargo xtask` commands nothing is needed: `red` clears the
    leftovers, and so do `ci`, its steps that build, and `stress`
