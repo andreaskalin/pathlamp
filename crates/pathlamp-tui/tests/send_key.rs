@@ -748,3 +748,15 @@ fn after_a_refused_send_no_row_is_selected_and_enter_picks_nothing() {
         },
     );
 }
+
+#[test]
+fn shift_s_right_after_nothing_was_selected_sends() {
+    isolated("shift_s_right_after_nothing_was_selected_sends", |s| {
+        let mut v = s.viewer();
+        v.pair(&s, "zellij", "terminal_2");
+        v.key("S");
+        v.keys("V j");
+        v.key("S");
+        assert_eq!(v.sent(&s, 1), [paste("terminal_2", &refactor(LINES, 1))]);
+    });
+}

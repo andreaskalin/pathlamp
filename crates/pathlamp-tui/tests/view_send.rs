@@ -603,3 +603,40 @@ fn outside_a_multiplexer_with_two_tools_paired_it_is_send_no_target() {
         },
     );
 }
+
+// A refused call does not start the second. These go on at once; a busy
+// machine can only make them pass the more easily.
+
+#[test]
+fn a_send_right_after_one_with_nothing_selected_is_not_dropped() {
+    isolated(
+        "a_send_right_after_one_with_nothing_selected_is_not_dropped",
+        |s| {
+            let mut v = s.viewer();
+            v.pair(&s, "zellij", "terminal_4");
+            let error = v.dispatch("view.send", json!({})).unwrap_err();
+            assert_eq!(error["data"]["kind"], "sel.none", "{error}");
+            v.select();
+            assert_handle(&v.send());
+            assert_eq!(v.sent(&s, 1), [paste("terminal_4", &text())]);
+        },
+    );
+}
+
+#[test]
+fn a_send_right_after_there_was_no_list_to_be_had_is_not_dropped() {
+    isolated_in(
+        Mux::Neither,
+        "a_send_right_after_there_was_no_list_to_be_had_is_not_dropped",
+        |s| {
+            let mut v = s.viewer();
+            v.select();
+            let error = v.dispatch("view.send", json!({})).unwrap_err();
+            assert_eq!(error["data"]["kind"], "send.no_pane_list", "{error}");
+            v.ok("user.send_pane", json!({"tool": "wezterm", "pane": "7"}));
+            let result = v.send();
+            assert!(result["job"].is_string(), "{result}");
+            assert_eq!(v.sent(&s, 1), [wezterm_paste("7", &text())]);
+        },
+    );
+}
