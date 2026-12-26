@@ -421,9 +421,53 @@ impl Open {
     }
 
     /// Replaces the open list that has `document`'s path by `document`,
-    /// the same list with more of its answer.
-    pub(crate) fn refill(&mut self, document: Document) {
-        self.replace_derived(document);
+    /// the same list with more of its answer, one revision higher: no jump
+    /// and no history entry. Every place in it (the current location, the
+    /// history's entries, the marks, where a search in progress began)
+    /// stays on its entry, found by its text and target ([`Entries`]), as
+    /// far down its view as it was; one on a line that is no entry of
+    /// `document` stays on that line, or the last. The matches highlighted
+    /// in the list are those in `document` then. Nothing when no such list
+    /// is open, or when it is the same already.
+    pub(crate) fn refill(&mut self, mut document: Document) {
+        let Some(index) = self.documents.iter().position(|d| d.path == document.path) else {
+            return;
+        };
+        document.revision = self.documents[index].revision;
+        if self.documents[index] == document {
+            return;
+        }
+        document.revision += 1;
+        let old = std::mem::replace(&mut self.documents[index], document);
+        let new = &self.documents[index];
+        let entries = Entries::of(new);
+        let brought = |location: &Location| match entries.line_of(&old, location.pos.line) {
+            Some(line) => within(new, &on_line(location, line)),
+            None => within(new, location),
+        };
+        self.history.map_path(&old.path, brought);
+        self.marks.map_path(&old.path, brought);
+        let location = self.location.as_ref().filter(|l| l.path == old.path);
+        let location = location.map(brought);
+        let live = self.search.take_if(|live| live.start.path == old.path);
+        let live = live.map(|live| {
+            let start = brought(&live.start);
+            LiveSearch {
+                kept: start.clone(),
+                start,
+                ..live
+            }
+        });
+        if let Some(searched) = self.searched.get_mut(&old.path) {
+            let shown = searched.highlighted.filter(|of| *of == old.revision);
+            searched.highlighted = shown.map(|_| new.revision);
+        }
+        if let Some(location) = location {
+            self.re_place(location);
+        }
+        if let Some(live) = live {
+            self.research(live);
+        }
     }
 
     /// Replaces the open document that has `document`'s path by
@@ -1342,6 +1386,35 @@ fn keeps_places(document: &Document) -> bool {
     document.kind == DocumentKind::Directory
 }
 
+/// The lines of a list's entries, by what makes two of them one: the text
+/// and the link's target.
+struct Entries<'a>(HashMap<(&'a str, &'a str), usize>);
+
+impl<'a> Entries<'a> {
+    fn of(list: &'a Document) -> Entries<'a> {
+        let mut lines = HashMap::new();
+        for line in 1..=list.blocks.len() {
+            if let Some(entry) = entry_on(list, line) {
+                lines.entry(entry).or_insert(line);
+            }
+        }
+        Entries(lines)
+    }
+
+    /// The line of the entry that is on `line` of `list`.
+    fn line_of(&self, list: &'a Document, line: usize) -> Option<usize> {
+        self.0.get(&entry_on(list, line)?).copied()
+    }
+}
+
+/// The text and the link's target of the entry on `line` of `list`, whose
+/// blocks are its lines; `None` for a line with no link.
+fn entry_on(list: &Document, line: usize) -> Option<(&str, &str)> {
+    let block = list.blocks.get(line.checked_sub(1)?)?;
+    let mut spans = block.spans.iter();
+    spans.find_map(|span| Some((span.text.as_str(), span.link.as_ref()?.target.as_str())))
+}
+
 fn same_line_and_col(a: &Location, b: &Location) -> bool {
     (a.pos.line, a.pos.col) == (b.pos.line, b.pos.col)
 }
@@ -1733,7 +1806,10 @@ mod tests {
         ]));
 
         assert_eq!(stands(&open), (4, 3, 14, Some(4)));
-        assert_eq!(open.marks().get('a', None).unwrap().pos.line, 4);
+        assert_eq!(
+            open.marks().get('a', Some("results:x")).unwrap().pos.line,
+            4
+        );
         assert_eq!(open.current().unwrap().revision, revision + 1);
         assert_eq!(open.moved_generation(), moved, "no move");
         assert_eq!(open.history().entries().len(), 1);
