@@ -130,7 +130,7 @@ impl FrontEnd for Client {
     fn gesture(&mut self, session: &mut Session, mouse: Mouse) -> Option<bool> {
         let handled = crate::mouse::handle(self, session, mouse);
         if handled.is_some() {
-            view_of(session).indexing.forget();
+            view_of(session).indexing.acted();
         }
         handled
     }
@@ -260,7 +260,7 @@ fn pasted(client: &mut Client, session: &mut Session, text: &str, cut: bool) -> 
     if !crate::prompt::paste(session, text, cut) {
         return pending.then(|| client.dispatched(session));
     }
-    view_of(session).indexing.forget();
+    view_of(session).indexing.acted();
     Some(client.dispatched(session))
 }
 

@@ -67,7 +67,7 @@ pub(crate) enum Due {
     Failed(String),
 }
 
-/// A list to be filled in.
+/// A list to be filled in, as soon as no prompt is open over it.
 #[derive(Debug, PartialEq, Eq)]
 struct Fill {
     /// The path of the list, and the command that made it.
@@ -117,14 +117,15 @@ impl Indexing {
         self.fill = None;
     }
 
-    /// The reader acted: nothing is asked again.
-    pub(crate) fn forget(&mut self) {
+    /// Something else was asked: nothing noted is asked again.
+    fn forget(&mut self) {
         self.asked = None;
     }
 
-    /// A key did something: nothing is asked again but for a list, which
-    /// waits until the reader leaves it ([`shows`](Self::shows)).
-    fn acted(&mut self) {
+    /// The reader did something, with a key, the mouse or a paste: nothing
+    /// is asked again but for a list, which waits until the reader leaves
+    /// it ([`shows`](Self::shows)).
+    pub(crate) fn acted(&mut self) {
         self.asked.take_if(|asked| asked.list.is_none());
     }
 
@@ -431,10 +432,11 @@ pub(crate) fn reask(session: &mut Session) {
 /// Fills in the list the reader has in front, when a job its answer waited
 /// for has ended: the session makes it again in place
 /// (`Session::fill_list`), and the view shows it as it shows a reloaded
-/// document. Called when the view has followed the session, whose place in
-/// the list is the view's.
+/// document. Not under an open prompt, which was opened over the list as it
+/// was: once that has closed, if the list is still there. Called when the
+/// view has followed the session, whose place in the list is the view's.
 pub(crate) fn fill(session: &mut Session) {
-    if view_of(session).indexing.fill.is_none() {
+    if view_of(session).indexing.fill.is_none() || crate::prompt::is_open(session) {
         return;
     }
     let Some(fill) = view_of(session).indexing.fill.take() else {
