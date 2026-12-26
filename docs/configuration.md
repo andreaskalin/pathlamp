@@ -842,7 +842,7 @@ again. A markdown document is not changed by the option: its paragraphs
 wrap, and its tables and code blocks keep their own choice.
 
 A table that is too wide even with its cells wrapped scrolls sideways,
-with its first column in place, unless that leaves fewer than 8 columns
+with its first column in place, unless that leaves fewer than 9 columns
 for the others. Where one very long cell would add far more blanks to the
 other rows than the table has text, that cell is wrapped as well, and the
 table still scrolls.

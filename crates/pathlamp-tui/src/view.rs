@@ -1164,8 +1164,10 @@ pub(crate) fn run_width(run: &Run) -> usize {
 }
 
 /// The columns that a table's first column leaves for the others if it
-/// stays in place when the view scrolls sideways.
-const BESIDE_FIRST_COLUMN: usize = 8;
+/// stays in place when the view scrolls sideways: one more than the keys
+/// scroll by, so that a character of two columns cut on one screen is whole
+/// on the next.
+const BESIDE_FIRST_COLUMN: usize = 9;
 
 /// Whether [`line_width`] is more than `columns`: known, for a line much
 /// wider, without its whole width.
