@@ -15,6 +15,23 @@ pub struct Package {
     pub has_lib: bool,
 }
 
+/// One target of a workspace package.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Target {
+    pub package: String,
+    pub name: String,
+    /// The first of its kinds, e.g. `lib`, `bin` or `test`.
+    pub kind: String,
+    /// Its root file, relative to the workspace root.
+    pub src: PathBuf,
+}
+
+/// The targets of every package in `cargo metadata --no-deps` output,
+/// their root files relative to `root`.
+pub fn targets_in(_metadata: &str, _root: &Path) -> Vec<Target> {
+    Vec::new()
+}
+
 /// The packages in `cargo metadata --no-deps` output, their directories
 /// relative to `root`.
 pub fn packages_in(metadata: &str, root: &Path) -> Vec<Package> {
@@ -134,6 +151,30 @@ mod tests {
         let packages = [package("scratch", "", true), package("a", "crates/a", true)];
         let changed = files(&["src/lib.rs", "crates/a/src/lib.rs"]);
         assert_eq!(touched_packages(&changed, &packages), ["a", "scratch"]);
+    }
+
+    #[test]
+    fn targets_come_from_metadata_with_their_kind_and_relative_root_file() {
+        let metadata = serde_json::json!({"packages": [
+            {"name": "a", "targets": [
+                {"name": "a", "kind": ["lib"], "src_path": "/w/crates/a/src/lib.rs"},
+                {"name": "t", "kind": ["test"], "src_path": "/w/crates/a/tests/t.rs"},
+            ]},
+        ]})
+        .to_string();
+        let target = |name: &str, kind: &str, src: &str| Target {
+            package: "a".into(),
+            name: name.into(),
+            kind: kind.into(),
+            src: src.into(),
+        };
+        assert_eq!(
+            targets_in(&metadata, Path::new("/w")),
+            [
+                target("a", "lib", "crates/a/src/lib.rs"),
+                target("t", "test", "crates/a/tests/t.rs"),
+            ]
+        );
     }
 
     #[test]
