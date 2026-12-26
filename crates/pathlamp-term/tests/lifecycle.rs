@@ -267,6 +267,19 @@ fn a_panic_on_the_thread_that_entered_restores_every_mode() {
     assert!(screen.contains("the main thread panics"), "{screen}");
 }
 
+/// What a Unix is sent is in `panic_in_a_frame.rs`.
+#[test]
+fn a_panic_in_a_frame_restores_every_mode() {
+    let fixture = Path::new(env!("CARGO_BIN_EXE_pathlamp-term-fixture"));
+    let steps = &["enter", "frame-panic"];
+    let harness = Harness::spawn(fixture, steps, SIZE, Options::default()).unwrap();
+    let status = harness.wait_exit(TIMEOUT).unwrap();
+    let screen = harness.screen();
+    assert!(!status.success(), "{status:?}\n{screen}");
+    assert_eq!(harness.modes().unwrap(), RESTORED, "{screen}");
+    assert!(screen.contains("panics in a frame"), "{screen}");
+}
+
 #[test]
 fn a_main_thread_panic_after_a_worker_panic_still_restores_every_mode() {
     let fixture = Path::new(env!("CARGO_BIN_EXE_pathlamp-term-fixture"));

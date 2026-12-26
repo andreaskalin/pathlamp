@@ -21,6 +21,18 @@ const SIZE: Size = Size { cols: 80, rows: 24 };
 
 const LEAVE: &str = "\x1b[?1049l";
 
+/// The end of giving the terminal back: the cursor is shown.
+const SHOW: &str = "\x1b[?25h";
+
+const MESSAGE: &str = "the main thread panics in a frame";
+
+const RESTORED: Modes = Modes {
+    raw: false,
+    alternate_screen: false,
+    cursor_visible: true,
+    bracketed_paste: false,
+};
+
 /// The fixture after `steps`, which ended with `status`.
 #[track_caller]
 fn ended(steps: &[&str], status: u32) -> Harness {
@@ -61,4 +73,113 @@ fn a_panic_on_another_thread_in_a_frame_leaves_the_terminal_entered() {
     assert_eq!(harness.modes().unwrap(), entered, "{}", harness.screen());
     let output = output(&harness);
     assert!(!output.contains("a worker panics"), "{output:?}");
+}
+
+// The thread that draws: the program ends, and the terminal is given back
+// past the lock that thread holds itself.
+
+/// Ends with a panic, whose message the reader sees in a terminal that is
+/// as it was.
+#[track_caller]
+fn panicked(steps: &[&str]) -> Harness {
+    let harness = ended(steps, 101);
+    let screen = harness.screen();
+    assert_eq!(harness.modes().unwrap(), RESTORED, "{steps:?}\n{screen}");
+    assert!(screen.contains(MESSAGE), "{steps:?}\n{screen}");
+    harness
+}
+
+#[test]
+fn a_panic_in_a_frame_gives_the_shell_its_screen_back_with_the_message_below() {
+    let harness = panicked(&["print", "enter", "frame-panic"]);
+    let screen = harness.screen();
+    assert_eq!(screen.rows()[0], "before", "{screen}");
+    assert!(!screen.contains("half a frame"), "{screen}");
+}
+
+/// In place the screen stays, and only the modes are given back.
+#[test]
+fn a_panic_in_a_frame_drawn_in_place_gives_the_terminal_back_too() {
+    let harness = panicked(&["in-place", "enter", "frame-panic"]);
+    let output = output(&harness);
+    assert!(!output.contains(LEAVE), "{output:?}");
+}
+
+#[test]
+fn a_panic_in_a_frame_undoes_every_mode_before_the_message_is_written() {
+    let harness = panicked(&["mouse", "title-allow", "enter", "frame-panic"]);
+    let output = output(&harness);
+    let message = output.find(MESSAGE).unwrap();
+    for (on, off) in [
+        ("\x1b[?1000h", "\x1b[?1000l"),
+        ("\x1b[?1002h", "\x1b[?1002l"),
+        ("\x1b[?1006h", "\x1b[?1006l"),
+        // The title of the shell.
+        ("\x1b[22;2t", "\x1b[23;2t"),
+        // A frame that is never closed is not shown, nor what follows it.
+        ("\x1b[?2026h", "\x1b[?2026l"),
+    ] {
+        let last_on = output.rfind(on).unwrap_or_else(|| panic!("no {on:?}"));
+        let undone = output.rfind(off);
+        assert!(
+            undone.is_some_and(|at| last_on < at && at < message),
+            "no {off:?} between {on:?} and the message: {output:?}"
+        );
+    }
+}
+
+/// Nor is what the frame had written, but not flushed, written there as
+/// the process exits.
+#[test]
+fn a_panic_in_a_frame_writes_only_text_after_the_terminal_is_given_back() {
+    let harness = panicked(&["enter", "frame-panic"]);
+    let output = output(&harness);
+    let (_, after) = output.rsplit_once(SHOW).unwrap();
+    assert!(after.contains(MESSAGE), "{output:?}");
+    assert!(!after.contains('\x1b'), "{output:?}");
+    let (_, after) = output.split_once(LEAVE).unwrap();
+    assert!(!after.contains("half a frame"), "{output:?}");
+}
+
+/// A terminal reads such a string on to its end, whatever comes.
+#[test]
+fn a_panic_in_the_middle_of_a_sequence_ends_that_before_anything_else() {
+    let harness = panicked(&["enter", "cut-frame-panic"]);
+    let output = output(&harness);
+    let (_, after) = output.split_once("https://example.org/half").unwrap();
+    assert!(after.starts_with("\x1b\\"), "{after:?}");
+}
+
+/// As after a panic outside a frame.
+#[test]
+fn a_panic_in_a_frame_writes_the_kept_messages_and_runs_the_clean_up_first() {
+    let harness = panicked(&["clean-up", "enter", "worker-panic", "frame-panic"]);
+    let output = output(&harness);
+    let (_, after) = output.split_once(LEAVE).unwrap();
+    let kept = after.find("a worker panics");
+    assert!(kept < after.find(MESSAGE) && kept.is_some(), "{after:?}");
+    // Once for each panic, the worker's while the terminal is entered.
+    assert_eq!(output.matches("the clean-up runs").count(), 2);
+    let ran = after.find("the clean-up runs");
+    assert!(ran < after.find(MESSAGE) && ran.is_some(), "{after:?}");
+}
+
+/// Whoever comes after the panic, as the thread unwinds or on another one,
+/// finds a terminal that is not entered.
+#[test]
+fn a_terminal_given_back_in_a_frame_is_neither_drawn_on_nor_given_back_again() {
+    let steps = [
+        "title-allow",
+        "enter",
+        "caught-frame-panic",
+        "text-frame",
+        "leave",
+    ];
+    let harness = ended(&steps, 0);
+    let output = output(&harness);
+    assert_eq!(harness.modes().unwrap(), RESTORED, "{output:?}");
+    assert_eq!(output.matches(LEAVE).count(), 1, "{output:?}");
+    assert_eq!(output.matches("\x1b[23;2t").count(), 1, "{output:?}");
+    assert!(!output.contains("text only"), "{output:?}");
+    assert!(harness.screen().contains(MESSAGE), "{output:?}");
 }

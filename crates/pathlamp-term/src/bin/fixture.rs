@@ -33,12 +33,17 @@
 //! The steps for a panic while the lock of the terminal is held:
 //! `frame-worker-panic` (another thread panics in the middle of a frame,
 //! which goes on) and `turn-worker-panic=BYTES` (the same in the turns of
-//! sending a picture, once that many bytes are written).
+//! sending a picture, once that many bytes are written), `frame-panic`
+//! (the main thread panics in the middle of a frame), `cut-frame-panic`
+//! (the same in the middle of a sequence) and `caught-frame-panic` (the
+//! next step runs all the same); `clean-up` registers one that says that
+//! it runs.
 //! It accepts `--no-query`, which the harness passes by default, and
 //! ignores it.
 
 use std::cell::{Cell, LazyCell};
 use std::io::{self, IsTerminal, Write};
+use std::panic;
 use std::process::{Command, ExitCode, Stdio};
 use std::sync::OnceLock;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
@@ -385,6 +390,34 @@ fn draw_beside_a_worker_panic() -> io::Result<()> {
     .map(drop)
 }
 
+/// Draws a frame, as one update where the terminal can, that panics once
+/// it has written some text and `more`.
+fn panic_in_a_frame(more: &str) -> io::Result<()> {
+    let mut caps = caps();
+    caps.synchronized_output = true;
+    frame::draw_terminal(&caps, |frame| {
+        frame.put(0, 1, "half a frame", &Style::default())?;
+        if !more.is_empty() {
+            // The thread that draws has this lock already.
+            let mut stdout = io::stdout().lock();
+            stdout.write_all(more.as_bytes())?;
+            stdout.flush()?;
+        }
+        panic!("the main thread panics in a frame")
+    })
+    .map(drop)
+}
+
+/// As a caller that survives its own panic, or has something to do as it
+/// unwinds.
+fn catch_a_panic_in_a_frame() {
+    let caught = panic::catch_unwind(|| panic_in_a_frame(""));
+    assert!(caught.is_err(), "the frame did not panic");
+}
+
+/// The start of a hyperlink, which a terminal reads on to its end.
+const HALF_A_LINK: &str = "\x1b]8;;https://example.org/half";
+
 /// Standard output that calls `then` once `left` bytes are written and on
 /// their way to the terminal, wherever in a sequence that is.
 struct Interrupted<'a> {
@@ -524,6 +557,16 @@ fn main() -> ExitCode {
                 worker_panic();
                 Ok(())
             }
+            "clean-up" => {
+                lifecycle::on_panic(|| eprintln!("the clean-up runs"));
+                Ok(())
+            }
+            "frame-panic" => panic_in_a_frame(""),
+            "cut-frame-panic" => panic_in_a_frame(HALF_A_LINK),
+            "caught-frame-panic" => {
+                catch_a_panic_in_a_frame();
+                Ok(())
+            }
             "frame-worker-panic" => draw_beside_a_worker_panic(),
             "panic" => panic!("the main thread panics"),
             "hostile-worker-panic" => {
@@ -575,7 +618,7 @@ fn main() -> ExitCode {
             _ if step.starts_with("title=") => title::set(&step["title=".len()..]),
             _ => {
                 eprintln!(
-                    "usage: pathlamp-term-fixture [--no-query] [enter|leave|mouse|mouse-on|mouse-off|in-place|no-paste|print|frame|worker-panic|panic|hostile-worker-panic|hostile-panic|title-allow|title=TEXT|limit=MS|stuck-frame|held-frame=MS|held-output=MS|slow-end|cell=WxH|text-frame|picture|half-picture|frame-worker-panic|turn-worker-panic=BYTES|show|hold|keys|keys-beside-a-document]..."
+                    "usage: pathlamp-term-fixture [--no-query] [enter|leave|mouse|mouse-on|mouse-off|in-place|no-paste|print|frame|worker-panic|panic|hostile-worker-panic|hostile-panic|title-allow|title=TEXT|limit=MS|stuck-frame|held-frame=MS|held-output=MS|slow-end|cell=WxH|text-frame|picture|half-picture|clean-up|frame-panic|cut-frame-panic|caught-frame-panic|frame-worker-panic|turn-worker-panic=BYTES|show|hold|keys|keys-beside-a-document]..."
                 );
                 return ExitCode::from(2);
             }
