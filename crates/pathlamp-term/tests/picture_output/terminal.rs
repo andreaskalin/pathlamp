@@ -196,7 +196,7 @@ impl Terminal {
     /// sequence; what comes next is from somebody who knows only that.
     pub fn cut_off(&mut self) {
         self.cut = self.pending.starts_with(b"\x1b_");
-        self.doubt = true;
+        self.doubt();
     }
 
     /// As [`Terminal::cut_off`], when it is not known where.
