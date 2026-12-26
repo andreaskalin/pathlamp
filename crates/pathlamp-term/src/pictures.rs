@@ -291,13 +291,13 @@ impl Engine {
             .wanted
             .iter()
             .map(|placement| &placement.picture)
-            .find(|picture| !self.has(picture))?;
-        if self.stored_without(next.id()) + next.png().len() > STORE
+            .find(|picture| !self.has(picture));
+        if self.stored_with(next) > STORE
             && let Some(oldest) = self.longest_not_shown()
         {
             return Some(Act::Forget(oldest));
         }
-        Some(self.chunk_from(next, 0))
+        next.map(|picture| self.chunk_from(picture, 0))
     }
 
     fn chunk_from(&self, picture: &Picture, from: usize) -> Act {
@@ -395,11 +395,14 @@ impl Engine {
             .any(|placement| placement.picture.id() == id)
     }
 
-    /// The bytes the terminal keeps, or may keep, of all pictures but
-    /// `id`.
-    fn stored_without(&self, id: u32) -> usize {
-        let others = self.held.iter().filter(|held| held.id != id);
-        others.map(|held| held.bytes).sum()
+    /// The bytes the terminal keeps, or may keep, once it has `next` too.
+    fn stored_with(&self, next: Option<&Picture>) -> usize {
+        let others = self
+            .held
+            .iter()
+            .filter(|held| next.is_none_or(|next| next.id() != held.id));
+        let next = next.map_or(0, |next| next.png().len());
+        others.map(|held| held.bytes).sum::<usize>() + next
     }
 
     fn longest_not_shown(&self) -> Option<u32> {
