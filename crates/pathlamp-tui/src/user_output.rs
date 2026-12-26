@@ -8,11 +8,18 @@
 //! commands?}`. A hook's job is a user command's and publishes the same
 //! event, its `command` being `hook:<event>`; it is told the same way.
 //!
+//! A pairing (`user.send_pane`) and a pane list (`user.send_panes`)
+//! run no program of the reader's: their results have no `exit`.
+//!
 //! What is said, by what the job came to:
 //!
 //! * a timeout (error `user.timeout`): `<command>: timed out`;
 //! * a hook whose program is not there (error `user.program_missing`,
 //!   told once per hook by the core): `<command>: program missing`;
+//! * a refused pairing or send (an error of a kind `send.*`): the
+//!   error's message;
+//! * a pairing: `paired with <pane> (<command>)`, without the brackets
+//!   for a pane with no command; a pane list: nothing;
 //! * a nonzero `exit`: `<command>: exit <n>`, then `: ` and the first
 //!   line of stderr when there is one (`exit` is `null` when a signal
 //!   ended the program: `ended by a signal`);
@@ -74,6 +81,16 @@ fn first_line(text: &str) -> &str {
     text.trim().lines().next().unwrap_or("").trim()
 }
 
+/// The status line's message for a result without `exit`: a pairing's
+/// names the pane, first so that it stays when the line is cut.
+fn paired(result: &Value) -> Option<String> {
+    let pane = result["pane"].as_str()?;
+    Some(match first_line(result["command"].as_str()?) {
+        "" => format!("paired with {pane}"),
+        command => format!("paired with {pane} ({command})"),
+    })
+}
+
 /// The status line's message for a `user.finished` event's data.
 fn message(data: &Value) -> Option<String> {
     let command = data["command"].as_str()?;
@@ -81,12 +98,19 @@ fn message(data: &Value) -> Option<String> {
         return match data["error"]["data"]["kind"].as_str() {
             Some("user.timeout") => Some(format!("{command}: timed out")),
             Some("user.program_missing") => Some(format!("{command}: program missing")),
+            Some(kind) if kind.starts_with("send.") => {
+                let message = first_line(data["error"]["message"].as_str()?);
+                Some(message.to_owned())
+            }
             _ => None,
         };
     }
     let result = data.get("result")?;
+    let Some(exit) = result.get("exit") else {
+        return paired(result);
+    };
     let stderr = first_line(result["stderr"].as_str().unwrap_or(""));
-    match result["exit"].as_i64() {
+    match exit.as_i64() {
         Some(0) => {}
         Some(code) => {
             return Some(match stderr {
@@ -170,6 +194,28 @@ mod tests {
             message(&data).as_deref(),
             Some("hook:doc.opened: program missing")
         );
+    }
+
+    #[test]
+    fn a_pairing_is_told_by_its_pane_and_command_and_a_pane_list_is_not() {
+        let paired = done(
+            json!({"tool": "zellij", "pane": "terminal_2", "command": "claude",
+            "directory": "/"}),
+        );
+        assert_eq!(
+            message(&paired).as_deref(),
+            Some("paired with terminal_2 (claude)")
+        );
+        let unnamed = done(json!({"tool": "zellij", "pane": "terminal_2", "command": ""}));
+        assert_eq!(message(&unnamed).as_deref(), Some("paired with terminal_2"));
+        assert_eq!(message(&done(json!({"panes": [], "path": "p"}))), None);
+    }
+
+    #[test]
+    fn a_refusal_of_a_send_is_told_with_its_message() {
+        let error = json!({"command": "user.send_tmux", "state": "error",
+            "error": {"code": 1004, "message": "gone\nmore", "data": {"kind": "send.pane_gone"}}});
+        assert_eq!(message(&error).as_deref(), Some("gone"));
     }
 
     #[test]
