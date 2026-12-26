@@ -5,33 +5,14 @@ a track when it earns a milestone. Each entry says why it waits.
 
 ## Content
 
-Priority after 0.3 (Andreas, 2026-10-27; `README.md`, Phases): mermaid,
-then mathematics, then images, then the rest.
+Mermaid, mathematics and images are planned for 0.4: markdown 6.
 
-* **Images** in the terminal (kitty graphics, sixel). Waits because
-  images need zellij 0.45.0 or later on the remote host, do not work
-  over mosh, and the usual library links a C library by default. The
-  first release shows `[image: alt]` with a link. The layout has an
-  image renderer interface so this can be added without redesign.
-* **Mermaid diagrams and mathematics.** markless carries typst, resvg
-  and a mermaid renderer as unconditional dependencies. They depend on
-  images, above.
 * **Notebooks** (`.ipynb`) and **manual pages** as document kinds.
 * **Reading width**: an option such as `view.max_width` that caps the
   width paragraphs are laid out to (left-aligned or centred), so a
   200-column terminal stays comfortable to read. Wanted by Andreas
   (2026-10-05), not urgent; it is a `LayoutOptions` field like
   `join_lines` (tui 8).
-* **Line numbers in markdown**: `view.line_numbers` (`#`, `- N`) draws
-  a gutter in a markdown document too, with the source line number on
-  the first row of each line from the file (a reflowed paragraph shows
-  the line it starts at), so a reader can say `README.md:42` to an
-  agent. Today `#` says `view.line_numbers: on` in markdown and shows
-  nothing (by design since 2026-10-07, `docs/configuration.md`, "Line
-  numbers"). Decided by Andreas, 2026-12-16 (option 3 of three; the
-  others: say that markdown has none, or flip the code-block numbers);
-  waits until 0.2 and 0.3 are done: no features before them. About 3
-  to 5 points; the layout's source mapping is there.
 * **A markdown file as its source**: a toggle that shows the file as
   the text it is, markup and all (the targets of links, the fences,
   the table pipes), and back to the rendered view at the same place.
@@ -145,20 +126,6 @@ then mathematics, then images, then the rest.
   `/` (find) already; this is the same idea for links in the document,
   and one way of doing it everywhere.
 
-* **Resume where I was** (persistent sessions): after a `q` pressed
-  by accident, or the next morning, come back to the document, the
-  place in it and the history I had. Wanted by Andreas (2026-10-12).
-  The pieces exist: a `Location` carries `view` (`top_line`,
-  `hscroll`) and an anchor for finding the place again in a file that
-  changed, and history and marks are made of locations. What it needs
-  is a state file per project (or per directory pathlamp was started
-  in) under the state directory, written on quit and on a timer, and a
-  way back in: `pathlamp --resume` (or `pathlamp` with no file), and
-  perhaps a "reopen last" on the first screen. To decide then: what a
-  session is keyed by, whether marks and the search history come
-  along, and whether `q` on a session with history should ask or
-  just be undoable this way. Waits only for its turn; nothing blocks
-  it.
 * **The column of `FILE:LINE:COL`**: the command line parses the
   column (`crates/pathlamp/src/opening.rs`, `Target::Line { col }`)
   and the viewer opens at the line only. Andreas's idea (2026-10-13):
@@ -186,24 +153,6 @@ then mathematics, then images, then the rest.
 * **Two documents side by side.**
 * **Miller columns** as an alternative directory view.
 
-* **Regex search from the prompt.** Wanted by Andreas (2026-10-14).
-  The engine has it (`search.start`, `search.filter_lines` and
-  `search.tree` take `mode=regex`, search 1), but `/` and `?` always
-  open a plain search and no option or key in the prompt switches.
-  Ways: an option `search.mode` (default plain, or regex as in less,
-  whose patterns are regular expressions and where `^R` at the start
-  makes one literal); a key in the search prompt that toggles the
-  mode, shown in the prompt; or a prefix. An invalid pattern already
-  answers `pattern_valid: false`. Needs a decision on the default and
-  the key; a 2-point story in search 1's style.
-* **Line numbers in markdown.** Wanted by Andreas (2026-10-17, nav 4's
-  demo; "I want, but not now"). `#` (`view.line_numbers`) draws a
-  gutter for source and text files only; in a markdown file it does
-  nothing, silently, although the status line shows the source line.
-  Rendered markdown has no one row per source line (wrapped paragraphs,
-  tables, markup that renders nothing), so the gutter would show the
-  source line on the first row that line starts, and blank otherwise.
-  At least `#` should say why it does nothing until then.
 * **Copying a mouse selection with the terminal's copy key.** Andreas
   (2026-10-17) wants pathlamp to keep the mouse, and might later want
   `ctrl+shift+c` to copy. kitty takes that chord for itself, so two
@@ -223,17 +172,6 @@ then mathematics, then images, then the rest.
   Chrome (`ctrl+c`, where `ctrl+shift+c` opens the developer tools),
   pathlamp (`y`) and terminals with `ctrl-ins`. "It may not hurt to
   support `ctrl+shift+c`": more aliases of `sel.yank` later.
-* **Finding the match a search moved to.** After `/`, it is hard to
-  see where on the screen the match is (Andreas, 2026-10-28). Today
-  every visible match is drawn reversed alike
-  (`crates/pathlamp-tui/src/search_marks.rs`), and the core knows
-  which one is current (`search.start` and `search.update` answer
-  it as `match`). Ideas: a short flash on the
-  current match after each jump; a marker in a side column on its
-  row; and, cheapest, a style of its own for the current match, as
-  vim and less give it. Related to the column of `FILE:LINE:COL`
-  above (one place shown that is neither the cursor nor a selection).
-  Not decided which.
 * **Search history across sessions**, as less keeps it in
   `~/.lesshst` (Andreas, 2026-10-28). The `/` and `?` prompt's history
   ring (`crates/pathlamp-tui/src/prompt.rs`, tui 4) lives in memory
@@ -281,29 +219,10 @@ From an external review (Codex, 2026-10-06).
   slice, 50 ms, so about 20 cheap dispatches a second per waiter while
   a job runs. A separate, slower interval (half a second) for the
   re-ask, keeping 50 ms for the stop check, would do. Small.
-* **Opening a large file is slow.** About 20 ms a MiB in release
-  (a 2 MiB markdown file 242 ms before its first frame), measured by
-  release 1's startup-budget. The goal stays "a 2 MiB file's first
-  frame within three times a 100 KiB file's" (P66 in
-  `docs/decisions.md`); this story makes the open cheaper and turns
-  that criterion into a passing test.
 * **Move to the latest stable Rust.** Asked by Andreas on 2026-10-25
   (P67). Today `rust-toolchain.toml` and `rust-version = "1.88"`;
   raise both to the current stable, fix new clippy lints, and note
   the MSRV in `docs/releasing.md`. Before publishing; a cleanup story.
-* **Split the largest files** (refactoring review, 2026-12-05):
-  `pathlamp-tui/src/view.rs` (rendering, session sync and a batched
-  `apply_config` instead of five relayouts on `config.reload`),
-  `pathlamp-core/src/commands/doc.rs` (file reading and named
-  handlers), the `Open` slot (documents, directories, search),
-  `prompt.rs`, `selection.rs`, `sym.rs`'s candidate lookup; and one
-  reconciliation of the key-context stack in pathlamp-tui instead of
-  eight `*_applied` flags. Piecewise, by the story that next works in
-  each file.
-* **One language and extension table** (refactoring review,
-  2026-12-05): pathlamp-source, pathlamp-highlight and pathlamp-fs keep
-  separate lists that have drifted. One table, with a test that keeps
-  fs's classification in step. Before the next language is added.
 * **Measured performance items** (refactoring review, 2026-12-05):
   `nav.follow` parses and weaves the document twice when it has
   implicit symbol links; `link_code` searches linearly; layout's
@@ -340,13 +259,6 @@ From an external review (Codex, 2026-10-06).
   has them; today `,` `.` and shift-left/right scroll sideways in
   every profile. Andreas (2026-11-04): not now; only if someone else
   asks for it.
-* **A search for the text as typed, with a key of its own.** Andreas
-  (2026-12-24, P110): `/` and `?` take a regular expression, as in `less`
-  and vim; a literal search, for `foo(` without a backslash, gets another
-  key. `search.start mode=plain` has it already; needed are a `mode` preset
-  for `prompt.open kind=search` (a contract row), a prompt that says which
-  it is, and an unmodified key in each profile. `less` changes the mode
-  within the prompt with `ctrl-r`. Waits until 0.2 and 0.3 are done.
 * **Include and exclude globs for a tree search.** Andreas
   (2026-11-15): his grep habit is `--include=*.cs --include=*.sql
   --exclude-dir=bin --exclude-dir=obj --exclude-dir=.worktrees`, and in

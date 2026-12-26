@@ -44,26 +44,20 @@ their `Depends on:` lines allow.
 | 2 | Navigator | Links followed and history walked back; directory and contents panes; drivable from bash over a socket | 45 | 182 |
 | 3 | Daily driver | **MVP, version 0.1: replaces markless.** Search, reflowing tables, syntax highlighting, copy by keyboard and mouse, configuration | 79 | 254 |
 | 4 | Pager and project | Version 0.2: usable as `$PAGER`; project search; source files; user commands; editor handoff; on crates.io | 366 | 1032 |
-| 5 | Code and agents | Version 0.3: definitions and references without a language server; git blame and diff; send a selection to an agent; follow an agent's changes; packages | 106 | 354 |
-| 6 | Servers and web | Version 0.4: language servers and Emacs `TAGS` files (P116); then plugins, web client | 24 | 103 |
-| | **Total** | | **670** | **2096** |
+| 5 | Code and agents | Version 0.3: definitions and references without a language server; git blame and diff; send a selection to an agent; follow an agent's changes; packages | 108 | 357 |
+| 6 | Diagrams and reading | Version 0.4: mermaid diagrams, TeX mathematics, images; daily reading; upkeep (P118) | 16 | 65 |
+| 7 | Language servers | Version 0.5: language servers and Emacs `TAGS` files (P118) | 8 | 37 |
+| 8 | Plugins and web | Later, no version set: plugins, web client, web shell | 12 | 58 |
+| | **Total** | | **684** | **2156** |
 
 The MVP is phases 1 to 3: 174 stories, 607 points.
 
-**Order after phase 5 (Andreas, 2026-10-27).** Phase 6 is no longer
-next. First finish what is started and ship 0.3 (phases 4 and 5);
-then, around a 0.4, in this order:
-
-1. **Mermaid**, with images before it if mermaid needs them. It starts
-   with an investigation that compares drawing diagrams as text with
-   rendering them as images. Graphic rendering is wanted in the end, so
-   text is chosen only if it is the shorter path to mermaid; no mermaid
-   on a terminal without image support is acceptable.
-2. **Mathematics, (La)TeX**: needed by one of Andreas's projects.
-3. **Images**, where support can be detected.
-4. **Everything else**, phase 6 (servers, plugins, web) included.
-
-The entries are in [backlog.md](backlog.md) until they earn milestones.
+**Order after phase 5 (Andreas, 2026-12-26, P118).** First 0.3 is
+finished, bugs included. Then 0.4 with mermaid, mathematics and images
+in that order of wishes, starting with a study of drawing as text or as
+images (markdown 6); then the language servers in 0.5; plugins and web
+later. This is the order of 2026-10-27, which P116 had turned round for
+a day.
 
 Milestones per phase:
 
@@ -74,7 +68,9 @@ Milestones per phase:
 | 3 | core 3, core 4, core 5, markdown 3, markdown 4, search 1, term 2, term 3, term 4, keys 3, tui 4, tui 5, tui 6, tui 8, tui 9, tui 11 |
 | 4 | markdown 5, nav 4, nav 5, search 2, search 3, term 5, tui 7, tui 12, ext 1, ext 2, code 1, release 1, release 2, release 3 |
 | 5 | ext 3, ext 4, code 2, code 5, code 3, git 1, git 2, code 6, release 4, release 5, term 6 |
-| 6 | ext 5, code 4, web 1, web 2, tui 10 |
+| 6 | markdown 6, tui 10, tui 13, core 6 |
+| 7 | code 4 |
+| 8 | ext 5, web 1, web 2 |
 
 ## Tracks
 
@@ -87,10 +83,10 @@ All tracks are fully broken out to story files.
 * [**Core**](core/README.md) — workspace and quality gates, text
   handling, the document model, the command dispatcher, the command
   line, sessions, the control socket, events, jobs, configuration.
-  6 milestones (0–5), 111 pts.
+  7 milestones (0–6), 127 pts.
 * [**Markdown**](markdown/README.md) — markdown to model, the layout
-  engine, tables that reflow, highlighting, themes, live documents.
-  5 milestones, 151 pts.
+  engine, tables that reflow, highlighting, themes, live documents,
+  diagrams, mathematics and images. 6 milestones, 178 pts.
 * [**Navigation**](nav/README.md) — history with positions, marks,
   links, directories with cursor memory, file names in prose,
   file-manager conveniences. 5 milestones, 98 pts.
@@ -104,7 +100,7 @@ All tracks are fully broken out to story files.
   safe inside a multiplexer. 3 milestones, 57 pts.
 * [**Terminal UI**](tui/README.md) — the document view, motions, link
   hints, panes, prompt with completion, selection, mouse, wide content,
-  pickers. 12 milestones, 244 pts.
+  pickers. 13 milestones, 258 pts.
 * [**Extension**](ext/README.md) — user commands as external programs,
   hooks, editor handoff, send to a terminal running an agent, follow an
   agent's changes, plugins. 5 milestones, 133 pts.
@@ -117,7 +113,7 @@ All tracks are fully broken out to story files.
 * [**Web**](web/README.md) — a web client as a second client of the
   core; web shell integration. 2 milestones, 42 pts.
 * [**Release**](release/README.md) — pager integration, packaging,
-  documentation. 5 milestones, 740 pts.
+  documentation. 5 milestones, 743 pts.
 
 ## Wishes
 

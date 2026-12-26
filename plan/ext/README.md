@@ -29,7 +29,7 @@ they do not belong inside the general command API contract. Milestones
 1 and 2 land in phase 4, once the command dispatcher and enough of the
 reading experience exist to extend meaningfully. Milestones 3 and 4
 land in phase 5, alongside the terminal track's later work. Milestone
-5, plugins, is deliberately last, in phase 6: one-shot user commands
+5, plugins, is deliberately last, in phase 8: one-shot user commands
 already cover most needs, and a socket client that can cause pathlamp
 to act on its behalf is the most security-sensitive piece in the
 track.

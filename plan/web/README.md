@@ -23,7 +23,8 @@ nothing for it, and the core's "no TCP listener, ever" rule
 the core's attack surface even if this crate is never built into a
 given release.
 
-Execution order: both milestones are phase 6. Until they land,
+Execution order: both milestones are phase 8, after 0.5, and
+milestone 1 is looked at again with the host below before it starts. Until they land,
 `ttyd pathlamp FILE` gives a browser view of the terminal UI at no
 engineering cost, which the research (`docs/research/web-and-navigator-ux.md`,
 section A1) explicitly endorses as "acceptable as a zero-cost stopgap
@@ -59,6 +60,34 @@ Design stances:
   "Views and clients"), so the web client and the terminal client of
   the same session can follow the same navigation state without this
   track building a second history or mark store.
+
+## The host it may have to fit
+
+Andreas, 2026-12-26: the web client must play well with his other web
+project, the web shell of milestone 2, planned in its own repository.
+It is not started, and **how pathlamp fits into it, if at all, is open**:
+it has to take shape first, which is one reason why this track waits.
+So the points below are no requirements; they are where its plan, read
+that day, differs from what this track assumes:
+
+* **An app is mounted, not visited.** An app exports a manifest with
+  `mount(container, runtime)` and `unmount()`, and runs in the same page
+  and JavaScript context as the others; iframes come later, if at all.
+  A client that fits that is a module that draws into the element it is
+  given: no whole page, no styles, ids or key handlers outside it, and
+  more than one instance at a time, with the standalone page as a thin
+  wrapper.
+* **The runtime is the only way out**: window title, events, intents and
+  storage come from the injected object. `runtime-shim` was written
+  before that contract was planned.
+* **A file may come as content, not as a path.** The files there may be
+  encrypted in the browser, and opening one hands over its content.
+  `intents` assumes a path inside the project root. Where such content
+  is read, by a server of pathlamp's or by the core compiled to
+  WebAssembly in the browser, is **open**, and it decides whether "a
+  separate program" and "rendered on the server" below hold there.
+* **Content security policy** belongs to the page, so to the host, when
+  the client is mounted: sanitising must be enough without it.
 
 ## Milestones
 
