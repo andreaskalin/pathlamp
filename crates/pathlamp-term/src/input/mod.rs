@@ -16,7 +16,9 @@
 //! arriving in pieces; any other incomplete sequence waits
 //! [`SEQUENCE_TIMEOUT`] (or the query) and is then given up on as
 //! [`Decoder::flush`] says: never typed, and the tail of a CSI sequence
-//! or a graphics reply that arrives afterwards is dropped too. A
+//! or a graphics reply that arrives afterwards is dropped too. Keys
+//! typed while the end of a graphics reply is waited for are taken for a
+//! part of it, so that wait does not start over with every byte. A
 //! bracketed paste waits for its end, however long.
 //!
 //! While a program pathlamp hands the terminal to runs, [`pause`] stops
@@ -50,6 +52,7 @@ pub use decode::{Decoder, PASTE_LIMIT, Pending, Token};
 pub use mouse::{Button, Cell, MouseAggregator, MouseEvent, MouseReport, Wheel, parse_sgr_mouse};
 
 use crate::query;
+use decode::CutGraphics;
 
 /// How long a lone `ESC` waits for more before it is the Escape key.
 pub const ESCAPE_TIMEOUT: Duration = Duration::from_millis(100);
@@ -57,6 +60,10 @@ pub const ESCAPE_TIMEOUT: Duration = Duration::from_millis(100);
 /// How long an incomplete sequence waits for its next byte before it
 /// is dropped.
 pub const SEQUENCE_TIMEOUT: Duration = Duration::from_millis(1000);
+
+/// How long the rest of a graphics reply that was given up on is still
+/// dropped: any key typed meanwhile is dropped with it.
+const TAIL_TIMEOUT: Duration = Duration::from_millis(500);
 
 /// How long the terminal must have sent nothing before [`quiesce`]
 /// returns.
@@ -120,6 +127,8 @@ enum Chunk {
 pub struct Reader {
     chunks: Receiver<Chunk>,
     decoder: Decoder,
+    /// Since when the decoder waits for this part of a graphics reply.
+    cut: Option<(CutGraphics, Instant)>,
 }
 
 impl Reader {
@@ -150,6 +159,7 @@ impl Reader {
         Ok(Reader {
             chunks,
             decoder: Decoder::default(),
+            cut: None,
         })
     }
 
@@ -159,6 +169,7 @@ impl Reader {
     pub fn read(&mut self) -> io::Result<Input> {
         loop {
             for token in self.decoder.by_ref() {
+                self.cut = None;
                 if let Some(input) = take(token) {
                     return Ok(input);
                 }
@@ -190,16 +201,31 @@ impl Reader {
 
     /// How long to wait for more bytes before giving up on what the
     /// decoder holds back; `None` to wait for ever.
-    fn patience(&self) -> Option<Duration> {
+    ///
+    /// It starts anew with whatever comes, but not for a graphics reply:
+    /// keys would be taken for a part of it for as long as they are typed.
+    fn patience(&mut self) -> Option<Duration> {
+        let now = Instant::now();
+        let asked = query::deadline().map_or(Duration::ZERO, |deadline| {
+            deadline.saturating_duration_since(now)
+        });
+        let cut = self.decoder.cut_graphics();
+        if self.cut.map(|(part, _)| part) != cut {
+            self.cut = cut.map(|part| (part, now));
+        }
+        if let Some((part, since)) = self.cut {
+            let left = |limit| (since + limit).saturating_duration_since(now);
+            return Some(match part {
+                CutGraphics::Reply => left(SEQUENCE_TIMEOUT).max(asked),
+                CutGraphics::Tail => left(TAIL_TIMEOUT),
+            });
+        }
         let least = match self.decoder.pending() {
             Pending::Nothing => return None,
             Pending::Escape => ESCAPE_TIMEOUT,
             Pending::Sequence => SEQUENCE_TIMEOUT,
             Pending::Paste => return None,
         };
-        let asked = query::deadline().map_or(Duration::ZERO, |deadline| {
-            deadline.saturating_duration_since(Instant::now())
-        });
         Some(least.max(asked))
     }
 }
