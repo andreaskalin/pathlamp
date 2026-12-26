@@ -2048,3 +2048,47 @@ fn guard_a_send_with_nothing_paired_lists_nothing_and_pastes_nothing() {
         },
     );
 }
+
+#[test]
+fn a_script_s_pairing_holds_when_a_pick_started_before_it_is_taken_back() {
+    isolated(
+        "a_script_s_pairing_holds_when_a_pick_started_before_it_is_taken_back",
+        |s| {
+            s.zellij(&agents());
+            let mut v = s.viewer();
+            v.select();
+            v.open_list();
+            s.hold();
+            v.key("enter");
+            v.pairing("terminal_1");
+            v.key("esc");
+            s.release();
+            v.all_ended();
+            assert_eq!(v.paired("zellij"), "terminal_1");
+            assert_eq!(s.pasted(), Vec::<Vec<String>>::new());
+        },
+    );
+}
+
+#[test]
+fn a_later_pairing_that_succeeds_wins_over_an_earlier_one_that_ends_after_it() {
+    isolated(
+        "a_later_pairing_that_succeeds_wins_over_an_earlier_one_that_ends_after_it",
+        |s| {
+            s.zellij(&agents());
+            let mut v = s.viewer();
+            v.select();
+            let text = v.rendered(None);
+            v.open_list();
+            s.hold_first();
+            v.key("enter");
+            v.until("the pick's list call", |_| s.first_is_held());
+            let later = v.pairing("terminal_1");
+            v.job_ended(&later);
+            s.release_first();
+            v.all_ended();
+            assert_eq!(s.pasted(), [paste("terminal_2", &text)]);
+            assert_eq!(v.paired("zellij"), "terminal_1");
+        },
+    );
+}
