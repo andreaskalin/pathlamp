@@ -32,7 +32,7 @@ use pathlamp_core::command::{
     CommandSpec, Context, Empty, Error, Layer, NoParams, RegisterError, Registry, Stability,
     parse_command_string,
 };
-use pathlamp_core::{Session, held_history_entry, is_put_back};
+use pathlamp_core::{PaneSend, Session, held_history_entry, is_put_back};
 use ratatui::buffer::Buffer;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -131,6 +131,9 @@ pub struct PromptState {
     picks: Vec<String>,
     /// The finder's list and selection, and what it waits for.
     finder: finder::Finder,
+    /// The send whose paired pane was refused, for the finder of panes that
+    /// opens next ([`pick_again`]).
+    refused: Option<PaneSend>,
     /// What the last `tab` found, when it found more than one.
     candidates: Vec<String>,
     /// Whether the `prompt` context is on the session's key stack.
@@ -968,6 +971,16 @@ fn complete(ctx: &mut Context<'_, PromptState>) -> Result<(), Error> {
 pub(crate) fn refresh(session: &mut Session) {
     finder::refresh(session);
     panes::refresh(session);
+}
+
+/// Opens the finder of panes for the text of `send`, whose paired pane was
+/// refused: no row is selected until the reader moves or types.
+pub(crate) fn pick_again(session: &mut Session, send: PaneSend) -> Result<(), Error> {
+    if let Some(prompt) = session.state_mut::<PromptState>() {
+        prompt.refused = Some(send);
+    }
+    let params = json!({ "kind": "panes" });
+    session.dispatch("prompt.open", params).map(|_| ())
 }
 
 /// What the status line says of a paste longer than the limit:

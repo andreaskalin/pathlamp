@@ -23,7 +23,10 @@
 //!   (`--mouse=never`, no terminal) is not reported at all, and that
 //!   `config.toggle` names the option and its new value, `sel.yank`
 //!   says how much it copied, and following an external URL leaves
-//!   what the policy told ([`crate::external`]).
+//!   what the policy told ([`crate::external`]), as `view.send` does what
+//!   it told ([`crate::send`]).
+//! * A key held down after it sent or picked a pane is dropped where it
+//!   would do something else ([`crate::repeats`]).
 //! * A definition, references, callers or callees asked before the
 //!   project was indexed are noted with the `sym.index` job they wait
 //!   for, and asked again when that job is done
@@ -36,7 +39,8 @@
 //!   per revision, and laid out again, keeping the view, in the turn
 //!   that collects the detection job ([`crate::implicit`]).
 //! * What a finished user command or hook said is told in the status
-//!   line ([`crate::user_output`]).
+//!   line ([`crate::user_output`]); a send of `view.send` whose pane was
+//!   refused opens the list of panes ([`crate::send`]).
 //! * A reload of the document shown is told in the status line
 //!   ([`crate::reload`]), and so is how a project search goes
 //!   ([`crate::results`]).
@@ -59,6 +63,7 @@ use std::io;
 use pathlamp_core::command::Error;
 use pathlamp_core::runtime::{self, FrontEnd, Mouse, Runtime};
 use pathlamp_core::{Ran, Session};
+use pathlamp_keymap::Key;
 use pathlamp_layout::Glyphs;
 use pathlamp_term::suspend;
 use serde_json::{Value, json};
@@ -96,6 +101,10 @@ impl FrontEnd for Client {
         }
     }
 
+    fn drops(&mut self, session: &mut Session, key: Key) -> bool {
+        crate::repeats::pressed(session, key)
+    }
+
     /// A command a key ran that failed shows its message; the next
     /// one that succeeds clears it. Nothing ran, nothing changes; and
     /// the mouse toggle refused for want of a mouse is nothing. Go to
@@ -103,6 +112,7 @@ impl FrontEnd for Client {
     /// because the cursor is a line, and that a definition was
     /// followed before the project was indexed.
     fn keys_ran(&mut self, session: &mut Session, ran: &[Ran]) {
+        crate::repeats::ran(session);
         let ran: Vec<Ran> = ran.iter().filter(|r| !no_mouse(r)).cloned().collect();
         let ran = ran.as_slice();
         let document = view_of(session).active().id().map(str::to_owned);
@@ -125,6 +135,8 @@ impl FrontEnd for Client {
             view_of(session).set_message(Some(told));
         } else if external(ran) {
             // The external URL policy told what it did (`crate::external`).
+        } else if sends(ran) {
+            // It cleared the message, or was dropped (`crate::send`).
         } else if let Some(told) = toggled(ran) {
             view_of(session).set_message(Some(told));
         } else if let Some(told) = yanked(ran) {
@@ -362,6 +374,7 @@ fn catch_up(session: &mut Session, coloured: Option<bool>) {
     crate::search_marks::refresh(session);
     crate::results::refresh(session);
     crate::prompt::refresh(session);
+    crate::send::refresh(session);
     // Before the session is told: the end of the cursor mode with the place.
     crate::column::leave_unfocused(session);
     tell_place(session);
@@ -476,6 +489,13 @@ fn followed_unindexed(ran: &[Ran]) -> Option<String> {
 /// the policy has set the message line then, and it stays.
 fn external(ran: &[Ran]) -> bool {
     matches!(ran.last(), Some((_, Ok(result))) if result["kind"] == "external")
+}
+
+/// Whether a key's last command was `view.send`, which sees to the message
+/// line itself.
+fn sends(ran: &[Ran]) -> bool {
+    matches!(ran.last(), Some((command, _))
+        if command.split_whitespace().next() == Some("view.send"))
 }
 
 /// What a key's last command toggled, when it was `config.toggle`: the

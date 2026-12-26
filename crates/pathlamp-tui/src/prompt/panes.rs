@@ -18,7 +18,9 @@
 //! Only a row that the reader has seen selected is taken, so that an
 //! Enter held down or pressed twice takes no other: rows that a job
 //! brought have to be drawn first ([`drawn`]), and after a refused pick no
-//! row is selected until the reader moves or changes the line.
+//! row is selected until the reader moves or changes the line. Nor does that
+//! Enter act on the document once the prompt has closed
+//! ([`crate::repeats`]).
 //!
 //! The text is here only, and goes when the prompt closes, for whatever
 //! reason ([`give_up`]). A job under way is taken back then, unless the
@@ -33,6 +35,7 @@ use serde_json::{Value, json};
 
 use super::finder::Candidate;
 use super::{Accepted, PromptKind, PromptState, begin, leave, mirror, refused};
+use crate::repeats::{Repeats, drop_held};
 use crate::status::{ellipsis, truncate_left, truncate_right};
 use crate::view::{ViewState, view_state};
 
@@ -208,13 +211,16 @@ fn row(pane: &PaneRow, positions: &[Vec<usize>; FIELDS], glyphs: Glyphs) -> Cand
     row
 }
 
-/// Opens the finder with the selection put in `template`; a refusal
-/// opens nothing. The caller has recorded the origin.
+/// Opens the finder with the selection put in `template`, or for the send
+/// whose pane was refused ([`super::pick_again`]); a refusal opens nothing.
+/// The caller has recorded the origin.
 pub(super) fn open(
     ctx: &mut Context<'_, PromptState>,
     template: Option<&str>,
 ) -> Result<(), Error> {
-    let send = PaneSend::prepare(ctx, template)?;
+    let refused = ctx.state_mut().refused.take();
+    let again = refused.is_some();
+    let send = refused.map_or_else(|| PaneSend::prepare(ctx, template), Ok)?;
     let job = send.list(ctx.registry_mut())?;
     let prompt = begin(ctx, PromptKind::Panes);
     prompt.applied_text.clear();
@@ -224,7 +230,7 @@ pub(super) fn open(
         rows: Vec::new(),
         step: Step::Listing(job),
         drawn: false,
-        refused: false,
+        refused: again,
     });
     mirror(ctx);
     Ok(())
@@ -276,6 +282,9 @@ fn fill(prompt: &mut PromptState, hits: &[Hit], glyphs: Glyphs) {
 /// job; while that is under way, its job again. Without a row to take the
 /// prompt says so and stays open.
 pub(super) fn accept(ctx: &mut Context<'_, PromptState>) -> Result<Accepted, Error> {
+    if let Some(repeats) = ctx.other_state::<Repeats>() {
+        repeats.claim();
+    }
     let prompt = ctx.state_mut();
     let selected = prompt.finder.selected;
     let picker =
@@ -375,7 +384,7 @@ fn job_finished(session: &mut Session, status: &Value) {
                     picker.step = Step::Choosing;
                     show(session);
                 }
-                None => leave(session),
+                None => end(session),
             }
         }
         Step::Sending(job) if status["job"] == job.id() => {
@@ -384,11 +393,18 @@ fn job_finished(session: &mut Session, status: &Value) {
                 picker.refused = true;
                 list_again(session);
             } else {
-                leave(session);
+                end(session);
             }
         }
         _ => {}
     }
+}
+
+/// Closes the prompt, its job being over: the key that picked is held down
+/// still, maybe, and is not to act on the document.
+fn end(session: &mut Session) {
+    leave(session);
+    drop_held(session);
 }
 
 /// Reads the list anew; the text of the send and the line stay.
@@ -405,7 +421,7 @@ fn list_again(session: &mut Session) {
             show(session);
         }
         Err(error) => {
-            leave(session);
+            end(session);
             view_state(session).set_message(Some(error.message().to_owned()));
         }
     }

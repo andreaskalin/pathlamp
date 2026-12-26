@@ -2979,7 +2979,9 @@ pub fn register(registry: &mut Registry) -> Result<(), RegisterError> {
     crate::resize::register(registry)?;
     crate::pane::register(registry)?;
     crate::toc::register(registry)?;
+    crate::repeats::register(registry)?;
     crate::prompt::register(registry)?;
+    crate::send::register(registry)?;
     registry.register_with_state(
         CommandSpec::new(
             "view.render",

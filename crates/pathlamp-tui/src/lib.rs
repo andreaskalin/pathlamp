@@ -14,6 +14,9 @@
 //! * `wrap`: the `view.wrap` command, wrap or scroll for one table or code block.
 //! * `implicit`: asks for the implicit links of a markdown document and
 //!   lays it out again when they are found.
+//! * `send`: the `view.send` command, the selection to the paired pane or
+//!   the list of panes.
+//! * `repeats`: what a key held down is not to do around a send.
 //! * `reload`: tells in the status line that a document was reloaded, and
 //!   how the place was found.
 //! * `user_output`: tells in the status line what a finished user command
@@ -90,12 +93,14 @@ pub mod prompt;
 mod record;
 mod redraw;
 mod reload;
+mod repeats;
 mod resize;
 mod results;
 pub mod screen;
 mod search_marks;
 mod search_mode;
 mod selection;
+mod send;
 mod status;
 mod style;
 mod toc;
