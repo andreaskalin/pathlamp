@@ -1141,6 +1141,10 @@ pub(crate) fn paint(view: &ViewState, buffer: &mut Buffer, left: u16, rows: u16)
     let area = view.area();
     let Some(range) = area.selected() else { return };
     let overlay = view.theme.resolve("selection");
+    let mark = |cell: &mut ratatui::buffer::Cell| {
+        let merged = overlaid(theme_style(cell), &overlay);
+        cell.set_style(cell_style(&merged));
+    };
     if let Some(record) = area.record_view() {
         // The record is drawn from its first line, unscrolled.
         for (line, unit) in record_places(&record.layout, usize::from(rows)) {
@@ -1153,8 +1157,7 @@ pub(crate) fn paint(view: &ViewState, buffer: &mut Buffer, left: u16, rows: u16)
             for dx in 0..u16::try_from(unit.width).unwrap_or(0) {
                 let at = left.saturating_add(x).saturating_add(dx);
                 if let Some(cell) = buffer.cell_mut((at, y)) {
-                    let merged = overlaid(theme_style(cell), &overlay);
-                    cell.set_style(cell_style(&merged));
+                    mark(cell);
                 }
             }
         }
@@ -1171,8 +1174,7 @@ pub(crate) fn paint(view: &ViewState, buffer: &mut Buffer, left: u16, rows: u16)
             && area.empty_row(index)
             && let Some(cell) = area.empty_cell(buffer, left, rows, index)
         {
-            let merged = overlaid(theme_style(cell), &overlay);
-            cell.set_style(cell_style(&merged));
+            mark(cell);
         }
     }
     crate::search_marks::paint_cells(
@@ -1181,11 +1183,25 @@ pub(crate) fn paint(view: &ViewState, buffer: &mut Buffer, left: u16, rows: u16)
         left,
         rows,
         |offset| range.contains(&offset),
-        |cell| {
-            let merged = overlaid(theme_style(cell), &overlay);
-            cell.set_style(cell_style(&merged));
-        },
+        mark,
     );
+    let avail = usize::from(buffer.area.width.saturating_sub(left));
+    for (y, index) in (0..rows).zip(area.top..area.layout.lines.len()) {
+        let Some((frame, end)) = area.unfenced_bottom(index) else {
+            continue;
+        };
+        if !(range.start < end && end <= range.end) {
+            continue;
+        }
+        let columns = area.shown_columns(&area.layout.lines[index], avail);
+        for (col, x) in columns.into_iter().flatten().zip(left..) {
+            if frame.contains(&col)
+                && let Some(cell) = buffer.cell_mut((x, y))
+            {
+                mark(cell);
+            }
+        }
+    }
 }
 
 #[cfg(test)]

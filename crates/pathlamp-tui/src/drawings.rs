@@ -34,7 +34,7 @@ use pathlamp_layout::{BlockId, Drawings};
 
 use crate::column::block_at;
 use crate::mouse::markup_only;
-use crate::view::{DocView, ViewState, view_state};
+use crate::view::{DocView, ViewState, line_width, run_width, view_state};
 
 /// What the turn has done for drawings.
 #[derive(Default)]
@@ -135,6 +135,21 @@ impl DocView {
     /// source: the one place that decides.
     pub(crate) fn is_a_drawing(&self, id: &str) -> bool {
         self.options.drawings.contains_key(id)
+    }
+
+    /// The columns of the bottom of the frame on layout line `index`, when
+    /// it is a drawing's whose block has no closing fence, and where that
+    /// block ends: the row then stands for no source, so nothing painted by
+    /// source offset finds it.
+    pub(crate) fn unfenced_bottom(&self, index: usize) -> Option<(Range<usize>, usize)> {
+        let line = self.layout.lines.get(index)?;
+        let shows_source = || self.layout.map.units(index).next().is_some();
+        if !self.is_a_drawing(&line.block) || shows_source() {
+            return None;
+        }
+        let frame = line.runs.iter().position(|run| run.class == "code.frame")?;
+        let left = line.runs[..frame].iter().map(run_width).sum();
+        Some((left..line_width(line), line.source.end.offset))
     }
 
     /// The source of the block shown as a drawing that `at` is in, its
