@@ -18,7 +18,7 @@
 * **In progress: markdown-as-written** (`=`), branch of that name. The
   contract (`9ee4c14b`) and the tests are in: 12 `red:` commits, `d704ff34` to
   `3bac19d2`, read by the orchestrator.
-  * **Implemented** (21:15): the acceptance tests are green and untouched, the
+  * **Implemented** (21:00): the acceptance tests are green and untouched, the
     diff is read, `main` is merged in. One old test (`document_view.rs`) got the
     `format` the contract gives `view.info`; the budget test got a new viewer
     for each round, as only the first switch makes the second document.
@@ -26,13 +26,18 @@
     `../pathlamp-wt/written-red-a` and `-b`; nine proven at 21:00. Then delete
     both worktrees and tell the session of release 5 that the turn is theirs
     (18 red checks and a `ci` of send-key, about two hours).
-  * **Running since 21:15:** an opus review in `../pathlamp-wt/written-review`,
+  * **Running since 21:05:** an opus review in `../pathlamp-wt/written-review`,
     with `../pathlamp-wt/written-main` beside it, random walks included.
   * **Then:** mend what it finds, ask for the turn, `red` for the implementer's
     own red commits (`9c6ed330`, `3dac5f93`, `8ab18776`, `898f28a0`,
     `e95d0bd1`), `ci`, merge, tick, a demo file, a message to both sessions.
   * **Measured** (release build): the first switch takes 3 to 20 ms at 1 MB and
     130 to 430 ms at 10 MB, later ones 1 to 40 ms.
+* **In progress: format-choice-kept** (JSON and XML keep the choice made with
+  `=`), branch of that name in `../pathlamp-wt/choice-kept`, on top of
+  markdown-as-written. The contract is in (`c2d91177`); since 21:05 an opus test
+  writer makes the `red:` commits. Then: read them, `red`, merge
+  markdown-as-written's mends in, an opus implementer.
 * **How a story goes here:** briefs are kept outside git with the other
   working files; each names the exact cargo prefix, what is not allowed and
   what to report. The `red` helper takes one range: run it once for each commit
