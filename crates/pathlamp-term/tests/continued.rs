@@ -4,7 +4,9 @@
 #![cfg(unix)]
 
 use std::path::Path;
-use std::time::Duration;
+use std::process::Command;
+use std::thread;
+use std::time::{Duration, Instant};
 
 use pathlamp_ptytest::{Harness, Modes, Options, Screen, Signal, Size};
 
@@ -190,4 +192,115 @@ fn guard_a_frame_that_a_sigstop_cut_in_two_is_ended_before_the_terminal_is_taken
     assert!(!update.contains("\x1b[?1"), "{output:?}");
     assert!(!after.contains("\x1b[?2026"), "{output:?}");
     assert!(after.contains(MOUSE_ON), "{output:?}");
+}
+
+/// Stops the process, and nothing else of its job, as nobody can prepare
+/// for.
+fn send_sigstop(harness: &Harness) {
+    let output = output(harness);
+    let (_, pid) = output.split_once("\npid ").expect("the step `pid`");
+    let pid = pid.split('\r').next().unwrap();
+    let kill = format!("kill -STOP {pid}");
+    let status = Command::new("/bin/sh").args(["-c", &kill]).status();
+    assert!(status.unwrap().success(), "{kill}");
+}
+
+#[track_caller]
+fn wait_until_cooked(harness: &Harness) {
+    let limit = Instant::now() + TIMEOUT;
+    while harness.modes().unwrap().raw {
+        assert!(Instant::now() < limit, "{:?}", output(harness));
+        thread::sleep(Duration::from_millis(5));
+    }
+}
+
+/// The fixture under a shell after a `SIGSTOP`, with the shell's own modes
+/// and lines on the screen that is still the alternate one, and then
+/// continued with `fg`; and what it wrote from then on.
+fn stopped_and_continued() -> (Harness, String) {
+    let harness = under_a_shell("print pid mouse title-allow enter title=review hold leave");
+    wait_for(&harness, |screen| screen.contains(HOLDING));
+    send_sigstop(&harness);
+    wait_for(&harness, |screen| screen.contains("Stopped"));
+    // As a shell with line editing does, and one that sets a title.
+    type_line(&harness, "stty sane");
+    wait_until_cooked(&harness);
+    type_line(
+        &harness,
+        "printf '\\033[?1006l\\033[?1002l\\033[?1000l\\033[?2004l\\033[?25h\\033]2;sh\\033\\134'",
+    );
+    wait(&harness, |output| output.contains("\x1b]2;sh\x1b\\"));
+    type_line(&harness, "echo a line of the shell");
+    wait_for(&harness, |screen| {
+        let mut rows = screen.rows().iter();
+        rows.any(|row| row.trim() == "a line of the shell")
+    });
+    assert_ne!(harness.modes().unwrap(), ENTERED);
+    let before = harness.output().len();
+    type_line(&harness, "fg");
+    wait_for(&harness, |screen| screen.contains("(resumed 1)"));
+    let after = String::from_utf8_lossy(&harness.output()[before..]).into_owned();
+    (harness, after)
+}
+
+/// How often `on` was written, with `off` before each but the first: a
+/// terminal that is told `on` twice may keep what it has now as what it is
+/// to give back, and one that is told `off` twice gives back too much.
+#[track_caller]
+fn times_taken(output: &str, on: &str, off: &str) -> usize {
+    let mut taken = 0;
+    let mut is_on = false;
+    for (at, _) in output.match_indices('\x1b') {
+        if output[at..].starts_with(on) {
+            assert!(!is_on, "{on:?} once more without {off:?}: {output:?}");
+            is_on = true;
+            taken += 1;
+        } else if output[at..].starts_with(off) {
+            assert!(is_on, "{off:?} without {on:?}: {output:?}");
+            is_on = false;
+        }
+    }
+    taken
+}
+
+/// It is on the alternate screen already, and nobody left that for it.
+#[test]
+fn a_continue_without_a_stop_does_not_enter_the_alternate_screen_from_itself() {
+    let steps = ["mouse", "title-allow", "enter", "hold", "leave"];
+    let harness = Harness::spawn(fixture(), &steps, SIZE, Options::default()).unwrap();
+    wait_for(&harness, |screen| screen.contains(HOLDING));
+    for time in 1..=3 {
+        harness.signal(Signal::Cont).unwrap();
+        wait_for(&harness, |s| s.contains(&format!("(resumed {time})")));
+        assert_eq!(harness.modes().unwrap(), ENTERED);
+    }
+    harness.send_keys("q").unwrap();
+    let status = harness.wait_exit(TIMEOUT).unwrap();
+    assert!(status.success(), "{status:?}");
+    assert_eq!(harness.modes().unwrap(), RESTORED);
+    assert!(times_taken(&output(&harness), ENTER, LEAVE) > 0);
+}
+
+#[test]
+fn after_a_sigstop_the_terminal_is_taken_again_from_the_shell_and_its_lines_come_back() {
+    let (harness, resumed) = stopped_and_continued();
+    // Whatever the shell wrote and set meanwhile.
+    assert_eq!(harness.modes().unwrap(), ENTERED);
+    let screen = harness.screen();
+    assert_eq!(screen.rows()[0], format!("{HOLDING} (resumed 1)"));
+    assert!(screen.rows()[1..].iter().all(String::is_empty), "{screen}");
+    for set in [MOUSE_ON, PASTE_ON, TITLE, CLEAR] {
+        assert!(resumed.contains(set), "no {set:?} in {resumed:?}");
+    }
+    let mouse = resumed.rfind(MOUSE_ON).unwrap();
+    assert!(!resumed[mouse..].contains(MOUSE_OFF), "{resumed:?}");
+
+    harness.send_keys("q").unwrap();
+    wait_for(&harness, |s| s.contains("done") && prompt_last(s));
+    assert_eq!(harness.modes().unwrap(), RESTORED);
+    let screen = harness.screen();
+    let mut rows = screen.rows().iter();
+    assert!(rows.any(|row| row == "before"), "{screen}");
+    assert!(!screen.contains(HOLDING), "{screen}");
+    assert!(times_taken(&output(&harness), ENTER, LEAVE) > 0);
 }
