@@ -52,7 +52,9 @@ impl DocView {
         if is_wider(line, 0) {
             return None;
         }
-        // An entry is a source line, a top-level block of its own.
+        // An entry of results is a source line, a top-level block of its own.
+        // In a listing with a directory expanded the rows below it have
+        // other numbers and get no cell: only a name of no width needs one.
         let entry = line.source.start.line.checked_sub(1)?;
         let block = self.shown.as_deref()?.blocks.get(entry)?;
         if block.id != line.block {
