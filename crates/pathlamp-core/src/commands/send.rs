@@ -37,6 +37,7 @@ use pathlamp_ext::send::{
 };
 use pathlamp_ext::templates::{Fill, Templates, render};
 use pathlamp_platform::paths;
+use pathlamp_text::sanitise_line;
 use schemars::{JsonSchema, schema_for};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -184,20 +185,21 @@ pub(super) fn register_zellij(registry: &mut Registry) -> Result<(), RegisterErr
         registry,
         Tool::Zellij,
         "user.send_zellij",
-        "Sends `text` to the zellij pane `pane` names (`terminal_N`, `plugin_N` or `N`), else \
-         the pane `user.send_pane` set for zellij in this session, as a bracketed paste: \
-         `zellij action paste`, the text one argument. The text is made safe first: no escape \
-         sequence and no control character but tab and line feed reaches the pane. With \
-         `submit = true` in `[send.zellij]` a carriage return follows as a call of its own. A \
-         pane whose program has not turned bracketed paste on runs each line. Before the paste, \
-         in the same job, the panes are listed (as `user.send_panes`): the pane must be there, a \
-         terminal pane that has not exited and not the viewer's own (1004 `send.pane_gone`), \
-         and for the paired pane its command must be the one recorded when it was paired (1004 \
-         `send.pane_changed`, `data` `recorded` and `now`); a send with its own `pane` gets the \
-         first check only; a list that fails or cannot be read ends the send (1004 \
-         `send.panes_unreadable`), and nothing is pasted then. Returns a job \
-         handle; the job's result is `exit`, `stdout`, `stderr` and `truncated` of the call that \
-         ended the send, and a nonzero exit is not an error. Error 1001 `send.invalid_pane`; \
+        "Sends `text` to the zellij pane `pane` names (`terminal_N`, `plugin_N` or `N`), else the \
+         pane `user.send_pane` set for zellij in this session, as a bracketed paste: `zellij \
+         action paste`, the text one argument. The text is made safe first: no escape sequence \
+         and no control character but tab and line feed reaches the pane. With `submit = true` in \
+         `[send.zellij]` a carriage return follows as a call of its own. A pane whose program has \
+         not turned bracketed paste on runs each line. Before the paste, in the same job, the \
+         panes are listed (as `user.send_panes`): the pane must be there, a terminal pane that \
+         has not exited and not the viewer's own (1004 `send.pane_gone`), and for the paired pane \
+         its command must be the one recorded when it was paired (1004 `send.pane_changed`, \
+         `data` `recorded` and `now`); a send with its own `pane` gets the first check only; a \
+         list that fails or cannot be read ends the send (1004 `send.panes_unreadable`), and \
+         nothing is pasted then. Returns a job handle; the job's result is `exit`, `stdout`, \
+         `stderr` and `truncated` of the call that ended the send, and a nonzero exit is not an \
+         error. When every call succeeded its `status` says where the text went: `sent to PANE \
+         (COMMAND)`, the id and the command the pane check gave. Error 1001 `send.invalid_pane`; \
          1002 `send.empty`; 1003 `send.too_long` (data: `bytes`, `limit`); 1004 `send.no_target` \
          when no pane is set and none is given (nothing is started), 1004 `user.program_missing` \
          when `zellij` is not on PATH; 1005 `user.timeout` when the send takes over 10 s.",
@@ -213,23 +215,24 @@ pub(super) fn register_tmux(registry: &mut Registry) -> Result<(), RegisterError
         "Sends `text` to the tmux pane `pane` names (what `tmux -t` takes), else the pane \
          `user.send_pane` set for tmux in this session, as a bracketed paste: `tmux load-buffer` \
          of a buffer of its own, the text on its input, then `tmux paste-buffer -p -d`, which \
-         deletes the buffer; when the paste fails the buffer is deleted by a call of its own. \
-         The text is made safe first: no escape sequence and no control character but tab and \
-         line feed reaches the pane. With `submit = true` in `[send.tmux]` an Enter follows as a \
-         call of its own. A pane whose program has not turned bracketed paste on runs each \
-         line. Before the paste, in the same job, the panes are listed (as `user.send_panes`): \
-         the pane must be there, not dead and not the viewer's own (1004 `send.pane_gone`), and \
-         for the paired pane its command must be the one recorded when it was paired (1004 \
+         deletes the buffer; when the paste fails the buffer is deleted by a call of its own. The \
+         text is made safe first: no escape sequence and no control character but tab and line \
+         feed reaches the pane. With `submit = true` in `[send.tmux]` an Enter follows as a call \
+         of its own. A pane whose program has not turned bracketed paste on runs each line. \
+         Before the paste, in the same job, the panes are listed (as `user.send_panes`): the pane \
+         must be there, not dead and not the viewer's own (1004 `send.pane_gone`), and for the \
+         paired pane its command must be the one recorded when it was paired (1004 \
          `send.pane_changed`, `data` `recorded` and `now`); a send with its own `pane` gets the \
          first check only; a `pane` that is not `%N` is first resolved to its id by `tmux \
          display-message -p -t PANE '#{pane_id}'`, and the paste goes to that id; a list that \
          fails or cannot be read ends the send (1004 `send.panes_unreadable`), and nothing is \
          pasted then. Returns a job handle; the job's result is `exit`, `stdout`, `stderr` and \
-         `truncated` of the call that ended the send, and a nonzero exit is not an error. Error \
-         1001 `send.invalid_pane`; 1002 `send.empty`; 1003 `send.too_long` (data: `bytes`, \
-         `limit`); 1004 `send.no_target` when no pane is set and none is given (nothing is \
-         started), 1004 `user.program_missing` when `tmux` is not on PATH; 1005 `user.timeout` \
-         when the send takes over 10 s.",
+         `truncated` of the call that ended the send, and a nonzero exit is not an error. When \
+         every call succeeded its `status` says where the text went: `sent to PANE (COMMAND)`, \
+         the id and the command the pane check gave. Error 1001 `send.invalid_pane`; 1002 \
+         `send.empty`; 1003 `send.too_long` (data: `bytes`, `limit`); 1004 `send.no_target` when \
+         no pane is set and none is given (nothing is started), 1004 `user.program_missing` when \
+         `tmux` is not on PATH; 1005 `user.timeout` when the send takes over 10 s.",
     )
 }
 
@@ -240,20 +243,21 @@ pub(super) fn register_kitty(registry: &mut Registry) -> Result<(), RegisterErro
         Tool::Kitty,
         "user.send_kitty",
         "Sends `text` to the kitty windows `pane` names (a `--match` expression, `id:N`; a \
-         pattern may match more than one window), else the pane `user.send_pane` set for kitty \
-         in this session, as a bracketed paste: `kitten @ [--to ADDR] send-text --match MATCH \
-         --bracketed-paste enable --stdin`, the text on its input. kitty is reached over a \
-         socket only: ADDR is `[send.kitty] to`, or, when that is not written, `kitten` reads \
-         `KITTY_LISTEN_ON` itself and no `--to` is passed. The text is made safe first: no \
-         escape sequence and no control character but tab and line feed reaches the window. With \
-         `submit = true` in `[send.kitty]` a carriage return follows as a call of its own. \
-         Returns a job handle; the job's result is `exit`, `stdout`, `stderr` and `truncated` of \
-         the call that ended the send, and a nonzero exit is not an error. Error 1001 \
-         `send.invalid_pane`; 1002 `send.empty`; 1003 `send.too_long` (data: `bytes`, `limit`); \
-         1004 `send.no_target` when no pane is set and none is given, or `to` is not an address \
-         (nothing is started), 1004 `send.kitty_no_socket` with neither `to` nor \
-         `KITTY_LISTEN_ON` (nothing is started), 1004 `user.program_missing` when `kitten` is \
-         not on PATH; 1005 `user.timeout` when the send takes over 10 s.",
+         pattern may match more than one window), else the pane `user.send_pane` set for kitty in \
+         this session, as a bracketed paste: `kitten @ [--to ADDR] send-text --match MATCH \
+         --bracketed-paste enable --stdin`, the text on its input. kitty is reached over a socket \
+         only: ADDR is `[send.kitty] to`, or, when that is not written, `kitten` reads \
+         `KITTY_LISTEN_ON` itself and no `--to` is passed. The text is made safe first: no escape \
+         sequence and no control character but tab and line feed reaches the window. With `submit \
+         = true` in `[send.kitty]` a carriage return follows as a call of its own. Returns a job \
+         handle; the job's result is `exit`, `stdout`, `stderr` and `truncated` of the call that \
+         ended the send, and a nonzero exit is not an error. When every call succeeded its \
+         `status` says where the text went: `sent to PANE`. Error 1001 `send.invalid_pane`; 1002 \
+         `send.empty`; 1003 `send.too_long` (data: `bytes`, `limit`); 1004 `send.no_target` when \
+         no pane is set and none is given, or `to` is not an address (nothing is started), 1004 \
+         `send.kitty_no_socket` with neither `to` nor `KITTY_LISTEN_ON` (nothing is started), \
+         1004 `user.program_missing` when `kitten` is not on PATH; 1005 `user.timeout` when the \
+         send takes over 10 s.",
     )
 }
 
@@ -263,17 +267,18 @@ pub(super) fn register_wezterm(registry: &mut Registry) -> Result<(), RegisterEr
         registry,
         Tool::Wezterm,
         "user.send_wezterm",
-        "Sends `text` to the wezterm pane `pane` names (a number), else the pane \
-         `user.send_pane` set for wezterm in this session, as a paste: `wezterm cli send-text \
-         --pane-id N`, the text on its input. The text is made safe first: no escape sequence \
-         and no control character but tab and line feed reaches the pane. With `submit = true` \
-         in `[send.wezterm]` a carriage return follows as `wezterm cli send-text --no-paste \
+        "Sends `text` to the wezterm pane `pane` names (a number), else the pane `user.send_pane` \
+         set for wezterm in this session, as a paste: `wezterm cli send-text --pane-id N`, the \
+         text on its input. The text is made safe first: no escape sequence and no control \
+         character but tab and line feed reaches the pane. With `submit = true` in \
+         `[send.wezterm]` a carriage return follows as `wezterm cli send-text --no-paste \
          --pane-id N`, a call of its own. Returns a job handle; the job's result is `exit`, \
          `stdout`, `stderr` and `truncated` of the call that ended the send, and a nonzero exit \
-         is not an error. Error 1001 `send.invalid_pane`; 1002 `send.empty`; 1003 \
-         `send.too_long` (data: `bytes`, `limit`); 1004 `send.no_target` when no pane is set and \
-         none is given (nothing is started), 1004 `user.program_missing` when `wezterm` is not \
-         on PATH; 1005 `user.timeout` when the send takes over 10 s.",
+         is not an error. When every call succeeded its `status` says where the text went: `sent \
+         to PANE`. Error 1001 `send.invalid_pane`; 1002 `send.empty`; 1003 `send.too_long` (data: \
+         `bytes`, `limit`); 1004 `send.no_target` when no pane is set and none is given (nothing \
+         is started), 1004 `user.program_missing` when `wezterm` is not on PATH; 1005 \
+         `user.timeout` when the send takes over 10 s.",
     )
 }
 
@@ -948,10 +953,51 @@ fn send(
         ));
     }
     let calls = calls_to(tool, &target, &body, &buffer_name(), socket.as_deref());
-    if !matches!(tool, Tool::Zellij | Tool::Tmux) {
-        return run_calls(ctx.registry_mut(), calls, name);
+    let place = Place::default();
+    let handle = if matches!(tool, Tool::Zellij | Tool::Tmux) {
+        let paired = pane.is_none();
+        checked_send(ctx, tool, name, target.target, paired, calls, place.clone())?
+    } else {
+        note(&place, shown(&target.target));
+        run_calls(ctx.registry_mut(), calls, name)?
+    };
+    after(ctx.registry_mut(), &handle, move |_, result| {
+        sent_to(result, &place)
+    });
+    Ok(handle)
+}
+
+/// Where the text of a send goes, as its `status` says it. For zellij
+/// and tmux the pane check writes it, on the job's worker.
+type Place = Arc<Mutex<String>>;
+
+fn note(place: &Place, text: String) {
+    if let Ok(mut slot) = place.lock() {
+        *slot = text;
     }
-    checked_send(ctx, tool, name, target.target, pane.is_none(), calls)
+}
+
+/// The most characters of a pane or of its command a `status` holds, so
+/// that a long one does not push the rest of the line out of sight.
+const SHOWN_LIMIT: usize = 60;
+
+/// `text`, which comes from outside, made safe for one row and cut.
+fn shown(text: &str) -> String {
+    let safe = sanitise_line(text);
+    match safe.char_indices().nth(SHOWN_LIMIT) {
+        Some((end, _)) => format!("{}…", &safe[..end]),
+        None => safe,
+    }
+}
+
+/// The result of a send with its `status`, when every call succeeded.
+fn sent_to(mut result: Value, place: &Place) -> Value {
+    if result["exit"] == 0
+        && let Ok(place) = place.lock()
+    {
+        result["status"] = format!("sent to {place}").into();
+    }
+    result
 }
 
 /// A send to a zellij or tmux pane: the panes are listed first, and the
@@ -965,6 +1011,7 @@ fn checked_send(
     pane: String,
     paired: bool,
     mut calls: Vec<Call>,
+    place: Place,
 ) -> Result<Handle, Error> {
     let own = own_pane(ctx.registry_mut(), tool);
     let recorded = if paired {
@@ -999,7 +1046,12 @@ fn checked_send(
                 .and_then(|slot| slot.clone())
                 .unwrap_or(pane);
             match panes::check(&listed, &pane, recorded.as_deref()) {
-                Verdict::Ready => Ok(Flow::Continue),
+                Verdict::Ready => {
+                    if let Some(found) = panes::find(&listed, &pane) {
+                        note(&place, named(found));
+                    }
+                    Ok(Flow::Continue)
+                }
                 Verdict::Gone => Err(pane_gone(&name_owned, tool, &pane)),
                 Verdict::Changed { recorded, now } => {
                     Err(pane_changed(&name_owned, tool, &pane, recorded, now))
@@ -1008,6 +1060,14 @@ fn checked_send(
         }),
     });
     run_calls_chained(ctx.registry_mut(), calls, name, inspects)
+}
+
+/// A listed pane as a `status` names it: its id, then its command.
+fn named(pane: &panes::Pane) -> String {
+    if pane.command.is_empty() {
+        return pane.id.clone();
+    }
+    format!("{} ({})", pane.id, shown(&pane.command))
 }
 
 /// The pane a send to `tool` goes to: `given`, checked, else the one

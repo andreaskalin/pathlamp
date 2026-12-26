@@ -1658,10 +1658,15 @@ text; for a non-zero exit, `user.<name>: exit <n>` and the first line
 of stderr; for a `commands` result with failed lines, `user.<name>: <k>
 lines failed:` and the first failure's message; for a timeout,
 `user.<name>: timed out`. Stderr of a program that exited 0 is shown
-alone, ahead of a `status`. Only the first line is shown, with control
-and bidirectional characters replaced, cut to the room like every
-message; the next key's command clears it. A result with nothing to say
-leaves the message as it was.
+alone, ahead of a `status`. A pairing (`user.send_pane`) says `paired
+with <pane> (<command>)`, and a send that succeeded `sent to <pane>
+(<command>)`, its `status`; the command is left out where it is not
+known, as for kitty and wezterm. A refused pairing or send, and a pane
+list that cannot be read (an error of a kind `send.*`), says the error's
+message. Only the first line is shown, with control and bidirectional
+characters replaced, cut to the room like every message; the next key's
+command clears it. A result with nothing to say leaves the message as it
+was.
 
 **Output can steer pathlamp.** A `commands` script that prints text
 from the document or the selection into a line
@@ -2183,6 +2188,13 @@ table does not have (`pane_id`, `pane` and `match` are not keys any
 more) are reported with their file and line (`config.sources` shows
 them); a kitty table with a bad `to` is not sent through. The tables
 `[send.templates.*]` are the templates ([below](#instruction-templates)).
+
+A send whose calls all succeeded says where the text went in the
+`status` of its result, which the viewer shows in the status line:
+`sent to terminal_2 (claude)` for zellij and tmux, the pane's id and its
+command as the check before the paste found them, and `sent to <pane>`
+for kitty and wezterm. A long command or pane is cut. This says that the
+tool took the text, not that the program in the pane acted on it.
 
 What is sent is the text made safe, whoever gave it: no escape
 sequence and no control character but tab and line feed reaches the

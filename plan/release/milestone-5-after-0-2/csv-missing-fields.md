@@ -24,12 +24,23 @@ so that opening a file is always safe.
 
 ## Acceptance criteria
 
-- [ ] The cells made from such a file are in proportion to its size, by a count; TSV too.
-- [ ] Every field is shown, the first column stays in place when scrolled sideways, and `view.record` shows a short record with
+- [x] The cells made from such a file are in proportion to its size, by a count; TSV too.
+- [x] Every field is shown, the first column stays in place when scrolled sideways, and `view.record` shows a short record with
       all the header's names.
-- [ ] Ordinary files are drawn as before.
+- [x] Ordinary files are drawn as before.
 
 ## Execution notes
 
 * **Crates:** pathlamp-source. **Split roles** (P100). After table-of-missing-cells.
 * **Points:** 2. **Model:** sonnet (writer), sonnet (implementer).
+
+## As built (2026-12-26)
+
+* `parse_table` fills records up unless they miss more than 8 cells for each byte of the table; above
+  that a record keeps the fields it has written. The header row is always whole. The columns' widths
+  are counted in one pass.
+* 4 kB: 1,001,000 cells before, 2,000 now; `render` 708 MB of memory, now 26, and 6.0 MB of output,
+  now 21 kB. 64 kB: 134 MB.
+* Ordinary CSV files are heavy too, by cells and not by this fault: large-tables-open.
+
+**Verified** 2026-12-26 by the orchestrator: `xtask red` 3 of 3; the full `ci` as above.
