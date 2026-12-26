@@ -304,3 +304,41 @@ fn after_a_sigstop_the_terminal_is_taken_again_from_the_shell_and_its_lines_come
     assert!(!screen.contains(HOLDING), "{screen}");
     assert!(times_taken(&output(&harness), ENTER, LEAVE) > 0);
 }
+
+/// The end takes one title off the stack: one more would leave the
+/// reader's own behind.
+#[test]
+fn a_continue_without_a_suspend_does_not_push_the_title_again_but_writes_it() {
+    let steps = ["title-allow", "enter", "title=review", "hold", "leave"];
+    let harness = Harness::spawn(fixture(), &steps, SIZE, Options::default()).unwrap();
+    wait_for(&harness, |screen| screen.contains(HOLDING));
+    for time in 1..=3 {
+        harness.signal(Signal::Cont).unwrap();
+        wait_for(&harness, |s| s.contains(&format!("(resumed {time})")));
+    }
+    harness.send_keys("q").unwrap();
+    let status = harness.wait_exit(TIMEOUT).unwrap();
+    assert!(status.success(), "{status:?}");
+    let output = output(&harness);
+    assert_eq!(output.matches(TITLE).count(), 4, "{output:?}");
+    assert!(times_taken(&output, PUSH, POP) > 0);
+    assert_eq!(
+        output.matches(PUSH).count(),
+        output.matches(POP).count(),
+        "{output:?}"
+    );
+}
+
+#[test]
+fn a_continue_after_a_sigstop_does_not_push_the_title_again() {
+    let (harness, _) = stopped_and_continued();
+    harness.send_keys("q").unwrap();
+    wait_for(&harness, |s| s.contains("done") && prompt_last(s));
+    let output = output(&harness);
+    assert!(times_taken(&output, PUSH, POP) > 0);
+    assert_eq!(
+        output.matches(PUSH).count(),
+        output.matches(POP).count(),
+        "{output:?}"
+    );
+}
