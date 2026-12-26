@@ -239,3 +239,19 @@ fn a_selection_after_breaks_and_quotes_copies_its_source() {
         }
     }
 }
+
+#[test]
+fn without_a_break_quotes_that_stand_apart_change_nothing() {
+    for wrapped in [false, true] {
+        let text = long("quotes.csv", None, true, wrapped);
+        assert_search_shows_its_match(&text);
+        assert_goto_lands(&text);
+    }
+    for width in WIDTHS {
+        let text = short(" ");
+        assert_clicks(&text, width);
+        for (from, to) in [("yew", "ash"), ("elm", "rowan")] {
+            assert_copies(&text, width, from, to);
+        }
+    }
+}
