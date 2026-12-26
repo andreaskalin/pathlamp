@@ -1314,3 +1314,96 @@ fn inside_both_multiplexers_it_is_send_no_pane_list() {
         "inside_both_multiplexers_it_is_send_no_pane_list",
     );
 }
+
+// What a pane says of itself is not trusted.
+
+#[test]
+fn a_pane_s_title_and_command_are_shown_made_safe() {
+    isolated("a_pane_s_title_and_command_are_shown_made_safe", |s| {
+        s.zellij(&[
+            pane(
+                1,
+                "claude \u{1b}[31m\u{202e}red",
+                "/srv/a\u{1b}[2J",
+                "\u{1b}]0;x\u{7}evil\u{202e}",
+            ),
+            pane(5, "/bin/sh", "/srv/b", "claude"),
+        ]);
+        let mut v = s.viewer();
+        v.select();
+        v.open_list();
+        assert_eq!(v.ids(), ["terminal_1", "terminal_5"]);
+        for row in v.screen() {
+            assert!(is_safe(&row), "{row:?}");
+        }
+        let row = v.row("terminal_1");
+        assert!(row.contains("^[]0;x^Gevil"), "{row:?}");
+        assert!(row.contains("claude ^[[31m"), "{row:?}");
+        v.key("enter");
+        v.until("the status", |v| v.all().contains("sent to terminal_1"));
+        for row in v.screen() {
+            assert!(is_safe(&row), "{row:?}");
+        }
+    });
+}
+
+// Nothing is left behind, and the mouse.
+
+#[test]
+fn the_document_of_user_send_panes_is_left_as_it_is() {
+    isolated("the_document_of_user_send_panes_is_left_as_it_is", |s| {
+        const DOC: &str = "results:user.send_panes";
+        s.zellij(&s.five());
+        let mut v = s.viewer();
+        v.ok("user.send_panes", json!({}));
+        v.until("the results document", |v| {
+            v.dispatch("doc.text", json!({"path": DOC})).is_ok()
+        });
+        let before = v.ok("doc.text", json!({"path": DOC}));
+        v.ok("nav.back", json!({}));
+        v.select();
+        let history = v.history();
+        s.panes(&[pane(4, "claude", "/srv/proj", "Review")]);
+        v.open_list();
+        v.pick("terminal_4");
+        v.closed();
+        assert_eq!(v.ok("doc.text", json!({"path": DOC})), before);
+        assert_eq!(v.history(), history);
+        assert_eq!(v.ok("doc.info", json!({}))["path"], v.document.as_str());
+    });
+}
+
+#[test]
+fn the_wheel_and_a_click_do_nothing_as_in_the_file_finder() {
+    isolated(
+        "the_wheel_and_a_click_do_nothing_as_in_the_file_finder",
+        |s| {
+            s.zellij(&s.five());
+            let mut v = s.viewer();
+            v.select();
+            let state = v.state();
+            v.open_list();
+            let screen = v.screen();
+            let row = screen
+                .iter()
+                .position(|row| row.contains("terminal_4"))
+                .unwrap();
+            let row = u16::try_from(row + 1).unwrap();
+            v.mouse(Mouse::Wheel {
+                down: true,
+                col: 5,
+                row,
+            });
+            v.mouse(Mouse::Click {
+                button: MouseButton::Left,
+                col: 5,
+                row,
+            });
+            v.settle();
+            assert!(v.is_open());
+            assert_eq!(v.screen(), screen);
+            assert_eq!(v.state(), state);
+            assert_eq!(s.pasted(), Vec::<Vec<String>>::new());
+        },
+    );
+}
