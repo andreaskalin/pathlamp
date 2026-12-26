@@ -8,7 +8,8 @@
   pushes to GitHub. The other, this one, does 0.4. They agree by message:
   **one full build at a time** (`xtask ci`, `red`), none with less than
   120 GB free, and whoever edits `plan/README.md` says so first.
-* **Done:** drawing-study, diagram-text-crate (the crate `pathlamp-draw`).
+* **Done:** drawing-study, diagram-text-crate (the crate `pathlamp-draw`),
+  picture-capability.
 * **In progress: mermaid-diagrams**, branch of that name in
   `../pathlamp-wt/mermaid`. The contract and the tests are written
   (scaffold `c2137251`, eight `red:` commits up to `a345a72f`, 49 failing
@@ -27,13 +28,9 @@
   defects with diagrams, each with a failing test. They are with the
   implementer (the worst: 200 diagrams in one list hold the screen for
   0.6 s). Then: the diff read, `red`, `ci`, merge, a demo file.
-* **picture-capability is done, not merged** (`../pathlamp-wt/pictures`,
-  `915a9f7e`, with the mended timing tests from `main`): `red` 10 of 10, its
-  third full `ci` was started 17:20. Passed: merge, tick, tell the other
-  session, which pushes.
 * **picture-output is implemented** (`../pathlamp-wt/picture-output`,
-  `630dc85f`, on top of it), tried in kitty and zellij. An opus review of
-  both runs in `../pathlamp-wt/output-review`. Known: the red commit
+  `630dc85f`), tried in kitty and zellij. An opus review of
+  it and of picture-capability runs in `../pathlamp-wt/output-review`. Known: the red commit
   `4eb0cbd2` lacks an import and does not compile; `0d164a5e`, the next, does
   and fails. Accepted, `red` will say so. Then: findings mended, `red`,
   `ci`, merge.

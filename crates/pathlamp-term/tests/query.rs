@@ -40,10 +40,12 @@ fn the_batch_is_every_query_at_once_with_da1_last_as_the_fence() {
     let mut engine = Engine::new(xterm(), Query::standard(), TIMEOUT);
     let start = Instant::now();
     assert_eq!(engine.report(start).query.state, QueryState::Pending);
-    assert_eq!(
-        engine.send(start).unwrap(),
-        b"\x1b[>c\x1b[>0q\x1b[?u\x1b[?2026$p\x1b]11;?\x1b\\\x1b[c".to_vec()
-    );
+    // The queries about pictures are pictures.rs's subject.
+    let batch = String::from_utf8(engine.send(start).unwrap()).unwrap();
+    let first = "\x1b[>c\x1b[>0q\x1b[?u\x1b[?2026$p\x1b]11;?\x1b\\";
+    assert!(batch.starts_with(first), "{batch:?}");
+    assert!(batch.ends_with("\x1b[c"), "{batch:?}");
+    assert_eq!(batch.matches("\x1b[c").count(), 1, "{batch:?}");
     assert_eq!(engine.send(after(start, 5)), None, "sent once");
 }
 

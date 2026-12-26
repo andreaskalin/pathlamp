@@ -195,14 +195,15 @@ fn the_version_reply_keeps_no_control_characters() {
 
 #[test]
 fn what_is_neither_key_nor_reply_is_ignored_whole() {
-    // Mouse, focus, a kitty key, XTGETTCAP, an APC, an unknown OSC.
+    // Mouse, focus, a kitty key, XTGETTCAP, an APC that is no reply to
+    // a graphics query, an unknown OSC.
     for bytes in [
         &b"\x1b[<0;10;5M"[..],
         b"\x1b[M #!",
         b"\x1b[I",
         b"\x1b[97u",
         b"\x1bP0+r5463\x1b\\",
-        b"\x1b_Gi=1;OK\x1b\\",
+        b"\x1b_G\x1b\\",
         b"\x1b]52;c;aGk=\x07",
     ] {
         assert_eq!(decode(bytes), vec![Token::Ignored], "{bytes:?}");
@@ -239,6 +240,9 @@ fn replies() -> Vec<&'static [u8]> {
         b"\x1bP0+r\x1b\\",
         b"\x1bP1$r0m\x1b\\",
         b"\x1b_Gi=1;OK\x1b\\",
+        b"\x1b_Gi=31;ENOENT:no such picture\x1b\\",
+        b"\x1b[6;20;9t",
+        b"\x1b[6;0;0t",
     ]
 }
 
@@ -263,7 +267,7 @@ proptest! {
     /// decodes to the same tokens: a slow link changes nothing.
     #[test]
     fn decoding_does_not_depend_on_how_the_bytes_are_split(
-        picks in prop::collection::vec((0usize..12, "[a-zA-Z0-9 ;:\\[]{0,3}"), 0..8),
+        picks in prop::collection::vec((0..replies().len(), "[a-zA-Z0-9 ;:\\[]{0,3}"), 0..8),
         cuts in prop::collection::vec(any::<usize>(), 0..12),
     ) {
         let replies = replies();
@@ -278,7 +282,7 @@ proptest! {
     /// A reply never yields a key, whole or in fragments.
     #[test]
     fn replies_never_become_keys(
-        reply in 0usize..12,
+        reply in 0..replies().len(),
         cuts in prop::collection::vec(any::<usize>(), 0..12),
     ) {
         let bytes = replies()[reply];
@@ -775,6 +779,47 @@ fn typed(tokens: &[Token]) -> String {
             other => format!(" {other:?} "),
         })
         .collect()
+}
+
+/// Where a graphics reply can be cut so that its start is no key typed:
+/// after `ESC _ G`. (`ESC` alone is the Escape key after a timeout, and
+/// `ESC _` a key with Alt.)
+const GRAPHICS_START: usize = 3;
+
+proptest! {
+    /// A graphics reply over a slow link, after the batch is over: the
+    /// reader's timeout falls inside it. The start is dropped, and what
+    /// comes after it is the rest of the reply, not keys; the key after
+    /// the reply is one.
+    #[test]
+    fn a_graphics_reply_split_by_a_timeout_is_never_a_key(
+        id in 1u32..5000,
+        message in "OK|E[A-Z]{3,12}:[a-zA-Z0-9 ,.=;/_-]{0,40}",
+        at in any::<prop::sample::Index>(),
+    ) {
+        let reply = format!("\x1b_Gi={id};{message}\x1b\\");
+        let at = GRAPHICS_START + at.index(reply.len() - GRAPHICS_START);
+        let (first, rest) = reply.as_bytes().split_at(at);
+        let tokens = reader(&[Io::Read(first), Io::Timeout, Io::Read(rest), Io::Read(b"q")]);
+        let q = ch('q');
+        prop_assert_eq!(
+            keys(&tokens),
+            vec![&q],
+            "{:?} split after {} gave {}",
+            reply,
+            at,
+            typed(&tokens)
+        );
+    }
+}
+
+/// The rest of it may never come: then the keys typed later are keys.
+#[test]
+fn a_graphics_reply_given_up_on_for_good_swallows_no_key() {
+    for start in ["\x1b_G", "\x1b_Gi=31", "\x1b_Gi=31;OK", "\x1b_Gi=31;OK\x1b"] {
+        let tokens = reader(&[Io::Read(start.as_bytes()), Io::Pause, Io::Read(b"jk")]);
+        assert_eq!(typed(&tokens), "jk", "{start:?}");
+    }
 }
 
 /// The rest of CSI sequences a terminal sends, after `ESC [`: mouse

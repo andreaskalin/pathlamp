@@ -53,6 +53,13 @@ lines:
 * `osc8:` whether links are written as hyperlinks.
 * `mouse:` whether the terminal reports the mouse.
 
+`images:` (`none` or `kitty`, the kitty graphics protocol) and
+`cell_size:` (the size of a cell in pixels) come from the terminal's
+own replies alone. `pathlamp caps` asks the terminal nothing and shows
+`none` and `null`; `pathlamp ctl term.caps` shows what a running viewer
+was told. Inside tmux and GNU screen nothing is asked about pictures,
+so there they stay as they are.
+
 `pathlamp ctl clip.policy` needs a running viewer in the same session.
 It prints the policy and the mechanism a copy will use now, for
 example `{"mechanism":"osc52+native","policy":"auto"}`. Test it with a
