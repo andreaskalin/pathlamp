@@ -73,6 +73,10 @@ pub trait FrontEnd {
         false
     }
 
+    /// No key came in time after those typed: what they are bound to runs
+    /// next. The default changes nothing.
+    fn keys_elapsed(&mut self, _session: &mut Session) {}
+
     /// Keys or the key timeout resolved to commands, which ran with
     /// these outcomes, in order; called before [`dispatched`](Self::dispatched).
     /// A front end shows failures here; the default ignores them.
@@ -364,6 +368,7 @@ impl<F: FrontEnd> Runtime<F> {
             Some(event) => self.apply(event, &mut batch),
             None => {
                 self.key_deadline = None;
+                self.front_end.keys_elapsed(&mut self.session);
                 let ran = self.session.key_timeout();
                 self.front_end.keys_ran(&mut self.session, &ran);
                 self.dispatched(&mut batch);

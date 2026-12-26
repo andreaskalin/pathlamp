@@ -47,7 +47,8 @@ struct Sent {
     target: Option<&'static str>,
 }
 
-/// The send that `view.send` started last.
+/// The send that `view.send` started last, but for a declared `user.send`:
+/// that one may run for long, and has no list to open.
 struct Sending {
     finished: Receiver<Published>,
     under_way: Option<UnderWay>,
@@ -55,8 +56,8 @@ struct Sending {
 
 struct UnderWay {
     job: String,
-    /// The text, for the list; none of a declared `user.send`.
-    send: Option<PaneSend>,
+    /// The text, for the list.
+    send: PaneSend,
 }
 
 /// Registers `view.send`.
@@ -81,10 +82,10 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              the status line, no row selected, and the text rendered at the call; with \
              another prompt open only the reason is told. A call less than a second after \
              one that sent or opened the list, or after another dropped one, is dropped, as \
-             is one while its send is under way, so that a key held down sends once: it \
-             returns nothing and leaves the message on the status line. A `[commands.send]` \
+             is one while its send is under way (a declared `user.send` apart), so that a \
+             key held down sends once: it returns nothing and leaves the message on the status line. A `[commands.send]` \
              declaration is run in place of `user.send`, and the list never opens then. \
-             Error 1002 `sel.none` or `sel.no_document`; 1001 `send.no_pane_list` with no \
+             Error 1002 `sel.none` or `sel.no_document`, whatever else is wrong; 1001 `send.no_pane_list` with no \
              pane paired and no list to be had; 1006 without a client; else the errors of \
              `user.send`.",
         ),
@@ -112,27 +113,35 @@ fn send(ctx: &mut Context<'_, ViewState>, params: SendParams) -> Result<Sent, Er
     }
     let template = params.template.as_deref();
     let started = send_to_paired(ctx, template).map_err(|error| how_to_select(ctx, error))?;
-    let (handle, target, send) = match started {
+    let job_of = |handle: &Value| handle["job"].as_str().map(str::to_owned);
+    let sent = match started {
         PairedSend::NotPaired => {
             open_list(ctx, template)?;
             return Ok(Sent::default());
         }
-        PairedSend::Declared(handle) => (handle, None, None),
-        PairedSend::Started { handle, tool, send } => (handle, Some(tool), Some(send)),
+        PairedSend::Declared(handle) => Sent {
+            job: job_of(&handle),
+            target: None,
+        },
+        PairedSend::Started { handle, tool, send } => {
+            let job = job_of(&handle);
+            sending(ctx)?.under_way = job.clone().map(|job| UnderWay { job, send });
+            Sent {
+                job,
+                target: Some(tool),
+            }
+        }
     };
-    let job = handle["job"].as_str().map(str::to_owned);
-    sending(ctx)?.under_way = job.clone().map(|job| UnderWay { job, send });
     ctx.state_mut().set_message(None);
     repeats(ctx)?.called();
-    Ok(Sent { job, target })
+    Ok(sent)
 }
 
 /// Opens the list of panes, where the key that ran the command would be
 /// typed if it is held down.
 fn open_list(ctx: &mut Context<'_, ViewState>, template: Option<&str>) -> Result<(), Error> {
     let params = json!({ "kind": "panes", "template": template });
-    ctx.dispatch("prompt.open", params)
-        .map_err(|error| how_to_select(ctx, error))?;
+    ctx.dispatch("prompt.open", params)?;
     ctx.state_mut().set_message(None);
     let repeats = repeats(ctx)?;
     repeats.called();
@@ -178,9 +187,8 @@ pub(crate) fn refresh(session: &mut Session) {
     let Some(event) = ended.iter().find(|e| e.data["job"] == under_way.job) else {
         return;
     };
-    let send = sending.under_way.take().and_then(|sent| sent.send);
-    if let Some(send) = send {
-        refused(session, send, &event.data["error"]);
+    if let Some(sent) = sending.under_way.take() {
+        refused(session, sent.send, &event.data["error"]);
     }
 }
 

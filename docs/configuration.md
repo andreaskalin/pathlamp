@@ -2480,7 +2480,8 @@ The selection and the cursor mode stay after a send.
 
 **A key held down sends once.** A call of `view.send` less than a second
 after the one before does nothing, and neither does one while its send is
-under way. The key that opened the list is not typed into it, and the `enter`
+under way (a declared `[commands.send]` may run for long, and only the
+second counts there). The key that opened the list is not typed into it, and the `enter`
 that picked a pane does nothing in the document after the list has closed,
 until you press another key or a second has passed without it.
 

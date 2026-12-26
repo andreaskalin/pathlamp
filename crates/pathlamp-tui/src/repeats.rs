@@ -14,8 +14,8 @@
 //! * **a call** of `view.send`, wherever it comes from
 //!   ([`Repeats::drops_call`]), after one that sent or opened the list.
 //!
-//! Only a key the client was given counts as held; what a script feeds or
-//! runs has no key.
+//! Only a key the client was given counts as held. What a script feeds or
+//! runs has no key, and changes nothing of the one that is held.
 
 use std::time::{Duration, Instant};
 
@@ -48,9 +48,12 @@ impl Pause {
 /// The key and the calls that are dropped when they come again.
 pub(crate) struct Repeats {
     clock: fn() -> Instant,
-    /// The key whose commands run now.
+    /// The key pressed last.
+    last: Option<Key>,
+    /// It, while its commands run.
     running: Option<Key>,
-    /// The key that ran the last send or pick, until another is pressed.
+    /// The key that ran the last send or pick, until another is pressed or
+    /// it is pressed anew.
     held: Option<Key>,
     /// Of `held`.
     key: Pause,
@@ -61,6 +64,7 @@ impl Default for Repeats {
     fn default() -> Self {
         Repeats {
             clock: Instant::now,
+            last: None,
             running: None,
             held: None,
             key: Pause::default(),
@@ -72,11 +76,16 @@ impl Default for Repeats {
 impl Repeats {
     /// `key` was pressed. Returns whether it is dropped.
     fn pressed(&mut self, key: Key) -> bool {
-        if self.held == Some(key) && self.key.0.is_some() && self.key.drops((self.clock)()) {
+        let again = self.held == Some(key);
+        if again && self.key.0.is_some() && self.key.drops((self.clock)()) {
             return true;
         }
-        self.held = None;
-        self.key = Pause::default();
+        // Its pause not begun, it may be held down still: what it ran goes on.
+        if !again || self.key.0.is_some() {
+            self.held = None;
+            self.key = Pause::default();
+        }
+        self.last = Some(key);
         self.running = Some(key);
         false
     }
@@ -84,7 +93,10 @@ impl Repeats {
     /// The command that runs now is a send or a pick: the key that ran it,
     /// if one did, is the one that may be held down.
     pub(crate) fn claim(&mut self) {
-        self.held = self.running;
+        if self.running.is_some() {
+            self.held = self.running;
+            self.key = Pause::default();
+        }
     }
 
     /// From now on the key claimed is dropped when it comes again.
@@ -122,6 +134,12 @@ fn repeats(session: &mut Session) -> &mut Repeats {
 /// dropped instead.
 pub(crate) fn pressed(session: &mut Session, key: Key) -> bool {
     repeats(session).pressed(key)
+}
+
+/// No key came after the one pressed last, and its commands run now.
+pub(crate) fn elapsed(session: &mut Session) {
+    let repeats = repeats(session);
+    repeats.running = repeats.last;
 }
 
 /// The commands of the key pressed last have run.
@@ -207,6 +225,26 @@ mod tests {
         repeats.drop_held();
         assert!(!repeats.pressed(parse("j").unwrap()));
         assert!(!repeats.pressed(parse("x").unwrap()));
+    }
+
+    #[test]
+    fn a_key_held_while_its_send_is_under_way_is_dropped_once_it_has_ended() {
+        let mut repeats = repeats();
+        send_by(&mut repeats, "x");
+        // A repeat that runs nothing: it only begins a longer sequence.
+        assert!(!repeats.pressed(parse("x").unwrap()));
+        repeats.running = None;
+        repeats.drop_held();
+        assert!(repeats.pressed(parse("x").unwrap()));
+    }
+
+    #[test]
+    fn a_send_that_no_key_ran_leaves_the_key_held() {
+        let mut repeats = repeats();
+        send_by(&mut repeats, "x");
+        repeats.drop_held();
+        repeats.claim();
+        assert!(repeats.pressed(parse("x").unwrap()));
     }
 
     #[test]

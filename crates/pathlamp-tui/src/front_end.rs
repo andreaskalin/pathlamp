@@ -105,6 +105,10 @@ impl FrontEnd for Client {
         crate::repeats::pressed(session, key)
     }
 
+    fn keys_elapsed(&mut self, session: &mut Session) {
+        crate::repeats::elapsed(session);
+    }
+
     /// A command a key ran that failed shows its message; the next
     /// one that succeeds clears it. Nothing ran, nothing changes; and
     /// the mouse toggle refused for want of a mouse is nothing. Go to
