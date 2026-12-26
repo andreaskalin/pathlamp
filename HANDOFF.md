@@ -42,17 +42,23 @@ history, `main` merged in, `red` and full `ci`, merge, "Verified" paragraph, pus
 * **Phases 1 to 4 (0.2) are closed.** Phase 5 (0.3) has release 4 (installing without cargo), release 5
   (after 0.2.0; **new findings go there**) and term 6 (platforms) open.
 * **In progress, worktrees in `../pathlamp-wt/`:**
-  * `send-key`: contract settled (`view.send`), built, reviewed (opus); five small findings are being mended.
-    Then `red`, `ci`, merge, demo.
-  * `red-callers`: a detached worktree for red checks, `red_each.py`; delete it when that is merged.
-* **Ready to do, release 5:**
-  large-tables-open (an ordinary CSV of 5 MB holds the viewer 7 s), rust-version-is-true (1.92),
-  empty-task-then-definition, prompt-open-says-its-words, long-list-measured, two-letter-hint-cut, test-program-died-on-macos (the first
-  criterion), copy-refused-in-vte, daily-ci-only-after-a-change, links-to-a-pipe, blank-past-column-65535 (probably mended by wrap-off-in-results: test it),
+  * `send-key` (send-key, `S` and `view.send`): **done**: built, opus review mended, diff read, `main` merged in
+    (`bd853d8c`), no agent. Left, when the other session gives the turn: `red` of its 18 commits (`git log
+    main..send-key --grep='^red:'`; `red_each.py` in `red-callers`), full `ci`, merge, tick, push, rebuild
+    `target/release/pathlamp`, and a demo of `S` and the list of panes in place of section 5 and "Not yet"
+    in `untracked/demos-2026-12-26.md` (tried with a fake first; only Andreas can try a real zellij).
+  * `csv-quotes` (csv-breaks-and-quotes): tests written (`red:` 4), rule settled in the story; **an opus
+    implementer is at work** and reports which way it took, counts and cost. Then: diff read, opus review
+    (it changes where clicks and searches land), `red`, `ci`, merge.
+  * `red-callers`: a detached worktree for red checks; delete it when send-key is merged. No report from
+    an agent? See `git log` and `git status` in its worktree, and start a new one on the story file.
+* **Ready to do, release 5:** large-tables-open (5 MB of CSV hold the viewer 7 s), rust-version-is-true (1.92), empty-task-then-definition,
+  prompt-open-says-its-words, long-list-measured, two-letter-hint-cut, copy-refused-in-vte,
+  test-program-died-on-macos (the first criterion), daily-ci-only-after-a-change, links-to-a-pipe, blank-past-column-65535 (probably mended by wrap-off-in-results: test it),
   code-span-places-crlf, back-to-the-row-in-a-changed-file,
   lower-screen-keeps-cursor, blank-last-line-after-reload,
   heading-letter-over-reload, prompt-over-several-reloads, long-line-reload-cost, fmt-in-parts, click-keeps-the-view,
-  undrawn-match-in-a-tall-row, csv-breaks-and-quotes, empty-list-asks-its-project, history-pane-current-line, command-line-history-kept, tmux-buffer-left-behind, tab-selects-what-is-seen,
+  undrawn-match-in-a-tall-row, empty-list-asks-its-project, history-pane-current-line, command-line-history-kept, tmux-buffer-left-behind, tab-selects-what-is-seen,
   prompt-over-a-record and filter-key-in-vi (last). continued-without-a-stop and panic-in-a-frame.
 * **Waiting for CI runs:** long-line-budgets-on-runners (five in a row, from the first run on
   `main` after 2026-12-25); tags-hostile-on-runners (five in a row, from run 51637303209);
