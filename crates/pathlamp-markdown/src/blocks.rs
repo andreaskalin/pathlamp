@@ -356,11 +356,13 @@ impl<'t> Ctx<'t> {
     /// * It takes the start of an unclosed fence for its end when a blank
     ///   line ends the list item or footnote around it. The `literal` is
     ///   right, so the last line is found from that.
+    /// * It counts a rule from after what is before it on the line.
     fn true_end(&self, node: Node<'_>) -> Option<LineColumn> {
         let ast = node.data();
         let at = ast.sourcepos;
         match &ast.value {
             NodeValue::Table(_) => Some(self.last_column(at.end.line)),
+            NodeValue::ThematicBreak => Some(self.last_column(at.start.line)),
             NodeValue::CodeBlock(code) if code.fenced && !code.closed => {
                 let text = code.literal.trim_end();
                 let lines = if text.is_empty() {
