@@ -16,6 +16,8 @@ mod prompt_keeps_selection_common;
 mod view_send_common;
 
 
+use std::time::Instant;
+
 use prompt_keeps_selection_common::{LINES, TEXT};
 use serde_json::{Value, json};
 use view_send_common::*;
@@ -447,6 +449,34 @@ fn an_unknown_template_is_refused_paired_or_not_and_nothing_opens() {
                 assert!(!v.list_is_open(), "paired {paired}: {}", v.all());
                 assert_eq!(s.calls(), [], "paired {paired}");
             }
+        },
+    );
+}
+
+// A `[commands.send]` declaration replaces `user.send`.
+
+#[test]
+fn a_declared_send_is_run_instead_and_the_list_never_opens() {
+    isolated(
+        "a_declared_send_is_run_instead_and_the_list_never_opens",
+        |s| {
+            let mut v = s.viewer_with("vi", "[commands.send]\nrun = \"declared\"\n");
+            v.select();
+            let result = v.send();
+            assert!(result["job"].is_string(), "{result}");
+            let sent = v.sent(&s, 1);
+            assert_eq!(sent.len(), 1, "{sent:?}");
+            assert_eq!(sent[0].argv, ["declared"]);
+            assert!(!v.list_is_open(), "{}", v.all());
+            assert_eq!(s.calls().len(), 1, "no pane list: {:?}", s.calls());
+
+            // Nor with a pane paired is anything pasted.
+            std::thread::sleep(APART);
+            v.pair(&s, "zellij", "terminal_4");
+            v.send();
+            let sent = v.sent(&s, 1);
+            assert_eq!(sent.len(), 1, "{sent:?}");
+            assert_eq!(sent[0].argv, ["declared"]);
         },
     );
 }
