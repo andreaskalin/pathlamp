@@ -275,7 +275,8 @@ fn paging_down_reaches_the_end_of_the_last_entry() {
         let tail = &tail[tail.len().saturating_sub(30)..];
         let closing = squeezed("The keys of document work here too, unless bound above.");
         assert!(
-            end.ends_with(&format!("{tail}{closing}")),
+            // The last context, `link`, has no keys in the vi profile.
+            end.ends_with(&format!("{tail}{closing}##linkNobindings.{closing}")),
             "{width} columns: {tail} at {end}"
         );
     }
@@ -883,7 +884,7 @@ fn with_the_toc_focused_the_help_lists_the_tocs_keys_first_and_names_it() {
 
 #[test]
 fn in_the_less_profile_the_sheet_has_no_panes_group_and_names_less() {
-    let (mut view, _tmp) = viewing_sized(80, 24);
+    let (mut view, _tmp) = viewing_sized(80, 26);
     ok(&mut view, "keys.profile", json!({"name": "less"}));
     key(&mut view, "f1");
     let shown = rows(&mut view);
