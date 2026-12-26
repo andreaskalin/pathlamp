@@ -20,8 +20,15 @@
 //! loop is turned, by commands, until `doc.finished` of the job is on
 //! the bus.
 
+#[path = "../../../test-support/in_turns.rs"]
+mod in_turns;
+#[path = "../../../test-support/thread_time.rs"]
+mod thread_time;
+
+use in_turns::in_turns;
 use std::sync::mpsc::{self, Receiver};
 use std::time::{Duration, Instant};
+use thread_time::thread_time;
 
 use pathlamp_core::Session;
 use pathlamp_core::command::Event as Published;
@@ -123,11 +130,10 @@ fn big_document(dir: &std::path::Path, linked: bool) -> std::path::PathBuf {
     path
 }
 
-/// One turn, a `job.list`, and how long it took.
+/// One turn, a `job.list`, and how long it took of the loop's time on
+/// the CPU.
 fn timed_turn(view: &mut EventLoop) -> Duration {
-    let turn = Instant::now();
-    ok(view, "job.list", json!({}));
-    let elapsed = turn.elapsed();
+    let (_, elapsed) = thread_time(|| ok(view, "job.list", json!({})));
     if elapsed > Duration::from_millis(5) {
         println!(
             "a turn: {} ms on {LINES} lines, {BUILD}",
@@ -208,6 +214,32 @@ fn collected(linked: bool) -> (EventLoop, tempfile::TempDir, Duration) {
     (view, tmp, slowest)
 }
 
+/// Makes `round`, which returns a viewer and the slowest turn until its
+/// job was collected, again while that turn takes `bound` or more, since a
+/// busy machine can make any one turn slow. The viewer of the last round,
+/// and the fastest of the slowest turns.
+fn under<T>(bound: Duration, mut round: impl FnMut() -> (T, Duration)) -> (T, Duration) {
+    let mut last = None;
+    let once = || {
+        // The viewer before is dropped first: one document at a time.
+        last = None;
+        let (viewer, slowest) = round();
+        last = Some(viewer);
+        [slowest]
+    };
+    let (Ok([took]) | Err([took])) = in_turns(1, once, |&[took]| took < bound);
+    (last.expect("one round at least"), took)
+}
+
+/// As [`collected`], again while its slowest turn takes `bound` or more.
+fn collected_under(bound: Duration, linked: bool) -> (EventLoop, tempfile::TempDir, Duration) {
+    let ((view, tmp), slowest) = under(bound, || {
+        let (view, tmp, slowest) = collected(linked);
+        ((view, tmp), slowest)
+    });
+    (view, tmp, slowest)
+}
+
 /// Asserts that the viewer shows the one implicit link of the document.
 fn assert_one_link(view: &mut EventLoop) {
     let links = ok(view, "doc.links", json!({}));
@@ -221,7 +253,7 @@ fn assert_one_link(view: &mut EventLoop) {
 
 #[test]
 fn the_turn_that_shows_the_links_of_a_large_document_stays_within_the_budget() {
-    let (_view, _tmp, slowest) = collected(false);
+    let (_view, _tmp, slowest) = collected_under(BUDGET, false);
     assert!(
         slowest < BUDGET,
         "{slowest:?} for the turn that collects the links, {BUILD}"
@@ -230,7 +262,7 @@ fn the_turn_that_shows_the_links_of_a_large_document_stays_within_the_budget() {
 
 #[test]
 fn the_turn_that_shows_the_implicit_links_of_a_large_document_stays_within_the_budget() {
-    let (mut view, _tmp, slowest) = collected(true);
+    let (mut view, _tmp, slowest) = collected_under(LAYOUT_BUDGET, true);
     assert_one_link(&mut view);
     assert!(
         slowest < LAYOUT_BUDGET,
@@ -248,16 +280,16 @@ fn the_turn_that_shows_the_implicit_links_of_a_large_document_stays_within_the_b
 /// enough for a debug build on a CI runner, and its time is printed.
 #[test]
 fn the_turn_that_weaves_the_implicit_links_into_a_large_document_stays_within_a_frame() {
-    let (mut view, _tmp, slowest) = collected(true);
+    let frame = std::env::var("PATHLAMP_BENCH_WEAVE_MS")
+        .ok()
+        .map(|ms| Duration::from_millis(ms.parse().expect("a number of ms")));
+    let bound = frame.unwrap_or(LAYOUT_BUDGET);
+    let (mut view, _tmp, slowest) = collected_under(bound, true);
     assert_one_link(&mut view);
     println!(
         "view.weave: {} ms for the turn that weaves the links into {LINES} lines, {BUILD}",
         slowest.as_millis()
     );
-    let frame = std::env::var("PATHLAMP_BENCH_WEAVE_MS")
-        .ok()
-        .map(|ms| Duration::from_millis(ms.parse().expect("a number of ms")));
-    let bound = frame.unwrap_or(LAYOUT_BUDGET);
     assert!(
         slowest < bound,
         "{slowest:?} for the turn that weaves the links in, over {bound:?}, {BUILD}"
@@ -272,22 +304,26 @@ fn the_turn_that_weaves_the_implicit_links_into_a_large_document_stays_within_a_
 /// starts the detection job.
 #[test]
 fn the_turn_that_shows_the_implicit_links_far_down_a_large_document_stays_within_the_budget() {
-    let (mut view, _tmp, finished) = viewer(true, false);
-    ok(
-        &mut view,
-        "view.goto",
-        json!({"target": "percent", "value": 80}),
-    );
-    ok(&mut view, "job.list", json!({}));
-    let before = ok(&mut view, "view.info", json!({}));
-    ok(
-        &mut view,
-        "config.set",
-        json!({"name": "nav.implicit_links", "value": true}),
-    );
-    let asked = ok(&mut view, "doc.links", json!({}));
-    assert_eq!(asked["complete"], false, "a detection job runs: {asked}");
-    let slowest = until_job_collected(&mut view, &finished);
+    let round = || {
+        let (mut view, tmp, finished) = viewer(true, false);
+        ok(
+            &mut view,
+            "view.goto",
+            json!({"target": "percent", "value": 80}),
+        );
+        ok(&mut view, "job.list", json!({}));
+        let before = ok(&mut view, "view.info", json!({}));
+        ok(
+            &mut view,
+            "config.set",
+            json!({"name": "nav.implicit_links", "value": true}),
+        );
+        let asked = ok(&mut view, "doc.links", json!({}));
+        assert_eq!(asked["complete"], false, "a detection job runs: {asked}");
+        let slowest = until_job_collected(&mut view, &finished);
+        ((view, tmp, before), slowest)
+    };
+    let ((mut view, _tmp, before), slowest) = under(LAYOUT_BUDGET, round);
     assert_one_link(&mut view);
     let after = ok(&mut view, "view.info", json!({}));
     assert_eq!(after["top"], before["top"], "the top line stays");
@@ -300,14 +336,16 @@ fn the_turn_that_shows_the_implicit_links_far_down_a_large_document_stays_within
 #[test]
 fn asking_for_the_links_of_a_large_document_stays_within_the_budget() {
     let (mut view, _tmp, _) = collected(false);
-    let asked = Instant::now();
-    let links = ok(&mut view, "doc.links", json!({}));
-    let elapsed = asked.elapsed();
-    println!(
-        "doc.links: {} ms on {LINES} lines, {BUILD}",
-        elapsed.as_millis()
-    );
-    assert_eq!(links["complete"], true);
-    assert_eq!(links["links"], json!([]), "the document has no links");
-    assert!(elapsed < BUDGET, "{elapsed:?} for doc.links, {BUILD}");
+    let round = || {
+        let (links, elapsed) = thread_time(|| ok(&mut view, "doc.links", json!({})));
+        println!(
+            "doc.links: {} ms on {LINES} lines, {BUILD}",
+            elapsed.as_millis()
+        );
+        assert_eq!(links["complete"], true);
+        assert_eq!(links["links"], json!([]), "the document has no links");
+        [elapsed]
+    };
+    in_turns(1, round, |&[elapsed]| elapsed < BUDGET)
+        .unwrap_or_else(|[elapsed]| panic!("{elapsed:?} for doc.links, {BUILD}"));
 }
