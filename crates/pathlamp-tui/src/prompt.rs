@@ -377,12 +377,25 @@ enum Action {
     Select,
 }
 
-#[derive(Deserialize, JsonSchema)]
+// One variant per word, not aliases, which a schema made from the type
+// leaves out: what is parsed and what is described are both these.
+#[derive(Clone, Copy, Deserialize, JsonSchema)]
+#[serde(rename_all = "lowercase")]
 enum Direction {
-    #[serde(rename = "forward", alias = "next")]
     Forward,
-    #[serde(rename = "back", alias = "backward", alias = "prev")]
+    Next,
     Back,
+    Backward,
+    Prev,
+}
+
+impl Direction {
+    fn is_forward(self) -> bool {
+        match self {
+            Self::Forward | Self::Next => true,
+            Self::Back | Self::Backward | Self::Prev => false,
+        }
+    }
 }
 
 #[derive(Deserialize, JsonSchema)]
@@ -391,7 +404,8 @@ struct EditParams {
     action: Action,
     /// The text to insert, for `insert`.
     text: Option<String>,
-    /// `forward` or `back`; the default depends on the action.
+    /// `forward` or `next`, or else `backward`, `back` or `prev`; the
+    /// default depends on the action.
     direction: Option<Direction>,
 }
 
@@ -417,7 +431,8 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             "Opens the prompt `kind`, with an empty line. `command` is the \
              `:` prompt: it records the history entry and the view to put \
              back on `prompt.abort`. `search` is the `/` and `?` prompt \
-             (`direction` `forward`, the default, or `backward`): it \
+             (`direction` `forward`, the default, or `next`; or `backward`, \
+             `prev` or `back`): it \
              starts a search (`search.start`) at the place shown, ending \
              one left in progress, and moves nothing; each change of the \
              line searches again as `search.update` does (a viewer \
@@ -539,7 +554,7 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
                 return Ok(Empty {});
             }
             if !keeps_origin(kind) {
-                let backward = matches!(p.direction, Some(Direction::Back));
+                let backward = p.direction.is_some_and(|d| !d.is_forward());
                 search::open(ctx, kind, backward, presets)?;
                 return Ok(Empty {});
             }
@@ -685,14 +700,14 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             Stability::Unstable,
             "Edits the prompt's line, one `action`: `insert` (`text`, \
              control characters left out), `delete_char` (`direction`, \
-             default back), `delete_word_back`, `move_char` and \
+             default backward), `delete_word_back`, `move_char` and \
              `move_word` (`direction`, default forward), `move_line` \
-             (`direction` back to the start, forward to the end; default \
+             (`direction` backward to the start, forward to the end; default \
              forward), `kill_line` (`direction` forward to the end of the \
-             line, the default, or back to its start), `kill_to_start`, \
+             line, the default, or backward to its start), `kill_to_start`, \
              `yank` (inserts the last killed text, which consecutive kills \
              extend), `transpose` (swaps the graphemes around the cursor), \
-             `history` (`direction` back to an older entry, the \
+             `history` (`direction` backward to an older entry, the \
              default, or forward to a newer one; replaces the line) and \
              `complete` (`prompt.complete` on the line and the cursor: \
              inserts what the candidates share beyond the word typed, and \
@@ -700,8 +715,10 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              `select` (`direction` `next`, the default, or `prev`: moves \
              the selection of a finder's list one row, staying at the \
              ends; error 1002, prompt.no_list, in a prompt with no list). \
+             For every `direction`, `next` is another word for `forward`, \
+             and `prev` and `back` are others for `backward`. \
              Movement and deletion are by grapheme and Unicode word. \
-             Returns the `text` and the `cursor` in graphemes. Error 1005 \
+             Returns the `text` and the `cursor` in graphemes. Error -32602 \
              (invalid params) for an unknown action or direction, or an \
              `insert` without `text`.",
         ),
@@ -731,7 +748,8 @@ struct OpenParams {
     /// that starts a project search, `files` and `headings` the
     /// finders, and `panes` the finder that sends the selection to a pane.
     kind: Kind,
-    /// For `search`: `forward` or `backward`.
+    /// For `search`: `forward` (the default) or `next`, or else
+    /// `backward`, `prev` or `back`.
     direction: Option<Direction>,
     /// For `project`: the `search.tree` `path`.
     path: Option<String>,
@@ -877,12 +895,11 @@ fn mirror(ctx: &mut Context<'_, PromptState>) {
 
 fn edit(ctx: &mut Context<'_, PromptState>, p: EditParams) -> Result<EditResult, Error> {
     let forward = |default: bool| match p.direction {
-        Some(Direction::Forward) => true,
-        Some(Direction::Back) => false,
+        Some(direction) => direction.is_forward(),
         None => default,
     };
     if matches!(p.action, Action::Select) {
-        finder::select(ctx, p.direction.as_ref())?;
+        finder::select(ctx, p.direction)?;
     } else if matches!(p.action, Action::Complete) {
         complete(ctx)?;
     } else {
