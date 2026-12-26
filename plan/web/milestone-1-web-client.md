@@ -37,9 +37,9 @@ not only for the `web-security` story.
 * `pathlamp-web` is a separate binary/crate; the core gains no new
   dependency and still never listens on TCP.
 
-* **Adjust before starting** to "The host it must fit" in the track's
-  [README](README.md): the client is a module mounted into an element,
-  and the standalone page wraps it.
+* **Look again before starting** at "The host it may have to fit" in the
+  track's [README](README.md): how the client fits the web shell, if at
+  all, is open.
 
 ## Stories
 

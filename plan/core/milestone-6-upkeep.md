@@ -12,6 +12,8 @@ Demo: a 2 MiB markdown file opens with no wait to notice.
 
 * Taken from the backlog on 2026-12-26 (P118). Bugs do not go here: they
   go to release 5 and term 6.
+* **No later than 0.4** (Andreas, 2026-12-26): these do not move on to
+  0.5 if 0.4 grows.
 
 ## Stories
 

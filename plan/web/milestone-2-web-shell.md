@@ -30,7 +30,7 @@ repository. Andreas says when it is ready.
   crate in that stack.
 
 * **Adjust before starting**: the stories say that the runtime contract
-  is not defined. It is planned now; "The host it must fit" in the
+  is not defined. It is planned now; "The host it may have to fit" in the
   track's [README](README.md) says where they no longer fit it.
 
 ## Stories
