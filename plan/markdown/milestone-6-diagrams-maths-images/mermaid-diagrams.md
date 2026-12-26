@@ -48,19 +48,19 @@ so that I need no browser to understand it.
 
 ## Acceptance criteria
 
-- [ ] `doc.draw` of a flowchart, a sequence, class, state, ER and gantt
+- [x] `doc.draw` of a flowchart, a sequence, class, state, ER and gantt
       diagram returns rows no wider than `width`; with the glyph set
       `ascii`, only ASCII outside the labels.
-- [ ] `doc.draw` of a wrong, unknown or too large diagram returns a
+- [x] `doc.draw` of a wrong, unknown or too large diagram returns a
       reason and no rows; it never panics (property test on arbitrary
       text).
-- [ ] `view.render` shows the diagram in its frame when the drawing is
+- [x] `view.render` shows the diagram in its frame when the drawing is
       ready, and the source before that and when it fails.
-- [ ] While a diagram that takes 300 ms is drawn, a key is answered in
+- [x] While a diagram that takes 300 ms is drawn, a key is answered in
       the next frame.
-- [ ] A label with an escape sequence or a bidi character reaches the
+- [x] A label with an escape sequence or a bidi character reaches the
       screen sanitised.
-- [ ] `pathlamp render` draws the diagram; with `view.draw` false it
+- [x] `pathlamp render` draws the diagram; with `view.draw` false it
       gives the source, byte for byte as before this story.
 
 ## Execution notes
@@ -71,3 +71,24 @@ so that I need no browser to understand it.
 * **Commands:** `doc.draw`.
 * **Split roles** (P100).
 * **Model:** opus.
+
+## As built
+
+* Core `draw.rs` holds the store and the workers, for `doc.draw` and the
+  viewer alike; the viewer's side is `drawings.rs` in pathlamp-tui. At most
+  four threads draw, those of cancelled jobs included; the diagrams on the
+  screen come first.
+* A drawing belongs to the text of its block: a save changes only the
+  diagrams that were edited.
+* A turn of the loop takes the drawings that have come once, and a frame is
+  shown between: with 200 diagrams in one list the longest turn is 14 ms in
+  a release build (605 before the review).
+* The jobs the viewer starts for itself are counted apart in the job table:
+  they push out no result that a script waits for.
+* A match of a search in a drawn diagram is not marked, and copying one gives
+  its code without the fences: mermaid-source and mermaid-copy.
+
+**Verified** 2026-12-26 by the orchestrator: the diff read; `xtask red` 16 of
+16; two opus reviews, seven defects, all mended, and no difference from
+`main` for documents without diagrams in 1,870 random walks; the full `ci` at
+`a63f0950`; tried in tmux.
