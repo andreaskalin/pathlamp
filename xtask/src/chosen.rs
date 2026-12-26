@@ -21,6 +21,11 @@ pub struct Choice {
 }
 
 impl Choice {
+    /// Whether the doc tests of `package` run.
+    pub fn docs(&self, _package: &str) -> bool {
+        false
+    }
+
     /// Whether the test program of this target runs.
     pub fn runs(&self, package: &str, name: &str, kind: &str) -> bool {
         kind == "test"
@@ -74,6 +79,11 @@ mod tests {
 
     /// The names of `a`'s targets that run when `files` change.
     fn ran_of(files: &[(&str, bool)]) -> Vec<&'static str> {
+        chosen(files).0
+    }
+
+    /// The same, and whether `a`'s doc tests run.
+    fn chosen(files: &[(&str, bool)]) -> (Vec<&'static str>, bool) {
         let packages = [Package {
             name: "a".into(),
             dir: "crates/a".into(),
@@ -93,11 +103,12 @@ mod tests {
             })
             .collect();
         let choice = choose(&changes, &packages, &targets);
-        TARGETS
+        let names = TARGETS
             .iter()
             .filter(|(name, kind, _)| choice.runs("a", name, kind))
             .map(|(name, _, _)| *name)
-            .collect()
+            .collect();
+        (names, choice.docs("a"))
     }
 
     fn ran(file: &str) -> Vec<&'static str> {
@@ -115,5 +126,13 @@ mod tests {
     fn a_file_in_the_directory_of_a_tests_name_chooses_that_test() {
         assert_eq!(ran("tests/one/helper.rs"), ["one"]);
         assert_eq!(ran("tests/two/part/deep.txt"), ["two"]);
+    }
+
+    #[test]
+    fn a_file_under_src_chooses_the_unit_and_doc_tests() {
+        for file in ["src/lib.rs", "src/bin/tool.rs", "src/notes.md"] {
+            assert_eq!(chosen(&[(file, false)]), (vec!["a", "tool"], true));
+        }
+        assert!(!chosen(&[("tests/one.rs", false)]).1);
     }
 }
