@@ -561,3 +561,93 @@ fn guard_enter_copies_in_the_cursor_mode_a_second_after_a_delivery() {
         },
     );
 }
+
+// An `S` held down that opened the list is not typed into it.
+
+/// The prompt's line of the list of panes, with `typed` in it.
+fn line_of(typed: &str) -> String {
+    format!("send to: {typed}").trim_end().to_owned()
+}
+
+fn prompt_line(v: &mut Viewer) -> String {
+    v.last().trim().to_owned()
+}
+
+#[test]
+fn shift_s_held_down_opens_the_list_and_types_nothing_into_it() {
+    isolated(
+        "shift_s_held_down_opens_the_list_and_types_nothing_into_it",
+        |s| {
+            for slow in [false, true] {
+                let mut v = s.viewer();
+                v.select();
+                if slow {
+                    s.hold();
+                }
+                let late = v.hold_key("S", |_, passed| {
+                    if passed.as_millis() >= 1500 {
+                        s.release();
+                    }
+                });
+                s.release();
+                v.listed();
+                v.settle();
+                assert_eq!(s.sent(), [], "slow {slow}");
+                // After a late press the rest are rightly typed.
+                if late == 0 {
+                    assert_eq!(prompt_line(&mut v), line_of(""), "slow {slow}");
+                    assert_eq!(v.rows(), 3, "slow {slow}: {}", v.all());
+                }
+            }
+        },
+    );
+}
+
+#[test]
+fn shift_s_held_down_while_the_pane_is_refused_types_nothing_into_the_list() {
+    isolated(
+        "shift_s_held_down_while_the_pane_is_refused_types_nothing_into_the_list",
+        |s| {
+            let mut v = s.viewer();
+            v.pair(&s, "zellij", "terminal_4");
+            v.select();
+            let mut left = panes();
+            left.retain(|p| p["id"] != 4);
+            s.panes(&left);
+            let late = v.hold_key("S", |_, _| {});
+            v.listed();
+            v.settle();
+            assert_eq!(s.sent(), []);
+            if late == 0 {
+                assert_eq!(prompt_line(&mut v), line_of(""));
+                assert_eq!(v.rows(), 2, "{}", v.all());
+            }
+        },
+    );
+}
+
+#[test]
+fn after_another_key_shift_s_is_typed_in_the_list_at_once() {
+    isolated("after_another_key_shift_s_is_typed_in_the_list_at_once", |s| {
+        let mut v = s.viewer();
+        v.select();
+        v.key("S");
+        v.listed();
+        v.key("u");
+        v.key("S");
+        assert_eq!(prompt_line(&mut v), line_of("uS"));
+    });
+}
+
+#[test]
+fn a_second_without_shift_s_and_it_is_typed_in_the_list() {
+    isolated("a_second_without_shift_s_and_it_is_typed_in_the_list", |s| {
+        let mut v = s.viewer();
+        v.select();
+        v.key("S");
+        v.listed();
+        std::thread::sleep(APART);
+        v.key("S");
+        assert_eq!(prompt_line(&mut v), line_of("S"));
+    });
+}

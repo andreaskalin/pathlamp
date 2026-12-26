@@ -513,6 +513,25 @@ impl Viewer {
         });
     }
 
+    /// The rows of the list of panes: each names a directory of
+    /// [`panes`].
+    pub fn rows(&mut self) -> usize {
+        let mut screen = self.screen();
+        screen.pop();
+        screen.iter().filter(|row| row.contains("/srv/")).count()
+    }
+
+    /// The row of the list that is drawn as the selected one.
+    pub fn selected(&mut self) -> Option<String> {
+        let mut screen = self.screen();
+        screen.pop();
+        screen.into_iter().enumerate().find_map(|(y, row)| {
+            let y = u16::try_from(y).ok()?;
+            let style = self.view.front_end().style_at(0, y)?;
+            (row.contains("/srv/") && style.reverse).then_some(row)
+        })
+    }
+
     pub fn insert(&mut self, text: &str) {
         self.ok("prompt.edit", json!({"action": "insert", "text": text}));
     }
