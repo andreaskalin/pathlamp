@@ -494,12 +494,17 @@ fn counted_commands(registry: &Registry, resolutions: &[Resolution]) -> HashSet<
         .collect()
 }
 
+/// The pending-sequence timeout elapsed: the pending binding, if any, and
+/// nothing is typed any more.
+fn elapse(state: &mut KeysState) -> Option<Resolution> {
+    state.in_flight = None;
+    state.resolver.timeout()
+}
+
 /// The pending-sequence timeout elapsed: resolves the pending binding,
 /// if any, and runs it through `registry`.
 pub(crate) fn key_timeout(registry: &mut Registry) -> Vec<Ran> {
-    let state = keys_state(registry);
-    state.in_flight = None;
-    let resolutions = state.resolver.timeout().into_iter().collect();
+    let resolutions = elapse(keys_state(registry)).into_iter().collect();
     let fed = Fed {
         resolutions,
         pending_timeout: None,
@@ -865,7 +870,7 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
                 }
             }
             if p.wait
-                && let Some(resolution) = ctx.state_mut().resolver.timeout()
+                && let Some(resolution) = elapse(ctx.state_mut())
             {
                 dispatched.push(run_in(ctx, resolution).into());
             }
