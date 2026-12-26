@@ -1,7 +1,7 @@
-//! The shift of a tab-indented line that no inline node starts: one that a
+//! Places on a tab-indented line that no inline node starts: one that a
 //! code span or an HTML tag runs onto, or that closes a link, under each
-//! kind of block whose indent can split the tab (release 2,
-//! inline-places-parser).
+//! kind of block whose indent can split the tab, which shifted the columns
+//! of comrak 0.55 (release 2, inline-places-parser).
 
 use pathlamp_markdown::parse;
 use pathlamp_model::{Block, BlockKind, SpanKind};

@@ -1,7 +1,7 @@
-//! Guards: lines after a tab in a list where comrak's columns are right
-//! (the tab is consumed exactly by the innermost item, the list is one
-//! level, a quote or a second tab intervenes). A fix for the shifted shapes
-//! (`tab_shift_spans.rs`) must not move these.
+//! Guards: lines after a tab in a list where the columns of comrak 0.55 were
+//! right already (the tab is consumed exactly by the innermost item, the list is one
+//! level, a quote or a second tab intervenes). The shapes it shifted
+//! are in `tab_shift_spans.rs`.
 
 use pathlamp_markdown::parse;
 use pathlamp_model::{Block, BlockKind, Span, SpanKind};

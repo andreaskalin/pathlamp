@@ -27,15 +27,39 @@ so that no file holds pathlamp up, and what I point at is what I get.
 
 ## Acceptance criteria
 
-- [ ] comrak 1.4 or later, with its new dependencies in `THIRD-PARTY.md` and `cargo deny check`
+- [x] comrak 1.4 or later, with its new dependencies in `THIRD-PARTY.md` and `cargo deny check`
       passing, also without default features and with no C.
-- [ ] Every test of places passes unchanged, but for those the story lists with a reason.
-- [ ] Corrections that no test needs any more are gone; the notes in `lib.rs` are true.
-- [ ] The old and the new parser are compared over random documents, and each kind of difference is
+- [x] Every test of places passes unchanged, but for those the story lists with a reason.
+- [x] Corrections that no test needs any more are gone; the notes in `lib.rs` are true.
+- [x] The old and the new parser are compared over random documents, and each kind of difference is
       explained here.
-- [ ] The cost of parsing is not higher, over the budget tests and the shapes they have.
+- [x] The cost of parsing is not higher, over the budget tests and the shapes they have.
 
 ## Execution notes
 
 * **Crates:** pathlamp-markdown. One agent: the tests exist (no new behaviour).
 * **Points:** 8. **Model:** opus.
+
+## As built (2026-12-26)
+
+* comrak 1.4.0; `crates/pathlamp-markdown/src` went from 3,204 to 1,247 lines. Gone: our own split
+  of rows and map of escaped pipes, `joined.rs`, `definitions.rs`, `prefix.rs`, `places.rs`, and the
+  mending of where blocks, breaks and code spans end. What is kept is listed in `lib.rs`.
+* **`\\|` in a cell:** comrak 1 ends the cell there and GitHub does not (its renderer was asked), so
+  the rest of the row was hidden. comrak gets one unused character of the same length instead, put
+  back in what it reads. A document with all 47 such characters falls back to comrak's reading.
+* **Tests changed:** an indented definition on a lazy line is one (`definition_lazy_lines.rs`); the
+  indent before a lazy table header is no empty cell (`blocks.rs`); the pieces of an alt text have
+  their exact places (`alt_text_entity.rs`, before `alt_text_fallback.rs`).
+* **Old against new** on more than 5 million random documents: no panic. Lists 51 to 300 deep are
+  shown now, before their text was lost. Bare URLs, unmatched `~~`, `1.` at the end of a file and
+  `>[!NOTE]` follow GitHub more closely. A footnote goes on past a line of spaces, unlike GitHub.
+* **Cost:** most shapes 10 to 40 % faster. Slower: definitions alone, 1.3 to 2 times (34 ms for 1 MB),
+  and a cell of only `\|`, 5 to 8 times (109 ms for 1 MB). Accepted by the orchestrator: all grow in
+  proportion.
+* **Rust 1.90**, not 1.89: tree-sitter 0.27 needs it, so what 0.2.0 says, 1.88, is not true of its
+  default build. Built with 1.90 once by hand; rust-version-is-true is to keep it so.
+* The example of empty-task-then-definition is right now.
+
+**Verified** 2026-12-26 by the orchestrator: `ci --affected` (everything) passed; after it only the
+Rust version changed. A review by another agent is in the next round.

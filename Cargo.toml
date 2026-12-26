@@ -4,7 +4,7 @@ resolver = "3"
 
 [workspace.package]
 edition = "2024"
-rust-version = "1.88"
+rust-version = "1.90"
 license = "MIT"
 version = "0.2.0"
 repository = "https://github.com/andreaskalin/pathlamp"
@@ -51,7 +51,7 @@ clap = { version = "4", default-features = false, features = ["std", "derive", "
 crossterm = { version = "0.29", default-features = false, features = ["bracketed-paste", "events", "use-dev-tty", "windows"] }
 clap_complete = { version = "4", default-features = false }
 clap_mangen = { version = "0.3", default-features = false }
-comrak = { version = "0.55", default-features = false }
+comrak = { version = "1.4", default-features = false }
 csv-core = "0.1"
 ec4rs = "1.2"
 insta = "1"

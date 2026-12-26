@@ -211,8 +211,8 @@ fn a_link_beside_a_nul_has_its_kind() {
 }
 
 // A line of a tab-indented nested list that starts by closing a link.
-// Under `1. - ` the tab leaves comrak's columns one too far; under `- - `
-// they are right.
+// Under `1. - ` the tab left the columns of comrak 0.55 one too far; under
+// `- - ` they were right.
 
 #[test]
 fn emphasis_after_the_closing_of_a_link_on_a_shifted_line() {

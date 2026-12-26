@@ -12,7 +12,7 @@ details of every option, see [the configuration reference](configuration.md).
 
 ## Getting it
 
-Build it from the source with Rust 1.88 or newer:
+Build it from the source with Rust 1.90 or newer:
 
 ```bash
 cargo build --release

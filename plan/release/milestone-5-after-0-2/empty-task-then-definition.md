@@ -11,6 +11,8 @@ so that a search and a selection hit what I see.
   an empty source, and `" w"` with the source `w`; a space too many is drawn. Very rare.
 * `drop_indent` in `crates/pathlamp-markdown/src/inlines.rs` takes the first paragraph of a task
   to be the one that held the marker. When the marker is alone on its line it is not.
+* **2026-12-26:** comrak-1 mended the example (`*i*` at 18..21, `" w"` at 21..23). What is left is
+  the tests: one exact, and the generators.
 
 ## Acceptance criteria
 
@@ -19,5 +21,5 @@ so that a search and a selection hit what I see.
 
 ## Execution notes
 
-* **Crates:** pathlamp-markdown. **Split roles** (P100). After blocks-end-with-their-line.
-* **Points:** 1. **Model:** sonnet (writer), sonnet (implementer).
+* **Crates:** pathlamp-markdown. Tests only. After comrak-1.
+* **Points:** 1. **Model:** sonnet, one agent.

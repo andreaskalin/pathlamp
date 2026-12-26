@@ -1,6 +1,6 @@
 //! Markup after a link or an image whose closing part spans lines has its
-//! own source (release 2, places-after-multiline-link). comrak does not
-//! count a line ending inside the `(...)` or `[label]` that closes one.
+//! own source (release 2, places-after-multiline-link). comrak 0.55 did
+//! not count a line ending inside the `(...)` or `[label]` that closes one.
 
 mod common;
 

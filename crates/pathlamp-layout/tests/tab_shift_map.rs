@@ -46,8 +46,8 @@ fn at_widths(md: &str) {
     }
 }
 
-// The last text follows the markup: comrak reports its range one byte late
-// and past the end of the line, so the text is longer than its range.
+// The last text follows the markup: comrak 0.55 had its range one byte late
+// and past the end of the line, so the text was longer than its range.
 #[test]
 fn story_example_two_maps_on_its_own_line() {
     at_widths(" * * é\n\tz*z*z*");

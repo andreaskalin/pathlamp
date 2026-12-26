@@ -1,7 +1,7 @@
 //! An HTML tag written over several lines has its own source, from its
 //! `<` to its `>`, whatever the prefixes of those lines (release 2,
-//! places-above-crlf-table). comrak takes the end column's prefix from
-//! another line of the paragraph when the tag does not start on the
+//! places-above-crlf-table). comrak 0.55 took the end column's prefix
+//! from another line of the paragraph when the tag does not start on the
 //! paragraph's first line.
 
 mod common;
