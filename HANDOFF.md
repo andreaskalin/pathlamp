@@ -40,8 +40,9 @@ history, `main` merged in, `red` and full `ci`, merge, "Verified" paragraph, pus
 * **Phases 1 to 4 (0.2) are closed.** Phase 5 (0.3) has release 4 (installing without cargo), release 5
   (after 0.2.0; **new findings go there**) and term 6 (platforms) open.
 * **In progress, worktrees in `../pathlamp-wt/`:**
-  * `send-pane` (send-picks-the-pane): tests written, 43 red in `pane_finder.rs` and 4 of `open=false`;
-    an opus implementer is at work. Then: diff read, opus review, `red`, `ci`, merge.
+  * `send-pane` (send-picks-the-pane): built, the diff read, `main` merged in; an opus review is at work.
+    Then: `red` (from `c52b8ead`), full `ci`, merge.
+  * `less-links` (less-follows-links): contract settled, a test writer is at work. Then an implementer.
   * `red-callers`: a detached worktree for red checks, `red_each.py`; delete it when that is merged.
 * **Ready to do, release 5:** send-key (P119, after send-picks-the-pane), less-follows-links (P121; demo it),
   large-tables-open (an ordinary CSV of 5 MB holds the viewer 7 s), rust-version-is-true (1.92),
@@ -50,7 +51,7 @@ history, `main` merged in, `red` and full `ci`, merge, "Verified" paragraph, pus
   code-span-places-crlf, back-to-the-row-in-a-changed-file,
   lower-screen-keeps-cursor, blank-last-line-after-reload,
   heading-letter-over-reload, prompt-over-several-reloads, long-line-reload-cost, fmt-in-parts, click-keeps-the-view,
-  undrawn-match-in-a-tall-row, csv-breaks-and-quotes, empty-list-asks-its-project, history-pane-current-line,
+  undrawn-match-in-a-tall-row, csv-breaks-and-quotes, empty-list-asks-its-project, history-pane-current-line, command-line-history-kept,
   filter-key-in-vi (last).
 * **Waiting for CI runs:** long-line-budgets-on-runners (five in a row, from the first run on
   `main` after 2026-12-25); tags-hostile-on-runners (five in a row, from run 51637303209);
