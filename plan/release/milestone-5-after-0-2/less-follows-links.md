@@ -22,6 +22,25 @@ so that the keys of `less` do not leave me without what the other profiles have.
   `docs/configuration.md` (which also says that less has no key for a link), `context.rs`.
 * A selected link needs something too: a context, or a command that follows or else scrolls.
 
+* **Settled by the orchestrator, 2026-12-26** (contract: `docs/architecture.md`, "Keys"; `docs/command-signatures.md`,
+  "Enter"):
+  * One new context, `link`, not two: it is in effect in the document area while `view.follow` has
+    something to follow. That is a focused link of which something is on the screen, or, with none
+    focused, the entry on the cursor's line of a `results` or a `directory` document. It falls through
+    to `document`. So `enter` never fails with `view.no_link`: on a line of a list without a target it
+    is a line down.
+  * A directory is a list too: `enter` opens the entry, as in the other profiles (vi's `enter` does).
+  * A link scrolled off the screen keeps its focus, as now, but `enter` is a line down again until it
+    is seen: the reader does not follow what they do not see.
+  * `cursor`, `select`, `record`, `hints`, the panes and the help keep their contexts: `link` is only
+    where `document` would be. In the help `enter` is as before.
+  * The less profile binds `enter` in `link` to `view.follow`, and `tab` and `shift-tab` in `document` to
+    `view.goto target=link` as vi does. The vi and emacs profiles bind nothing in `link`.
+  * `[keys.link]` works in a user's file as every context does; a user who bound `enter` in `document`
+    in the vi or emacs profile sees no change.
+  * With several keys typed (`2 enter`), a count is for the line down; `view.follow` ignores it.
+  * The key help (`h`, `f1`) and the hints of the status line, where they show keys by context, name it.
+
 ## Acceptance criteria
 
 - [ ] In the less profile `enter` in a list of results (`&`, project search, references) opens the

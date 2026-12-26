@@ -345,7 +345,7 @@ built with the feature `tree-sitter` (P50). The results say which in
 | Filter and find in a pane | `pane.filter` and `pane.find`, the same for every pane. In a pane `f` opens the filter prompt and `/` the find prompt. |
 | The history view and the help screen | The history is a pane, named `history`, opened with `pane.toggle`. The help is a document, opened with `help.open` (P43; a pane until tui 9). |
 | Following the focused link | `view.follow`. The focused link is state of the client, so the command is in the view layer; it calls `nav.follow link=…`. |
-| Enter | `view.follow` in the vi and emacs profiles. In the `less` profile, `view.scroll unit=line`. There is no "follow, or else scroll". |
+| Enter | `view.follow` in the vi and emacs profiles. In the `less` profile, `view.follow` in the context `link`, where there is something to follow, and `view.scroll unit=line` in `document` (P121). No command follows or else scrolls: the context decides. |
 | A generic toggle for options | `config.toggle name=…`, in the `config` namespace. There is no `view.toggle`. |
 | `enable` or `enabled` | `enabled`. |
 | Who owns `clip.copy` | term 3, osc52. The native, macOS and Windows stories add mechanisms behind it. |
