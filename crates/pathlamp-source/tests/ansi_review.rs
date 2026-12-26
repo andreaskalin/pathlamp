@@ -1,12 +1,22 @@
 //! Two defects of `parse_ansi` an architect review found: a long line
 //! of many spans parses in time quadratic in its length, and CAN and SUB
 //! do not abort a control string as ECMA-48 says they do.
+//!
+//! Two tests here time the parser, so this binary runs alone in
+//! `cargo xtask ci` (`ALONE` in `xtask/src/runner.rs`).
 
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
+#[path = "../../../test-support/in_turns.rs"]
+mod in_turns;
+#[path = "../../../test-support/thread_time.rs"]
+mod thread_time;
+
+use in_turns::in_turns;
 use pathlamp_model::Document;
 use pathlamp_source::parse_ansi;
 use pathlamp_text::TextStore;
+use thread_time::thread_time;
 
 fn doc(bytes: &[u8]) -> Document {
     parse_ansi("-", TextStore::from_bytes(bytes))
@@ -27,19 +37,12 @@ fn many_spans(n: usize) -> Vec<u8> {
     b"\x1b[31mx\x1b[0m".repeat(n)
 }
 
-/// The least of three timings of parsing `bytes`.
+/// The time one parse of `bytes`, one line, takes.
 fn parse_time(bytes: &[u8]) -> Duration {
-    (0..3)
-        .map(|_| {
-            let store = TextStore::from_bytes(bytes);
-            let started = Instant::now();
-            let d = parse_ansi("-", store);
-            let took = started.elapsed();
-            assert_eq!(d.blocks.len(), 1);
-            took
-        })
-        .min()
-        .unwrap()
+    let store = TextStore::from_bytes(bytes);
+    let (d, took) = thread_time(|| parse_ansi("-", store));
+    assert_eq!(d.blocks.len(), 1);
+    took
 }
 
 #[test]
@@ -69,26 +72,34 @@ fn the_spans_of_a_long_line_have_their_columns() {
 fn a_line_eight_times_as_long_takes_about_eight_times_as_long() {
     // Linear: about 8 times; quadratic: about 64. The bound leaves room
     // for a loaded machine.
-    let short = parse_time(&many_spans(10_000));
-    let long = parse_time(&many_spans(80_000));
-    let ratio = long.as_secs_f64() / short.as_secs_f64().max(1e-6);
-    assert!(
-        ratio <= 20.0,
-        "8 times the spans took {ratio:.1} times as long ({short:?}, then {long:?})"
-    );
+    let (short, long) = (many_spans(10_000), many_spans(80_000));
+    let ratio = |[short, long]: [Duration; 2]| long.as_secs_f64() / short.as_secs_f64().max(1e-6);
+    in_turns(
+        3,
+        || [parse_time(&short), parse_time(&long)],
+        |&times| ratio(times) <= 20.0,
+    )
+    .unwrap_or_else(|times| {
+        panic!(
+            "8 times the spans took {:.1} times as long ({:?}, then {:?})",
+            ratio(times),
+            times[0],
+            times[1]
+        )
+    });
 }
 
 #[test]
 fn a_line_of_two_hundred_thousand_spans_parses_within_seconds() {
-    let store = TextStore::from_bytes(&many_spans(200_000));
-    let started = Instant::now();
-    let d = parse_ansi("-", store);
-    let took = started.elapsed();
-    assert_eq!(d.blocks[0].spans.len(), 200_000);
-    assert!(
-        took < Duration::from_secs(5),
-        "2 000 000 bytes of 200 000 spans took {took:?}"
-    );
+    let bytes = many_spans(200_000);
+    let parsed = || {
+        let store = TextStore::from_bytes(&bytes);
+        let (d, took) = thread_time(|| parse_ansi("-", store));
+        assert_eq!(d.blocks[0].spans.len(), 200_000);
+        [took]
+    };
+    in_turns(1, parsed, |&[took]| took < Duration::from_secs(5))
+        .unwrap_or_else(|[took]| panic!("2 000 000 bytes of 200 000 spans took {took:?}"));
 }
 
 // CAN (0x18) and SUB (0x1A) abort a control string: what follows is text

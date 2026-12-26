@@ -21,18 +21,22 @@
   **before** the merge, with random sequences compared with `main`, as for
   every change to the view; `red` for the implementer's own red commits;
   `ci`; merge; a demo file for Andreas.
-* **Since table-padding-cost came to `main` (2026-12-26):** `main` is
-  merged into `mermaid-diagrams` (`e5d8c421`) and an opus implementer is at
-  work there. See `git log` in the worktree for how far it is.
-* **picture-capability is done, not merged** (branch of that name,
-  `../pathlamp-wt/pictures`, `cade15ec`): read by the orchestrator,
-  `xtask red` 10 of 10. The full `ci` has failed twice, each time on one
-  timing test of 1,051 programs, in pathlamp-markdown, which it does not
-  change. It waits for ansi-ratio-on-runners (the other session) to be in
-  `main`; then `main` merged in, `ci`, merge, tick. It had no review by
-  another agent: take it in the next daily one.
-* **picture-output** (`../pathlamp-wt/picture-output`, on top of it): the
-  contract is in, an opus test writer is at work.
+* **mermaid-diagrams is implemented**, a drawing belongs to the text of its
+  block (`7ad660aa`), and the opus review is done: no difference for
+  documents without diagrams in 747 random walks against `main`, five
+  defects with diagrams, each with a failing test. They are with the
+  implementer (the worst: 200 diagrams in one list hold the screen for
+  0.6 s). Then: the diff read, `red`, `ci`, merge, a demo file.
+* **picture-capability is done, not merged** (`../pathlamp-wt/pictures`,
+  `915a9f7e`, with the mended timing tests from `main`): `red` 10 of 10, its
+  third full `ci` was started 17:20. Passed: merge, tick, tell the other
+  session, which pushes.
+* **picture-output is implemented** (`../pathlamp-wt/picture-output`,
+  `630dc85f`, on top of it), tried in kitty and zellij. An opus review of
+  both runs in `../pathlamp-wt/output-review`. Known: the red commit
+  `4eb0cbd2` lacks an import and does not compile; `0d164a5e`, the next, does
+  and fails. Accepted, `red` will say so. Then: findings mended, `red`,
+  `ci`, merge.
 * **The next two stories are adjusted against the code** and split: see
   "Adjusted" in markdown-as-written and mermaid-source. For the
   implementer of mermaid-diagrams: `drawn_search_copy.rs` pins what

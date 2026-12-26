@@ -4,6 +4,10 @@
 
 #![cfg(unix)]
 
+#[path = "../../../test-support/in_turns.rs"]
+mod in_turns;
+
+use in_turns::in_turns;
 use std::ffi::OsString;
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
@@ -95,17 +99,19 @@ fn every_argument_arrives_as_one_argument_byte_for_byte() {
 
 #[test]
 fn it_returns_at_once_while_the_program_runs_on() {
-    let dir = Dir::new("slow");
-    let program = dir.script("sleep 1");
-    let before = Instant::now();
-    start(&[program], &[]).unwrap();
-    assert!(
-        before.elapsed() < Duration::from_millis(500),
-        "waited {:?}",
-        before.elapsed()
-    );
-    assert!(!dir.path("done").exists(), "the program was waited for");
-    dir.finished();
+    // A busy machine can make any one run slow: the fastest of some counts.
+    let attempt = || {
+        let dir = Dir::new("slow");
+        let program = dir.script("sleep 1");
+        let before = Instant::now();
+        start(&[program], &[]).unwrap();
+        let took = before.elapsed();
+        assert!(!dir.path("done").exists(), "the program was waited for");
+        dir.finished();
+        [took]
+    };
+    in_turns(1, attempt, |&[took]| took < Duration::from_millis(500))
+        .unwrap_or_else(|[took]| panic!("waited {took:?}"));
 }
 
 #[test]

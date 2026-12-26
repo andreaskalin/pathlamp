@@ -1464,6 +1464,8 @@ mod tests {
     use pathlamp_text::TextStore;
 
     use super::*;
+    use crate::in_turns::in_turns;
+    use crate::thread_time::thread_time;
 
     fn doc(path: &str) -> Document {
         Document::from_text(path, TextStore::from_bytes(b"x\n"))
@@ -2072,19 +2074,23 @@ mod tests {
         // their ends. Neighbours are in different lines, so none are joined.
         let col = |n: usize| 3_999_000 + 2 * n;
         let mut open = Open::default();
-        for n in 0..pathlamp_nav::CAPACITY {
-            // Its offset is of another text: the column is what is kept.
-            let pos = Pos {
-                offset: 7,
-                line: 1 + n % 2,
-                col: col(n),
-            };
-            open.history.push(None, Location::new("/f", pos));
-        }
+        let fill = || {
+            open = Open::default();
+            for n in 0..pathlamp_nav::CAPACITY {
+                // Its offset is of another text: the column is what is kept.
+                let pos = Pos {
+                    offset: 7,
+                    line: 1 + n % 2,
+                    col: col(n),
+                };
+                open.history.push(None, Location::new("/f", pos));
+            }
 
-        let started = std::time::Instant::now();
-        open.insert(long);
-        let took = started.elapsed();
+            let next = long.clone();
+            [thread_time(|| open.insert(next)).1]
+        };
+        let fastest = in_turns(1, fill, |&[took]| took < LONG_LINES_BUDGET);
+        let (Ok([took]) | Err([took])) = fastest;
 
         println!("a full history in two long lines: {took:?}");
         let entries = open.history().entries();
@@ -2101,32 +2107,24 @@ mod tests {
             };
             assert_eq!(entry.pos, wanted, "entry {n}");
         }
-        assert!(took < LONG_LINES_BUDGET, "{took:?}");
+        assert!(fastest.is_ok(), "{took:?}");
     }
 
-    /// The fastest of `runs` runs of `run` on what `set_up` makes, which is
-    /// not timed. The tests below compare it with [`walk`], timed on the
-    /// same machine under the same load, and not with a number of
+    /// The time `run` takes on what `set_up` makes, which is not timed.
+    /// The tests below compare it with [`walk`], measured in turns with it
+    /// on the same machine under the same load, both in the thread's time
+    /// on the CPU, and not with a number of
     /// milliseconds: a hosted runner was 38 times slower than a desktop.
-    fn fastest<T>(
-        runs: usize,
-        mut set_up: impl FnMut() -> T,
-        mut run: impl FnMut(T),
-    ) -> std::time::Duration {
-        let timed = (0..runs).map(|_| {
-            let made = set_up();
-            let started = std::time::Instant::now();
-            run(made);
-            started.elapsed()
-        });
-        timed.min().expect("at least one run")
+    fn timed<T>(set_up: impl FnOnce() -> T, run: impl FnOnce(T)) -> std::time::Duration {
+        let made = set_up();
+        thread_time(|| run(made)).1
     }
 
     /// What it takes to walk the last line of `document` once, to its end.
     fn walk(document: &Document) -> std::time::Duration {
         let end = document.text.text().len();
         let end = document.text.offset_to_pos(end).unwrap();
-        fastest(5, || (), |()| assert_eq!(place_in(document, end), end))
+        timed(|| (), |()| assert_eq!(place_in(document, end), end))
     }
 
     /// Opening a file with every mark set in one line of 25 MB takes about
@@ -2152,18 +2150,22 @@ mod tests {
         };
 
         let mut opened = Open::default();
-        let took = fastest(3, marked, |(mut open, long)| {
-            open.insert(long);
-            opened = open;
-        });
-        let walk = walk(&long);
+        let round = || {
+            let took = timed(marked, |(mut open, long)| {
+                open.insert(long);
+                opened = open;
+            });
+            [took, walk(&long)]
+        };
+        let fastest = in_turns(3, round, |&[took, walk]| took < walk * 8);
+        let (Ok([took, walk]) | Err([took, walk])) = fastest;
 
         println!("every mark in a long line: {took:?}, one walk {walk:?}");
         let marks = opened.marks().in_path("/f");
         // Every fourth character is two bytes.
         let right = marks.filter(|m| m.pos.offset == (m.pos.col - 1) / 4 * 5);
         assert_eq!(right.count(), 52);
-        assert!(took < walk * 8, "{took:?}, one walk {walk:?}");
+        assert!(fastest.is_ok(), "{took:?}, one walk {walk:?}");
     }
 
     #[test]
@@ -2196,15 +2198,19 @@ mod tests {
 
         // Copying the 25 MB is not part of the step.
         let documents = || (short.clone(), long.clone());
-        let took = fastest(20, documents, |(short, long)| {
-            open.step(-1, short).unwrap();
-            open.step(1, long).unwrap();
-        });
-        let walk = walk(&long);
+        let round = || {
+            let took = timed(documents, |(short, long)| {
+                open.step(-1, short).unwrap();
+                open.step(1, long).unwrap();
+            });
+            [took, walk(&long)]
+        };
+        let fastest = in_turns(5, round, |&[took, walk]| took < walk / 4);
+        let (Ok([took, walk]) | Err([took, walk])) = fastest;
 
         println!("a step from a far column and back: {took:?}, one walk {walk:?}");
         assert_eq!(open.location().unwrap().pos, end);
-        assert!(took < walk / 4, "{took:?}, one walk {walk:?}");
+        assert!(fastest.is_ok(), "{took:?}, one walk {walk:?}");
     }
 
     #[test]
