@@ -34,9 +34,10 @@ fn replied(before: CapsReport, version: &str) -> CapsReport {
     engine.report(now)
 }
 
-/// `plain`, with what VTE adds to a plain xterm, decided by `source`.
-/// Everything else stays: OSC 52, synchronised output, the keyboard and
-/// the colour depth among it.
+/// `plain`, with what VTE from 0.52 on says of a plain xterm, decided by
+/// `source`: what it draws, and that it drops OSC 52 (`false` as before,
+/// now known). Everything else stays: synchronised output, the keyboard
+/// and the colour depth among it.
 fn with_vte(plain: &CapsReport, source: Source) -> CapsReport {
     let mut vte = plain.clone();
     vte.caps.italic = true;
@@ -47,6 +48,7 @@ fn with_vte(plain: &CapsReport, source: Source) -> CapsReport {
     vte.sources.strikethrough = source;
     vte.sources.osc8 = source;
     vte.sources.underline = source;
+    vte.sources.osc52 = source;
     vte
 }
 
@@ -121,13 +123,10 @@ fn an_override_beats_the_vte_reply() {
 const XTERM: (&str, &str) = ("TERM", "xterm-256color");
 
 #[test]
-fn a_value_that_is_no_number_from_5200_on_is_ignored() {
+fn a_value_that_is_no_number_is_ignored() {
     let plain = report(&[XTERM]);
     for value in [
         "",
-        "0",
-        "5100",
-        "5199",
         "abc",
         "-1",
         "-8403",
@@ -181,6 +180,7 @@ fn an_override_of_every_vte_field_beats_the_variable_and_the_reply() {
     let overrides = Overrides {
         italic: Some(false),
         strikethrough: Some(false),
+        osc52: Some(false),
         osc8: Some(false),
         underline: Some(UnderlineStyle::Single),
         ..Overrides::default()
@@ -194,7 +194,7 @@ fn an_override_of_every_vte_field_beats_the_variable_and_the_reply() {
 }
 
 #[test]
-fn a_reply_that_is_not_a_new_enough_vte_changes_nothing() {
+fn a_reply_that_is_not_vte_changes_nothing() {
     let plain = report(&[XTERM]);
     let long_digits = format!("VTE({})", "9".repeat(60_000));
     let long_prefix = format!("{}VTE(8403)", "x".repeat(60_000));
@@ -205,8 +205,6 @@ fn a_reply_that_is_not_a_new_enough_vte_changes_nothing() {
         "VTE(abc)",
         "VTE(-1)",
         "VTE( 8403)",
-        "VTE(5100)",
-        "VTE(5199)",
         "XTerm(390)",
         "tmux 3.4",
         "XVTE(8403)",
@@ -244,4 +242,99 @@ fn the_reply_of_a_truecolor_terminal_adds_nothing_of_vte() {
             "{version}"
         );
     }
+}
+
+// OSC 52: VTE reads it and does nothing, so where the VTE rule counts
+// `osc52` is false and the source names what told of VTE.
+
+fn osc52(report: &CapsReport) -> (bool, Source) {
+    (report.caps.osc52, report.sources.osc52)
+}
+
+#[test]
+fn the_variable_says_there_is_no_osc_52_in_vte_of_any_version() {
+    for term in ["xterm-256color", "xterm", "xterm-direct"] {
+        for version in ["3600", "5100", "5199", "5200", "8403"] {
+            let r = report(&[("TERM", term), ("VTE_VERSION", version)]);
+            assert_eq!(osc52(&r), (false, Source::Env), "{term} {version}");
+        }
+    }
+}
+
+#[test]
+fn a_vte_before_0_52_draws_as_a_plain_xterm_and_only_drops_osc_52() {
+    let mut expected = report(&[XTERM]);
+    expected.sources.osc52 = Source::Env;
+    assert_eq!(report(&[XTERM, ("VTE_VERSION", "5100")]), expected);
+}
+
+#[test]
+fn the_reply_vte_says_there_is_no_osc_52() {
+    for version in ["VTE(3600)", "VTE(5199)", "VTE(5200)", "VTE(8403)"] {
+        let after = replied(report(&[XTERM]), version);
+        assert_eq!(osc52(&after), (false, Source::Query), "{version}");
+    }
+}
+
+/// DA1 listing 52, for a later VTE that has OSC 52, after `before` and
+/// a reply `VTE(8403)`.
+fn vte_listing_52(before: CapsReport) -> CapsReport {
+    let mut engine = Engine::new(
+        before,
+        Query::standard(),
+        pathlamp_term::query::DEFAULT_TIMEOUT,
+    );
+    let now = Instant::now();
+    assert!(engine.send(now).is_some());
+    engine.answer(Reply::Version("VTE(8403)".into()), now);
+    engine.answer(Reply::PrimaryAttributes(vec![65, 1, 52]), now);
+    engine.report(now)
+}
+
+#[test]
+fn guard_a_vte_whose_da1_lists_52_has_osc_52() {
+    for vars in [&[XTERM][..], &[XTERM, ("VTE_VERSION", "8403")]] {
+        let after = vte_listing_52(report(vars));
+        assert_eq!(osc52(&after), (true, Source::Query), "{vars:?}");
+    }
+}
+
+#[test]
+fn guard_an_osc_52_override_wins_both_ways_over_the_variable_and_the_replies() {
+    for value in [true, false] {
+        let overrides = Overrides {
+            osc52: Some(value),
+            ..Overrides::default()
+        };
+        let env = report_with(&[XTERM, ("VTE_VERSION", "8403")], &overrides);
+        assert_eq!(osc52(&env), (value, Source::Override));
+        let by_reply = replied(report_with(&[XTERM], &overrides), "VTE(8403)");
+        assert_eq!(osc52(&by_reply), (value, Source::Override));
+        let listing = vte_listing_52(env);
+        assert_eq!(osc52(&listing), (value, Source::Override));
+    }
+}
+
+#[test]
+fn guard_in_a_multiplexer_or_another_terminal_osc_52_is_as_it_was() {
+    let cases: [&[(&str, &str)]; 6] = [
+        &[XTERM, ("TMUX", "/nonexistent/tmux,1,0")],
+        &[XTERM, ("ZELLIJ", "0")],
+        &[XTERM, ("STY", "1.pts-0.host")],
+        &[("TERM", "screen-256color"), ("STY", "1.pts-0.host")],
+        &[("TERM", "tmux-256color")],
+        &[XTERM],
+    ];
+    for vars in cases {
+        let inherited = [vars, &[("VTE_VERSION", "8403")]].concat();
+        let r = report(&inherited);
+        if vars.len() > 1 || vars[0] != XTERM {
+            assert_eq!(osc52(&r), (false, Source::Default), "{vars:?}");
+            let after = replied(r, "VTE(8403)");
+            assert_eq!(osc52(&after), (false, Source::Default), "{vars:?}");
+        }
+        assert_eq!(osc52(&report(vars)), (false, Source::Default), "{vars:?}");
+    }
+    let kitty = report(&[("TERM", "xterm-kitty"), ("VTE_VERSION", "8403")]);
+    assert_eq!(osc52(&kitty), (true, Source::Env));
 }
