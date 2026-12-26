@@ -89,7 +89,14 @@
 //!   before the table, then the first column with its padding and the
 //!   separator after it. Lines of the divider and of body rows alike are
 //!   as wide as the whole table, but for rows with fewer cells.
-//! * No cell text is dropped or wrapped.
+//! * No cell text is dropped, and none is wrapped but by the next rule.
+//! * One very wide cell would cost its width in blanks in every row. When
+//!   the padding, the widths of the columns in every row less the text, is
+//!   more than [`PADDING_PER_BYTE`] cells for each byte of the table's
+//!   source, the columns are capped at one width, the widest's halved until
+//!   the padding is within that, and cells that are wider wrap at it as in
+//!   the stage above. The sum is over all columns, so several wide ones
+//!   share the bound. The header is then as many lines as its tallest cell.
 //!
 //! # Record view
 //!
@@ -154,6 +161,10 @@ const FLOOR: usize = 8;
 
 /// The widest a column's floor gets, however long its longest word.
 const FLOOR_CAP: usize = 20;
+
+/// The most cells of padding for each byte of its source that a table that
+/// scrolls has before its columns are capped.
+const PADDING_PER_BYTE: usize = 32;
 
 /// The tallest a wrapped row may get before the table scrolls instead:
 /// a row of more than this many lines is too tall to read.
@@ -221,7 +232,7 @@ pub(crate) fn lay_out(b: &mut Builder<'_>, text: &str, block: &Block) {
             })
             .collect()
     };
-    let (stage, widths, cells) = match fit {
+    let (stage, mut widths, cells) = match fit {
         Some((TableStage::ShrinkWrap, widths)) => {
             let cells = wrapped(b, &widths);
             let tall = cells
@@ -236,8 +247,21 @@ pub(crate) fn lay_out(b: &mut Builder<'_>, text: &str, block: &Block) {
         Some((stage, widths)) => (stage, widths, None),
         None => (TableStage::Scroll, natural, None),
     };
+    let rows = cells.unwrap_or_else(|| {
+        let cap = match stage {
+            TableStage::Scroll => {
+                let bytes = block.source.end.offset - block.source.start.offset;
+                scroll_cap(&rows, &widths, bytes)
+            }
+            _ => usize::MAX,
+        };
+        for width in &mut widths {
+            *width = cap.min(*width);
+        }
+        wrap_wide_cells(b, text, block, rows, cap)
+    });
     let frozen = (stage == TableStage::Scroll).then(|| FrozenRegion {
-        header_lines: 2.min(block.rows.len() * 2),
+        header_lines: rows.first().map_or(0, |header| height(header) + 1),
         first_column_width: b.context_width() + widths[0] + 2 + if columns > 1 { bar } else { 0 },
     });
     b.tables.push(TableLayout {
@@ -246,17 +270,11 @@ pub(crate) fn lay_out(b: &mut Builder<'_>, text: &str, block: &Block) {
         width: b.context_width() + chrome + widths.iter().sum::<usize>(),
         frozen,
     });
-    let rows: Vec<Vec<Vec<Rendered>>> = cells.unwrap_or_else(|| {
-        rows.into_iter()
-            .map(|row| row.into_iter().map(|c| vec![c]).collect())
-            .collect()
-    });
     let id = block.id.as_str();
     let mut at = block.source.start.offset;
     for (i, row) in block.rows.iter().enumerate() {
         let (start, end) = cells_source(row, at);
-        let height = rows[i].iter().map(Vec::len).max().unwrap_or(1);
-        for k in 0..height {
+        for k in 0..height(&rows[i]) {
             let mut line = Row::new(b.width_options());
             for (c, cell) in rows[i].iter().enumerate() {
                 if c > 0 {
@@ -367,6 +385,62 @@ fn widest(
         }
     }
     widest
+}
+
+/// The lines of a row whose cells have the lines `row`: those of the
+/// tallest, one without cells.
+fn height(row: &[Vec<Rendered>]) -> usize {
+    row.iter().map(Vec::len).max().unwrap_or(1)
+}
+
+/// The width that the columns of a table that scrolls are capped at: that of
+/// the widest, or less if the padding is out of proportion to the table's
+/// `bytes` bytes of source; see the module docs. Its columns are `natural`
+/// wide.
+fn scroll_cap(rows: &[Vec<Rendered>], natural: &[usize], bytes: usize) -> usize {
+    let mut columns: Vec<(usize, usize)> = natural.iter().map(|&width| (width, 0)).collect();
+    let mut text = 0;
+    for row in rows {
+        for ((_, cells), cell) in columns.iter_mut().zip(row) {
+            *cells += 1;
+            text += cell.width;
+        }
+    }
+    let most = PADDING_PER_BYTE * bytes + text;
+    let padded = |cap: usize| -> usize {
+        columns
+            .iter()
+            .map(|&(width, cells)| width.min(cap) * cells)
+            .sum()
+    };
+    let mut cap = natural.iter().copied().max().unwrap_or(0);
+    while cap > FLOOR_CAP && padded(cap) > most {
+        cap = (cap / 2).max(FLOOR_CAP);
+    }
+    cap
+}
+
+/// The lines of every cell of a table whose columns are capped at `cap`:
+/// those of `rows` as they are, but for the cells that are wider, which are
+/// wrapped.
+fn wrap_wide_cells(
+    b: &Builder<'_>,
+    text: &str,
+    block: &Block,
+    rows: Vec<Vec<Rendered>>,
+    cap: usize,
+) -> Vec<Vec<Vec<Rendered>>> {
+    let lines = |(cell, spans): (Rendered, &Vec<Span>)| {
+        if cell.width > cap {
+            wrap_cell(b, text, &block.id, spans, cap)
+        } else {
+            vec![cell]
+        }
+    };
+    rows.into_iter()
+        .zip(&block.rows)
+        .map(|(row, spans)| row.into_iter().zip(spans).map(lines).collect())
+        .collect()
 }
 
 /// Column widths that share `room` in proportion to the `natural`
