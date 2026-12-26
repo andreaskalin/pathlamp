@@ -422,6 +422,21 @@ All terminal knowledge lives in `pathlamp-term`.
   popped by the restore routine, pushed again on resume. A tier without
   title support, or `view.title = false`, gets no title and no stack
   sequence.
+- Pictures are written by `pathlamp-term` alone, with the kitty graphics
+  protocol (`pathlamp_term::pictures`). A `Picture` is a PNG and its size
+  in pixels, padded to whole cells by who made it; only base64 of it is
+  written. A `Placement` is a picture, the cell of its top left corner and
+  the part of it that is shown, in cells; a popup is cut out of a picture
+  by placing the parts round it. A frame takes the whole list
+  (`Frame::pictures`) and the difference from the frame before is written;
+  a frame that does not give a list shows none. With `images` at `none`
+  or no cell size nothing is written.
+- A picture is sent over many turns of the loop: `pictures::send` writes
+  for a few milliseconds at most, says whether more waits and when it wants
+  to be called again. A frame that must change what is placed cuts off a
+  picture half sent, which is sent again later. The restore routine deletes
+  every picture; so does taking the terminal over again, before the
+  alternate screen is entered.
 - File content is sanitised before output. A viewed file must never be
   able to send an escape sequence to the terminal.
 

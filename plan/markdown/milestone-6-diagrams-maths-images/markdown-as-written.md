@@ -21,8 +21,8 @@ so that I can see where a link goes, how a table is typed, and the source of a d
 
 ## Adjusted (2026-12-26, against `f93d5b19`)
 
-* **Split** in two (it was 5 pts): this one, 6 pts, and
-  markdown-source-colours, 3 pts.
+* **Split** (it was 5 pts): this one, 7 pts, markdown-source-colours, 3 pts,
+  and format-choice-kept, 2 pts, the same for JSON and XML.
 * **JSON's way does not carry over.** There a layout option changes how the
   same blocks are laid out; markdown's blocks are paragraphs and tables. So
   the core makes a **second document of the same text**, id, path and
@@ -39,8 +39,13 @@ so that I can see where a link goes, how a table is typed, and the source of a d
     only one view. `view.info` has `format` for markdown too.
   * Document model: a `token` span may carry a `link`, in a markdown
     document shown as written; layout puts it on the runs.
-* **Decided by the orchestrator, by what JSON does:** the choice ends when
-  another document is shown, the help included. The status line says
+* **The choice is kept for the file** (Andreas, 2026-12-26, P122): a file
+  shown as written is so again after the help, or after another document and
+  back, until `=` is pressed again. The viewer remembers it by document for as
+  long as it runs, also when the document was closed in between; not after
+  quitting. Another file starts rendered. A small memory of its own, not
+  part of the history: `nav.back` does not bring back an older choice.
+* **Decided by the orchestrator:** the status line says
   `source`. The help, a CSV table and all other kinds have one view. No
   option and no flag of `pathlamp render`.
 
@@ -84,7 +89,12 @@ Traps:
 - [ ] The source view stays over a reload, one in the same turn as a key
       included, the implicit links, change marks, a resize, a new pane,
       `config.set` of a `view.*` option, and a link within the document and
-      back. It ends when another document is shown.
+      back.
+- [ ] The choice is kept for each file: after the help and back, after
+      another document and back (`nav.back`, `doc.open`, a list, a pane),
+      and after the document was closed and opened again, the file is shown as
+      it was left, on its place, in the first frame. Another markdown file
+      starts rendered. A new viewer remembers nothing.
 - [ ] The status line says `source` there, and nothing when rendered.
 - [ ] A document with one view (source code, text, CSV, a diff, the help, a
       list, a directory) gives 1002, says so, and keeps its place.

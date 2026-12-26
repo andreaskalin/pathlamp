@@ -451,8 +451,10 @@ fn show(mut event_loop: EventLoop, read: TtySize) -> io::Result<()> {
     event_loop.run().map(drop)
 }
 
-/// Lets a `foreground` user command have the terminal: the replies on
-/// their way are read and dropped (`pathlamp_term::input::quiesce`),
+/// Lets a `foreground` user command have the terminal: the answer to a
+/// question that is still open is waited for, until its timeout at most
+/// (`pathlamp_term::query::settle`), the replies on their way are read and
+/// dropped (`pathlamp_term::input::quiesce`),
 /// the input thread stops reading so that every key reaches the
 /// program, and the terminal is given back through the one restore
 /// routine; after the program it is taken over again, the input thread
@@ -461,6 +463,7 @@ fn show(mut event_loop: EventLoop, read: TtySize) -> io::Result<()> {
 fn install_handover(event_loop: &mut EventLoop) {
     let sender = event_loop.sender();
     let handover: Handover = Box::new(move |program| {
+        query::settle();
         pathlamp_term::input::quiesce();
         pathlamp_term::input::pause();
         let left = lifecycle::leave();
