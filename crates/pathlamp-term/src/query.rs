@@ -258,6 +258,10 @@ pub struct Engine {
     graphics_ok: bool,
     /// The batch's cell size came, whether or not an override beats it.
     cell_size_came: bool,
+    /// A resize since the cell size was last asked for.
+    resized: bool,
+    /// How many times it was asked for after a resize without a reply.
+    unanswered: u32,
 }
 
 impl Engine {
@@ -283,6 +287,8 @@ impl Engine {
             skipped: false,
             graphics_ok: false,
             cell_size_came: false,
+            resized: false,
+            unanswered: 0,
         }
     }
 
@@ -300,24 +306,43 @@ impl Engine {
             skipped: true,
             graphics_ok: false,
             cell_size_came: false,
+            resized: false,
+            unanswered: 0,
         }
     }
 
-    /// The bytes of the batch, the first time it is called; the
-    /// deadline runs from `now`. `None` afterwards, and for a skipped
-    /// engine.
+    /// What to ask now: the batch, the first time it is called, its
+    /// deadline running from `now`; afterwards the cell size, once
+    /// after a [resize](Self::resized). `None` when there is nothing to
+    /// ask, and always for a skipped engine.
     pub fn send(&mut self, now: Instant) -> Option<Vec<u8>> {
-        if self.skipped || self.sent.is_some() {
+        if self.skipped {
             return None;
+        }
+        if self.sent.is_some() {
+            return self.ask_again();
         }
         self.sent = Some(now);
         Some(self.batch.iter().flat_map(|query| query.bytes()).collect())
     }
 
+    /// The query for the cell size, if the terminal was resized since
+    /// the last one and has said that it shows pictures.
+    fn ask_again(&mut self) -> Option<Vec<u8>> {
+        let resized = std::mem::take(&mut self.resized);
+        if !resized || self.report.sources.images != Source::Query {
+            return None;
+        }
+        self.unanswered += 1;
+        Some(Query::CellSize.bytes())
+    }
+
     /// The terminal was resized: the next [`send`](Self::send) asks for
     /// the cell size again, where the terminal said that it shows
-    /// pictures.
-    pub fn resized(&mut self) {}
+    /// pictures. A batch still to be sent asks for it anyway.
+    pub fn resized(&mut self) {
+        self.resized = self.sent.is_some();
+    }
 
     /// The deadline, while the batch is out and not over at `now`.
     pub fn deadline(&self, now: Instant) -> Option<Instant> {
@@ -326,8 +351,17 @@ impl Engine {
     }
 
     /// Takes `reply` if it answers an open query of a batch that is
-    /// not over at `now`, and returns whether that changed the caps.
+    /// not over at `now`, or the question for the cell size after a
+    /// resize, and returns whether that changed the caps.
     pub fn answer(&mut self, reply: Reply, now: Instant) -> bool {
+        if let Reply::CellSize(size) = reply
+            && self.unanswered > 0
+        {
+            self.unanswered -= 1;
+            let before = self.report.caps.cell_size;
+            self.set_cell_size(size);
+            return self.report.caps.cell_size != before;
+        }
         if self.deadline(now).is_none() {
             return false;
         }
@@ -625,8 +659,17 @@ pub fn settle() {
     }
 }
 
-/// Sends the batch on `out`, if one is armed and not yet sent. Called
-/// before a frame, holding the terminal lock, so it never interleaves
+/// The terminal was resized: the cell size is asked for again before
+/// the next frame, where the terminal said that it shows pictures.
+pub(crate) fn resized() {
+    if let Some(engine) = engine().as_mut() {
+        engine.resized();
+    }
+}
+
+/// Sends the batch on `out`, if one is armed and not yet sent, or the
+/// question for the cell size that a resize calls for. Called before a
+/// frame, holding the terminal lock, so it never interleaves
 /// with one.
 pub(crate) fn send_armed(out: &mut impl Write) -> io::Result<()> {
     let bytes = engine()

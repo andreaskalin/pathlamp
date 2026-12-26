@@ -178,6 +178,7 @@ impl Reader {
             match chunk {
                 Chunk::Bytes(bytes) => self.decoder.feed(&bytes),
                 Chunk::Resized => {
+                    query::resized();
                     let size = tty::size()?;
                     return Ok(Input::Event(Event::Resize(size.cols, size.rows)));
                 }
