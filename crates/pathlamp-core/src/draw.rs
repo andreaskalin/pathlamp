@@ -757,4 +757,28 @@ mod tests {
         assert_eq!(ask_all(&mut session, &document, 40).len(), 1);
         assert_eq!(begun.load(Ordering::SeqCst), 3, "dropped");
     }
+
+    /// A drawing cannot be stopped: the threads of cancelled jobs count.
+    #[test]
+    fn fast_reloads_do_not_stack_threads() {
+        let (mut session, mut document, _dir) = opened(AB);
+        let gate = Arc::new((Mutex::new(false), Condvar::new()));
+        let held = Arc::clone(&gate);
+        session.hold_drawing(move || {
+            let mut open = held.0.lock().unwrap();
+            while !*open {
+                open = held.1.wait(open).unwrap();
+            }
+        });
+        for n in 0..3 * MAX_RUNNING {
+            let text = AB.replace("Alpha", &format!("Alpha {n}"));
+            document = reload(&mut session, &document, &text);
+            assert!(ask(&mut session, &document, 40).is_empty());
+        }
+        let begun = states(&mut session).len();
+        *gate.0.lock().unwrap() = true;
+        gate.1.notify_all();
+        assert_eq!(begun, MAX_RUNNING);
+        assert_eq!(ask_all(&mut session, &document, 40).len(), 1, "the last");
+    }
 }
