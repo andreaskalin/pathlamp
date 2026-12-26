@@ -41,13 +41,15 @@ history, `main` merged in, `red` and full `ci`, merge, "Verified" paragraph, pus
   (after 0.2.0; **new findings go there**) and term 6 (platforms) open.
 * **In progress, worktrees in `../pathlamp-wt/`:**
   * `send-pane` (send-picks-the-pane): built, `main` merged in; the opus review found four faults (story,
-    "Settled after the review"): tests are being written, then the implementer. Then: `red` (from `c52b8ead`), full `ci`, merge.
+    "Settled after the review"): tests written (9 red), the implementer mends them. Then: `red` (from `c52b8ead`), full `ci`, merge.
   * `less-links` (less-follows-links): tests written (26 red in `less_links.rs`, 9 in `link_context.rs`, the help);
     an opus implementer is at work. Then: diff read, opus review, `red` (from `921ca54c`), `ci`, merge, demo.
+  * `timing` (ansi-ratio-on-runners): timing tests that failed three full runs on a busy machine; a sonnet
+    agent is at work, tests only. Then: diff read, `red --allow-none`, `ci`, merge.
   * `red-callers`: a detached worktree for red checks, `red_each.py`; delete it when that is merged.
 * **Ready to do, release 5:** prompt-keeps-the-selection, then send-key (P119; both after send-picks-the-pane), less-follows-links (P121; demo it),
   large-tables-open (an ordinary CSV of 5 MB holds the viewer 7 s), rust-version-is-true (1.92),
-  empty-task-then-definition, prompt-open-says-its-words, long-list-measured, two-letter-hint-cut, ansi-ratio-on-runners, test-program-died-on-macos (the first
+  empty-task-then-definition, prompt-open-says-its-words, long-list-measured, two-letter-hint-cut, test-program-died-on-macos (the first
   criterion), copy-refused-in-vte, daily-ci-only-after-a-change, links-to-a-pipe, blank-past-column-65535 (probably mended by wrap-off-in-results: test it),
   code-span-places-crlf, back-to-the-row-in-a-changed-file,
   lower-screen-keeps-cursor, blank-last-line-after-reload,
