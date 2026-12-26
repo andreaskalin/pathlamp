@@ -458,6 +458,17 @@ pub fn limit_end(limit: Option<Duration>) {
     *END_LIMIT.lock().unwrap_or_else(|e| e.into_inner()) = limit;
 }
 
+/// How long the panic of the thread that entered waits for another thread
+/// that holds the lock, before the terminal is given back past it.
+static PANIC_LIMIT: Mutex<Duration> = Mutex::new(Duration::from_secs(1));
+
+/// Sets how long the panic of the thread that entered waits for the lock:
+/// for the tests in which it is to come free in time on any machine.
+#[doc(hidden)]
+pub fn limit_panic(limit: Duration) {
+    *PANIC_LIMIT.lock().unwrap_or_else(|e| e.into_inner()) = limit;
+}
+
 /// How long the end waits for each thing that is written once the limit
 /// has run out. There are three, together with the limit well below the
 /// five seconds Windows gives a program whose console closes.

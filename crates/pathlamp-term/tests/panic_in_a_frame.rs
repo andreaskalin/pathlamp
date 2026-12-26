@@ -82,10 +82,15 @@ fn a_panic_on_another_thread_in_a_frame_leaves_the_terminal_entered() {
 /// as it was.
 #[track_caller]
 fn panicked(steps: &[&str]) -> Harness {
+    panicked_with(steps, MESSAGE)
+}
+
+#[track_caller]
+fn panicked_with(steps: &[&str], message: &str) -> Harness {
     let harness = ended(steps, 101);
     let screen = harness.screen();
     assert_eq!(harness.modes().unwrap(), RESTORED, "{steps:?}\n{screen}");
-    assert!(screen.contains(MESSAGE), "{steps:?}\n{screen}");
+    assert!(screen.contains(message), "{steps:?}\n{screen}");
     harness
 }
 
@@ -182,4 +187,65 @@ fn a_terminal_given_back_in_a_frame_is_neither_drawn_on_nor_given_back_again() {
     assert_eq!(output.matches("\x1b[23;2t").count(), 1, "{output:?}");
     assert!(!output.contains("text only"), "{output:?}");
     assert!(harness.screen().contains(MESSAGE), "{output:?}");
+}
+
+// The thread that entered panics while another one holds the lock: it
+// waits for that one, but not for ever.
+
+const BESIDE: &str = "the main thread panics beside another";
+
+/// As long as the test itself waits at most, so that the lock comes free in
+/// time on a loaded machine too.
+const PATIENT: &str = "panic-limit=20000";
+
+/// `output` up to where the terminal was given back, which happened once
+/// and was followed by text only.
+#[track_caller]
+fn session(output: &str) -> &str {
+    assert_eq!(output.matches(LEAVE).count(), 1, "{output:?}");
+    let (session, after) = output.split_once(LEAVE).unwrap();
+    let (_, after) = after.split_once(SHOW).unwrap();
+    assert!(!after.contains('\x1b'), "{output:?}");
+    session
+}
+
+#[test]
+fn a_panic_beside_a_frame_that_ends_gives_the_terminal_back_after_it() {
+    let steps = [PATIENT, "print", "enter", "panic-beside-a-frame"];
+    let harness = panicked_with(&steps, BESIDE);
+    let screen = harness.screen();
+    assert_eq!(screen.rows()[0], "before", "{screen}");
+    let output = output(&harness);
+    let session = session(&output);
+    for drawn in ["the other frame begins", "the other frame ends"] {
+        assert!(session.contains(drawn), "no {drawn:?} in {output:?}");
+    }
+    assert!(!output.contains("late frame"), "{output:?}");
+}
+
+/// The wait is one second; that it is not much shorter is all that a
+/// loaded machine lets a test say.
+#[test]
+fn a_panic_beside_a_frame_that_never_ends_waits_and_gives_the_terminal_back() {
+    let harness = panicked_with(&["print", "enter", "panic-beside-a-stuck-frame"], BESIDE);
+    let screen = harness.screen();
+    assert_eq!(screen.rows()[0], "before", "{screen}");
+    let output = output(&harness);
+    session(&output);
+    let (_, after) = output.split_once("https://example.org/half").unwrap();
+    assert!(after.starts_with("\x1b\\"), "{after:?}");
+    let (_, waited) = output.split_once("waited ").unwrap();
+    let (waited, _) = waited.split_once(" ms").unwrap();
+    let waited: u32 = waited.parse().unwrap();
+    assert!(waited >= 500, "only {waited} ms");
+}
+
+#[test]
+fn a_panic_beside_a_resume_gives_the_terminal_back_after_it() {
+    let harness = panicked_with(&[PATIENT, "enter", "panic-beside-a-resume"], BESIDE);
+    let output = output(&harness);
+    let session = session(&output);
+    // Taken by `enter` and again by the resume.
+    assert_eq!(session.matches("\x1b[?1049h").count(), 2, "{output:?}");
+    assert!(session.contains("drawn again"), "{output:?}");
 }
