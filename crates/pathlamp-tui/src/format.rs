@@ -167,7 +167,7 @@ pub(crate) fn start(session: &mut Session) -> Option<Format> {
     match crate::view::view_state(session).choices.of(&path) {
         // Not asked for its plan, which could start a job.
         Some(false) => None,
-        Some(true) => Some(session.format()).filter(|made| !matches!(made, Format::NotData)),
+        Some(true) => Some(session.format()),
         None => auto(session),
     }
 }

@@ -647,13 +647,6 @@ impl DocView {
         self.format_renewed = false;
     }
 
-    /// Starts the document as [`crate::format::start`] decided:
-    /// formatted, or as written with the message of an invalid text.
-    pub(crate) fn start_format(&mut self, made: &pathlamp_core::Format) {
-        self.format_asked = true;
-        self.renew_format(made);
-    }
-
     /// Takes `document`, as the session has it now, to be shown as it is
     /// `written` or not, and returns the one to show.
     fn take_document(
@@ -739,16 +732,12 @@ impl DocView {
         )
     }
 
-    /// Takes what the session made of the document (a new revision, say)
-    /// as the rows to show, when they were asked for.
+    /// Takes what the session made of the document, another one or a new
+    /// revision, which is to be formatted: the rows to show, or the
+    /// message of an invalid text.
     pub(crate) fn renew_format(&mut self, made: &pathlamp_core::Format) {
-        if !self.format_asked {
-            return;
-        }
-        if matches!(made, pathlamp_core::Format::NotData) {
-            self.format_asked = false;
-        }
-        self.take_format(made);
+        let is_data = !matches!(made, pathlamp_core::Format::NotData);
+        self.choose_format(is_data, made);
     }
 
     /// Shows the document formatted as `made` says when `asked`, or as
@@ -2359,12 +2348,14 @@ pub fn follow(session: &mut Session) {
         let same = left.is_of(edition);
         Some((left, place, text, same))
     });
-    // A reload of a document shown formatted has its plan made again.
+    // A reload of a document to be formatted has its plan made again; the
+    // reader's choice holds when the text was no data meanwhile.
     let renewed = current
         .as_ref()
         .filter(|c| {
-            let shown = view_state(session).active();
-            shown.format_asked
+            let view = view_state(session);
+            let shown = view.active();
+            view.choices.of(&c.path).unwrap_or(shown.format_asked)
                 && shown.id() == Some(c.id.as_str())
                 && shown.edition() != Some(c.edition)
         })
@@ -2413,7 +2404,7 @@ pub fn follow(session: &mut Session) {
                 shown.options.wrap_lines = is_results || (shown.wrap_default() && !is_directory);
                 shown.reset_format();
                 if let Some(Some(made)) = &started {
-                    shown.start_format(made);
+                    shown.renew_format(made);
                 }
                 // A place come back to is kept over the job that makes its
                 // plan again, as over a reload.
