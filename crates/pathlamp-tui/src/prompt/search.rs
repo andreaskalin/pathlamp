@@ -1,5 +1,5 @@
 //! The prompts that are not the command line: `search` (`/` and `?`),
-//! `find` and `filter` of a pane, and `project`.
+//! `lines` (`&`), `find` and `filter` of a pane, and `project`.
 //!
 //! * `search` runs a search session of the core. Opening starts it
 //!   (`search.start`, after telling the session where the view is, so
@@ -11,6 +11,10 @@
 //!   that is not valid leaves the last valid one's search shown, and is
 //!   refused when it is accepted. Accepting an empty line repeats the
 //!   last accepted search ([`repeat`]).
+//! * `lines` shows the lines of the document that match, with
+//!   `search.filter_lines`, when it is accepted. The document is that of
+//!   the document area: the directory pane, whose listing is the current
+//!   document while it has focus, gives the focus back first.
 //! * `filter` narrows the focused pane's list with `pane.filter` as the
 //!   line changes; accepting keeps the filter, aborting clears it.
 //! * `find` moves the pane to the next entry matching the line with
@@ -22,7 +26,9 @@
 //!   before, so there is nothing to put back.
 
 use pathlamp_core::command::{Context, Error};
-use pathlamp_core::{is_put_back, repeat_search, search_number, type_search, typed_fault};
+use pathlamp_core::{
+    filter_fault, is_put_back, repeat_search, search_number, type_search, typed_fault,
+};
 use pathlamp_platform::paths;
 use serde_json::{Value, json};
 
@@ -50,7 +56,7 @@ fn pattern_of(line: &str) -> String {
     pattern
 }
 
-/// Opens a `search`, `find`, `filter` or `project` prompt; the line
+/// Opens a `search`, `lines`, `find`, `filter` or `project` prompt; the line
 /// starts empty.
 /// A search prompt that is open starts its line again, the search from
 /// where it began; opening another prompt over it ends the search first.
@@ -173,6 +179,7 @@ pub(super) fn accept(ctx: &mut Context<'_, PromptState>, line: &str) -> Result<A
                 Some(fault) => Err(fault),
                 None => ctx.dispatch("search.accept", json!({})),
             },
+            PromptKind::Lines => filter_lines(ctx, line),
             PromptKind::Find => ctx.dispatch("pane.find", json!({ "text": line, "name": pane })),
             PromptKind::Project => {
                 let mut params = ctx.state_mut().preset.clone();
@@ -199,6 +206,25 @@ pub(super) fn accept(ctx: &mut Context<'_, PromptState>, line: &str) -> Result<A
     ctx.state_mut().origin = None;
     close(ctx);
     Ok(Accepted { job })
+}
+
+/// Shows the lines that match `line` of the document in the document area.
+/// The directory pane gives the focus back only for a pattern that is
+/// taken: the document is then the current one, and nothing is left to
+/// refuse. A file that cannot be opened again leaves the pane the focus.
+fn filter_lines(ctx: &mut Context<'_, PromptState>, line: &str) -> Result<Value, Error> {
+    // All the options, as a search in progress gives those left out.
+    let params = json!({
+        "pattern": pattern_of(line), "mode": "regex", "case": "smart", "word": false,
+    });
+    let view = ctx.other_state::<ViewState>();
+    if view.is_some_and(|view| view.dir_shown() && view.area_file().is_some()) {
+        if let Some(fault) = filter_fault(&params)? {
+            return Err(fault);
+        }
+        ctx.dispatch("pane.focus", json!({ "name": "document" }))?;
+    }
+    ctx.dispatch("search.filter_lines", params)
 }
 
 /// Enter on an empty search line: the last search accepted in the document

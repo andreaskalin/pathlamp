@@ -14,6 +14,7 @@
 # previous result (less's own `ESC-n` searches across files); they are
 # the only esc-prefixed sequences, and a lone `esc` does nothing in the
 # document.
+# `&` asks for a pattern and shows only the lines that match it.
 # `ctrl-z` has no bare key: the command prompt (`:`) is its unmodified
 # path. Quit (`q`) and `f1` for help come from the base layer.
 
@@ -43,7 +44,7 @@ document = [
     ["n", "search.next"],
     ["N", "search.prev"],
     ["- N", "config.toggle name=view.line_numbers"],
-    ["&", "search.filter_lines"],
+    ["&", "prompt.open kind=lines"],
     ["t", "sym.definition"],
     ["T", "sym.references"],
     ["m <char>", "mark.set name={char}"],

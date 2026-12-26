@@ -474,7 +474,9 @@ The keys that differ most are the project search and the finders, which
 the less profile reaches with `esc` first, because `g` is `less`'s own
 key: `esc /` for `g /`, `esc f` for `g f` and `esc t` for `g t`. In the
 less profile `f` is a page forward, and `m a` and `' a` set and jump to
-a mark. In the emacs profile, `ctrl-n` and `ctrl-p` are aliases of the
+a mark. `&` there asks for a pattern, a regular expression as after `/`,
+and shows only the lines that match it; from any profile that is
+`:prompt.open kind=lines`. In the emacs profile, `ctrl-n` and `ctrl-p` are aliases of the
 vi motions, and `D` and `R` are the definition and the references.
 The full tables of the three profiles are in the [key sheet](keys.md).
 Inside the program, `f1` shows the same sheet for your profile.
