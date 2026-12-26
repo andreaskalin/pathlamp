@@ -757,4 +757,47 @@ mod tests {
         let turn = session.send();
         assert!(turn.contains("a title"), "{turn:?}");
     }
+
+    /// Takes so many bytes and no more.
+    struct Broken(usize);
+
+    impl Write for Broken {
+        fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+            let taken = self.0.min(bytes.len());
+            self.0 -= taken;
+            match taken {
+                0 => Err(io::ErrorKind::WouldBlock.into()),
+                _ => Ok(taken),
+            }
+        }
+
+        fn flush(&mut self) -> io::Result<()> {
+            Ok(())
+        }
+    }
+
+    /// The text would belong to the chunk that was cut off.
+    #[test]
+    fn after_a_write_that_failed_the_next_frame_ends_what_was_cut_off_first() {
+        let mut session = Session::new();
+        let photo = picture(4, 2, 100_000);
+        let shown = [placed(&photo, 4, 2)];
+        session.show(&shown);
+        let now = session.now;
+        let failed = session.engine.send(&mut Broken(5000), &|| now);
+        assert!(failed.is_err());
+        let frame = session.frame(|frame| {
+            frame.put(0, 3, "a title", &Style::default())?;
+            frame.pictures(&shown)
+        });
+        let ended = format!(
+            "\x1b\\\x1b_Gq=2,m=0\x1b\\\x1b_Gq=2,a=d,d=I,i={}\x1b\\",
+            photo.id()
+        );
+        assert!(frame.starts_with(&ended), "{frame:?}");
+        assert!(frame.contains("a title"), "{frame:?}");
+        let turns = session.send();
+        assert_eq!((count(&turns, "t"), count(&turns, "p")), (1, 1));
+        assert!(!session.show(&shown).contains("\x1b_G"), "once is enough");
+    }
 }
