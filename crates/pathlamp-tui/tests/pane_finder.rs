@@ -1025,3 +1025,292 @@ fn an_unknown_template_opens_nothing() {
         assert_eq!(s.calls(), []);
     });
 }
+
+// Escape.
+
+#[test]
+fn escape_sends_nothing_and_keeps_the_selection_and_the_place() {
+    isolated(
+        "escape_sends_nothing_and_keeps_the_selection_and_the_place",
+        |s| {
+            s.zellij(&s.five());
+            let mut v = s.viewer();
+            v.select();
+            let state = v.state();
+            let history = v.history();
+            let documents = v.documents();
+            v.open_list();
+            v.insert("cl");
+            v.key("down");
+            v.key("esc");
+            assert!(!v.is_open());
+            v.settle();
+            assert!(v.rows().is_empty(), "{:?}", v.rows());
+            assert_eq!(s.pasted(), Vec::<Vec<String>>::new());
+            assert_eq!(v.paired("zellij"), Value::Null);
+            assert_eq!(v.state(), state);
+            assert_eq!(v.history(), history);
+            assert_eq!(v.documents(), documents);
+        },
+    );
+}
+
+#[test]
+fn escape_keeps_an_earlier_pairing() {
+    isolated("escape_keeps_an_earlier_pairing", |s| {
+        s.zellij(&s.five());
+        let mut v = s.viewer();
+        v.select();
+        v.open_list();
+        v.pick("terminal_2");
+        v.closed();
+        s.clear_calls();
+        v.open_list();
+        v.key("down");
+        v.key("esc");
+        assert!(!v.is_open());
+        v.settle();
+        assert_eq!(v.paired("zellij"), "terminal_2");
+        assert_eq!(s.pasted(), Vec::<Vec<String>>::new());
+    });
+}
+
+#[test]
+fn escape_while_the_list_is_read_drops_it_all() {
+    isolated("escape_while_the_list_is_read_drops_it_all", |s| {
+        s.zellij(&s.five());
+        s.hold();
+        let mut v = s.viewer();
+        v.select();
+        let state = v.state();
+        v.ok("prompt.open", json!({"kind": "panes"}));
+        v.key("esc");
+        assert!(!v.is_open());
+        s.release();
+        v.settle();
+        assert!(!v.is_open(), "the list that arrives opens nothing");
+        assert!(v.rows().is_empty(), "{:?}", v.rows());
+        assert_eq!(s.pasted(), Vec::<Vec<String>>::new());
+        assert_eq!(v.state(), state);
+    });
+}
+
+// Refusals at the pick.
+
+#[test]
+fn a_pane_gone_at_the_pick_is_told_and_the_list_is_read_again_with_the_same_text() {
+    isolated(
+        "a_pane_gone_at_the_pick_is_told_and_the_list_is_read_again_with_the_same_text",
+        |s| {
+            s.zellij(&agents());
+            let mut v = s.viewer();
+            v.select();
+            let text = v.rendered(None);
+            v.open_list();
+            v.insert("cl");
+            v.key("down");
+            let ids = v.ids();
+            assert_eq!(ids.len(), 2, "{ids:?}");
+            // Take away the one selected, the second.
+            let gone = ids[1].clone();
+            let left: Vec<Value> = agents()
+                .into_iter()
+                .filter(|p| format!("terminal_{}", p["id"]) != gone)
+                .collect();
+            s.panes(&left);
+            v.key("enter");
+            v.until("the list read again", |v| {
+                v.all().contains(&format!("{gone} is no pane")) && v.ids() == [ids[0].clone()]
+            });
+            assert!(v.is_open());
+            assert!(v.last().contains("cl"), "{:?}", v.last());
+            v.settle();
+            assert_eq!(s.pasted(), Vec::<Vec<String>>::new());
+            assert_eq!(v.paired("zellij"), Value::Null);
+            // What was made at the opening is what a later pick sends.
+            v.select_range(40, 60);
+            v.pick(&ids[0]);
+            assert_eq!(s.pasted(), [paste(&ids[0], &text)]);
+            assert_eq!(v.paired("zellij"), ids[0].as_str());
+        },
+    );
+}
+
+#[test]
+fn a_refused_pick_keeps_an_earlier_pairing() {
+    isolated("a_refused_pick_keeps_an_earlier_pairing", |s| {
+        s.zellij(&s.five());
+        let mut v = s.viewer();
+        v.select();
+        v.open_list();
+        v.pick("terminal_2");
+        v.closed();
+        s.clear_calls();
+        v.open_list();
+        v.key("down");
+        s.panes(&[pane(2, "claude --resume", "/srv/a", "Orchestrator")]);
+        v.key("enter");
+        v.until("the refusal", |v| {
+            v.all().contains("terminal_4 is no pane") && v.ids() == ["terminal_2"]
+        });
+        assert!(v.is_open());
+        assert_eq!(v.paired("zellij"), "terminal_2");
+        assert_eq!(s.pasted(), Vec::<Vec<String>>::new());
+    });
+}
+
+#[test]
+fn a_list_that_cannot_be_read_at_the_opening_is_told_and_closes_the_prompt() {
+    isolated(
+        "a_list_that_cannot_be_read_at_the_opening_is_told_and_closes_the_prompt",
+        |s| {
+            s.zellij(&[]);
+            fs::write(s.path("panes.json"), "not json").unwrap();
+            let mut v = s.viewer();
+            v.select();
+            let state = v.state();
+            v.ok("prompt.open", json!({"kind": "panes"}));
+            v.until("the error", |v| {
+                v.all().contains("the pane list is not the JSON expected")
+            });
+            v.closed();
+            assert_eq!(v.state(), state);
+            assert_eq!(s.pasted(), Vec::<Vec<String>>::new());
+        },
+    );
+}
+
+#[test]
+fn a_list_call_that_fails_is_told_and_closes_the_prompt() {
+    isolated(
+        "a_list_call_that_fails_is_told_and_closes_the_prompt",
+        |s| {
+            s.zellij(&s.five());
+            fs::write(s.path("fail_list"), "").unwrap();
+            let mut v = s.viewer();
+            v.select();
+            v.ok("prompt.open", json!({"kind": "panes"}));
+            v.closed();
+            v.settle();
+            let all = v.all();
+            assert!(
+                all.contains("no session")
+                    || all.contains("exit 1")
+                    || all.contains("cannot be read"),
+                "{all}"
+            );
+            assert_eq!(s.pasted(), Vec::<Vec<String>>::new());
+        },
+    );
+}
+
+#[test]
+fn a_missing_program_is_told_and_leaves_no_prompt() {
+    isolated("a_missing_program_is_told_and_leaves_no_prompt", |s| {
+        let mut v = s.viewer();
+        v.select();
+        // Refused at once or by the job: either is told.
+        v.ok("prompt.open", json!({"kind": "command"}));
+        v.insert("prompt.open kind=panes");
+        let _ = v.dispatch("prompt.accept", json!({}));
+        v.until("the error", |v| v.all().contains("no program `zellij`"));
+        v.settle();
+        assert!(v.rows().is_empty(), "{:?}", v.rows());
+        assert!(!v.all().contains("listing panes"), "{}", v.all());
+    });
+}
+
+#[test]
+fn a_list_that_cannot_be_read_at_the_pick_is_told_and_nothing_is_pasted() {
+    isolated(
+        "a_list_that_cannot_be_read_at_the_pick_is_told_and_nothing_is_pasted",
+        |s| {
+            s.zellij(&s.five());
+            let mut v = s.viewer();
+            v.select();
+            v.open_list();
+            fs::write(s.path("panes.json"), "not json").unwrap();
+            v.key("enter");
+            v.until("the error", |v| {
+                v.all().contains("the pane list is not the JSON expected")
+            });
+            v.closed();
+            v.settle();
+            assert_eq!(s.pasted(), Vec::<Vec<String>>::new());
+            assert_eq!(v.paired("zellij"), Value::Null);
+        },
+    );
+}
+
+#[test]
+fn a_paste_that_fails_keeps_the_pairing_and_is_told() {
+    isolated("a_paste_that_fails_keeps_the_pairing_and_is_told", |s| {
+        s.zellij(&s.five());
+        fs::write(s.path("fail_paste"), "").unwrap();
+        let mut v = s.viewer();
+        v.select();
+        v.open_list();
+        v.key("enter");
+        v.until("the failure", |v| v.all().contains("exit 1: boom"));
+        v.settle();
+        assert_eq!(v.paired("zellij"), "terminal_2");
+        assert_eq!(s.pasted().len(), 1, "{:?}", s.pasted());
+        assert!(!v.all().contains("sent to"), "{}", v.all());
+    });
+}
+
+// Refusals at the opening.
+
+/// `prompt.open kind=panes` is refused with `kind`, nothing opens and
+/// nothing is started.
+fn refused_at_once(s: &Scratch, v: &mut Viewer, kind: &str) -> String {
+    let error = v
+        .dispatch("prompt.open", json!({"kind": "panes"}))
+        .unwrap_err();
+    assert_eq!(error["data"]["kind"], kind, "{error}");
+    assert!(!v.is_open());
+    v.settle();
+    assert_eq!(s.calls(), []);
+    error["message"].as_str().unwrap().to_owned()
+}
+
+#[test]
+fn with_nothing_selected_it_is_sel_none_and_nothing_opens() {
+    isolated(
+        "with_nothing_selected_it_is_sel_none_and_nothing_opens",
+        |s| {
+            s.zellij(&s.five());
+            let mut v = s.viewer();
+            refused_at_once(&s, &mut v, "sel.none");
+        },
+    );
+}
+
+fn refused_without_a_list(mux: Mux, name: &str) {
+    isolated_in(mux, name, |s| {
+        s.zellij(&s.five());
+        s.tmux(&[("%3", "claude", "/srv/a", "t")]);
+        let mut v = s.viewer();
+        v.select();
+        let state = v.state();
+        let message = refused_at_once(&s, &mut v, "send.no_pane_list");
+        assert!(message.contains("tool"), "what to type: {message}");
+        assert_eq!(v.state(), state);
+    });
+}
+
+#[test]
+fn outside_a_multiplexer_it_is_send_no_pane_list() {
+    refused_without_a_list(
+        Mux::Neither,
+        "outside_a_multiplexer_it_is_send_no_pane_list",
+    );
+}
+
+#[test]
+fn inside_both_multiplexers_it_is_send_no_pane_list() {
+    refused_without_a_list(
+        Mux::Both,
+        "inside_both_multiplexers_it_is_send_no_pane_list",
+    );
+}
