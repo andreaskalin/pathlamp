@@ -217,7 +217,7 @@ pub fn draw_terminal(
 }
 
 /// Draws a frame after what `ask` writes.
-fn draw_asking<W: Write>(
+pub(crate) fn draw_asking<W: Write>(
     out: &mut W,
     caps: &Caps,
     pictures: &mut Engine,

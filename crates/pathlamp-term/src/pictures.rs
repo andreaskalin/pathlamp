@@ -668,7 +668,7 @@ pub fn send() -> io::Result<Next> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::frame::{Frame, draw_with_pictures};
+    use crate::frame::{Frame, draw_asking, draw_with_pictures};
     use crate::{Caps, Images, Overrides, detect};
     use pathlamp_theme::Style;
 
@@ -859,5 +859,42 @@ mod tests {
         let turns = session.send();
         assert!(turns.starts_with("\x1b\\\x1b_Gq=2,m=0\x1b\\"), "{turns:?}");
         assert_eq!((count(&turns, "t"), count(&turns, "p")), (1, 1));
+    }
+
+    /// The terminal takes the question for a part of what was cut off, and
+    /// never answers.
+    #[test]
+    fn after_a_write_that_failed_a_question_comes_after_what_ends_it() {
+        let mut session = Session::new();
+        session.show(&[placed(&picture(4, 2, 100_000), 4, 2)]);
+        let now = session.now;
+        let failed = session.engine.send(&mut Broken(5000), &|| now);
+        assert!(failed.is_err());
+        let mut out = Vec::new();
+        let ask = |out: &mut Vec<u8>| out.write_all(b"a question");
+        draw_asking(
+            &mut out,
+            &session.caps,
+            &mut session.engine,
+            ask,
+            |_| Ok(()),
+        )
+        .unwrap();
+        let out = String::from_utf8(out).unwrap();
+        let ended = out.find("\x1b\\\x1b_Gq=2,m=0").unwrap();
+        assert!(ended < out.find("a question").unwrap(), "{out:?}");
+    }
+
+    /// The question itself may be cut off, and would take the next text.
+    #[test]
+    fn a_question_that_could_not_be_written_is_ended_by_the_next_frame() {
+        let mut session = Session::new();
+        session.show(&[placed(&picture(4, 2, 100), 4, 2)]);
+        session.send();
+        let mut out = Vec::new();
+        let ask = |_: &mut Vec<u8>| Err(io::ErrorKind::WouldBlock.into());
+        let (caps, engine) = (&session.caps, &mut session.engine);
+        assert!(draw_asking(&mut out, caps, engine, ask, |_| Ok(())).is_err());
+        assert!(session.show(&[]).starts_with("\x1b\\"));
     }
 }
