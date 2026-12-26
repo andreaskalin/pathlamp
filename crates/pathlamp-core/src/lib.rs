@@ -25,10 +25,10 @@ mod watch;
 pub mod wire;
 
 pub use commands::{
-    ChangeSink, Edition, EditorEnv, Handoff, Handover, KeyFeed, Opener, Ran, Register, RenameError,
-    Renamer, SendEnv, SocketSlot, TreeWatch, TreeWatcherFactory, filter_fault, held_history_entry,
-    highlight_starting_in, hold_history_entry, is_put_back, repeat_search, search_number,
-    type_search, typed_fault,
+    ChangeSink, Edition, EditorEnv, Handoff, Handover, KeyFeed, Opener, PaneJob, PaneRow, PaneSend,
+    Ran, Register, RenameError, Renamer, SendEnv, SocketSlot, TreeWatch, TreeWatcherFactory,
+    filter_fault, held_history_entry, highlight_starting_in, hold_history_entry, is_put_back,
+    listed_panes, repeat_search, search_number, type_search, typed_fault,
 };
 pub use config_files::{ConfigIssue, ConfigLoad};
 pub use format::{Format, Formats};

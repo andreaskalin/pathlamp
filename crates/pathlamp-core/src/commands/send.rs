@@ -27,7 +27,7 @@
 //! `[commands.send_zellij]` replaces one.
 
 use std::path::Path;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use pathlamp_command::{CommandSpec, Context, Error, Layer, RegisterError, Registry, Stability};
 use pathlamp_ext::panes::{self, Unreadable, Verdict};
@@ -35,7 +35,7 @@ use pathlamp_ext::send::Call;
 use pathlamp_ext::send::{
     Body, MAX_BYTES, Target, Targets, Tool, buffer_name, calls_to, check_pane,
 };
-use pathlamp_ext::templates::{Fill, Templates, render};
+use pathlamp_ext::templates::{Fill, Rendered, Templates, render};
 use pathlamp_platform::paths;
 use pathlamp_text::sanitise_line;
 use schemars::{JsonSchema, schema_for};
@@ -53,6 +53,10 @@ use crate::config_files::{ConfigIssue, ConfigLoad};
 use crate::jobs::{Handle, Jobs, number};
 use crate::watch::has_file;
 
+mod pick;
+
+pub use pick::{PaneJob, PaneRow, PaneSend, listed_panes};
+
 /// What the sending commands work on: the tables and the templates in
 /// effect, the pane of each tool (set with `user.send_pane`, never
 /// read from a file, and kept through `config.reload`), and the target
@@ -61,12 +65,8 @@ use crate::watch::has_file;
 struct SendTargets {
     targets: Targets,
     templates: Templates,
-    panes: Vec<(Tool, String)>,
-    /// The command the paired pane of a tool ran when it was paired.
-    recorded: Vec<(Tool, String)>,
-    /// How many pairings of a tool were started: the one started last
-    /// is the one that sets the pane, whatever order the jobs end in.
-    pairings: Vec<(Tool, u64)>,
+    /// Shared with the jobs of the picks, which pair before they paste.
+    pairs: SharedPairs,
     last_target: Option<Tool>,
     last_template: Option<String>,
 }
@@ -76,13 +76,70 @@ impl Default for SendTargets {
         SendTargets {
             targets: Targets::default(),
             templates: Templates::shipped(),
-            panes: Vec::new(),
-            recorded: Vec::new(),
-            pairings: Vec::new(),
+            pairs: SharedPairs::default(),
             last_target: None,
             last_template: None,
         }
     }
+}
+
+type SharedPairs = Arc<Mutex<Pairs>>;
+
+/// The pane of each tool that has one.
+#[derive(Default)]
+struct Pairs {
+    set: Vec<Pair>,
+    /// How many pairings of a tool were started: the one started last
+    /// is the one that sets the pane, whatever order the jobs end in.
+    started: Vec<(Tool, u64)>,
+}
+
+struct Pair {
+    tool: Tool,
+    pane: String,
+    /// The command the pane ran when it was paired, for a tool whose
+    /// panes are listed.
+    command: Option<String>,
+}
+
+impl Pairs {
+    fn get(&self, tool: Tool) -> Option<&Pair> {
+        self.set.iter().find(|pair| pair.tool == tool)
+    }
+
+    fn set(&mut self, pair: Pair) {
+        self.set.retain(|other| other.tool != pair.tool);
+        self.set.push(pair);
+    }
+
+    /// The number of the pairing of `tool` started last, 0 for none.
+    fn latest(&self, tool: Tool) -> u64 {
+        self.started
+            .iter()
+            .find(|(t, _)| *t == tool)
+            .map_or(0, |(_, n)| *n)
+    }
+
+    /// Counts a pairing of `tool` as started and returns its number.
+    fn start(&mut self, tool: Tool) -> u64 {
+        let next = self.latest(tool) + 1;
+        self.started.retain(|(t, _)| *t != tool);
+        self.started.push((tool, next));
+        next
+    }
+
+    /// Sets what the pairing numbered `ticket` found, unless another of
+    /// the tool was started after it.
+    fn finish(&mut self, ticket: u64, pair: Pair) {
+        if self.latest(pair.tool) == ticket {
+            self.set(pair);
+        }
+    }
+}
+
+/// What `shared` holds, also after a panic elsewhere.
+fn lock<T>(shared: &Mutex<T>) -> MutexGuard<'_, T> {
+    shared.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
 /// A pane as a parameter: a string, or a number, which is what
@@ -349,7 +406,7 @@ fn pane_command(ctx: &mut Context<'_, SendTargets>, params: PaneParams) -> Resul
             .filter_map(|tool| {
                 slot.pane(tool).map(|pane| PaneOf {
                     tool: tool.table().to_owned(),
-                    pane: Some(pane.to_owned()),
+                    pane: Some(pane),
                 })
             })
             .collect();
@@ -361,12 +418,15 @@ fn pane_command(ctx: &mut Context<'_, SendTargets>, params: PaneParams) -> Resul
         if matches!(tool, Tool::Zellij | Tool::Tmux) {
             return pair(ctx, tool, pane);
         }
-        slot.panes.retain(|(t, _)| *t != tool);
-        slot.panes.push((tool, pane));
+        lock(&slot.pairs).set(Pair {
+            tool,
+            pane,
+            command: None,
+        });
     }
     Ok(json!(PaneOf {
         tool: name,
-        pane: slot.pane(tool).map(str::to_owned),
+        pane: slot.pane(tool),
     }))
 }
 
@@ -599,37 +659,20 @@ fn pair(ctx: &mut Context<'_, SendTargets>, tool: Tool, pane: String) -> Result<
     }
     inspects.push(pairing(listing, pane, own, resolved));
     let handle = run_calls_chained(ctx.registry_mut(), calls, SEND_PANE, inspects)?;
-    let ticket = registry_ticket(ctx.registry_mut(), tool);
-    after(ctx.registry_mut(), &handle, move |registry, result| {
-        let (Some(pane), Some(command)) = (
-            result["pane"].as_str().map(str::to_owned),
-            result["command"].as_str().map(str::to_owned),
-        ) else {
-            return result;
-        };
-        if let Some(slot) = registry.state_mut::<SendTargets>() {
-            if slot.latest_pairing(tool) != ticket {
-                return result;
-            }
-            slot.panes.retain(|(t, _)| *t != tool);
-            slot.panes.push((tool, pane));
-            slot.recorded.retain(|(t, _)| *t != tool);
-            slot.recorded.push((tool, command));
+    let pairs = ctx.state_mut().pairs.clone();
+    let ticket = lock(&pairs).start(tool);
+    after(ctx.registry_mut(), &handle, move |_, result| {
+        if let (Some(pane), Some(command)) = (result["pane"].as_str(), result["command"].as_str()) {
+            let pair = Pair {
+                tool,
+                pane: pane.to_owned(),
+                command: Some(command.to_owned()),
+            };
+            lock(&pairs).finish(ticket, pair);
         }
         result
     });
     Ok(json!(handle))
-}
-
-/// Counts a pairing of `tool` as started and returns its number.
-fn registry_ticket(registry: &mut Registry, tool: Tool) -> u64 {
-    let Some(slot) = registry.state_mut::<SendTargets>() else {
-        return 0;
-    };
-    let next = slot.latest_pairing(tool) + 1;
-    slot.pairings.retain(|(t, _)| *t != tool);
-    slot.pairings.push((tool, next));
-    next
 }
 
 /// Leaves `follow` to run on the main thread with the job's result.
@@ -712,6 +755,28 @@ fn tool_to_list(registry: &Registry, given: Option<&str>) -> Result<Tool, Error>
             None => Err(unknown_target(name)),
         };
     }
+    multiplexer(registry).map_err(|why| {
+        no_pane_list(match why {
+            NoList::Both => format!(
+                "`{SEND_PANES}`: the viewer runs in both zellij and tmux (`ZELLIJ` and `TMUX` are \
+                 set); give `tool`, one of [\"tmux\", \"zellij\"]"
+            ),
+            NoList::Neither => format!(
+                "`{SEND_PANES}`: the viewer does not run in a multiplexer whose panes can be \
+                 listed; give `tool`, one of [\"tmux\", \"zellij\"]"
+            ),
+        })
+    })
+}
+
+/// Why there is no one multiplexer whose panes to list.
+enum NoList {
+    Both,
+    Neither,
+}
+
+/// The multiplexer the viewer runs in.
+fn multiplexer(registry: &Registry) -> Result<Tool, NoList> {
     let set = |variable: &str| {
         registry
             .state::<SendEnv>()
@@ -720,14 +785,8 @@ fn tool_to_list(registry: &Registry, given: Option<&str>) -> Result<Tool, Error>
     match (set("ZELLIJ"), set("TMUX")) {
         (true, false) => Ok(Tool::Zellij),
         (false, true) => Ok(Tool::Tmux),
-        (true, true) => Err(no_pane_list(format!(
-            "`{SEND_PANES}`: the viewer runs in both zellij and tmux (`ZELLIJ` and `TMUX` are \
-             set); give `tool`, one of [\"tmux\", \"zellij\"]"
-        ))),
-        (false, false) => Err(no_pane_list(format!(
-            "`{SEND_PANES}`: the viewer does not run in a multiplexer whose panes can be \
-             listed; give `tool`, one of [\"tmux\", \"zellij\"]"
-        ))),
+        (true, true) => Err(NoList::Both),
+        (false, false) => Err(NoList::Neither),
     }
 }
 
@@ -759,7 +818,7 @@ fn start_list(registry: &mut Registry, tool: Tool) -> Result<Handle, Error> {
     let home = home_dir();
     let paired = registry
         .state::<SendTargets>()
-        .and_then(|slot| slot.pane(tool).map(str::to_owned));
+        .and_then(|slot| slot.pane(tool));
     let inspect = Inspect {
         limit: panes::LIMIT + 1,
         look: Box::new(move |finished| {
@@ -816,28 +875,14 @@ fn finish_list(registry: &mut Registry, mut result: Value, open: bool) -> Value 
 }
 
 impl SendTargets {
-    /// The number of the pairing of `tool` started last, 0 for none.
-    fn latest_pairing(&self, tool: Tool) -> u64 {
-        self.pairings
-            .iter()
-            .find(|(t, _)| *t == tool)
-            .map_or(0, |(_, n)| *n)
-    }
-
     /// The command the pane of `tool` ran when it was paired.
     fn recorded_for(&self, tool: Tool) -> Option<String> {
-        self.recorded
-            .iter()
-            .find(|(t, _)| *t == tool)
-            .map(|(_, command)| command.clone())
+        lock(&self.pairs).get(tool)?.command.clone()
     }
 
     /// The pane set for `tool`.
-    fn pane(&self, tool: Tool) -> Option<&str> {
-        self.panes
-            .iter()
-            .find(|(t, _)| *t == tool)
-            .map(|(_, pane)| pane.as_str())
+    fn pane(&self, tool: Tool) -> Option<String> {
+        lock(&self.pairs).get(tool).map(|pair| pair.pane.clone())
     }
 }
 
@@ -1107,10 +1152,7 @@ fn resolve_pane(
             checked_pane(name, tool, pane)?;
             Ok(pane.to_owned())
         }
-        None => slot
-            .pane(tool)
-            .map(str::to_owned)
-            .ok_or_else(|| no_target(name, tool)),
+        None => slot.pane(tool).ok_or_else(|| no_target(name, tool)),
     }
 }
 
@@ -1218,7 +1260,11 @@ fn enumerate(registry: &mut Registry) {
 
 /// The names of the tools with a pane set, sorted.
 fn with_pane(slot: &SendTargets) -> Vec<&'static str> {
-    let mut names: Vec<&'static str> = slot.panes.iter().map(|(tool, _)| tool.table()).collect();
+    let mut names: Vec<&'static str> = lock(&slot.pairs)
+        .set
+        .iter()
+        .map(|pair| pair.tool.table())
+        .collect();
     names.sort_unstable();
     names
 }
@@ -1228,33 +1274,11 @@ fn send_selection(ctx: &mut Context<'_, SendTargets>, params: SendParams) -> Res
     let (tool, template) = {
         let slot = ctx.state_mut();
         let tool = choose_target(slot, &params)?;
-        let name = format!("user.send_{}", tool.table());
-        resolve_pane(slot, tool, &name, pane.as_deref())?;
-        (tool, choose_template(slot, &params)?)
+        resolve_pane(slot, tool, &send_command(tool), pane.as_deref())?;
+        (tool, choose_template(slot, params.template.as_deref())?)
     };
-    let selected = ctx.dispatch("sel.get", json!({}))?;
-    let selection = selected["text"].as_str().unwrap_or_default().to_owned();
-    let line = selected["range"]["start"]["line"]
-        .as_u64()
-        .and_then(|line| usize::try_from(line).ok())
-        .unwrap_or(1);
-    let (path, language) = document_values(ctx.registry_mut());
-    let text = ctx
-        .state_mut()
-        .templates
-        .get(&template)
-        .expect("choose_template found the template")
-        .to_owned();
-    let rendered = render(
-        &text,
-        &Fill {
-            selection,
-            path,
-            line,
-            language,
-        },
-    );
-    let name = format!("user.send_{}", tool.table());
+    let rendered = render_selection(ctx, &template)?;
+    let name = send_command(tool);
     let dry = params.dry.unwrap_or(false);
     let body = if dry {
         checked(&name, &rendered.text)?
@@ -1288,6 +1312,40 @@ fn send_selection(ctx: &mut Context<'_, SendTargets>, params: SendParams) -> Res
     Ok(sent)
 }
 
+/// The command that sends through `tool`.
+fn send_command(tool: Tool) -> String {
+    format!("user.send_{}", tool.table())
+}
+
+/// `template`, one there is, filled with the selection and the values of
+/// the current document.
+fn render_selection<S: 'static>(
+    ctx: &mut Context<'_, S>,
+    template: &str,
+) -> Result<Rendered, Error> {
+    let selected = ctx.dispatch("sel.get", json!({}))?;
+    let selection = selected["text"].as_str().unwrap_or_default().to_owned();
+    let line = selected["range"]["start"]["line"]
+        .as_u64()
+        .and_then(|line| usize::try_from(line).ok())
+        .unwrap_or(1);
+    let (path, language) = document_values(ctx.registry_mut());
+    let text = ctx
+        .registry_mut()
+        .state::<SendTargets>()
+        .and_then(|slot| slot.templates.get(template))
+        .expect("choose_template found the template");
+    Ok(render(
+        text,
+        &Fill {
+            selection,
+            path,
+            line,
+            language,
+        },
+    ))
+}
+
 /// The tool to send through: the one named, else the last used, else
 /// the only one with a pane set.
 fn choose_target(slot: &SendTargets, params: &SendParams) -> Result<Tool, Error> {
@@ -1297,29 +1355,27 @@ fn choose_target(slot: &SendTargets, params: &SendParams) -> Result<Tool, Error>
     if let Some(tool) = slot.last_target {
         return Ok(tool);
     }
-    match &slot.panes[..] {
-        [(only, _)] => Ok(*only),
+    let paired = with_pane(slot);
+    match paired[..] {
+        [only] => Tool::named(only).ok_or_else(|| unknown_target(only)),
         _ => Err(Error::unavailable(
             "send.no_target",
-            if slot.panes.is_empty() {
+            if paired.is_empty() {
                 format!("no pane is set; set one with `{SEND_PANE} tool=... pane=...`")
             } else {
-                format!(
-                    "`user.send` needs a `target`: panes are set for {:?}",
-                    with_pane(slot)
-                )
+                format!("`user.send` needs a `target`: panes are set for {paired:?}")
             },
         )
-        .with_data("targets", json!(with_pane(slot)))),
+        .with_data("targets", json!(paired))),
     }
 }
 
 /// The template to render: the one named, else the last used, else
 /// `refactor`.
-fn choose_template(slot: &SendTargets, params: &SendParams) -> Result<String, Error> {
-    if let Some(wanted) = &params.template {
+fn choose_template(slot: &SendTargets, wanted: Option<&str>) -> Result<String, Error> {
+    if let Some(wanted) = wanted {
         return match slot.templates.get(wanted) {
-            Some(_) => Ok(wanted.clone()),
+            Some(_) => Ok(wanted.to_owned()),
             None => Err(Error::not_found(
                 "send.unknown_template",
                 format!(
