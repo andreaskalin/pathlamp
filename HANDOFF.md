@@ -43,11 +43,12 @@ history, `main` merged in, `red` and full `ci`, merge, "Verified" paragraph, pus
   * `continued` (continued-without-a-stop): implemented and read; an opus review is at work. Then mend, `red`
     (5f230b4a e0636490 94038ef6 cf177263 9403e432 62f6268b), `ci`, merge.
   * `further-rows` (further-rows-of-a-record): an opus implementer is at work; then a review.
-  * `table-measured` (table-measured-without-layout, the first of five for large tables): a test writer is at work.
+  * `table-measured` (table-measured-without-layout, the first of five for large tables): an opus implementer is at work; then `red` (a1b500d4 and its own), `ci`.
+  * `copy-vte` (copy-refused-in-vte): a test writer is at work.
   * No report from an agent? See `git log` and `git status` in its worktree, and start a new one on the story file.
 * **Ready to do, release 5:** process-substitution-opens; large tables, in this order: table-rows-as-pieces, large-tables-open,
   plain-cell-costs-little, wide-cell-beside-many-columns, large-file-parsed-beside-the-loop (a contract to settle);
-  long-list-measured, two-letter-hint-cut, copy-refused-in-vte,
+  long-list-measured, two-letter-hint-cut,
   blank-past-column-65535 (probably mended by wrap-off-in-results: test it),
   code-span-places-crlf, back-to-the-row-in-a-changed-file,
   lower-screen-keeps-cursor, blank-last-line-after-reload,
