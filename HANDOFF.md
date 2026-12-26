@@ -51,10 +51,11 @@ history, `main` merged in, `red` and full `ci`, merge, "Verified" paragraph, pus
   * `rust-version` (rust-version-is-true) and `empty-task` (empty-task-then-definition, tests only): **done**, read;
     left: `red` for the first (d90205dd 6597a276 8216dfe3), one `ci` together with another story, merge.
   * `prompt-words` (prompt-open-says-its-words), `panic-frame` (panic-in-a-frame): test writers at work.
-  * large-tables-open: a design study by an agent, no worktree; from it the split into stories.
   * `red-callers`: a detached worktree for red checks; delete it when send-key is merged. No report from
     an agent? See `git log` and `git status` in its worktree, and start a new one on the story file.
-* **Ready to do, release 5:** long-list-measured, two-letter-hint-cut, copy-refused-in-vte,
+* **Ready to do, release 5:** large tables (after csv-quotes): table-measured-without-layout, table-rows-as-pieces, large-tables-open,
+  plain-cell-costs-little, wide-cell-beside-many-columns, large-file-parsed-beside-the-loop (a contract to settle);
+  long-list-measured, two-letter-hint-cut, copy-refused-in-vte,
   test-program-died-on-macos (the first criterion), daily-ci-only-after-a-change, links-to-a-pipe, blank-past-column-65535 (probably mended by wrap-off-in-results: test it),
   code-span-places-crlf, back-to-the-row-in-a-changed-file,
   lower-screen-keeps-cursor, blank-last-line-after-reload,
@@ -107,12 +108,12 @@ history, `main` merged in, `red` and full `ci`, merge, "Verified" paragraph, pus
 * Pushing: `git push origin main` over ssh (`github-private`); the key has
   no passphrase now. `gh auth status` (only `andreaskalin`) before every `gh` call.
 * Kill by PID only; never SIGSTOP a background job's top process.
-* Andreas travels (from 12-26, some days): `red` and `ci` may run day and night, still one at a time; stress,
-  soak and mutants runs wait. They cannot press keys here: do not wait for a demo.
+* Andreas travels (from 12-26, some days): `red`, `ci`, stress, soak and mutants may run day and night
+  until they are back, one at a time over both sessions, with a time limit. They cannot press keys here: do not wait for a demo.
 
 ## Where to find more
 
 * Plan: `plan/README.md`, track READMEs, `python3 plan/status.py`,
   `python3 plan/check.py .`, each milestone's `notes.md`. Decisions:
-  `docs/decisions.md` (next P123). History: `plan/journal.md`. Method:
+  `docs/decisions.md` (next P124). History: `plan/journal.md`. Method:
   `docs/execution-guide.md`.

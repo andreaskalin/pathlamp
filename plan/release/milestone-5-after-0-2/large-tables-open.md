@@ -7,39 +7,48 @@ so that the viewer does not stand still and take gigabytes.
 ## Refinement
 
 * **Found 2026-12-26** after csv-missing-fields; older, 0.2.0 has it. An ordinary file: 8 columns, some
-  50 bytes a record, 5 MB, about 100,000 records. Release build, 120x40, against the same text as
-  `.txt`:
-
-  | | `.txt` | `.csv` |
-  |---|---|---|
-  | `doc.open` | 0.11 s, 57 MB | 0.60 s, 326 MB |
-  | First drawing | 0.12 s, 92 MB | **6.7 s, 1.6 GB** |
-  | A line down, the bottom, after that | under 0.02 s | under 0.02 s |
-
-  `pathlamp render` of 1 MB takes 2.0 s and 508 MB, of 5 MB 8.0 s and 2.5 GB. In proportion to the
-  file, but some 3 kB for each cell, and the main loop stands still: a hard rule.
-* A table is one block and is laid out whole, all its rows, at the first drawing. Source and text
-  files are laid out a window at a time, in pieces (`crates/pathlamp-layout/src/pieces.rs`).
-* **To look at when it is adjusted:** rows of a table as pieces, with the widths of the columns from
-  the parser (`widths` is there) and the heights measured apart; what a cell costs in the model and
-  in the layout (spans, runs, the map back to the source); a large markdown table and the formatted
-  JSON lines have the same shape; what `render` writes may go out a piece at a time.
-* From the review of table-padding-cost (2026-12-26): a CSV file whose first record is one cell of a
-  third of the file and very many short fields still costs more than its size: 128, 256 and 512 kB
-  take 1.5, 5.7 and 15.3 s of CPU and 0.3, 0.7 and 2.0 GB (before that story: 8.6 s for 128 kB). By
-  reading, it is the wide cell's lines times the columns, about the size to the power 1.5.
-* 8 points or more: split at the adjustment.
+  50 bytes a record, 5 MB, about 100,000 records. The first drawing takes 6 to 7 s and 1.6 GB, the same
+  text as `.txt` 0.1 s and 92 MB; the main loop stands still meanwhile: a hard rule. A markdown table of
+  that size: 4.1 s and 1.8 GB.
+* **Split on 2026-12-26** after a design study, in this order: [table-measured-without-layout](table-measured-without-layout.md),
+  [table-rows-as-pieces](table-rows-as-pieces.md), this one (the viewer),
+  [plain-cell-costs-little](plain-cell-costs-little.md), [wide-cell-beside-many-columns](wide-cell-beside-many-columns.md).
+  Reading the file on the main loop is [large-file-parsed-beside-the-loop](large-file-parsed-beside-the-loop.md).
+* Formatted JSON lines are not of this shape: each line is a block, and one above `format.max_line` is not
+  formatted.
+* **Rejected:** estimated heights (they break the exact `top`, P59, and the view jumps); widths from the
+  first rows (columns move while one reads); each record a block of its own (changes the model, does not help
+  markdown); a worker (still 1.4 GB, and a state "not ready"); only the visible columns (search, selection
+  and links need the map).
+* **Settled:** nothing is estimated. Total rows, the bottom and the furthest sideways scroll come from the
+  measure and the plan; lines are counted only in cells wider than their column. The widths are those of
+  the whole table. **One pass over all cells at the first drawing is accepted**, as for a text file: some
+  tens of milliseconds for 5 MB. What needs a change in the viewer:
+  * `pieces_of_line` in `window.rs` gives all pieces of a block: for a table it is the piece with the line
+    (`locate`, `locate_last`, `locate_from`, `locate_by`; so going to a line, anchors, a reload).
+  * `seams` says that a piece which is not the first goes on with its source line: not so for rows.
+  * `row_step` in `record.rs` stops after the window: steps go by the number of the row. The number of
+    columns comes from the header.
+  * `cut_pieces` runs before the width of the text is known (`view.rs`).
+  * `kept`, for links woven in, compares plans by value.
+* If the adjustment finds more than 5 points: the record view first and alone, tables kept whole in it.
 
 ## Acceptance criteria
 
-- [ ] The first drawing of the file above takes a time near that of the `.txt`, and at most a frame
-      for each turn of the main loop, by a budget test in times a reference.
-- [ ] Its memory is in the hundreds of megabytes at most, with the number set at the adjustment.
-- [ ] Tables are drawn as before: exact rows, the frozen column, sideways scrolling, search marks,
-      selection, the record view, wrapping.
+- [ ] A viewer with a window and one with the whole document answer alike over random tables and motions:
+      lines, bottom, percent, sideways scroll, search, click, drag, column cursor, selection of rows, record
+      steps past the window, `view.wrap`, resize, a reload with rows added above, links woven in.
+- [ ] The first drawing, the bottom, `view.wrap` and a resize lay out a number of rows bounded by the
+      screen, counted, for N rows and 8N.
+- [ ] The first drawing takes at most half the time of `doc.open` of the same file (9 times it now), for a
+      CSV file and a markdown table (budget test).
+- [ ] The first drawing adds at most 32 bytes for each row, and a constant.
+- [ ] A line down in a table of 8N rows takes at most 1.5 times that in one of N.
+- [ ] The frozen first column stays in a window far below the header.
 
 ## Execution notes
 
-* **Crates:** pathlamp-layout, pathlamp-tui, perhaps pathlamp-source. **Split roles** (P100). After
-  table-padding-cost.
-* **Points:** 8. **Model:** opus.
+* **Crates:** pathlamp-tui, a little of pathlamp-layout. **Split roles** (P100). `docs/architecture.md`,
+  "Layout": a table is cut between rows; incremental by piece; "horizontal scroll with frozen header" is
+  not so today (the header scrolls away) and is corrected.
+* **Points:** 5. **Model:** opus.
