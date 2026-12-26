@@ -109,17 +109,6 @@ fn push_child(stack: &mut [(Block, Option<Node<'_>>)], top: &mut Vec<Block>, blo
     }
 }
 
-/// No span with text has an empty range, and siblings are in order.
-pub(crate) fn sound(spans: &[Span]) -> bool {
-    let mut prev = 0;
-    spans.iter().all(|s| {
-        let (a, e) = (s.source.start.offset, s.source.end.offset);
-        let ok = a >= prev && (s.text.is_empty() || a < e) && sound(&s.children);
-        prev = e;
-        ok
-    })
-}
-
 fn is_container(node: Node<'_>) -> bool {
     matches!(
         node.data.borrow().value,
@@ -479,30 +468,6 @@ impl<'t> Ctx<'t> {
         let start = self.text.resolve(&PosSpec::at_line_col(line, 1));
         start.ok().map(|p| p.offset)
     }
-
-    /// The start and the end, before its terminator, of the line `offset`
-    /// is on. Any line ending byte ends a line here, so between the two
-    /// of a CRLF is an empty one.
-    pub(crate) fn line_around(&self, offset: usize) -> (usize, usize) {
-        let (mut line, mut past) = (1, self.text.line_count() + 1);
-        while past - line > 1 {
-            let middle = line + (past - line) / 2;
-            if self.line_start(middle).is_some_and(|start| start <= offset) {
-                line = middle;
-            } else {
-                past = middle;
-            }
-        }
-        let start = self.line_start(line).unwrap_or(0);
-        let end = start + self.text.line_text(line).map_or(0, str::len);
-        // Past the line's end is inside its CRLF, or the empty line after
-        // the last line ending.
-        if offset > end {
-            (offset, offset)
-        } else {
-            (start, end)
-        }
-    }
 }
 
 #[cfg(test)]
@@ -594,18 +559,6 @@ mod tests {
                 let at = boundary(&s, at);
                 prop_assert_eq!(ctx.pos(at), store.offset_to_pos(at).unwrap());
             }
-        }
-
-        #[test]
-        fn the_line_around_an_offset_reaches_to_the_nearest_line_endings(
-            s in "[a日\n\r]{0,30}",
-            at in any::<usize>(),
-        ) {
-            let store = TextStore::from_bytes(s.as_bytes());
-            let at = boundary(&s, at);
-            let start = s[..at].rfind(['\n', '\r']).map_or(0, |i| i + 1);
-            let end = s[at..].find(['\n', '\r']).map_or(s.len(), |i| at + i);
-            prop_assert_eq!(Ctx::new(&store).line_around(at), (start, end));
         }
     }
 }

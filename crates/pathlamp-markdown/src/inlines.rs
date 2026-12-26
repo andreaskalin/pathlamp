@@ -33,8 +33,7 @@
 //!   alt text: its `text`, `code` and `break` leaves, each with its
 //!   source, also those in emphasis, a link or an image in it. Those
 //!   containers are dropped, and so is a footnote reference, which an alt
-//!   text does not show. Where comrak's positions leave a leaf without a
-//!   source, the alt text is one `text` leaf with the image's. Its [`Link`] is of kind `explicit`, target the
+//!   text does not show. Its [`Link`] is of kind `explicit`, target the
 //!   image source and `title` the whole alt text. The image's own title
 //!   attribute is not kept. `source` covers `![alt](src "t")`.
 //! * A footnote reference (`[^id]`, only when the footnote is defined) is
@@ -62,36 +61,22 @@
 //! later lines it is on. The block keeps the lines of the link reference
 //! definitions at its start; its spans start after them.
 //!
-//! A text span that is a literal slice of the source is
-//! placed by its content (see `anchor_literal`): its range holds exactly its
-//! text, where a NUL is a space.
-//!
 //! # Nesting cap
 //!
 //! Containers nested deeper than [`MAX_SPAN_DEPTH`] levels are replaced by
 //! one literal `text` leaf that holds their plain text (breaks as `"\n"`),
 //! so recursion in the model stays bounded and no text is lost.
 
-use crate::blocks::{Ctx, sound};
+use crate::blocks::Ctx;
 use crate::links;
-use crate::places::{Places, places};
 use comrak::Node;
 use comrak::nodes::NodeValue;
 use pathlamp_model::{Span, SpanKind};
 use pathlamp_text::Range;
-use std::collections::HashMap;
 
 /// Containers nested this deep (the top level is 0) keep their own span
 /// but are flattened into a literal text leaf.
 pub const MAX_SPAN_DEPTH: usize = 16;
-
-/// Where the texts of a run of siblings on one line are found.
-struct Ahead {
-    /// The end of the part of the line searched.
-    to: usize,
-    /// The places of a text, by the index of its node.
-    places: HashMap<usize, Places>,
-}
 
 impl Ctx<'_> {
     /// The inline spans of the nodes below `parent`, whose text is `within`:
@@ -101,8 +86,7 @@ impl Ctx<'_> {
         // The last span came from a comrak `Text` node and may absorb the
         // next one.
         let mut mergeable = false;
-        let mut ahead: Option<Ahead> = None;
-        for (i, node) in parent.children().enumerate() {
+        for node in parent.children() {
             let ast = node.data.borrow();
             let floor = out
                 .last()
@@ -110,19 +94,7 @@ impl Ctx<'_> {
             let lo = floor.max(within.start.offset);
             let mut offsets = self.offsets(ast.sourcepos);
             match &ast.value {
-                NodeValue::Text(t) => {
-                    offsets = self.anchor_literal(t, offsets, lo, within.end.offset, |from, to| {
-                        let known = ahead.as_ref().filter(|known| known.to == to);
-                        if let Some(places) = known.and_then(|known| known.places.get(&i)) {
-                            return *places;
-                        }
-                        let found = self.look_ahead(node, i, (from, to));
-                        let places = found.places[&i];
-                        ahead = Some(found);
-                        places
-                    });
-                    offsets.0 = self.include_escape(offsets.0, lo);
-                }
+                NodeValue::Text(_) => offsets.0 = self.include_escape(offsets.0, lo),
                 NodeValue::LineBreak => offsets.0 = self.include_spaces(offsets.0, lo),
                 _ => {}
             }
@@ -174,11 +146,11 @@ impl Ctx<'_> {
                 NodeValue::Image(l) => {
                     let alt = plain_text(node);
                     let link = links::image(&l.url, &alt);
-                    let pieces = (depth < MAX_SPAN_DEPTH)
-                        .then(|| leaves(self.level(node, range, depth + 1)))
-                        .filter(|pieces| sound(pieces));
-                    let children =
-                        pieces.unwrap_or_else(|| vec![Span::new(SpanKind::Text, range, alt)]);
+                    let children = if depth < MAX_SPAN_DEPTH {
+                        leaves(self.level(node, range, depth + 1))
+                    } else {
+                        vec![Span::new(SpanKind::Text, range, alt)]
+                    };
                     Span::new(SpanKind::Image, range, "")
                         .with_children(children)
                         .with_link(link)
@@ -199,112 +171,6 @@ impl Ctx<'_> {
             out.push(span);
         }
         out
-    }
-
-    /// A text node's `(start, end)` can be off from the bytes that hold its
-    /// text: in a paragraph above a table that starts with definitions and
-    /// the underline of a heading, and in that table's header, where comrak
-    /// names too early a line. This leaves a range that
-    /// holds `text` alone (no occurrence is nearer than the one at comrak's
-    /// start).
-    ///
-    /// A text node that is a literal slice of the source (no escape or
-    /// entity in it, so comrak's range is no longer than the text) is
-    /// anchored by its content: it is the occurrence of `text` in the line
-    /// that comrak's end is on, nearest to comrak's start, never before
-    /// `lo` or past `hi`. The range then holds exactly `text`. Siblings
-    /// cannot get the same occurrence: the previous one ends at `lo`. A
-    /// text that is not found (unescaped or decoded) keeps comrak's range.
-    /// The source is compared as comrak reads it: the space it makes of a
-    /// NUL is found at the NUL.
-    ///
-    /// Nearly every text is at comrak's start. For the others `look_up`
-    /// gives the places of `text` around `a` in the part of the line it is
-    /// given, which it searches once for all the siblings on the line (see
-    /// [`Ctx::look_ahead`]): a search for each would cost the square of the
-    /// line's length.
-    fn anchor_literal(
-        &self,
-        text: &str,
-        (a, b): (usize, usize),
-        lo: usize,
-        hi: usize,
-        look_up: impl FnOnce(usize, usize) -> Places,
-    ) -> (usize, usize) {
-        let s = self.read.as_ref();
-        let n = text.len();
-        // A range longer than the text is an entity or similar: the text
-        // is decoded and the range is right.
-        if n == 0 || b.saturating_sub(a) > n {
-            return (a, b);
-        }
-        if (lo..=b).contains(&a)
-            && a + n <= hi
-            && s[a..].starts_with(text)
-            && !text.contains(['\n', '\r'])
-        {
-            return (a, a + n);
-        }
-        // `b` is clamped into its own line by `offsets`, and `lo`, `hi`
-        // and `b` are character boundaries, so the slices below are safe.
-        debug_assert!(s.is_char_boundary(b.min(s.len())));
-        let (start, end) = self.line_around(b.min(s.len()));
-        // Start at the line ending before the line, if any: `text` has none.
-        let from = start.saturating_sub(1).max(lo);
-        let to = end.min(hi);
-        if from + n > to {
-            return (a, b);
-        }
-        let places = look_up(from, to);
-        let before = places.before.filter(|&x| x >= from);
-        let after = if a >= from {
-            places.after
-        } else if places.last.is_some_and(|x| x >= from) {
-            // The previous sibling ends after comrak's start. The search
-            // ends at a place, and the next sibling's starts after it.
-            s[from..to].find(text).map(|i| from + i)
-        } else {
-            None
-        };
-        let nearest = match (before, after) {
-            (Some(x), Some(y)) if a - x <= y - a => Some(x),
-            (before, None) => before,
-            (_, after) => after,
-        };
-        nearest.map_or((a, b), |x| (x, x + n))
-    }
-
-    /// Where the text of `node`, the child with index `i` of its parent, and
-    /// the texts of the siblings after it on its line are found in the source
-    /// `from..to`, around the places comrak reports for them.
-    fn look_ahead(&self, node: Node<'_>, i: usize, (from, to): (usize, usize)) -> Ahead {
-        let line = node.data.borrow().sourcepos.end.line;
-        let mut indexes = Vec::new();
-        let mut wanted = Vec::new();
-        for (i, node) in (i..).zip(node.following_siblings()) {
-            let ast = node.data.borrow();
-            if ast.sourcepos.end.line != line {
-                break;
-            }
-            if let NodeValue::Text(text) = &ast.value
-                && !text.is_empty()
-            {
-                let near = self.offsets(ast.sourcepos).0;
-                indexes.push(i);
-                wanted.push((text.to_string(), near.saturating_sub(from)));
-            }
-        }
-        let found = places(&self.read[from..to], &wanted);
-        let in_text = |place: Option<usize>| place.map(|x| from + x);
-        let found = found.into_iter().map(|p| Places {
-            before: in_text(p.before),
-            after: in_text(p.after),
-            last: in_text(p.last),
-        });
-        Ahead {
-            to,
-            places: indexes.into_iter().zip(found).collect(),
-        }
     }
 
     /// comrak starts the text of an escaped punctuation character

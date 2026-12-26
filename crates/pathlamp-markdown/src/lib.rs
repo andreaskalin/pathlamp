@@ -104,7 +104,6 @@ mod blocks;
 mod inlines;
 mod links;
 mod outline;
-mod places;
 pub use inlines::MAX_SPAN_DEPTH;
 pub use outline::{Heading, Slugger, outline};
 
