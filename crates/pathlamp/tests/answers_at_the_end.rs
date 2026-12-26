@@ -128,6 +128,23 @@ impl Viewer {
             .unwrap();
     }
 
+    /// Types a line at the program once it runs; what it has read.
+    fn line_read_by_the_program(&self) -> String {
+        let begun = Instant::now();
+        while !self.path("started").exists() {
+            assert!(begun.elapsed() < TIMEOUT, "the program did not start");
+            sleep(Duration::from_millis(10));
+        }
+        self.harness.send_keys("a line\r").unwrap();
+        loop {
+            match fs::read_to_string(self.path("got")) {
+                Ok(got) if !got.is_empty() => break got,
+                _ => assert!(begun.elapsed() < TIMEOUT, "the program read nothing"),
+            }
+            sleep(Duration::from_millis(10));
+        }
+    }
+
     /// Resizes the window and waits until the viewer has asked for the
     /// size of a cell.
     fn asks(&self, cols: u16, rows: u16) {
@@ -139,8 +156,9 @@ impl Viewer {
     }
 }
 
-/// The viewer has long done what was asked of it, if it does not wait.
-const ON_ITS_WAY: Duration = Duration::from_millis(500);
+/// Later than the viewer has seen what came before, and well within the
+/// half second it waits before a suspend.
+const ON_ITS_WAY: Duration = Duration::from_millis(100);
 
 #[test]
 fn quitting_after_an_answer_is_fast_although_one_was_lost_before() {
@@ -148,7 +166,7 @@ fn quitting_after_an_answer_is_fast_although_one_was_lost_before() {
     let harness = &viewer.harness;
     // Nothing answers this one.
     viewer.asks(60, 18);
-    sleep(QUERY_TIMEOUT + ON_ITS_WAY);
+    sleep(QUERY_TIMEOUT + Duration::from_millis(500));
     viewer.asks(70, 20);
     harness.send_raw(ANSWER).unwrap();
     sleep(Duration::from_millis(200));
@@ -203,30 +221,133 @@ fn an_answer_on_its_way_is_not_typed_at_a_program_in_the_foreground() {
     harness.send_keys("z").unwrap();
     sleep(ON_ITS_WAY);
     harness.send_raw(ANSWER).unwrap();
-    let begun = Instant::now();
-    while !viewer.path("started").exists() {
-        assert!(begun.elapsed() < TIMEOUT, "the program did not start");
-        sleep(Duration::from_millis(10));
-    }
-    harness.send_keys("a line\r").unwrap();
-    let got = loop {
-        match fs::read_to_string(viewer.path("got")) {
-            Ok(got) if !got.is_empty() => break got,
-            _ => assert!(begun.elapsed() < TIMEOUT, "the program read nothing"),
-        }
-        sleep(Duration::from_millis(10));
-    };
-    assert_eq!(got, "a line");
+    assert_eq!(viewer.line_read_by_the_program(), "a line");
 }
 
-/// Nothing answers.
+/// Nothing answers, and the reader has said that an answer may take long.
 #[test]
-fn ctrl_z_waits_for_an_answer_no_longer_than_the_timeout() {
+fn ctrl_z_waits_for_an_answer_for_half_a_second_at_most() {
     let viewer = Viewer::start();
     viewer.asks(60, 18);
     let begun = Instant::now();
     viewer.harness.send_raw(b"\x1a").unwrap();
     viewer.wait_until_stopped();
     let took = begun.elapsed();
-    assert!(took < QUERY_TIMEOUT + Duration::from_secs(2), "{took:?}");
+    assert!(took < QUERY_TIMEOUT / 2, "{took:?}");
+}
+
+/// The first answer comes in time, and those to the later sizes are on
+/// their way.
+#[test]
+fn ctrl_z_after_several_resizes_waits_for_all_their_answers() {
+    let viewer = Viewer::start();
+    let harness = &viewer.harness;
+    for cols in [60, 62, 64] {
+        viewer.asks(cols, 18);
+    }
+    harness.send_raw(ANSWER).unwrap();
+    sleep(Duration::from_millis(30));
+    harness.send_raw(b"\x1a").unwrap();
+    for _ in 0..2 {
+        sleep(Duration::from_millis(50));
+        harness.send_raw(ANSWER).unwrap();
+    }
+    viewer.wait_until_stopped();
+    sleep(ON_ITS_WAY);
+    let screen = harness.screen().to_string();
+    assert!(!screen.contains(TYPED), "{screen}");
+}
+
+#[test]
+fn a_program_in_the_foreground_after_several_resizes_waits_for_all_their_answers() {
+    let viewer = Viewer::start();
+    let harness = &viewer.harness;
+    for cols in [60, 62, 64] {
+        viewer.asks(cols, 18);
+    }
+    harness.send_raw(ANSWER).unwrap();
+    sleep(Duration::from_millis(30));
+    harness.send_keys("z").unwrap();
+    // Longer than the terminal must be quiet for.
+    for _ in 0..2 {
+        sleep(Duration::from_millis(200));
+        harness.send_raw(ANSWER).unwrap();
+    }
+    assert_eq!(viewer.line_read_by_the_program(), "a line");
+}
+
+const ENTER: &[u8] = b"\x1b[?1049h";
+
+/// `fg`, after which the viewer is there and stays.
+#[track_caller]
+fn stays_after_fg(viewer: &Viewer) {
+    let harness = &viewer.harness;
+    let entered = count(&harness.output(), ENTER);
+    // Ctrl-U takes back what may have been typed at the shell.
+    harness.send_keys("\x15fg\r").unwrap();
+    harness
+        .wait_for_output(|bytes| count(bytes, ENTER) > entered, TIMEOUT)
+        .unwrap();
+    // It has asked again, and nothing answers: another suspend would wait
+    // for that first.
+    sleep(Duration::from_millis(2000));
+    let screen = harness.screen();
+    assert!(
+        screen.contains("Paragraph") || screen.contains("The end."),
+        "stopped again, or gone:\n{screen}"
+    );
+}
+
+/// Nothing happens at the first, so it is typed again.
+#[test]
+fn ctrl_z_typed_twice_while_an_answer_is_waited_for_suspends_once() {
+    let viewer = Viewer::start();
+    viewer.asks(60, 18);
+    viewer.harness.send_raw(b"\x1a").unwrap();
+    sleep(ON_ITS_WAY);
+    viewer.harness.send_raw(b"\x1a").unwrap();
+    viewer.wait_until_stopped();
+    stays_after_fg(&viewer);
+    // And one after it suspends again.
+    let stopped = count(&viewer.harness.output(), b"Stopped");
+    viewer.harness.send_raw(b"\x1a").unwrap();
+    viewer
+        .harness
+        .wait_for_output(|bytes| count(bytes, b"Stopped") > stopped, TIMEOUT)
+        .unwrap();
+}
+
+#[test]
+fn a_sigtstp_while_ctrl_z_waits_for_an_answer_suspends_once() {
+    let viewer = Viewer::start();
+    viewer.asks(60, 18);
+    viewer.harness.send_raw(b"\x1a").unwrap();
+    sleep(ON_ITS_WAY);
+    viewer.harness.signal_foreground(Signal::Tstp).unwrap();
+    viewer.wait_until_stopped();
+    stays_after_fg(&viewer);
+}
+
+#[test]
+fn two_sigtstp_while_an_answer_is_waited_for_suspend_once() {
+    let viewer = Viewer::start();
+    viewer.asks(60, 18);
+    for _ in 0..2 {
+        viewer.harness.signal_foreground(Signal::Tstp).unwrap();
+        sleep(ON_ITS_WAY);
+    }
+    viewer.wait_until_stopped();
+    stays_after_fg(&viewer);
+}
+
+/// Typed for the shell; the viewer must not take it for its own key.
+#[test]
+fn a_q_typed_after_ctrl_z_does_not_quit_the_viewer_after_fg() {
+    let viewer = Viewer::start();
+    viewer.asks(60, 18);
+    viewer.harness.send_raw(b"\x1a").unwrap();
+    sleep(ON_ITS_WAY);
+    viewer.harness.send_raw(b"q").unwrap();
+    viewer.wait_until_stopped();
+    stays_after_fg(&viewer);
 }
