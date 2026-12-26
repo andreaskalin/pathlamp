@@ -455,6 +455,8 @@ fn tmux_and_screen_are_asked_everything_but_what_concerns_pictures() {
         &[("TERM", "screen")],
         &[("TERM", "screen-256color")],
         &[("TERM", "screen.xterm-256color")],
+        // GNU screen with another TERM set in it.
+        &[("TERM", "xterm-256color"), ("STY", "4711.pts-1.host")],
         // zellij in tmux, or tmux in zellij: tmux may be the outer one.
         &[("TERM", "xterm-256color"), TMUX, ("ZELLIJ", "0")],
         &[("TERM", "screen-256color"), ("ZELLIJ", "0")],
