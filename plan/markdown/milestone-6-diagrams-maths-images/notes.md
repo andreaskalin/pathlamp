@@ -2,7 +2,8 @@
 
 ## Where the work is (2026-12-26, evening)
 
-* **Two sessions work at the same time.** One runs the bug queue of 0.3
+* **Three sessions work at the same time.** One orchestrates pathlamp and
+  collects questions for Andreas ("Pathlamp session orchestration"). One runs the bug queue of 0.3
   (release 5, term 6) and owns `HANDOFF.md`, `plan/journal.md` and the
   pushes to GitHub. The other, this one, does 0.4. They agree by message:
   **one full build at a time** (`xtask ci`, `red`), none with less than
@@ -12,14 +13,18 @@
   `../pathlamp-wt/mermaid`. The contract and the tests are written
   (scaffold `c2137251`, eight `red:` commits up to `a345a72f`, 49 failing
   tests) and read by the orchestrator. The writer tried them against a
-  throwaway prototype, and all passed.
-* **Then, for that story:** `cargo xtask red` one commit at a time (a run
-  over the viewer has taken 170 GB; `CARGO_INCREMENTAL=0`, and
-  `untracked/tools/prune.py` between them); merge `main` in, which must
-  have table-padding-cost; the implementer (opus), who may not change the
-  tests; read the diff; an opus review **before** the merge, with random
-  sequences compared with `main`, as for every change to the view; `ci`;
-  merge; a demo file for Andreas.
+  throwaway prototype, and all passed. **`xtask red`: 8 of 8 red**
+  (2026-12-26). The worktree has no `target/`; nothing runs.
+* **Next, for that story:** wait until table-padding-cost is in `main`
+  (the other session says when) and merge `main` in; the implementer
+  (opus), who may not change the tests; read the diff; an opus review
+  **before** the merge, with random sequences compared with `main`, as for
+  every change to the view; `red` for the implementer's own red commits;
+  `ci`; merge; a demo file for Andreas.
+* **Disk:** a red run over the viewer took 170 GB in the usual way, and 47
+  GB for seven commits without debug information and incremental builds
+  (`CARGO_PROFILE_DEV_DEBUG=0 CARGO_PROFILE_TEST_DEBUG=0
+  CARGO_INCREMENTAL=0`).
 * **For the implementer's brief**, decided by the orchestrator:
   * The test writer's readings stand: the cursor keeps its text and its
     row on the screen when a drawing comes, so a diagram that grows above
