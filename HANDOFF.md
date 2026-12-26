@@ -36,7 +36,8 @@ history, `main` merged in, `red` and full `ci`, merge, "Verified" paragraph, pus
   without cargo), release 5 (after 0.2.0; **new findings go there**), term 6 (platforms).
 * **Phase 5 (0.3):** four milestones wait for demos only; the three new ones are open.
 * **In progress:** empty-entry-opens (branch of that name, `../pathlamp-wt/empty-entry`).
-* **Ready to do, release 5:** ansi-ratio-on-runners, test-program-died-on-macos (the first
+* **Ready to do, release 5:** blocks-end-with-their-line (first: it hides text), table-of-missing-cells,
+  empty-task-then-definition, ansi-ratio-on-runners, test-program-died-on-macos (the first
   criterion), copy-refused-in-vte, daily-ci-only-after-a-change, links-to-a-pipe, blank-past-column-65535,
   code-span-places-crlf, back-to-the-row-in-a-changed-file,
   lower-screen-keeps-cursor, blank-last-line-after-reload,
@@ -50,8 +51,8 @@ history, `main` merged in, `red` and full `ci`, merge, "Verified" paragraph, pus
 ## Next
 
 1. The above, in that order.
-2. The daily opus review: only what had none before its merge: the parser's
-   (inline-places-parser to cells-without-leading-pipe), align-older-losses,
+2. The daily opus review: only what had none before its merge (the parser's was
+   done 12-26: no regression, three stories): align-older-losses,
    file-named-dash, follow-hit-in-stdin, marks-after-reopen,
    changed-line-with-new-number, search-matching-linear,
    search-only-what-is-shown.

@@ -37,5 +37,8 @@ published moves on in the same way.
 * [ ] [A link to a named pipe or a device does not hold pathlamp](milestone-5-after-0-2/links-to-a-pipe.md) — 2 pts (found 2026-12-25; split roles)
 * [ ] [A code span over lines that end in CRLF maps back right](milestone-5-after-0-2/code-span-places-crlf.md) — 2 pts (found 2026-12-24 by narrow-quoted-code-cell; older; split roles)
 * [ ] [A row scrolled past column 65,535 shows its text](milestone-5-after-0-2/blank-past-column-65535.md) — 2 pts (found 2026-12-24 by marks-of-a-chopped-long-line; older; split roles)
+* [ ] [The code of an unclosed fence in a list is shown](milestone-5-after-0-2/blocks-end-with-their-line.md) — 3 pts (found 2026-12-26 by the review of the inline places; older; hides text; split roles)
+* [ ] [A small file with a wide table does not take gigabytes](milestone-5-after-0-2/table-of-missing-cells.md) — 3 pts (found 2026-12-26 by the review of the inline places; older; security; split roles)
+* [ ] [Text after an empty task and a definition has its own places](milestone-5-after-0-2/empty-task-then-definition.md) — 1 pts (found 2026-12-26 by the review of the inline places; rare; split roles)
 
-Total: 50 pts
+Total: 57 pts (50 before the review of 2026-12-26)
