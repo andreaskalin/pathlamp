@@ -65,7 +65,7 @@ Design stances:
   line.
   Demo: blame `src/main.rs`, open the commit of the current line, then
   blame the parent.
-* [ ] **Milestone 2 — Review** ([milestone-2-review.md](milestone-2-review.md)) — 32 pts (20 before 2026-12-07: the re-check and status-refresh)
+* [x] **Milestone 2 — Review** ([milestone-2-review.md](milestone-2-review.md)) — 32 pts (20 before 2026-12-07: the re-check and status-refresh)
   Lists changed files in the working tree and shows each as a diff
   document, with hunk navigation and gutter change marks in the
   ordinary file view.

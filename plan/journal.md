@@ -12,6 +12,11 @@ were open then and are done now: the plan's checkboxes and
 
 ## Sessions
 
+**2026-12-26. The four demos of 0.3.** Andreas ran them on 0.2.0 from his laptop: code 3, code 6, git 2
+and ext 3 are closed. Three stories for release 5: callers-list-fills-itself, send-says-what-happened
+(a pairing told as "ended by a signal", a refusal not told at all) and send-picks-the-pane, since
+nobody will type what pairing takes today.
+
 **2026-12-26. 0.2 is closed in the plan.** Andreas asked for it, for clean bookkeeping. Release 2,
 release 3 and term 5 are ticked; their 32 open stories (80 points) moved, unfinished, to three new
 milestones of phase 5: release 4 (installing without cargo), release 5 (after 0.2.0) and term 6

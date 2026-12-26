@@ -452,3 +452,7 @@ the whole run of 2026-12-17 (code 6's reruns of `pathlamp-data`,
 `-layout`, `-core`, `-tui`, and ext 3's `pathlamp-ext`, `-rpc`,
 `-platform`, `-term`, `-core`, `-tui` and `pathlamp`, 06:37 to 10:21)
 left none.
+
+## Demo, 2026-12-26
+
+Andreas ran the demo on 0.2.0, from his laptop: JSON, JSON Lines and XML opened formatted, `=`, the contents pane, a copy of the source text through zellij and et, an indented file left as written. All as specified ("fantastic", "marvellous").
