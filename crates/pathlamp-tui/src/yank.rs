@@ -272,7 +272,8 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              the start of the selection, or where they are when that is the \
              end it was extended to; error 1002 (sel.none) without one. \
              `line`: the cursor's source line without its line end (in a formatted \
-             view the row the cursor is on), \
+             view the row the cursor is on, on a drawing the lines its \
+             block is on, fences included), \
              sanitised as `doc.text` returns it, with no gutter, line \
              number or frame. `link`: the focused link's target, not \
              followed: an external URL as written, else the path \

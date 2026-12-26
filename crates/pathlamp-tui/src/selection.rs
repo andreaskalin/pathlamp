@@ -1000,7 +1000,10 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              part of it), sanitised as `doc.text` returns it for that \
              range: the offsets are the source's, a control or bidi \
              character is its visible replacement; in the record view the \
-             values' parts, one per line, as `sel.start` says. Error 1002 \
+             values' parts, one per line, as `sel.start` says. A selection \
+             that has any of the source of a block shown as a drawing \
+             (`view.draw`) has the block's whole source, fences included, \
+             and by lines the whole lines it is on. Error 1002 \
              (sel.none) without a selection.",
         ),
         |context: &mut Context<'_, ViewState>, _: NoParams| {
