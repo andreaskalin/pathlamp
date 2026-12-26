@@ -40,25 +40,23 @@ history, `main` merged in, `red` and full `ci`, merge, "Verified" paragraph, pus
 * **Phases 1 to 4 (0.2) are closed.** Phase 5 (0.3) has release 4 (installing without cargo), release 5
   (after 0.2.0; **new findings go there**) and term 6 (platforms) open.
 * **In progress, worktrees in `../pathlamp-wt/`:**
-  * `send-key` (send-key, `S` and `view.send`): **done**: built, opus review mended, diff read, `main` merged in
-    (`bd853d8c`), no agent. Left, when the other session gives the turn: `red` of its 18 commits (`git log
-    main..send-key --grep='^red:'`; `red_each.py` in `red-callers`), full `ci`, merge, tick, push, rebuild
+  * `send-key` (send-key, `S` and `view.send`): **done**, reviewed and read. Left: `red` of its 18 commits (running since
+    21:10, results in `~/.claude/jobs/73a2bd37/tmp/red-skey/`), full `ci`, merge, tick, push, rebuild
     `target/release/pathlamp`, and a demo of `S` and the list of panes in place of section 5 and "Not yet"
     in `untracked/demos-2026-12-26.md` (tried with a fake first; only Andreas can try a real zellij).
   * `csv-quotes` (csv-breaks-and-quotes): tests written (`red:` 4), rule settled in the story; **an opus
     implementer is at work** and reports which way it took, counts and cost. Then: diff read, opus review
     (it changes where clicks and searches land), `red`, `ci`, merge.
   * **Merged into `send-key` already, for one `ci` of all:** rust-version-is-true, empty-task-then-definition,
-    prompt-open-says-its-words, red-runs-the-commits-own-tests (`red` runs only the commit's own tests), daily-ci-only-after-a-change;
-    all read. `red` runs for send-key's 18 and rust-version's 3 (`red-callers`, `red-two`); the red commits of the
-    other three are checked with the new tool after the `ci`.
+    prompt-open-says-its-words, red-runs-the-commits-own-tests (`red` runs only the commit's own tests), daily-ci-only-after-a-change.
+    The red commits of the last three are checked with the new tool after the `ci`; rust-version's run with send-key's.
+  * `died` (test-program-died-on-macos, the first criterion only): a test writer is at work.
   * `panic-frame` (panic-in-a-frame): implemented and read; an opus review is at work. Then `red`, `ci`, merge.
-  * `red-callers`: a detached worktree for red checks; delete it when send-key is merged. No report from
-    an agent? See `git log` and `git status` in its worktree, and start a new one on the story file.
+  * `red-callers`, `red-two`: detached, for red checks; delete them after. No report from an agent? See `git log` and `git status` in its worktree, and start a new one on the story file.
 * **Ready to do, release 5:** large tables (after csv-quotes): table-measured-without-layout, table-rows-as-pieces, large-tables-open,
   plain-cell-costs-little, wide-cell-beside-many-columns, large-file-parsed-beside-the-loop (a contract to settle);
   long-list-measured, two-letter-hint-cut, copy-refused-in-vte,
-  test-program-died-on-macos (the first criterion), links-to-a-pipe, blank-past-column-65535 (probably mended by wrap-off-in-results: test it),
+  links-to-a-pipe, blank-past-column-65535 (probably mended by wrap-off-in-results: test it),
   code-span-places-crlf, back-to-the-row-in-a-changed-file,
   lower-screen-keeps-cursor, blank-last-line-after-reload,
   heading-letter-over-reload, prompt-over-several-reloads, long-line-reload-cost, fmt-in-parts, click-keeps-the-view,
@@ -99,7 +97,7 @@ history, `main` merged in, `red` and full `ci`, merge, "Verified" paragraph, pus
   of its own, on fixed commits (tests may get the fixed binary otherwise).
 * `python3 untracked/tools/prune.py <worktree>` deletes superseded test programs
   (20 to 50 GB each time): between a red check and the suite, never during a stress run
-  (it took a program from one on 12-25).
+  (12-25).
 * Agents never run `cargo xtask ci`, `red`, `stress` or `cargo mutants`;
   the orchestrator runs them, the full suite before a push.
 * Split roles for every story with behaviour (P100). The orchestrator may
