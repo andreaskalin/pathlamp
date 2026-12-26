@@ -107,6 +107,15 @@ fn caps_prints_one_line_per_field() {
     assert!(text.lines().any(|l| l == "italic: false (env)"), "{text}");
     assert!(text.lines().any(|l| l == "title: false (env)"), "{text}");
     assert!(text.lines().any(|l| l == "locale:  (default)"), "{text}");
+    assert!(
+        text.lines().any(|l| l == "images: none (default)"),
+        "{text}"
+    );
+    assert!(
+        text.lines()
+            .any(|l| l.starts_with("cell_size: ") && l.ends_with(" (default)")),
+        "{text}"
+    );
 }
 
 #[test]
@@ -191,4 +200,17 @@ fn the_background_is_dark_by_default_and_the_flag_overrides_it() {
 
     let output = pathlamp(&env, &["--background=grey", "run", "term.caps"]);
     assert!(!output.status.success());
+}
+
+/// Only the terminal's replies show pictures, and `run` asks nothing:
+/// the environment of kitty itself shows none.
+#[test]
+fn without_a_reply_there_are_no_pictures_and_no_cell_size() {
+    let env = [("TERM", "xterm-kitty"), ("KITTY_WINDOW_ID", "1")];
+    let json: Value =
+        serde_json::from_str(&stdout(&pathlamp(&env, &["run", "term.caps"]))).unwrap();
+    assert_eq!(json["caps"]["images"], "none");
+    assert_eq!(json["caps"]["cell_size"], Value::Null);
+    assert_eq!(json["sources"]["images"], "default");
+    assert_eq!(json["sources"]["cell_size"], "default");
 }

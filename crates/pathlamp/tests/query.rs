@@ -34,6 +34,13 @@ const SYNC: &[u8] = b"\x1b[?2026;2$y";
 const DARK_BACKGROUND: &[u8] = b"\x1b]11;rgb:1e1e/1e1e/2e2e\x1b\\";
 const LIGHT_BACKGROUND: &[u8] = b"\x1b]11;rgb:efef/f1f1/f5f5\x1b\\";
 
+/// How a graphics query begins, and every other graphics sequence.
+const GRAPHICS: &[u8] = b"\x1b_G";
+/// The query for the size of a cell in pixels.
+const CELL_SIZE: &[u8] = b"\x1b[16t";
+/// Cells 9 pixels wide and 20 high: the height comes first.
+const CELL_SIZE_REPLY: &[u8] = b"\x1b[6;20;9t";
+
 fn pathlamp() -> &'static Path {
     Path::new(env!("CARGO_BIN_EXE_pathlamp"))
 }
@@ -94,13 +101,18 @@ fn view(runtime: &RuntimeDir, args: &str) -> Harness {
 }
 
 fn view_file(runtime: &RuntimeDir, args: &str, file: &Path) -> Harness {
+    view_in(runtime, args, file, shell())
+}
+
+/// [`view_file`] in the terminal and environment of `options`.
+fn view_in(runtime: &RuntimeDir, args: &str, file: &Path, options: Options) -> Harness {
     let line = format!(
         "XDG_RUNTIME_DIR='{}' exec '{}' {args} --session q '{}'",
         runtime.0.path().display(),
         pathlamp().display(),
         file.display()
     );
-    let harness = Harness::spawn(Path::new("/bin/sh"), &["-c", &line], SIZE, shell()).unwrap();
+    let harness = Harness::spawn(Path::new("/bin/sh"), &["-c", &line], SIZE, options).unwrap();
     harness.wait_for(first_frame, TIMEOUT).unwrap();
     harness
 }
@@ -364,6 +376,8 @@ fn no_query_sends_no_query_bytes() {
         b"\x1b[?2026$p",
         b"\x1b]10;?",
         b"\x1b]11;?",
+        GRAPHICS,
+        CELL_SIZE,
     ] {
         assert!(!contains(&output, query), "{query:?} in {output:?}");
     }
@@ -591,4 +605,133 @@ fn no_query_is_dark_and_asks_nothing() {
     let output = written(&harness);
     assert!(title_drawn_in(&output, THEMES.dark));
     assert!(!contains(output.as_bytes(), b"\x1b]11;?"));
+}
+
+/// How often `needle` is in `haystack`.
+fn count(haystack: &[u8], needle: &[u8]) -> usize {
+    haystack
+        .windows(needle.len())
+        .filter(|window| *window == needle)
+        .count()
+}
+
+/// What a terminal says to the graphics query in `batch`, under the id
+/// it was asked with. Without such a query, under some id.
+fn graphics_reply(batch: &[u8], message: &str) -> Vec<u8> {
+    let id = find(batch, GRAPHICS)
+        .map(|at| String::from_utf8_lossy(&batch[at + GRAPHICS.len()..]).into_owned())
+        .and_then(|query| {
+            let control = query.split([';', '\x1b']).next()?.to_owned();
+            control
+                .split(',')
+                .find_map(|pair| pair.strip_prefix("i=").map(str::to_owned))
+        })
+        .unwrap_or_else(|| "31".to_owned());
+    format!("\x1b_Gi={id};{message}\x1b\\").into_bytes()
+}
+
+/// The images, their source, the cell size and its source.
+fn pictures(caps: &Value) -> Value {
+    json!([
+        caps["caps"]["images"],
+        caps["sources"]["images"],
+        caps["caps"]["cell_size"],
+        caps["sources"]["cell_size"],
+    ])
+}
+
+#[test]
+fn a_terminal_that_answers_both_questions_about_pictures_shows_them() {
+    let runtime = RuntimeDir::new();
+    let harness = view(&runtime, "--query-timeout 60000");
+    let mut client = connect(&runtime);
+    wait_for_batch(&harness);
+    let batch = batch_of(&harness.output()).unwrap().to_vec();
+    assert_eq!(count(&batch, GRAPHICS), 1, "{batch:?}");
+    assert_eq!(count(&batch, CELL_SIZE), 1, "{batch:?}");
+    // The first frame is up, and has waited for nothing.
+    assert_eq!(
+        pictures(&client.call("term.caps")),
+        json!(["none", "default", null, "default"])
+    );
+    let start = client.call("view.info");
+
+    let ok = graphics_reply(&batch, "OK");
+    let replies = [&ok, CELL_SIZE_REPLY, DA1, DARK_BACKGROUND].concat();
+    harness.send_bytewise(&replies).unwrap();
+    let caps = client.caps_when("answered");
+    assert_eq!(
+        pictures(&caps),
+        json!(["kitty", "query", {"width": 9, "height": 20}, "query"])
+    );
+    assert_eq!(client.call("view.info"), start, "no reply was a key");
+    quit(&harness);
+}
+
+#[test]
+fn a_terminal_that_leaves_out_one_answer_or_is_late_or_says_no_shows_no_pictures() {
+    let known = json!({"width": 9, "height": 20});
+    /// What is sent, given the batch: the background colour comes last,
+    /// and is waited for, so that all of it has been read by then.
+    type Answers = fn(&[u8]) -> Vec<u8>;
+    let cases: [(&str, Answers, Value); 7] = [
+        ("neither", |_| DA1.to_vec(), Value::Null),
+        (
+            "no cell size",
+            |batch| [&graphics_reply(batch, "OK"), DA1].concat(),
+            Value::Null,
+        ),
+        (
+            "no graphics",
+            |_| [CELL_SIZE_REPLY, DA1].concat(),
+            known.clone(),
+        ),
+        (
+            "an error",
+            |batch| {
+                let error = graphics_reply(batch, "EINVAL:not here");
+                [&error, CELL_SIZE_REPLY, DA1].concat()
+            },
+            known.clone(),
+        ),
+        (
+            "graphics late",
+            |batch| [CELL_SIZE_REPLY, DA1, &graphics_reply(batch, "OK")].concat(),
+            known,
+        ),
+        (
+            "cell size late",
+            |batch| [&graphics_reply(batch, "OK"), DA1, CELL_SIZE_REPLY].concat(),
+            Value::Null,
+        ),
+        (
+            "cells of no height",
+            |batch| [&graphics_reply(batch, "OK"), &b"\x1b[6;0;9t"[..], DA1].concat(),
+            Value::Null,
+        ),
+    ];
+    for (name, answers, size) in cases {
+        let runtime = RuntimeDir::new();
+        let harness = view(&runtime, "--query-timeout 60000");
+        let mut client = connect(&runtime);
+        wait_for_batch(&harness);
+        let start = client.call("view.info");
+        let batch = batch_of(&harness.output()).unwrap().to_vec();
+        harness
+            .send_raw(&[&answers(&batch), DARK_BACKGROUND].concat())
+            .unwrap();
+        let caps = client.caps_when("answered");
+        let source = if size.is_null() { "default" } else { "query" };
+        assert_eq!(
+            pictures(&caps),
+            json!(["none", "default", size, source]),
+            "{name}"
+        );
+        assert_eq!(
+            client.call("view.info"),
+            start,
+            "{name}: no reply was a key"
+        );
+        quit(&harness);
+    }
 }
