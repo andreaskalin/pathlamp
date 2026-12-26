@@ -12,33 +12,94 @@ so that I can see where a link goes, how a table is typed, and the source of a d
 * **`=`**, the key that does this for JSON and XML: `view.format` gets the
   kind `markdown`. `enabled` true is the rendered view, and the default;
   false is the file's text, one source line to a line, with line numbers
-  where they are on and markdown's syntax colours. The formatted data
-  options do not apply.
+  where they are on. The options `format.*` do not apply. The colours are
+  the next story, markdown-source-colours.
 * One rule for every document: `=` goes between as shown and as written.
   Diagrams and formulas need no key of their own.
-* The place is kept both ways, as for JSON. It stays the same document:
-  history, marks, search and selection go on, and `t` and link commands
-  work in both.
-* **Contract (the orchestrator, before dispatch):** `view.format` with
-  the kind `markdown`.
+* It stays the same document: history, marks, search and selection go on,
+  and `t` and link commands work in both.
+
+## Adjusted (2026-12-26, against `f93d5b19`)
+
+* **Split** in two (it was 5 pts): this one, 6 pts, and
+  markdown-source-colours, 3 pts.
+* **JSON's way does not carry over.** There a layout option changes how the
+  same blocks are laid out; markdown's blocks are paragraphs and tables. So
+  the core makes a **second document of the same text**, id, path and
+  revision: kind `source`, language `markdown`, one `line` block to a
+  source line. Only the view holds it. Outline, links, anchors, history
+  and marks go on reading the session's document. Not one big code block:
+  that is laid out whole. The language is needed: a file that starts with
+  `{` would otherwise be taken for JSON.
+* **Contract** (the orchestrator puts it in `docs/` before the tests):
+  * `view.format`: `kind` is also `markdown`. It starts rendered (`enabled`
+    and `formatted` true); with `enabled` false the view shows the file's
+    text as a source file is shown, with links that can be followed. No
+    `reason` and no `job`. 1002 `view.not_data` is for a document that has
+    only one view. `view.info` has `format` for markdown too.
+  * Document model: a `token` span may carry a `link`, in a markdown
+    document shown as written; layout puts it on the runs.
+* **Decided by the orchestrator, by what JSON does:** the choice ends when
+  another document is shown, the help included. The status line says
+  `source`. The help, a CSV table and all other kinds have one view. No
+  option and no flag of `pathlamp render`.
+
+Traps:
+
+* `reweave` in the viewer's `view.rs` (the implicit links come) and
+  `follow` (a reload, change marks) show the session's document again: the
+  source view must be made again from it, or it is gone a moment after `=`.
+* `Document::new` numbers links by their position, and `nav.follow` looks
+  the id up in the session's document: the ids must be kept.
+* `uris` is filled only for the kind `markdown`, so the terminal's
+  hyperlinks would be lost.
+* Tokens are kept by path and revision, the same in both views: colours of
+  one must not be painted on the other, nor chunks of a stopped job.
+* The jobs of a `source` document extract symbols and publish
+  `sym.upgraded`: not for this one.
+* `set_document_format` returns early when the plan is unchanged; for
+  markdown there is never a plan. Keep the flag apart from `format_asked`,
+  and put it in `Shape`. The record view ends at `=`.
 
 ## Acceptance criteria
 
-- [ ] `view.format` on a markdown document shows its source, and again the
-      rendered view; the result has `kind` `markdown`.
-- [ ] In the source view every character of the file is on the screen in
-      its place: link targets, table pipes, fences (property test).
-- [ ] The line at the top and the cursor's place are kept both ways, also
-      from inside a table, a wrapped paragraph and a drawn diagram.
-- [ ] Search, `y`, `n`, `t`, back and forward, and a reload work in the
-      source view, and the choice outlives the reload.
-- [ ] `=` is in the help for markdown, and on a kind that has only one view
-      it says so.
+- [ ] `view.format` on a markdown document gives `kind` `markdown`,
+      `enabled` and `formatted` false, and the screen shows the source;
+      again, both true and the rendered screen. `view.info` says the same.
+- [ ] Property: for any text and width, with `view.wrap` and
+      `view.line_numbers` on and off, the rows are those of the same text
+      opened as a `.txt` file. Front matter, reference definitions, HTML
+      comments, fences, link targets and table dividers are there.
+- [ ] The cursor stays on its source line, and in the cursor mode on its
+      character where both views draw it. The top line stays when the
+      cursor then fits. From a joined paragraph, a wrapped table row, a
+      list in a quote, a code block and a drawn diagram. From a line that
+      renders nothing it goes to the nearest row.
+- [ ] In the source view a match of a search is marked; `sel.yank` copies
+      the source line, and a selection the file's text; the next heading,
+      the contents pane and a mark land on the right line.
+- [ ] Links are selected, followed and copied there, with the ids of
+      `doc.links`: in a table cell, over two lines, an image in a link, an
+      implicit link.
+- [ ] The source view stays over a reload, one in the same turn as a key
+      included, the implicit links, change marks, a resize, a new pane,
+      `config.set` of a `view.*` option, and a link within the document and
+      back. It ends when another document is shown.
+- [ ] The status line says `source` there, and nothing when rendered.
+- [ ] A document with one view (source code, text, CSV, a diff, the help, a
+      list, a directory) gives 1002, says so, and keeps its place.
+- [ ] Markdown on standard input can be switched, and stays so as more
+      comes. `pathlamp render` prints as before.
+- [ ] Switching a file of 10 MB lays out the window only (a budget test).
 
 ## Execution notes
 
-* **Crates:** pathlamp-core, pathlamp-layout, pathlamp-tui.
-* **Depends on:** nothing; mermaid-diagrams for the criterion on diagrams.
+* **Crates:** pathlamp-core, pathlamp-model, pathlamp-layout, pathlamp-tui.
+* **Tests that change**, by the test writer: `format_command.rs` (markdown
+  gives 1002, and no `format` in `view.info`) and `format_abort_place.rs`
+  (the name `a.md`), in pathlamp-tui.
+* **Depends on:** mermaid-diagrams, which changes the same places in the
+  viewer.
 * **Commands:** `view.format`.
-* **Split roles** (P100).
+* **Split roles** (P100). An opus review before the merge.
 * **Model:** opus.

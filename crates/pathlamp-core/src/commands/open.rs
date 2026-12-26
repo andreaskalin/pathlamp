@@ -420,6 +420,56 @@ impl Open {
         self.search_again_within(index);
     }
 
+    /// Replaces the open list that has `document`'s path by `document`,
+    /// the same list with more of its answer, one revision higher: no jump
+    /// and no history entry. Every place in it (the current location, the
+    /// history's entries, the marks, where a search in progress began)
+    /// stays on its entry, found by its text and target ([`Entries`]), as
+    /// far down its view as it was; one on a line that is no entry of
+    /// `document` stays on that line, or the last. The matches highlighted
+    /// in the list are those in `document` then. Nothing when no such list
+    /// is open, or when it is the same already.
+    pub(crate) fn refill(&mut self, mut document: Document) {
+        let Some(index) = self.documents.iter().position(|d| d.path == document.path) else {
+            return;
+        };
+        document.revision = self.documents[index].revision;
+        if self.documents[index] == document {
+            return;
+        }
+        document.revision += 1;
+        let old = std::mem::replace(&mut self.documents[index], document);
+        let new = &self.documents[index];
+        let entries = Entries::of(new);
+        let brought = |location: &Location| match entries.line_of(&old, location.pos.line) {
+            Some(line) => within(new, &on_line(location, line)),
+            None => within(new, location),
+        };
+        self.history.map_path(&old.path, brought);
+        self.marks.map_path(&old.path, brought);
+        let location = self.location.as_ref().filter(|l| l.path == old.path);
+        let location = location.map(brought);
+        let live = self.search.take_if(|live| live.start.path == old.path);
+        let live = live.map(|live| {
+            let start = brought(&live.start);
+            LiveSearch {
+                kept: start.clone(),
+                start,
+                ..live
+            }
+        });
+        if let Some(searched) = self.searched.get_mut(&old.path) {
+            let shown = searched.highlighted.filter(|of| *of == old.revision);
+            searched.highlighted = shown.map(|_| new.revision);
+        }
+        if let Some(location) = location {
+            self.re_place(location);
+        }
+        if let Some(live) = live {
+            self.research(live);
+        }
+    }
+
     /// Replaces the open document that has `document`'s path by
     /// `document` in place, one revision higher than it was: what
     /// `doc.reload` does. Every location in it is re-anchored from the
@@ -1336,6 +1386,35 @@ fn keeps_places(document: &Document) -> bool {
     document.kind == DocumentKind::Directory
 }
 
+/// The lines of a list's entries, by what makes two of them one: the text
+/// and the link's target.
+struct Entries<'a>(HashMap<(&'a str, &'a str), usize>);
+
+impl<'a> Entries<'a> {
+    fn of(list: &'a Document) -> Entries<'a> {
+        let mut lines = HashMap::new();
+        for line in 1..=list.blocks.len() {
+            if let Some(entry) = entry_on(list, line) {
+                lines.entry(entry).or_insert(line);
+            }
+        }
+        Entries(lines)
+    }
+
+    /// The line of the entry that is on `line` of `list`.
+    fn line_of(&self, list: &'a Document, line: usize) -> Option<usize> {
+        self.0.get(&entry_on(list, line)?).copied()
+    }
+}
+
+/// The text and the link's target of the entry on `line` of `list`, whose
+/// blocks are its lines; `None` for a line with no link.
+fn entry_on(list: &Document, line: usize) -> Option<(&str, &str)> {
+    let block = list.blocks.get(line.checked_sub(1)?)?;
+    let mut spans = block.spans.iter();
+    spans.find_map(|span| Some((span.text.as_str(), span.link.as_ref()?.target.as_str())))
+}
+
 fn same_line_and_col(a: &Location, b: &Location) -> bool {
     (a.pos.line, a.pos.col) == (b.pos.line, b.pos.col)
 }
@@ -1682,6 +1761,101 @@ mod tests {
             ..View::default()
         };
         assert_eq!(open.location().unwrap().view, Some(kept));
+    }
+
+    /// The list `results:x` of `entries`, each its text and its target.
+    fn entries(entries: &[(&str, &str)]) -> Document {
+        let entries: Vec<_> = entries
+            .iter()
+            .map(|(text, target)| super::super::search::Entry {
+                text: (*text).to_owned(),
+                target: (!target.is_empty()).then(|| (*target).to_owned()),
+            })
+            .collect();
+        super::super::search::results_document("results:x".to_owned(), &entries)
+    }
+
+    /// `open`'s place in the list, and the top line of its view.
+    fn stands(open: &Open) -> (usize, usize, usize, Option<usize>) {
+        let location = open.location().unwrap();
+        let top = location.view.map(|view| view.top_line);
+        (
+            location.pos.line,
+            location.pos.col,
+            location.pos.offset,
+            top,
+        )
+    }
+
+    #[test]
+    fn a_list_refilled_keeps_the_entry_with_its_column_and_its_row() {
+        let mut open = Open::default();
+        open.jump_derived(entries(&[("one", "/a:1"), ("two", "/b:1"), ("more", "")]));
+        let second = open.current().unwrap().text.offset_to_pos(6).unwrap();
+        open.update(Some(second), Some(2), None);
+        open.marks_mut()
+            .set('a', Location::new("results:x", second))
+            .unwrap();
+        let (moved, revision) = (open.moved_generation(), open.current().unwrap().revision);
+
+        open.refill(entries(&[
+            ("one", "/a:1"),
+            ("new", "/aa:1"),
+            ("two", "/aa:2"),
+            ("two", "/b:1"),
+        ]));
+
+        assert_eq!(stands(&open), (4, 3, 14, Some(4)));
+        assert_eq!(
+            open.marks().get('a', Some("results:x")).unwrap().pos.line,
+            4
+        );
+        assert_eq!(open.current().unwrap().revision, revision + 1);
+        assert_eq!(open.moved_generation(), moved, "no move");
+        assert_eq!(open.history().entries().len(), 1);
+    }
+
+    #[test]
+    fn a_line_that_is_no_entry_of_the_list_refilled_stays_the_line_or_the_last() {
+        let full = [("one", "/a:1"), ("two", "/b:1"), ("more", "")];
+        for (now, line) in [
+            (&[("a", "/a:2"), ("b", ""), ("c", "")][..], 3),
+            (&full[..1], 1),
+        ] {
+            let mut open = Open::default();
+            open.jump_derived(entries(&full));
+            let third = open.current().unwrap().text.offset_to_pos(8).unwrap();
+            open.update(Some(third), None, None);
+
+            open.refill(entries(now));
+
+            assert_eq!(open.location().unwrap().pos.line, line);
+        }
+    }
+
+    #[test]
+    fn the_same_list_refilled_is_left_as_it_is() {
+        let list = [("one", "/a:1"), ("two", "/b:1")];
+        let mut open = Open::default();
+        open.jump_derived(entries(&list));
+        let (generation, edition) = (open.generation(), open.edition());
+
+        open.refill(entries(&list));
+
+        assert_eq!((open.generation(), open.edition()), (generation, edition));
+    }
+
+    #[test]
+    fn the_matches_highlighted_in_a_list_stay_highlighted_when_it_is_refilled() {
+        let mut open = searching("results:x");
+        let live = open.end_search().unwrap();
+        open.accepted(live);
+
+        open.refill(entries(&[("x", "/a:1"), ("x", "/a:2"), ("ab", "/b:1")]));
+
+        let first = open.highlights(0..9).unwrap().first();
+        assert_eq!(first.map(|found| found.start.offset), Some(4));
+        assert_eq!(open.location().unwrap().pos.line, 1);
     }
 
     /// `open` with the document `path` searched for `ab`, begun at its

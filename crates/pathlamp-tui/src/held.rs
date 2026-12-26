@@ -26,7 +26,7 @@ use pathlamp_text::Pos;
 
 use crate::place::LeftOn;
 use crate::view::DocView;
-use crate::window::row_holding;
+use crate::window::{drawn_in_table_row, row_showing};
 
 /// Where a view stands: its cursor and top layout lines (counted in the
 /// whole layout), its horizontal scroll, the offset of its column cursor (in
@@ -430,7 +430,7 @@ impl DocView {
         let start = |row: usize| self.layout.lines[row].source.start.offset;
         let text = self.text.as_ref().and_then(|text| text.line_text(line));
         let shown = line.saturating_add_signed(held.shown);
-        text.and_then(|text| row_holding(&self.layout, shown, text.start + held.at))
+        text.and_then(|text| row_showing(&self.layout, shown, text.start + held.at))
             .is_some_and(|row| start(row) == start(self.cursor))
     }
 
@@ -559,7 +559,8 @@ impl DocView {
     pub(crate) fn placed_in_row(&self) -> Option<usize> {
         let source = &self.layout.lines.get(self.cursor)?.source;
         let (global, offset) = self.placed?;
-        let shows = (source.start.offset..=source.end.offset).contains(&offset);
+        let shows = (source.start.offset..=source.end.offset).contains(&offset)
+            || drawn_in_table_row(&self.layout, self.cursor, offset) == Some(self.cursor);
         (global == self.global_cursor() && shows).then_some(offset)
     }
 }

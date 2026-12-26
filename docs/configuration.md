@@ -841,6 +841,12 @@ one row for each result, scrolled sideways in the same way, and wraps it
 again. A markdown document is not changed by the option: its paragraphs
 wrap, and its tables and code blocks keep their own choice.
 
+A table that is too wide even with its cells wrapped scrolls sideways,
+with its first column in place, unless that leaves fewer than 9 columns
+for the others. Where one very long cell would add far more blanks to the
+other rows than the table has text, that cell is wrapped as well, and the
+table still scrolls.
+
 ### Line numbers
 
 `view.line_numbers = true` (or `-N`) draws a numbered gutter in front of
@@ -1372,8 +1378,14 @@ fifty files is done before the word shows). When the index is there the
 viewer asks again by itself, unless you pressed a key or used the mouse
 meanwhile (a resize does not count): the status line then says
 `indexed: N definitions` and the list is shown, or `indexed: no other
-definition` when the one followed is the only one. A list that was
-shown is built again in place, and going back leaves it as before. If
+definition` when the one followed is the only one. A list of several is
+filled in where it is, also when you have moved in it: the cursor stays
+on its entry, and only leaving the list cancels. With a prompt open it is
+filled in when the prompt closes. When another project was indexed
+meanwhile, the list keeps its entries, and its own project is indexed
+again. What you type after `:` is asked again
+as what a key asks, except a name not found yet, whose line stays in the
+prompt for `enter`. If
 the index cannot be built, the status line says why. A script's
 `sym.definition` is not asked again: it has `complete`.
 A name nothing defines is error 1001, whose message says when the
@@ -1417,8 +1429,8 @@ scope or type: a common name lists the uses of every definition that
 shares it. Files without a rule file have no uses to list. Until the
 project is indexed the list is what the open documents hold, and its
 last line says `(indexing: there may be more references)`; the viewer
-asks again when the index is there, as for definitions, and the status
-line says `indexed: N references`. A name used nowhere is a list with
+fills it in when the index is there, as a list of definitions, and the
+status line says `indexed: N references`. A name used nowhere is a list with
 the one line `no references to <name>`. Beyond 200 uses the last line
 counts the rest.
 
@@ -1556,6 +1568,10 @@ pathlamp ctl sym.callees name=run --wait
   replaces it; `ctl ... --wait` prints that.
 * Nothing known gives a list with the one line `no callers of <name>`
   (or `no callees of <name>`).
+* Until the project is indexed the list says that it is indexing and
+  that there may be more; a viewer fills it in when the index is there,
+  as it does references, and the status line says `indexed: N callers`
+  (or `callees`).
 
 ## User commands
 

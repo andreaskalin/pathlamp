@@ -604,6 +604,7 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
                 cancel_detection(context, &path);
                 cancel_formatting(context, &path);
                 super::preview::cancel(context, &path);
+                super::sym::forget_list(context.registry_mut(), &path);
                 bus.publish("doc.closed", json!({"path": path}));
                 Ok(Empty {})
             } else {

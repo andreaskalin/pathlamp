@@ -14,12 +14,20 @@ so that a red run means something.
 * The test measures each time once, and the runner has it beside other test programs. A timing
   test runs alone (`_budget` in the name, or the list in `xtask/src/runner.rs`), and takes the
   fastest of several.
+* **Another, 2026-12-26**, here, in a full `ci` beside other builds: `many_rows_that_start_elsewhere_than_the_header`
+  (`crates/pathlamp-markdown/tests/cells_budget.rs`), 601 ms with a bound of 600, the only one of 1,049
+  programs; 5 runs of 5 passed right after. Load 43 on 30 CPUs: builds and random walks of four other
+  worktrees. It runs alone and takes the fastest of several, but all
+  the short ones first and then the long ones: a lull and then a busy stretch looks like slow code.
+  The two are to be measured in turns, and the tests with the same helper too.
 * Other tests that compare times outside that rule are looked for at the same time.
 
 ## Acceptance criteria
 
 - [ ] The two timing tests of `ansi_review.rs` run alone and measure the fastest of several; a
       quadratic parser still fails them (tried with one).
+- [ ] The tests that compare a short run with a long one measure them in turns (`cells_budget.rs` and
+      those like it).
 - [ ] The other timing tests of the workspace that do not run alone are listed here, and mended.
 
 ## Execution notes

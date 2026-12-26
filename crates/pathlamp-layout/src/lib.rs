@@ -220,6 +220,8 @@ pub enum TableStage {
     /// horizontal scroll with the header and first column frozen: the
     /// columns cannot meet their floors, or a wrapped row would be
     /// taller than [`TALL_ROW`](crate::TALL_ROW).
+    /// Where the padding would be far out of proportion to the table's
+    /// source, the columns are capped and the wider cells wrap.
     Scroll,
 }
 

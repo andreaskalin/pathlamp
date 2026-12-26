@@ -21,12 +21,19 @@
   **before** the merge, with random sequences compared with `main`, as for
   every change to the view; `red` for the implementer's own red commits;
   `ci`; merge; a demo file for Andreas.
-* **Agreed 2026-12-26, 15:30:** nothing of this session builds until the
-  other says that table-padding-cost is in `main` and its worktree is
-  deleted. Then `main` is merged into `mermaid-diagrams` and the
-  implementer starts; its brief is written. Meanwhile an agent reads
-  markdown-as-written and mermaid-source against the code; what it finds
-  goes into an "Adjusted" section of each.
+* **Since table-padding-cost came to `main` (2026-12-26):** `main` is
+  merged into `mermaid-diagrams` (`e5d8c421`) and an opus implementer is at
+  work there. See `git log` in the worktree for how far it is.
+* **picture-capability runs beside it**, since it is in pathlamp-term
+  alone: branch of that name in `../pathlamp-wt/pictures`. Contract
+  `7d88c26f`, tests up to `3a64ad84` (32 fail), read by the orchestrator; an
+  opus implementer is at work. **`xtask red` has not been run on its tests
+  yet**: run it in a worktree of its own when the build slot is free.
+* **The next two stories are adjusted against the code** and split: see
+  "Adjusted" in markdown-as-written and mermaid-source. For the
+  implementer of mermaid-diagrams: `drawn_search_copy.rs` pins what
+  mermaid-copy and mermaid-source will change; colours of the code
+  (`tokens.rs`) and marks of a search must not be painted on a drawing.
 * **Disk:** a red run over the viewer took 170 GB in the usual way, and 47
   GB for seven commits without debug information and incremental builds
   (`CARGO_PROFILE_DEV_DEBUG=0 CARGO_PROFILE_TEST_DEBUG=0
@@ -47,11 +54,13 @@
     tui `view.rs`, `held.rs`, `front_end.rs`; pathlamp `render.rs`;
     `docs/configuration.md`.
   * A row wider than the screen scrolls by `DocView::shown_columns`.
-* `crates/pathlamp-tui/src/reload.rs` belongs to callers-list-fills-itself
-  (the other session) until that is merged: ask before touching it.
-* **Next stories, in order:** markdown-as-written (`=`), mermaid-source,
-  then the pictures. The other parts of 0.4 are core 6 (the technical
-  debt, not later than 0.4), tui 10 and tui 13.
+* callers-list-fills-itself (the other session) changes `indexing.rs`,
+  `prompt.rs` and `front_end.rs` in pathlamp-tui, and `open.rs` and
+  `commands/sym` in the core. Ask before touching `reload.rs`.
+* **Next stories, in order:** markdown-as-written (`=`), mermaid-copy,
+  mermaid-source, markdown-source-colours, then the pictures. The other
+  parts of 0.4 are core 6 (the technical debt, not later than 0.4), tui 10
+  and tui 13.
 
 ## Decided by Andreas
 

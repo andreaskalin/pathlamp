@@ -40,6 +40,7 @@ use serde_json::{Value, json};
 use tui_input::{Input, InputRequest};
 use unicode_segmentation::UnicodeSegmentation;
 
+use crate::indexing::{Noted, noted_answer};
 use crate::status::{clean, ellipsis, text_width, truncate_left};
 use crate::style::cell_style;
 use crate::view::ViewState;
@@ -139,6 +140,9 @@ pub struct PromptState {
     /// Whether a search was accepted and the view has not caught up
     /// with its jump yet ([`crate::search_mode`]).
     searched: bool,
+    /// What the line last run asked, when its answer was not complete
+    /// ([`crate::indexing`]).
+    asked: Option<Noted>,
 }
 
 /// The names of the `search.tree` options a project prompt has.
@@ -574,6 +578,7 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
         ),
         |ctx: &mut Context<'_, PromptState>, _: NoParams| {
             let line = ctx.state_mut().open_line()?;
+            ctx.state_mut().asked = None;
             if ctx.state_mut().kind == PromptKind::Panes {
                 return panes::accept(ctx);
             }
@@ -596,9 +601,12 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             let prompt = ctx.state_mut();
             let origin = prompt.origin.take();
             prompt.open = false;
-            match ctx.dispatch(&method, params) {
+            let ran = ctx.dispatch(&method, params.clone());
+            let asked = noted_answer(&method, &params, &ran);
+            match ran {
                 Ok(_) => {
                     let prompt = ctx.state_mut();
+                    prompt.asked = asked;
                     prompt.accept(&line);
                     mirror(ctx);
                     Ok(Accepted { job: None })
@@ -1032,6 +1040,12 @@ pub(crate) fn leaves_cursor_mode(session: &mut Session) -> bool {
     session
         .state_mut::<PromptState>()
         .is_some_and(|prompt| prompt.open && prompt.kind != PromptKind::Search)
+}
+
+/// What the line that `prompt.accept` last ran asked, when its answer was
+/// not complete.
+pub(crate) fn take_asked(session: &mut Session) -> Option<Noted> {
+    session.state_mut::<PromptState>()?.asked.take()
 }
 
 /// Whether a search was accepted since this was last asked.
