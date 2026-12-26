@@ -55,7 +55,7 @@ use crate::watch::has_file;
 
 mod pick;
 
-pub use pick::{PaneJob, PaneRow, PaneSend, listed_panes};
+pub use pick::{PairedSend, PaneJob, PaneRow, PaneSend, listed_panes, send_to_paired};
 
 /// What the sending commands work on: the tables and the templates in
 /// effect, the pane of each tool (set with `user.send_pane`, never
@@ -1297,17 +1297,37 @@ fn send_selection(ctx: &mut Context<'_, SendTargets>, params: SendParams) -> Res
         sent.text = Some(body.as_str().to_owned());
         return Ok(sent);
     }
-    let mut call = json!({"text": rendered.text});
-    if let Some(pane) = &pane {
-        call["pane"] = json!(pane);
-    }
-    let handle = ctx.dispatch(&name, call)?;
+    let handle = deliver(ctx, tool, &template, &rendered.text, pane.as_deref())?;
     sent.job = handle["job"].as_str().map(str::to_owned);
     sent.state = handle["state"].as_str().map(str::to_owned);
-    let slot = ctx.state_mut();
-    slot.last_target = Some(tool);
-    slot.last_template = Some(template);
     Ok(sent)
+}
+
+/// Sends `text`, made of `template`, through `user.send_<tool>`, to `pane`
+/// or the one set, and remembers both for the next send. Returns the job's
+/// handle.
+fn deliver<S: 'static>(
+    ctx: &mut Context<'_, S>,
+    tool: Tool,
+    template: &str,
+    text: &str,
+    pane: Option<&str>,
+) -> Result<Value, Error> {
+    let mut call = json!({ "text": text });
+    if let Some(pane) = pane {
+        call["pane"] = json!(pane);
+    }
+    let handle = ctx.dispatch(&send_command(tool), call)?;
+    remember(ctx.registry_mut(), tool, template);
+    Ok(handle)
+}
+
+/// Makes `tool` and `template` the ones the next send takes.
+fn remember(registry: &mut Registry, tool: Tool, template: &str) {
+    if let Some(slot) = registry.state_mut::<SendTargets>() {
+        slot.last_target = Some(tool);
+        slot.last_template = Some(template.to_owned());
+    }
 }
 
 /// The command that sends through `tool`.
@@ -1356,16 +1376,22 @@ fn choose_target(slot: &SendTargets, params: &SendParams) -> Result<Tool, Error>
     let paired = with_pane(slot);
     match paired[..] {
         [only] => Tool::named(only).ok_or_else(|| unknown_target(only)),
-        _ => Err(Error::unavailable(
-            "send.no_target",
-            if paired.is_empty() {
-                format!("no pane is set; set one with `{SEND_PANE} tool=... pane=...`")
-            } else {
-                format!("`user.send` needs a `target`: panes are set for {paired:?}")
-            },
-        )
-        .with_data("targets", json!(paired))),
+        _ => Err(no_one_target(&paired)),
     }
+}
+
+/// 1004 for a send that names no tool, with the panes of `paired`, none or
+/// several, set.
+fn no_one_target(paired: &[&str]) -> Error {
+    Error::unavailable(
+        "send.no_target",
+        if paired.is_empty() {
+            format!("no pane is set; set one with `{SEND_PANE} tool=... pane=...`")
+        } else {
+            format!("`user.send` needs a `target`: panes are set for {paired:?}")
+        },
+    )
+    .with_data("targets", json!(paired))
 }
 
 /// The template to render: the one named, else the last used, else

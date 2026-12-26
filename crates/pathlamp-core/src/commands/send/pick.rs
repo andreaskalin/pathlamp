@@ -172,20 +172,124 @@ impl PaneSend {
         let handle = run_calls_chained(registry, calls, &name, vec![inspect])?;
         let template = self.template.clone();
         after(registry, &handle, move |registry, result| {
-            if result["exit"] == 0
-                && let Some(slot) = registry.state_mut::<SendTargets>()
-            {
-                slot.last_target = Some(tool);
-                slot.last_template = Some(template);
+            if result["exit"] == 0 {
+                remember(registry, tool, &template);
             }
             sent_to(result, &place)
         });
         Ok(PaneJob::new(handle, stage))
     }
+
+    /// Why the pane this went to was refused, when `error`, what its job
+    /// ended with, says that it was gone or ran something else than when
+    /// it was paired. Nothing was pasted then.
+    pub fn refusal(&self, error: &Value) -> Option<String> {
+        let data = &error["data"];
+        let text = |key: &str| data[key].as_str().unwrap_or_default();
+        let pane = shown(text("pane"));
+        match data["kind"].as_str()? {
+            "send.pane_gone" => Some(gone(&pane, self.tool)),
+            "send.pane_changed" => Some(changed(
+                &pane,
+                "when it was paired",
+                text("recorded"),
+                text("now"),
+            )),
+            _ => None,
+        }
+    }
+}
+
+/// What [`send_to_paired`] came to.
+pub enum PairedSend {
+    /// No pane is paired, and nothing was done.
+    NotPaired,
+    /// A declaration replaces `user.send`, and was run: its handle.
+    Declared(Value),
+    /// The send was started: its handle, and the text, for another pane
+    /// should this one be refused ([`PaneSend::refusal`]).
+    Started {
+        handle: Value,
+        tool: &'static str,
+        send: PaneSend,
+    },
+}
+
+/// `user.send` for a client that has a list to offer when no pane is
+/// paired: renders `template` with the selection, once, and sends it to
+/// the pane that is paired. Error as `user.send`.
+pub fn send_to_paired<S: 'static>(
+    ctx: &mut Context<'_, S>,
+    template: Option<&str>,
+) -> Result<PairedSend, Error> {
+    if is_declared(ctx.registry_mut(), SEND) {
+        let mut params = json!({});
+        if let Some(template) = template {
+            params["template"] = template.into();
+        }
+        return ctx.dispatch(SEND, params).map(PairedSend::Declared);
+    }
+    let registry = ctx.registry_mut();
+    let own = multiplexer(registry).ok();
+    let slot = registry
+        .state::<SendTargets>()
+        .ok_or_else(|| Error::internal("rpc.missing_state", "the send slot is missing"))?;
+    let Some(tool) = paired_tool(slot, own)? else {
+        return Ok(PairedSend::NotPaired);
+    };
+    let template = choose_template(slot, template)?;
+    let rendered = render_selection(ctx, &template)?;
+    let handle = deliver(ctx, tool, &template, &rendered.text, None)?;
+    Ok(PairedSend::Started {
+        handle,
+        tool: tool.table(),
+        send: PaneSend {
+            tool,
+            template,
+            body: Body::new(&rendered.text),
+        },
+    })
+}
+
+/// The tool whose pane is the paired one: the last used, else the only
+/// one with a pane, else `own`, the multiplexer the viewer runs in. `None`
+/// when no tool has a pane; the error of `user.send` when several have and
+/// none of these is among them.
+fn paired_tool(slot: &SendTargets, own: Option<Tool>) -> Result<Option<Tool>, Error> {
+    let paired = with_pane(slot);
+    let has_pane = |tool: &Tool| paired.contains(&tool.table());
+    if let Some(last) = slot.last_target.filter(has_pane) {
+        return Ok(Some(last));
+    }
+    match paired[..] {
+        [] => Ok(None),
+        [only] => Ok(Tool::named(only)),
+        _ => match own.filter(has_pane) {
+            Some(own) => Ok(Some(own)),
+            None => Err(no_one_target(&paired)),
+        },
+    }
+}
+
+/// What is said of a pane that is not there any more. This and
+/// [`changed`] begin with the pane, for the line they are read on.
+fn gone(id: &str, tool: Tool) -> String {
+    format!(
+        "{id} is no pane of this `{}` session any more",
+        tool.table()
+    )
+}
+
+/// What is said of a pane that ran `before` then, `when`, and now `now`.
+fn changed(id: &str, when: &str, before: &str, now: &str) -> String {
+    format!(
+        "{id} ran `{}` {when} and now runs `{}`",
+        shown(before),
+        shown(now)
+    )
 }
 
 /// The pane of `row` among `listed`, when it runs what the row showed.
-/// The messages begin with the pane, for the line they are read on.
 fn as_shown<'a>(
     listed: &'a [panes::Pane],
     row: &PaneRow,
@@ -193,23 +297,13 @@ fn as_shown<'a>(
 ) -> Result<&'a panes::Pane, Error> {
     let id = &row.id;
     let Some(found) = panes::find(listed, id) else {
-        return Err(Error::unavailable(
-            "send.pane_gone",
-            format!(
-                "{id} is no pane of this `{}` session any more",
-                tool.table()
-            ),
-        )
-        .with_data("pane", id.as_str().into()));
+        return Err(Error::unavailable("send.pane_gone", gone(id, tool))
+            .with_data("pane", id.as_str().into()));
     };
     if found.command != row.command {
         return Err(Error::unavailable(
             "send.pane_changed",
-            format!(
-                "{id} ran `{}` in the list and now runs `{}`",
-                shown(&row.command),
-                shown(&found.command)
-            ),
+            changed(id, "in the list", &row.command, &found.command),
         )
         .with_data("pane", id.as_str().into())
         .with_data("recorded", row.command.as_str().into())
@@ -231,4 +325,54 @@ pub fn listed_panes(result: &Value) -> Option<Vec<PaneRow>> {
         paired: pane["paired"] == true,
     });
     Some(rows.collect())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn slot(paired: &[Tool], last_target: Option<Tool>) -> SendTargets {
+        let slot = SendTargets {
+            last_target,
+            ..SendTargets::default()
+        };
+        for &tool in paired {
+            let mut pairs = lock(&slot.pairs);
+            let ticket = pairs.start();
+            pairs.finish(Pair {
+                ticket,
+                tool,
+                pane: "1".to_owned(),
+                command: None,
+            });
+        }
+        slot
+    }
+
+    #[test]
+    fn the_paired_tool_is_the_last_used_the_only_one_or_the_multiplexer() {
+        use Tool::{Kitty, Tmux, Wezterm, Zellij};
+        for (paired, last, own, wanted) in [
+            (&[][..], None, Some(Zellij), None),
+            (&[Kitty], None, Some(Zellij), Some(Kitty)),
+            (&[Kitty, Zellij], Some(Kitty), Some(Zellij), Some(Kitty)),
+            (&[Kitty, Zellij], None, Some(Zellij), Some(Zellij)),
+            // A send with a `pane` of its own used a tool that has none.
+            (&[], Some(Wezterm), Some(Zellij), None),
+            (&[Kitty], Some(Wezterm), Some(Zellij), Some(Kitty)),
+            (&[Kitty, Tmux], Some(Wezterm), Some(Tmux), Some(Tmux)),
+        ] {
+            let tool = paired_tool(&slot(paired, last), own).unwrap();
+            assert!(tool == wanted, "{paired:?} {last:?} {own:?}: {tool:?}");
+        }
+    }
+
+    #[test]
+    fn several_paired_and_none_of_them_the_multiplexer_s_is_no_target() {
+        let slot = slot(&[Tool::Kitty, Tool::Wezterm], None);
+        for own in [None, Some(Tool::Zellij)] {
+            let error = paired_tool(&slot, own).unwrap_err();
+            assert_eq!(error.kind(), "send.no_target");
+        }
+    }
 }
