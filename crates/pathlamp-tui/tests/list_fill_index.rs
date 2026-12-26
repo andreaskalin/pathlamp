@@ -21,11 +21,16 @@ fn jobs(f: &mut Fixture) -> Vec<Value> {
 }
 
 /// Turns the loop until no `sym.index` job runs and none was started when
-/// the last one ended. Returns how many there have been.
+/// the last one ended. Returns how many there have been. `job.list` itself
+/// collects a job, and the viewer acts on its end after the answer, so it
+/// is asked twice.
 fn until_idle(f: &mut Fixture) -> usize {
+    let mut idle = 0;
     loop {
         let jobs = jobs(f);
-        if jobs.iter().all(|job| job["state"] != "running") {
+        let running = jobs.iter().any(|job| job["state"] == "running");
+        idle = if running { 0 } else { idle + 1 };
+        if idle == 2 {
             return jobs.len();
         }
         std::thread::yield_now();

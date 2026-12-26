@@ -8,7 +8,8 @@
 //!   filled in where it is ([`fill`]), whatever was done in it, unless
 //!   the reader or a script has left it; an open prompt delays that;
 //! * a definition that was followed, or not found, is asked again
-//!   ([`reask`]) unless the reader did anything or the session moved.
+//!   ([`reask`]) unless the reader did anything or the session moved; one
+//!   asked in a list is, and the list is filled in too.
 //!
 //! What a script asks is answered once: its answer says `complete`.
 //!
@@ -38,8 +39,9 @@ use crate::EventLoop;
 use crate::view::ViewState;
 
 /// What a key, or the `:` prompt, asked while the answer was not
-/// complete, noted to be asked again when a job it waits for is done: the
-/// `sym.index` job, and the job of a provider whose answer comes later.
+/// complete, and got no list for, noted to be asked again when a job it
+/// waits for is done: the `sym.index` job, and the job of a provider whose
+/// answer comes later.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Asked {
     /// One of [`COMMANDS`].
@@ -47,10 +49,9 @@ pub(crate) struct Asked {
     /// The name the answer was for.
     pub(crate) name: String,
     /// The path the question gave, else that of the document the reader
-    /// was in when the key was pressed.
+    /// was in when the key was pressed; in a list, the root of the project
+    /// the name was looked up in.
     pub(crate) document: String,
-    /// The path of the list the answer made, when it made one.
-    pub(crate) list: Option<String>,
     /// The session's location right after the answer: path and line.
     pub(crate) at: (String, usize),
     /// The jobs the answer waits for, each until it ends.
@@ -77,14 +78,27 @@ pub(crate) enum Due {
     Failed(String),
 }
 
-/// A list to be filled in, as soon as no prompt is open over it.
-#[derive(Debug, PartialEq, Eq)]
-struct Fill {
+/// The list that a key, or the `:` prompt, asked for while the answer was
+/// not complete, for as long as the reader has it in front.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct List {
     /// The path of the list, and the command that made it.
-    list: String,
+    path: String,
     command: String,
-    /// Whether it was a later job that ended, whose answer it is then.
-    upgrade: bool,
+    /// The jobs that will bring more, each until it ends.
+    jobs: Vec<String>,
+    /// The kind of job that ended, once one has: the list is to be filled
+    /// in, as soon as no prompt is open over it.
+    due: Option<Ended>,
+}
+
+/// The kind of job a list waited for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Ended {
+    /// `sym.index`, which was cancelled too: another may have replaced it.
+    Index,
+    /// A provider's, whose answer the list has then.
+    Later,
 }
 
 /// The `sym.index` jobs known to be running, and the client's
@@ -94,7 +108,7 @@ pub(crate) struct Indexing {
     jobs: BTreeSet<String>,
     asked: Option<Asked>,
     due: Option<Due>,
-    fill: Option<Fill>,
+    list: Option<List>,
     /// The session's `sym.*` events, once subscribed.
     events: Option<Receiver<Published>>,
     /// Whether [`listen`] has started its thread.
@@ -124,27 +138,37 @@ impl Indexing {
     /// Notes `asked`, in place of the one before.
     pub(crate) fn note(&mut self, asked: Asked) {
         self.asked = Some(asked);
-        self.fill = None;
-    }
-
-    /// Something else was asked: nothing noted is asked again.
-    fn forget(&mut self) {
-        self.asked = None;
     }
 
     /// The reader did something, with a key, the mouse or a paste: nothing
     /// is asked again but for a list, which waits until the reader leaves
     /// it ([`shows`](Self::shows)).
     pub(crate) fn acted(&mut self) {
-        self.asked.take_if(|asked| asked.list.is_none());
+        self.asked = None;
     }
 
     /// The session's current document is `path`: a list that is another
     /// was left, and is not filled in.
     fn shows(&mut self, path: Option<&str>) {
-        self.asked
-            .take_if(|asked| asked.list.is_some() && asked.list.as_deref() != path);
-        self.fill.take_if(|fill| Some(fill.list.as_str()) != path);
+        self.list.take_if(|list| Some(list.path.as_str()) != path);
+    }
+
+    /// What is noted was asked again, and put the reader `at` its answer:
+    /// the one candidate, `followed`, or a list, which waits as one then.
+    fn answered(&mut self, at: (String, usize), followed: bool) {
+        let Some(asked) = &mut self.asked else {
+            return;
+        };
+        if followed {
+            (asked.followed, asked.at) = (true, at);
+        } else {
+            self.list = self.asked.take().map(|asked| List {
+                path: at.0,
+                command: asked.command,
+                jobs: asked.jobs,
+                due: None,
+            });
+        }
     }
 
     /// Whether an answer is noted.
@@ -160,8 +184,37 @@ impl Indexing {
 
     /// A job the noted answer waits for ended: done asks again,
     /// cancelled and failed end the wait for it. A later job that
-    /// ended with its provider failed asks nothing: the answer stands.
+    /// ended with its provider failed asks nothing: the answer stands. A
+    /// list looks again also when the index job was cancelled.
     fn ended(&mut self, job: &str, event: &Published) {
+        self.list_waited(job, event);
+        self.asked_waited(job, event);
+    }
+
+    fn list_waited(&mut self, job: &str, event: &Published) {
+        let list = self.list.as_mut();
+        let Some(list) = list.filter(|list| list.jobs.iter().any(|awaited| awaited == job)) else {
+            return;
+        };
+        list.jobs.retain(|awaited| awaited != job);
+        let later = event.data["command"] != "sym.index";
+        match event.data["state"].as_str() {
+            Some("done") if later && event.data["result"].get("failed").is_some() => {}
+            Some("done") if later => list.due = Some(Ended::Later),
+            Some("done" | "cancelled") if !later => list.due = Some(Ended::Index),
+            Some("error") => self.due = Some(Due::Failed(failure(event))),
+            _ => {}
+        }
+        self.drop_settled();
+    }
+
+    /// Drops the list that waits for nothing any more.
+    fn drop_settled(&mut self) {
+        self.list
+            .take_if(|list| list.jobs.is_empty() && list.due.is_none());
+    }
+
+    fn asked_waited(&mut self, job: &str, event: &Published) {
         let Some(asked) = self
             .asked
             .as_mut()
@@ -170,7 +223,6 @@ impl Indexing {
             return;
         };
         let waited = asked.clone();
-        let fill = asked.list.clone();
         asked.jobs.retain(|awaited| awaited != job);
         let later = event.data["command"] != "sym.index";
         let result = &event.data["result"];
@@ -181,24 +233,14 @@ impl Indexing {
             }
             Some("done") if later => Some(Due::Upgrade(waited)),
             Some("done") => Some(Due::Reask(waited)),
-            Some("error") => {
-                let message = event.data["error"]["message"]
-                    .as_str()
-                    .unwrap_or("the index could not be built");
-                Some(Due::Failed(message.to_owned()))
-            }
+            Some("error") => Some(Due::Failed(failure(event))),
             _ => None,
         };
         if asked.jobs.is_empty() {
             self.asked = None;
         }
-        match (due, fill) {
-            (Some(Due::Reask(asked)), Some(list)) => self.fill = Some(Fill::of(list, asked, false)),
-            (Some(Due::Upgrade(asked)), Some(list)) => {
-                self.fill = Some(Fill::of(list, asked, true))
-            }
-            (Some(due), _) => self.due = Some(due),
-            (None, _) => {}
+        if due.is_some() {
+            self.due = due;
         }
     }
 
@@ -219,14 +261,10 @@ impl Indexing {
     }
 }
 
-impl Fill {
-    fn of(list: String, asked: Asked, upgrade: bool) -> Fill {
-        Fill {
-            list,
-            command: asked.command,
-            upgrade,
-        }
-    }
+/// Why the job of `event` failed.
+fn failure(event: &Published) -> String {
+    let message = event.data["error"]["message"].as_str();
+    message.unwrap_or("the index could not be built").to_owned()
 }
 
 fn view_of(session: &mut Session) -> &mut ViewState {
@@ -260,7 +298,8 @@ pub(crate) fn refresh(session: &mut Session) {
 }
 
 /// The answers a key's commands gave: the key is the reader acting, so
-/// what was noted goes, unless it is a list ([`Indexing::acted`]); and an
+/// what was noted goes, unless it is a list ([`Indexing::acted`]), which
+/// stays beside a question that got none; and an
 /// answer of one of [`COMMANDS`] that is not complete, `sym.not_found`
 /// included, is noted, with the jobs it waits for: the index job, and the
 /// later job the answer names. What the `:` prompt ran is noted as if the
@@ -274,12 +313,16 @@ pub(crate) fn keys_ran(session: &mut Session, ran: &[Ran], document: Option<Stri
         }
         noted_answer(&method, &params, result)
     });
+    view_of(session).indexing.acted();
     let Some(noted) = noted else {
-        view_of(session).indexing.acted();
         return;
     };
-    view_of(session).indexing.forget();
-    let Some(document) = noted.path.or(document) else {
+    let looked_up = |document: String| {
+        let line = view_of(session).active().position()?.line;
+        let root = session.project_in_list(&document, line);
+        Some(root.map_or(document, |root| root.to_string_lossy().into_owned()))
+    };
+    let Some(document) = noted.path.or_else(|| document.and_then(looked_up)) else {
         return;
     };
     let Some(at) = place(session) else {
@@ -295,17 +338,25 @@ pub(crate) fn keys_ran(session: &mut Session, ran: &[Ran], document: Option<Stri
     if jobs.is_empty() {
         return;
     }
-    let asked = Asked {
+    let indexing = &mut view_of(session).indexing;
+    if noted.found && !noted.followed {
+        indexing.list = Some(List {
+            path: at.0,
+            command: noted.command,
+            jobs,
+            due: None,
+        });
+        return;
+    }
+    indexing.note(Asked {
         command: noted.command,
         name: noted.name,
         document,
-        list: (noted.found && !noted.followed).then(|| at.0.clone()),
         at,
         jobs,
         found: noted.found,
         followed: noted.followed,
-    };
-    view_of(session).indexing.note(asked);
+    });
 }
 
 /// The commands whose answers are asked again.
@@ -421,11 +472,10 @@ pub(crate) fn reask(session: &mut Session) {
     let message = match session.dispatch(&asked.command, params) {
         Err(error) => Some(error.message().to_owned()),
         Ok(result) => {
-            if let (Some(at), Some(noted)) = (place(session), &mut view_of(session).indexing.asked)
-            {
-                noted.followed = result["followed"] == true;
-                noted.list = (!noted.followed).then(|| at.0.clone());
-                noted.at = at;
+            if let Some(at) = place(session) {
+                view_of(session)
+                    .indexing
+                    .answered(at, result["followed"] == true);
             }
             if upgrade {
                 Some(upgraded(&asked.command, &result))
@@ -442,27 +492,45 @@ pub(crate) fn reask(session: &mut Session) {
 /// Fills in the list the reader has in front, when a job its answer waited
 /// for has ended: the session makes it again in place
 /// (`Session::fill_list`), and the view shows it as it shows a reloaded
-/// document. Not under an open prompt, which was opened over the list as it
+/// document. It waits for the jobs that the session says will bring more
+/// then. Not under an open prompt, which was opened over the list as it
 /// was: once that has closed, if the list is still there. Called when the
-/// view has followed the session, whose place in the list is the view's.
+/// view has followed the session, whose place in the list is the view's. A
+/// list that [`reask`] has just left is filled in behind.
 pub(crate) fn fill(session: &mut Session) {
-    if view_of(session).indexing.fill.is_none() || crate::prompt::is_open(session) {
+    let due = |list: &List| list.due.map(|due| (list.clone(), due));
+    let Some((mut list, due)) = view_of(session).indexing.list.as_ref().and_then(due) else {
+        return;
+    };
+    if crate::prompt::is_open(session) {
         return;
     }
-    let Some(fill) = view_of(session).indexing.fill.take() else {
-        return;
-    };
-    crate::front_end::report_view(session);
-    let message = match session.fill_list(&fill.list) {
-        None => None,
-        Some(Err(error)) => Some(error.message().to_owned()),
-        Some(Ok(filled)) if fill.upgrade => {
-            Some(from_source(&filled.source, &fill.command, filled.entries))
+    let is_shown = current_path(session).as_ref() == Some(&list.path);
+    if is_shown {
+        crate::front_end::report_view(session);
+    }
+    let message = match session.fill_list(&list.path) {
+        None => {
+            list.jobs.clear();
+            None
         }
-        Some(Ok(filled)) => filled
-            .complete
-            .then(|| indexed(&fill.command, filled.entries)),
+        Some(Err(error)) => Some(error.message().to_owned()),
+        Some(Ok(filled)) => {
+            list.jobs = filled.awaits;
+            match due {
+                Ended::Later => Some(from_source(&filled.source, &list.command, filled.entries)),
+                Ended::Index if filled.complete => Some(indexed(&list.command, filled.entries)),
+                Ended::Index => None,
+            }
+        }
     };
+    list.due = None;
+    let indexing = &mut view_of(session).indexing;
+    indexing.list = Some(list);
+    indexing.drop_settled();
+    if !is_shown {
+        return;
+    }
     crate::view::follow(session);
     if let Some(message) = message {
         view_of(session).set_message(Some(message));
@@ -556,7 +624,6 @@ mod tests {
             command: "sym.definition".into(),
             name: "helper".into(),
             document: "/p/main.rs".into(),
-            list: None,
             at: ("/p/main.rs".into(), 1),
             jobs: vec![job.into()],
             found: true,
@@ -590,7 +657,7 @@ mod tests {
         let mut indexing = Indexing::default();
         indexing.note(asked("job-1"));
         assert!(indexing.is_noted());
-        indexing.forget();
+        indexing.acted();
         assert!(!indexing.is_noted());
         indexing.take(&finished("job-1", "done"));
         assert_eq!(indexing.due(), None);
@@ -780,25 +847,56 @@ mod tests {
         assert_eq!(from_source("double", "sym.callees", 1), "double: 1 callee");
     }
 
+    fn waiting(jobs: &[&str]) -> Indexing {
+        Indexing {
+            list: Some(List {
+                path: "results:x".into(),
+                command: "sym.callers".into(),
+                jobs: jobs.iter().map(|job| (*job).to_owned()).collect(),
+                due: None,
+            }),
+            ..Indexing::default()
+        }
+    }
+
     #[test]
     fn a_list_waits_until_it_is_left_whatever_the_reader_does_in_it() {
-        let list = Asked {
-            list: Some("results:x".into()),
-            ..asked("job-1")
-        };
-        let mut indexing = Indexing::default();
-        indexing.note(list.clone());
+        let mut indexing = waiting(&["job-1"]);
+        indexing.note(asked("job-1"));
         indexing.acted();
-        indexing.shows(Some("results:x"));
-        assert!(indexing.is_noted());
-        indexing.shows(Some("/p/main.rs"));
         assert!(!indexing.is_noted());
-
-        indexing.note(list);
+        indexing.shows(Some("results:x"));
+        assert!(indexing.list.is_some());
         indexing.take(&finished("job-1", "done"));
         assert_eq!(indexing.due(), None);
-        assert!(indexing.fill.is_some());
-        indexing.shows(None);
-        assert!(indexing.fill.is_none(), "left before it was filled in");
+        assert_eq!(indexing.list.as_ref().unwrap().due, Some(Ended::Index));
+        indexing.shows(Some("/p/main.rs"));
+        assert!(indexing.list.is_none(), "left before it was filled in");
+    }
+
+    #[test]
+    fn a_list_looks_again_when_its_index_job_was_cancelled_but_not_when_a_later_one_was() {
+        let mut indexing = waiting(&["job-1", "job-2"]);
+        let mut later = finished("job-2", "cancelled");
+        later.data["command"] = json!("sym.callers");
+        indexing.take(&later);
+        let list = indexing.list.as_ref().unwrap();
+        assert_eq!((list.jobs.len(), list.due), (1, None));
+        indexing.take(&finished("job-1", "cancelled"));
+        assert_eq!(indexing.list.as_ref().unwrap().due, Some(Ended::Index));
+
+        let mut indexing = waiting(&["job-2"]);
+        indexing.take(&later);
+        assert!(indexing.list.is_none(), "nothing more will come");
+    }
+
+    #[test]
+    fn a_list_whose_index_failed_waits_no_more_and_its_message_is_told() {
+        let mut indexing = waiting(&["job-1"]);
+        let mut event = finished("job-1", "error");
+        event.data["error"] = json!({"code": 1000, "message": "the index broke"});
+        indexing.take(&event);
+        assert!(indexing.list.is_none());
+        assert_eq!(indexing.due(), Some(Due::Failed("the index broke".into())));
     }
 }
