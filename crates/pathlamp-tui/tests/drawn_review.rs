@@ -229,3 +229,84 @@ fn every_drawing_comes_by_itself() {
         turn_until_shown(&mut v.view, &format!("│ B{n} │"));
     }
 }
+
+fn line_and_row(v: &mut Viewer) -> (u64, usize) {
+    let (line, row, _) = at(v);
+    (line, row)
+}
+
+fn settled(text: &str) -> Viewer {
+    let size = Size {
+        width: 40,
+        height: 14,
+    };
+    let mut v = viewer(
+        text,
+        Setup {
+            size,
+            ..Setup::default()
+        },
+    );
+    settle(&mut v.view);
+    v
+}
+
+fn numbered(name: &str) -> String {
+    (0..12).map(|n| format!("{name} {n}\n\n")).collect()
+}
+
+/// The cursor mode on a lower row of a drawing, the diagram is taken out
+/// of the file, then the window is made wider: only the last is no reason
+/// for another line. Without the cursor mode, and on row 0, it stays.
+#[test]
+fn a_diagram_that_is_gone_leaves_no_row_behind() {
+    for column in [false, true] {
+        let mut v = settled(&format!(
+            "{}{}\n{}",
+            numbered("before"),
+            fenced(AB),
+            numbered("after")
+        ));
+        if column {
+            ok(&mut v.view, "view.column", json!({}));
+        }
+        ok(&mut v.view, "view.cursor", json!({"line": 26}));
+        ok(
+            &mut v.view,
+            "view.scroll",
+            json!({"unit": "line", "count": 3}),
+        );
+        std::fs::write(&v.path, numbered("before") + &numbered("after")).unwrap();
+        ok(&mut v.view, "doc.reload", json!({}));
+        settle(&mut v.view);
+        let was = line_and_row(&mut v);
+        resize(&mut v.view, 50, 14);
+        assert_eq!(line_and_row(&mut v), was, "cursor mode {column}");
+    }
+}
+
+/// A script that asks for many widths of a diagram does not take the
+/// drawing the reader looks at.
+#[test]
+fn doc_draw_at_many_widths_leaves_the_drawing_shown() {
+    let mut v = settled(&fenced(AB));
+    v.gate.shut();
+    for width in 20..32 {
+        ok(
+            &mut v.view,
+            "doc.draw",
+            json!({"block": "b1", "width": width}),
+        );
+    }
+    v.gate.open();
+    std::thread::sleep(std::time::Duration::from_millis(200));
+    v.gate.shut();
+    for _ in 0..3 {
+        ok(&mut v.view, "view.info", json!({}));
+    }
+    let shown = body(&mut v.view);
+    assert!(
+        shown.iter().any(|row| row.contains("│ Alpha │")),
+        "{shown:#?}"
+    );
+}
