@@ -4,13 +4,17 @@
 //! process, then runs the timing tests one at a time, and the doc tests.
 
 use std::collections::HashSet;
+use std::io::{Read, Seek};
 use std::num::NonZeroUsize;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::{Mutex, mpsc};
 use std::thread;
+use std::time::{Duration, Instant};
 
 use serde_json::Value;
+
+use crate::died;
 
 /// One test executable cargo built.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -113,6 +117,9 @@ pub fn exe_command(exe: &TestExe, temp: Option<&Path>) -> Command {
 pub struct Job {
     pub name: String,
     pub command: Command,
+    /// Whether it is a test program that libtest runs, which ends with
+    /// a result line; the doc tests are not.
+    pub libtest: bool,
 }
 
 /// What one job did.
@@ -121,29 +128,95 @@ pub struct Finished {
     pub name: String,
     pub success: bool,
     pub output: String,
+    /// The line about a program that died or ended early.
+    pub died: Option<String>,
+}
+
+/// How long a program that died may take to list its tests.
+const LIST_LIMIT: Duration = Duration::from_secs(30);
+
+/// What `command` prints on standard output, where it succeeds within
+/// `limit`; `Err` says what it did instead. The output goes through a
+/// file, so that a full pipe cannot hold the program up.
+fn output_within(command: &mut Command, limit: Duration) -> Result<String, String> {
+    let cannot = |e: std::io::Error| format!("cannot run it: {e}");
+    let mut file = tempfile::tempfile().map_err(cannot)?;
+    let mut child = command
+        .stdin(Stdio::null())
+        .stdout(file.try_clone().map_err(cannot)?)
+        .stderr(Stdio::null())
+        .spawn()
+        .map_err(cannot)?;
+    let deadline = Instant::now() + limit;
+    let status = loop {
+        if let Some(status) = child.try_wait().map_err(cannot)? {
+            break status;
+        }
+        if Instant::now() >= deadline {
+            // It may have ended since; either way it is waited for.
+            let _ = child.kill();
+            let _ = child.wait();
+            return Err(format!("it ran longer than {limit:?}"));
+        }
+        thread::sleep(Duration::from_millis(10));
+    };
+    if !status.success() {
+        let ended = died::ended(status.code(), &status.to_string());
+        return Err(format!("it {ended}"));
+    }
+    let mut output = Vec::new();
+    file.rewind().map_err(cannot)?;
+    file.read_to_end(&mut output).map_err(cannot)?;
+    Ok(String::from_utf8_lossy(&output).into_owned())
+}
+
+/// The tests of the program that `command` has run, but the ignored
+/// ones: its own `--list`, with the same environment and directory.
+fn tests_of(command: &mut Command) -> Result<Vec<String>, String> {
+    command.arg("--list");
+    let mut names = died::listed_names(&output_within(command, LIST_LIMIT)?);
+    command.arg("--ignored");
+    let ignored = died::listed_names(&output_within(command, LIST_LIMIT)?);
+    names.retain(|name| !ignored.contains(name));
+    Ok(names)
 }
 
 /// Runs one job to its end, its standard output and then its standard
 /// error kept as its output.
 fn execute(mut job: Job) -> Finished {
-    match job.command.stdin(Stdio::null()).output() {
-        Ok(out) => Finished {
-            name: job.name,
-            success: out.status.success(),
-            output: format!(
-                "{}{}",
-                String::from_utf8_lossy(&out.stdout),
-                String::from_utf8_lossy(&out.stderr)
-            ),
-        },
-        Err(e) => Finished {
-            output: format!(
-                "cannot run {}: {e}\n",
-                Path::new(job.command.get_program()).display()
-            ),
-            name: job.name,
-            success: false,
-        },
+    let out = match job.command.stdin(Stdio::null()).output() {
+        Ok(out) => out,
+        Err(e) => {
+            return Finished {
+                output: format!(
+                    "cannot run {}: {e}\n",
+                    Path::new(job.command.get_program()).display()
+                ),
+                name: job.name,
+                success: false,
+                died: None,
+            };
+        }
+    };
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    let mut output = format!("{stdout}{}", String::from_utf8_lossy(&out.stderr));
+    let (code, shown) = (out.status.code(), out.status.to_string());
+    let died = if job.libtest {
+        died::judge(&job.name, code, &shown, &stdout, || {
+            tests_of(&mut job.command)
+        })
+    } else {
+        died::judge_other(&job.name, code, &shown)
+    };
+    // So that the line about it starts a line of its own.
+    if died.is_some() && !output.ends_with('\n') {
+        output.push('\n');
+    }
+    Finished {
+        success: out.status.success() && died.is_none(),
+        name: job.name,
+        output,
+        died,
     }
 }
 
@@ -200,6 +273,9 @@ pub fn summary(finished: &[Finished]) -> Result<String, String> {
     );
     for f in &failed {
         text.push_str(&format!("\n--- {} ---\n{}", f.name, f.output));
+        if let Some(line) = &f.died {
+            text.push_str(&format!("xtask: {line}\n"));
+        }
     }
     Err(text)
 }
@@ -233,6 +309,7 @@ pub fn test_workspace(
         parallel.push(Job {
             name: "doc tests".into(),
             command: doc,
+            libtest: false,
         });
     }
     let mut alone = Vec::new();
@@ -243,6 +320,7 @@ pub fn test_workspace(
         let job = Job {
             name: format!("{} {} ({})", exe.package, exe.target, exe.kind),
             command,
+            libtest: true,
         };
         if runs_alone(&exe) {
             alone.push(job);
@@ -518,7 +596,55 @@ mod tests {
         Job {
             name: name.into(),
             command,
+            libtest: false,
         }
+    }
+
+    #[test]
+    fn a_test_program_without_a_result_line_fails_and_is_said_to_have_ended_early() {
+        // `--list` passes and prints no result line.
+        let program = Job {
+            libtest: true,
+            ..job("early", true)
+        };
+        let finished = run(vec![program], vec![], 1, |_| {});
+        assert!(!finished[0].success);
+        let line = finished[0].died.as_deref().unwrap_or_default();
+        assert!(line.starts_with("early ended with exit status 0"), "{line}");
+        let report = summary(&finished).unwrap_err();
+        assert!(report.contains(line), "{report}");
+    }
+
+    #[test]
+    fn a_program_that_cannot_list_its_tests_is_said_not_to() {
+        let program = Job {
+            libtest: true,
+            ..job("odd", false)
+        };
+        let finished = run(vec![program], vec![], 1, |_| {});
+        let line = finished[0].died.as_deref().unwrap_or_default();
+        assert!(
+            line.ends_with("--list of it failed: it ended with exit status 101"),
+            "{line}"
+        );
+    }
+
+    /// Sleeps where the next test asks for it; else does nothing.
+    #[test]
+    fn a_sleeper_for_the_time_limit() {
+        if std::env::var_os("XTASK_SLEEPER").is_some() {
+            thread::sleep(Duration::from_secs(60));
+        }
+    }
+
+    #[test]
+    fn a_listing_that_takes_too_long_is_ended() {
+        let mut command = Command::new(std::env::current_exe().unwrap());
+        command
+            .args(["--exact", "runner::tests::a_sleeper_for_the_time_limit"])
+            .env("XTASK_SLEEPER", "1");
+        let got = output_within(&mut command, Duration::from_millis(500));
+        assert_eq!(got, Err("it ran longer than 500ms".to_string()));
     }
 
     #[test]
@@ -570,6 +696,7 @@ mod tests {
         let missing = Job {
             name: "missing".into(),
             command: Command::new(Path::new(ROOT).join("no-such-program")),
+            libtest: true,
         };
         let finished = run(vec![missing], vec![], 1, |_| {});
         assert!(!finished[0].success);
@@ -583,6 +710,7 @@ mod tests {
                 name: format!("t{i}"),
                 success: true,
                 output: String::new(),
+                died: None,
             })
             .collect();
         let ok = summary(&finished).unwrap();

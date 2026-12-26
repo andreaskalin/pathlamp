@@ -15,6 +15,7 @@ mod busy;
 mod canonicalize_grep;
 mod chosen;
 mod container;
+mod died;
 mod docs;
 mod fixtures;
 mod graph;
@@ -610,6 +611,9 @@ fn test(options: &Options) -> bool {
             let verdict = if finished.success { "ok" } else { "FAILED" };
             println!("xtask: test: {} {verdict}", finished.name);
             print!("{}", finished.output);
+            if let Some(line) = &finished.died {
+                println!("xtask: {line}");
+            }
         },
     );
     let report = match ran {

@@ -338,6 +338,10 @@ fn check(root: &Path, sha: &str, temp: &Path) -> Verdict {
             " and the doc tests"
         }
     );
+    let died: Vec<&String> = finished.iter().filter_map(|f| f.died.as_ref()).collect();
+    for line in &died {
+        println!("xtask: red: {sha}: {line}");
+    }
     if finished.iter().all(|f| f.success) {
         let mut names: Vec<&str> = finished.iter().map(|f| f.name.as_str()).collect();
         names.sort_unstable();
@@ -352,7 +356,12 @@ fn check(root: &Path, sha: &str, temp: &Path) -> Verdict {
         .collect();
     let failed = failed_tests(&stdout);
     if failed.is_empty() {
-        return Verdict::Bad("cargo test failed but no test is reported as failed".into());
+        let why = if died.is_empty() {
+            "cargo test failed but no test is reported as failed"
+        } else {
+            "no test is reported as failed, and a program that dies is no proof of red"
+        };
+        return Verdict::Bad(why.into());
     }
     match keep_evidence(root, &worktree.path, sha, &stdout) {
         Ok(dir) => println!(
