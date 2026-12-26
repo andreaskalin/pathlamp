@@ -55,6 +55,14 @@ so that I never type a pane id or a command to send code.
   * A pane refused at the pick (gone, changed, the viewer's own) sends nothing; the prompt is open
     again with the reason, the rows read anew and the same text kept. A list that cannot be read is
     an error told on the status line, and the prompt closes.
+  * **Settled after the review, 2026-12-26:** Enter takes only a row that the reader has seen selected
+    and chose. After a refused pick no row is selected: `down` selects the first, `up` the last, and
+    typing the first that matches; until then Enter sends nothing. So an Enter held down, or pressed
+    twice, never pastes into the shell an agent left behind, nor into the row that took its place.
+    Enter before the rows have been drawn once is as Enter while the list is read.
+  * Of several pairings under way the newest that **succeeds** holds: one that is refused, fails or is
+    taken back changes nothing, whenever it was started.
+  * A selection made with `V` or `v` is lost when a prompt opens: older, prompt-keeps-the-selection.
   * A send that fails after the pairing keeps the pairing, and is told as `user.send`'s.
   * The mouse works as in the file finder.
   * `user.send`'s memory of the last target and template is set by a delivery from here too.
