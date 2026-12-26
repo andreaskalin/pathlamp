@@ -29,7 +29,7 @@ pub fn as_written(document: &Document) -> Document {
 
 #[cfg(test)]
 mod tests {
-    use pathlamp_model::{BlockKind, DocumentKind};
+    use pathlamp_model::{BlockKind, DocumentKind, SpanKind};
     use pathlamp_text::TextStore;
 
     use super::*;
@@ -65,5 +65,47 @@ mod tests {
             })
             .collect();
         assert_eq!(lines, ["---", "t: 1", "---", "", "# T", "", "a", "b"]);
+    }
+    /// The text of each span with a link and the target, line by line.
+    fn linked(document: &Document) -> Vec<(usize, &str, &str)> {
+        let blocks = document.blocks.iter();
+        blocks
+            .flat_map(|block| &block.spans)
+            .map(|span| {
+                assert_eq!(span.kind, SpanKind::Token);
+                let (start, end) = (span.source.start, span.source.end);
+                assert_eq!(document.text.offset_to_pos(start.offset), Ok(start));
+                assert_eq!(document.text.offset_to_pos(end.offset), Ok(end));
+                assert_eq!(&document.text.text()[start.offset..end.offset], span.text);
+                let link = span.link.as_ref().expect("a span with a link");
+                (start.line, span.text.as_str(), link.target.as_str())
+            })
+            .collect()
+    }
+
+    #[test]
+    fn all_that_is_written_of_a_link_is_the_link_and_the_inner_one_has_its_own() {
+        let rendered = markdown(
+            "\u{e9} [a](a.md) [b](b.md)\n\n[![i](i.png)](c.md)\n\n| [d](d.md) |\n|---|\n\n\
+             > a [link\n> over](e.md) two\n",
+        );
+        let written = as_written(&rendered);
+        assert_eq!(
+            linked(&written),
+            [
+                (1, "[a](a.md)", "a.md"),
+                (1, "[b](b.md)", "b.md"),
+                (3, "[", "c.md"),
+                (3, "![i](i.png)", "i.png"),
+                (3, "](c.md)", "c.md"),
+                (5, "[d](d.md)", "d.md"),
+                (8, "[link", "e.md"),
+                (9, "> over](e.md)", "e.md"),
+            ]
+        );
+        let known: Vec<_> = rendered.links().collect();
+        for link in written.links() {
+            assert!(known.contains(&link), "{link:?} is not of the document");
+        }
     }
 }
