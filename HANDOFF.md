@@ -35,8 +35,8 @@ history, `main` merged in, `red` and full `ci`, merge, "Verified" paragraph, pus
 * **0.2 (phases 1 to 4) is closed** in the plan. What was open is in phase 5: release 4 (installing
   without cargo), release 5 (after 0.2.0; **new findings go there**), term 6 (platforms).
 * **Phase 5 (0.3):** code 3, code 6, git 2 and ext 3 are closed (demos ok, 12-26); release 4, release 5 and term 6 are open.
-* **In progress:** send-says-what-happened (branches of those names in `../pathlamp-wt/`).
-* **Ready to do, release 5:** send-picks-the-pane and send-key (P119), callers-list-fills-itself, csv-missing-fields and table-padding-cost (security), rust-version-is-true,
+* **In progress:** send-says-what-happened and csv-missing-fields (branches of those names in `../pathlamp-wt/`).
+* **Ready to do, release 5:** send-picks-the-pane and send-key (P119), callers-list-fills-itself, table-padding-cost (security), large-tables-open, rust-version-is-true,
   empty-task-then-definition, prompt-open-says-its-words, long-list-measured, two-letter-hint-cut, ansi-ratio-on-runners, test-program-died-on-macos (the first
   criterion), copy-refused-in-vte, daily-ci-only-after-a-change, links-to-a-pipe, blank-past-column-65535,
   code-span-places-crlf, back-to-the-row-in-a-changed-file,
