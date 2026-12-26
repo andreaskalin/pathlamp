@@ -79,6 +79,8 @@ fn markdownish() -> impl Strategy<Value = String> {
         lit("<!--"),
         lit("[x]"),
         lit("[ ]"),
+        lit("- [ ]\n"),
+        lit("- [x]\r\n\r\n  [z]: /z\r\n"),
         lit("[!NOTE]"),
         lit("[^1]: "),
         lit("[^1]"),
