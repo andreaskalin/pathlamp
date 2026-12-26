@@ -291,5 +291,148 @@ fn every_container_job_runs_with_init_so_that_killed_processes_are_reaped() {
             "{name:?}"
         );
     }
-    assert_eq!(seen, 7);
+    assert_eq!(seen, 8);
+}
+
+fn rust_version_job() -> Yaml {
+    let job = file()["jobs"]["rust-version"].clone();
+    assert!(!job.is_badvalue(), "no job `rust-version`");
+    job
+}
+
+/// The `rust-version` of the workspace's `Cargo.toml`.
+fn rust_version() -> String {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
+    let manifest = std::fs::read_to_string(root.join("Cargo.toml")).unwrap();
+    manifest
+        .lines()
+        .find_map(|line| line.strip_prefix("rust-version = \""))
+        .and_then(|rest| rest.split('"').next())
+        .expect("rust-version in Cargo.toml")
+        .to_string()
+}
+
+/// Stand-ins for `cargo` and `rustup`: they note, for each call of
+/// cargo, the toolchain it was asked for and its arguments.
+const STAND_INS: &str = r#"
+cargo() {
+  local toolchain=${RUSTUP_TOOLCHAIN-}
+  case ${1-} in +*) toolchain=${1#+}; shift ;; esac
+  printf '%s|%s\n' "$toolchain" "$*" >> "$CALLS"
+}
+rustup() {
+  if [ "${1-}" = run ]; then
+    shift
+    while [ "${1#-}" != "$1" ]; do shift; done
+    local toolchain=$1
+    shift 2
+    printf '%s|%s\n' "$toolchain" "$*" >> "$CALLS"
+  fi
+}
+export -f cargo rustup
+"#;
+
+/// Runs the job's steps that have to do with Rust, in a directory with
+/// only a `Cargo.toml` that says `version`, and gives the calls of cargo
+/// as (toolchain, arguments). What a step adds to `GITHUB_ENV` reaches
+/// the later steps.
+fn cargo_calls(version: &str) -> Vec<(String, String)> {
+    let tmp = tempfile::Builder::new()
+        .prefix("pathlamp-workflow-")
+        .tempdir()
+        .unwrap();
+    let dir = tmp.path();
+    std::fs::write(
+        dir.join("Cargo.toml"),
+        format!(
+            "[workspace]\nmembers = []\n\n[workspace.package]\nedition = \"2024\"\n\
+             rust-version = \"{version}\"\nversion = \"9.8.7\"\n\n\
+             [workspace.dependencies]\nserde = \"1\"\n"
+        ),
+    )
+    .unwrap();
+    let calls = dir.join("calls");
+    let github_env = dir.join("github-env");
+    std::fs::write(&calls, "").unwrap();
+    std::fs::write(&github_env, "").unwrap();
+    let steps = runs(&rust_version_job());
+    for step in steps
+        .iter()
+        .filter(|s| s.contains("cargo") || s.contains("rustup") || s.contains("Cargo.toml"))
+    {
+        let added = std::fs::read_to_string(&github_env).unwrap();
+        let out = std::process::Command::new("bash")
+            .args(["--noprofile", "--norc", "-eo", "pipefail", "-c"])
+            .arg(format!("{STAND_INS}{step}"))
+            .current_dir(dir)
+            // Without the RUSTUP_TOOLCHAIN that `cargo test` sets.
+            .env_clear()
+            .env("PATH", "/usr/bin:/bin")
+            .env("HOME", dir)
+            .env("CALLS", &calls)
+            .env("GITHUB_ENV", &github_env)
+            .envs(added.lines().filter_map(|line| line.split_once('=')))
+            .output()
+            .unwrap();
+        assert!(out.status.success(), "{step}: {out:?}");
+    }
+    std::fs::read_to_string(&calls)
+        .unwrap()
+        .lines()
+        .map(|line| {
+            let (toolchain, args) = line.split_once('|').unwrap();
+            (toolchain.to_string(), args.to_string())
+        })
+        .collect()
+}
+
+#[test]
+fn the_rust_version_job_is_a_linux_container_job_with_a_time_limit() {
+    let job = rust_version_job();
+    assert_eq!(job["runs-on"].as_str(), Some("ubuntu-latest"));
+    assert_eq!(job["container"]["image"].as_str(), Some("rust:1"));
+    assert_eq!(job["container"]["options"].as_str(), Some("--init"));
+    assert!(job["timeout-minutes"].as_i64().is_some(), "no time limit");
+    assert!(job["if"].is_badvalue(), "it runs daily, not only on tags");
+    assert!(job["continue-on-error"].is_badvalue(), "it must pass");
+}
+
+/// `rust-toolchain.toml` pins a newer Rust, so the job has to override
+/// it, with the number that `Cargo.toml` has.
+#[test]
+fn the_rust_version_job_builds_pathlamp_with_the_rust_of_cargo_toml() {
+    let calls = cargo_calls("1.23");
+    let builds: Vec<_> = calls
+        .iter()
+        .filter(|(_, args)| args.split_whitespace().next() == Some("build"))
+        .collect();
+    let [(toolchain, args)] = builds[..] else {
+        panic!("one build: {calls:?}");
+    };
+    assert_eq!(toolchain, "1.23", "{calls:?}");
+    let words: Vec<&str> = args.split_whitespace().collect();
+    assert!(words.contains(&"--locked"), "{args}");
+    assert!(
+        words
+            .windows(2)
+            .any(|w| matches!(w, ["-p" | "--package", "pathlamp"]))
+            || words.contains(&"--package=pathlamp"),
+        "{args}"
+    );
+    // The build a user's `cargo install` does: the default features, and
+    // nothing that only tests use.
+    for other in [
+        "--no-default-features",
+        "--workspace",
+        "--all-targets",
+        "--tests",
+    ] {
+        assert!(!words.contains(&other), "{args}");
+    }
+}
+
+#[test]
+fn the_rust_version_job_does_not_write_the_number_a_second_time() {
+    let job = format!("{:?}", rust_version_job());
+    assert!(!job.contains(&rust_version()), "{job}");
 }
