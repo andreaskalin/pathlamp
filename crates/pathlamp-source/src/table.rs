@@ -8,6 +8,13 @@ use pathlamp_text::{Range, TextStore, WidthOptions, byte_order_mark_len, width_o
 /// Bytes of a field's value read per call of the CSV reader.
 const CHUNK: usize = 4096;
 
+/// The most cells that a table's records are filled up with, for each byte
+/// of the table: a record of very many fields over very many records of one
+/// is a small file that misses their product. An ordinary file is far below:
+/// with ten columns, every record may be one field. The markdown parser has
+/// the same rule for the rows of its tables, with a number of its own.
+const FILLED_PER_BYTE: usize = 8;
+
 /// One field: where it is written, with its quotes, and its value.
 struct Field {
     start: usize,
@@ -37,8 +44,11 @@ pub fn is_table(path: &str) -> bool {
 /// block whose rows are the records, the first being the header. A cell
 /// is one `text` span over its field as written, quotes included, whose
 /// text is the field's value, line breaks shown as spaces; an empty cell
-/// has no span. Rows are padded to the widest record. An empty file has
-/// no block. The delimiter comes from the extension of `path`.
+/// has no span. The header row has a cell for every column of the widest
+/// record. The other rows are filled up to it too, unless that takes more
+/// than [`FILLED_PER_BYTE`] cells for each byte of the table; then each has
+/// the fields it has written, empty ones too. An empty file has no block.
+/// The delimiter comes from the extension of `path`.
 pub fn parse_table(path: &str, text: TextStore) -> Document {
     let delimiter = delimiter(path).unwrap_or(b',');
     let records = records(text.text(), delimiter);
@@ -56,9 +66,14 @@ pub fn parse_table(path: &str, text: TextStore) -> Document {
             start: pos(first.start),
             end: pos(last.end),
         };
+        // A field that is written has a cell either way, so only the
+        // records after the header can miss any.
+        let missing: usize = records[1..].iter().map(|r| columns - r.len()).sum();
+        let fill = missing <= FILLED_PER_BYTE * (last.end - first.start);
         let rows = records
             .iter()
-            .map(|record| {
+            .enumerate()
+            .map(|(i, record)| {
                 let mut row: Vec<Vec<Span>> = record
                     .iter()
                     .map(|field| {
@@ -72,7 +87,9 @@ pub fn parse_table(path: &str, text: TextStore) -> Document {
                         vec![Span::new(SpanKind::Text, range, field.value.clone())]
                     })
                     .collect();
-                row.resize(columns, Vec::new());
+                if fill || i == 0 {
+                    row.resize(columns, Vec::new());
+                }
                 row
             })
             .collect();
