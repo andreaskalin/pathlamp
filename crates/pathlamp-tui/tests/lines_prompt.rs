@@ -88,3 +88,13 @@ fn case_is_judged_by_the_pattern_whatever_a_search_in_progress_has() {
     ok(&mut view, "prompt.accept", json!({}));
     assert_eq!(listed(&mut view), ["Alpha"]);
 }
+
+#[test]
+fn a_line_of_more_than_1024_bytes_is_text() {
+    let long = "x.y".repeat(400);
+    let other = "xzy".repeat(400);
+    let (mut view, _tmp) = viewing(&format!("{long}\n{other}\n"));
+    typed(&mut view, &long);
+    ok(&mut view, "prompt.accept", json!({}));
+    assert_eq!(listed(&mut view), [long]);
+}
