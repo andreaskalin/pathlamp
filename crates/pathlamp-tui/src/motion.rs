@@ -54,7 +54,7 @@
 use pathlamp_core::command::{
     CommandSpec, Context, Error, Layer, RegisterError, Registry, Stability,
 };
-use pathlamp_layout::{Cell, Layout, Line};
+use pathlamp_layout::{Layout, Line};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
@@ -464,6 +464,7 @@ fn go_to_line(view: &mut DocView, line: usize, height: usize) {
         .lines_upto(target.saturating_add(height))
         .saturating_sub(height);
     view.place(target.min(last_top), target);
+    view.place_on_line_of_row(line);
 }
 
 /// Puts the view on the last full screen of `height` rows, the cursor on
@@ -615,11 +616,7 @@ pub(crate) fn scroll_lines(view: &mut ViewState, count: i64) -> Result<(), Error
 fn result(view: &DocView) -> MotionResult {
     MotionResult {
         top: view.global_top(),
-        line: view
-            .layout
-            .lines
-            .get(view.top)
-            .map_or(1, |line| line.source.start.line),
+        line: view.top_source_line(),
     }
 }
 
@@ -635,66 +632,6 @@ fn scrolled(top: usize, delta: i128, total: usize, height: usize) -> usize {
     let moved = i128::try_from(top).expect("a line fits") + delta;
     usize::try_from(moved.clamp(0, i128::try_from(last_top).expect("a line fits")))
         .expect("clamped")
-}
-
-/// The first layout line that shows source line `line` (from 1): the
-/// first that shows text of the source and whose source range holds the
-/// line's start; or else the last line that starts at or before it,
-/// which for a blank source line is the blank spacing line that stands
-/// for it, and for a line drawn as a frame or a divider (a fence, a
-/// table's delimiter line) is that frame or divider.
-///
-/// A line that shows nothing of the source is not asked whether its
-/// range holds the line: a table's divider reaches to the first cell of
-/// the first row, and that row's source line is the row, not the
-/// divider.
-pub(crate) fn first_layout_line(layout: &Layout, line: usize) -> usize {
-    let shows = |l: &Line| shows_line(l, line);
-    layout
-        .lines
-        .iter()
-        .enumerate()
-        .position(|(index, l)| shows(l) && shows_source(layout, index, l))
-        .or_else(|| {
-            layout
-                .lines
-                .iter()
-                .rposition(|l| l.source.start.line <= line)
-        })
-        .unwrap_or(0)
-}
-
-/// Whether the source range of layout line `l` holds source line `line`.
-fn shows_line(l: &Line, line: usize) -> bool {
-    let (start, end) = (l.source.start, l.source.end);
-    // An end at column 1 is the start of the next line, not on it.
-    let end_line = if end.col == 1 && end.offset > start.offset {
-        end.line - 1
-    } else {
-        end.line
-    };
-    start.line <= line && line <= end_line
-}
-
-/// The last layout line of the run that shows source line `line`: from
-/// [`first_layout_line`] on, as long as the next layout line shows text
-/// of the same source line (a wrapped line has a row for each piece).
-pub(crate) fn last_layout_line(layout: &Layout, line: usize) -> usize {
-    let first = first_layout_line(layout, line);
-    let mut last = first;
-    while let Some(next) = layout.lines.get(last + 1) {
-        if !(shows_line(next, line) && shows_source(layout, last + 1, next)) {
-            break;
-        }
-        last += 1;
-    }
-    last
-}
-
-/// Whether a cell of layout line `index` shows something of the source.
-fn shows_source(layout: &Layout, index: usize, line: &Line) -> bool {
-    (0..crate::view::line_width(line))
-        .any(|col| layout.map.to_source(Cell { line: index, col }).is_some())
 }
 
 fn is_blank(line: &Line) -> bool {

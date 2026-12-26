@@ -56,7 +56,6 @@ use serde_json::{Value, json};
 use crate::held::{Anchor, Character, HeldPlace, Shape};
 use crate::record::RecordOn;
 use crate::view::{Current, DocView, ViewState, view_state};
-use crate::window::row_showing;
 
 /// The history as the view last saw it: the entry the session is at, and
 /// how many there are.
@@ -723,7 +722,7 @@ impl DocView {
         let typed = self.typed.filter(|typed| typed.found != typed.start)?;
         let text = &self.shown.as_ref()?.text;
         let found = text.offset_to_pos(typed.found).ok()?;
-        let row = row_showing(&self.layout, found.line, found.offset);
+        let row = self.lines()?.showing(found.line, found.offset);
         Some(row.is_some_and(|row| (self.top..self.top + rows).contains(&row)))
     }
 
@@ -731,12 +730,9 @@ impl DocView {
     /// character, else the one the cursor was placed at (a match) or the
     /// start of its row.
     pub(crate) fn text_at_cursor(&self) -> Option<usize> {
-        let row = self.layout.lines.get(self.cursor)?;
+        let row = self.line_source(self.cursor)?;
         let on = self.column_place().map(|place| place.offset);
-        Some(
-            on.or(self.placed_in_row())
-                .unwrap_or(row.source.start.offset),
-        )
+        Some(on.or(self.placed_in_row()).unwrap_or(row.bytes.start))
     }
 
     /// Whether the cursor's row draws the character [`Self::text_at_cursor`]
@@ -748,9 +744,7 @@ impl DocView {
 
     /// The source from the top row to the cursor's.
     fn source_shown(&self) -> Option<Range<usize>> {
-        let top = self.layout.lines.get(self.top)?.source.start.offset;
-        let end = self.layout.lines.get(self.cursor)?.source.end.offset;
-        Some(top..end.max(top))
+        self.source_of(self.top..self.cursor + 1)
     }
 
     /// The origin of search `number` with `place` shown as the view stands,

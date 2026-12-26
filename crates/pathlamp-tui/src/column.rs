@@ -72,10 +72,11 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 
+use crate::line_source::table_row_lines;
 use crate::mouse::markup_only;
 use crate::style::{cell_style, overlaid, theme_style};
 use crate::view::{DocView, ViewState, run_width};
-use crate::window::{drawn_in_table_row, table_row_lines};
+use crate::window::drawn_in_table_row;
 
 /// Where the column cursor stands.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -281,8 +282,12 @@ impl DocView {
     /// line starts at.
     pub(crate) fn stands_for(&self, index: usize) -> Option<(usize, usize)> {
         let source = self.text.as_ref()?;
-        let shown = &self.layout.lines.get(index)?.source;
-        let line = source.line_of(shown.start.offset..shown.end.offset);
+        let shown = self.line_source(index)?;
+        let line = if self.lines()?.is_of_record(index) {
+            shown.line
+        } else {
+            source.line_of(shown.bytes)
+        };
         Some((line, source.line_text(line)?.start))
     }
 
@@ -388,14 +393,11 @@ impl DocView {
     /// it or wrapped from it, as far as it is not above or below the `rows`
     /// rows of the screen. How far it is scrolled sideways does not count.
     fn mark_span(&self, rows: usize) -> Option<Range<usize>> {
-        let shown = &self.layout.lines.get(self.cursor)?.source;
-        let line = self.text.as_ref()?.line_text(shown.start.line)?;
-        let lines = self.layout.lines.get(self.top..)?;
-        let first = lines.first()?;
-        let last = lines.get(rows.saturating_sub(1)).or(lines.last())?;
-        let start = line.start.max(first.source.start.offset);
-        let end = line.end.max(shown.end.offset);
-        Some(start..end.min(last.source.end.offset))
+        let shown = self.line_source(self.cursor)?;
+        let line = self.text.as_ref()?.line_text(shown.line)?;
+        let screen = self.source_of(self.top..self.top.saturating_add(rows.max(1)))?;
+        let end = line.end.max(shown.bytes.end);
+        Some(line.start.max(screen.start)..end.min(screen.end))
     }
 
     /// Puts the column cursor on the place that shows character `col`
