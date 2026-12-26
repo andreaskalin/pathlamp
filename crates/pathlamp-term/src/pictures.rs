@@ -428,7 +428,7 @@ impl Engine {
                 self.wanted.push(placement);
             }
         }
-        self.cell = cell;
+        let is_same_cell = std::mem::replace(&mut self.cell, cell) == cell;
         self.frames += 1;
         if cleared || !run.is_empty() {
             self.run = run;
@@ -443,7 +443,7 @@ impl Engine {
         let mut commands = Vec::new();
         let (kept, gone): (Vec<_>, Vec<_>) = std::mem::take(&mut self.placed)
             .into_iter()
-            .partition(|(_, placed)| self.wanted.contains(placed));
+            .partition(|(_, placed)| is_same_cell && self.wanted.contains(placed));
         self.placed = kept;
         for (number, placement) in gone {
             commands.extend(take_away(placement.picture.id(), number));
