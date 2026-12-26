@@ -2,7 +2,8 @@
 //! through the dispatcher: it turns the formatted layout of a JSON
 //! document on and off, keeps the reader on the place they were at,
 //! says why a document is not formatted, and shows `formatted` in the
-//! status line while the rows are shown.
+//! status line while the rows are shown. What it does with a markdown
+//! document is in `written_command.rs`.
 //!
 //! The viewer is 60 columns by 20 rows: the breadcrumbs bar, 18 rows of
 //! document and the status line.
@@ -128,7 +129,7 @@ fn the_view_stays_on_the_place_it_showed_when_formatting_is_turned_on_and_off() 
 }
 
 #[test]
-fn view_info_reports_format_for_json_and_none_for_markdown() {
+fn view_info_reports_format_for_json_and_none_for_text() {
     let (mut view, _tmp) = viewing_json("data.json", &minified());
     assert_eq!(
         info_format(&mut view),
@@ -139,16 +140,16 @@ fn view_info_reports_format_for_json_and_none_for_markdown() {
         info_format(&mut view),
         json!({"kind": "json", "enabled": true, "formatted": true})
     );
-    let (mut markdown, _tmp) = viewing_file(
-        "doc.md",
-        "# Title\n\ntext\n",
+    let (mut text, _tmp) = viewing_file(
+        "notes.txt",
+        "Title\n\ntext\n",
         Size {
             width: W,
             height: H,
         },
         false,
     );
-    let info = ok(&mut markdown, "view.info", json!({}));
+    let info = ok(&mut text, "view.info", json!({}));
     assert!(info.get("format").is_none(), "{info}");
 }
 
@@ -185,23 +186,20 @@ fn invalid_json_answers_not_formatted_and_names_the_line_and_column() {
 }
 
 #[test]
-fn a_document_that_is_not_data_is_error_1002_and_no_client_is_1006() {
-    let (mut markdown, _tmp) = viewing_file(
-        "doc.md",
-        "# Title\n\ntext\n",
+fn a_document_with_one_view_is_error_1002_and_no_client_is_1006() {
+    let (mut text, _tmp) = viewing_file(
+        "notes.txt",
+        "Title\n\ntext\n",
         Size {
             width: W,
             height: H,
         },
         false,
     );
-    let error = dispatch(&mut markdown, "view.format", json!({})).unwrap_err();
+    let error = dispatch(&mut text, "view.format", json!({})).unwrap_err();
     assert_eq!(error["code"], json!(1002), "{error}");
     assert!(
-        error["message"]
-            .as_str()
-            .unwrap()
-            .contains("not JSON or XML"),
+        error["message"].as_str().unwrap().contains("only one view"),
         "{error}"
     );
     let (mut code, _tmp) = viewing_file(
