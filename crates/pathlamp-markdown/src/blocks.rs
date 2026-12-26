@@ -663,8 +663,8 @@ impl<'t> Ctx<'t> {
         if c.fenced {
             return 0;
         }
-        let lines = c.literal.trim_end_matches(['\n', '\r']).split('\n').count();
-        let last = (ast.sourcepos.start.line + lines.max(1) - 1).min(self.text.line_count());
+        let lines = line_endings(c.literal.trim_end());
+        let last = (ast.sourcepos.start.line + lines).min(self.text.line_count());
         let line = self.text.line_text(last).unwrap_or("");
         self.offset(last, 1) + line.trim_end().len()
     }
