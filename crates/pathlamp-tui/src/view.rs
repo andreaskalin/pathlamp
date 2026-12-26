@@ -46,9 +46,7 @@ use pathlamp_core::command::{
     CommandSpec, Error, Layer, NoParams, RegisterError, Registry, Stability,
 };
 use pathlamp_core::{Edition, Session};
-use pathlamp_layout::{
-    BlockMode, Glyphs, Layout, LayoutOptions, Line, Run, TableLayout, TableStage, layout,
-};
+use pathlamp_layout::{BlockMode, Glyphs, Layout, LayoutOptions, Line, Run, TableStage, layout};
 use pathlamp_platform::paths;
 use pathlamp_term::Background;
 use pathlamp_term::mouse::Reporting;
@@ -927,17 +925,14 @@ impl DocView {
 
     /// Whether `line` is drawn from the scroll offset on in `avail` columns,
     /// but for its frozen ones: it is wider than they are, or it is a row
-    /// that ends early in a table whose header is, so that its cells stay
+    /// that ends early in a table that is wider, so that its cells stay
     /// under their columns.
     pub(crate) fn moves_sideways(&self, line: &Line, avail: usize) -> bool {
-        let header = || {
-            let scrolls = |table: &TableLayout| table.block == line.block && table.frozen.is_some();
-            let table = self.layout.tables.iter().find(|table| scrolls(table))?;
-            let mut lines = self.layout.lines.iter();
-            lines.find(|line| line.block == table.block)
+        let in_wider_table = || {
+            let mut tables = self.layout.tables.iter();
+            tables.any(|table| table.block == line.block && table.width > avail)
         };
-        self.hscroll != 0
-            && (is_wider(line, avail) || header().is_some_and(|header| is_wider(header, avail)))
+        self.hscroll != 0 && (is_wider(line, avail) || in_wider_table())
     }
 
     /// The columns of `line` that the `avail` columns right of the gutter
