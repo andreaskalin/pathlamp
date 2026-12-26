@@ -32,6 +32,10 @@ so that the keys of `less` do not leave me without what the other profiles have.
   * A directory is a list too: `enter` opens the entry, as in the other profiles (vi's `enter` does).
   * A link scrolled off the screen keeps its focus, as now, but `enter` is a line down again until it
     is seen: the reader does not follow what they do not see.
+  * **Settled after the review, 2026-12-26:** "on the screen" means that a cell of the link is drawn: a
+    link beside the screen, in a table scrolled sideways or a chopped line, is not. In a list (results,
+    directory) a selected entry of which nothing is on the screen counts as none, for `view.follow`
+    itself in every profile: the entry on the cursor's line is opened, and not one that is out of sight.
   * `cursor`, `select`, `record`, `hints`, the panes and the help keep their contexts: `link` is only
     where `document` would be. In the help `enter` is as before.
   * The less profile binds `enter` in `link` to `view.follow`, and `tab` and `shift-tab` in `document` to
