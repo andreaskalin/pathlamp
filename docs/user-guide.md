@@ -338,7 +338,8 @@ definitions are good for most of them, but without nesting. A file in a
 language with neither has no definitions to find. References are found
 by the name alone, with no check of scope or type, so a common name lists
 the uses of every definition that has it. The first time, the project is
-indexed in the background, and the status line says so. pathlamp built
+indexed in the background, and the status line says so. A list you ask
+for meanwhile is filled in when that is done. pathlamp built
 without tree-sitter uses the scope tier for all of them. The details
 are in `docs/configuration.md`, under "Symbols in prose", "Rule files",
 "Going to a definition" and "Finding references".

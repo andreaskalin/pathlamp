@@ -21,10 +21,18 @@
   **before** the merge, with random sequences compared with `main`, as for
   every change to the view; `red` for the implementer's own red commits;
   `ci`; merge; a demo file for Andreas.
-* **Agreed 2026-12-26, 15:30:** nothing of this session builds until the
-  other says that table-padding-cost is in `main` and its worktree is
-  deleted. Then `main` is merged into `mermaid-diagrams` and the
-  implementer starts; its brief is written.
+* **Since table-padding-cost came to `main` (2026-12-26):** `main` is
+  merged into `mermaid-diagrams` (`e5d8c421`) and an opus implementer is at
+  work there. See `git log` in the worktree for how far it is.
+* **picture-capability is done, not merged** (branch of that name,
+  `../pathlamp-wt/pictures`, `cade15ec`): read by the orchestrator,
+  `xtask red` 10 of 10. The full `ci` has failed twice, each time on one
+  timing test of 1,051 programs, in pathlamp-markdown, which it does not
+  change. It waits for ansi-ratio-on-runners (the other session) to be in
+  `main`; then `main` merged in, `ci`, merge, tick. It had no review by
+  another agent: take it in the next daily one.
+* **picture-output** (`../pathlamp-wt/picture-output`, on top of it): the
+  contract is in, an opus test writer is at work.
 * **The next two stories are adjusted against the code** and split: see
   "Adjusted" in markdown-as-written and mermaid-source. For the
   implementer of mermaid-diagrams: `drawn_search_copy.rs` pins what
