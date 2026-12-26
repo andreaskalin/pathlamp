@@ -683,3 +683,90 @@ pub(crate) fn send_armed(out: &mut impl Write) -> io::Result<()> {
         None => Ok(()),
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{Overrides, detect};
+
+    const TIMEOUT: Duration = Duration::from_millis(1000);
+    const DARK: Rgb = Rgb { r: 0, g: 0, b: 0 };
+
+    /// The reply of a terminal whose cells are `width` pixels wide.
+    fn cells(width: u16) -> Reply {
+        Reply::CellSize(Some(CellSize { width, height: 20 }))
+    }
+
+    /// What an xterm answers that shows pictures in cells 9 pixels
+    /// wide.
+    fn answers() -> [Reply; 4] {
+        [
+            Reply::Graphics {
+                id: GRAPHICS_ID,
+                ok: true,
+            },
+            cells(9),
+            Reply::PrimaryAttributes(vec![62]),
+            Reply::Color {
+                slot: ColorSlot::Background,
+                rgb: DARK,
+            },
+        ]
+    }
+
+    fn xterm(overrides: &Overrides) -> CapsReport {
+        detect(
+            &|name| (name == "TERM").then(|| "xterm-256color".to_owned()),
+            overrides,
+        )
+    }
+
+    /// An engine that asks what these replies answer, the batch sent.
+    fn asked(overrides: &Overrides, now: Instant) -> Engine {
+        let queries = vec![
+            Query::Color(ColorSlot::Background),
+            Query::Graphics,
+            Query::CellSize,
+        ];
+        let mut engine = Engine::new(xterm(overrides), queries, TIMEOUT);
+        assert!(engine.send(now).is_some());
+        engine
+    }
+
+    /// [`asked`], and answered.
+    fn answered(overrides: &Overrides, now: Instant) -> Engine {
+        let mut engine = asked(overrides, now);
+        for reply in answers() {
+            engine.answer(reply, now);
+        }
+        assert_eq!(engine.report(now).query.state, QueryState::Answered);
+        engine
+    }
+
+    fn width(engine: &Engine, now: Instant) -> Option<u16> {
+        engine.report(now).caps.cell_size.map(|size| size.width)
+    }
+
+    #[test]
+    fn a_question_after_a_resize_is_given_up_at_the_timeout_from_when_it_was_sent() {
+        let start = Instant::now();
+        let mut engine = answered(&Overrides::default(), start);
+        let sent = start + 100 * TIMEOUT;
+        engine.resized();
+        assert!(engine.send(sent).is_some());
+        let last = sent + TIMEOUT - Duration::from_millis(1);
+        assert_eq!(engine.deadline(last), Some(sent + TIMEOUT));
+        assert_eq!(engine.deadline(sent + TIMEOUT), None);
+        for now in [sent, last, sent + TIMEOUT] {
+            let state = engine.report(now).query.state;
+            assert_eq!(state, QueryState::Answered, "the batch's state");
+        }
+        assert!(!engine.answer(cells(12), sent + TIMEOUT));
+        assert_eq!(width(&engine, sent + TIMEOUT), Some(9));
+        // The control: a reply in time counts, and ends the wait.
+        engine.resized();
+        assert!(engine.send(sent + TIMEOUT).is_some());
+        assert!(engine.answer(cells(13), last + TIMEOUT));
+        assert_eq!(width(&engine, last + TIMEOUT), Some(13));
+    }
+}
