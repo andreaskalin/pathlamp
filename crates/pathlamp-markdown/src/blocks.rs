@@ -36,7 +36,7 @@ pub(crate) fn blocks(text: &TextStore) -> Parsed {
     });
     let arena = Arena::new();
     let root = comrak::parse_document(&arena, &input, &options());
-    ctx.end_tables(root);
+    ctx.end_blocks(root);
     let whole = Range {
         start: text.offset_to_pos(0).expect("0 is a boundary"),
         end: text
@@ -221,6 +221,25 @@ fn reaches_line(node: Node<'_>, above: usize) -> bool {
     matches!(ast.value, NodeValue::Paragraph) && (end.line == above || moved && !one_byte())
 }
 
+/// Let `node`, and the blocks that end with it, end no earlier than `end`.
+fn reach(node: Node<'_>, end: LineColumn) {
+    let mut last = node;
+    loop {
+        let mut ast = last.data_mut();
+        ast.sourcepos.end = ast.sourcepos.end.max(end);
+        drop(ast);
+        match last.parent() {
+            Some(around) if last.next_sibling().is_none() => last = around,
+            _ => return,
+        }
+    }
+}
+
+/// How many line endings `s` has: LF, CRLF or CR, as comrak ends lines.
+fn line_endings(s: &str) -> usize {
+    s.matches(['\n', '\r']).count() - s.matches("\r\n").count()
+}
+
 /// Number of columns of a table `node`.
 fn widths_len(node: Node<'_>) -> usize {
     match &node.data.borrow().value {
@@ -316,14 +335,42 @@ impl<'t> Ctx<'t> {
         }
     }
 
-    /// Put right the end of every table, and of the paragraph that comrak
-    /// made of the lines above its header.
-    fn end_tables(&self, root: Node<'_>) {
-        for table in root.descendants() {
-            if matches!(table.data().value, NodeValue::Table(_)) {
-                self.end_paragraph_above(table);
-                self.end_table(table);
+    /// Put right the end of every block that comrak ends too early, and of
+    /// the blocks that end with it.
+    fn end_blocks(&self, root: Node<'_>) {
+        for node in root.descendants() {
+            if matches!(node.data().value, NodeValue::Table(_)) {
+                self.end_paragraph_above(node);
             }
+            if let Some(end) = self.true_end(node) {
+                reach(node, end);
+            }
+        }
+    }
+
+    /// Where `node` ends at least, when it is of a kind whose end comrak can
+    /// get wrong:
+    ///
+    /// * It ends a table without counting what the blocks around it take
+    ///   off the start of its last line.
+    /// * It takes the start of an unclosed fence for its end when a blank
+    ///   line ends the list item or footnote around it. The `literal` is
+    ///   right, so the last line is found from that.
+    fn true_end(&self, node: Node<'_>) -> Option<LineColumn> {
+        let ast = node.data();
+        let at = ast.sourcepos;
+        match &ast.value {
+            NodeValue::Table(_) => Some(self.last_column(at.end.line)),
+            NodeValue::CodeBlock(code) if code.fenced && !code.closed => {
+                let text = code.literal.trim_end();
+                let lines = if text.is_empty() {
+                    0
+                } else {
+                    1 + line_endings(text)
+                };
+                Some(self.last_column(at.start.line + lines))
+            }
+            _ => None,
         }
     }
 
@@ -336,22 +383,6 @@ impl<'t> Ctx<'t> {
             && reaches_line(paragraph, above)
         {
             paragraph.data_mut().sourcepos.end = self.last_column(above);
-        }
-    }
-
-    /// comrak ends a table without counting what the blocks around it take
-    /// off the start of its last line, and those that end with it can end
-    /// there too, or on its header.
-    fn end_table(&self, table: Node<'_>) {
-        let end = self.last_column(table.data().sourcepos.end.line);
-        table.data_mut().sourcepos.end = end;
-        let mut last = table;
-        while last.next_sibling().is_none()
-            && let Some(around) = last.parent()
-        {
-            let mut ast = around.data_mut();
-            ast.sourcepos.end = ast.sourcepos.end.max(end);
-            last = around;
         }
     }
 
