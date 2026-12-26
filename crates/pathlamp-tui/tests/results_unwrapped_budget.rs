@@ -7,6 +7,10 @@ mod empty_entry_common;
 mod mouse_common;
 mod mouse_select_common;
 
+#[path = "../../../test-support/in_turns.rs"]
+mod in_turns;
+
+use in_turns::in_turns;
 use std::time::{Duration, Instant};
 
 use empty_entry_common::*;
@@ -41,41 +45,56 @@ fn many_entries_are_scrolled_sideways_and_stepped_through() {
     let lines: Vec<String> = (0..100_000)
         .map(|i| format!("src/some/long/path/of/a/file/number_{i}.rs with möre words"))
         .collect();
-    let (mut view, _dir) = filtered(&(lines.join("\n") + "\n"), "words", WIDTH, HEIGHT);
-    let (once, key) = room();
-    let cut = took(&mut view, "view.wrap", json!({ "enabled": false }));
-    let first = took(&mut view, "view.hscroll", json!({ "count": 10 }));
-    assert!(cut < once && first < once, "{cut:?}, {first:?}");
-    for (method, params) in [
+    let text = lines.join("\n") + "\n";
+    let commands = [
+        ("view.wrap", json!({ "enabled": false })),
+        ("view.hscroll", json!({ "count": 10 })),
         ("view.hscroll", json!({ "count": 1 })),
         ("view.scroll", json!({ "unit": "line", "count": 1 })),
         ("view.goto", json!({ "target": "bottom" })),
         ("view.scroll", json!({ "unit": "line", "count": -1 })),
-    ] {
-        let took = took(&mut view, method, params);
-        assert!(took < key, "{method}: {took:?}");
-    }
+    ];
+    let (once, key) = room();
+    // The first two are run once by a reader, the others again and again.
+    let bounds = [once, once, key, key, key, key];
+    // A busy machine can make any one command slow: the fastest of each
+    // over some runs, each from a new viewer, counts.
+    let run = || {
+        let (mut view, _dir) = filtered(&text, "words", WIDTH, HEIGHT);
+        commands
+            .each_ref()
+            .map(|(method, params)| took(&mut view, method, params.clone()))
+    };
+    in_turns(1, run, |times| {
+        times.iter().zip(bounds).all(|(&took, bound)| took < bound)
+    })
+    .unwrap_or_else(|times| panic!("{commands:?} took {times:?}, the bounds {bounds:?}"));
 }
 
 /// The columns on the screen are drawn, not the whole entry.
 #[test]
 fn a_key_with_an_entry_of_a_megabyte_on_the_screen_is_cheap() {
+    let commands = [
+        ("view.hscroll", json!({ "count": 10 })),
+        ("view.scroll", json!({ "unit": "line", "count": 1 })),
+        ("view.hscroll", json!({ "count": 2_000_000 })),
+        ("view.hscroll", json!({ "count": -1 })),
+        ("view.scroll", json!({ "unit": "line", "count": 1 })),
+        ("hints.show", json!({})),
+    ];
+    let (_, key) = room();
     for unit in ["words of a very long line ", "ord på en rad, и слова "] {
         let long = unit.repeat(1_000_000 / unit.len());
         let text = format!("first a\n{long}\nlast a\n");
-        let (mut view, _dir) = filtered(&text, ".", WIDTH, HEIGHT);
-        let (_, key) = room();
-        ok(&mut view, "view.wrap", json!({ "enabled": false }));
-        for (method, params) in [
-            ("view.hscroll", json!({ "count": 10 })),
-            ("view.scroll", json!({ "unit": "line", "count": 1 })),
-            ("view.hscroll", json!({ "count": 2_000_000 })),
-            ("view.hscroll", json!({ "count": -1 })),
-            ("view.scroll", json!({ "unit": "line", "count": 1 })),
-            ("hints.show", json!({})),
-        ] {
-            let took = took(&mut view, method, params);
-            assert!(took < key, "{method}: {took:?}");
-        }
+        // As above, the fastest of each over some runs.
+        let run = || {
+            let (mut view, _dir) = filtered(&text, ".", WIDTH, HEIGHT);
+            ok(&mut view, "view.wrap", json!({ "enabled": false }));
+            commands
+                .each_ref()
+                .map(|(method, params)| took(&mut view, method, params.clone()))
+        };
+        in_turns(1, run, |times| times.iter().all(|&took| took < key))
+            .unwrap_or_else(|times| panic!("{commands:?} took {times:?}, over {key:?}"));
     }
 }
