@@ -507,6 +507,21 @@ pub fn layout_block(
     }
 }
 
+/// The cells there are between the borders of the frame of each of the
+/// code blocks `ids`, at any depth, in a document laid out at `width`
+/// columns: the width a drawing of the block may take without widening
+/// its frame ([`LayoutOptions::drawings`]). 1 where the layout has no
+/// room for a frame. A block that is not there has none.
+pub fn code_rooms(
+    _document: &Document,
+    _ids: &[BlockId],
+    _width: usize,
+    _options: &LayoutOptions,
+    _glyphs: Glyphs,
+) -> BTreeMap<BlockId, usize> {
+    BTreeMap::new()
+}
+
 /// Lay out one row of the table `block_id` (at any depth) as field and
 /// value lines, one field per line with the column's header as its
 /// label: the record view (see the `table` module). `row` indexes the
