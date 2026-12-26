@@ -6,7 +6,7 @@ so that millions of matches do not come as one answer.
 
 ## Refinement
 
-* Shared design: [search-does-not-freeze](search-does-not-freeze.md).
+* Shared design: [search-does-not-freeze](../milestone-2-packaging/search-does-not-freeze.md).
 
 ## Acceptance criteria
 

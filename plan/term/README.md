@@ -108,10 +108,15 @@ Design stances:
   and a runtime toggle that gives the mouse back.
   Demo: click and scroll inside pathlamp in a zellij pane, then toggle
   the mouse off and select text with zellij's own selection.
-* [ ] **Milestone 5 — Tiers and platforms** ([milestone-5-tiers-platforms.md](milestone-5-tiers-platforms.md)) — 114 pts
+* [x] **Milestone 5 — Tiers and platforms** ([milestone-5-tiers-platforms.md](milestone-5-tiers-platforms.md)) — 100 pts
   Plain output when there is no terminal, old-terminal support down to
   vt100, multiplexer smoke tests, and macOS and best-effort Windows.
   Demo: `TERM=vt100 pathlamp README.md` renders mono, ASCII, keyboard
   only.
+* [ ] **Milestone 6 — Platforms after 0.2.0** ([milestone-6-after-0-2.md](milestone-6-after-0-2.md)) — 14 pts
+  What the reviews of the Windows viewer and the first use on macOS
+  found, and 0.2.0 did not wait for.
+  Demo: on Windows, ending a program that pathlamp started ends what it
+  started too.
 
-Total: 189 pts across 5 milestones.
+Total: 189 pts across 6 milestones.

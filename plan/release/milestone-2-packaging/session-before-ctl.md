@@ -39,7 +39,7 @@ refuse, by a general rule, not a fix for one flag.
       --set view.line_numbers=true run config.get
       name=view.line_numbers` is `true`; `codeless -N run …` likewise;
       `codeless --color never render FILE` renders.
-- [ ] The viewer forms are unchanged: `codeless --session x FILE`,
+- [x] The viewer forms are unchanged: `codeless --session x FILE`,
       `codeless --no-socket FILE`, `codeless --keys less FILE` (the
       existing tests stay green).
 - [x] `codeless --help` describes `--session` as the viewer's own

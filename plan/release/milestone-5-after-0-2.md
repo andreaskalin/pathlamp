@@ -1,0 +1,41 @@
+# Milestone 5 — After 0.2.0
+
+Goal: the bugs and small findings that were open when 0.2.0 was
+published are mended before 0.3.
+
+Phase: 5
+Depends on: release/milestone-2.
+
+Demo: none of its own; each story that Andreas should see gets a
+section in a demo file.
+
+Moved from milestone 2 on 2026-12-26, when 0.2 was closed. **New
+findings go here**, not to a closed milestone; what is open when 0.3 is
+published moves on in the same way.
+
+## Stories
+
+* [ ] [A record taller than the screen can be scrolled](milestone-5-after-0-2/record-view-scroll.md) — 3 pts (found 2026-12-12 by record-selection's plan; after it)
+* [ ] [The hostile tags test holds on a slow CI runner](milestone-5-after-0-2/tags-hostile-on-runners.md) — 2 pts (found 2026-12-21, linux-no-tree-sitter job); merged 2026-12-22, ticked after five CI runs
+* [ ] [The long line budgets hold on a slow CI runner](milestone-5-after-0-2/long-line-budgets-on-runners.md) — 3 pts (found 2026-12-19, linux-musl job); merged 2026-12-19, ticked after five CI runs
+* [ ] [A cursor on the first letter of a heading stays there over a reload](milestone-5-after-0-2/heading-letter-over-reload.md) — 1 pts (found 2026-12-24 by reload-character-above-top; older; split roles)
+* [ ] [A reload of a very long line that changed does not hold the viewer](milestone-5-after-0-2/long-line-reload-cost.md) — 5 pts (found 2026-12-24 by the second review of typed-place-after-resize; partly older; split roles)
+* [ ] [Escape after several reloads gives the place the view would have](milestone-5-after-0-2/prompt-over-several-reloads.md) — 2 pts (found 2026-12-24 by the second review of typed-place-after-resize; split roles)
+* [ ] [Back goes to the row left also when the file changed above it](milestone-5-after-0-2/back-to-the-row-in-a-changed-file.md) — 3 pts (found 2026-12-24 by the review of resize-keeps-match; partly older; split roles)
+* [ ] [A lower screen scrolls instead of moving the cursor](milestone-5-after-0-2/lower-screen-keeps-cursor.md) — 2 pts (found 2026-12-24 by resize-keeps-match; as vim; split roles)
+* [ ] [The test with a pipe on standard input does not race on macOS](milestone-5-after-0-2/stdin-pipe-test-macos.md) — 1 pts (found 2026-12-24 by CI on macOS; no behaviour)
+* [ ] [The view and the session are on one line when the line left is blank now](milestone-5-after-0-2/blank-last-line-after-reload.md) — 2 pts (found 2026-12-24 by panes-keep-match; older; split roles)
+* [ ] [A test program that dies says how, and the one on macOS is explained](milestone-5-after-0-2/test-program-died-on-macos.md) — 3 pts (found 2026-12-24 by CI on macOS; split roles)
+* [ ] [A request that searches does not hold the viewer](milestone-5-after-0-2/requests-never-hold-the-viewer.md) — 5 pts (split from search-does-not-freeze, 2026-12-24; after 0.2.0; after keys-never-wait-for-a-search; split roles)
+* [ ] [`search.matches` has a limit and says so](milestone-5-after-0-2/search-matches-limit.md) — 2 pts (split from search-does-not-freeze, 2026-12-24; after 0.2.0; split roles)
+* [ ] [An empty line in a list of results can be opened](milestone-5-after-0-2/empty-entry-opens.md) — 2 pts (found 2026-12-25 by the review of search-finds-empty-lines; older; split roles)
+* [ ] [The format check does not grow out of a Windows command line](milestone-5-after-0-2/fmt-in-parts.md) — 1 pts (found 2026-12-24; split roles)
+* [ ] [Ptyxis, GNOME Terminal and other VTE terminals show what they can](milestone-5-after-0-2/vte-terminals.md) — 2 pts (Andreas, 2026-12-24; split roles)
+* [ ] [A copy that a VTE terminal drops is not called a copy](milestone-5-after-0-2/copy-refused-in-vte.md) — 2 pts (found 2026-12-24 by vte-terminals; older; after vte-terminals; split roles)
+* [ ] [The daily CI run is skipped when nothing has changed](milestone-5-after-0-2/daily-ci-only-after-a-change.md) — 2 pts (Andreas, 2026-12-25, P114; no behaviour)
+* [ ] [The test of a long ANSI line's cost holds on a busy machine](milestone-5-after-0-2/ansi-ratio-on-runners.md) — 1 pts (found 2026-12-25 in CI; no behaviour)
+* [ ] [A link to a named pipe or a device does not hold pathlamp](milestone-5-after-0-2/links-to-a-pipe.md) — 2 pts (found 2026-12-25; split roles)
+* [ ] [A code span over lines that end in CRLF maps back right](milestone-5-after-0-2/code-span-places-crlf.md) — 2 pts (found 2026-12-24 by narrow-quoted-code-cell; older; split roles)
+* [ ] [A row scrolled past column 65,535 shows its text](milestone-5-after-0-2/blank-past-column-65535.md) — 2 pts (found 2026-12-24 by marks-of-a-chopped-long-line; older; split roles)
+
+Total: 50 pts

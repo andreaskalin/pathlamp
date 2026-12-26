@@ -32,8 +32,11 @@ history, `main` merged in, `red` and full `ci`, merge, "Verified" paragraph, pus
 
 ## Now
 
-* **Phase 5 (0.3): every story done;** four milestones wait for demos.
-* **Ready to do, release 2:** empty-entry-opens, ansi-ratio-on-runners, test-program-died-on-macos (the first
+* **0.2 (phases 1 to 4) is closed** in the plan. What was open is in phase 5: release 4 (installing
+  without cargo), release 5 (after 0.2.0; **new findings go there**), term 6 (platforms).
+* **Phase 5 (0.3):** four milestones wait for demos only; the three new ones are open.
+* **In progress:** empty-entry-opens (branch of that name, `../pathlamp-wt/empty-entry`).
+* **Ready to do, release 5:** ansi-ratio-on-runners, test-program-died-on-macos (the first
   criterion), copy-refused-in-vte, daily-ci-only-after-a-change, links-to-a-pipe, blank-past-column-65535,
   code-span-places-crlf, back-to-the-row-in-a-changed-file,
   lower-screen-keeps-cursor, blank-last-line-after-reload,
@@ -41,8 +44,8 @@ history, `main` merged in, `red` and full `ci`, merge, "Verified" paragraph, pus
 * **Waiting for CI runs:** long-line-budgets-on-runners (five in a row, from the first run on
   `main` after 2026-12-25); tags-hostile-on-runners (five in a row, from run 51637303209);
   stdin-pipe-test-macos (one on an arm64 Mac).
-* **Waiting for Andreas ("later"):** release 2's record-view-scroll, release-builds,
-  release-pipeline, packages; release 3 user-guide-install; the try in Ptyxis.
+* **Waiting for Andreas ("later"):** release 5's record-view-scroll and the try in Ptyxis; all of
+  release 4 (release-builds, release-pipeline, packages, user-guide-install); term 6's windows-file-links.
 
 ## Next
 
@@ -53,8 +56,9 @@ history, `main` merged in, `red` and full `ci`, merge, "Verified" paragraph, pus
    changed-line-with-new-number, search-matching-linear,
    search-only-what-is-shown.
 3. The ready list, in its order.
-4. Weekly stress: next due 2026-12-30.
-5. A change to the view or the history is reviewed **before** its merge,
+4. `cargo mutants` over release 2's and term 5's changed code: never run as a whole.
+5. Weekly stress: next due 2026-12-30.
+6. A change to the view or the history is reviewed **before** its merge,
    with random sequences compared with `main`: each has found something.
 
 ## Waiting on Andreas

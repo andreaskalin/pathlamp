@@ -1,0 +1,27 @@
+# Milestone 6 — Platforms after 0.2.0
+
+Goal: what the reviews of the Windows viewer and the first use on
+macOS found, and 0.2.0 did not wait for.
+
+Phase: 5
+Depends on: term/milestone-5.
+
+Demo: on Windows, ending a program that pathlamp started ends what it
+started too.
+
+⚠️ Andreas: windows-file-links waits for his choice between a question
+in a dialog and an option (P115), and for his try in Windows Terminal.
+
+Moved from milestone 5 on 2026-12-26, when 0.2 was closed. New findings
+about terminals and platforms go here.
+
+## Stories
+
+* [ ] [A link on the disk does not lead a listing to somebody's server](milestone-6-after-0-2/no-contact-through-links.md) — 3 pts (found 2026-12-25; security; split roles)
+* [ ] [Links to files work in Windows Terminal](milestone-6-after-0-2/windows-file-links.md) — 2 pts (found 2026-12-25 by the review of the Windows viewer; after 0.2.0, P115; after windows-open-runs-nothing; split roles)
+* [ ] [A program ended on Windows takes what it started with it](milestone-6-after-0-2/windows-ends-the-whole-tree.md) — 3 pts (found 2026-12-25 by windows-programs-found; split roles)
+* [ ] [A device's name typed as a file is a file, or is not there](milestone-6-after-0-2/windows-device-names-typed.md) — 1 pt (found 2026-12-25 by windows-plain-paths; split roles)
+* [ ] [An emoji the terminal draws at another width does not shift the row](milestone-6-after-0-2/disputed-width-in-a-row.md) — 2 pts (seen 2026-12-25 in Apple's Terminal; split roles)
+* [ ] [A terminal taken half way is given back](milestone-6-after-0-2/lifecycle-half-entered.md) — 3 pts (found 2026-12-25 by the review of the Windows viewer; split roles)
+
+Total: 14 pts

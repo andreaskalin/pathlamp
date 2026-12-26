@@ -139,7 +139,7 @@ publishes a GitLab release. Together 9 points (5 + 4) instead of 5.
     compiles for macOS. A small compile error in `pathlamp-platform`
     is fixed here if it is a line or two; anything larger stops the
     story and is reported (it belongs to term 5's macos story).
-  * **The name is not final** ([The project's new name](rename.md) is
+  * **The name is not final** ([The project's new name](../milestone-2-packaging/rename.md) is
     open). The artifact name and the binary's path come from `cargo
     metadata` (the binary crate's bin target name and the workspace
     version), never from a string in xtask. `release_binary` and
@@ -261,7 +261,7 @@ publishes a GitLab release. Together 9 points (5 + 4) instead of 5.
 ## Adjusted for GitHub (2026-12-13)
 
 The repository and CI moved to GitHub (P93 in `docs/decisions.md`,
-[github-move](github-move.md)). The section of 2026-11-01 above stays
+[github-move](../milestone-2-packaging/github-move.md)). The section of 2026-11-01 above stays
 as written; what the move changes, for the adjustment before dispatch:
 
 * Where it names the earlier CI file, read `.github/workflows/ci.yml`.

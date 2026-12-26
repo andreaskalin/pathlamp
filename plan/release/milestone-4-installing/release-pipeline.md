@@ -15,7 +15,7 @@ machine with `cargo xtask release`; this one runs it in CI.
 ## Adjusted for GitHub (2026-12-13)
 
 The repository and CI moved to GitHub (P93 in `docs/decisions.md`,
-[github-move](github-move.md)). The refinement below was written on
+[github-move](../milestone-2-packaging/github-move.md)). The refinement below was written on
 2026-11-01 for the earlier CI and stays as written; the story is
 adjusted against the code again before dispatch, with these GitHub
 equivalents as the default:

@@ -8,7 +8,7 @@ described that is not there yet.
 
 ## Refinement
 
-Split from [User guide](user-guide.md) on 2026-10-31: the guide can
+Split from [User guide](../milestone-3-documentation/user-guide.md) on 2026-10-31: the guide can
 be written now, but its install section may only name install
 methods that exist, and those come with release 2 (crate-publish,
 release-builds, packages, man-and-completions). This story is the

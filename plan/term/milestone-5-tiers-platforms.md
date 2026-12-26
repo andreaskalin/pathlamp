@@ -4,6 +4,9 @@ Goal: work on old terminals and on platforms other than Linux, to the
 levels set in `docs/architecture.md`'s support-tier and platform
 tables.
 
+**Closed 2026-12-26**; what was open moved to
+[milestone 6](milestone-6-after-0-2.md).
+
 Phase: 4
 Depends on: term/milestone-2, term/milestone-3, term/milestone-4.
 
@@ -82,18 +85,12 @@ Adjustment reports, review findings and milestone-end results are in
 * [x] [Programs are found by name on Windows](milestone-5-tiers-platforms/windows-programs-found.md) — 3 pts (found 2026-12-25 by the review of the Windows viewer; before 0.2.0; split roles)
 * [x] [Ctrl-C in a program pathlamp started does not end pathlamp on Windows](milestone-5-tiers-platforms/windows-ctrl-c-in-a-program.md) — 2 pts (found 2026-12-25 by the review of the Windows viewer; before 0.2.0; after windows-ctrl-break; split roles)
 * [x] [Showing a document contacts no server that it names](milestone-5-tiers-platforms/windows-no-uninvited-contact.md) — 5 pts (found 2026-12-25 by windows-file-links; security; before 0.2.0; split roles)
-* [ ] [A link on the disk does not lead a listing to somebody's server](milestone-5-tiers-platforms/no-contact-through-links.md) — 3 pts (found 2026-12-25; security; split roles)
 * [x] [A path with two slashes before it is the same document on musl](milestone-5-tiers-platforms/musl-two-slashes.md) — 1 pt (found 2026-12-25 by the `linux-musl` job; before 0.2.0; one agent)
 * [x] [On Windows a link to a file is opened by pathlamp, not by the terminal](milestone-5-tiers-platforms/windows-no-file-hyperlinks.md) — 2 pts (Andreas, 2026-12-25, P115; security; before 0.2.0; split roles)
 * [x] [`user.open_with` judges the file Windows opens, not only its typed name](milestone-5-tiers-platforms/windows-open-judges-the-file.md) — 2 pts (found 2026-12-25 by the review of windows-no-file-hyperlinks; security; before 0.2.0; split roles)
 * [x] [A watch that ends on Windows reads no directory that is not its own](milestone-5-tiers-platforms/notify-closed-handle.md) — 1 pt (found 2026-12-25 by the `windows` job; before 0.2.0; one agent)
-* [ ] [Links to files work in Windows Terminal](milestone-5-tiers-platforms/windows-file-links.md) — 2 pts (found 2026-12-25 by the review of the Windows viewer; after 0.2.0, P115; after windows-open-runs-nothing; split roles)
 * [x] [A script pathlamp starts on Windows runs nothing from the project](milestone-5-tiers-platforms/windows-cmd-finds-its-own.md) — 2 pts (found 2026-12-25 by windows-programs-found; security; before 0.2.0; split roles)
-* [ ] [A program ended on Windows takes what it started with it](milestone-5-tiers-platforms/windows-ends-the-whole-tree.md) — 3 pts (found 2026-12-25 by windows-programs-found; split roles)
 * [x] [pathlamp finds its configuration file on Windows](milestone-5-tiers-platforms/windows-config-file.md) — 2 pts (found 2026-12-25; before 0.2.0; split roles)
-* [ ] [A device's name typed as a file is a file, or is not there](milestone-5-tiers-platforms/windows-device-names-typed.md) — 1 pt (found 2026-12-25 by windows-plain-paths; split roles)
 * [x] [What a terminal prints of a question does not move the screen](milestone-5-tiers-platforms/questions-before-the-frame.md) — 2 pts (found 2026-12-25 by Andreas's brother in Apple's Terminal; before 0.2.0; split roles)
-* [ ] [An emoji the terminal draws at another width does not shift the row](milestone-5-tiers-platforms/disputed-width-in-a-row.md) — 2 pts (seen 2026-12-25 in Apple's Terminal; split roles)
-* [ ] [A terminal taken half way is given back](milestone-5-tiers-platforms/lifecycle-half-entered.md) — 3 pts (found 2026-12-25 by the review of the Windows viewer; split roles)
 
-Total: 114 pts (113 before notify-closed-handle; 111 before windows-open-judges-the-file; 110 before musl-two-slashes; 108 before windows-no-file-hyperlinks; 100 before windows-no-uninvited-contact and no-contact-through-links; 98 before windows-config-file; 96 before questions-before-the-frame; 95 before lifecycle-half-entered grew; 93 before disputed-width-in-a-row; 92 before windows-device-names-typed; 87 before windows-programs-found's two; 75 before the review of the Windows viewer; 73 before windows-ctrl-break; 71 before windows-plain-paths; 53 before the Windows viewer; 52 before macos-format-budget grew; 49 before the day's review's two; 47 before user_foreground moved to macos-pty-harness; 37 before macos was split; 27 before macos-test-assumptions, 30 before windows-pipe's security, 32 before its two follow-ups)
+Total: 100 pts (114 before 6 open stories moved on 2026-12-26; 113 before notify-closed-handle; 111 before windows-open-judges-the-file; 110 before musl-two-slashes; 108 before windows-no-file-hyperlinks; 100 before windows-no-uninvited-contact and no-contact-through-links; 98 before windows-config-file; 96 before questions-before-the-frame; 95 before lifecycle-half-entered grew; 93 before disputed-width-in-a-row; 92 before windows-device-names-typed; 87 before windows-programs-found's two; 75 before the review of the Windows viewer; 73 before windows-ctrl-break; 71 before windows-plain-paths; 53 before the Windows viewer; 52 before macos-format-budget grew; 49 before the day's review's two; 47 before user_foreground moved to macos-pty-harness; 37 before macos was split; 27 before macos-test-assumptions, 30 before windows-pipe's security, 32 before its two follow-ups)

@@ -12,6 +12,11 @@ were open then and are done now: the plan's checkboxes and
 
 ## Sessions
 
+**2026-12-26. 0.2 is closed in the plan.** Andreas asked for it, for clean bookkeeping. Release 2,
+release 3 and term 5 are ticked; their 32 open stories (80 points) moved, unfinished, to three new
+milestones of phase 5: release 4 (installing without cargo), release 5 (after 0.2.0) and term 6
+(platforms after 0.2.0). What was not checked at the milestones' end is in release 2's notes.
+
 **2026-12-26. Releasing, after 0.2.0.** Andreas asked for release notes from the next publish on, and
 `docs/releasing.md` now separates a normal release (automated but for his go-ahead) from the first
 publish. "Trusted Publishing Only" is on for all 23 crates, by a script on crates.io's API that he ran

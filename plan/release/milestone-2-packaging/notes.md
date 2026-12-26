@@ -140,7 +140,7 @@ record-selection, 5 points).
   record uses units, not `Line::source`, and not `DocView::row_source_in`
   (which widens to the whole `| … |` source line).
 * F4: the record view is drawn from its first line always; a tall
-  record cannot be seen whole: [record-view-scroll](record-view-scroll.md).
+  record cannot be seen whole: [record-view-scroll](../milestone-5-after-0-2/record-view-scroll.md).
 * F5: `wanted()` in `selection.rs` (around line 826) pushes one
   context, `cursor` > `select` > `record`; after a drag `j` falls
   through to `document`'s `view.scroll`: hence `record` under
@@ -308,3 +308,18 @@ linear on 36 hostile inputs; the early answer of `joins` right for the whole
 table. One regression (a link with decomposed accents in alt text) and a gap
 in the tests, both in align-older-losses; a list's indent with wide
 ambiguous characters (older), in table-bars-ambiguous-wide.
+
+## Milestone end (2026-12-26)
+
+* **Closed at Andreas's wish** ("for clean bookkeeping"), after 0.2.0 was
+  published. The 25 stories still open here went to release 4 (installing)
+  and release 5 (after 0.2.0), one of release 3 to release 4, and six of
+  term 5 to term 6. None of them is done.
+* **Demo:** `cargo install pathlamp` of 0.2.0, checked in the publish run.
+  Release 3's demo is what the zellij smoke test in CI does (copy, keys,
+  resize), not tried by hand on a fresh configuration. Term 5's three
+  commands were run: plain through a pipe and with `TERM=dumb`; mono, ASCII
+  and no OSC with `TERM=vt100` in an environment without `COLORTERM`
+  (`COLORTERM=truecolor` beats `TERM` for colour, on purpose).
+* **Not done:** no `cargo mutants` run over the milestone's changed code as a
+  whole, nor over term 5's Windows stories.
