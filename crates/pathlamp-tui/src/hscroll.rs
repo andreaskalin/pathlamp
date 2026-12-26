@@ -2,11 +2,11 @@
 //!
 //! The offset is the view's own, like the top line, in columns. It
 //! only moves what the layout made wider than the document area: a
-//! line that fits stays where it is, and the frozen cells of a table
-//! (its first column, `pathlamp_layout::FrozenRegion`) are drawn in
-//! place at every offset ([`crate::view::render`]). It stops at 0 and
-//! at the last offset that still shows something of the widest line,
-//! never in blank space.
+//! line that fits stays where it is, unless it is a row that ends early
+//! in a table that is wider, and the frozen cells of a table (its first
+//! column, `pathlamp_layout::FrozenRegion`) are drawn in place at every
+//! offset ([`crate::view::render`]). It stops at 0 and at the last offset
+//! that still shows something of the widest line, never in blank space.
 //!
 //! A source or text document that wraps its lines (`view.wrap`) is
 //! scrolled as less scrolls a wrapping file: from an offset above 0
