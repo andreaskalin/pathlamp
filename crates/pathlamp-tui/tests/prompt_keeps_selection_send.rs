@@ -271,6 +271,30 @@ fn escape_from_the_list_of_panes_gives_back_the_mode_and_the_selection() {
     );
 }
 
+#[test]
+fn the_selection_is_drawn_while_the_list_of_panes_is_open() {
+    isolated(
+        "the_selection_is_drawn_while_the_list_of_panes_is_open",
+        |dir| {
+            for profile in PROFILES {
+                for before in [line_keys(profile), char_keys(profile)] {
+                    let mut view = sender(dir, profile);
+                    keys(&mut view, before);
+                    view.draw().unwrap();
+                    let wanted = highlight(&view, 200, 10);
+                    assert!(!wanted.is_empty(), "{profile} {before}");
+
+                    ok(&mut view, "prompt.open", json!({ "kind": "panes" }));
+                    wait_listed(&mut view);
+                    view.draw().unwrap();
+
+                    assert_eq!(highlight(&view, 200, 10), wanted, "{profile} {before}");
+                }
+            }
+        },
+    );
+}
+
 // What is right already: the text a selection made without the keyboard
 // is sent as, which the tests above expect of one made with them.
 

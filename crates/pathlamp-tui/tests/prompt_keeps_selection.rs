@@ -264,3 +264,66 @@ fn a_reload_of_the_same_text_under_the_command_prompt_keeps_the_selection() {
         key(view, "esc");
     });
 }
+
+// ---- the prompt's keys, and the screen --------------------------------
+
+#[test]
+fn keys_typed_in_the_command_prompt_go_to_the_prompt() {
+    for profile in PROFILES {
+        let (mut view, _dir) = viewer(profile);
+        keys(&mut view, line_keys(profile));
+        let before = snapshot(&mut view);
+
+        key(&mut view, ":");
+        chars(&mut view, "jklhvVyq");
+
+        assert!(
+            status(&mut view).starts_with(":jklhvVyq"),
+            "{profile} {:?}",
+            status(&mut view)
+        );
+        assert_eq!(snapshot(&mut view), before, "{profile}");
+        assert!(copied().is_empty(), "{profile}");
+    }
+}
+
+/// The cells drawn in the selection's style, the column cursor's among
+/// them, in the rows above any list.
+fn marked(view: &pathlamp_tui::EventLoop) -> Vec<Cell> {
+    highlight(view, 100, 10)
+}
+
+#[test]
+fn the_selection_is_drawn_while_a_prompt_is_open() {
+    let mut different = Vec::new();
+    for profile in PROFILES {
+        for before in ways(profile) {
+            for kind in ["command", "files", "headings", "project", "lines"] {
+                let (mut view, _dir) = viewer(profile);
+                keys(&mut view, &before);
+                view.draw().unwrap();
+                let wanted = marked(&view);
+                assert!(!wanted.is_empty(), "{profile} {before}");
+
+                ok(&mut view, "prompt.open", json!({ "kind": kind }));
+                view.draw().unwrap();
+
+                let got = marked(&view);
+                if got != wanted {
+                    different.push(format!("{profile} `{before}` {kind}: {got:?}"));
+                }
+            }
+        }
+    }
+    assert!(different.is_empty(), "{}", different.join("\n"));
+}
+
+#[test]
+fn sel_get_gives_the_selection_while_the_command_prompt_is_open() {
+    let (mut view, _dir) = viewer("vi");
+    keys(&mut view, "V j");
+    ok(&mut view, "prompt.open", json!({ "kind": "command" }));
+    let got: Option<String> = selected(&mut view);
+    assert_eq!(got.as_deref(), Some(LINES));
+    let _: Value = ok(&mut view, "view.info", json!({}));
+}
