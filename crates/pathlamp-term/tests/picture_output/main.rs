@@ -1,0 +1,8 @@
+//! Pictures on the screen: what a frame that shows them writes, how they
+//! are sent, and that none is left behind. The tests read the bytes
+//! through a small model of a terminal ([`terminal`]), which refuses what
+//! the rules for the protocol forbid.
+
+mod png;
+mod terminal;
+mod terminal_tests;
