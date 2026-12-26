@@ -696,4 +696,12 @@ mod tests {
         assert_eq!(count(&frame, "p"), 0, "{frame:?}");
         assert_eq!(count(&session.send(), "t"), 0);
     }
+
+    #[test]
+    fn a_placement_given_twice_is_placed_once() {
+        let mut session = Session::new();
+        let once = placed(&picture(4, 2, 100), 4, 2);
+        session.show(&[once.clone(), once.clone()]);
+        assert_eq!(count(&session.send(), "p"), 1);
+    }
 }
