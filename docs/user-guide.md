@@ -386,6 +386,24 @@ Where the copy goes is chosen for you: pathlamp looks at where it runs
 way that works there. For the cases where it cannot know, see [the
 terminal set-up guide](terminal-setup.md).
 
+### Sending to an agent
+
+When a coding agent runs in another pane of the same zellij or tmux
+session, `S` sends it what you have selected. Select some lines (`V`, then
+`j`) and press `S`. The first time, a list of the panes opens, the agents
+first: `enter` takes the row selected, and typing narrows the list. After
+that `S` sends to that pane at once, and the status line says where the
+text went. If the agent has quit, the list opens again. The text arrives in
+the agent's prompt with a short instruction before it and its `path:line`
+after it, and you press Enter there yourself. [Sending to a
+terminal](configuration.md#sending-to-a-terminal) has the rest: other
+instructions, other terminals, and what to be careful with.
+
+<!-- keys: document -->
+| Key | What it does | Command |
+| --- | --- | --- |
+| `S` | send the selection to another pane | `view.send` |
+
 ## Formatted JSON and XML
 
 A JSON or XML document is often one long line: an agent's answer, a

@@ -1212,7 +1212,8 @@ pub(super) fn register_send(registry: &mut Registry) -> Result<(), RegisterError
             Stability::Unstable,
             "Sends the selection, put in a template, to a terminal: renders the template \
              with the selection (`sel.get`) and the document's values (`{path}`, `{line}`, \
-             `{language}`), and sends it through `user.send_<target>`, whose text is made safe \
+             `{language}`; a line feed at the end of the selection is left out where the \
+             template goes on with one), and sends it through `user.send_<target>`, whose text is made safe \
              there and only there. `target` and `template` default to the last used in this \
              session; with the pane of one tool set (`user.send_pane`) it is the default \
              target, and the template `refactor` the default one. `pane` is where this one send \

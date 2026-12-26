@@ -1672,7 +1672,7 @@ Result: object {job, state}
 
 Layer: session · Stability: unstable
 
-Sends the selection, put in a template, to a terminal: renders the template with the selection (`sel.get`) and the document's values (`{path}`, `{line}`, `{language}`), and sends it through `user.send_<target>`, whose text is made safe there and only there. `target` and `template` default to the last used in this session; with the pane of one tool set (`user.send_pane`) it is the default target, and the template `refactor` the default one. `pane` is where this one send goes. Returns the job's handle, `target`, `template`, `lines`, `bytes` and `warnings` (placeholders that are not known, left as they are). With `dry=true` it returns the same and the `text` a send would deliver, and starts and remembers nothing. Error 1001 `send.unknown_target`, `send.unknown_template` (data: the names there are) or `send.invalid_pane`; 1002 `sel.none` or `sel.no_document`; 1004 `send.no_target` (no pane set for the target and none given, or no target and the panes of several tools set and none used yet; data: `targets`, the tools that have a pane); 1006 without a client; and the send command's own.
+Sends the selection, put in a template, to a terminal: renders the template with the selection (`sel.get`) and the document's values (`{path}`, `{line}`, `{language}`; a line feed at the end of the selection is left out where the template goes on with one), and sends it through `user.send_<target>`, whose text is made safe there and only there. `target` and `template` default to the last used in this session; with the pane of one tool set (`user.send_pane`) it is the default target, and the template `refactor` the default one. `pane` is where this one send goes. Returns the job's handle, `target`, `template`, `lines`, `bytes` and `warnings` (placeholders that are not known, left as they are). With `dry=true` it returns the same and the `text` a send would deliver, and starts and remembers nothing. Error 1001 `send.unknown_target`, `send.unknown_template` (data: the names there are) or `send.invalid_pane`; 1002 `sel.none` or `sel.no_document`; 1004 `send.no_target` (no pane set for the target and none given, or no target and the panes of several tools set and none used yet; data: `targets`, the tools that have a pane); 1006 without a client; and the send command's own.
 
 | Parameter | Required | Type | Default | Description |
 | --- | --- | --- | --- | --- |
@@ -1929,6 +1929,18 @@ Scrolls the view by `count` (default 1, negative for up) lines, half pages or pa
 | `unit` | yes | one of `line`, `half_page`, `page` | - | How far one count moves. |
 
 Result: object {line, top}
+
+### `view.send`
+
+Layer: view · Stability: unstable
+
+Sends the selection, put in a template, as `user.send` does, to the pane that is paired: with several and none used yet, that of the multiplexer the viewer runs in. Returns the job's handle, `job` and `target`. With no pane paired it opens the list of panes (`prompt.open kind=panes` with the same `template`) and returns nothing. When the send is refused because the pane is gone or runs another command than when it was paired (`send.pane_gone`, `send.pane_changed`), nothing was pasted, and that list opens with the reason on the status line, no row selected, and the text rendered at the call; with another prompt open only the reason is told. A call less than a second after one that sent or opened the list, or after another dropped one, is dropped, as is one while its send is under way, so that a key held down sends once: it returns nothing and leaves the message on the status line. A `[commands.send]` declaration is run in place of `user.send`, and the list never opens then. Error 1002 `sel.none` or `sel.no_document`; 1001 `send.no_pane_list` with no pane paired and no list to be had; 1006 without a client; else the errors of `user.send`.
+
+| Parameter | Required | Type | Default | Description |
+| --- | --- | --- | --- | --- |
+| `template` | no | string | - | The template to render, as `user.send` takes it. Default: the last used in this session, else `refactor`. |
+
+Result: object {job, target}
 
 ### `view.wrap`
 
