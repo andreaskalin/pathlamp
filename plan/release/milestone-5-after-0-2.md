@@ -52,6 +52,6 @@ published moves on in the same way.
 * [ ] [A hint of two letters is shown whole](milestone-5-after-0-2/two-letter-hint-cut.md) — 1 pts (found 2026-12-26 by wrap-off-in-results; older; split roles)
 * [ ] [A list made while the index is built fills itself in](milestone-5-after-0-2/callers-list-fills-itself.md) — 3 pts (found 2026-12-26 by code 3's demo; split roles)
 * [ ] [Pairing and sending say what happened](milestone-5-after-0-2/send-says-what-happened.md) — 2 pts (found 2026-12-26 by ext 3's demo; 0.2.0 has it; split roles)
-* [ ] [The send key asks which pane, and remembers it](milestone-5-after-0-2/send-picks-the-pane.md) — 5 pts (Andreas, 2026-12-26, ext 3's demo; waits for Andreas; split roles)
+* [ ] [The send key asks which pane, and remembers it](milestone-5-after-0-2/send-picks-the-pane.md) — 5 pts (Andreas, 2026-12-26, ext 3's demo, P119; after send-says-what-happened; split roles)
 
 Total: 96 pts (86 before the three of the demos; 84 before csv-missing-fields; 80 before the two found by wrap-off-in-results; 75 before table-padding-cost; 73 before rust-version-is-true; 72 before prompt-open-says-its-words; 69 before less-follows-links; 68 before the new prompt of filter-key-asks; 60 before comrak-1; 57 before the two found by empty-entry-opens; 50 before the review of 2026-12-26)
