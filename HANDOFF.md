@@ -3,10 +3,8 @@
 The state of the work now, for the next session. Read this file
 whole; it answers "status?".
 
-**Rules for this file.** Rewrite it at the end of every session; never
-append to it. Keep it under 120 lines. What a session did goes to
-`plan/journal.md` as one dated entry, newest first, and leaves this
-file. Progress bars: `python3 plan/status.py`, never here.
+**Rules for this file.** Rewrite it at the end of every session, under 120 lines; never append.
+What a session did goes to `plan/journal.md`, one dated entry, newest first. Progress bars: `python3 plan/status.py`, never here.
 
 Updated 2026-12-26, evening. **pathlamp 0.2.0 is on crates.io** (tag `v0.2.0`, `936a5e9e`). `main` is
 far ahead of it: the journal of 12-26 has what. The last full `ci`
@@ -42,18 +40,27 @@ history, `main` merged in, `red` and full `ci`, merge, "Verified" paragraph, pus
 * **Phases 1 to 4 (0.2) are closed.** Phase 5 (0.3) has release 4 (installing without cargo), release 5
   (after 0.2.0; **new findings go there**) and term 6 (platforms) open.
 * **In progress, worktrees in `../pathlamp-wt/`:**
-  * `send-key`: contract settled (`view.send`), built, reviewed (opus); five small findings are being mended.
-    Then `red`, `ci`, merge, demo.
-  * `red-callers`: a detached worktree for red checks, `red_each.py`; delete it when that is merged.
-* **Ready to do, release 5:**
-  large-tables-open (an ordinary CSV of 5 MB holds the viewer 7 s), rust-version-is-true (1.92),
-  empty-task-then-definition, prompt-open-says-its-words, long-list-measured, two-letter-hint-cut, test-program-died-on-macos (the first
-  criterion), copy-refused-in-vte, daily-ci-only-after-a-change, links-to-a-pipe, blank-past-column-65535 (probably mended by wrap-off-in-results: test it),
+  * `send-key` (send-key, `S` and `view.send`): **done**: built, opus review mended, diff read, `main` merged in
+    (`bd853d8c`), no agent. Left, when the other session gives the turn: `red` of its 18 commits (`git log
+    main..send-key --grep='^red:'`; `red_each.py` in `red-callers`), full `ci`, merge, tick, push, rebuild
+    `target/release/pathlamp`, and a demo of `S` and the list of panes in place of section 5 and "Not yet"
+    in `untracked/demos-2026-12-26.md` (tried with a fake first; only Andreas can try a real zellij).
+  * `csv-quotes` (csv-breaks-and-quotes): tests written (`red:` 4), rule settled in the story; **an opus
+    implementer is at work** and reports which way it took, counts and cost. Then: diff read, opus review
+    (it changes where clicks and searches land), `red`, `ci`, merge.
+  * `rust-version` (rust-version-is-true) and `empty-task` (empty-task-then-definition, tests only): **done**, read;
+    left: `red` for the first (d90205dd 6597a276 8216dfe3), one `ci` together with another story, merge.
+  * `prompt-words` (prompt-open-says-its-words), `panic-frame` (panic-in-a-frame): test writers at work.
+  * large-tables-open: a design study by an agent, no worktree; from it the split into stories.
+  * `red-callers`: a detached worktree for red checks; delete it when send-key is merged. No report from
+    an agent? See `git log` and `git status` in its worktree, and start a new one on the story file.
+* **Ready to do, release 5:** long-list-measured, two-letter-hint-cut, copy-refused-in-vte,
+  test-program-died-on-macos (the first criterion), daily-ci-only-after-a-change, links-to-a-pipe, blank-past-column-65535 (probably mended by wrap-off-in-results: test it),
   code-span-places-crlf, back-to-the-row-in-a-changed-file,
   lower-screen-keeps-cursor, blank-last-line-after-reload,
   heading-letter-over-reload, prompt-over-several-reloads, long-line-reload-cost, fmt-in-parts, click-keeps-the-view,
-  undrawn-match-in-a-tall-row, csv-breaks-and-quotes, empty-list-asks-its-project, history-pane-current-line, command-line-history-kept, tmux-buffer-left-behind, tab-selects-what-is-seen,
-  prompt-over-a-record and filter-key-in-vi (last). continued-without-a-stop and panic-in-a-frame.
+  undrawn-match-in-a-tall-row, empty-list-asks-its-project, history-pane-current-line, command-line-history-kept, tmux-buffer-left-behind, tab-selects-what-is-seen,
+  prompt-over-a-record and filter-key-in-vi (last). continued-without-a-stop (after panic-in-a-frame).
 * **Waiting for CI runs:** long-line-budgets-on-runners (five in a row, from the first run on
   `main` after 2026-12-25); tags-hostile-on-runners (five in a row, from run 51637303209);
   stdin-pipe-test-macos (one on an arm64 Mac).
@@ -86,26 +93,22 @@ history, `main` merged in, `red` and full `ci`, merge, "Verified" paragraph, pus
 * **Disk:** a `ci` or `red` of a viewer story grows a `target/` to 170-220 GB. Start one only with 120 GB
   free, one at a time, never beside a stress run; keep 60 GB free; delete a worktree when it is
   merged. `main`'s `target/debug` may be deleted. A red check beside an implementer: in a worktree
-  of its own, on fixed commits.
+  of its own, on fixed commits (tests may get the fixed binary otherwise).
 * `python3 untracked/tools/prune.py <worktree>` deletes superseded test programs
   (20 to 50 GB each time): between a red check and the suite, never during a stress run
   (it took a program from one on 12-25).
 * Agents never run `cargo xtask ci`, `red`, `stress` or `cargo mutants`;
-  the orchestrator runs `ci --affected` and `red` per story, the full suite
-  before a push.
+  the orchestrator runs them, the full suite before a push.
 * Split roles for every story with behaviour (P100). The orchestrator may
   fix a test's premise or hygiene, noted in the story. Agents sometimes delete tracked `.proptest-regressions` files and
   put them back: check `git status` before merging.
 * Merge `main` into a story branch, never rebase; explicit paths. After
   editing `ci.yml`, run `cargo test -p xtask --test workflow`.
 * Pushing: `git push origin main` over ssh (`github-private`); the key has
-  no passphrase now, no `ssh-add` needed. `gh auth status` shows only
-  `andreaskalin`; check it before every `gh` call.
-* `xtask red` never beside an implementer in the same worktree: tests that
-  run the real binary may get the fixed one.
-* Agents share the session's scratchpad: give each its own subdirectory.
-* Kill by PID only; never SIGSTOP a background job's top process; no
-  stress, soak or mutants runs overnight.
+  no passphrase now. `gh auth status` (only `andreaskalin`) before every `gh` call.
+* Kill by PID only; never SIGSTOP a background job's top process.
+* Andreas travels (from 12-26, some days): `red` and `ci` may run day and night, still one at a time; stress,
+  soak and mutants runs wait. They cannot press keys here: do not wait for a demo.
 
 ## Where to find more
 

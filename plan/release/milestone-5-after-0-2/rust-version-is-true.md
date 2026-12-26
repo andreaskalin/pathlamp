@@ -14,6 +14,16 @@ so that I do not meet an error from a crate I have not heard of.
   feature of Rust: clippy's `incompatible_msrv` sees the library's part, a build with 1.92 in the
   daily CI all of it.
 
+* **Settled 2026-12-26.** A step `rust-version` of `cargo xtask ci`, beside `no-c`, also run on its own by
+  that name. It reads what a build of the published crates uses: normal and build dependencies on
+  every platform, with the default features; not the dependencies of tests, and not xtask. The
+  message names the crate, its version, what it needs and what we say. A crate that names no version
+  passes: the build in the daily CI sees it. Versions are compared as numbers (`1.9` < `1.92` < `1.92.1`).
+* The documents: wherever the READMEs or `docs/` (not `docs/decisions.md`, which is history) say `Rust 1.x`,
+  it is the number of `Cargo.toml`; and the two READMEs do say it.
+* The daily CI: a job of its own, `rust-version`, that builds `pathlamp` with exactly that version, `--locked`,
+  release or dev as is cheapest; the number is read from `Cargo.toml`, not written a second time.
+
 ## Acceptance criteria
 
 - [ ] `cargo xtask ci` fails when a dependency of the build needs a newer Rust than `rust-version`,

@@ -1,6 +1,6 @@
 # Notes of milestone 6: diagrams, mathematics and images
 
-## Where the work is (2026-12-26, evening)
+## Where the work is (2026-12-26, 21:05)
 
 * **Three sessions work at the same time.** One orchestrates pathlamp and
   collects questions for Andreas ("Pathlamp session orchestration"). One runs the bug queue of 0.3
@@ -11,15 +11,40 @@
 * **Done:** drawing-study, diagram-text-crate (the crate `pathlamp-draw`),
   picture-capability, picture-output (not called by the viewer yet),
   mermaid-diagrams.
-* **In progress: markdown-as-written** (`=`), branch of that name in
-  `../pathlamp-wt/as-written`: contract and tests are in (12 `red:` commits up
-  to `3bac19d2`, 92 or so failing tests, read by the orchestrator), an opus
-  implementer is at work since 20:10, its brief is written. **`xtask red` has not
-  been run on the tests**: in a worktree of its own, when it is our turn.
-  Then the diff read, an opus review before the merge, `ci`, a demo.
+* **Full builds day and night** for the next few days (Andreas, 2026-12-26: he
+  is travelling); still one at a time, and still no stress, soak or mutants
+  runs without asking the orchestrating session. Nothing is published, tagged
+  or released. No waiting for a demo: they are collected for him.
+* **In progress: markdown-as-written** (`=`), branch of that name. The
+  contract (`9ee4c14b`) and the tests are in: 12 `red:` commits, `d704ff34` to
+  `3bac19d2`, read by the orchestrator.
+  * **Implemented** (21:00): the acceptance tests are green and untouched, the
+    diff is read, `main` is merged in. One old test (`document_view.rs`) got the
+    `format` the contract gives `view.info`; the budget test got a new viewer
+    for each round, as only the first switch makes the second document.
+  * **`red`: 12 of 12** acceptance commits proven. The build turn is with the
+    session of release 5 (18 red checks and a `ci` of send-key, about two
+    hours); it says by message when it is over.
+  * **Running since 21:05:** an opus review in `../pathlamp-wt/written-review`,
+    with `../pathlamp-wt/written-main` beside it, random walks included.
+  * **Then:** mend what it finds, ask for the turn, `red` for the implementer's
+    own red commits (`9c6ed330`, `3dac5f93`, `8ab18776`, `898f28a0`,
+    `e95d0bd1`), `ci`, merge, tick, a demo file, a message to both sessions.
+  * **Measured** (release build): the first switch takes 3 to 20 ms at 1 MB and
+    130 to 430 ms at 10 MB, later ones 1 to 40 ms.
+* **In progress: format-choice-kept** (JSON and XML keep the choice made with
+  `=`), branch of that name in `../pathlamp-wt/choice-kept`, on top of
+  markdown-as-written. The contract is in (`c2d91177`); since 21:05 an opus test
+  writer makes the `red:` commits. Then: read them, `red`, merge
+  markdown-as-written's mends in, an opus implementer.
+* **How a story goes here:** briefs are kept outside git with the other
+  working files; each names the exact cargo prefix, what is not allowed and
+  what to report. The `red` helper takes one range: run it once for each commit
+  (`c^..c`) when `main` is merged into the branch.
 * **One at a time over both sessions** (agreed 2026-12-26, 19:45): a full
   `ci` or a series of red checks, never two beside each other. At a load of
   100 on 30 CPUs timing tests fail and each check takes five times as long.
+  A turn is asked for by message, and handed on by message.
 * **A demo waits for Andreas**: the mermaid diagrams, five minutes; are they
   easy to read in his kitty and zellij, and do the colours work in both
   themes?
