@@ -1,5 +1,5 @@
-//! What `prompt.abort` gives back in the command prompt and the finders:
-//! the session's place, and the screen as it was.
+//! What `prompt.abort` gives back in the command prompt, the `&` prompt
+//! and the finders: the session's place, and the screen as it was.
 //!
 //! The place is taken as the prompt opens and shown again by what a search
 //! does it with ([`crate::search_mode`]): kept over new layouts and reloads,

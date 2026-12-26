@@ -407,7 +407,8 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              the search stays that of the last valid one. `lines` shows only \
              the lines of the document that match, on `prompt.accept`: \
              `search.filter_lines` with the line as its `pattern`, a \
-             regular expression as in the `search` prompt; it is the \
+             regular expression as in the `search` prompt. It records \
+             where the view is as `command` does; it is the \
              document's also when a pane has focus, a refusal stays on \
              the status line with the prompt open, and an empty line \
              changes nothing. `find` and `filter` \
@@ -490,14 +491,14 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
                 }
                 return Ok(Empty {});
             }
-            if kind != PromptKind::Command {
+            if !keeps_origin(kind) {
                 let backward = matches!(p.direction, Some(Direction::Back));
                 search::open(ctx, kind, backward, presets)?;
                 return Ok(Empty {});
             }
             open_over(ctx);
             let prompt = ctx.state_mut();
-            prompt.open(PromptKind::Command);
+            prompt.open(kind);
             prompt.candidates.clear();
             prompt.open = true;
             mirror(ctx);
@@ -744,9 +745,10 @@ impl PromptState {
 }
 
 /// Whether a prompt of `kind` records where the view was and puts it
-/// back on `prompt.abort`: the command prompt and the finders.
+/// back on `prompt.abort`: the command prompt, the one for the lines that match
+/// and the finders.
 fn keeps_origin(kind: PromptKind) -> bool {
-    kind == PromptKind::Command || kind.is_finder()
+    matches!(kind, PromptKind::Command | PromptKind::Lines) || kind.is_finder()
 }
 
 /// Makes way for a prompt that keeps an origin, and records it: another one
