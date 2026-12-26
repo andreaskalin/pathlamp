@@ -53,7 +53,10 @@
   data) and goes through `ci`. `red` is run for each story's own commits.
 * **In progress: mermaid-copy** (copying a drawing copies its source), branch of
   that name in `../pathlamp-wt/mermaid-copy`, on top of format-choice-kept. The
-  contract is in; since 22:25 an opus test writer makes the `red:` commits.
+  contract and the tests are in (27 red, 5 guards, `246d4116` to `c88ae3ab`),
+  read by the orchestrator. By characters a drawing is its block, by lines it
+  is whole lines of the file, the prefix of a quote or a list included. Since
+  22:55 an opus implementer.
 * **How a story goes here:** briefs are kept outside git with the other
   working files; each names the exact cargo prefix, what is not allowed and
   what to report. The `red` helper takes one range: run it once for each commit
