@@ -230,7 +230,9 @@ impl Engine {
     /// 8 ms have passed by `clock`, which is read after every chunk, and
     /// flushes it.
     pub fn send(&mut self, out: &mut dyn Write, clock: &dyn Fn() -> Instant) -> io::Result<Next> {
-        let sent = self.send_a_turn(out, clock);
+        let sent = self
+            .recover(out)
+            .and_then(|()| self.send_a_turn(out, clock));
         if sent.is_err() {
             self.cut_off();
         }
@@ -291,9 +293,7 @@ impl Engine {
                 self.repaint = Some(now + REPAINT);
             }
         };
-        if written > 0 {
-            out.flush()?;
-        }
+        out.flush()?;
         Ok(next)
     }
 
