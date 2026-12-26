@@ -39,15 +39,14 @@ history, `main` merged in, `red` and full `ci`, merge, "Verified" paragraph, pus
 
 * **Phases 1 to 4 (0.2) are closed.** Phase 5 (0.3) has release 4 (installing without cargo), release 5
   (after 0.2.0; **new findings go there**) and term 6 (platforms) open.
-* **In progress, two worktrees in `../pathlamp-wt/`:**
-  * `table-padding` (table-padding-cost): done; `red` 6 of 6, full `ci` passed at `de6da0fe`. An opus
-    review of it, and of table-of-missing-cells and csv-missing-fields (merged without one), was
-    running. No report in `plan/`? Then run it again: text that cannot be reached, cells under the
-    wrong header, the mouse and marks in short and capped rows, against `28570257`. Then merge.
-  * `callers` (callers-list-fills-itself): tests written, 23 red, 12 guards, run with
-    `--features pathlamp-core/tree-sitter`; an opus implementer was at work. See `git log` there.
-    Then: diff read, opus review (view), `red`, `ci`, merge.
-* **Ready to do, release 5:** send-picks-the-pane, then send-key (P119, P121), less-follows-links (P121; demo it),
+* **In progress, worktrees in `../pathlamp-wt/`:**
+  * `callers` (callers-list-fills-itself): done once, `red` 7 of 7; an opus review found five faults and
+    the implementer mends them (commits after `ee8d0035`). Then: diff read, `red` of the new commits,
+    `main` merged in, full `ci` (list_fill tests need `--features pathlamp-core/tree-sitter`), merge.
+  * `send-pane` (send-picks-the-pane): tests written, 43 red in `pane_finder.rs` and 4 of `open=false`;
+    an opus implementer is at work. Then: diff read, opus review, `red`, `ci`, merge.
+  * `red-callers`: a detached worktree for red checks, `red_each.py`; delete it when both are merged.
+* **Ready to do, release 5:** send-key (P119, after send-picks-the-pane), less-follows-links (P121; demo it),
   large-tables-open (an ordinary CSV of 5 MB holds the viewer 7 s), rust-version-is-true (1.92),
   empty-task-then-definition, prompt-open-says-its-words, long-list-measured, two-letter-hint-cut, ansi-ratio-on-runners, test-program-died-on-macos (the first
   criterion), copy-refused-in-vte, daily-ci-only-after-a-change, links-to-a-pipe, blank-past-column-65535 (probably mended by wrap-off-in-results: test it),

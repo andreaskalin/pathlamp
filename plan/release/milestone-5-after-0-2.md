@@ -42,7 +42,7 @@ published moves on in the same way.
 * [ ] [The Rust version that pathlamp says it needs is enough](milestone-5-after-0-2/rust-version-is-true.md) — 2 pts (found 2026-12-26 by comrak-1; 0.2.0 has it; split roles)
 * [x] [A small file with a wide table does not take gigabytes](milestone-5-after-0-2/table-of-missing-cells.md) — 3 pts (found 2026-12-26 by the review of the inline places; older; security; split roles)
 * [x] [A small CSV file with one wide record does not take gigabytes](milestone-5-after-0-2/csv-missing-fields.md) — 2 pts (found 2026-12-26 by table-of-missing-cells; older; security; split roles)
-* [ ] [The padding of a table with one very wide cell costs little](milestone-5-after-0-2/table-padding-cost.md) — 5 pts (found 2026-12-26 by table-of-missing-cells; older; security; split roles)
+* [x] [The padding of a table with one very wide cell costs little](milestone-5-after-0-2/table-padding-cost.md) — 5 pts (found 2026-12-26 by table-of-missing-cells; older; security; split roles)
 * [ ] [A CSV file of some megabytes opens at once](milestone-5-after-0-2/large-tables-open.md) — 8 pts (found 2026-12-26 after csv-missing-fields; older; holds the main loop; split at the adjustment)
 * [ ] [Text after an empty task and a definition has its own places](milestone-5-after-0-2/empty-task-then-definition.md) — 1 pts (found 2026-12-26 by the review of the inline places; rare; split roles)
 * [x] [`&` asks for the pattern to filter on](milestone-5-after-0-2/filter-key-asks.md) — 2 pts (found 2026-12-26 by empty-entry-opens; older; split roles)

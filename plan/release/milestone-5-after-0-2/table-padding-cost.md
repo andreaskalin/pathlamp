@@ -33,18 +33,36 @@ so that opening a file is always safe.
   the tests leave (from 16 to 100 cells of padding for each byte) and said in the crate's notes.
 * **Found by the tests, in this story:** the first column is frozen, and when it is as wide as the
   screen or wider nothing scrolls, so its end cannot be reached (0.2.0 has it). It is not frozen
-  when it leaves fewer than 8 columns for the others.
+  when it leaves fewer than 9 columns for the others (8 until the review).
 
 ## Acceptance criteria
 
-- [ ] The memory and the output for the files above are in proportion to the file, or bounded, in a
+- [x] The memory and the output for the files above are in proportion to the file, or bounded, in a
       quote and a list too, by a count and not by time.
-- [ ] Every word is shown, and the end of the wide cell is reached by scrolling sideways.
-- [ ] The end of a first column wider than the screen is reached.
-- [ ] Ordinary tables are drawn as before, exact rows.
+- [x] Every word is shown, and the end of the wide cell is reached by scrolling sideways.
+- [x] The end of a first column wider than the screen is reached.
+- [x] Ordinary tables are drawn as before, exact rows.
 
 ## Execution notes
 
 * **Crates:** pathlamp-layout, perhaps pathlamp-tui. **Split roles** (P100). After
   table-of-missing-cells.
 * **Points:** 5. **Model:** sonnet (writer), opus (implementer).
+
+## As built (2026-12-26)
+
+* `scroll_cap` in `crates/pathlamp-layout/src/table.rs`: when a table's padding is more than 32 cells
+  for each byte of its text, its columns are capped and the wide cells wrap at the cap, so that they
+  save more than their further lines cost. The table still scrolls sideways.
+* 4 to 32 kB of the story's shape give 0.11 to 0.87 MB of output and 24 to 35 MB of memory: in
+  proportion. A CSV file with one wide cell **and** very many columns still grows faster than its
+  size (512 kB: 15 s); noted in large-tables-open.
+* The first column stays in place only where it leaves the others 9 columns, one more than the keys
+  scroll by, so that no wide character is skipped.
+* From the first review: a jump to a place in a table row of several lines (search, marks, `nav.goto`,
+  back and forward) goes to the line that draws it, by the position map; before, to the row's first.
+* Filed: click-keeps-the-view, undrawn-match-in-a-tall-row, csv-breaks-and-quotes.
+
+**Verified** 2026-12-26 by the orchestrator: `xtask red` 6 of 6 and 2 of 2; two opus reviews, which also
+cover table-of-missing-cells and csv-missing-fields (ordinary tables as in `28570257` in 6,100 random
+documents; over 2,000 jumps in tall rows); the full `ci` at `a3bc49bb`, `main` later only in `plan/`.
