@@ -27,9 +27,12 @@ so that I need no browser to understand it.
   * `LayoutOptions::drawings`, by block id, as `LayoutOptions::format` is
     the plan of formatted data. Part of what makes a layout reusable.
   * `doc.draw` is always a job. The viewer uses the same worker and store,
-    not the command: one drawing by document, revision, block, width and
-    glyph set. A new revision or width makes the old job's answer
-    unwanted, not wrong: it is kept only if it is asked for again.
+    not the command: one drawing by document, source text of the block, width
+    and glyph set. (Changed by the orchestrator, 2026-12-26: it was by
+    revision and block, and every save of the file made each diagram its
+    source for a moment.) A reload keeps the answers and the jobs of the
+    texts that are still in the document, and drops the others. A new
+    width makes the old job's answer unwanted, not wrong.
   * The option `view.draw`, default true.
   * The classes `diagram.node`, `diagram.edge`, `diagram.label` and
     `diagram.group`, for both themes, told apart without colour by shape.

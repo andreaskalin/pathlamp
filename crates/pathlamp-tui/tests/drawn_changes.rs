@@ -79,7 +79,8 @@ fn shows_node(view: &mut EventLoop, name: &str) -> bool {
 
 /// The two diagrams change places, so that the id of each block is the
 /// other's: neither the drawing there was nor one still under way is
-/// shown for the other's text.
+/// shown for the other's text. What was drawn is shown for its own text
+/// at once.
 #[test]
 fn a_reload_never_shows_a_drawing_of_the_old_text() {
     let ab_cd = format!("{}\ntext\n\n{}", fenced(AB), fenced(CD));
@@ -94,9 +95,13 @@ fn a_reload_never_shows_a_drawing_of_the_old_text() {
         v.gate.shut();
         reload(&mut v, &cd_ab);
         let meanwhile = frames(&mut v.view);
-        assert_eq!(meanwhile.len(), 2, "{meanwhile:#?}");
-        for (frame, name) in meanwhile.iter().zip(["Gamma", "Alpha"]) {
-            assert!(frame[2].contains(&format!("[{name}]")), "{frame:#?}");
+        if drawn_before {
+            assert_eq!(meanwhile, [frame_of(CD, 80), frame_of(AB, 80)]);
+        } else {
+            assert_eq!(meanwhile.len(), 2, "{meanwhile:#?}");
+            for (frame, name) in meanwhile.iter().zip(["Gamma", "Alpha"]) {
+                assert!(frame[2].contains(&format!("[{name}]")), "{frame:#?}");
+            }
         }
         v.gate.open();
         // Whichever drawing comes first, each frame is its own block's.
@@ -112,6 +117,44 @@ fn a_reload_never_shows_a_drawing_of_the_old_text() {
         settle(&mut v.view);
         assert_eq!(frames(&mut v.view), [frame_of(CD, 80), frame_of(AB, 80)]);
     }
+}
+
+/// A file that an agent goes on saving: a diagram that is as it was does
+/// not flicker, though its block has another id and place. The one that
+/// changed is its source until it is drawn.
+#[test]
+fn a_reload_keeps_the_drawing_of_a_diagram_that_is_as_it_was() {
+    let mut v = drawn(&fenced(AB));
+    v.gate.shut();
+    for text in ["one\n\n", "one\n\ntwo\n\n", ""] {
+        reload(&mut v, &format!("{text}{}", fenced(AB)));
+        assert_eq!(frames(&mut v.view), [frame_of(AB, 80)], "{text:?}");
+    }
+    assert_eq!(drawings(&mut v.view), ["done"], "drawn once");
+
+    reload(&mut v, &format!("{}\ntext\n\n{}", fenced(CD), fenced(AB)));
+    let meanwhile = frames(&mut v.view);
+    assert!(meanwhile[0][2].contains("[Gamma]"), "{meanwhile:#?}");
+    assert_eq!(meanwhile[1], frame_of(AB, 80));
+    v.gate.open();
+    settle(&mut v.view);
+    assert_eq!(frames(&mut v.view), [frame_of(CD, 80), frame_of(AB, 80)]);
+    assert_eq!(drawings(&mut v.view), ["done", "done"]);
+}
+
+/// Saved faster than it is drawn: the drawing under way goes on, and is
+/// shown when it comes.
+#[test]
+fn a_reload_leaves_the_drawing_under_way_of_a_diagram_that_is_as_it_was() {
+    let mut v = held(&fenced(AB));
+    for text in ["one\n\n", "one\n\ntwo\n\n"] {
+        reload(&mut v, &format!("{text}{}", fenced(AB)));
+        assert_eq!(drawings(&mut v.view), ["running"], "{text:?}");
+    }
+    v.gate.open();
+    settle(&mut v.view);
+    assert_eq!(frames(&mut v.view), [frame_of(AB, 80)]);
+    assert_eq!(drawings(&mut v.view), ["done"]);
 }
 
 #[test]
