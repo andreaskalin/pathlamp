@@ -6,11 +6,11 @@
 use std::fmt::Write;
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::thread::sleep;
 use std::time::{Duration, Instant};
 
-use pathlamp_ptytest::{Harness, Options, Screen, Size};
+use pathlamp_ptytest::{Harness, Options, Screen, Signal, Size};
 
 /// Generous, so a loaded CI machine does not fail a test; every wait
 /// ends as soon as its condition holds.
@@ -24,8 +24,9 @@ const SIZE: Size = Size { cols: 80, rows: 24 };
 /// The query for the size of a cell in pixels.
 const CELL_SIZE: &[u8] = b"\x1b[16t";
 
-/// An answer to it.
+/// An answer to it, and what it looks like when it is typed.
 const ANSWER: &[u8] = b"\x1b[6;26;12t";
+const TYPED: &str = "26;12t";
 
 /// What a terminal that shows pictures answers, and `G`: once the end
 /// of the document is on the screen, the replies have been read.
@@ -54,7 +55,7 @@ fn prompt_last(screen: &Screen) -> bool {
 /// that shows pictures and has answered the first questions.
 struct Viewer {
     harness: Harness,
-    _dir: tempfile::TempDir,
+    dir: tempfile::TempDir,
 }
 
 impl Viewer {
@@ -114,7 +115,17 @@ impl Viewer {
         harness
             .wait_for(|s| s.contains("The end."), TIMEOUT)
             .unwrap();
-        Viewer { harness, _dir: dir }
+        Viewer { harness, dir }
+    }
+
+    fn path(&self, name: &str) -> PathBuf {
+        self.dir.path().join(name)
+    }
+
+    fn wait_until_stopped(&self) {
+        self.harness
+            .wait_for(|s| s.contains("Stopped") && prompt_last(s), TIMEOUT)
+            .unwrap();
     }
 
     /// Resizes the window and waits until the viewer has asked for the
@@ -148,4 +159,74 @@ fn quitting_after_an_answer_is_fast_although_one_was_lost_before() {
         .unwrap();
     let took = begun.elapsed();
     assert!(took < QUERY_TIMEOUT / 2, "{took:?}");
+}
+
+#[test]
+fn an_answer_on_its_way_is_not_typed_at_the_shell_by_ctrl_z() {
+    let viewer = Viewer::start();
+    let harness = &viewer.harness;
+    viewer.asks(60, 18);
+    harness.send_raw(b"\x1a").unwrap();
+    sleep(ON_ITS_WAY);
+    harness.send_raw(ANSWER).unwrap();
+    viewer.wait_until_stopped();
+    harness.send_keys("echo here\r").unwrap();
+    harness
+        .wait_for(|s| s.rows().iter().any(|row| row == "here"), TIMEOUT)
+        .unwrap();
+    let screen = harness.screen().to_string();
+    assert!(!screen.contains(TYPED), "{screen}");
+}
+
+#[test]
+fn an_answer_on_its_way_is_not_typed_at_the_shell_by_a_sigtstp() {
+    let viewer = Viewer::start();
+    let harness = &viewer.harness;
+    viewer.asks(60, 18);
+    harness.signal_foreground(Signal::Tstp).unwrap();
+    sleep(ON_ITS_WAY);
+    harness.send_raw(ANSWER).unwrap();
+    viewer.wait_until_stopped();
+    harness.send_keys("echo here\r").unwrap();
+    harness
+        .wait_for(|s| s.rows().iter().any(|row| row == "here"), TIMEOUT)
+        .unwrap();
+    let screen = harness.screen().to_string();
+    assert!(!screen.contains(TYPED), "{screen}");
+}
+
+#[test]
+fn an_answer_on_its_way_is_not_typed_at_a_program_in_the_foreground() {
+    let viewer = Viewer::start();
+    let harness = &viewer.harness;
+    viewer.asks(60, 18);
+    harness.send_keys("z").unwrap();
+    sleep(ON_ITS_WAY);
+    harness.send_raw(ANSWER).unwrap();
+    let begun = Instant::now();
+    while !viewer.path("started").exists() {
+        assert!(begun.elapsed() < TIMEOUT, "the program did not start");
+        sleep(Duration::from_millis(10));
+    }
+    harness.send_keys("a line\r").unwrap();
+    let got = loop {
+        match fs::read_to_string(viewer.path("got")) {
+            Ok(got) if !got.is_empty() => break got,
+            _ => assert!(begun.elapsed() < TIMEOUT, "the program read nothing"),
+        }
+        sleep(Duration::from_millis(10));
+    };
+    assert_eq!(got, "a line");
+}
+
+/// Nothing answers.
+#[test]
+fn ctrl_z_waits_for_an_answer_no_longer_than_the_timeout() {
+    let viewer = Viewer::start();
+    viewer.asks(60, 18);
+    let begun = Instant::now();
+    viewer.harness.send_raw(b"\x1a").unwrap();
+    viewer.wait_until_stopped();
+    let took = begun.elapsed();
+    assert!(took < QUERY_TIMEOUT + Duration::from_secs(2), "{took:?}");
 }
