@@ -33,9 +33,10 @@
     130 to 430 ms at 10 MB, later ones 1 to 40 ms.
 * **In progress: format-choice-kept** (JSON and XML keep the choice made with
   `=`), branch of that name in `../pathlamp-wt/choice-kept`, on top of
-  markdown-as-written. The contract is in (`c2d91177`); since 21:05 an opus test
-  writer makes the `red:` commits. Then: read them, `red`, merge
-  markdown-as-written's mends in, an opus implementer.
+  markdown-as-written. The contract (`c2d91177`) and the tests are in, 34 red
+  and 4 guards (`6e29e14c`, `6fe3844b`, `c9a602f2`, `ea792f3f`), read by the
+  orchestrator. Since 21:30 an opus implementer. Then: `red`, the mends of
+  markdown-as-written merged in, a review, `ci`.
 * **How a story goes here:** briefs are kept outside git with the other
   working files; each names the exact cargo prefix, what is not allowed and
   what to report. The `red` helper takes one range: run it once for each commit
