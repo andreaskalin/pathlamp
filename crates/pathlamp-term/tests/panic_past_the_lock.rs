@@ -69,6 +69,19 @@ fn a_terminal_given_back_past_the_lock_is_not_entered_again() {
     assert_eq!(output.matches("\x1b[?1049h").count(), 1, "{output:?}");
 }
 
+/// The lock is free here, and the terminal the shell's already.
+#[test]
+fn a_resume_after_a_panic_while_suspended_does_not_take_the_terminal_again() {
+    let harness = start(&["enter", "suspended-panic"]);
+    let status = harness.wait_exit(TIMEOUT).unwrap();
+    let output = output(&harness);
+    assert_eq!(harness.modes().unwrap(), RESTORED, "{output:?}");
+    assert_eq!(status.exit_code(), 0, "{output:?}");
+    assert_eq!(output.matches("\x1b[?1049h").count(), 1, "{output:?}");
+    let (_, after) = output.split_once(LEAVE).unwrap();
+    assert!(after.contains("panics suspended"), "{output:?}");
+}
+
 // A signal that ends the process at the same time.
 
 /// Whichever of the two ends the process, both have the message on the

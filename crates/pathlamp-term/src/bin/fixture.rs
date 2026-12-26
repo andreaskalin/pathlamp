@@ -46,7 +46,8 @@
 //! process when a line is typed. `signal-in-panic` sends this process
 //! `SIGTERM` in the hook of the next panic, and `panic-in-the-end` panics in
 //! a frame during the clean-up of an end by `SIGTERM` that was forced past
-//! it, which ends when a line is typed.
+//! it, which ends when a line is typed. `suspended-panic` panics while the
+//! terminal is given back by a suspend, and then resumes.
 //! It accepts `--no-query`, which the harness passes by default, and
 //! ignores it.
 
@@ -523,6 +524,16 @@ fn signal_in_the_next_panic() {
     });
 }
 
+/// Panics between a suspend and its resume, which comes before the process
+/// has ended. It is called here, as the signal thread does for a
+/// `SIGCONT`, so that it is surely after the panic and before the end.
+fn panic_while_suspended() -> io::Result<()> {
+    suspend::give_back_only()?;
+    let caught = panic::catch_unwind(|| panic!("the main thread panics suspended"));
+    assert!(caught.is_err());
+    suspend::resume()
+}
+
 /// Panics in a frame once the terminal is given back past it for
 /// `SIGTERM`, whose clean-up then waits for a line.
 fn panic_in_the_end() -> io::Result<()> {
@@ -709,6 +720,7 @@ fn main() -> ExitCode {
                 Ok(())
             }
             "panic-in-the-end" => panic_in_the_end(),
+            "suspended-panic" => panic_while_suspended(),
             "panic-beside-a-resume" => panic_beside_a_resume(),
             "caught-frame-panic" => {
                 catch_a_panic_in_a_frame();
@@ -774,7 +786,7 @@ fn main() -> ExitCode {
             _ if step.starts_with("title=") => title::set(&step["title=".len()..]),
             _ => {
                 eprintln!(
-                    "usage: pathlamp-term-fixture [--no-query] [enter|leave|mouse|mouse-on|mouse-off|in-place|no-paste|print|frame|worker-panic|panic|hostile-worker-panic|hostile-panic|title-allow|title=TEXT|limit=MS|stuck-frame|held-frame=MS|held-output=MS|slow-end|cell=WxH|text-frame|picture|half-picture|clean-up|frame-panic|cut-frame-panic|caught-frame-panic|panic-beside-a-frame|panic-beside-a-stuck-frame|panic-beside-a-late-frame|signal-in-panic|panic-in-the-end|panic-beside-a-resume|panic-limit=MS|frame-worker-panic|turn-panic=BYTES|turn-worker-panic=BYTES|show|hold|keys|keys-beside-a-document]..."
+                    "usage: pathlamp-term-fixture [--no-query] [enter|leave|mouse|mouse-on|mouse-off|in-place|no-paste|print|frame|worker-panic|panic|hostile-worker-panic|hostile-panic|title-allow|title=TEXT|limit=MS|stuck-frame|held-frame=MS|held-output=MS|slow-end|cell=WxH|text-frame|picture|half-picture|clean-up|frame-panic|cut-frame-panic|caught-frame-panic|panic-beside-a-frame|panic-beside-a-stuck-frame|panic-beside-a-late-frame|signal-in-panic|panic-in-the-end|suspended-panic|panic-beside-a-resume|panic-limit=MS|frame-worker-panic|turn-panic=BYTES|turn-worker-panic=BYTES|show|hold|keys|keys-beside-a-document]..."
                 );
                 return ExitCode::from(2);
             }
