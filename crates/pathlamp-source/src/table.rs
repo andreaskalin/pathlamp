@@ -93,16 +93,7 @@ pub fn parse_table(path: &str, text: TextStore) -> Document {
                 row
             })
             .collect();
-        let widths = (0..columns)
-            .map(|c| {
-                records
-                    .iter()
-                    .filter_map(|r| r.get(c))
-                    .map(|f| width_of(&f.value, WidthOptions::default()))
-                    .max()
-                    .unwrap_or(0)
-            })
-            .collect();
+        let widths = natural_widths(&records, columns);
         let mut block = Block::new(
             BlockKind::Table {
                 alignments: vec![Alignment::None; columns],
@@ -121,6 +112,18 @@ pub fn parse_table(path: &str, text: TextStore) -> Document {
         text,
         blocks,
     )
+}
+
+/// The display width of the widest value in each of the `columns`, in one
+/// pass over the fields: `records` need not have them all.
+fn natural_widths(records: &[Vec<Field>], columns: usize) -> Vec<usize> {
+    let mut widths = vec![0; columns];
+    for record in records {
+        for (widest, field) in widths.iter_mut().zip(record) {
+            *widest = (*widest).max(width_of(&field.value, WidthOptions::default()));
+        }
+    }
+    widths
 }
 
 /// The records of `text`; blank lines are not records, and a byte order
