@@ -95,7 +95,7 @@ use crate::Client;
 use crate::client::LastClick;
 use crate::record::record_places;
 use crate::selection::Source;
-use crate::view::{DocView, ViewState, line_width, run_width};
+use crate::view::{DocView, ViewState, line_width};
 use crate::{dir_pane, history};
 
 /// How soon after a click another one on the same cell is part of a
@@ -488,7 +488,9 @@ fn doc_cell(view: &ViewState, x: usize, row: usize) -> Option<DocCell> {
         offset: col
             .filter(|_| !markup_only(line))
             .and_then(|col| area.layout.map.to_source(Cell { line: index, col })),
-        link: col.and_then(|col| link_at(line, col)).map(str::to_owned),
+        link: col
+            .and_then(|col| area.link_at(index, col))
+            .map(str::to_owned),
     })
 }
 
@@ -506,18 +508,6 @@ fn layout_col(area: &DocView, line: &Line, x: usize, avail: usize) -> Option<usi
     } else {
         x.checked_add(area.hscroll)
     }
-}
-
-/// The id of the link whose run covers column `col` of `line`.
-fn link_at(line: &Line, col: usize) -> Option<&str> {
-    let mut end = 0usize;
-    for run in &line.runs {
-        end = end.saturating_add(run_width(run));
-        if col < end {
-            return run.link.as_deref();
-        }
-    }
-    None
 }
 
 /// Whether `gesture` may do anything now: the one place that decides.

@@ -28,7 +28,7 @@ use pathlamp_core::command::{
 use serde_json::{Value, json};
 
 use crate::motion::Direction;
-use crate::view::{DocView, ViewState, is_wider};
+use crate::view::{DocView, ViewState, is_wider, run_width};
 
 /// The link that the one cell of an empty entry's row is of.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -71,6 +71,20 @@ impl DocView {
             .flatten()
             .filter_map(|run| run.link.as_deref())
             .chain(self.empty_entry(index).map(|entry| entry.link))
+    }
+
+    /// The id of the link that column `col` of layout line `index`
+    /// belongs to.
+    pub(crate) fn link_at(&self, index: usize, col: usize) -> Option<&str> {
+        let mut end = 0usize;
+        for run in &self.layout.lines.get(index)?.runs {
+            end = end.saturating_add(run_width(run));
+            if col < end {
+                return run.link.as_deref();
+            }
+        }
+        let entry = self.empty_entry(index).filter(|_| col == 0)?;
+        Some(entry.link)
     }
 }
 
