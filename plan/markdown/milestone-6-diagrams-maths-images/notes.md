@@ -9,15 +9,33 @@
   120 GB free, and whoever edits `plan/README.md` says so first.
 * **Done:** drawing-study, diagram-text-crate (the crate `pathlamp-draw`).
 * **In progress: mermaid-diagrams**, branch of that name in
-  `../pathlamp-wt/mermaid`. The contract is written (`doc.draw`,
-  `LayoutOptions::drawings`, the option `view.draw`, four classes). The
-  test writer is at work.
-* **Then, for that story:** read the tests; `cargo xtask red` over its red
-  commits (ask for the slot); merge `main` in, which must have
-  table-padding-cost; the implementer (opus), who may not change the
+  `../pathlamp-wt/mermaid`. The contract and the tests are written
+  (scaffold `c2137251`, eight `red:` commits up to `a345a72f`, 49 failing
+  tests) and read by the orchestrator. The writer tried them against a
+  throwaway prototype, and all passed.
+* **Then, for that story:** `cargo xtask red` one commit at a time (a run
+  over the viewer has taken 170 GB; `CARGO_INCREMENTAL=0`, and
+  `untracked/tools/prune.py` between them); merge `main` in, which must
+  have table-padding-cost; the implementer (opus), who may not change the
   tests; read the diff; an opus review **before** the merge, with random
   sequences compared with `main`, as for every change to the view; `ci`;
   merge; a demo file for Andreas.
+* **For the implementer's brief**, decided by the orchestrator:
+  * The test writer's readings stand: the cursor keeps its text and its
+    row on the screen when a drawing comes, so a diagram that grows above
+    it moves the top line; a cursor on a diagram stays on it;
+    `view.code_line_numbers` and `W` do not change a drawing; `pathlamp
+    render` prints a diagram that is too wide whole; closing a document
+    cancels its drawings.
+  * `pathlamp-tui` gets no new dependency: the core hands it the whole map
+    for `LayoutOptions::drawings`, so it need not name the types.
+  * The first frame and a terminal's `Event::Resize` do not go through
+    `catch_up`; both must start drawings.
+  * Files it will need: layout `code.rs`, `builder.rs`; core `draw.rs`,
+    `commands/doc.rs`, `session.rs`; theme `classes.rs` and both themes;
+    tui `view.rs`, `held.rs`, `front_end.rs`; pathlamp `render.rs`;
+    `docs/configuration.md`.
+  * A row wider than the screen scrolls by `DocView::shown_columns`.
 * `crates/pathlamp-tui/src/reload.rs` belongs to callers-list-fills-itself
   (the other session) until that is merged: ask before touching it.
 * **Next stories, in order:** markdown-as-written (`=`), mermaid-source,
