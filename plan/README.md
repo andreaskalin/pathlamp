@@ -45,10 +45,10 @@ their `Depends on:` lines allow.
 | 3 | Daily driver | **MVP, version 0.1: replaces markless.** Search, reflowing tables, syntax highlighting, copy by keyboard and mouse, configuration | 79 | 254 |
 | 4 | Pager and project | Version 0.2: usable as `$PAGER`; project search; source files; user commands; editor handoff; on crates.io | 366 | 1032 |
 | 5 | Code and agents | Version 0.3: definitions and references without a language server; git blame and diff; send a selection to an agent; follow an agent's changes; packages | 108 | 357 |
-| 6 | Diagrams and reading | Version 0.4: mermaid diagrams, TeX mathematics, images; daily reading; upkeep (P118) | 16 | 65 |
+| 6 | Diagrams and reading | Version 0.4: mermaid diagrams, TeX mathematics, images; daily reading; upkeep (P118) | 22 | 89 |
 | 7 | Language servers | Version 0.5: language servers and Emacs `TAGS` files (P118) | 8 | 37 |
 | 8 | Plugins and web | Later, no version set: plugins, web client, web shell | 12 | 58 |
-| | **Total** | | **684** | **2156** |
+| | **Total** | | **690** | **2180** |
 
 The MVP is phases 1 to 3: 174 stories, 607 points.
 
@@ -86,7 +86,7 @@ All tracks are fully broken out to story files.
   7 milestones (0–6), 127 pts.
 * [**Markdown**](markdown/README.md) — markdown to model, the layout
   engine, tables that reflow, highlighting, themes, live documents,
-  diagrams, mathematics and images. 6 milestones, 178 pts.
+  diagrams, mathematics and images. 6 milestones, 202 pts.
 * [**Navigation**](nav/README.md) — history with positions, marks,
   links, directories with cursor memory, file names in prose,
   file-manager conveniences. 5 milestones, 98 pts.

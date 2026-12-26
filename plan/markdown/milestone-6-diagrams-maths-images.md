@@ -31,7 +31,7 @@ pane, press Ctrl-Z and quit, and nothing is left on the screen.
 
 ## Stories
 
-* [ ] [How diagrams, mathematics and images are drawn](milestone-6-diagrams-maths-images/drawing-study.md) — 3 pts
+* [x] [How diagrams, mathematics and images are drawn](milestone-6-diagrams-maths-images/drawing-study.md) — 3 pts
 * [ ] [Mermaid diagrams are drawn as text](milestone-6-diagrams-maths-images/mermaid-diagrams.md) — 8 pts
 * [ ] [The source of a drawn block is a key away](milestone-6-diagrams-maths-images/mermaid-source.md) — 3 pts
 * [ ] [pathlamp knows whether the terminal shows pictures](milestone-6-diagrams-maths-images/picture-capability.md) — 3 pts

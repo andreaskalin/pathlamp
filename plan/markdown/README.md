@@ -131,10 +131,10 @@ Design stances:
   Demo: rewrite a file underneath an open view and watch it stay on
   the same section.
 
-* [ ] **Milestone 6 — Diagrams, mathematics and images** ([milestone-6-diagrams-maths-images.md](milestone-6-diagrams-maths-images.md)) — 27 pts
-  Phase 6 (0.4): mermaid diagrams, TeX formulas and images drawn in the
-  document, after a study of how.
+* [ ] **Milestone 6 — Diagrams, mathematics and images** ([milestone-6-diagrams-maths-images.md](milestone-6-diagrams-maths-images.md)) — 51 pts
+  Phase 6 (0.4): mermaid diagrams as text, then TeX formulas, images and
+  diagrams as pictures.
   Demo: a design document in kitty shows its diagram, a formula and a
   picture.
 
-Total: 178 pts across 6 milestones.
+Total: 202 pts across 6 milestones.
