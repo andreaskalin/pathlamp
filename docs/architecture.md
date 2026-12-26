@@ -100,6 +100,7 @@ A Cargo workspace under `crates/`. Dependencies point downwards only.
 | `pathlamp-highlight` | `Highlighter` trait and the syntect implementation; produces token classes, never colours. Symbols of a text from the highlighter's scopes, by rule files (the scope tier, P50): raw scopes never leave this crate | model |
 | `pathlamp-theme` | Element and token classes → abstract styles | model |
 | `pathlamp-data` | Formatted data: JSON, JSON Lines and XML text into rows that each show a range of the text, the nesting depth of every line, and the keys and elements for an outline. Pure: no I/O, no model, no width (code 6, P97) | — |
+| `pathlamp-draw` | The source of a diagram, a width and a glyph set → rows of text whose runs have a role (node, edge, label, group), or the reason why not. The only crate that names a drawing library. Pure: no I/O, no model, no colours (P120) | text |
 | `pathlamp-layout` | Model + width + glyph set → laid-out lines with a position map; wrapping, lists, code frames, tables, formatted data | model, text, data |
 | `pathlamp-fs` | Directory listing, file classification, ignore rules, watching, resolving a link target to a file and the project root | platform (the canonical path in the form the system's people write) |
 | `pathlamp-nav` | Locations, history, marks, link resolution, per-directory cursor memory, breadcrumbs | model, fs, text |
@@ -146,7 +147,7 @@ Rules:
   hands to the other. Domain crates exchange plain data: paths, text,
   ranges.
 - **Pure crates do no I/O**: text, model, markdown, source, highlight,
-  theme, layout, keymap, git, data. They take data and return data.
+  theme, layout, keymap, git, data, draw. They take data and return data.
 - **Only `pathlamp-term` writes escape sequences.**
 - **Only `pathlamp-platform` contains `cfg(unix)` / `cfg(windows)`.**
   It is a separate crate so that `pathlamp ctl`, which needs the IPC
