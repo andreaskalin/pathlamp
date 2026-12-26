@@ -3,6 +3,8 @@
 //! through a small model of a terminal ([`terminal`]), which refuses what
 //! the rules for the protocol forbid.
 
+mod bench;
+mod frames;
 mod png;
 mod terminal;
 mod terminal_tests;
