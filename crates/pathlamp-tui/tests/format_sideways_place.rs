@@ -71,15 +71,26 @@ fn back_in_the_other_view_begins_at_the_left_edge() {
     }
 }
 
-/// JSON opens as `format.auto` says when it is come back to.
+/// A JSON file nobody chose a view for is shown as `format.auto` says when it
+/// is come back to, which may be the other view.
 #[test]
 fn back_from_another_file_to_the_other_view_begins_at_the_left_edge() {
-    let mut v = scrolled("data.json", true);
-    let other = v.path("other.md");
-    v.ok("doc.open", json!({"path": other}));
-    v.ok("nav.back", json!({}));
-    assert_eq!(v.format()["formatted"], json!(false), "the premise");
-    assert_eq!(v.info()["hscroll"], json!(0));
+    let files = files();
+    let files: Vec<(&str, &str)> = files.iter().map(|(n, t)| (*n, t.as_str())).collect();
+    for (left_in, back_in) in [("always", "never"), ("never", "always")] {
+        let mut v = viewer_with(&files, SIZE, &[("format.auto", json!(left_in))]);
+        let (data, other) = (v.path("data.json"), v.path("other.md"));
+        v.ok("doc.open", json!({"path": data}));
+        v.go_to(4);
+        v.ok("view.hscroll", json!({"offset": SCROLL}));
+        assert_eq!(v.info()["hscroll"], json!(SCROLL), "the premise");
+        v.ok("doc.open", json!({"path": other}));
+        v.set("format.auto", back_in);
+        v.ok("nav.back", json!({}));
+        let formatted = json!(back_in == "always");
+        assert_eq!(v.format()["formatted"], formatted, "the premise");
+        assert_eq!(v.info()["hscroll"], json!(0), "back at {back_in}");
+    }
 }
 
 #[test]
