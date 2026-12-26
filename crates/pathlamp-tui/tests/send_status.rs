@@ -335,15 +335,35 @@ fn a_send_whose_tool_is_not_there_says_which() {
 }
 
 #[test]
-fn a_send_that_succeeded_adds_nothing() {
-    isolated("a_send_that_succeeded_adds_nothing", |scratch| {
-        scratch.zellij(AGENT);
-        let mut v = scratch.viewer(WIDE, "");
-        let before = v.status();
-        let data = v.run("user.send_zellij text=hi pane=2");
-        assert_eq!(data["result"]["exit"], 0, "{data}");
-        assert_eq!(v.status(), before);
-    });
+fn a_send_that_succeeded_is_told_with_the_pane_it_went_to() {
+    isolated(
+        "a_send_that_succeeded_is_told_with_the_pane_it_went_to",
+        |scratch| {
+            scratch.zellij(AGENT);
+            let mut v = scratch.viewer(WIDE, "");
+            let data = v.run("user.send_zellij text=hi pane=2");
+            assert_eq!(data["result"]["exit"], 0, "{data}");
+            let row = v.status();
+            assert!(
+                row.contains(&format!("sent to terminal_2 ({AGENT})")),
+                "{row}"
+            );
+        },
+    );
+}
+
+#[test]
+fn a_tmux_send_that_succeeded_is_told_with_the_pane_it_resolved_to() {
+    isolated(
+        "a_tmux_send_that_succeeded_is_told_with_the_pane_it_resolved_to",
+        |scratch| {
+            scratch.tmux("claude", "%3");
+            let mut v = scratch.viewer(WIDE, "");
+            v.run("user.send_tmux text=hi pane=main.0");
+            let row = v.status();
+            assert!(row.contains("sent to %3 (claude)"), "{row}");
+        },
+    );
 }
 
 #[test]
