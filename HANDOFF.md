@@ -42,8 +42,8 @@ history, `main` merged in, `red` and full `ci`, merge, "Verified" paragraph, pus
 * **In progress, worktrees in `../pathlamp-wt/`:**
   * `send-pane` (send-picks-the-pane): built, `main` merged in; the opus review found four faults (story,
     "Settled after the review"): tests written (9 red), the implementer mends them. Then: `red` (from `c52b8ead`), full `ci`, merge.
-  * `less-links` (less-follows-links): built, the diff read, `main` merged in; an opus review is at work.
-    Then: `red` (`main..998a0b26`, running in `red-callers`), `ci`, merge, a demo section (P121: to be tried).
+  * `less-links` (less-follows-links): built, the diff read, `main` merged in; reviewed (opus); three findings
+    are being mended. Then: `red` (`main..998a0b26`, running in `red-callers`), `ci`, merge, a demo section (P121: to be tried).
   * `timing` (ansi-ratio-on-runners): timing tests that failed three full runs on a busy machine; a sonnet
     agent is at work, tests only. Then: diff read, `red --allow-none`, `ci`, merge.
   * `red-callers`: a detached worktree for red checks, `red_each.py`; delete it when that is merged.
@@ -54,7 +54,7 @@ history, `main` merged in, `red` and full `ci`, merge, "Verified" paragraph, pus
   code-span-places-crlf, back-to-the-row-in-a-changed-file,
   lower-screen-keeps-cursor, blank-last-line-after-reload,
   heading-letter-over-reload, prompt-over-several-reloads, long-line-reload-cost, fmt-in-parts, click-keeps-the-view,
-  undrawn-match-in-a-tall-row, csv-breaks-and-quotes, empty-list-asks-its-project, history-pane-current-line, command-line-history-kept, tmux-buffer-left-behind,
+  undrawn-match-in-a-tall-row, csv-breaks-and-quotes, empty-list-asks-its-project, history-pane-current-line, command-line-history-kept, tmux-buffer-left-behind, tab-selects-what-is-seen,
   filter-key-in-vi (last).
 * **Waiting for CI runs:** long-line-budgets-on-runners (five in a row, from the first run on
   `main` after 2026-12-25); tags-hostile-on-runners (five in a row, from run 51637303209);

@@ -1,0 +1,28 @@
+# `tab` selects a link that the reader sees
+
+As a reader of a wide table
+I want `tab` to go to a link I can see, or to show the one it goes to
+so that I know what Enter will follow.
+
+## Refinement
+
+* **Found 2026-12-26** by the review of less-follows-links; older, in every profile. `tab` chooses among
+  the links of the rows on the screen, also those beside it, in a table wider than the screen or a line
+  that is not wrapped. Nothing is drawn as selected then, and in the vi and emacs profiles `enter`
+  follows it.
+* `visible_links` in `crates/pathlamp-tui/src/link.rs`.
+* Settled: `tab` goes through the links of the rows in order, as now, and when the one it selects has no
+  cell on the screen the view scrolls sideways until its first cell is seen. So every link of a wide
+  table can be reached with `tab`. The scroll keeps the selection, where today a sideways scroll ends it.
+
+## Acceptance criteria
+
+- [ ] In a table wider than the screen, and in a chopped line, `tab` and `shift-tab` select each link in
+      turn, and each is drawn as selected when it is.
+- [ ] Links that are on the screen are selected without a scroll, as now.
+- [ ] In the frozen first column of a table no scroll is made.
+
+## Execution notes
+
+* **Crates:** pathlamp-tui. **Split roles** (P100). After less-follows-links.
+* **Points:** 2. **Model:** sonnet (writer), opus (implementer).
