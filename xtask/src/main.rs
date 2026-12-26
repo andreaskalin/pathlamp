@@ -13,6 +13,7 @@
 mod affected;
 mod busy;
 mod canonicalize_grep;
+mod chosen;
 mod container;
 mod docs;
 mod fixtures;
