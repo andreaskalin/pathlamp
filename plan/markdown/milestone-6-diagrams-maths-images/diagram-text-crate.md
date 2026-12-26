@@ -22,15 +22,15 @@ so that every client can show it.
 
 ## Acceptance criteria
 
-- [ ] A flowchart, a sequence, class, state, ER and gantt diagram give rows
+- [x] A flowchart, a sequence, class, state, ER and gantt diagram give rows
       no wider than the width asked for, when the diagram fits it; one that
       does not says which width it needs.
-- [ ] With ASCII glyphs there is only ASCII outside the labels.
-- [ ] A wrong, unknown (pie, mind map) or too large diagram gives a reason
+- [x] With ASCII glyphs there is only ASCII outside the labels.
+- [x] A wrong, unknown (pie, mind map) or too large diagram gives a reason
       and no rows. Property test: arbitrary text and arbitrary changes to
       real diagrams never panic, and no row holds a control character.
-- [ ] The same input gives the same rows.
-- [ ] The crate is in the crate table, `THIRD-PARTY.md` and the list of
+- [x] The same input gives the same rows.
+- [x] The crate is in the crate table, `THIRD-PARTY.md` and the list of
       crates to publish.
 
 ## Execution notes
@@ -72,3 +72,12 @@ so that every client can show it.
   (mermaid's `erDiagram.jison`).
 * Mermaid's own licence is in `THIRD-PARTY.md`, since the library's
   grammars follow mermaid's.
+* **unicode-width is 0.2.3** in the whole workspace, asked for by
+  vt-canvas. Of all characters 1,029 have another width: 990 went from
+  one cell to two and 37 from one to none, all newer than Unicode 16; the
+  half-width katakana sound marks U+FF9E and U+FF9F went from none to one.
+
+**Verified** (the orchestrator, 2026-12-26): the code and the tests read;
+the drawings of nine types looked at; `xtask red` on the test writer's 7
+commits and the implementer's 3; the full `cargo xtask ci`, 10,404 tests;
+the build with Rust 1.92.

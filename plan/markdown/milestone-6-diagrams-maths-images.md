@@ -35,7 +35,7 @@ pane, press Ctrl-Z and quit, and nothing is left on the screen.
 ## Stories
 
 * [x] [How diagrams, mathematics and images are drawn](milestone-6-diagrams-maths-images/drawing-study.md) — 3 pts
-* [ ] [A mermaid diagram becomes rows of text](milestone-6-diagrams-maths-images/diagram-text-crate.md) — 3 pts
+* [x] [A mermaid diagram becomes rows of text](milestone-6-diagrams-maths-images/diagram-text-crate.md) — 3 pts
 * [ ] [Mermaid diagrams are drawn as text](milestone-6-diagrams-maths-images/mermaid-diagrams.md) — 5 pts
 * [ ] [Markdown can be seen as it is written](milestone-6-diagrams-maths-images/markdown-as-written.md) — 5 pts (Andreas, 2026-12-26)
 * [ ] [Drawing a block hides nothing from search and copy](milestone-6-diagrams-maths-images/mermaid-source.md) — 3 pts
