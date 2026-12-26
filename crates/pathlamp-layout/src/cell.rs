@@ -1,0 +1,209 @@
+//! Table cells measured without being laid out.
+//!
+//! A cell is laid out in a builder of its own, a unit for each grapheme
+//! (see the `table` module). How wide it is on one line, how long its
+//! longest word is and how many lines it takes in a column are counted
+//! here from its text, keeping nothing: runs of printable ASCII from their
+//! bytes, other graphemes one by one, across spans of any style.
+//!
+//! That holds for a cell whose graphemes are all shown as themselves and
+//! where none joins the one before it when the texts of its spans, and the
+//! space that stands for a line ending, are put together. Of any other, one
+//! with a tab, a control character or a mark after markup, nothing is said
+//! ([`size`] and [`lines`] give `None`): it is laid out to be measured.
+
+use crate::builder::Builder;
+use pathlamp_model::Span;
+
+/// The size of a cell on one line, a line ending in it a space.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub(crate) struct Size {
+    /// Its display width.
+    pub width: usize,
+    /// The display width of its longest word: a run of units that are no
+    /// whitespace to the wrapper.
+    pub word: usize,
+    /// Whether it has a line ending: wrapped, it starts a new line there.
+    pub breaks: bool,
+}
+
+/// The size of the cell `spans`, laid out with the options of `b`.
+pub(crate) fn size(_b: &Builder<'_>, _spans: &[Span]) -> Option<Size> {
+    None
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::LayoutOptions;
+    use crate::table::laid_out_size;
+    use pathlamp_model::SpanKind;
+    use pathlamp_text::{AmbiguousWidth, Pos, Range, TextStore, WidthOptions};
+    use proptest::prelude::*;
+
+    const NOWHERE: Range = {
+        let start = Pos {
+            offset: 0,
+            line: 1,
+            col: 1,
+        };
+        Range { start, end: start }
+    };
+
+    fn span(kind: SpanKind, text: &str) -> Span {
+        Span::new(kind, NOWHERE, text)
+    }
+
+    fn text(text: &str) -> Span {
+        span(SpanKind::Text, text)
+    }
+
+    /// The size counted and the one laid out.
+    fn sizes(spans: &[Span], options: &LayoutOptions) -> (Option<Size>, Size) {
+        let store = TextStore::from_bytes(b"");
+        let b = Builder::new(&store, options.clone(), 80);
+        (size(&b, spans), laid_out_size(&b, "", "b1", spans))
+    }
+
+    #[track_caller]
+    fn assert_size(spans: &[Span], width: usize, word: usize, breaks: bool) {
+        let expected = Size {
+            width,
+            word,
+            breaks,
+        };
+        let (counted, laid_out) = sizes(spans, &LayoutOptions::default());
+        assert_eq!(laid_out, expected, "laid out");
+        assert_eq!(counted, Some(expected), "counted");
+    }
+
+    #[test]
+    fn a_cell_without_text_has_no_width() {
+        assert_size(&[], 0, 0, false);
+        assert_size(&[text("")], 0, 0, false);
+    }
+
+    #[test]
+    fn printable_ascii_is_a_cell_a_byte() {
+        assert_size(&[text("some words here")], 15, 5, false);
+        assert_size(&[text("  a  ")], 5, 1, false);
+    }
+
+    #[test]
+    fn other_letters_are_as_wide_as_they_are_shown() {
+        assert_size(&[text("två smörgåsar")], 13, 9, false);
+        assert_size(&[text("日本\u{3000}語 a\u{308}b")], 11, 4, false);
+    }
+
+    #[test]
+    fn a_word_goes_on_across_spans() {
+        let link = span(SpanKind::Link, "").with_children(vec![text("cd e")]);
+        let spans = [text("x ab"), link, span(SpanKind::Code, "fgh")];
+        assert_size(&spans, 11, 4, false);
+    }
+
+    #[test]
+    fn a_line_ending_is_a_space() {
+        assert_size(&[text("ab\ncd\r\nefg")], 9, 3, true);
+        let hard = Span::line_break(NOWHERE, true);
+        assert_size(&[text("ab"), hard, text("cde")], 6, 3, true);
+        let soft = Span::line_break(NOWHERE, false);
+        assert_size(&[text("ab"), soft, text("cde")], 6, 3, false);
+    }
+
+    #[test]
+    fn a_cell_with_what_is_not_shown_as_itself_or_joins_is_not_counted() {
+        for spans in [
+            vec![text("a\tb")],
+            vec![text("a\x1bb")],
+            vec![text("a"), span(SpanKind::Code, "\u{301}b")],
+            vec![text("\u{1f1f8}"), text("\u{1f1ea}")],
+            vec![text("a\n\u{301}")],
+            vec![text("\u{600}\na")],
+        ] {
+            assert_eq!(sizes(&spans, &LayoutOptions::default()).0, None);
+        }
+    }
+
+    /// Text of which some joins what is before or after it, some is not
+    /// shown as itself, and most neither.
+    fn atoms() -> impl Strategy<Value = String> {
+        let atom = prop::sample::select(
+            &[
+                "a",
+                "word",
+                " ",
+                " ",
+                "  ",
+                "two words",
+                "a-long-word",
+                "å",
+                "日",
+                "\u{3000}",
+                "e\u{301}",
+                "±",
+                "\u{a0}",
+                "\u{1f469}\u{200d}",
+                "\u{1f469}",
+                "\u{1f1f8}",
+                "\u{1100}",
+                "\u{1161}",
+                "\u{200b}",
+                "\u{2028}",
+                "\n",
+                "\r\n",
+                "\u{301}",
+                "\u{600}",
+                "\u{9cb}",
+                "\t",
+                "\x07",
+            ][..],
+        );
+        prop::collection::vec(atom, 0..8).prop_map(|atoms| atoms.concat())
+    }
+
+    fn any_spans() -> impl Strategy<Value = Vec<Span>> {
+        let leaf = prop_oneof![
+            4 => atoms().prop_map(|s| text(&s)),
+            1 => atoms().prop_map(|s| span(SpanKind::Code, &s)),
+            1 => any::<bool>().prop_map(|hard| Span::line_break(NOWHERE, hard)),
+        ];
+        let kinds = [SpanKind::Emphasis, SpanKind::Link, SpanKind::Image];
+        let any = leaf.prop_recursive(2, 8, 3, move |inner| {
+            (
+                prop::sample::select(kinds.to_vec()),
+                prop::collection::vec(inner, 0..3),
+            )
+                .prop_map(|(kind, children)| span(kind, "").with_children(children))
+        });
+        prop::collection::vec(any, 0..4)
+    }
+
+    fn any_options() -> impl Strategy<Value = LayoutOptions> {
+        (any::<bool>(), any::<bool>()).prop_map(|(wide, join_lines)| {
+            let mut options = LayoutOptions {
+                join_lines,
+                ..LayoutOptions::default()
+            };
+            if wide {
+                options.width = WidthOptions {
+                    ambiguous: AmbiguousWidth::Wide,
+                };
+            }
+            options
+        })
+    }
+
+    proptest! {
+        #![proptest_config(ProptestConfig::with_cases(2048))]
+
+        #[test]
+        fn a_size_that_is_counted_is_the_one_laid_out(
+            spans in any_spans(),
+            options in any_options(),
+        ) {
+            let (counted, laid_out) = sizes(&spans, &options);
+            prop_assert_eq!(counted.unwrap_or(laid_out), laid_out);
+        }
+    }
+}

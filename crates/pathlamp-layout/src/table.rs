@@ -130,6 +130,7 @@
 //! [`first_column_width`]: crate::FrozenRegion::first_column_width
 
 use crate::builder::{Builder, fill};
+use crate::cell::Size;
 use crate::map::Unit;
 use crate::wrap::is_space;
 use crate::{BlockMode, FrozenRegion, Glyphs, TableLayout, TableStage, fallback, inline};
@@ -601,20 +602,33 @@ fn cells_source(row: &[Vec<Span>], at: usize) -> (usize, usize) {
 /// A cell's spans as runs and units, laid out like a paragraph that
 /// never wraps.
 fn render_cell(b: &Builder<'_>, text: &str, id: &str, spans: &[Span]) -> Rendered {
+    joined(b, &cell_lines(b.scratch(usize::MAX), text, id, spans))
+}
+
+/// The lines of a cell as one, a space between them.
+fn joined(b: &Builder<'_>, lines: &[Rendered]) -> Rendered {
     let mut row = Row::new(b.width_options());
-    for (i, line) in cell_lines(b.scratch(usize::MAX), text, id, spans)
-        .into_iter()
-        .enumerate()
-    {
+    for (i, line) in lines.iter().enumerate() {
         if i > 0 {
             row.text(" ", "text");
         }
-        row.cell(&line);
+        row.cell(line);
     }
     Rendered {
         width: row.col,
         runs: row.runs,
         units: row.units,
+    }
+}
+
+/// The size of a cell, read off its layout.
+pub(crate) fn laid_out_size(b: &Builder<'_>, text: &str, id: &str, spans: &[Span]) -> Size {
+    let lines = cell_lines(b.scratch(usize::MAX), text, id, spans);
+    let cell = joined(b, &lines);
+    Size {
+        width: cell.width,
+        word: longest_word(b, &cell),
+        breaks: lines.len() > 1,
     }
 }
 

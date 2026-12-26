@@ -113,6 +113,7 @@
 //! [`Layout`].
 
 mod builder;
+mod cell;
 mod code;
 mod directory;
 mod fallback;
