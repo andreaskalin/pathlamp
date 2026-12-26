@@ -352,19 +352,25 @@ impl<'t> Ctx<'t> {
     /// get wrong:
     ///
     /// * It ends a table without counting what the blocks around it take
-    ///   off the start of its last line.
-    /// * It takes the start of an unclosed fence for its end when a blank
-    ///   line ends the list item or footnote around it. The `literal` is
-    ///   right, so the last line is found from that.
-    /// * It counts a rule from after what is before it on the line.
+    ///   off the start of its last line, and a rule likewise.
+    /// * When a blank line ends the list item or footnote around it, it
+    ///   takes the start of an unclosed fence or of indented code for the
+    ///   end. The `literal` is right, so the last line is found from the
+    ///   lines of that. Indented code ends at its last non-blank character.
     fn true_end(&self, node: Node<'_>) -> Option<LineColumn> {
         let ast = node.data();
         let at = ast.sourcepos;
         match &ast.value {
             NodeValue::Table(_) => Some(self.last_column(at.end.line)),
             NodeValue::ThematicBreak => Some(self.last_column(at.start.line)),
-            NodeValue::CodeBlock(code) if code.fenced && !code.closed => {
+            NodeValue::CodeBlock(code) if !code.fenced => {
+                let line = at.start.line + line_endings(code.literal.trim_end());
+                let text = self.text.line_text(line).unwrap_or("");
+                Some((line, text.trim_end().len()).into())
+            }
+            NodeValue::CodeBlock(code) if !code.closed => {
                 let text = code.literal.trim_end();
+                // The literal starts on the line after the fence.
                 let lines = if text.is_empty() {
                     0
                 } else {
@@ -462,7 +468,6 @@ impl<'t> Ctx<'t> {
                 quote_depth(node)
             },
             self.content_end(node),
-            self.code_reach(node),
         );
         let inline = matches!(kind, BlockKind::Paragraph | BlockKind::Heading { .. });
         drop(ast);
@@ -645,30 +650,6 @@ impl<'t> Ctx<'t> {
         .1
     }
 
-    /// Where an indented code block ends, when `node` is one, or ends in
-    /// one (its last leaf): at the last non-blank character of the last
-    /// line it covers. comrak ends such a block inside a list item at its
-    /// start column, but its `literal` is right, so the last line is found
-    /// from the start line and the lines of the literal. 0 for anything
-    /// else.
-    fn code_reach(&self, node: Node<'_>) -> usize {
-        let mut leaf = node;
-        while let Some(last) = leaf.last_child() {
-            leaf = last;
-        }
-        let ast = leaf.data.borrow();
-        let NodeValue::CodeBlock(c) = &ast.value else {
-            return 0;
-        };
-        if c.fenced {
-            return 0;
-        }
-        let lines = line_endings(c.literal.trim_end());
-        let last = (ast.sourcepos.start.line + lines).min(self.text.line_count());
-        let line = self.text.line_text(last).unwrap_or("");
-        self.offset(last, 1) + line.trim_end().len()
-    }
-
     fn range(
         &self,
         start: (usize, usize),
@@ -676,11 +657,9 @@ impl<'t> Ctx<'t> {
         parent: Range,
         markers: usize,
         floor: usize,
-        reach: usize,
     ) -> Range {
         let s = self.text.text();
         let (mut a, mut b) = self.offsets(start, end);
-        b = b.max(reach);
         a = a.max(parent.start.offset).min(parent.end.offset);
         b = b.max(a).min(parent.end.offset);
         b = trim_end(s, a, b, markers, floor);
