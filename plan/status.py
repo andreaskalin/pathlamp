@@ -44,7 +44,11 @@ print()
 row("v0.1 (phases 1-3)",[k for k in ms if phase.get(k,9)<=3])
 row("v0.2 (phases 1-4)",[k for k in ms if phase.get(k,9)<=4])
 row("v0.3 (phases 1-5)",[k for k in ms if phase.get(k,9)<=5])
+# 0.4 is not all of phase 6: P116 in docs/decisions.md says what it has.
+V04=['code 4']
+row("v0.4 (v0.3 + "+", ".join(V04)+")",[k for k in ms if phase.get(k,9)<=5 or k in V04])
+row("v0.4's own milestones",V04)
 row("All",list(ms))
 print()
-for p in (3,4,5):
+for p in (3,4,5,6):
     print("phase",p,"open:",", ".join(f"{k} ({sum(1 for d,_ in ms[k]['stories'] if not d)} open)" for k in ms if phase.get(k)==p and not ms[k]['done']))
