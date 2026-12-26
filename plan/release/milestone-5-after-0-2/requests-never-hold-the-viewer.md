@@ -6,7 +6,7 @@ so that a script cannot freeze my viewer.
 
 ## Refinement
 
-* Shared design: [search-does-not-freeze](search-does-not-freeze.md).
+* Shared design: [search-does-not-freeze](../milestone-2-packaging/search-does-not-freeze.md).
 * Contract: `search.start`, `update`, `accept`, `next`, `prev` and `matches` answer
   when the answer is found, and the session serves others meanwhile; 1005
   `search.superseded` when another search, an abort or a close ends it. A command

@@ -5,7 +5,7 @@ an ssh port forward, secured from the first story rather than
 patched afterwards, and sharing history and position with the
 terminal client of the same session.
 
-Phase: 6
+Phase: 8
 Depends on: core/milestone-2, nav/milestone-3, search/milestone-1.
 
 Demo: `pathlamp-web --session demo` prints a one-time URL; open it
@@ -36,6 +36,10 @@ not only for the `web-security` story.
   maintain a second keymap.
 * `pathlamp-web` is a separate binary/crate; the core gains no new
   dependency and still never listens on TCP.
+
+* **Look again before starting** at "The host it may have to fit" in the
+  track's [README](README.md): how the client fits the web shell, if at
+  all, is open.
 
 ## Stories
 

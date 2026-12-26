@@ -191,7 +191,7 @@ Andreas's hands-on time: about 45 minutes, plus the waiting in step 4.
 ### Out of scope
 
 * Binaries, packages, AUR and Homebrew: the other stories. The
-  source-based AUR package of [Packages](packages.md) builds from the
+  source-based AUR package of [Packages](../milestone-4-installing/packages.md) builds from the
   published crate and so waits for this story.
 * Publishing `pathlamp-ptytest` or `xtask`: no.
 * A changelog: dropped in the previous story.

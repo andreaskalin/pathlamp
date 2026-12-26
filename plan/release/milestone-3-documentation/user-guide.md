@@ -10,7 +10,7 @@ get started.
 
 Adjusted on 2026-10-31 against the code. The install section is its
 own story, [The user guide's install
-section](user-guide-install.md), since it may name only install
+section](../milestone-4-installing/user-guide-install.md), since it may name only install
 methods that exist and those come with release 2. This story writes
 everything else, with a short "Getting it" section that says what
 exists today: `cargo build --release` and `cargo install --path

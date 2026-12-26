@@ -59,15 +59,22 @@ Design stances:
   Demo: `git log --color | pathlamp`, `PAGER=pathlamp man ls`, and
   `pathlamp -F short-file.md` printing and exiting when it fits on
   one screen.
-* [ ] **Milestone 2 — Packaging** ([milestone-2-packaging.md](milestone-2-packaging.md)) — 694 pts
-  Publishing the workspace to crates.io, release builds across every
-  target platform, and distribution packages.
-  Demo: `cargo install pathlamp`; an Arch package; a Debian package; a
-  static binary copied to a fresh remote host runs.
-* [ ] **Milestone 3 — Documentation** ([milestone-3-documentation.md](milestone-3-documentation.md)) — 21 pts
+* [x] **Milestone 2 — Packaging** ([milestone-2-packaging.md](milestone-2-packaging.md)) — 630 pts
+  Publishing the workspace to crates.io, and the bugs mended before
+  0.2.0. Release builds and packages are milestone 4.
+  Demo: `cargo install pathlamp`.
+* [x] **Milestone 3 — Documentation** ([milestone-3-documentation.md](milestone-3-documentation.md)) — 19 pts
   A user guide, a scripting guide with a generated command reference,
   a terminal set-up guide, and licence acknowledgements.
   Demo: the terminal set-up guide, followed on a fresh zellij
   configuration, gives working clipboard and colours.
+* [ ] **Milestone 4 — Installing without cargo** ([milestone-4-installing.md](milestone-4-installing.md)) — 16 pts
+  Release builds for every target platform, distribution packages, and
+  the user guide's install section.
+  Demo: an Arch package; a Debian package; a static binary copied to a
+  fresh remote host runs.
+* [ ] **Milestone 5 — After 0.2.0** ([milestone-5-after-0-2.md](milestone-5-after-0-2.md)) — 57 pts
+  The bugs and small findings open when 0.2.0 was published, mended
+  before 0.3.
 
-Total: 733 pts across 3 milestones.
+Total: 740 pts across 5 milestones.

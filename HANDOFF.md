@@ -21,7 +21,7 @@ history of 0.1.x on Windows are not found again; a configuration under `HOME\.co
 name to one; links to files are no longer the terminal's there (P115); the fault in 0.1.0 that
 windows-open-runs-nothing mended.
 
-**0.4** (P116): language servers and Emacs's `TAGS`.
+**0.4** (P118): mermaid, mathematics, images. **0.5:** language servers and Emacs's `TAGS`.
 
 **Windows and Macs:** tests that need them come from temporary branches on GitHub with one small
 workflow: `untracked/tools/ci-probe` (probe2.sh pushes, probe-wait2.sh reads; `example-*.yml`,
@@ -32,8 +32,12 @@ history, `main` merged in, `red` and full `ci`, merge, "Verified" paragraph, pus
 
 ## Now
 
-* **Phase 5 (0.3): every story done;** four milestones wait for demos.
-* **Ready to do, release 2:** empty-entry-opens, ansi-ratio-on-runners, test-program-died-on-macos (the first
+* **0.2 (phases 1 to 4) is closed** in the plan. What was open is in phase 5: release 4 (installing
+  without cargo), release 5 (after 0.2.0; **new findings go there**), term 6 (platforms).
+* **Phase 5 (0.3):** four milestones wait for demos only; the three new ones are open.
+* **In progress:** empty-entry-opens (branch of that name, `../pathlamp-wt/empty-entry`).
+* **Ready to do, release 5:** blocks-end-with-their-line (first: it hides text), table-of-missing-cells,
+  empty-task-then-definition, ansi-ratio-on-runners, test-program-died-on-macos (the first
   criterion), copy-refused-in-vte, daily-ci-only-after-a-change, links-to-a-pipe, blank-past-column-65535,
   code-span-places-crlf, back-to-the-row-in-a-changed-file,
   lower-screen-keeps-cursor, blank-last-line-after-reload,
@@ -41,20 +45,21 @@ history, `main` merged in, `red` and full `ci`, merge, "Verified" paragraph, pus
 * **Waiting for CI runs:** long-line-budgets-on-runners (five in a row, from the first run on
   `main` after 2026-12-25); tags-hostile-on-runners (five in a row, from run 51637303209);
   stdin-pipe-test-macos (one on an arm64 Mac).
-* **Waiting for Andreas ("later"):** release 2's record-view-scroll, release-builds,
-  release-pipeline, packages; release 3 user-guide-install; the try in Ptyxis.
+* **Waiting for Andreas ("later"):** release 5's record-view-scroll and the try in Ptyxis; all of
+  release 4 (release-builds, release-pipeline, packages, user-guide-install); term 6's windows-file-links.
 
 ## Next
 
 1. The above, in that order.
-2. The daily opus review: only what had none before its merge: the parser's
-   (inline-places-parser to cells-without-leading-pipe), align-older-losses,
+2. The daily opus review: only what had none before its merge (the parser's was
+   done 12-26: no regression, three stories): align-older-losses,
    file-named-dash, follow-hit-in-stdin, marks-after-reopen,
    changed-line-with-new-number, search-matching-linear,
    search-only-what-is-shown.
 3. The ready list, in its order.
-4. Weekly stress: next due 2026-12-30.
-5. A change to the view or the history is reviewed **before** its merge,
+4. `cargo mutants` over release 2's and term 5's changed code: never run as a whole.
+5. Weekly stress: next due 2026-12-30.
+6. A change to the view or the history is reviewed **before** its merge,
    with random sequences compared with `main`: each has found something.
 
 ## Waiting on Andreas
@@ -102,5 +107,5 @@ history, `main` merged in, `red` and full `ci`, merge, "Verified" paragraph, pus
 
 * Plan: `plan/README.md`, track READMEs, `python3 plan/status.py`,
   `python3 plan/check.py .`, each milestone's `notes.md`. Decisions:
-  `docs/decisions.md` (next P118). History: `plan/journal.md`. Method:
+  `docs/decisions.md` (next P119). History: `plan/journal.md`. Method:
   `docs/execution-guide.md`.

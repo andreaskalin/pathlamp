@@ -7,7 +7,7 @@ never a replacement for it — a reader with nothing but the bundled
 grammars still gets an immediate answer, and a language server only
 ever improves on it in place.
 
-Phase: 6 (0.4: Andreas, 2026-12-25, P116)
+Phase: 7 (0.5: Andreas, 2026-12-26, P118; 0.4 before that, P116)
 Depends on: code/milestone-3.
 
 Demo: in a Rust project with rust-analyzer on the path, go to
