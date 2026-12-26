@@ -307,7 +307,7 @@ fn is_caught_up(session: &mut Session) -> bool {
     let seen = Seen::now(session);
     let generation = session.generation();
     let following = session.follow_state();
-    if !crate::prompt::is_applied(session) || crate::column::leaves_unfocused(session) {
+    if !crate::prompt::is_applied(session) {
         return false;
     }
     let pending = session.pending_keys();

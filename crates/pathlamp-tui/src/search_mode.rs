@@ -32,8 +32,8 @@
 //! at the place, not while it is typed, unless another document was shown.
 //!
 //! **In the cursor mode** a jump leaves the mode and a search does not. The
-//! search prompt keeps the mode while it is open ([`crate::column`] leaves
-//! it for the other prompts). While the line is typed the column cursor is
+//! mode stays while the search prompt is open, as for any prompt
+//! ([`crate::column`]). While the line is typed the column cursor is
 //! where it was, if its row is on the screen the search scrolls to; it
 //! moves to the match when the search is accepted and on `n` and `N`, and
 //! cancelling puts it back. The text stays put when the match is on the
