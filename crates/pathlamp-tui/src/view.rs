@@ -491,6 +491,9 @@ pub(crate) struct DocView {
     /// The columns of the text the layout was made at, the gutter left
     /// out.
     pub(crate) text_width: usize,
+    /// The [`text_width`](DocView::text_width) the drawings of the layout
+    /// options are for ([`crate::drawings`]).
+    drawn_for: usize,
 }
 
 impl DocView {
@@ -512,6 +515,7 @@ impl DocView {
         show_document!(self, document, glyphs);
         self.identity = None;
         self.options.block_modes.clear();
+        self.options.drawings.clear();
         self.options.wrap_lines = self.wrap_default();
         self.reset_format();
         self.column = None;
@@ -785,6 +789,7 @@ impl DocView {
         self.own_tab_width = None;
         self.reach = None;
         self.options.block_modes.clear();
+        self.options.drawings.clear();
         self.options.wrap_lines = self.wrap_default();
         self.reset_format();
         self.identity = None;
@@ -841,7 +846,7 @@ impl DocView {
         self.focus = None;
         self.hints = None;
         self.width = usize::from(width.unwrap_or(0));
-        let options = self.layout_options();
+        let mut options = self.layout_options();
         let (top, cursor) = (self.base + self.top, self.base + self.cursor);
         self.gutter = 0;
         self.mark_width = 0;
@@ -864,6 +869,10 @@ impl DocView {
             }
             let text = usize::from(width).saturating_sub(self.gutter).max(1);
             self.text_width = text;
+            if self.drawn_for != text {
+                self.options.drawings.clear();
+                options.drawings.clear();
+            }
             self.source_lines = self.document_lines;
             if self.wants_wide() {
                 self.layout = document(text, &options);
@@ -1893,6 +1902,25 @@ impl ViewState {
         self.lay_out_in_place(|view| view.area.marks = marks);
     }
 
+    /// Lays the area out with `drawings`, made for the width it has now,
+    /// when it has others, on the place it showed; the focused link stays.
+    /// Only the blocks with another drawing are measured again.
+    pub(crate) fn set_drawings(&mut self, drawings: pathlamp_layout::Drawings) {
+        self.area.drawn_for = self.area.text_width;
+        if self.area.options.drawings == drawings {
+            return;
+        }
+        let focus = self.area.focus.clone();
+        let began = self.origin_rows();
+        let held = self.places_to_keep();
+        let kept = self.area.kept_but_drawings(&drawings);
+        self.area.options.drawings = drawings;
+        self.relayout_keeping(kept);
+        self.recount_origin(began);
+        self.show_again(held);
+        self.area.focus = focus;
+    }
+
     /// Lays both views out with the line-number gutter on or off
     /// (`view.line_numbers`), when that changes, each on the place it
     /// showed.
@@ -2176,6 +2204,12 @@ pub fn follow(session: &mut Session) {
                 && shown.edition() != Some(c.edition)
         })
         .map(|_| session.format());
+    // A document shown before has the drawings it had, before its place is
+    // looked for.
+    let drawings = match &document {
+        Some(document) if !generated => crate::drawings::known(session, document),
+        _ => pathlamp_layout::Drawings::default(),
+    };
     // A document that is not the one shown starts as `format.auto` says.
     let auto = current
         .as_ref()
@@ -2317,6 +2351,8 @@ pub fn follow(session: &mut Session) {
             match document {
                 Some(document) => {
                     show_document!(shown, document, glyphs);
+                    shown.options.drawings = drawings;
+                    shown.drawn_for = shown.text_width;
                     shown.restart();
                     shown.identity = Some((current.id, current.edition));
                     shown.path = Some(current.path);

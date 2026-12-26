@@ -32,6 +32,9 @@
 //! * A markdown document shown is asked for its implicit links once
 //!   per revision, and laid out again, keeping the view, in the turn
 //!   that collects the detection job ([`crate::implicit`]).
+//! * The diagrams of the document shown are asked for, at a resize too,
+//!   and it is laid out again when a drawing has come
+//!   ([`crate::drawings`]).
 //! * What a finished user command or hook said is told in the status
 //!   line ([`crate::user_output`]).
 //! * A reload of the document shown is told in the status line
@@ -84,6 +87,7 @@ impl FrontEnd for Client {
         if crate::help::fit(session) {
             self.dispatched(session);
         } else {
+            crate::drawings::refresh(session);
             // The marks are those of the cells shown, which are others now.
             crate::search_marks::refresh(session);
         }
@@ -340,6 +344,7 @@ fn catch_up(session: &mut Session, coloured: Option<bool>) {
     crate::format::refresh(session);
     crate::implicit::refresh(session);
     crate::marks::refresh(session);
+    crate::drawings::refresh(session);
     crate::reload::refresh(session);
     crate::reload::unwatched(session);
     crate::user_output::refresh(session);
@@ -525,6 +530,7 @@ impl Viewing for EventLoop {
         crate::closed::subscribe(self.session_mut());
         crate::reload::unwatched(self.session_mut());
         crate::implicit::refresh(self.session_mut());
+        crate::drawings::refresh(self.session_mut());
         let coloured = self.front_end().coloured();
         crate::tokens::refresh(self.session_mut(), coloured);
         crate::toc::refresh(self.session_mut());

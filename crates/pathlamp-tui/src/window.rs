@@ -77,6 +77,7 @@
 //! ([`DocView::lay_out`]); attaching a client gives the area its rows
 //! before it is laid out.
 
+use std::collections::HashSet;
 use std::ops::Range;
 
 use pathlamp_layout::{BlockHeight, Layout, LayoutOptions, Line, Piece, Pieces, line_width};
@@ -152,7 +153,8 @@ impl Measure {
 }
 
 /// The height pass of a view kept for its next layout, which shows the
-/// same text with more links woven in ([`DocView::kept`]).
+/// same text with more links woven in ([`DocView::kept`]) or with other
+/// drawings ([`DocView::kept_but_drawings`]).
 pub(crate) struct Kept {
     /// The text width and the options it was measured at: the next
     /// layout keeps it only at the same.
@@ -413,24 +415,57 @@ impl DocView {
         if !same {
             return None;
         }
+        let changed = |block: usize| old.blocks[block] != new.blocks[block];
+        Some(self.kept_unless(old, self.layout_options(), changed))
+    }
+
+    /// The height pass to keep for a layout of the document shown with
+    /// `drawings` in place of those it has: only the blocks that have
+    /// another drawing, or one in them, are measured again. `None` for a
+    /// view that lays out no window.
+    pub(crate) fn kept_but_drawings(&self, drawings: &pathlamp_layout::Drawings) -> Option<Kept> {
+        let shown = self.shown.as_deref().filter(|_| self.windowed)?;
+        let had = &self.options.drawings;
+        let ids = had.keys().chain(drawings.keys());
+        let others: HashSet<&str> = ids
+            .filter(|id| had.get(*id) != drawings.get(*id))
+            .filter_map(|id| id.split('.').next())
+            .collect();
+        let options = LayoutOptions {
+            drawings: drawings.clone(),
+            ..self.layout_options()
+        };
+        let changed = |block: usize| others.contains(shown.blocks[block].id.as_str());
+        Some(self.kept_unless(shown, options, changed))
+    }
+
+    /// What the view has measured of `document`, which it shows, for a
+    /// layout with `options` that has the blocks that are `changed`
+    /// otherwise.
+    fn kept_unless(
+        &self,
+        document: &pathlamp_core::Document,
+        options: LayoutOptions,
+        changed: impl Fn(usize) -> bool,
+    ) -> Kept {
         let measured = self.measure.heights.len();
         let blocks = measured
             .checked_sub(1)
-            .and_then(|last| self.pieces.piece(old, last))
+            .and_then(|last| self.pieces.piece(document, last))
             .map_or(0, |piece| piece.block + 1);
         let changed = (0..blocks)
-            .filter(|&block| old.blocks[block] != new.blocks[block])
+            .filter(|&block| changed(block))
             .flat_map(|block| self.pieces.of_block(block))
             .filter(|&piece| piece < measured)
             .collect();
-        Some(Kept {
+        Kept {
             width: self.text_width,
-            options: self.layout_options(),
+            options,
             pieces: self.pieces.clone(),
             measure: self.measure.clone(),
             changed,
             window: self.window.clone(),
-        })
+        }
     }
 
     /// Takes the height pass `kept` as this layout's, if it was measured
