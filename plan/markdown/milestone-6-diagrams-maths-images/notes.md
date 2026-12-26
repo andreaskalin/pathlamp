@@ -24,11 +24,19 @@
   * **`red`: 12 of 12** acceptance commits proven. The build turn is with the
     session of release 5 (18 red checks and a `ci` of send-key, about two
     hours); it says by message when it is over.
-  * **Running since 21:05:** an opus review in `../pathlamp-wt/written-review`,
-    with `../pathlamp-wt/written-main` beside it, random walks included.
-  * **Then:** mend what it finds, ask for the turn, `red` for the implementer's
-    own red commits (`9c6ed330`, `3dac5f93`, `8ab18776`, `898f28a0`,
-    `e95d0bd1`), `ci`, merge, tick, a demo file, a message to both sessions.
+  * **Reviewed** (21:55, opus): 250 walks of 20,000 steps equal to `main` where
+    nobody asks for the source; 260 walks with 2,334 switches without a wrong
+    row or a panic. Three defects: (1) found links make the whole second
+    document again on the loop's thread, 54 ms at 1 MB; (2) the screen creeps
+    up at each `=` `=` in a long paragraph; (3) `nav.back` brings the sideways
+    scroll of the other view, for JSON too.
+  * **Running since 21:57:** the implementer mends the three in
+    `../pathlamp-wt/as-written`, each with a red test first. The probes of the
+    review are kept with `../pathlamp-wt/written-review` and `-main`.
+  * **Then:** a short second review of the mends with the same walks, `red` for
+    the implementer's red commits (`9c6ed330`, `3dac5f93`, `8ab18776`,
+    `898f28a0`, `e95d0bd1` and the new ones), `ci`, merge, tick, a demo file, a
+    message to both sessions.
   * **Measured** (release build): the first switch takes 3 to 20 ms at 1 MB and
     130 to 430 ms at 10 MB, later ones 1 to 40 ms.
 * **In progress: format-choice-kept** (JSON and XML keep the choice made with
