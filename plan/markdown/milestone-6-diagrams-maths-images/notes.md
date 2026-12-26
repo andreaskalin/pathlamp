@@ -58,15 +58,16 @@
 * callers-list-fills-itself (the other session) changes `indexing.rs`,
   `prompt.rs` and `front_end.rs` in pathlamp-tui, and `open.rs` and
   `commands/sym` in the core. Ask before touching `reload.rs`.
-* **Next stories, in order:** markdown-as-written (`=`), mermaid-copy,
+* **Next stories, in order:** markdown-as-written (`=`),
+  format-choice-kept (the same for JSON, P122), mermaid-copy,
   mermaid-source, markdown-source-colours, then the pictures. The other
   parts of 0.4 are core 6 (the technical debt, not later than 0.4), tui 10
   and tui 13.
 
 ## Decided by Andreas
 
-P118 (what 0.4 has) and P120 (young libraries, the font licence, Rust
-1.92, `=`) in `docs/decisions.md`. How the web client fits the web shell,
+P118 (what 0.4 has), P120 (young libraries, the font licence, Rust 1.92,
+`=`) and P122 (the choice made with `=` is kept for the file) in `docs/decisions.md`. How the web client fits the web shell,
 if at all, is open on purpose.
 
 ## Waits for Andreas
