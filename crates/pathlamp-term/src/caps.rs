@@ -309,6 +309,11 @@ pub struct CapsReport {
     /// XTVERSION count as VTE's. Not part of what is reported.
     #[serde(skip)]
     pub(crate) may_be_vte: bool,
+    /// Whether the terminal may be asked about pictures: not tmux or GNU
+    /// screen, which take a graphics sequence for a title. Not part of
+    /// what is reported.
+    #[serde(skip)]
+    pub(crate) may_ask_pictures: bool,
 }
 
 /// User overrides, one optional value per field.
@@ -382,6 +387,9 @@ pub struct Overrides {
 ///   `unicode`; with neither, `ascii`. `basic` only by override.
 /// * Background: the override, else `dark` (source `default`); only the
 ///   OSC 11 reply ([`crate::query`]) can show a light one.
+/// * Pictures and the size of a cell: the override, else none; only the
+///   replies to the queries can show them, and tmux and GNU screen
+///   (`TMUX` set, or a `TERM` of `tmux*` or `screen*`) are not asked.
 /// * Keyboard: always `legacy` from the environment; only a query can
 ///   show the kitty protocol works (zellij offers flag 1 only, tmux
 ///   none).
@@ -414,6 +422,8 @@ pub fn detect_on(
     let locale = ["LC_ALL", "LC_CTYPE", "LANG"].into_iter().find_map(var);
     let may_be_vte =
         multiplexer.is_none() && var("STY").is_none() && term.is_some_and(is_plain_xterm);
+    let may_ask_pictures =
+        multiplexer != Some(Multiplexer::Tmux) && !term.is_some_and(is_tmux_or_screen);
     let vte = may_be_vte && var("VTE_VERSION").is_some_and(|version| is_capable_vte(&version));
     let vt_console = vt_console && term.is_none();
     let rules = if vt_console {
@@ -523,6 +533,7 @@ pub fn detect_on(
         },
         query: QueryReport::empty(QueryState::None),
         may_be_vte,
+        may_ask_pictures,
     }
 }
 
@@ -572,6 +583,12 @@ fn is_modern(term: &str) -> bool {
 /// `xterm` or `xterm-*`, and not a terminal known by its own name.
 fn is_plain_xterm(term: &str) -> bool {
     (term == "xterm" || term.starts_with("xterm-")) && !is_modern(term)
+}
+
+/// `tmux*` or `screen*`: the names tmux and GNU screen go by, over ssh
+/// as well, where `TMUX` is not passed on.
+fn is_tmux_or_screen(term: &str) -> bool {
+    term.starts_with("tmux") || term.starts_with("screen")
 }
 
 /// Whether `version`, as `VTE_VERSION` and the reply to XTVERSION have

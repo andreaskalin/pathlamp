@@ -131,6 +131,10 @@ impl Query {
     fn is_color(self) -> bool {
         matches!(self, Query::Color(_))
     }
+
+    fn is_about_pictures(self) -> bool {
+        matches!(self, Query::Graphics | Query::CellSize)
+    }
 }
 
 /// A reply from the terminal, as [`crate::input::Decoder`] reads it.
@@ -259,11 +263,13 @@ pub struct Engine {
 impl Engine {
     /// An engine that will ask `queries`, and DA1, once [`send`](Self::send)
     /// is called, and upgrade `report` with the replies that come within
-    /// `timeout` of that.
+    /// `timeout` of that. The queries about pictures are left out for
+    /// tmux and GNU screen.
     pub fn new(report: CapsReport, queries: Vec<Query>, timeout: Duration) -> Engine {
         let mut batch: Vec<Query> = queries
             .into_iter()
             .filter(|query| *query != Query::PrimaryAttributes)
+            .filter(|query| report.may_ask_pictures || !query.is_about_pictures())
             .collect();
         batch.push(Query::PrimaryAttributes);
         let mut report = report;
