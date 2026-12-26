@@ -212,6 +212,15 @@ impl ConfigLoad {
             .unwrap_or(true)
     }
 
+    /// The value of `view.draw`.
+    pub(crate) fn draws_diagrams(&self) -> bool {
+        self.options
+            .get("view.draw")
+            .ok()
+            .and_then(|value| value.as_bool())
+            .unwrap_or(true)
+    }
+
     /// Reads every file again. What `config.set` changed is kept; a file
     /// that is broken now contributes only what is valid in it.
     pub fn reload(&mut self) {

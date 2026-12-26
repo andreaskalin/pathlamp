@@ -311,6 +311,9 @@ pub(crate) struct Builder<'a> {
     pub units: Vec<Vec<Unit>>,
     pub tables: Vec<TableLayout>,
     pub code_blocks: Vec<CodeLayout>,
+    /// The cells every code block laid out has for a drawing between its
+    /// borders ([`crate::code_rooms`]).
+    pub code_rooms: Vec<(BlockId, usize)>,
     open: Option<Open>,
     /// The classes and links of the items collected.
     names: Names,
@@ -339,6 +342,7 @@ impl<'a> Builder<'a> {
             units: Vec::new(),
             tables: Vec::new(),
             code_blocks: Vec::new(),
+            code_rooms: Vec::new(),
             open: None,
             names: Names::default(),
             styles: Styles::default(),
@@ -360,6 +364,11 @@ impl<'a> Builder<'a> {
     /// The mode the options give the block `id`, if any.
     pub fn block_mode(&self, id: &str) -> Option<crate::BlockMode> {
         self.options.block_modes.get(id).copied()
+    }
+
+    /// The drawing the options give the code block `id`, if any.
+    pub fn drawing(&self, id: &str) -> Option<std::sync::Arc<pathlamp_draw::TextDrawing>> {
+        self.options.drawings.get(id).cloned()
     }
 
     /// Whether the lines of a source or text document are wrapped

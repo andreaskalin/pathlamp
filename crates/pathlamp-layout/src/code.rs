@@ -74,6 +74,21 @@
 //! code is a separate step from the frame (`render`, `wrap`): highlighting
 //! will replace its runs without touching the frame.
 //!
+//! # Drawings
+//!
+//! A block with an entry in [`drawings`] has the rows of its drawing in
+//! the frame instead of its code, a run of the drawing being a run with
+//! the class of its role (`diagram.node`, `diagram.edge`,
+//! `diagram.label`, `diagram.group`; `code.block` for its blanks). A
+//! drawing is not wrapped and has no gutter, whatever the block's mode
+//! and [`code_line_numbers`] say: a frame it does not fit is as wide as
+//! it needs, also where the layout width has no room for a frame. The
+//! source of every row is the whole code of the block, and its one unit,
+//! as wide as the drawing, maps to it: no cell of a drawing is from one
+//! character of the code.
+//!
+//! [`drawings`]: crate::LayoutOptions::drawings
+//!
 //! # Glyphs
 //!
 //! `Unicode` and `Basic` draw `┌ ─ ┐ │ └ ┘`, as the other bars do under
@@ -94,6 +109,7 @@
 use crate::builder::{Builder, fill};
 use crate::map::Unit;
 use crate::{BlockMode, CodeLayout, Glyphs, Run};
+use pathlamp_draw::{Role, TextDrawing};
 use pathlamp_model::{Block, BlockKind};
 use pathlamp_text::{WidthOptions, graphemes, joins, sanitise, width_of};
 
@@ -133,6 +149,19 @@ pub(crate) fn lay_out(b: &mut Builder<'_>, text: &str, block: &Block) {
     let width = b.width().saturating_sub(b.context_width());
     let (start, end) = (block.source.start.offset, block.source.end.offset);
     let (open, close, code) = fenced_lines(text, block, fence);
+    b.code_rooms
+        .push((block.id.clone(), width.saturating_sub(chrome).max(1)));
+    if let Some(drawing) = b.drawing(&block.id) {
+        let fences = (open.unwrap_or((start, start)), close.unwrap_or((end, end)));
+        let source = match (code.first(), code.last()) {
+            (Some(first), Some(last)) => (first.0, last.1),
+            // No code between the fences: where it would start.
+            _ => (fences.1.0, fences.1.0),
+        };
+        let fenced = (open.is_some(), close.is_some());
+        draw(b, block, lang, &drawing, width, (fences, fenced), source);
+        return;
+    }
     let rendered: Vec<Vec<Cell>> = code
         .iter()
         .map(|&(s, e)| render(b, &text[s..e], s))
@@ -193,10 +222,7 @@ pub(crate) fn lay_out(b: &mut Builder<'_>, text: &str, block: &Block) {
     }
 
     if framed {
-        let label = lang
-            .filter(|l| !l.is_empty())
-            .map(|l| label_texts(b, &sanitise(l)))
-            .unwrap_or_default();
+        let label = label_of(b, lang);
         let range = open.unwrap_or((start, start));
         frame_line(b, id, width, glyphs, Some(&label), open.is_some(), range);
     }
@@ -227,6 +253,66 @@ pub(crate) fn lay_out(b: &mut Builder<'_>, text: &str, block: &Block) {
         let range = close.unwrap_or((end, end));
         frame_line(b, id, width, glyphs, None, close.is_some(), range);
     }
+}
+
+/// The rows of `drawing` in the frame of `block`, which is `width` cells
+/// wide or as wide as the drawing needs (see the module documentation,
+/// Drawings). `fences` are the source of the frame's borders and whether
+/// each has a fence line, `source` is the block's code.
+fn draw(
+    b: &mut Builder<'_>,
+    block: &Block,
+    lang: Option<&str>,
+    drawing: &TextDrawing,
+    width: usize,
+    (fences, fenced): ((Span, Span), (bool, bool)),
+    source: Span,
+) {
+    let options = b.width_options();
+    let id = block.id.as_str();
+    // Measured as it is drawn, a run at a time.
+    let cells = |row: &Vec<pathlamp_draw::Run>| -> usize {
+        row.iter().map(|run| width_of(&run.text, options)).sum()
+    };
+    let widest = drawing.rows.iter().map(cells).max().unwrap_or(0);
+    let glyphs = b.glyphs();
+    let side = width_of(frame_glyphs(glyphs).vertical, options);
+    let width = width.max(widest + 2 * side + 2).max(MIN_FRAME);
+    let room = width - 2 * side - 2;
+    let vertical = frame_glyphs(glyphs).vertical;
+
+    let label = label_of(b, lang);
+    frame_line(b, id, width, glyphs, Some(&label), fenced.0, fences.0);
+    for row in &drawing.rows {
+        let mut runs = vec![run(vertical.to_string(), FRAME), run(" ".to_string(), CODE)];
+        runs.extend(row.iter().map(|part| {
+            let class = match part.role {
+                Role::Node => "diagram.node",
+                Role::Edge => "diagram.edge",
+                Role::Label => "diagram.label",
+                Role::Group => "diagram.group",
+                Role::Blank => CODE,
+            };
+            run(part.text.clone(), class)
+        }));
+        runs.push(run(" ".repeat(room - cells(row) + 1), CODE));
+        runs.push(run(vertical.to_string(), FRAME));
+        let units = vec![
+            Unit::single(0, side + 1, None),
+            Unit::single(side + 1, widest, Some(source.0..source.1)),
+            Unit::single(side + 1 + widest, room - widest + 1 + side, None),
+        ];
+        b.line(id, runs, units, source.0, source.1);
+    }
+    frame_line(b, id, width, glyphs, None, fenced.1, fences.1);
+}
+
+/// The graphemes of the label of a block in the language `lang`; none
+/// without one.
+fn label_of(b: &Builder<'_>, lang: Option<&str>) -> Vec<String> {
+    lang.filter(|l| !l.is_empty())
+        .map(|l| label_texts(b, &sanitise(l)))
+        .unwrap_or_default()
 }
 
 /// The code lines of the code block `block` of the document `text`:

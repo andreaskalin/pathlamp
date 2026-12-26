@@ -12,8 +12,10 @@ use serde_json::Value;
 
 use pathlamp_keymap::Key;
 
+use pathlamp_layout::{BlockId, Glyphs};
 use pathlamp_model::{Document, DocumentKind, Location};
 use pathlamp_platform::sight::Sight;
+use pathlamp_text::WidthOptions;
 
 use crate::commands::{
     self, Closed, Edition, FilledList, KeyFeed, Open, Patience, Previews, Providers, Ran, Register,
@@ -21,6 +23,7 @@ use crate::commands::{
 };
 use crate::config_files::{ConfigIssue, ConfigLoad};
 use crate::data_outline::DataOutlines;
+use crate::draw::Drawings;
 use crate::format::{Format, Formats};
 use crate::highlight;
 use crate::index::Indexing;
@@ -378,6 +381,89 @@ impl Session {
         Formats::make_current(&mut self.registry)
     }
 
+    /// The drawings there are of the diagrams of `document`, for a client
+    /// that lays it out at `width` columns with `glyphs`, its text
+    /// `measured` so, and hands them to the layout
+    /// (`LayoutOptions::drawings`). Those that are missing are started as
+    /// jobs (`doc.draw`), the blocks `on_screen` first; a client asks
+    /// again when a job has ended. With them whether one had come since it
+    /// asked last, or was started now. None while `view.draw` is false.
+    /// Not part of the command API.
+    #[doc(hidden)]
+    pub fn drawings(
+        &mut self,
+        document: &Document,
+        width: usize,
+        measured: WidthOptions,
+        glyphs: Glyphs,
+        on_screen: &[BlockId],
+    ) -> (pathlamp_layout::Drawings, bool) {
+        let on_screen = Some(on_screen);
+        Drawings::of_view(
+            &mut self.registry,
+            document,
+            width,
+            measured,
+            glyphs,
+            on_screen,
+        )
+    }
+
+    /// The [`drawings`](Session::drawings) known already: none that came
+    /// since a client asked last, and none is started. Not part of the
+    /// command API.
+    #[doc(hidden)]
+    pub fn known_drawings(
+        &mut self,
+        document: &Document,
+        width: usize,
+        measured: WidthOptions,
+        glyphs: Glyphs,
+    ) -> pathlamp_layout::Drawings {
+        Drawings::of_view(&mut self.registry, document, width, measured, glyphs, None).0
+    }
+
+    /// Has the main loop turn once more, as the end of a job does: for a
+    /// client that left something for after its frame. Not part of the
+    /// command API.
+    #[doc(hidden)]
+    pub fn turn_again(&mut self) {
+        let wake = self.jobs().waker();
+        wake();
+    }
+
+    /// [`drawings`](Session::drawings), all there will be: waits for the
+    /// jobs on this thread, for a caller with no loop. Not part of the
+    /// command API.
+    #[doc(hidden)]
+    pub fn all_drawings(
+        &mut self,
+        document: &Document,
+        width: usize,
+        measured: WidthOptions,
+        glyphs: Glyphs,
+    ) -> pathlamp_layout::Drawings {
+        loop {
+            let (drawn, _) = self.drawings(document, width, measured, glyphs, &[]);
+            // Turned off, what is under way is not asked for again.
+            let wanted = Drawings::are_wanted(&self.registry);
+            let slot = self.registry.state::<Drawings>().filter(|_| wanted);
+            let Some(slot) = slot else {
+                return drawn;
+            };
+            let Some(job) = slot.awaited(document) else {
+                if slot.puts_off(document) {
+                    std::thread::sleep(Duration::from_millis(1));
+                    continue;
+                }
+                return drawn;
+            };
+            let job = job.to_owned();
+            // A job that fails has the block stay its source.
+            let _ = self.wait_job(&job, None);
+        }
+    }
+
     /// The current location, or `None` when no document is open.
     pub fn current_location(&self) -> Option<&Location> {
         self.open().location()
@@ -673,6 +759,17 @@ impl Session {
         self.registry
             .state_mut::<Formats>()
             .expect("the format slot is inserted at registration")
+            .hold(hook);
+    }
+
+    /// Sets a hook that every drawing job's worker calls once, on its
+    /// own thread, before it draws. A test holds a job with it. Not part
+    /// of the command API.
+    #[doc(hidden)]
+    pub fn hold_drawing(&mut self, hook: impl Fn() + Send + Sync + 'static) {
+        self.registry
+            .state_mut::<Drawings>()
+            .expect("the drawing slot is inserted at registration")
             .hold(hook);
     }
 

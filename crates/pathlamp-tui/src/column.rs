@@ -430,7 +430,9 @@ impl DocView {
         let text = source.text();
         // The layout lines that show the source line follow one another.
         let rows = (first..self.layout.lines.len())
-            .take_while(|&index| self.layout.lines[index].source.start.line <= line);
+            .take_while(|&index| self.layout.lines[index].source.start.line <= line)
+            // Of a drawing, whose rows all show the same, the first.
+            .filter(|&index| index == first || !self.is_drawn(index));
         // A character inside a unit is the unit: its start is what the
         // character's cell shows, where markup shows what follows it.
         let map = &self.layout.map;
@@ -625,8 +627,12 @@ pub(crate) fn paint(view: &ViewState, buffer: &mut Buffer, left: u16, rows: u16)
             }
         }
     } else if place.drawn {
-        let shows = |offset| offset == place.offset;
-        crate::search_marks::paint_cells(view, buffer, left, rows, shows, lit);
+        // Every row of a drawing shows the same source.
+        let shows = |index, offset| {
+            let on = index == area.cursor || !area.is_drawn(index);
+            (offset == place.offset && on).then_some(())
+        };
+        crate::search_marks::paint_source(view, buffer, left, rows, shows, |cell, ()| lit(cell));
     } else if area.empty_row(area.cursor)
         && let Some(cell) = area.empty_cell(buffer, left, rows, area.cursor)
     {

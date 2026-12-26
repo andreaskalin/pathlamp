@@ -310,7 +310,10 @@ impl DocView {
         let top = self.top_of(left.rows);
         let cursor = match left.rows.cursor_row {
             Some(row) => self.row_on(top, row, line),
-            None => self.row_drawing(offset),
+            None => {
+                let row = self.row_drawing(offset);
+                row.map(|row| self.row_in_drawing(row, left.held.drawn))
+            }
         };
         let on_screen = |row: &usize| (top..top.saturating_add(rows)).contains(row);
         let Some(cursor) = cursor.filter(on_screen) else {
