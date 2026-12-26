@@ -480,3 +480,69 @@ fn a_declared_send_is_run_instead_and_the_list_never_opens() {
         },
     );
 }
+
+// A call less than a second after the one before is dropped. `LATE` is
+// under that second, and a gap measured from before the earlier call to
+// after the later one is never shorter than the viewer saw it.
+
+#[test]
+fn a_call_within_a_second_of_the_one_before_is_dropped_and_answers_nothing() {
+    isolated(
+        "a_call_within_a_second_of_the_one_before_is_dropped_and_answers_nothing",
+        |s| {
+            let mut v = s.viewer();
+            v.pair(&s, "zellij", "terminal_4");
+            v.select();
+            let before = Instant::now();
+            v.send();
+            let second = v.send();
+            if before.elapsed() >= LATE {
+                return;
+            }
+            assert!(is_nothing(&second), "{second}");
+            assert_eq!(v.sent(&s, 1), [paste("terminal_4", &text())]);
+        },
+    );
+}
+
+#[test]
+fn each_dropped_call_starts_the_second_anew() {
+    isolated("each_dropped_call_starts_the_second_anew", |s| {
+        let mut v = s.viewer();
+        v.pair(&s, "zellij", "terminal_4");
+        v.select();
+        let pause = std::time::Duration::from_millis(700);
+        let mut before = Instant::now();
+        v.send();
+        let mut late = 0;
+        // The second of these comes 1.4 s after the call that sent.
+        for _ in 0..2 {
+            std::thread::sleep(pause);
+            let start = Instant::now();
+            v.send();
+            late += usize::from(before.elapsed() >= LATE);
+            before = start;
+        }
+        let sent = v.sent(&s, 1);
+        assert!(sent.len() <= 1 + late, "{late} late: {sent:?}");
+    });
+}
+
+#[test]
+fn a_call_while_a_send_is_under_way_is_dropped_also_after_a_second() {
+    isolated(
+        "a_call_while_a_send_is_under_way_is_dropped_also_after_a_second",
+        |s| {
+            let mut v = s.viewer();
+            v.pair(&s, "zellij", "terminal_4");
+            v.select();
+            s.hold();
+            v.send();
+            std::thread::sleep(APART);
+            let second = v.send();
+            s.release();
+            assert!(is_nothing(&second), "{second}");
+            assert_eq!(v.sent(&s, 1), [paste("terminal_4", &text())]);
+        },
+    );
+}
