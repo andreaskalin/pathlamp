@@ -22,11 +22,14 @@
   **before** the merge, with random sequences compared with `main`, as for
   every change to the view; `red` for the implementer's own red commits;
   `ci`; merge; a demo file for Andreas.
-* **mermaid-diagrams is implemented and reviewed twice** (`fa29933a`): a
-  drawing belongs to the text of its block; no difference from `main` for
-  documents without diagrams in 1,123 random walks. Two low defects of the
-  second review are with the implementer. Then `red` (each red commit),
-  `ci`, merge, a demo file.
+* **mermaid-diagrams is ready to merge** when two runs have passed, both
+  since 19:00: the full `ci` at `a63f0950` (with `main` at `9a53a39e`), and
+  `red` for its 16 red commits in `../pathlamp-wt/mermaid-red`. Implemented,
+  reviewed twice, the diff read, tried in tmux. The demo for Andreas is
+  written; his binary must be rebuilt after the merge.
+* **markdown-as-written comes next**: the brief of its test writer is
+  written; the contract of its "Adjusted" goes into `docs/` first, on the
+  branch.
 * **The next two stories are adjusted against the code** and split: see
   "Adjusted" in markdown-as-written and mermaid-source. For the
   implementer of mermaid-diagrams: `drawn_search_copy.rs` pins what
