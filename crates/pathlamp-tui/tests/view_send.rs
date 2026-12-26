@@ -540,3 +540,66 @@ fn a_call_while_a_send_is_under_way_is_dropped_also_after_a_second() {
         },
     );
 }
+
+// Several tools paired and none used yet.
+
+#[test]
+fn with_two_tools_paired_it_is_the_multiplexer_s_pane_until_one_is_used() {
+    isolated(
+        "with_two_tools_paired_it_is_the_multiplexer_s_pane_until_one_is_used",
+        |s| {
+            let mut v = s.viewer();
+            v.pair(&s, "zellij", "terminal_4");
+            v.ok("user.send_pane", json!({"tool": "wezterm", "pane": "7"}));
+            v.select();
+            assert_handle(&v.send());
+            assert_eq!(v.sent(&s, 1), [paste("terminal_4", &text())]);
+            // Once one is used, that one.
+            std::thread::sleep(APART);
+            v.ok("user.send", json!({"target": "wezterm"}));
+            v.sent(&s, 2);
+            s.clear_calls();
+            let result = v.send();
+            assert_eq!(result["target"], "wezterm", "{result}");
+            assert_eq!(v.sent(&s, 1), [wezterm_paste("7", &text())]);
+        },
+    );
+}
+
+#[test]
+fn in_tmux_with_two_tools_paired_it_is_the_tmux_pane() {
+    isolated_in(
+        Mux::Tmux,
+        "in_tmux_with_two_tools_paired_it_is_the_tmux_pane",
+        |s| {
+            s.tmux_panes(&[("%1", "pathlamp", "/srv/own"), ("%2", "claude", "/srv/sub")]);
+            let mut v = s.viewer();
+            v.pair(&s, "tmux", "%2");
+            v.ok("user.send_pane", json!({"tool": "wezterm", "pane": "7"}));
+            v.select();
+            let result = v.send();
+            assert_eq!(result["target"], "tmux", "{result}");
+            assert_tmux_paste(&v.sent(&s, 2), "%2", &text());
+        },
+    );
+}
+
+#[test]
+fn outside_a_multiplexer_with_two_tools_paired_it_is_send_no_target() {
+    isolated_in(
+        Mux::Neither,
+        "outside_a_multiplexer_with_two_tools_paired_it_is_send_no_target",
+        |s| {
+            let mut v = s.viewer_with("vi", "[send.kitty]\nto = \"unix:/nowhere\"\n");
+            v.ok("user.send_pane", json!({"tool": "wezterm", "pane": "7"}));
+            v.ok("user.send_pane", json!({"tool": "kitty", "pane": "id:4"}));
+            v.select();
+            let error = v.dispatch("view.send", json!({})).unwrap_err();
+            assert_eq!(error["code"], 1004, "{error}");
+            assert_eq!(error["data"]["kind"], "send.no_target", "{error}");
+            v.settle();
+            assert!(!v.list_is_open(), "{}", v.all());
+            assert_eq!(s.calls(), []);
+        },
+    );
+}
