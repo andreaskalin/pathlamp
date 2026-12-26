@@ -248,7 +248,9 @@ of date; regenerate it with `XTASK_BLESS=1 cargo xtask third-party`.
 | unicode-normalization | 0.1.25 | MIT OR Apache-2.0 |
 | unicode-segmentation | 1.13.3 | MIT OR Apache-2.0 |
 | unicode-truncate | 2.0.1 | MIT OR Apache-2.0 |
-| unicode-width | 0.2.2 | MIT OR Apache-2.0 |
+| unicode-width | 0.2.3 | MIT OR Apache-2.0 |
+| vt-canvas | 0.2.0 | MIT |
+| vt-mermaid | 0.6.1 | MIT |
 | vt100 | 0.16.2 | MIT |
 | vte | 0.15.0 | Apache-2.0 OR MIT |
 | walkdir | 2.5.0 | Unlicense/MIT |
@@ -1462,7 +1464,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ````
 
-### arrayvec 0.7.8, autocfg 1.5.1, bitflags 1.3.2, bitflags 2.13.2, bstr 1.13.1, by_address 1.2.1, cc 1.10.0, cfg-if 1.0.5, crossbeam-deque 0.8.8, crossbeam-epoch 0.9.21, crossbeam-utils 0.8.23, either 1.18.0, equivalent 1.0.2, errno 0.3.14, fastrand 2.5.0, find-msvc-tools 0.1.15, flate2 1.1.10, fnv 1.0.7, hashbrown 0.16.1, hashbrown 0.17.1, heck 0.5.0, indexmap 2.14.2, insta 1.48.0, itertools 0.14.0, lazy_static 1.5.0, linux-raw-sys 0.12.1, lock_api 0.4.14, log 0.4.34, num-traits 0.2.19, once_cell 1.21.4, palette 0.7.7, palette_derive 0.7.7, palette_math 0.7.7, parking_lot 0.12.5, parking_lot_core 0.9.12, proptest 1.11.0, regex 1.13.1, regex-automata 0.4.18, regex-syntax 0.8.11, rustix 1.1.5, scopeguard 1.2.0, signal-hook 0.3.18, signal-hook-mio 0.2.5, signal-hook-registry 1.4.8, similar 2.7.0, smallvec 1.16.2, tempfile 3.27.0, two-face 0.4.5, unicode-normalization 0.1.25, unicode-segmentation 1.13.3, unicode-truncate 2.0.1, unicode-width 0.2.2, wasi 0.11.1+wasi-snapshot-preview1, wasip2 1.0.4+wasi-0.2.12, wit-bindgen 0.57.1
+### arrayvec 0.7.8, autocfg 1.5.1, bitflags 1.3.2, bitflags 2.13.2, bstr 1.13.1, by_address 1.2.1, cc 1.10.0, cfg-if 1.0.5, crossbeam-deque 0.8.8, crossbeam-epoch 0.9.21, crossbeam-utils 0.8.23, either 1.18.0, equivalent 1.0.2, errno 0.3.14, fastrand 2.5.0, find-msvc-tools 0.1.15, flate2 1.1.10, fnv 1.0.7, hashbrown 0.16.1, hashbrown 0.17.1, heck 0.5.0, indexmap 2.14.2, insta 1.48.0, itertools 0.14.0, lazy_static 1.5.0, linux-raw-sys 0.12.1, lock_api 0.4.14, log 0.4.34, num-traits 0.2.19, once_cell 1.21.4, palette 0.7.7, palette_derive 0.7.7, palette_math 0.7.7, parking_lot 0.12.5, parking_lot_core 0.9.12, proptest 1.11.0, regex 1.13.1, regex-automata 0.4.18, regex-syntax 0.8.11, rustix 1.1.5, scopeguard 1.2.0, signal-hook 0.3.18, signal-hook-mio 0.2.5, signal-hook-registry 1.4.8, similar 2.7.0, smallvec 1.16.2, tempfile 3.27.0, two-face 0.4.5, unicode-normalization 0.1.25, unicode-segmentation 1.13.3, unicode-truncate 2.0.1, unicode-width 0.2.3, wasi 0.11.1+wasi-snapshot-preview1, wasip2 1.0.4+wasi-0.2.12, wit-bindgen 0.57.1
 
 ````text
                               Apache License
@@ -4041,7 +4043,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ````
 
-### heck 0.5.0, unicode-normalization 0.1.25, unicode-segmentation 1.13.3, unicode-width 0.2.2
+### heck 0.5.0, unicode-normalization 0.1.25, unicode-segmentation 1.13.3, unicode-width 0.2.3
 
 ````text
 Copyright (c) 2015 The Rust Project Developers
@@ -8442,6 +8444,32 @@ CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
 OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
 IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
+````
+
+### vt-canvas 0.2.0, vt-mermaid 0.6.1
+
+````text
+MIT License
+
+Copyright (c) 2026 Vivien Meyet
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
 ````
 
 ### vt100 0.16.2

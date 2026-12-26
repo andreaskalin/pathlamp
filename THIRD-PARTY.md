@@ -216,7 +216,9 @@ of date; regenerate it with `XTASK_BLESS=1 cargo xtask third-party`.
 | unicode-normalization | 0.1.25 | MIT OR Apache-2.0 |
 | unicode-segmentation | 1.13.3 | MIT OR Apache-2.0 |
 | unicode-truncate | 2.0.1 | MIT OR Apache-2.0 |
-| unicode-width | 0.2.2 | MIT OR Apache-2.0 |
+| unicode-width | 0.2.3 | MIT OR Apache-2.0 |
+| vt-canvas | 0.2.0 | MIT |
+| vt-mermaid | 0.6.1 | MIT |
 | vt100 | 0.16.2 | MIT |
 | vte | 0.15.0 | Apache-2.0 OR MIT |
 | walkdir | 2.5.0 | Unlicense/MIT |
