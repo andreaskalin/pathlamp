@@ -10,10 +10,11 @@
 //!   pictures deleted, mouse reporting off, bracketed paste off,
 //!   attributes reset, the main screen, the cursor shown, raw mode off,
 //!   flushed; then stop;
-//! * resume: raw mode on, the pictures deleted if any are left (there was
-//!   no suspend), the alternate screen, the cursor hidden,
-//!   bracketed paste on, mouse reporting on if it was on, the screen
-//!   cleared, the size read again, and a full redraw by whoever owns
+//! * resume: raw mode on; if there was no suspend, the pictures, the mouse,
+//!   the title, bracketed paste and the alternate screen given back as
+//!   above; then the alternate screen, the cursor hidden,
+//!   bracketed paste on, mouse reporting on if it was on, the title
+//!   pushed and written, the screen cleared, the size read again, and a full redraw by whoever owns
 //!   the screen.
 //!
 //! The alternate screen and bracketed paste are those
@@ -29,15 +30,24 @@
 //! [`lifecycle::enter`](crate::lifecycle::enter) starts, which takes the
 //! same path. Stopping sends `SIGSTOP` to the process group, never
 //! `SIGTSTP` to this process: that would only come back to the thread
-//! that handles it.
+//! that handles it. The state stays locked from the first byte that gives
+//! the terminal back until the process is continued: whoever gets the lock
+//! and finds the process suspended knows that it runs again.
 //!
 //! [`resume`] runs on the signal thread on every `SIGCONT`, the only way
 //! a stopped process continues, whether it follows our own suspend or
 //! arrives unsolicited (after an external `SIGSTOP`, or a stray
 //! `kill -CONT`). It is idempotent: it takes over everything again
 //! rather than trusting what survived, because the shell sets its own
-//! terminal modes while pathlamp is stopped. When nothing is entered or
-//! suspended it does nothing.
+//! terminal modes while pathlamp is stopped. Without a suspend before it,
+//! nobody has left the alternate screen or popped the title, so it does
+//! that first: a terminal need not take either twice. When nothing is
+//! entered or suspended it does nothing.
+//!
+//! A `SIGCONT` can get lost: a stop signal that comes before it is
+//! received discards it, `SIGTSTP` too, although that is handled and the
+//! process runs. So a `SIGTSTP` that finds the process suspended stops it
+//! once more, for the shell to continue it again.
 //!
 //! # The answers that are on their way
 //!

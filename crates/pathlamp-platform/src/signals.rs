@@ -115,7 +115,10 @@ pub fn stop_self() -> io::Result<()> {
 }
 
 /// Stops this process's whole process group with `SIGSTOP`, and returns
-/// once this process is continued (`SIGCONT`).
+/// once this process is continued (`SIGCONT`), or at once if a `SIGCONT`
+/// from elsewhere took the stop back before it had any effect. That a
+/// [`Listener`] receives that `SIGCONT` is not certain: a stop signal that
+/// follows it at once, `SIGTSTP` too when it is handled, discards it.
 ///
 /// The whole group, not only this process: a program that started
 /// pathlamp and waits for it (`git commit` running an editor) is in the
@@ -347,6 +350,7 @@ pub(crate) use imp::handle_console_events;
 #[cfg(unix)]
 mod imp {
     use std::io;
+    use std::mem::MaybeUninit;
     use std::time::Duration;
 
     use signal_hook::consts::signal::{
@@ -410,13 +414,25 @@ mod imp {
     }
 
     pub fn stop_process_group() -> io::Result<()> {
-        // SAFETY: kill(2) has no memory-safety preconditions. The stop
-        // takes effect before the call returns to this thread.
-        if unsafe { libc::kill(0, libc::SIGSTOP) } == 0 {
-            Ok(())
-        } else {
-            Err(io::Error::last_os_error())
+        // SAFETY: kill(2) has no memory-safety preconditions.
+        if unsafe { libc::kill(0, libc::SIGSTOP) } != 0 {
+            return Err(io::Error::last_os_error());
         }
+        // The system may leave the stop to another thread, the main one for
+        // example, and this one would go on until that has run. But a change
+        // of the signal mask does not return while a signal is pending that
+        // the thread does not block, and `SIGSTOP` cannot be blocked.
+        let mut all = MaybeUninit::uninit();
+        let mut before = MaybeUninit::uninit();
+        // SAFETY: sigfillset and the first call of pthread_sigmask set the
+        // sets they are given, and cannot fail with these arguments; the
+        // mask is put back at once.
+        unsafe {
+            libc::sigfillset(all.as_mut_ptr());
+            libc::pthread_sigmask(libc::SIG_SETMASK, all.as_ptr(), before.as_mut_ptr());
+            libc::pthread_sigmask(libc::SIG_SETMASK, before.as_ptr(), std::ptr::null_mut());
+        }
+        Ok(())
     }
 
     pub fn job_control() -> super::JobControl {
@@ -501,7 +517,7 @@ mod imp {
         let pid = libc::id_t::try_from(pid)
             .map_err(|_| io::Error::new(io::ErrorKind::InvalidInput, "process id out of range"))?;
         loop {
-            let mut info = std::mem::MaybeUninit::<libc::siginfo_t>::zeroed();
+            let mut info = MaybeUninit::<libc::siginfo_t>::zeroed();
             // SAFETY: waitid writes one `siginfo_t` through the pointer.
             // WNOWAIT leaves the child's state for a later wait.
             let result = unsafe {

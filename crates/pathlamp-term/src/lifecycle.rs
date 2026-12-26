@@ -46,7 +46,8 @@
 //! Suspending (Ctrl-Z) gives the terminal back through the same
 //! restore routine and takes it over again through the same sequence
 //! as [`enter`]; see [`crate::suspend`]. The signal thread also receives
-//! `SIGTSTP` and `SIGCONT` for it.
+//! `SIGTSTP` and `SIGCONT` for it. A process that is continued without a
+//! suspend before gives the modes back and takes them again.
 //!
 //! # One writer at a time
 //!
@@ -64,8 +65,8 @@
 //! closes some seconds, so there the platform sets a limit
 //! ([`signals::END_LIMIT`]), after which the terminal is given back past
 //! the lock, by `force_back`. From then on nobody has the terminal: the
-//! rest of the frame is dropped, and what else asks for the terminal is
-//! told that it is not entered. When the lock is free before the process
+//! rest of the frame, or of a take-over, is dropped, and what else asks for
+//! the terminal is told that it is not entered. When the lock is free before the process
 //! has ended, the terminal is given back once more, after whatever was
 //! written meanwhile.
 //!
@@ -76,6 +77,14 @@
 //! at most (`PANIC_LIMIT`), and gives the terminal back past it after that,
 //! as for a signal. Either way nobody has the terminal from then on
 //! (`PANICKED`), also if the panic is caught.
+//!
+//! A suspend holds the lock while the process is stopped. Nobody waits for
+//! it then, since every thread is stopped, but the time counts: the wait of
+//! the hook, or a limit of the end, may be over once the process is
+//! continued. The terminal was given back before the stop, so that nothing
+//! is left to be given back past the lock, and the resume finds that nobody
+//! has the terminal any more. A signal that ends the process is received
+//! when it is continued, and is handled before that `SIGCONT` or after it.
 //!
 //! Locking is safe on the signal thread because it is an ordinary
 //! thread: the actual signal handler (in `pathlamp-platform`, through
