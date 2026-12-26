@@ -692,12 +692,21 @@ pub fn answer(reply: Reply) -> bool {
 /// out. The replies are read meanwhile by whoever reads the input, which
 /// must still be running.
 pub fn settle() {
+    settle_until(None);
+}
+
+/// [`settle`], but not past `limit`.
+pub(crate) fn settle_until(limit: Option<Instant>) {
     let mut guard = engine();
     while let Some(deadline) = guard
         .as_ref()
         .and_then(|engine| engine.deadline(Instant::now()))
     {
-        let wait = deadline.saturating_duration_since(Instant::now());
+        let until = limit.map_or(deadline, |limit| limit.min(deadline));
+        let wait = until.saturating_duration_since(Instant::now());
+        if wait.is_zero() {
+            return;
+        }
         guard = ANSWERED
             .wait_timeout(guard, wait)
             .unwrap_or_else(|poisoned| poisoned.into_inner())

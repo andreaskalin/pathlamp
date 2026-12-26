@@ -4,10 +4,12 @@
 //! as [`lifecycle::leave`](crate::lifecycle::leave) and stops the job;
 //! [`resume`] takes it over again. The order follows research section 2:
 //!
-//! * suspend: (pop the kitty keyboard flags and switch off focus
+//! * suspend: the answer to an open question ([`crate::query`]) waited
+//!   for; then (pop the kitty keyboard flags and switch off focus
 //!   reporting, once something turns them on; nothing does yet) the
-//!   pictures deleted, mouse reporting off, bracketed paste off, attributes reset, the main
-//!   screen, the cursor shown, raw mode off, flushed; then stop;
+//!   pictures deleted, mouse reporting off, bracketed paste off,
+//!   attributes reset, the main screen, the cursor shown, raw mode off,
+//!   flushed; then stop;
 //! * resume: raw mode on, the pictures deleted if any are left (there was
 //!   no suspend), the alternate screen, the cursor hidden,
 //!   bracketed paste on, mouse reporting on if it was on, the screen
@@ -49,6 +51,7 @@
 use std::fmt;
 use std::io;
 use std::sync::{Mutex, MutexGuard};
+use std::time::Instant;
 
 use crossterm::cursor::MoveTo;
 use crossterm::execute;
@@ -58,6 +61,7 @@ use pathlamp_platform::tty;
 pub use pathlamp_platform::tty::Size;
 
 use crate::lifecycle::{self, State};
+use crate::{input, query};
 
 /// Redraws the whole screen after a resume, at the size given.
 pub type Redraw = Box<dyn FnMut(Size) -> io::Result<()> + Send>;
@@ -111,18 +115,19 @@ impl std::error::Error for SuspendError {}
 ///
 /// Refused, without touching the terminal, when there is no job-control
 /// shell to return to or the terminal is not entered.
+///
+/// Waits first for the terminal's answer to a question that is still
+/// open, until its timeout at most: it would be typed at the shell. The
+/// input must be read meanwhile, on another thread
+/// ([`crate::input::Reader`]).
 pub fn suspend() -> Result<(), SuspendError> {
+    // A refusal does not wait.
+    may_suspend(&lifecycle::lock())?;
+    // Without the lock: a signal may end the process meanwhile.
+    let_answers_come(None);
     {
         let mut state = lifecycle::lock();
-        // No terminal is the more basic answer: a headless session has
-        // none, whether or not a shell could continue it.
-        if !state.entered {
-            return Err(SuspendError::NotEntered);
-        }
-        let job_control = signals::job_control();
-        if job_control != JobControl::Available {
-            return Err(SuspendError::NoJobControl(job_control));
-        }
+        may_suspend(&state)?;
         give_back(&mut state).map_err(SuspendError::Io)?;
     }
     if lifecycle::ending() {
@@ -133,6 +138,28 @@ pub fn suspend() -> Result<(), SuspendError> {
     signals::stop_process_group().map_err(SuspendError::Io)
 }
 
+fn may_suspend(state: &State) -> Result<(), SuspendError> {
+    // No terminal is the more basic answer: a headless session has
+    // none, whether or not a shell could continue it.
+    if !state.entered {
+        return Err(SuspendError::NotEntered);
+    }
+    match signals::job_control() {
+        JobControl::Available => Ok(()),
+        refused => Err(SuspendError::NoJobControl(refused)),
+    }
+}
+
+/// Waits for the answers to what the terminal was asked, if anything is
+/// open, not past `limit`; and then until it is quiet, since an answer
+/// to an earlier question may come after the first.
+fn let_answers_come(limit: Option<Instant>) {
+    if query::deadline().is_some() {
+        query::settle_until(limit);
+        input::quiesce();
+    }
+}
+
 /// `SIGTSTP` from outside: what the default action would do, with the
 /// terminal given back first. Entered or not, the process stops when a
 /// shell can continue it; otherwise the signal is ignored, as the
@@ -140,6 +167,11 @@ pub fn suspend() -> Result<(), SuspendError> {
 pub(crate) fn on_tstp() {
     if signals::job_control() != JobControl::Available {
         return;
+    }
+    // Not for as long as the reader may have set: no other signal is
+    // received meanwhile, not the one that ends the process either.
+    if lifecycle::entered() {
+        let_answers_come(Some(Instant::now() + query::DEFAULT_TIMEOUT));
     }
     // Stopping matters more than a failed write: stop regardless.
     let _ = give_back(&mut lifecycle::lock());
