@@ -7,6 +7,7 @@ use std::time::{Duration, Instant};
 use pathlamp_term::input::{Decoder, Token};
 use pathlamp_term::query::{Engine, Query, QueryState};
 use pathlamp_term::{Caps, CapsReport, CellSize, Images, Overrides, Source, Sources, detect};
+use proptest::prelude::*;
 
 const TIMEOUT: Duration = Duration::from_millis(1000);
 
@@ -477,4 +478,92 @@ fn tmux_and_screen_are_asked_everything_but_what_concerns_pictures() {
         assert_eq!(graphics_queries(&terminal.asked).len(), 1, "{vars:?}");
         assert_eq!(terminal.asked.matches(CELL_SIZE).count(), 1, "{vars:?}");
     }
+}
+
+/// Sends `bytes` in reads that end at `cuts`.
+fn in_reads(terminal: &mut Terminal, bytes: &[u8], cuts: &[prop::sample::Index]) {
+    let mut ends: Vec<usize> = cuts.iter().map(|cut| cut.index(bytes.len() + 1)).collect();
+    ends.push(bytes.len());
+    ends.sort_unstable();
+    let mut start = 0;
+    for end in ends {
+        terminal.bytes(&bytes[start..end]);
+        start = end;
+    }
+}
+
+/// What looks like one of the two replies and is none, or is one by
+/// chance: a graphics sequence with any bytes in it, and a report ending
+/// in `t` with any parameters.
+fn malformed() -> impl Strategy<Value = Vec<u8>> {
+    let not_escape = any::<u8>().prop_filter("ends the string", |byte| *byte != 0x1b);
+    prop_oneof![
+        prop::collection::vec(not_escape, 0..40).prop_map(|body| [
+            &b"\x1b_G"[..],
+            &body,
+            b"\x1b\\"
+        ]
+        .concat()),
+        "i=[0-9]{0,12}(,[a-zA-Z]=?[0-9]{0,3}){0,3};?(OK|ok|E[A-Z]{0,8})?:?[ -~]{0,20}"
+            .prop_map(|body| format!("\x1b_G{body}\x1b\\").into_bytes()),
+        "[<=>?]?[0-9;:]{0,30}[ !$]{0,2}".prop_map(|body| format!("\x1b[{body}t").into_bytes()),
+        "6;[0-9]{0,8}(;[0-9]{0,8}){0,3}".prop_map(|body| format!("\x1b[{body}t").into_bytes()),
+    ]
+}
+
+proptest! {
+    /// Whole or in pieces, in either order, the two replies are read as
+    /// what they are, whatever the size, and never as keys.
+    #[test]
+    fn the_two_replies_in_pieces_are_read_whole_and_are_never_keys(
+        width in prop_oneof![1 => Just(0u16), 9 => any::<u16>()],
+        height in prop_oneof![1 => Just(0u16), 9 => any::<u16>()],
+        size_first in any::<bool>(),
+        cuts in prop::collection::vec(any::<prop::sample::Index>(), 0..6),
+    ) {
+        let mut terminal = Terminal::xterm();
+        let ok = terminal.ok();
+        let size = format!("\x1b[6;{height};{width}t");
+        let replies = if size_first {
+            [&size, &ok, DA1_REPLY].concat()
+        } else {
+            [&ok, &size, DA1_REPLY].concat()
+        };
+        in_reads(&mut terminal, replies.as_bytes(), &cuts);
+        prop_assert_eq!(&terminal.keys, &[]);
+        let expected = if width == 0 || height == 0 {
+            (Images::None, None)
+        } else {
+            (Images::Kitty, Some(CellSize { width, height }))
+        };
+        prop_assert_eq!(terminal.pictures(), expected);
+    }
+
+    /// Whatever stands where a reply should, in pieces or not, is never
+    /// a key; a key typed after it is one, and a size with a zero is
+    /// none.
+    #[test]
+    fn a_malformed_reply_is_never_a_key(
+        sent in prop::collection::vec(malformed(), 1..4),
+        cuts in prop::collection::vec(any::<prop::sample::Index>(), 0..6),
+    ) {
+        let mut terminal = Terminal::xterm();
+        in_reads(&mut terminal, &sent.concat(), &cuts);
+        prop_assert_eq!(&terminal.keys, &[]);
+        let (images, size) = terminal.pictures();
+        prop_assert!(size.is_none_or(|size| size.width > 0 && size.height > 0));
+        prop_assert!(images == Images::None || size.is_some());
+        terminal.bytes(b"q");
+        prop_assert_eq!(terminal.keys.len(), 1, "{:?}", terminal.keys);
+    }
+}
+
+#[test]
+fn a_reply_broken_off_by_the_next_one_is_no_key_and_the_next_one_counts() {
+    let mut terminal = Terminal::xterm();
+    let ok = terminal.ok();
+    let broken = ok.strip_suffix("\x1b\\").unwrap();
+    terminal.reply(&[broken, SIZE_REPLY, "\x1b[6;20", &ok, DA1_REPLY]);
+    assert_eq!(terminal.keys, []);
+    assert_eq!(terminal.pictures(), (Images::Kitty, Some(CELL)));
 }

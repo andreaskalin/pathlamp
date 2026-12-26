@@ -742,7 +742,9 @@ fn a_terminal_that_leaves_out_one_answer_or_is_late_or_says_no_shows_no_pictures
 fn in_tmux_and_screen_nothing_is_written_about_pictures() {
     let tmux = ("TMUX", "/nonexistent/tmux-1000/default,1,0");
     let zellij = ("ZELLIJ", "0");
-    let cases: [(&str, &[(&str, &str)], usize); 6] = [
+    /// `TERM`, the variables beside it, and how often each is asked.
+    type Case<'a> = (&'a str, &'a [(&'a str, &'a str)], usize);
+    let cases: [Case; 6] = [
         ("xterm-256color", &[tmux], 0),
         ("xterm-256color", &[tmux, zellij], 0),
         ("tmux-256color", &[], 0),
