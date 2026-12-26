@@ -12,11 +12,12 @@
 //! tells of a resize, in its place among the keys. [`Reader::read`]
 //! decodes what they deliver. A lone `ESC` waits [`ESCAPE_TIMEOUT`] for
 //! the rest of a sequence before it is the Escape key, and for as long
-//! as a query batch is out, since the reply may be arriving in pieces;
-//! any other incomplete sequence waits [`SEQUENCE_TIMEOUT`] (or the
-//! batch) and is then given up on as [`Decoder::flush`] says: never
-//! typed, and the tail of a CSI sequence that arrives afterwards is
-//! dropped too. A bracketed paste waits for its end, however long.
+//! as a query is out ([`query::deadline`]), since the reply may be
+//! arriving in pieces; any other incomplete sequence waits
+//! [`SEQUENCE_TIMEOUT`] (or the query) and is then given up on as
+//! [`Decoder::flush`] says: never typed, and the tail of a CSI sequence
+//! or a graphics reply that arrives afterwards is dropped too. A
+//! bracketed paste waits for its end, however long.
 //!
 //! While a program pathlamp hands the terminal to runs, [`pause`] stops
 //! the device thread from reading, so that every key reaches the
@@ -178,6 +179,7 @@ impl Reader {
             match chunk {
                 Chunk::Bytes(bytes) => self.decoder.feed(&bytes),
                 Chunk::Resized => {
+                    query::resized();
                     let size = tty::size()?;
                     return Ok(Input::Event(Event::Resize(size.cols, size.rows)));
                 }
@@ -195,10 +197,10 @@ impl Reader {
             Pending::Sequence => SEQUENCE_TIMEOUT,
             Pending::Paste => return None,
         };
-        let batch = query::deadline().map_or(Duration::ZERO, |deadline| {
+        let asked = query::deadline().map_or(Duration::ZERO, |deadline| {
             deadline.saturating_duration_since(Instant::now())
         });
-        Some(least.max(batch))
+        Some(least.max(asked))
     }
 }
 

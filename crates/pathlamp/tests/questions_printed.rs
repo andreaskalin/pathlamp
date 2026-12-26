@@ -41,6 +41,7 @@ const EVERY_LAST_LETTER: &Prints = &[
     ("\x1b[?u", "u"),
     ("\x1b[?2026$p", "p"),
     ("\x1b]11;?\x1b\\", "\\"),
+    ("\x1b[16t", "t"),
     ("\x1b[c", "c"),
 ];
 

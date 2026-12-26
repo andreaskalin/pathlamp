@@ -194,6 +194,23 @@ pub enum Multiplexer {
     Zellij,
 }
 
+/// The protocol pictures are shown with.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "lowercase")]
+pub enum Images {
+    /// No pictures.
+    None,
+    /// The kitty graphics protocol.
+    Kitty,
+}
+
+/// The size of a cell in pixels; neither side is zero.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct CellSize {
+    pub width: u16,
+    pub height: u16,
+}
+
 /// What the terminal can do.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Caps {
@@ -234,6 +251,12 @@ pub struct Caps {
     pub background: Background,
     /// The window title (OSC 2) and xterm's title stack.
     pub title: bool,
+    /// Pictures: `none` or `kitty`. Only the terminal's replies or an
+    /// override show `kitty`.
+    pub images: Images,
+    /// The size of a cell in pixels, from the terminal's reply or an
+    /// override; null when it is not known.
+    pub cell_size: Option<CellSize>,
 }
 
 /// Where a field's value came from.
@@ -270,6 +293,8 @@ pub struct Sources {
     pub glyphs: Source,
     pub background: Source,
     pub title: Source,
+    pub images: Source,
+    pub cell_size: Source,
 }
 
 /// The capabilities, where each value came from, and what the
@@ -284,6 +309,11 @@ pub struct CapsReport {
     /// XTVERSION count as VTE's. Not part of what is reported.
     #[serde(skip)]
     pub(crate) may_be_vte: bool,
+    /// Whether the terminal may be asked about pictures: not tmux or GNU
+    /// screen, which take a graphics sequence for a title. Not part of
+    /// what is reported.
+    #[serde(skip)]
+    pub(crate) may_ask_pictures: bool,
 }
 
 /// User overrides, one optional value per field.
@@ -306,6 +336,8 @@ pub struct Overrides {
     pub glyphs: Option<GlyphSet>,
     pub background: Option<Background>,
     pub title: Option<bool>,
+    pub images: Option<Images>,
+    pub cell_size: Option<CellSize>,
 }
 
 /// Works out the capabilities. `env` looks a variable up; an empty
@@ -355,6 +387,10 @@ pub struct Overrides {
 ///   `unicode`; with neither, `ascii`. `basic` only by override.
 /// * Background: the override, else `dark` (source `default`); only the
 ///   OSC 11 reply ([`crate::query`]) can show a light one.
+/// * Pictures and the size of a cell: the override, else none; only the
+///   replies to the queries can show them, and tmux and GNU screen
+///   (`TMUX` or `STY` set, or a `TERM` of `tmux*` or `screen*`) are
+///   not asked.
 /// * Keyboard: always `legacy` from the environment; only a query can
 ///   show the kitty protocol works (zellij offers flag 1 only, tmux
 ///   none).
@@ -387,6 +423,9 @@ pub fn detect_on(
     let locale = ["LC_ALL", "LC_CTYPE", "LANG"].into_iter().find_map(var);
     let may_be_vte =
         multiplexer.is_none() && var("STY").is_none() && term.is_some_and(is_plain_xterm);
+    let may_ask_pictures = multiplexer != Some(Multiplexer::Tmux)
+        && var("STY").is_none()
+        && !term.is_some_and(is_tmux_or_screen);
     let vte = may_be_vte && var("VTE_VERSION").is_some_and(|version| is_capable_vte(&version));
     let vt_console = vt_console && term.is_none();
     let rules = if vt_console {
@@ -448,6 +487,8 @@ pub fn detect_on(
     let (locale, locale_source) = pick(overrides.locale.clone(), locale, String::new());
     let (background, background_source) = pick(overrides.background, None, Background::Dark);
     let (title, title_source) = pick(overrides.title, rules.title, false);
+    let (images, images_source) = pick(overrides.images, None, Images::None);
+    let (cell_size, cell_size_source) = pick(overrides.cell_size.map(Some), None, None);
 
     CapsReport {
         caps: Caps {
@@ -468,6 +509,8 @@ pub fn detect_on(
             glyphs,
             background,
             title,
+            images,
+            cell_size,
         },
         sources: Sources {
             color: color_source,
@@ -487,9 +530,12 @@ pub fn detect_on(
             glyphs: glyphs_source,
             background: background_source,
             title: title_source,
+            images: images_source,
+            cell_size: cell_size_source,
         },
         query: QueryReport::empty(QueryState::None),
         may_be_vte,
+        may_ask_pictures,
     }
 }
 
@@ -539,6 +585,12 @@ fn is_modern(term: &str) -> bool {
 /// `xterm` or `xterm-*`, and not a terminal known by its own name.
 fn is_plain_xterm(term: &str) -> bool {
     (term == "xterm" || term.starts_with("xterm-")) && !is_modern(term)
+}
+
+/// `tmux*` or `screen*`: the names tmux and GNU screen go by, over ssh
+/// as well, where `TMUX` is not passed on.
+fn is_tmux_or_screen(term: &str) -> bool {
+    term.starts_with("tmux") || term.starts_with("screen")
 }
 
 /// Whether `version`, as `VTE_VERSION` and the reply to XTVERSION have

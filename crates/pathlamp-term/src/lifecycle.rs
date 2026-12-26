@@ -94,7 +94,7 @@ use crossterm::{execute, queue};
 use pathlamp_platform::signals::{self, Signal};
 use pathlamp_platform::tty;
 
-use crate::{mouse, panics, suspend, title};
+use crate::{mouse, panics, query, suspend, title};
 
 /// Whether the terminal is entered, whether it was given back by a
 /// suspend and is to be taken back on resume, whether the session uses
@@ -289,6 +289,8 @@ pub(crate) fn take_over(state: &mut State) -> io::Result<()> {
     let raw = tty::raw_mode()?;
     let screen = state.wanted;
     state.entered = true;
+    // The terminal may have been resized while another program had it.
+    query::resized();
     *taken() = Taken {
         raw: Some(raw),
         title_pushed: false,

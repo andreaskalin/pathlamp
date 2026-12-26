@@ -5,6 +5,11 @@ use pathlamp_term::{
     UnderlineStyle, Unicode, detect,
 };
 
+const CELL: pathlamp_term::CellSize = pathlamp_term::CellSize {
+    width: 9,
+    height: 20,
+};
+
 type Vars<'a> = &'a [(&'a str, &'a str)];
 
 fn report_with(vars: &[(&str, &str)], overrides: &Overrides) -> CapsReport {
@@ -126,6 +131,8 @@ fn every_field_is_overridable() {
         glyphs: Some(GlyphSet::Basic),
         background: Some(pathlamp_term::Background::Light),
         title: Some(true),
+        images: Some(pathlamp_term::Images::Kitty),
+        cell_size: Some(CELL),
     };
     let r = report_with(&[("TERM", "dumb")], &overrides);
     let json = serde_json::to_value(&r.sources).unwrap();
@@ -136,6 +143,8 @@ fn every_field_is_overridable() {
     assert!(r.caps.title);
     assert_eq!(r.caps.underline, UnderlineStyle::Curly);
     assert_eq!(r.caps.locale, "x");
+    assert_eq!(r.caps.images, pathlamp_term::Images::Kitty);
+    assert_eq!(r.caps.cell_size, Some(CELL));
 }
 
 #[test]
