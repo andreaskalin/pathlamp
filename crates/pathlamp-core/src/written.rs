@@ -13,31 +13,54 @@
 //! one has its text. One over several lines is a span on each.
 
 use std::cmp::Reverse;
+use std::fmt::Write;
 use std::ops::Range;
 
-use pathlamp_model::{Block, Document, DocumentKind, Link, Span, SpanKind};
-use pathlamp_text::{Range as Source, TextStore};
+use pathlamp_model::{Block, BlockKind, Document, DocumentKind, Link, Span, SpanKind};
+use pathlamp_text::{Pos, Range as Source, TextStore};
 
 /// `document`, a markdown document, as it is written.
 pub fn as_written(document: &Document) -> Document {
-    let mut lines = Document::from_text(document.path.clone(), document.text.clone());
+    let mut blocks = lines(&document.text);
     for (bytes, link) in apart(links_of(document)) {
-        put(&mut lines.blocks, &document.text, bytes, link);
+        put(&mut blocks, &document.text, bytes, link);
     }
     Document {
         id: document.id.clone(),
         kind: DocumentKind::Source,
+        path: document.path.clone(),
         revision: document.revision,
+        text: document.text.clone(),
+        blocks,
+        front_matter: None,
         language: Some("markdown".to_owned()),
         tab_width: document.tab_width,
-        ..lines
     }
 }
 
-/// A `line` block to each line of `text`.
+/// A `line` block to each line of `text`, as [`Document::from_text`] makes
+/// them, off the line index of the text: the reader waits for them, and
+/// looking up the place of each and making its id after took twice as long.
 fn lines(text: &TextStore) -> Vec<Block> {
-    let _ = text;
-    Vec::new()
+    let starts = text.line_starts().iter().zip(1..=text.line_count());
+    let line = |(&offset, line)| {
+        let written = text.line_text(line).unwrap_or_default();
+        let start = Pos {
+            offset,
+            line,
+            col: 1,
+        };
+        let end = Pos {
+            offset: offset + written.len(),
+            line,
+            col: 1 + written.chars().count(),
+        };
+        let mut block = Block::new(BlockKind::Line, Source { start, end });
+        block.id.reserve(8);
+        let _ = write!(block.id, "b{line}");
+        block
+    };
+    starts.map(line).collect()
 }
 
 /// The links of `document`, each with the bytes it is written in, by where
@@ -120,6 +143,10 @@ fn put(blocks: &mut [Block], text: &TextStore, bytes: Range<usize>, link: &Link)
         if from < to {
             let written = &text.text()[from..to];
             let span = Span::new(SpanKind::Token, Source { start, end }, written);
+            // Most lines with a link have one: room for four is costly.
+            if line.spans.is_empty() {
+                line.spans.reserve_exact(1);
+            }
             line.spans.push(span.with_link(link.clone()));
         }
     }
@@ -127,7 +154,6 @@ fn put(blocks: &mut [Block], text: &TextStore, bytes: Range<usize>, link: &Link)
 
 #[cfg(test)]
 mod tests {
-    use pathlamp_model::BlockKind;
     use proptest::prelude::*;
 
     use super::*;
