@@ -261,7 +261,11 @@ pub struct Engine {
     /// A resize since the cell size was last asked for.
     resized: bool,
     /// How many times it was asked for after a resize without a reply.
+    /// A reply too late to count is one all the same, so that it does
+    /// not stand for the reply to a later question.
     unanswered: u32,
+    /// When it was last asked for after a resize.
+    asked_again: Option<Instant>,
 }
 
 impl Engine {
@@ -289,6 +293,7 @@ impl Engine {
             cell_size_came: false,
             resized: false,
             unanswered: 0,
+            asked_again: None,
         }
     }
 
@@ -308,6 +313,7 @@ impl Engine {
             cell_size_came: false,
             resized: false,
             unanswered: 0,
+            asked_again: None,
         }
     }
 
@@ -320,7 +326,7 @@ impl Engine {
             return None;
         }
         if self.sent.is_some() {
-            return self.ask_again();
+            return self.ask_again(now);
         }
         self.sent = Some(now);
         Some(self.batch.iter().flat_map(|query| query.bytes()).collect())
@@ -328,12 +334,13 @@ impl Engine {
 
     /// The query for the cell size, if the terminal was resized since
     /// the last one and has said that it shows pictures.
-    fn ask_again(&mut self) -> Option<Vec<u8>> {
+    fn ask_again(&mut self, now: Instant) -> Option<Vec<u8>> {
         let resized = std::mem::take(&mut self.resized);
         if !resized || self.report.sources.images != Source::Query {
             return None;
         }
         self.unanswered += 1;
+        self.asked_again = Some(now);
         Some(Query::CellSize.bytes())
     }
 
@@ -344,10 +351,21 @@ impl Engine {
         self.resized = self.sent.is_some();
     }
 
-    /// The deadline, while the batch is out and not over at `now`.
+    /// The deadline, while the batch is out and not over at `now`, or
+    /// the question after a resize is out and not over.
     pub fn deadline(&self, now: Instant) -> Option<Instant> {
+        self.batch_deadline(now)
+            .or_else(|| self.question_deadline(now))
+    }
+
+    fn batch_deadline(&self, now: Instant) -> Option<Instant> {
         let deadline = self.sent? + self.timeout;
         (!self.open.is_empty() && now < deadline).then_some(deadline)
+    }
+
+    fn question_deadline(&self, now: Instant) -> Option<Instant> {
+        let deadline = self.asked_again? + self.timeout;
+        (self.unanswered > 0 && now < deadline).then_some(deadline)
     }
 
     /// Takes `reply` if it answers an open query of a batch that is
@@ -357,12 +375,16 @@ impl Engine {
         if let Reply::CellSize(size) = reply
             && self.unanswered > 0
         {
+            let in_time = self.question_deadline(now).is_some();
             self.unanswered -= 1;
+            if !in_time {
+                return false;
+            }
             let before = self.report.caps.cell_size;
             self.set_cell_size(size);
             return self.report.caps.cell_size != before;
         }
-        if self.deadline(now).is_none() {
+        if self.batch_deadline(now).is_none() {
             return false;
         }
         let Some(index) = self.open.iter().position(|query| reply.answers(*query)) else {
@@ -484,7 +506,7 @@ impl Engine {
             QueryState::Skipped
         } else if self.open.is_empty() {
             QueryState::Answered
-        } else if self.sent.is_some() && self.deadline(now).is_none() {
+        } else if self.sent.is_some() && self.batch_deadline(now).is_none() {
             QueryState::TimedOut
         } else {
             QueryState::Pending
