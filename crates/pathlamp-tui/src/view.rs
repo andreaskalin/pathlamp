@@ -1693,6 +1693,13 @@ impl ViewState {
         self.message = message.as_deref().map(crate::status::clean);
     }
 
+    /// Clears `message` from the status line; another one stays.
+    fn take_back(&mut self, message: Option<String>) {
+        if self.message == message.as_deref().map(crate::status::clean) {
+            self.message = None;
+        }
+    }
+
     /// Sets what the mouse is doing, which the status line shows.
     pub(crate) fn set_mouse(&mut self, mouse: Reporting) {
         self.mouse = Some(mouse);
@@ -2384,6 +2391,7 @@ pub fn follow(session: &mut Session) {
         })
         .map(|_| crate::format::start(session));
     let view = view_state(session);
+    let reason = view.area.format_invalid.clone();
     match current {
         Some(current) => {
             let glyphs = view.glyphs;
@@ -2658,6 +2666,9 @@ pub fn follow(session: &mut Session) {
             // typed has no place yet.
             stayed = moved.is_some_and(|moved| !moved.typing);
         }
+    }
+    if view.area.format_invalid != reason {
+        view.take_back(reason);
     }
     if let Some(Some(
         made @ (pathlamp_core::Format::Invalid { .. } | pathlamp_core::Format::TooLong { .. }),
