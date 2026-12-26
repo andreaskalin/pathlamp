@@ -1375,7 +1375,9 @@ meanwhile (a resize does not count): the status line then says
 definition` when the one followed is the only one. A list of several is
 filled in where it is, also when you have moved in it: the cursor stays
 on its entry, and only leaving the list cancels. With a prompt open it is
-filled in when the prompt closes. What you type after `:` is asked again
+filled in when the prompt closes. When another project was indexed
+meanwhile, the list keeps its entries, and its own project is indexed
+again. What you type after `:` is asked again
 as what a key asks, except a name not found yet, whose line stays in the
 prompt for `enter`. If
 the index cannot be built, the status line says why. A script's
