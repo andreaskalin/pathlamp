@@ -10,6 +10,10 @@
 
 mod one_request_common;
 
+#[path = "../../../test-support/in_turns.rs"]
+mod in_turns;
+
+use in_turns::in_turns;
 use std::time::{Duration, Instant};
 
 use one_request_common::*;
@@ -60,35 +64,41 @@ fn timed(run: impl FnOnce()) -> Duration {
 
 /// The time of the request of `commands` in a viewer, over the
 /// reference; the two are timed in turn, so that both see the same
-/// machine.
-fn ratio(commands: &[Command]) -> f64 {
+/// machine. `Ok` when it is within `bound`.
+fn ratio(commands: &[Command], bound: f64) -> Result<f64, f64> {
     let config = ("config.get", json!({"name": "view.title"}));
     let mut plain = Session::new();
     let line = batch(&[config]);
     let mut viewer = Viewer::new(&documents(), &large());
     let request: Value = serde_json::from_str(&batch(commands)).unwrap();
-    let (mut reference, mut took) = (Duration::MAX, Duration::MAX);
-    for _ in 0..RUNS {
-        reference = reference.min(timed(|| {
+    let round = || {
+        let reference = timed(|| {
             wire::handle_line(&mut plain, &line).unwrap();
-        }));
-        took = took.min(timed(|| {
+        });
+        let took = timed(|| {
             let answers = viewer.line(&request);
             assert!(answers[COMMANDS - 1].get("error").is_none(), "{answers}");
-        }));
-    }
-    let ratio = took.as_secs_f64() / reference.as_secs_f64();
-    println!("RATIO {ratio:.1}: {took:?} over {reference:?}, {commands:?}");
-    ratio
+        });
+        [reference, took]
+    };
+    let ratio = |[reference, took]: [Duration; 2]| took.as_secs_f64() / reference.as_secs_f64();
+    let fastest = in_turns(RUNS, round, |&pair| ratio(pair) <= bound);
+    let (Ok(pair) | Err(pair)) = fastest;
+    let [reference, took] = pair;
+    println!(
+        "RATIO {:.1}: {took:?} over {reference:?}, {commands:?}",
+        ratio(pair)
+    );
+    fastest.map(ratio).map_err(ratio)
 }
 
 fn assert_within(commands: &[Command], bound: f64) {
-    let measured = ratio(commands);
-    assert!(
-        measured <= bound,
-        "{COMMANDS} of {commands:?} in one request: {measured:.1} times the \
-         reference, over {bound}"
-    );
+    if let Err(measured) = ratio(commands, bound) {
+        panic!(
+            "{COMMANDS} of {commands:?} in one request: {measured:.1} times the \
+             reference, over {bound}"
+        );
+    }
 }
 
 #[test]

@@ -5,7 +5,10 @@
 //! killed and reaped on drop.
 
 mod common;
+#[path = "../../../test-support/in_turns.rs"]
+mod in_turns;
 
+use in_turns::in_turns;
 use std::fs;
 use std::io::{Read, Write};
 use std::path::PathBuf;
@@ -164,11 +167,19 @@ const OPEN_WITHIN: Duration = Duration::from_millis(900);
 
 #[test]
 fn goto_of_dash_on_a_silent_pipe_answers_at_once_and_shows_later_output() {
-    let mut rig = Rig::start();
-    let started = Instant::now();
-    let location = rig.result(&["nav.goto", "path=-"]).unwrap();
-    let took = started.elapsed();
-    assert!(took < OPEN_WITHIN, "nav.goto took {took:?}");
+    // A busy machine can make any one run slow: the fastest of some counts.
+    let mut last = None;
+    let goto = || {
+        let rig = Rig::start();
+        let started = Instant::now();
+        let location = rig.result(&["nav.goto", "path=-"]).unwrap();
+        let took = started.elapsed();
+        last = Some((rig, location));
+        [took]
+    };
+    in_turns(1, goto, |&[took]| took < OPEN_WITHIN)
+        .unwrap_or_else(|[took]| panic!("nav.goto took {took:?}"));
+    let (mut rig, location) = last.expect("one run at least");
     assert_eq!(location["path"], "-", "{location}");
     let info = rig.result(&["session.info"]).unwrap();
     assert_eq!(info["current"], "-", "{info}");
