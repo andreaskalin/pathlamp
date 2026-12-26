@@ -311,6 +311,9 @@ pub(crate) struct Builder<'a> {
     pub units: Vec<Vec<Unit>>,
     pub tables: Vec<TableLayout>,
     pub code_blocks: Vec<CodeLayout>,
+    /// The cells every code block laid out has for a drawing between its
+    /// borders ([`crate::code_rooms`]).
+    pub code_rooms: Vec<(BlockId, usize)>,
     open: Option<Open>,
     /// The classes and links of the items collected.
     names: Names,
@@ -339,6 +342,7 @@ impl<'a> Builder<'a> {
             units: Vec::new(),
             tables: Vec::new(),
             code_blocks: Vec::new(),
+            code_rooms: Vec::new(),
             open: None,
             names: Names::default(),
             styles: Styles::default(),

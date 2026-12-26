@@ -149,6 +149,8 @@ pub(crate) fn lay_out(b: &mut Builder<'_>, text: &str, block: &Block) {
     let width = b.width().saturating_sub(b.context_width());
     let (start, end) = (block.source.start.offset, block.source.end.offset);
     let (open, close, code) = fenced_lines(text, block, fence);
+    b.code_rooms
+        .push((block.id.clone(), width.saturating_sub(chrome).max(1)));
     if let Some(drawing) = b.drawing(&block.id) {
         let fences = (open.unwrap_or((start, start)), close.unwrap_or((end, end)));
         let source = match (code.first(), code.last()) {

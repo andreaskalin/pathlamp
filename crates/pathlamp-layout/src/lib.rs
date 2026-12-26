@@ -513,13 +513,19 @@ pub fn layout_block(
 /// its frame ([`LayoutOptions::drawings`]). 1 where the layout has no
 /// room for a frame. A block that is not there has none.
 pub fn code_rooms(
-    _document: &Document,
-    _ids: &[BlockId],
-    _width: usize,
-    _options: &LayoutOptions,
-    _glyphs: Glyphs,
+    document: &Document,
+    ids: &[BlockId],
+    width: usize,
+    options: &LayoutOptions,
+    glyphs: Glyphs,
 ) -> BTreeMap<BlockId, usize> {
-    BTreeMap::new()
+    let within: HashSet<&str> = ids.iter().map(|id| top_level(id)).collect();
+    let wanted: HashSet<&str> = ids.iter().map(String::as_str).collect();
+    let tops = document.blocks.iter().enumerate();
+    tops.filter(|(_, block)| within.contains(block.id.as_str()))
+        .flat_map(|(index, _)| build_block(document, index, width, options, glyphs).code_rooms)
+        .filter(|(id, _)| wanted.contains(id.as_str()))
+        .collect()
 }
 
 /// Lay out one row of the table `block_id` (at any depth) as field and
