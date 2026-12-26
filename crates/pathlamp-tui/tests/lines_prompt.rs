@@ -98,3 +98,14 @@ fn a_line_of_more_than_1024_bytes_is_text() {
     ok(&mut view, "prompt.accept", json!({}));
     assert_eq!(listed(&mut view), [long]);
 }
+
+#[test]
+fn escape_puts_back_a_document_that_was_scrolled_under_the_prompt() {
+    let (mut view, _tmp) = viewing(TEXT);
+    let before = ok(&mut view, "view.info", json!({}))["top"].clone();
+    typed(&mut view, "alph");
+    ok(&mut view, "view.scroll", json!({"unit": "page"}));
+    assert_ne!(ok(&mut view, "view.info", json!({}))["top"], before);
+    ok(&mut view, "prompt.abort", json!({}));
+    assert_eq!(ok(&mut view, "view.info", json!({}))["top"], before);
+}
