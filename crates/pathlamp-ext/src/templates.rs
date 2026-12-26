@@ -149,7 +149,8 @@ impl Templates {
 /// Fills the placeholders `{selection}`, `{path}`, `{line}` and
 /// `{language}` of `text`. The template is scanned once: what is put in
 /// is never scanned again. Values go in as they are, but that a line feed
-/// at the end of the selection is left out where `text` goes on with one:
+/// (or CR LF) at the end of the selection is left out where `text` goes on
+/// with one:
 /// whole lines selected do not add a blank line. A name in braces that is
 /// not a placeholder stays and is listed in `unknown`; braces around
 /// anything else are literal text.
@@ -168,12 +169,13 @@ pub fn render(text: &str, fill: &Fill) -> Rendered {
             let name = &after[..name_len];
             match name {
                 "selection" => {
-                    let ends_there = after[name_len + 1..].starts_with('\n');
+                    let goes_on = &after[name_len + 1..];
+                    let ends_there = goes_on.starts_with('\n') || goes_on.starts_with("\r\n");
                     let selection = &fill.selection;
-                    out.push_str(match selection.strip_suffix('\n') {
-                        Some(lines) if ends_there => lines,
-                        _ => selection,
-                    });
+                    let lines = selection
+                        .strip_suffix("\r\n")
+                        .or_else(|| selection.strip_suffix('\n'));
+                    out.push_str(lines.filter(|_| ends_there).unwrap_or(selection));
                 }
                 "path" => out.push_str(&fill.path),
                 "line" => out.push_str(&fill.line.to_string()),
