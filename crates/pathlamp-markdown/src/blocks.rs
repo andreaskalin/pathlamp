@@ -155,6 +155,23 @@ fn widths_len(node: Node<'_>) -> usize {
     }
 }
 
+/// The most cells without text at the ends of a table's rows, for each byte
+/// of the table, that its rows are filled up with. A header of very many
+/// columns over very many rows `|x` is a small file that misses their
+/// product. An ordinary table is far below: with ten columns, all its rows
+/// may be `|x`.
+const FILLED_PER_BYTE: usize = 8;
+
+/// The cells of the table row `node` up to the last with content; at least
+/// one, so that no row is without cells.
+fn written_cells(node: Node<'_>) -> usize {
+    node.children()
+        .enumerate()
+        .filter(|(_, cell)| cell.first_child().is_some())
+        .last()
+        .map_or(1, |(i, _)| i + 1)
+}
+
 /// The unwrapped display width of the widest cell per column.
 fn natural_widths(rows: &[Vec<Vec<Span>>], columns: usize) -> Vec<usize> {
     let mut widths = vec![0; columns];
@@ -423,24 +440,41 @@ impl<'t> Ctx<'t> {
             block.spans = self.level(node, within, 0);
         }
         if let BlockKind::Table { widths, .. } = &mut block.kind {
-            block.rows = self.rows(node);
+            block.rows = self.rows(node, range.end.offset - range.start.offset);
             *widths = natural_widths(&block.rows, widths_len(node));
         }
         Some(block)
     }
 
-    /// The rows of a table `node`: header first, each cell the inline spans
-    /// of its content. A cell has no block of its own; its spans lie between
-    /// its first source byte (just after the pipe) and the start of the next
-    /// cell, or the end of the row.
-    fn rows(&self, node: Node<'_>) -> Vec<Vec<Vec<Span>>> {
-        node.children().map(|row| self.row(row)).collect()
+    /// The rows of a table `node` of `bytes` bytes: header first, each cell
+    /// the inline spans of its content. A cell has no block of its own; its
+    /// spans lie between its first source byte (just after the pipe) and the
+    /// start of the next cell, or the end of the row. comrak fills every row
+    /// up to the table's columns, and so are they here, unless that takes
+    /// more than [`FILLED_PER_BYTE`].
+    fn rows(&self, node: Node<'_>, bytes: usize) -> Vec<Vec<Vec<Span>>> {
+        let columns = widths_len(node);
+        let written: Vec<usize> = node.children().skip(1).map(written_cells).collect();
+        let missing: usize = written
+            .iter()
+            .map(|cells| columns.saturating_sub(*cells))
+            .sum();
+        let fill = missing <= FILLED_PER_BYTE * bytes;
+        let body = written
+            .into_iter()
+            .map(|cells| if fill { columns } else { cells });
+        node.children()
+            .zip([columns].into_iter().chain(body))
+            .map(|(row, cells)| self.row(row, cells))
+            .collect()
     }
 
-    fn row(&self, node: Node<'_>) -> Vec<Vec<Span>> {
+    /// The first `cells` cells of the row `node`.
+    fn row(&self, node: Node<'_>, cells: usize) -> Vec<Vec<Span>> {
         let place = |node: Node<'_>| self.offsets(node.data().sourcepos);
         let (_, row_end) = place(node);
         node.children()
+            .take(cells)
             .map(|cell| {
                 let start = place(cell).0;
                 let end = cell.next_sibling().map_or(row_end, |next| place(next).0);
