@@ -831,4 +831,23 @@ mod tests {
         assert!(engine.answer(cells(12), over));
         assert_eq!(engine.report(over).query.state, QueryState::TimedOut);
     }
+
+    #[test]
+    fn an_overridden_cell_size_is_not_asked_for_again() {
+        let now = Instant::now();
+        let size = CellSize {
+            width: 5,
+            height: 7,
+        };
+        let overrides = Overrides {
+            cell_size: Some(size),
+            ..Overrides::default()
+        };
+        let mut engine = answered(&overrides, now);
+        assert_eq!(engine.report(now).caps.images, Images::Kitty);
+        engine.resized();
+        assert_eq!(engine.send(now), None);
+        assert_eq!(engine.deadline(now), None);
+        assert_eq!(engine.report(now).caps.cell_size, Some(size));
+    }
 }
