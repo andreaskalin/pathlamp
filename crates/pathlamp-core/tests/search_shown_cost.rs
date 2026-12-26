@@ -3,9 +3,16 @@
 //! matches everywhere, the matches of the rows of a screen, and a step to
 //! a match near the cursor cost a small part of what the full list of the
 //! same text does, measured here.
+//!
+//! Timing tests, so this binary runs alone in `cargo xtask ci` (`ALONE`
+//! in `xtask/src/runner.rs`).
+
+#[path = "../../../test-support/in_turns.rs"]
+mod in_turns;
 
 use std::time::{Duration, Instant};
 
+use in_turns::in_turns;
 use pathlamp_core::Session;
 use pathlamp_search::{Matcher, Mode, Query};
 use pathlamp_text::TextStore;
@@ -34,20 +41,15 @@ fn opened(source: &str) -> (TempDir, Session) {
     (dir, session)
 }
 
-/// The fastest of three runs.
-fn fastest(mut run: impl FnMut()) -> Duration {
-    (0..3)
-        .map(|_| {
-            let started = Instant::now();
-            run();
-            started.elapsed()
-        })
-        .min()
-        .expect("three runs")
+/// The time one run takes.
+fn timed(mut run: impl FnMut()) -> Duration {
+    let started = Instant::now();
+    run();
+    started.elapsed()
 }
 
-/// What the full list of `pattern` in `source` costs.
-fn full_list(source: &str, pattern: &str) -> Duration {
+/// What finds the full list of `pattern` in `source`.
+fn full_list<'a>(source: &str, pattern: &'a str) -> impl FnMut() + use<'a> {
     let text = TextStore::from_bytes(source.as_bytes());
     let matcher = Matcher::new(&Query {
         pattern: pattern.into(),
@@ -55,7 +57,7 @@ fn full_list(source: &str, pattern: &str) -> Duration {
         ..Query::default()
     })
     .unwrap();
-    fastest(|| assert!(!matcher.find(&text).is_empty()))
+    move || assert!(!matcher.find(&text).is_empty())
 }
 
 /// The matches of the screen: those of the bytes `start..end`.
@@ -74,30 +76,35 @@ fn lines() -> String {
 #[test]
 fn a_dot_typed_and_the_matches_of_the_screen_cost_little_of_the_full_list() {
     let source = lines();
-    let full = full_list(&source, ".");
+    let mut full = full_list(&source, ".");
     let (_dir, mut session) = opened(&source);
 
-    let started = fastest(|| {
-        let params = json!({ "pattern": ".", "mode": "regex" });
-        call(&mut session, "search.start", params);
-        assert!(screen(&mut session, 0, 720) > 500);
-    });
-    let typed = fastest(|| {
-        call(&mut session, "search.update", json!({ "pattern": "." }));
-        assert!(screen(&mut session, 0, 720) > 500);
-    });
-
+    let round = || {
+        let full = timed(&mut full);
+        let started = timed(|| {
+            let params = json!({ "pattern": ".", "mode": "regex" });
+            call(&mut session, "search.start", params);
+            assert!(screen(&mut session, 0, 720) > 500);
+        });
+        let typed = timed(|| {
+            call(&mut session, "search.update", json!({ "pattern": "." }));
+            assert!(screen(&mut session, 0, 720) > 500);
+        });
+        [full, started, typed]
+    };
+    let cheap =
+        |&[full, started, typed]: &[Duration; 3]| started * TIMES < full && typed * TIMES < full;
+    let [full, started, typed] =
+        in_turns(3, round, cheap).unwrap_or_else(|[full, started, typed]| {
+            panic!("start {started:?}, update {typed:?}, the full list {full:?}")
+        });
     println!("start {started:?}, update {typed:?}, the full list {full:?}");
-    assert!(
-        started * TIMES < full && typed * TIMES < full,
-        "start {started:?}, update {typed:?}, the full list {full:?}"
-    );
 }
 
 #[test]
 fn a_step_near_the_cursor_costs_little_of_the_full_list() {
     let source = lines();
-    let full = full_list(&source, ".");
+    let mut full = full_list(&source, ".");
     let (_dir, mut session) = opened(&source);
     call(
         &mut session,
@@ -110,12 +117,17 @@ fn a_step_near_the_cursor_costs_little_of_the_full_list() {
     call(&mut session, "nav.update", json!({ "line": 30_000 }));
 
     for method in ["search.next", "search.prev"] {
-        let step = fastest(|| {
-            call(&mut session, method, json!({ "count": 3 }));
-            assert!(screen(&mut session, middle - 360, middle + 360) > 500);
-        });
+        let round = || {
+            let full = timed(&mut full);
+            let step = timed(|| {
+                call(&mut session, method, json!({ "count": 3 }));
+                assert!(screen(&mut session, middle - 360, middle + 360) > 500);
+            });
+            [full, step]
+        };
+        let [full, step] = in_turns(3, round, |&[full, step]| step * TIMES < full)
+            .unwrap_or_else(|[full, step]| panic!("{method} {step:?}, all {full:?}"));
         println!("{method} {step:?}, the full list {full:?}");
-        assert!(step * TIMES < full, "{method} {step:?}, all {full:?}");
     }
 }
 
@@ -126,17 +138,21 @@ fn a_step_near_the_cursor_costs_little_of_the_full_list() {
 fn a_key_on_a_long_line_seen_from_its_start_costs_little_of_the_full_list() {
     let source = format!("name {}v", "-".repeat(194)).repeat(1000);
     let pattern = "name.*zzz|v";
-    let full = full_list(&source, pattern);
+    let mut full = full_list(&source, pattern);
     let (_dir, mut session) = opened(&source);
     let params = json!({ "pattern": pattern, "mode": "regex" });
     call(&mut session, "search.start", params);
 
-    let typed = fastest(|| {
-        call(&mut session, "search.update", json!({ "pattern": pattern }));
-        // The `v` at 199 and the one at 399.
-        assert_eq!(screen(&mut session, 0, 400), 2);
-    });
-
+    let round = || {
+        let full = timed(&mut full);
+        let typed = timed(|| {
+            call(&mut session, "search.update", json!({ "pattern": pattern }));
+            // The `v` at 199 and the one at 399.
+            assert_eq!(screen(&mut session, 0, 400), 2);
+        });
+        [full, typed]
+    };
+    let [full, typed] = in_turns(3, round, |&[full, typed]| typed * TIMES < full)
+        .unwrap_or_else(|[full, typed]| panic!("update {typed:?}, all {full:?}"));
     println!("update {typed:?}, the full list {full:?}");
-    assert!(typed * TIMES < full, "update {typed:?}, all {full:?}");
 }

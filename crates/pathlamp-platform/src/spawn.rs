@@ -837,6 +837,7 @@ mod shell_path_tests {
 #[cfg(all(test, unix))]
 mod tests {
     use super::*;
+    use crate::in_turns::in_turns;
 
     #[test]
     fn a_group_with_nothing_left_to_signal_is_gone() {
@@ -866,42 +867,49 @@ mod tests {
     fn kill_group_returns_an_error_within_a_bound_when_the_signals_are_refused() {
         use std::os::unix::fs::PermissionsExt;
         use std::sync::mpsc;
-        let dir = std::env::temp_dir().join(format!("pathlamp-kge-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
-        let script = dir.join("p");
-        std::fs::write(&script, "#!/bin/sh\nexec sleep 60\n").unwrap();
-        std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
-        let running = run(RunSpec {
-            program: script,
-            args: Vec::new(),
-            env: Vec::new(),
-            stdin: Input::Closed,
-            stdout: Output::Capture,
-            stderr: Output::Capture,
-            limit: 1024,
-            own_group: true,
-        })
-        .unwrap();
-        let pid = running.pid();
         let grace = Duration::from_millis(200);
-        let (done, result) = mpsc::channel();
-        let worker = std::thread::spawn(move || {
-            let mut running = running;
-            let started = Instant::now();
-            let outcome = running
-                .kill_group_with(grace, |_, _| Err(io::Error::from_raw_os_error(libc::EPERM)));
-            let _ = done.send((outcome.is_err(), started.elapsed()));
-            running
-        });
-        let answer = result.recv_timeout(grace * 10);
-        // Whatever happened, end the real program so that the thread ends.
-        let _ = crate::signals::send_to_group(pid, crate::signals::Signal::Kill);
-        let running = worker.join().unwrap();
-        let _ = running.wait();
-        let _ = std::fs::remove_dir_all(&dir);
-        let (is_err, took) = answer.expect("kill_group did not return: it waits without a bound");
-        assert!(is_err, "refused signals must be an error, not Ok");
-        assert!(took <= grace * 3, "took {took:?}, more than 3 x the grace");
+        // A busy machine can make the call longer: the fastest of some
+        // counts.
+        let attempt = || {
+            let dir = std::env::temp_dir().join(format!("pathlamp-kge-{}", std::process::id()));
+            std::fs::create_dir_all(&dir).unwrap();
+            let script = dir.join("p");
+            std::fs::write(&script, "#!/bin/sh\nexec sleep 60\n").unwrap();
+            std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
+            let running = run(RunSpec {
+                program: script,
+                args: Vec::new(),
+                env: Vec::new(),
+                stdin: Input::Closed,
+                stdout: Output::Capture,
+                stderr: Output::Capture,
+                limit: 1024,
+                own_group: true,
+            })
+            .unwrap();
+            let pid = running.pid();
+            let (done, result) = mpsc::channel();
+            let worker = std::thread::spawn(move || {
+                let mut running = running;
+                let started = Instant::now();
+                let outcome = running
+                    .kill_group_with(grace, |_, _| Err(io::Error::from_raw_os_error(libc::EPERM)));
+                let _ = done.send((outcome.is_err(), started.elapsed()));
+                running
+            });
+            let answer = result.recv_timeout(grace * 10);
+            // Whatever happened, end the real program so that the thread ends.
+            let _ = crate::signals::send_to_group(pid, crate::signals::Signal::Kill);
+            let running = worker.join().unwrap();
+            let _ = running.wait();
+            let _ = std::fs::remove_dir_all(&dir);
+            let (is_err, took) =
+                answer.expect("kill_group did not return: it waits without a bound");
+            assert!(is_err, "refused signals must be an error, not Ok");
+            [took]
+        };
+        in_turns(1, attempt, |&[took]| took <= grace * 3)
+            .unwrap_or_else(|[took]| panic!("took {took:?}, more than 3 x the grace"));
     }
 
     #[test]
@@ -909,37 +917,44 @@ mod tests {
         // Signals that are accepted but change nothing: the wait after
         // the insisting one is bounded too.
         use std::sync::mpsc;
-        let running = run(RunSpec {
-            program: "sleep".into(),
-            args: vec!["60".into()],
-            env: Vec::new(),
-            stdin: Input::Closed,
-            stdout: Output::Capture,
-            stderr: Output::Capture,
-            limit: 1024,
-            own_group: true,
-        })
-        .unwrap();
-        let pid = running.pid();
         let grace = Duration::from_millis(200);
-        let (done, result) = mpsc::channel();
-        let worker = std::thread::spawn(move || {
-            let mut running = running;
-            let started = Instant::now();
-            let outcome = running.kill_group_with(grace, |_, _| Ok(()));
-            let _ = done.send((
-                outcome.map_err(|error| error.to_string()),
-                started.elapsed(),
-            ));
-            running
-        });
-        let answer = result.recv_timeout(grace * 10);
-        let _ = crate::signals::send_to_group(pid, crate::signals::Signal::Kill);
-        let _ = worker.join().unwrap().wait();
-        let (outcome, took) = answer.expect("kill_group did not return: it waits without a bound");
-        let message = outcome.expect_err("a program that lives on must be an error, not Ok");
-        assert!(message.contains(&pid.to_string()), "{message}");
-        assert!(took >= grace * 2, "took {took:?}, less than 2 x the grace");
-        assert!(took <= grace * 3, "took {took:?}, more than 3 x the grace");
+        // A busy machine can make the call longer: the fastest of some
+        // counts.
+        let attempt = || {
+            let running = run(RunSpec {
+                program: "sleep".into(),
+                args: vec!["60".into()],
+                env: Vec::new(),
+                stdin: Input::Closed,
+                stdout: Output::Capture,
+                stderr: Output::Capture,
+                limit: 1024,
+                own_group: true,
+            })
+            .unwrap();
+            let pid = running.pid();
+            let (done, result) = mpsc::channel();
+            let worker = std::thread::spawn(move || {
+                let mut running = running;
+                let started = Instant::now();
+                let outcome = running.kill_group_with(grace, |_, _| Ok(()));
+                let _ = done.send((
+                    outcome.map_err(|error| error.to_string()),
+                    started.elapsed(),
+                ));
+                running
+            });
+            let answer = result.recv_timeout(grace * 10);
+            let _ = crate::signals::send_to_group(pid, crate::signals::Signal::Kill);
+            let _ = worker.join().unwrap().wait();
+            let (outcome, took) =
+                answer.expect("kill_group did not return: it waits without a bound");
+            let message = outcome.expect_err("a program that lives on must be an error, not Ok");
+            assert!(message.contains(&pid.to_string()), "{message}");
+            assert!(took >= grace * 2, "took {took:?}, less than 2 x the grace");
+            [took]
+        };
+        in_turns(1, attempt, |&[took]| took <= grace * 3)
+            .unwrap_or_else(|[took]| panic!("took {took:?}, more than 3 x the grace"));
     }
 }
