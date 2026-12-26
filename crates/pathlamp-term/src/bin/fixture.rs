@@ -49,8 +49,9 @@
 //! it, which ends when a line is typed. `suspended-panic` panics while the
 //! terminal is given back by a suspend, and then resumes.
 //! The steps for a process that is stopped and continued: `pid` writes the
-//! line `pid N`, and `stopped-frame` stops the process in the middle of a
-//! frame, as `SIGSTOP` does.
+//! line `pid N`, `stopped-frame` stops the process in the middle of a
+//! frame, as `SIGSTOP` does, and `stops=N` stops it that many times on
+//! another thread, which says each time that it goes on.
 //! The steps for a take-over that has the lock of the terminal but comes no
 //! further, since another thread holds standard output, and that goes on
 //! once the terminal was given back past it: `panic-beside-a-stalled-resume`
@@ -639,6 +640,21 @@ fn enter_stalled() -> io::Result<()> {
     }
 }
 
+/// Stops this process `times` times, on a thread that is not the main one,
+/// to which the system prefers to deliver the signal.
+fn stop_beside_the_main_thread(times: usize) -> io::Result<()> {
+    let stopping = thread::spawn(move || {
+        (1..=times).try_for_each(|time| {
+            signals::stop_process_group()?;
+            say(&format!("goes on {time}."))?;
+            // A stop that is still to come is not to be taken for the next.
+            thread::sleep(Duration::from_millis(5));
+            Ok(())
+        })
+    });
+    stopping.join().expect("it does not panic")
+}
+
 /// Resumes when the terminal cannot be opened, and again when it can.
 fn resume_after_a_failure() -> io::Result<()> {
     suspend::give_back_only()?;
@@ -867,6 +883,9 @@ fn main() -> ExitCode {
             _ if step.starts_with("held-output=") => {
                 hold_output(millis(&step["held-output=".len()..]))
             }
+            _ if step.starts_with("stops=") => {
+                stop_beside_the_main_thread(count(&step["stops=".len()..]))
+            }
             _ if step.starts_with("turn-panic=") => {
                 send_interrupted(count(&step["turn-panic=".len()..]), || {
                     panic!("the main thread panics in a turn")
@@ -878,7 +897,7 @@ fn main() -> ExitCode {
             _ if step.starts_with("title=") => title::set(&step["title=".len()..]),
             _ => {
                 eprintln!(
-                    "usage: pathlamp-term-fixture [--no-query] [enter|leave|mouse|mouse-on|mouse-off|in-place|no-paste|print|frame|worker-panic|panic|hostile-worker-panic|hostile-panic|title-allow|title=TEXT|limit=MS|stuck-frame|held-frame=MS|held-output=MS|slow-end|cell=WxH|text-frame|picture|half-picture|clean-up|frame-panic|cut-frame-panic|caught-frame-panic|panic-beside-a-frame|panic-beside-a-stuck-frame|panic-beside-a-late-frame|signal-in-panic|panic-in-the-end|suspended-panic|panic-beside-a-resume|pid|stopped-frame|panic-beside-a-stalled-resume|stalled-enter|failed-resume|panic-limit=MS|frame-worker-panic|turn-panic=BYTES|turn-worker-panic=BYTES|show|hold|keys|keys-beside-a-document]..."
+                    "usage: pathlamp-term-fixture [--no-query] [enter|leave|mouse|mouse-on|mouse-off|in-place|no-paste|print|frame|worker-panic|panic|hostile-worker-panic|hostile-panic|title-allow|title=TEXT|limit=MS|stuck-frame|held-frame=MS|held-output=MS|slow-end|cell=WxH|text-frame|picture|half-picture|clean-up|frame-panic|cut-frame-panic|caught-frame-panic|panic-beside-a-frame|panic-beside-a-stuck-frame|panic-beside-a-late-frame|signal-in-panic|panic-in-the-end|suspended-panic|panic-beside-a-resume|pid|stopped-frame|stops=N|panic-beside-a-stalled-resume|stalled-enter|failed-resume|panic-limit=MS|frame-worker-panic|turn-panic=BYTES|turn-worker-panic=BYTES|show|hold|keys|keys-beside-a-document]..."
                 );
                 return ExitCode::from(2);
             }
