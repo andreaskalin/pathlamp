@@ -652,7 +652,8 @@ static ON_PANIC: Mutex<Vec<Cleanup>> = Mutex::new(Vec::new());
 /// the message is written; it can tell the threads apart itself. Every
 /// registered cleanup runs, in the order registered, also while another
 /// thread's panic runs them: a cleanup can run on two threads at once,
-/// and runs again on every panic, so it must be idempotent. It also installs
+/// and runs again on every panic, so it must be idempotent. It must not use
+/// the terminal, whose lock the panicking thread may hold. It also installs
 /// the panic hook, if [`enter`] has not yet, so the cleanup runs before
 /// the terminal is first entered too.
 ///
