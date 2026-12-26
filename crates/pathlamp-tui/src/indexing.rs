@@ -1,6 +1,16 @@
 //! Whether the session is indexing: the status line says `indexing…`
 //! while a `sym.index` job runs, so a reader who asked for a
-//! definition knows the answer is not whole yet.
+//! definition knows the answer is not whole yet. And what they asked
+//! meanwhile, by a key or at the `:` prompt, is asked again when the
+//! index is ready ([`keys_ran`]):
+//!
+//! * a list (of references, callers, callees, or several definitions) is
+//!   filled in where it is ([`fill`]), whatever was done in it, unless
+//!   the reader or a script has left it; an open prompt delays that;
+//! * a definition that was followed, or not found, is asked again
+//!   ([`reask`]) unless the reader did anything or the session moved.
+//!
+//! What a script asks is answered once: its answer says `complete`.
 //!
 //! The client keeps this from the session's `sym.*` events alone, as
 //! [`crate::tokens`] keeps its spans: a job is indexing from its first
@@ -383,7 +393,7 @@ fn place(session: &Session) -> Option<(String, usize)> {
 }
 
 /// Asks again what the reader asked while the answer was not
-/// complete, when a job it waits for has ended: see the stories.
+/// complete, when a job it waits for has ended.
 /// Called first in a dispatch, so that the frame shows the answer. A
 /// failed job shows its message; a session moved elsewhere meanwhile
 /// asks nothing. A wait for another job goes on from where the answer
