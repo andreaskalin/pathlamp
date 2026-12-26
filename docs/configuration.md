@@ -99,8 +99,11 @@ with the file and line (see Inspecting) and skipped; the other bindings
 still apply.
 
 `link` is in effect in the document while `view.follow` has something to
-follow: a selected link that is on the screen, or, with none selected,
-the entry on the cursor's line of a list of results or of a directory.
+follow: a selected link of which something is on the screen (one beside
+the screen, in a table or a line scrolled sideways, is not), or, with none
+selected, the entry on the cursor's line of a list of results or of a
+directory. In such a list, in every profile, a selected entry that is out
+of sight counts as none: `view.follow` opens the one on the cursor's line.
 In a pane, the help, the cursor mode, the record view and with a
 selection it is not. The less profile binds `enter` there, so that it
 follows a link or opens an entry, and is a line down everywhere else.

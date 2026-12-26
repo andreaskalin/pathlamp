@@ -477,8 +477,8 @@ key: `esc /` for `g /`, `esc f` for `g f` and `esc t` for `g t`. In the
 less profile `f` is a page forward, and `m a` and `' a` set and jump to
 a mark. `enter` there is a line down, as in `less`, until there is
 something to follow: it follows the link you selected with `tab` or
-`shift-tab` while that link is on the screen, and opens the entry you are
-on in a list of results or a directory; `j` and `e` still go a line down.
+`shift-tab` while you can see that link, and opens the entry you are on
+in a list of results or a directory; `j` and `e` still go a line down.
 `&` there asks for a pattern, a regular expression as after `/`,
 and shows only the lines that match it; from any profile that is
 `:prompt.open kind=lines`. In the emacs profile, `ctrl-n` and `ctrl-p` are aliases of the
