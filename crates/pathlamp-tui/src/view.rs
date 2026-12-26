@@ -51,7 +51,7 @@ use pathlamp_platform::paths;
 use pathlamp_term::Background;
 use pathlamp_term::mouse::Reporting;
 use pathlamp_theme::{Style, Theme};
-use ratatui::buffer::{Buffer, Cell, CellWidth};
+use ratatui::buffer::{Buffer, CellWidth};
 use ratatui::layout::Rect;
 use schemars::JsonSchema;
 use serde::Serialize;
@@ -2760,7 +2760,7 @@ fn render_body(view: &ViewState, size: Size) -> Screen {
             let count = u16::try_from(cols.len()).unwrap_or(u16::MAX);
             let mut row = Screen::empty(Rect::new(0, 0, count, 1));
             paint(&mut row, (0, 0), (index, line), cols);
-            copy_cells(&row, &mut screen, (x, y), count);
+            copy_cells(&row, &mut screen, (x, y));
             x += count;
         }
     }
@@ -2808,28 +2808,14 @@ fn is_cut(text: &str, columns: usize) -> bool {
     from_column(rest, 1).1 > 0
 }
 
-/// Copies the first `count` cells of `row`'s only row to `target` from
-/// the cell `at` on. A wide character cut by the right end is blanked:
-/// half of one is never drawn. Each cell keeps the link it had.
-fn copy_cells(row: &Screen, target: &mut Screen, (x, y): (u16, u16), count: u16) {
-    for i in 0..count {
-        let Some(cell) = row.buffer.cell((i, 0)) else {
-            return;
-        };
-        // The cell after a wide character is blank already (ratatui
-        // resets it), so only the right edge can show half of one.
-        let cut = cell.cell_width() > 1 && i + 1 >= count;
+/// Copies the cells of `row`'s only row to `target` from the cell
+/// (`x`, `y`) on, each with the link it has.
+fn copy_cells(row: &Screen, target: &mut Screen, (x, y): (u16, u16)) {
+    for i in 0..row.buffer.area.width {
         target.copy_link(x + i, y, row, (i, 0));
-        let Some(to) = target.buffer.cell_mut((x + i, y)) else {
-            return;
-        };
-        *to = if cut {
-            let mut blank = Cell::default();
-            blank.set_style(cell.style());
-            blank
-        } else {
-            cell.clone()
-        };
+        if let Some(to) = target.buffer.cell_mut((x + i, y)) {
+            *to = row.buffer[(i, 0)].clone();
+        }
     }
 }
 
