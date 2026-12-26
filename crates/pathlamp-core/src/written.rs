@@ -34,6 +34,12 @@ pub fn as_written(document: &Document) -> Document {
     }
 }
 
+/// A `line` block to each line of `text`.
+fn lines(text: &TextStore) -> Vec<Block> {
+    let _ = text;
+    Vec::new()
+}
+
 /// The links of `document`, each with the bytes it is written in, by where
 /// they start, a link before those in it.
 fn links_of(document: &Document) -> Vec<(Range<usize>, &Link)> {
@@ -122,6 +128,7 @@ fn put(blocks: &mut [Block], text: &TextStore, bytes: Range<usize>, link: &Link)
 #[cfg(test)]
 mod tests {
     use pathlamp_model::BlockKind;
+    use proptest::prelude::*;
 
     use super::*;
 
@@ -197,6 +204,20 @@ mod tests {
         let known: Vec<_> = rendered.links().collect();
         for link in written.links() {
             assert!(known.contains(&link), "{link:?} is not of the document");
+        }
+    }
+    proptest! {
+        /// The lines are those of a text file of the same text, whatever
+        /// ends them.
+        #[test]
+        fn the_lines_are_those_of_a_text_file(
+            atoms in prop::collection::vec(prop::sample::select(vec![
+                "a", "\u{e9}\u{301}", "\u{feff}", " ", "\n", "\n\n", "\r\n", "\r", "\u{2028}", "\u{0}",
+            ]), 0..40),
+        ) {
+            let store = TextStore::from_bytes(atoms.concat().as_bytes());
+            let blocks = Document::from_text("a", store.clone()).blocks;
+            prop_assert_eq!(lines(&store), blocks);
         }
     }
 }
