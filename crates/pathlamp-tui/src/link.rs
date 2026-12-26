@@ -16,8 +16,8 @@
 //!
 //! What `view.follow` acts on is [`to_follow`]'s answer, and so is whether
 //! the keys resolve in the context `link` ([`follows_on_screen`]), which
-//! asks also that a focused link is on the screen: the command follows it
-//! wherever it is, a key only what the reader sees.
+//! asks also that a cell of a focused link is drawn: outside a list the
+//! command follows it wherever it is, a key only what the reader sees.
 //!
 //! `view.follow` reports the cursor, the top line and the horizontal scroll to the
 //! session with `nav.update`, so that going back restores them, and then calls
@@ -135,7 +135,7 @@ pub(crate) fn move_focus(view: &mut DocView, direction: Direction, rows: usize) 
     }
 }
 
-/// `view.follow` with no focused link in a directory document: reports
+/// `view.follow` without a focused link in a directory document: reports
 /// the cursor and top line, then `dir.enter` opens the entry under it.
 fn enter_entry(context: &mut Context<'_, ViewState>) -> Result<Value, Error> {
     tell_place(context)?;
@@ -144,19 +144,21 @@ fn enter_entry(context: &mut Context<'_, ViewState>) -> Result<Value, Error> {
 
 /// What `view.follow` acts on.
 enum ToFollow<'a> {
-    /// The link with this id: the focused one, or with none focused in a
-    /// results document the first on the cursor's line.
+    /// The link with this id: the focused one, or without one in a results
+    /// document the first on the cursor's line.
     Link(&'a str),
-    /// With no link focused in a directory document, the entry under the
+    /// Without a focused link in a directory document, the entry under the
     /// cursor.
     Entry,
 }
 
-/// What `view.follow` acts on in `view`; `None` when there is nothing.
-/// Asked in every turn: it reads the cursor's line alone.
+/// What `view.follow` acts on in `view`; `None` when there is nothing. In
+/// a list a focused link of which nothing is drawn counts as none: the
+/// entry at the cursor is there in its place. Asked in every turn.
 fn to_follow(view: &ViewState) -> Option<ToFollow<'_>> {
     let shown = view.active();
-    if let Some(focus) = &shown.focus {
+    let counts = |focus: &&str| !in_list(view) || is_drawn(view, focus);
+    if let Some(focus) = shown.focus.as_deref().filter(counts) {
         return Some(ToFollow::Link(focus));
     }
     if view.dir_current() {
@@ -171,6 +173,12 @@ fn to_follow(view: &ViewState) -> Option<ToFollow<'_>> {
         .then(on_line)
         .flatten()
         .map(ToFollow::Link)
+}
+
+/// Whether the session's current document is a list: results or a
+/// directory.
+fn in_list(view: &ViewState) -> bool {
+    view.dir_current() || view.results_current()
 }
 
 /// Whether a cell of the link `id` is drawn. Reads the rows of the screen
@@ -193,8 +201,10 @@ fn is_drawn(view: &ViewState, id: &str) -> bool {
 /// focused link of which a cell is drawn, or the entry on the cursor's
 /// line of a list. Asked in every turn.
 pub(crate) fn follows_on_screen(view: &ViewState) -> bool {
-    let focus = view.active().focus.as_deref();
-    to_follow(view).is_some() && focus.is_none_or(|focus| is_drawn(view, focus))
+    match to_follow(view) {
+        Some(ToFollow::Link(focus)) if !in_list(view) => is_drawn(view, focus),
+        to_follow => to_follow.is_some(),
+    }
 }
 
 /// Reports where the view is (`nav.update`), for the way back.
@@ -243,7 +253,8 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              With no link focused in a directory \
              document it calls `dir.enter` on the entry under the cursor \
              instead; in a results document it follows the first link on \
-             the cursor line. Error 1002 (view.no_link) when no link is \
+             the cursor line. In both a focused link of which nothing is \
+             on the screen counts as none. Error 1002 (view.no_link) when no link is \
              focused in any other document or the cursor line of a \
              results document has none, error 1006 (view.no_client) when \
              no client is attached.",
