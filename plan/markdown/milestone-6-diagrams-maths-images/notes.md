@@ -21,34 +21,17 @@
 * **A demo waits for Andreas**: the mermaid diagrams, five minutes; are they
   easy to read in his kitty and zellij, and do the colours work in both
   themes?
-* **The next two stories are adjusted against the code** and split: see
-  "Adjusted" in markdown-as-written and mermaid-source. For the
-  implementer of mermaid-diagrams: `drawn_search_copy.rs` pins what
-  mermaid-copy and mermaid-source will change; colours of the code
-  (`tokens.rs`) and marks of a search must not be painted on a drawing.
+* **The next stories are adjusted against the code** and split: see
+  "Adjusted" in markdown-as-written and mermaid-source. Their line numbers and
+  file names are of before mermaid-diagrams: look them up again.
+* **What the reviews of today taught:** no merge while a review runs
+  (picture-capability brought four defects to `main`); a mend of a wait or a
+  lock is reviewed once more; pathlamp-core and pathlamp-tui are tested with
+  both `-p` in one command, or tests are missed (`tree-sitter`).
 * **Disk:** a red run over the viewer took 170 GB in the usual way, and 47
   GB for seven commits without debug information and incremental builds
   (`CARGO_PROFILE_DEV_DEBUG=0 CARGO_PROFILE_TEST_DEBUG=0
   CARGO_INCREMENTAL=0`).
-* **For the implementer's brief**, decided by the orchestrator:
-  * The test writer's readings stand: the cursor keeps its text and its
-    row on the screen when a drawing comes, so a diagram that grows above
-    it moves the top line; a cursor on a diagram stays on it;
-    `view.code_line_numbers` and `W` do not change a drawing; `pathlamp
-    render` prints a diagram that is too wide whole; closing a document
-    cancels its drawings.
-  * `pathlamp-tui` gets no new dependency: the core hands it the whole map
-    for `LayoutOptions::drawings`, so it need not name the types.
-  * The first frame and a terminal's `Event::Resize` do not go through
-    `catch_up`; both must start drawings.
-  * Files it will need: layout `code.rs`, `builder.rs`; core `draw.rs`,
-    `commands/doc.rs`, `session.rs`; theme `classes.rs` and both themes;
-    tui `view.rs`, `held.rs`, `front_end.rs`; pathlamp `render.rs`;
-    `docs/configuration.md`.
-  * A row wider than the screen scrolls by `DocView::shown_columns`.
-* callers-list-fills-itself (the other session) changes `indexing.rs`,
-  `prompt.rs` and `front_end.rs` in pathlamp-tui, and `open.rs` and
-  `commands/sym` in the core. Ask before touching `reload.rs`.
 * **Next stories, in order:** markdown-as-written (`=`),
   format-choice-kept (the same for JSON, P122), mermaid-copy,
   mermaid-source, markdown-source-colours, then the pictures. The other
@@ -58,8 +41,9 @@
 ## Decided by Andreas
 
 P118 (what 0.4 has), P120 (young libraries, the font licence, Rust 1.92,
-`=`) and P122 (the choice made with `=` is kept for the file) in `docs/decisions.md`. How the web client fits the web shell,
-if at all, is open on purpose.
+`=`) and P122 (the choice made with `=` is kept for the file) in
+`docs/decisions.md`. How the web client fits the web shell, if at all, is
+open on purpose.
 
 ## Waits for Andreas
 
