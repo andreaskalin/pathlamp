@@ -8,16 +8,18 @@ append to it. Keep it under 120 lines. What a session did goes to
 `plan/journal.md` as one dated entry, newest first, and leaves this
 file. Progress bars: `python3 plan/status.py`, never here.
 
-Updated 2026-12-26, afternoon. **pathlamp 0.2.0 is on crates.io** (tag `v0.2.0`, `936a5e9e`). `main` is
-far ahead of it: the journal of 12-26 has what. The full `ci` passed on `main` at `d734617f`. The branch
+Updated 2026-12-26, evening. **pathlamp 0.2.0 is on crates.io** (tag `v0.2.0`, `936a5e9e`). `main` is
+far ahead of it: the journal of 12-26 has what. The last full `ci` that
+passed on what is in it was mermaid-diagrams' (`a63f0950`). The branch
 `file-links` is old and stays unmerged (windows-file-links waits for Andreas, P115).
 
 **Two sessions work here.** The other one has 0.4; its state is in
 `plan/markdown/milestone-6-diagrams-maths-images/notes.md` (its name may change: see `ListAgents`):
-the worktree `../pathlamp-wt/mermaid`, and `pathlamp-draw`, merged. Agreed with it: one full build
-(`ci` or `red`) at a time, asked for by message; it pushes nothing, `main` is pushed after our `ci`;
-who edits `plan/README.md` says so. **It waits to be told when table-padding-cost is in `main`**, and
-when callers-list-fills-itself is (it wants `reload.rs`).
+the worktree `../pathlamp-wt/as-written`; mermaid-diagrams, picture-capability and picture-output are in
+`main`. A third session orchestrates both ("Pathlamp session orchestration") and takes questions to Andreas.
+Agreed: over both sessions **one full `ci` or one series of `red` checks at a time**, asked for by message (at
+a load of 107 timing tests fail); builds without debug information; the 0.4 session pushes nothing, `main`
+is pushed from here; who edits `plan/README.md` says so.
 
 **Release notes start with the next release** (Andreas, 2026-12-26): `CHANGELOG.md` and a GitHub release,
 steps 2 and 6 of "A normal release" in `docs/releasing.md`. **Before a release from `main` Andreas publishes
@@ -41,8 +43,9 @@ history, `main` merged in, `red` and full `ci`, merge, "Verified" paragraph, pus
   (after 0.2.0; **new findings go there**) and term 6 (platforms) open.
 * **In progress, worktrees in `../pathlamp-wt/`:**
   * `prompt-sel` (prompt-keeps-the-selection): built, reviewed (opus), one finding is being mended. Then `red` (`main..`, the 7 of its tests and `89d1f3f7`), `ci`, merge.
-  * `send-key` (on top of that): contract settled (`view.send`), tests written; an opus implementer is at
-    work. Then diff read, opus review, `red`, `ci`, merge, demo.
+  * `send-key` (on top of that): contract settled (`view.send`), built, the diff read; an opus review is at
+    work. Then `red`, `ci`, merge, demo.
+  * `ceilings` (ceilings-on-a-busy-machine): a sonnet agent mends the time limits that failed a `ci` at load 107.
   * `red-callers`: a detached worktree for red checks, `red_each.py`; delete it when that is merged.
 * **Ready to do, release 5:**
   large-tables-open (an ordinary CSV of 5 MB holds the viewer 7 s), rust-version-is-true (1.92),

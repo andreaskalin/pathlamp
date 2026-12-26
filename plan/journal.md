@@ -12,6 +12,37 @@ were open then and are done now: the plan's checkboxes and
 
 ## Sessions
 
+**2026-12-26, evening, the session of 0.4. Diagrams are drawn, and pathlamp can show pictures.** Merged, all
+in markdown 6: **picture-capability** (does the terminal show pictures, and how large is a cell),
+**picture-output** (they are sent, placed and deleted; the viewer does not call it yet) and
+**mermaid-diagrams** (flowcharts, sequence, class, state, entity relationship and gantt diagrams as text).
+markdown-as-written (`=`) has its tests and is with its implementer. Decided: P122 (what one chose with
+`=` is kept for the file); the stories after mermaid-diagrams were read against the code and split, 56
+points became 68. The reviews found twenty defects before a merge and four after one: picture-capability
+was merged while its review still ran, and **Ctrl-Z right after a resize typed the terminal's answer at the
+shell**. The mend, a wait, brought three faults of its own (a second Ctrl-Z, or a `q` meant for the shell,
+was carried out after `fg`), which only a second review saw. So: no merge while a review runs, and a mend
+of a wait is reviewed again. Others that reading had missed: every save of a file made all its diagrams
+flicker (the orchestrator's own design); 200 diagrams in a list held the screen for 0.6 s; kitty drops
+pictures by their pixels, not their bytes, and says nothing. Two older faults were filed in release 5:
+continued-without-a-stop and panic-in-a-frame.
+
+**2026-12-26, evening. Sending to an agent, links by key in less, and timing tests.** Merged, all in
+release 5: **table-padding-cost**, **callers-list-fills-itself**, **ansi-ratio-on-runners**,
+**send-picks-the-pane**, **less-follows-links**; on their way: prompt-keeps-the-selection, send-key,
+ceilings-on-a-busy-machine. Decided: P121 (the list of panes is a finder; `tab` and `enter` in the less
+profile; `&` in vi). Beside it 0.4's mermaid diagrams and picture code came to `main`. Every story was
+reviewed by an opus agent before its merge, with random walks, and each review found something that
+reading had not: a search deep in a tall table row never came on the screen; a callers list shrank when
+another project was indexed; **an Enter held down pasted into the shell that an agent had left**; `enter`
+followed a link beside the screen; `:` drops a selection made with `V`, so that no typed command could
+send it (older; the demo of the morning asked for just that). Timing tests failed five full runs of both
+sessions: they measured the short runs first and the long ones after, or once against a limit. In turns,
+and in CPU time where the work is on one thread, they hold; but two sessions with red checks, a `ci` and
+reviews at once made a load of 107, so now one of the big ones runs at a time over all sessions. Builds
+without debug information made that possible at all: a `ci` takes some 50 GB, not 170. An agent deleted
+`/var/tmp/.tmp??????`, names that others used too; every brief says now to delete by exact name.
+
 **2026-12-26. After 0.2.0: hidden text, memory, and a new parser.** Merged, all in release 5:
 **empty-entry-opens**, **blocks-end-with-their-line** (the code of an unclosed fence in a list was not
 shown at all), **filter-key-asks** (`&` in the less profile), **comrak-1** (0.55 to 1.4: 2,000 lines of
