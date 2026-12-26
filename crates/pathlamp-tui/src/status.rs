@@ -80,7 +80,7 @@ fn mode(view: &ViewState) -> Option<&'static str> {
 /// How the document is shown, as a word, when it is not as it opens: the
 /// rows of formatted data, or markdown as it is written.
 fn format_word(area: &DocView) -> Option<&'static str> {
-    if area.is_written() {
+    if area.written {
         return Some("source");
     }
     area.options.format.is_some().then_some("formatted")

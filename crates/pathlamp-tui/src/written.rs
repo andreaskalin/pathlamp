@@ -2,7 +2,7 @@
 //!
 //! The area then lays out another document than the session's: the same
 //! text, a line to a source line ([`pathlamp_core::as_written`]). The one
-//! the session has is kept beside it ([`Rendered`]), and is shown again by
+//! the session has is kept beside it ([`Other`]), and is shown again by
 //! the switch back. Whatever has the view show the session's document anew
 //! (a reload, links that were found, coming back to it) makes the other
 //! from it again ([`crate::view::follow`], [`crate::view::reweave`]).
@@ -20,22 +20,29 @@ use pathlamp_core::Document;
 use pathlamp_layout::Drawings;
 
 use crate::view::DocView;
+use crate::window::Kept;
 
-/// The markdown document of an area that shows it as it is written.
-pub(crate) struct Rendered {
+/// The markdown document of the area in the view it is not shown in now,
+/// for the way there: the session's while the area shows it as it is
+/// written, and the one made of it while it is rendered. So it is made once
+/// for a revision, and the rows of either view are measured once.
+pub(crate) struct Other {
     pub(crate) document: Arc<Document>,
     /// The drawings it was shown with, and the width they are for.
     pub(crate) drawings: Drawings,
     pub(crate) drawn_for: usize,
+    /// What was measured of it, for the same width and options.
+    pub(crate) kept: Option<Kept>,
 }
 
-impl Rendered {
-    /// `document`, which has not been shown rendered.
-    pub(crate) fn unseen(document: Arc<Document>) -> Rendered {
-        Rendered {
+impl Other {
+    /// `document`, which has not been shown.
+    pub(crate) fn unseen(document: Arc<Document>) -> Other {
+        Other {
             document,
             drawings: Drawings::default(),
             drawn_for: 0,
+            kept: None,
         }
     }
 }
@@ -57,11 +64,6 @@ pub(crate) struct Before {
 }
 
 impl DocView {
-    /// Whether the document is markdown shown as it is written.
-    pub(crate) fn is_written(&self) -> bool {
-        self.rendered.is_some()
-    }
-
     /// Where the reader is, to be found by [`DocView::show_switched`];
     /// `None` without a layout.
     pub(crate) fn before_switch(&self) -> Option<Before> {

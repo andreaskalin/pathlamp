@@ -63,7 +63,7 @@ pub(crate) fn refresh(session: &mut Session) {
         return;
     };
     // Markdown shown as it is written shows the diagram's source.
-    if area.is_written() {
+    if area.written {
         return;
     }
     let Some((document, path)) = area.document_shown().zip(area.path.clone()) else {

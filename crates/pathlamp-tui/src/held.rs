@@ -207,7 +207,7 @@ impl DocView {
             join_lines: self.options.join_lines,
             code_line_numbers: self.options.code_line_numbers,
             formatted: self.options.format.is_some(),
-            written: self.is_written(),
+            written: self.written,
             block_modes: self.block_mode_changes,
         }
     }

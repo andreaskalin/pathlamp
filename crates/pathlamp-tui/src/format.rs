@@ -110,7 +110,7 @@ pub(crate) fn invalid_message(made: &Format) -> String {
 /// that has only one view.
 pub(crate) fn info(area: &DocView) -> Option<FormatInfo> {
     if area.is_markdown() {
-        return Some(markdown_info(!area.is_written()));
+        return Some(markdown_info(!area.written));
     }
     let kind = area.data_kind()?;
     let formatted = area.options.format.is_some();
@@ -278,7 +278,7 @@ fn markdown_info(rendered: bool) -> FormatInfo {
 /// Shows the markdown document of the area rendered or as it is written,
 /// the other way than now when `enabled` does not say, and remembers it.
 fn switch_markdown(view: &mut ViewState, enabled: Option<bool>) -> Result<FormatInfo, Error> {
-    let rendered = enabled.unwrap_or(view.area().is_written());
+    let rendered = enabled.unwrap_or(view.area().written);
     view.set_document_written(!rendered)?;
     if let Some(path) = view.area().path.clone() {
         view.choices.keep(path, rendered);

@@ -70,7 +70,7 @@ use crate::record::{Landing, row_step};
 use crate::screen::Screen;
 use crate::style::{cell_style, overlaid};
 use crate::toc::Toc;
-use crate::written::Rendered;
+use crate::written::Other;
 
 /// A client's size in character cells.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -110,13 +110,8 @@ pub(crate) type RecordKey = (String, usize, usize, usize);
 /// (`Line::row`), not worked out from source lines: a markdown table's
 /// divider shows the header's record, a delimited file has no divider
 /// line and its records may span lines or be separated by blank ones.
-/// Each link of a markdown document that is not a footnote gets its
-/// candidate URI: the target itself when it has a scheme, the `file://`
-/// URI of the path it names otherwise, a relative one taken from the
-/// document's directory; also when it is shown as it is written
-/// ([`DocView::rendered`], set before). In the other kinds of document a target is not
-/// written that way (a search hit is `path:line`), and no link has
-/// one. With `shared`, `$document` is already in an `Arc`, which the
+/// The URIs of its links are [`DocView::note_uris`]'s. With
+/// `shared`, `$document` is already in an `Arc`, which the
 /// view keeps without a copy.
 macro_rules! show_document {
     (shared $view:expr, $document:expr, $glyphs:expr) => {{
@@ -188,27 +183,6 @@ macro_rules! show_document {
             $view.text.take(),
             document.text.text(),
         ));
-        let directory = std::path::absolute(&document.path)
-            .ok()
-            .and_then(|path| path.parent().map(Path::to_path_buf))
-            .unwrap_or_default();
-        let host = pathlamp_term::hyperlink::hostname();
-        let markdown = kind == "markdown" || $view.is_written();
-        $view.uris = document
-            .links()
-            .filter(|link| {
-                let link = serde_json::to_value(link.kind).unwrap_or_default();
-                markdown
-                    && (link == "explicit"
-                        || link == "reference"
-                        || link == "autolink"
-                        || link == "implicit-path")
-            })
-            .filter_map(|link| {
-                let uri = pathlamp_term::hyperlink::candidate(&link.target, &directory, host)?;
-                Some((link.id.clone(), uri))
-            })
-            .collect();
         $view.shown = Some(std::sync::Arc::clone(&document));
         $view.entries.clear();
         if kind == "directory" {
@@ -429,16 +403,18 @@ pub(crate) struct DocView {
     /// The candidate URI of each of the document's links that has one,
     /// by the link's id as `Run.link` carries it: what the link's cells
     /// may be a hyperlink to (`pathlamp_term::hyperlink::candidate`).
-    /// Made once, when the document is shown.
+    /// Made once, when the document is shown ([`DocView::note_uris`]).
     pub(crate) uris: HashMap<String, String>,
     /// The document shown, as it was laid out, the implicit links woven
     /// in as they were then: a [`reweave`] to the same document lays
     /// nothing out again.
     pub(crate) shown: Option<std::sync::Arc<pathlamp_core::Document>>,
-    /// The session's document while the view shows it as it is written
-    /// ([`crate::written`]): `shown` is then the one made of it. `None`
-    /// while the document is shown as the session has it.
-    pub(crate) rendered: Option<Rendered>,
+    /// Whether the document is shown as it is written ([`crate::written`]):
+    /// `shown` is then the one made of the session's, which is `other`.
+    pub(crate) written: bool,
+    /// The markdown document in the view it is not shown in: always there
+    /// while it is shown as it is written, and else once it has been.
+    pub(crate) other: Option<Other>,
     /// What each entry of a directory document is, by the id of its
     /// `line` block ([`crate::dir_pane`] draws the listing from it);
     /// empty for any other document.
@@ -519,8 +495,9 @@ impl DocView {
                 format!("not a document from doc.parse: {error}"),
             )
         })?;
-        self.rendered = None;
-        show_document!(self, document, glyphs);
+        let document = std::sync::Arc::new(document);
+        let document = self.take_document(document, false);
+        show_document!(shared self, document, glyphs);
         self.identity = None;
         self.options.block_modes.clear();
         self.options.drawings.clear();
@@ -685,10 +662,74 @@ impl DocView {
         self.renew_format(made);
     }
 
+    /// Takes `document`, as the session has it now, to be shown as it is
+    /// `written` or not, and returns the one to show.
+    fn take_document(
+        &mut self,
+        document: std::sync::Arc<pathlamp_core::Document>,
+        written: bool,
+    ) -> std::sync::Arc<pathlamp_core::Document> {
+        self.note_uris(&document);
+        self.written = written;
+        if !written {
+            self.other = None;
+            return document;
+        }
+        let made = std::sync::Arc::new(pathlamp_core::as_written(&document));
+        self.other = Some(Other::unseen(document));
+        made
+    }
+
+    /// Gives each link of `document`, the session's, that is markdown its
+    /// candidate URI, but for a footnote: the target itself when it has a
+    /// scheme, the `file://` URI of the path it names otherwise, a relative
+    /// one taken from the document's directory. In the other kinds of
+    /// document a target is not written that way (a search hit is
+    /// `path:line`), and no link has one.
+    fn note_uris(&mut self, document: &pathlamp_core::Document) {
+        self.uris.clear();
+        if kind_of(document) != "markdown" {
+            return;
+        }
+        let directory = std::path::absolute(&document.path)
+            .ok()
+            .and_then(|path| path.parent().map(Path::to_path_buf))
+            .unwrap_or_default();
+        let host = pathlamp_term::hyperlink::hostname();
+        let links = document.links().filter(|link| {
+            let kind = serde_json::to_value(link.kind).unwrap_or_default();
+            let names = ["explicit", "reference", "autolink", "implicit-path"];
+            names.iter().any(|name| kind == *name)
+        });
+        let uris = links.filter_map(|link| {
+            let uri = pathlamp_term::hyperlink::candidate(&link.target, &directory, host)?;
+            Some((link.id.clone(), uri))
+        });
+        self.uris.extend(uris);
+    }
+
+    /// Puts the markdown document shown aside for the switch, and returns it
+    /// in the view to show now: the one shown before the last switch, or
+    /// made. `None` without a document.
+    fn put_aside(&mut self) -> Option<Other> {
+        let document = self.shown.clone()?;
+        let next = self.other.take().unwrap_or_else(|| {
+            let made = pathlamp_core::as_written(&document);
+            Other::unseen(std::sync::Arc::new(made))
+        });
+        self.other = Some(Other {
+            document,
+            kept: None,
+            drawings: std::mem::take(&mut self.options.drawings),
+            drawn_for: self.drawn_for,
+        });
+        Some(next)
+    }
+
     /// Whether the document is markdown, rendered or as it is written.
     pub(crate) fn is_markdown(&self) -> bool {
         let rendered = || self.shown.as_deref().map(kind_of);
-        self.is_written() || rendered().is_some_and(|kind| kind == "markdown")
+        self.written || rendered().is_some_and(|kind| kind == "markdown")
     }
 
     /// What kind of data the document is, if it is a `source` or `text`
@@ -790,7 +831,8 @@ impl DocView {
     /// Shows no document.
     fn clear(&mut self) {
         self.document = None;
-        self.rendered = None;
+        self.written = false;
+        self.other = None;
         self.document_lines = 0;
         self.record_layout = None;
         self.record_cache.get_mut().take();
@@ -1885,35 +1927,32 @@ impl ViewState {
     pub(crate) fn set_document_written(&mut self, written: bool) -> Result<(), Error> {
         let rows = self.doc_rows()?;
         let margin = self.effective_margin(rows);
-        if self.area.is_written() == written {
+        if self.area.written == written {
             return Ok(());
         }
         self.note_screen();
         let glyphs = self.glyphs;
         let shown = &mut self.area;
-        let Some(document) = shown.shown.clone() else {
-            return Ok(());
-        };
         let before = shown.before_switch();
         let focus = shown.focus.take();
-        let drawings = std::mem::take(&mut shown.options.drawings);
-        if let Some(rendered) = shown.rendered.take() {
-            show_document!(shared shown, rendered.document, glyphs);
-            shown.options.drawings = rendered.drawings;
-            shown.drawn_for = rendered.drawn_for;
-        } else {
-            let made = std::sync::Arc::new(pathlamp_core::as_written(&document));
-            shown.rendered = Some(Rendered {
-                document,
-                drawings,
-                drawn_for: shown.drawn_for,
-            });
-            show_document!(shared shown, made, glyphs);
-        }
+        let Some(Other {
+            document,
+            drawings,
+            drawn_for,
+            kept,
+        }) = shown.put_aside()
+        else {
+            return Ok(());
+        };
+        // The links are the same, by the same ids, so their URIs stay.
+        show_document!(shared shown, document, glyphs);
+        shown.written = written;
+        shown.options.drawings = drawings;
+        shown.drawn_for = drawn_for;
         // From the top: how far down the place is in the new rows is not
         // known, and the old rows would have too much of it measured.
         shown.restart();
-        self.relayout();
+        self.relayout_keeping(kept);
         if let Some(before) = before {
             self.area.show_switched(&before, rows, margin);
         }
@@ -2474,13 +2513,7 @@ pub fn follow(session: &mut Session) {
             }
             match document {
                 Some(document) => {
-                    let mut document = std::sync::Arc::new(document);
-                    shown.rendered = None;
-                    if written {
-                        let made = std::sync::Arc::new(pathlamp_core::as_written(&document));
-                        shown.rendered = Some(Rendered::unseen(document));
-                        document = made;
-                    }
+                    let document = shown.take_document(std::sync::Arc::new(document), written);
                     show_document!(shared shown, document, glyphs);
                     shown.options.drawings = drawings;
                     shown.drawn_for = drawn_for;
@@ -2658,11 +2691,13 @@ pub fn follow(session: &mut Session) {
 /// When `session` was built without [`register`].
 pub(crate) fn reweave(session: &mut Session) {
     let area = &view_state(session).area;
-    let old_shown = area.shown.clone();
-    let rendered = area.rendered.as_ref().map(|of| of.document.clone());
-    let written = rendered.is_some();
+    let (written, old_shown) = (area.written, area.shown.clone());
     // The session's, whichever way it is shown.
-    let old = rendered.or_else(|| old_shown.clone());
+    let old = if written {
+        area.other.as_ref().map(|other| other.document.clone())
+    } else {
+        old_shown.clone()
+    };
     // The same document with the same links woven in lays out the same:
     // laying out a large document again took seconds in a debug build.
     // The one the detection job wove is shown as it is: copying it took
@@ -2684,13 +2719,9 @@ pub(crate) fn reweave(session: &mut Session) {
             std::sync::Arc::new(current.into_owned())
         }
     };
-    let rendered = written.then(|| Rendered::unseen(document.clone()));
-    let document = if written {
-        std::sync::Arc::new(pathlamp_core::as_written(&document))
-    } else {
-        document
-    };
     let view = view_state(session);
+    let replaced = view.area.other.take();
+    let document = view.area.take_document(document, written);
     let glyphs = view.glyphs;
     let rows = view.active_rows().ok();
     let (top, cursor) = (view.area.global_top(), view.area.global_cursor());
@@ -2719,7 +2750,6 @@ pub(crate) fn reweave(session: &mut Session) {
         .clone()
         .filter(|id| document.links().any(|link| &link.id == id));
     let began = view.origin_rows();
-    let replaced = std::mem::replace(&mut view.area.rendered, rendered);
     show_document!(shared view.area, document, glyphs);
     view.relayout_keeping(kept);
     view.recount_origin(began);

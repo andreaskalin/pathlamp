@@ -311,7 +311,7 @@ impl Held {
 /// not the colours of the code that is rendered.
 fn shown(view: &ViewState) -> Option<Shown> {
     let area = view.area();
-    if area.is_written() {
+    if area.written {
         return None;
     }
     let path = area.path.clone()?;
@@ -399,7 +399,7 @@ pub(crate) fn listen(event_loop: &mut EventLoop) {
 pub(crate) fn paint(view: &ViewState, buffer: &mut Buffer, left: u16, rows: u16) {
     let area = view.area();
     // The spans held are of the code of the rendered view.
-    if area.is_written() {
+    if area.written {
         return;
     }
     let tokens = &view.tokens;
