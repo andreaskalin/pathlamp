@@ -39,7 +39,8 @@
 //!   left and none on the right, right on the left, centre on both with
 //!   the odd cell on the right.
 //! * Cells are laid out by the inline machinery, so emphasis, code and
-//!   links keep their classes and their source mapping. A cell that
+//!   links keep their classes and their source mapping. A cell of a
+//!   delimited file is aligned by its rules (the `field` module). A cell that
 //!   holds a line ending shows its lines joined by a space.
 //! * Separators, padding and the divider have class `table.border` or
 //!   `text` and map to no source. The divider line's source is the gap

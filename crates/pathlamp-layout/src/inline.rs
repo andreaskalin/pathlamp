@@ -36,8 +36,9 @@
 //! an escape or an entity, a spacing mark after a newline shown as a
 //! space), so the grapheme need not be in the source as it stands. Text
 //! equal to its source slice (plain text, inline HTML, footnote
-//! references) maps grapheme by grapheme; otherwise, for each character,
-//! in order:
+//! references) maps grapheme by grapheme, in every document. A field of a
+//! delimited file that differs from its source is aligned by rules of its
+//! own (see the `field` module); otherwise, for each character, in order:
 //!
 //! 1. The second character of an entity of two is from the whole entity
 //!    too, whether it joins the first (`&nGt;`) or is a grapheme of its
@@ -68,6 +69,7 @@
 //! parser strips from each end when both have one ([`code_shown`]).
 
 use crate::builder::Builder;
+use crate::field;
 use pathlamp_model::{Span, SpanKind};
 use pathlamp_text::graphemes;
 use std::ops::Range;
@@ -118,7 +120,14 @@ fn walk(b: &mut Builder<'_>, text: &str, spans: &[Span], style: Style<'_>) {
             _ => style.class,
         };
         if s.children.is_empty() {
-            for (g, range) in align(&s.text, text, source, s.kind == SpanKind::Code) {
+            let aligned = if text.get(source.clone()) == Some(s.text.as_str()) {
+                as_written(&s.text, source.start)
+            } else if b.is_delimited() {
+                field::align(&s.text, text, source)
+            } else {
+                align(&s.text, text, source, s.kind == SpanKind::Code)
+            };
+            for (g, range) in aligned {
                 b.push(g, range, class, link);
             }
         } else {
@@ -139,23 +148,25 @@ fn link_class(enclosing: &str) -> &str {
     }
 }
 
-/// Each grapheme of `rendered` with the range of `text` it came from,
-/// within `source`; see the module docs.
+/// Each grapheme of `rendered`, which is in the source as it stands from
+/// `at` on, with its range there.
+fn as_written(rendered: &str, mut at: usize) -> Vec<(&str, Range<usize>)> {
+    graphemes(rendered)
+        .map(|g| {
+            at += g.len();
+            (g, at - g.len()..at)
+        })
+        .collect()
+}
+
+/// Each grapheme of `rendered`, markdown as shown, with the range of `text`
+/// it came from, within `source`; see the module docs.
 fn align<'r>(
     rendered: &'r str,
     text: &str,
     source: Range<usize>,
     code: bool,
 ) -> Vec<(&'r str, Range<usize>)> {
-    if text.get(source.clone()) == Some(rendered) {
-        let mut at = source.start;
-        return graphemes(rendered)
-            .map(|g| {
-                at += g.len();
-                (g, at - g.len()..at)
-            })
-            .collect();
-    }
     let end = source.end;
     let mut reader = Reader::new(rendered, text, source, code);
     let mut out: Vec<(&str, Range<usize>)> = Vec::new();
