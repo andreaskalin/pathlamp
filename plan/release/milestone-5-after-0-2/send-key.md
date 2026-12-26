@@ -49,6 +49,10 @@ so that I do not type a command for something I do many times a day.
       `template` is refused as `user.send` then refuses it.
     * For Enter the second counts from the closing of the list or the last Enter, whichever is later.
     * "A send under way" is one that `view.send` started; a script's `user.send` is not.
+  * **Settled after the review, 2026-12-26:** what a script runs or feeds never ends the dropping of a key
+    the reader holds. A declared `user.send` may run for long, so for it only the second counts, not "a
+    send under way". Accepted: the pause is measured when a key is handled, so after a stall of the
+    connection longer than a second a repeat counts as a new press.
   * The message for nothing selected says how to select, by keys the profile has.
 
 ## Acceptance criteria
