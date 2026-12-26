@@ -19,13 +19,28 @@ so that a list of empty lines is of use.
 
 ## Acceptance criteria
 
-- [ ] On the row of an empty entry Enter opens the file at the line; `tab` and `shift-tab` stop
+- [x] On the row of an empty entry Enter opens the file at the line; `tab` and `shift-tab` stop
       there; a click and a hint (`f`) work; `sel.yank target=link` gives the target.
-- [ ] The focused link is seen on such a row, as on others.
-- [ ] A list with text in every entry, and links with no text in rendered markdown, are as before.
+- [x] The focused link is seen on such a row, as on others.
+- [x] A list with text in every entry, and links with no text in rendered markdown, are as before.
 
 ## Execution notes
 
 * **Crates:** pathlamp-tui, perhaps pathlamp-core. **Split roles** (P100). After
   search-finds-empty-lines.
 * **Points:** 2. **Model:** sonnet (writer), opus (implementer).
+
+## As built (2026-12-26)
+
+* `DocView::empty_entry` in `crates/pathlamp-tui/src/link.rs` is the one place that knows of the
+  cell; stepping, following, hints, clicks and drawing read it. The laid-out text has no cell, so
+  nothing copies, searches or measures it.
+* An entry of only zero-width characters has the cell too. Not so a file name of only such
+  characters below an expanded directory: noted in the code, not worth a story.
+* The orchestrator mended two premises in the writer's tests: a list of results cannot be shown
+  without wrapping today (wrap-off-in-results), and the first step in the list is to entry 1.
+* Also found: filter-key-asks.
+
+**Verified** 2026-12-26 by the orchestrator: `xtask red` 3 of 3; `ci --affected` passed, and after
+it only a comment changed; an opus review before the merge compared some 120,000 random steps with
+0.2.0 and with the same list without empty entries: no fault but the file name above.

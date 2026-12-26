@@ -28,7 +28,7 @@ published moves on in the same way.
 * [ ] [A test program that dies says how, and the one on macOS is explained](milestone-5-after-0-2/test-program-died-on-macos.md) — 3 pts (found 2026-12-24 by CI on macOS; split roles)
 * [ ] [A request that searches does not hold the viewer](milestone-5-after-0-2/requests-never-hold-the-viewer.md) — 5 pts (split from search-does-not-freeze, 2026-12-24; after 0.2.0; after keys-never-wait-for-a-search; split roles)
 * [ ] [`search.matches` has a limit and says so](milestone-5-after-0-2/search-matches-limit.md) — 2 pts (split from search-does-not-freeze, 2026-12-24; after 0.2.0; split roles)
-* [ ] [An empty line in a list of results can be opened](milestone-5-after-0-2/empty-entry-opens.md) — 2 pts (found 2026-12-25 by the review of search-finds-empty-lines; older; split roles)
+* [x] [An empty line in a list of results can be opened](milestone-5-after-0-2/empty-entry-opens.md) — 2 pts (found 2026-12-25 by the review of search-finds-empty-lines; older; split roles)
 * [ ] [The format check does not grow out of a Windows command line](milestone-5-after-0-2/fmt-in-parts.md) — 1 pts (found 2026-12-24; split roles)
 * [ ] [Ptyxis, GNOME Terminal and other VTE terminals show what they can](milestone-5-after-0-2/vte-terminals.md) — 2 pts (Andreas, 2026-12-24; split roles)
 * [ ] [A copy that a VTE terminal drops is not called a copy](milestone-5-after-0-2/copy-refused-in-vte.md) — 2 pts (found 2026-12-24 by vte-terminals; older; after vte-terminals; split roles)
