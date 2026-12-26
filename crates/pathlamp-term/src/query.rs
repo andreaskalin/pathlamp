@@ -34,7 +34,8 @@
 //! `VTE(version)` to XTVERSION says what `VTE_VERSION` says to
 //! [`crate::detect`], where that variable is missing, as over ssh, and
 //! counts only where the variable would: DA1 listing 52 still wins over
-//! what it says of OSC 52. Everything else is
+//! what it says of OSC 52. A reply naming another terminal takes back
+//! what an inherited variable said of OSC 52. Everything else is
 //! recorded in the report's [`QueryReport`] for the detections that
 //! interpret it (colour depth); the OSC 11 reply decides the
 //! background, light or dark.
@@ -464,6 +465,13 @@ impl Engine {
                 if vte.and_then(vte_number).is_some() && sources.osc52 == Source::Default {
                     set_value(&mut caps.osc52, &mut sources.osc52, false);
                 }
+                // A terminal started from a VTE one inherits its
+                // variable: a reply naming another takes back what the
+                // variable said of OSC 52. Where VTE may be, `env` is
+                // only ever that.
+                if report.may_be_vte && names_no_vte(&text) && sources.osc52 == Source::Env {
+                    (caps.osc52, sources.osc52) = (false, Source::Default);
+                }
                 if vte.is_some_and(is_capable_vte) {
                     add_value(&mut caps.italic, &mut sources.italic, true);
                     add_value(&mut caps.strikethrough, &mut sources.strikethrough, true);
@@ -629,6 +637,13 @@ fn implies_truecolor(version: &str) -> bool {
 /// same number as `VTE_VERSION`.
 fn vte_version(answer: &str) -> Option<&str> {
     answer.strip_prefix("VTE(")?.strip_suffix(')')
+}
+
+/// Whether an XTVERSION answer names a terminal, and it is not VTE. One
+/// that begins with `VTE` and is malformed is no other terminal.
+fn names_no_vte(answer: &str) -> bool {
+    let name = answer.split(['(', ' ']).next().unwrap_or("");
+    !name.is_empty() && !answer.starts_with("VTE")
 }
 
 /// Whether a terminal whose `TERM` is `term` is asked at all. The whole

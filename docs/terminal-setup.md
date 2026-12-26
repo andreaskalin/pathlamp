@@ -137,6 +137,8 @@ VTE, it refuses the copy, sends nothing and tells you. `pathlamp caps`
 then shows `osc52: false (env)`, and `pathlamp ctl term.caps` the source
 `query` where the reply told. A later VTE that lists OSC 52 among what
 it can do gets the copy.
+So does a terminal started from a VTE one, which inherits `VTE_VERSION`,
+once its reply names it as something else.
 
 With the policy `osc52+native` the native program still copies.
 

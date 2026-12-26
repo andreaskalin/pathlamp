@@ -395,7 +395,8 @@ pub struct Overrides {
 ///   among them.
 /// * VTE of any version reads OSC 52 and does nothing with it: where the
 ///   variable counts, `osc52` is `false` from `env`, a known lack and not
-///   the default.
+///   the default. A reply that names another terminal takes that back
+///   ([`crate::query`]).
 /// * Title: the window title (OSC 2) and xterm's title stack; claimed by
 ///   xterm-like and modern terminals and by the multiplexers, not by the
 ///   console class (`linux`, `ansi`, `vt*`) or `dumb`, nor assumed
