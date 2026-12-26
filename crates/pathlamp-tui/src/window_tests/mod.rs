@@ -54,6 +54,7 @@
 
 mod bottom;
 mod column;
+mod drawings;
 mod first_frame;
 mod jumps;
 mod links;
