@@ -30,15 +30,15 @@ so that I know which way a line goes without leaning forward.
 
 ## Acceptance criteria
 
-- [ ] An arrow in each of the four directions is drawn with the larger mark; so
+- [x] An arrow in each of the four directions is drawn with the larger mark; so
       are inheritance in each direction it is drawn in, composition and
       aggregation; none of the small ones is left in a drawing of any type.
-- [ ] A label with each of the ten small marks in it keeps them: of a node, a
+- [x] A label with each of the ten small marks in it keeps them: of a node, a
       line, a group, a participant, a message, a class member, a gantt task and
       a title.
-- [ ] With ASCII glyphs the drawings are those of before.
-- [ ] The rows have the width they had, and the same roles.
-- [ ] The screen, `pathlamp render` and `doc.draw` show the larger marks.
+- [x] With ASCII glyphs the drawings are those of before.
+- [x] The rows have the width they had, and the same roles.
+- [x] The screen, `pathlamp render` and `doc.draw` show the larger marks.
 
 ## Execution notes
 
@@ -49,3 +49,8 @@ so that I know which way a line goes without leaning forward.
 * **Depends on:** mermaid-diagrams.
 * **Split roles** (P100).
 * **Points:** 2. **Model:** sonnet.
+
+**Verified** 2026-12-26 by the orchestrator: the diff read; `xtask red` 3 of
+3; the full `ci` at `13a32346`; every type of diagram looked at as
+`pathlamp render` prints it. A look in kitty, tmux and zellij, in both
+themes, is Andreas's.

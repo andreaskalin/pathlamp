@@ -20,15 +20,15 @@ so that a look at the help or at another file does not undo it.
 
 ## Acceptance criteria
 
-- [ ] A JSON, a JSON Lines and an XML file that `=` was pressed on is shown as
+- [x] A JSON, a JSON Lines and an XML file that `=` was pressed on is shown as
       it was left after the help, after another document and back, and after
       a close, on its place; with `format.auto` on and off, formatted and as
       written.
-- [ ] A large file whose plan is made by a job is formatted again when one
+- [x] A large file whose plan is made by a job is formatted again when one
       comes back, without another `=`; the job is not started twice.
-- [ ] A file that has become invalid meanwhile is shown as written, with the
+- [x] A file that has become invalid meanwhile is shown as written, with the
       reason; the choice holds and it is formatted when it is valid again.
-- [ ] A file without a choice follows `format.auto`.
+- [x] A file without a choice follows `format.auto`.
 
 ## Execution notes
 
@@ -40,3 +40,11 @@ so that a look at the help or at another file does not undo it.
 * **Commands:** `view.format`.
 * **Split roles** (P100).
 * **Model:** opus.
+
+**Verified** 2026-12-26 by the orchestrator: the diff read; `xtask red` 5 of
+5; an opus review with 200 walks of 9,000 steps against a second model of the
+choice, no defect; the full `ci` at `13a32346`, together with
+markdown-as-written and diagram-arrows; tried in tmux. Two older tests, of
+which one in `back_keeps_place_told.rs`, had the rule that the choice ends
+with the document: they now reach the other view by `format.auto`. Mended
+beside it: a "not formatted" message that stayed over the next document.
