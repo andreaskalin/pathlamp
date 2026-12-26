@@ -68,7 +68,7 @@ so that the keys of `less` do not leave me without what the other profiles have.
 * From the review: a link beside the screen is not followed; in a list a selected entry that is out of sight
   counts as none, in every profile; a hint opens its own entry.
 * The less key sheet has two more rows, and scrolls at 80x24.
-* To be tried by Andreas (P121): the demo of 2026-12-26, section 9. Filed: tab-selects-what-is-seen.
+* To be tried by Andreas (P121): the demo of 2026-12-26, section 8. Filed: tab-selects-what-is-seen.
 
 **Verified** 2026-12-26 by the orchestrator: `xtask red` 9 of 9; the opus review with random walks (vi and
 emacs against `main`: no difference but the longer help); the full `ci` at `c93ebffb` with
