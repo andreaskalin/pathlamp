@@ -164,7 +164,7 @@ impl Drawings {
                 diagrams.measure(document, width, measured, glyphs);
                 return (diagrams.look().0, false);
             };
-            jobs.collect();
+            // Not collected here: whoever turns the session has done it.
             let came = drawings.settle(jobs);
             let diagrams = drawings.diagrams(document, jobs);
             diagrams.measure(document, width, measured, glyphs);
