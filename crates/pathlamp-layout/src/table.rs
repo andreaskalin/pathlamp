@@ -243,7 +243,7 @@ pub(crate) fn lay_out(b: &mut Builder<'_>, text: &str, block: &Block) {
     b.tables.push(TableLayout {
         block: block.id.clone(),
         stage,
-        width: 0,
+        width: b.context_width() + chrome + widths.iter().sum::<usize>(),
         frozen,
     });
     let rows: Vec<Vec<Vec<Rendered>>> = cells.unwrap_or_else(|| {
