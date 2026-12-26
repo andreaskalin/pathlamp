@@ -46,21 +46,16 @@
 //!
 //! # Ranges
 //!
-//! comrak's inline positions are used and verified: every range is moved
-//! onto character boundaries and clamped into its parent's range (the
-//! block, or the enclosing span) and after the previous sibling, so no
-//! input yields an invalid range. Where comrak is wrong the ranges are
-//! repaired from the source text:
+//! comrak's inline positions are used: every range is moved onto character
+//! boundaries and clamped into its parent's range (the block, or the
+//! enclosing span) and after the previous sibling, so no input yields an
+//! invalid range. Two kinds of node have another range here than comrak
+//! gives them:
 //!
 //! * the text of an escaped punctuation character (`\*`) starts after
 //!   its backslash in comrak; the backslash is included;
-//! * a break is recomputed: its line ending is the first one after the
-//!   previous sibling, and a hard break reaches back over the backslash
-//!   or all trailing spaces (comrak's range is empty or a space short
-//!   after some inputs, notably with CRLF);
-//! * a code span ends with the next backtick run of the length of its first
-//!   one, which only matters where comrak's place for it is wrong (see
-//!   `anchor_literal`).
+//! * a hard break of more than two spaces starts at the last two in comrak;
+//!   all of them are included.
 //!
 //! The indent of a line is no text, and neither is the prefix of a quote. A
 //! link's, an image's, a code span's or a tag's source holds those of the
@@ -128,11 +123,7 @@ impl Ctx<'_> {
                     });
                     offsets.0 = self.include_escape(offsets.0, lo);
                 }
-                NodeValue::SoftBreak => offsets = self.break_offsets(lo, within.end.offset, false),
-                NodeValue::LineBreak => offsets = self.break_offsets(lo, within.end.offset, true),
-                NodeValue::Code(c) => {
-                    offsets.1 = self.code_end(offsets.0, c.num_backticks, offsets.1);
-                }
+                NodeValue::LineBreak => offsets.0 = self.include_spaces(offsets.0, lo),
                 _ => {}
             }
             let range = self.fit(offsets, floor, within);
@@ -152,11 +143,7 @@ impl Ctx<'_> {
                 NodeValue::SoftBreak => Span::line_break(range, false),
                 NodeValue::LineBreak => Span::line_break(range, true),
                 NodeValue::Code(c) => {
-                    // comrak turns the `\n` of a CRLF into a space and keeps
-                    // the `\r`: where the places were not put right, and the
-                    // text with them, it is taken out here.
-                    Span::new(SpanKind::Code, range, c.literal.replace('\r', ""))
-                        .with_class("code.inline")
+                    Span::new(SpanKind::Code, range, c.literal.as_str()).with_class("code.inline")
                 }
                 NodeValue::HtmlInline(h) => {
                     Span::new(SpanKind::Text, range, h.as_str()).with_class("html.inline")
@@ -330,56 +317,16 @@ impl Ctx<'_> {
         if escaped { start - 1 } else { start }
     }
 
-    /// The source of the break after the previous sibling, which ends at
-    /// `lo`: only trailing spaces or a backslash can lie before the line
-    /// ending. comrak's own break positions are off after some inputs
-    /// (an empty range, or a range one space short). At the parent's end,
-    /// `hi`, no source is left for a break: it is not searched for past it,
-    /// again for every sibling.
-    fn break_offsets(&self, lo: usize, hi: usize, hard: bool) -> (usize, usize) {
-        if lo >= hi {
-            return (hi, hi);
+    /// comrak starts a hard break of more than two spaces two spaces before
+    /// the line ending. Move `start` back over all of them.
+    fn include_spaces(&self, start: usize, floor: usize) -> usize {
+        let s = self.read.as_bytes();
+        // Otherwise it starts with a backslash, and that is all of it.
+        if s.get(start) != Some(&b' ') || start < floor {
+            return start;
         }
-        let s = self.text.text();
-        let nl = s[lo..].find(['\n', '\r']).map_or(s.len(), |i| lo + i);
-        let end = if s[nl..].starts_with("\r\n") {
-            nl + 2
-        } else {
-            (nl + 1).min(s.len())
-        };
-        let mut start = nl;
-        if hard {
-            if start > lo && s.as_bytes()[start - 1] == b'\\' {
-                start -= 1;
-            } else {
-                while start > lo && s.as_bytes()[start - 1] == b' ' {
-                    start -= 1;
-                }
-            }
-        }
-        (start, end)
-    }
-
-    /// The end of a code span is off where its start is (see
-    /// [`Ctx::anchor_literal`]). The span ends with the next backtick run of
-    /// exactly `ticks` backticks after its opening run at `start`; keep
-    /// comrak's `end` if there is none.
-    fn code_end(&self, start: usize, ticks: usize, end: usize) -> usize {
-        let s = self.text.text();
-        let open = s[start..].bytes().take_while(|&b| b == b'`').count();
-        if open != ticks {
-            return end;
-        }
-        let mut at = start + open;
-        while let Some(i) = s[at..].find('`') {
-            let run_start = at + i;
-            let run = s[run_start..].bytes().take_while(|&b| b == b'`').count();
-            if run == ticks {
-                return run_start + run;
-            }
-            at = run_start + run;
-        }
-        end
+        let spaces = s[floor..start].iter().rev().take_while(|&&b| b == b' ');
+        start - spaces.count()
     }
 
     /// Turn byte offsets into a range inside `within` and not before
