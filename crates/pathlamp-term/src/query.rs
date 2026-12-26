@@ -333,8 +333,12 @@ impl Engine {
     }
 
     /// The query for the cell size, if the terminal was resized since
-    /// the last one and has said that it shows pictures.
+    /// the last one and has said that it shows pictures; not before the
+    /// batch is over, which may still say so.
     fn ask_again(&mut self, now: Instant) -> Option<Vec<u8>> {
+        if self.batch_deadline(now).is_some() {
+            return None;
+        }
         let resized = std::mem::take(&mut self.resized);
         if !resized || self.report.sources.images != Source::Query {
             return None;
