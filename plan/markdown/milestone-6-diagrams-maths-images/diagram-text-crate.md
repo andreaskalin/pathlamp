@@ -39,3 +39,30 @@ so that every client can show it.
 * **Depends on:** drawing-study.
 * **Split roles** (P100).
 * **Model:** opus.
+
+## As built (2026-12-26)
+
+* `mermaid.rs` alone names the library; `stand_in.rs` guards the labels.
+  The library drops accents, joiners and selectors, so such a grapheme
+  goes in as one character of its width and is put back afterwards. A
+  control character shows as its caret form.
+* **`needs` is always a width the diagram was drawn at.** The library's
+  own number is a guess (one or two cells short in many samples, up to
+  six). At most two guesses are tried, then its widest, 1000 cells: up to
+  four drawings more.
+* **Time**, release: ordinary diagrams 0.1–2 ms, large real ones 5–85 ms,
+  the hardest found (150 edges, 100 nodes) 0.2 s, and 0.4 s when it has
+  to find `needs`. A debug build takes 4 s and 13 s for those. It cannot
+  be cancelled, so it runs in a job.
+* **Limits:** 64 KiB of source, 200 nodes, 150 edges, 50 participants,
+  1000 messages or tasks. More than 200 `subgraph` words are refused
+  before the library: nested thousands deep in an ER diagram they used up
+  a thread's stack, which ends the program.
+* **Panics:** none in 1.7 million changed diagrams with overflow checks
+  on. The crate catches none itself; a job does.
+* `TooLarge` also means that a line found no way at this width. A wider
+  window can help, so a client asks again when its width changes.
+* **Not drawn:** pie, mind map and the other types the library refuses,
+  and the colours, links and emphasis of a source. In Unicode the bars of
+  a gantt chart look alike whether done, active or critical; in ASCII
+  they differ, but a milestone is `?`.
