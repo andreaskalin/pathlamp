@@ -2151,9 +2151,11 @@ doing its job: it cannot tell the agent's own child from another program
 that took the pane. It does not look beyond the viewer's own session
 (`-s`, not `-a`).
 
- It is kept in memory beside the target and template of
+The pairing is kept in memory beside the target and template of
 the last send, never on disk, and is gone when the viewer quits; setting
-it again replaces it, and `config.reload` leaves it as it is. With
+it again replaces it, and `config.reload` leaves it as it is. Of several
+pairings under way the newest that succeeds holds; one that is refused,
+fails or is cancelled changes nothing. With
 `tool` alone it returns that tool's pane (or null), with no parameter
 `panes`, every tool that has one. Two viewers started from the same
 configuration each have their own. For one send, or for a script, every
@@ -2416,7 +2418,11 @@ only, and dropped when the prompt closes.
 The pane is listed again right before the paste. If it is gone, or runs
 another command than its row showed (the agent has quit and left a shell),
 nothing is sent and it is not paired: the status line says why, and the list
-is read again for another pick. Outside zellij and tmux, and inside both at
+is read again. No row is selected then, so that an `enter` held down or
+pressed twice does not send to the shell the agent left, or to the row that
+took its place: `down` selects the first row, `up` the last, and typing the
+first that matches. Until then `enter` sends nothing, as it does before the
+rows are on the screen. Outside zellij and tmux, and inside both at
 once, there is no list: the command is 1001 (`send.no_pane_list`), and the
 pane is set with `user.send_pane`.
 

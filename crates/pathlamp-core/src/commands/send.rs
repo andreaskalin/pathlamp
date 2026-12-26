@@ -373,7 +373,8 @@ pub(super) fn register_pane(registry: &mut Registry) -> Result<(), RegisterError
              its command; a tmux `pane` that is not `%N` is first resolved to its id by `tmux \
              display-message -p -t PANE '#{pane_id}'` and the id is paired; the job's result \
              is `tool`, `pane`, `command` and `directory`; 1004 `send.pane_gone`, 1001 \
-             `send.own_pane`, 1004 `send.panes_unreadable`, and nothing is set then. With `tool` \
+             `send.own_pane`, 1004 `send.panes_unreadable`, and nothing is set then; of several \
+             pairings under way the newest that succeeds holds. With `tool` \
              alone it returns that tool's pane, or null; \
              with neither it returns `panes`, every tool with a pane set. The pane is checked as \
              a send checks it: empty, starting with `-`, with a control character, a zellij id \
