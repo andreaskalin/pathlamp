@@ -43,7 +43,10 @@
 //! (one that never does) and `panic-beside-a-resume`; `panic-limit=MS` is
 //! `lifecycle::limit_panic` with that time. In `panic-beside-a-late-frame`
 //! that other frame ends once the terminal is given back past it, and the
-//! process when a line is typed.
+//! process when a line is typed. `signal-in-panic` sends this process
+//! `SIGTERM` in the hook of the next panic, and `panic-in-the-end` panics in
+//! a frame during the clean-up of an end by `SIGTERM` that was forced past
+//! it, which ends when a line is typed.
 //! It accepts `--no-query`, which the harness passes by default, and
 //! ignores it.
 
@@ -511,6 +514,31 @@ fn panic_beside_a_late_frame() -> ! {
     panic!("the main thread panics beside another")
 }
 
+/// Sends this process `SIGTERM` in the hook of the next panic, and gives the
+/// signal thread time to receive it there.
+fn signal_in_the_next_panic() {
+    lifecycle::on_panic(|| {
+        let _ = signals::send(std::process::id(), Signal::Term);
+        thread::sleep(Duration::from_millis(200));
+    });
+}
+
+/// Panics in a frame once the terminal is given back past it for
+/// `SIGTERM`, whose clean-up then waits for a line.
+fn panic_in_the_end() -> io::Result<()> {
+    let (given_back, go_on) = mpsc::channel();
+    lifecycle::on_signal_exit(move || {
+        let _ = given_back.send(());
+        let _ = io::stdin().read_line(&mut String::new());
+    });
+    frame::draw_terminal(&caps(), |_| {
+        signals::send(std::process::id(), Signal::Term)?;
+        let _: Result<(), _> = go_on.recv();
+        panic!("the main thread panics in the end")
+    })
+    .map(drop)
+}
+
 /// Panics while the signal thread takes the terminal again for a
 /// `SIGCONT`, whose redraw ends after [`HOLD`].
 fn panic_beside_a_resume() -> io::Result<()> {
@@ -676,6 +704,11 @@ fn main() -> ExitCode {
             "panic-beside-a-frame" => panic_beside_a_frame(),
             "panic-beside-a-stuck-frame" => panic_beside_a_stuck_frame(),
             "panic-beside-a-late-frame" => panic_beside_a_late_frame(),
+            "signal-in-panic" => {
+                signal_in_the_next_panic();
+                Ok(())
+            }
+            "panic-in-the-end" => panic_in_the_end(),
             "panic-beside-a-resume" => panic_beside_a_resume(),
             "caught-frame-panic" => {
                 catch_a_panic_in_a_frame();
@@ -741,7 +774,7 @@ fn main() -> ExitCode {
             _ if step.starts_with("title=") => title::set(&step["title=".len()..]),
             _ => {
                 eprintln!(
-                    "usage: pathlamp-term-fixture [--no-query] [enter|leave|mouse|mouse-on|mouse-off|in-place|no-paste|print|frame|worker-panic|panic|hostile-worker-panic|hostile-panic|title-allow|title=TEXT|limit=MS|stuck-frame|held-frame=MS|held-output=MS|slow-end|cell=WxH|text-frame|picture|half-picture|clean-up|frame-panic|cut-frame-panic|caught-frame-panic|panic-beside-a-frame|panic-beside-a-stuck-frame|panic-beside-a-late-frame|panic-beside-a-resume|panic-limit=MS|frame-worker-panic|turn-panic=BYTES|turn-worker-panic=BYTES|show|hold|keys|keys-beside-a-document]..."
+                    "usage: pathlamp-term-fixture [--no-query] [enter|leave|mouse|mouse-on|mouse-off|in-place|no-paste|print|frame|worker-panic|panic|hostile-worker-panic|hostile-panic|title-allow|title=TEXT|limit=MS|stuck-frame|held-frame=MS|held-output=MS|slow-end|cell=WxH|text-frame|picture|half-picture|clean-up|frame-panic|cut-frame-panic|caught-frame-panic|panic-beside-a-frame|panic-beside-a-stuck-frame|panic-beside-a-late-frame|signal-in-panic|panic-in-the-end|panic-beside-a-resume|panic-limit=MS|frame-worker-panic|turn-panic=BYTES|turn-worker-panic=BYTES|show|hold|keys|keys-beside-a-document]..."
                 );
                 return ExitCode::from(2);
             }

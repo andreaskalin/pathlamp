@@ -345,8 +345,16 @@ pub fn entered() -> bool {
 ///
 /// Calling it while already entered does nothing. If it fails part way,
 /// [`leave`] still undoes what was done.
+///
+/// Refused after a panic of that thread that came while the terminal was
+/// locked, in the middle of a frame for example, and was caught.
 pub fn enter() -> io::Result<()> {
     let mut state = lock_to_switch();
+    if PANICKED.load(Ordering::SeqCst) {
+        return Err(io::Error::other(
+            "the terminal was given back for a panic, for good",
+        ));
+    }
     if !state.guarded {
         guard()?;
         state.guarded = true;

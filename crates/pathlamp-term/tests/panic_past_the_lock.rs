@@ -68,3 +68,36 @@ fn a_terminal_given_back_past_the_lock_is_not_entered_again() {
     assert_eq!(status.exit_code(), 1, "{output:?}");
     assert_eq!(output.matches("\x1b[?1049h").count(), 1, "{output:?}");
 }
+
+// A signal that ends the process at the same time.
+
+/// Whichever of the two ends the process, both have the message on the
+/// shell's screen: the signal waits for the lock of the thread that panics.
+#[test]
+fn guard_a_signal_in_the_hook_of_a_panic_does_not_give_the_terminal_back_again() {
+    for panic in ["frame-panic", "panic-beside-a-stuck-frame"] {
+        let harness = start(&["title-allow", "enter", "signal-in-panic", panic]);
+        let status = harness.wait_exit(TIMEOUT).unwrap();
+        let output = output(&harness);
+        assert!([101, 143].contains(&status.exit_code()), "{status:?}");
+        assert_eq!(harness.modes().unwrap(), RESTORED, "{output:?}");
+        assert_eq!(output.matches(LEAVE).count(), 1, "{output:?}");
+        assert_eq!(output.matches("\x1b[23;2t").count(), 1, "{output:?}");
+        let (_, after) = output.split_once(LEAVE).unwrap();
+        assert!(after.contains("the main thread panics"), "{output:?}");
+    }
+}
+
+/// The status is that of the signal.
+#[test]
+fn guard_a_panic_in_a_frame_during_the_end_does_not_give_the_terminal_back_again() {
+    let harness = start(&["title-allow", "enter", "limit=200", "panic-in-the-end"]);
+    wait(&harness, |output| output.contains("panics in the end"));
+    harness.send_raw(b"\r").unwrap();
+    let status = harness.wait_exit(TIMEOUT).unwrap();
+    let output = output(&harness);
+    assert_eq!(status.exit_code(), 143, "{output:?}");
+    assert_eq!(harness.modes().unwrap(), RESTORED, "{output:?}");
+    assert_eq!(output.matches(LEAVE).count(), 1, "{output:?}");
+    assert_eq!(output.matches("\x1b[23;2t").count(), 1, "{output:?}");
+}
