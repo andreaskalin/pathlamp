@@ -173,6 +173,28 @@ mod tests {
     }
 
     #[test]
+    fn a_pairing_is_told_by_its_pane_and_command_and_a_pane_list_is_not() {
+        let paired = done(
+            json!({"tool": "zellij", "pane": "terminal_2", "command": "claude",
+            "directory": "/"}),
+        );
+        assert_eq!(
+            message(&paired).as_deref(),
+            Some("paired with terminal_2 (claude)")
+        );
+        let unnamed = done(json!({"tool": "zellij", "pane": "terminal_2", "command": ""}));
+        assert_eq!(message(&unnamed).as_deref(), Some("paired with terminal_2"));
+        assert_eq!(message(&done(json!({"panes": [], "path": "p"}))), None);
+    }
+
+    #[test]
+    fn a_refusal_of_a_send_is_told_with_its_message() {
+        let error = json!({"command": "user.send_tmux", "state": "error",
+            "error": {"code": 1004, "message": "gone\nmore", "data": {"kind": "send.pane_gone"}}});
+        assert_eq!(message(&error).as_deref(), Some("gone"));
+    }
+
+    #[test]
     fn other_errors_and_cancellations_say_nothing() {
         let error = json!({"command": "user.x", "state": "error",
             "error": {"code": 1000, "message": "m", "data": {"kind": "x"}}});
