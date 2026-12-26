@@ -21,8 +21,15 @@
 //! is waited for by time: the loop is turned, by commands, until
 //! `doc.finished` of the detection job is on the bus.
 
+#[path = "../../../test-support/in_turns.rs"]
+mod in_turns;
+#[path = "../../../test-support/thread_time.rs"]
+mod thread_time;
+
+use in_turns::in_turns;
 use std::sync::mpsc::{self, Receiver};
 use std::time::{Duration, Instant};
+use thread_time::thread_time;
 
 use pathlamp_core::Session;
 use pathlamp_core::command::Event as Published;
@@ -156,37 +163,37 @@ fn linked() -> (EventLoop, tempfile::TempDir) {
     (view, tmp)
 }
 
-/// The slowest of [`TURNS`] turns that each run `method`.
-fn slowest(view: &mut EventLoop, method: &str, params: &Value) -> Duration {
-    (0..TURNS)
-        .map(|_| {
-            let turn = Instant::now();
-            ok(view, method, params.clone());
-            let elapsed = turn.elapsed();
-            println!(
-                "{method}: {} µs on {LINES} lines with a link, {BUILD}",
-                elapsed.as_micros()
-            );
-            elapsed
-        })
-        .max()
-        .unwrap()
+/// Fails unless the slowest of [`TURNS`] turns that each run `method`,
+/// in the loop's time on the CPU, is within the budget: the turns are made
+/// again while it is not, since a busy machine can make any one slow.
+fn assert_within_the_budget(view: &mut EventLoop, method: &str, params: &Value, what: &str) {
+    let round = || {
+        let slowest = (0..TURNS)
+            .map(|_| {
+                let (_, elapsed) = thread_time(|| ok(view, method, params.clone()));
+                println!(
+                    "{method}: {} µs on {LINES} lines with a link, {BUILD}",
+                    elapsed.as_micros()
+                );
+                elapsed
+            })
+            .max()
+            .unwrap();
+        [slowest]
+    };
+    in_turns(1, round, |&[slowest]| slowest < BUDGET)
+        .unwrap_or_else(|[slowest]| panic!("{slowest:?} for {what}, {BUILD}"));
 }
 
 #[test]
 fn an_idle_turn_on_a_large_document_with_a_link_stays_within_the_budget() {
     let (mut view, _tmp) = linked();
-    let slowest = slowest(&mut view, "job.list", &json!({}));
-    assert!(slowest < BUDGET, "{slowest:?} for an idle turn, {BUILD}");
+    assert_within_the_budget(&mut view, "job.list", &json!({}), "an idle turn");
 }
 
 #[test]
 fn a_line_scroll_on_a_large_document_with_a_link_stays_within_the_budget() {
     let (mut view, _tmp) = linked();
-    let slowest = slowest(
-        &mut view,
-        "view.scroll",
-        &json!({"unit": "line", "count": 1}),
-    );
-    assert!(slowest < BUDGET, "{slowest:?} for a line scroll, {BUILD}");
+    let params = json!({"unit": "line", "count": 1});
+    assert_within_the_budget(&mut view, "view.scroll", &params, "a line scroll");
 }

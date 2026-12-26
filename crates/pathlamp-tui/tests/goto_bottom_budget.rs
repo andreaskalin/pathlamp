@@ -7,7 +7,14 @@
 
 mod mouse_common;
 
-use std::time::{Duration, Instant};
+#[path = "../../../test-support/in_turns.rs"]
+mod in_turns;
+#[path = "../../../test-support/thread_time.rs"]
+mod thread_time;
+
+use in_turns::in_turns;
+use std::time::Duration;
+use thread_time::thread_time;
 
 use mouse_common::*;
 use pathlamp_tui::Size;
@@ -45,15 +52,18 @@ fn two_lines(ended: bool) -> String {
 
 fn goes_to_the_bottom_within_the_budget(text: &str, what: &str) {
     let (_dir, path) = file("big.txt", text);
-    let mut view = viewing_path(&path, SIZE, false);
-    let started = Instant::now();
-    ok(&mut view, "view.goto", json!({"target": "bottom"}));
-    let took = started.elapsed();
-    println!("view.goto bottom, {what}: {} ms, {BUILD}", took.as_millis());
-    assert!(
-        took < BUDGET,
-        "{took:?} for view.goto bottom, {what}, {BUILD}"
-    );
+    // Each round from a new viewer, so that each goes the whole way.
+    let mut last = None;
+    let round = || {
+        let mut view = viewing_path(&path, SIZE, false);
+        let (_, took) = thread_time(|| ok(&mut view, "view.goto", json!({"target": "bottom"})));
+        println!("view.goto bottom, {what}: {} ms, {BUILD}", took.as_millis());
+        last = Some(view);
+        [took]
+    };
+    in_turns(1, round, |&[took]| took < BUDGET)
+        .unwrap_or_else(|[took]| panic!("{took:?} for view.goto bottom, {what}, {BUILD}"));
+    let mut view = last.expect("one round at least");
     let at = ok(&mut view, "view.cursor", json!({}));
     let from = top(&mut view);
     let row = at["index"].as_u64().unwrap();

@@ -19,7 +19,11 @@
 //! copy that ends the cursor mode leaves it at the start of the selection
 //! (`ViewState::go_to_selection_start`, release 2 panes-keep-match), and the
 //! session's place in its line holds until the cursor leaves the line
-//! (`Position::same_place`, release 2 resize-keeps-match, panes-keep-match).
+//! (`Position::same_place`, release 2 resize-keeps-match, panes-keep-match),
+//! and a prompt that opens leaves the cursor mode as it is
+//! (`leave_unfocused`, release 5 prompt-keeps-the-selection), and only the
+//! search prompt has a search being typed (`search_mode::classify`, the
+//! same story).
 //!
 //! The terminal front-end: the view commands, and the clients that show
 //! the view as front ends of the core's main loop.

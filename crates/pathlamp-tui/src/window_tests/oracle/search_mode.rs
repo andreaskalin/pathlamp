@@ -11,8 +11,8 @@
 //! began at, and the match); the prompt says it was a search
 //! ([`crate::window_tests::oracle::prompt::take_searched`]).
 //!
-//! The search prompt keeps the mode while it is open ([`crate::window_tests::oracle::column`]
-//! leaves it for the other prompts). While the line is typed the column
+//! The mode stays while the search prompt is open, as for any prompt
+//! ([`crate::window_tests::oracle::column`]). While the line is typed the column
 //! cursor is where it was, if its row is on the screen the search
 //! scrolls to; it moves to the match when the search is accepted and on
 //! `n` and `N`, and cancelling puts it and the view back. The text
@@ -61,7 +61,7 @@ pub(crate) struct Began {
 pub(crate) enum Moved {
     /// A jump of any other kind.
     Jump,
-    /// A search within the document; `typing` while the prompt is open.
+    /// A search within the document; `typing` while the search prompt is open.
     Search { typing: bool, row: usize },
 }
 
@@ -74,7 +74,7 @@ pub(crate) fn classify(session: &mut Session) -> Moved {
         (list["index"].as_u64().unwrap_or(0), entries)
     });
     let searched = crate::window_tests::oracle::prompt::take_searched(session);
-    let typing = crate::window_tests::oracle::prompt::is_open(session);
+    let typing = crate::window_tests::oracle::prompt::is_searching(session);
     let view = session
         .state_mut::<ViewState>()
         .expect("the session has the view extension (pathlamp_tui::register)");

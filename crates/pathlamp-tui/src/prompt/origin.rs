@@ -6,7 +6,7 @@
 //! and shown once the view has followed the session. A prompt opened over a
 //! search prompt has the place that search began at. The session's cursor
 //! goes back where it was in its line, which the view does not know outside
-//! the cursor mode; the mode stays off.
+//! the cursor mode; the mode, on or off, stays as it is.
 
 use std::sync::Arc;
 

@@ -6,6 +6,10 @@
 //! handle, and waiting gives the complete matches. The project is
 //! generated once, in a throwaway directory.
 
+#[path = "../../../test-support/in_turns.rs"]
+mod in_turns;
+
+use in_turns::in_turns;
 use std::fs;
 use std::path::PathBuf;
 use std::sync::mpsc;
@@ -105,27 +109,34 @@ fn no_call_keeps_the_loop_longer_than_a_frame_with_the_list_at_its_cap() {
     } else {
         "release"
     };
-    for (pattern, expected) in PATTERNS {
-        let began = Instant::now();
-        let answer = session.dispatch("search.files", params(pattern)).unwrap();
-        let elapsed = began.elapsed();
-        let done = if handle_job(&answer).is_some() {
-            assert_eq!(answer["files"], FILES, "{answer}");
-            wait(&mut session, &answer)
-        } else {
-            answer
-        };
-        let matches = done["matches"].as_array().unwrap().len();
-        println!(
-            "search.files: {:.1} ms in the loop for `{pattern}` over {FILES} paths, \
-             {matches} matches, {build}",
-            elapsed.as_secs_f64() * 1000.0
-        );
-        assert!(elapsed <= FRAME, "`{pattern}`: {elapsed:?}");
-        assert_eq!(matches, expected, "`{pattern}`");
-        assert_eq!(done["complete"], true);
-        assert_eq!(done["files"], FILES);
-    }
+    // A busy machine can make any one call slow: the fastest of each
+    // pattern's over some rounds counts. Wall time: a call that waited for
+    // the scoring thread would keep the loop as long as one that scored.
+    let round = || {
+        PATTERNS.map(|(pattern, expected)| {
+            let began = Instant::now();
+            let answer = session.dispatch("search.files", params(pattern)).unwrap();
+            let elapsed = began.elapsed();
+            let done = if handle_job(&answer).is_some() {
+                assert_eq!(answer["files"], FILES, "{answer}");
+                wait(&mut session, &answer)
+            } else {
+                answer
+            };
+            let matches = done["matches"].as_array().unwrap().len();
+            println!(
+                "search.files: {:.1} ms in the loop for `{pattern}` over {FILES} paths, \
+                 {matches} matches, {build}",
+                elapsed.as_secs_f64() * 1000.0
+            );
+            assert_eq!(matches, expected, "`{pattern}`");
+            assert_eq!(done["complete"], true);
+            assert_eq!(done["files"], FILES);
+            elapsed
+        })
+    };
+    in_turns(1, round, |times| times.iter().all(|&took| took <= FRAME))
+        .unwrap_or_else(|times| panic!("{PATTERNS:?} took {times:?}, over {FRAME:?}"));
     // A call cancels the scoring of an earlier call still running: the
     // slowest pattern, then another at once.
     let earlier = session

@@ -40,8 +40,8 @@
 //!   motions move the selection's free end. It is left, the
 //!   cursor off and the selection ended, by `view.column enabled=false`,
 //!   by `sel.yank target=selection` once the text is copied, by a jump
-//!   ([`crate::window_tests::oracle::view::follow`]), and when a pane takes the focus or a
-//!   prompt but the search prompt opens ([`leave_unfocused`]). A search
+//!   ([`crate::window_tests::oracle::view::follow`]), and when a pane takes the focus
+//!   ([`leave_unfocused`]). A search
 //!   within the document keeps it ([`crate::window_tests::oracle::search_mode`]).
 //!
 //! The cursor belongs to the view that shows the session's current
@@ -400,16 +400,14 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
     )
 }
 
-/// Leaves the cursor mode when it was in effect and the document lost
-/// the keys since: a pane has the focus, or a prompt but the search
-/// prompt is open ([`crate::window_tests::oracle::search_mode`]). A column cursor turned on
-/// while a pane had the focus was no mode yet, and stays.
+/// Leaves the cursor mode when it was in effect and a pane has taken the
+/// focus since. A column cursor turned on while a pane had the focus was no
+/// mode yet, and stays.
 pub(crate) fn leave_unfocused(session: &mut pathlamp_core::Session) {
-    let prompt = crate::window_tests::oracle::prompt::leaves_cursor_mode(session);
     let view = session
         .state_mut::<ViewState>()
         .expect("the session has the view extension (pathlamp_tui::register)");
-    if view.cursor_applied && (prompt || view.panes.focused_context().is_some()) {
+    if view.cursor_applied && view.panes.focused_context().is_some() {
         view.area_mut().leave_cursor_mode();
     }
 }
