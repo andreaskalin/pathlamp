@@ -157,4 +157,48 @@ mod tests {
         }
         assert!(!chosen(&[("tests/one.rs", false)]).1);
     }
+
+    const ALL: [&str; 7] = [
+        "a",
+        "tool",
+        "one",
+        "two",
+        "renamed",
+        "demo",
+        "build-script-build",
+    ];
+
+    #[test]
+    fn any_other_file_of_the_package_chooses_all_its_tests() {
+        for file in [
+            "Cargo.toml",
+            "build.rs",
+            "examples/demo.rs",
+            "benches/speed.rs",
+            "lib/outside_src.rs",
+            "tests/common/mod.rs",
+            "tests/data/page.md",
+            "tests/odd/helper.rs",
+            "tests/renamed/helper.rs",
+            "snapshots/screen.snap",
+        ] {
+            assert_eq!(chosen(&[(file, false)]), (ALL.to_vec(), true), "{file}");
+        }
+    }
+
+    #[test]
+    fn a_deleted_file_and_a_regressions_file_or_snapshot_by_the_code_choose_all() {
+        assert_eq!(ran_of(&[("tests/gone.rs", true)]), ALL);
+        assert_eq!(ran_of(&[("src/gone.rs", true)]), ALL);
+        for file in [
+            "tests/one.proptest-regressions",
+            "tests/one/proptest-regressions/x.txt",
+            "tests/one/screen.snap",
+            "src/lib.proptest-regressions",
+            "src/proptest-regressions/lib.txt",
+            "src/snapshots/a__b.snap.new",
+        ] {
+            assert_eq!(ran(file), ALL, "{file}");
+        }
+    }
 }
