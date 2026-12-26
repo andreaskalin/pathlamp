@@ -89,3 +89,66 @@ fn a_sequence_begun_before_a_link_was_selected_ends_as_it_began() {
     typed(&mut view, "a");
     ok(&mut view, "mark.jump", json!({"name": "a"}));
 }
+
+// ----- where the context is told
+
+fn context(view: &mut EventLoop) -> String {
+    ok(view, "pane.list", json!({}))["context"]
+        .as_str()
+        .unwrap()
+        .to_owned()
+}
+
+#[test]
+fn pane_list_tells_the_context_link_while_it_is_in_effect() {
+    let (mut view, _tmp) = less(AT_THE_TOP);
+    assert_eq!(context(&mut view), "document");
+    key(&mut view, "tab");
+    assert_eq!(context(&mut view), "link");
+    key(&mut view, "space");
+    assert_eq!(context(&mut view), "document");
+    let (mut view, _tmp) = filtered("less");
+    assert_eq!(context(&mut view), "link");
+    ok(&mut view, "pane.toggle", json!({"name": "history"}));
+    assert_eq!(context(&mut view), "results");
+}
+
+fn first_section_of_the_help(view: &mut EventLoop) -> String {
+    key(view, "f1");
+    first_section(view)
+}
+
+/// The first section of the reference in the help shown.
+fn first_section(view: &mut EventLoop) -> String {
+    assert_eq!(current(view), "help:keys");
+    let text = ok(view, "doc.text", json!({}))["text"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let section = text.lines().find_map(|line| line.strip_prefix("## "));
+    section.unwrap().to_owned()
+}
+
+#[test]
+fn the_help_opened_where_enter_follows_has_the_keys_of_link_first() {
+    let (mut view, _tmp) = filtered("less");
+    assert_eq!(first_section_of_the_help(&mut view), "link");
+    let (mut view, _tmp) = less(THREE);
+    assert_eq!(first_section_of_the_help(&mut view), "document");
+}
+
+/// They bind nothing in `link`, so its keys are the document's.
+#[test]
+fn the_help_of_vi_and_emacs_has_the_keys_of_document_first_as_before() {
+    for profile in ["vi", "emacs"] {
+        let (mut view, _tmp) = filtered(profile);
+        assert_eq!(first_section_of_the_help(&mut view), "document");
+    }
+}
+
+#[test]
+fn a_help_asked_for_with_another_context_has_the_keys_of_that_one_first() {
+    let (mut view, _tmp) = filtered("less");
+    ok(&mut view, "help.open", json!({"context": "toc"}));
+    assert_eq!(first_section(&mut view), "toc");
+}

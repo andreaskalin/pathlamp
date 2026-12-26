@@ -53,7 +53,8 @@
 //! * **The key context** is `cursor` while the column cursor is on and
 //!   the document has the focus, with a selection or without, so that
 //!   the mode's keys stay its motions; `select` for a selection while
-//!   the column cursor is off, on `record` while the record view is on
+//!   the column cursor is off, on `record` while the record view is on;
+//!   with none of these, `link` while there is something to follow
 //!   ([`apply`]).
 //! * **In the record view** a selection covers the record's values
 //!   only, is painted on their cells, and its text is the selected part
@@ -984,7 +985,7 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
 }
 
 /// The key context of the document area with something to follow.
-const LINK: &str = "link";
+pub(crate) const LINK: &str = "link";
 
 /// The contexts the document area wants on the key stack, above the
 /// pane layer's, innermost last: while it has the focus, `cursor` while
@@ -1011,6 +1012,13 @@ fn wanted(view: &ViewState) -> &'static [&'static str] {
     } else {
         &[]
     }
+}
+
+/// The key context `pane.list` tells: that of the pane layer, or `link` in
+/// the place of its `document`.
+pub(crate) fn key_context(view: &ViewState) -> &'static str {
+    let link = wanted(view).iter().copied().find(|on| *on == LINK);
+    link.unwrap_or_else(|| view.panes.context(view.help_focused()))
 }
 
 /// The contexts [`apply`] put on the key stack, innermost last.
