@@ -818,4 +818,17 @@ mod tests {
         assert_eq!((count(&turns, "t"), count(&turns, "p")), (1, 1));
         assert!(!session.show(&shown).contains("\x1b_G"), "once is enough");
     }
+
+    #[test]
+    fn after_a_write_that_failed_the_next_turn_sends_the_picture_anew() {
+        let mut session = Session::new();
+        let photo = picture(4, 2, 100_000);
+        session.show(&[placed(&photo, 4, 2)]);
+        let now = session.now;
+        let failed = session.engine.send(&mut Broken(5000), &|| now);
+        assert!(failed.is_err());
+        let turns = session.send();
+        assert!(turns.starts_with("\x1b\\\x1b_Gq=2,m=0\x1b\\"), "{turns:?}");
+        assert_eq!((count(&turns, "t"), count(&turns, "p")), (1, 1));
+    }
 }
