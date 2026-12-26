@@ -390,14 +390,13 @@ impl DocView {
 
     /// The bytes in which a search match that the column cursor begins on
     /// starts: the source line the cursor line shows, or a line joined to
-    /// it or wrapped from it, as far as it is not above or below the `rows`
+    /// it or wrapped from it, or any of its record in a table, as far as it is
+    /// not above or below the `rows`
     /// rows of the screen. How far it is scrolled sideways does not count.
     fn mark_span(&self, rows: usize) -> Option<Range<usize>> {
-        let shown = self.line_source(self.cursor)?;
-        let line = self.text.as_ref()?.line_text(shown.line)?;
+        let lines = self.lines()?.source_lines(self.cursor)?;
         let screen = self.source_of(self.top..self.top.saturating_add(rows.max(1)))?;
-        let end = line.end.max(shown.bytes.end);
-        Some(line.start.max(screen.start)..end.min(screen.end))
+        Some(lines.start.max(screen.start)..lines.end.min(screen.end))
     }
 
     /// Puts the column cursor on the place that shows character `col`

@@ -159,6 +159,23 @@ impl Lines<'_> {
         start..end
     }
 
+    /// The source from the start of the source line that line `index` starts on
+    /// to the end of that line, or of the text it shows of a line joined to it.
+    /// Of a table row it is every source line the row is written on.
+    pub(crate) fn source_lines(&self, index: usize) -> Option<Range<usize>> {
+        let shown = self.shows(index)?;
+        let record = table_row_lines(self.layout, index).filter(|_| self.is_of_record(index));
+        let Some(record) = record else {
+            let line = self.source.line_text(shown.line)?;
+            return Some(line.start..line.end.max(shown.bytes.end));
+        };
+        let start = self.shows(record.start)?.bytes.start;
+        // A record whose cells are all empty is laid out above its line.
+        let end = self.layout.lines[index].source.end.offset;
+        let end = end.max(shown.bytes.end);
+        Some(self.source.line_around(start).start..self.source.line_around(end).end)
+    }
+
     /// Whether the text at source `offset` is on line `index`. Of a table row
     /// that is the line that draws it, or the last for what draws nothing after
     /// the row's text (the quote that ends a field).
