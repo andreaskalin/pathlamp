@@ -7,14 +7,15 @@
 //! width, and put back in what the library draws.
 
 use std::collections::HashMap;
+use std::ops::RangeInclusive;
 
 use pathlamp_text::{WidthOptions, grapheme_width, graphemes, is_unsafe};
 
 /// The stand-ins one cell wide: a private use plane.
-const NARROW: std::ops::RangeInclusive<u32> = 0xF_0000..=0xF_FFFD;
+const NARROW: RangeInclusive<u32> = 0xF_0000..=0xF_FFFD;
 /// Those two cells wide: ideographs that Unicode has not assigned, but
 /// whose width is set.
-const WIDE: std::ops::RangeInclusive<u32> = 0x3_8000..=0x3_FFFD;
+const WIDE: RangeInclusive<u32> = 0x3_8000..=0x3_FFFD;
 
 /// What the stand-ins of a text stand for.
 #[derive(Debug, Default)]
@@ -27,32 +28,87 @@ impl StandIns {
     /// terminal is U+FFFD, and a grapheme the library would change has a
     /// stand-in, the same one wherever it stands.
     pub(crate) fn hide(source: &str) -> (String, Self) {
-        let _ = (is_unsafe('a'), graphemes(source).count());
-        let _ = (
-            grapheme_width(source, WidthOptions::default()),
-            NARROW,
-            WIDE,
-        );
-        (source.to_owned(), Self::default())
+        let safe: String = source
+            .chars()
+            .map(|c| match c {
+                '\n' | '\r' | '\t' => c,
+                c => made_safe(c),
+            })
+            .collect();
+        let mut hidden = String::with_capacity(safe.len());
+        let mut given: HashMap<&str, char> = HashMap::new();
+        let (mut narrow, mut wide) = (chars(NARROW), chars(WIDE));
+        for grapheme in graphemes(&safe) {
+            if !is_changed(grapheme) {
+                hidden.push_str(grapheme);
+                continue;
+            }
+            let free = match width(grapheme) {
+                1 => &mut narrow,
+                _ => &mut wide,
+            };
+            let stand_in = given.get(grapheme).copied().or_else(|| free.next());
+            // A source within the limit has too few graphemes to use up
+            // the stand-ins.
+            let Some(stand_in) = stand_in else { continue };
+            given.insert(grapheme, stand_in);
+            hidden.push(stand_in);
+        }
+        let graphemes = given.into_iter().map(|(g, c)| (c, g.to_owned())).collect();
+        (hidden, Self { graphemes })
     }
 
     /// `text` of a drawing with the graphemes back in their places, and
-    /// nothing in it that could act on a terminal.
+    /// nothing in it that could act on a terminal. The library turns
+    /// entities into characters, so what comes out is looked at too; each
+    /// character has a cell, and so has the one put in its place.
     pub(crate) fn show(&self, text: &str) -> String {
-        let _ = &self.graphemes;
-        text.to_owned()
+        let mut shown = String::with_capacity(text.len());
+        for c in text.chars() {
+            match self.graphemes.get(&c) {
+                Some(grapheme) => shown.push_str(grapheme),
+                None => shown.push(made_safe(c)),
+            }
+        }
+        shown
     }
+}
+
+/// `c`, or U+FFFD for one that could act on a terminal. Not the caret
+/// form, whose `[` is a bracket to a mermaid reader.
+fn made_safe(c: char) -> char {
+    if is_unsafe(c) { '\u{fffd}' } else { c }
+}
+
+/// Whether the library would change `grapheme`, or take it for a
+/// stand-in. One that starts with a mark of mermaid's own is left to be
+/// read as that mark, and one with no width would have no cell.
+fn is_changed(grapheme: &str) -> bool {
+    let Some(first) = grapheme.chars().next() else {
+        return false;
+    };
+    if first.is_ascii() && !first.is_ascii_alphanumeric() || width(grapheme) == 0 {
+        return false;
+    }
+    let is_stand_in = |c| NARROW.contains(&u32::from(c)) || WIDE.contains(&u32::from(c));
+    let widths = || grapheme.chars().map(|c| width(c.encode_utf8(&mut [0; 4])));
+    grapheme.chars().any(is_stand_in)
+        || widths().any(|w| w == 0)
+        || widths().sum::<usize>() != width(grapheme)
+}
+
+fn chars(range: RangeInclusive<u32>) -> impl Iterator<Item = char> {
+    range.filter_map(char::from_u32)
+}
+
+/// The width of one grapheme in cells.
+fn width(grapheme: &str) -> usize {
+    grapheme_width(grapheme, WidthOptions::default())
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    fn width(text: &str) -> usize {
-        graphemes(text)
-            .map(|g| grapheme_width(g, WidthOptions::default()))
-            .sum()
-    }
 
     #[test]
     fn a_grapheme_of_several_characters_is_one_of_its_width_and_comes_back() {
