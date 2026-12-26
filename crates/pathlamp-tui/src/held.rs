@@ -53,6 +53,8 @@ pub(crate) struct Shape {
     join_lines: bool,
     code_line_numbers: bool,
     formatted: bool,
+    /// Markdown as it is written, which has other rows than rendered.
+    written: bool,
     /// [`DocView::block_mode_changes`].
     block_modes: usize,
 }
@@ -205,6 +207,7 @@ impl DocView {
             join_lines: self.options.join_lines,
             code_line_numbers: self.options.code_line_numbers,
             formatted: self.options.format.is_some(),
+            written: self.is_written(),
             block_modes: self.block_mode_changes,
         }
     }
