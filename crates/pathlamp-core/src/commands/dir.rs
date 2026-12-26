@@ -17,7 +17,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 
-use super::doc::long_line_threshold;
+use super::doc::{long_line_threshold, refuse_special, special_file};
 use super::nav::{Readable, START, readable_file};
 use super::open::{DirView, Filter, FilterMode, Open};
 
@@ -368,7 +368,9 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              error 1003 `fs.binary_file`, and an image is not opened, \
              error 1003 with `data.kind` `fs.image` and the `path`, and \
              `width` and `height` in pixels when its header gives them; \
-             nothing changes then. The current document is not a \
+             nothing changes then. A named pipe, a socket or a device \
+             is not opened: error 1003 `doc.unreadable`, saying which. \
+             The current document is not a \
              directory, or the cursor is on no entry: error 1001. Returns \
              the new `location`.",
         ),
@@ -391,6 +393,7 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             let location = if entry.is_dir_like {
                 go(open, &target, None)?
             } else {
+                refuse_special(Path::new(&target), &target)?;
                 match readable_file(open, threshold, Path::new(&target), &target)? {
                     Readable::Image { width, height } => {
                         return Err(image_refusal(&target, width, height));
@@ -504,7 +507,8 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              document having to be open. The order is that of the parent's \
              open directory document (its sort and hidden state) when it is \
              open, else the default listing: directories first, by name. \
-             Directories, images and binary files are stepped over; there \
+             Directories, images, binary files, named pipes, sockets and \
+             devices are stepped over, the last three unopened; there \
              is no wrap-around: past the last file, or before the first, \
              error 1002, `data.kind` `dir.no_sibling`. A jump: the file left \
              is pushed onto the history like `nav.goto`; the neighbour \
@@ -707,10 +711,12 @@ fn parent_directory(path: &str) -> Option<String> {
 }
 
 /// Whether `entry` opens as a document: a file that is neither an image
-/// nor binary (an unreadable one is tried, and reports itself).
+/// nor binary (an unreadable one is tried, and reports itself), and no
+/// named pipe, socket or device, which is not opened to find that out.
 fn opens(entry: &pathlamp_fs::Entry) -> bool {
     !entry.is_dir_like
         && !pathlamp_fs::is_image(&entry.path)
+        && special_file(&entry.path).is_none()
         && pathlamp_fs::classify(&entry.path).is_ok_and(|class| class.is_text())
 }
 
