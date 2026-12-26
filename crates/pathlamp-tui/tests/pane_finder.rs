@@ -505,13 +505,13 @@ impl Viewer {
         self.ok("prompt.edit", json!({"action": "kill_to_start"}));
     }
 
-    /// Whether a prompt with a list is open.
+    /// Whether a prompt with a list is open, told by what its line
+    /// starts with, so that asking changes nothing in the list.
     fn is_open(&mut self) -> bool {
-        self.dispatch(
-            "prompt.edit",
-            json!({"action": "select", "direction": "prev"}),
-        )
-        .is_ok()
+        let last = self.last();
+        ["send to:", ">", "#"]
+            .iter()
+            .any(|lead| last.trim_start().starts_with(lead))
     }
 
     fn key(&mut self, notation: &str) {
@@ -1132,6 +1132,7 @@ fn a_pane_gone_at_the_pick_is_told_and_the_list_is_read_again_with_the_same_text
             assert_eq!(v.paired("zellij"), Value::Null);
             // What was made at the opening is what a later pick sends.
             v.select_range(40, 60);
+            v.key("down");
             v.pick(&ids[0]);
             assert_eq!(s.pasted(), [paste(&ids[0], &text)]);
             assert_eq!(v.paired("zellij"), ids[0].as_str());
@@ -1312,6 +1313,7 @@ fn a_pane_changed_since_its_row_was_shown_is_not_paired_and_gets_nothing() {
             // The row now shows the shell: picking it is the reader's
             // choice, and sends what was made at the opening.
             v.select_range(40, 60);
+            v.key("down");
             v.pick("terminal_4 (/bin/bash)");
             assert_eq!(s.pasted(), [paste("terminal_4", &text)]);
             assert_eq!(v.paired("zellij"), "terminal_4");
@@ -1657,6 +1659,7 @@ fn in_tmux_a_pane_changed_since_its_row_was_shown_is_not_paired_and_gets_nothing
             assert_eq!(s.sent(), []);
             assert_eq!(v.paired("tmux"), Value::Null);
             v.select_range(40, 60);
+            v.key("down");
             v.key("enter");
             v.sent_to("%3 (bash)");
             assert_eq!(s.sent()[0].input, text);
