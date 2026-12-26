@@ -13,6 +13,8 @@
 //!   out as its source text, and a `line` block of `text` spans
 //!   (coloured input's, P58), which [`line_spans`] lays out. A `line`
 //!   block is wrapped hard at the width unless the layout's
+//!   `wrap_lines` is off. A `line` block of other spans, an entry of a
+//!   `results` document, wraps like a paragraph, and is one line when
 //!   `wrap_lines` is off.
 //! * With a plan of formatted data in the options
 //!   ([`crate::LayoutOptions::format`]), a `line` block that would be
@@ -52,7 +54,11 @@ pub(crate) fn lay_out(b: &mut Builder<'_>, text: &str, block: &Block) {
         line_spans(b, text, block);
         b.set_hard_wrap(false);
     } else if !block.spans.is_empty() && !is_token_line(block) {
-        paragraph::lay_out(b, text, block);
+        if block.kind == BlockKind::Line && !b.wraps_lines() {
+            one_row(b, text, block);
+        } else {
+            paragraph::lay_out(b, text, block);
+        }
     } else {
         if let Some(plan) = formatted(b, block) {
             format::lay_out(b, text, block, &plan);
@@ -73,6 +79,14 @@ pub(crate) fn lay_out(b: &mut Builder<'_>, text: &str, block: &Block) {
             source_lines(b, text, &block.id, start..end, class);
         }
     }
+}
+
+/// The spans of the `line` block `block` on one row, however wide: an
+/// entry of a list that is cut, not wrapped.
+pub(crate) fn one_row(b: &mut Builder<'_>, text: &str, block: &Block) {
+    b.begin(&block.id, block.source.start.offset);
+    inline::spans(b, text, &block.spans);
+    b.end(block.source.end.offset);
 }
 
 /// A piece of the `line` block `block`, the bytes `bytes` of its source
