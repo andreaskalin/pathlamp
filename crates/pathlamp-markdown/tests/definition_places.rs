@@ -1,6 +1,6 @@
 //! Text that goes on in the paragraph of a link reference definition has
-//! its own source (release 2, places-after-definition). comrak takes the
-//! definitions out of the paragraph without counting their lines. A
+//! its own source (release 2, places-after-definition). comrak 0.55 took
+//! the definitions out of the paragraph without counting their lines. A
 //! setext heading is such a paragraph with an underline.
 
 mod common;
@@ -428,8 +428,8 @@ fn paragraph() -> impl Strategy<Value = (String, usize)> {
                         let (_, at, _) = &lines[i % lines.len()];
                         later[at.index(later.len())]
                     };
-                    // comrak takes a definition on a line that a tab leads
-                    // into a list for text.
+                    // comrak 0.55 took a definition on a line that a tab
+                    // leads into a list for text.
                     let prefix = if i < text_line {
                         prefix.trim_end_matches('\t')
                     } else {

@@ -60,7 +60,7 @@ fn of(md: &str, text: &str) -> Vec<(usize, usize)> {
 #[test]
 fn the_same_text_on_the_line_above_does_not_attract_the_span() {
     // Bytes: line 1 is 0..7 (`é` is 5..7), '\n' 7, "\tz*" 8..11, '\n' 11,
-    // "\tz*" 12..15. comrak reports the start of both a byte late.
+    // "\tz*" 12..15. comrak 0.55 had the start of both a byte late.
     let md = " * * é\n\tz*\n\tz*";
     assert_eq!(of(md, "z*"), [(9, 11), (13, 15)]);
 }

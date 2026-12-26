@@ -1,7 +1,7 @@
-//! The cells of a row that starts at another byte than comrak takes it to
+//! The cells of a row that starts at another byte than the table's header
 //! have their own places (release 2, cells-without-leading-pipe).
 //!
-//! comrak counts the columns of every row from where the header starts.
+//! comrak 0.55 counted the columns of every row from where the header starts.
 
 mod common;
 
@@ -162,7 +162,7 @@ fn wide_characters_in_a_row_that_starts_elsewhere() {
     );
 }
 
-/// comrak takes a lazy header line, which keeps its indent, to start where
+/// comrak 0.55 took a lazy header line, which kept its indent, to start where
 /// its block does.
 #[test]
 fn a_lazy_header_line_with_an_indent() {

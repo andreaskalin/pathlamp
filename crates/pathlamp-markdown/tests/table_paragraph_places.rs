@@ -1,8 +1,8 @@
 //! A paragraph right above a table, with no blank line between, has the
 //! same places whatever ends the lines (release 2,
 //! places-above-crlf-table). comrak splits such a paragraph off the
-//! table's header and, when its last line ends in CRLF, ends it where
-//! that line starts.
+//! table's header, and 0.55 ended it where its last line starts when that
+//! line ends in CRLF.
 
 mod common;
 
@@ -177,8 +177,8 @@ fn a_paragraph_above_a_table_in_a_footnote() {
     );
 }
 
-/// A last line that is lazy in a list item: comrak can end such a
-/// paragraph a line early besides.
+/// A last line that is lazy in a list item: comrak 0.55 could end
+/// such a paragraph a line early besides.
 #[test]
 fn a_paragraph_above_a_table_that_ends_in_a_lazy_line_of_a_list() {
     check(
@@ -193,7 +193,7 @@ fn a_paragraph_above_a_table_that_ends_in_a_lazy_line_of_a_list() {
     );
 }
 
-/// Only the ending of the paragraph's last line matters to comrak.
+/// Only the ending of the paragraph's last line mattered to comrak 0.55.
 #[test]
 fn a_paragraph_whose_last_line_alone_ends_in_crlf() {
     let md = "one *a*\ntwo *b*\r\n| a |\n|---|\n| b |\n";

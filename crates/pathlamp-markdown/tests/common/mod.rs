@@ -25,8 +25,7 @@ fn options() -> Options<'static> {
 pub fn oracle_plain_text(md: &str) -> Vec<String> {
     let arena = Arena::new();
     let o = options();
-    // comrak keeps the `\r` of a CRLF in a code span, where it hides the
-    // space that is stripped from each end, so it is given LF.
+    // Given LF: the renderer's own line endings are LF as well.
     let md = md.replace("\r\n", "\n").replace('\0', " ");
     let root = comrak::parse_document(&arena, &md, &o);
     root.descendants()
@@ -257,7 +256,7 @@ fn verify_level(
                 if !(own.starts_with('`') && own.ends_with('`') && s.children.is_empty()) {
                     return Err(format!("code source {own:?}"));
                 }
-                // comrak turns a line ending into a space (a `\r` may stay) and drops
+                // comrak turns a line ending into a space and drops
                 // the indent of continuation lines: compare modulo whitespace.
                 let norm = |t: &str| t.split_whitespace().collect::<Vec<_>>().join(" ");
                 // Quote prefixes inside a multi-line span are part of its source.
