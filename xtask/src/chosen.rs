@@ -34,14 +34,27 @@ pub fn choose(changes: &[Change], _packages: &[Package], targets: &[Target]) -> 
     let tests = targets
         .iter()
         .filter(|target| target.kind == "test")
-        .filter(|target| {
-            changes
-                .iter()
-                .any(|change| Path::new(&change.file) == target.src)
-        })
+        .filter(|target| changes.iter().any(|change| belongs(&change.file, target)))
         .map(|target| (target.package.clone(), target.name.clone()))
         .collect();
     Choice { tests }
+}
+
+/// Whether `file` is the root file of the integration test `target`, or
+/// lies in the directory of its name: `x/` beside `x.rs` or `x/main.rs`.
+/// A root file named otherwise has no such directory.
+fn belongs(file: &str, target: &Target) -> bool {
+    let file = Path::new(file);
+    if file == target.src {
+        return true;
+    }
+    let root = target.src.with_extension("");
+    let dir = if root.ends_with("main") {
+        root.parent()
+    } else {
+        Some(root.as_path())
+    };
+    dir.is_some_and(|dir| dir.ends_with(&target.name) && file.starts_with(dir))
 }
 
 #[cfg(test)]
