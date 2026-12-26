@@ -139,3 +139,74 @@ fn after_a_refused_command_escape_gives_back_the_selection() {
         });
     }
 }
+
+// ---- after a command that ran -----------------------------------------
+
+#[test]
+fn after_a_command_that_ran_the_selection_is_still_there() {
+    assert_every_way(
+        |view, _| {
+            ok(
+                view,
+                "config.toggle",
+                json!({ "name": "view.line_numbers" }),
+            );
+        },
+        |view, _| typed(view, "config.toggle name=view.line_numbers"),
+    );
+}
+
+#[test]
+fn a_motion_typed_as_a_command_moves_the_free_end() {
+    assert_every_way(
+        |view, _| key(view, "j"),
+        |view, _| typed(view, "view.goto target=row direction=next"),
+    );
+}
+
+#[test]
+fn sel_clear_typed_as_a_command_clears_and_the_mode_stays() {
+    for profile in PROFILES {
+        let (mut view, _dir) = viewer(profile);
+        keys(&mut view, char_keys(profile));
+        let before = snapshot(&mut view);
+
+        typed(&mut view, "sel.clear");
+
+        assert_eq!(sel_range(&mut view), None, "{profile}");
+        assert_eq!(snapshot(&mut view)["cursor"], before["cursor"], "{profile}");
+        assert!(column_is_on(&mut view), "{profile}");
+    }
+}
+
+#[test]
+fn sel_start_typed_as_a_command_changes_the_mode_of_the_selection() {
+    for profile in PROFILES {
+        let (mut view, _dir) = viewer(profile);
+        keys(&mut view, char_keys(profile));
+
+        typed(&mut view, "sel.start mode=line");
+
+        assert_eq!(
+            selected(&mut view).as_deref(),
+            Some("alpha one\n"),
+            "{profile}"
+        );
+    }
+}
+
+#[test]
+fn the_column_cursor_without_a_selection_stays_after_a_command_that_needs_one() {
+    for profile in PROFILES {
+        let (mut view, _dir) = viewer(profile);
+        let enter = if profile == "less" { "esc v" } else { "v" };
+        keys(&mut view, &format!("{enter} l l"));
+        let before = snapshot(&mut view);
+
+        typed(&mut view, "sel.yank target=selection");
+        key(&mut view, "esc");
+
+        assert_eq!(snapshot(&mut view), before, "{profile}");
+        assert!(column_is_on(&mut view), "{profile}");
+    }
+}
