@@ -354,7 +354,7 @@ without a prompt: a motion moves the other end of the selection, and a
 command that ran and went nowhere leaves the selection, to be used again.
 
 Giving a pane the focus and a jump that is no search (a link, a mark, the
-history, the help, a file or a heading picked in a finder, the results of
+history, the help, another file or a heading picked in a finder, the results of
 a project search or of `&`) leave the mode, and end its selection. `f1` in
 the mode opens the help with the mode's keys first. Your own bindings for
 the mode go under `[keys.cursor]`.
