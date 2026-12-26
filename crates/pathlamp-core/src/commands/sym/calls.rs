@@ -92,6 +92,15 @@ fn query_of(named: &Named, direction: Direction) -> Query {
     }
 }
 
+/// Which way `query` asks about calls, if it does.
+pub(super) fn direction_of(query: &Query) -> Option<Direction> {
+    match query {
+        Query::Callers(_) => Some(Direction::Callers),
+        Query::Callees(_) => Some(Direction::Callees),
+        _ => None,
+    }
+}
+
 /// What the files say of the calls of a name.
 struct Calls {
     /// The call sites, each with the source that read its file.

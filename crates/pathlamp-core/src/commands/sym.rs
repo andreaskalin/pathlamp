@@ -32,7 +32,6 @@ use std::sync::{Arc, Mutex};
 use pathlamp_command::{CommandSpec, Context, Error, Layer, RegisterError, Registry, Stability};
 use pathlamp_data::Kind;
 use pathlamp_highlight::resolve_language;
-use pathlamp_index::codegraph::Direction;
 use pathlamp_index::{
     Answered, Hint, Index, Match, Provider, Query, SourceName, SymbolSource, Tier, merge, rank,
     source_names,
@@ -1158,12 +1157,8 @@ fn upgraded(registry: &mut Registry, named: &Named, query: Query, ran: Ran, star
     if answered {
         slot::<Providers>(registry).keep(named.root.clone(), query.clone(), hints.clone());
     }
-    let (mut result, name) = match &query {
-        Query::Callers(_) | Query::Callees(_) => {
-            let direction = match query {
-                Query::Callers(_) => Direction::Callers,
-                _ => Direction::Callees,
-            };
+    let (mut result, name) = match calls::direction_of(&query) {
+        Some(direction) => {
             let found = calls::answer(registry, named, direction, Later::Ran(&hints));
             // The list this job's question made is this answer's now,
             // open or left behind in the history, so what the session
@@ -1179,7 +1174,7 @@ fn upgraded(registry: &mut Registry, named: &Named, query: Query, ran: Ran, star
                 found.result.name,
             )
         }
-        _ => {
+        None => {
             let found = definitions(registry, named, Later::Ran(&hints));
             // As the callers' list: the list this job's question made
             // is this answer's now; one jumped to, or none, stays.

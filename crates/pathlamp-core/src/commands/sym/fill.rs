@@ -16,7 +16,6 @@ use std::collections::HashMap;
 
 use pathlamp_command::{Error, Registry};
 use pathlamp_index::Query;
-use pathlamp_index::codegraph::Direction;
 
 use super::super::open::Open;
 use super::super::providers::{Hints, Providers};
@@ -86,18 +85,14 @@ pub(crate) fn fill(registry: &mut Registry, path: &str) -> Option<Result<FilledL
         heard,
     } = &question;
     let later = heard.as_ref().map_or(Later::Take, Later::Ran);
-    let (document, complete, source) = match query {
-        Query::Callers(_) | Query::Callees(_) => {
-            let direction = match query {
-                Query::Callers(_) => Direction::Callers,
-                _ => Direction::Callees,
-            };
+    let (document, complete, source) = match (calls::direction_of(query), query) {
+        (Some(direction), _) => {
             let calls::Answer { result, later, .. } =
                 calls::answer(registry, named, direction, later);
             let complete = result.complete && later.is_empty();
             (Ok(result.document), complete, result.source)
         }
-        Query::References(_) => {
+        (None, Query::References(_)) => {
             let result = uses(registry, named, later).result;
             (Ok(result.document), result.complete, result.source)
         }
