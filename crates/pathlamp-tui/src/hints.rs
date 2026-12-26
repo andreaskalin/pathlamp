@@ -290,8 +290,9 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
                     candidates,
                 }));
             };
-            let before = context.state_mut().active_mut().focus.replace(link);
-            let result = context.dispatch("view.follow", json!({}));
+            let focus = &mut context.state_mut().active_mut().focus;
+            let before = focus.replace(link.clone());
+            let result = crate::link::follow_from_here(context, &link);
             if result.is_err() {
                 context.state_mut().active_mut().focus = before;
             }

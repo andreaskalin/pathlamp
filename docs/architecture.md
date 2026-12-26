@@ -428,6 +428,21 @@ All terminal knowledge lives in `pathlamp-term`.
   popped by the restore routine, pushed again on resume. A tier without
   title support, or `view.title = false`, gets no title and no stack
   sequence.
+- Pictures are written by `pathlamp-term` alone, with the kitty graphics
+  protocol (`pathlamp_term::pictures`). A `Picture` is a PNG and its size
+  in pixels, padded to whole cells by who made it; only base64 of it is
+  written. A `Placement` is a picture, the cell of its top left corner and
+  the part of it that is shown, in cells; a popup is cut out of a picture
+  by placing the parts round it. A frame takes the whole list
+  (`Frame::pictures`) and the difference from the frame before is written;
+  a frame that does not give a list shows none. With `images` at `none`
+  or no cell size nothing is written.
+- A picture is sent over many turns of the loop: `pictures::send` writes
+  for a few milliseconds at most, says whether more waits and when it wants
+  to be called again. A frame that must change what is placed cuts off a
+  picture half sent, which is sent again later. The restore routine deletes
+  every picture; so does taking the terminal over again, before the
+  alternate screen is entered.
 - File content is sanitised before output. A viewed file must never be
   able to send an escape sequence to the terminal.
 
@@ -468,8 +483,11 @@ Platforms:
   list is open; falls through to `prompt`; P68), `record` (the record
   view is on: a line step moves a table row; under `select` while a
   selection stands without the column cursor; release 2,
-  record-row-step, record-selection). `toc`, `dir`, `results`, `help`, `select`,
-  `cursor` and `record` fall through to `document`,
+  record-row-step, record-selection), `link` (the document area while
+  `view.follow` has something to follow there: a focused link that is on
+  the screen, or the entry on the cursor's line of a `results` or
+  `directory` document; P121). `toc`, `dir`, `results`, `help`, `select`,
+  `cursor`, `record` and `link` fall through to `document`,
   so motions work in them; `prompt`, `hints` and `ask` (a yes/no
   question is open; P44) fall through nowhere.
 - **The innermost context wins** (P48): keys typed are looked up in the

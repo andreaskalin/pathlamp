@@ -32,7 +32,7 @@ use pathlamp_core::{
 use pathlamp_platform::paths;
 use serde_json::{Value, json};
 
-use super::{Accepted, PromptKind, PromptState, close, mirror, refused};
+use super::{Accepted, PromptKind, PromptState, begin, close, mirror, refused};
 use crate::pane::target;
 use crate::view::ViewState;
 
@@ -92,9 +92,7 @@ pub(super) fn open(
     prompt.preset = preset;
     prompt.pane = pane;
     prompt.applied_text.clear();
-    prompt.open(kind);
-    prompt.candidates.clear();
-    prompt.open = true;
+    begin(ctx, kind);
     mirror(ctx);
     Ok(())
 }

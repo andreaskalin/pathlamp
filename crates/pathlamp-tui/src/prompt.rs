@@ -19,7 +19,8 @@
 //! `prompt.open kind=search`, `lines`, `find`, `filter` and `project` open
 //! the prompts of the [`search`] submodule, which hand the line to the
 //! core's search session, to `search.filter_lines`, to the focused pane or
-//! to a project search.
+//! to a project search. The kinds with a list are in [`finder`] and
+//! [`panes`].
 //!
 //! While a prompt is open the `prompt` key context is on top of the
 //! stack ([`apply`], [`release`]) and the prompt is drawn on the last
@@ -46,6 +47,7 @@ use crate::view::ViewState;
 
 mod finder;
 mod origin;
+mod panes;
 mod search;
 
 use origin::Origin;
@@ -72,12 +74,15 @@ pub enum PromptKind {
     /// The heading finder: the headings of the current document,
     /// narrowed as the line is typed.
     Headings,
+    /// The finder of panes: the panes a send can go to, narrowed as the
+    /// line is typed.
+    Panes,
 }
 
 impl PromptKind {
     /// Whether the prompt has a list of candidates to select from.
     fn is_finder(self) -> bool {
-        matches!(self, Self::Files | Self::Headings)
+        matches!(self, Self::Files | Self::Headings | Self::Panes)
     }
 }
 
@@ -122,7 +127,9 @@ pub struct PromptState {
     finds: Vec<String>,
     /// The heading finder's history.
     headings: Vec<String>,
-    /// The file finder's list, selection and walk.
+    /// The history of the finder of panes.
+    picks: Vec<String>,
+    /// The finder's list and selection, and what it waits for.
     finder: finder::Finder,
     /// What the last `tab` found, when it found more than one.
     candidates: Vec<String>,
@@ -171,9 +178,11 @@ pub(crate) struct PromptLine {
     text: String,
     cursor: usize,
     candidates: Vec<String>,
-    /// The finder's list, and the row selected in it.
+    /// The finder's list, and the row selected in it, if one is.
     list: Vec<finder::Candidate>,
-    selected: usize,
+    selected: Option<usize>,
+    /// What is said in place of the list.
+    note: Option<panes::Note>,
 }
 
 impl PromptState {
@@ -224,12 +233,19 @@ impl PromptState {
                 (PromptKind::Project, _) => format!("project ({}): ", preset_words(&self.preset)),
                 (PromptKind::Files, _) => ">".to_owned(),
                 (PromptKind::Headings, _) => "#".to_owned(),
+                (PromptKind::Panes, _) => "send to: ".to_owned(),
             },
             text: self.text().to_owned(),
             cursor: self.cursor(),
             candidates: self.candidates.clone(),
             list: self.finder.list.clone(),
-            selected: self.finder.selected,
+            selected: self
+                .finder
+                .panes
+                .as_ref()
+                .is_none_or(panes::Picker::selects)
+                .then_some(self.finder.selected),
+            note: self.finder.panes.as_ref().and_then(panes::Picker::note),
         })
     }
 
@@ -262,6 +278,7 @@ impl PromptState {
             PromptKind::Project => &mut self.projects,
             PromptKind::Files => &mut self.finds,
             PromptKind::Headings => &mut self.headings,
+            PromptKind::Panes => &mut self.picks,
         }
     }
 
@@ -391,6 +408,7 @@ struct EditResult {
 pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
     registry.insert_state(PromptState::default())?;
     finder::register(registry)?;
+    panes::register(registry)?;
     registry.register_with_context(
         CommandSpec::new(
             "prompt.open",
@@ -444,7 +462,21 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              of the current document (`search.headings`, none for a \
              document without any), the heading the reading position is \
              under selected first, and `prompt.accept` goes to the \
-             selected heading's line (`nav.goto`, a jump). `direction` \
+             selected heading's line (`nav.goto`, a jump). `panes` is the \
+             finder of the panes a send can go to: it fills the template \
+             `user.send` would use, or `template`, with the selection, \
+             keeps that text until the prompt closes, and lists the panes \
+             of the multiplexer the viewer runs in as `user.send_panes` \
+             does, in a job, without a document. What is typed is matched \
+             against the command, the directory and the id, each word \
+             within one of them, never against the title. `prompt.accept` \
+             pairs with the selected pane as `user.send_pane` does and \
+             pastes the text there. Refused, with nothing opened: 1002 \
+             `sel.none`, `sel.no_document` and `send.empty`; 1003 \
+             `send.too_long`; 1001 `send.no_pane_list` and \
+             `send.unknown_template`; 1004 `user.program_missing`. \
+             `template` with any other `kind` is error 1002, \
+             prompt.preset_kind. `direction` \
              is for `search` only (error -32602, invalid params, otherwise).",
         ),
         |ctx: &mut Context<'_, PromptState>, p: OpenParams| {
@@ -457,6 +489,7 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
                 Kind::Project => PromptKind::Project,
                 Kind::Files => PromptKind::Files,
                 Kind::Headings => PromptKind::Headings,
+                Kind::Panes => PromptKind::Panes,
             };
             if p.direction.is_some() && kind != PromptKind::Search {
                 return Err(Error::invalid_params(
@@ -472,6 +505,12 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
                     format!("{} is for `kind=project`", names.join(", ")),
                 ));
             }
+            if p.template.is_some() && kind != PromptKind::Panes {
+                return Err(Error::nothing_to_do(
+                    "prompt.preset_kind",
+                    "`template` is for `kind=panes`",
+                ));
+            }
             check_choice(
                 "scope",
                 p.scope.as_deref(),
@@ -485,7 +524,12 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             )?;
             if kind.is_finder() {
                 open_over(ctx);
-                if let Err(error) = finder::open(ctx, kind) {
+                let opened = if kind == PromptKind::Panes {
+                    panes::open(ctx, p.template.as_deref())
+                } else {
+                    finder::open(ctx, kind)
+                };
+                if let Err(error) = opened {
                     let prompt = ctx.state_mut();
                     if !prompt.open {
                         prompt.origin = None;
@@ -500,10 +544,7 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
                 return Ok(Empty {});
             }
             open_over(ctx);
-            let prompt = ctx.state_mut();
-            prompt.open(kind);
-            prompt.candidates.clear();
-            prompt.open = true;
+            begin(ctx, kind);
             mirror(ctx);
             Ok::<_, Error>(Empty {})
         },
@@ -530,12 +571,28 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              valid pattern is refused with error -32602 \
              `search.invalid_pattern`, its message on the status line, and \
              the prompt stays open. A `project` prompt answers the handle of the \
-             `search.tree` job it started as `{job}`; the others answer \
+             `search.tree` job it started as `{job}`, and a `panes` prompt \
+             that of the send, which checks the pane, pairs with it and \
+             pastes; the prompt closes when the job has ended. A pane that is \
+             gone (`send.pane_gone`), or whose command is not the one its \
+             row showed (`send.pane_changed`), is not paired and gets \
+             nothing: that is told and the list is read again, the line and \
+             the text as they were, and no row is selected until \
+             `prompt.edit` moves (`action=select`: `next` the first, `prev` \
+             the last) or changes the line (the first that matches). With no \
+             row to take, the list still read or not drawn yet, none \
+             selected or none matching, it is error 1002, prompt.no_match, \
+             and the prompt stays open; a second one while the job runs \
+             answers that job. Until the pane is checked \
+             `prompt.abort` stops the send. The others answer \
              nothing. Error 1002 (prompt.not_open) when no prompt is open.",
         ),
         |ctx: &mut Context<'_, PromptState>, _: NoParams| {
             let line = ctx.state_mut().open_line()?;
             ctx.state_mut().asked = None;
+            if ctx.state_mut().kind == PromptKind::Panes {
+                return panes::accept(ctx);
+            }
             if ctx.state_mut().kind.is_finder() {
                 finder::accept(ctx)?;
                 return Ok(Accepted { job: None });
@@ -663,6 +720,7 @@ enum Kind {
     Files,
     Headings,
     Project,
+    Panes,
 }
 
 #[derive(Deserialize, JsonSchema)]
@@ -670,8 +728,8 @@ struct OpenParams {
     /// Which prompt: `command` is the `:` prompt, `search` the `/` and `?`
     /// prompt, `lines` the one that shows only the lines of the document
     /// that match, `find` and `filter` those of a pane, `project` the one
-    /// that starts a project search, and `files` and `headings` the
-    /// finders.
+    /// that starts a project search, `files` and `headings` the
+    /// finders, and `panes` the finder that sends the selection to a pane.
     kind: Kind,
     /// For `search`: `forward` or `backward`.
     direction: Option<Direction>,
@@ -689,6 +747,8 @@ struct OpenParams {
     case: Option<String>,
     /// For `project`: the `search.tree` `word`.
     word: Option<bool>,
+    /// For `panes`: the template of the send, as `user.send` takes it.
+    template: Option<String>,
 }
 
 impl OpenParams {
@@ -726,7 +786,7 @@ fn check_choice(name: &str, value: Option<&str>, allowed: &[&str]) -> Result<(),
 #[derive(Serialize, JsonSchema)]
 struct Accepted {
     /// For a `project` prompt: the handle of the `search.tree` job it
-    /// started.
+    /// started; for a `panes` prompt that of the send.
     #[serde(skip_serializing_if = "Option::is_none")]
     job: Option<String>,
 }
@@ -769,8 +829,27 @@ fn open_over(ctx: &mut Context<'_, PromptState>) {
     origin::record(ctx, kind == Some(PromptKind::Search));
 }
 
+/// Puts a prompt of `kind` in place of the one that is open, if any. The
+/// caller mirrors it.
+fn begin<'a>(ctx: &'a mut Context<'_, PromptState>, kind: PromptKind) -> &'a mut PromptState {
+    give_up_send(ctx);
+    let prompt = ctx.state_mut();
+    prompt.open(kind);
+    prompt.candidates.clear();
+    prompt.open = true;
+    prompt
+}
+
+/// Drops the send that the finder of panes holds.
+fn give_up_send(ctx: &mut Context<'_, PromptState>) {
+    if let Some(job) = panes::give_up(ctx.state_mut()) {
+        let _ = ctx.dispatch("job.cancel", json!({ "job": job }));
+    }
+}
+
 /// Closes the prompt: nothing is drawn of it and its key context goes.
 fn close(ctx: &mut Context<'_, PromptState>) {
+    give_up_send(ctx);
     let prompt = ctx.state_mut();
     prompt.open = false;
     prompt.candidates.clear();
@@ -884,9 +963,11 @@ fn complete(ctx: &mut Context<'_, PromptState>) -> Result<(), Error> {
 }
 
 /// Takes the events of a finder's walk and asks again, so that its list
-/// grows as the walk goes on.
+/// grows as the walk goes on, and what the jobs of the finder of panes
+/// came to.
 pub(crate) fn refresh(session: &mut Session) {
     finder::refresh(session);
+    panes::refresh(session);
 }
 
 /// What the status line says of a paste longer than the limit:
@@ -922,8 +1003,9 @@ pub(crate) fn paste(session: &mut Session, paste: &str, cut: bool) -> bool {
     true
 }
 
-/// Closes the open prompt and leaves the view where another command has
-/// moved it; a search being typed ends.
+/// Closes the open prompt and leaves the view where it is, another command
+/// having moved it or the send of the prompt being over; a search being
+/// typed ends.
 pub(crate) fn leave(session: &mut Session) {
     let Some(prompt) = session.state_mut::<PromptState>() else {
         return;
@@ -932,6 +1014,9 @@ pub(crate) fn leave(session: &mut Session) {
     prompt.open = false;
     prompt.origin = None;
     prompt.candidates.clear();
+    if let Some(job) = panes::give_up(prompt) {
+        let _ = session.dispatch("job.cancel", json!({ "job": job }));
+    }
     if searches {
         session.leave_search();
     }
@@ -1099,7 +1184,27 @@ pub(crate) fn draw(view: &ViewState, buffer: &mut Buffer, y: u16) {
     for row in candidate_rows(&prompt.candidates, width.saturating_sub(2)) {
         over(buffer, &row);
     }
+    if let Some(note) = prompt.note {
+        over(buffer, &note.text(view.glyphs));
+    }
     draw_list(view, buffer, above);
+}
+
+/// The view was presented on a screen of `height` rows: the finder of
+/// panes is told, when there was room for a row of its list above the
+/// prompt, the message and the candidates.
+pub(crate) fn drawn(session: &mut Session, height: u16, width: u16) {
+    let view = crate::view::view_state(session);
+    let Some(prompt) = &view.prompt else { return };
+    let room = usize::from(width).saturating_sub(2);
+    let below = candidate_rows(&prompt.candidates, room).len()
+        + usize::from(view.message_shown().is_some());
+    // The breadcrumbs bar and the prompt take a row each.
+    if usize::from(height) > 2 + below
+        && let Some(prompt) = session.state_mut::<PromptState>()
+    {
+        panes::drawn(prompt);
+    }
 }
 
 /// Draws the finder's list in the rows above `below`, best first from
@@ -1121,6 +1226,7 @@ fn draw_list(view: &ViewState, buffer: &mut Buffer, below: u16) {
     // in the middle, as the contents pane is.
     let first = prompt
         .selected
+        .unwrap_or(0)
         .saturating_sub(shown / 2)
         .min(prompt.list.len() - shown);
     let selected = cell_style(&view.theme.resolve("status"));
@@ -1129,7 +1235,7 @@ fn draw_list(view: &ViewState, buffer: &mut Buffer, below: u16) {
         let Some(y) = below.checked_sub(u16::try_from(shown - n).unwrap_or(u16::MAX)) else {
             continue;
         };
-        let row = if first + n == prompt.selected {
+        let row = if Some(first + n) == prompt.selected {
             selected
         } else {
             plain

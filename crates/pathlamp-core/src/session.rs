@@ -578,6 +578,15 @@ impl Session {
         commands::contexts_mut(&mut self.registry)
     }
 
+    /// The active key contexts, as
+    /// [`key_contexts_mut`](Session::key_contexts_mut) gives them, for a
+    /// change that is not the reader's going elsewhere, and may come while
+    /// they type: a count typed goes on, and a sequence half typed ends by
+    /// the bindings it began with.
+    pub fn key_contexts_mut_keeping_typed(&mut self) -> &mut pathlamp_keymap::ContextStack {
+        commands::contexts_mut_keeping_typed(&mut self.registry)
+    }
+
     /// Sets what a job's worker calls once it has finished: the main
     /// loop posts itself an event and then calls
     /// [`collect_jobs`](Session::collect_jobs). Workers call it from
@@ -803,6 +812,14 @@ impl Session {
     #[doc(hidden)]
     pub fn leave_search(&mut self) {
         self.open_mut().end_search();
+    }
+
+    /// Starts the job that lists the panes `send` can go to, again
+    /// ([`PaneSend::list`](crate::PaneSend::list)). Not part of the
+    /// command API.
+    #[doc(hidden)]
+    pub fn list_panes(&mut self, send: &crate::PaneSend) -> Result<crate::PaneJob, Error> {
+        send.list(&mut self.registry)
     }
 
     /// Runs `draw`, by which a client asks for what it draws: a command in

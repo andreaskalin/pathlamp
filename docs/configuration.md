@@ -78,8 +78,9 @@ the layer below stays. `PATHLAMP` has no flag for it.
 
 Your own key bindings go in the user file under `[keys.<context>]`, one
 `"key notation" = "command string"` entry each, over the key profile. The contexts are `document`, `toc`, `dir`, `results`,
-`prompt`, `pick`, `hints`, `ask`, `select`, `help` and `cursor` (the
-cursor mode, see Selecting with the keyboard). `pick` is on top of
+`prompt`, `pick`, `hints`, `ask`, `select`, `help`, `cursor` (the
+cursor mode, see Selecting with the keyboard), `record` (the record
+view) and `link` (there is something to follow, see below). `pick` is on top of
 `prompt` while a finder (files or headings) is open and falls through to it: it
 binds `up` and `down` (and `ctrl-p` and `ctrl-n`) to the selection in
 the list, where `prompt` binds them to the history.
@@ -97,8 +98,25 @@ that does not parse and a command that does not exist are each reported
 with the file and line (see Inspecting) and skipped; the other bindings
 still apply.
 
+`link` is in effect in the document while `view.follow` has something to
+follow: a selected link of which something is on the screen (one beside
+the screen, in a table or a line scrolled sideways, is not), or, with none
+selected, the entry on the cursor's line of a list of results or of a
+directory. In such a list, in every profile, a selected entry that is out
+of sight counts as none: `view.follow` opens the one on the cursor's line.
+In a pane, the help, the cursor mode, the record view and with a
+selection it is not. The less profile binds `enter` there, so that it
+follows a link or opens an entry, and is a line down everywhere else.
+The vi and emacs profiles bind nothing in `link`; what you bind there
+wins over `document` while there is something to follow:
+
+```toml
+[keys.link]
+"o" = "view.follow"
+```
+
 A context that falls through to `document` (`toc`, `dir`, `results`,
-`select`, `help` and `cursor`) is asked first, and the innermost context
+`select`, `help`, `cursor`, `record` and `link`) is asked first, and the innermost context
 wins: at every key, the keys typed so far are looked up in the context,
 and `document` is asked only if the context neither binds nor begins
 them. So a key that begins a sequence there, `f` and a character in the
@@ -126,7 +144,9 @@ opens the help. Its first screen is a key sheet: the keys that work
 where you opened it, one row per command with its first key and a short
 label, in groups (move, search, links and history, panes, select, view,
 session). Opened from the table of contents, the directory pane, a
-result list or the cursor mode, the keys of that place come first. The key shown is your own
+result list or the cursor mode, the keys of that place come first; so do
+those of `link` when there is something to follow and it has keys, as in
+the less profile. The key shown is your own
 binding when you made one, else the shortest way to type the command,
 without a modifier where there is one, the profile's before the base
 layer's. A key you bound to a command without a label is under `Other`.
@@ -1388,9 +1408,9 @@ Both are read when `dir.preview` is called.
 in the vi profile, `D` (or `alt-.`) in emacs, `t` in less. One
 definition is jumped to. Several are listed, those of the file you are
 in first, then those of its directory, then the rest: move to one with
-`tab` and follow it with `enter` (vi and emacs; the less profile has no
-key for following a link); going back returns to the list, and
-again to where you were.
+`tab` and follow it with `enter`; going back returns to the list, and
+again to where you were. In the less profile `enter` is a line down when
+no link is selected and the cursor's line has none.
 
 ```bash
 pathlamp ctl sym.definition                       # the name at the cursor
@@ -1443,7 +1463,7 @@ therefore has no till motion there.
 the vi profile, `R` (or `alt-,`) in emacs, `T` in less, which has it in
 the cursor mode too. The answer is always a list, also for one use,
 ranked as definitions are, and two uses on a line are two entries.
-Follow one with `enter` (vi and emacs), going back returns to the list.
+Follow one with `enter`, going back returns to the list.
 The name is read as `g d` reads it, and a definition is not a use.
 
 ```bash
@@ -2101,9 +2121,10 @@ pathlamp ctl user.send_pane tool=zellij pane=terminal_3
 ```
 
 or `:user.send_pane tool=zellij pane=terminal_3` at the command prompt
-of the viewer. For zellij the pane is picked from a list: `user.send_panes`
-(the command prompt: `:user.send_panes`) lists the terminal panes of the
-viewer's own zellij session and opens them as the document
+of the viewer. In zellij and tmux you need not type an id: [pick the pane
+from a list](#picking-the-pane-from-a-list). To read the panes as a
+document, `user.send_panes` (the command prompt: `:user.send_panes`) lists
+the terminal panes of the viewer's own zellij session and opens them as
 `results:user.send_panes`, one line each with the id, the command, the
 directory and the title, and a first line saying how to pair, such as:
 
@@ -2122,9 +2143,10 @@ program in a pane can set it, so it is made safe (an escape sequence is
 shown as visible characters), cut to 60 characters, and never used to
 choose, sort or check anything; it is the title as it was when the list
 was made. The command and the directory are zellij's own facts about the
-pane. Pairing is still one command, with the id from the list, and for
-zellij it checks: the pane must be a terminal pane of the session that has
-not exited and is not the viewer's own (1004 `send.pane_gone`, 1001
+pane. With `open=false` no document is opened, and the result is `panes`
+alone, for a script. Pairing from here is one command, with the id from the
+list, and for zellij it checks: the pane must be a terminal pane of the
+session that has not exited and is not the viewer's own (1004 `send.pane_gone`, 1001
 `send.own_pane`), and its command is recorded.
 
 Each later send to zellij lists the panes first, in the same job and
@@ -2176,9 +2198,11 @@ doing its job: it cannot tell the agent's own child from another program
 that took the pane. It does not look beyond the viewer's own session
 (`-s`, not `-a`).
 
- It is kept in memory beside the target and template of
+The pairing is kept in memory beside the target and template of
 the last send, never on disk, and is gone when the viewer quits; setting
-it again replaces it, and `config.reload` leaves it as it is. With
+it again replaces it, and `config.reload` leaves it as it is. Of several
+pairings under way the newest that succeeds holds; one that is refused,
+fails or is cancelled changes nothing. With
 `tool` alone it returns that tool's pane (or null), with no parameter
 `panes`, every tool that has one. Two viewers started from the same
 configuration each have their own. For one send, or for a script, every
@@ -2415,6 +2439,42 @@ real send does. An escape in a template's text, or in the selection, is made saf
 by `user.send_<target>` as for any text, and `dry=true` shows it made
 safe.
 
+### Picking the pane from a list
+
+Inside zellij or tmux, with something selected, `:prompt.open kind=panes`
+lists the panes over the document, in the order of `user.send_panes`: the
+agents first. Each row has the id, `(paired)` for the pane the sends go to
+now, the command, the directory and the title.
+
+* Type to narrow the list: `cl` leaves `claude`. Each word you type is
+  looked for in the command, the directory and the id, never in the title,
+  which any program in a pane can set. `up` and `down` (or `ctrl-p` and
+  `ctrl-n`) move.
+* `enter` pairs with the pane, as `user.send_pane` does, and sends the
+  selection there. Later sends (`user.send`) go to that pane without the
+  list. Nothing is sent before you pick, also when there is one pane only.
+* `esc` sends nothing and pairs with nothing; the selection stays. After
+  `enter` it still stops the send until the pane has been checked; then the
+  text is on its way, and the status line says where it went.
+
+What is sent is made when the list opens, with the template that `user.send`
+would use, or the one you name (`prompt.open kind=panes template=explain`). A
+file that is read again meanwhile does not change it. It is kept in memory
+only, and dropped when the prompt closes.
+
+The pane is listed again right before the paste. If it is gone, or runs
+another command than its row showed (the agent has quit and left a shell),
+nothing is sent and it is not paired: the status line says why, and the list
+is read again. No row is selected then, so that an `enter` held down or
+pressed twice does not send to the shell the agent left, or to the row that
+took its place: `down` selects the first row, `up` the last, and typing the
+first that matches. Until then `enter` sends nothing, as it does before the
+rows are on the screen. Outside zellij and tmux, and inside both at
+once, there is no list: the command is 1001 (`send.no_pane_list`), and the
+pane is set with `user.send_pane`.
+
+### A key for sending
+
 No key is bound to `user.send`; bind one in your own file, in
 `[keys.document]` (the key here is an example, pick one that is free in
 your profile):
@@ -2458,9 +2518,11 @@ that acts on text:
 
 The recipe, for a Claude Code that runs in a zellij pane. It sends the
 `refactor` template (shipped; see [Instruction
-templates](#instruction-templates)) to that pane. First find the pane,
+templates](#instruction-templates)) to that pane. The first time, select
+something and pick the pane [from the
+list](#picking-the-pane-from-a-list), which also sends. Or find the pane
 by `:user.send_panes` in the viewer (it lists the session's panes, the
-agents first, as [above](#sending-to-a-terminal) shows), or `echo
+agents first, as [above](#sending-to-a-terminal) shows), or by `echo
 $ZELLIJ_PANE_ID` in the agent's pane, and tell the viewer, in the
 viewer, before you use the key:
 

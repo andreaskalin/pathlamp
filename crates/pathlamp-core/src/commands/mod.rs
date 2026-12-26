@@ -71,8 +71,8 @@ pub(crate) use git_marks::{hold as hold_git_marks, sync as sync_marks};
 pub(crate) use hooks::{act, apply as apply_hooks, rest, run as run_hooks};
 pub use keys::{KeyFeed, Ran};
 pub(crate) use keys::{
-    apply_user_file as apply_user_keys, awaits_prompt, contexts_mut, drop_awaiting, feed_key,
-    key_timeout, pending, run_awaiting,
+    apply_user_file as apply_user_keys, awaits_prompt, contexts_mut, contexts_mut_keeping_typed,
+    drop_awaiting, feed_key, key_timeout, pending, run_awaiting,
 };
 pub(crate) use nav::{heading_trail, jump_list, see_with};
 pub use open::Edition;
@@ -84,7 +84,7 @@ pub(crate) use preview::Previews;
 pub(crate) use providers::Providers;
 pub use search::{filter_fault, highlight_starting_in, repeat_search, type_search, typed_fault};
 pub(crate) use search_tree::grow;
-pub use send::SendEnv;
+pub use send::{PaneJob, PaneRow, PaneSend, SendEnv, listed_panes};
 pub(crate) use session::{Closed, SocketInfo};
 pub use session::{RenameError, Renamer, SocketSlot};
 pub use sym::FilledList;

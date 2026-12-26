@@ -1194,3 +1194,119 @@ fn user_send_panes_lists_the_other_tmux_panes_and_a_send_after_the_program_chang
     let error: serde_json::Value = serde_json::from_str(refused.trim()).unwrap();
     assert_eq!(error["data"]["kind"], "send.pane_changed", "{error}");
 }
+
+// The list that is picked from (send-picks-the-pane): the viewer runs
+// headless beside a private multiplexer whose two panes are a stand-in
+// for the viewer's own and an agent's that turned bracketed paste on.
+
+/// Opens the document, selects its first words, picks `pane` of `tool`,
+/// the one pane of the list, and checks that the agent's pane read, in
+/// one bracketed paste, what `user.send` renders of the selection.
+fn pick_from_the_list(scratch: &Scratch, tool: &str, pane: &str) {
+    let document = fs::canonicalize(scratch.path("doc/smoke.md")).unwrap();
+    scratch.ctl(&["doc.open", &format!("path={}", document.display())]);
+    scratch.ctl(&[
+        "sel.set",
+        r#"range={"start":{"offset":0},"end":{"offset":5}}"#,
+    ]);
+    let dry: serde_json::Value = serde_json::from_str(
+        scratch
+            .ctl(&[
+                "user.send",
+                &format!("target={tool}"),
+                &format!("pane={pane}"),
+                "dry=true",
+            ])
+            .trim(),
+    )
+    .unwrap();
+    let expected = dry["text"].as_str().unwrap();
+
+    scratch.ctl(&["prompt.open", "kind=panes"]);
+    poll("the list of panes to be read", || {
+        let shown = scratch.ctl(&["view.render"]);
+        if shown.contains("listing panes") {
+            Err(shown)
+        } else {
+            Ok(())
+        }
+    });
+    scratch.ctl(&["prompt.accept", "--wait"]);
+    let out = scratch.received("agent", |out| out.contains("[201~"));
+    let inner = out
+        .strip_prefix("^[[200~")
+        .and_then(|rest| rest.strip_suffix("^[[201~"))
+        .unwrap_or_else(|| panic!("{tool}: not one bracketed paste: {out:?}"));
+    assert_eq!(inner.replace("^M", "\n"), expected, "{tool}: {out:?}");
+    let paired = scratch.ctl(&["user.send_pane", &format!("tool={tool}")]);
+    assert!(paired.contains(&format!("\"{pane}\"")), "{paired}");
+}
+
+#[test]
+#[ignore = "needs tmux; run by `cargo xtask mux-smoke`"]
+fn the_list_of_panes_pairs_with_a_tmux_pane_and_pastes_the_selection_there() {
+    let tmux = Tmux::empty("tl");
+    let scratch = &tmux.scratch;
+    let viewer = scratch.pane_script("viewer", false);
+    let agent = scratch.pane_script("agent", true);
+    let own = tmux.ok(&[
+        "new-session",
+        "-d",
+        "-x",
+        "80",
+        "-y",
+        "24",
+        "-P",
+        "-F",
+        "#{pane_id}",
+        viewer.to_str().unwrap(),
+    ]);
+    let other = tmux.ok(&[
+        "split-window",
+        "-P",
+        "-F",
+        "#{pane_id}",
+        agent.to_str().unwrap(),
+    ]);
+    let (own, other) = (own.trim(), other.trim());
+    scratch.ready("viewer");
+    scratch.ready("agent");
+    tmux.wrapper();
+    let tmux_env = format!("{},0,0", scratch.path("tmux.sock").display());
+    let _pathlamp = Headless::start_with_env(
+        scratch,
+        "",
+        &[("TMUX", tmux_env.as_str()), ("TMUX_PANE", own)],
+    );
+    pick_from_the_list(scratch, "tmux", other);
+}
+
+#[test]
+#[ignore = "needs zellij; run by `cargo xtask mux-smoke`"]
+fn the_list_of_panes_pairs_with_a_zellij_pane_and_pastes_the_selection_there() {
+    let scratch = Scratch::new("zl");
+    let viewer = scratch.pane_script("viewer", false);
+    let agent = scratch.pane_script("agent", true);
+    let panes = format!(
+        "    pane command=\"{}\"\n    pane command=\"{}\"\n",
+        viewer.display(),
+        agent.display()
+    );
+    let zellij = Zellij::start_with(scratch, &panes);
+    let scratch = &zellij.scratch;
+    let own = scratch.ready("viewer");
+    let other = scratch.ready("agent");
+    scratch.wrapper(
+        "zellij",
+        &format!(
+            "env ZELLIJ_SOCKET_DIR='{}' HOME='{}' '{}' --session '{}'",
+            scratch.path("zsock").display(),
+            scratch.path("home").display(),
+            zellij.program.display(),
+            zellij.name
+        ),
+    );
+    let _pathlamp =
+        Headless::start_with_env(scratch, "", &[("ZELLIJ", "0"), ("ZELLIJ_PANE_ID", &own)]);
+    pick_from_the_list(scratch, "zellij", &format!("terminal_{other}"));
+}

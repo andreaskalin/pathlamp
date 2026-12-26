@@ -13,7 +13,9 @@
 //! * `context`: the focused pane's, so that help opened from the `toc`
 //!   lists the toc's keys first; `cursor` when it was opened from the
 //!   cursor mode; else, with focus on the document, the one the help
-//!   was opened with (its first section).
+//!   was opened with (its first section). For `document` that is `link`
+//!   when there was something to follow and `link` has keys of its own,
+//!   which it has not in the vi and emacs profiles.
 //!
 //! `help.open` in the help replaces it in place, so this adds nothing to
 //! the history. It asks again, too, when the document area's width
@@ -30,6 +32,7 @@
 use pathlamp_core::Session;
 use serde_json::json;
 
+use crate::selection::LINK;
 use crate::view::ViewState;
 
 /// The columns of the document area one group of the sheet needs.
@@ -73,6 +76,15 @@ fn context_of_help(session: &mut Session) -> Option<String> {
         .map(str::to_owned)
 }
 
+/// Whether a key is bound in the context `link` itself.
+fn link_has_keys(session: &mut Session) -> bool {
+    let listed = session.dispatch("keys.effective", json!({ "context": LINK }));
+    listed.is_ok_and(|listed| {
+        let bindings = listed["bindings"].as_array();
+        bindings.is_some_and(|all| all.iter().any(|bound| bound["context"] == LINK))
+    })
+}
+
 fn view_of(session: &mut Session) -> &mut ViewState {
     session
         .state_mut::<ViewState>()
@@ -94,7 +106,8 @@ pub(crate) fn fit(session: &mut Session) -> bool {
     let asked = view.help_asked.take().filter(|a| a.revision == revision);
     let from_dir = view.dir_shown();
     // The cursor mode is still on here: the jump to the help ends it
-    // when the view follows.
+    // when the view follows. So is `link`.
+    let follows = view.link_applied;
     let focused = view
         .panes
         .focused_context()
@@ -111,10 +124,14 @@ pub(crate) fn fit(session: &mut Session) -> bool {
                 // directory in the area as any document would.
                 let _ = session.dispatch("pane.focus", json!({ "name": "document" }));
             }
-            focused
-                .map(str::to_owned)
-                .or_else(|| context_of_help(session))
-                .unwrap_or_else(|| "document".to_owned())
+            let opened_with = || {
+                let context = context_of_help(session).unwrap_or_else(|| "document".to_owned());
+                if context == "document" && follows && link_has_keys(session) {
+                    return LINK.to_owned();
+                }
+                context
+            };
+            focused.map_or_else(opened_with, str::to_owned)
         }
     };
     let opened = session.dispatch(

@@ -14,6 +14,8 @@ so that I do not type a command for something I do many times a day.
   line feed, and the template adds two (P119).
 * **Settled by the orchestrator:** the template is the last used, else `refactor`, as `user.send` has
   it. With nothing selected the message line says how to select (`sel.none`), and nothing opens.
+* **An Enter still held down after a delivery** goes to the document, where it follows a link or an entry.
+  Settled: until a key other than Enter, or half a second, Enter is dropped after the list has closed.
 * `docs/configuration.md` says that no key is bound to `user.send`, and has `g c` as an example.
 
 ## Acceptance criteria
