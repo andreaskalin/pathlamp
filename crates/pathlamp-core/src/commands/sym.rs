@@ -1290,6 +1290,20 @@ fn references(context: &mut Context<'_, Open>, p: &NameParams) -> Result<Referen
     })
 }
 
+/// A list as [`Session::fill_list`](crate::Session::fill_list) has made
+/// it again.
+#[doc(hidden)]
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FilledList {
+    /// Whether nothing is awaited any more: the index is there, and every
+    /// provider has answered.
+    pub complete: bool,
+    /// The sources of the entries, as the commands' `source`.
+    pub source: String,
+    /// How many entries it has that link to a place.
+    pub entries: usize,
+}
+
 fn indexing<'a>(context: &'a mut Context<'_, Open>) -> &'a mut Indexing {
     context
         .other_state::<Indexing>()

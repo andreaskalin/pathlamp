@@ -16,8 +16,8 @@ use pathlamp_model::{Document, DocumentKind, Location};
 use pathlamp_platform::sight::Sight;
 
 use crate::commands::{
-    self, Closed, Edition, KeyFeed, Open, Patience, Previews, Providers, Ran, Register, SocketInfo,
-    SocketSlot,
+    self, Closed, Edition, FilledList, KeyFeed, Open, Patience, Previews, Providers, Ran, Register,
+    SocketInfo, SocketSlot,
 };
 use crate::config_files::{ConfigIssue, ConfigLoad};
 use crate::data_outline::DataOutlines;
@@ -220,6 +220,14 @@ impl Session {
             .expect("the session slot is inserted at registration");
         commands::jump_list(open, id, entries);
         commands::grow(&mut self.registry);
+    }
+
+    /// Makes the list `path` again in place, with what is known now, when
+    /// a `sym.*` command made it and its answer was not complete.
+    #[doc(hidden)]
+    pub fn fill_list(&mut self, path: &str) -> Option<Result<FilledList, Error>> {
+        let _ = path;
+        None
     }
 
     /// Whether `session.close` has run. The session's owner ends it

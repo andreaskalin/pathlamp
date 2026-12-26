@@ -87,6 +87,7 @@ pub(crate) use search_tree::grow;
 pub use send::SendEnv;
 pub(crate) use session::{Closed, SocketInfo};
 pub use session::{RenameError, Renamer, SocketSlot};
+pub use sym::FilledList;
 pub(crate) use user::apply as apply_user_commands;
 pub use user::{Handoff, Handover};
 pub(crate) use visited::record as record_visits;
