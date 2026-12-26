@@ -65,22 +65,18 @@ fn table() -> String {
 }
 
 #[test]
-fn a_frozen_column_as_wide_as_the_view_ends_in_a_blank_cell() {
+fn a_first_column_as_wide_as_the_view_ends_in_a_blank_cell() {
     for (width, rows) in [(20, &["日日"][..]), (21, &["a日", "c日"])] {
-        for offset in [0, 3] {
-            let (mut view, _dir) = cut("a.md", &table(), width);
-            let answer = ok(&mut view, "view.hscroll", json!({ "offset": offset }));
-            assert_eq!(answer["offset"], offset);
-            let screen = drawn(&mut view, width);
-            for text in rows {
-                let y = row_with(&screen, text);
-                blank_as_the_run(&screen, y, &format!("{text}, {width}, {offset}"));
-            }
-            if width == 21 {
-                let linked = |text| screen.link_at(20, row_with(&screen, text));
-                assert_eq!(linked("c日"), Some("https://example.com/w"));
-                assert_eq!(linked("a日"), None);
-            }
+        let (mut view, _dir) = cut("a.md", &table(), width);
+        let screen = drawn(&mut view, width);
+        for text in rows {
+            let y = row_with(&screen, text);
+            blank_as_the_run(&screen, y, &format!("{text}, {width}"));
+        }
+        if width == 21 {
+            let linked = |text| screen.link_at(20, row_with(&screen, text));
+            assert_eq!(linked("c日"), Some("https://example.com/w"));
+            assert_eq!(linked("a日"), None);
         }
     }
 }
