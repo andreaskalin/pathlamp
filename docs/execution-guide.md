@@ -102,7 +102,11 @@ has answered the open questions that block it.
    both its old and its new path.
    The full suite (`cargo xtask ci`) runs on `main` before every
    push, and in GitHub's daily run; a story branch gets it only when
-   `--affected` says everything. Agents run the tests of the crates they touch (`cargo test -p <crate>`, and the
+   `--affected` says everything. The daily run skips its check jobs when
+   an earlier run of the same commit has passed (every job a publish
+   needs, so not `macos-arm64`), and then runs only `cargo deny check`,
+   whose answer can change without a commit. A run on a tag, on a pull
+   request or by hand (`gh workflow run ci`) is always full. Agents run the tests of the crates they touch (`cargo test -p <crate>`, and the
    `pathlamp` binary's tests when they change a command), fmt and
    clippy; they do not run `cargo xtask ci`. A story sent back is
    verified again.
