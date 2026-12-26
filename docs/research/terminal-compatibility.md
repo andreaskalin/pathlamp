@@ -461,6 +461,10 @@ keymap must be fully usable in legacy mode.
 - mosh: none.
 - ssh, et: direct base64 transfer only, limited by bandwidth.
 
+**Tried since, 2026-12-26**: see `diagrams-maths-images.md`. zellij refuses
+the Unicode placeholders ratatui-image draws with, so that note recommends
+writing the kitty protocol ourselves. What follows is the older advice.
+
 **Recommendation**: defer to after v1. In v1 render `[image: alt] path`
 with an OSC 8 link, behind an `ImageRenderer` trait so ratatui-image can
 be added later.

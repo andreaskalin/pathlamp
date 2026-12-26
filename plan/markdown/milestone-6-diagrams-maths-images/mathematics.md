@@ -1,29 +1,56 @@
-# Mathematics in TeX is drawn
+# Block formulas are drawn
 
 As a reader of documents with formulas
-I want formulas written in TeX shown as mathematics
-so that I can read them without translating the markup in my head.
+I want a block formula in TeX shown as mathematics
+so that I can read it without translating the markup in my head.
 
 ## Refinement
 
-* **Provisional**, written before drawing-study: the study decides the
-  way, the order and the points, and splits what is larger than 8.
-* Second in the order of wishes: one of Andreas's projects needs it.
-* Which delimiters are read (`$...$`, `$$...$$`, a `math` block) and
-  which part of TeX is covered is settled with the study. A dollar sign
-  in ordinary text must stay a dollar sign.
+* Second in the order of wishes: one of Andreas's projects needs it. The
+  first story that puts a picture on the screen, so it builds what the
+  later ones use: room in the layout, and the client that fills it.
+* `pathlamp-draw` turns TeX into an SVG with `mathra` 1.12, strict mode,
+  and the SVG into a bitmap with `resvg`, without its text feature. Both
+  of resvg's ways to open other files are switched off.
+* Limits, since mathra has none on these: 4 kB of source, a bitmap no
+  larger than 4096 × 4096 pixels. The TeX size follows the cell height.
+* The formula is drawn in the theme's text colour on nothing, and drawn
+  again when the theme changes.
+* Layout is given the size in cells and reserves empty rows. Its result
+  says where each picture lies. A formula wider than the text is scaled
+  down to it, but not below half size: then the source is shown.
+* The client places what is inside the document area. It cuts a picture
+  at the edges of the area, at an open pane and round an overlay (prompt,
+  help, finder).
+* The cursor steps over a drawn block as one row; the block switches to
+  source by `view.draw` (mermaid-source).
+* ⚠️ **Andreas decides** before this starts: the licence OFL-1.1 for the
+  mathematics font, as a named exception in `deny.toml`.
+* **Contract (the orchestrator, before dispatch):** pictures in the
+  layout options and result; `doc.draw … as=svg`; the cargo feature
+  `pictures`, on by default.
 
 ## Acceptance criteria
 
-- [ ] A block formula and a formula within a paragraph are drawn where the
-      terminal can, and shown as their source where it cannot.
-- [ ] Prices and shell variables in ordinary text are not taken for
-      formulas (property test).
-- [ ] A formula that is wrong or not covered shows its source.
+- [ ] `doc.draw as=svg` of a fraction, roots, a matrix, aligned equations,
+      sums, cases and `\ce` returns an SVG that holds no text element and
+      no reference to a file or address.
+- [ ] Wrong, unknown, endless and oversized TeX returns a reason within
+      100 ms and shows its source (property test: never a panic).
+- [ ] In a terminal with pictures the formula takes its rows and the bytes
+      place it there; without them the source is shown.
+- [ ] Scrolled half out at the top and at the bottom, beside an open pane
+      and under the prompt, no part of the picture is placed outside its
+      room (property test over scroll positions and overlays).
+- [ ] After a resize, a new cell size or a new theme the old picture is
+      gone and the new one has the right size and colour.
+- [ ] The build with `--no-default-features` has no picture crate.
 
 ## Execution notes
 
-* **Crates:** decided by drawing-study.
-* **Depends on:** drawing-study.
+* **Crates:** pathlamp-draw, pathlamp-layout, pathlamp-core,
+  pathlamp-tui, pathlamp (the feature).
+* **Depends on:** picture-output, formulas-in-the-model, mermaid-source.
+* **Commands:** `doc.draw` (adds `as=svg`).
 * **Split roles** (P100).
 * **Model:** opus.
