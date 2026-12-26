@@ -117,3 +117,42 @@ impl DocView {
         self.locate(line)
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use pathlamp_core::Session;
+    use serde_json::json;
+
+    use crate::view::{Size, view_state};
+
+    /// A session that shows `text`, a markdown file, on a client.
+    fn showing(text: &str) -> (Session, tempfile::TempDir) {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("doc.md");
+        std::fs::write(&path, text).unwrap();
+        let mut session = Session::with_extensions(&[crate::register]);
+        view_state(&mut session).attach(Size {
+            width: 40,
+            height: 12,
+        });
+        session.dispatch("doc.open", json!({"path": path})).unwrap();
+        crate::view::follow(&mut session);
+        (session, dir)
+    }
+
+    /// Rows counted in one view say nothing in the other: a table row, a
+    /// joined line and a fence have others.
+    #[test]
+    fn the_two_views_of_a_document_are_of_another_shape() {
+        let (mut session, _dir) = showing("one\ntwo\n\n[r]: a.md\n");
+        let mut shape = |enabled: bool| {
+            session
+                .dispatch("view.format", json!({"enabled": enabled}))
+                .unwrap();
+            view_state(&mut session).area().shape()
+        };
+        let rendered = shape(true);
+        assert_ne!(shape(false), rendered);
+        assert_eq!(shape(true), rendered);
+    }
+}
