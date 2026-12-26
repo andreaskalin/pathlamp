@@ -182,3 +182,121 @@ fn a_selection_of_only_line_feeds_is_sent_with_one_of_them_left_out() {
         },
     );
 }
+
+// With none paired it opens the list.
+
+#[test]
+fn with_nothing_paired_it_opens_the_list_and_the_pick_pairs_and_sends() {
+    isolated(
+        "with_nothing_paired_it_opens_the_list_and_the_pick_pairs_and_sends",
+        |s| {
+            let mut v = s.viewer();
+            v.select();
+            let result = v.send();
+            assert!(is_nothing(&result), "{result}");
+            v.listed();
+            v.settle();
+            assert_eq!(s.sent(), [], "nothing is pasted before a pick");
+            assert_eq!(v.paired("zellij"), Value::Null);
+            v.key("enter");
+            v.wait("sent to terminal_2 (claude --resume)");
+            assert_eq!(v.sent(&s, 1), [paste("terminal_2", &text())]);
+            assert_eq!(v.paired("zellij"), "terminal_2");
+            assert!(!v.list_is_open(), "{}", v.all());
+            // From now on at once.
+            std::thread::sleep(APART);
+            assert_handle(&v.send());
+            assert_eq!(v.sent(&s, 2)[1], paste("terminal_2", &text()));
+            assert!(!v.list_is_open(), "{}", v.all());
+        },
+    );
+}
+
+#[test]
+fn the_list_it_opens_sends_with_the_template_named() {
+    isolated("the_list_it_opens_sends_with_the_template_named", |s| {
+        let config = "[send.templates.bare]\ntext = \"<{selection}>\"\n";
+        let mut v = s.viewer_with("vi", config);
+        v.set_selection(0, 3);
+        v.ok("view.send", json!({"template": "bare"}));
+        v.listed();
+        v.key("enter");
+        v.wait("sent to terminal_2");
+        assert_eq!(v.sent(&s, 1), [paste("terminal_2", "<alp>")]);
+    });
+}
+
+#[test]
+fn outside_a_multiplexer_with_nothing_paired_it_is_send_no_pane_list() {
+    isolated_in(
+        Mux::Neither,
+        "outside_a_multiplexer_with_nothing_paired_it_is_send_no_pane_list",
+        |s| {
+            let mut v = s.viewer();
+            v.select();
+            let error = v.dispatch("view.send", json!({})).unwrap_err();
+            assert_eq!(error["code"], 1001, "{error}");
+            assert_eq!(error["data"]["kind"], "send.no_pane_list", "{error}");
+            v.settle();
+            assert!(!v.list_is_open(), "{}", v.all());
+            assert_eq!(s.calls(), []);
+        },
+    );
+}
+
+#[test]
+fn in_tmux_it_lists_then_sends_at_once_and_lists_again_for_a_pane_that_is_gone() {
+    isolated_in(
+        Mux::Tmux,
+        "in_tmux_it_lists_then_sends_at_once_and_lists_again_for_a_pane_that_is_gone",
+        |s| {
+            s.tmux_panes(&[
+                ("%1", "pathlamp", "/srv/own"),
+                ("%2", "claude", "/srv/sub"),
+                ("%4", "bash", "/srv/tools"),
+            ]);
+            let mut v = s.viewer();
+            v.select();
+            assert!(is_nothing(&v.send()));
+            v.listed();
+            assert_eq!(s.sent(), []);
+            v.key("enter");
+            v.wait("sent to %2 (claude)");
+            let sent = v.sent(&s, 2);
+            assert_tmux_paste(&sent, "%2", &text());
+            std::thread::sleep(APART);
+            s.clear_calls();
+            let result = v.send();
+            assert_eq!(result["target"], "tmux", "{result}");
+            let sent = v.sent(&s, 2);
+            assert_tmux_paste(&sent, "%2", &text());
+            assert!(!v.list_is_open(), "{}", v.all());
+
+            std::thread::sleep(APART);
+            s.clear_calls();
+            s.tmux_panes(&[
+                ("%1", "pathlamp", "/srv/own"),
+                ("%4", "bash", "/srv/tools"),
+            ]);
+            v.send();
+            v.listed();
+            v.wait("%2 is no pane");
+            v.settle();
+            assert_eq!(s.sent(), [], "nothing is pasted before a new pick");
+        },
+    );
+}
+
+/// The two calls of a send to tmux: the text into a buffer, then the
+/// buffer pasted into `pane` as a bracketed paste.
+fn assert_tmux_paste(sent: &[Seen], pane: &str, text: &str) {
+    assert_eq!(sent.len(), 2, "{sent:?}");
+    assert_eq!(sent[0].argv[1], "load-buffer", "{sent:?}");
+    assert_eq!(sent[0].input, text);
+    assert_eq!(sent[1].argv[1], "paste-buffer", "{sent:?}");
+    assert!(sent[1].argv.iter().any(|a| a == "-p"), "{sent:?}");
+    assert!(
+        sent[1].argv.windows(2).any(|w| w == ["-t", pane]),
+        "{sent:?}"
+    );
+}
