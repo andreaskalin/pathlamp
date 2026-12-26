@@ -211,6 +211,13 @@ pub struct CellSize {
     pub height: u16,
 }
 
+impl CellSize {
+    /// This size, unless a side is zero: it is none then.
+    pub(crate) fn checked(self) -> Option<CellSize> {
+        (self.width > 0 && self.height > 0).then_some(self)
+    }
+}
+
 /// What the terminal can do.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Caps {
@@ -488,7 +495,11 @@ pub fn detect_on(
     let (background, background_source) = pick(overrides.background, None, Background::Dark);
     let (title, title_source) = pick(overrides.title, rules.title, false);
     let (images, images_source) = pick(overrides.images, None, Images::None);
-    let (cell_size, cell_size_source) = pick(overrides.cell_size.map(Some), None, None);
+    let (cell_size, cell_size_source) = pick(
+        overrides.cell_size.and_then(CellSize::checked).map(Some),
+        None,
+        None,
+    );
 
     CapsReport {
         caps: Caps {

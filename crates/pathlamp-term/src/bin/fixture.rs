@@ -25,11 +25,18 @@
 //! frame) and `slow-end` (it is sent
 //! `SIGTERM`, with a clean-up that takes a while, and the next step
 //! runs meanwhile); then prints `done` and exits.
+//! The steps for pictures: `cell=WxH` (from then on the frames of the
+//! fixture are for a terminal with pictures and cells of that size),
+//! `text-frame` (a frame without pictures), `picture` (a frame with one,
+//! sent to its end), `half-picture` (a frame with one of 3 MB, and one
+//! turn of sending it), and `show` ([`show_pictures`]).
 //! It accepts `--no-query`, which the harness passes by default, and
 //! ignores it.
 
+use std::cell::LazyCell;
 use std::io::{self, IsTerminal, Write};
 use std::process::{Command, ExitCode, Stdio};
+use std::sync::OnceLock;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -38,8 +45,9 @@ use crossterm::event::{DisableBracketedPaste, EnableBracketedPaste, Event, KeyCo
 use pathlamp_platform::signals::{self, Signal};
 use pathlamp_platform::tty;
 use pathlamp_term::input::{Input, Reader};
-use pathlamp_term::{Overrides, detect};
-use pathlamp_term::{clipboard, frame, lifecycle, mouse, suspend, title};
+use pathlamp_term::pictures::{Next, Part, Picture, Placement};
+use pathlamp_term::{Caps, CellSize, Images, Overrides, detect};
+use pathlamp_term::{clipboard, frame, lifecycle, mouse, pictures, suspend, title};
 use pathlamp_theme::Style;
 
 /// The hostile part of a panic message: an OSC that would set the
@@ -151,8 +159,7 @@ fn draw_frame() -> io::Result<()> {
 /// Draws a frame that never ends, as one the terminal does not take,
 /// and ends this process with `SIGTERM` meanwhile.
 fn draw_stuck_frame() -> io::Result<()> {
-    let caps = detect(&|_| None, &Overrides::default()).caps;
-    frame::draw_terminal(&caps, |_| {
+    frame::draw_terminal(&caps(), |_| {
         signals::send(std::process::id(), Signal::Term)?;
         loop {
             thread::park();
@@ -167,7 +174,8 @@ fn draw_stuck_frame() -> io::Result<()> {
 /// that end takes.
 fn draw_held_frame(hold: Duration) -> io::Result<()> {
     lifecycle::on_signal_exit(|| thread::sleep(Duration::from_millis(1000)));
-    let caps = detect(&|_| None, &Overrides::default()).caps;
+    let caps = caps();
+    let late = small_picture();
     frame::draw_terminal(&caps, |frame| {
         signals::send(std::process::id(), Signal::Term)?;
         thread::sleep(hold);
@@ -177,8 +185,10 @@ fn draw_held_frame(hold: Duration) -> io::Result<()> {
     let mut said = false;
     while Instant::now() < end {
         frame::draw_terminal(&caps, |frame| {
+            frame.pictures(&[placement(&late, 4, 2)])?;
             frame.put(0, 1, "late frame", &Style::default())
         })?;
+        pictures::send()?;
         let _ = mouse::set(false);
         let _ = mouse::set(true);
         title::set("late title")?;
@@ -231,6 +241,186 @@ fn hold_output(hold: Duration) -> io::Result<()> {
     Ok(())
 }
 
+/// The cell size of `cell=WxH`.
+static CELL: OnceLock<CellSize> = OnceLock::new();
+
+/// What the frames are drawn for: a terminal with pictures after
+/// `cell=WxH`.
+fn caps() -> Caps {
+    let mut caps = detect(&|_| None, &Overrides::default()).caps;
+    if let Some(cell) = CELL.get() {
+        caps.images = Images::Kitty;
+        caps.cell_size = Some(*cell);
+    }
+    caps
+}
+
+fn set_cell(text: &str) {
+    let (width, height) = text.split_once('x').expect("WxH");
+    let _ = CELL.set(CellSize {
+        width: width.parse().expect("a width"),
+        height: height.parse().expect("a height"),
+    });
+}
+
+/// A picture of noise in shades of one colour, `cols` by `rows` cells;
+/// not compressed, so its size is that of its pixels.
+fn picture(cols: u16, rows: u16, colour: [u8; 3]) -> Picture {
+    let cell = CELL.get().copied().unwrap_or(CellSize {
+        width: 10,
+        height: 20,
+    });
+    let width = u32::from(cols) * u32::from(cell.width);
+    let height = u32::from(rows) * u32::from(cell.height);
+    let mut noise = 1u32;
+    let mut pixels = Vec::new();
+    for _ in 0..height {
+        // The row is not filtered.
+        pixels.extend([0]);
+        for _ in 0..width {
+            noise = noise.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+            let shade = 128 + (noise >> 25);
+            pixels.extend(colour.map(|part| (u32::from(part) * shade / 255) as u8));
+        }
+    }
+    Picture::new(png(width, height, &pixels), width, height)
+}
+
+/// A PNG of 24 bit pixels, each row after its filter byte.
+fn png(width: u32, height: u32, rows: &[u8]) -> Vec<u8> {
+    let mut header = Vec::new();
+    header.extend(width.to_be_bytes());
+    header.extend(height.to_be_bytes());
+    header.extend([8, 2, 0, 0, 0]);
+    // A zlib stream of stored blocks.
+    let mut data = vec![0x78, 0x01];
+    let mut blocks = rows.chunks(0xffff).peekable();
+    while let Some(block) = blocks.next() {
+        let length = block.len() as u16;
+        data.push(u8::from(blocks.peek().is_none()));
+        data.extend(length.to_le_bytes());
+        data.extend((!length).to_le_bytes());
+        data.extend(block);
+    }
+    let (a, b) = rows.iter().fold((1u32, 0u32), |(a, b), byte| {
+        let a = (a + u32::from(*byte)) % 65521;
+        (a, (b + a) % 65521)
+    });
+    data.extend(((b << 16) | a).to_be_bytes());
+    let mut png = b"\x89PNG\r\n\x1a\n".to_vec();
+    for (kind, content) in [(b"IHDR", header), (b"IDAT", data), (b"IEND", Vec::new())] {
+        png.extend((content.len() as u32).to_be_bytes());
+        let start = png.len();
+        png.extend(kind);
+        png.extend(content);
+        let crc = !png[start..].iter().fold(!0u32, |crc, byte| {
+            (0..8).fold(crc ^ u32::from(*byte), |crc, _| {
+                (crc >> 1) ^ (0xedb8_8320 & (crc & 1).wrapping_neg())
+            })
+        });
+        png.extend(crc.to_be_bytes());
+    }
+    png
+}
+
+/// Twelve cells by four.
+fn small_picture() -> Picture {
+    picture(12, 4, [255, 80, 80])
+}
+
+/// About 3 MB with cells of 10 by 20 pixels.
+fn large_picture() -> Picture {
+    picture(100, 50, [80, 120, 255])
+}
+
+/// At most 24 columns and 8 rows of `picture`, from its top left corner.
+fn placement(picture: &Picture, x: u16, y: u16) -> Placement {
+    let cell = CELL.get().copied().unwrap_or(CellSize {
+        width: 10,
+        height: 20,
+    });
+    let cells = |pixels: u32, cell: u16| (pixels / u32::from(cell)) as u16;
+    Placement {
+        picture: picture.clone(),
+        x,
+        y,
+        part: Part {
+            x: 0,
+            y: 0,
+            cols: cells(picture.width(), cell.width).min(24),
+            rows: cells(picture.height(), cell.height).min(8),
+        },
+    }
+}
+
+/// A frame that shows `text` and `shown`.
+fn draw_pictures(text: &str, clear: bool, shown: &[Placement]) -> io::Result<()> {
+    frame::draw_terminal(&caps(), |frame| {
+        if clear {
+            frame.clear()?;
+        }
+        frame.put(0, 0, text, &Style::default())?;
+        frame.pictures(shown)
+    })
+    .map(drop)
+}
+
+/// Shows the small picture and reads keys until `q`: `j` and `k` move it
+/// a row down and up, `b` shows the large one beside it or takes it away,
+/// `p` panics and Ctrl-Z suspends. The first row says how many keys and
+/// resumes there were, in a frame drawn right after each.
+fn show_pictures() -> io::Result<()> {
+    static RESUMED: AtomicUsize = AtomicUsize::new(0);
+    suspend::set_redraw(Some(Box::new(|_| {
+        RESUMED.fetch_add(1, Ordering::SeqCst);
+        Ok(())
+    })));
+    let (small, large) = (small_picture(), LazyCell::new(large_picture));
+    let (mut y, mut both, mut keys) = (2, false, 0);
+    let mut drawn = None;
+    loop {
+        let resumed = RESUMED.load(Ordering::SeqCst);
+        if drawn != Some((resumed, keys)) {
+            let mut shown = vec![placement(&small, 4, y)];
+            if both {
+                shown.push(placement(&large, 40, 2));
+            }
+            let clear = drawn.is_none_or(|(before, _)| before != resumed);
+            draw_pictures(&format!("keys {keys} resumed {resumed}"), clear, &shown)?;
+            drawn = Some((resumed, keys));
+        }
+        // A resume is seen by looking, at least this often.
+        let look = Duration::from_millis(20);
+        let wait = match pictures::send()? {
+            // Not zero, with which crossterm does not look at all.
+            Next::Now => Duration::from_millis(5),
+            Next::At(at) => at.saturating_duration_since(Instant::now()).min(look),
+            Next::Idle => look,
+        };
+        if !crossterm::event::poll(wait)? {
+            continue;
+        }
+        let Event::Key(key) = crossterm::event::read()? else {
+            continue;
+        };
+        match key.code {
+            KeyCode::Char('q') => break,
+            KeyCode::Char('p') => panic!("the main thread panics"),
+            KeyCode::Char('z') if key.modifiers == KeyModifiers::CONTROL => {
+                suspend::suspend().map_err(io::Error::other)?;
+                continue;
+            }
+            KeyCode::Char('j') => y += 1,
+            KeyCode::Char('k') => y = y.saturating_sub(1),
+            KeyCode::Char('b') => both = !both,
+            _ => {}
+        }
+        keys += 1;
+    }
+    suspend::set_redraw(None);
+    Ok(())
+}
+
 /// The `MS` of a step.
 fn millis(text: &str) -> Duration {
     Duration::from_millis(text.parse().expect("a number of milliseconds"))
@@ -278,9 +468,26 @@ fn main() -> ExitCode {
             }
             "stuck-frame" => draw_stuck_frame(),
             "slow-end" => end_slowly(),
+            "text-frame" => draw_pictures("text only", false, &[]),
+            "picture" => draw_pictures("a picture", false, &[placement(&small_picture(), 4, 2)])
+                .and_then(|()| {
+                    while pictures::send()? == Next::Now {}
+                    Ok(())
+                }),
+            "half-picture" => draw_pictures(
+                "half a picture",
+                false,
+                &[placement(&large_picture(), 4, 2)],
+            )
+            .and_then(|()| pictures::send().map(drop)),
+            "show" => show_pictures(),
             "hold" => lifecycle::hold(HOLDING, 'q'),
             "keys" => report_keys(),
             "keys-beside-a-document" => report_keys_beside_a_document(),
+            _ if step.starts_with("cell=") => {
+                set_cell(&step["cell=".len()..]);
+                Ok(())
+            }
             _ if step.starts_with("limit=") => {
                 lifecycle::limit_end(Some(millis(&step["limit=".len()..])));
                 Ok(())
@@ -294,7 +501,7 @@ fn main() -> ExitCode {
             _ if step.starts_with("title=") => title::set(&step["title=".len()..]),
             _ => {
                 eprintln!(
-                    "usage: pathlamp-term-fixture [--no-query] [enter|leave|mouse|mouse-on|mouse-off|in-place|no-paste|print|frame|worker-panic|panic|hostile-worker-panic|hostile-panic|title-allow|title=TEXT|limit=MS|stuck-frame|held-frame=MS|held-output=MS|slow-end|hold|keys|keys-beside-a-document]..."
+                    "usage: pathlamp-term-fixture [--no-query] [enter|leave|mouse|mouse-on|mouse-off|in-place|no-paste|print|frame|worker-panic|panic|hostile-worker-panic|hostile-panic|title-allow|title=TEXT|limit=MS|stuck-frame|held-frame=MS|held-output=MS|slow-end|cell=WxH|text-frame|picture|half-picture|show|hold|keys|keys-beside-a-document]..."
                 );
                 return ExitCode::from(2);
             }

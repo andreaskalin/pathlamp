@@ -111,6 +111,15 @@ pub enum Pending {
     Paste,
 }
 
+/// What of a graphics reply [`Decoder::cut_graphics`] is waiting for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum CutGraphics {
+    /// The rest of the reply.
+    Reply,
+    /// The rest of one given up on, to be dropped.
+    Tail,
+}
+
 /// Bytes in, [`Token`]s out; see the module documentation.
 #[derive(Debug)]
 pub struct Decoder {
@@ -251,6 +260,16 @@ impl Decoder {
             [ESC] => Pending::Escape,
             held if held.starts_with(PASTE_START) => Pending::Paste,
             _ => Pending::Sequence,
+        }
+    }
+
+    /// The part of a graphics reply without its end that is waited for,
+    /// if it is one: every key typed meanwhile is taken for a part of it.
+    pub(crate) fn cut_graphics(&self) -> Option<CutGraphics> {
+        match self.skip {
+            Some(Skip::GraphicsTail) => Some(CutGraphics::Tail),
+            None if self.held().starts_with(GRAPHICS_START) => Some(CutGraphics::Reply),
+            _ => None,
         }
     }
 

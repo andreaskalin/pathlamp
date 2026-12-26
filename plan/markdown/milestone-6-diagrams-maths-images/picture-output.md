@@ -73,6 +73,18 @@ so that no picture is ever left on a reader's screen.
 * A changed cell size makes every picture wrong: the client makes new ones.
   The old are deleted when they are no longer placed.
 
+**Tried in kitty 0.45.0 and zellij 0.45.1** (Xvfb, 2026-12-26, with a
+throwaway implementation):
+
+* A transfer ended early with `m=0` works in both; the picture comes whole
+  when it is sent again. That last chunk needs `q=2` too, and `q=2` is the
+  first key of every command: a command cut off before it is answered,
+  and the answer is typed at the shell.
+* Placing after a clear without sending again fails in both.
+* After a `SIGCONT` without a suspend, zellij leaves the pictures on the
+  shell's screen unless they are deleted before the alternate screen is
+  entered again. So taking over deletes them.
+
 ## Acceptance criteria
 
 - [ ] The bytes of a frame with a picture that is new, moved, cut at the

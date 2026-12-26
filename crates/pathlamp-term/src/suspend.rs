@@ -4,11 +4,14 @@
 //! as [`lifecycle::leave`](crate::lifecycle::leave) and stops the job;
 //! [`resume`] takes it over again. The order follows research section 2:
 //!
-//! * suspend: (pop the kitty keyboard flags and switch off focus
-//!   reporting, once something turns them on; nothing does yet) mouse
-//!   reporting off, bracketed paste off, attributes reset, the main
-//!   screen, the cursor shown, raw mode off, flushed; then stop;
-//! * resume: raw mode on, the alternate screen, the cursor hidden,
+//! * suspend: the answers the terminal owes waited for (see below); then
+//!   (pop the kitty keyboard flags and switch off focus
+//!   reporting, once something turns them on; nothing does yet) the
+//!   pictures deleted, mouse reporting off, bracketed paste off,
+//!   attributes reset, the main screen, the cursor shown, raw mode off,
+//!   flushed; then stop;
+//! * resume: raw mode on, the pictures deleted if any are left (there was
+//!   no suspend), the alternate screen, the cursor hidden,
 //!   bracketed paste on, mouse reporting on if it was on, the screen
 //!   cleared, the size read again, and a full redraw by whoever owns
 //!   the screen.
@@ -36,6 +39,19 @@
 //! terminal modes while pathlamp is stopped. When nothing is entered or
 //! suspended it does nothing.
 //!
+//! # The answers that are on their way
+//!
+//! An answer to a question ([`crate::query`]) that comes after the terminal
+//! was given back is typed at the shell. So a suspend first waits for all
+//! that are owed to the questions of the last query timeout, and never for
+//! longer than half a second: a slower one may reach the shell. What is
+//! typed meanwhile is dropped ([`crate::input`]). All requests to suspend
+//! that are made during one wait, by the key, the command or `SIGTSTP`, are
+//! for one stop: whichever comes first finds that no other has suspended
+//! since it was made, and the others do nothing. For a `SIGTSTP` the wait
+//! is on a thread of its own, so that the signal thread receives the
+//! signals that end the process.
+//!
 //! # The redraw request
 //!
 //! The screen's owner registers a [`Redraw`] with [`set_redraw`]; every
@@ -47,7 +63,10 @@
 
 use std::fmt;
 use std::io;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, MutexGuard};
+use std::thread;
+use std::time::{Duration, Instant};
 
 use crossterm::cursor::MoveTo;
 use crossterm::execute;
@@ -57,6 +76,11 @@ use pathlamp_platform::tty;
 pub use pathlamp_platform::tty::Size;
 
 use crate::lifecycle::{self, State};
+use crate::{input, query};
+
+/// The longest a suspend waits for the answers the terminal owes, whatever
+/// the timeout of a query is. One that is slower may reach the shell.
+const PATIENCE: Duration = Duration::from_millis(500);
 
 /// Redraws the whole screen after a resume, at the size given.
 pub type Redraw = Box<dyn FnMut(Size) -> io::Result<()> + Send>;
@@ -110,20 +134,31 @@ impl std::error::Error for SuspendError {}
 ///
 /// Refused, without touching the terminal, when there is no job-control
 /// shell to return to or the terminal is not entered.
+///
+/// Waits first for the answers the terminal still owes, for half a second
+/// at most: they would be typed at the shell. The input must be read
+/// meanwhile, on another thread ([`crate::input::Reader`]).
 pub fn suspend() -> Result<(), SuspendError> {
+    let made = {
+        let state = lifecycle::lock();
+        // A refusal does not wait.
+        may_suspend(&state)?;
+        state.suspends
+    };
+    let keys = input::drop_keys();
+    // Without the lock: a signal may end the process meanwhile.
+    let_answers_come();
     {
         let mut state = lifecycle::lock();
-        // No terminal is the more basic answer: a headless session has
-        // none, whether or not a shell could continue it.
-        if !state.entered {
-            return Err(SuspendError::NotEntered);
+        if state.suspends != made {
+            // By a signal, and that one stop was for this request too.
+            return Ok(());
         }
-        let job_control = signals::job_control();
-        if job_control != JobControl::Available {
-            return Err(SuspendError::NoJobControl(job_control));
-        }
+        may_suspend(&state)?;
         give_back(&mut state).map_err(SuspendError::Io)?;
     }
+    // Not after the stop, when keys are pathlamp's again.
+    drop(keys);
     if lifecycle::ending() {
         // Not stopped in the middle of the end.
         lifecycle::wait_for_the_end();
@@ -132,16 +167,81 @@ pub fn suspend() -> Result<(), SuspendError> {
     signals::stop_process_group().map_err(SuspendError::Io)
 }
 
+fn may_suspend(state: &State) -> Result<(), SuspendError> {
+    // No terminal is the more basic answer: a headless session has
+    // none, whether or not a shell could continue it.
+    if !state.entered {
+        return Err(SuspendError::NotEntered);
+    }
+    match signals::job_control() {
+        JobControl::Available => Ok(()),
+        refused => Err(SuspendError::NoJobControl(refused)),
+    }
+}
+
+/// Waits for the answers the terminal still owes ([`query::settle`]), not
+/// for longer than [`PATIENCE`].
+fn let_answers_come() {
+    query::settle_until(Some(Instant::now() + PATIENCE));
+}
+
 /// `SIGTSTP` from outside: what the default action would do, with the
 /// terminal given back first. Entered or not, the process stops when a
 /// shell can continue it; otherwise the signal is ignored, as the
-/// kernel ignores it for a process no shell controls.
+/// kernel ignores it for a process no shell controls. One that comes
+/// while the process is about to stop anyway is for that stop.
 pub(crate) fn on_tstp() {
     if signals::job_control() != JobControl::Available {
         return;
     }
-    // Stopping matters more than a failed write: stop regardless.
-    let _ = give_back(&mut lifecycle::lock());
+    let made = {
+        let state = lifecycle::lock();
+        if state.suspended {
+            // Given back, and about to stop for another request.
+            return;
+        }
+        state.suspends
+    };
+    if !query::is_owed() {
+        return stop_for_signal(made, input::drop_keys());
+    }
+    if WAITING.swap(true, Ordering::SeqCst) {
+        return;
+    }
+    // Not here: other signals must be received meanwhile, one that ends
+    // the process and one more like this one, which is then for the same
+    // stop.
+    let keys = input::drop_keys();
+    let waiting = thread::Builder::new().spawn(move || {
+        let_answers_come();
+        WAITING.store(false, Ordering::SeqCst);
+        stop_for_signal(made, keys);
+    });
+    if waiting.is_err() {
+        WAITING.store(false, Ordering::SeqCst);
+        stop_for_signal(made, input::drop_keys());
+    }
+}
+
+/// Whether a thread waits for the answers for a `SIGTSTP`.
+static WAITING: AtomicBool = AtomicBool::new(false);
+
+/// Gives the terminal back and stops, unless there was a suspend since the
+/// request was `made`.
+fn stop_for_signal(made: u64, keys: input::Dropping) {
+    {
+        let mut state = lifecycle::lock();
+        if state.suspends != made {
+            return;
+        }
+        // Stopping matters more than a failed write: stop regardless.
+        let _ = give_back(&mut state);
+    }
+    drop(keys);
+    if lifecycle::ending() {
+        // Not stopped in the middle of the end.
+        return;
+    }
     let _ = signals::stop_process_group();
 }
 
@@ -149,6 +249,7 @@ pub(crate) fn on_tstp() {
 /// terminal is to be taken back on resume.
 fn give_back(state: &mut State) -> io::Result<()> {
     state.suspended |= state.entered;
+    state.suspends += 1;
     lifecycle::restore(state)
 }
 
