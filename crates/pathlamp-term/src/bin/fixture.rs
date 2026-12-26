@@ -57,10 +57,14 @@
 //! (the main thread panics when a line is typed, and catches it) and
 //! `stalled-enter` (the main thread enters; a signal then ends the process).
 //! Raw mode is on again once it has come that far.
+//! `failed-resume` gives the terminal back as a suspend does and resumes
+//! twice: first without a file descriptor to be had, which raw mode needs
+//! when standard input is not the terminal, and then with one.
 //! It accepts `--no-query`, which the harness passes by default, and
 //! ignores it.
 
 use std::cell::{Cell, LazyCell};
+use std::fs::File;
 use std::io::{self, IsTerminal, Write};
 use std::panic;
 use std::process::{Command, ExitCode, Stdio};
@@ -635,6 +639,21 @@ fn enter_stalled() -> io::Result<()> {
     }
 }
 
+/// Resumes when the terminal cannot be opened, and again when it can.
+fn resume_after_a_failure() -> io::Result<()> {
+    suspend::give_back_only()?;
+    let mut files = Vec::new();
+    while let Ok(file) = File::open("/dev/null") {
+        files.push(file);
+    }
+    let first = suspend::resume();
+    drop(files);
+    assert!(first.is_err(), "there was a descriptor left");
+    say("the first resume failed")?;
+    suspend::resume()?;
+    say(&format!("entered: {}", lifecycle::entered()))
+}
+
 /// Standard output that calls `then` once `left` bytes are written and on
 /// their way to the terminal, wherever in a sequence that is.
 struct Interrupted<'a> {
@@ -794,6 +813,7 @@ fn main() -> ExitCode {
             "stopped-frame" => stop_in_a_frame(),
             "panic-beside-a-stalled-resume" => panic_beside_a_stalled_resume(),
             "stalled-enter" => enter_stalled(),
+            "failed-resume" => resume_after_a_failure(),
             "caught-frame-panic" => {
                 catch_a_panic_in_a_frame();
                 Ok(())
@@ -858,7 +878,7 @@ fn main() -> ExitCode {
             _ if step.starts_with("title=") => title::set(&step["title=".len()..]),
             _ => {
                 eprintln!(
-                    "usage: pathlamp-term-fixture [--no-query] [enter|leave|mouse|mouse-on|mouse-off|in-place|no-paste|print|frame|worker-panic|panic|hostile-worker-panic|hostile-panic|title-allow|title=TEXT|limit=MS|stuck-frame|held-frame=MS|held-output=MS|slow-end|cell=WxH|text-frame|picture|half-picture|clean-up|frame-panic|cut-frame-panic|caught-frame-panic|panic-beside-a-frame|panic-beside-a-stuck-frame|panic-beside-a-late-frame|signal-in-panic|panic-in-the-end|suspended-panic|panic-beside-a-resume|pid|stopped-frame|panic-beside-a-stalled-resume|stalled-enter|panic-limit=MS|frame-worker-panic|turn-panic=BYTES|turn-worker-panic=BYTES|show|hold|keys|keys-beside-a-document]..."
+                    "usage: pathlamp-term-fixture [--no-query] [enter|leave|mouse|mouse-on|mouse-off|in-place|no-paste|print|frame|worker-panic|panic|hostile-worker-panic|hostile-panic|title-allow|title=TEXT|limit=MS|stuck-frame|held-frame=MS|held-output=MS|slow-end|cell=WxH|text-frame|picture|half-picture|clean-up|frame-panic|cut-frame-panic|caught-frame-panic|panic-beside-a-frame|panic-beside-a-stuck-frame|panic-beside-a-late-frame|signal-in-panic|panic-in-the-end|suspended-panic|panic-beside-a-resume|pid|stopped-frame|panic-beside-a-stalled-resume|stalled-enter|failed-resume|panic-limit=MS|frame-worker-panic|turn-panic=BYTES|turn-worker-panic=BYTES|show|hold|keys|keys-beside-a-document]..."
                 );
                 return ExitCode::from(2);
             }
