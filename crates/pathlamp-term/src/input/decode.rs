@@ -28,7 +28,9 @@
 //! Giving up on what is held back ([`Decoder::flush`]) never types it
 //! either: `ESC` alone is Escape, `ESC` and one key that key with Alt,
 //! an incomplete CSI sequence is dropped together with the parameter
-//! and final bytes that arrive for it later, anything else is
+//! and final bytes that arrive for it later, a graphics reply (from
+//! `ESC _ G` on) together with what arrives for it up to its
+//! terminator, a new `ESC` or the next timeout, and anything else is
 //! dropped. A start of a paste's start marker, from `ESC [` to
 //! `ESC [ 2 0 0`, is dropped too but remembered, for the start marker
 //! can arrive in two reads with the timeout between them (over ssh,
@@ -76,6 +78,8 @@ const PASTE_END: &[u8] = b"\x1b[201~";
 const DCS_REPLIES: &[&[u8]] = &[b">|", b"1$r", b"0$r", b"1+r", b"0+r"];
 /// APC replies: kitty graphics.
 const APC_REPLIES: &[&[u8]] = &[b"G"];
+/// How a graphics reply starts.
+const GRAPHICS_START: &[u8] = b"\x1b_G";
 
 /// One thing the terminal sent.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -128,6 +132,9 @@ enum Skip {
     /// The rest of a CSI sequence given up on: parameter and
     /// intermediate bytes up to and including a final byte.
     CsiTail,
+    /// The rest of a graphics reply given up on, up to its terminator:
+    /// `ESC \`, or another `ESC`, which starts something new.
+    GraphicsTail,
     /// The rest of a paste that was cut, up to its end marker.
     Paste,
     /// The rest of a paste's start marker whose first this many bytes
@@ -234,7 +241,7 @@ impl Decoder {
     pub fn pending(&self) -> Pending {
         match self.skip {
             Some(Skip::Paste) => return Pending::Paste,
-            Some(Skip::CsiTail) => return Pending::Sequence,
+            Some(Skip::CsiTail | Skip::GraphicsTail) => return Pending::Sequence,
             // Waited for once more, until a timeout ends it.
             Some(Skip::PasteStart(_)) => return Pending::Sequence,
             None => {}
@@ -269,7 +276,17 @@ impl Decoder {
             self.skip = Some(Skip::PasteStart(given_up + more));
             return Some(Token::Ignored);
         }
-        if self.skip.take().is_some() {
+        if let Some(skipped) = self.skip.take() {
+            if skipped == Skip::GraphicsTail {
+                // An `ESC` that was to start the terminator.
+                self.consume(self.held().len());
+            }
+            return Some(Token::Ignored);
+        }
+        if self.held().starts_with(GRAPHICS_START) {
+            self.consume(GRAPHICS_START.len());
+            self.skip = Some(Skip::GraphicsTail);
+            self.skip();
             return Some(Token::Ignored);
         }
         let held = self.held().to_vec();
@@ -314,6 +331,18 @@ impl Decoder {
                 self.consume(used);
                 done
             }
+            Some(Skip::GraphicsTail) => match find(self.held(), &[ESC]) {
+                Some(at) => {
+                    // Without the byte after it, the `ESC` is kept.
+                    let next = self.held().get(at + 1).copied();
+                    self.consume(if next == Some(b'\\') { at + 2 } else { at });
+                    next.is_some()
+                }
+                None => {
+                    self.consume(self.held().len());
+                    false
+                }
+            },
             Some(Skip::Paste) => match find(self.held(), PASTE_END) {
                 Some(at) => {
                     self.consume(at + PASTE_END.len());
