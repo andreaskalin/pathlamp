@@ -1259,6 +1259,81 @@ fn a_paste_that_fails_keeps_the_pairing_and_is_told() {
     });
 }
 
+// A pane that runs something else than its row showed.
+
+/// [`agents`] with `terminal_4` running `command` in `directory`,
+/// titled `title`.
+fn agents_with(command: &str, directory: &str, title: &str) -> Vec<Value> {
+    let mut panes = agents();
+    for p in &mut panes {
+        if p["id"] == 4 {
+            *p = pane(4, command, directory, title);
+        }
+    }
+    panes
+}
+
+#[test]
+fn a_pane_changed_since_its_row_was_shown_is_not_paired_and_gets_nothing() {
+    isolated(
+        "a_pane_changed_since_its_row_was_shown_is_not_paired_and_gets_nothing",
+        |s| {
+            s.zellij(&agents());
+            let mut v = s.viewer();
+            v.select();
+            let text = v.rendered(None);
+            v.open_list();
+            v.insert("sub");
+            v.pick("terminal_2");
+            v.closed();
+            s.clear_calls();
+            v.open_list();
+            v.insert("proj");
+            assert_eq!(v.ids(), ["terminal_4"]);
+            assert!(v.row("terminal_4").contains("claude"));
+            s.panes(&agents_with("/bin/bash", "/srv/proj", "Review zebra"));
+            v.key("enter");
+            v.until("the refusal and the list read again", |v| {
+                v.all().contains("now runs `/bin/bash`")
+                    && v.ids() == ["terminal_4"]
+                    && v.row("terminal_4").contains("/bin/bash")
+            });
+            let all = v.all();
+            assert!(all.contains("terminal_4 ran `claude`"), "{all}");
+            assert!(!v.row("terminal_4").contains("claude"));
+            assert!(v.is_open());
+            assert!(v.last().contains("proj"), "{:?}", v.last());
+            v.settle();
+            assert_eq!(s.pasted(), Vec::<Vec<String>>::new());
+            assert_eq!(v.paired("zellij"), "terminal_2");
+            // The row now shows the shell: picking it is the reader's
+            // choice, and sends what was made at the opening.
+            v.select_range(40, 60);
+            v.pick("terminal_4 (/bin/bash)");
+            assert_eq!(s.pasted(), [paste("terminal_4", &text)]);
+            assert_eq!(v.paired("zellij"), "terminal_4");
+        },
+    );
+}
+
+#[test]
+fn a_changed_title_or_directory_alone_is_no_refusal() {
+    isolated("a_changed_title_or_directory_alone_is_no_refusal", |s| {
+        s.zellij(&agents());
+        let mut v = s.viewer();
+        v.select();
+        let text = v.rendered(None);
+        v.open_list();
+        v.insert("proj");
+        assert_eq!(v.ids(), ["terminal_4"]);
+        s.panes(&agents_with("claude", "/srv/elsewhere", "Another task"));
+        v.key("enter");
+        v.sent_to("terminal_4 (claude)");
+        assert_eq!(s.pasted(), [paste("terminal_4", &text)]);
+        assert_eq!(v.paired("zellij"), "terminal_4");
+    });
+}
+
 // Refusals at the opening.
 
 /// `prompt.open kind=panes` is refused with `kind`, nothing opens and
@@ -1499,6 +1574,74 @@ fn in_tmux_a_pane_gone_at_the_pick_is_told_and_escape_sends_nothing() {
             assert_eq!(s.sent(), []);
             assert_eq!(v.paired("tmux"), Value::Null);
             assert_eq!(v.state(), state);
+        },
+    );
+}
+
+#[test]
+fn in_tmux_a_pane_changed_since_its_row_was_shown_is_not_paired_and_gets_nothing() {
+    isolated_in(
+        Mux::Tmux,
+        "in_tmux_a_pane_changed_since_its_row_was_shown_is_not_paired_and_gets_nothing",
+        |s| {
+            s.tmux(&TMUX_PANES);
+            let mut v = s.viewer();
+            v.select();
+            let text = v.ok(
+                "user.send",
+                json!({"target": "tmux", "pane": "%3", "dry": true}),
+            )["text"]
+                .as_str()
+                .unwrap()
+                .to_owned();
+            open_tmux_list(&mut v);
+            v.insert("proj");
+            assert_eq!(tmux_ids(&mut v), ["%3"]);
+            let mut panes = TMUX_PANES;
+            panes[2].1 = "bash";
+            s.tmux_panes(&panes);
+            v.key("enter");
+            v.until("the refusal and the list read again", |v| {
+                v.all().contains("now runs `bash`")
+                    && tmux_ids(v) == ["%3"]
+                    && v.screen()
+                        .iter()
+                        .any(|row| !is_message(row) && row.contains("%3") && row.contains("bash"))
+            });
+            let all = v.all();
+            assert!(all.contains("%3 ran `claude`"), "{all}");
+            assert!(v.is_open());
+            assert!(v.last().contains("proj"), "{:?}", v.last());
+            v.settle();
+            assert_eq!(s.sent(), []);
+            assert_eq!(v.paired("tmux"), Value::Null);
+            v.select_range(40, 60);
+            v.key("enter");
+            v.sent_to("%3 (bash)");
+            assert_eq!(s.sent()[0].input, text);
+            assert_eq!(v.paired("tmux"), "%3");
+        },
+    );
+}
+
+#[test]
+fn in_tmux_a_changed_title_or_directory_alone_is_no_refusal() {
+    isolated_in(
+        Mux::Tmux,
+        "in_tmux_a_changed_title_or_directory_alone_is_no_refusal",
+        |s| {
+            s.tmux(&TMUX_PANES);
+            let mut v = s.viewer();
+            v.select();
+            open_tmux_list(&mut v);
+            v.insert("proj");
+            let mut panes = TMUX_PANES;
+            panes[2].2 = "/srv/elsewhere";
+            panes[2].3 = "Another task";
+            s.tmux_panes(&panes);
+            v.key("enter");
+            v.sent_to("%3 (claude)");
+            assert_eq!(v.paired("tmux"), "%3");
         },
     );
 }
