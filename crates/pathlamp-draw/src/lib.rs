@@ -6,6 +6,8 @@
 //! crate that names a drawing library, and no type of that library is
 //! part of what it offers, so the library can be replaced.
 
+mod stand_in;
+
 /// The longest source that is read, in bytes. A longer one is
 /// [`NotDrawn::TooLarge`] before the drawing library sees it.
 pub const MAX_SOURCE: usize = 64 * 1024;
@@ -74,6 +76,7 @@ pub enum NotDrawn {
 /// The same input gives the same rows. A hard diagram can take longer
 /// than a frame, so a client with a main loop calls this in a job.
 pub fn mermaid_text(source: &str, width: usize, glyphs: Glyphs) -> Result<TextDrawing, NotDrawn> {
-    let _ = (source, width, glyphs);
+    let (hidden, stand_ins) = stand_in::StandIns::hide(source);
+    let _ = (stand_ins.show(&hidden), width, glyphs);
     Err(NotDrawn::Invalid)
 }
