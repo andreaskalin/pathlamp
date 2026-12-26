@@ -30,13 +30,12 @@
     document again on the loop's thread, 54 ms at 1 MB; (2) the screen creeps
     up at each `=` `=` in a long paragraph; (3) `nav.back` brings the sideways
     scroll of the other view, for JSON too.
-  * **Running since 21:57:** the implementer mends the three in
-    `../pathlamp-wt/as-written`, each with a red test first. The probes of the
-    review are kept with `../pathlamp-wt/written-review` and `-main`.
-  * **Then:** a short second review of the mends with the same walks, `red` for
-    the implementer's red commits (`9c6ed330`, `3dac5f93`, `8ab18776`,
-    `898f28a0`, `e95d0bd1` and the new ones), `ci`, merge, tick, a demo file, a
-    message to both sessions.
+  * **Mended** (23:05), each with a red test first (`226d1c66`, `8f976d84`,
+    `51bbb469`, `4efcf1f4`, `e77ccf0e`): found links are put on the lines that
+    are there, 17 ms at 1 MB and about 120 ms at 10 MB; `=` `=` gives back the
+    screen that was left; the sideways scroll is of its own view.
+  * **Known and accepted:** at 10 MB found links and the first switch take
+    longer than a frame; `=` `=` on JSON may still creep.
   * **Measured** (release build): the first switch takes 3 to 20 ms at 1 MB and
     130 to 430 ms at 10 MB, later ones 1 to 40 ms.
 * **In progress: format-choice-kept** (JSON and XML keep the choice made with
@@ -47,13 +46,18 @@
   data; the diff is read. Two faults beside it are mended, each with a red test
   (`cb589576`, `f17ae659`): a "not formatted" message that stayed over the next
   document, and a choice lost when a file was empty for a while.
-* **One review and one `ci` for the three**, when the mends of
-  markdown-as-written are in: they are merged into format-choice-kept, with
-  diagram-arrows and `main`; that tip is reviewed (the mends, the choice for
-  data) and goes through `ci`. `red` is run for each story's own commits.
+* **One review and one `ci` for the three:** markdown-as-written,
+  format-choice-kept and diagram-arrows are together on the branch
+  format-choice-kept (`d23f1dbe`) in `../pathlamp-wt/choice-kept`; lint is
+  clean. Since 23:10 the second opus review of that tip. Then: `main` merged
+  in (ten stories of release 5 are coming), `red` for each story's own commits
+  (quick once `main` has red-runs-the-commits-own-tests), `ci`, merge, ticks.
 * **In progress: mermaid-copy** (copying a drawing copies its source), branch of
   that name in `../pathlamp-wt/mermaid-copy`, on top of format-choice-kept. The
-  contract is in; since 22:25 an opus test writer makes the `red:` commits.
+  contract and the tests are in (27 red, 5 guards, `246d4116` to `c88ae3ab`),
+  read by the orchestrator. By characters a drawing is its block, by lines it
+  is whole lines of the file, the prefix of a quote or a list included. Since
+  22:55 an opus implementer.
 * **How a story goes here:** briefs are kept outside git with the other
   working files; each names the exact cargo prefix, what is not allowed and
   what to report. The `red` helper takes one range: run it once for each commit

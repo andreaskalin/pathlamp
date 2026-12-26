@@ -6,9 +6,9 @@ whole; it answers "status?".
 **Rules for this file.** Rewrite it at the end of every session, under 120 lines; never append.
 What a session did goes to `plan/journal.md`, one dated entry, newest first. Progress bars: `python3 plan/status.py`, never here.
 
-Updated 2026-12-26, evening. **pathlamp 0.2.0 is on crates.io** (tag `v0.2.0`, `936a5e9e`). `main` is
+Updated 2026-12-26, night. **pathlamp 0.2.0 is on crates.io** (tag `v0.2.0`, `936a5e9e`). `main` is
 far ahead of it: the journal of 12-26 has what. The last full `ci`
-passed at `e4aafeba`, which is `main` but for `plan/`. The branch
+passed at `5278ce08`, which is `main` but for `plan/`. The branch
 `file-links` is old and stays unmerged (windows-file-links waits for Andreas, P115).
 
 **Two sessions work here.** The other one has 0.4; its state is in
@@ -40,18 +40,12 @@ history, `main` merged in, `red` and full `ci`, merge, "Verified" paragraph, pus
 * **Phases 1 to 4 (0.2) are closed.** Phase 5 (0.3) has release 4 (installing without cargo), release 5
   (after 0.2.0; **new findings go there**) and term 6 (platforms) open.
 * **In progress, worktrees in `../pathlamp-wt/`:**
-  * `send-key` (send-key, `S` and `view.send`): **done**, reviewed and read. Left: `red` of its 18 commits (running since
-    21:10, results in `~/.claude/jobs/73a2bd37/tmp/red-skey/`), full `ci`, merge, tick, push, rebuild
-    `target/release/pathlamp`, and a demo of `S` and the list of panes in place of section 5 and "Not yet"
-    in `untracked/demos-2026-12-26.md` (tried with a fake first; only Andreas can try a real zellij).
-  * `csv-quotes` (csv-breaks-and-quotes): implemented and read, `main` merged in; reviewed; one finding is being mended. Then
-    `red` (579bcb08 2dc5909d 11b429d5 a5e0abcd e865e2c2 5b432dc3 509a102b), `ci`, merge.
-  * **Merged into `send-key` already, for one `ci` of all:** rust-version-is-true, empty-task-then-definition,
-    prompt-open-says-its-words, red-runs-the-commits-own-tests (`red` runs only the commit's own tests), daily-ci-only-after-a-change,
-    test-program-died-on-macos (first criterion; the second needs runs on GitHub), panic-in-a-frame (reviewed, mended). The red commits of the last five are checked with the new tool after the `ci`; rust-version's run with send-key's.
-  * `continued` (continued-without-a-stop, on top of `send-key`), `pipe-links` (links-to-a-pipe): a test writer and an implementer at work.
-  * `red-callers`, `red-two`: detached, for red checks; delete them after. No report from an agent? See `git log` and `git status` in its worktree, and start a new one on the story file.
-* **Ready to do, release 5:** further-rows-of-a-record (after csv-quotes, first), process-substitution-opens; large tables (after them): table-measured-without-layout, table-rows-as-pieces, large-tables-open,
+  * `continued` (continued-without-a-stop): implemented and read; an opus review is at work. Then mend, `red`
+    (5f230b4a e0636490 94038ef6 cf177263 9403e432 62f6268b), `ci`, merge.
+  * `further-rows` (further-rows-of-a-record): a test writer is at work; then an opus implementer and a review.
+  * `table-measured` (table-measured-without-layout, the first of five for large tables): a test writer is at work.
+  * No report from an agent? See `git log` and `git status` in its worktree, and start a new one on the story file.
+* **Ready to do, release 5:** process-substitution-opens; large tables, in this order: table-rows-as-pieces, large-tables-open,
   plain-cell-costs-little, wide-cell-beside-many-columns, large-file-parsed-beside-the-loop (a contract to settle);
   long-list-measured, two-letter-hint-cut, copy-refused-in-vte,
   blank-past-column-65535 (probably mended by wrap-off-in-results: test it),
@@ -89,7 +83,7 @@ history, `main` merged in, `red` and full `ci`, merge, "Verified" paragraph, pus
   off the host's faulty CPUs 8 and 9. Brief agents the same.
 * Andreas's `pathlamp` runs `~/devel/pathlamp/target/release/pathlamp`, the
   same path on the host: rebuild it here after merges.
-* **Disk:** a `ci` or `red` of a viewer story grows a `target/` to 170-220 GB. Start one only with 120 GB
+* **Disk:** a `ci` without debug information takes some 50 GB, a `red` as much. Start one only with 120 GB
   free, one at a time, never beside a stress run; keep 60 GB free; delete a worktree when it is
   merged. `main`'s `target/debug` may be deleted. A red check beside an implementer: in a worktree
   of its own, on fixed commits (tests may get the fixed binary otherwise).

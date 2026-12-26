@@ -26,12 +26,16 @@ so that a document cannot make pathlamp wait for ever.
 
 ## Acceptance criteria
 
-- [ ] `doc.links check=true` and `nav.follow` answer at once for a link to a named pipe, a
+- [x] `doc.links check=true` and `nav.follow` answer at once for a link to a named pipe, a
       socket and a device, with an error that says what it is; nothing is opened.
-- [ ] A step to the next file in a directory and a preview do not open one either.
-- [ ] `pathlamp render <(command)` and a typed path to a pipe work as before.
+- [x] A step to the next file in a directory and a preview do not open one either.
+- [x] `pathlamp render <(command)` and a typed path to a pipe work as before.
 
 ## Execution notes
 
 * **Crates:** pathlamp-core, pathlamp-fs. **Split roles** (P100).
 * **Points:** 2. **Model:** sonnet.
+
+**As built:** One refusal, `refuse_special` in `commands/doc.rs`, asked before a target is opened; `pathlamp_platform::fs::special` says what a file is.
+
+**Verified 2026-12-26:** The red commits proven with the new `red`. A file exchanged for a pipe between the look and the read is still opened, as with devices before. Full `ci` with nine other stories: passed at 5278ce08 at the first try, 461 s.

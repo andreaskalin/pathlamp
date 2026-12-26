@@ -23,13 +23,17 @@ so that what I copy or follow is what I see.
 
 ## Acceptance criteria
 
-- [ ] Every character drawn of such a field maps to its own source and back, as a property over
+- [x] Every character drawn of such a field maps to its own source and back, as a property over
       random fields with line breaks (LF and CRLF), doubled quotes, tabs and wide characters.
-- [ ] A search for a word after them shows its line, and a click on it gives its offset.
-- [ ] A backslash, an entity and markup characters in a field are themselves.
-- [ ] The cost stays in proportion to the field.
+- [x] A search for a word after them shows its line, and a click on it gives its offset.
+- [x] A backslash, an entity and markup characters in a field are themselves.
+- [x] The cost stays in proportion to the field.
 
 ## Execution notes
 
-* **Crates:** pathlamp-layout, perhaps pathlamp-source. **Split roles** (P100).
+* **Crates:** pathlamp-layout, pathlamp-source, pathlamp-tui. **Split roles** (P100).
 * **Points:** 3. **Model:** sonnet (writer), opus (implementer).
+
+**As built:** The layout aligns a cell of a delimited file by the rules of its fields (`crates/pathlamp-layout/src/field.rs`). Three places in pathlamp-tui took the end of a record for the line shown and were mended too.
+
+**Verified 2026-12-26:** Opus review against `main`: 31,000 random steps in 1,744 documents without a difference for markdown, source and plain CSV, 3.2 million fields against a slow reader; one regression with two byte order marks mended. Older faults are in further-rows-of-a-record. Full `ci` with nine other stories: passed at 5278ce08 at the first try, 461 s.

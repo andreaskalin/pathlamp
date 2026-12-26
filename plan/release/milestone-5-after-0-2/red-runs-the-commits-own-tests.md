@@ -24,13 +24,17 @@ so that it takes a minute, and a test elsewhere that fails by chance cannot prov
 
 ## Acceptance criteria
 
-- [ ] A red commit that changes one integration test runs that one only; the failing tests are named.
-- [ ] A commit whose own tests pass is refused though another test of the same package fails.
-- [ ] A changed file under `src/`, a shared test module, a fixture and a manifest each run what is settled
+- [x] A red commit that changes one integration test runs that one only; the failing tests are named.
+- [x] A commit whose own tests pass is refused though another test of the same package fails.
+- [x] A changed file under `src/`, a shared test module, a fixture and a manifest each run what is settled
       above; a commit that does not compile is refused.
-- [ ] `docs/execution-guide.md` says what a red check runs.
+- [x] `docs/execution-guide.md` says what a red check runs.
 
 ## Execution notes
 
 * **Crates:** xtask. **Split roles** (P100).
 * **Points:** 2. **Model:** sonnet (writer), sonnet (implementer).
+
+**As built:** The choice is a pure function, `xtask/src/chosen.rs`, by the targets of `cargo metadata`. `ci`, `ci --affected` and `stress` run what they ran.
+
+**Verified 2026-12-26:** The red commits proven with the tool itself, after the suite had passed it. Full `ci` with nine other stories: passed at 5278ce08 at the first try, 461 s.
