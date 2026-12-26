@@ -28,10 +28,11 @@ so that I never type a pane id or a command to send code.
 * **What stands in the way:** the list of `user.send_panes` is a `results` document whose rows lead
   nowhere, it takes the place of the document and with it the selection, and listing, pairing and
   sending are three jobs.
-* **Recommended by the orchestrator: a finder**, as `g f` for files: `prompt.open kind=panes`. It is
+* **Decided: a finder** (Andreas, 2026-12-26, P121), as `g f` for files: `prompt.open kind=panes`. It is
   drawn over the document, so the selection stays, Escape gives all back, and Enter takes the row.
   What is typed narrows the list ("cl" leaves claude); up and down, `ctrl-n` and `ctrl-p` move.
-  **⚠️ Asked of Andreas:** P119's flow had `j` and `k` in the list; in a finder they are typed.
+  `j` and `k`, which the flow above has, are typed here. Andreas: "I usually like autocomplete better
+  than selecting when there are more than very few options."
 * **What is sent is made at the key press** (the template with the selection and the place) and kept
   until the pick, so that a reload or a move meanwhile changes nothing. Escape drops it.
 * The pairing's checks stay (its own pane, a pane that is gone): a refusal is told

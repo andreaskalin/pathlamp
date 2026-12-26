@@ -12,6 +12,20 @@ were open then and are done now: the plan's checkboxes and
 
 ## Sessions
 
+**2026-12-26. After 0.2.0: hidden text, memory, and a new parser.** Merged, all in release 5:
+**empty-entry-opens**, **blocks-end-with-their-line** (the code of an unclosed fence in a list was not
+shown at all), **filter-key-asks** (`&` in the less profile), **comrak-1** (0.55 to 1.4: 2,000 lines of
+our corrections gone, two security advisories mended), **wrap-off-in-results** (and every row that
+scrolls sideways is drawn from its first visible column), **table-of-missing-cells** and
+**csv-missing-fields** (8 kB took 365 MB), **send-says-what-happened**. The review of the parser's
+places found no regression and three older faults; each story's review or tests found more: a refused
+`&` moved the focus and dropped the forward history, comrak 1 hid the rest of a cell after `\\|`
+(GitHub does not; its renderer was asked), a cut wide character let the next text in. 0.2.0 says Rust
+1.88 and needs 1.90; `main` says 1.92, for the mermaid library (P120). Found and not mended: an
+ordinary CSV file of 5 MB holds the viewer for seven seconds (large-tables-open). A test program
+that vanished in an agent's run was probably taken by `prune.py`, run beside it; two red runs side
+by side took the disk to 46 GB.
+
 **2026-12-26. The four demos of 0.3.** Andreas ran them on 0.2.0 from his laptop: code 3, code 6, git 2
 and ext 3 are closed. Three stories for release 5: callers-list-fills-itself, send-says-what-happened
 (a pairing told as "ended by a signal", a refusal not told at all) and send-picks-the-pane, since
