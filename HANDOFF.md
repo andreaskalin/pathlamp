@@ -55,7 +55,7 @@ history, `main` merged in, `red` and full `ci`, merge, "Verified" paragraph, pus
   lower-screen-keeps-cursor, blank-last-line-after-reload,
   heading-letter-over-reload, prompt-over-several-reloads, long-line-reload-cost, fmt-in-parts, click-keeps-the-view,
   undrawn-match-in-a-tall-row, csv-breaks-and-quotes, empty-list-asks-its-project, history-pane-current-line, command-line-history-kept, tmux-buffer-left-behind, tab-selects-what-is-seen,
-  filter-key-in-vi (last).
+  filter-key-in-vi (last). continued-without-a-stop only after 0.4's branch picture-output is merged.
 * **Waiting for CI runs:** long-line-budgets-on-runners (five in a row, from the first run on
   `main` after 2026-12-25); tags-hostile-on-runners (five in a row, from run 51637303209);
   stdin-pipe-test-macos (one on an arm64 Mac).
