@@ -21,10 +21,22 @@ so that a full run beside other work means something.
 
 ## Acceptance criteria
 
-- [ ] Every test above measures more than once before it fails, or its time on the CPU.
-- [ ] Code made slow on purpose still fails each kind.
+- [x] Every test above measures more than once before it fails, or its time on the CPU.
+- [x] Code made slow on purpose still fails each kind.
 
 ## Execution notes
 
 * **Crates:** tests of several. **Split roles:** none.
 * **Points:** 1. **Model:** sonnet.
+
+## As built (2026-12-26)
+
+* 13 test files. In CPU time of the thread, and up to 15 rounds: `reanchor_repeated_line`,
+  `records_reordered`, `map_compact`, `goto_bottom`, `reload_long_last_line`, `reload_history`,
+  `implicit_links`, `linked_document`. In wall time and rounds, since other threads do part of the work:
+  `search_keystroke`, `paste_search`, `files_budget`, `search_budget`, `list_full` (pathlamp-rpc).
+* `map_compact` did run alone already (`ALONE` in `xtask/src/runner.rs`), against what is said above.
+* To know: where CPU time counts, a change that made a turn **wait** for another thread is not seen on Linux.
+
+**Verified** 2026-12-26 by the orchestrator: no behaviour; six kinds made slow on purpose failed; 120 of 120
+runs at loads of 31 to 82; the full `ci` at `e4aafeba` with prompt-keeps-the-selection, at the first try.

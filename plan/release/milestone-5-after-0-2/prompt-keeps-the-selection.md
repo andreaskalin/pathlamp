@@ -28,16 +28,29 @@ so that a command can use what I selected.
 
 ## Acceptance criteria
 
-- [ ] `V j` and `v v l l`, then `:user.send` with a fake multiplexer: the selected text is sent. The same
+- [x] `V j` and `v v l l`, then `:user.send` with a fake multiplexer: the selected text is sent. The same
       for `:sel.yank` and `:prompt.open kind=panes`.
-- [ ] Escape in any prompt gives back the mode, the cursor and the selection, in the vi, emacs and less
+- [x] Escape in any prompt gives back the mode, the cursor and the selection, in the vi, emacs and less
       profiles.
-- [ ] A finder that goes to another place ends the mode, as now; the search prompt extends a
+- [x] A finder that goes to another place ends the mode, as now; the search prompt extends a
       selection, as now.
-- [ ] While the prompt is open its keys are the prompt's; the selection is drawn.
+- [x] While the prompt is open its keys are the prompt's; the selection is drawn.
 
 ## Execution notes
 
 * **Crates:** pathlamp-tui. **Split roles** (P100). After send-picks-the-pane, before send-key. Opus
   review: it changes the view.
 * **Points:** 3. **Model:** sonnet (writer), opus (implementer).
+
+## As built (2026-12-26)
+
+* A prompt that opens leaves the cursor mode alone; only a pane that takes the focus still ends it
+  (`leave_unfocused` in `crates/pathlamp-tui/src/column.rs`). The key stack, Escape and the drawing were
+  ready for it, since the search prompt kept the mode already.
+* From the review: only a search typed in the search prompt counts as being typed (`search_mode.rs`); a
+  script's search under `:` takes the cursor and the selection along.
+* A test that could wait for ever is mended (`prompt_origin_entry.rs`). Filed: prompt-over-a-record.
+
+**Verified** 2026-12-26 by the orchestrator: `xtask red` 9 of 9; the opus review with two sessions side by
+side (no difference by a reader's own keys in any profile); the full `ci` at `e4aafeba`, with mermaid-diagrams
+and ceilings-on-a-busy-machine in it.

@@ -9,8 +9,8 @@ append to it. Keep it under 120 lines. What a session did goes to
 file. Progress bars: `python3 plan/status.py`, never here.
 
 Updated 2026-12-26, evening. **pathlamp 0.2.0 is on crates.io** (tag `v0.2.0`, `936a5e9e`). `main` is
-far ahead of it: the journal of 12-26 has what. The last full `ci` that
-passed on what is in it was mermaid-diagrams' (`a63f0950`). The branch
+far ahead of it: the journal of 12-26 has what. The last full `ci`
+passed at `e4aafeba`, which is `main` but for `plan/`. The branch
 `file-links` is old and stays unmerged (windows-file-links waits for Andreas, P115).
 
 **Two sessions work here.** The other one has 0.4; its state is in
@@ -42,10 +42,8 @@ history, `main` merged in, `red` and full `ci`, merge, "Verified" paragraph, pus
 * **Phases 1 to 4 (0.2) are closed.** Phase 5 (0.3) has release 4 (installing without cargo), release 5
   (after 0.2.0; **new findings go there**) and term 6 (platforms) open.
 * **In progress, worktrees in `../pathlamp-wt/`:**
-  * `prompt-sel` (prompt-keeps-the-selection): built, reviewed (opus), one finding is being mended. Then `red` (`main..`, the 7 of its tests and `89d1f3f7`), `ci`, merge.
-  * `send-key` (on top of that): contract settled (`view.send`), built, the diff read; an opus review is at
-    work. Then `red`, `ci`, merge, demo.
-  * `ceilings` (ceilings-on-a-busy-machine): a sonnet agent mends the time limits that failed a `ci` at load 107.
+  * `send-key`: contract settled (`view.send`), built, reviewed (opus); five small findings are being mended.
+    Then `red`, `ci`, merge, demo.
   * `red-callers`: a detached worktree for red checks, `red_each.py`; delete it when that is merged.
 * **Ready to do, release 5:**
   large-tables-open (an ordinary CSV of 5 MB holds the viewer 7 s), rust-version-is-true (1.92),

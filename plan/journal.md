@@ -29,8 +29,8 @@ continued-without-a-stop and panic-in-a-frame.
 
 **2026-12-26, evening. Sending to an agent, links by key in less, and timing tests.** Merged, all in
 release 5: **table-padding-cost**, **callers-list-fills-itself**, **ansi-ratio-on-runners**,
-**send-picks-the-pane**, **less-follows-links**; on their way: prompt-keeps-the-selection, send-key,
-ceilings-on-a-busy-machine. Decided: P121 (the list of panes is a finder; `tab` and `enter` in the less
+**send-picks-the-pane**, **less-follows-links**, **prompt-keeps-the-selection**,
+**ceilings-on-a-busy-machine**; on its way: send-key. Decided: P121 (the list of panes is a finder; `tab` and `enter` in the less
 profile; `&` in vi). Beside it 0.4's mermaid diagrams and picture code came to `main`. Every story was
 reviewed by an opus agent before its merge, with random walks, and each review found something that
 reading had not: a search deep in a tall table row never came on the screen; a callers list shrank when
