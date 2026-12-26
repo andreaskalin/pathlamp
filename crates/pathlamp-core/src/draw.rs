@@ -5,24 +5,33 @@
 //! **Always a job.** A hard diagram takes many frames, and nothing says
 //! beforehand which is one. A command and a client get their drawings
 //! from the same worker and the same store, [`Drawings`]: one answer (a
-//! drawing, or why there is none) for a block of a document and revision
-//! at a width and with a glyph set. A command always starts a job, one
-//! that has nothing to draw when the answer is known. A client asks for
-//! what there is ([`Drawings::of_view`]), which starts the jobs that are
-//! missing, and asks again when a job has ended.
+//! drawing, or why there is none) for a source text in a document at a
+//! width and with a glyph set. A command always starts a job, one that has
+//! nothing to draw when the answer is known. A client asks for what there
+//! is ([`Drawings::of_view`]), which starts the jobs that are missing, and
+//! asks again when a job has ended.
 //!
-//! **What a client starts.** At most one drawing of a block is under way,
+//! **Of a text, not of a block.** The blocks of a document with the same
+//! source share its answers, and a reload keeps those of the texts that
+//! are still there, wherever they have moved, with the jobs making them:
+//! a file that is saved again and again does not flicker. Which block has
+//! which text is found out once for a revision. A job names the block it
+//! was started for, so two blocks have two jobs; they share the
+//! [`OnceLock`] of the answer, and the drawing is made once.
+//!
+//! **What a client starts.** At most one drawing of a text is under way,
 //! whoever started it, and [`MAX_RUNNING`] of all: a drawing cannot be
 //! stopped halfway, so of the widths a window is dragged over only the
 //! first and the last are drawn. A block that does not fit its frame
 //! ([`NotDrawn::TooNarrow`]) is drawn at the width it needs.
 //!
-//! **What ends an answer.** Closing or reloading the document drops all
-//! of its answers and cancels its jobs. A block keeps those of the last
-//! [`KEPT`] widths it was asked for at.
+//! **What ends an answer.** Closing the document drops all of its answers
+//! and cancels its jobs; a reload does so to the texts that are gone. A
+//! text keeps the answers of the last [`KEPT`] sizes it was asked for at,
+//! as many for each of its blocks.
 
 use std::collections::{BTreeMap, HashMap};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, OnceLock};
 
 use pathlamp_command::Registry;
 use pathlamp_draw::{Glyphs, NotDrawn, Role, TextDrawing, mermaid_text};
@@ -31,6 +40,7 @@ use pathlamp_model::{Block, BlockKind, Document, DocumentKind};
 use pathlamp_text::{AmbiguousWidth, WidthOptions};
 use serde_json::{Value, json};
 
+use crate::commands::Open;
 use crate::config_files::ConfigLoad;
 use crate::jobs::{Handle, Jobs, State, Work, number};
 
@@ -44,7 +54,7 @@ const LANGUAGE: &str = "mermaid";
 /// starts no more: each has a thread of its own.
 const MAX_RUNNING: usize = 4;
 
-/// How many answers are kept of one block.
+/// How many answers are kept of a text for each block that has it.
 const KEPT: usize = 8;
 
 /// What a worker calls before it draws; a test holds it.
@@ -61,16 +71,28 @@ pub(crate) struct Size {
     pub(crate) glyphs: Glyphs,
 }
 
-/// A job that draws a block.
+/// A job that draws a text.
 struct Running {
+    /// The block its result names.
     block: BlockId,
     size: Size,
     job: Handle,
     number: u64,
     /// Where the worker leaves its answer.
-    answer: Arc<Mutex<Option<Answer>>>,
+    answer: Arc<OnceLock<Answer>>,
     /// Whether a client's need started it, not a command.
     for_view: bool,
+}
+
+/// The source of one or more diagrams of a document, and what is known of
+/// it.
+struct Text {
+    source: Arc<str>,
+    /// How many blocks have it.
+    blocks: usize,
+    /// The answer asked for last at the end.
+    answers: Vec<(Size, Answer)>,
+    running: Vec<Running>,
 }
 
 /// The cells each diagram of a document has in its frame, and what the
@@ -82,13 +104,12 @@ struct Rooms {
     cells: BTreeMap<BlockId, usize>,
 }
 
-/// What is known of the diagrams of one revision of a document.
-#[derive(Default)]
+/// The diagrams of one revision of a document.
 struct Diagrams {
     revision: u64,
-    /// The answers of each block, the one asked for last at the end.
-    answers: HashMap<BlockId, Vec<(Size, Answer)>>,
-    running: Vec<Running>,
+    /// The place in `texts` of the source of each.
+    blocks: BTreeMap<BlockId, usize>,
+    texts: Vec<Text>,
     rooms: Option<Rooms>,
 }
 
@@ -142,26 +163,38 @@ impl Drawings {
         Self::with(registry, |drawings, jobs| {
             jobs.collect();
             drawings.settle(jobs);
+            let hold = drawings.hold.clone();
             if !open {
-                return drawings.spawn(jobs, document, block, size, None, false).job;
+                let source = source_of(document, block).into();
+                let answer = Arc::default();
+                let running = spawn(jobs, hold, &block.id, &source, size, answer, false);
+                return Some(running.job);
             }
             let diagrams = drawings.diagrams(document, jobs);
-            let same = |r: &&Running| r.block == block.id && r.size == size;
-            if let Some(running) = diagrams.running.iter().find(same) {
-                return running.job.clone();
+            let text = &mut diagrams.texts[*diagrams.blocks.get(&block.id)?];
+            let same = || text.running.iter().filter(|r| r.size == size);
+            if let Some(running) = same().find(|r| r.block == block.id) {
+                return Some(running.job.clone());
             }
-            let known = diagrams.answer(&block.id, size);
-            let running = drawings.spawn(jobs, document, block, size, known, false);
+            // The job of another block with this text draws it for both.
+            let shared = same().next().map(|r| Arc::clone(&r.answer));
+            let answer = shared.unwrap_or_else(|| {
+                let known = text.answer(size).map(OnceLock::from);
+                Arc::new(known.unwrap_or_default())
+            });
+            let running = spawn(jobs, hold, &block.id, &text.source, size, answer, false);
             let job = running.job.clone();
-            drawings.diagrams(document, jobs).running.push(running);
-            job
+            text.running.push(running);
+            Some(job)
         })
+        .flatten()
     }
 
     /// The id of a job under way for the client of `document`, if any.
     pub(crate) fn awaited(&self, document: &Document) -> Option<&str> {
         let diagrams = self.of.get(&document.path)?;
-        diagrams.running.first().map(|r| r.job.job.as_str())
+        let mut running = diagrams.texts.iter().flat_map(|text| &text.running);
+        running.next().map(|r| r.job.job.as_str())
     }
 
     /// Runs `f` with the slot and the jobs, the slot taken out while it
@@ -182,44 +215,63 @@ impl Drawings {
 
     /// Takes the answers of the jobs that have ended.
     fn settle(&mut self, jobs: &Jobs) {
-        for diagrams in self.of.values_mut() {
-            let ended = |r: &mut Running| jobs.table().state(r.number) != Some(State::Running);
-            let ended: Vec<_> = diagrams.running.extract_if(.., ended).collect();
+        for text in self.of.values_mut().flat_map(|of| &mut of.texts) {
+            let state = |r: &Running| jobs.table().state(r.number);
+            let ended = |r: &mut Running| state(r) != Some(State::Running);
+            let ended: Vec<_> = text.running.extract_if(.., ended).collect();
             for running in ended {
-                let state = jobs.table().state(running.number);
-                let left = running
-                    .answer
-                    .lock()
-                    .unwrap_or_else(|e| e.into_inner())
-                    .take();
-                let answer = match state {
+                let answer = match state(&running) {
                     // Whoever asked for it does not want it any more.
                     Some(State::Cancelled) if !running.for_view => continue,
                     // Not started again and again: the block stays its
                     // source at this size.
                     Some(State::Cancelled | State::Error) => Err(NotDrawn::Invalid),
-                    _ => left.unwrap_or(Err(NotDrawn::Invalid)),
+                    _ => {
+                        let left = running.answer.get().cloned();
+                        left.unwrap_or(Err(NotDrawn::Invalid))
+                    }
                 };
-                diagrams.keep(running.block, running.size, answer);
+                text.keep(running.size, answer);
             }
         }
     }
 
-    /// What is known of the diagrams of `document` as it is now: what was
-    /// of another revision is dropped and its jobs cancelled.
+    /// The diagrams of `document` as it is now; what was known of its
+    /// texts in another revision is kept.
     fn diagrams(&mut self, document: &Document, jobs: &mut Jobs) -> &mut Diagrams {
         let known = self.of.get(&document.path);
-        if known.is_some_and(|known| known.revision != document.revision) {
-            for number in self.close(&document.path) {
-                jobs.cancel(number);
+        if known.is_none_or(|known| known.revision != document.revision) {
+            let mut now = Diagrams::of(document);
+            let before = self.of.remove(&document.path);
+            for running in before.into_iter().flat_map(|before| now.take_over(before)) {
+                jobs.cancel(running.number);
             }
+            self.of.insert(document.path.clone(), now);
         }
         self.of
-            .entry(document.path.clone())
-            .or_insert_with(|| Diagrams {
-                revision: document.revision,
-                ..Diagrams::default()
-            })
+            .get_mut(&document.path)
+            .expect("the diagrams were found out above")
+    }
+
+    /// The open document at `path` was reloaded: what is known of the
+    /// texts that are gone is dropped, and the jobs drawing them are
+    /// cancelled.
+    pub(crate) fn reloaded(registry: &mut Registry, path: &str) {
+        let known = |slot: &Drawings| slot.of.contains_key(path);
+        if !registry.state::<Drawings>().is_some_and(known) {
+            return;
+        }
+        let Some(document) = registry.state::<Open>().and_then(|open| open.get(path)) else {
+            return;
+        };
+        let mut now = Diagrams::of(document);
+        Self::with(registry, |drawings, jobs| {
+            let before = drawings.of.remove(path);
+            for running in before.into_iter().flat_map(|before| now.take_over(before)) {
+                jobs.cancel(running.number);
+            }
+            drawings.of.insert(path.to_owned(), now);
+        });
     }
 
     fn view(
@@ -230,90 +282,44 @@ impl Drawings {
         glyphs: layout::Glyphs,
         jobs: &mut Jobs,
     ) -> layout::Drawings {
-        let mut under_way: usize = self.of.values().map(|of| of.running.len()).sum();
+        let hold = self.hold.clone();
+        let texts = self.of.values().flat_map(|of| &of.texts);
+        let mut under_way: usize = texts.map(|text| text.running.len()).sum();
         let diagrams = self.diagrams(document, jobs);
         diagrams.measure(document, width, measured, glyphs);
         let rooms = diagrams.rooms.iter().flat_map(|rooms| &rooms.cells);
-        let sizes: Vec<_> = rooms
-            .map(|(id, &width)| {
-                let glyphs = drawn_with(glyphs, measured);
-                (id.clone(), Size { width, glyphs })
-            })
-            .collect();
         let mut drawn = layout::Drawings::new();
         let mut missing = Vec::new();
-        for (id, size) in sizes {
-            match diagrams.shown(&id, size) {
+        for (id, &width) in rooms {
+            let glyphs = drawn_with(glyphs, measured);
+            let at = diagrams.blocks[id];
+            match diagrams.texts[at].shown(Size { width, glyphs }) {
                 Ok(Some(drawing)) => {
-                    drawn.insert(id, drawing);
+                    drawn.insert(id.clone(), drawing);
                 }
                 Ok(None) => {}
-                Err(size) if diagrams.running.iter().all(|r| r.block != id) => {
-                    missing.push((id, size));
-                }
-                Err(_) => {}
+                Err(size) => missing.push((id, at, size)),
             }
         }
-        for (id, size) in missing {
-            if under_way >= MAX_RUNNING {
-                break;
+        for (id, at, size) in missing {
+            let text = &mut diagrams.texts[at];
+            if under_way < MAX_RUNNING && text.running.is_empty() {
+                let (hold, answer) = (hold.clone(), Arc::default());
+                let running = spawn(jobs, hold, id, &text.source, size, answer, true);
+                text.running.push(running);
+                under_way += 1;
             }
-            let Some(block) = find(&document.blocks, &id) else {
-                continue;
-            };
-            let running = self.spawn(jobs, document, block, size, None, true);
-            self.diagrams(document, jobs).running.push(running);
-            under_way += 1;
         }
         drawn
     }
 
-    /// Starts the job that draws `block`, or that tells the answer that
-    /// is `known`.
-    fn spawn(
-        &self,
-        jobs: &mut Jobs,
-        document: &Document,
-        block: &Block,
-        size: Size,
-        known: Option<Answer>,
-        for_view: bool,
-    ) -> Running {
-        let source = source_of(document, block);
-        let hold = self.hold.clone();
-        let left = Arc::new(Mutex::new(None));
-        let work: Work = {
-            let left = Arc::clone(&left);
-            let id = block.id.clone();
-            Box::new(move |_| {
-                let answer = known.unwrap_or_else(|| {
-                    if let Some(hold) = hold {
-                        hold();
-                    }
-                    mermaid_text(&source, size.width, size.glyphs).map(Arc::new)
-                });
-                let told = told(&id, &answer);
-                *left.lock().unwrap_or_else(|e| e.into_inner()) = Some(answer);
-                Ok(told)
-            })
-        };
-        let job = jobs.spawn(COMMAND, work);
-        Running {
-            block: block.id.clone(),
-            size,
-            number: number(&job.job).expect("a job's id has a number"),
-            job,
-            answer: left,
-            for_view,
-        }
-    }
-
-    /// Drops the drawings of the document at `path`, which was closed or
-    /// reloaded. Returns the numbers of the jobs that were making more,
+    /// Drops the drawings of the document at `path`, which was closed.
+    /// Returns the numbers of the jobs that were making more,
     /// for the caller to cancel them in [`Jobs`].
     pub(crate) fn close(&mut self, path: &str) -> Vec<u64> {
         let closed = self.of.remove(path);
-        let running = closed.into_iter().flat_map(|diagrams| diagrams.running);
+        let texts = closed.into_iter().flat_map(|diagrams| diagrams.texts);
+        let running = texts.flat_map(|text| text.running);
         running.map(|running| running.number).collect()
     }
 
@@ -324,6 +330,44 @@ impl Drawings {
 }
 
 impl Diagrams {
+    /// The diagrams of `document`, of which nothing is known.
+    fn of(document: &Document) -> Diagrams {
+        let mut found = Vec::new();
+        diagrams_in(&document.blocks, &mut found);
+        let mut places: HashMap<Arc<str>, usize> = HashMap::new();
+        let mut texts: Vec<Text> = Vec::new();
+        let blocks = found.into_iter().map(|block| {
+            let source: Arc<str> = source_of(document, block).into();
+            let at = *places.entry(source).or_insert_with_key(|source| {
+                texts.push(Text::new(Arc::clone(source)));
+                texts.len() - 1
+            });
+            texts[at].blocks += 1;
+            (block.id.clone(), at)
+        });
+        Diagrams {
+            revision: document.revision,
+            blocks: blocks.collect(),
+            texts,
+            rooms: None,
+        }
+    }
+
+    /// Takes over what `before` knows of the texts that are here too.
+    /// Returns the jobs that draw the others.
+    fn take_over(&mut self, before: Diagrams) -> Vec<Running> {
+        let texts = before.texts.into_iter();
+        let mut known: HashMap<Arc<str>, Text> =
+            texts.map(|text| (Arc::clone(&text.source), text)).collect();
+        for text in &mut self.texts {
+            if let Some(known) = known.remove(&text.source) {
+                text.answers = known.answers;
+                text.running = known.running;
+            }
+        }
+        known.into_values().flat_map(|text| text.running).collect()
+    }
+
     /// Finds the room of every diagram in a layout, unless it is known.
     fn measure(
         &mut self,
@@ -345,8 +389,7 @@ impl Diagrams {
             width: measured,
             ..LayoutOptions::default()
         };
-        let mut ids = Vec::new();
-        diagrams_in(&document.blocks, &mut ids);
+        let ids: Vec<BlockId> = self.blocks.keys().cloned().collect();
         self.rooms = Some(Rooms {
             width,
             glyphs,
@@ -354,28 +397,40 @@ impl Diagrams {
             cells: code_rooms(document, &ids, width, &options, glyphs),
         });
     }
+}
 
-    /// The answer for `block` at `size`, now the one asked for last.
-    fn answer(&mut self, block: &str, size: Size) -> Option<Answer> {
-        let answers = self.answers.get_mut(block)?;
-        let at = answers.iter().position(|(of, _)| *of == size)?;
-        answers[at..].rotate_left(1);
-        answers.last().map(|(_, answer)| answer.clone())
+impl Text {
+    fn new(source: Arc<str>) -> Text {
+        Text {
+            source,
+            blocks: 0,
+            answers: Vec::new(),
+            running: Vec::new(),
+        }
     }
 
-    /// Keeps `answer`, and no more than [`KEPT`] of the block.
-    fn keep(&mut self, block: BlockId, size: Size, answer: Answer) {
-        let answers = self.answers.entry(block).or_default();
-        answers.retain(|(of, _)| *of != size);
-        answers.push((size, answer));
-        answers.drain(..answers.len().saturating_sub(KEPT));
+    /// The answer at `size`, now the one asked for last.
+    fn answer(&mut self, size: Size) -> Option<Answer> {
+        let at = self.answers.iter().position(|(of, _)| *of == size)?;
+        self.answers[at..].rotate_left(1);
+        self.answers.last().map(|(_, answer)| answer.clone())
     }
 
-    /// What a frame with room for `size` shows of `block`: its drawing,
-    /// which may be wider, or nothing when it cannot be drawn. The size
-    /// to draw it at when that is not known.
-    fn shown(&mut self, block: &str, size: Size) -> Result<Option<Arc<TextDrawing>>, Size> {
-        let needs = match self.answer(block, size) {
+    /// Keeps `answer`, and no more than [`KEPT`] for each block: they may
+    /// all have another room, and none is to push out what another shows.
+    fn keep(&mut self, size: Size, answer: Answer) {
+        self.answers.retain(|(of, _)| *of != size);
+        self.answers.push((size, answer));
+        let most = KEPT * self.blocks.max(1);
+        self.answers
+            .drain(..self.answers.len().saturating_sub(most));
+    }
+
+    /// What a frame with room for `size` shows: the drawing, which may be
+    /// wider, or nothing when it cannot be drawn. The size to draw it at
+    /// when that is not known.
+    fn shown(&mut self, size: Size) -> Result<Option<Arc<TextDrawing>>, Size> {
+        let needs = match self.answer(size) {
             None => return Err(size),
             Some(Err(NotDrawn::TooNarrow { needs })) => Size {
                 width: needs,
@@ -383,7 +438,42 @@ impl Diagrams {
             },
             Some(answer) => return Ok(answer.ok()),
         };
-        self.answer(block, needs).map(Result::ok).ok_or(needs)
+        self.answer(needs).map(Result::ok).ok_or(needs)
+    }
+}
+
+/// Starts a job that tells of `block` what `answer` holds; when that is
+/// nothing yet, it draws `source` first, or waits for the job that does.
+fn spawn(
+    jobs: &mut Jobs,
+    hold: Option<Hold>,
+    block: &str,
+    source: &Arc<str>,
+    size: Size,
+    answer: Arc<OnceLock<Answer>>,
+    for_view: bool,
+) -> Running {
+    let work: Work = {
+        let (source, block) = (Arc::clone(source), block.to_owned());
+        let answer = Arc::clone(&answer);
+        Box::new(move |_| {
+            let answer = answer.get_or_init(|| {
+                if let Some(hold) = hold {
+                    hold();
+                }
+                mermaid_text(&source, size.width, size.glyphs).map(Arc::new)
+            });
+            Ok(told(&block, answer))
+        })
+    };
+    let job = jobs.spawn(COMMAND, work);
+    Running {
+        block: block.to_owned(),
+        size,
+        number: number(&job.job).expect("a job's id has a number"),
+        job,
+        answer,
+        for_view,
     }
 }
 
@@ -403,13 +493,13 @@ pub(crate) fn is_diagram(block: &Block) -> bool {
     matches!(&block.kind, BlockKind::Code { lang: Some(lang), .. } if lang == LANGUAGE)
 }
 
-/// The ids of the diagrams in `blocks`, at any depth.
-fn diagrams_in(blocks: &[Block], ids: &mut Vec<BlockId>) {
+/// The diagrams in `blocks`, at any depth.
+fn diagrams_in<'a>(blocks: &'a [Block], found: &mut Vec<&'a Block>) {
     for block in blocks {
         if is_diagram(block) {
-            ids.push(block.id.clone());
+            found.push(block);
         }
-        diagrams_in(&block.children, ids);
+        diagrams_in(&block.children, found);
     }
 }
 
@@ -473,8 +563,8 @@ fn told(block: &str, answer: &Answer) -> Value {
 
 #[cfg(test)]
 mod tests {
-    use std::sync::Condvar;
     use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::sync::{Condvar, Mutex};
 
     use pathlamp_layout::Glyphs as LayoutGlyphs;
 
@@ -585,20 +675,20 @@ mod tests {
     }
 
     #[test]
-    fn a_block_keeps_the_answers_it_was_asked_for_last() {
+    fn a_text_keeps_the_answers_it_was_asked_for_last() {
         let size = |width| Size {
             width,
             glyphs: Glyphs::Unicode,
         };
-        let mut diagrams = Diagrams::default();
+        let mut text = Text::new("".into());
         for width in 0..KEPT {
-            diagrams.keep("b1".into(), size(width), Err(NotDrawn::Invalid));
+            text.keep(size(width), Err(NotDrawn::Invalid));
         }
-        assert!(diagrams.answer("b1", size(0)).is_some());
-        diagrams.keep("b1".into(), size(KEPT), Err(NotDrawn::Invalid));
-        assert!(diagrams.answer("b1", size(0)).is_some(), "asked for again");
-        assert!(diagrams.answer("b1", size(1)).is_none(), "the oldest");
-        assert!(diagrams.answer("b1", size(KEPT)).is_some());
+        assert!(text.answer(size(0)).is_some());
+        text.keep(size(KEPT), Err(NotDrawn::Invalid));
+        assert!(text.answer(size(0)).is_some(), "asked for again");
+        assert!(text.answer(size(1)).is_none(), "the oldest");
+        assert!(text.answer(size(KEPT)).is_some());
     }
 
     #[test]

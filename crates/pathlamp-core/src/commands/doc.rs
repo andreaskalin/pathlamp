@@ -789,7 +789,7 @@ fn replace(
         changes.note_reload(&info.info.path, line);
     }
     cancel_formatting(context, &info.info.path);
-    cancel_drawing(context, &info.info.path);
+    Drawings::reloaded(context.registry_mut(), &info.info.path);
     bus.publish("doc.reloaded", data);
     Ok(info)
 }
@@ -1151,8 +1151,8 @@ fn markdown_headings(document: &Document) -> Vec<Heading> {
         .collect()
 }
 
-/// Drops the drawings of the document at `path` (it was closed or
-/// reloaded) and cancels the jobs making more.
+/// Drops the drawings of the closed document at `path` and cancels the
+/// jobs making more.
 fn cancel_drawing(context: &mut Context<'_, Open>, path: &str) {
     let drawings = context.other_state::<Drawings>();
     let stopped = drawings.map_or_else(Vec::new, |drawings| drawings.close(path));
