@@ -122,3 +122,20 @@ fn escape_from_a_prompt_opened_with_its_key_gives_them_back() {
 fn status_is_the_documents(view: &mut pathlamp_tui::EventLoop) -> bool {
     status(view).contains("doc.txt")
 }
+
+// ---- a refused command ------------------------------------------------
+
+#[test]
+fn after_a_refused_command_escape_gives_back_the_selection() {
+    for line in [
+        "no.such",
+        "sel.yank target=nonsense",
+        "prompt.open kind=nonsense",
+    ] {
+        assert_every_way(nothing, |view, _| {
+            typed(view, line);
+            assert!(!status(view).contains("doc.txt"), "{line} stays open");
+            key(view, "esc");
+        });
+    }
+}
