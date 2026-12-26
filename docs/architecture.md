@@ -435,7 +435,8 @@ All terminal knowledge lives in `pathlamp-term`.
   for a few milliseconds at most, says whether more waits and when it wants
   to be called again. A frame that must change what is placed cuts off a
   picture half sent, which is sent again later. The restore routine deletes
-  every picture.
+  every picture; so does taking the terminal over again, before the
+  alternate screen is entered.
 - File content is sanitised before output. A viewed file must never be
   able to send an escape sequence to the terminal.
 
