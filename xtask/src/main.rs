@@ -23,6 +23,7 @@ mod no_c;
 mod publish;
 mod red;
 mod runner;
+mod rust_version;
 mod scripts;
 mod smoke;
 mod temp_grep;

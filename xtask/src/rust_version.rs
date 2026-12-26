@@ -1,0 +1,321 @@
+//! The rust-version check: what a build of the published crates uses,
+//! their normal and build dependencies on every platform with the
+//! default features, must not need a newer Rust than the workspace's
+//! `rust-version` says.
+
+#![cfg_attr(not(test), allow(dead_code))]
+
+/// Fails when a crate that a published crate builds with, as
+/// `metadata` (the output of `cargo metadata`) has it, needs a newer
+/// Rust than the published crates name. `Err` names each such crate.
+pub fn check(_metadata: &str) -> Result<(), String> {
+    todo!("the rust-version check")
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::{Value, json};
+
+    use super::*;
+
+    /// A package of a fixture, and what it depends on.
+    struct Crate {
+        name: &'static str,
+        version: &'static str,
+        rust_version: Option<&'static str>,
+        /// A workspace member, and whether it is published.
+        member: Option<bool>,
+        /// Name, kind (`None` is a normal dependency) and platform.
+        deps: Vec<(&'static str, Option<&'static str>, Option<&'static str>)>,
+    }
+
+    impl Crate {
+        fn dep(mut self, name: &'static str) -> Self {
+            self.deps.push((name, None, None));
+            self
+        }
+
+        fn kind(
+            mut self,
+            name: &'static str,
+            kind: Option<&'static str>,
+            target: Option<&'static str>,
+        ) -> Self {
+            self.deps.push((name, kind, target));
+            self
+        }
+    }
+
+    fn published(name: &'static str, rust_version: &'static str) -> Crate {
+        Crate {
+            name,
+            version: "0.2.0",
+            rust_version: Some(rust_version),
+            member: Some(true),
+            deps: Vec::new(),
+        }
+    }
+
+    /// A member with `publish = false`.
+    fn unpublished(name: &'static str, rust_version: &'static str) -> Crate {
+        Crate {
+            member: Some(false),
+            ..published(name, rust_version)
+        }
+    }
+
+    fn external(name: &'static str, version: &'static str, needs: Option<&'static str>) -> Crate {
+        Crate {
+            name,
+            version,
+            rust_version: needs,
+            member: None,
+            deps: Vec::new(),
+        }
+    }
+
+    /// The parts of `cargo metadata --format-version 1` that matter here,
+    /// in cargo's shape.
+    fn metadata(crates: &[Crate]) -> String {
+        let id = |name: &str| {
+            let found = crates.iter().find(|c| c.name == name).unwrap();
+            format!("registry+x#{}@{}", found.name, found.version)
+        };
+        let packages: Vec<Value> = crates
+            .iter()
+            .map(|c| {
+                json!({
+                    "id": id(c.name),
+                    "name": c.name,
+                    "version": c.version,
+                    "rust_version": c.rust_version,
+                    // `publish = false` is an empty list of registries.
+                    "publish": (c.member == Some(false)).then(Vec::<String>::new),
+                })
+            })
+            .collect();
+        let members: Vec<String> = crates
+            .iter()
+            .filter(|c| c.member.is_some())
+            .map(|c| id(c.name))
+            .collect();
+        let nodes: Vec<Value> = crates
+            .iter()
+            .map(|c| {
+                // Cargo lists a package once, with all the ways it is
+                // depended on.
+                let mut names: Vec<&str> = c.deps.iter().map(|d| d.0).collect();
+                names.sort_unstable();
+                names.dedup();
+                let deps: Vec<Value> = names
+                    .iter()
+                    .map(|name| {
+                        let kinds: Vec<Value> = c
+                            .deps
+                            .iter()
+                            .filter(|d| d.0 == *name)
+                            .map(|d| json!({"kind": d.1, "target": d.2}))
+                            .collect();
+                        json!({"name": name, "pkg": id(name), "dep_kinds": kinds})
+                    })
+                    .collect();
+                json!({"id": id(c.name), "deps": deps})
+            })
+            .collect();
+        json!({
+            "packages": packages,
+            "workspace_members": members,
+            "resolve": {"nodes": nodes},
+        })
+        .to_string()
+    }
+
+    /// `app`, which says it needs `ours`, with one dependency that says
+    /// it needs `theirs`.
+    fn one_dependency(ours: &'static str, theirs: Option<&'static str>) -> String {
+        metadata(&[
+            published("app", ours).dep("dep"),
+            external("dep", "3.1.4", theirs),
+        ])
+    }
+
+    #[test]
+    fn a_dependency_that_needs_a_newer_rust_is_named_with_both_versions() {
+        let problem = check(&metadata(&[
+            published("app", "1.88").dep("tree-sitter"),
+            external("tree-sitter", "0.27.1", Some("1.90")),
+        ]))
+        .unwrap_err();
+        for part in ["`tree-sitter`", "0.27.1", "1.90", "1.88"] {
+            assert!(problem.contains(part), "{part}: {problem}");
+        }
+    }
+
+    #[test]
+    fn versions_are_compared_as_numbers() {
+        for (ours, theirs) in [
+            ("1.92", "1.9"),
+            ("1.92", "1.91.9"),
+            ("1.92", "1.92"),
+            ("1.92", "1.92.0"),
+            ("1.92.0", "1.92"),
+            ("1.92.1", "1.92"),
+            ("1.100", "1.92"),
+        ] {
+            let checked = check(&one_dependency(ours, Some(theirs)));
+            assert_eq!(checked, Ok(()), "ours {ours}, theirs {theirs}");
+        }
+        for (ours, theirs) in [
+            ("1.9", "1.92"),
+            ("1.92", "1.92.1"),
+            ("1.92", "1.93"),
+            ("1.92", "1.100"),
+            ("1.92", "2.0"),
+        ] {
+            let checked = check(&one_dependency(ours, Some(theirs)));
+            assert!(checked.is_err(), "ours {ours}, theirs {theirs}");
+        }
+    }
+
+    #[test]
+    fn a_crate_that_names_no_rust_version_passes() {
+        assert_eq!(check(&one_dependency("1.92", None)), Ok(()));
+    }
+
+    #[test]
+    fn a_dependency_of_a_dependency_counts() {
+        let problem = check(&metadata(&[
+            published("app", "1.92").dep("middle"),
+            external("middle", "1.0.0", Some("1.60")).dep("inner"),
+            external("inner", "1.0.0", None).dep("deep"),
+            external("deep", "2.0.0", Some("1.95")),
+        ]))
+        .unwrap_err();
+        assert!(problem.contains("`deep`"), "{problem}");
+        assert!(!problem.contains("`middle`"), "{problem}");
+    }
+
+    #[test]
+    fn a_build_dependency_and_one_for_another_platform_count() {
+        for (kind, target) in [
+            (Some("build"), None),
+            (None, Some("cfg(windows)")),
+            (Some("build"), Some("cfg(target_os = \"macos\")")),
+        ] {
+            let checked = check(&metadata(&[
+                published("app", "1.92").kind("dep", kind, target),
+                external("dep", "1.0.0", Some("1.95")),
+            ]));
+            let problem = checked.expect_err(&format!("{kind:?} {target:?}"));
+            assert!(problem.contains("`dep`"), "{problem}");
+        }
+    }
+
+    #[test]
+    fn a_dev_dependency_does_not_count_nor_does_what_only_it_uses() {
+        let checked = check(&metadata(&[
+            published("app", "1.92").kind("harness", Some("dev"), None),
+            external("harness", "1.0.0", Some("1.95")).dep("helper"),
+            external("helper", "1.0.0", Some("1.96")),
+        ]));
+        assert_eq!(checked, Ok(()));
+    }
+
+    #[test]
+    fn a_crate_that_is_a_dev_dependency_and_a_normal_one_counts() {
+        let problem = check(&metadata(&[
+            published("app", "1.92")
+                .kind("both", Some("dev"), None)
+                .dep("both"),
+            external("both", "1.0.0", Some("1.95")),
+        ]))
+        .unwrap_err();
+        assert!(problem.contains("`both`"), "{problem}");
+    }
+
+    /// xtask is a member that is not published.
+    #[test]
+    fn what_only_xtask_uses_does_not_count() {
+        let checked = check(&metadata(&[
+            published("app", "1.92").dep("shared"),
+            unpublished("xtask", "1.92").dep("shared").dep("yaml"),
+            external("shared", "1.0.0", Some("1.60")),
+            external("yaml", "0.13.0", Some("1.99")),
+        ]));
+        assert_eq!(checked, Ok(()));
+    }
+
+    #[test]
+    fn every_published_member_is_looked_at() {
+        let problem = check(&metadata(&[
+            published("app", "1.92"),
+            published("library", "1.92").dep("dep"),
+            external("dep", "1.0.0", Some("1.95")),
+        ]))
+        .unwrap_err();
+        assert!(problem.contains("`dep`"), "{problem}");
+    }
+
+    #[test]
+    fn several_offenders_are_all_named() {
+        let problem = check(&metadata(&[
+            published("app", "1.92").dep("first").dep("fine"),
+            external("first", "1.2.3", Some("1.93")).dep("second"),
+            external("second", "4.5.6", Some("1.94")),
+            external("fine", "7.8.9", Some("1.70")),
+        ]))
+        .unwrap_err();
+        for part in ["`first`", "1.2.3", "1.93", "`second`", "4.5.6", "1.94"] {
+            assert!(problem.contains(part), "{part}: {problem}");
+        }
+        assert!(!problem.contains("`fine`"), "{problem}");
+    }
+
+    #[test]
+    fn a_cycle_in_the_graph_ends() {
+        let checked = check(&metadata(&[
+            published("app", "1.92").dep("a"),
+            external("a", "1.0.0", None).dep("b"),
+            external("b", "1.0.0", None).dep("a"),
+        ]));
+        assert_eq!(checked, Ok(()));
+    }
+
+    /// As in the scratch workspaces of `tests/checks.rs`: with nothing
+    /// published there is no promise to keep.
+    #[test]
+    fn a_workspace_that_publishes_nothing_passes() {
+        let checked = check(&metadata(&[
+            unpublished("scratch", "1.92").dep("dep"),
+            external("dep", "1.0.0", Some("1.95")),
+        ]));
+        assert_eq!(checked, Ok(()));
+    }
+
+    #[test]
+    fn a_published_crate_that_names_no_rust_version_is_no_pass() {
+        let mut app = published("app", "1.92").dep("dep");
+        app.rust_version = None;
+        let checked = check(&metadata(&[app, external("dep", "1.0.0", Some("1.95"))]));
+        assert!(checked.is_err());
+    }
+
+    #[test]
+    fn a_rust_version_that_is_no_number_is_an_error() {
+        assert!(check(&one_dependency("1.92", Some("new"))).is_err());
+    }
+
+    #[test]
+    fn malformed_metadata_is_an_error() {
+        for text in [
+            "",
+            "{\"packages\": ",
+            "{}",
+            r#"{"packages": [], "workspace_members": []}"#,
+            r#"{"packages": [], "resolve": {"nodes": []}}"#,
+            r#"{"workspace_members": [], "resolve": {"nodes": []}}"#,
+        ] {
+            assert!(check(text).is_err(), "{text:?}");
+        }
+    }
+}
