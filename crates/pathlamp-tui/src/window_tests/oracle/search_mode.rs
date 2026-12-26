@@ -61,7 +61,7 @@ pub(crate) struct Began {
 pub(crate) enum Moved {
     /// A jump of any other kind.
     Jump,
-    /// A search within the document; `typing` while the prompt is open.
+    /// A search within the document; `typing` while the search prompt is open.
     Search { typing: bool, row: usize },
 }
 
@@ -74,7 +74,7 @@ pub(crate) fn classify(session: &mut Session) -> Moved {
         (list["index"].as_u64().unwrap_or(0), entries)
     });
     let searched = crate::window_tests::oracle::prompt::take_searched(session);
-    let typing = crate::window_tests::oracle::prompt::is_open(session);
+    let typing = crate::window_tests::oracle::prompt::is_searching(session);
     let view = session
         .state_mut::<ViewState>()
         .expect("the session has the view extension (pathlamp_tui::register)");

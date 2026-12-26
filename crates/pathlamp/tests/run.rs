@@ -393,6 +393,7 @@ fn discover_lists_every_command_and_doc_parse_requires_path() {
             "dir.up",
             "doc.blocks",
             "doc.close",
+            "doc.draw",
             "doc.info",
             "doc.links",
             "doc.list",

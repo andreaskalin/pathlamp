@@ -308,6 +308,21 @@ Closes an open document; without `path`, the current one. If it was current, the
 
 Result: object
 
+### `doc.draw`
+
+Layer: primitive · Stability: unstable
+
+Draws the diagram of a code block in the language `mermaid` as rows of text no wider than `width`, by a job of any size of diagram. The job's result is `block`, `width` (what the widest row takes) and `rows`, each a list of runs with their `text` and `role` (`node`, `edge`, `label`, `group` or `blank`); or `block` and the `reason` why it is not drawn: `unsupported`, a kind of diagram that is not drawn as text; `invalid`; `too_large`; or `too_narrow`, with a width in `needs` that is enough. Error 1002 (doc.not_a_diagram) for a block that is not such a code block, 1001 (doc.block_not_found) for an id the document does not have.
+
+| Parameter | Required | Type | Default | Description |
+| --- | --- | --- | --- | --- |
+| `block` | yes | string | - | The id of the code block, as `doc.blocks` gives it. |
+| `glyphs` | no | one of `unicode`, `ascii` | - | What the diagram is drawn with. Default `unicode`. |
+| `path` | no | string | - | The file the block is in; `-` is standard input. Omitted: the current document. |
+| `width` | no | integer | - | The most cells a row may take. Default 80. |
+
+Result: object {job, state}
+
 ### `doc.info`
 
 Layer: session · Stability: unstable

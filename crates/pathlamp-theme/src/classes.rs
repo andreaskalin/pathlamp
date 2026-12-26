@@ -26,6 +26,12 @@
 /// `diff.changed.marker` and `diff.removed.marker`: the cell of each is
 /// the client's, outside the layout.
 ///
+/// `diagram.node`, `diagram.edge`, `diagram.label` and `diagram.group`
+/// are the parts of a diagram drawn in a code block's frame: the outline
+/// of a node (or the bar of a task), a line between nodes, text, and the
+/// frame round a group with its title. Their characters tell them apart
+/// where there is no colour.
+///
 /// The last seven are the client's, not layout's: `cursor.line` is an
 /// overlay, not a class of its own: the cursor line's runs keep the style
 /// of their own class, and the modifiers of `cursor.line` (bold) are
@@ -78,6 +84,10 @@ pub const ELEMENT_CLASSES: &[&str] = &[
     "code.block",
     "code.frame",
     "code.lang",
+    "diagram.node",
+    "diagram.edge",
+    "diagram.label",
+    "diagram.group",
     "table.border",
     "table.header",
     "prefix",

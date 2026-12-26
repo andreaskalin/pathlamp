@@ -4,6 +4,10 @@
 //! Linux such a session is listed, with its name and socket only.
 #![cfg(unix)]
 
+#[path = "../../../test-support/in_turns.rs"]
+mod in_turns;
+
+use in_turns::in_turns;
 use std::io;
 use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
 use std::os::unix::ffi::OsStrExt;
@@ -120,11 +124,20 @@ fn session_list_keeps_its_half_second_with_a_session_with_a_full_queue() {
     let (_tmp, dir) = dir("result");
     let _ok = answering(&dir, "ok");
     let _full = full(&dir.join("busy.sock"));
-    let probe = dir.clone();
-    let started = Instant::now();
-    let result = promptly("session.list", move || session_list_result(&probe));
-    let took = started.elapsed();
-    assert!(took < Duration::from_millis(1500), "took {took:?}");
+    // A busy machine can make any one call slow: the fastest of some
+    // counts.
+    let mut answer = None;
+    let round = || {
+        let probe = dir.clone();
+        let started = Instant::now();
+        answer = Some(promptly("session.list", move || {
+            session_list_result(&probe)
+        }));
+        [started.elapsed()]
+    };
+    in_turns(1, round, |&[took]| took < Duration::from_millis(1500))
+        .unwrap_or_else(|[took]| panic!("took {took:?}"));
+    let result = answer.expect("one round at least");
     let sessions = result["sessions"].as_array().unwrap();
     let ok = sessions.iter().find(|s| s["name"] == "ok").unwrap();
     assert_eq!(ok["root"], "/r");

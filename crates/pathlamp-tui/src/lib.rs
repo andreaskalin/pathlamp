@@ -67,6 +67,7 @@ mod column;
 mod column_motion;
 mod cursor;
 mod dir_pane;
+mod drawings;
 mod entries;
 mod external;
 mod following;

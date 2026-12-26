@@ -101,7 +101,7 @@ A Cargo workspace under `crates/`. Dependencies point downwards only.
 | `pathlamp-theme` | Element and token classes → abstract styles | model |
 | `pathlamp-data` | Formatted data: JSON, JSON Lines and XML text into rows that each show a range of the text, the nesting depth of every line, and the keys and elements for an outline. Pure: no I/O, no model, no width (code 6, P97) | — |
 | `pathlamp-draw` | The source of a diagram, a width and a glyph set → rows of text whose runs have a role (node, edge, label, group), or the reason why not. The only crate that names a drawing library. Pure: no I/O, no model, no colours (P120) | text |
-| `pathlamp-layout` | Model + width + glyph set → laid-out lines with a position map; wrapping, lists, code frames, tables, formatted data | model, text, data |
+| `pathlamp-layout` | Model + width + glyph set → laid-out lines with a position map; wrapping, lists, code frames, tables, formatted data, drawings | model, text, data, draw (the rows of a drawing) |
 | `pathlamp-fs` | Directory listing, file classification, ignore rules, watching, resolving a link target to a file and the project root | platform (the canonical path in the form the system's people write) |
 | `pathlamp-nav` | Locations, history, marks, link resolution, per-directory cursor memory, breadcrumbs | model, fs, text |
 | `pathlamp-search` | In-document matching, project search, fuzzy matching | text, fs, platform (to write its history privately) |
@@ -376,6 +376,12 @@ Line   { runs: [Run { text, class, style?, link? }], source: Range, block: Block
   (`LayoutOptions::format`, made by `pathlamp-data`): one value to a
   row, indented by depth, each row mapping to the part of the line it
   shows; a row never spans two source lines (code 6).
+- A `code` block with an entry in `LayoutOptions::drawings` (by block id,
+  made by `pathlamp-draw`) is laid out as the rows of the drawing in the
+  block's own frame; every row's source is the whole code of the block.
+  Layout never draws: without an entry the block is laid out as its
+  source. A drawing depends on the width, so the client asks for it again
+  when the width changes, and shows the source until it has come.
 - A source line longer than 16 KiB is cut into pieces at grapheme
   boundaries (P98); a piece is laid out on its own, so a window inside
   a very long line costs what one piece does.
@@ -422,6 +428,21 @@ All terminal knowledge lives in `pathlamp-term`.
   popped by the restore routine, pushed again on resume. A tier without
   title support, or `view.title = false`, gets no title and no stack
   sequence.
+- Pictures are written by `pathlamp-term` alone, with the kitty graphics
+  protocol (`pathlamp_term::pictures`). A `Picture` is a PNG and its size
+  in pixels, padded to whole cells by who made it; only base64 of it is
+  written. A `Placement` is a picture, the cell of its top left corner and
+  the part of it that is shown, in cells; a popup is cut out of a picture
+  by placing the parts round it. A frame takes the whole list
+  (`Frame::pictures`) and the difference from the frame before is written;
+  a frame that does not give a list shows none. With `images` at `none`
+  or no cell size nothing is written.
+- A picture is sent over many turns of the loop: `pictures::send` writes
+  for a few milliseconds at most, says whether more waits and when it wants
+  to be called again. A frame that must change what is placed cuts off a
+  picture half sent, which is sent again later. The restore routine deletes
+  every picture; so does taking the terminal over again, before the
+  alternate screen is entered.
 - File content is sanitised before output. A viewed file must never be
   able to send an escape sequence to the terminal.
 

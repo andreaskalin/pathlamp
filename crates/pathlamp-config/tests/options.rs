@@ -177,6 +177,15 @@ fn view_code_line_numbers_is_a_boolean_off_by_default_and_toggles_back() {
 }
 
 #[test]
+fn view_draw_is_a_boolean_on_by_default() {
+    let mut options = Options::builtin();
+    assert_eq!(options.get("view.draw").unwrap(), &json!(true));
+    assert!(options.set("view.draw", json!("no")).is_err());
+    assert!(!options.toggle("view.draw").unwrap());
+    assert_eq!(options.get("view.draw").unwrap(), &json!(false));
+}
+
+#[test]
 fn copy_on_select_is_a_described_boolean_that_starts_off() {
     let options = Options::builtin();
     let info = options

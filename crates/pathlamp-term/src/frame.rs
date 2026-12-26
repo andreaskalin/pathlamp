@@ -35,6 +35,7 @@
 //! cell size, under the same lock.
 
 use std::io::{self, Write};
+use std::time::Instant;
 
 use crossterm::cursor::MoveTo;
 use crossterm::queue;
@@ -42,17 +43,23 @@ use crossterm::style::{Attribute, Print, SetAttribute};
 use crossterm::terminal::{BeginSynchronizedUpdate, Clear, ClearType, EndSynchronizedUpdate};
 use pathlamp_theme::Style;
 
-use crate::{Caps, degrade, hyperlink, lifecycle, query, sgr};
+use crate::pictures::{Engine, Painted, Placement};
+use crate::{Caps, CellSize, Images, degrade, hyperlink, lifecycle, query, sgr};
 
 /// A frame being drawn; see the module documentation.
 pub struct Frame<'w> {
     out: &'w mut dyn Write,
     caps: &'w Caps,
+    painted: Painted,
+    /// The buffer of the next run.
+    scratch: Vec<u8>,
 }
 
 impl Frame<'_> {
     /// Erases the whole screen.
     pub fn clear(&mut self) -> io::Result<()> {
+        self.painted.cleared = true;
+        self.painted.run.clear();
         queue!(
             &mut self.out,
             SetAttribute(Attribute::Reset),
@@ -84,6 +91,15 @@ impl Frame<'_> {
         self.put_run(x, y, text, style, Some(uri))
     }
 
+    /// The pictures this frame shows, all of them: one that the frame
+    /// before showed and this list lacks is taken away, and a frame that
+    /// does not call this shows none. Writes nothing when the frame's
+    /// `Caps` have no pictures or no cell size. See [`crate::pictures`].
+    pub fn pictures(&mut self, shown: &[Placement]) -> io::Result<()> {
+        self.painted.shown = shown.to_vec();
+        Ok(())
+    }
+
     /// The one writer of text. A hyperlink's opener, the text and its
     /// closer are one string in one write, after the cursor has moved
     /// and the style is set: nothing a frame writes can come between
@@ -97,13 +113,20 @@ impl Frame<'_> {
         uri: Option<&str>,
     ) -> io::Result<()> {
         let degraded = degrade(style, self.caps);
-        queue!(&mut self.out, MoveTo(x, y), SetAttribute(Attribute::Reset))?;
-        set_style(&mut *self.out, &degraded.style)?;
         let text = sgr::printable_run(text, degraded.decoration);
-        queue!(
-            &mut self.out,
-            Print(hyperlink::enclose(&text, uri, self.caps))
-        )
+        let mut run = std::mem::take(&mut self.scratch);
+        run.clear();
+        queue!(run, MoveTo(x, y), SetAttribute(Attribute::Reset))?;
+        set_style(&mut run, &degraded.style)?;
+        queue!(run, Print(hyperlink::enclose(&text, uri, self.caps)))?;
+        self.out.write_all(&run)?;
+        // Kept, to be written again after a new picture, unless it shows
+        // nothing.
+        if !text.is_empty() {
+            std::mem::swap(&mut self.painted.run, &mut run);
+        }
+        self.scratch = run;
+        Ok(())
     }
 }
 
@@ -115,10 +138,28 @@ pub fn draw<W: Write>(
     caps: &Caps,
     paint: impl FnOnce(&mut Frame<'_>) -> io::Result<()>,
 ) -> io::Result<()> {
+    draw_then(out, caps, paint, |_| Vec::new())
+}
+
+/// The one way a frame is drawn; `finish` gives what is still to be
+/// written before a frame that could be painted is closed.
+fn draw_then<W: Write>(
+    out: &mut W,
+    caps: &Caps,
+    paint: impl FnOnce(&mut Frame<'_>) -> io::Result<()>,
+    finish: impl FnOnce(Painted) -> Vec<u8>,
+) -> io::Result<()> {
     if caps.synchronized_output {
         queue!(out, BeginSynchronizedUpdate)?;
     }
-    let painted = paint(&mut Frame { out, caps });
+    let mut frame = Frame {
+        out,
+        caps,
+        painted: Painted::default(),
+        scratch: Vec::new(),
+    };
+    let painted = paint(&mut frame).map(|()| frame.painted);
+    let painted = painted.and_then(|painted| out.write_all(&finish(painted)));
     // The frame is closed even when painting failed part way, so the
     // terminal never stays in a synchronised update.
     queue!(out, SetAttribute(Attribute::Reset))?;
@@ -129,8 +170,31 @@ pub fn draw<W: Write>(
     painted
 }
 
-/// Draws one frame on standard output, as [`draw`], holding the
-/// terminal lock, after sending an armed query batch: a terminal may
+/// Draws one frame, as [`draw`], for a terminal whose pictures are
+/// `pictures`: what the frame's list ([`Frame::pictures`]) changes is
+/// written before the frame is closed. [`draw`] itself knows of no
+/// terminal, and shows no pictures.
+pub fn draw_with_pictures<W: Write>(
+    out: &mut W,
+    caps: &Caps,
+    pictures: &mut Engine,
+    now: Instant,
+    paint: impl FnOnce(&mut Frame<'_>) -> io::Result<()>,
+) -> io::Result<()> {
+    let shows_pictures = caps.images == Images::Kitty;
+    let cell = caps.cell_size.filter(|_| shows_pictures);
+    let cell = cell.and_then(CellSize::checked);
+    let drawn = pictures.recover(out).and_then(|()| {
+        draw_then(out, caps, paint, |painted| {
+            pictures.frame(painted, cell, now)
+        })
+    });
+    pictures.wrote(drawn.is_ok());
+    drawn
+}
+
+/// Draws one frame on standard output, as [`draw_with_pictures`], holding
+/// the terminal lock, after sending an armed query batch: a terminal may
 /// print the letters of a query it does not know, and the first frame,
 /// which begins by erasing the screen, wipes them. Returns `false`,
 /// without calling `paint`, when the terminal is not entered: there is
@@ -139,20 +203,43 @@ pub fn draw_terminal(
     caps: &Caps,
     paint: impl FnOnce(&mut Frame<'_>) -> io::Result<()>,
 ) -> io::Result<bool> {
-    let state = lifecycle::lock();
+    let mut state = lifecycle::lock();
     if !state.entered {
         return Ok(false);
     }
     let mut out = UntilTheEnd(io::stdout().lock());
-    query::send_armed(&mut out)?;
-    draw(&mut out, caps, paint)?;
+    draw_asking(
+        &mut out,
+        caps,
+        &mut state.pictures,
+        query::send_armed,
+        paint,
+    )?;
     Ok(true)
 }
 
-/// Writes to the terminal until the process is ending. A frame can be cut
-/// off then: the terminal was forced back past the lock the frame holds,
-/// and the rest of it would come on the shell's screen.
-struct UntilTheEnd<W>(W);
+/// Draws a frame after what `ask` writes.
+pub(crate) fn draw_asking<W: Write>(
+    out: &mut W,
+    caps: &Caps,
+    pictures: &mut Engine,
+    ask: impl FnOnce(&mut W) -> io::Result<()>,
+    paint: impl FnOnce(&mut Frame<'_>) -> io::Result<()>,
+) -> io::Result<()> {
+    // First, or the question would be taken for a part of it.
+    let asked = pictures.recover(out).and_then(|()| ask(out));
+    if asked.is_err() {
+        pictures.wrote(false);
+        return asked;
+    }
+    draw_with_pictures(out, caps, pictures, Instant::now(), paint)
+}
+
+/// Writes to the terminal until the process is ending. A frame, or a turn
+/// of sending pictures, can be cut off then: the terminal was forced back
+/// past the lock it holds, and the rest of it would come on the shell's
+/// screen.
+pub(crate) struct UntilTheEnd<W>(pub(crate) W);
 
 impl<W: Write> Write for UntilTheEnd<W> {
     fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {

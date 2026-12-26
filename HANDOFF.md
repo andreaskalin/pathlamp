@@ -8,16 +8,18 @@ append to it. Keep it under 120 lines. What a session did goes to
 `plan/journal.md` as one dated entry, newest first, and leaves this
 file. Progress bars: `python3 plan/status.py`, never here.
 
-Updated 2026-12-26, afternoon. **pathlamp 0.2.0 is on crates.io** (tag `v0.2.0`, `936a5e9e`). `main` is
-far ahead of it: the journal of 12-26 has what. The full `ci` passed on `main` at `d734617f`. The branch
+Updated 2026-12-26, evening. **pathlamp 0.2.0 is on crates.io** (tag `v0.2.0`, `936a5e9e`). `main` is
+far ahead of it: the journal of 12-26 has what. The last full `ci`
+passed at `e4aafeba`, which is `main` but for `plan/`. The branch
 `file-links` is old and stays unmerged (windows-file-links waits for Andreas, P115).
 
 **Two sessions work here.** The other one has 0.4; its state is in
 `plan/markdown/milestone-6-diagrams-maths-images/notes.md` (its name may change: see `ListAgents`):
-the worktree `../pathlamp-wt/mermaid`, and `pathlamp-draw`, merged. Agreed with it: one full build
-(`ci` or `red`) at a time, asked for by message; it pushes nothing, `main` is pushed after our `ci`;
-who edits `plan/README.md` says so. **It waits to be told when table-padding-cost is in `main`**, and
-when callers-list-fills-itself is (it wants `reload.rs`).
+the worktree `../pathlamp-wt/as-written`; mermaid-diagrams, picture-capability and picture-output are in
+`main`. A third session orchestrates both ("Pathlamp session orchestration") and takes questions to Andreas.
+Agreed: over both sessions **one full `ci` or one series of `red` checks at a time**, asked for by message (at
+a load of 107 timing tests fail); builds without debug information; the 0.4 session pushes nothing, `main`
+is pushed from here; who edits `plan/README.md` says so.
 
 **Release notes start with the next release** (Andreas, 2026-12-26): `CHANGELOG.md` and a GitHub release,
 steps 2 and 6 of "A normal release" in `docs/releasing.md`. **Before a release from `main` Andreas publishes
@@ -40,15 +42,10 @@ history, `main` merged in, `red` and full `ci`, merge, "Verified" paragraph, pus
 * **Phases 1 to 4 (0.2) are closed.** Phase 5 (0.3) has release 4 (installing without cargo), release 5
   (after 0.2.0; **new findings go there**) and term 6 (platforms) open.
 * **In progress, worktrees in `../pathlamp-wt/`:**
-  * `less-links` (less-follows-links, with `send-picks-the-pane` merged into it): both done and reviewed, diffs
-    read, `main` merged in. Left for both: `red` one by one in `red-callers` (of send: `4e6391ae`, `ffb9247a`,
-    `9fa9871a`, `05f3f07f`, `0612b79a`, the earlier 8 are proven; of less: all 9), one full `ci` in
-    `less-links`, then merge `send-picks-the-pane` first, `less-follows-links` second, tick both, demos.
-  * `send-pane` (send-picks-the-pane): nothing more to do there.
-  * `prompt-sel` (prompt-keeps-the-selection): on top of `send-picks-the-pane`; a sonnet test writer is at
-    work. Then an implementer, opus review, and so on.
+  * `send-key`: contract settled (`view.send`), built, reviewed (opus); five small findings are being mended.
+    Then `red`, `ci`, merge, demo.
   * `red-callers`: a detached worktree for red checks, `red_each.py`; delete it when that is merged.
-* **Ready to do, release 5:** prompt-keeps-the-selection, then send-key (P119; both after send-picks-the-pane), less-follows-links (P121; demo it),
+* **Ready to do, release 5:**
   large-tables-open (an ordinary CSV of 5 MB holds the viewer 7 s), rust-version-is-true (1.92),
   empty-task-then-definition, prompt-open-says-its-words, long-list-measured, two-letter-hint-cut, test-program-died-on-macos (the first
   criterion), copy-refused-in-vte, daily-ci-only-after-a-change, links-to-a-pipe, blank-past-column-65535 (probably mended by wrap-off-in-results: test it),
@@ -56,7 +53,7 @@ history, `main` merged in, `red` and full `ci`, merge, "Verified" paragraph, pus
   lower-screen-keeps-cursor, blank-last-line-after-reload,
   heading-letter-over-reload, prompt-over-several-reloads, long-line-reload-cost, fmt-in-parts, click-keeps-the-view,
   undrawn-match-in-a-tall-row, csv-breaks-and-quotes, empty-list-asks-its-project, history-pane-current-line, command-line-history-kept, tmux-buffer-left-behind, tab-selects-what-is-seen,
-  filter-key-in-vi (last). continued-without-a-stop only after 0.4's branch picture-output is merged.
+  prompt-over-a-record and filter-key-in-vi (last). continued-without-a-stop and panic-in-a-frame.
 * **Waiting for CI runs:** long-line-budgets-on-runners (five in a row, from the first run on
   `main` after 2026-12-25); tags-hostile-on-runners (five in a row, from run 51637303209);
   stdin-pipe-test-macos (one on an arm64 Mac).
@@ -114,5 +111,5 @@ history, `main` merged in, `red` and full `ci`, merge, "Verified" paragraph, pus
 
 * Plan: `plan/README.md`, track READMEs, `python3 plan/status.py`,
   `python3 plan/check.py .`, each milestone's `notes.md`. Decisions:
-  `docs/decisions.md` (next P120). History: `plan/journal.md`. Method:
+  `docs/decisions.md` (next P123). History: `plan/journal.md`. Method:
   `docs/execution-guide.md`.

@@ -323,6 +323,14 @@ impl Options {
              `config.toggle`.",
         );
         options.register(
+            "view.draw",
+            true,
+            "Draw the diagram of a `mermaid` code block in a markdown file as \
+             text, in the block's frame. The source is shown until the \
+             drawing is ready, and for a diagram that cannot be drawn. false \
+             always shows the source and starts no drawing.",
+        );
+        options.register(
             "view.raw_control",
             false,
             "Accepted for `less` compatibility (`-R`): coloured input, a \

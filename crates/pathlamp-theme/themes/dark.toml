@@ -114,6 +114,18 @@ fg = "bright-black"
 fg = "bright-black"
 italic = true
 
+[classes."diagram.node"]
+fg = "cyan"
+
+[classes."diagram.edge"]
+fg = "green"
+
+[classes."diagram.label"]
+fg = "white"
+
+[classes."diagram.group"]
+fg = "bright-black"
+
 [classes."table.border"]
 fg = "bright-black"
 

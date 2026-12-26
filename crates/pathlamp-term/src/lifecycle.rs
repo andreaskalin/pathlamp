@@ -94,18 +94,21 @@ use crossterm::{execute, queue};
 use pathlamp_platform::signals::{self, Signal};
 use pathlamp_platform::tty;
 
-use crate::{mouse, panics, query, suspend, title};
+use crate::{mouse, panics, pictures, query, suspend, title};
 
 /// Whether the terminal is entered, whether it was given back by a
 /// suspend and is to be taken back on resume, whether the session uses
 /// the mouse and whether reporting is wanted now (see [`crate::mouse`]),
 /// which modes [`configure`] wants (restoring undoes those in
-/// [`TAKEN`]), and whether the panic hook and the signal thread exist yet
-/// (they are set up once, by the first [`enter`], and stay for the life
-/// of the process).
+/// [`TAKEN`]), what the terminal has of the pictures (see
+/// [`crate::pictures`]), and whether the panic hook and the signal
+/// thread exist yet (they are set up once, by the first [`enter`], and
+/// stay for the life of the process).
 pub(crate) struct State {
     pub(crate) entered: bool,
     pub(crate) suspended: bool,
+    /// How many times it was given back by a suspend.
+    pub(crate) suspends: u64,
     pub(crate) mouse_allowed: bool,
     pub(crate) mouse: bool,
     /// Whether the session writes a window title and uses the title
@@ -113,6 +116,7 @@ pub(crate) struct State {
     /// [`crate::title`]).
     pub(crate) title_allowed: bool,
     pub(crate) title: Option<String>,
+    pub(crate) pictures: pictures::Engine,
     wanted: Screen,
     guarded: bool,
 }
@@ -132,10 +136,12 @@ const FULL: Screen = Screen {
 static STATE: Mutex<State> = Mutex::new(State {
     entered: false,
     suspended: false,
+    suspends: 0,
     mouse_allowed: false,
     mouse: false,
     title_allowed: false,
     title: None,
+    pictures: pictures::Engine::new(),
     wanted: FULL,
     guarded: false,
 });
@@ -178,6 +184,8 @@ struct Modes {
     /// Whether the session uses the mouse; that it is reported now is
     /// [`State`]'s.
     mouse: bool,
+    /// The pictures the terminal may have, by id.
+    pictures: Vec<u32>,
     /// The title a Windows console had, which has no title stack.
     console_title: Option<Vec<u16>>,
 }
@@ -187,6 +195,14 @@ static TAKEN: Mutex<Taken> = Mutex::new(Taken {
     title_pushed: false,
     modes: None,
 });
+
+/// Says which pictures are to be deleted if the terminal is forced back;
+/// called before the first byte of a new one is written.
+pub(crate) fn may_have_pictures(ids: Vec<u32>) {
+    if let Some(modes) = &mut taken().modes {
+        modes.pictures = ids;
+    }
+}
 
 /// What [`force_back`] undid, until it is undone once more by
 /// [`restore_for_the_end`], which holds this lock as it writes.
@@ -297,10 +313,14 @@ pub(crate) fn take_over(state: &mut State) -> io::Result<()> {
         modes: Some(Modes {
             screen,
             mouse: state.mouse_allowed,
+            pictures: state.pictures.ids(),
             console_title: None,
         }),
     };
     let mut stdout = io::stdout();
+    // Still there when the process was continued without a suspend: zellij
+    // would show them on the shell's screen after the end.
+    state.pictures.give_back(&mut stdout)?;
     if screen.alternate_screen {
         queue!(stdout, EnterAlternateScreen)?;
     } else {
@@ -335,11 +355,11 @@ pub(crate) fn take_over(state: &mut State) -> io::Result<()> {
     Ok(())
 }
 
-/// Gives the terminal back: mouse reporting off, bracketed paste off,
-/// attributes reset, the main screen (in place: the cursor at the start
-/// of the last row, which is erased), the cursor shown, then raw mode off,
-/// everything flushed. Calling it when not entered does nothing,
-/// so calling it twice is harmless.
+/// Gives the terminal back: the pictures deleted, mouse reporting off,
+/// bracketed paste off, attributes reset, the main screen (in place: the
+/// cursor at the start of the last row, which is erased), the cursor
+/// shown, then raw mode off, everything flushed. Calling it when not
+/// entered does nothing, so calling it twice is harmless.
 pub fn leave() -> io::Result<()> {
     let mut state = lock_to_switch();
     state.suspended = false;
@@ -362,8 +382,10 @@ pub(crate) fn restore(state: &mut State) -> io::Result<()> {
     // `execute!` flushes. Raw mode goes last, and goes even if writing
     // failed: a line discipline left raw is the worst outcome. Mouse
     // reporting stays wanted, for a resume or another `enter`.
+    let deleted = state.pictures.give_back(&mut io::stdout());
     let modes = taken().modes.clone();
-    let written = modes.map_or(Ok(()), |modes| give_back_modes(state.mouse, modes));
+    let modes = modes.map_or(Ok(()), |modes| give_back_modes(state.mouse, modes));
+    let written = deleted.and(modes);
     let cooked = give_back_raw_mode();
     taken().modes = None;
     // The messages of panics on other threads while entered, now that
@@ -486,6 +508,7 @@ fn undo_modes(out: &mut impl Write, modes: &Modes) -> io::Result<()> {
     // ST first: the frame may have been cut off inside a string.
     let mut sequences = b"\x1b\\".to_vec();
     queue!(sequences, EndSynchronizedUpdate)?;
+    sequences.extend(pictures::delete_unseen(&modes.pictures));
     if modes.mouse {
         sequences.extend_from_slice(mouse::OFF.as_bytes());
     }

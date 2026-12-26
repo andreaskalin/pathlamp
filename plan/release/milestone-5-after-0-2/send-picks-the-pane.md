@@ -70,14 +70,33 @@ so that I never type a pane id or a command to send code.
 
 ## Acceptance criteria
 
-- [ ] With a selection, `prompt.open kind=panes` opens the list, agents first, and Enter on a row pairs with that
+- [x] With a selection, `prompt.open kind=panes` opens the list, agents first, and Enter on a row pairs with that
       pane and delivers the text there; a later send goes there without the list.
-- [ ] Escape in the list sends nothing and keeps the selection, the place and an earlier pairing.
-- [ ] Nothing is pasted before a pick, also with one agent in the list (P92).
-- [ ] The same in zellij and tmux (fakes, and the smoke test with the real programs).
-- [ ] A pane's title and command are shown sanitised.
+- [x] Escape in the list sends nothing and keeps the selection, the place and an earlier pairing.
+- [x] Nothing is pasted before a pick, also with one agent in the list (P92).
+- [x] The same in zellij and tmux (fakes, and the smoke test with the real programs).
+- [x] A pane's title and command are shown sanitised.
 
 ## Execution notes
 
 * **Crates:** pathlamp-core, pathlamp-tui, pathlamp-keymap. **Split roles** (P100).
 * **Points:** 5. **Model:** sonnet (writer), opus (implementer).
+
+## As built (2026-12-26)
+
+* `prompt.open kind=panes` (`crates/pathlamp-tui/src/prompt/panes.rs`) over `PaneSend`
+  (`crates/pathlamp-core/src/commands/send/pick.rs`): the text is rendered at the opening and kept in
+  memory only. Enter starts one job that lists the panes again, checks the row's pane, pairs and pastes;
+  until the check has passed Escape takes it back.
+* `user.send_panes open=false` gives the panes without a document.
+* What is typed has to match, each word, within the command, the directory or the id; never the title.
+* From the review: an Enter held down could paste into the shell an agent had left, or into a row that
+  took a gone pane's place. After a refused pick no row is selected, and rows that a job brought are taken
+  only once they have been drawn. The newest pairing that succeeds holds.
+* Filed: prompt-keeps-the-selection, tmux-buffer-left-behind, command-line-history-kept.
+
+**Verified** 2026-12-26 by the orchestrator: `xtask red` 13 of 13; the opus review, whose random walk ran
+again after the mending with a stricter check (463 deliveries, no fault); the smoke tests with a real tmux;
+the full `ci` at `c93ebffb` with less-follows-links, then joined with picture-output and the tests of
+pathlamp-term, pathlamp and the places that meet. **The smoke test with a real zellij was not run here:**
+it is ignored by default, and Andreas works in zellij on this machine. The daily CI on GitHub runs it.

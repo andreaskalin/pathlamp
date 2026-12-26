@@ -119,7 +119,7 @@ struct Took {
 /// A move of the session's location that is a search within the document.
 #[derive(Clone, Copy)]
 pub(crate) struct Searched {
-    /// Whether the prompt is open.
+    /// Whether the search prompt is open: the search is being typed.
     pub(crate) typing: bool,
     /// Where the search began.
     pub(crate) origin: Option<Origin>,
@@ -206,7 +206,7 @@ pub(crate) fn classify(session: &mut Session) -> Option<Searched> {
     let list = session.dispatch("nav.history", json!({})).ok();
     let now = list.as_ref().map(numbers);
     let searched = crate::prompt::take_searched(session);
-    let typing = crate::prompt::is_open(session);
+    let typing = crate::prompt::is_searching(session);
     let live = session.search_number();
     let returned = session.search_returned();
     let moved = session.moved_generation();

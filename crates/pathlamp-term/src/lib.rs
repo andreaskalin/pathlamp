@@ -19,6 +19,7 @@ pub mod input;
 pub mod lifecycle;
 pub mod mouse;
 mod panics;
+pub mod pictures;
 pub mod query;
 pub mod sgr;
 pub mod suspend;

@@ -65,6 +65,7 @@ fn methods_are_every_command_sorted_by_name() {
             "dir.up",
             "doc.blocks",
             "doc.close",
+            "doc.draw",
             "doc.info",
             "doc.links",
             "doc.list",

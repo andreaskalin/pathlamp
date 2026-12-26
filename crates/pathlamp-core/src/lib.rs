@@ -9,6 +9,7 @@ mod commands;
 pub mod config_files;
 mod data_outline;
 pub mod discovery;
+mod draw;
 mod format;
 pub mod help;
 mod highlight;
@@ -38,6 +39,7 @@ pub use commands::{
     type_search, typed_fault,
 };
 pub use config_files::{ConfigIssue, ConfigLoad};
+pub use draw::is_diagram_of as is_diagram;
 pub use format::{Format, Formats};
 pub use pathlamp_command as command;
 pub use pathlamp_fs::{Change, ChangeKind, Read, Stamp};

@@ -9,69 +9,43 @@
   **one full build at a time** (`xtask ci`, `red`), none with less than
   120 GB free, and whoever edits `plan/README.md` says so first.
 * **Done:** drawing-study, diagram-text-crate (the crate `pathlamp-draw`),
-  picture-capability.
-* **In progress: mermaid-diagrams**, branch of that name in
-  `../pathlamp-wt/mermaid`. The contract and the tests are written
-  (scaffold `c2137251`, eight `red:` commits up to `a345a72f`, 49 failing
-  tests) and read by the orchestrator. The writer tried them against a
-  throwaway prototype, and all passed. **`xtask red`: 8 of 8 red**
-  (2026-12-26). The worktree has no `target/`; nothing runs.
-* **Next, for that story:** wait until table-padding-cost is in `main`
-  (the other session says when) and merge `main` in; the implementer
-  (opus), who may not change the tests; read the diff; an opus review
-  **before** the merge, with random sequences compared with `main`, as for
-  every change to the view; `red` for the implementer's own red commits;
-  `ci`; merge; a demo file for Andreas.
-* **mermaid-diagrams is implemented**, a drawing belongs to the text of its
-  block (`7ad660aa`), and the opus review is done: no difference for
-  documents without diagrams in 747 random walks against `main`, five
-  defects with diagrams, each with a failing test. They are with the
-  implementer (the worst: 200 diagrams in one list hold the screen for
-  0.6 s). Then: the diff read, `red`, `ci`, merge, a demo file.
-* **picture-output is implemented** (`../pathlamp-wt/picture-output`,
-  `630dc85f`), tried in kitty and zellij. An opus review of
-  it and of picture-capability runs in `../pathlamp-wt/output-review`. Known: the red commit
-  `4eb0cbd2` lacks an import and does not compile; `0d164a5e`, the next, does
-  and fails. Accepted, `red` will say so. Then: findings mended, `red`,
-  `ci`, merge.
-* **The next two stories are adjusted against the code** and split: see
-  "Adjusted" in markdown-as-written and mermaid-source. For the
-  implementer of mermaid-diagrams: `drawn_search_copy.rs` pins what
-  mermaid-copy and mermaid-source will change; colours of the code
-  (`tokens.rs`) and marks of a search must not be painted on a drawing.
+  picture-capability, picture-output (not called by the viewer yet),
+  mermaid-diagrams.
+* **In progress: markdown-as-written** (`=`), branch of that name in
+  `../pathlamp-wt/as-written`: contract and tests are in (12 `red:` commits up
+  to `3bac19d2`, 92 or so failing tests, read by the orchestrator), an opus
+  implementer is at work since 20:10, its brief is written. **`xtask red` has not
+  been run on the tests**: in a worktree of its own, when it is our turn.
+  Then the diff read, an opus review before the merge, `ci`, a demo.
+* **One at a time over both sessions** (agreed 2026-12-26, 19:45): a full
+  `ci` or a series of red checks, never two beside each other. At a load of
+  100 on 30 CPUs timing tests fail and each check takes five times as long.
+* **A demo waits for Andreas**: the mermaid diagrams, five minutes; are they
+  easy to read in his kitty and zellij, and do the colours work in both
+  themes?
+* **The next stories are adjusted against the code** and split: see
+  "Adjusted" in markdown-as-written and mermaid-source. Their line numbers and
+  file names are of before mermaid-diagrams: look them up again.
+* **What the reviews of today taught:** no merge while a review runs
+  (picture-capability brought four defects to `main`); a mend of a wait or a
+  lock is reviewed once more; pathlamp-core and pathlamp-tui are tested with
+  both `-p` in one command, or tests are missed (`tree-sitter`).
 * **Disk:** a red run over the viewer took 170 GB in the usual way, and 47
   GB for seven commits without debug information and incremental builds
   (`CARGO_PROFILE_DEV_DEBUG=0 CARGO_PROFILE_TEST_DEBUG=0
   CARGO_INCREMENTAL=0`).
-* **For the implementer's brief**, decided by the orchestrator:
-  * The test writer's readings stand: the cursor keeps its text and its
-    row on the screen when a drawing comes, so a diagram that grows above
-    it moves the top line; a cursor on a diagram stays on it;
-    `view.code_line_numbers` and `W` do not change a drawing; `pathlamp
-    render` prints a diagram that is too wide whole; closing a document
-    cancels its drawings.
-  * `pathlamp-tui` gets no new dependency: the core hands it the whole map
-    for `LayoutOptions::drawings`, so it need not name the types.
-  * The first frame and a terminal's `Event::Resize` do not go through
-    `catch_up`; both must start drawings.
-  * Files it will need: layout `code.rs`, `builder.rs`; core `draw.rs`,
-    `commands/doc.rs`, `session.rs`; theme `classes.rs` and both themes;
-    tui `view.rs`, `held.rs`, `front_end.rs`; pathlamp `render.rs`;
-    `docs/configuration.md`.
-  * A row wider than the screen scrolls by `DocView::shown_columns`.
-* callers-list-fills-itself (the other session) changes `indexing.rs`,
-  `prompt.rs` and `front_end.rs` in pathlamp-tui, and `open.rs` and
-  `commands/sym` in the core. Ask before touching `reload.rs`.
-* **Next stories, in order:** markdown-as-written (`=`), mermaid-copy,
+* **Next stories, in order:** markdown-as-written (`=`),
+  format-choice-kept (the same for JSON, P122), mermaid-copy,
   mermaid-source, markdown-source-colours, then the pictures. The other
   parts of 0.4 are core 6 (the technical debt, not later than 0.4), tui 10
   and tui 13.
 
 ## Decided by Andreas
 
-P118 (what 0.4 has) and P120 (young libraries, the font licence, Rust
-1.92, `=`) in `docs/decisions.md`. How the web client fits the web shell,
-if at all, is open on purpose.
+P118 (what 0.4 has), P120 (young libraries, the font licence, Rust 1.92,
+`=`) and P122 (the choice made with `=` is kept for the file) in
+`docs/decisions.md`. How the web client fits the web shell, if at all, is
+open on purpose.
 
 ## Waits for Andreas
 

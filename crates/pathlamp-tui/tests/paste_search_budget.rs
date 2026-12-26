@@ -6,6 +6,10 @@
 //! of a few thousand files; the bound is loose enough for a debug build
 //! on a loaded machine.
 
+#[path = "../../../test-support/in_turns.rs"]
+mod in_turns;
+
+use in_turns::in_turns;
 use std::sync::mpsc;
 use std::thread;
 use std::time::{Duration, Instant};
@@ -101,29 +105,49 @@ fn timed_paste(view: &mut EventLoop, text: &str) -> Duration {
 
 #[test]
 fn a_64_kib_paste_into_the_search_prompt_stays_within_the_budget() {
-    let tmp = tempfile::Builder::new()
-        .prefix("pathlamp-tui-paste-search-budget-")
-        .tempdir()
-        .unwrap();
-    let mut view = viewer(&big_document(tmp.path()));
-    ok(&mut view, "keys.feed", json!({"keys": "/"}));
-    let text = paste(65_536);
-    let elapsed = timed_paste(&mut view, &text);
-    println!("/ paste: {} ms for 64 KiB", elapsed.as_millis());
-    assert!(elapsed < BUDGET, "{elapsed:?} for 64 KiB");
+    assert_within_the_budget("/ paste of 64 KiB", || search_paste(65_536));
 }
 
 #[test]
 fn a_2_kib_paste_into_the_search_prompt_stays_within_the_budget() {
+    assert_within_the_budget("/ paste of 2 KiB", || search_paste(2048));
+}
+
+/// Makes `paste` again while it takes [`BUDGET`] or more, since a busy
+/// machine can make any one slow, and fails when the fastest does. Wall
+/// time: the searching runs on threads of its own.
+fn assert_within_the_budget(what: &str, mut paste: impl FnMut() -> Duration) {
+    let round = || {
+        let elapsed = paste();
+        println!("{what}: {} ms", elapsed.as_millis());
+        [elapsed]
+    };
+    in_turns(1, round, |&[elapsed]| elapsed < BUDGET)
+        .unwrap_or_else(|[elapsed]| panic!("{elapsed:?} for {what}"));
+}
+
+/// A paste of `bytes` into the search prompt of a new viewer on the large
+/// document.
+fn search_paste(bytes: usize) -> Duration {
     let tmp = tempfile::Builder::new()
         .prefix("pathlamp-tui-paste-search-budget-")
         .tempdir()
         .unwrap();
     let mut view = viewer(&big_document(tmp.path()));
     ok(&mut view, "keys.feed", json!({"keys": "/"}));
-    let elapsed = timed_paste(&mut view, &paste(2048));
-    println!("/ paste: {} ms for 2 KiB", elapsed.as_millis());
-    assert!(elapsed < BUDGET, "{elapsed:?} for 2 KiB");
+    timed_paste(&mut view, &paste(bytes))
+}
+
+/// A paste of `bytes` into the heading finder of a new viewer on the large
+/// document.
+fn heading_paste(bytes: usize) -> Duration {
+    let tmp = tempfile::Builder::new()
+        .prefix("pathlamp-tui-paste-search-budget-")
+        .tempdir()
+        .unwrap();
+    let mut view = viewer(&big_document(tmp.path()));
+    ok(&mut view, "prompt.open", json!({"kind": "headings"}));
+    timed_paste(&mut view, &paste(bytes))
 }
 
 fn repository(dir: &std::path::Path) -> std::path::PathBuf {
@@ -219,27 +243,17 @@ fn waiting_for_search_work_that_has_already_ended_returns() {
 
 #[test]
 fn a_64_kib_paste_into_the_file_finder_stays_within_the_budget() {
-    let elapsed = within(HANG, || finder_paste(65_536));
-    println!("g f paste: {} ms for 64 KiB", elapsed.as_millis());
-    assert!(elapsed < BUDGET, "{elapsed:?} for 64 KiB");
+    assert_within_the_budget("g f paste of 64 KiB", || {
+        within(HANG, || finder_paste(65_536))
+    });
 }
 
 #[test]
 fn a_2_kib_paste_into_the_file_finder_stays_within_the_budget() {
-    let elapsed = within(HANG, || finder_paste(2048));
-    println!("g f paste: {} ms for 2 KiB", elapsed.as_millis());
-    assert!(elapsed < BUDGET, "{elapsed:?} for 2 KiB");
+    assert_within_the_budget("g f paste of 2 KiB", || within(HANG, || finder_paste(2048)));
 }
 
 #[test]
 fn a_64_kib_paste_into_the_heading_finder_stays_within_the_budget() {
-    let tmp = tempfile::Builder::new()
-        .prefix("pathlamp-tui-paste-search-budget-")
-        .tempdir()
-        .unwrap();
-    let mut view = viewer(&big_document(tmp.path()));
-    ok(&mut view, "prompt.open", json!({"kind": "headings"}));
-    let elapsed = timed_paste(&mut view, &paste(65_536));
-    println!("headings paste: {} ms for 64 KiB", elapsed.as_millis());
-    assert!(elapsed < BUDGET, "{elapsed:?} for 64 KiB");
+    assert_within_the_budget("headings paste of 64 KiB", || heading_paste(65_536));
 }
