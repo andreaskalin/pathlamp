@@ -819,6 +819,8 @@ fn give_back_on_panic() {
         PANICKED.store(true, Ordering::SeqCst);
         give_back_past_own_lock();
     } else if let Some(mut state) = try_lock() {
+        // Or a SIGCONT before the exit would take it again.
+        state.suspended = false;
         let _ = restore(&mut state);
     } else {
         let limit = *PANIC_LIMIT.lock().unwrap_or_else(|e| e.into_inner());
