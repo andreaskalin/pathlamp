@@ -27,6 +27,10 @@ so that a large one opens sooner, and scrolling sideways costs nothing.
   break is never above six; only the others are counted, up to the first tall one. The bound has a
   property of its own. `scroll_cap` needs numbers of the rows only when the padding is above its bound.
 
+* **Settled after the tests, 2026-12-26:** a table at the top level is measured without layout; one in a list or a
+  quote is a part of a larger block, is laid out to be measured as now, and has to be right. The tenth is
+  that of today's layout: when plain-cell-costs-little makes the layout quicker, the bound is looked at again.
+
 ## Acceptance criteria
 
 - [ ] For random tables (ASCII, wide, combining, tabs, control characters, emphasis, links, hard breaks,
