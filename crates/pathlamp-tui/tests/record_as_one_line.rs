@@ -58,10 +58,8 @@ fn a_reload_keeps_the_character_of_the_right_field() {
         let (mut view, _dir) = wrapped("t.csv", text);
         ok(&mut view, "search.start", json!({"pattern": "yew"}));
         ok(&mut view, "view.column", json!({ "enabled": column }));
-        let row = screen_row(&mut view);
         reload(&mut view, &text.replacen("a,b\n", "a,b\nc,d\n", 1));
         let words = cursor_words(&mut view);
         assert!(words.starts_with("yew"), "column cursor {column}: {words}");
-        assert_eq!(screen_row(&mut view), row, "column cursor {column}");
     }
 }

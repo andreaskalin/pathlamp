@@ -61,12 +61,15 @@ pub(crate) struct Shape {
 /// from the one that shows the start of a source line
 /// ([`DocView::row_starting`]), and its row on the screen. After a reload
 /// the line is found again in the new text, so nothing above it counts.
-/// The row is negative on a blank row above the line's block. In a
+/// The row is negative on a blank row above the line's block, and on one of a
+/// table row that shows the line in a cell beside the one it starts in. In a
 /// layout of another [`Shape`], where the line breaks at other places,
 /// the row is the one that shows the same text.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct Held {
     pub(crate) row: isize,
+    /// Whether that is a line of a table row.
+    of_record: bool,
     /// How far into the line the text the cursor is on starts, in bytes:
     /// the column cursor's character, or the offset the cursor was
     /// placed at, or the start of its row.
@@ -478,6 +481,7 @@ impl DocView {
         let first = self.row_started(line);
         Some(Held {
             row: cursor.cast_signed() - first.cast_signed(),
+            of_record: self.cursor_is_of_record(),
             at: text.saturating_sub(line_start.map_or(text, |line| line.start)),
             within,
             drawn: self.drawn_row(),
@@ -539,11 +543,12 @@ impl DocView {
         // A layout with no rows (the directory pane's view while the pane
         // is closed) has no row to find a character in; the place is
         // still kept, to be shown when there are rows again.
-        let by_text = held.shape != self.shape()
-            && held.shown >= 0
-            && (held.row > 0 || held.at > 0)
-            && !self.layout.lines.is_empty();
-        let (cursor, has_row) = match text.filter(|_| by_text && held.row >= 0) {
+        let other_rows = held.shape != self.shape() && (held.row > 0 || held.at > 0);
+        // The rows of a table row above the one that its line starts on are
+        // not blank ones to count.
+        let above = held.row < 0 && held.of_record;
+        let by_text = (other_rows || above) && held.shown >= 0 && !self.layout.lines.is_empty();
+        let (cursor, has_row) = match text.filter(|_| by_text && (held.row >= 0 || above)) {
             Some(text) => {
                 let row = self.row_of_text(shown, text, held.within, held.on_character);
                 (row, true)
