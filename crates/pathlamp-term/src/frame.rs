@@ -182,8 +182,8 @@ pub fn draw_with_pictures<W: Write>(
     drawn
 }
 
-/// Draws one frame on standard output, as [`draw`], holding the
-/// terminal lock, after sending an armed query batch: a terminal may
+/// Draws one frame on standard output, as [`draw_with_pictures`], holding
+/// the terminal lock, after sending an armed query batch: a terminal may
 /// print the letters of a query it does not know, and the first frame,
 /// which begins by erasing the screen, wipes them. Returns `false`,
 /// without calling `paint`, when the terminal is not entered: there is
@@ -192,20 +192,21 @@ pub fn draw_terminal(
     caps: &Caps,
     paint: impl FnOnce(&mut Frame<'_>) -> io::Result<()>,
 ) -> io::Result<bool> {
-    let state = lifecycle::lock();
+    let mut state = lifecycle::lock();
     if !state.entered {
         return Ok(false);
     }
     let mut out = UntilTheEnd(io::stdout().lock());
     query::send_armed(&mut out)?;
-    draw(&mut out, caps, paint)?;
+    draw_with_pictures(&mut out, caps, &mut state.pictures, Instant::now(), paint)?;
     Ok(true)
 }
 
-/// Writes to the terminal until the process is ending. A frame can be cut
-/// off then: the terminal was forced back past the lock the frame holds,
-/// and the rest of it would come on the shell's screen.
-struct UntilTheEnd<W>(W);
+/// Writes to the terminal until the process is ending. A frame, or a turn
+/// of sending pictures, can be cut off then: the terminal was forced back
+/// past the lock it holds, and the rest of it would come on the shell's
+/// screen.
+pub(crate) struct UntilTheEnd<W>(pub(crate) W);
 
 impl<W: Write> Write for UntilTheEnd<W> {
     fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {

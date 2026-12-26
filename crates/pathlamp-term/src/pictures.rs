@@ -17,7 +17,8 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::{Duration, Instant};
 
-use crate::{CellSize, clipboard};
+use crate::frame::UntilTheEnd;
+use crate::{CellSize, clipboard, lifecycle};
 
 /// The most bytes a turn of [`Engine::send`] writes, and the time after
 /// which it begins nothing more.
@@ -505,6 +506,14 @@ impl Engine {
         }
         bytes
     }
+
+    /// The pictures the terminal has, or may have after the next turn of
+    /// sending.
+    pub(crate) fn ids(&self) -> Vec<u32> {
+        let held = self.held.iter().map(|held| held.id);
+        let wanted = self.wanted.iter().map(|wanted| wanted.picture.id());
+        held.chain(wanted).collect()
+    }
 }
 
 /// Whether `placement` is a part, and within a picture of whole cells of
@@ -526,6 +535,16 @@ fn can_be_shown(placement: &Placement, cell: CellSize) -> bool {
 
 /// Ends a picture half sent, which the terminal then does not have.
 const END_TRANSFER: &[u8] = b"\x1b_Gq=2,m=0\x1b\\";
+
+/// Takes the pictures `ids` away for one who does not know whether one of
+/// them is half sent, nor which are there.
+pub(crate) fn delete_unseen(ids: &[u32]) -> Vec<u8> {
+    if ids.is_empty() {
+        return Vec::new();
+    }
+    let deletions = ids.iter().flat_map(|id| forget(*id));
+    END_TRANSFER.iter().copied().chain(deletions).collect()
+}
 
 /// The chunk of `picture` from the byte `from` on.
 fn chunk(picture: &Picture, from: usize) -> Vec<u8> {
@@ -582,5 +601,11 @@ fn forget(id: u32) -> Vec<u8> {
 /// One turn of [`Engine::send`] on standard output, holding the terminal
 /// lock. Writes nothing while the terminal is not entered.
 pub fn send() -> io::Result<Next> {
-    Ok(Next::Idle)
+    let mut state = lifecycle::lock();
+    if !state.entered {
+        return Ok(Next::Idle);
+    }
+    lifecycle::may_have_pictures(state.pictures.ids());
+    let mut out = UntilTheEnd(io::stdout().lock());
+    state.pictures.send(&mut out, &Instant::now)
 }
