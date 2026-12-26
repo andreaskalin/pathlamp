@@ -855,6 +855,24 @@ mod tests {
     }
 
     #[test]
+    fn code_in_an_item_has_all_its_lines_whatever_ends_them() {
+        for end in ["\n", "\r\n", "\r"] {
+            for (md, code) in [
+                ("- a\n\n      c\n\n      d\n\nx", "c\n\n      d"),
+                ("- a\n\n  ```\n  c\n\n  d\n\nx", "```\n  c\n\n  d"),
+            ] {
+                let (md, code) = (md.replace('\n', end), code.replace('\n', end));
+                let parsed = blocks(&TextStore::from_bytes(md.as_bytes()));
+                let list = &parsed.blocks[0];
+                let last = &list.children[0].children[1];
+                let source = &md[last.source.start.offset..last.source.end.offset];
+                assert_eq!(source, code, "{md:?}");
+                assert_eq!(list.source.end, last.source.end, "{md:?}");
+            }
+        }
+    }
+
+    #[test]
     fn a_pipe_behind_the_indent_of_a_lazy_header_ends_an_empty_cell() {
         // comrak keeps the indent of a lazy line and reads it as a cell.
         let md = "> a\n    | h *b*\n> --|--\n> *c* | d\n";
