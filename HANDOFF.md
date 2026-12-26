@@ -13,7 +13,8 @@ published 23:30 UTC by GitHub, run 51855329441; `cargo install` checked there). 
 0.2.0 and after the tag only a test and the plan. One story branch is open: `file-links` (the review
 is in windows-file-links); it was kept for after 0.2.0.
 
-There are no release notes anywhere yet. For 0.2.0 they would say: a viewer on Windows; `E` opens the
+**Release notes start with the next release** (Andreas, 2026-12-26): `CHANGELOG.md` and a GitHub release,
+steps 2 and 6 of "A normal release" in `docs/releasing.md`. It may get a section for 0.2.0 too: a viewer on Windows; `E` opens the
 editor (P117); `/` takes a regular expression, and `/^$` finds empty lines; bookmarks and search
 history of 0.1.x on Windows are not found again; a configuration under `HOME\.config` there moves to
 `%APPDATA%\pathlamp`; more file types are refused by `user.open_with` there, and a link or a short
@@ -58,7 +59,7 @@ history, `main` merged in, `red` and full `ci`, merge, "Verified" paragraph, pus
    with random sequences compared with `main`: each has found something.
 
 ## Waiting on Andreas
-* **Demos, when he has time:** code 3 and git 2
+* **Demos, which he will try to do before 0.3** (no time on 12-26): code 3 and git 2
   (`untracked/demos-2026-12-11.md`), code 6
   (`untracked/demos-2026-12-14.md`), ext 3
   (`untracked/demos-2026-12-16.md`). The ext 3 findings of 12-15 (the

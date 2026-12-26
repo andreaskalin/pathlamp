@@ -6,6 +6,39 @@ send something to crates.io that can never be taken back. Steps marked
 **automated** are done by a script, by CI, or by an agent working in
 the repository.
 
+Releasing is automated except for one thing: the maintainer's word that
+this version may go out. The manual steps further down were for the first
+publish, and come back only for a crate that is new on crates.io.
+
+## A normal release
+
+1. **Automated: ready.** `main` is clean, `cargo xtask ci` and `cargo xtask
+   publish-check` pass, and no job in `.github/workflows/ci.yml` has
+   `continue-on-error`. A crate that is not on crates.io yet has first been
+   through "A new crate" below.
+2. **Automated: release notes.** `CHANGELOG.md` in the root gets a section
+   for the version, newest first: the version, the date, and what a user
+   notices since the last tag. New things, changes that break scripts, keys
+   or the configuration (with what to do about them), and mended faults, in
+   plain words. Work on tests, CI and the plan is left out.
+3. **Automated: the version.** The workspace version and the twenty-two
+   `=<version>` requirements are bumped, `cargo xtask docs` is run (the
+   manual pages carry the version), and all of it is committed with the
+   notes as `release: <version>` and pushed.
+4. **⚠️ The go-ahead.** The maintainer reads the notes and says that this
+   version may be published. A go-ahead is for one version only.
+5. **Automated: the tag.** `git tag -a v<version> -m "pathlamp <version>"` on
+   that commit, and `git push origin v<version>`. GitHub runs every check,
+   publishes and installs the published crate (step 7 below says how). You
+   see: twenty-three `Published` lines in one job.
+6. **Automated: the notes on GitHub.** When the publish has succeeded, a
+   GitHub release is made for the tag with the same text as the section in
+   `CHANGELOG.md`.
+
+If a check fails in the tag's run, nothing has been published. A fault in
+the runner or in a test's timing: run the failed job again on the same tag.
+A fault in pathlamp: mend it and release the next version number.
+
 ## What cannot be undone
 
 * A published version is permanent. crates.io never lets a version be
@@ -46,7 +79,8 @@ publish.
   at ten-minute intervals, about three hours, nearly all
   waiting. Use the loop below, crate by crate.
 * Later releases are updates. Twenty-three fit in one burst, and CI runs one
-  `cargo publish --workspace`.
+  `cargo publish --workspace`. Above thirty crates they would not, so there
+  is room for seven more.
 
 ## Crate order
 
@@ -84,7 +118,24 @@ pathlamp
 
 `pathlamp-ptytest` and `xtask` are never published (`publish = false`).
 
-## The steps
+## The first publish, and a new crate
+
+Steps 2 to 6 were done for all twenty-three crates at 0.1.0 and are not
+repeated for a normal release.
+
+**A new crate** needs its first publish by hand, since trusted publishing
+cannot create a crate. The real one cannot go up before its release: it asks
+for the other crates in a version that is not published yet. So, before the
+tag is pushed:
+
+1. ⚠️ A token as in step 3, for the new crate only.
+2. ⚠️ Publish a minimal version `0.0.1` of it from a directory outside the
+   workspace: the name, the licence, a description that says what it is for,
+   and no dependencies.
+3. ⚠️ Step 6 for it: revoke the token, set up trusted publishing.
+4. Add it to the list above. The tag's run then publishes the real version.
+
+This has not been tried yet: no crate has been added since 0.1.0.
 
 ### 1. Automated: the tree is ready
 
@@ -233,14 +284,6 @@ that the token exchange succeeded.
 ⚠️ After a tag run has exchanged a token, switch on "Trusted
 Publishing Only" on each of the twenty-three crates, so that token publishing
 is disabled.
-
-### 8. Next release
-
-Automated: check that no job in `.github/workflows/ci.yml` has
-`continue-on-error`, bump the workspace version and the twenty-two `=<version>`
-requirements, run `cargo xtask docs` (the manual pages carry the
-version; see below) and commit what it changes, merge. ⚠️ Push the tag. CI publishes. You see: twenty-three
-`Published` lines in one job.
 
 ## Manual pages and shell completions
 
