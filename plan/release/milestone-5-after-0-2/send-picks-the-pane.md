@@ -19,21 +19,34 @@ so that I never type a pane id or a command to send code.
   * The selection is there still after the list (today a list opened by hand loses it).
 * What is sent has one blank line before `path:line`, not two: a selection of whole lines ends in
   a line feed, and the template adds two (P119).
-* To settle at the adjustment: which template the key uses (today the last used, else `refactor`),
-  and what the key says with nothing selected.
 * `docs/configuration.md` says that no key is bound to `user.send`: update it.
-* Needs Enter on a row of the pane list to pair (noted in ext 3's notes as an idea).
-* After send-says-what-happened. More than 8 points at the adjustment: split.
+
+## Adjusted (2026-12-26, against the code)
+
+* **Split in two:** this story is the list that is picked from; the key, and what it does when a pane
+  is paired, gone or changed, is [the send key](send-key.md).
+* **What stands in the way:** the list of `user.send_panes` is a `results` document whose rows lead
+  nowhere, it takes the place of the document and with it the selection, and listing, pairing and
+  sending are three jobs.
+* **Recommended by the orchestrator: a finder**, as `g f` for files: `prompt.open kind=panes`. It is
+  drawn over the document, so the selection stays, Escape gives all back, and Enter takes the row.
+  What is typed narrows the list ("cl" leaves claude); up and down, `ctrl-n` and `ctrl-p` move.
+  **⚠️ Asked of Andreas:** P119's flow had `j` and `k` in the list; in a finder they are typed.
+* **What is sent is made at the key press** (the template with the selection and the place) and kept
+  until the pick, so that a reload or a move meanwhile changes nothing. Escape drops it.
+* The pairing's checks stay (its own pane, a pane that is gone): a refusal is told
+  (send-says-what-happened) and the list is read again.
+* Outside a multiplexer, inside both, or in kitty and wezterm, which have no list: the message says
+  what to type (`send.no_pane_list` has it).
 
 ## Acceptance criteria
 
-- [ ] With a selection and no pane paired, the key, then Enter on a row, delivers the text there.
-- [ ] A second send needs the key only.
-- [ ] A paired pane that is gone opens the list again, and nothing is pasted before a new pick.
-- [ ] Escape in the list sends nothing and keeps the selection.
-- [ ] The same in zellij and tmux.
-- [ ] `S` does this in the vi, emacs and less profiles.
-- [ ] A selection of whole lines is sent with one blank line before `path:line`.
+- [ ] With a selection, a command opens the list, agents first, and Enter on a row pairs with that
+      pane and delivers the text there; a later send goes there without the list.
+- [ ] Escape in the list sends nothing and keeps the selection, the place and an earlier pairing.
+- [ ] Nothing is pasted before a pick, also with one agent in the list (P92).
+- [ ] The same in zellij and tmux (fakes, and the smoke test with the real programs).
+- [ ] A pane's title and command are shown sanitised.
 
 ## Execution notes
 
