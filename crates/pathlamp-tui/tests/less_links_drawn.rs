@@ -193,3 +193,18 @@ fn view_follow_follows_a_link_out_of_sight_in_other_documents() {
     ok(&mut view, "view.follow", json!({}));
     assert_eq!(current(&mut view), "b.md");
 }
+
+/// A label typed says which entry, also when the list was scrolled under
+/// the hints.
+#[test]
+fn a_hint_opens_its_own_entry_out_of_sight_too() {
+    let (mut view, _tmp) = long_list("less");
+    let shown = ok(&mut view, "hints.show", json!({}));
+    let label = shown["labels"][1]["label"].as_str().unwrap().to_owned();
+    ok(&mut view, "view.scroll", json!({"unit": "page"}));
+    assert!(at(&mut view).1 > 6, "premise");
+    for typed in label.chars() {
+        ok(&mut view, "hints.type", json!({"key": typed.to_string()}));
+    }
+    assert_eq!(at(&mut view), ("lines.txt".to_owned(), 2));
+}
