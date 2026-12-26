@@ -208,3 +208,70 @@ fn only_the_empty_entries_on_the_screen_get_hints_whole_labels_too() {
     assert!(labels.iter().all(|label| label.len() == 2), "{labels:?}");
     assert_eq!(screen(&mut view)[1..13], labels[..]);
 }
+
+// ----- the focused link is seen
+
+/// An entry with text, with the focus, is drawn as the empty entry after
+/// it is when the focus moves there: the one cell like the text's first.
+#[test]
+fn the_one_cell_of_a_focused_empty_entry_looks_as_another_focused_link_does() {
+    let (mut view, _dir) = list();
+    step(&mut view, "next");
+    step(&mut view, "next");
+    let text = style(&mut view, 1, row_of(2));
+    assert!(reversed(text), "{text:?}");
+
+    step(&mut view, "next");
+
+    assert_eq!(style(&mut view, 1, row_of(3)), text);
+    assert_eq!(reversed_on(&mut view, row_of(3), WIDTH), [1]);
+}
+
+#[test]
+fn the_focus_is_seen_on_each_empty_entry_and_leaves_it_when_it_moves_on() {
+    let (mut view, _dir) = list();
+    // The cursor on an entry with text while the empty rows are read.
+    go(&mut view, 2);
+    let rows: Vec<u16> = EMPTY.iter().map(|&entry| row_of(entry)).collect();
+    let plain: Vec<_> = rows.iter().map(|&row| style(&mut view, 1, row)).collect();
+    for entry in 1..=6 {
+        step(&mut view, "next");
+        for (&empty, (&row, &before)) in EMPTY.iter().zip(rows.iter().zip(&plain)) {
+            if empty == entry {
+                let cells = reversed_on(&mut view, row, WIDTH);
+                assert_eq!(cells, [1], "focus on entry {entry}");
+            } else {
+                assert_eq!(
+                    style(&mut view, 1, row),
+                    before,
+                    "entry {empty}, focus on {entry}"
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn with_line_numbers_the_focused_cell_is_the_first_of_the_text() {
+    let (mut view, _dir) = list();
+    ok(
+        &mut view,
+        "config.set",
+        json!({ "name": "view.line_numbers", "value": true }),
+    );
+    let (col, _) = cell_of(&mut view, "alpha", 0);
+    step(&mut view, "next");
+    let cells = reversed_on(&mut view, row_of(1), WIDTH);
+    assert_eq!(cells, [col]);
+}
+
+#[test]
+fn the_focus_is_seen_on_an_empty_entry_between_long_ones() {
+    for (wrap, row) in [(true, 6), (false, 4)] {
+        let (mut view, _dir) = long_and_empty(wrap);
+        for _ in 0..3 {
+            step(&mut view, "next");
+        }
+        assert_eq!(reversed_on(&mut view, row, WIDTH), [1], "wrap {wrap}");
+    }
+}
