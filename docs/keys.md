@@ -1151,7 +1151,7 @@ The tables are what `pathlamp run keys.effective format=markdown context=CONTEXT
 | Keys | Command | Origin |
 | --- | --- | --- |
 | `%`, `p` | `view.goto target=percent` | profile:less |
-| `&` | `search.filter_lines` | profile:less |
+| `&` | `prompt.open kind=lines` | profile:less |
 | `' <char>` | `mark.jump name={char}` | profile:less |
 | `,`, `shift-left` | `view.hscroll count=-8` | base |
 | `- N` | `config.toggle name=view.line_numbers` | profile:less |
@@ -1198,7 +1198,7 @@ The tables are what `pathlamp run keys.effective format=markdown context=CONTEXT
 | Keys | Command | Origin |
 | --- | --- | --- |
 | `%`, `p` | `view.goto target=percent` | profile:less |
-| `&` | `search.filter_lines` | profile:less |
+| `&` | `prompt.open kind=lines` | profile:less |
 | `' <char>` | `mark.jump name={char}` | profile:less |
 | `,`, `shift-left` | `view.hscroll count=-8` | base |
 | `- N` | `config.toggle name=view.line_numbers` | profile:less |
@@ -1246,7 +1246,7 @@ The tables are what `pathlamp run keys.effective format=markdown context=CONTEXT
 | Keys | Command | Origin |
 | --- | --- | --- |
 | `%`, `p` | `view.goto target=percent` | profile:less |
-| `&` | `search.filter_lines` | profile:less |
+| `&` | `prompt.open kind=lines` | profile:less |
 | `' <char>` | `mark.jump name={char}` | profile:less |
 | `,`, `shift-left` | `view.hscroll count=-8` | base |
 | `- N` | `config.toggle name=view.line_numbers` | profile:less |
@@ -1287,7 +1287,7 @@ The tables are what `pathlamp run keys.effective format=markdown context=CONTEXT
 | Keys | Command | Origin |
 | --- | --- | --- |
 | `%`, `p` | `view.goto target=percent` | profile:less |
-| `&` | `search.filter_lines` | profile:less |
+| `&` | `prompt.open kind=lines` | profile:less |
 | `' <char>` | `mark.jump name={char}` | profile:less |
 | `,`, `shift-left` | `view.hscroll count=-8` | base |
 | `- N` | `config.toggle name=view.line_numbers` | profile:less |
@@ -1398,7 +1398,7 @@ The tables are what `pathlamp run keys.effective format=markdown context=CONTEXT
 | Keys | Command | Origin |
 | --- | --- | --- |
 | `%`, `p` | `view.goto target=percent` | profile:less |
-| `&` | `search.filter_lines` | profile:less |
+| `&` | `prompt.open kind=lines` | profile:less |
 | `' <char>` | `mark.jump name={char}` | profile:less |
 | `,`, `shift-left` | `view.hscroll count=-8` | base |
 | `- N` | `config.toggle name=view.line_numbers` | profile:less |
@@ -1445,7 +1445,7 @@ The tables are what `pathlamp run keys.effective format=markdown context=CONTEXT
 | Keys | Command | Origin |
 | --- | --- | --- |
 | `%`, `p` | `view.goto target=percent` | profile:less |
-| `&` | `search.filter_lines` | profile:less |
+| `&` | `prompt.open kind=lines` | profile:less |
 | `' <char>` | `mark.jump name={char}` | profile:less |
 | `,`, `shift-left` | `view.hscroll count=-8` | base |
 | `- N` | `config.toggle name=view.line_numbers` | profile:less |
@@ -1491,7 +1491,7 @@ The tables are what `pathlamp run keys.effective format=markdown context=CONTEXT
 | --- | --- | --- |
 | `$` | `view.goto target=line_end` | profile:less |
 | `%`, `p` | `view.goto target=percent` | profile:less |
-| `&` | `search.filter_lines` | profile:less |
+| `&` | `prompt.open kind=lines` | profile:less |
 | `' <char>` | `mark.jump name={char}` | profile:less |
 | `,`, `shift-left` | `view.hscroll count=-8` | base |
 | `- N` | `config.toggle name=view.line_numbers` | profile:less |
@@ -1542,7 +1542,7 @@ The tables are what `pathlamp run keys.effective format=markdown context=CONTEXT
 | Keys | Command | Origin |
 | --- | --- | --- |
 | `%`, `p` | `view.goto target=percent` | profile:less |
-| `&` | `search.filter_lines` | profile:less |
+| `&` | `prompt.open kind=lines` | profile:less |
 | `' <char>` | `mark.jump name={char}` | profile:less |
 | `,`, `shift-left` | `view.hscroll count=-8` | base |
 | `- N` | `config.toggle name=view.line_numbers` | profile:less |

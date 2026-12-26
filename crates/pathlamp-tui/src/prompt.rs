@@ -407,11 +407,10 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              the search stays that of the last valid one. `lines` shows only \
              the lines of the document that match, on `prompt.accept`: \
              `search.filter_lines` with the line as its `pattern`, a \
-             regular expression as in the `search` prompt. It records \
-             where the view is as `command` does; it is the \
-             document's also when a pane has focus, a refusal stays on \
-             the status line with the prompt open, and an empty line \
-             changes nothing. `find` and `filter` \
+             regular expression as in the `search` prompt, on the document \
+             also when a pane has focus. It records where the view is as \
+             `command` does, a refusal stays on the status line with the \
+             prompt open, and an empty line changes nothing. `find` and `filter` \
              work on the focused pane (error 1002, pane.no_focus, when \
              none has focus): `filter` calls `pane.filter` as the line \
              changes, and `prompt.abort` clears the filter; `find` calls \
