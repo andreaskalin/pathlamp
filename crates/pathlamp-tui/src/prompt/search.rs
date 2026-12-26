@@ -208,7 +208,10 @@ pub(super) fn accept(ctx: &mut Context<'_, PromptState>, line: &str) -> Result<A
 
 /// Shows the lines that match `line` of the document in the document area.
 fn filter_lines(ctx: &mut Context<'_, PromptState>, line: &str) -> Result<Value, Error> {
-    let mut params = json!({ "pattern": line, "mode": "regex" });
+    // All of them, as a search in progress gives those left out.
+    let mut params = json!({
+        "pattern": line, "mode": "regex", "case": "smart", "word": false,
+    });
     let view = ctx.other_state::<ViewState>();
     let beside = view.filter(|view| view.dir_shown());
     if let Some((path, _)) = beside.and_then(|view| view.area_file()) {
