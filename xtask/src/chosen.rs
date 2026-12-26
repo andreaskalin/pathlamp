@@ -28,7 +28,7 @@ pub struct Choice {
 impl Choice {
     /// Whether no test program is chosen.
     pub fn is_empty(&self) -> bool {
-        false
+        self.all.is_empty() && self.units.is_empty() && self.tests.is_empty()
     }
 
     /// Whether the doc tests of `package` run.
@@ -72,6 +72,14 @@ pub fn choose(changes: &[Change], packages: &[Package], targets: &[Target]) -> C
             .collect();
         let in_src = file.starts_with(package.dir.join("src"));
         let in_tests = file.starts_with(package.dir.join("tests"));
+        let away = !in_src && !in_tests;
+        let markdown = file.extension().is_some_and(|e| e == "md");
+        let regressions = file
+            .components()
+            .any(|part| part.as_os_str() == "proptest-regressions");
+        if away && (markdown || regressions) {
+            continue;
+        }
         if change.deleted
             || (in_src || in_tests) && is_recorded(file)
             || !in_src && tests.is_empty()
