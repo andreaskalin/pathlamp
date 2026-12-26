@@ -229,7 +229,10 @@ fn stopped_and_continued() -> (Harness, String) {
         &harness,
         "printf '\\033[?1006l\\033[?1002l\\033[?1000l\\033[?2004l\\033[?25h\\033]2;sh\\033\\134'",
     );
-    wait(&harness, |output| output.contains("\x1b]2;sh\x1b\\"));
+    wait(&harness, |output| {
+        let after = output.split_once("\x1b]2;sh\x1b\\").map(|(_, after)| after);
+        after.is_some_and(|after| after.trim_end().ends_with(['$', '#']))
+    });
     type_line(&harness, "echo a line of the shell");
     wait_for(&harness, |screen| {
         let mut rows = screen.rows().iter();

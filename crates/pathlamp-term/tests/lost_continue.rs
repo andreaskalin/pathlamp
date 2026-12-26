@@ -82,10 +82,16 @@ fn a_continue_that_a_sigtstp_takes_back_does_not_leave_the_process_running_witho
         // Nothing to a stopped process; `fg` writes the command and then
         // continues it.
         let mut until = None;
+        let limit = Instant::now() + TIMEOUT;
         while until.is_none_or(|until| Instant::now() < until) {
             for _ in 0..100 {
                 signals::send(pid, Signal::Tstp).unwrap();
             }
+            assert!(
+                Instant::now() < limit,
+                "round {round}: no `fg`\n{}",
+                harness.screen()
+            );
             if until.is_none() && count(&harness, "pid enter hold leave") > shown {
                 until = Some(Instant::now() + Duration::from_millis(20));
             }
@@ -97,7 +103,9 @@ fn a_continue_that_a_sigtstp_takes_back_does_not_leave_the_process_running_witho
             harness.screen()
         );
         if !stopped(stops + 1) {
-            harness.send_raw(&[0x1a]).unwrap();
+            // Not a key: a stop may be on its way, and the shell would read
+            // the key then.
+            signals::send(pid, Signal::Tstp).unwrap();
         }
         assert!(
             comes_true(|| stopped(stops + 1)),

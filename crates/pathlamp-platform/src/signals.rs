@@ -133,6 +133,16 @@ pub fn stop_process_group() -> io::Result<()> {
     imp::stop_process_group()
 }
 
+/// Whether [`stop_process_group`] was called since a [`Listener`]'s signal
+/// handler last received `SIGTSTP`. Then that `SIGTSTP`, which the listener
+/// may hand on only after the stop, came before it. If not, it came after
+/// the process was continued: the system keeps none that comes in between.
+/// One that comes in the moment in which the process is about to stop may
+/// count as after it.
+pub fn stopped_since_tstp() -> bool {
+    imp::stopped_since_tstp()
+}
+
 /// Whether a job-control shell can take the terminal back if this
 /// process stops, and continue it later.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -351,6 +361,8 @@ pub(crate) use imp::handle_console_events;
 mod imp {
     use std::io;
     use std::mem::MaybeUninit;
+    use std::sync::Mutex;
+    use std::sync::atomic::{AtomicU64, Ordering};
     use std::time::Duration;
 
     use signal_hook::consts::signal::{
@@ -413,7 +425,36 @@ mod imp {
         }
     }
 
+    /// How many times [`stop_process_group`] was called.
+    static STOPS: AtomicU64 = AtomicU64::new(0);
+
+    /// What [`STOPS`] was when the last `SIGTSTP` was received.
+    static STOPS_AT_TSTP: AtomicU64 = AtomicU64::new(0);
+
+    pub fn stopped_since_tstp() -> bool {
+        STOPS_AT_TSTP.load(Ordering::SeqCst) != STOPS.load(Ordering::SeqCst)
+    }
+
+    /// Has every `SIGTSTP` noted in [`STOPS_AT_TSTP`], from the first call on.
+    fn note_tstp() -> io::Result<()> {
+        static NOTED: Mutex<bool> = Mutex::new(false);
+        let mut noted = NOTED.lock().unwrap_or_else(|e| e.into_inner());
+        if !*noted {
+            let note = || {
+                // The most: two threads may be in the handler at once.
+                STOPS_AT_TSTP.fetch_max(STOPS.load(Ordering::SeqCst), Ordering::SeqCst);
+            };
+            // SAFETY: the action only uses atomics, which is safe in a
+            // signal handler.
+            unsafe { signal_hook::low_level::register(SIGTSTP, note) }?;
+            *noted = true;
+        }
+        Ok(())
+    }
+
     pub fn stop_process_group() -> io::Result<()> {
+        // Before the stop: one received after it must not seem older.
+        STOPS.fetch_add(1, Ordering::SeqCst);
         // SAFETY: kill(2) has no memory-safety preconditions.
         if unsafe { libc::kill(0, libc::SIGSTOP) } != 0 {
             return Err(io::Error::last_os_error());
@@ -455,6 +496,11 @@ mod imp {
     pub struct Listener(Signals);
 
     pub fn listen(signals: &[Signal]) -> io::Result<Listener> {
+        if signals.contains(&Signal::Tstp) {
+            // First, so that it is noted before the listener hears of it:
+            // the actions of a signal run in the order they were registered.
+            note_tstp()?;
+        }
         Signals::new(signals.iter().map(|&s| number(s))).map(Listener)
     }
 
@@ -704,6 +750,10 @@ mod imp {
 
     pub fn send_to_group(_group: u32, _signal: Signal) -> io::Result<()> {
         Err(unsupported())
+    }
+
+    pub fn stopped_since_tstp() -> bool {
+        false
     }
 
     pub fn stop_process_group() -> io::Result<()> {

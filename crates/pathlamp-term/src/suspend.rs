@@ -46,8 +46,9 @@
 //!
 //! A `SIGCONT` can get lost: a stop signal that comes before it is
 //! received discards it, `SIGTSTP` too, although that is handled and the
-//! process runs. So a `SIGTSTP` that finds the process suspended stops it
-//! once more, for the shell to continue it again.
+//! process runs. So a `SIGTSTP` that was received after the stop, and finds
+//! the process suspended, stops it once more, for the shell to continue it
+//! again.
 //!
 //! # The answers that are on their way
 //!
@@ -73,7 +74,7 @@
 
 use std::fmt;
 use std::io;
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, MutexGuard};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -177,15 +178,11 @@ pub fn suspend() -> Result<(), SuspendError> {
     lifecycle::wait_for_the_end();
 }
 
-/// How many times [`stop`] stopped the process, or is about to.
-static STOPS: AtomicU64 = AtomicU64::new(0);
-
 /// Stops the job and returns once it is continued, holding the lock from
 /// before the terminal was given back. So no thread sees the terminal
 /// given back and the stop still to come: when `SIGTSTP` is handled and
 /// finds it given back, that stop is over (see [`on_tstp`]).
 fn stop(_locked: &State) -> io::Result<()> {
-    STOPS.fetch_add(1, Ordering::SeqCst);
     signals::stop_process_group()
 }
 
@@ -210,10 +207,11 @@ fn let_answers_come() {
 /// `SIGTSTP` from outside: what the default action would do, with the
 /// terminal given back first. Entered or not, the process stops when a
 /// shell can continue it; otherwise the signal is ignored, as the
-/// kernel ignores it for a process no shell controls. One that comes
-/// while the process is about to stop anyway is for that stop.
+/// kernel ignores it for a process no shell controls. One that was received
+/// while the process was about to stop anyway is for that stop, also when it
+/// is handled only after the process was continued.
 ///
-/// One that comes after that stop, and finds the terminal still given back,
+/// One that was received after that stop, and finds the terminal still given back,
 /// stops the process again: it was continued, and the system may have
 /// discarded the `SIGCONT` for this signal before it was received, so that
 /// nobody would take the terminal again. If it was not discarded, it is
@@ -222,14 +220,13 @@ pub(crate) fn on_tstp() {
     if signals::job_control() != JobControl::Available {
         return;
     }
-    let stops = STOPS.load(Ordering::SeqCst);
     let made = {
         let state = lifecycle::lock();
+        if signals::stopped_since_tstp() {
+            return;
+        }
         if state.suspended {
-            // Not for a stop that came as this waited for the lock.
-            if STOPS.load(Ordering::SeqCst) == stops {
-                let _ = stop(&state);
-            }
+            let _ = stop(&state);
             return;
         }
         state.suspends
