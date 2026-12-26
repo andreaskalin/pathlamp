@@ -224,6 +224,11 @@ impl Reader {
             }?;
             match chunk {
                 Chunk::Bytes { bytes, dropped } => {
+                    if self.dropping && !dropped {
+                        // Whoever got the terminal got the rest of what was
+                        // cut off, too.
+                        self.decoder = Decoder::default();
+                    }
                     self.dropping = dropped;
                     self.decoder.feed(&bytes);
                 }
