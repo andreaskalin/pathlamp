@@ -237,7 +237,7 @@ Andreas's hands-on time: about 45 minutes, plus the waiting in step 4.
 - [x] ⚠️ Andreas has published 0.1.0 (step 4) and `cargo install
       pathlamp` works from crates.io (step 5); the tag `v0.1.0`
       exists; `docs/decisions.md` D4 and `HANDOFF.md` record the date.
-- [ ] ⚠️ Trusted publishing (GitHub Actions) is configured for all
+- [x] ⚠️ Trusted publishing (GitHub Actions) is configured for all
       twenty crates and a tag run has exchanged a token successfully
       (step 7).
 
@@ -316,4 +316,9 @@ trusted publishing is not set up. Left: steps 6 and 7 of `docs/releasing.md`.
 The same evening, at his word: the ruleset "release tags" (only an administrator, he
 alone, makes, moves or deletes a tag `v*`) and the environment `release`, for tags
 `v*` only. Andreas set up trusted publishing for the 23 crates with a script on the API
-of crates.io, and revoked both tokens. Left: a tag run that exchanges a token.
+of crates.io, and revoked both tokens. Left then: a tag run that exchanges a token.
+
+**The rest (2026-12-26):** the tag runs of 0.1.1 and 0.2.0 published all 23 crates by
+trusted publishing (crates.io's API shows it for each version). Andreas switched on
+"Trusted Publishing Only" for all 23 with a script on the API and says he is done; the API
+shows `trustpub_only` true for each.

@@ -132,7 +132,8 @@ tag is pushed:
 2. ⚠️ Publish a minimal version `0.0.1` of it from a directory outside the
    workspace: the name, the licence, a description that says what it is for,
    and no dependencies.
-3. ⚠️ Step 6 for it: revoke the token, set up trusted publishing.
+3. ⚠️ Step 6 for it: revoke the token, set up trusted publishing, and
+   switch on "Trusted Publishing Only" (step 7).
 4. Add it to the list above. The tag's run then publishes the real version.
 
 This has not been tried yet: no crate has been added since 0.1.0.
@@ -281,9 +282,13 @@ version, for instance as `v0.1.0-rehearsal`. `cargo publish
 --workspace` is expected to stop at "already exists"; what matters is
 that the token exchange succeeded.
 
-⚠️ After a tag run has exchanged a token, switch on "Trusted
-Publishing Only" on each of the twenty-three crates, so that token publishing
-is disabled.
+⚠️ After a tag run has exchanged a token, "Trusted Publishing Only" is
+switched on for each crate, so that an API token can no longer publish it.
+Done for all twenty-three on 2026-12-26. It is a box on the crate's Settings
+page, or one call per crate to crates.io's API, with a token of the scope
+`trusted-publishing`: `PATCH /api/v1/crates/<name>` with the body
+`{"crate":{"trustpub_only":true}}`. The field `trustpub_only` of
+`GET /api/v1/crates/<name>` shows the state without a token.
 
 ## Manual pages and shell completions
 
@@ -307,7 +312,8 @@ in `--help`.
 
 ## Fallback: a token in CI
 
-If trusted publishing does not work for this project, use a crates.io
+If trusted publishing stops working for this project, first switch off
+"Trusted Publishing Only" on every crate (step 7), then use a crates.io
 token scoped to `publish-update` and the twenty-three crate names, with an
 expiry, stored as a secret of the environment `release` named
 `CARGO_REGISTRY_TOKEN` (Settings, Environments, `release`, Environment

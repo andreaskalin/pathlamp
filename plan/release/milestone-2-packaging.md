@@ -331,7 +331,7 @@ is `pathlamp`, P94, Andreas 2026-12-13):
 * [ ] [A code span over lines that end in CRLF maps back right](milestone-2-packaging/code-span-places-crlf.md) — 2 pts (found 2026-12-24 by narrow-quoted-code-cell; older; split roles)
 * [ ] [A row scrolled past column 65,535 shows its text](milestone-2-packaging/blank-past-column-65535.md) — 2 pts (found 2026-12-24 by marks-of-a-chopped-long-line; older; split roles)
 * [x] [The marks of a very long line with wrapping off cost what is on the screen](milestone-2-packaging/marks-of-a-chopped-long-line.md) — 3 pts (found 2026-12-24 by search-only-what-is-shown; before 0.2.0; split roles)
-* [ ] [Publishing 0.1.0](milestone-2-packaging/crate-publish.md) — 3 pts
+* [x] [Publishing 0.1.0](milestone-2-packaging/crate-publish.md) — 3 pts; ticked 2026-12-26
 * [ ] [Release builds](milestone-2-packaging/release-builds.md) — 5 pts (adjusted 2026-11-01: `cargo xtask release` over `cargo-zigbuild`, ten artifacts, no `cargo-dist`)
 * [ ] [Release pipeline](milestone-2-packaging/release-pipeline.md) — 4 pts (split from release builds, 2026-11-01)
 * [ ] [Packages](milestone-2-packaging/packages.md) — 5 pts

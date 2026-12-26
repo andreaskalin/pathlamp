@@ -41,7 +41,6 @@ history, `main` merged in, `red` and full `ci`, merge, "Verified" paragraph, pus
 * **Waiting for CI runs:** long-line-budgets-on-runners (five in a row, from the first run on
   `main` after 2026-12-25); tags-hostile-on-runners (five in a row, from run 51637303209);
   stdin-pipe-test-macos (one on an arm64 Mac).
-* **⚠️ Andreas:** "Trusted Publishing Only" on each crate (`docs/releasing.md`, step 7).
 * **Waiting for Andreas ("later"):** release 2's record-view-scroll, release-builds,
   release-pipeline, packages; release 3 user-guide-install; the try in Ptyxis.
 

@@ -12,6 +12,12 @@ were open then and are done now: the plan's checkboxes and
 
 ## Sessions
 
+**2026-12-26. Releasing, after 0.2.0.** Andreas asked for release notes from the next publish on, and
+`docs/releasing.md` now separates a normal release (automated but for his go-ahead) from the first
+publish. "Trusted Publishing Only" is on for all 23 crates, by a script on crates.io's API that he ran
+with a token of his own; crates.io answers 403 to `curl`'s own User-Agent. That was the last criterion
+of **crate-publish**. The number of crates stays: above 30 a release no longer fits in one burst.
+
 **2026-12-25, late night. 0.2.0 is published.** Andreas tried the Windows viewer by hand, nine steps,
 all as expected, and gave his word before the night. Merged first: **editor-key** (`E` opens the
 editor, P117), **ci-mac-lint**, **search-finds-empty-lines** (`/^$`), **pty-open-again-macos** and
