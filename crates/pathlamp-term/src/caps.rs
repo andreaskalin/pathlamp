@@ -389,7 +389,8 @@ pub struct Overrides {
 ///   OSC 11 reply ([`crate::query`]) can show a light one.
 /// * Pictures and the size of a cell: the override, else none; only the
 ///   replies to the queries can show them, and tmux and GNU screen
-///   (`TMUX` set, or a `TERM` of `tmux*` or `screen*`) are not asked.
+///   (`TMUX` or `STY` set, or a `TERM` of `tmux*` or `screen*`) are
+///   not asked.
 /// * Keyboard: always `legacy` from the environment; only a query can
 ///   show the kitty protocol works (zellij offers flag 1 only, tmux
 ///   none).
@@ -422,8 +423,9 @@ pub fn detect_on(
     let locale = ["LC_ALL", "LC_CTYPE", "LANG"].into_iter().find_map(var);
     let may_be_vte =
         multiplexer.is_none() && var("STY").is_none() && term.is_some_and(is_plain_xterm);
-    let may_ask_pictures =
-        multiplexer != Some(Multiplexer::Tmux) && !term.is_some_and(is_tmux_or_screen);
+    let may_ask_pictures = multiplexer != Some(Multiplexer::Tmux)
+        && var("STY").is_none()
+        && !term.is_some_and(is_tmux_or_screen);
     let vte = may_be_vte && var("VTE_VERSION").is_some_and(|version| is_capable_vte(&version));
     let vt_console = vt_console && term.is_none();
     let rules = if vt_console {

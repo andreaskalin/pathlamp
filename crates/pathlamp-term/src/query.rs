@@ -698,7 +698,8 @@ pub fn settle() {
 }
 
 /// The terminal was resized, or may have been while another program had
-/// it: the cell size is asked for again before the next frame, where the terminal said that it shows pictures.
+/// it: the cell size is asked for again before the next frame, where
+/// the terminal said that it shows pictures.
 pub(crate) fn resized() {
     if let Some(engine) = engine().as_mut() {
         engine.resized();
@@ -707,8 +708,7 @@ pub(crate) fn resized() {
 
 /// Sends the batch on `out`, if one is armed and not yet sent, or the
 /// question for the cell size that a resize calls for. Called before a
-/// frame, holding the terminal lock, so it never interleaves
-/// with one.
+/// frame, holding the terminal lock, so it never interleaves with one.
 pub(crate) fn send_armed(out: &mut impl Write) -> io::Result<()> {
     let bytes = engine()
         .as_mut()
