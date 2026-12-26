@@ -62,7 +62,7 @@ fn time(d: &Document, len: usize) -> Duration {
 /// measured in turns, which cuts the noise of a loaded machine (load only
 /// adds time). A
 /// narrow width makes many rows, which makes the quadratic part
-/// large against the linear one; the test takes about six seconds.
+/// large against the linear one; the test takes a few seconds.
 #[test]
 fn laying_out_one_long_line_takes_linear_time() {
     const SHORT: usize = 300_000;
