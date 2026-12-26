@@ -38,6 +38,8 @@ so that I need no browser to understand it.
   drawing, and `too_large` can depend on the width, so a resize asks
   again. At most one drawing of a block is under way; while a window is
   dragged only the last width is asked for.
+* How a row wider than the screen scrolls is decided by
+  `DocView::shown_columns` in the viewer (table-padding-cost).
 * A drawing that comes must not move what the reader looks at: the view
   stays on its place, as when a plan of formatted data comes.
 
