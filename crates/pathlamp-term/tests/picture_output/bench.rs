@@ -127,6 +127,9 @@ pub struct Bench {
     pub per_byte: Duration,
     /// How many bytes it still takes, if not all.
     pub room: Option<usize>,
+    /// A frame has cut off a picture half sent, and none was begun since:
+    /// the engine may wait before it begins one.
+    cut: bool,
 }
 
 impl Bench {
@@ -139,6 +142,7 @@ impl Bench {
             now: Cell::new(Instant::now()),
             per_byte: Duration::ZERO,
             room: None,
+            cut: false,
         }
     }
 
@@ -174,9 +178,12 @@ impl Bench {
         &mut self,
         paint: impl FnOnce(&mut Frame<'_>) -> io::Result<()>,
     ) -> (Vec<u8>, io::Result<()>) {
-        self.write(|engine, caps, line, now| {
+        let was_sending = self.terminal.is_in_a_transfer();
+        let drawn = self.write(|engine, caps, line, now| {
             frame::draw_with_pictures(line, caps, engine, now.get(), paint)
-        })
+        });
+        self.cut |= was_sending && !self.terminal.is_in_a_transfer();
+        drawn
     }
 
     /// Draws a frame, and gives its bytes.
@@ -218,13 +225,19 @@ impl Bench {
         (String::from_utf8(bytes).unwrap(), next.unwrap())
     }
 
-    /// Turns until nothing waits to be sent; what the last one said.
+    /// Turns until nothing waits to be sent; what the last one said. Only
+    /// after a frame that cut off a picture does it let the time pass to
+    /// when the engine wants to go on.
     #[track_caller]
     pub fn send_all(&mut self) -> Next {
         for _ in 0..10_000 {
+            let begun = self.terminal.transfers();
             let (_, next) = self.send();
-            if next != Next::Now {
-                return next;
+            self.cut &= self.terminal.transfers() == begun;
+            match next {
+                Next::Now => {}
+                Next::At(due) if self.cut => self.now.set(due),
+                _ => return next,
             }
         }
         panic!("sending never ends");

@@ -260,8 +260,7 @@ proptest! {
             if settled { prop_assert_eq!(is, should); }
             else { prop_assert!(is.iter().all(|one| should.contains(one))); }
         }
-        let mut turns = 0;
-        while bench.try_send().1.unwrap() == Next::Now { turns += 1; prop_assert!(turns < 100); }
+        bench.send_all();
         prop_assert_eq!(bench.terminal.shown(), expected(&shown));
         bench.restore();
         prop_assert!(bench.terminal.is_clean());

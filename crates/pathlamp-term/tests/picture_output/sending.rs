@@ -19,6 +19,10 @@ const CHUNK: u32 = 4096 + 100;
 /// How long after a new picture a cell is written again.
 const REPAINT: Duration = Duration::from_millis(100);
 
+/// How long no frame may cut off a picture, or have to, before the next
+/// one is begun.
+const PAUSE: Duration = Duration::from_millis(100);
+
 const MB: usize = 1024 * 1024;
 
 // A turn.
@@ -163,7 +167,13 @@ fn a_scroll_while_a_picture_is_half_sent_moves_the_others_in_that_frame() {
     let frame = bench.show(&shown);
     assert_eq!(actions(&frame), "dp", "{:?}", graphics(&frame));
     bench.shows(&shown[..1]);
-    // The picture comes afterwards, from its start, where it is now.
+    // The picture comes afterwards, from its start, where it is now, but
+    // not at once: the next frame may well cut it off again.
+    let due = bench.now.get() + PAUSE;
+    assert_eq!(bench.send(), (String::new(), Next::At(due)));
+    bench.pass(PAUSE - Duration::from_millis(1));
+    assert_eq!(bench.send(), (String::new(), Next::At(due)));
+    bench.pass(Duration::from_millis(1));
     let (bytes, _) = bench.send();
     assert!(actions(&bytes).starts_with('t'), "{:?}", graphics(&bytes));
     bench.send_all();
@@ -181,6 +191,65 @@ fn a_picture_that_moves_while_it_is_half_sent_is_not_begun_again() {
     bench.send_all();
     bench.shows(&shown);
     assert_eq!(bench.terminal.transfers(), begun);
+}
+
+/// Thirty frames a second for `time`, on a line of 1 MB/s, each showing
+/// what `shown` gives for its number, and a loop that sleeps when nothing
+/// is to be sent; how often it was told to go on at once.
+fn scroll(bench: &mut Bench, time: Duration, shown: impl Fn(u16) -> Vec<Placement>) -> usize {
+    bench.per_byte = Duration::from_micros(1);
+    let end = bench.now.get() + time;
+    let mut turns = 0;
+    for n in 0.. {
+        let next_frame = bench.now.get() + Duration::from_millis(33);
+        if next_frame > end {
+            break;
+        }
+        bench.show(&shown(n));
+        while bench.now.get() < next_frame {
+            match bench.send().1 {
+                Next::Now => turns += 1,
+                Next::At(due) => {
+                    assert!(due > bench.now.get(), "no time to sleep");
+                    bench.now.set(due.min(next_frame));
+                }
+                Next::Idle => bench.now.set(next_frame),
+            }
+        }
+    }
+    bench.per_byte = Duration::ZERO;
+    turns
+}
+
+/// A reader who holds a key: the large picture would be begun and thrown
+/// away in every frame, and fill the line.
+#[test]
+fn a_picture_that_waits_while_another_moves_is_not_begun_again_and_again() {
+    let mut bench = Bench::new();
+    let (small, large) = (picture(10, 5, 900), picture(40, 12, MB));
+    let shown = |n: u16| vec![whole(&small, 0, n % 10), whole(&large, 30, 10)];
+    let turns = scroll(&mut bench, Duration::from_secs(10), shown);
+    let begun = bench.terminal.transfers();
+    assert!(begun <= 4, "{begun} transfers were begun");
+    // It sleeps while it waits.
+    assert!(turns <= 20, "{turns} turns at once");
+    assert!(!bench.terminal.has(large.png()));
+    // The moving ends, and the picture comes.
+    let last = shown(0);
+    bench.show(&last);
+    bench.send_all();
+    bench.shows(&last);
+}
+
+/// Nothing has to be placed or deleted for it before it is whole.
+#[test]
+fn a_picture_that_is_alone_is_sent_once_however_it_moves_meanwhile() {
+    let mut bench = Bench::new();
+    let large = picture(40, 12, MB);
+    let shown = |n: u16| vec![whole(&large, 30, n % 10)];
+    scroll(&mut bench, Duration::from_secs(2), shown);
+    assert!(bench.terminal.has(large.png()), "not whole after 2 s");
+    assert_eq!(bench.terminal.transfers(), 1);
 }
 
 #[test]
