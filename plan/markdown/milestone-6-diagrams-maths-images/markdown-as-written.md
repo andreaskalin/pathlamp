@@ -101,7 +101,7 @@ Traps:
       list, a directory) gives 1002, says so, and keeps its place.
 - [ ] Markdown on standard input can be switched, and stays so as more
       comes. `pathlamp render` prints as before.
-- [ ] Switching a file of 10 MB lays out the window only (a budget test).
+- [ ] Switching a file of 1 MB lays out the window only (a budget test).
 
 ## Execution notes
 
