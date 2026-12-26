@@ -12,11 +12,19 @@
 //! brackets and its target too; of a link in another (an image) the inner
 //! one has its text. One over several lines is a span on each.
 
-use pathlamp_model::Document;
+use pathlamp_model::{Document, DocumentKind};
 
 /// `document`, a markdown document, as it is written.
 pub fn as_written(document: &Document) -> Document {
-    document.clone()
+    let lines = Document::from_text(document.path.clone(), document.text.clone());
+    Document {
+        id: document.id.clone(),
+        kind: DocumentKind::Source,
+        revision: document.revision,
+        language: Some("markdown".to_owned()),
+        tab_width: document.tab_width,
+        ..lines
+    }
 }
 
 #[cfg(test)]
