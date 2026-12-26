@@ -45,10 +45,10 @@ their `Depends on:` lines allow.
 | 3 | Daily driver | **MVP, version 0.1: replaces markless.** Search, reflowing tables, syntax highlighting, copy by keyboard and mouse, configuration | 79 | 254 |
 | 4 | Pager and project | Version 0.2: usable as `$PAGER`; project search; source files; user commands; editor handoff; on crates.io | 366 | 1032 |
 | 5 | Code and agents | Version 0.3: definitions and references without a language server; git blame and diff; send a selection to an agent; follow an agent's changes; packages | 141 | 450 |
-| 6 | Diagrams and reading | Version 0.4: mermaid diagrams, TeX mathematics, images; daily reading; upkeep (P118) | 28 | 108 |
+| 6 | Diagrams and reading | Version 0.4: mermaid diagrams, TeX mathematics, images; daily reading; upkeep (P118) | 29 | 111 |
 | 7 | Language servers | Version 0.5: language servers and Emacs `TAGS` files (P118) | 8 | 37 |
 | 8 | Plugins and web | Later, no version set: plugins, web client, web shell | 12 | 58 |
-| | **Total** | | **729** | **2292** |
+| | **Total** | | **730** | **2295** |
 
 The MVP is phases 1 to 3: 174 stories, 607 points.
 
@@ -100,7 +100,7 @@ All tracks are fully broken out to story files.
   safe inside a multiplexer. 3 milestones, 57 pts.
 * [**Terminal UI**](tui/README.md) — the document view, motions, link
   hints, panes, prompt with completion, selection, mouse, wide content,
-  pickers. 13 milestones, 258 pts.
+  pickers. 13 milestones, 261 pts.
 * [**Extension**](ext/README.md) — user commands as external programs,
   hooks, editor handoff, send to a terminal running an agent, follow an
   agent's changes, plugins. 5 milestones, 133 pts.

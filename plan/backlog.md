@@ -137,9 +137,6 @@ Mermaid, mathematics and images are planned for 0.4: markdown 6.
   taken up. With it or after it: **a blank line above each group
   title** (Andreas, "not now"); the sheet is no longer held to 80x24
   (P56), so the rows are there to spend.
-* **The header of a table stays on the screen.** Scrolling down in a long
-  table takes the names of the columns away. `less --header` does it, off by
-  default. Worth more when large tables open at once (release 5).
 * **Delimited files without a header line.** A CSV or TSV with no
   header has its first record taken for one. Needs a way to say so, a
   table without a header in the model, and column numbers as the

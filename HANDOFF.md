@@ -115,5 +115,5 @@ history, `main` merged in, `red` and full `ci`, merge, "Verified" paragraph, pus
 
 * Plan: `plan/README.md`, track READMEs, `python3 plan/status.py`,
   `python3 plan/check.py .`, each milestone's `notes.md`. Decisions:
-  `docs/decisions.md` (next P123). History: `plan/journal.md`. Method:
+  `docs/decisions.md` (next P124). History: `plan/journal.md`. Method:
   `docs/execution-guide.md`.
