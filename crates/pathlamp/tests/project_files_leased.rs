@@ -161,3 +161,17 @@ fn an_ignore_file_whose_lease_is_kept_is_named_with_the_reason() {
         assert!(named[0].contains("lease"), "{args:?}: {}", named[0]);
     }
 }
+
+/// The settings of the next file up hold in its place.
+#[test]
+fn an_editorconfig_whose_lease_is_kept_is_named_with_the_reason() {
+    let ended = run_with_lease(&RENDER, ".editorconfig", false);
+    assert_eq!(ended.stdout, "   fn main() {}\n");
+    let named: Vec<&str> = ended
+        .stderr
+        .lines()
+        .filter(|line| line.contains("/project/.editorconfig is left out"))
+        .collect();
+    assert_eq!(named.len(), 1, "{}", ended.stderr);
+    assert!(named[0].contains("lease"), "{}", named[0]);
+}
