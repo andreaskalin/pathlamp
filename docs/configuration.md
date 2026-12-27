@@ -2948,13 +2948,51 @@ each reload. Nothing of this is remembered after the session.
 opens a file; that is the trust of typing `git blame` yourself. Once
 you have asked in a repository, the change marks above run `git status`
 and `git diff` there for each file you open or reload, until the
-session ends; `git.marks = false` keeps git to what you ask for. The
-calls switch off what an option can: no pager, no `textconv` driver, no external diff, no signature
-program, and `core.fsmonitor=false`. A repository's own `filter`
-driver is not switched off, and git runs it when it blames or diffs a
-file with uncommitted changes, and `git.status` and `git.diff` run it
-for files whose stat changed. Do not blame, diff or list files in a
-repository you do not trust.
+session ends; `git.marks = false` keeps git to what you ask for.
+
+Looking at a project does not run it. A project you cloned or unpacked
+can name programs in its git configuration, and git would run them.
+pathlamp makes git leave them out:
+
+* pathlamp asks git first what the repository's own configuration sets:
+  `.git/config`, the work tree's, and the files they include. Settings
+  that are known to be harmless hold, such as `core.autocrlf` and
+  `diff.renames`. All others are switched off for the call.
+* So a `filter` that only the repository's configuration names does not
+  run. Git then compares the file as it is. A diff may show the whole
+  file as changed, or show a short pointer in the place of a large file.
+  If you trust the filter, put it in your own configuration
+  (`git config --global`).
+* What your own configuration names does run: `~/.gitconfig`, the
+  system's, and `GIT_CONFIG_COUNT`. Git LFS is usually there
+  (`git lfs install`). Such a program gets the project's files to read,
+  so it must be one that you trust with them.
+* If your own filter has only a `clean` program and the repository names
+  a `process` for the same filter, neither runs.
+* No hook, pager, external diff, `textconv`, signature program or
+  `core.fsmonitor` runs, not even your own.
+* Nothing is fetched. If a partial clone lacks an object, the command
+  ends with git's error.
+* A submodule is listed when it is at another commit. Changes inside it
+  are not looked for. Open a file in it and ask there.
+* A setting that names a file for git to read, such as
+  `core.excludesFile`, is left out when the file is a pipe or a device.
+
+pathlamp uses the repository of the nearest `.git` at or above the
+file. A directory that merely has the files of a repository in it, with
+no `.git`, is not one. To look into a bare repository, name it in
+`GIT_DIR`. With `GIT_DIR` set, git uses that repository. pathlamp does
+not pass on variables that name a program for git, such as
+`GIT_EXTERNAL_DIFF`, `GIT_PAGER` and `GIT_SSH_COMMAND`.
+
+If git cannot say what is configured, pathlamp does not go on, and the
+error is 1000 `git.failed`. This needs git 2.26 or later. If there is
+something to switch off, it needs git 2.31 or later.
+
+What remains: git still reads the project's files. A project with a
+pipe in the place of a `.gitignore` can make git wait; cancel the job
+then. On Windows, files in `.git` may name a path on another server,
+which git would contact.
 
 ## Inspecting
 

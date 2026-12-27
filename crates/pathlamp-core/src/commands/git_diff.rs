@@ -59,7 +59,9 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              added lines, without the second call; a file deleted from \
              the work tree as one hunk of removed lines; a binary file as \
              git's one `Binary files ... differ` line; an unchanged file \
-             as the one line `no changes`. The result is the document's \
+             as the one line `no changes`. No program that the \
+             repository's own configuration names is run, and nothing is \
+             fetched. The result is the document's \
              info, with the absolute `old_path` of a renamed file; \
              `truncated` is true when git's output was cut at 64 MiB. No \
              document is published as opened. With no `path` and no \

@@ -38,7 +38,9 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              replacing an earlier blame of the same file: one line block \
              per line of the file, with the commit's short id, the author \
              and the author date in front of it. A line not committed yet \
-             shows `00000000 Not Committed Yet`. The result is the \
+             shows `00000000 Not Committed Yet`. No program that the \
+             repository's own configuration names is run, and nothing is \
+             fetched. The result is the \
              document's info. No `doc.opened` is published for it. With no \
              `path` and no document, the error is 1001 `doc.no_current`; \
              standard input, a directory or a generated document is 1003 \
