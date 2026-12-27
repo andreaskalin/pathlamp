@@ -1,5 +1,5 @@
 //! When the message line says that the parser failed on the file: also of a
-//! reload under a prompt.
+//! reload under a prompt, and no longer than that file is shown.
 
 mod written_common;
 
@@ -61,4 +61,20 @@ fn a_file_that_is_good_again_when_the_prompt_is_gone_is_not_told_of() {
     changed(&mut v, "# A *b*\n");
     v.press(&["esc"]);
     assert!(!says(&mut v), "{}", v.status());
+}
+
+#[test]
+fn it_is_not_said_of_the_file_that_is_gone_to_by_a_command() {
+    panic_on("message-back");
+    let mut v = on("# message-back *b*\n");
+    let other = v.path("other.md");
+    v.ok("nav.goto", json!({"path": other}));
+    v.assert_shows("Other b");
+    for _ in 0..2 {
+        v.ok("nav.back", json!({}));
+        assert!(says(&mut v), "{}", v.status());
+        v.ok("nav.forward", json!({}));
+        v.assert_shows("Other b");
+        assert!(!says(&mut v), "{}", v.status());
+    }
 }
