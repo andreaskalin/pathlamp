@@ -17,6 +17,7 @@ use std::cmp::Reverse;
 use std::fmt::Write;
 use std::ops::Range;
 
+use pathlamp_layout::span_class;
 use pathlamp_model::{Block, BlockKind, Document, DocumentKind, Link, Span, SpanKind};
 use pathlamp_text::{Pos, Range as Source, TextStore};
 
@@ -107,8 +108,89 @@ pub struct Piece<'d> {
 /// The pieces of the text of `document`, a markdown document, that are not
 /// plain and are in `within`, cut to it: in the order of the text and apart,
 /// each of the innermost thing it is in.
-pub fn pieces(_document: &Document, _within: Range<usize>) -> Vec<Piece<'_>> {
-    Vec::new()
+pub fn pieces(document: &Document, within: Range<usize>) -> Vec<Piece<'_>> {
+    let mut finder = Finder {
+        within,
+        found: Vec::new(),
+    };
+    finder.in_blocks(&document.blocks);
+    finder.found
+}
+
+/// What text in a span is.
+#[derive(Clone, Copy)]
+struct Look<'d> {
+    class: &'d str,
+    linked: bool,
+}
+
+const PLAIN: Look<'static> = Look {
+    class: "text",
+    linked: false,
+};
+
+/// Finds the [`Piece`]s in `within`. What is before and after it is not
+/// looked at, but for some looks to find the place.
+struct Finder<'d> {
+    within: Range<usize>,
+    found: Vec<Piece<'d>>,
+}
+
+impl<'d> Finder<'d> {
+    fn add(&mut self, bytes: Range<usize>, look: Look<'d>) {
+        let bytes = bytes.start.max(self.within.start)..bytes.end.min(self.within.end);
+        if bytes.is_empty() || (look.class == "text" && !look.linked) {
+            return;
+        }
+        if let Some(last) = self.found.last_mut()
+            && (last.bytes.end, &*last.class, last.linked) == (bytes.start, look.class, look.linked)
+        {
+            last.bytes.end = bytes.end;
+            return;
+        }
+        self.found.push(Piece {
+            bytes,
+            class: Cow::from(look.class),
+            linked: look.linked,
+        });
+    }
+
+    fn in_blocks(&mut self, blocks: &'d [Block]) {
+        for block in on(blocks, self.within.clone(), |block| &block.source) {
+            self.in_spans(&block.spans, bytes_of(&block.source), PLAIN);
+            self.in_blocks(&block.children);
+        }
+    }
+
+    /// `spans`, which are all the spans in `bytes`, and what is around them
+    /// there, which is of `look`.
+    fn in_spans(&mut self, spans: &'d [Span], bytes: Range<usize>, look: Look<'d>) {
+        let mut at = bytes.start.max(self.within.start);
+        for span in on(spans, self.within.clone(), |span| &span.source) {
+            let source = bytes_of(&span.source);
+            self.add(at..source.start, look);
+            at = source.end;
+            let inner = Look {
+                class: span_class(span, look.class),
+                linked: look.linked || span.link.is_some(),
+            };
+            self.in_spans(&span.children, source, inner);
+        }
+        self.add(at..bytes.end, look);
+    }
+}
+
+fn bytes_of(source: &Source) -> Range<usize> {
+    source.start.offset..source.end.offset
+}
+
+/// Those of `items`, each written in its `source` and in the order of the
+/// text, that have something in `within`.
+fn on<T>(items: &[T], within: Range<usize>, source: fn(&T) -> &Source) -> impl Iterator<Item = &T> {
+    let first = items.partition_point(|item| source(item).end.offset <= within.start);
+    items[first..]
+        .iter()
+        .take_while(move |item| source(item).start.offset < within.end)
 }
 
 /// The links of `document`, each with the bytes it is written in, by where
