@@ -37,7 +37,7 @@ use pathlamp_git::marks::{MarkKind, Run, marks, runs};
 use pathlamp_model::DocumentKind;
 use serde_json::{Value, json};
 
-use super::git::{self, AskedRoots, Runner};
+use super::git::{self, AskedRoots, GitLimits, Runner};
 use super::git_diff::{FileChange, file_change};
 use super::open::Open;
 use crate::config_files::ConfigLoad;
@@ -129,6 +129,7 @@ pub(crate) fn sync(registry: &mut Registry) {
     let hold = registry
         .state::<Asked>()
         .and_then(|asked| asked.hold.clone());
+    let limits = registry.state::<GitLimits>().copied().unwrap_or_default();
     for want in start {
         let root = root_of(registry, &want.path);
         let asked = registry
@@ -141,7 +142,7 @@ pub(crate) fn sync(registry: &mut Registry) {
             return;
         };
         let (path, revision) = (want.path.clone(), want.revision);
-        let handle = spawn(jobs, want, root, hold.clone());
+        let handle = spawn(jobs, want, root, limits, hold.clone());
         if let (Some(job), Some(asked)) = (number(&handle.job), registry.state_mut::<Asked>()) {
             asked.jobs.insert(path, (revision, job));
         }
@@ -207,9 +208,15 @@ fn directory(path: &str) -> PathBuf {
 }
 
 /// Starts the job for `want`, a file in the work tree `root`.
-fn spawn(jobs: &mut Jobs, want: Wanted, root: PathBuf, hold: Option<Hold>) -> crate::jobs::Handle {
+fn spawn(
+    jobs: &mut Jobs,
+    want: Wanted,
+    root: PathBuf,
+    limits: GitLimits,
+    hold: Option<Hold>,
+) -> crate::jobs::Handle {
     let dir = directory(&want.path);
-    git::spawn_calls(jobs, COMMAND, dir, move |git| {
+    git::spawn_calls(jobs, COMMAND, dir, limits, move |git| {
         let result = work(git, &want, &root);
         if let Some(hold) = hold {
             hold();

@@ -26,11 +26,25 @@ pub(super) enum Purpose {
 pub(super) struct Patience {
     limits: GitLimits,
     purpose: Purpose,
+    /// The time since the start for a question, else since the last look.
+    passed: Duration,
+    last: Option<Look>,
+    /// The time without work of git's own.
+    still: Duration,
+    /// Of that, the time since a child was last seen.
+    alone: Duration,
 }
 
 impl Patience {
     pub(super) fn new(limits: GitLimits, purpose: Purpose) -> Patience {
-        Patience { limits, purpose }
+        Patience {
+            limits,
+            purpose,
+            passed: Duration::ZERO,
+            last: None,
+            still: Duration::ZERO,
+            alone: Duration::ZERO,
+        }
     }
 
     /// Whether it has run out now that `passed` has passed since the last
@@ -42,8 +56,38 @@ impl Patience {
         passed: Duration,
         look: impl FnOnce() -> Option<Look>,
     ) -> Option<Duration> {
-        let _ = (passed, look, self.limits, self.purpose);
-        None
+        self.passed += passed.min(LOOK);
+        if self.purpose == Purpose::Question {
+            let limit = self.limits.question;
+            return (self.passed >= limit).then_some(limit);
+        }
+        if self.passed < LOOK {
+            return None;
+        }
+        let passed = std::mem::take(&mut self.passed);
+        let last = std::mem::replace(&mut self.last, look());
+        let now = self.last?;
+        match last {
+            Some(last) if last.worked == now.worked => {
+                self.still += passed;
+                // A child seen last time ran for some of the time since.
+                if now.child_runs || last.child_runs {
+                    self.alone = Duration::ZERO;
+                } else {
+                    self.alone += passed;
+                }
+            }
+            _ => {
+                self.still = Duration::ZERO;
+                self.alone = Duration::ZERO;
+            }
+        }
+        let (waited, limit) = if now.child_runs {
+            (self.still, self.limits.helped)
+        } else {
+            (self.alone, self.limits.idle)
+        };
+        (waited >= limit).then_some(limit)
     }
 }
 
