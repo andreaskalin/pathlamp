@@ -481,6 +481,27 @@ Known limits:
 - XML entities are not resolved and no DTD is read: `&amp;` is shown
   as written.
 
+## Formulas in markdown
+
+A formula in TeX is known as one in a markdown file, wherever text can be:
+
+- `$x^2$` and `` $`x^2`$ `` within text;
+- `$$x^2$$`, which is a formula of its own when it is alone in its
+  paragraph, and can then go over many lines;
+- a fenced block in the language `math`.
+
+It is shown as it is written, in a colour of its own (the theme classes
+`math.inline` and `math.block`), and nothing in it is read as markdown:
+`$a_1 + b_1$` has no emphasis. A script finds its TeX in `doc.blocks`.
+
+Prices and shell variables are left alone: `$5 and $10`, `$HOME/bin:$PATH`
+and `kill $$ and $$` have no formula. A dollar sign opens one only when no
+letter or digit is right before it, and closes one only when no letter, digit,
+`{` or `(` is right after it; Chinese, Japanese and Korean letters can stand
+on both sides. There is no blank just inside the dollar signs, but for `$$`
+that begin a line and end one. `\$` is always a dollar sign, and in code
+there are no formulas. `\(…\)` and `\[…\]` are not read.
+
 ## Markdown as it is written
 
 A markdown file opens rendered: a link shows its text and not its target,
