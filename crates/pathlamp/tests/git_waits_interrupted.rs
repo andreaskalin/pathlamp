@@ -1,6 +1,7 @@
 //! Ctrl-C ends `pathlamp serve --headless` in a terminal, by the signal
 //! itself, and leaves no git behind that waits for a pipe
-//! (git-waits-on-a-pipe). The other ways to end are in `git_waits_ended`.
+//! (git-waits-on-a-pipe); and a client that waits for that git does not
+//! keep the server from ending. The other ways to end are in `git_waits_ended`.
 
 #![cfg(unix)]
 
@@ -12,15 +13,18 @@ mod git_waits_support;
 
 use std::fs;
 use std::os::unix::process::ExitStatusExt;
-use std::process::{Command, Stdio};
+use std::process::{Command, ExitStatus, Stdio};
 use std::time::{Duration, Instant};
 
 use git_support::{Repo, clear_git_variables};
 use git_waits_support::{Gits, SOON, pipe, put_git_in};
 use pathlamp_platform::signals::{Signal, send};
 
-#[test]
-fn the_server_leaves_no_git_after_sigint_and_ends_by_it() {
+/// Has `serve` start a git that waits, for a client that waits for its job
+/// if `client_waits`, and does `end` to the server; how it ended, and how
+/// long that took. No git is left then.
+#[track_caller]
+fn end_of_the_server(client_waits: bool, end: Signal) -> (ExitStatus, Duration) {
     let mut repo = Repo::new("int");
     let base = repo.base().to_owned();
     common::assert_fits(&base, "/run/pathlamp/t1.sock");
@@ -61,11 +65,38 @@ fn the_server_leaves_no_git_after_sigint_and_ends_by_it() {
         std::thread::sleep(Duration::from_millis(20));
     }
     gits.wait_for("status");
-    send(server.id(), Signal::Int).unwrap();
-    let signal = server.wait().unwrap().signal();
-    assert_eq!(
-        signal.map(|number| 128 + number),
-        Some(Signal::Int.exit_status())
-    );
-    gits.assert_none_left("the server, SIGINT");
+    let mut client = client_waits.then(|| {
+        let args = ["ctl", "--session", "t1", "git.status", "--wait"];
+        let client = pathlamp(&args).spawn().unwrap();
+        std::thread::sleep(Duration::from_millis(300));
+        client
+    });
+    let started = Instant::now();
+    send(server.id(), end).unwrap();
+    let status = server.wait().unwrap();
+    let took = started.elapsed();
+    gits.assert_none_left("the server");
+    if let Some(client) = &mut client {
+        client.wait().unwrap();
+    }
+    (status, took)
+}
+
+#[test]
+fn the_server_leaves_no_git_after_sigint_and_ends_by_it() {
+    let (status, _) = end_of_the_server(false, Signal::Int);
+    let told = status.signal().map(|number| 128 + number);
+    assert_eq!(told, Some(Signal::Int.exit_status()), "{status:?}");
+}
+
+/// The job does not end before the server does; at most the five seconds
+/// that every connection has to get its answer may pass.
+#[test]
+fn a_client_that_waits_for_a_git_does_not_keep_the_server() {
+    let (status, took) = end_of_the_server(true, Signal::Term);
+    assert_eq!(status.code(), Some(0), "{status:?}");
+    assert!(took < Duration::from_secs(8), "{took:?}");
+    let (status, took) = end_of_the_server(true, Signal::Hup);
+    assert_eq!(status.signal().map(|number| 128 + number), Some(129));
+    assert!(took < Duration::from_secs(2), "{took:?}");
 }
