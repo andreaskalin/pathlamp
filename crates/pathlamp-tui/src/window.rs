@@ -1053,28 +1053,37 @@ impl DocView {
     /// on each side, and as much again from there. That is what a window placed
     /// for any screen in the first of the two holds. So when the reader goes to
     /// such a screen and back nothing is dropped that the next step needs, also
-    /// where one piece is longer than all of [`REACH`].
+    /// where one piece is longer than all of [`REACH`]: the piece that each
+    /// ends in counts whole.
     fn near(&self, shown: &Range<usize>) -> Range<usize> {
-        let back = |piece| self.reach_back(piece, REACH);
+        let back = |piece| self.first_within(piece, REACH).saturating_sub(1);
         let on = |piece| self.reach_on(piece, REACH);
         back(back(shown.start))..on(on(shown.end))
     }
 
-    /// The first of the pieces that `bytes` of source before piece `piece` are
-    /// in, the piece before it at least.
+    /// The first piece from which the source to piece `piece` is no more
+    /// than `bytes`, the piece before `piece` at least.
     fn reach_back(&self, piece: usize, bytes: usize) -> usize {
+        let first = self.first_within(piece, bytes);
+        first.min(piece.saturating_sub(1))
+    }
+
+    /// The first piece from which the source to piece `piece` is no more
+    /// than `bytes`, or `piece`.
+    fn first_within(&self, piece: usize, bytes: usize) -> usize {
         let Some(end) = self.piece_start(piece) else {
-            return piece.saturating_sub(1);
+            return piece;
         };
         let far = |before| {
             self.piece_start(before)
                 .is_none_or(|start| end - start > bytes)
         };
-        partition_point(0..piece, far).saturating_sub(1)
+        partition_point(0..piece, far)
     }
 
     /// The end of the pieces that `bytes` of source from piece `piece` on are
-    /// in, that piece at least, as far as the document has them.
+    /// in, the last whole, that piece at least, as far as the document has
+    /// them.
     fn reach_on(&self, piece: usize, bytes: usize) -> usize {
         let Some(start) = self.piece_start(piece) else {
             return self.blocks;
