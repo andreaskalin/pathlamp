@@ -137,7 +137,14 @@ fn take_marked(screen: &mut Screen, area: Rect) -> Vec<Rect> {
 
 #[cfg(test)]
 mod tests {
+    use pathlamp_core::Session;
+    use pathlamp_layout::Glyphs;
+    use pathlamp_term::{Overrides, detect};
+    use serde_json::json;
+
     use super::*;
+    use crate::view::render_screen;
+    use crate::{Client, Event, EventLoop, Size, Viewing};
 
     fn room(x: i32, y: i32, cols: u16, rows: u16) -> Room {
         Room {
@@ -158,5 +165,46 @@ mod tests {
         Rooms::new(&[room(2, 0, 2, 1)], area).mark(&mut buffer, (0, 0), 0, 0..6);
         let symbols: Vec<&str> = buffer.content.iter().map(|cell| cell.symbol()).collect();
         assert_eq!(symbols, ["a", " ", MARK, MARK, " ", "b"]);
+    }
+
+    /// Such a line is drawn on a row of its own first.
+    #[test]
+    fn a_room_beside_a_line_scrolled_sideways_is_seen_too() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().canonicalize().unwrap().join("a.txt");
+        let tens = |count| "abcdefghij".repeat(count);
+        std::fs::write(&path, format!("{}\n{}\n", tens(8), tens(9))).unwrap();
+        let mut session = Session::with_extensions(&[crate::register]);
+        session.set_cache_dir(None);
+        let caps = detect(&|_| None, &Overrides::default()).caps;
+        let size = Size {
+            width: 20,
+            height: 6,
+        };
+        let mut view = EventLoop::new(session, Client::new_virtual(caps), size);
+        view.open(path.to_str().unwrap(), Glyphs::Unicode).unwrap();
+        for (method, params) in [
+            ("config.set", json!({"name": "view.wrap", "value": false})),
+            ("view.hscroll", json!({"offset": 70})),
+        ] {
+            let command = Event::Command {
+                method: method.into(),
+                params,
+                reply: None,
+            };
+            view.sender().send(command).unwrap();
+            view.turn().unwrap();
+        }
+        // Ends right of the text, which has ten columns left there.
+        view.view_mut().set_rooms(vec![room(5, 0, 10, 2)]);
+        let screen = render_screen(view.view_mut(), size);
+        let row: String = (0..20).map(|x| screen.buffer[(x, 1)].symbol()).collect();
+        assert_eq!(row.trim_end(), "abcde");
+        let [placement] = screen.pictures() else {
+            panic!("{:?}", screen.pictures());
+        };
+        let part = placement.part;
+        assert_eq!((placement.x, placement.y), (5, 1));
+        assert_eq!((part.x, part.y, part.cols, part.rows), (0, 0, 10, 2));
     }
 }
