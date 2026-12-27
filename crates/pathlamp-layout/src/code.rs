@@ -112,7 +112,7 @@ use crate::map::Unit;
 use crate::{BlockMode, CodeLayout, Glyphs, Run};
 use pathlamp_draw::{Role, TextDrawing};
 use pathlamp_model::{Block, BlockKind};
-use pathlamp_text::{WidthOptions, graphemes, joins, sanitise, width_of};
+use pathlamp_text::{WidthOptions, byte_order_mark_len, graphemes, joins, sanitise, width_of};
 
 /// The narrowest layout width that is framed, with one-cell borders.
 const MIN_FRAME: usize = 6;
@@ -408,9 +408,12 @@ enum Step {
 
 /// The container prefix on the line the block starts on: the text
 /// before the block, as steps to take off the lines that follow (a list
-/// marker is indentation on the lines after its own).
+/// marker is indentation on the lines after its own). A byte order mark
+/// is no part of it.
 fn container_prefix(text: &str, start: usize) -> Vec<Step> {
-    let line_start = text[..start].rfind('\n').map_or(0, |i| i + 1);
+    let line_start = text[..start]
+        .rfind('\n')
+        .map_or_else(|| byte_order_mark_len(text).min(start), |i| i + 1);
     let mut steps: Vec<Step> = Vec::new();
     for c in text[line_start..start].chars() {
         match (c, steps.last_mut()) {
