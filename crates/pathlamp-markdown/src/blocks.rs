@@ -11,7 +11,7 @@ use pathlamp_text::{Pos, PosSpec, Range, TextStore, WidthOptions, byte_order_mar
 
 use crate::formulas::{self, Formulas, Leaves};
 use crate::stand_ins::StandIns;
-use crate::{MAX_DEPTH, labels, options};
+use crate::{MAX_DEPTH, labels, limit, options};
 
 /// What [`blocks`] found: the block tree and the front matter range.
 pub(crate) struct Parsed {
@@ -43,6 +43,12 @@ pub(crate) fn blocks(text: &TextStore) -> Parsed {
             end: ctx.pos(matter.end),
         }),
     };
+    let marks = limit::past(&input, front_matter.as_ref().map_or(0, |matter| matter.end));
+    if !marks.is_empty() {
+        limit::hide(&input, &marks, &mut ctx.stand_ins);
+        ctx.stand_ins.put_in(&mut input, &marks);
+        ctx.stand_ins.put_in(ctx.read.to_mut(), &marks);
+    }
     let arena = Arena::new();
     let root = comrak::parse_document(&arena, &input, &options());
     if input.contains('$') {
@@ -53,7 +59,8 @@ pub(crate) fn blocks(text: &TextStore) -> Parsed {
         if ctx.formulas.all.is_empty() {
             break;
         }
-        let drawn = formulas::draw(&input, &ctx.formulas.all);
+        let mut drawn = formulas::draw(&input, &ctx.formulas.all);
+        ctx.stand_ins.put_in(&mut drawn, &marks);
         let arena = Arena::new();
         let root = comrak::parse_document(&arena, &drawn, &options());
         ctx.read = drawn.into();
@@ -276,11 +283,12 @@ fn stand_for_pairs(s: &str, paired: char) -> String {
 pub(crate) struct Ctx<'t> {
     pub(crate) text: &'t TextStore,
     /// The text as comrak reads it, byte for byte: a NUL is a space, a
-    /// `\\|` is `paired`, and some labels have `stand_ins`.
+    /// `\\|` is `paired`, and some labels and marks have `stand_ins`.
     pub(crate) read: Cow<'t, str>,
     /// What stands for a `\\|` in `read` (see [`stand_in`]).
     pub(crate) paired: Option<char>,
-    /// What stands for white space in the labels of footnotes in `read`.
+    /// What stands in `read` for white space in the labels of footnotes, and
+    /// for the marks past a limit.
     pub(crate) stand_ins: StandIns,
     /// The formulas within text, in order; `read` has their images.
     pub(crate) formulas: Formulas,

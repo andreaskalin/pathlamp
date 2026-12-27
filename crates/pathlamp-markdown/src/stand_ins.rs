@@ -27,10 +27,17 @@ impl StandIns {
     }
 
     /// Puts what stands for it in the place of each byte of `text` at `places`
-    /// that something stands for.
-    #[allow(dead_code)]
+    /// that something stands for, all of them ASCII.
     pub(crate) fn put_in(&self, text: &mut String, places: &[usize]) {
-        let _ = (text, places);
+        let mut bytes = std::mem::take(text).into_bytes();
+        for &at in places {
+            let written = char::from(bytes[at]);
+            let own = self.0.iter().find(|(_, own)| *own == written);
+            if let Some((stand_in, _)) = own {
+                bytes[at] = *stand_in as u8;
+            }
+        }
+        *text = String::from_utf8(bytes).expect("an ASCII character is in the place of another");
     }
 
     /// Puts back in `text` what is written.

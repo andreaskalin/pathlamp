@@ -14,6 +14,7 @@
 
 use crate::stand_ins::{Free, StandIns};
 use pathlamp_text::byte_order_mark_len;
+use std::ops::RangeInclusive;
 
 /// The most marks of a line (`>`, `-`, `1.`, `[^a]:`) that open or go on with
 /// a block, whatever the indent before them.
@@ -28,15 +29,154 @@ const LEVELS: usize = 48;
 /// The last byte of each mark of `text` that is the first past a limit on its
 /// line, from the byte `from` on: the end of the front matter, which has none.
 pub(crate) fn past(text: &str, from: usize) -> Vec<usize> {
-    let _ = (text, from, MARKS, LEVELS, byte_order_mark_len(text));
-    Vec::new()
+    let mut start = from.max(byte_order_mark_len(text));
+    let mut places = Vec::new();
+    for line in text[start..].split_inclusive(['\n', '\r']) {
+        let marks = line.trim_end_matches(['\n', '\r']);
+        places.extend(past_in(marks).map(|at| start + at));
+        start += line.len();
+    }
+    places
 }
 
-/// What stands for each byte of `text` at `places`, added to `stand_ins`.
-/// `None` if the text has too many of the candidates itself.
+/// The last byte of the first mark past a limit in `line`.
+fn past_in(line: &str) -> Option<usize> {
+    let (mut marks, mut levels) = (0, 0);
+    let mut place = Place { at: 0, column: 0 };
+    // No thematic break starts before this byte.
+    let mut no_break = 0;
+    loop {
+        let text = place.after_blanks(line);
+        let rest = &line[text.at..];
+        if text.at >= no_break {
+            let (len, is_break) = thematic_break(rest);
+            if is_break {
+                return None;
+            }
+            no_break = text.at + len;
+        }
+        let len = mark(rest)?;
+        marks += 1;
+        levels += 1 + (text.column - place.column) / 2;
+        if marks > MARKS || levels > LEVELS {
+            return Some(text.at + len - 1);
+        }
+        let after = Place {
+            at: text.at + len,
+            column: text.column + rest[..len].chars().count(),
+        };
+        let next = after.after_blanks(line);
+        let blanks = next.column - after.column;
+        // Those that are the mark's own.
+        let own = match rest.as_bytes()[0] {
+            b'>' => blanks.min(1),
+            b'[' => blanks,
+            _ if next.at == line.len() || blanks > 4 => blanks.min(1),
+            _ => blanks,
+        };
+        place = after.on(line, own);
+    }
+}
+
+/// A place in a line.
+#[derive(Clone, Copy)]
+struct Place {
+    at: usize,
+    /// Within the tab at `at`, if a part of that is passed over.
+    column: usize,
+}
+
+impl Place {
+    fn after_blanks(self, line: &str) -> Place {
+        self.on(line, usize::MAX)
+    }
+
+    /// After as many `columns` of the blanks that are here.
+    fn on(mut self, line: &str, columns: usize) -> Place {
+        let to = self.column.saturating_add(columns);
+        while self.column < to
+            && let Some(blank @ (b' ' | b'\t')) = line.as_bytes().get(self.at)
+        {
+            let next = match blank {
+                b'\t' => (self.column / 4 + 1) * 4,
+                _ => self.column + 1,
+            };
+            self.column = next.min(to);
+            self.at += usize::from(next <= to);
+        }
+        self
+    }
+}
+
+/// The length of the mark that `rest`, a part of a line up to its end, starts
+/// with.
+fn mark(rest: &str) -> Option<usize> {
+    let bytes = rest.as_bytes();
+    let is_blank = |at: usize| matches!(bytes.get(at), None | Some(b' ' | b'\t'));
+    match bytes.first()? {
+        b'>' => Some(1),
+        b'-' | b'+' | b'*' => is_blank(1).then_some(1),
+        b'0'..=b'9' => {
+            let digits = bytes.iter().take(10).take_while(|b| b.is_ascii_digit());
+            let digits = digits.count();
+            let is_mark = digits < 10
+                && matches!(bytes.get(digits), Some(b'.' | b')'))
+                && is_blank(digits + 1);
+            is_mark.then_some(digits + 1)
+        }
+        b'[' => {
+            let label = rest.strip_prefix("[^")?;
+            let end = label.find([']', ' ', '\t'])?;
+            (end > 0 && label[end..].starts_with("]:")).then_some(end + 4)
+        }
+        _ => None,
+    }
+}
+
+/// How many bytes at the start of `rest`, a part of a line up to its end,
+/// could be of one thematic break, and whether they are one. If not, none
+/// starts in them.
+fn thematic_break(rest: &str) -> (usize, bool) {
+    let Some(&first @ (b'-' | b'*' | b'_')) = rest.as_bytes().first() else {
+        return (0, false);
+    };
+    let own = [char::from(first), ' ', '\t'];
+    let len = rest.len() - rest.trim_start_matches(own).len();
+    let count = rest[..len].bytes().filter(|&b| b == first).count();
+    (len, len == rest.len() && count >= 3)
+}
+
+/// The punctuation that means nothing in markdown at the start of a line, with
+/// the names of the entities that show it. It is taken first: what is beside
+/// a mark is then emphasis or not as beside the mark itself.
+const PUNCTUATION: [(char, &[&str]); 5] = [
+    ('{', &["&lcub;", "&lbrace;"]),
+    ('}', &["&rcub;", "&rbrace;"]),
+    ('%', &["&percnt;"]),
+    (';', &["&semi;"]),
+    (',', &["&comma;"]),
+];
+
+/// The control characters that are no white space.
+const CONTROLS: [RangeInclusive<char>; 3] =
+    ['\u{1}'..='\u{8}', '\u{e}'..='\u{1f}', '\u{7f}'..='\u{7f}'];
+
+/// Finds what stands for each byte of `text` at `places`, for
+/// [`StandIns::put_in`]. `None` if the text has too many of the candidates
+/// itself.
 pub(crate) fn hide(text: &str, places: &[usize], stand_ins: &mut StandIns) -> Option<()> {
-    let _ = (text, places, stand_ins, Free::beside(text));
-    None
+    let mut free = Free::beside(text);
+    let is_named = |names: &[&str]| names.iter().any(|name| text.contains(name));
+    let punctuation = PUNCTUATION.iter().filter(|(_, names)| !is_named(names));
+    let candidates: Vec<char> = punctuation
+        .map(|&(c, _)| c)
+        .chain(CONTROLS.into_iter().flatten())
+        .collect();
+    for &at in places {
+        let written = char::from(text.as_bytes()[at]);
+        stand_ins.of(written, candidates.iter().copied(), &mut free)?;
+    }
+    Some(())
 }
 
 #[cfg(test)]
@@ -216,10 +356,8 @@ mod tests {
 
     #[test]
     fn there_can_be_no_stand_in() {
-        let all: String = (1..=127)
-            .filter(|b| !(b'0'..=b'z').contains(b))
-            .map(char::from)
-            .collect();
+        let is_other = |b: &u8| !b.is_ascii_alphanumeric();
+        let all: String = (1..=127).filter(is_other).map(char::from).collect();
         let text = format!("{}> {all}", ">".repeat(MARKS));
         assert!(hide(&text, &past(&text, 0), &mut StandIns::default()).is_none());
     }
