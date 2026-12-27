@@ -74,6 +74,13 @@ fn prices_and_variables_hold_no_formula() {
         "$$x $$ b",
         "$$ x $$.",
         "kill $$ and $$",
+        "$$ x $$ and more",
+        "a\n$$ x $$ and\nmore",
+        "a\nb $$ x $$\nmore",
+        "a\n$$\nx\n$$ and more",
+        "a $$\nx\n$$\nmore",
+        "# $$ x $$ b",
+        "| a $$ x $$ |\n|---|\n| $$ x $$ b |\n",
         "kill $$ $HOME $$",
         "echo $$ >a.$$ ; rm a.$$",
         // One dollar sign, and none that is closed.

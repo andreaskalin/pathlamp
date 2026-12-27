@@ -64,7 +64,8 @@ pub fn restored(text: &str) -> String {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Form {
-    /// `$…$`, `` $`…`$ ``, or `$$…$$` with something beside it.
+    /// `$…$`, `` $`…`$ ``, or `$$…$$` with something beside it in its
+    /// paragraph.
     Inline,
     /// `$$…$$` alone in its paragraph.
     Alone,
@@ -216,6 +217,9 @@ enum Part {
     Table(Vec<Vec<Line>>),
     /// `$$…$$` alone, its lines, and whether the marks have lines of their own.
     Alone(Vec<&'static str>, bool),
+    /// The same on lines of its own right under a line of text, and right
+    /// above one or not.
+    Under(Vec<&'static str>, bool),
     /// A `math` fence.
     Fenced(Vec<&'static str>),
     /// What holds no formula, whatever is written in it.
@@ -263,6 +267,7 @@ fn part() -> impl Strategy<Value = Part> {
         4 => line().prop_map(Part::Paragraph),
         1 => line().prop_map(Part::Heading),
         2 => (lines(), any::<bool>()).prop_map(|(tex, own)| Part::Alone(tex, own)),
+        1 => (lines(), any::<bool>()).prop_map(|(tex, above)| Part::Under(tex, above)),
         1 => lines().prop_map(Part::Fenced),
         1 => one_of(&OTHER).prop_map(Part::Other),
         1 => line().prop_map(Part::Alert),
@@ -479,6 +484,13 @@ impl Writer {
                 }
             }
             Part::Alone(tex, own) => self.formula(Form::Alone, "$$", tex, "$$", *own),
+            Part::Under(tex, above) => {
+                self.ordinary("costs $5\n");
+                self.formula(Form::Inline, "$$", tex, "$$", true);
+                if *above {
+                    self.ordinary("\nor $6");
+                }
+            }
             Part::Fenced(tex) => {
                 let start = self.written.md.len();
                 self.written.md.push_str("```math");
