@@ -92,6 +92,10 @@
 //! * comrak ends a cell at the pipe of a `\\|`, and what is then a cell too
 //!   many is not shown. It is given one other character of three bytes for a
 //!   `\\|`, which is put back in what it reads.
+//! * comrak panics on a footnote that refers to itself if its label starts or
+//!   ends with white space other than a blank, a tab or a line end. It is
+//!   given other characters of the same length for that white space, which
+//!   are put back in what it reads (see the `labels` module).
 //! * comrak takes the link reference definitions at the start of a paragraph
 //!   or a setext heading out of it. It is asked to leave them in the tree, and
 //!   the block starts at the first of them; its spans start after the last. It
@@ -111,7 +115,6 @@
 mod blocks;
 mod forced;
 mod inlines;
-#[cfg_attr(not(test), allow(dead_code))]
 mod labels;
 mod links;
 mod net;

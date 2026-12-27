@@ -27,7 +27,7 @@ impl StandIns {
             return None;
         }
         let mut stand_ins = StandIns::default();
-        let mut free = Free::default();
+        let mut free = Free::beside(text);
         let mut read = String::with_capacity(text.len());
         for part in text.split_inclusive(']') {
             let last = part.rfind(OPEN).filter(|_| part.ends_with(']'));
@@ -113,12 +113,27 @@ const UNUSUAL: [&[RangeInclusive<char>]; 3] = [
 ];
 
 /// The unusual characters that can still be taken.
-#[derive(Default)]
 struct Free {
     taken: HashSet<char>,
 }
 
 impl Free {
+    /// Those that `text` does not have, not as an entity either.
+    fn beside(text: &str) -> Free {
+        let entities = text.split("&#").skip(1).filter_map(|entity| {
+            let (digits, radix) = match entity.strip_prefix(['x', 'X']) {
+                Some(digits) => (digits, 16),
+                None => (entity, 10),
+            };
+            let end = digits.find(|c: char| !c.is_digit(radix));
+            let code = u32::from_str_radix(&digits[..end.unwrap_or(digits.len())], radix);
+            code.ok().and_then(char::from_u32)
+        });
+        Free {
+            taken: text.chars().chain(entities).collect(),
+        }
+    }
+
     /// One of `len` bytes, taken now.
     fn next(&mut self, len: usize) -> Option<char> {
         let mut unusual = UNUSUAL.get(len - 1)?.iter().cloned().flatten();

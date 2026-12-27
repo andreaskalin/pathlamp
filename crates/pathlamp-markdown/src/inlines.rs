@@ -203,7 +203,7 @@ impl Ctx<'_> {
     /// text but that of an autolink.
     fn text_of(&self, node: Node<'_>, t: &str) -> String {
         if self.paired.is_none() {
-            return t.to_string();
+            return self.written(t);
         }
         let is_autolink = |link: Node<'_>| {
             let ast = link.data();
