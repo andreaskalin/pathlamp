@@ -370,7 +370,7 @@ impl<'a> Runner<'a> {
     fn settings_put(&self, repository: &Repository) -> Result<Variables, Error> {
         let failed = |message: &str| Error::internal("git.failed", message);
         let heard = (HEARD.into(), "true".into());
-        let mut variables = numbered(vec![heard]);
+        let mut variables = numbered(vec![heard]).unwrap_or_default();
         variables.extend_from_slice(&repository.variables);
         let listed = self.succeed(&settings_call(), variables)?;
         let settings = parse_settings(&listed.bytes)
@@ -382,6 +382,19 @@ impl<'a> Runner<'a> {
         if put.is_empty() {
             return Ok(Vec::new());
         }
+        let put: Option<Vec<(OsString, OsString)>> = put
+            .into_iter()
+            .map(|(key, value)| Some((paths::os_string(key)?, paths::os_string(value)?)))
+            .collect();
+        let put = put.ok_or_else(|| failed("a setting of this repository is not text"))?;
+        // Before the question of git's age: without a count to go on from,
+        // git was not given the setting that tells it.
+        let put = numbered(put).ok_or_else(|| {
+            failed(
+                "this repository's configuration could name a program, and pathlamp cannot \
+                 switch that off: GIT_CONFIG_COUNT in the environment is not a plain number",
+            )
+        })?;
         let hears = |setting: &pathlamp_git::settings::Setting| {
             setting.readers && setting.key == HEARD.as_bytes()
         };
@@ -391,25 +404,18 @@ impl<'a> Runner<'a> {
                  or later can be told not to run",
             ));
         }
-        let put: Option<Vec<(OsString, OsString)>> = put
-            .into_iter()
-            .map(|(key, value)| Some((paths::os_string(key)?, paths::os_string(value)?)))
-            .collect();
-        put.map(numbered)
-            .ok_or_else(|| failed("a setting of this repository is not text"))
+        Ok(put)
     }
 }
 
 /// `settings` as numbered variables, after those of the reader's
-/// environment. None when git will refuse the reader's.
-fn numbered(settings: Vec<(OsString, OsString)>) -> Variables {
+/// environment. `None` when the reader's count is not a number to go on
+/// from; git takes some of those, such as one after a space.
+fn numbered(settings: Vec<(OsString, OsString)>) -> Option<Variables> {
     let count = std::env::var_os("GIT_CONFIG_COUNT").unwrap_or_default();
-    let count = match count.to_str() {
-        Some("") => Some(0),
-        text => text.and_then(|text| text.parse::<usize>().ok()),
-    };
-    let Some(first) = count else {
-        return Vec::new();
+    let first = match count.to_str()? {
+        "" => 0,
+        text => text.parse::<usize>().ok()?,
     };
     let all = first.saturating_add(settings.len()).to_string();
     let mut variables = vec![("GIT_CONFIG_COUNT".into(), Some(all.into()))];
@@ -417,7 +423,7 @@ fn numbered(settings: Vec<(OsString, OsString)>) -> Variables {
         variables.push((format!("GIT_CONFIG_KEY_{number}").into(), Some(key)));
         variables.push((format!("GIT_CONFIG_VALUE_{number}").into(), Some(value)));
     }
-    variables
+    Some(variables)
 }
 
 /// Whether git, which takes the name `value` from a setting as one in
