@@ -24,10 +24,13 @@ pub(super) enum Token<'a> {
 const MAX_EXPANDED: usize = 200_000;
 
 /// The commands that define.
-const DEFINITIONS: [&str; 6] = [
+const DEFINITIONS: [&str; 9] = [
     "DeclareMathOperator",
     "def",
     "definecolor",
+    "gdef",
+    "global",
+    "let",
     "newcommand",
     "providecommand",
     "renewcommand",
@@ -200,15 +203,26 @@ impl<'a> Definitions<'a> {
             return Ok(());
         }
         source.skip_blanks();
+        let how = match how {
+            "gdef" => "def",
+            // All definitions are global here.
+            "global" => match source.take() {
+                Some(Token::Command("def" | "gdef")) => "def",
+                Some(Token::Command("let")) => "let",
+                _ => return Err(NotDrawn::Invalid),
+            },
+            how => how,
+        };
+        if how == "let" {
+            let (name, body) = same(source)?;
+            return self.insert(name, 0, None, vec![body], met);
+        }
         let starred = how != "def" && source.take_if(Token::Sign('*'));
         let name = source.argument()?;
         let mut name = name.iter().filter(|token| **token != Token::Blank);
         let (Some(Token::Command(name)), None) = (name.next(), name.next()) else {
             return Err(NotDrawn::Invalid);
         };
-        if !name.starts_with(|c: char| c.is_ascii_alphabetic()) {
-            return Err(NotDrawn::Invalid);
-        }
         let (mut arguments, mut default) = (0, None);
         match how {
             "def" => arguments = numbered(source)?,
@@ -224,9 +238,6 @@ impl<'a> Definitions<'a> {
             return Err(NotDrawn::Invalid);
         }
         let mut body = with_arguments(&source.argument()?, arguments);
-        if body.iter().any(is_definition) {
-            return Err(NotDrawn::Invalid);
-        }
         if how == "DeclareMathOperator" {
             let star = starred.then_some(Token::Sign('*'));
             let before = [Token::Command("operatorname")].into_iter().chain(star);
@@ -238,11 +249,28 @@ impl<'a> Definitions<'a> {
             self.stretch = Some(number::written(stretch.ok_or(NotDrawn::Invalid)?));
             return Ok(());
         }
-        let known = self.macros.get(name);
-        if how == "providecommand" && (known.is_some() || list::command(name).is_some()) {
+        let is_known = self.macros.contains_key(name) || list::command(name).is_some();
+        if how == "providecommand" && is_known {
             return Ok(());
         }
-        if met.contains(name) || known.is_some_and(|known| !known.built_in) {
+        self.insert(name, arguments, default, body, met)
+    }
+
+    /// Adds a macro that is defined once, before its use.
+    fn insert(
+        &mut self,
+        name: &'a str,
+        arguments: usize,
+        default: Option<Vec<Token<'a>>>,
+        body: Vec<Token<'a>>,
+        met: &BTreeSet<&str>,
+    ) -> Result<(), NotDrawn> {
+        let known = self.macros.get(name);
+        if !name.starts_with(|c: char| c.is_ascii_alphabetic())
+            || body.iter().any(is_definition)
+            || met.contains(name)
+            || known.is_some_and(|known| !known.built_in)
+        {
             return Err(NotDrawn::Invalid);
         }
         let new = Macro {
@@ -297,6 +325,20 @@ impl<'a> Definitions<'a> {
 
 fn is_definition(token: &Token) -> bool {
     matches!(token, Token::Command(name) if DEFINITIONS.contains(name))
+}
+
+/// What `\let` is given: a name, and the command it is another name of.
+fn same<'a>(source: &mut Source<'a>) -> Result<(&'a str, Token<'a>), NotDrawn> {
+    let Some(Token::Command(name)) = source.take() else {
+        return Err(NotDrawn::Invalid);
+    };
+    source.skip_blanks();
+    source.take_if(Token::Sign('='));
+    source.skip_blanks();
+    match source.take() {
+        Some(command @ Token::Command(_)) => Ok((name, command)),
+        _ => Err(NotDrawn::Invalid),
+    }
 }
 
 /// How many arguments `\def` is given before its body: `#1#2`, in order.

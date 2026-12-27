@@ -97,6 +97,52 @@ pub(super) const MONO: Style = Style {
     ..PLAIN
 };
 
+/// The binary operators.
+const OPERATORS: &str = "\
+     cdot times div pm mp ast star circ bullet cup cap setminus smallsetminus oplus ominus \
+     otimes odot oslash wedge land vee lor diamond bigcirc triangleleft triangleright amalg \
+     uplus sqcup sqcap boxplus boxminus boxtimes boxdot circleddash circledast circledcirc And \
+     bigtriangleup bigtriangledown wr intercal ltimes rtimes leftthreetimes rightthreetimes \
+     barwedge veebar curlywedge curlyvee Cap doublecap Cup doublecup dotplus divideontimes \
+     centerdot lhd rhd unlhd unrhd doublebarwedge dag dagger ddag ddagger";
+
+const RELATIONS: &str = "\
+     le leq ge geq leqslant geqslant ne neq approx coloneqq coloneq eqqcolon eqcolon Coloneqq \
+     vcentcolon ratio dblcolon coloncolon colonequals equalscolon equiv sim simeq cong propto ll \
+     gg doteq in notin ni owns subset supset subseteq supseteq subsetneq nsubseteq perp parallel \
+     nparallel mid nmid models vdash asymp prec succ triangleq succeq preceq lesssim gtrsim \
+     lessgtr vDash Vdash sqsubseteq sqsupseteq sqsubset sqsupset bowtie smile frown multimap \
+     dashv Join lessapprox gtrapprox lesseqgtr gtreqless gtreqqless lesseqqgtr gtrless leqq geqq \
+     lll llless ggg gggtr shortmid shortparallel vartriangleleft vartriangleright trianglelefteq \
+     trianglerighteq preccurlyeq succcurlyeq precsim succsim precapprox succapprox curlyeqprec \
+     curlyeqsucc eqslantless eqslantgtr lessdot gtrdot Vvdash Subset Supset eqcirc circeq bumpeq \
+     Bumpeq thickapprox thicksim approxeq backsim backsimeq eqsim risingdotseq fallingdotseq \
+     doteqdot Doteq between pitchfork varpropto smallsmile smallfrown supsetneq varsupsetneq \
+     varsubsetneq subsetneqq varsubsetneqq supsetneqq varsupsetneqq subseteqq supseteqq \
+     backepsilon therefore because lt gt";
+
+/// The relations that are struck out.
+const NEGATED: &str = "\
+     nless ngtr nleq nleqslant nleqq ngeq ngeqslant ngeqq lneq gneq lneqq lvertneqq gneqq \
+     gvertneqq lnsim gnsim lnapprox gnapprox nprec nsucc npreceq nsucceq precneqq succneqq \
+     precnsim succnsim precnapprox succnapprox nsim ncong nshortmid nshortparallel nvdash nvDash \
+     nVdash nVDash ntriangleleft ntriangleright ntrianglelefteq ntrianglerighteq nsupseteq \
+     nsupseteqq nsubseteqq";
+
+const ARROWS: &str = "\
+     to rightarrow gets leftarrow leftrightarrow Rightarrow Leftarrow Leftrightarrow implies \
+     impliedby iff longrightarrow longleftarrow longleftrightarrow Longrightarrow Longleftarrow \
+     Longleftrightarrow mapsto longmapsto uparrow downarrow updownarrow Uparrow Downarrow \
+     Updownarrow nearrow searrow nwarrow swarrow rightleftharpoons leftrightharpoons \
+     rightharpoonup leftharpoonup rightharpoondown leftharpoondown rightleftarrows \
+     leftrightarrows hookrightarrow hookleftarrow leadsto rightsquigarrow leftrightsquigarrow Lsh \
+     Rsh looparrowleft looparrowright rightarrowtail leftarrowtail upuparrows downdownarrows \
+     Lleftarrow Rrightarrow upharpoonright restriction upharpoonleft downharpoonright \
+     downharpoonleft dashrightarrow dashleftarrow curvearrowright curvearrowleft \
+     twoheadrightarrow twoheadleftarrow rightrightarrows leftleftarrows circlearrowright \
+     circlearrowleft nleftarrow nrightarrow nleftrightarrow nLeftarrow nRightarrow \
+     nLeftrightarrow";
+
 const COMMANDS: &[(Takes, &str)] = &[
     // Greek.
     (
@@ -107,57 +153,11 @@ const COMMANDS: &[(Takes, &str)] = &[
          Epsilon Zeta Eta Iota Kappa Mu Nu Omicron Rho Tau Chi varGamma varDelta varTheta \
          varLambda varXi varPi varSigma varUpsilon varPhi varPsi varOmega",
     ),
-    // Binary operators.
-    (
-        Takes::Nothing,
-        "cdot times div pm mp ast star circ bullet cup cap setminus smallsetminus oplus ominus \
-         otimes odot oslash wedge land vee lor diamond bigcirc triangleleft triangleright amalg \
-         uplus sqcup sqcap boxplus boxminus boxtimes boxdot circleddash circledast circledcirc And \
-         bigtriangleup bigtriangledown wr intercal ltimes rtimes leftthreetimes rightthreetimes \
-         barwedge veebar curlywedge curlyvee Cap doublecap Cup doublecup dotplus divideontimes \
-         centerdot lhd rhd unlhd unrhd doublebarwedge dag dagger ddag ddagger",
-    ),
-    // Relations.
-    (
-        Takes::Nothing,
-        "le leq ge geq leqslant geqslant ne neq approx coloneqq coloneq eqqcolon eqcolon Coloneqq \
-         vcentcolon ratio dblcolon coloncolon colonequals equalscolon equiv sim simeq cong propto ll \
-         gg doteq in notin ni owns subset supset subseteq supseteq subsetneq nsubseteq perp parallel \
-         nparallel mid nmid models vdash asymp prec succ triangleq succeq preceq lesssim gtrsim \
-         lessgtr vDash Vdash sqsubseteq sqsupseteq sqsubset sqsupset bowtie smile frown multimap \
-         dashv Join lessapprox gtrapprox lesseqgtr gtreqless gtreqqless lesseqqgtr gtrless leqq geqq \
-         lll llless ggg gggtr shortmid shortparallel vartriangleleft vartriangleright trianglelefteq \
-         trianglerighteq preccurlyeq succcurlyeq precsim succsim precapprox succapprox curlyeqprec \
-         curlyeqsucc eqslantless eqslantgtr lessdot gtrdot Vvdash Subset Supset eqcirc circeq bumpeq \
-         Bumpeq thickapprox thicksim approxeq backsim backsimeq eqsim risingdotseq fallingdotseq \
-         doteqdot Doteq between pitchfork varpropto smallsmile smallfrown supsetneq varsupsetneq \
-         varsubsetneq subsetneqq varsubsetneqq supsetneqq varsupsetneqq subseteqq supseteqq \
-         backepsilon therefore because lt gt",
-    ),
-    (
-        Takes::Nothing,
-        "nless ngtr nleq nleqslant nleqq ngeq ngeqslant ngeqq lneq gneq lneqq lvertneqq gneqq \
-         gvertneqq lnsim gnsim lnapprox gnapprox nprec nsucc npreceq nsucceq precneqq succneqq \
-         precnsim succnsim precnapprox succnapprox nsim ncong nshortmid nshortparallel nvdash nvDash \
-         nVdash nVDash ntriangleleft ntriangleright ntrianglelefteq ntrianglerighteq nsupseteq \
-         nsupseteqq nsubseteqq",
-    ),
-    // Arrows.
-    (
-        Takes::Nothing,
-        "to rightarrow gets leftarrow leftrightarrow Rightarrow Leftarrow Leftrightarrow implies \
-         impliedby iff longrightarrow longleftarrow longleftrightarrow Longrightarrow Longleftarrow \
-         Longleftrightarrow mapsto longmapsto uparrow downarrow updownarrow Uparrow Downarrow \
-         Updownarrow nearrow searrow nwarrow swarrow rightleftharpoons leftrightharpoons \
-         rightharpoonup leftharpoonup rightharpoondown leftharpoondown rightleftarrows \
-         leftrightarrows hookrightarrow hookleftarrow leadsto rightsquigarrow leftrightsquigarrow Lsh \
-         Rsh looparrowleft looparrowright rightarrowtail leftarrowtail upuparrows downdownarrows \
-         Lleftarrow Rrightarrow upharpoonright restriction upharpoonleft downharpoonright \
-         downharpoonleft dashrightarrow dashleftarrow curvearrowright curvearrowleft \
-         twoheadrightarrow twoheadleftarrow rightrightarrows leftleftarrows circlearrowright \
-         circlearrowleft nleftarrow nrightarrow nleftrightarrow nLeftarrow nRightarrow \
-         nLeftrightarrow",
-    ),
+    // Between formulas.
+    (Takes::Nothing, OPERATORS),
+    (Takes::Nothing, RELATIONS),
+    (Takes::Nothing, NEGATED),
+    (Takes::Nothing, ARROWS),
     // Brackets and points.
     (
         Takes::Nothing,
@@ -206,7 +206,7 @@ const COMMANDS: &[(Takes, &str)] = &[
         "relax nonumber notag nobreak allowbreak nolinebreak displaybreak protect tiny scriptsize \
          footnotesize small normalsize large Large LARGE huge Huge",
     ),
-    (Takes::Label, "label"),
+    (Takes::Label, "label require"),
     // Accents, and what is over, under and round a formula.
     (
         Takes::Formulas(1),
@@ -290,6 +290,14 @@ pub(super) fn commands() -> impl Iterator<Item = (&'static str, Takes)> {
 /// What the command `name` takes. None when it is not drawn.
 pub(super) fn command(name: &str) -> Option<Takes> {
     BY_NAME.get(name).copied()
+}
+
+/// Whether the command `name` is an operator or a relation between formulas.
+pub(super) fn is_between(name: &str) -> bool {
+    let mut names = [OPERATORS, RELATIONS, NEGATED, ARROWS, "not centernot"]
+        .iter()
+        .flat_map(|names| names.split_whitespace());
+    names.any(|known| known == name)
 }
 
 /// The commands that are short for others: a name, how many arguments it has,

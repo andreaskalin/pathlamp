@@ -41,6 +41,12 @@ const MAX_CHEMISTRY: usize = 4;
 /// included, and what is between their columns in each row.
 const MAX_CELLS: usize = 10_000;
 
+/// The most times that columns are repeated.
+const MAX_REPEATED: usize = 50;
+
+/// How deep a row of a table is at least, in em, for an `\arraystretch` of 1.
+const ROW_DEPTH: f64 = 0.36;
+
 type Read<T = ()> = Result<T, NotDrawn>;
 
 /// `tex` as it is given to the library.
@@ -296,6 +302,8 @@ impl<'a> Writer<'a> {
             "}" => "rbrace",
             "|" => "Vert",
             "$" => "textdollar",
+            "dots" if self.is_before_operator()? => "cdots",
+            "dots" => "ldots",
             name => name,
         };
         let takes = list::command(name).ok_or(NotDrawn::Invalid)?;
@@ -392,6 +400,16 @@ impl<'a> Writer<'a> {
             }
         }
         Ok(())
+    }
+
+    /// Whether an operator or a relation is next, for `\dots` as amsmath has it.
+    fn is_before_operator(&mut self) -> Read<bool> {
+        self.input.skip_blanks()?;
+        Ok(match self.input.peek()? {
+            Some(Token::Sign(c)) => "+-*=<>:".contains(c),
+            Some(Token::Command(name)) => list::is_between(name),
+            _ => false,
+        })
     }
 
     /// `\name`, one of `letters` in brackets if there is one, and `count`
@@ -525,11 +543,21 @@ impl<'a> Writer<'a> {
         Ok(())
     }
 
-    /// The end of a row, `\\` being taken, with the length after it left out.
+    /// The end of a row, `\\` being taken. The length after it is a strut in the
+    /// row, as deep as the row is and that length more.
     fn row(&mut self) -> Read {
         self.input.take_if(Token::Sign('*'))?;
         if self.input.take_if(Token::Sign('['))? {
-            number::length(&self.plain_until(Token::Sign(']'))?)?;
+            let below = number::em(&self.plain_until(Token::Sign(']'))?)?;
+            if below > 0.0 {
+                let stretch = self.input.defined.stretch.as_deref();
+                let stretch = stretch.and_then(number::read).unwrap_or(1.0);
+                let depth = number::written(number::within(ROW_DEPTH * stretch + below)?);
+                // Of a class with no space before it, but after a comma.
+                self.put(&format!(
+                    r"\mathclose{{\rule[-{depth}em]{{0em}}{{{depth}em}}}}"
+                ));
+            }
         }
         self.put_before_bracket(r"\\ ");
         Ok(())
@@ -660,21 +688,40 @@ impl<'a> Writer<'a> {
         }
         self.put("{");
         let from = self.out.len();
+        self.columns_up_to_close(false)?;
+        let parts = self.out.len() - from;
+        self.put("}");
+        Ok(parts)
+    }
+
+    /// Writes columns up to the brace that closes them, which is taken.
+    /// `repeated` are those of a `*{…}{…}`, which may not hold another.
+    fn columns_up_to_close(&mut self, repeated: bool) -> Read {
         loop {
             self.within_length()?;
             match self.take()? {
-                Token::Close => break,
+                Token::Close => return Ok(()),
                 Token::Sign(column @ ('l' | 'c' | 'r' | '|' | ':')) => self.out.push(column),
                 Token::Sign(between @ ('@' | '!')) => {
                     self.out.push(between);
                     self.between()?;
                 }
+                Token::Sign('*') if !repeated => {
+                    let times = self.plain()?.parse().map_err(|_| NotDrawn::Invalid)?;
+                    if !(1..=MAX_REPEATED).contains(&times) || self.take()? != Token::Open {
+                        return Err(NotDrawn::Invalid);
+                    }
+                    let from = self.out.len();
+                    self.columns_up_to_close(true)?;
+                    let columns = self.out.split_off(from);
+                    if columns.len() * times > MAX_WRITTEN {
+                        return Err(NotDrawn::TooLarge);
+                    }
+                    self.put(&columns.repeat(times));
+                }
                 _ => return Err(NotDrawn::Invalid),
             }
         }
-        let parts = self.out.len() - from;
-        self.put("}");
-        Ok(parts)
     }
 
     /// What is between two columns. The library makes it anew for each row, so

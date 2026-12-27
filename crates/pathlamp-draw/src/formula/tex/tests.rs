@@ -416,11 +416,11 @@ fn dots_before_an_operator_or_a_relation_are_in_the_middle() {
         (r"a \times \dots \times b", r"a \times \cdots \times b"),
         (r"a \to \dots \to b", r"a \to \cdots \to b"),
         (r"\dots \not= b", r"\cdots \not = b"),
-        (r"\def\p{ +}\dots\p b", r"\cdots + b"),
+        (r"\def\p{ +}\dots\p b", r"\cdots +b"),
         // One that is left out is not passed over.
         (r"\dots\nobreak + b", r"\ldots + b"),
         (r"{\dots}+b", r"{\ldots }+b"),
-        (r"\text{a \dots + b}", r"\text{a \dots{} + b}"),
+        (r"\text{a \dots + b}", r"\text{a \dots{}+ b}"),
     ] {
         is_written(tex, right);
     }

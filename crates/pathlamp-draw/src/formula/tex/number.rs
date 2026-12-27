@@ -34,14 +34,24 @@ pub(super) fn written(number: f64) -> String {
     (if text == "-0" { "0" } else { text }).to_owned()
 }
 
-/// The length `text` is, written in em.
-pub(super) fn length(text: &str) -> Result<String, NotDrawn> {
+/// How many em the length `text` is.
+pub(super) fn em(text: &str) -> Result<f64, NotDrawn> {
     let text = text.trim();
     let unit = UNITS.iter().find(|(unit, _)| text.ends_with(unit));
     let (unit, em) = unit.ok_or(NotDrawn::Invalid)?;
     let number = read(&text[..text.len() - unit.len()]).ok_or(NotDrawn::Invalid)?;
-    if (number * em).abs() > MAX_LENGTH {
+    within(number * em)
+}
+
+/// `em`, if it is not too long.
+pub(super) fn within(em: f64) -> Result<f64, NotDrawn> {
+    if em.abs() > MAX_LENGTH {
         return Err(NotDrawn::TooLarge);
     }
-    Ok(written(number * em) + "em")
+    Ok(em)
+}
+
+/// The length `text` is, written in em.
+pub(super) fn length(text: &str) -> Result<String, NotDrawn> {
+    Ok(written(em(text)?) + "em")
 }
