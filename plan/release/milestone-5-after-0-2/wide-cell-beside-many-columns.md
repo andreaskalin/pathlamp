@@ -16,15 +16,20 @@ so that it cannot stop the viewer.
   `EMPTY_CELL` is lowered to what it costs then.
 * `render` has to print those blanks: its output keeps the shape, with a small constant.
 * To look at: whether `table.border` has a background or an underline in a theme.
+* **Measured again 2026-12-27**, after large tables were laid out near the screen: CPU is no longer the trouble (256 kB: 0.5 s at most), memory is. A file of 256 kB
+  holds 337 MB whole when three quarters of it are the wide cell, 578 MB when the short fields are as many bytes; the piece with the header, which the viewer
+  lays out first, 225 and 354 MB. It grows 2.6 to 2.9 times for twice the file. The bounds of table-padding-cost do not hold for this shape either.
+* **Settled 2026-12-27:** 256 bytes for each byte hold for a file that is mostly the wide cell. A plain CSV file of one-character fields takes 324 to 352, so
+  the bound for the other mixes is 512. A theme of the reader's own that underlines `table.border` may show the joined blanks: accepted.
 
 ## Acceptance criteria
 
-- [ ] For that shape at 64, 128 and 256 kB the memory held grows at most 2.5 times for twice the file, and
-      is at most 256 bytes for each byte of it.
+- [ ] For that shape at 64, 128 and 256 kB the memory held grows at most 2.5 times for twice the file, and is at most 256 bytes for
+      each byte of it when it is mostly the wide cell, 512 with other shares.
 - [ ] Every word is shown, and an ordinary table is as before (property against the lines of today).
 - [ ] The bounds of table-padding-cost hold.
 
 ## Execution notes
 
-* **Crates:** pathlamp-layout. **Split roles** (P100).
+* **Crates:** pathlamp-layout, and `of_record` in pathlamp-tui. **Split roles** (P100).
 * **Points:** 3. **Model:** opus.

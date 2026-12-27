@@ -13,8 +13,9 @@ use pathlamp_term::{Overrides, detect};
 use pathlamp_tui::{Client, Event, EventLoop, Size, Viewing};
 use serde_json::{Value, json};
 
+/// Wide enough for a message with two paths of a Mac's temp directory.
 const SIZE: Size = Size {
-    width: 200,
+    width: 400,
     height: 12,
 };
 

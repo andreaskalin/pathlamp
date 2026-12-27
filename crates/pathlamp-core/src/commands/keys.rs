@@ -16,6 +16,7 @@ use pathlamp_keymap::{
     Bindings, Context, ContextStack, DEFAULT_PROFILE, Key, Layer as KeyLayer, Layers, LintError,
     Outcome, PROFILE_NAMES, Problem, Report, Resolution, Resolver, lint_shipped, load_user, parse,
 };
+use pathlamp_platform::regular::with_time_of_its_own;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -350,7 +351,8 @@ fn run(
         apply_count(&mut params, count);
     }
     let command = format_command_string(&method, &params);
-    (command, dispatch(&method, params))
+    let ran = with_time_of_its_own(|| dispatch(&method, params));
+    (command, ran)
 }
 
 /// [`run`] from inside a command handler.

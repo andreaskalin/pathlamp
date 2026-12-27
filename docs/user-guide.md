@@ -369,6 +369,12 @@ their text, so you do not lose your place if lines are added above.
 The status line says `reloaded`. A file that is deleted stays on the
 screen as it was. A document from standard input cannot be reloaded.
 
+When another program, such as a file server, holds a lease on a file,
+pathlamp waits at most two seconds for it to be given back. If it is not,
+the file does not open; if it was open already, it stays as it was, and the
+status line says why. It is read again when it changes the next time, or
+when you reload it.
+
 ## Asking git
 
 `:` opens the prompt, and four commands there ask git: `git.status`
@@ -383,6 +389,14 @@ any project. Programs that your own configuration names do run, such as
 Git LFS. A filter that only the project's configuration names is left
 out. A diff may then show a short pointer in the place of a large file.
 A program that you run yourself, `git` too, is not covered.
+
+A project can also have a file that git waits for without end, a named
+pipe. pathlamp ends a git that gets no further for 30 seconds. The
+viewer does not tell you: no document opens, and the changed lines are
+not marked until a git command has succeeded there. `pathlamp run
+git.status --wait` prints the error. A git that is only slow is not
+ended, and one that waits for a program of your own, such as Git LFS,
+gets ten minutes.
 More is in `docs/configuration.md`, under "Git".
 
 ## Copying
