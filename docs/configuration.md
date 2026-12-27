@@ -940,6 +940,23 @@ a drawing have the theme classes `diagram.node`, `diagram.edge`,
 `diagram.label` and `diagram.group`. A script gets the rows of a diagram
 from `doc.draw`.
 
+## Formulas
+
+A formula in TeX that is a block of its own, `$$…$$` or a fenced block in the
+language `math`, is shown as a picture where the terminal can show one, and
+as its source everywhere else. pathlamp asks the terminal at the start
+whether it knows kitty's graphics protocol and how large its cells are; there
+is nothing to set. In tmux and GNU screen it does not ask, and shows the
+source. With `--no-query` nothing is asked, so there are no pictures either.
+`pathlamp render` and `pathlamp serve --headless` always give the source.
+
+`view.draw` is the switch for formulas as for diagrams: false shows the
+source and draws nothing.
+
+A formula is drawn in the terminal's own colour of text, which pathlamp asks
+it for, also with `NO_COLOR`. A terminal that does not tell that colour gets a
+light grey on a dark background and a dark grey on a light one.
+
 ## The window title
 
 On a terminal that shows a window title (an xterm-like or modern
