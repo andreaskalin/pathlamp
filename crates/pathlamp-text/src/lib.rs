@@ -11,11 +11,13 @@
 //! nothing.
 
 mod cut;
+mod names;
 mod sanitise;
 mod store;
 mod width;
 
 pub use cut::cut_middle;
+pub use names::{Place, Sought, places_alone};
 pub use sanitise::{
     PASTE_LIMIT, PasteLine, Piece, is_unsafe, is_unsafe_in_url, paste_line, pieces, sanitise,
     sanitise_line,
