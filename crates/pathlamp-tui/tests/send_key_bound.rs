@@ -11,6 +11,8 @@ mod mouse_select_common;
 mod prompt_keeps_selection_common;
 mod view_send_common;
 
+use std::time::Instant;
+
 use serde_json::json;
 use view_send_common::*;
 
@@ -105,8 +107,9 @@ fn a_key_that_also_begins_a_sequence_types_nothing_into_the_list() {
                     s.panes(&left);
                 }
                 v.select();
+                let pressed = Instant::now();
                 press_and_wait(&mut v);
-                let late = v.hold_key("S", |_, _| {});
+                let late = v.hold_key_down_since(pressed, "S", |_, _| {});
                 v.listed();
                 if late == 0 {
                     assert_eq!(v.last().trim(), "send to:", "refused {refused}");
@@ -133,11 +136,12 @@ fn a_script_does_not_end_the_dropping_of_the_key_held_down_in_the_list() {
                 s.panes(&panes());
                 let mut v = s.viewer();
                 v.select();
+                let pressed = Instant::now();
                 v.key("S");
                 v.listed();
                 s.panes(&panes()[..1]);
                 let _ = v.dispatch(method, json!({}));
-                let late = v.hold_key("S", |_, _| {});
+                let late = v.hold_key_down_since(pressed, "S", |_, _| {});
                 if late == 0 {
                     assert_eq!(v.last().trim(), "send to:", "{method}");
                 }
@@ -160,7 +164,7 @@ fn a_script_does_not_end_the_dropping_of_enter_after_the_list_has_closed() {
                 v.listed();
                 v.key("enter");
                 v.wait("sent to terminal_2");
-                let before = std::time::Instant::now();
+                let before = Instant::now();
                 v.key("enter");
                 let _ = v.dispatch(method, serde_json::from_str(params).unwrap());
                 v.key("enter");
