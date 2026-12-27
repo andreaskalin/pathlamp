@@ -85,6 +85,9 @@ pub fn choose(changes: &[Change], packages: &[Package], targets: &[Target]) -> C
         if away && (markdown || in_regressions(file)) {
             continue;
         }
+        if change.status == Status::Added && in_tests && tests.is_empty() {
+            continue;
+        }
         if change.status == Status::Deleted
             || (in_src || in_tests) && is_recorded(file)
             || !in_src && tests.is_empty()
