@@ -155,6 +155,61 @@ fn guard_a_file_of_8_mib_is_read_for_a_tag() {
     assert_eq!(ended.stderr, "");
 }
 
+/// The files that one look-up reads for its tags have 32 MiB together,
+/// which is four of the largest.
+const FILES_AT_THE_LIMIT: usize = 4;
+
+/// A project of `count` files `f00.rs` and up, sparse and of `size`
+/// bytes, with `main` on the first line, and a tag with `address` for
+/// each.
+fn many(count: usize, size: u64, address: &str) -> Project {
+    let mut tags = SORTED.to_owned();
+    for n in 0..count {
+        tags.push_str(&format!("main\tf{n:02}.rs\t{address};\"\tf\n"));
+    }
+    let project = project(&tags);
+    for n in 0..count {
+        project.write(&format!("project/f{n:02}.rs"), "fn main() {}\n");
+        let path = project.root.join(format!("f{n:02}.rs"));
+        let file = File::options().append(true).open(path).unwrap();
+        file.set_len(size).unwrap();
+    }
+    project
+}
+
+#[test]
+fn files_of_one_look_up_that_are_over_32_mib_together_are_not_read() {
+    let project = many(FILES_AT_THE_LIMIT + 2, LARGEST, "1");
+    let (answers, ended) = project.batch(&[definition("main")]);
+    let mut found = candidates(&project, &answers[0]);
+    found.sort();
+    assert_eq!(found, ["f00.rs", "f01.rs", "f02.rs", "f03.rs"]);
+    for file in ["f04.rs", "f05.rs"] {
+        ended.assert_names_once(&project.root.join(file));
+    }
+}
+
+/// The line of a pattern is looked for in the file first. A file may
+/// count each time that it is read, so half as many are enough.
+#[test]
+fn files_read_for_a_pattern_count_too() {
+    let project = many(17, 2 * 1024 * 1024, "/^fn main() {}$/");
+    let (answers, ended) = project.batch(&[definition("main")]);
+    let found = candidates(&project, &answers[0]).len();
+    assert!((8..=16).contains(&found), "{found}");
+    ended.assert_names_once(&project.root.join("f16.rs"));
+}
+
+#[test]
+fn guard_files_of_32_mib_together_are_read_at_each_look_up() {
+    let project = many(FILES_AT_THE_LIMIT, LARGEST, "1");
+    let (answers, ended) = project.batch(&[definition("main"), definition("main")]);
+    for answer in &answers {
+        assert_eq!(candidates(&project, answer).len(), FILES_AT_THE_LIMIT);
+    }
+    assert_eq!(ended.stderr, "");
+}
+
 /// It has been read, and answers from the text there is.
 #[test]
 fn guard_an_open_document_over_8_mib_is_a_candidate() {
