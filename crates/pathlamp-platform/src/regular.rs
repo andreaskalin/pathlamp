@@ -11,6 +11,8 @@ use std::fs::{File, Metadata, OpenOptions};
 use std::io::{self, Read};
 use std::path::Path;
 
+use crate::fs::{Special, special};
+
 /// Why a file that is there is not read.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Refusal {
@@ -123,17 +125,20 @@ fn is_regular(metadata: &Metadata) -> Result<(), Unread> {
     } else if metadata.is_dir() {
         Err(io::Error::from(io::ErrorKind::IsADirectory).into())
     } else {
-        Err(Unread::Refused(imp::what(metadata)))
+        Err(Unread::Refused(match special(metadata) {
+            Some(Special::NamedPipe) => Refusal::NamedPipe,
+            Some(Special::Socket) => Refusal::Socket,
+            Some(Special::Device) => Refusal::Device,
+            None => Refusal::Other,
+        }))
     }
 }
 
 #[cfg(unix)]
 mod imp {
-    use std::fs::{Metadata, OpenOptions};
-    use std::os::unix::fs::{FileTypeExt, OpenOptionsExt};
+    use std::fs::OpenOptions;
+    use std::os::unix::fs::OpenOptionsExt;
     use std::path::Path;
-
-    use super::Refusal;
 
     /// The open of a pipe does not wait for its writer, and that of a
     /// terminal does not make it the process's own. The standard library
@@ -145,27 +150,12 @@ mod imp {
     pub fn is_null_device(path: &Path) -> bool {
         std::fs::canonicalize(path).is_ok_and(|real| real == Path::new("/dev/null"))
     }
-
-    pub fn what(metadata: &Metadata) -> Refusal {
-        let kind = metadata.file_type();
-        if kind.is_fifo() {
-            Refusal::NamedPipe
-        } else if kind.is_socket() {
-            Refusal::Socket
-        } else if kind.is_char_device() || kind.is_block_device() {
-            Refusal::Device
-        } else {
-            Refusal::Other
-        }
-    }
 }
 
 #[cfg(windows)]
 mod imp {
-    use std::fs::{Metadata, OpenOptions};
+    use std::fs::OpenOptions;
     use std::path::Path;
-
-    use super::Refusal;
 
     pub fn without_waiting(options: &mut OpenOptions) -> &mut OpenOptions {
         options
@@ -174,10 +164,6 @@ mod imp {
     pub fn is_null_device(path: &Path) -> bool {
         let is = |name: &str| path.as_os_str().eq_ignore_ascii_case(name);
         is("NUL") || is(r"\\.\NUL")
-    }
-
-    pub fn what(_metadata: &Metadata) -> Refusal {
-        Refusal::Other
     }
 }
 

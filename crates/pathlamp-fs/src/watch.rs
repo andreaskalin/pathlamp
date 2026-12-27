@@ -16,7 +16,7 @@ use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
 use notify::{EventKind, RecommendedWatcher, RecursiveMode, Watcher as _};
-use pathlamp_platform::fs::special;
+use pathlamp_platform::regular;
 
 /// How long the watcher collects after the first event before it reports:
 /// short enough that a reader of a file being rewritten feels no lag, long
@@ -260,10 +260,8 @@ fn spend(recorded: &Mutex<Recorded>, path: &Path, began: Instant) {
 /// be read, or is a pipe, a socket or a device by now: opening one may
 /// hold the thread for ever.
 pub(crate) fn hash_of_file(path: &Path) -> Option<u64> {
-    if special(&std::fs::metadata(path).ok()?).is_some() {
-        return None;
-    }
-    std::fs::read(path).ok().map(|bytes| hash_of(&bytes))
+    let bytes = regular::read(path, u64::MAX).ok()?;
+    Some(hash_of(&bytes))
 }
 
 /// The stamp of the file at `path`, or `None` if it cannot be read.
