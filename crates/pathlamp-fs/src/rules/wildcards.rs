@@ -219,7 +219,7 @@ impl Wildcards {
             return;
         };
         let from = self.parts.len();
-        self.read(glob.regex());
+        let _understood = self.read(glob.regex());
         self.rules.push(Rule {
             from,
             to: self.parts.len(),
@@ -228,8 +228,9 @@ impl Wildcards {
         });
     }
 
-    /// Adds the parts of `regex`, which `globset` has made of a pattern.
-    fn read(&mut self, regex: &str) {
+    /// Adds the parts of `regex`, which `globset` has made of a pattern, and
+    /// says whether all of it is of a form that is known here.
+    fn read(&mut self, regex: &str) -> bool {
         let regex = regex.strip_prefix("(?-u)^").unwrap_or(regex);
         let mut rest = regex.strip_suffix('$').unwrap_or(regex);
         while !rest.is_empty() {
@@ -259,6 +260,7 @@ impl Wildcards {
                 }
             }
         }
+        true
     }
 
     /// Reads the class that `rest` is in, after its bracket, and gives
@@ -470,6 +472,81 @@ mod tests {
                     }
                 }
             }
+        }
+    }
+
+    /// Whether the regular expression `regex` is understood.
+    fn understood(regex: &str) -> bool {
+        Wildcards::default().read(regex)
+    }
+
+    #[test]
+    fn guard_what_globset_makes_of_a_pattern_is_understood() {
+        for glob in [
+            "a",
+            "**/a",
+            "a/**/b",
+            "a/**",
+            "**",
+            "*.r[a-z]?",
+            "[!a]",
+            "[]-a]",
+            "{a,b{c,*}}",
+            "a.b+c$(d)|^e#f&g~h-i j",
+            "\\*\\?\\[\\{",
+            "é[à-ü]",
+            "a\\\\b",
+            "[*?{(|.^$]",
+        ] {
+            let made = GlobBuilder::new(glob)
+                .literal_separator(true)
+                .backslash_escape(true)
+                .allow_unclosed_class(true)
+                .build()
+                .unwrap();
+            assert!(understood(made.regex()), "{glob}: {}", made.regex());
+        }
+    }
+
+    /// Another version of the library may write a pattern another way.
+    #[test]
+    fn a_form_that_is_not_known_is_not_taken_for_its_bytes() {
+        for form in [
+            "a+",
+            "a?",
+            "a*",
+            "a{2}",
+            "(?:a)?",
+            "(?:a)*",
+            "(a)",
+            "(?i:a)",
+            "(?P<n>a)",
+            ".",
+            "a.b",
+            ".+",
+            ".*?",
+            "\\w",
+            "\\bfoo",
+            "\\d",
+            "\\p{L}",
+            "\\x{e9}",
+            "é",
+            "^a",
+            "a$b",
+            "[a&&b]",
+            "[[:alpha:]]",
+            "[\\w]",
+            "[a",
+            "[^/]+",
+            "[^/]*?",
+            "(?:a",
+            "a)",
+            "a|b",
+        ] {
+            assert!(!understood(&format!("(?-u)^{form}$")), "{form}");
+        }
+        for regex in ["(?-u)^a", "a$", "(?-u)a$", "(?i-u)^a$", "a"] {
+            assert!(!understood(regex), "{regex}");
         }
     }
 
