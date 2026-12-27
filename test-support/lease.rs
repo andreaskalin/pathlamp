@@ -8,7 +8,7 @@ use std::path::Path;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread::JoinHandle;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 /// How long the obliging holder takes to give the lease back.
 const HESITATES: Duration = Duration::from_millis(200);
@@ -34,13 +34,18 @@ impl Lease {
         let set =
             |command: i32, value: i32| unsafe { libc::fcntl(file.as_raw_fd(), command, value) };
         assert_eq!(set(F_SETSIG, libc::SIGURG), 0);
-        assert_eq!(
-            set(libc::F_SETLEASE, libc::F_WRLCK),
-            0,
-            "no lease on {}: {}",
-            path.display(),
-            std::io::Error::last_os_error()
-        );
+        // Refused while the file is open elsewhere, as for a moment in a
+        // child that a test beside this one is starting.
+        let give_up = Instant::now() + Duration::from_secs(10);
+        while set(libc::F_SETLEASE, libc::F_WRLCK) != 0 {
+            let error = std::io::Error::last_os_error();
+            assert!(
+                error.kind() == std::io::ErrorKind::WouldBlock && Instant::now() < give_up,
+                "no lease on {}: {error}",
+                path.display()
+            );
+            std::thread::sleep(Duration::from_millis(5));
+        }
         let (asked, done) = <(Arc<AtomicBool>, Arc<AtomicBool>)>::default();
         let holder = {
             let (asked, done) = (Arc::clone(&asked), Arc::clone(&done));
