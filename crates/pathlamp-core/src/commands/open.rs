@@ -16,7 +16,7 @@ use pathlamp_text::{Pos, PosSpec};
 use super::doc::STDIN;
 use super::nav::START;
 use crate::searcher::{Question, Searcher, Wait, What};
-use crate::stream::Stream;
+use crate::stream::Streams;
 use crate::watch::has_file;
 
 mod searching;
@@ -236,7 +236,7 @@ pub(crate) struct Open {
     /// cannot be read again ([`stdin_taken`](Open::stdin_taken)).
     stdin_taken: bool,
     /// Standard input as it arrives, in a session that streams it.
-    stream: Stream,
+    streams: Streams,
 }
 
 /// What a document keeps of the last search accepted in it.
@@ -1141,19 +1141,19 @@ impl Open {
     }
 
     /// Standard input as it arrives.
-    pub(crate) fn stream(&self) -> &Stream {
-        &self.stream
+    pub(crate) fn streams(&self) -> &Streams {
+        &self.streams
     }
 
-    pub(crate) fn stream_mut(&mut self) -> &mut Stream {
-        &mut self.stream
+    pub(crate) fn streams_mut(&mut self) -> &mut Streams {
+        &mut self.streams
     }
 
     /// Whether standard input has been opened in this session, so that
     /// it has been read and cannot be read again; never in a session
     /// that streams it, which keeps what it has read.
     pub(crate) fn stdin_taken(&self) -> bool {
-        self.stdin_taken && !self.stream.is_streaming()
+        self.stdin_taken && !self.streams.is_streaming()
     }
 
     /// Sets whether the files opened are watched.

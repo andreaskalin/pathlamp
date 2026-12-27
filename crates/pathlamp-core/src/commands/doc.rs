@@ -717,7 +717,7 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             };
             let info = DocInfo::of(document);
             let complete = if info.path == STDIN {
-                open.stream().is_complete()
+                open.streams().is_complete(STDIN)
             } else {
                 None
             };
@@ -751,7 +751,7 @@ struct StreamInfo {
 }
 
 /// The path standing for standard input.
-pub(super) const STDIN: &str = "-";
+pub(super) use crate::stream::STDIN;
 
 /// Replaces the open document of `document`'s path by it, one revision
 /// higher, re-anchoring what points into it, and publishes
@@ -802,7 +802,7 @@ fn replace(
 /// error when no stream can be started. `None` when the session reads
 /// to the end.
 fn stream_document(open: &mut Open, threshold: usize) -> Option<Result<Document, Error>> {
-    let taken = open.stream_mut().open()?;
+    let taken = open.streams_mut().open(STDIN)?;
     Some(
         taken
             .map(|taken| stream_parse(open, taken, threshold))
@@ -825,7 +825,7 @@ fn stream_parse(open: &mut Open, taken: Taken, threshold: usize) -> Document {
     let found = !taken.text.text().is_empty();
     let document = parse_text(STDIN, taken.text, threshold);
     if found {
-        open.stream_mut().set_kind(document.kind);
+        open.streams_mut().set_kind(STDIN, document.kind);
     }
     document
 }
@@ -837,13 +837,13 @@ fn reload_stdin(
     bus: &pathlamp_command::Bus,
 ) -> Result<ReloadInfo, Error> {
     let open = context.state_mut();
-    if !open.stream().is_open() {
+    if !open.streams().is_open(STDIN) {
         return Err(not_a_file(STDIN));
     }
     if open.get(STDIN).is_none() {
         return Err(not_open(STDIN));
     }
-    match open.stream_mut().take() {
+    match open.streams_mut().take(STDIN) {
         Some(taken) => {
             let document = stream_parse(open, taken, threshold);
             replace(context, bus, document)
@@ -1578,7 +1578,7 @@ enum Stdin<'a> {
 /// such command gets it here, through [`read`] or [`parse`]; one that
 /// opens it, through [`load_noted`].
 fn stdin(open: &Open) -> Result<Stdin<'_>, Error> {
-    match open.stream().read_to_end() {
+    match open.streams().read_to_end() {
         Some(read) => read.map(Stdin::Read).map_err(|e| stdin_unreadable(&e)),
         None => open
             .get(STDIN)

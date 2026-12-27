@@ -608,7 +608,8 @@ impl Session {
             .state_mut::<Open>()
             .expect("the open documents are inserted at registration");
         open.set_watching(true);
-        open.stream_mut().set_poster(std::sync::Arc::clone(&poster));
+        open.streams_mut()
+            .set_poster(std::sync::Arc::clone(&poster));
         self.registry
             .state_mut::<Watch>()
             .expect("the watch slot is inserted at registration")
@@ -624,7 +625,7 @@ impl Session {
         self.registry
             .state_mut::<Open>()
             .expect("the open documents are inserted at registration")
-            .stream_mut()
+            .streams_mut()
             .set_holds_requests();
     }
 
