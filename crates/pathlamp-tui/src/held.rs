@@ -207,6 +207,15 @@ impl HeldPlace {
         }
     }
 
+    /// This place with another horizontal scroll.
+    pub(crate) fn scrolled_to(self, hscroll: usize) -> Self {
+        let held = Held {
+            hscroll,
+            ..self.held
+        };
+        HeldPlace { held, ..self }
+    }
+
     /// The horizontal scroll to lay out and show the place with.
     pub(crate) fn hscroll(&self) -> usize {
         self.held.hscroll

@@ -133,11 +133,11 @@ pub(crate) struct Searched {
 }
 
 impl Searched {
-    /// The sideways scroll that the view had where the search began that is
-    /// being typed: each letter starts from there.
-    pub(crate) fn typed_from(&self) -> Option<usize> {
+    /// The sideways scroll that `shown`, the view, had where the search began
+    /// that is being typed: each letter starts from there.
+    pub(crate) fn typed_from(&self, shown: &DocView) -> Option<usize> {
         let origin = self.origin.filter(|_| self.typing)?;
-        Some(origin.hscroll())
+        Some(origin.sideways_in(shown, origin.hscroll()))
     }
 }
 
@@ -161,6 +161,14 @@ impl Origin {
     /// The sideways scroll it was taken with.
     pub(crate) fn hscroll(&self) -> usize {
         self.place.hscroll()
+    }
+
+    /// `hscroll`, a sideways scroll of the place, in the view `shown`: the left
+    /// edge when the place was taken in the other view of the document, where
+    /// its columns say nothing.
+    fn sideways_in(&self, shown: &DocView, hscroll: usize) -> usize {
+        let same = self.shape.is_none_or(|shape| shown.is_view_of(&shape));
+        if same { hscroll } else { 0 }
     }
 
     /// The layout line at the top of the screen, in the layout it was last
@@ -666,8 +674,7 @@ impl ViewState {
         origin
     }
 
-    /// [`Self::show_origin`] for any place taken as one; from the left edge
-    /// when it was taken in the other view of the document.
+    /// [`Self::show_origin`] for any place taken as one.
     pub(crate) fn show_place_of(
         &mut self,
         origin: Origin,
@@ -675,12 +682,9 @@ impl ViewState {
         hscroll: usize,
         rows: usize,
     ) -> Origin {
-        let of_other_view = |shape| !self.active().is_view_of(&shape);
-        let hscroll = if origin.shape.is_some_and(of_other_view) {
-            0
-        } else {
-            hscroll
-        };
+        let shown = self.active();
+        let hscroll = origin.sideways_in(shown, hscroll);
+        let kept = origin.sideways_in(shown, origin.hscroll());
         self.lay_out_sideways(hscroll);
         let shown = self.active_mut();
         shown.hscroll = hscroll;
@@ -690,6 +694,8 @@ impl ViewState {
             number,
             ..
         } = origin;
+        // It is of this view from now on.
+        let place = place.scrolled_to(kept);
         // The place is shown in the mode it was taken in; a mode turned on
         // or off since stays so.
         let (was, is) = (place.has_column(), shown.column.is_some());
@@ -832,7 +838,7 @@ impl DocView {
             return Some((origin, restored.unwrap_or(origin.place.hscroll())));
         }
         self.column?;
-        Some((origin, moved.typed_from()?))
+        Some((origin, moved.typed_from(self)?))
     }
 
     /// Puts global line `top` at the top of the `rows` rows, also past the
@@ -877,7 +883,7 @@ impl DocView {
         Some(Kept {
             typing,
             top: self.global_top(),
-            hscroll: moved.typed_from().unwrap_or(self.hscroll),
+            hscroll: moved.typed_from(self).unwrap_or(self.hscroll),
             cursor: row,
         })
     }

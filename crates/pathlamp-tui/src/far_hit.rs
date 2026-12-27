@@ -68,7 +68,7 @@ pub(crate) fn scrolled_before(
 ) -> Option<usize> {
     let shown = view_state(session).active();
     let same = shown.id().is_some() && shown.id() == current.map(|current| current.id.as_str());
-    let typed = moved.and_then(|moved| moved.typed_from());
+    let typed = moved.and_then(|moved| moved.typed_from(shown));
     typed.or(Some(shown.hscroll)).filter(|_| same)
 }
 
