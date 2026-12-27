@@ -14,6 +14,8 @@ so that opening a file stays within a frame.
 
 ## Acceptance criteria
 
+- [ ] A file full of ranges takes at most 3.5 times the time of one full of `[1-9]` for the same long path (4.5 to 6.5 today;
+      added by the tests, since the budget of the next criterion holds already in a debug build).
 - [ ] An `.editorconfig` at the limits, full of ranges with long numbers, is looked up for a path of 4,090 bytes within the
       budget that the other hostile files have in the tests of editorconfig-in-bounded-time.
 - [ ] Ranges with ordinary numbers, negative ones and ones the wrong way round match as before.
