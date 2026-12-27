@@ -62,7 +62,9 @@ Traps:
 * `Colours` in the viewer's `tokens.rs` paints every run while it is drawn, in both views; the painting after the
   whole screen (`tokens::paint`) is gone. A token in a link keeps the underline.
 * A theme's `math.inline` no longer colours the numbers and operators of a formula.
-* Left: one fence of code with lines of 19 kB still holds a turn for 270 to 680 ms and gets no colours, as before.
+* Left: `pathlamp render` gives formulas none of these colours (tex-colours-in-render, found by the demo after the
+  merge), and one fence of code with lines of 19 kB still holds a turn for 270 to 680 ms and gets no colours, as
+  before (code-with-long-lines-coloured in release 5).
 
 **Verified** 2026-12-27 by the orchestrator: the diffs read; `red` 7 of 7 (two of them by the new check of
 red-builds-what-it-runs); an opus review, 200 random walks and 86,000 frames against `main` without a cell that
