@@ -1824,6 +1824,10 @@ It is what `--wait` prints and what `user.finished` carries; for a
 after its lines have run. A `foreground` program writes to the
 terminal, so its output is never run, whatever `stdout` says.
 
+The output is waited for as long as a program that yours started has it
+open, also past the `timeout`: one that is to go on by itself must send
+its output elsewhere, as with `>/dev/null 2>&1 &`.
+
 The name is lower-case letters, digits and underscores, starting with a
 letter. A declaration with another name, without `run`, or with a value
 that is not one of the choices is reported with its file and line and
@@ -3075,8 +3079,17 @@ another one behind and ends itself does not count as running. The change
 marks of that work tree stay away until a git command of yours has
 succeeded there. The time on the processor is known on Linux and macOS
 only; elsewhere only the 10 seconds hold. A git that still runs when
-pathlamp ends is ended too. On Windows, files in `.git` may name a path
-on another server, which git would contact.
+pathlamp ends is ended too.
+
+A program of yours that git started may go on after git has ended, and
+keep git's output open. pathlamp then reads that output for two seconds
+more and takes it as it is. The program is asked to end, and after half
+a second made to, unless it has made a process group or a session of its
+own; on Windows it is not ended. A program that has not kept the output
+open is left alone.
+
+On Windows, files in `.git` may name a path on another server, which git
+would contact.
 
 ## Inspecting
 
