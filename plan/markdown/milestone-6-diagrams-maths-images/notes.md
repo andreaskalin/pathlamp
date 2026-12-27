@@ -1,6 +1,6 @@
 # Notes of milestone 6: diagrams, mathematics and images
 
-## Where the work is (2026-12-27, 16:00 UTC)
+## Where the work is (2026-12-27, 15:56 UTC)
 
 Written so that a fresh session can go on from here.
 
@@ -30,7 +30,7 @@ two opus reviews ("join it"), all 73 hostile files end under 8 GB (3.9 GB at mos
 `ef158adb` do not compile alone, and `0337c3f0` has a failing test. Left alone there: a link definition, `---` and a
 table without empty lines between lose cells in 0.2.x, not in `main`.
 
-**Merged 2026-12-27, 16:00 UTC: deep-line-costs-little and tex-colours-in-render** (`76023a67`; `ci` 12,671 passed).
+**Merged 2026-12-27, 15:55 UTC: deep-line-costs-little and tex-colours-in-render** (`76023a67`; `ci` 12,671 passed).
 
 **In its second look: pictures-in-the-viewer** (5 pts), `../pathlamp-wt/pictures-view`, `738d773f` with `main` of 15:15 merged in.
 The three findings of the first review are mended, that diff is read. The reviewer (worktrees `pictures-review` and
