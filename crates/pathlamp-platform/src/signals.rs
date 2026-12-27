@@ -115,7 +115,10 @@ pub fn stop_self() -> io::Result<()> {
 }
 
 /// Stops this process's whole process group with `SIGSTOP`, and returns
-/// once this process is continued (`SIGCONT`).
+/// once this process is continued (`SIGCONT`), or at once if a `SIGCONT`
+/// from elsewhere took the stop back before it had any effect. That a
+/// [`Listener`] receives that `SIGCONT` is not certain: a stop signal that
+/// follows it at once, `SIGTSTP` too when it is handled, discards it.
 ///
 /// The whole group, not only this process: a program that started
 /// pathlamp and waits for it (`git commit` running an editor) is in the
@@ -128,6 +131,16 @@ pub fn stop_self() -> io::Result<()> {
 /// job-control shell to continue it, the process stays stopped.
 pub fn stop_process_group() -> io::Result<()> {
     imp::stop_process_group()
+}
+
+/// Whether [`stop_process_group`] was called since a [`Listener`]'s signal
+/// handler last received `SIGTSTP`. Then that `SIGTSTP`, which the listener
+/// may hand on only after the stop, came before it. If not, it came after
+/// the process was continued: the system keeps none that comes in between.
+/// One that comes in the moment in which the process is about to stop may
+/// count as after it.
+pub fn stopped_since_tstp() -> bool {
+    imp::stopped_since_tstp()
 }
 
 /// Whether a job-control shell can take the terminal back if this
@@ -347,6 +360,9 @@ pub(crate) use imp::handle_console_events;
 #[cfg(unix)]
 mod imp {
     use std::io;
+    use std::mem::MaybeUninit;
+    use std::sync::Mutex;
+    use std::sync::atomic::{AtomicU64, Ordering};
     use std::time::Duration;
 
     use signal_hook::consts::signal::{
@@ -409,14 +425,55 @@ mod imp {
         }
     }
 
-    pub fn stop_process_group() -> io::Result<()> {
-        // SAFETY: kill(2) has no memory-safety preconditions. The stop
-        // takes effect before the call returns to this thread.
-        if unsafe { libc::kill(0, libc::SIGSTOP) } == 0 {
-            Ok(())
-        } else {
-            Err(io::Error::last_os_error())
+    /// How many times [`stop_process_group`] was called.
+    static STOPS: AtomicU64 = AtomicU64::new(0);
+
+    /// What [`STOPS`] was when the last `SIGTSTP` was received.
+    static STOPS_AT_TSTP: AtomicU64 = AtomicU64::new(0);
+
+    pub fn stopped_since_tstp() -> bool {
+        STOPS_AT_TSTP.load(Ordering::SeqCst) != STOPS.load(Ordering::SeqCst)
+    }
+
+    /// Has every `SIGTSTP` noted in [`STOPS_AT_TSTP`], from the first call on.
+    fn note_tstp() -> io::Result<()> {
+        static NOTED: Mutex<bool> = Mutex::new(false);
+        let mut noted = NOTED.lock().unwrap_or_else(|e| e.into_inner());
+        if !*noted {
+            let note = || {
+                // The most: two threads may be in the handler at once.
+                STOPS_AT_TSTP.fetch_max(STOPS.load(Ordering::SeqCst), Ordering::SeqCst);
+            };
+            // SAFETY: the action only uses atomics, which is safe in a
+            // signal handler.
+            unsafe { signal_hook::low_level::register(SIGTSTP, note) }?;
+            *noted = true;
         }
+        Ok(())
+    }
+
+    pub fn stop_process_group() -> io::Result<()> {
+        // Before the stop: one received after it must not seem older.
+        STOPS.fetch_add(1, Ordering::SeqCst);
+        // SAFETY: kill(2) has no memory-safety preconditions.
+        if unsafe { libc::kill(0, libc::SIGSTOP) } != 0 {
+            return Err(io::Error::last_os_error());
+        }
+        // The system may leave the stop to another thread, the main one for
+        // example, and this one would go on until that has run. But a change
+        // of the signal mask does not return while a signal is pending that
+        // the thread does not block, and `SIGSTOP` cannot be blocked.
+        let mut all = MaybeUninit::uninit();
+        let mut before = MaybeUninit::uninit();
+        // SAFETY: sigfillset and the first call of pthread_sigmask set the
+        // sets they are given, and cannot fail with these arguments; the
+        // mask is put back at once.
+        unsafe {
+            libc::sigfillset(all.as_mut_ptr());
+            libc::pthread_sigmask(libc::SIG_SETMASK, all.as_ptr(), before.as_mut_ptr());
+            libc::pthread_sigmask(libc::SIG_SETMASK, before.as_ptr(), std::ptr::null_mut());
+        }
+        Ok(())
     }
 
     pub fn job_control() -> super::JobControl {
@@ -439,6 +496,11 @@ mod imp {
     pub struct Listener(Signals);
 
     pub fn listen(signals: &[Signal]) -> io::Result<Listener> {
+        if signals.contains(&Signal::Tstp) {
+            // First, so that it is noted before the listener hears of it:
+            // the actions of a signal run in the order they were registered.
+            note_tstp()?;
+        }
         Signals::new(signals.iter().map(|&s| number(s))).map(Listener)
     }
 
@@ -501,7 +563,7 @@ mod imp {
         let pid = libc::id_t::try_from(pid)
             .map_err(|_| io::Error::new(io::ErrorKind::InvalidInput, "process id out of range"))?;
         loop {
-            let mut info = std::mem::MaybeUninit::<libc::siginfo_t>::zeroed();
+            let mut info = MaybeUninit::<libc::siginfo_t>::zeroed();
             // SAFETY: waitid writes one `siginfo_t` through the pointer.
             // WNOWAIT leaves the child's state for a later wait.
             let result = unsafe {
@@ -688,6 +750,10 @@ mod imp {
 
     pub fn send_to_group(_group: u32, _signal: Signal) -> io::Result<()> {
         Err(unsupported())
+    }
+
+    pub fn stopped_since_tstp() -> bool {
+        false
     }
 
     pub fn stop_process_group() -> io::Result<()> {

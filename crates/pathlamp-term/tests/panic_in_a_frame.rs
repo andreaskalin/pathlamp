@@ -244,8 +244,12 @@ fn a_panic_beside_a_frame_that_never_ends_waits_and_gives_the_terminal_back() {
 fn a_panic_beside_a_resume_gives_the_terminal_back_after_it() {
     let harness = panicked_with(&[PATIENT, "enter", "panic-beside-a-resume"], BESIDE);
     let output = output(&harness);
-    let session = session(&output);
-    // Taken by `enter` and again by the resume.
-    assert_eq!(session.matches("\x1b[?1049h").count(), 2, "{output:?}");
+    // Taken by `enter`, and given back and taken again by the resume, since
+    // no suspend came before it.
+    let (entered, resumed) = output.split_once(LEAVE).unwrap();
+    let session = session(resumed);
+    for taken in [entered, session] {
+        assert_eq!(taken.matches("\x1b[?1049h").count(), 1, "{output:?}");
+    }
     assert!(session.contains("drawn again"), "{output:?}");
 }

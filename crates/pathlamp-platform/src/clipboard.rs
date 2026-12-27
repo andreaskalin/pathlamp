@@ -49,6 +49,17 @@ pub fn signals_from_env() -> Signals {
     signals_with(current_os(), &|name| std::env::var(name).ok())
 }
 
+/// Whether the value of an environment signal is there and not empty.
+fn set(value: &Option<String>) -> bool {
+    value.as_deref().is_some_and(|v| !v.is_empty())
+}
+
+/// Whether a native clipboard can be reached: with a graphical display
+/// (`DISPLAY`, `WAYLAND_DISPLAY`), or on a system that needs none.
+pub fn native_possible(signals: &Signals) -> bool {
+    signals.os != Os::Unix || set(&signals.display) || set(&signals.wayland_display)
+}
+
 /// The mechanism `auto` uses for `signals`, in two steps.
 ///
 /// Outside a multiplexer: a session is remote when ssh says so
@@ -65,11 +76,9 @@ pub fn signals_from_env() -> Signals {
 /// well where one would be used locally, that is with a display or on
 /// macOS and Windows.
 pub fn resolve(signals: &Signals) -> Mechanism {
-    let set = |value: &Option<String>| value.as_deref().is_some_and(|v| !v.is_empty());
     let multiplexer = set(&signals.zellij) || set(&signals.tmux) || set(&signals.sty);
     let ssh = set(&signals.ssh_connection) || set(&signals.ssh_tty);
-    let no_display = !set(&signals.display) && !set(&signals.wayland_display);
-    let native_possible = signals.os != Os::Unix || !no_display;
+    let native_possible = native_possible(signals);
     if multiplexer {
         if native_possible {
             Mechanism::Osc52Native

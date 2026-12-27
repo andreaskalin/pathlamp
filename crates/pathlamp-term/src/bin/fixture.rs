@@ -48,10 +48,27 @@
 //! a frame during the clean-up of an end by `SIGTERM` that was forced past
 //! it, which ends when a line is typed. `suspended-panic` panics while the
 //! terminal is given back by a suspend, and then resumes.
+//! The steps for a process that is stopped and continued: `pid` writes the
+//! line `pid N`, `stopped-frame` stops the process in the middle of a
+//! frame, as `SIGSTOP` does, and `stops=N` stops it that many times on
+//! another thread, which says each time that it goes on. `two-stops` sends
+//! the process `SIGTSTP`, and once more while the terminal is given back
+//! for the first, which holding standard output draws out; it goes on when
+//! the process has the terminal again.
+//! The steps for a take-over that has the lock of the terminal but comes no
+//! further, since another thread holds standard output, and that goes on
+//! once the terminal was given back past it: `panic-beside-a-stalled-resume`
+//! (the main thread panics when a line is typed, and catches it) and
+//! `stalled-enter` (the main thread enters; a signal then ends the process).
+//! Raw mode is on again once it has come that far.
+//! `failed-resume` gives the terminal back as a suspend does and resumes
+//! twice: first without a file descriptor to be had, which raw mode needs
+//! when standard input is not the terminal, and then with one.
 //! It accepts `--no-query`, which the harness passes by default, and
 //! ignores it.
 
 use std::cell::{Cell, LazyCell};
+use std::fs::File;
 use std::io::{self, IsTerminal, Write};
 use std::panic;
 use std::process::{Command, ExitCode, Stdio};
@@ -567,6 +584,117 @@ fn panic_beside_a_resume() -> io::Result<()> {
     panic!("the main thread panics beside another")
 }
 
+/// Stops this process, without a suspend, in the middle of a frame that is
+/// one update for the terminal.
+fn stop_in_a_frame() -> io::Result<()> {
+    let mut caps = caps();
+    caps.synchronized_output = true;
+    frame::draw_terminal(&caps, |frame| {
+        frame.put(0, 1, "half a frame", &Style::default())?;
+        // The thread that draws has this lock already.
+        io::stdout().flush()?;
+        signals::stop_process_group()?;
+        frame.put(0, 2, "the other half", &Style::default())
+    })
+    .map(drop)
+}
+
+/// Holds standard output, says so, and panics once a line is typed. A resume
+/// that came meanwhile has written nothing yet, and goes on after it. Once
+/// that is over, waits for a line again.
+fn panic_beside_a_stalled_resume() -> io::Result<()> {
+    suspend::set_redraw(Some(Box::new(|_| say("drawn again"))));
+    let caught = panic::catch_unwind(|| {
+        let mut output = io::stdout().lock();
+        let _ = output.write_all(b"output held\r\n");
+        let _ = output.flush();
+        let _ = io::stdin().read_line(&mut String::new());
+        panic!("the main thread panics beside a resume")
+    });
+    assert!(caught.is_err());
+    // Waits for the lock, which the resume has to its end.
+    let entered = lifecycle::entered();
+    eprintln!("the resume is over, entered: {entered}");
+    io::stdin().read_line(&mut String::new()).map(drop)
+}
+
+/// Enters while another thread holds standard output, which it does until
+/// the clean-up of an end by a signal. That lasts until the entering is over.
+fn enter_stalled() -> io::Result<()> {
+    let (holds, held) = mpsc::channel();
+    let (release, released) = mpsc::channel::<()>();
+    thread::spawn(move || {
+        let mut output = io::stdout().lock();
+        let _ = output.write_all(b"output held\r\n");
+        let _ = output.flush();
+        let _ = holds.send(());
+        let _ = released.recv();
+    });
+    lifecycle::on_signal_exit(move || {
+        let _ = release.send(());
+        // Waits for the lock, which the main thread has as it enters.
+        let entered = lifecycle::entered();
+        eprintln!("the entering is over, entered: {entered}");
+    });
+    held.recv().expect("the other thread holds it");
+    lifecycle::enter()?;
+    loop {
+        thread::park();
+    }
+}
+
+/// Stops this process `times` times, on a thread that is not the main one,
+/// to which the system prefers to deliver the signal.
+fn stop_beside_the_main_thread(times: usize) -> io::Result<()> {
+    let stopping = thread::spawn(move || {
+        (1..=times).try_for_each(|time| {
+            signals::stop_process_group()?;
+            say(&format!("goes on {time}."))?;
+            // A stop that is still to come is not to be taken for the next.
+            thread::sleep(Duration::from_millis(5));
+            Ok(())
+        })
+    });
+    stopping.join().expect("it does not panic")
+}
+
+/// Two requests to stop, the second received before the first has stopped
+/// the process, and handled after that.
+fn stop_for_two_signals() -> io::Result<()> {
+    // Time for the signal thread to receive the one, and for the system to
+    // deliver the other.
+    let a_while = Duration::from_millis(100);
+    {
+        let _output = io::stdout().lock();
+        for _ in 0..2 {
+            signals::send(std::process::id(), Signal::Tstp)?;
+            thread::sleep(a_while);
+        }
+    }
+    // Waits for the lock, which the signal thread has until the process is
+    // continued.
+    while !lifecycle::entered() {
+        thread::sleep(Duration::from_millis(5));
+    }
+    thread::sleep(a_while);
+    Ok(())
+}
+
+/// Resumes when the terminal cannot be opened, and again when it can.
+fn resume_after_a_failure() -> io::Result<()> {
+    suspend::give_back_only()?;
+    let mut files = Vec::new();
+    while let Ok(file) = File::open("/dev/null") {
+        files.push(file);
+    }
+    let first = suspend::resume();
+    drop(files);
+    assert!(first.is_err(), "there was a descriptor left");
+    say("the first resume failed")?;
+    suspend::resume()?;
+    say(&format!("entered: {}", lifecycle::entered()))
+}
+
 /// Standard output that calls `then` once `left` bytes are written and on
 /// their way to the terminal, wherever in a sequence that is.
 struct Interrupted<'a> {
@@ -722,6 +850,11 @@ fn main() -> ExitCode {
             "panic-in-the-end" => panic_in_the_end(),
             "suspended-panic" => panic_while_suspended(),
             "panic-beside-a-resume" => panic_beside_a_resume(),
+            "pid" => say(&format!("pid {}", std::process::id())),
+            "stopped-frame" => stop_in_a_frame(),
+            "panic-beside-a-stalled-resume" => panic_beside_a_stalled_resume(),
+            "stalled-enter" => enter_stalled(),
+            "failed-resume" => resume_after_a_failure(),
             "caught-frame-panic" => {
                 catch_a_panic_in_a_frame();
                 Ok(())
@@ -775,6 +908,10 @@ fn main() -> ExitCode {
             _ if step.starts_with("held-output=") => {
                 hold_output(millis(&step["held-output=".len()..]))
             }
+            "two-stops" => stop_for_two_signals(),
+            _ if step.starts_with("stops=") => {
+                stop_beside_the_main_thread(count(&step["stops=".len()..]))
+            }
             _ if step.starts_with("turn-panic=") => {
                 send_interrupted(count(&step["turn-panic=".len()..]), || {
                     panic!("the main thread panics in a turn")
@@ -786,7 +923,7 @@ fn main() -> ExitCode {
             _ if step.starts_with("title=") => title::set(&step["title=".len()..]),
             _ => {
                 eprintln!(
-                    "usage: pathlamp-term-fixture [--no-query] [enter|leave|mouse|mouse-on|mouse-off|in-place|no-paste|print|frame|worker-panic|panic|hostile-worker-panic|hostile-panic|title-allow|title=TEXT|limit=MS|stuck-frame|held-frame=MS|held-output=MS|slow-end|cell=WxH|text-frame|picture|half-picture|clean-up|frame-panic|cut-frame-panic|caught-frame-panic|panic-beside-a-frame|panic-beside-a-stuck-frame|panic-beside-a-late-frame|signal-in-panic|panic-in-the-end|suspended-panic|panic-beside-a-resume|panic-limit=MS|frame-worker-panic|turn-panic=BYTES|turn-worker-panic=BYTES|show|hold|keys|keys-beside-a-document]..."
+                    "usage: pathlamp-term-fixture [--no-query] [enter|leave|mouse|mouse-on|mouse-off|in-place|no-paste|print|frame|worker-panic|panic|hostile-worker-panic|hostile-panic|title-allow|title=TEXT|limit=MS|stuck-frame|held-frame=MS|held-output=MS|slow-end|cell=WxH|text-frame|picture|half-picture|clean-up|frame-panic|cut-frame-panic|caught-frame-panic|panic-beside-a-frame|panic-beside-a-stuck-frame|panic-beside-a-late-frame|signal-in-panic|panic-in-the-end|suspended-panic|panic-beside-a-resume|pid|stopped-frame|stops=N|two-stops|panic-beside-a-stalled-resume|stalled-enter|failed-resume|panic-limit=MS|frame-worker-panic|turn-panic=BYTES|turn-worker-panic=BYTES|show|hold|keys|keys-beside-a-document]..."
                 );
                 return ExitCode::from(2);
             }

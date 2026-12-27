@@ -455,12 +455,23 @@ impl Viewer {
     pub fn hold_key(
         &mut self,
         notation: &str,
+        meanwhile: impl FnMut(&mut Viewer, Duration),
+    ) -> usize {
+        self.hold_key_down_since(Instant::now(), notation, meanwhile)
+    }
+
+    /// [`Self::hold_key`] of a key that is down already, last pressed at
+    /// `pressed`: the gap from then to the first press here counts too.
+    pub fn hold_key_down_since(
+        &mut self,
+        pressed: Instant,
+        notation: &str,
         mut meanwhile: impl FnMut(&mut Viewer, Duration),
     ) -> usize {
         let first = Instant::now();
         self.key(notation);
+        let mut late = usize::from(pressed.elapsed() >= LATE);
         let mut before = first;
-        let mut late = 0;
         std::thread::sleep(FIRST_REPEAT);
         while first.elapsed() < HELD {
             meanwhile(self, first.elapsed());

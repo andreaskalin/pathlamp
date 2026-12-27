@@ -39,7 +39,7 @@ fn caps_in_a_vte_terminal_names_the_environment() {
         "strikethrough: true (env)",
         "osc8: true (env)",
         "underline: curly (env)",
-        "osc52: false (default)",
+        "osc52: false (env)",
         "synchronized_output: false (default)",
         "keyboard: legacy (default)",
     ] {
