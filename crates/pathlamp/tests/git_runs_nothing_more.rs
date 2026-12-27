@@ -260,6 +260,51 @@ fn a_dot_git_that_is_no_repository_is_passed_over() {
     }
 }
 
+/// A `.git` file that names what is no repository is git's error, also
+/// inside another repository.
+#[test]
+fn a_dot_git_file_that_names_no_repository_is_an_error() {
+    let sandbox = Sandbox::new();
+    let session = Session::start(&sandbox);
+    let project = Project::new(&sandbox, "p", Form::Unpacked, &lines("none", ""));
+    fs::write(project.root.join("below/.git"), "gitdir: nowhere\n").unwrap();
+    let error = session.blame(&project.path("below/f.txt")).unwrap_err();
+    assert!(no_repository(&error), "{error}");
+}
+
+/// Beside its work trees a repository may have none itself: its commits
+/// are shown, and it has no state of files.
+#[test]
+fn a_repository_that_says_it_is_bare_has_no_work_tree() {
+    let sandbox = Sandbox::new();
+    let session = Session::start(&sandbox);
+    let project = Project::new(
+        &sandbox,
+        "p",
+        Form::Unpacked,
+        &lines("bare", "[core]\n\tbare = true"),
+    );
+    let path = project.path("README.md");
+    let shown = session.show(&path, &project.head).unwrap();
+    assert!(shown.contains(&project.head), "{shown}");
+    let error = session.status(&path).unwrap_err();
+    assert!(error.to_string().contains("work tree"), "{error}");
+}
+
+/// `core.worktree` may name a directory above, as some keep the files of
+/// their home directory.
+#[test]
+fn a_work_tree_above_the_repository_answers() {
+    let sandbox = Sandbox::new();
+    let session = Session::start(&sandbox);
+    let setting = lines("above", "[core]\n\tworktree = ../..");
+    let project = Project::new(&sandbox, "p", Form::Unpacked, &setting);
+    let entries = session.status(&project.path("README.md")).unwrap();
+    // Seen from there, the files of the commit are gone.
+    let gone = entries.iter().filter(|entry| entry.starts_with("deleted"));
+    assert!(gone.count() >= 2, "{entries:?}");
+}
+
 /// The reader's `GIT_CONFIG_COUNT` may be no number: git says so.
 #[test]
 fn numbered_settings_that_git_refuses_are_refused() {
