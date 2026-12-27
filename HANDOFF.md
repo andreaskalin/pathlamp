@@ -40,7 +40,7 @@ history, `main` merged in, `red` and full `ci`, merge, "Verified" paragraph, pus
 * **Phases 1 to 4 (0.2) are closed.** Phase 5 (0.3) has release 4 (installing without cargo), release 5
   (after 0.2.0; **new findings go there**) and term 6 (platforms) open.
 * **In progress, worktrees in `../pathlamp-wt/`:**
-  * `further-rows` (further-rows-of-a-record): implemented and read, `main` merged in; an opus review is at work. Then
+  * `further-rows` (further-rows-of-a-record): reviewed; three findings are being mended (the new red commits need `red`). Then
     `ci`, merge. `red` is proven, three of them by hand: `39431836` before them left a unit test module that does not compile (say so in the story).
   * `table-pieces` (table-rows-as-pieces): an opus implementer is at work; then `red`, `ci`.
   * A mutation test of pathlamp-term runs in `mutants`: `untracked/mutants-2026-12-27-term/run.sh`, 14 parts, `progress.txt`; make a file
