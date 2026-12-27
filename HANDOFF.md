@@ -42,7 +42,9 @@ history, `main` merged in, `red` and full `ci`, merge, "Verified" paragraph, pus
 * **In progress, worktrees in `../pathlamp-wt/`:**
   * `further-rows` (further-rows-of-a-record): implemented and read, `main` merged in; an opus review is at work. Then
     `red` (55f26454 d427a483 e2f34858; the writer's are proven), `ci`, merge.
-  * `table-pieces` (table-rows-as-pieces): a test writer is at work.
+  * `table-pieces` (table-rows-as-pieces): an opus implementer is at work; then `red`, `ci`.
+  * A mutation test of pathlamp-term runs in `mutants`: `untracked/mutants-2026-12-27-term/run.sh`, 14 parts, `progress.txt`; make a file
+    `stop` there before a `ci` or a series of `red`, wait for the part to end, and start it again after.
   * `pipes` (process-substitution-opens): an opus implementer is at work; then a review, `red`, `ci`.
   * No report from an agent? See `git log` and `git status` in its worktree, and start a new one on the story file.
 * **Ready to do, release 5:** large tables, in this order: large-tables-open,
