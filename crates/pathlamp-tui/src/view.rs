@@ -3264,6 +3264,7 @@ fn render_body(view: &ViewState, size: Size) -> Screen {
         for cols in [frozen, scrolled] {
             let count = u16::try_from(cols.len()).unwrap_or(u16::MAX);
             let mut row = Screen::empty(Rect::new(0, 0, count, 1));
+            rooms.mark(&mut row.buffer, (x, y), 0, 0..count);
             paint(&mut row, (x, y), (0, 0), (index, line), cols);
             copy_cells(&row, &mut screen, (x, y));
             x += count;
