@@ -464,6 +464,16 @@ All terminal knowledge lives in `pathlamp-term`.
   picture half sent, which is sent again later. The restore routine deletes
   every picture; so does taking the terminal over again, before the
   alternate screen is entered.
+- A rendered screen has beside its cells the rooms of the pictures that are
+  seen; what is drawn over a room (a prompt, a finder, a message) is cut out of
+  the picture, and no overlay knows of pictures. The virtual client has an engine
+  of its own, so what a terminal would be sent can be tested.
+- A client with something to send between frames does it in
+  `FrontEnd::between_frames`, called after each turn and after the first frame.
+  It writes for a few milliseconds at most and says when it wants to be called
+  again: now, at a time, or not until another frame. The loop does not sleep past
+  that. Such a call is no turn of the session: no job is collected, no key times
+  out, nothing is presented.
 - File content is sanitised before output. A viewed file must never be
   able to send an escape sequence to the terminal.
 
