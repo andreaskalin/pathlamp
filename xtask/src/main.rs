@@ -25,6 +25,7 @@ mod licences;
 mod mux;
 mod no_c;
 mod opened_files;
+mod product_code;
 mod publish;
 mod red;
 mod runner;

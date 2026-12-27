@@ -5,14 +5,36 @@
 //! [`EXCEPTIONS`] with its reason: a project that somebody cloned can
 //! have a link to `/dev/zero` where a file is expected.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
+
+use crate::product_code::{Line, files, has_word};
 
 /// The crates whose product code is looked at.
-pub const CRATES: [&str; 4] = [
+pub const CRATES: [&str; 5] = [
     "pathlamp-core",
     "pathlamp-fs",
     "pathlamp-git",
     "pathlamp-index",
+    "pathlamp-search",
+];
+
+/// What opens a file: the standard library's functions, and those of the
+/// libraries that open files by themselves. `GitignoreBuilder::add` does
+/// too, see [`opens`].
+const OPENERS: [&str; 13] = [
+    "File::open",
+    "File::options",
+    "OpenOptions::new",
+    "fs::read",
+    "fs::read_to_string",
+    "ConfigFiles::open",
+    "ConfigFile::open",
+    "WalkBuilder::new",
+    "WalkBuilder::from_iter",
+    "Walk::new",
+    "WalkParallel::new",
+    "Gitignore::new",
+    "Gitignore::global",
 ];
 
 /// A place that may open a file itself: the file, relative to the
@@ -20,7 +42,39 @@ pub const CRATES: [&str; 4] = [
 /// reason. One entry is for one line; the same line twice needs two.
 pub type Exception = (&'static str, &'static str, &'static str);
 
-pub const EXCEPTIONS: &[Exception] = &[];
+pub const EXCEPTIONS: &[Exception] = &[
+    (
+        "crates/pathlamp-core/src/commands/doc.rs",
+        "std::fs::read(path).map_err(|e| io_error(path, &e))",
+        "a path the reader typed, which may be a pipe; a device and a socket are refused before, \
+         and `refuse_special` refuses a pipe that nobody typed",
+    ),
+    (
+        "crates/pathlamp-core/src/stream.rs",
+        "Ok(Box::new(File::open(name)?))",
+        "a pipe the reader typed, read as it arrives on a thread of its own",
+    ),
+    (
+        "crates/pathlamp-core/src/state.rs",
+        "fs::read(file(dir, kind, key))",
+        "pathlamp's own file in the reader's state directory, which no project can write",
+    ),
+    (
+        "crates/pathlamp-fs/src/walk.rs",
+        "let mut walker = ignore::WalkBuilder::new(root);",
+        "a walk with every filter of the crate off, which then opens directories only",
+    ),
+    (
+        "crates/pathlamp-index/src/cache.rs",
+        "let bytes = fs::read(file(cache, root)).ok()?;",
+        "pathlamp's own file in the reader's cache directory, which no project can write",
+    ),
+    (
+        "crates/pathlamp-search/src/history.rs",
+        "fs::read(file(dir, key))",
+        "pathlamp's own file in the reader's state directory, which no project can write",
+    ),
+];
 
 /// Checks the product code under `root` against [`EXCEPTIONS`]. `Err`
 /// names every offending file and line.
@@ -30,8 +84,64 @@ pub fn check(root: &Path) -> Result<(), String> {
 
 /// [`check`] with the exceptions given.
 pub fn check_with(root: &Path, exceptions: &[Exception]) -> Result<(), String> {
-    let _ = (root, exceptions, CRATES);
-    Ok(())
+    let mut unused = exceptions.to_vec();
+    let mut problems = Vec::new();
+    for (file, lines) in files(root, |krate| CRATES.contains(&krate)) {
+        let builds_rules = lines.iter().any(|l| has_word(&l.code, "GitignoreBuilder"));
+        for Line { number, code } in lines.iter().filter(|l| opens(&l.code, builds_rules)) {
+            let listed = unused
+                .iter()
+                .position(|(of, line, _)| *of == file && line == code);
+            match listed {
+                Some(at) => {
+                    unused.remove(at);
+                }
+                None => problems.push(format!("{file}:{number}: {code}")),
+            }
+        }
+    }
+    let gone = unused
+        .iter()
+        // A workspace without the crate, as a test's, has no use for it.
+        .filter(|(file, ..)| {
+            let krate = file.split('/').take(2).collect::<PathBuf>();
+            root.join(krate).is_dir()
+        })
+        .map(|(file, line, _)| format!("{file}: an exception is for a line that is gone: {line}"));
+    problems.extend(gone);
+    let unexplained = exceptions
+        .iter()
+        .filter(|(_, _, reason)| reason.trim().is_empty())
+        .map(|(file, line, _)| format!("{file}: an exception has no reason: {line}"));
+    problems.extend(unexplained);
+    if problems.is_empty() {
+        return Ok(());
+    }
+    Err(format!(
+        "opened-files: a project can have a link to a device or a pipe where a file is \
+         expected; open it with `pathlamp_platform::regular`, or add the line to EXCEPTIONS in \
+         xtask/src/opened_files.rs with the reason why it may be opened:\n  {}",
+        problems.join("\n  ")
+    ))
+}
+
+/// Whether the line `code` opens a file, names a function that does, or
+/// imports one. In a file that `builds_rules` with a `GitignoreBuilder`
+/// every `add` counts, as the type of what it is called on is not seen.
+fn opens(code: &str, builds_rules: bool) -> bool {
+    OPENERS.iter().any(|name| has_word(code, name))
+        || imports_reader(code)
+        || (builds_rules && code.contains(".add("))
+}
+
+/// Whether `code` imports `read` or `read_to_string` in a group of
+/// `std::fs`, after which a call does not say where it is from.
+fn imports_reader(code: &str) -> bool {
+    code.starts_with("use ")
+        && code.split_once("fs::{").is_some_and(|(_, names)| {
+            let names = names.split_once('}').map_or(names, |(group, _)| group);
+            has_word(names, "read") || has_word(names, "read_to_string")
+        })
 }
 
 #[cfg(test)]
