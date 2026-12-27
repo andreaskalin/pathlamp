@@ -16,6 +16,7 @@
 use std::fmt;
 use std::io::{self, Write};
 
+use crate::frame::UntilTheEnd;
 use crate::lifecycle;
 
 /// Turns on reporting of clicks and the wheel (1000), drags (1002) and
@@ -121,11 +122,12 @@ pub fn state() -> Reporting {
     }
 }
 
-/// Writes `sequence`, if any, to standard output and flushes it.
+/// Writes `sequence`, if any, to standard output and flushes it, unless the
+/// terminal was given back past the lock, which the caller holds.
 pub(crate) fn write(sequence: Option<&str>) -> io::Result<()> {
     match sequence {
         Some(sequence) => {
-            let mut stdout = io::stdout().lock();
+            let mut stdout = UntilTheEnd(io::stdout().lock());
             stdout.write_all(sequence.as_bytes())?;
             stdout.flush()
         }

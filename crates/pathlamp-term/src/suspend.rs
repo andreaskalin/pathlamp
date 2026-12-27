@@ -10,10 +10,11 @@
 //!   pictures deleted, mouse reporting off, bracketed paste off,
 //!   attributes reset, the main screen, the cursor shown, raw mode off,
 //!   flushed; then stop;
-//! * resume: raw mode on, the pictures deleted if any are left (there was
-//!   no suspend), the alternate screen, the cursor hidden,
-//!   bracketed paste on, mouse reporting on if it was on, the screen
-//!   cleared, the size read again, and a full redraw by whoever owns
+//! * resume: raw mode on; if there was no suspend, the pictures, the mouse,
+//!   the title, bracketed paste and the alternate screen given back as
+//!   above; then the alternate screen, the cursor hidden, bracketed paste
+//!   on, mouse reporting on if it was on, the title pushed and written, the
+//!   screen cleared, the size read again, and a full redraw by whoever owns
 //!   the screen.
 //!
 //! The alternate screen and bracketed paste are those
@@ -29,15 +30,25 @@
 //! [`lifecycle::enter`](crate::lifecycle::enter) starts, which takes the
 //! same path. Stopping sends `SIGSTOP` to the process group, never
 //! `SIGTSTP` to this process: that would only come back to the thread
-//! that handles it.
+//! that handles it. The state stays locked from the first byte that gives
+//! the terminal back until the process is continued: whoever gets the lock
+//! and finds the process suspended knows that it runs again.
 //!
 //! [`resume`] runs on the signal thread on every `SIGCONT`, the only way
 //! a stopped process continues, whether it follows our own suspend or
 //! arrives unsolicited (after an external `SIGSTOP`, or a stray
 //! `kill -CONT`). It is idempotent: it takes over everything again
 //! rather than trusting what survived, because the shell sets its own
-//! terminal modes while pathlamp is stopped. When nothing is entered or
-//! suspended it does nothing.
+//! terminal modes while pathlamp is stopped. Without a suspend before it,
+//! nobody has left the alternate screen or popped the title, so it does
+//! that first: a terminal need not take either twice. When nothing is
+//! entered or suspended it does nothing.
+//!
+//! A `SIGCONT` can get lost: a stop signal that comes before it is
+//! received discards it, `SIGTSTP` too, although that is handled and the
+//! process runs. So a `SIGTSTP` that was received after the stop, and finds
+//! the process suspended, stops it once more, for the shell to continue it
+//! again.
 //!
 //! # The answers that are on their way
 //!
@@ -75,6 +86,7 @@ use pathlamp_platform::signals::{self, JobControl};
 use pathlamp_platform::tty;
 pub use pathlamp_platform::tty::Size;
 
+use crate::frame::UntilTheEnd;
 use crate::lifecycle::{self, State};
 use crate::{input, query};
 
@@ -156,15 +168,22 @@ pub fn suspend() -> Result<(), SuspendError> {
         }
         may_suspend(&state)?;
         give_back(&mut state).map_err(SuspendError::Io)?;
+        // Not after the stop, when keys are pathlamp's again.
+        drop(keys);
+        if !lifecycle::ending() {
+            return stop(&state).map_err(SuspendError::Io);
+        }
     }
-    // Not after the stop, when keys are pathlamp's again.
-    drop(keys);
-    if lifecycle::ending() {
-        // Not stopped in the middle of the end.
-        lifecycle::wait_for_the_end();
-    }
-    // Stopped outside the lock, so that the signal thread can resume.
-    signals::stop_process_group().map_err(SuspendError::Io)
+    // Not stopped in the middle of the end.
+    lifecycle::wait_for_the_end();
+}
+
+/// Stops the job and returns once it is continued, holding the lock from
+/// before the terminal was given back. So no thread sees the terminal
+/// given back and the stop still to come: when `SIGTSTP` is handled and
+/// finds it given back, that stop is over (see [`on_tstp`]).
+fn stop(_locked: &State) -> io::Result<()> {
+    signals::stop_process_group()
 }
 
 fn may_suspend(state: &State) -> Result<(), SuspendError> {
@@ -188,16 +207,26 @@ fn let_answers_come() {
 /// `SIGTSTP` from outside: what the default action would do, with the
 /// terminal given back first. Entered or not, the process stops when a
 /// shell can continue it; otherwise the signal is ignored, as the
-/// kernel ignores it for a process no shell controls. One that comes
-/// while the process is about to stop anyway is for that stop.
+/// kernel ignores it for a process no shell controls. One that was received
+/// while the process was about to stop anyway is for that stop, also when it
+/// is handled only after the process was continued.
+///
+/// One that was received after that stop, and finds the terminal still given back,
+/// stops the process again: it was continued, and the system may have
+/// discarded the `SIGCONT` for this signal before it was received, so that
+/// nobody would take the terminal again. If it was not discarded, it is
+/// handled once the process is continued again.
 pub(crate) fn on_tstp() {
     if signals::job_control() != JobControl::Available {
         return;
     }
     let made = {
         let state = lifecycle::lock();
+        if signals::stopped_since_tstp() {
+            return;
+        }
         if state.suspended {
-            // Given back, and about to stop for another request.
+            let _ = stop(&state);
             return;
         }
         state.suspends
@@ -229,20 +258,17 @@ static WAITING: AtomicBool = AtomicBool::new(false);
 /// Gives the terminal back and stops, unless there was a suspend since the
 /// request was `made`.
 fn stop_for_signal(made: u64, keys: input::Dropping) {
-    {
-        let mut state = lifecycle::lock();
-        if state.suspends != made {
-            return;
-        }
-        // Stopping matters more than a failed write: stop regardless.
-        let _ = give_back(&mut state);
-    }
-    drop(keys);
-    if lifecycle::ending() {
-        // Not stopped in the middle of the end.
+    let mut state = lifecycle::lock();
+    if state.suspends != made {
         return;
     }
-    let _ = signals::stop_process_group();
+    // Stopping matters more than a failed write: stop regardless.
+    let _ = give_back(&mut state);
+    drop(keys);
+    // Not stopped in the middle of the end.
+    if !lifecycle::ending() {
+        let _ = stop(&state);
+    }
 }
 
 /// The suspend half, holding the lock: restore, and remember that the
@@ -260,19 +286,28 @@ pub fn give_back_only() -> io::Result<()> {
     give_back(&mut lifecycle::lock())
 }
 
-/// Takes the terminal back after a stop, or re-asserts it when
-/// `SIGCONT` arrives while it is entered, then clears the screen and
-/// calls the registered [`Redraw`]. Does nothing when the terminal is
+/// Takes the terminal back after a stop, or gives it back and takes it
+/// again when `SIGCONT` arrives while it is entered, then clears the screen
+/// and calls the registered [`Redraw`]. Does nothing when the terminal is
 /// neither entered nor suspended, so calling it any number of times is
-/// safe.
+/// safe. If it fails before it has the terminal, the process stays
+/// suspended, and the next call tries again. If the terminal is given back
+/// past the lock meanwhile, for the end of the process, the rest is neither
+/// written nor drawn.
 pub fn resume() -> io::Result<()> {
     let mut state = lifecycle::lock();
     if !(state.entered || state.suspended) {
         return Ok(());
     }
-    state.suspended = false;
     lifecycle::take_over(&mut state)?;
-    execute!(io::stdout(), Clear(ClearType::All), MoveTo(0, 0))?;
+    execute!(
+        UntilTheEnd(io::stdout().lock()),
+        Clear(ClearType::All),
+        MoveTo(0, 0)
+    )?;
+    if lifecycle::no_longer_ours() {
+        return Ok(());
+    }
     let size = tty::size()?;
     match redraw_slot().as_mut() {
         Some(redraw) => redraw(size),
