@@ -634,7 +634,8 @@ impl ViewState {
         origin
     }
 
-    /// [`Self::show_origin`] for any place taken as one.
+    /// [`Self::show_origin`] for any place taken as one; from the left edge
+    /// when it was taken in the other view of the document.
     pub(crate) fn show_place_of(
         &mut self,
         origin: Origin,
@@ -642,6 +643,12 @@ impl ViewState {
         hscroll: usize,
         rows: usize,
     ) -> Origin {
+        let of_other_view = |shape| !self.active().is_view_of(&shape);
+        let hscroll = if origin.shape.is_some_and(of_other_view) {
+            0
+        } else {
+            hscroll
+        };
         self.lay_out_sideways(hscroll);
         let shown = self.active_mut();
         shown.hscroll = hscroll;

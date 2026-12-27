@@ -220,6 +220,8 @@ Document
   `source.long_line_threshold` (bytes) has `guarded: true`, absent
   otherwise: it is never given to the highlighter, and a client can
   say so without measuring the line (P49).
+  A `token` span carries a `link` only in a markdown document shown as it is
+  written (Layout).
 - **A directory entry says what it is.** Each `line` block of a
   `directory` document (one entry; an expanded folder's entries are
   its `children`) carries `entry`: `{ role, depth, expanded?,
@@ -382,6 +384,13 @@ Line   { runs: [Run { text, class, style?, link? }], source: Range, block: Block
   Layout never draws: without an entry the block is laid out as its
   source. A drawing depends on the width, so the client asks for it again
   when the width changes, and shows the source until it has come.
+- A markdown document is shown as it is written (`view.format`) by laying
+  out another document of the same text, id, path and revision: kind
+  `source`, language `markdown`, one `line` block to a source line. The core
+  makes it and only the view holds it: outline, links, anchors, history and
+  marks go on reading the session's document. Its `token` spans may carry a
+  `link`, with the id the link has in the markdown document, and layout
+  gives the id to the runs of that text.
 - A source line longer than 16 KiB is cut into pieces at grapheme
   boundaries (P98); a piece is laid out on its own, so a window inside
   a very long line costs what one piece does.

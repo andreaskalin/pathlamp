@@ -1,5 +1,7 @@
 #![allow(dead_code)]
 
+pub mod marks;
+
 use pathlamp_draw::{Glyphs, NotDrawn, Role, Run, TextDrawing, mermaid_text};
 use pathlamp_text::{WidthOptions, grapheme_width, graphemes, is_unsafe, width_of};
 

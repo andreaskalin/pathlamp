@@ -65,11 +65,12 @@ use crate::hints::{DEFAULT_ALPHABET, Hints};
 use crate::history::History;
 use crate::motion::percent_of_line;
 use crate::pane::{PaneInfo, Panes};
-use crate::place::{Rows, Screens};
+use crate::place::{LeftOn, Rows, Screens};
 use crate::record::{Landing, row_step};
 use crate::screen::Screen;
 use crate::style::{cell_style, overlaid};
 use crate::toc::Toc;
+use crate::written::{Left, Other};
 
 /// A client's size in character cells.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -109,15 +110,9 @@ pub(crate) type RecordKey = (String, usize, usize, usize);
 /// (`Line::row`), not worked out from source lines: a markdown table's
 /// divider shows the header's record, a delimited file has no divider
 /// line and its records may span lines or be separated by blank ones.
-/// Each link of a markdown document that is not a footnote gets its
-/// candidate URI: the target itself when it has a scheme, the `file://`
-/// URI of the path it names otherwise, a relative one taken from the
-/// document's directory. In the other kinds of document a target is not
-/// written that way (a search hit is `path:line`), and no link has
-/// one. With `shared`, `$document` is already in an `Arc`, which the
-/// view keeps without a copy.
+/// `$document` is in an `Arc`, which the view keeps without a copy.
 macro_rules! show_document {
-    (shared $view:expr, $document:expr, $glyphs:expr) => {{
+    ($view:expr, $document:expr, $glyphs:expr) => {{
         let document: std::sync::Arc<_> = $document;
         let glyphs = $glyphs;
         let whole = std::sync::Arc::clone(&document);
@@ -187,26 +182,6 @@ macro_rules! show_document {
             $view.text.take(),
             document.text.text(),
         ));
-        let directory = std::path::absolute(&document.path)
-            .ok()
-            .and_then(|path| path.parent().map(Path::to_path_buf))
-            .unwrap_or_default();
-        let host = pathlamp_term::hyperlink::hostname();
-        $view.uris = document
-            .links()
-            .filter(|link| {
-                let link = serde_json::to_value(link.kind).unwrap_or_default();
-                kind == "markdown"
-                    && (link == "explicit"
-                        || link == "reference"
-                        || link == "autolink"
-                        || link == "implicit-path")
-            })
-            .filter_map(|link| {
-                let uri = pathlamp_term::hyperlink::candidate(&link.target, &directory, host)?;
-                Some((link.id.clone(), uri))
-            })
-            .collect();
         $view.shown = Some(std::sync::Arc::clone(&document));
         $view.entries.clear();
         if kind == "directory" {
@@ -274,9 +249,6 @@ macro_rules! show_document {
         $view.record_cache.get_mut().take();
         $view.record_line = None;
     }};
-    ($view:expr, $document:expr, $glyphs:expr) => {
-        show_document!(shared $view, std::sync::Arc::new($document), $glyphs)
-    };
 }
 
 /// What the tests are told of each run of consecutive top-level blocks
@@ -324,11 +296,9 @@ pub(crate) struct DocView {
     own_tab_width: Option<usize>,
     /// Whether the reader asked for the document to be shown formatted
     /// (`view.format`); `options.format` holds the plan while it is.
-    /// Kept while the same document is shown, a reload included.
+    /// Kept over a reload; a document shown again starts as
+    /// [`crate::format::start`] says.
     pub(crate) format_asked: bool,
-    /// Whether the reader chose (`view.format`) for this document, so
-    /// that `format.auto` no longer decides it.
-    pub(crate) format_chosen: bool,
     /// Why a document that was asked for formatted is not: the message
     /// line's words, for an invalid text.
     pub(crate) format_invalid: Option<String>,
@@ -427,15 +397,22 @@ pub(crate) struct DocView {
     pub(crate) placed: Option<(usize, usize)>,
     /// The path the document was opened with, for the status line.
     pub(crate) path: Option<String>,
-    /// The candidate URI of each of the document's links that has one,
-    /// by the link's id as `Run.link` carries it: what the link's cells
-    /// may be a hyperlink to (`pathlamp_term::hyperlink::candidate`).
-    /// Made once, when the document is shown.
-    pub(crate) uris: HashMap<String, String>,
+    /// The candidate URI of each link that was drawn, by the link's id as
+    /// `Run.link` carries it: what the link's cells may be a hyperlink to
+    /// ([`DocView::uri_of`]). `None` for a link that has none.
+    uris: std::cell::RefCell<HashMap<String, Option<String>>>,
     /// The document shown, as it was laid out, the implicit links woven
     /// in as they were then: a [`reweave`] to the same document lays
     /// nothing out again.
     pub(crate) shown: Option<std::sync::Arc<pathlamp_core::Document>>,
+    /// Whether the document is shown as it is written ([`crate::written`]):
+    /// `shown` is then the one made of the session's, which is `other`.
+    pub(crate) written: bool,
+    /// The markdown document in the view it is not shown in: always there
+    /// while it is shown as it is written, and else once it has been.
+    pub(crate) other: Option<Other>,
+    /// Where the last switch between the two put the view.
+    pub(crate) switched: Option<Anchor>,
     /// What each entry of a directory document is, by the id of its
     /// `line` block ([`crate::dir_pane`] draws the listing from it);
     /// empty for any other document.
@@ -451,6 +428,9 @@ pub(crate) struct DocView {
     /// The selection, if any ([`crate::selection`]); it ends when the
     /// view shows another document or revision.
     pub(crate) selection: Option<crate::selection::Selection>,
+    /// How often a document was made as it is written; for tests.
+    #[cfg(test)]
+    pub(crate) made: usize,
     /// Told of every run of blocks laid out ([`Probe`]); for tests.
     #[cfg(test)]
     pub(crate) probe: Option<Probe>,
@@ -516,6 +496,8 @@ impl DocView {
                 format!("not a document from doc.parse: {error}"),
             )
         })?;
+        let document = std::sync::Arc::new(document);
+        let document = self.take_document(document, false);
         show_document!(self, document, glyphs);
         self.identity = None;
         self.options.block_modes.clear();
@@ -659,7 +641,6 @@ impl DocView {
     /// otherwise.
     pub(crate) fn reset_format(&mut self) {
         self.format_asked = false;
-        self.format_chosen = false;
         self.clear_format();
     }
 
@@ -672,12 +653,142 @@ impl DocView {
         self.format_renewed = false;
     }
 
-    /// Starts the document as `format.auto` decided: formatted, or
-    /// as written with the message of an invalid text. The reader has
-    /// not chosen.
-    pub(crate) fn start_format(&mut self, made: &pathlamp_core::Format) {
-        self.format_asked = true;
-        self.renew_format(made);
+    /// Takes `document`, as the session has it now, to be shown as it is
+    /// `written` or not, and returns the one to show. When it is the
+    /// document shown already, with other links perhaps, the lines of the
+    /// one made of it are not made again.
+    fn take_document(
+        &mut self,
+        document: std::sync::Arc<pathlamp_core::Document>,
+        written: bool,
+    ) -> std::sync::Arc<pathlamp_core::Document> {
+        self.uris.get_mut().clear();
+        let shown = self.shown.as_deref();
+        let same = shown.is_some_and(|shown| {
+            shown.path == document.path && shown.text.text() == document.text.text()
+        });
+        let mut other = self
+            .other
+            .take()
+            .filter(|_| same && self.written == written);
+        self.written = written;
+        if !written {
+            if let Some(made) = &mut other {
+                made.stale = true;
+            }
+            self.other = other;
+            return document;
+        }
+        let made = other.as_ref().and_then(|_| self.shown_relinked(&document));
+        let made = made.unwrap_or_else(|| self.make_written(&document));
+        self.other = Some(match other {
+            // Its rows may be others with other links.
+            Some(other) => Other {
+                document,
+                kept: None,
+                ..other
+            },
+            None => Other::unseen(document),
+        });
+        made
+    }
+
+    /// The document shown, which is one as it is written, with the links of
+    /// `document`, which has the same text. Nothing is shown then. `None`
+    /// when something else holds it too.
+    fn shown_relinked(
+        &mut self,
+        document: &pathlamp_core::Document,
+    ) -> Option<std::sync::Arc<pathlamp_core::Document>> {
+        // What lays it out holds it.
+        self.document = None;
+        self.window_layout = None;
+        self.measurer = None;
+        self.record_layout = None;
+        relinked(self.shown.take()?, document)
+    }
+
+    /// `document`, the session's, as it is written.
+    fn make_written(
+        &mut self,
+        document: &pathlamp_core::Document,
+    ) -> std::sync::Arc<pathlamp_core::Document> {
+        #[cfg(test)]
+        {
+            self.made += 1;
+        }
+        std::sync::Arc::new(pathlamp_core::as_written(document))
+    }
+
+    /// How many URIs of links are known; for tests.
+    #[cfg(test)]
+    pub(crate) fn uris_known(&self) -> usize {
+        self.uris.borrow().len()
+    }
+
+    /// The candidate URI of the link `id` on `line`, of a markdown document:
+    /// the target itself when it has a scheme, the `file://` URI of the path
+    /// it names otherwise, a relative one taken from the document's
+    /// directory. A footnote has none, and no link of another kind of
+    /// document: a target is not written that way there (a search hit is
+    /// `path:line`). Asked for what is drawn, and worked out once.
+    fn uri_of(&self, line: &Line, id: &str) -> Option<String> {
+        if let Some(known) = self.uris.borrow().get(id) {
+            return known.clone();
+        }
+        let uri = self.make_uri(line, id);
+        let mut known = self.uris.borrow_mut();
+        known.insert(id.to_owned(), uri.clone());
+        uri
+    }
+
+    fn make_uri(&self, line: &Line, id: &str) -> Option<String> {
+        if !self.is_markdown() {
+            return None;
+        }
+        let document = self.shown.as_deref()?;
+        let link = document.link_near(&line.block, id)?;
+        let kind = serde_json::to_value(link.kind).ok()?;
+        let named = ["explicit", "reference", "autolink", "implicit-path"];
+        if !named.iter().any(|name| kind == *name) {
+            return None;
+        }
+        let path = std::path::absolute(&document.path).ok();
+        let directory = path.and_then(|path| path.parent().map(Path::to_path_buf));
+        let host = pathlamp_term::hyperlink::hostname();
+        pathlamp_term::hyperlink::candidate(&link.target, &directory.unwrap_or_default(), host)
+    }
+
+    /// Puts the markdown document shown aside for the switch, and returns it
+    /// in the view to show now: the one shown before the last switch, or
+    /// made. `rows` are those of the screen. `None` without a document.
+    fn put_aside(&mut self, rows: usize) -> Option<Other> {
+        let document = self.shown.clone()?;
+        let left = self.leaves_by_switch(rows);
+        let mut next = self.other.take();
+        if let Some(made) = next.take_if(|made| made.stale) {
+            next = relinked(made.document, &document).map(|document| Other {
+                document,
+                stale: false,
+                ..made
+            });
+        }
+        let next = next.unwrap_or_else(|| Other::unseen(self.make_written(&document)));
+        self.other = Some(Other {
+            document,
+            stale: false,
+            kept: self.kept_as_is(),
+            drawings: std::mem::take(&mut self.options.drawings),
+            drawn_for: self.drawn_for,
+            left,
+        });
+        Some(next)
+    }
+
+    /// Whether the document is markdown, rendered or as it is written.
+    pub(crate) fn is_markdown(&self) -> bool {
+        let rendered = || self.shown.as_deref().map(kind_of);
+        self.written || rendered().is_some_and(|kind| kind == "markdown")
     }
 
     /// What kind of data the document is, if it is a `source` or `text`
@@ -695,23 +806,18 @@ impl DocView {
         )
     }
 
-    /// Takes what the session made of the document (a new revision, say)
-    /// as the rows to show, when they were asked for.
+    /// Takes what the session made of the document, another one or a new
+    /// revision, which is to be formatted: the rows to show, or the
+    /// message of an invalid text.
     pub(crate) fn renew_format(&mut self, made: &pathlamp_core::Format) {
-        if !self.format_asked {
-            return;
-        }
-        if matches!(made, pathlamp_core::Format::NotData) {
-            self.format_asked = false;
-        }
-        self.take_format(made);
+        let is_data = !matches!(made, pathlamp_core::Format::NotData);
+        self.choose_format(is_data, made);
     }
 
     /// Shows the document formatted as `made` says when `asked`, or as
-    /// written: the reader's choice until another is shown.
+    /// written.
     fn choose_format(&mut self, asked: bool, made: &pathlamp_core::Format) {
         self.format_asked = asked;
-        self.format_chosen = true;
         if asked {
             self.take_format(made);
         } else {
@@ -779,6 +885,8 @@ impl DocView {
     /// Shows no document.
     fn clear(&mut self) {
         self.document = None;
+        self.written = false;
+        self.other = None;
         self.document_lines = 0;
         self.record_layout = None;
         self.record_cache.get_mut().take();
@@ -802,7 +910,7 @@ impl DocView {
         self.column = None;
         self.path = None;
         self.marks = None;
-        self.uris.clear();
+        self.uris.get_mut().clear();
         self.entries.clear();
         self.window_layout = None;
         self.measurer = None;
@@ -1352,6 +1460,8 @@ pub struct ViewState {
     pub(crate) user_output: crate::user_output::UserOutput,
     /// The change marks of the files shown ([`crate::marks`]).
     pub(crate) change_marks: crate::marks::Marks,
+    /// How the reader chose to see each document ([`crate::format`]).
+    pub(crate) choices: crate::format::Choices,
     /// What this turn has done for drawings ([`crate::drawings`]).
     pub(crate) paced: crate::drawings::Paced,
 }
@@ -1414,6 +1524,7 @@ impl Default for ViewState {
             closed: crate::closed::Closed::default(),
             user_output: crate::user_output::UserOutput::default(),
             change_marks: crate::marks::Marks::default(),
+            choices: crate::format::Choices::default(),
             paced: crate::drawings::Paced::default(),
         }
     }
@@ -1607,6 +1718,20 @@ impl ViewState {
         self.area.path = path;
     }
 
+    /// What the reader chose for the document of the area
+    /// (`view.format`); `None` when nothing was, and `format.auto` decides.
+    pub(crate) fn choice(&self) -> Option<bool> {
+        self.choices.of(&self.area.document_shown()?.path)
+    }
+
+    /// Remembers that the reader chose `enabled` for the document of the
+    /// area.
+    pub(crate) fn keep_choice(&mut self, enabled: bool) {
+        if let Some(document) = self.area.document_shown() {
+            self.choices.keep(document.path.clone(), enabled);
+        }
+    }
+
     /// What the message slot of the status line shows.
     pub(crate) fn message_shown(&self) -> Option<String> {
         if self.searching {
@@ -1621,6 +1746,13 @@ impl ViewState {
     /// drawn.
     pub fn set_message(&mut self, message: Option<String>) {
         self.message = message.as_deref().map(crate::status::clean);
+    }
+
+    /// Clears `message` from the status line; another one stays.
+    fn take_back(&mut self, message: Option<String>) {
+        if self.message == message.as_deref().map(crate::status::clean) {
+            self.message = None;
+        }
     }
 
     /// Sets what the mouse is doing, which the status line shows.
@@ -1851,6 +1983,67 @@ impl ViewState {
                 (position.rows.top_line != position.line).then_some(position.rows.top_line);
             self.area
                 .show_place(position.line, Some(offset), top_line, rows);
+        }
+        Ok(())
+    }
+
+    /// Shows the markdown document of the area as it is `written` or
+    /// rendered, from the left edge and on the place it showed, or on the
+    /// screen it was left on when the reader has not moved since
+    /// ([`crate::written`]). The record view ends, the focused link stays.
+    /// When it is shown so already, nothing changes.
+    pub(crate) fn set_document_written(&mut self, written: bool) -> Result<(), Error> {
+        let rows = self.doc_rows()?;
+        let margin = self.effective_margin(rows);
+        if self.area.written == written {
+            return Ok(());
+        }
+        self.note_screen();
+        let glyphs = self.glyphs;
+        let shown = &mut self.area;
+        let before = shown.before_switch();
+        let stands = shown.stands_switched();
+        let focus = shown.focus.take();
+        let Some(Other {
+            document,
+            drawings,
+            drawn_for,
+            kept,
+            left,
+            ..
+        }) = shown.put_aside(rows)
+        else {
+            return Ok(());
+        };
+        // The links are the same, by the same ids, so their URIs stay.
+        show_document!(shown, document, glyphs);
+        shown.written = written;
+        shown.options.drawings = drawings;
+        shown.drawn_for = drawn_for;
+        // From the top: how far down the place is in the new rows is not
+        // known, and the old rows would have too much of it measured.
+        shown.restart();
+        let left = left.filter(|_| stands);
+        shown.hscroll = left.as_ref().map_or(0, Left::hscroll);
+        self.relayout_keeping(kept);
+        if !left.is_some_and(|left| self.area.show_left_by_switch(&left, rows)) {
+            if self.area.hscroll > 0 {
+                self.area.hscroll = 0;
+                self.relayout();
+            }
+            if let Some(before) = before {
+                self.area.show_switched(&before, rows, margin);
+            }
+        }
+        self.area.switched = Some(self.area.anchor());
+        self.area.focus = focus;
+        if !self.dir_shown() {
+            // The rows the session has are those of the other view, and its
+            // line may be one that had no row there.
+            let now = self.area.position().map(|now| self.area.told_line(now));
+            let told = self.reported.filter(|_| now == Some(self.session_line));
+            self.reported = told.map(Position::rows_untold);
+            self.screens.place_told();
         }
         Ok(())
     }
@@ -2234,30 +2427,41 @@ pub fn follow(session: &mut Session) {
         let same = left.is_of(edition);
         Some((left, place, text, same))
     });
-    // A reload of a document shown formatted has its plan made again.
+    // A reload of a document to be formatted has its plan made again; the
+    // reader's choice holds when the text was no data meanwhile.
     let renewed = current
         .as_ref()
         .filter(|c| {
-            let shown = view_state(session).active();
-            shown.format_asked
+            let view = view_state(session);
+            let shown = view.active();
+            view.choices.of(&c.path).unwrap_or(shown.format_asked)
                 && shown.id() == Some(c.id.as_str())
                 && shown.edition() != Some(c.edition)
         })
         .map(|_| session.format());
+    // A markdown document is shown as the reader chose, whatever was shown
+    // since, and in every edition.
+    let written = current.as_ref().is_some_and(|c| {
+        c.kind == "markdown" && view_state(session).choices.of(&c.path) == Some(false)
+    });
     // A document shown before has the drawings it had, before its place is
     // looked for.
     let (drawings, drawn_for) = match &document {
-        Some(document) if !generated => crate::drawings::known(session, document, marks.is_some()),
+        Some(document) if !generated && !written => {
+            crate::drawings::known(session, document, marks.is_some())
+        }
         _ => Default::default(),
     };
-    // A document that is not the one shown starts as `format.auto` says.
-    let auto = current
+    // A document that is not the one shown starts as the reader chose for
+    // it, else as `format.auto` says.
+    let started = current
         .as_ref()
         .filter(|c| {
             c.kind != "directory" && view_state(session).active().id() != Some(c.id.as_str())
         })
-        .map(|_| crate::format::auto(session));
+        .map(|_| crate::format::start(session));
     let view = view_state(session);
+    let reason = view.area.format_invalid.clone();
     match current {
         Some(current) => {
             let glyphs = view.glyphs;
@@ -2278,8 +2482,8 @@ pub fn follow(session: &mut Session) {
                 // results wrapped.
                 shown.options.wrap_lines = is_results || (shown.wrap_default() && !is_directory);
                 shown.reset_format();
-                if let Some(Some(made)) = &auto {
-                    shown.start_format(made);
+                if let Some(Some(made)) = &started {
+                    shown.renew_format(made);
                 }
                 // A place come back to is kept over the job that makes its
                 // plan again, as over a reload.
@@ -2341,7 +2545,8 @@ pub fn follow(session: &mut Session) {
                         }
                         None => shown.held_place(from).map(|held| (held, 0)),
                     };
-                    let at = shown.shown.clone().zip(shown.text_at_cursor());
+                    let old = shown.shown.as_ref().map(|old| old.text.clone());
+                    let at = old.zip(shown.text_at_cursor());
                     let counted = held.map(|(_, lines)| from.saturating_add_signed(lines));
                     was = at.zip(counted);
                     on_text = if shown.column.is_some() {
@@ -2393,6 +2598,7 @@ pub fn follow(session: &mut Session) {
             }
             match document {
                 Some(document) => {
+                    let document = shown.take_document(std::sync::Arc::new(document), written);
                     show_document!(shown, document, glyphs);
                     shown.options.drawings = drawings;
                     shown.drawn_for = drawn_for;
@@ -2447,6 +2653,10 @@ pub fn follow(session: &mut Session) {
             shown.show_held(pos.line, Some(pos.offset), from, rows);
             kept = shown.keep_for_search(moved);
         }
+        let left_on = left_at.map_or_else(Vec::new, |at| view.left_on(line, at));
+        if again.is_none() && held.is_none() {
+            hscroll = LeftOn::sideways(&left_on, hscroll, view.active());
+        }
         // A search that keeps the mode lands on rows of the layout it
         // left, so the document is laid out in that shape first (chopped
         // if the view was scrolled sideways) and scrolled to where the
@@ -2455,7 +2665,6 @@ pub fn follow(session: &mut Session) {
             .as_ref()
             .map_or(hscroll, crate::search_mode::Kept::hscroll);
         view.lay_out_sideways(shape);
-        let left_on = left_at.map_or_else(Vec::new, |at| view.left_on(line, at));
         let shown = view.active_mut();
         if let Some(place) = again {
             shown.hscroll = hscroll;
@@ -2493,7 +2702,7 @@ pub fn follow(session: &mut Session) {
             let character = |shown: &DocView| {
                 let texts = texts.zip(shown.shown.as_ref());
                 texts.map_or(Character::At(pos.offset), |((old, at), new)| {
-                    let places = pathlamp_nav::ReAnchor::new(&old.text, &new.text, &[], &[]);
+                    let places = pathlamp_nav::ReAnchor::new(&old, &new.text, &[], &[]);
                     Character::of(&places, at)
                 })
             };
@@ -2532,9 +2741,12 @@ pub fn follow(session: &mut Session) {
             stayed = moved.is_some_and(|moved| !moved.typing);
         }
     }
+    if view.area.format_invalid != reason {
+        view.take_back(reason);
+    }
     if let Some(Some(
         made @ (pathlamp_core::Format::Invalid { .. } | pathlamp_core::Format::TooLong { .. }),
-    )) = &auto
+    )) = &started
     {
         view.set_message(Some(crate::format::invalid_message(made)));
     }
@@ -2569,7 +2781,14 @@ pub fn follow(session: &mut Session) {
 ///
 /// When `session` was built without [`register`].
 pub(crate) fn reweave(session: &mut Session) {
-    let old = view_state(session).area.shown.clone();
+    let area = &view_state(session).area;
+    let written = area.written;
+    // The session's, whichever way it is shown.
+    let old = if written {
+        area.other.as_ref().map(|other| other.document.clone())
+    } else {
+        area.shown.clone()
+    };
     // The same document with the same links woven in lays out the same:
     // laying out a large document again took seconds in a debug build.
     // The one the detection job wove is shown as it is: copying it took
@@ -2603,12 +2822,6 @@ pub(crate) fn reweave(session: &mut Session) {
     // which differed for no reason and slid the window twice.
     let reach = top.max(cursor).saturating_add(rows.unwrap_or(0));
     let before = view.area.lines_through(reach);
-    // The height pass stays, but for the blocks the links fall in:
-    // measuring every block above a reader far down again took seconds
-    // in a debug build.
-    let kept = old
-        .as_deref()
-        .and_then(|old| view.area.kept(old, &document));
     let hscroll = view.area.hscroll;
     let line = view.session_line_now().filter(|_| !view.dir_shown());
     let held = view.area.place_to_keep(line);
@@ -2620,7 +2833,18 @@ pub(crate) fn reweave(session: &mut Session) {
         .clone()
         .filter(|id| document.links().any(|link| &link.id == id));
     let began = view.origin_rows();
-    show_document!(shared view.area, document, glyphs);
+    // The height pass stays, but for the blocks the links fall in:
+    // measuring every block above a reader far down again took seconds
+    // in a debug build. As it is written no link changes a row.
+    let kept = old.as_deref().and_then(|old| {
+        if !written {
+            return view.area.kept(old, &document);
+        }
+        let same = old.text.text() == document.text.text();
+        same.then(|| view.area.kept_as_is()).flatten()
+    });
+    let document = view.area.take_document(document, written);
+    show_document!(view.area, document, glyphs);
     view.relayout_keeping(kept);
     view.recount_origin(began);
     let shown = &mut view.area;
@@ -2637,6 +2861,16 @@ pub(crate) fn reweave(session: &mut Session) {
     view.reported = view.active().position();
     // The view held the last of the replaced document but this.
     drop_aside(old);
+}
+
+/// `written`, a document as it is written, with the links of `document`,
+/// which has the same text. `None` when something else holds it too.
+fn relinked(
+    mut written: std::sync::Arc<pathlamp_core::Document>,
+    document: &pathlamp_core::Document,
+) -> Option<std::sync::Arc<pathlamp_core::Document>> {
+    pathlamp_core::relink(std::sync::Arc::get_mut(&mut written)?, document);
+    Some(written)
 }
 
 /// Drops `value` on a thread of its own, so that freeing it costs the
@@ -2817,8 +3051,8 @@ fn render_body(view: &ViewState, size: Size) -> Screen {
                 (end, _) = target.buffer.set_stringn(end, y, blank, usize::MAX, style);
                 col = cols.end;
             }
-            if let Some(uri) = run.link.as_ref().and_then(|id| area.uris.get(id)) {
-                target.link(start, y, end - start, uri);
+            if let Some(uri) = run.link.as_ref().and_then(|id| area.uri_of(line, id)) {
+                target.link(start, y, end - start, &uri);
             }
             // On the first cell of the link that is on the screen.
             let hint = run
@@ -2988,10 +3222,11 @@ struct InfoResult {
     document: InfoSize,
     /// The open panes, left to right, as `pane.list` reports them.
     panes: Vec<PaneInfo>,
-    /// For a document of JSON, JSON Lines or XML, what `view.format` returns:
-    /// its `kind`, whether it is `enabled`, whether the view shows the
-    /// rows (`formatted`), and `reason` it does not when it was asked
-    /// for. Absent for any other document.
+    /// For a document of JSON, JSON Lines, XML or markdown, what
+    /// `view.format` returns: its `kind`, whether it is `enabled`, whether
+    /// the view shows the rows, or the markdown rendered (`formatted`), and
+    /// `reason` it does not when it was asked for. Absent for any other
+    /// document.
     #[serde(skip_serializing_if = "Option::is_none")]
     format: Option<crate::format::FormatInfo>,
 }

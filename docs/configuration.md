@@ -867,7 +867,9 @@ revision is shown; inside one it acts on that block. A list of search
 results starts wrapped whatever the option says; `view.wrap` cuts it to
 one row for each result, scrolled sideways in the same way, and wraps it
 again. A markdown document is not changed by the option: its paragraphs
-wrap, and its tables and code blocks keep their own choice.
+wrap, and its tables and code blocks keep their own choice. Shown as it is
+written (`=`, see the user guide) it wraps by the option, as a source file
+does.
 
 A table that is too wide even with its cells wrapped scrolls sideways,
 with its first column in place, unless that leaves fewer than 9 columns
@@ -881,7 +883,8 @@ table still scrolls.
 a source or plain-text file: the source line numbers, right-aligned in as
 many digits as the last line has, then a space. The text column is that
 much narrower, and the gutter stays put when the view scrolls sideways.
-A markdown document has none: its code blocks have their own option.
+A markdown document has none: its code blocks have their own option. Shown
+as it is written (`=`) it has them, as a source file does.
 In a running viewer, `- N` (less profile) or `#` (vi and emacs) flips
 the option and the status line says `view.line_numbers: on` or `off`;
 it applies to the document shown and to those opened afterwards, not to
@@ -907,7 +910,7 @@ entity relationship and gantt diagrams. The source is shown until the
 drawing is ready, and for a diagram that cannot be drawn: one of another
 kind (a pie chart, a mind map), one with an error in it, or a very large
 one. No error is shown for it. The view stays on its place when a drawing
-comes.
+comes. Where the file is shown as it is written (`=`) nothing is drawn.
 
 A diagram is drawn for the width of its frame, and again when that
 changes. One that does not fit is drawn at the width it needs and scrolls
@@ -1021,7 +1024,8 @@ with `config.set` applies to the documents opened afterwards.
 
 `view.format` shows a JSON, JSON Lines or XML document as rows (see the user
 guide). Five options belong to it; the defaults are what a new session
-has:
+has. None of them is about a markdown document, which `view.format` shows
+rendered or as it is written:
 
 | Option | Default | Meaning |
 |---|---|---|
@@ -1036,8 +1040,9 @@ All five are in effect. `format.outline_depth` is how deep `doc.outline`
 elements of an XML document: `1` lists the top ones only, and a depth
 of 16 every level; at most 2000 entries are listed, and a last entry
 `… N more` counts the rest. A change of `format.auto` or
-`format.auto_min_line` applies to the documents shown afterwards, and to
-the one shown if you have not used `view.format` on it. The outline of a
+`format.auto_min_line` applies to the document shown and to those shown
+afterwards, but not to one you have used `view.format` on: that choice
+is kept while the viewer runs. The outline of a
 document larger than 256 KiB is made by a job, as its plan is: the pane
 is empty until it is done.
 

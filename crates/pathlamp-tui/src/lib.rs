@@ -111,6 +111,7 @@ mod user_output;
 pub mod view;
 mod window;
 mod wrap;
+mod written;
 mod yank;
 
 #[cfg(test)]

@@ -141,7 +141,7 @@ fn a_flowchart_is_rows_of_runs_with_their_roles() {
             "└───┬───┘",
             "    │",
             "    │",
-            "    ▾",
+            "    ▼",
             " ┌──────┐",
             " │ Beta │",
             " └──────┘",
@@ -161,7 +161,7 @@ fn a_flowchart_is_rows_of_runs_with_their_roles() {
             {"text": "│", "role": "node"},
         ])
     );
-    assert_eq!(result["rows"][5][1], json!({"text": "▾", "role": "edge"}));
+    assert_eq!(result["rows"][5][1], json!({"text": "▼", "role": "edge"}));
 }
 
 /// The width is what the widest row takes, no more than was asked for.

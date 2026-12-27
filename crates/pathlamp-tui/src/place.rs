@@ -164,6 +164,21 @@ impl Screens {
     }
 }
 
+impl LeftOn {
+    /// The sideways scroll to show a location with that was kept with
+    /// `hscroll` and left on one of `screens`, in the view `shown`: from the
+    /// left edge when it was left in the other view of its document. As it
+    /// was kept when that is not known.
+    pub(crate) fn sideways(screens: &[LeftOn], hscroll: usize, shown: &DocView) -> usize {
+        let mut of_it = screens.iter().filter(|left| left.held.hscroll() == hscroll);
+        let known = of_it.clone().next().is_some();
+        if known && !of_it.any(|left| shown.is_view_of(&left.shape)) {
+            return 0;
+        }
+        hscroll
+    }
+}
+
 impl ViewState {
     /// Whether the session, at location `here`, has the place it was told,
     /// and `position` leaves the cursor on it.

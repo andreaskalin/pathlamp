@@ -155,7 +155,8 @@ impl Measure {
 
 /// The height pass of a view kept for its next layout, which shows the
 /// same text with more links woven in ([`DocView::kept`]) or with other
-/// drawings ([`DocView::kept_but_drawings`]).
+/// drawings ([`DocView::kept_but_drawings`]), or shows the document again
+/// after the other view of it ([`DocView::kept_as_is`]).
 pub(crate) struct Kept {
     /// The text width and the options it was measured at: the next
     /// layout keeps it only at the same.
@@ -436,6 +437,20 @@ impl DocView {
         };
         let changed = |block: usize| others.contains(shown.blocks[block].id.as_str());
         Some(self.kept_unless(shown, options, changed))
+    }
+
+    /// The height pass of the document shown, for when the view shows it
+    /// again after another view of its text ([`crate::written`]). `None` for
+    /// a view that lays out no window.
+    pub(crate) fn kept_as_is(&mut self) -> Option<Kept> {
+        self.windowed.then(|| Kept {
+            width: self.text_width,
+            options: self.layout_options(),
+            pieces: std::mem::take(&mut self.pieces),
+            measure: std::mem::take(&mut self.measure),
+            changed: Vec::new(),
+            window: self.window.clone(),
+        })
     }
 
     /// What the view has measured of `document`, which it shows, for a

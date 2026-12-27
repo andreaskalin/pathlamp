@@ -53,8 +53,18 @@ pub(crate) struct Shape {
     join_lines: bool,
     code_line_numbers: bool,
     formatted: bool,
+    /// Markdown as it is written, which has other rows than rendered.
+    written: bool,
     /// [`DocView::block_mode_changes`].
     block_modes: usize,
+}
+
+impl Shape {
+    /// Whether the two are of the same view of a document that has two
+    /// (`view.format`): a column of one is not that of the other.
+    fn same_view(&self, other: &Shape) -> bool {
+        (self.formatted, self.written) == (other.formatted, other.written)
+    }
 }
 
 /// Where the cursor stood in a view before a new layout: its row, counted
@@ -145,9 +155,16 @@ pub(crate) struct HeldPlace {
     /// The character the cursor mode was on when the place was left: the
     /// mode begins on it when it is turned on here.
     pub(crate) begins_at: Option<usize>,
+    /// Whether the view stands where a switch of a markdown document put it
+    /// ([`DocView::switched`]), and so it does in the new layout.
+    switched: bool,
 }
 
 impl Held {
+    pub(crate) fn hscroll(&self) -> usize {
+        self.hscroll
+    }
+
     /// This place on the text `at` bytes into the line, when that is in the
     /// cursor's row, which ends at `end`; else on the text it is on.
     pub(crate) fn on_text(self, at: usize, end: usize) -> Held {
@@ -187,6 +204,12 @@ impl HeldPlace {
     }
 }
 
+impl Anchor {
+    pub(crate) fn hscroll(&self) -> usize {
+        self.hscroll
+    }
+}
+
 impl DocView {
     /// Where the view stands now.
     pub(crate) fn anchor(&self) -> Anchor {
@@ -208,8 +231,20 @@ impl DocView {
             join_lines: self.options.join_lines,
             code_line_numbers: self.options.code_line_numbers,
             formatted: self.options.format.is_some(),
+            written: self.written,
             block_modes: self.block_mode_changes,
         }
+    }
+
+    /// Whether a place left in a layout of `shape` was left in the view of
+    /// the document shown now, or to be shown once its plan is made: what
+    /// it was scrolled sideways says nothing in the other.
+    pub(crate) fn is_view_of(&self, shape: &Shape) -> bool {
+        let shown = Shape {
+            formatted: self.options.format.is_some() || self.format_pending.is_some(),
+            ..self.shape()
+        };
+        shown.same_view(shape)
     }
 
     /// The place held since the last new layout, while the view still
@@ -224,9 +259,13 @@ impl DocView {
     /// source line `line` (the cursor's own when `None`). Taken before
     /// anything the layout is made from changes. `None` without a layout.
     pub(crate) fn place_to_keep(&mut self, line: Option<usize>) -> Option<HeldPlace> {
-        let typed = self.stands_typed();
+        let (typed, switched) = (self.stands_typed(), self.stands_switched());
         if let Some(place) = self.standing() {
-            return Some(HeldPlace { typed, ..place });
+            return Some(HeldPlace {
+                typed,
+                switched,
+                ..place
+            });
         }
         let line = match line {
             Some(line) => line,
@@ -242,6 +281,7 @@ impl DocView {
             typed,
             left: None,
             begins_at: None,
+            switched,
         })
     }
 
@@ -277,7 +317,30 @@ impl DocView {
         let held = Held { hscroll, ..held };
         self.held = Some((self.anchor(), HeldPlace { held, ..place }));
         // A sideways scroll is the reader's own motion.
-        self.still_typed(place.typed && hscroll == place.held.hscroll);
+        let scrolled = hscroll != place.held.hscroll;
+        self.still_typed(place.typed && !scrolled);
+        if place.switched && !scrolled {
+            self.switched = Some(self.anchor());
+        }
+    }
+
+    /// Whether the view stands where a switch of a markdown document put it,
+    /// also over the new layouts since.
+    pub(crate) fn stands_switched(&self) -> bool {
+        self.switched == Some(self.anchor())
+    }
+
+    /// Puts the view where it stood, `anchor`, in the same layout, scrolled
+    /// sideways as it is. Whether the layout has those rows.
+    pub(crate) fn stand(&mut self, anchor: Anchor) -> bool {
+        let last = anchor.cursor.max(anchor.top);
+        if self.lines_upto(last) <= last {
+            return false;
+        }
+        self.place(anchor.top, anchor.cursor);
+        self.column = anchor.column;
+        self.placed = anchor.placed.map(|offset| (anchor.cursor, offset));
+        true
     }
 
     /// Whether the view stands where a line typed in the search prompt
@@ -402,6 +465,7 @@ impl DocView {
             typed: false,
             left: None,
             begins_at: None,
+            switched: false,
         };
         self.held = Some((self.anchor(), place));
         place

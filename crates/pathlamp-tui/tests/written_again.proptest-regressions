@@ -1,0 +1,7 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc 5307423abffa73a8fa58fa93f4e385c0662c4e4d5096721befc9066fedbc687a # shrinks to blocks = ["w0 \n\n", "w0 \n\n", "w0 \n\n", "w0 \n\n", "w0 \n\n", "## Heading\n\n"], (width, height) = (20, 6), percent = 0, scroll = 0, (sideways, heading) = (0, true), (from_source, column, numbers) = (false, false, false), (pairs, settles) = (1, false)

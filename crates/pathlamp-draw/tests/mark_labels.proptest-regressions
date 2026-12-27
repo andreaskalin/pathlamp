@@ -1,0 +1,10 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc 0ba4f72f9944e8971615979849a6613ae0d1bd50be9f691ee61eeb3a2291de4f # shrinks to (at, parts) = (0, [("", ""), ("", ""), ("", ""), ("", ""), ("", ""), ("", ""), ("", ""), ("", "")])
+cc 8175da4451438339b05985719683d8339886e8b23c5b619bead22c81f4e00843 # shrinks to (at, parts) = (0, [("", ""), ("", ""), ("", ""), ("", ""), ("", ""), ("", ""), ("", ""), ("", "")])
+cc 0873ca0caa46b37d0d97a517d4b2edfc67574e2795e144e0d621ffe688f5386a # shrinks to (at, parts) = (3, [("", "▴▴◂"), ("▴▴", "⬥▸▴")])
+cc a14dd6f65cbce518cfe494067b0aafb0e96a38540b1cc5f121bc2f4f5282efb3 # shrinks to (at, parts) = (0, [("", ""), ("", ""), ("", ""), ("", ""), ("", ""), ("", ""), ("", "▸"), ("", "")]), width = 20
