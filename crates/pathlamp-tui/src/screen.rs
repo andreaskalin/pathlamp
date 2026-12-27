@@ -1,4 +1,5 @@
-//! A rendered screen: the cells, and which of them are a link's.
+//! A rendered screen: the cells, which of them are a link's, and the parts
+//! of pictures over them.
 //!
 //! A ratatui cell has a symbol and a style and nothing else, so the
 //! hyperlink a cell belongs to travels beside the buffer: for each cell
@@ -8,7 +9,9 @@
 //! client groups cells into runs of one style and one link, and hands
 //! each to `pathlamp_term::frame`, which decides whether the URI may be
 //! a hyperlink and writes it. A URI here is a candidate only, and is
-//! never written by this crate.
+//! never written by this crate. The parts of pictures travel beside the
+//! buffer too; the view cuts them out of the rooms of the document
+//! ([`crate::rooms`]).
 
 use pathlamp_term::pictures::Placement;
 use ratatui::buffer::Buffer;
@@ -77,6 +80,13 @@ impl Screen {
             Some(uri) => self.link(x, y, 1, uri),
             None => self.set(x, y, 0),
         }
+    }
+
+    /// Makes the cell at (`x`, `y`), which is on the screen, a blank without
+    /// a link.
+    pub(crate) fn blank(&mut self, x: u16, y: u16) {
+        self.buffer[(x, y)].reset();
+        self.set(x, y, 0);
     }
 
     fn set(&mut self, x: u16, y: u16, link: usize) {

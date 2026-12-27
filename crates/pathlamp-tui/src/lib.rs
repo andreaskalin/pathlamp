@@ -51,7 +51,10 @@
 //! * `resize`: `view.resize`, the virtual client's size.
 //! * `results`: the results of a project search: the status line while
 //!   it runs.
-//! * [`screen`]: a rendered screen, the cells and the link of each.
+//! * `rooms`: the rooms of a document's pictures, and what is cut out of
+//!   them.
+//! * [`screen`]: a rendered screen, the cells, the link of each and the
+//!   pictures.
 //! * `style`: theme styles into ratatui cell styles and back.
 //! * [`front_end`]: the clients plugged into the core's main loop
 //!   (`pathlamp_core::runtime`), and [`EventLoop`], that loop with a
@@ -100,6 +103,7 @@ mod reload;
 mod repeats;
 mod resize;
 mod results;
+mod rooms;
 pub mod screen;
 mod search_marks;
 mod search_mode;

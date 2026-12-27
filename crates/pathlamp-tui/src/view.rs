@@ -52,7 +52,7 @@ use pathlamp_layout::{BlockMode, Glyphs, Layout, LayoutOptions, Line, Run, Table
 use pathlamp_platform::paths;
 use pathlamp_term::Background;
 use pathlamp_term::mouse::Reporting;
-use pathlamp_term::pictures::Picture;
+use pathlamp_term::pictures::{Picture, Placement};
 use pathlamp_theme::{Style, Theme};
 use ratatui::buffer::{Buffer, CellWidth};
 use ratatui::layout::Rect;
@@ -68,6 +68,7 @@ use crate::motion::percent_of_line;
 use crate::pane::{PaneInfo, Panes};
 use crate::place::{LeftOn, Rows, Screens};
 use crate::record::{Landing, row_step};
+use crate::rooms::Rooms;
 use crate::screen::Screen;
 use crate::style::{cell_style, overlaid};
 use crate::toc::Toc;
@@ -3081,8 +3082,8 @@ pub fn render(view: &ViewState, size: Size) -> Buffer {
 }
 
 /// The view at `size` as [`render`] renders it, with the cells of each
-/// link's runs marked with the link's candidate URI: what a client
-/// presents.
+/// link's runs marked with the link's candidate URI, and with the parts of
+/// pictures that are seen: what a client presents.
 pub fn render_screen(view: &ViewState, size: Size) -> Screen {
     let mut screen = Screen::empty(Rect::new(0, 0, size.width, size.height));
     if size.height > 0 {
@@ -3100,6 +3101,12 @@ pub fn render_screen(view: &ViewState, size: Size) -> Screen {
             screen.buffer[(x, y)] = body.buffer[(x, row)].clone();
             screen.copy_link(x, y, &body, (x, row));
         }
+    }
+    for placement in body.pictures() {
+        screen.show_picture(Placement {
+            y: placement.y + 1,
+            ..placement.clone()
+        });
     }
     screen
 }
@@ -3135,9 +3142,18 @@ fn render_body(view: &ViewState, size: Size) -> Screen {
     let mut labelled: Vec<String> = Vec::new();
     let colours = crate::tokens::Colours::of(view);
     crate::pane::draw(view, &mut screen.buffer, rows);
+    let text = Rect::new(left, 0, size.width.saturating_sub(left), rows);
+    let shown_rooms = if record.is_none() { view.rooms() } else { &[] };
+    let rooms = Rooms::new(shown_rooms, text);
+    for y in 0..rows {
+        rooms.mark(&mut screen.buffer, (0, 0), y, 0..size.width);
+    }
     // Draws the columns `cols` of `line` from column `x0` of `target` on,
-    // to its right edge.
+    // to its right edge; `origin` is the cell of the screen its first cell
+    // comes to. A room has its cells before the text and after each run, so
+    // that a hint is drawn over it.
     let mut paint = |target: &mut Screen,
+                     origin: (u16, u16),
                      (x0, y): (u16, u16),
                      (index, line): (usize, &Line),
                      cols: std::ops::Range<usize>| {
@@ -3204,6 +3220,7 @@ fn render_body(view: &ViewState, size: Size) -> Screen {
             if let Some(uri) = run.link.as_ref().and_then(|id| area.uri_of(line, id)) {
                 target.link(start, y, end - start, &uri);
             }
+            rooms.mark(&mut target.buffer, origin, y, start..end);
             // On the first cell of the link that is on the screen.
             let hint = run
                 .link
@@ -3240,14 +3257,14 @@ fn render_body(view: &ViewState, size: Size) -> Screen {
             None => area.shown_columns(line, avail),
         };
         if scrolled.is_empty() {
-            paint(&mut screen, (left, y), (index, line), frozen);
+            paint(&mut screen, (0, 0), (left, y), (index, line), frozen);
             continue;
         }
         let mut x = left;
         for cols in [frozen, scrolled] {
             let count = u16::try_from(cols.len()).unwrap_or(u16::MAX);
             let mut row = Screen::empty(Rect::new(0, 0, count, 1));
-            paint(&mut row, (0, 0), (index, line), cols);
+            paint(&mut row, (x, y), (0, 0), (index, line), cols);
             copy_cells(&row, &mut screen, (x, y));
             x += count;
         }
@@ -3262,6 +3279,7 @@ fn render_body(view: &ViewState, size: Size) -> Screen {
         crate::external::draw(view, buffer, size.height - 1);
         crate::prompt::draw(view, buffer, size.height - 1);
     }
+    rooms.cut(&mut screen);
     screen
 }
 

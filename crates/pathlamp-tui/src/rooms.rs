@@ -1,0 +1,132 @@
+//! The rooms of a document's pictures on a rendered screen.
+//!
+//! Each cell of a room gets a mark in the place of the text there
+//! ([`Rooms::mark`]). Whatever is drawn over it later (the label of a hint,
+//! a prompt, a finder, a message) takes the mark away and need not know of
+//! pictures. Last, [`Rooms::cut`] gathers the cells that still have it into
+//! rectangles, one [`Placement`] each, and makes them blanks: a text in a
+//! cell under a picture shows through it.
+
+use std::ops::Range;
+
+use pathlamp_term::pictures::{Part, Picture, Placement};
+use ratatui::buffer::Buffer;
+use ratatui::layout::Rect;
+
+use crate::{Room, Screen};
+
+/// The symbol of a cell of a room: a control character, which a buffer
+/// takes from no text. One column wide.
+const MARK: &str = "\u{80}";
+
+/// The rooms that are seen on a screen.
+pub(crate) struct Rooms<'a>(Vec<Seen<'a>>);
+
+struct Seen<'a> {
+    picture: &'a Picture,
+    /// The cells of the screen it has in the document area.
+    cells: Rect,
+    /// The columns and rows of the picture that are left and above of them.
+    from: (u16, u16),
+}
+
+impl<'a> Rooms<'a> {
+    /// Those of `rooms` that are seen in `area`, the cells of the screen the
+    /// document's text has.
+    pub(crate) fn new(rooms: &'a [Room], area: Rect) -> Rooms<'a> {
+        let seen = rooms.iter().filter_map(|room| {
+            let (x, left) = clip(room.x, room.cols, area.left()..area.right())?;
+            let (y, above) = clip(room.y, room.rows, area.top()..area.bottom())?;
+            Some(Seen {
+                picture: &room.picture,
+                cells: Rect::new(x.start, y.start, x.end - x.start, y.end - y.start),
+                from: (left, above),
+            })
+        });
+        Rooms(seen.collect())
+    }
+
+    /// Marks the cells of rooms among the cells `columns` of row `y` of
+    /// `buffer`, whose top left cell is the cell `origin` of the screen.
+    pub(crate) fn mark(
+        &self,
+        buffer: &mut Buffer,
+        origin: (u16, u16),
+        y: u16,
+        columns: Range<u16>,
+    ) {
+        for Seen { cells, .. } in &self.0 {
+            if !(cells.top()..cells.bottom()).contains(&(origin.1 + y)) {
+                continue;
+            }
+            let first = cells.left().saturating_sub(origin.0).max(columns.start);
+            let end = cells.right().saturating_sub(origin.0).min(columns.end);
+            for x in first..end {
+                let cell = &mut buffer[(x, y)];
+                cell.reset();
+                cell.set_symbol(MARK);
+            }
+        }
+    }
+
+    /// Makes the marked cells of `screen` blanks, and has it show the parts
+    /// of the pictures that belong there.
+    pub(crate) fn cut(&self, screen: &mut Screen) {
+        for seen in &self.0 {
+            for part in take_marked(screen, seen.cells) {
+                screen.show_picture(Placement {
+                    picture: seen.picture.clone(),
+                    x: part.x,
+                    y: part.y,
+                    part: Part {
+                        x: seen.from.0 + (part.x - seen.cells.x),
+                        y: seen.from.1 + (part.y - seen.cells.y),
+                        cols: part.width,
+                        rows: part.height,
+                    },
+                });
+            }
+        }
+    }
+}
+
+/// What is seen between the edges `within` of `length` cells that begin at
+/// `from`, counted from the first edge, and how many of them are before it;
+/// `None` when nothing is.
+fn clip(from: i32, length: u16, within: Range<u16>) -> Option<(Range<u16>, u16)> {
+    let first = i64::from(within.start) + i64::from(from);
+    let start = first.max(within.start.into());
+    let end = (first + i64::from(length)).min(within.end.into());
+    let cell = |at: i64| u16::try_from(at).ok();
+    (start < end).then_some(())?;
+    Some((cell(start)?..cell(end)?, cell(start - first)?))
+}
+
+/// The marked cells of `screen` in `area`, as rectangles, and blanks now.
+/// Equal runs of them on rows that follow each other are one rectangle.
+fn take_marked(screen: &mut Screen, area: Rect) -> Vec<Rect> {
+    let mut parts: Vec<Rect> = Vec::new();
+    for y in area.top()..area.bottom() {
+        let mut x = area.left();
+        while x < area.right() {
+            let start = x;
+            while x < area.right() && screen.buffer[(x, y)].symbol() == MARK {
+                screen.blank(x, y);
+                x += 1;
+            }
+            if x == start {
+                x += 1;
+                continue;
+            }
+            let width = x - start;
+            let above = parts
+                .iter_mut()
+                .find(|part| (part.x, part.width, part.bottom()) == (start, width, y));
+            match above {
+                Some(part) => part.height += 1,
+                None => parts.push(Rect::new(start, y, width, 1)),
+            }
+        }
+    }
+    parts
+}
