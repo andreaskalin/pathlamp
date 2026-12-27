@@ -24,6 +24,8 @@ so that the document opens at once and keys are answered meanwhile.
   * **What the client says and is given** (2026-12-27). It tells the session once what pictures are for: the size of a cell in pixels and the ink, or that there are none (the
     default, and all that `render` ever has). `Session::drawings` then has the size of each formula whose bitmap is there, and starts what is missing, as with diagrams. A second call gives
     the bitmap of a `DrawnId`: the PNG, shared, with its size in cells. It replaces `Session::set_pictures`, which the tests of room-for-pictures may go on using until mathematics.
+* **Settled when the tests were read, 2026-12-27:** a job ends after 50 ms, but not before it has drawn 25 formulas, else a slow machine has twenty layouts for 200 of them; what is on the
+  screen is one job with nothing else in it. `all_drawings` (`render`) never has pictures, whatever a client asked for. A panic of `resvg` is caught as one of mathra is.
 * `deny.toml` needs a `skip` for `miniz_oxide` 0.8, which `png` brings beside our 0.9.
 * **Contract** (the orchestrator, before the tests), `docs/architecture.md`:
   * `pathlamp-draw`: "… ; such an SVG, the size of a cell, a colour and the columns there are → a PNG padded to whole cells."
