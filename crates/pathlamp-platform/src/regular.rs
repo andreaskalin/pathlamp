@@ -1,0 +1,226 @@
+//! Reading a file whose name nobody typed: a project's own settings, an
+//! index, a file that a walk found. A repository can have a link to a
+//! device in its place, which has no end, and an unpacked archive a named
+//! pipe, whose open waits for a writer. So the file is looked at before
+//! it is opened, opened so that nothing waits, and looked at again
+//! through the handle: what was put in its place between the two is not
+//! read either.
+
+use std::fmt;
+use std::fs::File;
+use std::io;
+use std::path::Path;
+
+/// Why a file that is there is not read.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Refusal {
+    /// A FIFO: opening it waits for a writer.
+    NamedPipe,
+    /// A socket, which cannot be read as a file.
+    Socket,
+    /// A character or a block device, which may have no end.
+    Device,
+    /// Something else that is neither a regular file nor a directory.
+    Other,
+    /// A regular file of more bytes than this.
+    LargerThan(u64),
+}
+
+impl fmt::Display for Refusal {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Refusal::NamedPipe => f.write_str("is a named pipe"),
+            Refusal::Socket => f.write_str("is a socket"),
+            Refusal::Device => f.write_str("is a device"),
+            Refusal::Other => f.write_str("is not a regular file"),
+            Refusal::LargerThan(most) => write!(f, "is larger than {most} bytes"),
+        }
+    }
+}
+
+/// Why there is no content.
+#[derive(Debug)]
+pub enum Unread {
+    /// The file is there and is not one to read.
+    Refused(Refusal),
+    /// The system's answer: no such file, no permission; and what a
+    /// directory is.
+    Failed(io::Error),
+}
+
+impl From<io::Error> for Unread {
+    fn from(error: io::Error) -> Unread {
+        Unread::Failed(error)
+    }
+}
+
+impl From<Unread> for io::Error {
+    fn from(unread: Unread) -> io::Error {
+        match unread {
+            Unread::Refused(refusal) => {
+                io::Error::new(io::ErrorKind::InvalidInput, refusal.to_string())
+            }
+            Unread::Failed(error) => error,
+        }
+    }
+}
+
+/// Opens the regular file at `path`, symbolic links followed, for
+/// reading. Nothing else is opened, and nothing waits.
+pub fn open(path: &Path) -> Result<File, Unread> {
+    open_after(path, || ())
+}
+
+/// The content of the regular file at `path`, symbolic links followed,
+/// when it has at most `most` bytes.
+pub fn read(path: &Path, most: u64) -> Result<Vec<u8>, Unread> {
+    read_after(path, most, || ())
+}
+
+/// [`open`], with `between` run after the first look.
+fn open_after(_path: &Path, _between: impl FnOnce()) -> Result<File, Unread> {
+    Err(io::Error::from(io::ErrorKind::Unsupported).into())
+}
+
+/// [`read`], with `between` run after the first look.
+fn read_after(_path: &Path, _most: u64, _between: impl FnOnce()) -> Result<Vec<u8>, Unread> {
+    Err(io::Error::from(io::ErrorKind::Unsupported).into())
+}
+
+#[cfg(test)]
+mod tests {
+    use std::fs;
+    use std::path::PathBuf;
+
+    use super::*;
+
+    fn dir() -> (tempfile::TempDir, PathBuf) {
+        let handle = tempfile::Builder::new()
+            .prefix("pl-regular-")
+            .tempdir()
+            .unwrap();
+        let path = handle.path().to_owned();
+        (handle, path)
+    }
+
+    fn file(dir: &Path, bytes: usize) -> PathBuf {
+        let file = dir.join("file");
+        fs::write(&file, vec![b'x'; bytes]).unwrap();
+        file
+    }
+
+    #[track_caller]
+    fn assert_refused<T: fmt::Debug>(result: Result<T, Unread>, refusal: Refusal) {
+        match result {
+            Err(Unread::Refused(found)) => assert_eq!(found, refusal),
+            other => panic!("{other:?}"),
+        }
+    }
+
+    #[track_caller]
+    fn assert_failed<T: fmt::Debug>(result: Result<T, Unread>, kind: io::ErrorKind) {
+        match result {
+            Err(Unread::Failed(error)) => assert_eq!(error.kind(), kind),
+            other => panic!("{other:?}"),
+        }
+    }
+
+    #[test]
+    fn a_file_of_the_most_bytes_is_read_and_one_byte_more_is_refused() {
+        let (_temp, dir) = dir();
+        assert_eq!(read(&file(&dir, 10), 10).unwrap(), b"xxxxxxxxxx");
+        assert_refused(read(&file(&dir, 11), 10), Refusal::LargerThan(10));
+        assert!(open(&file(&dir, 11)).is_ok());
+    }
+
+    /// Files whose size the system does not tell.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_file_that_has_more_than_its_size_says_is_read_no_further() {
+        let path = Path::new("/proc/self/status");
+        assert_eq!(fs::metadata(path).unwrap().len(), 0);
+        assert_refused(read(path, 10), Refusal::LargerThan(10));
+    }
+
+    #[test]
+    fn a_directory_and_a_missing_file_are_errors_and_not_refused() {
+        let (_temp, dir) = dir();
+        assert_failed(read(&dir, 10), io::ErrorKind::IsADirectory);
+        assert_failed(open(&dir), io::ErrorKind::IsADirectory);
+        assert_failed(read(&dir.join("gone"), 10), io::ErrorKind::NotFound);
+    }
+
+    #[test]
+    fn a_file_that_grows_after_the_look_is_refused() {
+        let (_temp, dir) = dir();
+        let path = file(&dir, 1);
+        let grow = || fs::write(&path, [b'x'; 11]).unwrap();
+        assert_refused(read_after(&path, 10, grow), Refusal::LargerThan(10));
+    }
+
+    #[cfg(unix)]
+    mod unix {
+        use std::ffi::CString;
+        use std::os::unix::ffi::OsStrExt;
+        use std::os::unix::fs::symlink;
+        use std::os::unix::net::UnixListener;
+
+        use super::*;
+
+        fn pipe(path: &Path) {
+            let name = CString::new(path.as_os_str().as_bytes()).unwrap();
+            // SAFETY: mkfifo with a NUL-terminated path that lives across the call.
+            let made = unsafe { libc::mkfifo(name.as_ptr(), 0o600) };
+            assert_eq!(made, 0, "{}", io::Error::last_os_error());
+        }
+
+        #[test]
+        fn a_link_to_a_regular_file_is_read() {
+            let (_temp, dir) = dir();
+            file(&dir, 3);
+            symlink("file", dir.join("link")).unwrap();
+            assert_eq!(read(&dir.join("link"), 10).unwrap(), b"xxx");
+        }
+
+        #[test]
+        fn a_pipe_a_socket_and_a_device_are_refused_also_through_a_link() {
+            let (_temp, dir) = dir();
+            pipe(&dir.join("pipe"));
+            let _bound = UnixListener::bind(dir.join("socket")).unwrap();
+            for (target, refusal) in [
+                (dir.join("pipe"), Refusal::NamedPipe),
+                (dir.join("socket"), Refusal::Socket),
+                (PathBuf::from("/dev/null"), Refusal::Device),
+            ] {
+                let link = dir.join("link");
+                symlink(&target, &link).unwrap();
+                for path in [&target, &link] {
+                    assert_refused(open(path), refusal);
+                    assert_refused(read(path, 10), refusal);
+                }
+                fs::remove_file(&link).unwrap();
+            }
+        }
+
+        /// The first look finds a regular file; the open, which would
+        /// wait for ever for a pipe's writer, finds what took its place.
+        #[test]
+        fn what_takes_the_place_of_the_file_after_the_look_is_refused() {
+            let (_temp, dir) = dir();
+            let path = file(&dir, 3);
+            pipe(&dir.join("pipe"));
+            for (target, refusal) in [
+                (dir.join("pipe"), Refusal::NamedPipe),
+                (PathBuf::from("/dev/null"), Refusal::Device),
+            ] {
+                fs::write(dir.join("new"), "x").unwrap();
+                fs::rename(dir.join("new"), &path).unwrap();
+                let exchange = || {
+                    fs::remove_file(&path).unwrap();
+                    symlink(&target, &path).unwrap();
+                };
+                assert_refused(read_after(&path, 10, exchange), refusal);
+            }
+        }
+    }
+}
