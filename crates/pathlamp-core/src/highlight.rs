@@ -1071,6 +1071,8 @@ mod tests {
     use pathlamp_highlight::Highlighted;
 
     use super::*;
+    use crate::in_turns::in_turns;
+    use crate::thread_time::thread_time;
 
     /// A highlighter that classes nothing and counts the lines it is given.
     #[derive(Default)]
@@ -1277,6 +1279,55 @@ mod tests {
         let first = 2 + CHECKPOINT_INTERVAL;
         let second = first + CHECKPOINT_INTERVAL;
         assert_eq!(chunks_of(&lines), [(2..first, 1), (first..second, 1)]);
+    }
+
+    /// The colours of a screen, about 4 kB of text, of long formulas take no
+    /// more than twice those of as many fences of the same TeX.
+    #[test]
+    fn a_screen_of_long_formulas_has_its_colours_as_soon_as_one_of_fences() {
+        let highlighter = load(&RuleSet::shipped());
+        // The time to the last chunk of the `lines` on the screen.
+        let screen = |document: &Document, lines: usize| {
+            let viewport = 1..lines + 1;
+            let mut near = 0;
+            let work = || {
+                highlight_chunks(
+                    &highlighter,
+                    document,
+                    20_000,
+                    Some(viewport.clone()),
+                    |c| {
+                        near += usize::from(c.doc.start < viewport.end);
+                        if c.doc.start < viewport.end {
+                            Ok(())
+                        } else {
+                            Err(Error::cancelled("job.cancelled", "the screen is done"))
+                        }
+                    },
+                )
+            };
+            let (ended, took) = thread_time(work);
+            assert!(ended.is_err() && near > 0, "the document is longer");
+            took
+        };
+        for bytes in [300, 2_000] {
+            let tex = "x_1 + ".repeat(bytes / 6);
+            let on_screen = (4_000 / bytes).max(1);
+            let formulas = markdown(&format!("${tex}y$\n\n").repeat(150));
+            let fences = markdown(&format!("```latex\n${tex}y$\n```\n\n").repeat(150));
+            let took = in_turns(
+                2,
+                || {
+                    [
+                        screen(&fences, on_screen * 4),
+                        screen(&formulas, on_screen * 2),
+                    ]
+                },
+                |[fences, formulas]| *formulas < *fences * 2,
+            );
+            println!("a screen of fences and of formulas of {bytes} bytes: {took:.1?}");
+            assert!(took.is_ok(), "of {bytes} bytes: {took:.1?}");
+        }
     }
 
     #[test]
