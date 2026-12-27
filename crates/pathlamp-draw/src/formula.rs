@@ -254,13 +254,14 @@ impl Writer {
                 ));
             }
             // TeX moves back by a rule with a side below zero, and paints nothing.
+            // A box without a ground has it as a rule too.
             Item::Rule {
                 x,
                 y,
                 width,
                 height,
                 color,
-            } if *width > 0.0 && *height > 0.0 => {
+            } if *width > 0.0 && *height > 0.0 && color.as_deref() != Some(tex::NO_GROUND) => {
                 let fill = fill(color);
                 self.write(format_args!(
                     "<rect x=\"{x}\" y=\"{y}\" width=\"{width}\" height=\"{height}\"{fill}/>"
