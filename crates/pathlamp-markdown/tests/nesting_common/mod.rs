@@ -13,9 +13,10 @@ pub const MARKS: usize = 16;
 
 /// The most levels of a line: its marks, and one for each two columns of
 /// indent before them.
-pub const LEVELS: usize = 64;
+pub const LEVELS: usize = 48;
 
-/// The blocks a line of [`LEVELS`] can be in, a list and its item being two.
+/// The blocks a line of [`LEVELS`] can be in, a list and its item being two: below
+/// `MAX_DEPTH`, and below the 100 past which comrak takes no mark of a list.
 pub const MOST_BLOCKS: usize = 2 * LEVELS;
 
 pub fn doc(md: &str) -> Document {

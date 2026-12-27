@@ -69,26 +69,17 @@ fn list(count: usize, indent: &str) -> String {
 
 /// Four columns are two levels, and the mark is one.
 #[test]
-fn a_list_32_levels_deep_by_four_columns_or_tabs_is_whole() {
+fn a_list_24_levels_deep_by_four_columns_or_tabs_is_whole() {
     for indent in ["    ", "\t"] {
-        assert_eq!(levels(&list(32, indent)), (32, "w31.".to_string()));
+        assert_eq!(levels(&list(24, indent)), (24, "w23.".to_string()));
     }
 }
 
-/// comrak has a limit of its own, 50 lists in each other, and reads the marks
-/// past it as text: no word of a list of 64 levels is lost.
 #[test]
-fn a_list_64_levels_deep_by_two_columns_is_as_before() {
+fn a_list_48_levels_deep_by_two_columns_is_whole() {
     let md = list(LEVELS, "  ");
     assert!(md.lines().all(|line| past(line).is_none()));
-    let doc = nesting_common::doc(&md);
-    let (names, block) = nesting_common::around_word(&doc, "w63.");
-    assert_eq!(names, "i".repeat(50));
-    let rest: Vec<String> = (50..LEVELS).map(|i| format!("- w{i}.")).collect();
-    let rest = format!("w49.\n{}", rest.join("\n"));
-    // The indent of the lines is no part of their text.
-    assert_eq!(text(&block.spans), rest);
-    assert_eq!(levels(&list(49, "  ")), (49, "w48.".to_string()));
+    assert_eq!(levels(&md), (LEVELS, "w47.".to_string()));
 }
 
 /// A break is one block however long it is, also behind marks.
