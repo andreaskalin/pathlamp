@@ -684,7 +684,7 @@ pub fn tell_left_out(session: &mut Session) {
 fn run(args: RunArgs) -> io::Result<i32> {
     // Its caller sees it ended by the signal itself, as without this. When no
     // thread can be started for it, the signals end it as ever.
-    let signals = [Signal::Int, Signal::Term, Signal::Hup];
+    let signals = [Signal::Int, Signal::Quit, Signal::Term, Signal::Hup];
     let _ = before_an_end_by(&signals, before_a_signal_ends_us);
     if args.batch {
         if args.command.is_some() || args.json.is_some() || args.raw {

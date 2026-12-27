@@ -93,7 +93,9 @@ pub const END_LIMIT: EndLimit = imp::END_LIMIT;
 
 /// Starts receiving `signals` in this process. Until the listener is
 /// dropped they no longer have their default effect; they are queued
-/// for [`Listener`] instead.
+/// for [`Listener`] instead. A `SIGINT` or `SIGQUIT` that is ignored now
+/// stays ignored and is not received: whoever started pathlamp wanted that
+/// (a script's program in the background).
 ///
 /// On Windows only [`OF_THE_TERMINAL`] can be listened for, by one
 /// listener at a time, which counts as the [`TerminalUser::Viewer`]; an
@@ -116,6 +118,13 @@ impl Iterator for Listener {
     fn next(&mut self) -> Option<Signal> {
         self.0.next()
     }
+}
+
+/// Ends this process for `signal`, which a [`Listener`] received, last of
+/// all: with [`Signal::exit_status`], as if the signal had ended it, or for
+/// `SIGQUIT` by that signal itself, whose sender may want the core dump.
+pub fn end_by(signal: Signal) -> ! {
+    imp::end_by(signal)
 }
 
 /// Has `work` run when one of `signals` is about to end this process, which
@@ -546,7 +555,14 @@ mod imp {
         }
     }
 
-    pub const OF_THE_TERMINAL: &[Signal] = &[Signal::Term, Signal::Hup, Signal::Tstp, Signal::Cont];
+    pub const OF_THE_TERMINAL: &[Signal] = &[
+        Signal::Term,
+        Signal::Hup,
+        Signal::Int,
+        Signal::Quit,
+        Signal::Tstp,
+        Signal::Cont,
+    ];
 
     pub const END_LIMIT: EndLimit = EndLimit {
         time: Duration::from_millis(1500),
@@ -561,7 +577,14 @@ mod imp {
             // the actions of a signal run in the order they were registered.
             note_tstp()?;
         }
-        Signals::new(signals.iter().map(|&s| number(s))).map(Listener)
+        let mut heard = Vec::new();
+        for &signal in signals {
+            let interrupts = matches!(signal, Signal::Int | Signal::Quit);
+            if !(interrupts && is_ignored(number(signal))?) {
+                heard.push(number(signal));
+            }
+        }
+        Signals::new(heard).map(Listener)
     }
 
     impl Listener {
@@ -603,7 +626,7 @@ mod imp {
         let mut heard = Vec::new();
         for &signal in signals {
             let before = action_of(number(signal))?;
-            if before.sa_sigaction != libc::SIG_IGN {
+            if !ignores(&before) {
                 heard.push((number(signal), before));
             }
         }
@@ -664,6 +687,22 @@ mod imp {
             return Err(io::Error::last_os_error());
         }
         Ok(now)
+    }
+
+    fn ignores(action: &libc::sigaction) -> bool {
+        action.sa_sigaction == libc::SIG_IGN
+    }
+
+    fn is_ignored(signal: libc::c_int) -> io::Result<bool> {
+        action_of(signal).map(|now| ignores(&now))
+    }
+
+    pub fn end_by(signal: Signal) -> ! {
+        if signal == Signal::Quit {
+            // Does not return, except for an error.
+            let _ = signal_hook::low_level::emulate_default_handler(SIGQUIT);
+        }
+        std::process::exit(signal.exit_status())
     }
 
     pub fn stop_self() -> io::Result<()> {
@@ -789,6 +828,10 @@ mod imp {
             Signal::Term => 143,
             _ => 1,
         }
+    }
+
+    pub fn end_by(signal: Signal) -> ! {
+        std::process::exit(signal.exit_status())
     }
 
     pub fn send(_pid: u32, _signal: Signal) -> io::Result<()> {

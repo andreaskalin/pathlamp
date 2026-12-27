@@ -65,6 +65,28 @@ fn guard_sigterm_and_sighup_give_the_terminal_back_as_before() {
     assert_gives_the_terminal_back(Signal::Hup);
 }
 
+/// One of them ends it, and the terminal is given back once.
+#[test]
+fn of_several_signals_at_once_one_ends_the_viewer() {
+    let all = [Signal::Int, Signal::Quit, Signal::Term, Signal::Hup];
+    for first in 0..all.len() {
+        let dir = document();
+        let viewer = viewer(&dir);
+        for at in 0..all.len() {
+            // It may have ended meanwhile.
+            let _ = viewer.harness.signal(all[(first + at) % all.len()]);
+        }
+        let status = viewer.harness.wait_exit(TIMEOUT).unwrap();
+        if status.signal().is_some() {
+            assert_ended_for(Signal::Quit, &status);
+        } else {
+            let code = status.exit_code() as i32;
+            assert!([130, 143, 129].contains(&code), "{status:?}");
+        }
+        viewer.assert_given_back();
+    }
+}
+
 #[test]
 fn guard_ctrl_c_and_ctrl_backslash_typed_are_keys() {
     let dir = document();
@@ -76,6 +98,35 @@ fn guard_ctrl_c_and_ctrl_backslash_typed_are_keys() {
     let status = viewer.harness.wait_exit(TIMEOUT).unwrap();
     assert_eq!((status.signal(), status.exit_code()), (None, 0));
     viewer.assert_given_back();
+}
+
+/// As a shell's script starts a program in the background.
+#[test]
+fn both_signals_stay_ignored_when_they_are_from_the_start() {
+    let dir = document();
+    let script = "ulimit -c 0; trap '' INT QUIT; exec \"$0\" --no-query --no-socket \"$1\"";
+    let file = dir.path().join("doc.txt").display().to_string();
+    let arguments = ["-c", script, env!("CARGO_BIN_EXE_pathlamp"), &file];
+    let options = Options {
+        no_query: false,
+        ..Options::default()
+    };
+    let viewer = Harness::spawn(Path::new("/bin/sh"), &arguments, SIZE, options).unwrap();
+    viewer
+        .wait_for(|screen| screen.contains("row 001"), TIMEOUT)
+        .unwrap();
+    viewer.signal(Signal::Int).unwrap();
+    viewer.signal(Signal::Quit).unwrap();
+    // Time for what would end it to do so.
+    std::thread::sleep(Duration::from_millis(500));
+    viewer.send_keys("G").unwrap();
+    viewer
+        .wait_for(|screen| screen.contains("row 200"), TIMEOUT)
+        .unwrap();
+    viewer.signal(Signal::Term).unwrap();
+    let status = viewer.wait_exit(TIMEOUT).unwrap();
+    assert_ended_for(Signal::Term, &status);
+    assert_eq!(viewer.modes().unwrap(), RESTORED);
 }
 
 /// Whether the shell's prompt (`$`, or `#` for root) is the last line with

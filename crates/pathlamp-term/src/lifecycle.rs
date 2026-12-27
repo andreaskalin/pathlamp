@@ -23,13 +23,15 @@
 //!   error, on the main screen. A panic on any other thread (a job, a
 //!   watcher) leaves the terminal as it is: the program survives it and
 //!   goes on drawing and reading keys;
-//! * `SIGTERM` and `SIGHUP` are received on a thread [`enter`] starts,
-//!   which restores the terminal, runs the [`on_signal_exit`] cleanup and
-//!   exits with 128 plus the signal's number, as if the signal had ended
-//!   the process. On Windows
-//!   Ctrl-Break, a Ctrl-C sent by another program, a closed console, a
-//!   log-off and a shutdown come to the same thread as the signals they
-//!   stand for ([`signals::ConsoleEvent`]).
+//! * `SIGTERM`, `SIGHUP`, `SIGINT` and `SIGQUIT` are received on a thread
+//!   [`enter`] starts, which restores the terminal, runs the
+//!   [`on_signal_exit`] cleanup and exits with 128 plus the signal's number,
+//!   as if the signal had ended the process; for `SIGQUIT` that signal does
+//!   end it, with a core dump where those are had. Ctrl-C and Ctrl-\ typed
+//!   are keys, and a `SIGINT` or `SIGQUIT` that was ignored when pathlamp
+//!   started stays so. On Windows Ctrl-Break, a Ctrl-C sent by another
+//!   program, a closed console, a log-off and a shutdown come to the same
+//!   thread as the signals they stand for ([`signals::ConsoleEvent`]).
 //!
 //! # Panic messages
 //!
@@ -994,7 +996,7 @@ fn no_more_restoring() -> Option<MutexGuard<'static, Option<Modes>>> {
 }
 
 /// Ends the process for `signal`: gives the terminal back, runs the
-/// [`on_signal_exit`] cleanup and exits. Another thread may hold the lock
+/// [`on_signal_exit`] cleanup and ends it ([`signals::end_by`]). Another thread may hold the lock
 /// for as long as the terminal takes nothing, and giving it back writes
 /// too. So it is done on a thread of its own, and past the lock when it has
 /// not happened in time ([`END_LIMIT`]).
@@ -1025,7 +1027,7 @@ fn end(signal: Signal) -> ! {
     if !given_back {
         tty::discard_untaken_output(FORCED_PATIENCE);
     }
-    std::process::exit(signal.exit_status())
+    signals::end_by(signal)
 }
 
 /// The panic hook's restore, on the thread that first entered: only its

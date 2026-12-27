@@ -5,8 +5,8 @@
 //! git's could be what ends git.
 //!
 //! The ways: the key `q`, SIGTERM, SIGHUP, SIGINT and SIGQUIT in the viewer;
-//! the command `session.close`, SIGTERM and SIGHUP in `serve --headless`; the
-//! four signals in `run --wait`, and the end of what `run --batch` is given.
+//! the command `session.close`, SIGTERM, SIGHUP and SIGQUIT in `serve
+//! --headless`; the four signals in `run --wait`, and the end of what `run --batch` is given.
 //!
 //! The git is the one that writes itself down (`git_waits_support`); it is
 //! looked for by its process id and the time it started.
@@ -238,6 +238,28 @@ fn the_server_leaves_no_git_after_sigterm() {
 #[test]
 fn the_server_leaves_no_git_after_sighup() {
     assert_server_leaves_none("SIGHUP", |_, server| server.signal(Signal::Hup));
+}
+
+/// It ends by the signal itself, as it does for SIGHUP.
+#[test]
+fn the_server_leaves_no_git_after_sigquit() {
+    use std::os::unix::process::ExitStatusExt;
+
+    let sandbox = Sandbox::new();
+    let mut command = common::without_core(&sandbox.pathlamp(&SERVE));
+    command
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null());
+    let mut server = Running::start(&mut command);
+    sandbox.wait_for_session();
+    sandbox.ctl(&["git.status"]);
+    sandbox.gits.wait_for("status");
+    server.signal(Signal::Quit);
+    let status = server.wait();
+    let told = status.signal().map(|number| 128 + number);
+    assert_eq!(told, Some(Signal::Quit.exit_status()), "{status:?}");
+    sandbox.gits.assert_none_left("the server, SIGQUIT");
 }
 
 /// The same for `run --wait`, which its caller sees ended by the signal
