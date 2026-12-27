@@ -249,6 +249,9 @@ pub(crate) struct Open {
     /// The paths that were a pipe when they were last read for a document
     /// ([`is_pipe`](Open::is_pipe)).
     pipes: HashSet<String>,
+    /// The documents whose last reload failed since another program holds
+    /// the file, until a client takes them ([`take_leased`](Open::take_leased)).
+    leased: HashSet<String>,
 }
 
 /// What a document keeps of the last search accepted in it.
@@ -514,6 +517,7 @@ impl Open {
         document.revision = self.documents[index].revision + 1;
         let old = std::mem::replace(&mut self.documents[index], document);
         let new = &self.documents[index];
+        self.leased.remove(&new.path);
         let places = pathlamp_nav::ReAnchor::new(&old.text, &new.text, old_headings, new_headings);
         let staged = |location: &Location| places.location(location);
         let re_anchor = |location: &Location| staged(location).0;
@@ -1253,6 +1257,18 @@ impl Open {
         has_file(&document.path, document.kind) && !self.is_pipe(&document.path)
     }
 
+    /// Notes that the file of the document `path` was not read again, since
+    /// another program holds it.
+    pub(crate) fn note_leased(&mut self, path: &str) {
+        self.leased.insert(path.to_owned());
+    }
+
+    /// The documents noted so since the last call that were not read again
+    /// or closed since.
+    pub(crate) fn take_leased(&mut self) -> HashSet<String> {
+        std::mem::take(&mut self.leased)
+    }
+
     /// The reads kept since the last call, oldest first.
     pub(crate) fn take_reads(&mut self) -> Vec<(String, Read)> {
         std::mem::take(&mut self.reads)
@@ -1279,6 +1295,7 @@ impl Open {
         };
         let document = self.documents.remove(index);
         self.openings.remove(path);
+        self.leased.remove(path);
         let leaves_history = document.kind != DocumentKind::Directory && !self.has_file(&document);
         if leaves_history {
             self.history.remove_path(path);

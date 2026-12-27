@@ -15,6 +15,7 @@ use pathlamp_keymap::Key;
 
 use pathlamp_layout::{BlockId, Glyphs};
 use pathlamp_model::{Document, DocumentKind, Location};
+use pathlamp_platform::regular::with_time_of_its_own;
 use pathlamp_platform::sight::Sight;
 use pathlamp_text::WidthOptions;
 
@@ -205,7 +206,7 @@ impl Session {
     /// Runs one command; see [`Registry::dispatch`]. Then, as after
     /// every key, job collection and wait, the turn settles.
     pub fn dispatch(&mut self, method: &str, params: Value) -> Result<Value, Error> {
-        let result = self.registry.dispatch(method, params);
+        let result = with_time_of_its_own(|| self.registry.dispatch(method, params));
         self.settle(true);
         result
     }
@@ -258,7 +259,7 @@ impl Session {
     /// front when what it waited for is there. Not a command.
     #[doc(hidden)]
     pub fn fill_list(&mut self, path: &str) -> Option<Result<FilledList, Error>> {
-        let filled = commands::fill_list(&mut self.registry, path);
+        let filled = with_time_of_its_own(|| commands::fill_list(&mut self.registry, path));
         self.settle(true);
         filled
     }
@@ -382,7 +383,7 @@ impl Session {
             .map_or(ConfigLoad::DEFAULT_LONG_LINE_THRESHOLD, |config| {
                 config.long_line_threshold()
             });
-        commands::parse(self.open(), path, threshold)
+        with_time_of_its_own(|| commands::parse(self.open(), path, threshold))
     }
 
     /// The current document, as `doc.open` holds it; `None` when no
@@ -778,6 +779,16 @@ impl Session {
         commands::file_refusal(&document.path)
     }
 
+    /// Why the document at `path` was not read again, when a reload of it
+    /// since the last call failed because another program holds the file.
+    /// Not part of the command API.
+    #[doc(hidden)]
+    pub fn take_leased_reload(&mut self, path: Option<&str>) -> Option<String> {
+        let leased = self.open_mut().take_leased();
+        path.filter(|path| leased.contains(*path))
+            .map(|_| commands::leased_refusal())
+    }
+
     /// The after-steps that end a turn, whatever started it: the
     /// follow-ups of the jobs whose results are in run, the change
     /// feed publishes the changes its watcher queued, the documents
@@ -1022,6 +1033,14 @@ impl Session {
     #[doc(hidden)]
     pub fn hold_git_marks(&mut self, hook: impl Fn() + Send + Sync + 'static) {
         commands::hold_git_marks(&mut self.registry, hook);
+    }
+
+    /// Sets how long the calls of git may wait, for the jobs that start
+    /// from now on. A test gives shorter limits with it. Not part of the
+    /// command API.
+    #[doc(hidden)]
+    pub fn set_git_limits(&mut self, limits: crate::GitLimits) {
+        commands::set_git_limits(&mut self.registry, limits);
     }
 
     /// Sets a hook that every job making the outline of a data document

@@ -31,6 +31,7 @@ use std::time::{Duration, Instant};
 use pathlamp_command::{CommandSpec, Context, Error, Layer, RegisterError, Registry, Stability};
 use pathlamp_fs::{Change, ChangeKind, TreeWatcher};
 use pathlamp_model::INITIAL_REVISION;
+use pathlamp_platform::regular::with_time_of_its_own;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
@@ -501,7 +502,7 @@ fn decide(registry: &mut Registry, pending: &Pending, path: &str) -> Verdict {
         return Verdict::Wait;
     }
     // The reload notes its line, also when it fails.
-    let _ = registry.dispatch("doc.reload", json!({"path": path}));
+    let _ = with_time_of_its_own(|| registry.dispatch("doc.reload", json!({"path": path})));
     let noted = registry
         .state_mut::<Changes>()
         .and_then(|changes| changes.take_reload(path, None));

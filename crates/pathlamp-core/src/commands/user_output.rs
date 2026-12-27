@@ -9,6 +9,7 @@ use std::sync::{Arc, Mutex};
 use pathlamp_command::Registry;
 use pathlamp_ext::output::{self, Line, Parsed};
 use pathlamp_ext::{Declaration, Stdout};
+use pathlamp_platform::regular::with_time_of_its_own;
 use pathlamp_platform::spawn::Finished;
 use serde::Serialize;
 use serde_json::Value;
@@ -94,10 +95,11 @@ fn run_lines(registry: &mut Registry, lines: Vec<Line>) -> Commands {
     for line in lines {
         between_commands(registry);
         let outcome = match line.parsed {
-            Parsed::Command { method, params } | Parsed::Request { method, params } => registry
-                .dispatch(&method, params)
-                .map(drop)
-                .map_err(|error| error.message().to_owned()),
+            Parsed::Command { method, params } | Parsed::Request { method, params } => {
+                with_time_of_its_own(|| registry.dispatch(&method, params))
+                    .map(drop)
+                    .map_err(|error| error.message().to_owned())
+            }
             Parsed::Invalid(why) => Err(why),
         };
         match outcome {
