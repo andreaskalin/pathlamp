@@ -15,6 +15,7 @@ mod written;
 use std::ops::Range;
 
 use formulas::{Found, change_texts, doc, found, without_formulas};
+use pathlamp_text::{WidthOptions, width_of};
 use proptest::prelude::*;
 use written::{Form, documents, restored};
 
@@ -85,7 +86,7 @@ fn piece() -> impl Strategy<Value = &'static str> {
     prop::sample::select(
         &[
             "$", "$", "$", "$", "$", "$$", "$$", "a", "b", "1", "é", " ", " ", "`", "`", "``",
-            "\\", "-", "(", ")", "😀", "\nz", "\r\nz",
+            "\\", "-", "(", ")", "{", "日", "값", "😀", "\nz", "\r\nz",
         ][..],
     )
 }
@@ -100,15 +101,21 @@ fn piece() -> impl Strategy<Value = &'static str> {
 /// formula if one ends that code. Else one or two dollar signs are one with
 /// the first after them that are as many and not escaped; with one on each
 /// side there is no blank within the marks. More are no mark at all. In no
-/// form is a letter or a digit right outside the marks. What is no mark is
-/// text, and reading goes on after it.
+/// form is a letter or a digit right outside the marks, unless it is two cells
+/// wide, nor a `{` or a `(` right after them. What is no mark is text, and
+/// reading goes on after it.
 fn formulas_of(md: &str) -> (Vec<(Range<usize>, String)>, usize) {
     let run = |at: usize, of: char| md[at..].len() - md[at..].trim_start_matches(of).len();
     let blank = |c: Option<char>| c.is_none_or(char::is_whitespace);
+    let of_a_word = |c: char| {
+        let cells = width_of(c.encode_utf8(&mut [0; 4]), WidthOptions::default());
+        c.is_alphanumeric() && cells < 2
+    };
     let alone = |marks: Range<usize>| {
         let before = md[..marks.start].chars().next_back();
         let after = md[marks.end..].chars().next();
-        !before.into_iter().chain(after).any(char::is_alphanumeric)
+        !before.is_some_and(of_a_word)
+            && !after.is_some_and(|c| of_a_word(c) || matches!(c, '{' | '('))
     };
     // The end of the code whose text starts at `from`.
     let code_end = |from: usize, ticks: usize| {
