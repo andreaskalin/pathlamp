@@ -273,3 +273,68 @@ fn an_exception_holds_over_a_rule_far_before_it() {
     assert_eq!(found, ["a.rs", "kept.md"]);
     ended.assert_names_once(&project.root.join(".gitignore"));
 }
+
+// Few rules in each of many files.
+
+/// A sequence of letters that is the same in each run.
+struct Letters(u32);
+
+impl Letters {
+    fn next(&mut self) -> char {
+        self.0 = self.0.wrapping_mul(1_103_515_245).wrapping_add(12_345);
+        char::from(b'a' + (self.0 >> 16) as u8 % 26)
+    }
+
+    fn word(&mut self, length: usize) -> String {
+        (0..length).map(|_| self.next()).collect()
+    }
+}
+
+/// `dirs` directories one in the other, each with `rules` rules of
+/// `letters` letters with a star before each, and in the last `names`
+/// files with names of 200 letters, which have most of these somewhere.
+/// A star after the first keeps many places in an automaton. One name for
+/// each file of rules is for its last rule. All others are found, in time
+/// and in the memory of a child, and nothing is said to be left out.
+#[track_caller]
+fn letters_with_stars(dirs: usize, rules: usize, letters: usize, names: usize, most: Duration) {
+    let project = Project::new();
+    let mut random = Letters(7);
+    let last = format!("project/{}", "d/".repeat(dirs - 1));
+    for dir in 0..dirs {
+        let mut text = String::new();
+        let mut name = String::new();
+        for rule in 0..rules {
+            let word = random.word(letters);
+            let end = format!("Z{dir}x{rule}");
+            let stars: String = word.chars().flat_map(|letter| ['*', letter]).collect();
+            text.push_str(&format!("{stars}*{end}Z*\n"));
+            name = format!("{word}{end}Z.rs");
+        }
+        project.write(&format!("project/{}.gitignore", "d/".repeat(dir)), &text);
+        project.write(&format!("{last}{name}"), "fn main() {}\n");
+    }
+    for _ in 0..names {
+        let name = random.word(200);
+        project.write(&format!("{last}{name}.rs"), "fn main() {}\n");
+    }
+    let (found, ended) = searched(&project, most);
+    assert_eq!(found.len(), names);
+    assert!(found.iter().all(|path| !path.contains('Z')), "{found:?}");
+    assert_eq!(ended.stderr, "");
+}
+
+#[test]
+fn five_rules_with_twenty_stars_in_each_of_200_directories_do_not_hold_a_walk() {
+    letters_with_stars(200, 5, 20, 150, Duration::from_secs(45));
+}
+
+#[test]
+fn ten_rules_with_six_stars_in_each_of_100_directories_do_not_hold_a_walk() {
+    letters_with_stars(100, 10, 6, 200, Duration::from_secs(30));
+}
+
+#[test]
+fn four_hundred_rules_with_four_stars_in_one_file_do_not_hold_a_walk() {
+    letters_with_stars(1, 400, 4, 400, LIMIT);
+}
