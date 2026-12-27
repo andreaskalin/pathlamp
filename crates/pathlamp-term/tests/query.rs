@@ -55,12 +55,13 @@ fn the_reply_to_da1_upgrades_the_caps_at_once() {
     assert!(!env.caps.osc52);
     let (mut engine, start) = sent(env, Query::standard());
     assert!(engine.answer(Reply::PrimaryAttributes(vec![62, 22, 52]), after(start, 10)));
-    // The colour query is not fenced: still open until answered.
+    // The colour queries are not fenced: still open until answered.
     assert_eq!(
         engine.report(after(start, 10)).query.state,
         QueryState::Pending
     );
     engine.answer(background_reply(BLACKISH), after(start, 12));
+    engine.answer(foreground_reply(WHITISH), after(start, 12));
     let report = engine.report(after(start, 12));
     assert!(report.caps.osc52);
     assert_eq!(report.sources.osc52, Source::Query);
@@ -132,7 +133,7 @@ fn a_reply_to_something_not_asked_is_discarded() {
     let black = Rgb { r: 0, g: 0, b: 0 };
     assert!(!engine.answer(
         Reply::Color {
-            slot: ColorSlot::Foreground,
+            slot: ColorSlot::Palette(4),
             rgb: black
         },
         now
@@ -145,7 +146,7 @@ fn a_reply_to_something_not_asked_is_discarded() {
         now
     ));
     let report = engine.report(now);
-    assert_eq!(report.query.foreground, None);
+    assert!(report.query.palette.is_empty());
     assert!(report.query.modes.is_empty());
 }
 
@@ -428,6 +429,13 @@ fn a_timeout_with_no_reply_keeps_256_colours() {
 fn background_reply(rgb: Rgb) -> Reply {
     Reply::Color {
         slot: ColorSlot::Background,
+        rgb,
+    }
+}
+
+fn foreground_reply(rgb: Rgb) -> Reply {
+    Reply::Color {
+        slot: ColorSlot::Foreground,
         rgb,
     }
 }

@@ -263,14 +263,14 @@ fn both_replies_before_da1_in_either_order_show_pictures() {
 
 #[test]
 fn an_answered_batch_is_over_and_a_batch_without_the_two_replies_is_too() {
-    const BACKGROUND: &str = "\x1b]11;rgb:1e1e/1e1e/2e2e\x1b\\";
+    const COLOURS: &str = "\x1b]11;rgb:1e1e/1e1e/2e2e\x1b\\\x1b]10;rgb:cdcd/d6d6/f4f4\x1b\\";
     let mut terminal = Terminal::with_pictures();
     assert_eq!(terminal.report().query.state, QueryState::Pending);
-    terminal.reply(&[BACKGROUND]);
+    terminal.reply(&[COLOURS]);
     assert_eq!(terminal.report().query.state, QueryState::Answered);
     // DA1 is the fence for them: nobody waits for them after it.
     let mut terminal = Terminal::xterm();
-    terminal.reply(&[DA1_REPLY, BACKGROUND]);
+    terminal.reply(&[DA1_REPLY, COLOURS]);
     assert_eq!(terminal.report().query.state, QueryState::Answered);
     assert_eq!(terminal.engine.deadline(terminal.now), None);
 }

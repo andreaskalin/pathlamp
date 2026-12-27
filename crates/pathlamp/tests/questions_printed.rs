@@ -47,7 +47,8 @@ const EVERY_LAST_LETTER: &Prints = &[
 
 /// What a terminal with a dark background answers, DA1 last. A light
 /// one would have the whole screen drawn again, which hides the fault.
-const DARK: &[u8] = b"\x1b[>1;95;0c\x1b]11;rgb:1e1e/1e1e/1e1e\x1b\\\x1b[?1;2c";
+const DARK: &[u8] =
+    b"\x1b[>1;95;0c\x1b]11;rgb:1e1e/1e1e/1e1e\x1b\\\x1b]10;rgb:cdcd/d6d6/f4f4\x1b\\\x1b[?1;2c";
 
 /// Erases the screen: at the start of every full redraw.
 const ERASE: &str = "\x1b[2J";

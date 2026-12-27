@@ -34,12 +34,14 @@ const DISPLAY: (&str, &str) = ("DISPLAY", ":0");
 const SSH: (&str, &str) = ("SSH_CONNECTION", "a 1 b 22");
 
 /// The replies to the queries: XTVERSION if `version` is given, the
-/// background, and DA1 as `attributes`.
+/// colours, and DA1 as `attributes`.
 fn replies(version: Option<&str>, attributes: &str) -> String {
     let version = version
         .map(|v| format!("\x1bP>|{v}\x1b\\"))
         .unwrap_or_default();
-    format!("{version}\x1b]11;rgb:1e1e/1e1e/2e2e\x1b\\\x1b[?{attributes}c")
+    format!(
+        "{version}\x1b]11;rgb:1e1e/1e1e/2e2e\x1b\\\x1b]10;rgb:cdcd/d6d6/f4f4\x1b\\\x1b[?{attributes}c"
+    )
 }
 
 /// A viewer as session `v`, its runtime directory and its `PATH`.
