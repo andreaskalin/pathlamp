@@ -11,10 +11,9 @@ far ahead of it: the journal of 12-26 has what. The last full `ci`
 passed at `b3a01290`, which is `main` but for `plan/`. The branch
 `file-links` is old and stays unmerged (windows-file-links waits for Andreas, P115).
 
-**DO NOT PUSH ANYTHING (from 2026-12-27, 01:10) until Andreas has answered**, neither `main` nor a 0.2.1 branch: the plan and the
-mends describe security faults of the published 0.2.0. No tag, no publishing, nothing posted. Asked through the orchestrating
-session: a 0.2.1 with the security mends alone? a notice with it (draft: `untracked/security-2026-12-27/notice-draft.md`)? may the
-stray files go (`untracked/stray-state-2026-12-27/`)? The faults and the work, first in the queue, tests first, reviewed again:
+**DO NOT PUSH ANYTHING until Andreas has published 0.2.1**: the plan and the mends describe security faults of the published 0.2.0.
+Andreas answered on 12-27: yes to a 0.2.1 with all the security mends and nothing else, and yes to a notice at the same time (GitHub
+and RustSec, draft in `untracked/security-2026-12-27/notice-draft.md`). Andreas publishes both. The stray test files are deleted.
 * **In local `main`, verified 12-27** (full `ci` at 74b758ec): git-runs-nothing-of-a-project, project-files-looked-at-first,
   editorconfig-in-bounded-time, and with them batch-four (process-substitution-opens, red-and-a-new-helper-file).
 * **tags-and-ignores-in-bounds** (worktree `tags-bounded`): tests written, an implementer of the orchestrating session is at work.
