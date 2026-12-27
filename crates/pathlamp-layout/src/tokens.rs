@@ -1,16 +1,18 @@
-//! Token classes on a laid-out code block: the highlighter's spans,
+//! Token classes on laid-out code and formulas: the highlighter's spans,
 //! byte ranges of the document text with a `token.*` class, put on the
 //! runs that show that text.
 //!
-//! Only runs of class `code.block` change: a code block's frame, its
-//! language label and everything outside code keep their classes. Each
-//! grapheme of a code run takes the class of the token span that holds
-//! the source offset its cell maps to (the position map's
-//! [`to_source`](crate::PositionMap::to_source)), or keeps `code.block`;
-//! a zero-width grapheme goes with the one before it. Neighbouring
-//! graphemes of one class stay one run. The text, the lines and the
-//! position map are unchanged. Spans are not expected to overlap; where
-//! they do, the one that starts last wins.
+//! Only runs of class `code.block` and of formulas (`math.block`,
+//! `math.inline` and the classes that end in `.math.inline`) change: a
+//! code block's frame, its language label and everything else keep their
+//! classes. Each grapheme of such a run takes the class of the token span
+//! that holds the source offset its cell maps to (the position map's
+//! [`to_source`](crate::PositionMap::to_source)), or keeps the run's
+//! class; a zero-width grapheme goes with the one before it. Neighbouring
+//! graphemes of one class stay one run; each keeps the link of the run it
+//! is from. The text, the lines and the position map are unchanged. Spans
+//! are not expected to overlap; where they do, the one that starts last
+//! wins.
 
 use std::ops::Range;
 
@@ -18,8 +20,10 @@ use pathlamp_text::{WidthOptions, grapheme_width, graphemes};
 
 use crate::{Cell, Layout, Run};
 
-/// The class of the code runs tokens apply to.
-const CODE: &str = "code.block";
+/// Whether tokens apply to a run of `class`: code, or the TeX of a formula.
+fn takes_tokens(class: &str) -> bool {
+    matches!(class, "code.block" | "math.block" | "math.inline") || class.ends_with(".math.inline")
+}
 
 /// A byte range of the document text and the token class of the code
 /// it covers.
@@ -38,7 +42,7 @@ pub fn tokens_in(tokens: &[TokenSpan], bytes: Range<usize>) -> &[TokenSpan] {
     &tokens[above.saturating_sub(1).min(end)..end]
 }
 
-/// Gives the text of `layout`'s code that `tokens` cover their classes;
+/// Gives the text of `layout`'s code and formulas that `tokens` cover their classes;
 /// see the module documentation. `width` must be the width options the
 /// layout was made with.
 pub fn apply_tokens(layout: &mut Layout, tokens: &[TokenSpan], width: WidthOptions) {
@@ -52,13 +56,13 @@ pub fn apply_tokens(layout: &mut Layout, tokens: &[TokenSpan], width: WidthOptio
             .map(|t| t.class.as_str())
     };
     for (index, line) in layout.lines.iter_mut().enumerate() {
-        if !line.runs.iter().any(|run| run.class == CODE) {
+        if !line.runs.iter().any(|run| takes_tokens(&run.class)) {
             continue;
         }
         let mut col = 0;
         let mut runs: Vec<Run> = Vec::with_capacity(line.runs.len());
         for run in std::mem::take(&mut line.runs) {
-            if run.class != CODE {
+            if !takes_tokens(&run.class) {
                 col += graphemes(&run.text)
                     .map(|g| grapheme_width(g, width))
                     .sum::<usize>();
@@ -76,7 +80,7 @@ pub fn apply_tokens(layout: &mut Layout, tokens: &[TokenSpan], width: WidthOptio
                             .map
                             .to_source(Cell { line: index, col })
                             .and_then(class_at)
-                            .unwrap_or(CODE),
+                            .unwrap_or(&run.class),
                     )
                 };
                 match pieces.last_mut() {
@@ -85,7 +89,7 @@ pub fn apply_tokens(layout: &mut Layout, tokens: &[TokenSpan], width: WidthOptio
                     }
                     _ => pieces.push(Run {
                         text: g.to_owned(),
-                        class: class.unwrap_or(CODE).to_owned(),
+                        class: class.unwrap_or(&run.class).to_owned(),
                         link: run.link.clone(),
                         style: run.style.clone(),
                     }),
