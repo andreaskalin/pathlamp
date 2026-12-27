@@ -385,11 +385,12 @@ out. A diff may then show a short pointer in the place of a large file.
 A program that you run yourself, `git` too, is not covered.
 
 A project can also have a file that git waits for without end, a named
-pipe. pathlamp ends a git that gets no further for 30 seconds. The viewer
-does not tell you: no document opens, and the changed lines are not marked
-until a git command has succeeded there. `pathlamp run git.status --wait`
-prints the error. A git that is only slow is not ended, and one that waits for a
-program of your own, such as Git LFS, gets ten minutes.
+pipe. pathlamp ends a git that gets no further for 30 seconds. The
+viewer does not tell you: no document opens, and the changed lines are
+not marked until a git command has succeeded there. `pathlamp run
+git.status --wait` prints the error. A git that is only slow is not
+ended, and one that waits for a program of your own, such as Git LFS,
+gets ten minutes.
 More is in `docs/configuration.md`, under "Git".
 
 ## Copying
