@@ -12,6 +12,14 @@ so that a wide export is as easy to read as a narrow one.
   four runs, each with a `String` for its text and one for its class
   (`crates/pathlamp-layout/src/table.rs`).
 
+* **Settled after the tests, 2026-12-27:**
+  * The last criterion was "at most 4 times that of 8 columns". It holds today (1.0 to 1.7 in a debug build), and it gets worse
+    by a good mend, since narrow tables gain more. So it is a guard, and the story is judged by the times above.
+    Today: 61, 41 and 38 ms with 100 columns, 98, 70 and 61 with 250.
+  * The bound in bytes is that of chopped lines, `REACH`, for all tables. A line down must not place the window anew at each
+    press where a screen of rows is longer than that.
+  * One motion places the window once, also when the view is scrolled sideways (twice today).
+
 ## Acceptance criteria
 
 - [ ] A cell of one plain span is laid out without a builder of its own; lines and map are the same
@@ -19,8 +27,9 @@ so that a wide export is as easy to read as a narrow one.
 - [ ] To lay a plain table out makes at most 10 allocations for a cell.
 - [ ] The window holds the screen and at most a fixed number of source bytes to each side, also with many
       columns.
-- [ ] To draw a window of a table of 250 columns takes at most 4 times that of one of 8 columns with the
-      same bytes on the screen (budget test).
+- [ ] In a release build, a table of 5,000 records: going to a line, a page down and `G` take at most 20 ms with 250 columns
+      and 15 with 100, and a line down stays at 2 (measured, not a test).
+- [ ] In a debug build a window of 250 columns takes at most 4 times one of 8 with rows as long (a guard, see below).
 
 ## Execution notes
 
