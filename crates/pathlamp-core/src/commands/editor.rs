@@ -24,7 +24,6 @@ use super::open::Open;
 use super::user::run_composed;
 use crate::config_files::ConfigLoad;
 use crate::jobs::Handle;
-use crate::watch::has_file;
 
 const NAME: &str = "user.open_editor";
 
@@ -155,7 +154,7 @@ fn position(registry: &Registry) -> Result<(String, usize, usize), Error> {
         .state::<Open>()
         .ok_or_else(|| Error::internal("rpc.missing_state", "the documents slot is missing"))?;
     let document = super::doc::current(open)?;
-    if !has_file(&document.path, document.kind) {
+    if !open.has_file(document) {
         return Err(super::doc::not_a_file(&document.path));
     }
     let (line, col) = open

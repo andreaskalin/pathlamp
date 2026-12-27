@@ -656,6 +656,23 @@ impl Session {
         self.registry.state::<Watch>()?.failure(path)
     }
 
+    /// Whether the open document at `path` is a pipe that is read as it
+    /// arrives, as standard input is.
+    pub fn is_pipe(&self, path: &str) -> bool {
+        self.open().is_pipe(path)
+    }
+
+    /// Why the file of the open document at `path` cannot be read again,
+    /// when it has become a named pipe, a socket or a device; `None` for
+    /// any other, and for a document that is no file. Not part of the
+    /// command API.
+    #[doc(hidden)]
+    pub fn file_refusal(&self, path: &str) -> Option<String> {
+        let open = self.open();
+        let document = open.get(path).filter(|document| open.has_file(document))?;
+        commands::file_refusal(&document.path)
+    }
+
     /// The after-steps that end a turn, whatever started it: the
     /// follow-ups of the jobs whose results are in run, the change
     /// feed publishes the changes its watcher queued, the documents
@@ -687,14 +704,15 @@ impl Session {
         if !self.registry.state::<Watch>().is_some_and(Watch::is_active) {
             return;
         }
-        let open: Vec<(String, DocumentKind)> = self
-            .open()
+        let open = self.open();
+        let files: Vec<String> = open
             .documents()
             .iter()
-            .map(|d| (d.path.clone(), d.kind))
+            .filter(|document| open.has_file(document))
+            .map(|document| document.path.clone())
             .collect();
         if let Some(watch) = self.registry.state_mut::<Watch>() {
-            watch.sync(&open);
+            watch.sync(&files);
         }
     }
 

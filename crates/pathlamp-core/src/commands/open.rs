@@ -1,9 +1,9 @@
 //! The session's navigation state: the open documents, which one is
 //! current, the current location with its generation, and the history.
-//! Pure but for the stream of standard input it holds; the commands
+//! Pure but for the streams it holds; the commands
 //! that read files and report it are in `doc`, `nav` and `session`.
 
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
 use pathlamp_command::{Error, Registry};
@@ -227,7 +227,7 @@ pub(crate) struct Open {
     /// [`take_entered`](Open::take_entered).
     entered: Vec<String>,
     /// Whether the files opened are watched, so that a read is kept for
-    /// the watch ([`keep_read`](Open::keep_read)) and worth its hash.
+    /// the watch ([`note_file`](Open::note_file)) and worth its hash.
     watching: bool,
     /// What was read of the files opened since the session last took it;
     /// see [`take_reads`](Open::take_reads).
@@ -235,8 +235,12 @@ pub(crate) struct Open {
     /// Standard input has been opened: it is read once, so a closed one
     /// cannot be read again ([`stdin_taken`](Open::stdin_taken)).
     stdin_taken: bool,
-    /// Standard input as it arrives, in a session that streams it.
+    /// Standard input and pipes as they arrive, in a session that streams
+    /// them.
     streams: Streams,
+    /// The paths that were a pipe when they were last read for a document
+    /// ([`is_pipe`](Open::is_pipe)).
+    pipes: HashSet<String>,
 }
 
 /// What a document keeps of the last search accepted in it.
@@ -1056,7 +1060,7 @@ impl Open {
                 self.opened += 1;
                 self.opened
             });
-            if document.kind == DocumentKind::Directory || has_file(&path, document.kind) {
+            if document.kind == DocumentKind::Directory || self.has_file(&document) {
                 self.entered.push(path.clone());
             }
             self.bring_within(&document);
@@ -1140,7 +1144,7 @@ impl Open {
         Some(pathlamp_nav::rows(&nodes).get(row)?.1.path.clone())
     }
 
-    /// Standard input as it arrives.
+    /// Standard input and pipes as they arrive.
     pub(crate) fn streams(&self) -> &Streams {
         &self.streams
     }
@@ -1166,12 +1170,35 @@ impl Open {
         self.watching
     }
 
-    /// Keeps `read`, what was read of the file `path` being opened, for
-    /// the watch of it.
-    pub(crate) fn keep_read(&mut self, path: &str, read: Option<Read>) {
+    /// Notes that the document `path` being opened is a file, and keeps
+    /// `read`, what was read of it, for the watch of it. What a pipe gave
+    /// that was there before is let go.
+    pub(crate) fn note_file(&mut self, path: &str, read: Option<Read>) {
+        self.pipes.remove(path);
+        self.streams.forget(path);
         if let Some(read) = read {
             self.reads.push((path.to_owned(), read));
         }
+    }
+
+    /// Notes that the document `path` being opened is read from a pipe
+    /// (or is standard input, which no other path is).
+    pub(crate) fn note_pipe(&mut self, path: &str) {
+        if path != STDIN {
+            self.pipes.insert(path.to_owned());
+        }
+    }
+
+    /// Whether the document at `path`, open or closed, was read from a
+    /// pipe that the reader typed.
+    pub(crate) fn is_pipe(&self, path: &str) -> bool {
+        self.pipes.contains(path)
+    }
+
+    /// Whether the open `document` is a file on disk that `doc.reload`
+    /// can read again: [`has_file`], and no pipe.
+    pub(crate) fn has_file(&self, document: &Document) -> bool {
+        has_file(&document.path, document.kind) && !self.is_pipe(&document.path)
     }
 
     /// The reads kept since the last call, oldest first.
@@ -1182,7 +1209,7 @@ impl Open {
     /// The files and directories that entered the open set, by any
     /// command, since the last call, oldest first: what `doc.opened` is
     /// published for. A document already open does not enter again; one
-    /// closed and opened again does. Standard input, results, help and
+    /// closed and opened again does. Standard input, pipes, results, help and
     /// a document a git command made are not entries.
     pub(crate) fn take_entered(&mut self) -> Vec<String> {
         std::mem::take(&mut self.entered)
@@ -1198,9 +1225,9 @@ impl Open {
         let Some(index) = self.documents.iter().position(|d| d.path == path) else {
             return false;
         };
-        let kind = self.documents.remove(index).kind;
+        let document = self.documents.remove(index);
         self.openings.remove(path);
-        let leaves_history = kind != DocumentKind::Directory && !has_file(path, kind);
+        let leaves_history = document.kind != DocumentKind::Directory && !self.has_file(&document);
         if leaves_history {
             self.history.remove_path(path);
         }
@@ -1267,8 +1294,8 @@ impl Open {
 
     /// The files that became current since the last call, oldest first.
     /// A visit is a change to a different path whose document is a file
-    /// (`watch::has_file`: not a directory, results, help, standard
-    /// input or a document a git command made); every
+    /// ([`has_file`](Open::has_file): not a directory, results, help,
+    /// standard input, a pipe or a document a git command made); every
     /// way a document becomes current counts, and moving within one
     /// does not. `Open` does no I/O and has no clock, so the session
     /// stamps and keeps them.
@@ -1283,7 +1310,7 @@ impl Open {
         let is_file = self
             .documents
             .iter()
-            .any(|document| document.path == path && has_file(path, document.kind));
+            .any(|document| document.path == path && self.has_file(document));
         if is_file {
             self.visits.push(path.to_owned());
         }

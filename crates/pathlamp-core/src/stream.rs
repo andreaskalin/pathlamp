@@ -225,6 +225,12 @@ impl Streams {
         self.active.get_mut(name).map(|active| Ok(active.show()))
     }
 
+    /// Lets the stream `name` go; its thread, when it reads on, reads for
+    /// nobody.
+    pub(crate) fn forget(&mut self, name: &str) {
+        self.active.remove(name);
+    }
+
     /// Whether standard input and pipes are read as they arrive: a poster
     /// is set.
     pub(crate) fn is_streaming(&self) -> bool {

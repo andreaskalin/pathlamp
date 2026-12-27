@@ -11,7 +11,7 @@ mod changes;
 mod config;
 mod dir;
 mod doc;
-pub(crate) use doc::diff_file_path;
+pub(crate) use doc::{diff_file_path, file_refusal};
 mod editor;
 mod events;
 mod follow;

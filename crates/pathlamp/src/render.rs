@@ -209,7 +209,7 @@ fn link_uris(document: &Document) -> HashMap<&str, String> {
     if document.kind != DocumentKind::Markdown {
         return HashMap::new();
     }
-    let directory = std::path::absolute(&document.path)
+    let directory = std::path::absolute(pathlamp_core::place_of(Path::new(&document.path)))
         .ok()
         .and_then(|path| path.parent().map(Path::to_path_buf))
         .unwrap_or_default();

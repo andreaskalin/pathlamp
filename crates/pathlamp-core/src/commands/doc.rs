@@ -34,9 +34,9 @@ use crate::format::{Formats, INLINE_BYTES};
 use crate::highlight::{Highlights, symbol_source};
 use crate::jobs::{Handle, Jobs, State};
 use crate::links::{self, Known, Links};
-use crate::stream::Taken;
+use crate::stream::{Taken, leads_to_pipe, names_stdin};
 use crate::symbols::Outline;
-use crate::watch::{self, Watch};
+use crate::watch::Watch;
 
 #[derive(Deserialize, JsonSchema)]
 struct ParseParams {
@@ -569,7 +569,7 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
                     let document = super::dir::open_path(open, &bus, &p.path)?;
                     return Ok(DocInfo::of(&document));
                 }
-                let document = load_noted(open, threshold, &p.path)?;
+                let document = load_typed(open, threshold, &p.path)?;
                 let info = DocInfo::of(open.open(document));
                 open.take_entered();
                 bus.publish("doc.opened", json!({"path": info.path}));
@@ -615,22 +615,25 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             let bus = bus.clone();
             move |context: &mut Context<'_, Open>, p: OptionalPath| {
                 let threshold = long_line_threshold(context);
-                if p.path.as_deref() == Some(STDIN) {
-                    return reload_stdin(context, threshold, &bus);
-                }
                 let open = context.state_mut();
                 let path = match p.path {
-                    Some(path) => resolve_lenient(&path),
+                    Some(path) => resolve_lenient(open, &path),
                     None => current(open)?.path.clone(),
                 };
-                let kind = open.get(&path).ok_or_else(|| not_open(&path))?.kind;
-                if !watch::has_file(&path, kind) {
+                if path == STDIN || open.is_pipe(&path) {
+                    return reload_stream(context, &path, threshold, &bus);
+                }
+                let document = open.get(&path).ok_or_else(|| not_open(&path))?;
+                if !open.has_file(document) {
                     return Err(not_a_file(&path));
                 }
                 let watched = context
                     .other_state::<Watch>()
                     .is_some_and(|w| w.is_active());
-                let (document, read) = match parse_stamped(&path, threshold, watched) {
+                // The file may be something else by now, which nobody typed.
+                let read = refuse_special(Path::new(&path), &path)
+                    .and_then(|()| parse_stamped(&path, threshold, watched));
+                let (document, read) = match read {
                     Ok(read) => read,
                     Err(error) => {
                         if let Some(changes) = context.other_state::<Changes>() {
@@ -667,7 +670,7 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
         move |context: &mut Context<'_, Open>, p: OptionalPath| {
             let open = context.state_mut();
             let path = match p.path {
-                Some(path) => resolve_lenient(&path),
+                Some(path) => resolve_lenient(open, &path),
                 None => current(open)?.path.clone(),
             };
             if open.close(&path) {
@@ -710,17 +713,13 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             let open = context.state_mut();
             let document = match p.path {
                 Some(path) => {
-                    let path = resolve_lenient(&path);
+                    let path = resolve_lenient(open, &path);
                     open.get(&path).ok_or_else(|| not_open(&path))?
                 }
                 None => current(open)?,
             };
             let info = DocInfo::of(document);
-            let complete = if info.path == STDIN {
-                open.streams().is_complete(STDIN)
-            } else {
-                None
-            };
+            let complete = open.streams().is_complete(&info.path);
             let unwatched = context
                 .other_state::<Watch>()
                 .and_then(|watch| watch.failure(&info.path).map(str::to_owned));
@@ -733,13 +732,13 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
     )
 }
 
-/// What `doc.info` says: the info, and for standard input whether the
-/// stream has ended.
+/// What `doc.info` says: the info, and for standard input and a pipe
+/// whether the stream has ended.
 #[derive(Serialize, JsonSchema)]
 struct StreamInfo {
     #[serde(flatten)]
     info: DocInfo,
-    /// Standard input only: false until the stream has ended.
+    /// Standard input and pipes only: false until the stream has ended.
     #[serde(skip_serializing_if = "Option::is_none")]
     complete: Option<bool>,
     /// Why the file is not watched for changes, so that it is shown
@@ -750,7 +749,6 @@ struct StreamInfo {
     unwatched: Option<String>,
 }
 
-/// The path standing for standard input.
 pub(super) use crate::stream::STDIN;
 
 /// Replaces the open document of `document`'s path by it, one revision
@@ -762,12 +760,11 @@ fn replace(
     document: Document,
 ) -> Result<ReloadInfo, Error> {
     let path = document.path.clone();
-    let line = if path == STDIN {
+    let open = context.state_mut();
+    let line = if path == STDIN || open.is_pipe(&path) {
         None
     } else {
-        context
-            .state_mut()
-            .get(&path)
+        open.get(&path)
             .and_then(|old| pathlamp_nav::first_differing_line(&old.text, &document.text))
     };
     let old_headings = old_headings(context, &path);
@@ -797,17 +794,20 @@ fn replace(
     Ok(info)
 }
 
-/// The document to open `-` with in a session with a change poster: the
-/// first chunk of a new stream, or everything an open stream has; an
-/// error when no stream can be started. `None` when the session reads
-/// to the end.
-fn stream_document(open: &mut Open, threshold: usize) -> Option<Result<Document, Error>> {
-    let taken = open.streams_mut().open(STDIN)?;
-    Some(
-        taken
-            .map(|taken| stream_parse(open, taken, threshold))
-            .map_err(|e| stdin_unreadable(&e)),
-    )
+/// The document to open standard input or the pipe `name` with: in a
+/// session with a change poster the first chunk of a new stream, or
+/// everything an open stream has, and an error when no stream can be
+/// started; in any other, read to its end here.
+fn load_stream(open: &mut Open, threshold: usize, name: &str) -> Result<Document, Error> {
+    let document = match open.streams_mut().open(name) {
+        Some(Ok(taken)) => stream_parse(open, name, taken, threshold),
+        Some(Err(e)) if name == STDIN => return Err(stdin_unreadable(&e)),
+        Some(Err(e)) => return Err(io_error(name, &e)),
+        None if name == STDIN && open.stdin_taken() => return Err(stdin_taken()),
+        None => parse(open, name, threshold)?,
+    };
+    open.note_pipe(name);
+    Ok(document)
 }
 
 /// `1003 doc.unreadable` for standard input.
@@ -816,52 +816,56 @@ fn stdin_unreadable(e: &io::Error) -> Error {
         .with_data("path", STDIN.into())
 }
 
-/// Parses what a stream gave as the kind found on its first non-empty
-/// text, which this finds, once, when `taken` has none yet.
-fn stream_parse(open: &mut Open, taken: Taken, threshold: usize) -> Document {
+/// Parses what the stream `name` gave. A name with an extension says the
+/// kind, as a file's does; for any other the kind is the one found on the
+/// first non-empty text, which this finds, once, when `taken` has none
+/// yet.
+fn stream_parse(open: &mut Open, name: &str, taken: Taken, threshold: usize) -> Document {
     if let Some(kind) = taken.kind {
-        return parse_as(kind, STDIN, taken.text, threshold);
+        return parse_as(kind, name, taken.text, threshold);
     }
-    let found = !taken.text.text().is_empty();
-    let document = parse_text(STDIN, taken.text, threshold);
+    let found = !taken.text.text().is_empty() && Path::new(name).extension().is_none();
+    let document = parse_text(name, taken.text, threshold);
     if found {
-        open.streams_mut().set_kind(STDIN, document.kind);
+        open.streams_mut().set_kind(name, document.kind);
     }
     document
 }
 
-/// `doc.reload path=-`: takes what has arrived on an open stream.
-fn reload_stdin(
+/// `doc.reload` of standard input or the pipe `name`: takes what has
+/// arrived on its open stream.
+fn reload_stream(
     context: &mut Context<'_, Open>,
+    name: &str,
     threshold: usize,
     bus: &pathlamp_command::Bus,
 ) -> Result<ReloadInfo, Error> {
     let open = context.state_mut();
-    if !open.streams().is_open(STDIN) {
-        return Err(not_a_file(STDIN));
+    if !open.streams().is_open(name) {
+        return Err(not_a_file(name));
     }
-    if open.get(STDIN).is_none() {
-        return Err(not_open(STDIN));
+    if open.get(name).is_none() {
+        return Err(not_open(name));
     }
-    match open.streams_mut().take(STDIN) {
+    match open.streams_mut().take(name) {
         Some(taken) => {
-            let document = stream_parse(open, taken, threshold);
+            let document = stream_parse(open, name, taken, threshold);
             replace(context, bus, document)
         }
         None => open
-            .get(STDIN)
+            .get(name)
             .map(|document| ReloadInfo {
                 info: DocInfo::of(document),
                 stage: None,
                 line: None,
             })
-            .ok_or_else(|| not_open(STDIN)),
+            .ok_or_else(|| not_open(name)),
     }
 }
 
 /// Whether `doc.open` lists `path`, as typed, as a directory.
 fn is_directory_to_open(path: &str) -> bool {
-    path != STDIN && Path::new(path).is_dir()
+    !names_stdin(path) && Path::new(path).is_dir()
 }
 
 /// Whether `doc.open` of `path`, as typed, gives the document open under
@@ -871,51 +875,68 @@ pub(super) fn opens_by_name(open: &Open, path: &str) -> bool {
     !is_directory_to_open(path) && open.get(path).is_some()
 }
 
-/// The document `path` names, as `doc.open` keys it: the open one if
-/// its resolved path is open, else read from disk (or standard input
-/// for `-`) and parsed. Does not open it. The errors are those of
-/// [`read`].
+/// The document the typed `path` names, as `doc.open` keys it, for a
+/// command that does not open it: the open one, else read from disk (or
+/// standard input for `-`) and parsed. The errors are those of [`read`].
 pub(super) fn load(open: &Open, threshold: usize, path: &str) -> Result<Document, Error> {
-    load_stamped(open, threshold, path).map(|(document, _)| document)
-}
-
-/// [`load`] for a document about to be opened: what was read of its file
-/// is kept in `open` for the watch of it, which compares with that. A
-/// `-` that is not open comes from the stream of standard input, started
-/// if it was not, in a session that streams it.
-pub(super) fn load_noted(open: &mut Open, threshold: usize, path: &str) -> Result<Document, Error> {
-    if path == STDIN
-        && open.get(STDIN).is_none()
-        && let Some(document) = stream_document(open, threshold)
-    {
-        return document;
-    }
-    let (document, read) = load_stamped(open, threshold, path)?;
-    open.keep_read(&document.path, read);
-    Ok(document)
-}
-
-/// [`load`], and for a document read from a file, the stamp the file
-/// had just before it was read.
-fn load_stamped(
-    open: &Open,
-    threshold: usize,
-    path: &str,
-) -> Result<(Document, Option<Read>), Error> {
-    if let Some(open_already) = open.get(path) {
-        return Ok((open_already.clone(), None));
-    }
-    if path == STDIN {
-        if open.stdin_taken() {
-            return Err(stdin_taken());
-        }
-        return parse(open, STDIN, threshold).map(|document| (document, None));
+    if let Some(open_already) = open_document(open, path) {
+        return Ok(open_already.clone());
     }
     let key = resolve(path)?;
-    match open.get(&key) {
-        Some(existing) => Ok((existing.clone(), None)),
-        None => parse_stamped(&key, threshold, open.is_watching()),
+    if key == STDIN && open.stdin_taken() {
+        return Err(stdin_taken());
     }
+    parse(open, &key, threshold)
+}
+
+/// [`load`] for a document about to be opened. Standard input and a pipe
+/// come from their stream, started if it was not, in a session that
+/// streams them, also when the pipe has left the disk since.
+pub(super) fn load_typed(open: &mut Open, threshold: usize, path: &str) -> Result<Document, Error> {
+    if let Some(open_already) = open_document(open, path) {
+        return Ok(open_already.clone());
+    }
+    let key = match resolve(path) {
+        Err(_) if open.streams().is_open(&absolute(path)) => absolute(path),
+        resolved => resolved?,
+    };
+    if key == STDIN || reads_stream(open, &key) {
+        return load_stream(open, threshold, &key);
+    }
+    load_file(open, threshold, &key)
+}
+
+/// The document at `path`, about to be opened, that nobody typed now: the
+/// path of a document of this session, or what a link or a list leads
+/// to. So a named pipe, a socket and a device are refused
+/// ([`refuse_special`]), but for a pipe that was opened by its name.
+pub(super) fn load_noted(open: &mut Open, threshold: usize, path: &str) -> Result<Document, Error> {
+    if let Some(open_already) = open.get(path) {
+        return Ok(open_already.clone());
+    }
+    if path == STDIN || (open.is_pipe(path) && reads_stream(open, path)) {
+        return load_stream(open, threshold, path);
+    }
+    refuse_special(Path::new(path), path)?;
+    let key = canonical(path)?;
+    match open.get(&key) {
+        Some(existing) => Ok(existing.clone()),
+        None => load_file(open, threshold, &key),
+    }
+}
+
+/// Whether what `key` names is a pipe: one that is there, or one whose
+/// stream the session has when nothing is there any more.
+fn reads_stream(open: &Open, key: &str) -> bool {
+    leads_to_pipe(key) || (open.streams().is_open(key) && !Path::new(key).exists())
+}
+
+/// The file at `key` read and parsed. What was read of it is kept in
+/// `open` for the watch of it, which compares with that.
+fn load_file(open: &mut Open, threshold: usize, key: &str) -> Result<Document, Error> {
+    let (document, read) = parse_stamped(key, threshold, open.is_watching())?;
+    open.note_file(key, read);
+    Ok(document)
 }
 
 /// Whether a document of `kind` has no headings: plain text, a table
@@ -1416,10 +1437,8 @@ fn with_implicit_links(
         return current_with_implicit_links(context, enabled);
     };
     // A `results` document is the session's alone: its id names no file.
-    if let Some(open_already) = context
-        .state_mut()
-        .get(&resolve_lenient(path))
-        .filter(|d| d.kind == DocumentKind::Results)
+    if let Some(open_already) =
+        open_document(context.state_mut(), path).filter(|d| d.kind == DocumentKind::Results)
     {
         return Ok((open_already.clone(), true));
     }
@@ -1519,15 +1538,37 @@ fn start_detection(
     links_of(context).started(started);
 }
 
-/// The absolute path of an existing file, symlinks resolved. Errors as
+/// The path that identifies the document of a typed `path`: the absolute
+/// path of an existing file, symlinks resolved. Errors as
 /// [`read_file`] does. `-` is standard input and stays `-`, whatever the
-/// working directory holds under that name, which is `./-`. So a typed
-/// path goes through here before it is looked up. A link's target is not
-/// typed: `nav.follow` joins it to its document's directory first.
+/// working directory holds under that name, which is `./-`; so are the
+/// other names of it ([`names_stdin`]). A pipe keeps the path typed, made
+/// absolute: what the link of a `<(command)` leads to has no path. So a
+/// typed path goes through here before it is looked up. A link's target is
+/// not typed: `nav.follow` joins it to its document's directory first.
 pub(super) fn resolve(path: &str) -> Result<String, Error> {
-    if path == STDIN {
+    if names_stdin(path) {
         return Ok(STDIN.to_owned());
     }
+    match special_file(Path::new(path)) {
+        Some(Special::NamedPipe) => Ok(absolute(path)),
+        // One of a file descriptor has no path either.
+        Some(Special::Socket) => Err(special_refusal(path, Special::Socket)),
+        _ => canonical(path),
+    }
+}
+
+/// `path` made absolute, with nothing in it followed.
+fn absolute(path: &str) -> String {
+    std::path::absolute(path).map_or_else(
+        |_| path.to_owned(),
+        |path| path.to_string_lossy().into_owned(),
+    )
+}
+
+/// The absolute path of an existing file, symlinks resolved, or the error
+/// of a read of it.
+fn canonical(path: &str) -> Result<String, Error> {
     paths::canonicalize(path)
         .map(|p| p.to_string_lossy().into_owned())
         .map_err(|e| io_error(path, &e))
@@ -1554,55 +1595,70 @@ pub(super) fn resolve_gone(path: &str) -> Result<String, Error> {
     })
 }
 
-/// Like [`resolve`], but a path that cannot be resolved stays as given:
-/// for naming a document that is open, whatever became of its file.
 /// The open document a path or an id names, if there is one.
-fn open_document<'a>(open: &'a Open, path: &str) -> Option<&'a Document> {
-    open.get(&resolve_lenient(path))
+pub(super) fn open_document<'a>(open: &'a Open, path: &str) -> Option<&'a Document> {
+    open.get(&resolve_lenient(open, path))
 }
 
-pub(super) fn resolve_lenient(path: &str) -> String {
-    resolve(path).unwrap_or_else(|_| path.to_string())
+/// Like [`resolve`], but the path of a document that is open is that
+/// document, whatever became of its file, and a path that cannot be
+/// resolved stays as given.
+pub(super) fn resolve_lenient(open: &Open, path: &str) -> String {
+    [path.to_owned(), absolute(path)]
+        .into_iter()
+        .find(|own| open.get(own).is_some())
+        .unwrap_or_else(|| resolve(path).unwrap_or_else(|_| path.to_owned()))
 }
 
-/// `-` as a command that only reads it gets it.
-enum Stdin<'a> {
-    /// The open document of a session that streams standard input.
+/// Where a command that only reads the typed `path` gets it.
+enum Source<'a> {
+    /// The open document of standard input or a pipe, in a session that
+    /// streams them.
     Open(&'a Document),
-    /// Read to its end, in a session that does not.
-    Read(TextStore),
+    /// Standard input read to its end, in a session that does not.
+    Input(TextStore),
+    /// A file, or a pipe read to its end as a file is.
+    File,
 }
 
-/// Standard input for a command that only reads `-`: `1001
-/// doc.not_open` when the session streams it and it is not open. Every
-/// such command gets it here, through [`read`] or [`parse`]; one that
-/// opens it, through [`load_noted`].
-fn stdin(open: &Open) -> Result<Stdin<'_>, Error> {
-    match open.streams().read_to_end() {
-        Some(read) => read.map(Stdin::Read).map_err(|e| stdin_unreadable(&e)),
-        None => open
-            .get(STDIN)
-            .map(Stdin::Open)
-            .ok_or_else(|| not_open(STDIN)),
+/// The source of the typed `path` for a command that only reads it: `1001
+/// doc.not_open` for standard input and a pipe when the session streams
+/// them and it is not open. Every such command gets it here, through
+/// [`read`] or [`parse`]; one that opens it, through [`load_typed`] or
+/// [`load_noted`].
+fn source<'a>(open: &'a Open, path: &str) -> Result<Source<'a>, Error> {
+    let streamed = |name: &str| {
+        let document = open.get(name).map(Source::Open);
+        document.ok_or_else(|| not_open(name))
+    };
+    if names_stdin(path) {
+        return match open.streams().read_to_end() {
+            Some(read) => read.map(Source::Input).map_err(|e| stdin_unreadable(&e)),
+            None => streamed(STDIN),
+        };
     }
+    if open.streams().is_streaming() && leads_to_pipe(path) {
+        return streamed(&absolute(path));
+    }
+    Ok(Source::File)
 }
 
-/// The text of `path` for a command that only reads it: a file as
-/// [`read_file`] reads it, or standard input for `-`, see [`stdin`].
+/// The text of the typed `path` for a command that only reads it, see
+/// [`source`].
 pub(super) fn read(open: &Open, path: &str) -> Result<TextStore, Error> {
-    if path != STDIN {
-        return read_file(path);
-    }
-    Ok(match stdin(open)? {
-        Stdin::Open(document) => document.text.clone(),
-        Stdin::Read(text) => text,
+    Ok(match source(open, path)? {
+        Source::Open(document) => document.text.clone(),
+        Source::Input(text) => text,
+        Source::File => read_as_declared(path)?.0,
     })
 }
 
-/// Reads and decodes a file. Missing is `1001 doc.not_found`; present
-/// but unreadable (a directory, no permission, a device) is `1003
-/// doc.unreadable`. `-` is a file's name here, never standard input.
+/// Reads and decodes a file that nobody typed now. Missing is `1001
+/// doc.not_found`; present but unreadable (a directory, no permission, a
+/// pipe, a socket, a device) is `1003 doc.unreadable`. `-` is a file's
+/// name here, never standard input.
 pub(super) fn read_file(path: &str) -> Result<TextStore, Error> {
+    refuse_special(Path::new(path), path)?;
     read_as_declared(path).map(|(text, _)| text)
 }
 
@@ -1615,7 +1671,7 @@ fn read_as_declared(path: &str) -> Result<(TextStore, Option<u8>), Error> {
     Ok(decode(path, &read_bytes(path)?))
 }
 
-/// The bytes of the file `path`, which is not a device.
+/// The bytes of the file or pipe `path`, which is no socket or device.
 fn read_bytes(path: &str) -> Result<Vec<u8>, Error> {
     refuse_device(path)?;
     std::fs::read(path).map_err(|e| io_error(path, &e))
@@ -1656,13 +1712,13 @@ fn decode(path: &str, bytes: &[u8]) -> (TextStore, Option<u8>) {
     (text, declared.tab_width)
 }
 
-/// `1003 doc.unreadable` if `path`, symlinks followed, is a character
-/// or a block device: reading it may never end. A named pipe passes, as
-/// this is for a path the reader typed. A path that cannot be examined
-/// is left to the read, which reports it.
+/// `1003 doc.unreadable` if `path`, symlinks followed, is a socket, or a
+/// character or a block device: reading it may never end. A named pipe
+/// passes, as this is for a path the reader typed. A path that cannot be
+/// examined is left to the read, which reports it.
 fn refuse_device(path: &str) -> Result<(), Error> {
     match special_file(Path::new(path)) {
-        Some(Special::Device) => Err(special_refusal(path, Special::Device)),
+        Some(what @ (Special::Socket | Special::Device)) => Err(special_refusal(path, what)),
         _ => Ok(()),
     }
 }
@@ -1675,6 +1731,13 @@ pub(super) fn refuse_special(file: &Path, path: &str) -> Result<(), Error> {
         Some(what) => Err(special_refusal(path, what)),
         None => Ok(()),
     }
+}
+
+/// What [`refuse_special`] says of the file `path`; `None` when it does
+/// not refuse it.
+pub(crate) fn file_refusal(path: &str) -> Option<String> {
+    let refused = refuse_special(Path::new(path), path).err()?;
+    Some(refused.message().to_owned())
 }
 
 /// What special file `path` leads to; `None` for any other and for a
@@ -1715,16 +1778,14 @@ pub(super) fn long_line_threshold<S: 'static>(context: &mut Context<'_, S>) -> u
         })
 }
 
-/// The document of `path` for a command that only reads it: a file as
-/// [`parse_file`] parses it, or standard input for `-`, see [`stdin`]; no
-/// `.editorconfig` applies to that.
+/// The document of the typed `path` for a command that only reads it, see
+/// [`source`]: a file as [`parse_file`] parses it; no `.editorconfig`
+/// applies to standard input.
 pub(super) fn parse(open: &Open, path: &str, threshold: usize) -> Result<Document, Error> {
-    if path != STDIN {
-        return parse_file(path, threshold);
-    }
-    Ok(match stdin(open)? {
-        Stdin::Open(document) => document.clone(),
-        Stdin::Read(text) => parse_text(STDIN, text, threshold),
+    Ok(match source(open, path)? {
+        Source::Open(document) => document.clone(),
+        Source::Input(text) => parse_text(STDIN, text, threshold),
+        Source::File => parse_file(path, threshold)?,
     })
 }
 
@@ -1836,7 +1897,12 @@ fn is_atx_heading(line: &str) -> bool {
 /// What [`read`] gives for `path` parsed as markdown, whatever its
 /// extension.
 fn read_markdown(open: &Open, path: &str) -> Result<Document, Error> {
-    Ok(pathlamp_markdown::parse(path, read(open, path)?))
+    let (path, text) = match source(open, path)? {
+        Source::Open(document) => (document.path.as_str(), document.text.clone()),
+        Source::Input(text) => (STDIN, text),
+        Source::File => (path, read_as_declared(path)?.0),
+    };
+    Ok(pathlamp_markdown::parse(path, text))
 }
 
 /// What the link resolver says of a link of the document listed.

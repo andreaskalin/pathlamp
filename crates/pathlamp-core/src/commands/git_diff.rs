@@ -25,7 +25,7 @@ use serde_json::{Map, Value};
 use super::doc::{current, not_a_file, read_file, resolve_gone};
 use super::git::{self, Built, Runner};
 use super::open::Open;
-use crate::watch::has_file;
+use crate::stream::{STDIN, leads_to_pipe};
 
 /// What the id of a `git.diff` document starts with.
 const PREFIX: &str = "git:diff:";
@@ -75,20 +75,18 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
         |context: &mut Context<'_, Open>, p: DiffParams| {
             let path = match p.path {
                 Some(path) => {
-                    if path == "-" {
-                        return Err(not_a_file(&path));
-                    }
                     let path = resolve_gone(&path)?;
-                    if Path::new(&path).is_dir() {
+                    if path == STDIN || leads_to_pipe(&path) || Path::new(&path).is_dir() {
                         return Err(not_a_file(&path));
                     }
                     path
                 }
                 None => {
-                    let document = current(context.state_mut())?;
+                    let open = context.state_mut();
+                    let document = current(open)?;
                     match document.path.strip_prefix(PREFIX) {
                         Some(file) if document.kind == DocumentKind::Diff => file.to_owned(),
-                        _ if has_file(&document.path, document.kind) => document.path.clone(),
+                        _ if open.has_file(document) => document.path.clone(),
                         _ => return Err(not_a_file(&document.path)),
                     }
                 }
