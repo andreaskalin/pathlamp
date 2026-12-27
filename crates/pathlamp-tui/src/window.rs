@@ -5,12 +5,23 @@
 //! **Pieces.** The window counts in the document's pieces
 //! (`pathlamp_layout::Pieces`, [`DocView::pieces`]): its top-level
 //! blocks, with a source line longer than `pathlamp_layout::PIECE_BYTES`
-//! cut into several, each laid out and measured on its own (P98). A file
+//! and a long table cut into several, each laid out and measured on its own
+//! (P98). A file
 //! of one line of 16 MiB is then a thousand pieces, as a file of a
 //! thousand lines is a thousand blocks, and the window holds the few
-//! near the screen. The table is made when a document is first laid
+//! near the screen. The pieces are made when a document is first laid
 //! out, and again when the options start or stop formatting it (a
-//! formatted line is not cut); [`DocView::blocks`] is its length.
+//! formatted line is not cut); [`DocView::blocks`] is their number.
+//!
+//! **Tables.** A long table at the top level is cut between its rows. Its
+//! columns are planned for a width and for the options its cells are
+//! measured by, in one pass over them, so with such a table the pieces are
+//! made again for another of those ([`DocView::cut_pieces`]), not for a
+//! sideways scroll. Records without text have no place of their own in the
+//! source, and several pieces of them start at one offset: which piece has
+//! a source line ([`DocView::locate`]), an offset
+//! ([`DocView::block_of_offset`]) or a row ([`DocView::row_steps_on`]) is
+//! told by the number of the row.
 //!
 //! A [`DocView`] that knows its rows (the document area's, once a client
 //! is attached) lays out a **window** of consecutive pieces
