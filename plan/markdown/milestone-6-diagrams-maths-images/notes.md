@@ -1,6 +1,6 @@
 # Notes of milestone 6: diagrams, mathematics and images
 
-## Where the work is (2026-12-27, 13:16 UTC)
+## Where the work is (2026-12-27, 15:03 UTC)
 
 Written so that a fresh session can go on from here.
 
@@ -13,12 +13,12 @@ merging into local `main` goes on. Andreas travels: demos are collected for him.
 **Done and on `main`:** drawing-study, diagram-text-crate, picture-capability,
 picture-output (not called by the viewer yet), mermaid-diagrams,
 markdown-as-written, format-choice-kept, diagram-arrows, mermaid-copy,
-mermaid-source, markdown-source-colours, formulas-in-the-model.
+mermaid-source, markdown-source-colours, formulas-in-the-model,
+tex-colours. In release 5, by this session: parser-panic-ends-nothing, red-builds-what-it-runs.
 
-**The order now** (agreed with the orchestrating session, since the machine was overloaded, 156 on 32 CPUs):
-the patch and parser-panic-ends-nothing first, then deep-line-costs-little, then tex-colours and
-pictures-in-the-viewer. At most two agents that build at a time, each with `-j 6`, 6 test threads and one
-cargo command at a time; no conclusion from a test of time under load.
+**Limits on the machine** (agreed with the orchestrating session): at most two agents that build at a time, each with
+`-j 6`, 6 test threads and one cargo command at a time; nothing heavy while anybody's full `ci` runs; no conclusion
+from a test of time under load; a paused worktree keeps no build folder. A red check needs no turn any more.
 
 **Done for the patch 0.2.1:** branch `patch-021-markdown`, tip `4a557bd4`, given to the orchestrating session,
 which has joined it to `release-0.2.1` with six commits more of table-of-missing-cells, and runs the `ci`. The branch and `../pathlamp-wt/patch-021`
@@ -29,24 +29,14 @@ two opus reviews ("join it"), all 73 hostile files end under 8 GB (3.9 GB at mos
 `ef158adb` do not compile alone, and `0337c3f0` has a failing test. Left alone there: a link definition, `---` and a
 table without empty lines between lose cells in 0.2.x, not in `main`.
 
-**Done: parser-panic-ends-nothing** (release 5), merged as `c22e4ca8`, 12,423 tests.
-
 **In progress: deep-line-costs-little** (3 pts, release 5, done by this session; before any push of `main`),
-`../pathlamp-wt/deep-line`, tip `b852a909`. At most 16 marks on a line whatever the indent, and 48 levels (64 at
-first: a level of a list is two blocks, and text past 100 blocks is lost); the layout leaves text at least 8 columns.
-The tests are in: `red` of `4957a94a`, `34ac1aed`, `bebc0285` confirmed, of `79f7775e`, `7e577a31`, `c8b07771`,
-`6f212bed` running or queued in `../pathlamp-wt/deep-red` (a worktree to delete). Since 13:16 an opus implementer.
-Then the diff, an opus review with random texts, `main` merged in, `ci`, merge.
+`../pathlamp-wt/deep-line`, tip `98028642`. At most 16 marks on a line whatever the indent, and 48 levels; the layout
+leaves text at least 8 columns. `red` 9 of 9; implemented, the diff read and approved; its implementer runs the last
+suites and measurements. Then `main` merged in, an opus review (its brief is written), mends, `ci`, merge.
 
-**In progress: red-builds-what-it-runs** (2 pts, release 5, xtask only; right after the one above),
-`../pathlamp-wt/red-builds`: since 13:16 an opus test writer. A check of one red commit takes 45 to 60 GB today.
-Until it is done `red` is run with symbols stripped, starts at 155 GB free and stops under 100.
-
-**In progress: tex-colours** (3 pts), `../pathlamp-wt/tex-colours`, `0574d6eb` with `main` merged in. `red` 5 of 5.
-The opus review says merge: without formulas no cell differs (200 random walks, 86,000 frames). One finding to
-mend before the merge: `planned` in `highlight.rs` closes a chunk of formulas at 100 of them or 500 lines and never by
-bytes, so 1 MB of long formulas holds the loop up to 220 ms and has its first colours after 1 s; a limit of 8 to 16
-kB of TeX, with a budget test on formulas of 300 B and 2 kB. Then `main` again and the `ci`.
+**In progress: tex-colours-in-render** (1 pt), `../pathlamp-wt/tex-render`: `pathlamp render --color` gives formulas none
+of the colours of the viewer; found by the demo, after the merge of tex-colours. Since 15:00 an opus test writer, then
+a sonnet implementer.
 
 **Paused: pictures-in-the-viewer** (5 pts), `../pathlamp-wt/pictures-view`, tip `2b6fc4d0`. `red` 11 of 11, the
 opus review says merge, its three findings are mended and that diff is read: a signal from outside waits for

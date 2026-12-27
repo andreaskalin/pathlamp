@@ -15,7 +15,7 @@ published moves on in the same way.
 
 ## Stories
 
-* [ ] [A red check builds the test programs it runs, and no others](milestone-5-after-0-2/red-builds-what-it-runs.md) — 2 pts (2026-12-27, the orchestrators; early: it saves some 50 GB for each check; split roles)
+* [x] [A red check builds the test programs it runs, and no others](milestone-5-after-0-2/red-builds-what-it-runs.md) — 2 pts (2026-12-27, the orchestrators; early: it saves some 50 GB for each check; split roles)
 * [ ] [A record taller than the screen can be scrolled](milestone-5-after-0-2/record-view-scroll.md) — 3 pts (found 2026-12-12 by record-selection's plan; after it)
 * [ ] [The hostile tags test holds on a slow CI runner](milestone-5-after-0-2/tags-hostile-on-runners.md) — 2 pts (found 2026-12-21, linux-no-tree-sitter job); merged 2026-12-22, ticked after five CI runs
 * [ ] [The long line budgets hold on a slow CI runner](milestone-5-after-0-2/long-line-budgets-on-runners.md) — 3 pts (found 2026-12-19, linux-musl job); merged 2026-12-19, ticked after five CI runs

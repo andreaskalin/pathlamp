@@ -62,3 +62,6 @@ Traps:
   before, 97 s and 1.7 GB now. The last twenty red commits of `main`, one after another in that folder: every
   verdict as before, 4.2 GB in all, 110 s on average, 583 s the longest. None of them was red only because of a doc
   test that does not compile.
+
+**Verified** 2026-12-27 by the orchestrator: the diff read; `red` 6 of 6, by the new check itself;
+the trial above; the full `ci` at `85223e98`.
