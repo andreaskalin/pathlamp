@@ -638,9 +638,9 @@ fn error_line(message: &impl std::fmt::Display) -> String {
 /// Has `session` say on stderr which of a project's settings files are
 /// left out: for a session without a screen of its own.
 pub fn tell_left_out(session: &mut Session) {
-    session.set_left_out_teller(|file| {
+    session.set_left_out_teller(|line| {
         // With stderr closed there is nobody to tell.
-        let _ = write_text(&mut io::stderr(), &error_line(file));
+        let _ = write_text(&mut io::stderr(), &error_line(&line));
     });
 }
 
