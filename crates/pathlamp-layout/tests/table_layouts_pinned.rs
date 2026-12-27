@@ -19,56 +19,10 @@ mod table_measured_common;
 use pathlamp_layout::{Glyphs, Layout, LayoutOptions, layout, line_width};
 use pathlamp_markdown::parse;
 use pathlamp_text::TextStore;
-use std::fmt::Write;
-use table_measured_common::{Case, outcomes, seeded};
+use table_measured_common::{Case, digest, outcomes, seeded};
 
 /// How many tables are pinned.
 const TABLES: u64 = 400;
-
-/// FNV-1a: the same on every platform and with every compiler.
-struct Digest(u64);
-
-impl Write for Digest {
-    fn write_str(&mut self, s: &str) -> std::fmt::Result {
-        for byte in s.bytes() {
-            self.0 = (self.0 ^ u64::from(byte)).wrapping_mul(0x0100_0000_01b3);
-        }
-        Ok(())
-    }
-}
-
-/// All that `laid` says, by way of its public parts.
-fn digest(case: &Case, laid: &Layout) -> u64 {
-    let mut out = Digest(0xcbf2_9ce4_8422_2325);
-    let mut all = || -> std::fmt::Result {
-        for (i, line) in laid.lines.iter().enumerate() {
-            let source = line.source.start.offset..line.source.end.offset;
-            write!(out, "{source:?} {} {:?}:", line.block, line.row)?;
-            for run in &line.runs {
-                write!(out, "{:?} {} {:?},", run.text, run.class, run.link)?;
-            }
-            for unit in laid.map.units(i) {
-                write!(out, "{} {} {},", unit.col, unit.width, unit.offset)?;
-            }
-        }
-        for offset in 0..=case.document.text.text().len() {
-            let cell = laid.map.to_cell(offset).map(|cell| (cell.line, cell.col));
-            write!(out, "{cell:?}")?;
-        }
-        for table in &laid.tables {
-            let frozen = table.frozen;
-            let frozen = frozen.map(|f| (f.header_lines, f.first_column_width));
-            write!(
-                out,
-                "{} {:?} {} {frozen:?}",
-                table.block, table.stage, table.width
-            )?;
-        }
-        Ok(())
-    };
-    all().unwrap();
-    out.0
-}
 
 /// The line that pins the layout of `case`, the table of `seed`.
 fn pin(seed: u64, case: &Case, laid: &Layout) -> String {
