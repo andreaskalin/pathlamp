@@ -73,6 +73,17 @@ pub fn open(path: &Path) -> Result<File, Unread> {
     open_after(path, || ())
 }
 
+/// [`open`] for a caller that has just looked at `path` itself and found
+/// `looked`: the handle is looked at still.
+pub fn open_seen(path: &Path, looked: &Metadata) -> Result<File, Unread> {
+    is_regular(looked)?;
+    let file = imp::without_waiting(&mut OpenOptions::new())
+        .read(true)
+        .open(path)?;
+    is_regular(&file.metadata()?)?;
+    Ok(file)
+}
+
 /// The content of the regular file at `path`, symbolic links followed,
 /// when it has at most `most` bytes.
 pub fn read(path: &Path, most: u64) -> Result<Vec<u8>, Unread> {
@@ -92,13 +103,10 @@ pub fn is_null_device(path: &Path) -> bool {
 
 /// [`open`], with `between` run after the first look.
 fn open_after(path: &Path, between: impl FnOnce()) -> Result<File, Unread> {
-    look(path)?;
+    let looked = std::fs::metadata(path)?;
+    is_regular(&looked)?;
     between();
-    let file = imp::without_waiting(&mut OpenOptions::new())
-        .read(true)
-        .open(path)?;
-    is_regular(&file.metadata()?)?;
-    Ok(file)
+    open_seen(path, &looked)
 }
 
 /// [`read`], with `between` run after the first look.

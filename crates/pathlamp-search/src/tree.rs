@@ -9,7 +9,8 @@
 //! first matching line beyond its cap. This module does I/O: it reads
 //! the files it walks.
 
-use std::io::{self, BufRead};
+use std::fs::Metadata;
+use std::io::{self, BufRead, Read};
 use std::path::{Path, PathBuf};
 
 use pathlamp_fs::{FileTypes, WalkOptions, walk_typed_while};
@@ -181,14 +182,22 @@ fn stream_lines(
     Ok((found, false))
 }
 
-/// The lines of the file at `path` that `matcher` matches in, at most
-/// `room`, and whether there were more: line by line when it can, the
-/// whole file when a match may span lines.
-fn match_file(path: &Path, matcher: &Matcher, room: usize) -> io::Result<(Vec<MatchedLine>, bool)> {
+/// The lines of the regular file at `path`, of which `metadata` was just
+/// read, that `matcher` matches in, at most `room`, and whether there
+/// were more: line by line when it can, the whole file when a match may
+/// span lines.
+fn match_file(
+    path: &Path,
+    metadata: &Metadata,
+    matcher: &Matcher,
+    room: usize,
+) -> io::Result<(Vec<MatchedLine>, bool)> {
+    let mut file = regular::open_seen(path, metadata)?;
     if matcher.is_line_bound() {
-        return stream_lines(io::BufReader::new(regular::open(path)?), matcher, room);
+        return stream_lines(io::BufReader::new(file), matcher, room);
     }
-    let bytes = regular::read(path, u64::MAX)?;
+    let mut bytes = Vec::new();
+    file.read_to_end(&mut bytes)?;
     let mut lines = matcher.lines(&TextStore::from_bytes(&bytes));
     let beyond = lines.len() > room;
     lines.truncate(room);
@@ -213,7 +222,7 @@ fn read_and_match(
             searched.skipped_large += 1;
             continue;
         }
-        let Ok((lines, beyond)) = match_file(&path, matcher, room) else {
+        let Ok((lines, beyond)) = match_file(&path, &metadata, matcher, room) else {
             continue;
         };
         searched.files += 1;
