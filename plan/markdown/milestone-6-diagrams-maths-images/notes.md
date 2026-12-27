@@ -39,11 +39,11 @@ last mends: do it with the first formula. A stress run of all tests of core, tui
 `prlimit --as=4000000000` and `timeout` from its first run, one at a time, and bounds a text while it builds it; large files in /var/tmp (/tmp is memory); nothing heavy starts
 while `some avg60` in /proc/pressure/memory is 5 or more. It belongs in every brief.
 
-**In work: formula-svg** (4 pts, now 6: the total of the milestone changes at its merge), `../pathlamp-wt/formula-svg`. Acceptance tests, the SVG's writer, `doc.draw`, the licences and
-the weighing of the tree (`load.rs`) are done and read. mathra has no bounds: 28 bytes of `\chemfig` ask for 8 GB. A guard that looked for what is dangerous (`growth.rs`)
-passed 370,000 random texts, and a review found seven likely ways round it by reading. So it is turned round: commands on a list only, macros expanded by pathlamp, and
-mathra gets a text that pathlamp has written (the story says how). The implementer builds that; then an opus review with fuzzing (the brief formula-svg-review), `red`, `ci`. If that does not hold either: draw in a process of its own
-with a limit on memory and time.
+**Merged 2026-12-27, 21:09 UTC: formula-svg** (`ci` 12,978 passed). The guard is an allowlist and held in two fuzz runs. If it ever fails: draw in a process of its own with limits on memory and time (a contract change).
+Fuzz programs: `untracked/tools/formula-fuzz`.
+
+**In work: room-for-pictures**, `../pathlamp-wt/room-for-pictures`: tests read, implementer at work (brief room-for-pictures-impl). The viewer's view.rs and search_mode.rs come last, after search-shows-a-far-hit of release 5. Then an opus review with random walks, `red`,
+`ci`. **After it: formula-bitmaps** (needs both), then mathematics.
 
 **What waits for others:** `main` is pushed only after 0.2.1 is published, which waits for Andreas (through the
 orchestrating session), and has git-waits-on-a-pipe and deep-line-costs-little in it now. The report to
