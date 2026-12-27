@@ -41,7 +41,8 @@
 //!   somewhere, and a footnote `[^$x$]`, keep their text as it is: the dollar
 //!   signs are the label's.
 //! * A formula with a square bracket in what would be the label of a link
-//!   definition or a footnote without that bracket: `[$[0,1]$]: x`.
+//!   definition or a footnote without that bracket: `[$[0,1]$]: x`; and in any
+//!   row of a table that starts with `[^`, without a bar before it.
 //! * A formula with a backtick, in a line that starts with three: that line
 //!   would be a fence without it.
 //! * A formula in a word with eight addresses before it that are none, such as
@@ -487,7 +488,8 @@ struct Text {
     /// Whether it can start with link definitions, and its lines with a
     /// footnote.
     can_define: bool,
-    can_note: bool,
+    /// What no formula in it may have.
+    bans: &'static [char],
     /// Offsets in `text` and what they are in the file, where the difference
     /// of the two is another than before.
     places: Vec<(usize, usize)>,
@@ -518,17 +520,15 @@ impl Text {
 
         let has_bars = is_cell || is_above_table(node);
         let can_define = !is_cell && !matches!(&ast.value, NodeValue::Heading(h) if !h.setext);
-        // A cell does where its row has no bar before it.
-        let starts_line = || {
-            let line = s[..start].rfind(['\n', '\r']).map_or(0, |at| at + 1);
-            line + text_start(&s.as_bytes()[line..end], &containers(node)).1 == start
+        let bans = match node.parent() {
+            Some(row) if is_cell => banned(&s[ctx.offsets(row.data().sourcepos).0..]),
+            _ => &[],
         };
-        let can_note = can_define || is_cell && node.previous_sibling().is_none() && starts_line();
         let mut out = Text {
             text: String::with_capacity(end - start),
             leaf: Leaf::of(node),
             can_define,
-            can_note,
+            bans,
             places: Vec::new(),
         };
         let mut around = None;
@@ -547,19 +547,19 @@ impl Text {
     /// The formulas in the text, but for those in what their images would make
     /// the label of a link definition or of a footnote.
     fn formulas(&self, labels: &Labels) -> Vec<Found> {
-        let found = Reader::new(&self.text, labels).formulas(Vec::new());
+        let found = Reader::new(&self.text, labels, self.bans).formulas(Vec::new());
         let not_in = self.false_labels(&found);
         if not_in.is_empty() {
             return found;
         }
-        Reader::new(&self.text, labels).formulas(not_in)
+        Reader::new(&self.text, labels, self.bans).formulas(not_in)
     }
 
     /// The labels at the start of the text and of its lines, that are none with
     /// the square brackets in `found`, and are some with the images of these,
     /// which have none. In order.
     fn false_labels(&self, found: &[Found]) -> Vec<Range<usize>> {
-        if !self.can_note || found.is_empty() {
+        if !self.can_define || found.is_empty() {
             return Vec::new();
         }
         let is_footnote = |start: &usize| self.text[*start..].starts_with("[^");
@@ -570,7 +570,7 @@ impl Text {
             .collect();
         // Only a text can start with the definition of a link.
         let has_first = out.first().is_some_and(|label| label.start <= 2);
-        if self.can_define && !has_first && self.text.starts_with('[') {
+        if !has_first && self.text.starts_with('[') {
             out.extend(self.false_label(1, found, false));
             out.sort_by_key(|label| label.start);
         }
@@ -761,6 +761,19 @@ fn blank(c: char) -> bool {
     u8::try_from(c).is_ok_and(is_blank)
 }
 
+/// What no formula may have in the table row that `row` starts with. A row that
+/// has no bar before it starts its line, and without this in its formulas the
+/// parser would read a footnote there, or a fence.
+fn banned(row: &str) -> &'static [char] {
+    if row.starts_with("[^") {
+        &['[', ']']
+    } else if row.starts_with("```") || row.starts_with("~~~") {
+        &['`']
+    } else {
+        &[]
+    }
+}
+
 /// Whether `node` is a paragraph right above a table, which the parser has
 /// read as a part of it.
 fn is_above_table(node: Node<'_>) -> bool {
@@ -851,6 +864,8 @@ struct Reader<'t> {
     text: &'t str,
     bytes: &'t [u8],
     labels: &'t Labels,
+    /// What no formula may have.
+    bans: &'static [char],
     at: usize,
     brackets: Vec<Bracket>,
     /// How many of the brackets are around a link, and so can be none.
@@ -873,11 +888,12 @@ struct Reader<'t> {
 }
 
 impl<'t> Reader<'t> {
-    fn new(text: &'t str, labels: &'t Labels) -> Self {
+    fn new(text: &'t str, labels: &'t Labels, bans: &'static [char]) -> Self {
         Reader {
             text,
             bytes: text.as_bytes(),
             labels,
+            bans,
             at: 0,
             brackets: Vec::new(),
             dead: 0,
@@ -1074,6 +1090,7 @@ impl<'t> Reader<'t> {
         if within.is_empty()
             || blank_ends && !in_code && !(dollars == 2 && self.has_its_lines(&all))
             || is_quoted(within)
+            || self.text[all.clone()].contains(self.bans)
             || !self.is_alone(&all)
             || (in_code || within.contains('`')) && self.is_after_fence(start)
         {
