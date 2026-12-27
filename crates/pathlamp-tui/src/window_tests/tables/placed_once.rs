@@ -84,9 +84,15 @@ const ANCHOR: Range<usize> = 124..125;
 /// sideways.
 #[track_caller]
 fn assert_placed_once(steps: &[Step]) {
+    assert_placed_once_at(&[0, 80], steps);
+}
+
+/// [`assert_placed_once`] at each of the sideways scrolls `offsets`.
+#[track_caller]
+fn assert_placed_once_at(offsets: &[usize], steps: &[Step]) {
     let mut placed = Placed::new("long.csv", &long_rows());
     let mut more = Vec::new();
-    for sideways in [0, 80] {
+    for sideways in offsets {
         placed.runs(&line(FROM));
         placed.runs(&("view.column", json!({"enabled": true})));
         placed.runs(&("view.hscroll", json!({ "offset": sideways })));
@@ -137,14 +143,15 @@ fn the_cursor_put_on_a_line_off_the_screen_places_the_window_once() {
     assert_placed_once(&[to(330), to(180), at(330), at(180)]);
 }
 
-/// Back at a place whose cursor was at the bottom of the screen.
+/// Back at a place whose cursor was at the bottom of the screen. Not scrolled
+/// sideways: a jump ends that, for which the place left is laid out anew.
 #[test]
 fn a_way_back_places_the_window_once() {
     let mark = ("mark.set", json!({"name": "a"}));
     let jump = ("mark.jump", json!({"name": "a"}));
     let back = ("nav.back", json!({}));
     let low = ("view.cursor", json!({"line": FROM + SHOWN - 2}));
-    assert_placed_once(&[low, mark, line(450), jump, line(50), back]);
+    assert_placed_once_at(&[0], &[low, mark, line(450), jump, line(50), back]);
 }
 
 /// A window that holds a block of 300 KB is not placed without it as soon as

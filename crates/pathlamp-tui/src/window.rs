@@ -47,9 +47,12 @@
 //! new window that the old one holds are reused, the others laid out, and the
 //! pieces beyond the new window dropped. So scrolling lays each piece out once
 //! while it stays in the window, and the window slides now and then, not at
-//! every line. It is also placed anew once it holds more than twice [`REACH`]
-//! beyond the screen it is asked to show (a window placed around a screen of a
-//! long line's pieces is not kept for a screen of the short lines above them).
+//! every line. It is also placed anew once it holds more than [`REACH`] and as
+//! much again beside the screen it is asked to show (a window placed around a
+//! screen of a long line's pieces is not kept for a screen of the short lines
+//! above them). The second [`REACH`] is what a screen nearby wants beside it
+//! ([`DocView::near`]). Both are counted in whole pieces, one at least, so
+//! going to and fro beside blocks of any size lays each out once.
 //!
 //! What looks for a line before the screen is known (going to a line or an
 //! offset, a walk of the column cursor) says which screen will follow
@@ -818,7 +821,7 @@ impl DocView {
     /// hold them.
     fn hold_row(&mut self, block: usize, row: usize) -> Option<Range<usize>> {
         let piece = self.pieces.of_row(block, row);
-        self.hold_blocks(piece..piece + 1, Shown::Revealed);
+        self.hold_blocks(piece..piece + 1, piece, Shown::Revealed);
         let starts = self.measure.starts.get(piece)?.checked_sub(self.base)?;
         let lines = self.layout.lines.get(starts..)?;
         let of_row = |line: &Line| line.row == Some(row);
@@ -909,10 +912,10 @@ impl DocView {
 
     /// Slides the window, if the view lays out one, so that it holds the
     /// global lines `lines` with [`SLACK`] around them ([`DocView::around`]),
-    /// and the pieces `blocks`; `force` places it anew even so. It is placed
-    /// for the screen that `shown` says. `top` and `cursor` stay on their
-    /// global lines where the new window holds them; a caller that moves them
-    /// reads them first.
+    /// or the pieces `blocks` when they are asked for by name; `force` places
+    /// it anew even so. It is placed for the screen that `shown` says. `top`
+    /// and `cursor` stay on their global lines where the new window holds them;
+    /// a caller that moves them reads them first.
     fn hold(
         &mut self,
         lines: Range<usize>,
@@ -923,14 +926,17 @@ impl DocView {
         if !self.windowed {
             return;
         }
-        let blocks = blocks.unwrap_or_else(|| self.pieces_at(&lines));
-        if !force && self.holds(&lines, &blocks, shown) {
+        if !force && self.holds(&lines, blocks.as_ref(), shown) {
             return;
         }
+        let blocks = blocks.unwrap_or_else(|| self.pieces_at(&lines));
         let screen = self.screen_of(&lines, shown);
         let around = self.around(&lines, &screen, PLACED);
-        let first = around.start.min(blocks.start);
-        let last = around.end.max(blocks.end).min(self.blocks);
+        let placed = around.start.min(blocks.start)..around.end.max(blocks.end).min(self.blocks);
+        let Range {
+            start: first,
+            end: last,
+        } = self.with_what_is_left(placed);
         self.measure_to(last);
         let options = self.layout_options();
         let Some(window_layout) = &self.window_layout else {
@@ -952,19 +958,49 @@ impl DocView {
         self.cursor = cursor.saturating_sub(self.base);
     }
 
+    /// The pieces `placed` that the window is about to hold, and when the
+    /// screen it leaves is among them, those that the window has of what going
+    /// back to it asks for: its [`SLACK`], and the piece on each side that
+    /// looking for a line of it reads ([`DocView::hold_around`]).
+    fn with_what_is_left(&mut self, placed: Range<usize>) -> Range<usize> {
+        if self.window.is_empty() {
+            return placed;
+        }
+        let top = self.global_top();
+        let left = top..top.saturating_add(self.rows.unwrap_or(1).max(1));
+        let shown = self.pieces_at(&left);
+        let held = &self.window;
+        let among = |pieces: &Range<usize>| pieces.start <= shown.start && shown.end <= pieces.end;
+        if !among(&placed) || !among(held) {
+            return placed;
+        }
+        let beside = self.around(&left, &left, SLACK);
+        let first = beside.start.min(shown.start.saturating_sub(1));
+        let last = beside.end.max(shown.end + 1);
+        let (first, last) = (first.max(self.window.start), last.min(self.window.end));
+        placed.start.min(first)..placed.end.max(last)
+    }
+
     /// Whether the window need not slide to hold what [`DocView::hold`] is
-    /// asked to. Only a screen that is shown is asked whether it is still
-    /// near: the lines that a motion looks at may be at the edge of the
-    /// screen, and the screen that follows them is asked.
-    fn holds(&mut self, lines: &Range<usize>, blocks: &Range<usize>, shown: Shown) -> bool {
+    /// asked to. Pieces asked for by name are read, and need nothing beside
+    /// them: the screen that follows has its own [`SLACK`]. Only that screen is
+    /// asked whether the window is still near.
+    fn holds(&mut self, lines: &Range<usize>, blocks: Option<&Range<usize>>, shown: Shown) -> bool {
         if self.window.is_empty() {
             return false;
         }
-        let slack = self.around(lines, lines, SLACK);
-        let within = |pieces: &Range<usize>| {
-            self.window.start <= pieces.start && pieces.end <= self.window.end
+        let wanted = match blocks {
+            Some(blocks) => blocks.clone(),
+            None => self.around(lines, lines, SLACK),
         };
-        within(blocks) && within(&slack) && (shown != Shown::These || self.near(blocks))
+        let within = |pieces: &Range<usize>, all: &Range<usize>| {
+            all.start <= pieces.start && pieces.end <= all.end
+        };
+        within(&wanted, &self.window)
+            && (shown != Shown::These || {
+                let near = self.pieces_at(lines);
+                within(&self.window, &self.near(&near))
+            })
     }
 
     /// The screen, in global lines, that the window is placed for when it is
@@ -1013,21 +1049,19 @@ impl DocView {
         first..self.block_at(lines.end.saturating_sub(1)).max(first) + 1
     }
 
-    /// Whether the window holds no more than twice [`REACH`] bytes of source on
-    /// each side of the pieces `shown`, without the piece at its end: a long
-    /// one is not dropped as soon as there is another beside it, to be laid out
-    /// again a line later.
-    fn near(&self, shown: &Range<usize>) -> bool {
-        // Past the last piece, the end of the text.
-        let text = self.text.as_ref().map_or(0, |source| source.text().len());
-        let start = |piece: usize| self.piece_start(piece).unwrap_or(text);
-        let above = start(shown.start).saturating_sub(start(self.window.start + 1));
-        let below = start(self.window.end.saturating_sub(1)).saturating_sub(start(shown.end));
-        above.max(below) <= 2 * REACH
+    /// The most that the window may hold when the pieces `shown` are: [`REACH`]
+    /// on each side, and as much again from there. That is what a window placed
+    /// for any screen in the first of the two holds. So when the reader goes to
+    /// such a screen and back nothing is dropped that the next step needs, also
+    /// where one piece is longer than all of [`REACH`].
+    fn near(&self, shown: &Range<usize>) -> Range<usize> {
+        let back = |piece| self.reach_back(piece, REACH);
+        let on = |piece| self.reach_on(piece, REACH);
+        back(back(shown.start))..on(on(shown.end))
     }
 
-    /// The first piece from which the source to piece `piece` is no more
-    /// than `bytes`, the piece before `piece` at least.
+    /// The first of the pieces that `bytes` of source before piece `piece` are
+    /// in, the piece before it at least.
     fn reach_back(&self, piece: usize, bytes: usize) -> usize {
         let Some(end) = self.piece_start(piece) else {
             return piece.saturating_sub(1);
@@ -1036,11 +1070,11 @@ impl DocView {
             self.piece_start(before)
                 .is_none_or(|start| end - start > bytes)
         };
-        partition_point(0..piece, far).min(piece.saturating_sub(1))
+        partition_point(0..piece, far).saturating_sub(1)
     }
 
-    /// The end of the pieces from piece `piece` whose source is no more
-    /// than `bytes`, one piece at least, as far as the document has them.
+    /// The end of the pieces that `bytes` of source from piece `piece` on are
+    /// in, that piece at least, as far as the document has them.
     fn reach_on(&self, piece: usize, bytes: usize) -> usize {
         let Some(start) = self.piece_start(piece) else {
             return self.blocks;
@@ -1073,21 +1107,25 @@ impl DocView {
 
     /// Slides the window to hold piece `piece`, the piece before it and
     /// `after` pieces from it on, which is where the layout lines that
-    /// show a source line of the piece are.
-    fn hold_around(&mut self, piece: usize, after: usize) {
+    /// show a source line of the piece are, for the screen that `shown` says.
+    fn hold_around(&mut self, piece: usize, after: usize, shown: Shown) {
         let pieces = piece.saturating_sub(1)..piece.saturating_add(after);
-        self.hold_blocks(pieces, Shown::AtTop);
+        self.hold_blocks(pieces, piece, shown);
     }
 
     /// Slides the window to hold the pieces `blocks`, as far as the
-    /// document has them, for the screen that `shown` says.
-    fn hold_blocks(&mut self, blocks: Range<usize>, shown: Shown) {
+    /// document has them. It is placed for the screen that `shown` says of the
+    /// lines of piece `target`, the one of them that is looked for.
+    fn hold_blocks(&mut self, blocks: Range<usize>, target: usize, shown: Shown) {
         if !self.windowed {
             return;
         }
         let blocks = blocks.start.min(self.blocks)..blocks.end.min(self.blocks);
         self.measure_to(blocks.end);
-        let lines = self.measure.starts[blocks.start]..self.measure.starts[blocks.end];
+        let target = target.min(self.blocks.saturating_sub(1));
+        self.measure_to(target + 1);
+        let start = |piece: usize| self.measure.starts.get(piece).copied().unwrap_or(0);
+        let lines = start(target)..start(target + 1);
         self.hold(lines, Some(blocks), shown, false);
     }
 
@@ -1098,7 +1136,7 @@ impl DocView {
     /// the two, or in the rows of a table without text.
     pub(crate) fn hold_offset(&mut self, offset: usize) {
         let piece = self.last_from(offset);
-        self.hold_blocks(piece..piece.saturating_add(2), Shown::Revealed);
+        self.hold_blocks(piece..piece.saturating_add(2), piece, Shown::Revealed);
     }
 
     /// The local index of global layout line `line`, sliding the window
@@ -1203,7 +1241,17 @@ impl DocView {
     /// [`Lines::first_showing`](crate::line_source::Lines::first_showing) finds it in the whole document; the window
     /// slides to hold it.
     pub(crate) fn locate(&mut self, line: usize) -> usize {
-        self.hold_around(self.pieces_of_line(line).start, 2);
+        self.locate_for(line, Shown::AtTop)
+    }
+
+    /// [`Self::locate`] for a view that is scrolled just as far as shows the
+    /// line ([`Self::reveal_at`]).
+    pub(crate) fn locate_revealed(&mut self, line: usize) -> usize {
+        self.locate_for(line, Shown::Revealed)
+    }
+
+    fn locate_for(&mut self, line: usize, shown: Shown) -> usize {
+        self.hold_around(self.pieces_of_line(line).start, 2, shown);
         self.base + self.lines().map_or(0, |lines| lines.first_showing(line))
     }
 
@@ -1211,17 +1259,18 @@ impl DocView {
     /// [`Lines::last_showing`](crate::line_source::Lines::last_showing) finds it; the window slides to hold it.
     pub(crate) fn locate_last(&mut self, line: usize) -> usize {
         let pieces = self.pieces_of_line(line);
-        self.hold_around(pieces.end.saturating_sub(1).max(pieces.start), 2);
+        let last = pieces.end.saturating_sub(1).max(pieces.start);
+        self.hold_around(last, 2, Shown::AtTop);
         self.base + self.lines().map_or(0, |lines| lines.last_showing(line))
     }
 
     /// The first global layout line that starts at or after source line
     /// `line`, 0 when there is none; the window slides to hold it.
     pub(crate) fn locate_from(&mut self, line: usize) -> usize {
-        let mut after = 3;
+        let mut after = 2;
         let first = self.pieces_of_line(line).start;
         loop {
-            self.hold_around(first, after);
+            self.hold_around(first, after, Shown::AtTop);
             let held = 0..self.layout.lines.len();
             let found = self.lines().and_then(|lines| lines.first_from(held, line));
             match found {
@@ -1368,7 +1417,7 @@ impl DocView {
         let pieces = self.pieces_of_line(line);
         let last = pieces.end.saturating_sub(1).max(pieces.start);
         let piece = self.block_of_offset(offset).clamp(pieces.start, last);
-        self.hold_around(piece, 3);
+        self.hold_around(piece, 2, Shown::AtTop);
         match self.lines().and_then(|lines| lines.showing(line, offset)) {
             Some(index) => self.base + index,
             None => self.locate_from(line),
