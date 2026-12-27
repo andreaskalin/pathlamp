@@ -13,8 +13,8 @@ so that no `tags` file can hold the viewer.
 
 ## Acceptance criteria
 
-- [ ] 200 names on one line of 2 MiB are answered in at most 3 times the time of one name (or what the measuring shows to be
-      right), with the same candidates as before.
+- [ ] 200 names on one line of 2 MiB are answered in at most 3 times the time of one name, and at most 5 times that of the same
+      question for an exact name (so that one name does not become slow for it), with the same candidates as before.
 
 ## Execution notes
 
