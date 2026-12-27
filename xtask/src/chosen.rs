@@ -375,6 +375,31 @@ mod tests {
     }
 
     #[test]
+    fn an_added_root_file_of_another_target_under_tests_chooses_all() {
+        let packages = [Package {
+            name: "a".into(),
+            dir: "crates/a".into(),
+            has_lib: true,
+        }];
+        let targets = [("show", "example", "tests/show.rs")].map(|(name, kind, src)| Target {
+            package: "a".into(),
+            name: name.into(),
+            kind: kind.into(),
+            src: format!("crates/a/{src}").into(),
+        });
+        let changes = [
+            ("crates/a/tests/show.rs", Status::Added),
+            ("crates/a/src/lib.rs", Status::Changed),
+        ]
+        .map(|(file, status)| Change {
+            file: file.into(),
+            status,
+        });
+        let choice = choose(&changes, &packages, &targets);
+        assert!(choice.runs("a", "one", "test"));
+    }
+
+    #[test]
     fn a_choice_of_nothing_says_that_it_is_empty() {
         let none = choose(&[], &[], &[]);
         assert!(none.is_empty());
