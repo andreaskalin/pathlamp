@@ -16,5 +16,7 @@ mod limits;
 mod property;
 mod restoring;
 mod sending;
+#[cfg(unix)]
+mod signals;
 
 use terminal::png;

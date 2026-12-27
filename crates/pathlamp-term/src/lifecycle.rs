@@ -210,9 +210,40 @@ impl DerefMut for Locked {
     }
 }
 
+/// How many [`Wish`]es there are.
+static WISHES: Mutex<usize> = Mutex::new(0);
+
+fn wishes() -> MutexGuard<'static, usize> {
+    WISHES
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+}
+
+/// Says, while it lives, that its thread is to have the lock.
+pub(crate) struct Wish(());
+
+pub(crate) fn wish() -> Wish {
+    *wishes() += 1;
+    Wish(())
+}
+
+impl Drop for Wish {
+    fn drop(&mut self) {
+        *wishes() -= 1;
+    }
+}
+
+/// Whether a thread waits for the lock, or is about to: for the tests of
+/// who gets it next.
+#[doc(hidden)]
+pub fn is_wished_for() -> bool {
+    *wishes() > 0
+}
+
 /// The flag stays meaningful after a panic elsewhere, so a poisoned
 /// lock is used as it is.
 pub(crate) fn lock() -> Locked {
+    let _wish = wish();
     Locked::new(
         STATE
             .lock()
