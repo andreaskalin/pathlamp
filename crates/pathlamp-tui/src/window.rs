@@ -1690,6 +1690,101 @@ mod tests {
         assert_eq!(view(&mut session).area().cuts, 1, "another tab width");
     }
 
+    /// Has a view with a window and one of the whole document do `steps` on
+    /// `table` in a CSV file, and compares the screen, the selection and the
+    /// cursor after each.
+    fn assert_selected_alike(table: &str, steps: &[(&str, Value)]) {
+        let (_dir, path) = file("selected.csv", table);
+        let size = Size {
+            width: 40,
+            height: 12,
+        };
+        let mut both = [false, true].map(|whole| shown_at(&path, size, whole));
+        for (method, params) in steps {
+            let [window, whole] = both.each_mut().map(|session| {
+                session.dispatch(method, params.clone()).unwrap();
+                let said = ["sel.get", "view.cursor", "view.info"]
+                    .map(|asked| session.dispatch(asked, json!({})).ok());
+                (said, crate::view::render(view(session), size))
+            });
+            assert_eq!(window, whole, "{method} {params}");
+        }
+        let area = view(&mut both[0]).area();
+        assert!(area.window.len() < area.blocks, "a window");
+    }
+
+    /// Records with text around `empty` records without any.
+    fn with_empty(above: usize, empty: usize, below: usize) -> String {
+        let text = |of: &str, count: usize| -> String {
+            (0..count).map(|i| format!("{of}{i},x,y,z\n")).collect()
+        };
+        let none = ",,,\n".repeat(empty);
+        format!(",b,c,d\n{}{none}{}", text("a", above), text("b", below))
+    }
+
+    fn line(value: usize) -> (&'static str, Value) {
+        ("view.goto", json!({"target": "line", "value": value}))
+    }
+
+    /// A selection by rows whose ends are in records without text, one of them
+    /// or both outside the window: the rows marked as selected are those
+    /// between what draws a character and the cursor.
+    #[test]
+    fn a_selection_among_records_without_text_marks_the_rows_that_the_whole_does() {
+        let column = ("view.column", json!({"enabled": true}));
+        let select = |mode: &str| ("sel.start", json!({ "mode": mode }));
+        let down = |count: i64| ("view.scroll", json!({"unit": "line", "count": count}));
+        let text = with_empty(3, 2_000, 3);
+        for mode in ["line", "char"] {
+            // All between records without text, far apart, both ways.
+            let steps = [line(300), column.clone(), select(mode), down(900)];
+            assert_selected_alike(&text, &steps);
+            let steps = [line(1_300), column.clone(), select(mode), down(-900)];
+            assert_selected_alike(&text, &steps);
+            // From a record with text, and to one.
+            let steps = [line(3), column.clone(), select(mode), down(900)];
+            assert_selected_alike(&text, &steps);
+            let steps = [
+                line(900),
+                column.clone(),
+                select(mode),
+                down(1_106),
+                down(-500),
+            ];
+            assert_selected_alike(&text, &steps);
+        }
+    }
+
+    /// A range set beside the cursor: what is above and below the window
+    /// counts only where it draws something.
+    #[test]
+    fn a_range_of_records_without_text_marks_the_rows_that_the_whole_does() {
+        let text = with_empty(3, 2_000, 3);
+        let set = |from: usize, to: usize| {
+            let range = json!({"start": {"line": from}, "end": {"line": to}});
+            ("sel.set", json!({ "range": range }))
+        };
+        for (from, to) in [
+            (3, 1_500),
+            (100, 1_500),
+            (100, 2_006),
+            (900, 1_100),
+            (3, 900),
+        ] {
+            assert_selected_alike(&text, &[line(1_000), set(from, to)]);
+        }
+    }
+
+    /// The header and all records but the last are without text: the cursor
+    /// on one is drawn where the text of the last begins.
+    #[test]
+    fn a_cursor_far_above_the_first_text_is_drawn_in_its_column() {
+        let text = format!("{},,x,y\n", ",,,\n".repeat(1_500));
+        let column = ("view.column", json!({"enabled": true}));
+        assert_selected_alike(&text, &[line(20), column.clone()]);
+        assert_selected_alike(&text, &[line(700), column]);
+    }
+
     /// `view.hscroll`'s reach is the same whether the view lays out a
     /// window or the whole document: both measure the widest line with
     /// the layout's widths (U+17D8 is 2 cells there, 3 to ratatui).
