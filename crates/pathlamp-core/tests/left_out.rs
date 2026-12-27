@@ -53,17 +53,21 @@ fn the_client_is_told_of_each_file_once() {
     assert!(in_dir(session.take_left_out(), &dir).is_empty());
 }
 
-static TOLD: Mutex<Vec<LeftOut>> = Mutex::new(Vec::new());
+static TOLD: Mutex<Vec<String>> = Mutex::new(Vec::new());
 
 #[test]
 fn a_teller_is_told_when_the_command_has_run_and_the_client_is_not() {
     let (_temp, dir) = directory();
     let mut session = Session::new();
-    session.set_left_out_teller(|file| TOLD.lock().unwrap().push(file.clone()));
+    session.set_left_out_teller(|line| TOLD.lock().unwrap().push(line.to_owned()));
     open(&mut session, &dir.join("a.md"));
     open(&mut session, &dir.join("b.md"));
     let told = std::mem::take(&mut *TOLD.lock().unwrap());
-    assert_eq!(in_dir(told, &dir), [dir.join(".editorconfig")]);
+    let settings = dir.join(".editorconfig");
+    let named = told
+        .iter()
+        .filter(|line| line.contains(settings.to_str().unwrap()));
+    assert_eq!(named.count(), 1, "{told:?}");
     assert!(in_dir(session.take_left_out(), &dir).is_empty());
 }
 

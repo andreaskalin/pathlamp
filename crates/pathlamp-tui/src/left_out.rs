@@ -2,7 +2,8 @@
 //! out because they are no regular files or too large
 //! ([`Session::take_left_out`]): `<name> is left out: it is a named pipe
 //! (<directory>)`, the directory last, as that is what the line cuts. Of
-//! several at once one is named and all are counted.
+//! several at once one is named and all are counted; after ten names the
+//! others are only counted.
 //!
 //! A walk of the file finder or a project search tells in the same slot
 //! how far it is and what it found, and comes to these files on its way:
@@ -12,6 +13,9 @@ use pathlamp_core::jobs::State;
 use pathlamp_core::{LeftOut, Session};
 
 use crate::view::ViewState;
+
+/// The most files named in a session.
+const MOST_NAMED: usize = 10;
 
 /// Sets the status line's message when files were left out since it was
 /// told last, once no walk is running.
@@ -23,7 +27,16 @@ pub(crate) fn refresh(session: &mut Session) {
         return;
     }
     let view = view_of(session);
-    let told = message(&std::mem::take(&mut view.left_out));
+    let files = std::mem::take(&mut view.left_out);
+    let told = if view.left_out_named < MOST_NAMED {
+        view.left_out_named += 1;
+        message(&files)
+    } else {
+        Some(match files.len() {
+            1 => "1 more file is left out".to_owned(),
+            count => format!("{count} more files are left out"),
+        })
+    };
     view.set_message(told);
 }
 
