@@ -38,27 +38,18 @@ fn a_git_whose_second_thread_gets_very_little_time_is_not_cut_off() {
 
 /// A filter that the reader's own configuration names, such as that of Git
 /// LFS, runs as a child of git, which waits for it without any work. Here
-/// it takes longer than the limit, the first time it is asked, and does
+/// it takes longer than a git without a child may, the first time it is asked, and does
 /// nothing itself.
 #[test]
 fn a_git_that_waits_for_a_filter_of_the_readers_is_not_cut_off() {
     let mut session = session();
     let place = Place::new("fil");
-    let config = place.repo.base().join("reader.gitconfig");
     let ran = place.repo.base().join("ran");
     let filter = format!(
         "[ -e '{0}' ] || {{ : > '{0}'; sleep 6; }}; cat",
         ran.display()
     );
-    std::fs::write(
-        &config,
-        format!("[filter \"slow\"]\n\tclean = \"{filter}\"\n"),
-    )
-    .unwrap();
-    place.repo.write(".gitattributes", b"f.txt filter=slow\n");
-    // For every call, the question what is configured with them.
-    let reader = format!("export GIT_CONFIG_GLOBAL='{}'", config.display());
-    place.gits.act("--no-pager", &reader);
+    use_a_filter(&place, &format!("clean = \"{filter}\""));
     open(&mut session, &place.file());
     let path = json!({"path": place.file()});
     let started = Instant::now();
@@ -92,10 +83,11 @@ fn after_a_cancelled_job_no_git_is_left() {
 }
 
 #[test]
-fn the_limits_are_ten_and_thirty_seconds() {
+fn the_limits_are_ten_and_thirty_seconds_and_ten_minutes() {
     let limits = GitLimits::default();
     assert_eq!(limits.question, Duration::from_secs(10));
     assert_eq!(limits.idle, Duration::from_secs(30));
+    assert_eq!(limits.helped, Duration::from_secs(600));
 }
 
 #[test]

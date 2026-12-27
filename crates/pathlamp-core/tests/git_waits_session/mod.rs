@@ -23,6 +23,7 @@ use crate::git_waits_support::{Gits, put_git_in};
 pub const LIMITS: GitLimits = GitLimits {
     question: Duration::from_secs(1),
     idle: Duration::from_secs(3),
+    helped: Duration::from_secs(10),
 };
 
 /// When a job counts as one that does not end.
@@ -185,6 +186,18 @@ pub fn assert_ends(name: &str, put: impl Fn(&Path), waiting: &[&str], limit: Dur
     }
     assert!(problems.is_empty(), "{}", problems.join("\n"));
     place.gits.assert_none_left("after the jobs");
+}
+
+/// Has every git in `place` read a configuration of the reader's own in
+/// which the filter `own` has `setting`, and gives that filter to `f.txt`,
+/// as the project can.
+pub fn use_a_filter(place: &Place, setting: &str) {
+    let config = place.repo.base().join("reader.gitconfig");
+    std::fs::write(&config, format!("[filter \"own\"]\n\t{setting}\n")).unwrap();
+    place.repo.write(".gitattributes", b"f.txt filter=own\n");
+    // For every call, also the question what is configured.
+    let reader = format!("export GIT_CONFIG_GLOBAL='{}'", config.display());
+    place.gits.act("--no-pager", &reader);
 }
 
 /// Asks `git.show` with a git that does `script` for that call.

@@ -160,11 +160,17 @@ impl Gits {
     /// The program `name` in `bin`, which is written down too and then
     /// waits for a minute.
     pub fn waiting_program(&self, bin: &Path, name: &str) -> PathBuf {
+        self.program(bin, name, "exec sleep 60")
+    }
+
+    /// The program `name` in `bin`, which is written down too and then
+    /// runs `script`, in `sh`.
+    pub fn program(&self, bin: &Path, name: &str, script: &str) -> PathBuf {
         let program = bin.join(name);
         let at = self.dir.display();
         executable(
             &program,
-            &format!("#!/bin/sh\nat='{at}'\nset -- {name}\n{WRITE_DOWN}exec sleep 60\n"),
+            &format!("#!/bin/sh\nat='{at}'\nset -- {name}\n{WRITE_DOWN}{script}\n"),
         );
         program
     }

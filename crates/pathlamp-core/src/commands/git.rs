@@ -101,8 +101,13 @@ pub struct GitLimits {
     /// repository, and what is configured there.
     pub question: Duration,
     /// The longest that git may go without time on the processor in every
-    /// other call.
+    /// other call, while no child of it runs. The time a child ran does
+    /// not count.
     pub idle: Duration,
+    /// The same while a child of git runs, which is a filter of the
+    /// reader's own. One that stays running is there also when git waits
+    /// for something else.
+    pub helped: Duration,
 }
 
 impl Default for GitLimits {
@@ -110,6 +115,7 @@ impl Default for GitLimits {
         GitLimits {
             question: Duration::from_secs(10),
             idle: Duration::from_secs(30),
+            helped: Duration::from_secs(600),
         }
     }
 }
