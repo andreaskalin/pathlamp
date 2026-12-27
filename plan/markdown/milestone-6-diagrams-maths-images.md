@@ -48,7 +48,7 @@ pane, press Ctrl-Z and quit, and nothing is left on the screen.
 * [x] [pathlamp knows whether the terminal shows pictures](milestone-6-diagrams-maths-images/picture-capability.md) — 3 pts
 * [x] [The terminal crate sends, places and removes pictures](milestone-6-diagrams-maths-images/picture-output.md) — 5 pts
 * [x] [Formulas are known as formulas](milestone-6-diagrams-maths-images/formulas-in-the-model.md) — 5 pts
-* [ ] [TeX has its colours](milestone-6-diagrams-maths-images/tex-colours.md) — 3 pts
+* [x] [TeX has its colours](milestone-6-diagrams-maths-images/tex-colours.md) — 3 pts
 * [ ] [The viewer can put a picture on the screen](milestone-6-diagrams-maths-images/pictures-in-the-viewer.md) — 5 pts
 * [ ] [A picture has its room in the document](milestone-6-diagrams-maths-images/room-for-pictures.md) — 5 pts
 * [ ] [A formula becomes an SVG](milestone-6-diagrams-maths-images/formula-svg.md) — 4 pts
