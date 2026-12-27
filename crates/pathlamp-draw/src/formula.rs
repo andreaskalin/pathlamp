@@ -467,53 +467,25 @@ mod tests {
         assert_eq!(weighed(r"\text{chemistry}"), Ok(()));
     }
 
-    /// The library limits this only in the text it began with, not in a part
-    /// that it reads on its own: these took up to 5 GB.
-    #[test]
-    fn what_grows_without_end_is_not_read() {
-        let columns = ",".repeat(1500);
-        let doubled = format!(
-            r"\newcommand{{\p}}[1]{{#1#1}}\substack{{{}x{}}}",
-            r"\p{".repeat(30),
-            "}".repeat(30)
-        );
-        for tex in [
-            r"\def\p{\hdotsfor{50}}\def\q{\p\p\p\p\p\p\p\p}\def\r{\q\q\q\q\q\q\q\q}".to_owned()
-                + &r"\r".repeat(20),
-            doubled,
-            r"\substack{\xmat*{\substack{\xmat*{\substack{\xmat*{x}{9}{9}}}{9}{9}}}{9}{9}}".into(),
-            r"\newenvironment{e}{\xmat{x}{64}{64}}{}".to_owned() + &r"\begin{e}\end{e}".repeat(20),
-            format!(r"\dmat[{}]{{{columns}}}", "x".repeat(2000)),
-            // By a name that is not in the text.
-            r"\let\d\def\d\p{x}\p".into(),
-            r"\def\d#1{\def#1{x}}\d\p".into(),
-        ] {
-            assert_eq!(growth::allowed(&tex), Err(NotDrawn::TooLarge), "{tex}");
+    #[track_caller]
+    fn all_are(expected: Result<(), NotDrawn>, texts: &[&str]) {
+        for tex in texts {
+            assert_eq!(growth::allowed(tex), expected, "{tex}");
         }
     }
 
     #[test]
-    fn a_macro_that_comes_back_to_itself_is_invalid_unread() {
-        for tex in [
-            r"\def\a{\substack{x\a}}\a",
-            r"\def\a{\b}\def\b{\a}\a",
-            r"\newenvironment{a}{\begin{a}}{\end{a}}\begin{a}\end{a}",
-        ] {
-            assert_eq!(growth::allowed(tex), Err(NotDrawn::Invalid), "{tex}");
-        }
-    }
-
-    #[test]
-    fn ordinary_macros_and_matrices_are_read() {
+    fn macros_as_people_write_them_are_drawn() {
         for tex in [
             r"\newcommand{\R}{\mathbb{R}}\text{for $x \in \R$} f\colon \R \to \R",
-            r"\newcommand{\norm}[2][2]{\left\lVert #2 \right\rVert_{#1}} \norm[1]{\norm{x}}",
-            r"\DeclarePairedDelimiter{\abs}{\lvert}{\rvert} \abs*{\frac{\abs{x}}{2}}",
+            r"\newcommand{\norm}[1]{\left\lVert #1 \right\rVert} \norm{\norm{x} + \frac{y}{2}}",
+            r"\newcommand*\pair[2][x]{(#1, #2)} \pair{a} + \pair[y]{b}",
             r"\DeclareMathOperator*{\argmax}{arg\,max} \argmax_x f(x)",
-            r"\def\b{x}\let\a\b\def\b{\a\a}\b",
-            r"\newenvironment{e}{\left(}{\right)}\begin{e}x\end{e}",
-            r"\pmqty{\imat{3}} \pmqty{\xmat*{a}{3}{3}} \pmqty{\dmat[0]{a,b,c}}",
-            r"\begin{matrix}a&b\\\hdotsfor{2}\end{matrix}",
+            r"\renewcommand{\vec}[1]{\mathbf{#1}} \vec{a} \cdot \vec{b}",
+            r"\providecommand{\d}{\mathrm{d}} \int x \, \d x",
+            r"\def\half{\tfrac12}\def\f #1#2{\half #1 + #2} \f{a}{b}",
+            r"\newcommand{\red}[1]{\textcolor{#ff0000}{#1}} \red{x} + {\color{#123456} y}",
+            r"\renewcommand{\arraystretch}{1.5}\begin{array}{c|c}a & b \\ c & d\end{array}",
             "x % \\def\\a{\\a}\n",
         ] {
             assert_eq!(growth::allowed(tex), Ok(()), "{tex}");
@@ -521,15 +493,134 @@ mod tests {
         }
     }
 
-    /// The label of an arrow is laid out twice, and one in it four times: 28 of
-    /// them took minutes.
+    /// Each could be repeated where the scan does not see it.
+    #[test]
+    fn a_macro_that_is_not_plain_is_invalid() {
+        all_are(
+            Err(NotDrawn::Invalid),
+            &[
+                // Defined twice, after its use, by itself, or by another.
+                r"\def\a{x}\def\a{y}\a",
+                r"\a\def\a{x}",
+                r"\def\a{\b}\def\b{x}\a",
+                r"\def\a{\substack{x\a}}\a",
+                r"\def\a{\def\b{x}}\a\b",
+                r"\text{\def\a{\a}}",
+                // An argument twice, or not in order.
+                r"\newcommand{\a}[1]{#1#1}\a{x}",
+                r"\def\a#2{x}\a{x}",
+                // A name that is not written out, or no command of letters.
+                r"\def\d#1{\def#1{x}}\d\p",
+                r"\def\d{\def}\d\p{x}",
+                r"\def\\{x}",
+                r"\newcommand{a}{x}",
+                r"\newcommand{\a\b}{x}",
+                // The other definitions.
+                r"\let\a\b",
+                r"\edef\a{x}\a",
+                r"\newenvironment{e}{x}{y}\begin{e}\end{e}",
+                r"\DeclarePairedDelimiter{\abs}{|}{|}\abs{x}",
+                r"\DeclareSIUnit{\a}{\metre\metre}\si{\a}",
+            ],
+        );
+    }
+
+    #[test]
+    fn a_command_that_the_library_writes_is_not_defined_anew() {
+        all_are(
+            Err(NotDrawn::Invalid),
+            &[
+                r"\renewcommand{\left}{xxxx}\abs{x}",
+                r"\renewcommand{\begin}{x}",
+                r"\renewcommand{\vec}[1]{\va{#1}}\va{x}",
+            ],
+        );
+    }
+
+    /// The commands of physics and siunitx that write what they are given more
+    /// than once are weighed so.
+    #[test]
+    fn what_repeats_its_arguments_grows_by_it() {
+        let nested = |open: &str, levels: usize| {
+            format!(
+                "{}{}{}",
+                open.repeat(levels),
+                "x".repeat(500),
+                "}".repeat(levels)
+            )
+        };
+        for open in [r"\ketbra{", r"\abs*{", r"\ev{x}{", r"\braket*{"] {
+            assert_eq!(
+                growth::allowed(&nested(open, 12)),
+                Err(NotDrawn::TooLarge),
+                "{open}"
+            );
+            assert_eq!(growth::allowed(&nested(open, 2)), Ok(()), "{open}");
+        }
+        // By a chain of macros, of which none has it within braces.
+        let chain: String = ('b'..'z')
+            .map(|c| format!(r"\def\x{c}{{\ketbra{{\x{}}}}}", char::from(c as u8 - 1)))
+            .collect();
+        let chain = format!(r"\def\xa{{x}}{chain}\xy");
+        assert_eq!(growth::allowed(&chain), Err(NotDrawn::TooLarge));
+        let columns = format!(
+            r"\begin{{array}}{{{}|{}}}x\end{{array}}",
+            r"*{50}{".repeat(5),
+            "}".repeat(5)
+        );
+        assert_eq!(growth::allowed(&columns), Err(NotDrawn::TooLarge));
+        let list = format!(r"\SIlist{{{}}}{{{}}}", "1;".repeat(1000), "m".repeat(1000));
+        assert_eq!(growth::allowed(&list), Err(NotDrawn::TooLarge));
+        all_are(
+            Err(NotDrawn::Invalid),
+            &[
+                r"\def\a{x}\ketbra\a",
+                r"\def\k{\ketbra}\k{x}",
+                r"\def\k#1{\dv[#1]{f}{x}}\k{\k{2}}",
+                r"\dv[{]}\ket{x}]{f}{x}",
+                r"\xmat{x}{64}{64}",
+                r"\pmqty{\dmat{a,b}}",
+                r"\verb|{|",
+                r"\url{%}x",
+            ],
+        );
+        for tex in [
+            r"\ketbra{\psi}{\phi} + \dv[2]{f}{x} + \abs*{\frac{x}{2}} + \ev{A}{\psi}",
+            r"\SIlist{1;2;3}{\metre}",
+            r"\begin{array}{*{3}{c|}c}1&2&3&4\end{array}",
+        ] {
+            assert_eq!(growth::allowed(tex), Ok(()), "{tex}");
+            assert!(svg(tex, true).is_ok(), "{tex}");
+        }
+    }
+
+    #[test]
+    fn macros_that_grow_too_much_are_too_large_unread() {
+        let dots = r"\def\p{\hdotsfor{50}}\def\q{\p\p\p\p\p\p\p\p}\def\r{\q\q\q\q\q\q\q\q}";
+        let long = format!(
+            r"\def\p{{{}}}\substack{{{}}}",
+            "x".repeat(2000),
+            r"\p".repeat(200)
+        );
+        let grid = format!(
+            r"\begin{{tikzcd}}a{}{}b\end{{tikzcd}}",
+            "&".repeat(1500),
+            r"\\".repeat(1200)
+        );
+        for tex in [dots.to_owned() + &r"\r".repeat(20), long, grid] {
+            assert_eq!(growth::allowed(&tex), Err(NotDrawn::TooLarge), "{tex}");
+        }
+    }
+
+    /// The label of an arrow is laid out twice, and one in it four times: 20 of
+    /// them take seconds.
     #[test]
     fn arrows_of_diagrams_in_each_other_weigh_twice_as_much_each() {
         let nested = |levels: usize| {
             let (open, close) = (r"\begin{CD}x@>{", r"}>>x\end{CD}");
             format!("{}x{}", open.repeat(levels), close.repeat(levels))
         };
-        too_large(&nested(28));
+        too_large(&nested(20));
         assert_eq!(weighed(&nested(3)), Ok(()));
         // Beside each other they are only two.
         let apart = r"\begin{CD}x@>a>>x\end{CD}".repeat(100);
