@@ -20,6 +20,8 @@ so that I need not type `reset` blindly.
   after Ctrl-\ (SIGQUIT) `run` does. Found by that story's review.
 * `pathlamp render` and other one-shot commands have no terminal to give back: they end as
   today.
+* **Settled 2026-12-27, when the tests were written:** `serve --headless` receives SIGQUIT as well, or it would leave a git behind. A SIGINT or SIGQUIT that is ignored
+  when pathlamp starts (a background job of a script) stays ignored, in the viewer as in `run` and `serve`. That a suspended viewer ends when it is continued holds already.
 
 ## Acceptance criteria
 
