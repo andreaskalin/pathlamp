@@ -6,10 +6,16 @@
 //! are noted here, for the process, and a session tells its reader with
 //! an [`Untold`] of its own.
 
+use std::collections::{HashMap, HashSet};
 use std::fmt;
 use std::path::{Path, PathBuf};
+use std::sync::{LazyLock, Mutex, MutexGuard, PoisonError};
 
-use pathlamp_platform::regular::Refusal;
+use pathlamp_platform::paths;
+use pathlamp_platform::regular::{self, Refusal, Unread};
+
+/// The largest settings file that is read, in bytes.
+const LARGEST_SETTINGS: u64 = 1 << 20;
 
 /// A file that was left out, and why.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -24,31 +30,93 @@ impl fmt::Display for LeftOut {
     }
 }
 
+/// The files left out by this process, each with the number of the last
+/// time, which counts them all.
+#[derive(Default)]
+struct Record {
+    times: u64,
+    files: HashMap<PathBuf, (u64, Refusal)>,
+}
+
+static RECORD: LazyLock<Mutex<Record>> = LazyLock::new(Mutex::default);
+
+fn record() -> MutexGuard<'static, Record> {
+    RECORD.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
 /// Notes that the file at `path` was left out.
-pub fn leave_out(_path: &Path, _why: Refusal) {}
+pub fn leave_out(path: &Path, why: Refusal) {
+    // The file itself may be a link, which is the one to name.
+    let place = path.parent().and_then(|dir| paths::canonicalize(dir).ok());
+    let path = match (place, path.file_name()) {
+        (Some(dir), Some(name)) => dir.join(name),
+        _ => path.to_path_buf(),
+    };
+    let mut record = record();
+    record.times += 1;
+    let time = record.times;
+    record.files.insert(path, (time, why));
+}
+
+/// The content of the settings file at `path`, when there is one. One
+/// that is not to be read is noted as left out; what cannot be opened
+/// as a file (a directory, a link to nothing) is as no file.
+pub(crate) fn settings(path: &Path) -> Option<Vec<u8>> {
+    match regular::read(path, LARGEST_SETTINGS) {
+        Ok(bytes) => Some(bytes),
+        Err(Unread::Refused(why)) => {
+            leave_out(path, why);
+            None
+        }
+        Err(Unread::Failed(_)) => None,
+    }
+}
 
 /// The files left out since it was made that it has not told yet.
 #[derive(Debug)]
-pub struct Untold {}
+pub struct Untold {
+    /// The number of the last time that was looked at.
+    seen: u64,
+    told: HashSet<PathBuf>,
+}
 
 impl Untold {
     /// Tells what is left out from now on.
     #[allow(clippy::new_without_default)]
     pub fn new() -> Untold {
-        Untold {}
+        Untold {
+            seen: record().times,
+            told: HashSet::new(),
+        }
     }
 
     /// The files left out since the last call, in the order they were
     /// last left out, each only the first time.
     pub fn take(&mut self) -> Vec<LeftOut> {
-        Vec::new()
+        let record = record();
+        if record.times == self.seen {
+            return Vec::new();
+        }
+        let mut files: Vec<(u64, LeftOut)> = record
+            .files
+            .iter()
+            .filter(|(path, (time, _))| *time > self.seen && !self.told.contains(*path))
+            .map(|(path, (time, why))| {
+                let (path, why) = (path.clone(), *why);
+                (*time, LeftOut { path, why })
+            })
+            .collect();
+        self.seen = record.times;
+        drop(record);
+        files.sort_by_key(|(time, _)| *time);
+        let files: Vec<LeftOut> = files.into_iter().map(|(_, file)| file).collect();
+        self.told.extend(files.iter().map(|file| file.path.clone()));
+        files
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use pathlamp_platform::paths;
-
     use super::*;
 
     /// What `untold` tells of the files in `dir`: tests beside this one
