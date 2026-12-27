@@ -23,7 +23,7 @@ use std::hint::black_box;
 use std::time::Duration;
 
 use in_turns::in_turns;
-use pathlamp_layout::{Glyphs, LayoutOptions, heights_pieces, pieces};
+use pathlamp_layout::{Glyphs, LayoutOptions, heights_pieces, pieces_with_tables};
 use pathlamp_model::Document;
 use pathlamp_term::ColorDepth;
 use pathlamp_text::TextStore;
@@ -109,8 +109,9 @@ fn switching_a_large_file_lays_out_the_window_only() {
     let above = blocks.partition_point(|block| block.source.start.line < line);
     assert!(above * 2 > blocks.len(), "the premise: far down");
     let options = LayoutOptions::default();
-    let table = pieces(&document, &options);
     let width = usize::from(SIZE.width);
+    let table = pieces_with_tables(&document, width, &options, Glyphs::Unicode);
+    assert_eq!(table.len(), blocks.len(), "a piece is a block");
     let measuring = || {
         let measure = || {
             heights_pieces(

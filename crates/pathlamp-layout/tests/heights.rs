@@ -18,7 +18,7 @@
 
 use pathlamp_layout::{
     BlockHeight, BlockMode, Glyphs, Heights, Layout, LayoutOptions, Line, heights, heights_blocks,
-    heights_pieces, layout, layout_pieces, measure_laid_out, pieces,
+    heights_pieces, layout, layout_pieces, measure_laid_out, pieces_with_tables,
 };
 use pathlamp_markdown::parse;
 use pathlamp_model::Document;
@@ -453,7 +453,7 @@ fn laid_out_agrees(
     end: prop::sample::Index,
 ) -> Result<(), TestCaseError> {
     let (options, glyphs) = options(p);
-    let table = pieces(d, &options);
+    let table = pieces_with_tables(d, w, &options, glyphs);
     let (a, b) = (start.index(table.len() + 1), end.index(table.len() + 1));
     let range = a.min(b)..a.max(b);
     let laid_out = layout_pieces(d, &table, w, &options, glyphs, range.clone(), None);

@@ -16,7 +16,8 @@
 //!   of the same table row does that draws something;
 //! * the row of a record whose cells are all empty has no place in the
 //!   document: the layout has it at the end of the last row with text. Its
-//!   source line is counted from there;
+//!   source line is counted from there, also when a window of a long table
+//!   does not hold that row ([`DocView::text_above`]);
 //! * the rule under a table's header, which has the header's row number, shows
 //!   what the layout says, like any line that is of no table.
 //!
@@ -46,9 +47,8 @@ pub(crate) struct LineSource {
 pub(crate) struct Lines<'a> {
     layout: &'a Layout,
     source: &'a Source,
-    /// Whether the document is a delimited file, whose blank lines are no
-    /// records.
-    delimited: bool,
+    /// The view, for what is asked of its document.
+    view: &'a DocView,
 }
 
 impl DocView {
@@ -63,7 +63,7 @@ impl DocView {
         Some(Lines {
             layout,
             source,
-            delimited: self.delimited,
+            view: self,
         })
     }
 
@@ -138,19 +138,17 @@ impl Lines<'_> {
         let at = line.source.start;
         let starts_above = |i: usize| self.layout.lines[i].source.start.offset < at.offset;
         let first = partition_point(table.start..index, starts_above);
-        // The last record with text, which starts before `at`; without one the
-        // table starts there.
+        // The last record with text, which starts before `at`: above the
+        // layout, when that begins with one of the empty ones.
         let from = match first.checked_sub(1).filter(|last| *last >= table.start) {
-            Some(last) => self.layout.lines[last].row?,
-            None => 0,
+            Some(last) => self.layout.lines[last].row,
+            None => {
+                let begins = self.layout.lines[table.start].row?;
+                self.view.text_above(at.offset, begins)
+            }
         };
         let row = line.row?;
-        let number = if self.delimited {
-            self.source.written_after(at.line, row - from)
-        } else {
-            // A line for each row, and the delimiter line after the header.
-            at.line + row - from + usize::from(from == 0 && row > 0)
-        };
+        let number = record_without_text(self.source, self.view.delimited, at.line, from, row);
         Some(LineSource {
             line: number,
             bytes: self.source.line_text(number)?,
@@ -393,6 +391,25 @@ fn same_row(a: &Line, b: &Line) -> bool {
     a.row == b.row && a.block == b.block
 }
 
+/// The source line of row `row` of a table, a record without text: `from` is
+/// the last row above it with text, which ends on source line `line`; without
+/// one the table starts there. In a `delimited` file blank lines are no
+/// records.
+pub(crate) fn record_without_text(
+    source: &Source,
+    delimited: bool,
+    line: usize,
+    from: Option<usize>,
+    row: usize,
+) -> usize {
+    let from = from.unwrap_or(0);
+    if delimited {
+        return source.written_after(line, row - from);
+    }
+    // A line for each row, and the delimiter line after the header.
+    line + row - from + usize::from(from == 0 && row > 0)
+}
+
 /// The lines of `layout` of the table row that line `at` is of, the rule among
 /// the header's; `None` when it is of no table.
 pub(crate) fn table_row_lines(layout: &Layout, at: usize) -> Option<Range<usize>> {
@@ -417,7 +434,7 @@ fn run_around(lines: &[Line], at: usize, of_it: impl Fn(&Line) -> bool) -> Range
 
 /// The first of `among` that `before` does not hold for, which it does for a
 /// number of the first ones; the end when it holds for all.
-fn partition_point(among: Range<usize>, before: impl Fn(usize) -> bool) -> usize {
+pub(crate) fn partition_point(among: Range<usize>, before: impl Fn(usize) -> bool) -> usize {
     let Range { mut start, mut end } = among;
     while start < end {
         let middle = start + (end - start) / 2;

@@ -16,9 +16,9 @@ use std::path::PathBuf;
 use std::process::Command;
 use std::time::{Duration, Instant};
 
-use pathlamp_core::Session;
 use pathlamp_core::command::{CommandSpec, Layer, RegisterError, Registry, Stability};
 use pathlamp_core::config_files::{ConfigSpec, load};
+use pathlamp_core::{SendEnv, Session};
 use pathlamp_layout::Glyphs;
 use pathlamp_tui::{Client, Event, EventLoop, Size, Viewing};
 use schemars::JsonSchema;
@@ -305,6 +305,10 @@ impl Scratch {
             }),
         );
         session.set_cache_dir(None);
+        session
+            .state_mut::<SendEnv>()
+            .unwrap()
+            .install(Box::new(|name| std::env::var_os(name)));
         assert_eq!(session.config_issues(), []);
         no_watch::unwatched(&mut session);
         let mut view = EventLoop::new(session, Client::new_virtual(caps(true)), SIZE);

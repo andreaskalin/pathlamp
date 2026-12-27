@@ -11,6 +11,9 @@ use std::ops::Range;
 /// The most cells of a piece of a table of more than one row.
 pub const PIECE_CELLS: usize = 512;
 
+/// The most rows of a piece, for rows without cells.
+pub const PIECE_ROWS: usize = 512;
+
 /// Where the text of each row of `table` starts and ends; both are the end
 /// of the row before for one without text.
 pub fn row_sources(table: &Block) -> Vec<(usize, usize)> {
@@ -38,10 +41,10 @@ pub fn rows_shown(laid: &Layout) -> Option<Range<usize>> {
 
 /// Checks the pieces of the top-level block `block`, a table, by the rows
 /// that each of them shows, `rows`. A piece is consecutive rows of at most
-/// [`PIECE_CELLS`] cells and [`PIECE_BYTES`] of source, or a single row, and
-/// has as many as it can. Whether the source of a piece goes to the end of
-/// its last row or to the start of the next one is left open. Its place is
-/// that of its first row, and the table's start for the first piece.
+/// [`PIECE_CELLS`] cells, [`PIECE_ROWS`] rows and [`PIECE_BYTES`] of source, or
+/// a single row, and has as many as it can. Whether the source of a piece goes
+/// to the end of its last row or to the start of the next one is left open. Its
+/// place is that of its first row, and the table's start for the first piece.
 pub fn check_cut(
     document: &Document,
     pieces: &Pieces,
@@ -85,7 +88,10 @@ pub fn check_cut(
         if shown.len() > 1 && (held > PIECE_CELLS || bytes > PIECE_BYTES) {
             return Err(format!("{at}: {held} cells and {bytes} bytes are too many"));
         }
-        if shown.end < table.rows.len() {
+        if shown.len() > PIECE_ROWS {
+            return Err(format!("{at}: {} rows are too many", shown.len()));
+        }
+        if shown.end < table.rows.len() && shown.len() < PIECE_ROWS {
             let more = cells(shown.start..shown.end + 1);
             let further = sources.get(shown.end + 1).map_or(end, |row| row.0) - start;
             if more <= PIECE_CELLS && further <= PIECE_BYTES {

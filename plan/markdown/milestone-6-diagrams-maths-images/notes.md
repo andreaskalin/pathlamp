@@ -1,6 +1,6 @@
 # Notes of milestone 6: diagrams, mathematics and images
 
-## Where the work is (2026-12-27, 09:36 UTC)
+## Where the work is (2026-12-27, 10:58 UTC)
 
 Written so that a fresh session can go on from here.
 
@@ -20,26 +20,34 @@ the patch and parser-panic-ends-nothing first, then deep-line-costs-little, then
 pictures-in-the-viewer. At most two agents that build at a time, each with `-j 6`, 6 test threads and one
 cargo command at a time; no conclusion from a test of time under load.
 
-**In progress for the patch 0.2.1:** branch `patch-021-markdown` in `../pathlamp-wt/patch-021`, tip
-`2c2a56c1`, from `release-0.2.1` (`f47b48d3`), which belongs to the orchestrating session. Implemented, the
-diff read. A table of very many missing cells: 94c044d9 and 57341b9b from `main`, and a limit of 500,000
-missing cells for a document; the table past it is text, with a notice. At most 16 marks of containers on a
-line: with 32, files of 1 MB ran out of 8 GB in 22 of 156 runs, with 16 in none. `622897a6` and `ef158adb`
-do not compile alone (`65488c8a` repairs them); neither is a red commit. Since 09:34 the `red` of its twelve
-commits (`../pathlamp-wt/patch-red`) and an opus review (`../pathlamp-wt/patch-review`, `-base`). Then the
-orchestrating session joins it, takes e4c0acec (CSV) itself and runs the `ci`. 300 kB of very short lines take
-1 GB in 0.2.x and 184 MB in `main`: no story, and the notice does not claim it.
+**In progress for the patch 0.2.1:** branch `patch-021-markdown` in `../pathlamp-wt/patch-021`, from
+`release-0.2.1` (`f47b48d3`), which belongs to the orchestrating session. It goes before all else here. A table
+of very many missing cells: 94c044d9 and 57341b9b from `main`, and a limit of 500,000 missing cells for a
+document; the table past it is text, with a notice. At most 16 marks of containers on a line: with 32, files of
+1 MB ran out of 8 GB in 22 of 156 runs, with 16 in none. `622897a6` and `ef158adb` do not compile alone
+(`65488c8a` repairs them); neither is a red commit. `red` 13 of 13. The opus review says **not to be joined
+yet**: a table past the limit could lose cells, or become a heading without a notice, and a complete table with
+very many lines after it was text. Their red commit is `82588c96`; the implementer tests the mend. Then: the
+notice on a reload, true words in the changelog, a long random run (every word of the source is shown), the
+large measurements, a second look by the reviewer (`../pathlamp-wt/patch-review`, `-base`), `red` for new ones.
+Then the orchestrating session joins it, takes e4c0acec (CSV) itself and runs the `ci`. Accepted: a list
+indented by four columns stops at level 8, and nothing is lost. A link definition, `---` and a table without
+empty lines between lose cells in 0.2.x, not in `main`: left alone. Very short lines take 1 GB for 300 kB in
+0.2.x and 184 MB in `main`: the notice does not claim it.
 
-**In progress: parser-panic-ends-nothing** (3 pts, release 5, done by this session),
-`../pathlamp-wt/parser-net`, at `1814c000` with `main` merged in. `red` 10 of 10. The opus review says merge;
-since 09:25 its implementer mends four findings: formulas and emphasis read a stand-in as a letter; the older
-"never panics" tests must look at `parse_failed`; the message is lost behind an open prompt; it stays after
-`ctl nav.back`. Then `red` for the new ones, `ci`, merge. After it **deep-line-costs-little** (release 5).
-Both come before any push of `main`.
+**Waits for its `ci`: parser-panic-ends-nothing** (3 pts, release 5, done by this session),
+`../pathlamp-wt/parser-net`, `361e7bb2` with `main` merged in. Reviewed ("merge"), its four findings mended and
+that diff read, 6.8 million random texts against `main`, all suites passed. `red` 10 of 10, and the four new ones
+(`58478feb`, `0102d0f5`, `ed67506c`, `ff5c7231`) run in `../pathlamp-wt/patch-red`, a worktree to delete
+afterwards. The turn comes after the `ci` of the session of release 5. Left as they are: labels that differ only in
+their odd white space are two labels now. After it **deep-line-costs-little** (release 5). Both come before any
+push of `main`.
 
-**Paused: tex-colours** (3 pts), `../pathlamp-wt/tex-colours`. Contract, tests (`red` 4 of 4) and an opus
-implementer who waits to be woken. The highlighter gets the formula's own opening sign before the TeX. Then
-the diff, an opus review, `main` merged in, `ci`.
+**Paused: tex-colours** (3 pts), `../pathlamp-wt/tex-colours`, tip `12201324` and two unit tests not committed.
+Contract, tests (`red` 4 of 4), implemented, the suites of core and tui passed, the diff read. The implementer waits
+to be woken: the binary's tests, clippy, the budget test three times, the measurements on a calm machine. Then an
+opus review with random walks against `main` (the painting of all code changed), `red` for `c7ca7cde`, `main`
+merged in, `ci`. A paused worktree keeps no build folder.
 
 **Paused: pictures-in-the-viewer** (5 pts), `../pathlamp-wt/pictures-view`, tip `2b6fc4d0`. `red` 11 of 11, the
 opus review says merge, its three findings are mended and that diff is read: a signal from outside waits for

@@ -111,7 +111,9 @@ fn execute(
     let path = std::env::join_paths(paths).map_err(|e| e.to_string())?;
     let stdout = File::create(out_path).map_err(|e| e.to_string())?;
     let mut starter = session_starter(&path);
-    let mut child = Command::new(starter.remove(0))
+    let mut command = Command::new(starter.remove(0));
+    crate::hostile_home::leave_the_pane(&mut command);
+    let mut child = command
         .args(starter)
         .arg(script)
         .env("PATH", path)

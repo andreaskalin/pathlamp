@@ -20,8 +20,8 @@ use std::process::Command;
 use std::time::{Duration, Instant};
 
 use mouse_select_common::*;
-use pathlamp_core::Session;
 use pathlamp_core::config_files::{ConfigSpec, load};
+use pathlamp_core::{SendEnv, Session};
 use pathlamp_layout::Glyphs;
 use pathlamp_tui::{Client, EventLoop, Size, Viewing};
 use prompt_keeps_selection_common::*;
@@ -103,6 +103,10 @@ fn sender(dir: &Path, profile: &str) -> EventLoop {
         }),
     );
     session.set_cache_dir(None);
+    session
+        .state_mut::<SendEnv>()
+        .unwrap()
+        .install(Box::new(|name| std::env::var_os(name)));
     assert_eq!(session.config_issues(), []);
     no_watch::unwatched(&mut session);
     let size = Size {

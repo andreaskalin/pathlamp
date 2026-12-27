@@ -7,8 +7,9 @@
 //! binary writes there); `XDG_CONFIG_HOME`, `XDG_STATE_HOME` and
 //! `XDG_CACHE_HOME` are removed, so that every directory follows from
 //! `HOME`; `PATHLAMP_CONFIG`, `PATHLAMP`, `VISUAL` and `EDITOR` are
-//! removed. A test that wants one of them sets it afterwards with
-//! `.env(..)`, which wins.
+//! removed, and so is every `ZELLIJ*`, `TMUX*` and `KITTY_*`, so that no
+//! test reaches a pane that person works in. A test that wants one of
+//! them sets it afterwards with `.env(..)`, which wins.
 //!
 //! On Linux the program is also killed when the test thread that
 //! started it ends, even when the test process is killed with SIGKILL,
@@ -73,6 +74,10 @@ const REMOVED: [&str; 7] = [
     "VTE_VERSION",
 ];
 
+/// What the names of the variables of zellij's, tmux's and kitty's panes
+/// and sockets begin with; [`isolate`] removes them all.
+const PANES: [&str; 3] = ["ZELLIJ", "TMUX", "KITTY_"];
+
 /// A path for a `HOME` that no other call in this process has, and
 /// that does not exist until something writes there.
 ///
@@ -95,6 +100,12 @@ pub fn fresh_home() -> PathBuf {
 pub fn isolate(command: &mut Command) -> &mut Command {
     for name in REMOVED {
         command.env_remove(name);
+    }
+    for (name, _) in std::env::vars_os() {
+        let text = name.to_string_lossy();
+        if PANES.iter().any(|family| text.starts_with(family)) {
+            command.env_remove(&name);
+        }
     }
     pathlamp_platform::spawn::die_with_parent(command)
         .env_remove("EDITOR")

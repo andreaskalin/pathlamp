@@ -860,6 +860,7 @@ fn bench_command(step: &BenchStep, options: &Options) -> Command {
         "--test",
         step.test,
     ]);
+    hostile_home::leave_the_pane(&mut command);
     if step.release {
         command.arg("--release");
     }
@@ -1384,6 +1385,14 @@ mod tests {
                 "--",
                 "--nocapture"
             ]
+        );
+    }
+
+    #[test]
+    fn bench_hands_on_no_name_of_a_pane() {
+        crate::hostile_home::assert_leaves_the_pane(
+            "tests::bench_hands_on_no_name_of_a_pane",
+            || bench_command(&BENCH_STEPS[1], &options()),
         );
     }
 

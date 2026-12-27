@@ -573,9 +573,18 @@ impl DocView {
     ///
     /// An end the window does not hold is on a row above it or below
     /// it: the window's first line or its last stands for it, which is
-    /// off the screen as the other is.
+    /// off the screen as the other is. One in a table record without text
+    /// is on no row, there as in the window.
     fn row_of(&self, offset: usize, spacer: bool) -> Option<usize> {
         let window = self.window_offsets();
+        if !window.contains(&offset) && !spacer && self.table_at(offset).is_some() {
+            let drawn = |layout: &Layout, _| {
+                let shown = layout.map.to_cell(offset);
+                let shown = shown.and_then(|cell| layout.map.to_source(cell));
+                shown.is_some_and(|shown| shown <= offset)
+            };
+            self.aside(offset, drawn).filter(|&drawn| drawn)?;
+        }
         if offset < window.start {
             return Some(0);
         }
@@ -618,14 +627,8 @@ impl DocView {
         let window = self.window_offsets();
         let cut = |at: usize| at.clamp(range.start, range.end);
         let inside = cut(window.start)..cut(window.end);
-        // A text document draws every character but a line's end; what
-        // the window does not hold is asked no more closely than that.
-        let draws = |part: Range<usize>| {
-            text.get(part)
-                .is_some_and(|part| part.contains(|c| c != '\n' && c != '\r'))
-        };
-        let above = draws(range.start..inside.start);
-        let below = draws(inside.end..range.end);
+        let above = self.draws(range.start..inside.start);
+        let below = self.draws(inside.end..range.end);
         let last_line = self.layout.lines.len().checked_sub(1);
         let first = if above {
             Some(0)
@@ -652,6 +655,36 @@ impl DocView {
             rows.push(self.cursor);
         }
         Some((rows.iter().copied().min()?, rows.iter().copied().max()?))
+    }
+
+    /// Whether the source `part`, which the window does not hold, draws
+    /// anything. A text document draws every character but a line's end, and
+    /// no document is asked more closely than that, but for a table at either
+    /// end of the part: records without text draw nothing.
+    fn draws(&self, mut part: Range<usize>) -> bool {
+        for at_end in [false, true] {
+            if part.is_empty() {
+                return false;
+            }
+            let at = if at_end { part.end - 1 } else { part.start };
+            let Some(table) = self.table_at(at) else {
+                continue;
+            };
+            let own = part.start.max(table.start)..part.end.min(table.end);
+            if self.has_text_of_row(&own) {
+                return true;
+            }
+            if at_end {
+                part.end = own.start;
+            } else {
+                part.start = own.end;
+            }
+        }
+        let text = self
+            .text
+            .as_ref()
+            .and_then(|source| source.text().get(part));
+        text.is_some_and(|part| part.contains(|c| c != '\n' && c != '\r'))
     }
 
     /// How the selection selects, if there is one.

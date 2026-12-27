@@ -18,7 +18,7 @@ use std::process::Command;
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
-use pathlamp_core::Session;
+use pathlamp_core::{SendEnv, Session};
 use pathlamp_layout::Glyphs;
 use pathlamp_term::{Overrides, detect};
 use pathlamp_tui::{Client, Event, EventLoop, Size, Viewing};
@@ -88,6 +88,10 @@ impl Viewer {
         fs::write(&document, "line one\n\nline two\n").unwrap();
         let mut session = Session::with_extensions(&[pathlamp_tui::register]);
         session.set_cache_dir(None);
+        session
+            .state_mut::<SendEnv>()
+            .unwrap()
+            .install(Box::new(|name| std::env::var_os(name)));
         no_watch::unwatched(&mut session);
         let caps = detect(&|_| None, &Overrides::default()).caps;
         let size = Size {

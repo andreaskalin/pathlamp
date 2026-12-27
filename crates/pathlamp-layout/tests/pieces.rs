@@ -16,12 +16,12 @@ mod pieces_common;
 use pathlamp_data::{Kind, plan};
 use pathlamp_layout::{
     BlockHeight, Cell, Glyphs, Layout, LayoutOptions, PIECE_BYTES, Piece, heights, heights_pieces,
-    layout, layout_pieces, line_width, pieces,
+    layout, layout_pieces, line_width,
 };
 use pathlamp_markdown::parse;
 use pathlamp_model::{DirEntry, Document, EntryRole};
 use pathlamp_text::{Pos, TextStore};
-use pieces_common::{all_pieces, span_line_doc, text, text_doc, texts, token_doc};
+use pieces_common::{all_pieces, pieces, span_line_doc, text, text_doc, texts, token_doc};
 use std::sync::Arc;
 
 fn wrapping(wrap: bool) -> LayoutOptions {
@@ -589,11 +589,13 @@ fn a_long_formatted_line_is_not_cut() {
     assert_eq!(p.len(), 2);
 }
 
+/// The table is one row, its header; one of more is cut between them
+/// (`table_pieces.rs`).
 #[test]
 fn long_markdown_blocks_are_not_cut() {
     let long = "a".repeat(40000);
     let md = format!(
-        "# Title\n\n{long}\n\n```\n{long}\n```\n\n| a |\n|---|\n| {long} |\n\n<div>{long}</div>\n"
+        "# Title\n\n{long}\n\n```\n{long}\n```\n\n| {long} |\n|---|\n\n<div>{long}</div>\n"
     );
     let d = parse("t.md", TextStore::from_bytes(md.as_bytes()));
     assert!(d.blocks.len() >= 5);

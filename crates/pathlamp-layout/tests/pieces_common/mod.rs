@@ -7,6 +7,7 @@
 
 use pathlamp_layout::{
     Cell, Glyphs, Layout, LayoutOptions, Line, LineUnit, PIECE_BYTES, Piece, Pieces, line_width,
+    pieces_with_tables,
 };
 use pathlamp_model::{Document, Span, SpanKind};
 use pathlamp_text::{AmbiguousWidth, TextStore, graphemes, sanitise};
@@ -90,6 +91,12 @@ pub fn texts(l: &Layout) -> Vec<String> {
 /// The units of line `i` of `l`.
 pub fn units(l: &Layout, i: usize) -> Vec<LineUnit> {
     l.map.units(i).collect()
+}
+
+/// The pieces of `d`, a document in which no table is cut: they are for any
+/// width and set of glyphs, which a layout checks.
+pub fn pieces(d: &Document, options: &LayoutOptions) -> Pieces {
+    pieces_with_tables(d, 80, options, Glyphs::Unicode)
 }
 
 /// Every piece of the table, in order.

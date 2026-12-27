@@ -37,7 +37,9 @@ mod in_turns;
 mod thread_time;
 
 use in_turns::in_turns;
-use pathlamp_layout::{Glyphs, LayoutOptions, PIECE_BYTES, heights_pieces, layout_pieces, pieces};
+use pathlamp_layout::{
+    Glyphs, LayoutOptions, PIECE_BYTES, Pieces, heights_pieces, layout_pieces, pieces_with_tables,
+};
 use pathlamp_model::{Document, Link, LinkKind, Span, SpanKind};
 use pathlamp_text::TextStore;
 use std::alloc::{GlobalAlloc, Layout as AllocLayout, System};
@@ -47,6 +49,11 @@ use std::time::Duration;
 use thread_time::thread_time;
 
 const MIB: usize = 1024 * 1024;
+
+/// The pieces of `document`, which has no table: they are for any width.
+fn pieces(document: &Document, options: &LayoutOptions) -> Pieces {
+    pieces_with_tables(document, 100, options, Glyphs::Unicode)
+}
 
 /// A global allocator that counts, per thread, the bytes allocated and
 /// the allocations (a grown or shrunk block is one), so a test counts
@@ -128,7 +135,7 @@ fn line_doc(len: usize, ascii: bool) -> Document {
 /// with wrapping `wrap`, at width 100.
 struct Work {
     document: Document,
-    pieces: pathlamp_layout::Pieces,
+    pieces: Pieces,
     options: LayoutOptions,
 }
 
@@ -220,7 +227,7 @@ fn turned_doc(len: usize, ascii: bool) -> Document {
     Document::from_text("t.txt", TextStore::from_bytes(text.as_bytes()))
 }
 
-/// The time `pieces` takes on `document`.
+/// The time `pieces_with_tables` takes on `document`.
 fn table_time(document: &Document) -> Duration {
     let options = LayoutOptions::default();
     let (table, took) = thread_time(|| std::hint::black_box(pieces(document, &options)));
