@@ -38,6 +38,7 @@
 
 mod formulas;
 
+use std::cell::Cell;
 use std::collections::{BTreeMap, HashMap};
 use std::sync::{Arc, OnceLock};
 
@@ -170,6 +171,8 @@ pub(crate) struct Drawings {
     look: Option<PictureLook>,
     /// Held by every worker for as long as its thread draws.
     threads: Arc<()>,
+    /// How often a bitmap was asked for.
+    bitmaps_asked: Cell<usize>,
 }
 
 impl Drawings {
@@ -297,6 +300,7 @@ impl Drawings {
     /// The bitmap of `id` in `document`, in the room it had when its drawings
     /// were asked for last.
     pub(crate) fn bitmap(&self, document: &Document, id: &DrawnId) -> Option<Arc<Bitmap>> {
+        self.bitmaps_asked.set(self.bitmaps_asked.get() + 1);
         self.formulas_look()?;
         let known = self.of.get(&document.path)?;
         let rooms = known.rooms.as_ref()?;
@@ -304,6 +308,11 @@ impl Drawings {
             return None;
         }
         known.formulas.bitmap(&rooms.cells, &id.block)
+    }
+
+    /// How often a bitmap was asked for.
+    pub(crate) fn bitmaps_asked(&self) -> usize {
+        self.bitmaps_asked.get()
     }
 
     /// Has `drawn` the pictures that a test gives the formulas of `document`,

@@ -952,6 +952,15 @@ impl Session {
         slot.bitmap(document, id)
     }
 
+    /// How often [`bitmap`](Session::bitmap) was called while drawings are
+    /// wanted: each call looks through all blocks. For a test. Not part of
+    /// the command API.
+    #[doc(hidden)]
+    pub fn bitmaps_asked(&self) -> usize {
+        let slot = self.registry.state::<Drawings>();
+        slot.map_or(0, Drawings::bitmaps_asked)
+    }
+
     /// Sets a hook that is called on the worker before each search runs,
     /// and before its pattern is compiled there. A test holds a search
     /// with it. Not part of the command API.

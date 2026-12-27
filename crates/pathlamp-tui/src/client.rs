@@ -41,6 +41,7 @@ use std::time::{Duration, Instant};
 use pathlamp_term::frame::{self, Frame};
 use pathlamp_term::mouse::{self, Reporting};
 use pathlamp_term::pictures::{self, Next};
+use pathlamp_term::query::Rgb;
 use pathlamp_term::{Background, Caps, CellSize, ColorDepth, degrade, title};
 use pathlamp_theme::Style as ThemeStyle;
 use ratatui::buffer::{Buffer, Cell, CellDiffOption, CellWidth};
@@ -138,6 +139,8 @@ pub(crate) struct LastClick {
 /// A front-end showing the view; see the module documentation.
 pub struct Client {
     caps: Caps,
+    /// The colour of text without one, once the terminal has told it.
+    foreground: Option<Rgb>,
     /// The background [`Client::background_change`] last reported, or
     /// the one the client was made with. Kept apart from `caps`, which
     /// every frame refreshes, so that a frame never swallows a change.
@@ -168,6 +171,7 @@ impl Client {
         Client {
             background: caps.background,
             caps,
+            foreground: None,
             output: Output::Terminal,
             shown: None,
             shown_cell: None,
@@ -183,6 +187,7 @@ impl Client {
         Client {
             background: caps.background,
             caps,
+            foreground: None,
             output: Output::Virtual(Box::default()),
             shown: None,
             shown_cell: None,
@@ -198,6 +203,21 @@ impl Client {
     /// capabilities have no mouse is unavailable whatever is set.
     pub fn set_virtual_mouse(&mut self, on: bool) {
         self.virtual_mouse = on;
+    }
+
+    /// Has the virtual client's terminal be one of `caps`, whose text without
+    /// a colour is in `foreground`, or that does not tell. What the terminal
+    /// client learns by an answer: a `view.redraw` is to follow, and the view
+    /// is told of another background by its owner
+    /// ([`ViewState::set_background`](crate::ViewState::set_background)).
+    pub fn set_virtual_terminal(&mut self, caps: Caps, foreground: Option<Rgb>) {
+        self.caps = caps;
+        self.foreground = foreground;
+    }
+
+    /// The colour of text without one, once the terminal has told it.
+    pub fn foreground(&self) -> Option<Rgb> {
+        self.foreground
     }
 
     /// Moves the virtual client's clock on by `by`. The terminal
