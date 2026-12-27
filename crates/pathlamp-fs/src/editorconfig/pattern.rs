@@ -1,30 +1,502 @@
 //! The name of a section, matched with a path.
+//!
+//! Whoever wrote the file decides what is in the pattern, so nothing is
+//! tried and taken back, and nothing calls itself. [`Pattern::is_for`]
+//! goes through the parts once and keeps the set of all places of the
+//! path that the parts so far can end at, one bit for each place, so
+//! that a part costs a few operations for every 64 characters of the
+//! path. An open brace keeps two such sets on a stack of its own.
+//!
+//! Where the EditorConfig specification does not say what is meant, this
+//! is what the library `ec4rs` made of it, which pathlamp used before.
 
-use std::path::Path;
+use std::ops::RangeInclusive;
+use std::path::{Component, Path};
+
+/// Places of a [`Name`], one bit for each.
+type Places = Vec<u64>;
 
 /// The path of a file below the directory of an `.editorconfig`, as a
 /// pattern is matched with it.
-pub(super) struct Name;
+///
+/// It is written `/a/b.rs`, and place `n` is before character `n`. After
+/// every slash there is a mark, which is no character: a place before a
+/// mark says that the pattern had a slash last, and so may have another
+/// for the same one. That is what lets `a/**/b` be for `a/b`, and `*/b`
+/// not be for `b`, where the star is for nothing.
+pub(super) struct Name {
+    /// How many words a set of places has.
+    words: usize,
+    end: usize,
+    slashes: Places,
+    marks: Places,
+    /// What is neither a slash nor a mark.
+    others: Places,
+    /// The other characters, each once and in order.
+    chars: Vec<char>,
+    /// For each number `n` up to that of `chars`, the places of the
+    /// first `n` of them: a set for each range is the difference of two.
+    of_first: Vec<u64>,
+}
 
 impl Name {
     /// That of the relative path `below`.
-    pub(super) fn new(_below: &Path) -> Name {
-        Name
+    pub(super) fn new(below: &Path) -> Name {
+        let mut text = Vec::new();
+        for component in below.components() {
+            let name = match component {
+                Component::Normal(name) => name.to_string_lossy(),
+                Component::ParentDir => "..".into(),
+                _ => continue,
+            };
+            // The characters of a name; `None` twice is slash and mark.
+            text.extend([None, None]);
+            text.extend(name.chars().map(Some));
+        }
+        let mut chars: Vec<char> = text.iter().copied().flatten().collect();
+        chars.sort_unstable();
+        chars.dedup();
+        let end = text.len();
+        let words = end / 64 + 1;
+        let mut name = Name {
+            words,
+            end,
+            slashes: vec![0; words],
+            marks: vec![0; words],
+            others: vec![0; words],
+            of_first: vec![0; words * (chars.len() + 1)],
+            chars,
+        };
+        let mut slash = true;
+        for (place, c) in text.into_iter().enumerate() {
+            let (word, bit) = (place / 64, 1 << (place % 64));
+            if let Some(c) = c {
+                name.others[word] |= bit;
+                let row = name.count(|other| other <= c);
+                name.of_first[row * words + word] |= bit;
+            } else {
+                let which = if slash {
+                    &mut name.slashes
+                } else {
+                    &mut name.marks
+                };
+                which[word] |= bit;
+                slash = !slash;
+            }
+        }
+        for at in words..name.of_first.len() {
+            name.of_first[at] |= name.of_first[at - words];
+        }
+        name
+    }
+
+    /// How many of the characters are `below` something.
+    fn count(&self, below: impl Fn(char) -> bool) -> usize {
+        self.chars.partition_point(|c| below(*c))
+    }
+
+    /// Adds the places of the characters `first` to `last` to `places`.
+    fn add(&self, places: &mut [u64], first: char, last: char) {
+        let (from, to) = (self.count(|c| c < first), self.count(|c| c <= last));
+        if from < to {
+            let row = |n: usize| &self.of_first[n * self.words..][..self.words];
+            for ((place, to), from) in places.iter_mut().zip(row(to)).zip(row(from)) {
+                *place |= to & !from;
+            }
+        }
+    }
+
+    /// Goes from each place in `now` over any characters but a slash.
+    fn pass_others(&self, now: &mut [u64]) {
+        let mut carry = false;
+        for (i, now) in now.iter_mut().enumerate() {
+            // The sum carries from a place to the end of its run, and
+            // turns over every bit on the way but those of other places.
+            let others = self.others[i];
+            let (sum, over) = (*now & others).overflowing_add(others);
+            let (sum, over_too) = sum.overflowing_add(u64::from(carry));
+            carry = over || over_too;
+            // A place before a mark does not stay one.
+            *now = (*now | sum ^ others) & !self.marks[i];
+        }
+    }
+
+    /// Goes from the first place in `now` over any characters.
+    fn pass_all(&self, now: &mut [u64]) {
+        let mut begun = false;
+        for word in now.iter_mut() {
+            *word = match (begun, *word) {
+                (true, _) => u64::MAX,
+                (false, 0) => 0,
+                (false, places) => u64::MAX << places.trailing_zeros(),
+            };
+            begun |= *word != 0;
+        }
+    }
+
+    /// The places after a number from `low` to `high` at one of `now`.
+    ///
+    /// A number has no zero before it, and no other digit than a zero
+    /// but when it has a sign. Its digits may go on after it.
+    fn pass_number(&self, now: &[u64], low: i64, high: i64) -> Places {
+        let mut ends = vec![0; self.words];
+        if high >= 0 {
+            let mut after_digit = vec![u64::MAX; self.words];
+            step(&mut after_digit, &self.places_of('1', '9'));
+            let starts: Places = (now.iter().zip(&after_digit))
+                .map(|(now, digit)| now & !digit)
+                .collect();
+            self.pass_digits(&starts, low.max(0), high, &mut ends);
+        }
+        if low <= 0 {
+            let mut starts = now.to_vec();
+            step(&mut starts, &self.places_of('-', '-'));
+            self.pass_digits(&starts, high.min(0), low, &mut ends);
+        }
+        ends
+    }
+
+    /// Adds to `ends` the places after a number at one of `starts` whose
+    /// digits are from those of `low` to those of `high`, of which the
+    /// signs do not count.
+    fn pass_digits(&self, starts: &[u64], low: i64, high: i64, ends: &mut [u64]) {
+        let digits = |number: i64| number.unsigned_abs().to_string();
+        let (low, high) = (digits(low), digits(high));
+        let mut from_low = self.pass_as_long(starts, &low, |digit| after(digit)..='9');
+        let mut to_high = self.pass_as_long(starts, &high, |digit| '0'..=before(digit));
+        if low.len() == high.len() {
+            for (from_low, to_high) in from_low.iter_mut().zip(&to_high) {
+                *from_low &= to_high;
+            }
+            unite(ends, &from_low);
+            return;
+        }
+        // Longer than `low`, and then as long as `high` too.
+        let mut longer = starts.to_vec();
+        step(&mut longer, &self.places_of('1', '9'));
+        let digit = self.places_of('0', '9');
+        for long in 2..=high.len() {
+            step(&mut longer, &digit);
+            if low.len() < long && long < high.len() {
+                unite(ends, &longer);
+            }
+        }
+        for (to_high, longer) in to_high.iter_mut().zip(&longer) {
+            *to_high &= longer;
+        }
+        unite(ends, &from_low);
+        unite(ends, &to_high);
+    }
+
+    /// The places after a number at one of `starts` that has as many
+    /// digits as `limit` and either the same ones or, as the first other
+    /// one, one that is `past` that of the limit.
+    fn pass_as_long(
+        &self,
+        starts: &[u64],
+        limit: &str,
+        past: impl Fn(char) -> RangeInclusive<char>,
+    ) -> Places {
+        let digit = self.places_of('0', '9');
+        let mut same = starts.to_vec();
+        let mut other = vec![0; self.words];
+        for c in limit.chars() {
+            let past = past(c);
+            let mut leaves = same.clone();
+            step(&mut leaves, &self.places_of(*past.start(), *past.end()));
+            step(&mut same, &self.places_of(c, c));
+            step(&mut other, &digit);
+            unite(&mut other, &leaves);
+        }
+        unite(&mut same, &other);
+        same
+    }
+
+    fn places_of(&self, first: char, last: char) -> Places {
+        let mut places = vec![0; self.words];
+        self.add(&mut places, first, last);
+        places
     }
 }
 
+fn before(digit: char) -> char {
+    char::from(digit as u8 - 1)
+}
+
+fn after(digit: char) -> char {
+    char::from(digit as u8 + 1)
+}
+
+/// Goes from each of the places `at` that is one `of` to the next.
+fn step(at: &mut [u64], of: &[u64]) {
+    let mut carry = 0;
+    for (at, of) in at.iter_mut().zip(of) {
+        let here = *at & of;
+        *at = here << 1 | carry;
+        carry = here >> 63;
+    }
+}
+
+fn unite(places: &mut [u64], more: &[u64]) {
+    for (place, more) in places.iter_mut().zip(more) {
+        *place |= more;
+    }
+}
+
+/// One part of a pattern.
+#[derive(Debug, Clone, Copy)]
+enum Part {
+    Char(char),
+    /// `/`
+    Slash,
+    /// `?`
+    One,
+    /// `*`
+    Star,
+    /// `**`
+    Stars,
+    /// `[a-c]` with these of the ranges of the pattern, or `[!a-c]`.
+    Class {
+        from: usize,
+        to: usize,
+        not: bool,
+    },
+    /// `{1..9}`, the lower first.
+    Number(i64, i64),
+    /// The `{` of alternatives.
+    Open,
+    /// A `,`, which outside of alternatives is that character.
+    Or,
+    /// The `}` of alternatives.
+    Close,
+}
+
 /// The name of a section, read.
-pub(super) struct Pattern;
+pub(super) struct Pattern {
+    parts: Vec<Part>,
+    ranges: Vec<(char, char)>,
+    /// Whether it is for the whole path, and not for its end after any
+    /// slash.
+    whole: bool,
+}
+
+type Chars<'a> = std::iter::Peekable<std::str::Chars<'a>>;
 
 impl Pattern {
-    /// Reads `text`, what is between the brackets of a header.
-    pub(super) fn new(_text: &str) -> Pattern {
-        Pattern
+    /// Reads `text`, what is between the brackets of a header. There is
+    /// nothing that cannot be read: what is not closed is as written.
+    pub(super) fn new(text: &str) -> Pattern {
+        let mut pattern = Pattern {
+            parts: Vec::new(),
+            ranges: Vec::new(),
+            whole: text.contains('/'),
+        };
+        // The braces that are open: the part, and whether it has a comma.
+        let mut open: Vec<(usize, bool)> = Vec::new();
+        // A slash is one wherever it is.
+        for (i, segment) in text.split('/').enumerate() {
+            if i > 0 {
+                pattern.parts.push(Part::Slash);
+            }
+            pattern.read_segment(segment, &mut open);
+        }
+        for (at, _) in open {
+            pattern.parts[at] = Part::Char('{');
+        }
+        // What a directory has in it: `a/` is `a/*`.
+        let is_slash = |part: &Part| matches!(part, Part::Slash);
+        if pattern.parts.last().is_some_and(is_slash) && !pattern.parts.iter().all(is_slash) {
+            pattern.parts.push(Part::Star);
+        }
+        pattern
+    }
+
+    fn read_segment(&mut self, segment: &str, open: &mut Vec<(usize, bool)>) {
+        let mut chars = segment.chars().peekable();
+        // Once a class has no end here, none after it has: not to look
+        // again is what keeps this in proportion to the length.
+        let mut classes_end = true;
+        while let Some(c) = chars.next() {
+            let part = match c {
+                '\\' => match chars.next() {
+                    Some(escaped) => Part::Char(escaped),
+                    None => return,
+                },
+                '?' => Part::One,
+                '*' => {
+                    let mut stars = Part::Star;
+                    while chars.next_if_eq(&'*').is_some() {
+                        stars = Part::Stars;
+                    }
+                    stars
+                }
+                '[' if classes_end => {
+                    let mut ahead = chars.clone();
+                    match self.read_class(&mut ahead) {
+                        Some(class) => {
+                            chars = ahead;
+                            class
+                        }
+                        None => {
+                            classes_end = false;
+                            Part::Char('[')
+                        }
+                    }
+                }
+                '{' => {
+                    let mut ahead = chars.clone();
+                    match read_numbers(&mut ahead) {
+                        Some((a, b)) => {
+                            chars = ahead;
+                            Part::Number(a.min(b), a.max(b))
+                        }
+                        None => {
+                            open.push((self.parts.len(), false));
+                            Part::Open
+                        }
+                    }
+                }
+                ',' => {
+                    if let Some((_, comma)) = open.last_mut() {
+                        *comma = true;
+                    }
+                    Part::Or
+                }
+                '}' => match open.pop() {
+                    Some((_, true)) => Part::Close,
+                    Some((at, false)) => {
+                        self.parts[at] = Part::Char('{');
+                        Part::Char('}')
+                    }
+                    None => Part::Char('}'),
+                },
+                c => Part::Char(c),
+            };
+            self.parts.push(part);
+        }
+    }
+
+    /// Reads a class after its `[`, when it has an end.
+    fn read_class(&mut self, chars: &mut Chars<'_>) -> Option<Part> {
+        let from = self.ranges.len();
+        let not = chars.next_if_eq(&'!').is_some();
+        // The character before, which a hyphen makes a range from.
+        let mut before = None;
+        loop {
+            let (first, last) = match (chars.next()?, before) {
+                (']', _) => break,
+                ('\\', _) => {
+                    let escaped = chars.next()?;
+                    (escaped, escaped)
+                }
+                ('-', Some(first)) if chars.peek() != Some(&']') => match chars.next()? {
+                    '\\' => (first, chars.next()?),
+                    last => (first, last),
+                },
+                (c, _) => (c, c),
+            };
+            self.ranges.push((first, last));
+            before = Some(last);
+        }
+        let to = self.ranges.len();
+        Some(match (from == to, not) {
+            (false, _) => Part::Class { from, to, not },
+            (true, true) => Part::One,
+            (true, false) => {
+                self.parts.push(Part::Char('['));
+                Part::Char(']')
+            }
+        })
     }
 
     /// Whether the section is for the file `name`.
-    pub(super) fn is_for(&self, _name: &Name) -> bool {
-        false
+    pub(super) fn is_for(&self, name: &Name) -> bool {
+        let words = name.words;
+        // The place after each slash there may be a first part at.
+        let mut now = name.marks.clone();
+        if self.whole {
+            // After the first slash, and after its mark.
+            now.fill(0);
+            now[0] = 0b110;
+        } else {
+            step(&mut now, &name.marks);
+        }
+        // For each brace that is open, where it began and where the
+        // alternatives so far end.
+        let mut open: Vec<u64> = Vec::new();
+        for part in &self.parts {
+            match *part {
+                Part::Char(c) => step(&mut now, &name.places_of(c, c)),
+                Part::Or if open.is_empty() => step(&mut now, &name.places_of(',', ',')),
+                Part::Slash => {
+                    let mut after = now.clone();
+                    step(&mut after, &name.slashes);
+                    for ((now, after), mark) in now.iter_mut().zip(&after).zip(&name.marks) {
+                        *now = *now & mark | after;
+                    }
+                    after.copy_from_slice(&now);
+                    step(&mut after, &name.marks);
+                    unite(&mut now, &after);
+                }
+                Part::One => step(&mut now, &name.others),
+                Part::Star => name.pass_others(&mut now),
+                Part::Stars => name.pass_all(&mut now),
+                Part::Class { from, to, not } => {
+                    let mut places = vec![0; words];
+                    for &(first, last) in &self.ranges[from..to] {
+                        name.add(&mut places, first, last);
+                    }
+                    if not {
+                        for (i, place) in places.iter_mut().enumerate() {
+                            *place = name.others[i] & !*place | name.slashes[i];
+                        }
+                    }
+                    step(&mut now, &places);
+                    // After a slash that was no slash of the pattern.
+                    let mut after = now.clone();
+                    step(&mut after, &name.marks);
+                    for ((now, after), mark) in now.iter_mut().zip(&after).zip(&name.marks) {
+                        *now = *now & !mark | after;
+                    }
+                }
+                Part::Number(low, high) => now = name.pass_number(&now, low, high),
+                Part::Open => {
+                    open.extend_from_slice(&now);
+                    open.resize(open.len() + words, 0);
+                }
+                Part::Or | Part::Close => {
+                    let frame = open.len() - 2 * words;
+                    let (began, ends) = open[frame..].split_at_mut(words);
+                    unite(ends, &now);
+                    if matches!(part, Part::Or) {
+                        now.copy_from_slice(began);
+                    } else {
+                        now.copy_from_slice(ends);
+                        open.truncate(frame);
+                    }
+                }
+            }
+        }
+        now[name.end / 64] >> (name.end % 64) & 1 == 1
+    }
+}
+
+/// Reads `1..9}`, when that is what comes.
+fn read_numbers(chars: &mut Chars<'_>) -> Option<(i64, i64)> {
+    let first = read_number(chars, '.')?;
+    chars.next_if_eq(&'.')?;
+    Some((first, read_number(chars, '}')?))
+}
+
+/// Reads a number and the character `end` after it.
+fn read_number(chars: &mut Chars<'_>, end: char) -> Option<i64> {
+    let mut number = String::new();
+    loop {
+        match chars.next()? {
+            c if c.is_ascii_digit() || (c == '-' && number.is_empty()) => number.push(c),
+            c if c == end => return number.parse().ok(),
+            _ => return None,
+        }
     }
 }
 
