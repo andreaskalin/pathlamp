@@ -11,6 +11,7 @@
 //!   the rows.
 //! * `far_down`: what a window far below the header shows and says of it.
 //! * `far_right`: the far columns of a table of 250.
+//! * `many_columns`: how many bytes are laid out and held where rows are long.
 //! * `rows_without_text`: the line a motion goes on from in such a run.
 //! * `runs`: the column cursor over runs of records without text.
 //! * `runs_counted`: how many pieces are laid out to cross one.
@@ -19,6 +20,7 @@ mod counted;
 mod far_down;
 mod far_right;
 mod files;
+mod many_columns;
 mod property;
 mod rows_without_text;
 mod runs;
