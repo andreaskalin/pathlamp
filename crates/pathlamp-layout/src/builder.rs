@@ -395,10 +395,11 @@ impl<'a> Builder<'a> {
         }
     }
 
-    /// The size of the picture the options give the block `id`, if any.
+    /// The size of the room of the picture the options give the block `id`,
+    /// if any.
     pub fn picture(&self, id: &str) -> Option<crate::PictureSize> {
         match self.options.drawings.get(&id.into())? {
-            crate::Drawing::Picture(size) => Some(*size),
+            crate::Drawing::Picture(size) => Some(size.bounded()),
             crate::Drawing::Text(_) => None,
         }
     }

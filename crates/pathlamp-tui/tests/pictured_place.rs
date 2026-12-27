@@ -217,3 +217,15 @@ fn a_clear_leaves_a_drawing_further_down_in_a_list_where_it_is() {
         assert_a_clear_moves_nothing(block, "- said\n\n", "  ");
     }
 }
+
+/// The layout has no room for the rest of it.
+#[test]
+fn a_picture_larger_than_a_room_may_be_does_not_cover_the_text_under_it() {
+    let pictures = Pictures::of([(TEX, (12, 1100))]);
+    let mut v = shown(&format!("$${TEX}$$\n\nbelow\n"), &pictures);
+    let view = &mut v.view;
+    ok(view, "view.goto", json!({"target": "bottom"}));
+    assert_eq!(row_with(view, "below"), 17);
+    let picture = nth_picture(view, 0);
+    assert_eq!((picture.at, picture.part), ((1, 1), [0, 984, 12, 16]));
+}
