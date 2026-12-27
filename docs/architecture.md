@@ -524,6 +524,14 @@ All terminal knowledge lives in `pathlamp-term`.
   source, and shown as its source while a search has it open and by `=`. The
   selection and the cursor are shown at the room's two edge columns, not under
   the picture, whose ink would not be seen there.
+- Pictures are made for the size of a cell and for a colour, both the
+  client's to tell the session; with another of either the old ones are not
+  shown. The default foreground colour is asked for with the background
+  (OSC 10): it is a formula's ink where the theme gives none or a named
+  colour. With no answer the ink is a grey that suits the background. A
+  colour that the theme gives in RGB is used as it is.
+- What a terminal answers is taken before the turn asks for drawings, so the
+  turn of the answer starts the pictures: none waits for a key.
 - A client with something to send between frames does it in
   `FrontEnd::between_frames`, called after each turn and after the first frame.
   It writes for a few milliseconds at most and says when it wants to be called

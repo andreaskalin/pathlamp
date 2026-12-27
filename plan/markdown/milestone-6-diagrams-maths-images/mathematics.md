@@ -28,6 +28,15 @@ so that I can read it without translating the markup in my head.
     background."
   * `view.draw`, its text in `pathlamp-config`: "Draw the diagrams of a markdown file as text, and its formulas as
     pictures where the terminal can show them. …"
+* **Adjusted against the code, 2026-12-27** (room-for-pictures is merged, formula-bitmaps built):
+  * The viewer tells `Session::show_pictures` the look (cell and ink), or `None` when pictures do not work or the size of a cell is not known; it asks `Session::bitmap` for the rooms on
+    the screen only, since that call looks through all blocks, and keeps one `Picture` for each `Arc<Bitmap>` as long as it is shown or may come back by a scroll of a screen.
+  * `view.draw`: "Draw the diagrams of a markdown file as text, and its formulas as pictures where the terminal can show them. The source is shown until a drawing is ready, and for what
+    cannot be drawn. false always shows the source and starts no drawing." The generated references follow.
+  * `Session::set_pictures` and `ViewState::set_pictures` stay for the tests of room-for-pictures, which need sizes that no formula has, and win when they are set.
+  * The colour of a formula on a selected or cursor row does not change: only the edges show it (room-for-pictures).
+  * A light and a dark grey for a terminal that does not answer: `#d0d0d0` and `#303030`.
+  * `serve --headless` and `run` have no terminal: no pictures, nothing drawn.
 
 Traps:
 
