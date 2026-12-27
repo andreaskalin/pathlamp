@@ -13,8 +13,8 @@
 
 use crate::NotDrawn;
 
-/// The most work: half a second of a release build for the worst texts found,
-/// high brackets by macros. The heaviest ordinary formula of 4 kB in the
+/// The most work: a fifth of a second of a release build for the worst texts
+/// found, high brackets by macros. The heaviest ordinary formula of 4 kB in the
 /// tests, a table with a dashed line after each row, has two thirds of it.
 const MAX_WORK: f64 = 1_500_000.0;
 

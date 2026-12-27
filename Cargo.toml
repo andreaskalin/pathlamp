@@ -26,8 +26,9 @@ debug = "line-tables-only"
 opt-level = 3
 
 # Not optimised, the frames of mathra's reader are so large that 60 formulas
-# within each other overflow the 2 MB stack of a job, which ends the
-# program. A release build needs less than 512 kB for them.
+# within each other need more than half of the 2 MB stack of a job, and a
+# stack that is too small ends the program. With this they fit 512 kB, as in
+# a release build.
 [profile.dev.package.mathra]
 opt-level = 1
 
