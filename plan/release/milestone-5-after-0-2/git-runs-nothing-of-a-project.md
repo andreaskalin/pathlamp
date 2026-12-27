@@ -17,8 +17,17 @@ so that looking at code cannot run it.
     a layout that the option lets through, pathlamp looks itself: git is started only for a repository that is
     found by a `.git` (a directory, or the file of a worktree or a submodule) at or above the file's directory,
     and git is held to that one. Otherwise the answer is that of a file in no repository.
-  * What a repository's own config, one that the reader made or `git clone` wrote, says goes on to hold: it is the
-    reader's. But nothing that shows text to the reader needs a program: `--no-ext-diff` and `--no-textconv`
+  * **A folder unpacked from an archive** can have an ordinary `.git/config` of its author's, and hooks. No option
+    of git tells it from the reader's own. So what a repository's own config (local, worktree, and what those
+    include) names as a program is overridden for the calls that pathlamp makes: `filter.*.clean`, `smudge` and
+    `process`, `diff.*.command` and `textconv`, `diff.external`, `core.fsmonitor`, `core.hooksPath` (the hooks in
+    `.git/hooks` with it), `core.pager`, `core.sshCommand`, `gpg.*`, `credential.*`. They are asked for by name first,
+    which runs nothing. What the reader's own global and system config names goes on to hold (Git LFS is
+    there). A filter that is only in the repository's config then does not run: a diff may show a pointer
+    file; the user guide says so.
+  * `GIT_*` variables of the environment are the reader's: GIT_DIR and GIT_WORK_TREE hold as now; those that name a
+    program (GIT_EXTERNAL_DIFF, GIT_PAGER, GIT_SSH_COMMAND …) are not passed on, since nothing here needs one.
+  * Nothing that shows text to the reader needs a program: `--no-ext-diff` and `--no-textconv`
     where a command takes them.
   * The reader's own user commands (`user.*`) that run git are theirs.
 
