@@ -41,8 +41,8 @@ pane, press Ctrl-Z and quit, and nothing is left on the screen.
 * [x] [Markdown can be seen as it is written](milestone-6-diagrams-maths-images/markdown-as-written.md) — 7 pts (Andreas, 2026-12-26)
 * [x] [A data file stays as it was shown when I come back](milestone-6-diagrams-maths-images/format-choice-kept.md) — 2 pts (Andreas, 2026-12-26)
 * [x] [Copying a drawing copies its source](milestone-6-diagrams-maths-images/mermaid-copy.md) — 3 pts
-* [ ] [Drawing a block hides nothing from search](milestone-6-diagrams-maths-images/mermaid-source.md) — 5 pts
-* [ ] [Markdown as written has its colours](milestone-6-diagrams-maths-images/markdown-source-colours.md) — 3 pts
+* [x] [Drawing a block hides nothing from search](milestone-6-diagrams-maths-images/mermaid-source.md) — 5 pts
+* [x] [Markdown as written has its colours](milestone-6-diagrams-maths-images/markdown-source-colours.md) — 3 pts
 * [x] [pathlamp knows whether the terminal shows pictures](milestone-6-diagrams-maths-images/picture-capability.md) — 3 pts
 * [x] [The terminal crate sends, places and removes pictures](milestone-6-diagrams-maths-images/picture-output.md) — 5 pts
 * [ ] [Formulas are known as formulas](milestone-6-diagrams-maths-images/formulas-in-the-model.md) — 5 pts

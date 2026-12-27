@@ -12,18 +12,8 @@ merging into local `main` goes on. Andreas travels: demos are collected for him.
 
 **Done and on `main`:** drawing-study, diagram-text-crate, picture-capability,
 picture-output (not called by the viewer yet), mermaid-diagrams,
-markdown-as-written, format-choice-kept, diagram-arrows, mermaid-copy.
-
-**Waits for its `ci`:** mermaid-source (a search opens the drawing its match is in)
-and markdown-source-colours (colours in the view of `=`), both on the branch
-`mermaid-source` in `../pathlamp-wt/mermaid-source`. Read, two opus reviews
-("merge"), `red` 17 of 17 and 13 of 13. The `ci` runs at `8b0634ab` since 05:45.
-Then: merge with `--no-ff`, tick both story files with a "Verified" paragraph, the
-milestone file, `python3 plan/check.py .`, rebuild `target/release/pathlamp`
-(Andreas's shell function runs it), try the demo, hand on the turn, tell the
-orchestrating session. For the story file of mermaid-source, known and small: a
-diagram with an error that is mended in the file while a search is on a match in it
-is drawn over the match; `n` opens it.
+markdown-as-written, format-choice-kept, diagram-arrows, mermaid-copy,
+mermaid-source, markdown-source-colours.
 
 **In progress: formulas-in-the-model** (5 pts), branch of that name in
 `../pathlamp-wt/formulas`. Implemented, reviewed with 27 million random texts, sent
@@ -72,8 +62,8 @@ story is adjusted against the code before it is given out.
   shows only when they are run together.
 
 **Demos that wait for Andreas** (outside git, the orchestrating session has the list):
-larger arrows and the light theme; `=` and its memory; copying a diagram; and, after
-the merge above, a search into a diagram with the colours of `=`.
+larger arrows and the light theme; `=` and its memory; copying a diagram; a
+search into a diagram, with the colours of `=`.
 
 **Stress, soak and mutants** are allowed while Andreas is away, one heavy job at a time.
 
