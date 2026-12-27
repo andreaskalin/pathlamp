@@ -26,11 +26,13 @@ Then: read the diff, `red` for the new red commits, `ci`, merge, ticks. Accepted
 `H$_2$O` and `2$\times$3` hold no formula, `$5 - 6$` does. Found beside it, in release 5:
 parser-panic-ends-nothing and code-spans-after-an-open-one, both faults of comrak 1.4.
 
-**In progress: pictures-in-the-viewer** (5 pts), `../pathlamp-wt/pictures-view`, from
-`main`: the contract and the tests are in (45 red in eight commits, `9ed641b2` to
-`8e26b275`); since 06:39 an opus implementer. Then: an opus review with random walks
-and a look at the give-back at the end, at Ctrl-Z and `fg`; a look in kitty and zellij
-under Xvfb by the orchestrator; `red`, `ci`, **stress**, merge.
+**In progress: pictures-in-the-viewer** (5 pts), `../pathlamp-wt/pictures-view`:
+implemented (`2ec92fd3`; 7,552 tests, the PTY tests twenty times), the loop's diff read,
+`main` merged in (`ef0fcdf4`). `lifecycle.rs` is not touched. Since 07:26 an opus review,
+with random walks against `main` and a look in kitty and zellij under Xvfb
+(`../pathlamp-wt/pictures-review` and `-main`). `red` for the eight of the tests runs in
+`../pathlamp-wt/two-red`; left: `b32dc6b6`, `c0a460b6`, `a5955c90`. Then: mends, `ci`,
+**stress** with a time limit, merge.
 
 **In progress beside them: parser-panic-ends-nothing** (3 pts, release 5, taken over by this
 session on 2026-12-27), `../pathlamp-wt/parser-net`, from `main`. A line of markdown makes
