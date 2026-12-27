@@ -1776,11 +1776,11 @@ pub(super) fn refuse_special(file: &Path, path: &str) -> Result<(), Error> {
     }
 }
 
-/// What [`refuse_special`] says of the file `path`; `None` when it does
-/// not refuse it.
+/// What the file `path` is when [`refuse_special`] refuses it, in the words
+/// of a status line that has the path beside them; `None` when it does not.
 pub(crate) fn file_refusal(path: &str) -> Option<String> {
-    let refused = refuse_special(Path::new(path), path).err()?;
-    Some(refused.message().to_owned())
+    let what = named(special_file(Path::new(path))?);
+    Some(format!("the file is a {what} now"))
 }
 
 /// What special file `path` leads to; `None` for any other and for a
@@ -1789,12 +1789,16 @@ pub(super) fn special_file(path: &Path) -> Option<Special> {
     special(&std::fs::metadata(path).ok()?)
 }
 
-fn special_refusal(path: &str, what: Special) -> Error {
-    let what = match what {
+fn named(what: Special) -> &'static str {
+    match what {
         Special::NamedPipe => "named pipe",
         Special::Socket => "socket",
         Special::Device => "device",
-    };
+    }
+}
+
+fn special_refusal(path: &str, what: Special) -> Error {
+    let what = named(what);
     Error::not_permitted(
         "doc.unreadable",
         format!("cannot read `{path}`: is a {what}"),
