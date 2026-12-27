@@ -76,7 +76,8 @@
 //!
 //! **Beyond the window.** What reads the layout away from the screen
 //! slides the window first: the column cursor's motions as they walk
-//! over the lines ([`DocView::reach`]), a selection's free end put
+//! over the lines ([`DocView::reach`]), at once over the rows of a table
+//! without text ([`DocView::over_rows_without_text`]), a selection's free end put
 //! anywhere ([`DocView::hold_offset`]), a column placed on a line far
 //! away ([`DocView::locate`]). What only asks about an offset outside
 //! the window, the sticky column of a column cursor scrolled away from
@@ -800,15 +801,17 @@ impl DocView {
     /// back, that are of rows of a table without text: a motion that looks for
     /// text goes on from there, to a row with some or out of the table. `line`
     /// itself when the window does not hold it, or it is not of such a row of a
-    /// table that is cut. The lines between are not laid out: the document
-    /// tells the row with text, and the window slides to it.
+    /// table that is cut. The blank line above a table is of its first row
+    /// here. The lines between are not laid out: the document tells the row
+    /// with text, some pieces and the rows of one looked at, and the window
+    /// slides to it.
     pub(crate) fn over_rows_without_text(&mut self, line: usize, forward: bool) -> usize {
         self.rows_without_text_end(line, forward).unwrap_or(line)
     }
 
     /// [`DocView::over_rows_without_text`]; `None` when that is `line`.
     fn rows_without_text_end(&mut self, line: usize, forward: bool) -> Option<usize> {
-        if !self.windowed || !forward {
+        if !self.windowed {
             return None;
         }
         let row = self.layout.lines.get(line.checked_sub(self.base)?)?.row?;
@@ -821,8 +824,16 @@ impl DocView {
             return None;
         }
         let pieces = self.pieces.of_block(block);
-        // The first piece with text above it that is below the row: it starts
-        // with the next row with text, or the piece before it has that.
+        if !forward {
+            let first = self.pieces.first_row(at)?;
+            let above = (first.row..row).rev().find(has_text).or(first.text);
+            return match above {
+                Some(found) => Some(self.hold_row(block, found)?.end),
+                None => self.measure.starts.get(pieces.start).copied(),
+            };
+        }
+        // The next row with text is the first of piece `next`, or in the piece
+        // before it: up to every earlier piece's first row there is none.
         let next = partition_point(at + 1..pieces.end, |piece| {
             let first = self.pieces.first_row(piece);
             first.is_some_and(|first| first.text <= Some(row))
