@@ -1706,7 +1706,9 @@ pub(super) fn read_prefix(path: &str, cap: usize) -> Result<(TextStore, Option<u
     regular::open(Path::new(path))
         .map_err(io::Error::from)
         .and_then(|file| {
-            io::Read::read_to_end(&mut io::Read::take(file, cap as u64 + 1), &mut bytes)
+            // Some files of `/proc` give their bytes only by eights.
+            let most = (cap as u64 + 1).next_multiple_of(8);
+            io::Read::read_to_end(&mut io::Read::take(file, most), &mut bytes)
         })
         .map_err(|e| io_error(path, &e))?;
     let more = bytes.len() > cap;

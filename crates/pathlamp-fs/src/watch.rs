@@ -478,6 +478,14 @@ pub(crate) fn into_io(error: notify::Error) -> io::Error {
 mod tests {
     use super::*;
 
+    /// It says it has no bytes and gives them without end.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn guard_a_file_without_an_end_has_no_hash() {
+        assert_eq!(hash_of_file(Path::new("/proc/self/pagemap")), None);
+        assert!(hash_of_file(Path::new("/proc/self/status")).is_some());
+    }
+
     fn stamp(secs: u64, len: u64) -> Stamp {
         Stamp {
             modified: std::time::UNIX_EPOCH + Duration::from_secs(secs),

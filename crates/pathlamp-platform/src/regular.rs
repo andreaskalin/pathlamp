@@ -243,11 +243,9 @@ fn is_regular(metadata: &Metadata) -> Result<(), Unread> {
 
 /// [`open`] for a caller that has just looked at `path` itself and found
 /// `looked`: the handle is looked at still.
-pub fn open_seen(path: &Path, looked: &Metadata) -> Result<File, Unread> {
+pub fn open_seen(path: &Path, looked: &Metadata, patience: &Patience) -> Result<File, Unread> {
     is_regular(looked)?;
-    let file = imp::without_waiting(&mut OpenOptions::new())
-        .read(true)
-        .open(path)?;
+    let file = without_waiting(path, patience)?;
     is_regular(&file.metadata()?)?;
     Ok(file)
 }
