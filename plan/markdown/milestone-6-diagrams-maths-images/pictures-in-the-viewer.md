@@ -47,20 +47,20 @@ Traps:
 
 ## Acceptance criteria
 
-- [ ] Property: for random rooms, panes and overlays the placements cover exactly the cells of the
+- [x] Property: for random rooms, panes and overlays the placements cover exactly the cells of the
       rooms that nothing was drawn over, none lies outside the document area, and each shows
       the part of its picture that belongs there.
-- [ ] A frame in which only a picture came, moved or went is written; one with the same
+- [x] A frame in which only a picture came, moved or went is written; one with the same
       cells and pictures writes nothing.
-- [ ] A picture is sent without a key, from the first frame on, and a key typed meanwhile is
+- [x] A picture is sent without a key, from the first frame on, and a key typed meanwhile is
       shown in the next frame (a test of the loop, and a PTY test whose other end answers the
       graphics query and `CSI 16 t`).
-- [ ] While pictures are sent, a half typed key sequence ends at its own time.
-- [ ] Ctrl-Z, `fg`, a program in the foreground, quit and SIGTERM with a picture half sent leave
+- [x] While pictures are sent, a half typed key sequence ends at its own time.
+- [x] Ctrl-Z, `fg`, a program in the foreground, quit and SIGTERM with a picture half sent leave
       nothing on the screen; after `fg` it comes back (PTY).
-- [ ] An idle viewer with a picture on the screen does not wake up.
-- [ ] `view.render` has blanks where a picture is.
-- [ ] A client without pictures writes byte for byte what it wrote.
+- [x] An idle viewer with a picture on the screen does not wake up.
+- [x] `view.render` has blanks where a picture is.
+- [x] A client without pictures writes byte for byte what it wrote.
 
 ## Execution notes
 
@@ -72,3 +72,18 @@ Traps:
 * **Split roles** (P100). Changes the main loop: **stress**. An opus review with random walks.
   Before the merge a look in kitty and zellij under Xvfb.
 * **Model:** opus.
+
+## As built
+
+* The loop: `FrontEnd::between_frames` answers `Again` (now, at a time, not until a frame); a front end whose clock is not the
+  loop's is not called for ever.
+* The rooms of a screen are in `rooms.rs` of pathlamp-tui; a wide character half in a room is a blank. A debug setting puts a picture on
+  the screen, for tests and probes.
+* A signal gets the terminal after the chunk that is being sent (`lock_to_send` in `lifecycle.rs`), so SIGTERM took 0.01 s where it could take
+  7.9 s. A terminal left non-blocking is waited for (`output.rs`), so a picture on its way there is whole.
+* Left: a terminal that takes nothing at all holds up the signals (end-past-a-stuck-terminal in release 5, older).
+
+**Verified** 2026-12-27 by the orchestrator: the diffs read; `red` 14 of 14; full `ci` of the branch with `main` in it, 12,876 tests passed; two opus
+reviews, the second "merge" (some 500 runs with signals, 1,160 random walks; three findings of the first mended with red tests); stress, pinned to one CPU: all tests of
+pathlamp-platform and -term ten times, and the 191 tests of core, tui and the binary that the pictures touch ten times. A run of all tests of those three
+came to 3,593 passed, none failed, in its 100 minutes, and to no whole round. kitty and zellij were looked at before the three mends, not after.
