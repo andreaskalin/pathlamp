@@ -4,13 +4,42 @@ What a user notices in each version of pathlamp, newest first.
 
 ## 0.2.1 (not published yet)
 
-A security fix. If you open files of repositories that others wrote, update.
+A security fix. If you open files of projects that others wrote, update, above all if you use `git.status`,
+`git.diff`, `git.blame` or `git.show` there.
 
-* **A project can no longer make pathlamp use up the computer's memory.** pathlamp reads `.editorconfig`,
-  `.gitignore`, `.ignore` and `.git/info/exclude` of a project without being asked. In a repository each of
-  them can be a link to something else, or very large, and pathlamp read whatever it was, to its end. A link
-  to a device without an end made it take memory until the system stopped it, as soon as a file beside it was
-  opened or the project was searched. Nothing was leaked and nothing was run. Now such a file is read only when
-  it is a regular file of at most 1 MiB; anything else counts as not there.
+* **Asking git about a file no longer runs a program that the project chose.** A project can name programs in a git
+  configuration of its own: in the `.git` of a folder that was unpacked from an archive, in a submodule, or in a
+  directory that has the files of a bare repository, which `git clone` brings along. When you asked pathlamp for
+  `git.status`, `git.diff`, `git.blame` or `git.show` there, git ran such a program, with your rights. For the change
+  marks it did so again each time a file of that repository was opened or reloaded later in the session. Opening
+  files without having asked git ran nothing. Now pathlamp asks git first what the project's own configuration sets,
+  and switches off all that is not known to be harmless; no hook is run and nothing is fetched. What you may notice:
+  * A `filter` that only the project's configuration names does not run, so a diff may show a short pointer in the
+    place of a large file, or the whole file as changed. What your own configuration names, such as Git LFS, runs as
+    before.
+  * A submodule is listed when it is at another commit, and no longer for changes inside it.
+  * A directory that has the files of a bare repository but no `.git` is no repository; name it in `GIT_DIR` to look
+    into it.
+  * git 2.26 or later is needed, and 2.31 or later where there is something to switch off. Without an answer from git
+    about the configuration the command ends with an error (1000 `git.failed`).
+  * A project can still make git wait, with a pipe in the place of a file that git reads. Cancel the job then.
+* **A project's settings files can no longer use up the computer's memory or stop pathlamp.** pathlamp reads
+  `.editorconfig`, `.gitignore`, `.ignore` and `.git/info/exclude` of a project without being asked. Each of them can
+  be a link to a device without an end, a pipe, or very large, and pathlamp read whatever it was, to its end: it took
+  memory until the system stopped it, or waited for ever, as soon as a file beside it was opened or the project was
+  searched. This fault leaked nothing and ran nothing. Now such a file is read only when it is a regular file of at
+  most 128 KiB, with a limit for several together (`docs/configuration.md`). One that is left out is named in the
+  status line of the viewer, and on standard error elsewhere. The same message comes for a `tags` file that is a
+  pipe, a socket or a device.
+* **An `.editorconfig` with patterns made to be slow no longer stops pathlamp.** A small file could hold it for ever,
+  take hundreds of megabytes or make it crash. pathlamp now matches the patterns itself, in a time that the size of
+  the file bounds. Sections now hold that were passed over by mistake, such as `[src/*/x.rs]`, `[?/x]`, `[!a]` and
+  `[part-{1..3}]`, and `[\]` is for no file instead of every file.
+* A line of an ignore file that is longer than 4,096 bytes or opens more than 32 braces is passed over. Many
+  thousands of braces made pathlamp crash.
+* A file that says it is empty and never ends, such as `/proc/self/pagemap`, is refused with an error.
 * `fs.classify` answers for a named pipe, a socket and a device with an error that says what it is
   (1003 `fs.unreadable`). It waited for ever on a pipe.
+* A configuration file of your own that is a pipe, a socket or a device is reported like other faults in the
+  configuration, and is not opened. `/dev/null` is an empty one.
+* The symbol index leaves out files over 8 MiB, as a project search does.
