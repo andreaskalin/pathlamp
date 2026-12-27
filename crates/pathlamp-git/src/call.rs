@@ -111,13 +111,16 @@ pub fn status_call() -> GitCall {
 /// The `--no-*` options switch off what the reader's configuration
 /// could make git run or print instead; `-M` finds a rename, which git
 /// does only when both paths are given; the paths come after `--`, the
-/// old one first.
+/// old one first. Changes inside a submodule are not looked for, as in
+/// [`status_call`]: a path covers a submodule at or below it, and git
+/// would start itself there, by a configuration nobody has asked about.
 pub fn diff_call(path: &str, old_path: Option<&str>) -> GitCall {
     let mut args: Vec<String> = [
         "diff",
         "--no-color",
         "--no-ext-diff",
         "--no-textconv",
+        "--ignore-submodules=dirty",
         "-M",
         "HEAD",
         "--",

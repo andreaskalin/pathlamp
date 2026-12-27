@@ -48,8 +48,8 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              once. With no `path` it diffs the current document's file; on \
              a diff document, that document's file again, which refreshes \
              it. The job runs `git status` in the file's directory, then \
-             `git diff --no-color --no-ext-diff --no-textconv -M HEAD` \
-             for the file (and a renamed file's old path, so that git \
+             `git diff --no-color --no-ext-diff --no-textconv \
+             --ignore-submodules=dirty -M HEAD` for the file (and a renamed file's old path, so that git \
              finds the rename), and opens the `diff` document \
              `git:diff:<absolute path>`, current afterwards and replacing \
              an earlier diff of the same file: one line block per line of \
