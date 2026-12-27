@@ -146,15 +146,21 @@ fn thematic_break(rest: &str) -> (usize, bool) {
     (len, len == rest.len() && count >= 3)
 }
 
+/// The last bytes of marks. The first two can have text right behind them, which
+/// can be markup or not by what is before it, so they get punctuation first.
+const LAST_BYTES: [u8; 7] = *b">:-+*.)";
+
 /// The punctuation that means nothing in markdown at the start of a line, with
 /// the names of the entities that show it. It is taken first: what is beside
 /// a mark is then emphasis or not as beside the mark itself.
-const PUNCTUATION: [(char, &[&str]); 5] = [
+const PUNCTUATION: [(char, &[&str]); 7] = [
     ('{', &["&lcub;", "&lbrace;"]),
     ('}', &["&rcub;", "&rbrace;"]),
     ('%', &["&percnt;"]),
     (';', &["&semi;"]),
     (',', &["&comma;"]),
+    ('^', &["&Hat;"]),
+    ('@', &["&commat;"]),
 ];
 
 /// The control characters that are no white space.
@@ -172,9 +178,10 @@ pub(crate) fn hide(text: &str, places: &[usize], stand_ins: &mut StandIns) -> Op
         .map(|&(c, _)| c)
         .chain(CONTROLS.into_iter().flatten())
         .collect();
-    for &at in places {
-        let written = char::from(text.as_bytes()[at]);
-        stand_ins.of(written, candidates.iter().copied(), &mut free)?;
+    for last in LAST_BYTES {
+        if places.iter().any(|&at| text.as_bytes()[at] == last) {
+            stand_ins.of(char::from(last), candidates.iter().copied(), &mut free)?;
+        }
     }
     Some(())
 }
@@ -326,8 +333,16 @@ mod tests {
         for has_it in ["{", "&#123;", "&#x7b;", "&#x07B;", "&lcub;", "&lbrace;"] {
             assert_eq!(hidden(&format!("> {has_it}")).0, format!("}} {has_it}"));
         }
-        let rest = "- {}%;, &#1;&#x2;\u{3}";
+        let rest = "- {}%;,^@ &#1;&#x2;\u{3}";
         assert_eq!(hidden(rest).0, rest.replace("- ", "\u{4} "));
+    }
+
+    /// Punctuation is for the marks that can have text right behind them.
+    #[test]
+    fn a_quote_mark_has_punctuation_before_a_list_mark_has() {
+        let deep = ">".repeat(MARKS);
+        let (read, _) = hidden(&format!("- {{}}%;,@\n{deep}>_a_"));
+        assert_eq!(read, format!("\u{1} {{}}%;,@\n{deep}^_a_"));
     }
 
     #[test]
