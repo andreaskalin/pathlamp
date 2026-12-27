@@ -179,10 +179,11 @@ Document
         kind: heading(level) | paragraph | list(ordered, start, tight)
             | item(task?) | quote | alert(kind) | code(lang, fence)
             | table(alignments, widths) | rule | image | html | footnote(label) | line
-     Span  { kind, source: Range, text, class?, style?, link?, children }
+            | math(tex, fence?)
+     Span  { kind, source: Range, text, class?, style?, link?, tex?, children }
         style: { fg?, bg?, bold, dim, italic, underline, strike, reverse }   (only from input that carried colour, P58)
         kind: text | emphasis | strong | strike | code | link | image
-            | break | token
+            | break | token | math
      Link  { id, target, title, kind }
         kind: explicit | reference | autolink | footnote | anchor
             | implicit-path | implicit-symbol
@@ -195,6 +196,15 @@ Document
   work in them without special cases.
 - **Every block and link has a stable id** within a revision. Ids are
   index paths (`b3.1.2`, `l17`), so they are reproducible.
+- **A formula is `math`.** The span kind `math`, class `math.inline`, is a
+  formula within text: `$…$`, `` $`…`$ ``, or a `$$…$$` with something beside it.
+  The block kind `math`, class `math.block`, is a `$$…$$` alone in its paragraph,
+  or a `math` fence, which has its `fence`. Both carry the formula in `tex`,
+  without its marks. What is written, the marks included, is in leaf spans
+  (`text`, `break`), the span's `children` or the block's `spans`: nothing within a
+  formula is markdown. A closing dollar sign is not followed by a letter or a digit
+  and an opening one does not follow one; what fails that is ordinary text, as is
+  any formula in code. Layout shows a formula that is not drawn as it is written.
 - **Spans nest.** `emphasis`, `strong`, `strike`, `link` and `image` are
   containers: their `children` hold the spans inside them and their
   own `text` is empty. An image's children are its alt text as leaf spans
