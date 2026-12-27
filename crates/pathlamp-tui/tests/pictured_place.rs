@@ -247,3 +247,48 @@ fn the_record_view_shows_no_picture_of_the_formula_beside_the_table() {
     ok(view, "view.record", json!({"enabled": false}));
     assert_eq!(pictures_on(view), picture);
 }
+
+/// The row of a drawing the cursor is on says nothing of a drawing of another
+/// kind in its place, which comes later: the cursor is on its first row.
+#[test]
+fn a_row_of_a_diagram_is_not_kept_for_a_formula_in_its_place() {
+    let pictures = Pictures::default();
+    let mut v = shown(&text(DIAGRAM), &pictures);
+    let in_diagram = |view: &mut EventLoop| screen_row(view) as i64 - tops(view)[0] as i64 - 1;
+    put(&mut v, 25, 6);
+    let view = &mut v.view;
+    while in_diagram(view) < 4 {
+        key(view, "j");
+    }
+    reload(
+        &mut v,
+        &text("```math\nflowchart TD\n    a[Alpha] --> b[Beta]\n```"),
+    );
+    settle(&mut v.view);
+    assert_eq!(pictures_on(&mut v.view), [], "the premise");
+    pictures.put("flowchart TD a[Alpha] --> b[Beta]", (12, 9));
+    settle(&mut v.view);
+    assert_eq!(row_in_picture(&mut v.view).0, 0);
+}
+
+#[test]
+fn a_row_of_a_picture_is_not_kept_for_a_diagram_in_its_place() {
+    let mut v = shown(
+        &text(&format!("$${TEX}$$")),
+        &Pictures::of([(TEX, (12, 9))]),
+    );
+    put(&mut v, 25, 6);
+    let view = &mut v.view;
+    while row_in_picture(view).0 < 4 {
+        key(view, "j");
+    }
+    // Line 25 is now the first of the code: the fence is where the blank
+    // line was.
+    let text = text(DIAGRAM).replace("\n\n```mermaid", "\n```mermaid");
+    reload(&mut v, &text);
+    settle(&mut v.view);
+    let view = &mut v.view;
+    assert_eq!(node(view, "Beta"), As::Drawing, "the premise");
+    assert_eq!(cursor(view), 25, "the premise");
+    assert_eq!(screen_row(view), tops(view)[0] as u64 + 1);
+}
