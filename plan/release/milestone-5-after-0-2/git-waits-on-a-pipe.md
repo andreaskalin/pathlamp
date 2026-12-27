@@ -44,7 +44,9 @@ so that a file of the project's cannot hold my question, or leave a git behind.
   * `run` could end with a status of its own after a signal (3 of 472; none on `main`). A flag set in the handler, which main looks at when it ends, and
     a wait with an end; the last work may panic without a hang (`catch_unwind`). `run --batch` carries out no further request once a signal is heard, and a
     git that is refused since pathlamp is ending reports nothing.
-  * Of two signals close together the first decides the status, as on `main`: the flag holds its number.
+  * The first signal decides the status, also when another comes during the last work: the flag holds its number. Of two sent at the same
+    moment either may be the first (measured: the one sent first in 76 of 144 tries, on `main` always), since the system can give each to a thread of its own.
+    Accepted: the process ends by one of the two and no git is left.
   * When no thread can be started for the last work, `run` goes on without it.
   * The user guide says that the viewer tells of a git that was ended; it does not: say what is true. A filter that leaves a program behind and ends is
     not seen as a child of git: a sentence in the documentation.
