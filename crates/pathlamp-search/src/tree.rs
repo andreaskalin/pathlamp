@@ -1,5 +1,5 @@
 //! Searching a tree: the walk, read and match behind `search.tree`.
-//! The files are those [`pathlamp_fs::walk_typed_while`] lists (text files,
+//! The files are those [`pathlamp_fs::walk_within`] lists (text files,
 //! by the ignore rules), read one at a time and matched with a
 //! [`Matcher`]; what matched goes to the caller as each file is done,
 //! so nothing is buffered beyond one file. A file is matched line by
@@ -9,10 +9,12 @@
 //! first matching line beyond its cap. This module does I/O: it reads
 //! the files it walks.
 
+use std::fs::Metadata;
 use std::io::{self, BufRead};
 use std::path::{Path, PathBuf};
 
-use pathlamp_fs::{FileTypes, WalkOptions, walk_typed_while};
+use pathlamp_fs::{FileTypes, WalkOptions, walk_within};
+use pathlamp_platform::regular::{self, Patience};
 use pathlamp_text::TextStore;
 
 use crate::{MatchedLine, Matcher};
@@ -61,8 +63,10 @@ pub fn search(
     keep_going: impl FnMut() -> bool,
     found: impl FnMut(&Path, Vec<MatchedLine>),
 ) -> Searched {
+    let patience = Patience::default();
     read_and_match(
-        walk_typed_while(root, options, types, keep_going),
+        walk_within(root, options, types, patience.clone(), keep_going),
+        &patience,
         matcher,
         limits,
         found,
@@ -72,7 +76,7 @@ pub fn search(
 /// Searches the files `paths` lists, in that order, as [`search`]
 /// searches those it walks: up to `cap` matching lines, `keep_going`
 /// asked before each file, and a file that cannot be read left out.
-/// Nothing is checked about the files: the caller chose them.
+/// The caller chose the files; what is no regular file is not opened.
 pub fn search_list(
     paths: &[PathBuf],
     matcher: &Matcher,
@@ -82,6 +86,7 @@ pub fn search_list(
 ) -> Searched {
     read_and_match(
         paths.iter().take_while(move |_| keep_going()).cloned(),
+        &Patience::default(),
         matcher,
         limits,
         found,
@@ -180,18 +185,22 @@ fn stream_lines(
     Ok((found, false))
 }
 
-/// The lines of the file at `path` that `matcher` matches in, at most
-/// `room`, and whether there were more: line by line when it can, the
-/// whole file when a match may span lines.
-fn match_file(path: &Path, matcher: &Matcher, room: usize) -> io::Result<(Vec<MatchedLine>, bool)> {
+/// The lines of the regular file at `path`, of which `metadata` was just
+/// read, that `matcher` matches in, at most `room`, and whether there
+/// were more: line by line when it can, the whole file when a match may
+/// span lines.
+fn match_file(
+    path: &Path,
+    metadata: &Metadata,
+    patience: &Patience,
+    matcher: &Matcher,
+    room: usize,
+) -> io::Result<(Vec<MatchedLine>, bool)> {
+    let file = regular::open_seen(path, metadata, patience)?;
     if matcher.is_line_bound() {
-        return stream_lines(
-            io::BufReader::new(std::fs::File::open(path)?),
-            matcher,
-            room,
-        );
+        return stream_lines(io::BufReader::new(file), matcher, room);
     }
-    let bytes = std::fs::read(path)?;
+    let bytes = regular::read_all(file)?;
     let mut lines = matcher.lines(&TextStore::from_bytes(&bytes));
     let beyond = lines.len() > room;
     lines.truncate(room);
@@ -199,9 +208,11 @@ fn match_file(path: &Path, matcher: &Matcher, room: usize) -> io::Result<(Vec<Ma
 }
 
 /// Reads and matches each of `files`, up to `limits.cap` matching lines;
-/// a file over `limits.max_file_size` is counted and not opened.
+/// a file over `limits.max_file_size` is counted and not opened. The
+/// opens share `patience`.
 fn read_and_match(
     files: impl Iterator<Item = PathBuf>,
+    patience: &Patience,
     matcher: &Matcher,
     limits: Limits,
     mut found: impl FnMut(&Path, Vec<MatchedLine>),
@@ -216,7 +227,7 @@ fn read_and_match(
             searched.skipped_large += 1;
             continue;
         }
-        let Ok((lines, beyond)) = match_file(&path, matcher, room) else {
+        let Ok((lines, beyond)) = match_file(&path, &metadata, patience, matcher, room) else {
             continue;
         };
         searched.files += 1;

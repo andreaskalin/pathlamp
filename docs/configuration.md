@@ -3,7 +3,8 @@
 pathlamp needs no configuration. Every option has a default, and a
 missing file is not an error. A broken file never stops pathlamp from
 starting: the problem is reported with file and line, and every other
-source still applies.
+source still applies. A configuration file is a regular file, or a link
+to one; `/dev/null` is an empty one.
 
 ## Where values come from
 
@@ -1008,8 +1009,40 @@ from them:
 
 Every other key (`indent_style`, `end_of_line`, ...) is for editors and
 is ignored: pathlamp never writes. An `.editorconfig` that cannot be
-read or parsed is skipped without a message. Standard input, directory
-listings, search results and the help have no `.editorconfig`.
+read or parsed is skipped without a message; one that is not a file to
+read is [left out](#a-projects-settings-files-that-are-left-out).
+A section whose name has more than 4,096 characters is for no file, and
+the other sections hold. A file whose absolute path is longer than 4,096
+bytes gets nothing from any `.editorconfig`.
+Standard input, directory listings, search results and the help have no
+`.editorconfig`.
+
+### A project's settings files that are left out
+
+A project that you cloned or unpacked can have anything under the name
+of a settings file, such as a link to a device that never ends. So they
+are read only when they are regular files, symbolic links followed, and
+not too large:
+
+* an `.editorconfig`: at most 128 KiB, and 256 KiB together for those
+  above one file. The first that makes them larger is left out, and the
+  ones farther up are not looked at;
+* a `.gitignore`, an `.ignore` and a `.git/info/exclude`: at most
+  128 KiB each, and 1 MiB together for one walk of the project;
+* a `tags` file: any size.
+
+Any other is left out: pathlamp goes on as if it were not there, and
+the other files hold. It says so once for each file, in the status line
+of the viewer and on standard error elsewhere; after ten files in a
+session it only says how many more there are:
+
+```text
+pathlamp: /home/you/clone/.gitignore is left out: it is a device
+```
+
+A directory of such a name, and a link to nothing, count as no file and
+are not mentioned. A line of an ignore file that is longer than 4,096
+bytes or opens more than 32 braces is no rule, and the other lines hold.
 
 ## Long lines
 
@@ -1266,8 +1299,9 @@ The index is cached as one JSON file per project under
 the project reads only the files whose modification time or size
 changed; `rebuild=true` reads them all. The files walked are the text
 files that `.gitignore` and `.ignore` do not exclude, hidden files left
-out. The cache is safe to delete at any time: deleting it costs the
-next index, nothing else. Nothing there is configuration.
+out, and so is a file over 8 MiB. The cache is safe to delete at any
+time: deleting it costs the next index, nothing else. Nothing there is
+configuration.
 
 ## Search history
 

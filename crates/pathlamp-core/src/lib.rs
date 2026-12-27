@@ -43,7 +43,7 @@ pub use config_files::{ConfigIssue, ConfigLoad};
 pub use draw::is_diagram_of as is_diagram;
 pub use format::{Format, Formats};
 pub use pathlamp_command as command;
-pub use pathlamp_fs::{Change, ChangeKind, Read, Stamp};
+pub use pathlamp_fs::{Change, ChangeKind, LeftOut, Read, Stamp};
 pub use pathlamp_model::Document;
 pub use session::Session;
 pub use stream::{leads_to_pipe, names_stdin, place_of};

@@ -16,8 +16,8 @@ use std::sync::Arc;
 
 use pathlamp_index::{Answer, Hint, Provider, Query};
 use pathlamp_model::{Location, Symbol};
-use pathlamp_platform::paths;
 use pathlamp_platform::sight::Sight;
+use pathlamp_platform::{paths, regular};
 use pathlamp_text::{PosSpec, TextStore};
 
 mod codegraph;
@@ -223,10 +223,7 @@ impl Texts {
 /// and for a file that cannot be read.
 fn read_under(sight: &Sight, root: &Path, path: &Path) -> Option<TextStore> {
     let file = sight.canonical_under(root, path)?;
-    if !file.metadata().ok()?.is_file() {
-        return None;
-    }
-    let bytes = std::fs::read(file).ok()?;
+    let bytes = regular::read(&file, u64::MAX).ok()?;
     Some(TextStore::from_bytes(&bytes))
 }
 
@@ -303,4 +300,21 @@ fn stands_alone(line: &str, at: usize, name: &str) -> bool {
     let starts = name.chars().next().is_some_and(part);
     let ends = name.chars().next_back().is_some_and(part);
     !(starts && before.is_some_and(part)) && !(ends && after.is_some_and(part))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// An index may name any file of the project, and this one says it
+    /// has no bytes and gives them without end.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn guard_a_file_without_an_end_has_no_text() {
+        let root = paths::canonicalize("/proc/self").unwrap();
+        let sight = Sight::default();
+        assert!(read_under(&sight, &root, &root.join("pagemap")).is_none());
+        let small = read_under(&sight, &root, &root.join("status")).unwrap();
+        assert!(small.text().starts_with("Name:"));
+    }
 }

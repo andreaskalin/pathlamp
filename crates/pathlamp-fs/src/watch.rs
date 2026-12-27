@@ -16,7 +16,7 @@ use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
 use notify::{EventKind, RecommendedWatcher, RecursiveMode, Watcher as _};
-use pathlamp_platform::fs::special;
+use pathlamp_platform::regular;
 
 /// How long the watcher collects after the first event before it reports:
 /// short enough that a reader of a file being rewritten feels no lag, long
@@ -260,10 +260,8 @@ fn spend(recorded: &Mutex<Recorded>, path: &Path, began: Instant) {
 /// be read, or is a pipe, a socket or a device by now: opening one may
 /// hold the thread for ever.
 pub(crate) fn hash_of_file(path: &Path) -> Option<u64> {
-    if special(&std::fs::metadata(path).ok()?).is_some() {
-        return None;
-    }
-    std::fs::read(path).ok().map(|bytes| hash_of(&bytes))
+    let bytes = regular::read(path, u64::MAX).ok()?;
+    Some(hash_of(&bytes))
 }
 
 /// The stamp of the file at `path`, or `None` if it cannot be read.
@@ -479,6 +477,14 @@ pub(crate) fn into_io(error: notify::Error) -> io::Error {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// It says it has no bytes and gives them without end.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn guard_a_file_without_an_end_has_no_hash() {
+        assert_eq!(hash_of_file(Path::new("/proc/self/pagemap")), None);
+        assert!(hash_of_file(Path::new("/proc/self/status")).is_some());
+    }
 
     fn stamp(secs: u64, len: u64) -> Stamp {
         Stamp {
