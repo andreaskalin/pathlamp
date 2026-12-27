@@ -27,6 +27,7 @@
 //! * `cursor`: `view.cursor`, the current line.
 //! * `column`: the column cursor, `view.column`, and its highlight.
 //! * `selection`: `sel.*`, selecting with the keyboard, and its highlight.
+//! * `opened`: the drawn blocks shown as their source for a search.
 //! * [`mouse`]: what is at a cell of the screen, and the commands a
 //!   click or a wheel tick there stands for.
 //! * `breadcrumbs`: the breadcrumbs bar, the first row of the screen.
@@ -83,6 +84,7 @@ mod link;
 mod marks;
 mod motion;
 pub mod mouse;
+mod opened;
 pub mod pane;
 mod pane_filter;
 mod pane_rows;
