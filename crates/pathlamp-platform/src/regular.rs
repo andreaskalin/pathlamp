@@ -108,7 +108,11 @@ fn read_after(path: &Path, most: u64, between: impl FnOnce()) -> Result<Vec<u8>,
         return Err(too_large);
     }
     // The size may be wrong by now, or never have been right.
-    let mut bytes = Vec::with_capacity(usize::try_from(size).unwrap_or(0));
+    // More than there is memory for is an error, as in `std::fs::read`.
+    let mut bytes = Vec::new();
+    bytes
+        .try_reserve_exact(usize::try_from(size).unwrap_or(usize::MAX))
+        .map_err(|_| io::Error::from(io::ErrorKind::OutOfMemory))?;
     file.take(most.saturating_add(1)).read_to_end(&mut bytes)?;
     if bytes.len() as u64 > most {
         return Err(too_large);
