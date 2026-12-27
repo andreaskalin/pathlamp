@@ -618,6 +618,18 @@ mod tests {
         }
     }
 
+    #[test]
+    fn guard_an_escaped_star_is_no_first_star_and_an_escaped_backslash_escapes_nothing() {
+        for (line, costly) in [
+            ("\\**/a", 0),
+            ("*a\\*/b", 0),
+            ("*a\\\\**/b", 1),
+            ("*a\\***/b", 1),
+        ] {
+            assert_eq!(costly_wildcards(line), costly, "{line}");
+        }
+    }
+
     /// Whatever file they are in: 100 wildcards that cost much, of all
     /// that the crate matches at a place.
     #[test]
