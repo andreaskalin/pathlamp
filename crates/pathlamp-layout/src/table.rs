@@ -241,8 +241,8 @@ impl Measure {
     /// The cells that are not text in the lines of a table with its columns
     /// capped at `cap`, without those around every cell of a row's first
     /// line; an empty cell of its further lines counts for [`EMPTY_CELL`]
-    /// more. `rows` has the cells of each row and the width of the widest;
-    /// none are needed at the width of the widest cell.
+    /// more. `rows` has the cells of each row and the width of the widest that
+    /// may be above the cap; none are needed at the width of the widest cell.
     fn padding(&self, rows: &[(usize, usize)], cap: usize) -> usize {
         let mut cells = 0;
         // What a further line takes, by the number of its row's cells.
@@ -312,7 +312,7 @@ impl Plan {
             let header = block
                 .rows
                 .first()
-                .map(|header| plan.height(b, text, header, &wrapping));
+                .map(|header| plan.height(b, text, header, columns, &wrapping));
             plan.table.frozen = Some(FrozenRegion {
                 header_lines: header.map_or(0, |lines| lines + 1),
                 first_column_width: b.context_width()
@@ -368,8 +368,7 @@ impl Plan {
             .collect();
         !suspects.is_empty()
             && block.rows.iter().any(|row| {
-                suspects.iter().any(|&c| {
-                    let cell = cell(row, c);
+                cells_in(row, &suspects).any(|(c, cell)| {
                     may_be_tall(c, &size_of(b, text, &block.id, cell))
                         && lines_of(b, text, &block.id, cell, self.widths[c]) > TALL_ROW
                 })
@@ -377,12 +376,22 @@ impl Plan {
     }
 
     /// The lines of the row `row`, those of its tallest cell, `wrapping`
-    /// being the columns with a cell that is wrapped.
-    fn height(&self, b: &Builder<'_>, text: &str, row: &[Vec<Span>], wrapping: &[usize]) -> usize {
+    /// being those of `columns` with a cell that is wrapped. One that is not
+    /// has one line, which is also what is counted for it but where it has a
+    /// line ending that does not show.
+    fn height(
+        &self,
+        b: &Builder<'_>,
+        text: &str,
+        row: &[Vec<Span>],
+        columns: &[Column],
+        wrapping: &[usize],
+    ) -> usize {
         let id = &self.table.block;
-        let lines = wrapping.iter().map(|&c| {
-            let cell = cell(row, c);
-            if self.wraps(c, &size_of(b, text, id, cell)) {
+        let shows_endings = self.table.stage == TableStage::ShrinkWrap;
+        let lines = cells_in(row, wrapping).map(|(c, cell)| {
+            let counted = shows_endings || !columns[c].most.breaks;
+            if counted || self.wraps(c, &size_of(b, text, id, cell)) {
                 lines_of(b, text, id, cell, self.widths[c])
             } else {
                 1
@@ -390,6 +399,14 @@ impl Plan {
         });
         lines.max().unwrap_or(1)
     }
+}
+
+/// The cells of `row` in `columns`, which are in order, up to the row's end.
+fn cells_in<'r>(
+    row: &'r [Vec<Span>],
+    columns: &[usize],
+) -> impl Iterator<Item = (usize, &'r Vec<Span>)> {
+    columns.iter().map_while(|&c| Some((c, row.get(c)?)))
 }
 
 /// The size of a cell: counted, or if it is not one of those that can be,
@@ -420,7 +437,8 @@ pub(crate) fn measure(b: &Builder<'_>, text: &str, block: &Block) -> Option<Bloc
         block.rows.len()
     } else {
         let rows = block.rows.iter();
-        rows.map(|row| plan.height(b, text, row, &wrapping)).sum()
+        rows.map(|row| plan.height(b, text, row, &measure.columns, &wrapping))
+            .sum()
     };
     Some(BlockHeight {
         // With the divider, which is as wide as the table. A header without
@@ -619,10 +637,19 @@ fn scroll_cap(
     if widest <= least {
         return widest;
     }
-    let width = |cell: &Vec<Span>| size_of(b, text, &block.id, cell).width;
-    let rows = block.rows.iter();
-    let rows: Vec<(usize, usize)> = rows
-        .map(|row| (row.len(), row.iter().map(width).max().unwrap_or(0)))
+    // Only cells wider than a cap give a row further lines.
+    let columns = 0..measure.columns.len();
+    let wide: Vec<usize> = columns
+        .filter(|&c| measure.columns[c].most.width > least)
+        .collect();
+    let widest_in = |row| {
+        let widths = cells_in(row, &wide).map(|(_, cell)| size_of(b, text, &block.id, cell).width);
+        widths.max().unwrap_or(0)
+    };
+    let rows: Vec<(usize, usize)> = block
+        .rows
+        .iter()
+        .map(|row| (row.len(), widest_in(row)))
         .collect();
     let mut cap = widest;
     while cap > least && best.0 > most {
