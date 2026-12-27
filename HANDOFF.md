@@ -11,6 +11,11 @@ far ahead of it: the journal of 12-26 has what. The last full `ci`
 passed at `b49e7230`, which is `main` but for `plan/`. The branch
 `file-links` is old and stays unmerged (windows-file-links waits for Andreas, P115).
 
+**DO NOT PUSH ANYTHING (from 2026-12-27, 01:10) until Andreas has answered**, neither `main` nor a 0.2.1 branch: a security
+fault of the published 0.2.0 (story project-files-looked-at-first) is described in the plan and in its mend. Asked through
+the orchestrating session: a 0.2.1 from the tag with only that mend? To prepare for it, all local: the mend on `main`, a branch
+`release-0.2.1` from `v0.2.0`, a full `ci` on it, and the exact steps for Andreas to publish. No tag, no publishing.
+
 **Two sessions work here.** The other one has 0.4; its state is in
 `plan/markdown/milestone-6-diagrams-maths-images/notes.md` (its name may change: see `ListAgents`):
 the worktree `../pathlamp-wt/as-written`; mermaid-diagrams, picture-capability and picture-output are in
@@ -48,8 +53,8 @@ history, `main` merged in, `red` and full `ci`, merge, "Verified" paragraph, pus
   * `pipes` (process-substitution-opens): reviewed; four findings are being mended. Then `red`
     (b5daf330 48c07dda f58c98b8 6fb07733 c5606ea6 483ff33c 97a499e9 3c6204c0), `ci`, merge.
   * No report from an agent? See `git log` and `git status` in its worktree, and start a new one on the story file.
-* **Ready to do, release 5:** **project-files-looked-at-first** (security: a link `.editorconfig` to `/dev/zero` in a clone takes all memory; 0.2.0
-  has it; on top of `pipes`); large tables, in this order: large-tables-open,
+* **Ready to do, release 5:** **project-files-looked-at-first** (security, see above; on top of `pipes`; worktree `project-files`, a
+  test writer is at work); large tables, in this order: large-tables-open,
   plain-cell-costs-little, wide-cell-beside-many-columns, large-file-parsed-beside-the-loop (a contract to settle);
   long-list-measured, two-letter-hint-cut,
   blank-past-column-65535 (probably mended by wrap-off-in-results: test it),
