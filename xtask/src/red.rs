@@ -18,6 +18,7 @@
 //! `proptest-regressions` files it wrote are copied to
 //! `target/xtask-red-evidence/<short sha>/` before the worktree goes.
 
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
 
@@ -398,8 +399,18 @@ fn chosen_tests(root: &Path, checkout: &Path, sha: &str) -> Result<(Vec<Package>
 }
 
 /// The options of `cargo test` that name `targets`, each once.
-fn target_args(_targets: &[Target]) -> Vec<String> {
-    Vec::new()
+fn target_args(targets: &[Target]) -> Vec<String> {
+    let options: BTreeSet<Vec<&str>> = targets
+        .iter()
+        .map(|target| match target.kind.as_str() {
+            "test" => vec!["--test", &target.name],
+            "bin" => vec!["--bin", &target.name],
+            "example" => vec!["--example", &target.name],
+            "bench" => vec!["--bench", &target.name],
+            _ => vec!["--lib"],
+        })
+        .collect();
+    options.into_iter().flatten().map(String::from).collect()
 }
 
 /// The cargo command for one step of a check, run in `dir`.
