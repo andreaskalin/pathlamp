@@ -27,7 +27,10 @@ Then `red` for all its red commits, `ci`, merge, ticks. Accepted: `H$_2$O` and
 `2$\times$3` hold no formula, `$5 - 6$` does.
 
 **In progress: pictures-in-the-viewer** (5 pts), `../pathlamp-wt/pictures-view`, from
-`main`: the contract is in; since 06:10 an opus test writer. Stress is due with it.
+`main`: the contract and the tests are in (45 red in eight commits, `9ed641b2` to
+`8e26b275`); since 06:39 an opus implementer. Then: an opus review with random walks
+and a look at the give-back at the end, at Ctrl-Z and `fg`; a look in kitty and zellij
+under Xvfb by the orchestrator; `red`, `ci`, **stress**, merge.
 
 **Next, in order** (dependencies allow it, and the first three wait for no answer): tex-colours,
 pictures-in-the-viewer (stress), room-for-pictures, formula-svg, formula-bitmaps, mathematics (the first
