@@ -64,7 +64,7 @@ pub(crate) fn drain_changes(registry: &mut Registry) -> bool {
     follow::act(registry, &published);
     !published.is_empty()
 }
-pub(crate) use doc::{note_reads, publish_entered};
+pub(crate) use doc::{note_reads, parse, publish_entered};
 pub use editor::EditorEnv;
 pub(crate) use fs::fallback_root;
 pub(crate) use git_marks::{hold as hold_git_marks, sync as sync_marks};
@@ -82,7 +82,10 @@ pub use open_with::Opener;
 pub(crate) use open_with::apply as apply_open_with;
 pub(crate) use preview::Previews;
 pub(crate) use providers::Providers;
-pub use search::{filter_fault, highlight_starting_in, repeat_search, type_search, typed_fault};
+pub use search::{
+    filter_fault, highlight_starting_in, highlight_starting_in_any, repeat_search, type_search,
+    typed_fault,
+};
 pub(crate) use search_tree::grow;
 pub use send::{PairedSend, PaneJob, PaneRow, PaneSend, SendEnv, listed_panes, send_to_paired};
 pub(crate) use session::{Closed, SocketInfo};

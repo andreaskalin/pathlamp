@@ -584,6 +584,16 @@ pub fn highlight_starting_in(
     open_of(registry)?.highlight_starting_in(range, at)
 }
 
+/// [`highlight_starting_in`] one of `ranges`, looked for in their order.
+#[doc(hidden)]
+pub fn highlight_starting_in_any(
+    registry: &mut Registry,
+    ranges: Vec<std::ops::Range<usize>>,
+    at: Option<usize>,
+) -> Result<Option<usize>, Error> {
+    open_of(registry)?.highlight_starting_in_any(ranges, at)
+}
+
 fn matches(open: &mut Open, p: MatchesParams) -> Result<Matches, Error> {
     if p.ranges.is_some() && (p.index || p.range.is_some()) {
         return Err(Error::invalid_params(

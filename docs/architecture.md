@@ -394,11 +394,17 @@ Line   { runs: [Run { text, class, style?, link? }], source: Range, block: Block
 - A source line longer than 16 KiB is cut into pieces at grapheme
   boundaries (P98); a piece is laid out on its own, so a window inside
   a very long line costs what one piece does.
+- A long table at the top level is cut between its rows. It is measured
+  and planned once for a width (its columns are as wide as the whole
+  table asks for), and its rows are laid out some at a time by that plan.
+  `pathlamp render` does this; the viewer lays a table out whole.
 - The look matches markless (see `research/markless.md`, section 5):
   heading prefixes and colours, framed code blocks, borderless tables.
 - **Wide tables** use a cascade: natural widths → proportional shrink
-  with wrapped cells → horizontal scroll with frozen header → record
-  view for one row. Cell text is never discarded.
+  with wrapped cells → horizontal scroll with a frozen first column,
+  its columns capped where the padding would be out of proportion to
+  the file → record view for one row. Cell text is never discarded.
+  The header scrolls away with the rows.
 - Layout is incremental by block. A resize re-lays-out visible blocks
   first.
 

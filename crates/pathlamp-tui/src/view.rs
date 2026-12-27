@@ -172,6 +172,7 @@ macro_rules! show_document {
         $view.reach = None;
         $view.source = kind == "source" || kind == "text" || kind == "blame";
         $view.diff = kind == "diff";
+        $view.delimited = kind == "table";
         $view.help = kind == "help";
         $view.results = kind == "results";
         $view.list = $view.results || kind == "directory";
@@ -344,6 +345,9 @@ pub(crate) struct DocView {
     /// `view.goto` steps between. (Not `source`: that turns on the
     /// line-number gutter, which would number the diff's own lines.)
     pub(crate) diff: bool,
+    /// Whether the document is a delimited file, whose blank lines are no
+    /// records.
+    pub(crate) delimited: bool,
     /// Whether the document is the generated help (kind `help`).
     help: bool,
     /// Whether the document is a list, results or a directory: a step of
@@ -622,10 +626,9 @@ impl DocView {
     /// starts.
     fn cursor_place(&self) -> Option<(Position, usize)> {
         let position = self.position()?;
-        let offset = position.offset.or_else(|| {
-            let line = self.layout.lines.get(self.cursor)?;
-            Some(line.source.start.offset)
-        })?;
+        let offset = position
+            .offset
+            .or_else(|| Some(self.line_source(self.cursor)?.bytes.start))?;
         Some((position, offset))
     }
 
@@ -891,6 +894,7 @@ impl DocView {
         self.record = false;
         self.source = false;
         self.diff = false;
+        self.delimited = false;
         self.help = false;
         self.list = false;
         self.results = false;
@@ -1195,10 +1199,7 @@ impl DocView {
 
     /// The source line the top layout line starts on, 1 without one.
     pub(crate) fn top_source_line(&self) -> usize {
-        self.layout
-            .lines
-            .get(self.top)
-            .map_or(1, |line| line.source.start.line)
+        self.line_source(self.top).map_or(1, |shown| shown.line)
     }
 
     /// The window: the pieces (indices into [`DocView::pieces`], in
@@ -1217,10 +1218,8 @@ impl DocView {
     /// `None` while there is no document.
     pub(crate) fn cursor_source_line(&self) -> Option<usize> {
         let row = self.layout.lines.get(self.cursor)?;
-        let first = row.source.start.line;
+        let first = self.line_source(self.cursor)?.line;
         if let Some(place) = self.column_place().filter(|place| place.drawn) {
-            // The further lines of a table row are at its end, whatever
-            // source line of it they show.
             return Some(match row.row {
                 Some(_) => place.line,
                 None => place.line.clamp(first, row.source.end.line.max(first)),
@@ -1231,20 +1230,14 @@ impl DocView {
         Some(line.unwrap_or(first))
     }
 
-    /// Whether the cursor's row shows source line `line`: its range may end
-    /// at the start of the next line, which it does not show.
+    /// Whether the cursor's row shows source line `line`.
     fn cursor_row_shows(&self, line: usize) -> bool {
         self.row_shows(self.cursor, line)
     }
 
     /// [`Self::cursor_row_shows`] for the row `at` of the layout.
     pub(crate) fn row_shows(&self, at: usize, line: usize) -> bool {
-        let start = self.text.as_ref().and_then(|text| text.line_text(line));
-        let row = self.layout.lines.get(at).map(|row| &row.source);
-        row.zip(start).is_some_and(|(row, start)| {
-            let within = row.start.offset..row.end.offset;
-            line == row.start.line || within.contains(&start.start)
-        })
+        self.lines().is_some_and(|lines| lines.shows_line(at, line))
     }
 
     /// The source range of the layout line the cursor is on, while the
@@ -1274,15 +1267,12 @@ impl DocView {
     /// there is no document.
     pub(crate) fn outline_place(&self) -> Option<(usize, usize)> {
         let line = self.cursor_source_line()?;
-        let row = self.layout.lines.get(self.cursor)?;
+        let row = self.line_source(self.cursor)?.bytes;
         let offset = self
             .column_place()
             .map(|place| place.offset)
             .or(self.placed_in_row())
-            .unwrap_or_else(|| {
-                let (start, end) = (row.source.start.offset, row.source.end.offset);
-                end.saturating_sub(1).max(start)
-            });
+            .unwrap_or_else(|| row.end.saturating_sub(1).max(row.start));
         Some((line, offset))
     }
 
