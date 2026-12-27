@@ -2,18 +2,21 @@
 //! and drops it: only one is in memory at a time.
 //!
 //! A part is some pieces ([`crate::pieces_with_tables`]): blocks up to
-//! [`crate::PIECE_BYTES`] of source or some hundred of them, and each further
+//! [`crate::PIECE_BYTES`] of source or 256 of them, and each further
 //! piece of a block that is cut alone.
 
 use std::ops::Range;
 
 use pathlamp_model::Document;
 
-use crate::{Glyphs, Layout, LayoutOptions, layout};
+use crate::{Glyphs, Layout, LayoutOptions, PIECE_BYTES, layout_pieces, pieces_with_tables};
 
-/// Lays `document` out as [`layout`] does, and calls `each` with the parts
+/// The most pieces of a part.
+const PART_PIECES: usize = 256;
+
+/// Lays `document` out as [`layout`](crate::layout) does, and calls `each` with the parts
 /// of it in order, each with the bytes of the text that its pieces are
-/// from. All their lines are those of [`layout`]; a table's entry is in
+/// from. All their lines are those of the whole; a table's entry is in
 /// every part that has rows of it.
 pub fn layout_in_parts(
     document: &Document,
@@ -22,14 +25,30 @@ pub fn layout_in_parts(
     glyphs: Glyphs,
     mut each: impl FnMut(Layout, Range<usize>),
 ) {
-    let all = 0..document.text.text().len();
-    each(layout(document, width, options, glyphs), all);
+    let pieces = pieces_with_tables(document, width, options, glyphs);
+    let mut next = 0;
+    while let Some(first) = pieces.piece(document, next) {
+        let from = next;
+        let mut bytes = first.bytes;
+        next += 1;
+        while first.first
+            && next - from < PART_PIECES
+            && let Some(piece) = pieces.piece(document, next)
+            && piece.first
+            && bytes.len() + piece.bytes.len() <= PIECE_BYTES
+        {
+            bytes = bytes.start.min(piece.bytes.start)..bytes.end.max(piece.bytes.end);
+            next += 1;
+        }
+        let part = layout_pieces(document, &pieces, width, options, glyphs, from..next, None);
+        each(part, bytes);
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::PIECE_BYTES;
+    use crate::layout;
     use pathlamp_text::TextStore;
 
     /// The parts of `document`, which together have the lines of its layout
