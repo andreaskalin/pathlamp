@@ -11,8 +11,8 @@ so that nothing in a project can hold pathlamp, take its memory or turn off the 
 
   1. **A `tags` file with a very long line stops the main loop.** A line that is too long to be one is read to its end, in
      the header and at each step of the search by halves; a sparse file of 200 GB costs a clone or an archive nothing.
-     **Settled:** each open and each look-up has a budget of 4 MiB; when it is spent there is no answer, and the message
-     for files left out names the file.
+     **Settled:** each open and each look-up reads at most 8 MiB (`UNSORTED_LIMIT`), whether the file is sorted or not;
+     when that is spent there is no answer, and the message for files left out names the file.
   2. **A tag that names a large file aborts pathlamp**, which reads the file whole to find the name on its line.
      **Settled:** at most `DEFAULT_MAX_FILE_SIZE` (8 MiB), as the symbol index has; a larger one is left out with the
      message. An open document answers from its own text, whatever its size.
@@ -25,7 +25,7 @@ so that nothing in a project can hold pathlamp, take its memory or turn off the 
   4. **All rules of an ignore file can be dropped silently:** one that is too much for the library as one set has none
      (`secret.md` and then 12,000 lines `*xN*`). **Settled:** the rules are held in several sets, so that those that
      can hold do; what does not is said with the message.
-  5. **An ignore file that is there and cannot be read** (no permission; leased by another program for longer than pathlamp
+  5. **An ignore file or an `.editorconfig` that is there and cannot be read** (no permission; leased by another program for longer than pathlamp
      waits) counted as absent without a word. **Settled:** it is named as left out, with the reason. One that does not
      exist is silent.
   6. **The check `opened-files` misses** `use` lists over several lines, `pub(crate) use`, renamed imports,
@@ -43,22 +43,19 @@ so that nothing in a project can hold pathlamp, take its memory or turn off the 
     **In sets of at most 100 rules and 8 KiB of text** 4,000 cost at most 0.7 ms a name, and the worst of six other
     kinds of line 1.9 ms (5.5 ms for `*N*.rs` with names that end in `.rs`). A debug build takes about ten times as
     long. Without the limit, eight files at 128 KiB in such sets cost 16 ms a name: sets alone are not enough.
-* **What the search by halves reads** is a block of 64 KiB twice for each step: 3.0 MB for an ordinary file of 300 MB, 3.5 MB
-  for one of 2 GB. That is close to the 4 MiB, so what is counted should be the bytes gone through, or the blocks be
-  smaller.
-* **To settle: an unsorted `tags` file.** Up to 8 MiB it is read whole at each look-up and answers (`UNSORTED_LIMIT`,
-  documented, with a test); a larger one, so also one of 50 MB, has never answered, without a message. A budget of
-  4 MiB for each look-up would take the answer from those between 4 and 8 MiB. The tests keep what is today. Proposed:
-  the budget of a look-up in an unsorted file is `UNSORTED_LIMIT`.
-* **To settle: many tags for one name.** Each file is at most 8 MiB, but a look-up reads the files of up to 200 tags and
-  keeps them all: 200 sparse files of 8 MiB, which a clone holds in some kilobytes, took 1.6 GB and 13 s on the main
-  loop in a debug build. There is no test for it. Proposed: a limit on the bytes of one look-up, such as 32 MiB, with
-  the message.
-* **To settle: `fs.list` with `ignore=true`** answers on the main loop and reads the ignore files there. With the limits
-  it costs up to 0.5 s for the rules and mostly under 2 ms for each name, in a release build.
-* `hash_of_file` in `crates/pathlamp-fs/src/watch.rs`, the other place that reads without a limit, is for documents that
-  the reader opened. It can take all memory when such a file has grown or been exchanged since; the reload that
-  follows reads it whole as well. The hash needs no more than a block at a time.
+* **Settled after the tests, 2026-12-27:**
+  * **The budget is 8 MiB of bytes read**, not 4 MiB: an unsorted `tags` file of up to 8 MiB is read whole at each look-up
+    and goes on to answer, one of exactly 8 MiB too. The search by halves reads a block of 64 KiB twice for each step:
+    3.0 MB for an ordinary file of 300 MB, 3.5 MB for one of 2 GB. An unsorted file above 8 MiB has never had an answer;
+    now the message says so.
+  * **The source files that one look-up reads for its tags are at most 32 MiB together.** What is above is not read, and each
+    such file is said to be left out. 200 sparse files of 8 MiB, which a clone holds in some kilobytes, took 1.6 GB and
+    13 s on the main loop in a debug build.
+  * **An `.editorconfig` that may not be read, or whose lease is kept, is named** as the ignore files are.
+  * **`hash_of_file`** in `crates/pathlamp-fs/src/watch.rs`, the other place that reads without a limit, hashes by blocks and
+    holds no whole file; no call with `u64::MAX` is left. That it takes little memory has no test: it would need a
+    program that watches a file while this grows. A guard has the hash be that of the bytes, in files of about a block.
+  * `fs.list` with `ignore=true` reads the rules on the main loop: a story of its own, list-rules-beside-the-loop.
 * A guard of project-files-looked-at-first said that none of 65,536 rules `*` holds. It is changed: they leave everything
   out, with the message.
 * **For a patch release from v0.2.0:** 1, 2 and the job of 3 are in code that 0.2.0 has nearly as it is
@@ -71,6 +68,8 @@ so that nothing in a project can hold pathlamp, take its memory or turn off the 
 - [ ] `sym.definition` answers in little time and memory when `tags` is sparse and huge, with the hole in the header, after
       it, in the middle of the sorted lines, or with no line ending at all; the message names the file once. A sorted file
       of hundreds of MB, one with some lines that are too long, and an unsorted one of up to 8 MiB answer as before.
+- [ ] An unsorted `tags` file above 8 MiB gives no answer and one message.
+- [ ] The files that one look-up reads for its tags are at most 32 MiB together, and those left out are named.
 - [ ] A tag that names a file above 8 MiB gives no candidate and one message; one of exactly 8 MiB, and an open document of
       any size, are candidates.
 - [ ] `search.tree`, `search.files` and `fs.list` below eight nested ignore files full of rules with wildcards answer in
@@ -79,7 +78,7 @@ so that nothing in a project can hold pathlamp, take its memory or turn off the 
 - [ ] `search.tree` returns its handle before any ignore file is read; `also` in the job's result is as before.
 - [ ] A plain rule holds whatever the other lines of its file are; which rule wins does not depend on the sets; no rule is
       left out without the message.
-- [ ] An ignore file that may not be read, or whose lease is kept, is named with the reason; one that does not exist, and a
+- [ ] An ignore file or an `.editorconfig` that may not be read, or whose lease is kept, is named with the reason; one that does not exist, and a
       directory that cannot be looked into, are silent.
 - [ ] The check `opened-files` finds each of the forms above, and the workspace passes it.
 
