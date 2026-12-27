@@ -41,13 +41,20 @@ fn run(s: &[u8], is: impl Fn(u8) -> bool) -> usize {
     s.iter().take_while(|&&b| is(b)).count()
 }
 
-/// Whether `b` is a blank to the parser.
+/// Whether `b` is a blank to the parser, at the ends of a line and of an
+/// address without brackets.
 pub(crate) fn is_blank(b: u8) -> bool {
+    matches!(b, b' ' | b'\t' | b'\n' | b'\r')
+}
+
+/// Whether `b` is a blank within a tag and the target of a link: a vertical tab
+/// and a form feed are too.
+fn is_blank_in_markup(b: u8) -> bool {
     matches!(b, b' ' | b'\t'..=b'\r')
 }
 
 fn blanks(s: &[u8]) -> usize {
-    run(s, is_blank)
+    run(s, is_blank_in_markup)
 }
 
 /// An address with its scheme, after the `<`.
@@ -178,7 +185,9 @@ fn attribute(s: &[u8]) -> Option<Option<usize>> {
             s.get(value + 1 + text)?;
             text + 2
         }
-        _ => run(&s[value..], |b| !is_blank(b) && !b"\"'=<>`".contains(&b)),
+        _ => run(&s[value..], |b| {
+            !is_blank_in_markup(b) && !b"\"'=<>`".contains(&b)
+        }),
     };
     (len > 0).then_some(Some(value + len))
 }
@@ -372,7 +381,7 @@ mod tests {
         #[test]
         fn an_angle_bracket_is_read_as_comrak_reads_it(
             pieces in prop::collection::vec(prop::sample::select(&[
-                "b", "B1", " ", " ", "\t", "/", ">", ">", "=", "\"", "'", "!", "!--", "--",
+                "b", "B1", " ", " ", "\t", "\x0b", "\x0c", "/", ">", ">", "=", "\"", "'", "!", "!--", "--",
                 "-", "?", "[CDATA[", "[cData[", "]", "]]>", "-->", "?>", "http:", "x@y", ".z", "é",
                 "$", "_", ":", "\\", "<", "`",
             ][..]), 0..10),
@@ -384,7 +393,7 @@ mod tests {
         #[test]
         fn a_target_is_read_as_comrak_reads_it(
             pieces in prop::collection::vec(prop::sample::select(&[
-                "u", " ", " ", "\"", "\"", "'", "(", ")", ")", "\\", "<", ">", "$", "é", "\t",
+                "u", " ", " ", "\x0b", "\x0c", "\"", "\"", "'", "(", ")", ")", "\\", "<", ">", "$", "é", "\t",
             ][..]), 0..12),
         ) {
             let s = format!("[a]({}", pieces.concat());

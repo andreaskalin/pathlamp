@@ -304,6 +304,8 @@ impl Ctx<'_> {
     fn plain_text(&self, node: Node<'_>) -> String {
         let mut out = String::new();
         let mut open = None;
+        // Where the leaves so far end.
+        let mut floor = 0;
         for n in node.descendants().skip(1) {
             let ast = n.data.borrow();
             let offsets = self.offsets(ast.sourcepos);
@@ -312,10 +314,11 @@ impl Ctx<'_> {
             }
             match &ast.value {
                 NodeValue::Text(t) => {
-                    let floor = open.map_or(0, |open: &Formula| open.source.end);
+                    let floor = open.map_or(floor, |open: &Formula| floor.max(open.source.end));
+                    let start = self.include_escape(offsets.0, floor).max(floor);
                     let range = Range {
-                        start: self.pos(offsets.0.max(floor)),
-                        end: self.pos(offsets.1.max(floor)),
+                        start: self.pos(start),
+                        end: self.pos(offsets.1.max(start)),
                     };
                     let text = self.text_of(n, t);
                     self.pieces(&text, range, &mut open, &mut |piece| match piece {
@@ -326,8 +329,9 @@ impl Ctx<'_> {
                 NodeValue::Code(c) => out.push_str(&self.written(&c.literal)),
                 NodeValue::HtmlInline(h) => out.push_str(&self.written(h)),
                 NodeValue::SoftBreak | NodeValue::LineBreak => out.push('\n'),
-                _ => {}
+                _ => continue,
             }
+            floor = floor.max(offsets.1);
         }
         out
     }

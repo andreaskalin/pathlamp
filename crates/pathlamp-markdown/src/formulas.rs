@@ -36,6 +36,8 @@
 //! * A link that is found by its own text, `[$x$]` with a `[$x$]: /url`
 //!   somewhere, and a footnote `[^$x$]`, keep their text as it is: the dollar
 //!   signs are the label's.
+//! * A formula with a square bracket in what would be the label of a link
+//!   definition or a footnote without that bracket: `[$[0,1]$]: x`.
 //! * A formula with a backtick, in a line that starts with three: that line
 //!   would be a fence without it.
 //! * A formula in a word with eight addresses before it that are none, such as
@@ -189,7 +191,7 @@ pub(crate) fn find(ctx: &Ctx<'_>, s: &str, root: Node<'_>) -> Vec<Formula> {
             continue;
         };
         let labels = labels.get_or_insert_with(|| Labels::below(root));
-        for found in Reader::new(&text.text, labels).formulas() {
+        for found in text.formulas(labels) {
             let formula = text.formula(ctx, s, &found, stand_in);
             // They are in order, unless the parser gives a wrong place.
             if out
@@ -320,6 +322,8 @@ pub(crate) fn of_fence(ctx: &Ctx<'_>, node: Node<'_>, source: Range<usize>) -> V
 /// what is before them, and an escaped bar in a table as a bar.
 struct Text {
     text: String,
+    /// Whether link definitions can be in it.
+    can_define: bool,
     /// Offsets in `text` and what they are in the file, where the difference
     /// of the two is another than before.
     places: Vec<(usize, usize)>,
@@ -349,8 +353,13 @@ impl Text {
         end -= written.len() - written.trim_end_matches(blank).len();
 
         let has_bars = is_cell || is_above_table(node);
+        let can_define = match &ast.value {
+            NodeValue::Heading(heading) => heading.setext,
+            _ => !is_cell,
+        };
         let mut out = Text {
             text: String::with_capacity(end - start),
+            can_define,
             places: Vec::new(),
         };
         let mut around = None;
@@ -364,6 +373,21 @@ impl Text {
             out.push(s, from..to, has_bars);
         }
         Some(out)
+    }
+
+    /// The formulas in the text. None is in the brackets at the start of a line
+    /// that would be the label of a link definition or of a footnote with the
+    /// image of a formula, and are none with its brackets.
+    fn formulas(&self, labels: &Labels) -> Vec<Found> {
+        let mut reader = Reader::new(&self.text, labels);
+        reader.read();
+        if self.can_define && !reader.no_labels.is_empty() {
+            let not_in = std::mem::take(&mut reader.no_labels);
+            reader = Reader::new(&self.text, labels);
+            reader.not_in = not_in;
+            reader.read();
+        }
+        reader.found
     }
 
     /// Adds the line `s[line]`.
@@ -614,6 +638,10 @@ struct Reader<'t> {
     closers: [Option<usize>; 2],
     /// The last word that seemed to have an address in it.
     word: Word,
+    /// What is in brackets that must not be a label, in order.
+    no_labels: Vec<Range<usize>>,
+    /// Where no formula may start, in order.
+    not_in: Vec<Range<usize>>,
     /// How far line endings were looked for, and the start of the line there.
     line: (usize, usize),
     found: Vec<Found>,
@@ -633,12 +661,15 @@ impl<'t> Reader<'t> {
             ticks: None,
             closers: [Some(0); 2],
             word: Word::default(),
+            no_labels: Vec::new(),
+            not_in: Vec::new(),
             line: (0, 0),
             found: Vec::new(),
         }
     }
 
-    fn formulas(mut self) -> Vec<Found> {
+    /// Reads the text up to where no formula can be any more.
+    fn read(&mut self) {
         let last = self.text.rfind('$').unwrap_or(0);
         // What is found can still be the label of a link that ends after it.
         while self.at < last
@@ -667,7 +698,6 @@ impl<'t> Reader<'t> {
                 _ => self.at += 1,
             }
         }
-        self.found
     }
 
     /// The length of the run of the byte at `at`.
@@ -785,6 +815,14 @@ impl<'t> Reader<'t> {
         let dollars = self.run(start);
         let from = start + dollars;
         self.at = from;
+        let next = self.not_in.partition_point(|text| text.end <= start);
+        if self
+            .not_in
+            .get(next)
+            .is_some_and(|text| text.contains(&start))
+        {
+            return;
+        }
         let in_code = dollars == 1 && self.bytes.get(from) == Some(&b'`');
         let (tex, end) = if in_code {
             let ticks = self.run(from);
@@ -929,6 +967,25 @@ impl<'t> Reader<'t> {
         });
     }
 
+    /// Whether the text of `bracket`, which ends at `end`, is where a line
+    /// has the label of a definition, and is none for a bracket in a formula.
+    fn may_define(&self, bracket: Bracket, end: usize) -> bool {
+        let open = bracket.text - 1;
+        let in_formula = |found: &Found| {
+            found.all.start >= bracket.text && self.text[found.all.clone()].contains(['[', ']'])
+        };
+        self.bytes.get(end + 1) == Some(&b':')
+            && !bracket.is_image
+            && !bracket.has_after
+            && (open == 0 || self.bytes[open - 1] == b'\n')
+            && self
+                .found
+                .iter()
+                .rev()
+                .take_while(|f| f.all.start >= bracket.text)
+                .any(in_formula)
+    }
+
     fn close_bracket(&mut self) {
         let end = self.at;
         self.at += 1;
@@ -942,6 +999,9 @@ impl<'t> Reader<'t> {
             return;
         }
         let after = self.at;
+        if self.may_define(bracket, end) {
+            self.no_labels.push(bracket.text..end);
+        }
         let target = (self.bytes.get(after) == Some(&b'('))
             .then(|| reader::target(self.text, after))
             .flatten();
@@ -1081,7 +1141,8 @@ mod tests {
             pieces in prop::collection::vec(prop::sample::select(&[
                 "$", "$", "$", "$", " $", "$ ", "$$", "$$", "$`", "`$", "a", "b ", " ", " ",
                 "`", "`", "``", "\\", "\\|", "[", "[", "]", "](", "](u ", "](<", ")", "(", ">)",
-                "![", "[^", "[r]", "[^n]", "\"", "\"", "'", "<b ", "<b t=\"", "\">", ">", "<",
+                "![", "[^", "\\\\", "\\\\|", "]:", "]: x", "\n[", "\n[^", "\x0b", "\x0c", "&copy;", "$x$", "$a\nb$", "$[$",
+    "[r]", "[^n]", "\"", "\"", "'", "<b ", "<b t=\"", "\">", ">", "<",
                 "<!--", "-->", "<!X ", "<?", "?>", "<http:", "http://a.b/", "http://é", " www.a.b",
                 "@b.co", "&amp;", "*", "_", "**", "~~", "|", "\n", "\n", "\r\n", "\n\n", "\n> ",
                 "\n- ", "\n  ", "\n| h | i |\n|---|---|\n| ", " | ", "日", "e\u{301}", "\t", ".",
