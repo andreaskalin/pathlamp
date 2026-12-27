@@ -17,6 +17,9 @@ so that I can scroll past it, select it, copy it and search in it as in a drawn 
   * **The selection and the cursor are shown at the two edge columns only.** Both themes
     show them in reverse, and in kitty a formula in the text's colour on reversed cells was
     all but invisible, whether placed over or under the text.
+* **Settled when the tests were read, 2026-12-27:** scrolled sideways, only a picture wider than the window is cut at the left, as only a line that does
+  not fit moves. A click on any row of a picture puts the cursor on its first row, as on a diagram. The selection and the column cursor are in reverse at the edge
+  columns; the line cursor is only bold in the dark theme, so there it is not seen on a picture, as it is not on a blank line: for Andreas's look in mathematics.
 * **Contract** (the orchestrator, before the tests), `docs/architecture.md`:
   * Layout: "`LayoutOptions::drawings` has by `DrawnId` (a block, and for a formula within a paragraph the
     place of its span in the block) a drawing: `Text`, the rows of a diagram, or `Picture`, a size

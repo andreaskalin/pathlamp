@@ -1,5 +1,6 @@
-//! Any search among drawn diagrams, with any motion, resize, reload and switch
-//! of the view between its steps (markdown 6, mermaid-source). Which blocks
+//! Any search among drawn diagrams and pictures of formulas, with any motion,
+//! resize, reload and switch of the view between its steps (markdown 6,
+//! mermaid-source and room-for-pictures). Which blocks
 //! are shown as their source follows from the commands alone, and what they
 //! answer: the model here knows nothing of the view. After a clear there is
 //! none.
@@ -16,15 +17,15 @@ use std::ops::Range;
 
 use draw_common::*;
 use drawn_search_common::*;
-use pathlamp_tui::EventLoop;
+use pathlamp_tui::{EventLoop, Size};
 use proptest::prelude::*;
 use serde_json::{Value, json};
 
-/// In the paragraphs and in the diagrams.
+/// In the paragraphs and in the drawings.
 const WORDS: [&str; 3] = ["ash", "elm", "oak"];
 
-const PATTERNS: [&str; 9] = [
-    "ash", "elm", "oak", "a", "flow", "mermaid", "Node1", "ash|Node", "nowhere",
+const PATTERNS: [&str; 10] = [
+    "ash", "elm", "oak", "a", "flow", "mermaid", "Node1", "ash|Node", "nowhere", "math",
 ];
 
 #[derive(Debug, Clone, Copy)]
@@ -32,34 +33,75 @@ enum Part {
     Paragraph(usize),
     /// Its word, and what its first line and the others begin with.
     Diagram(usize, &'static str, &'static str),
+    /// The same, the marks it is written between, and the size of its picture.
+    Formula(
+        usize,
+        &'static str,
+        &'static str,
+        (&'static str, &'static str),
+        (u16, u16),
+    ),
 }
 
-/// The text of `parts`, with the node `Node<n>.` in diagram `n` alone.
+/// The formula that is drawing `n`.
+fn tex_of(n: usize, word: usize) -> String {
+    format!("Node{n}. + {}", WORDS[word])
+}
+
+/// The picture of each formula of `parts`.
+fn pictures_of(parts: &[Part]) -> Pictures {
+    let pictures = Pictures::default();
+    let drawings = parts
+        .iter()
+        .filter(|part| !matches!(part, Part::Paragraph(_)));
+    for (n, part) in drawings.enumerate() {
+        if let Part::Formula(word, _, _, _, size) = *part {
+            pictures.put(&tex_of(n, word), size);
+        }
+    }
+    pictures
+}
+
+/// The text of `parts`, with `Node<n>.` in drawing `n` alone.
 fn text_of(parts: &[Part]) -> String {
     let mut diagrams = 0;
+    let prefixed = |lines: &str, first: &str, others: &str| -> String {
+        let lines = lines.lines().enumerate();
+        lines
+            .map(|(n, line)| format!("{}{line}\n", if n == 0 { first } else { others }))
+            .collect()
+    };
     let texts = parts.iter().map(|part| match *part {
         Part::Paragraph(word) => format!("the {} of a wood\n", WORDS[word]),
         Part::Diagram(word, first, others) => {
             let word = WORDS[word];
             let source = format!("flowchart TD\n    x[Node{diagrams}.] --> y[{word}]\n");
             diagrams += 1;
-            let lines = fenced(&source);
-            let lines = lines.lines().enumerate();
-            lines
-                .map(|(n, line)| format!("{}{line}\n", if n == 0 { first } else { others }))
-                .collect()
+            prefixed(&fenced(&source), first, others)
+        }
+        Part::Formula(word, first, others, (before, after), _) => {
+            let tex = tex_of(diagrams, word);
+            diagrams += 1;
+            prefixed(&format!("{before}{tex}{after}"), first, others)
         }
     });
     texts.collect::<Vec<_>>().join("\n")
 }
 
-/// The source of each diagram of `text`, its fences included.
+/// The source of each drawing of `text`, its fences or marks included.
 fn blocks(text: &str) -> Vec<Range<usize>> {
     let mut found = Vec::new();
     let mut rest = 0;
-    while let Some(at) = text[rest..].find("```mermaid") {
+    while let Some(at) = text[rest..]
+        .find("```")
+        .into_iter()
+        .chain(text[rest..].find("$$"))
+        .min()
+    {
         let start = rest + at;
-        let end = start + 3 + text[start + 3..].find("```").unwrap() + 3;
+        let marks = &text[start..start + if text[start..].starts_with('$') { 2 } else { 3 }];
+        let inside = start + marks.len();
+        let end = inside + text[inside..].find(marks).unwrap() + marks.len();
         found.push(start..end);
         rest = end;
     }
@@ -158,11 +200,31 @@ impl Model {
     }
 }
 
-/// The rows of the document with their marks, and where the reader is in it.
+/// How drawing `n` of `text` is on the screen.
+fn shown(view: &mut EventLoop, text: &str, n: usize) -> As {
+    let name = format!("Node{n}.");
+    if text[blocks(text)[n].clone()].starts_with("```mermaid") {
+        return node(view, &name);
+    }
+    let picture = pictures_on(view)
+        .iter()
+        .any(|picture| picture.tex.starts_with(&name));
+    let source = body(view)
+        .iter()
+        .any(|row| row.contains(&format!("{name} + ")));
+    match (source, picture) {
+        (true, false) => As::Source,
+        (false, true) => As::Drawing,
+        (false, false) => As::Nowhere,
+        (true, true) => panic!("{name} is shown twice"),
+    }
+}
+
+/// The rows of the document with their marks and pictures, and where the reader is in it.
 fn place(view: &mut EventLoop) -> impl PartialEq + std::fmt::Debug + use<> {
     let marked = marks(view);
     let at = (cursor(view), screen_row(view), top(view), location(view));
-    (body(view), marked, at)
+    (body(view), marked, pictures_on(view), at)
 }
 
 struct Case {
@@ -171,11 +233,19 @@ struct Case {
 }
 
 impl Case {
-    fn new(text: &str, height: u16) -> Case {
+    fn new(parts: &[Part], height: u16) -> Case {
+        let text = text_of(parts);
+        let setup = Setup {
+            size: Size { width: 60, height },
+            pictures: Some(pictures_of(parts)),
+            ..Setup::default()
+        };
+        let mut v = viewer(&text, setup);
+        settle(&mut v.view);
         Case {
-            v: sized(text, 60, height),
+            v,
             model: Model {
-                text: text.to_owned(),
+                text,
                 ..Model::default()
             },
         }
@@ -321,7 +391,7 @@ impl Case {
         Ok(())
     }
 
-    /// Each diagram whose node is on the screen is shown as the model says.
+    /// Each drawing that is on the screen is shown as the model says.
     fn compare(&mut self, after: &str) -> Result<(), TestCaseError> {
         settle(&mut self.v.view);
         if self.model.written || self.model.undrawn {
@@ -333,7 +403,7 @@ impl Case {
             } else {
                 As::Drawing
             };
-            let shown = node(&mut self.v.view, &format!("Node{n}."));
+            let shown = shown(&mut self.v.view, &self.model.text, n);
             prop_assert!(
                 shown == expected || shown == As::Nowhere,
                 "{after}: diagram {n} is {shown:?}: {:#?}",
@@ -357,7 +427,7 @@ impl Case {
         self.v.view.resized(200);
         settle(&mut self.v.view);
         for n in 0..blocks(&self.model.text).len() {
-            let shown = node(&mut self.v.view, &format!("Node{n}."));
+            let shown = shown(&mut self.v.view, &self.model.text, n);
             prop_assert_eq!(shown, As::Drawing, "diagram {} at the end", n);
         }
         Ok(())
@@ -376,11 +446,24 @@ impl Resized for EventLoop {
 }
 
 fn parts() -> impl Strategy<Value = Vec<Part>> {
-    let inside = prop::sample::select(vec![("", ""), ("- ", "  "), ("> ", "> ")]);
+    let inside = || prop::sample::select(vec![("", ""), ("- ", "  "), ("> ", "> ")]);
     let diagram =
-        (0..3usize, inside).prop_map(|(w, (first, others))| Part::Diagram(w, first, others));
+        (0..3usize, inside()).prop_map(|(w, (first, others))| Part::Diagram(w, first, others));
+    let marks = vec![("$$", "$$"), ("$$\n", "\n$$"), ("```math\n", "\n```")];
+    let formula = (
+        0..3usize,
+        inside(),
+        prop::sample::select(marks),
+        (1..30u16, 1..8u16),
+    );
+    let formula = formula.prop_map(|(word, (first, others), marks, size)| {
+        Part::Formula(word, first, others, marks, size)
+    });
     let paragraph = (0..3usize).prop_map(Part::Paragraph);
-    prop::collection::vec(prop_oneof![3 => paragraph, 2 => diagram], 2..12)
+    prop::collection::vec(
+        prop_oneof![3 => paragraph, 1 => diagram, 2 => formula],
+        2..12,
+    )
 }
 
 proptest! {
@@ -396,7 +479,7 @@ proptest! {
         height in 10u16..60,
         steps in prop::collection::vec(step(), 1..16),
     ) {
-        let mut case = Case::new(&text_of(&parts), height);
+        let mut case = Case::new(&parts, height);
         for step in &steps {
             case.take(step)?;
             case.compare(&format!("after {step:?}"))?;

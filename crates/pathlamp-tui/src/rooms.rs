@@ -1,23 +1,73 @@
 //! The rooms of a document's pictures on a rendered screen.
 //!
+//! Where the room of a block is follows from the layout
+//! ([`ViewState::rooms_on_screen`]): its lines say which row of the picture
+//! they are (`Line::picture`).
+//!
 //! Each cell of a room gets a mark in the place of the text there
 //! ([`Rooms::mark`]). Whatever is drawn over it later (the label of a hint,
 //! a prompt, a finder, a message) takes the mark away and need not know of
 //! pictures. Last, [`Rooms::cut`] gathers the cells that still have it into
 //! rectangles, one [`Placement`] each, and makes them blanks: a text in a
-//! cell under a picture shows through it.
+//! cell under a picture shows through it. What is painted on the cells of a
+//! source offset leaves the marked ones alone ([`is_marked`]), so a selection
+//! and the cursor are seen at the blank columns beside a picture, and on all
+//! of a room whose picture is not there.
 
 use std::ops::Range;
 
+use pathlamp_layout::Drawing;
 use pathlamp_term::pictures::{Part, Picture, Placement};
-use ratatui::buffer::{Buffer, CellWidth};
+use ratatui::buffer::{Buffer, Cell, CellWidth};
 use ratatui::layout::Rect;
 
+use crate::view::ViewState;
 use crate::{Room, Screen};
 
 /// The symbol of a cell of a room: a control character, which a buffer
 /// takes from no text. One column wide.
 const MARK: &str = "\u{80}";
+
+/// Whether `cell` is of a room, and nothing was drawn over it.
+pub(crate) fn is_marked(cell: &Cell) -> bool {
+    cell.symbol() == MARK
+}
+
+impl ViewState {
+    /// The rooms with a picture that have a line on the first `rows` rows of
+    /// the document area, whose text has `avail` columns, and those that were
+    /// given ([`ViewState::rooms`]).
+    pub(crate) fn rooms_on_screen(&self, rows: u16, avail: usize) -> Vec<Room> {
+        let area = self.area();
+        let lines = area.layout.lines.iter().skip(area.top);
+        let found = (0..rows).zip(lines).filter_map(|(y, line)| {
+            let on = line.picture.as_ref()?;
+            // The first line of a room that is on the screen tells it all.
+            if y > 0 && on.row > 0 {
+                return None;
+            }
+            let Some(Drawing::Picture(size)) = area.options.drawings.get(&on.of) else {
+                return None;
+            };
+            let [_, scrolled] = area.shown_columns(line, avail);
+            let size = size.bounded();
+            let from = if scrolled.is_empty() {
+                0
+            } else {
+                scrolled.start
+            };
+            let cells = |at: usize| i32::try_from(at).unwrap_or(i32::MAX);
+            Some(Room {
+                picture: self.picture_of(&on.of)?,
+                x: cells(on.col) - cells(from),
+                y: i32::from(y) - cells(on.row),
+                cols: size.cols,
+                rows: size.rows,
+            })
+        });
+        found.chain(self.rooms().iter().cloned()).collect()
+    }
+}
 
 /// The rooms that are seen on a screen.
 pub(crate) struct Rooms<'a>(Vec<Seen<'a>>);
@@ -114,7 +164,7 @@ fn take_marked(screen: &mut Screen, area: Rect) -> Vec<Rect> {
         let mut x = area.left();
         while x < area.right() {
             let start = x;
-            while x < area.right() && screen.buffer[(x, y)].symbol() == MARK {
+            while x < area.right() && is_marked(&screen.buffer[(x, y)]) {
                 screen.blank(x, y);
                 x += 1;
             }

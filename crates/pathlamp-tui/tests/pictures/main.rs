@@ -6,6 +6,7 @@
 
 mod client;
 mod common;
+mod formulas;
 mod looping;
 #[path = "../no_watch/mod.rs"]
 mod no_watch;
