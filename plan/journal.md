@@ -12,6 +12,11 @@ were open then and are done now: the plan's checkboxes and
 
 ## Sessions
 
+**2026-12-27, night. A job that fails says why.** Merged together: **failed-git-job-says-so** (the message line tells it, for every job that the reader started),
+**git-child-keeps-the-output** (a program that git left behind holds its job for two seconds at most), **wide-cell-beside-many-columns** (a quarter to a sixth of the memory),
+**first-line-copied-without-its-mark**, and the workflow of **suite-fits-the-runners-disk**, which waits for a run on GitHub. The review of search-shows-a-far-hit, by random walks
+against `main`, found two faults of the change; they are being mended. The machine ran out of memory at 19:43 UTC by a probe without a limit: probes have one now.
+
 **2026-12-27, evening. Neither git nor another program's file holds pathlamp.** Merged together: **git-waits-on-a-pipe** (a git that gets no
 further is ended, and none is left when pathlamp ends, however it ends), **leased-document-in-time** (a file that another program holds
 is waited for two seconds, not 45), **prefix-tags-on-one-line**, **code-behind-a-byte-order-mark** and **copy-advice-over-ssh** (on a Mac over ssh the

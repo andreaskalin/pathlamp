@@ -252,3 +252,15 @@ fn a_placement_cut_off_may_be_shown() {
     terminal.feed(b"\x1b\\");
     assert_eq!(terminal.shown().len(), 1);
 }
+
+/// It is asked before anything is sent, and is to be answered.
+#[test]
+fn the_question_whether_pictures_are_shown_is_no_fault_but_within_a_picture() {
+    let question = b"\x1b_Gi=31,a=q,t=d,f=24,s=1,v=1;AAAA\x1b\\";
+    let mut terminal = Terminal::after((10, 20), question);
+    assert!(terminal.is_clean());
+    assert_eq!(terminal.faults(), [] as [&str; 0]);
+    terminal.feed(b"\x1b_Gq=2,a=t,f=100,i=7,m=1;AAAA\x1b\\");
+    terminal.feed(question);
+    assert!(!terminal.faults().is_empty());
+}

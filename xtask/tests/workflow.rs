@@ -92,6 +92,10 @@ fn every_action_is_pinned_by_a_full_commit_sha_with_a_version_comment() {
     assert!(seen > 0);
 }
 
+/// The last step of a Linux job that runs the suite, so that a disk that
+/// gets full is seen before it is.
+const FREE_DISK: &str = "df -h .";
+
 #[test]
 fn the_native_jobs_run_the_full_suite_on_arm64_linux_and_macos() {
     let jobs = file()["jobs"].clone();
@@ -107,7 +111,10 @@ fn the_native_jobs_run_the_full_suite_on_arm64_linux_and_macos() {
             job["continue-on-error"].is_badvalue() || names_its_story(name),
             "{name} may fail only with a comment naming its bug story"
         );
-        let runs = runs(job);
+        let mut runs = runs(job);
+        if name.starts_with("linux") {
+            assert_eq!(runs.pop().as_deref(), Some(FREE_DISK), "{name}");
+        }
         assert_eq!(
             runs.last().map(String::as_str),
             Some("cargo xtask ci"),
@@ -217,23 +224,20 @@ fn the_toolchain_lists_the_targets_of_the_cross_lints() {
 #[test]
 fn linux_glibc_runs_the_smoke_after_the_suite() {
     let runs = runs(&file()["jobs"]["linux-glibc"]);
-    assert_eq!(
-        runs.last().map(String::as_str),
-        Some("cargo xtask smoke"),
+    assert!(
+        runs.ends_with(&["cargo xtask smoke".to_owned(), FREE_DISK.to_owned()]),
         "{runs:?}"
     );
 }
 
 /// The shared runners of the earlier CI ran out of disk (pipelines 9
-/// and 10).
+/// and 10), and so did GitHub's.
 #[test]
-fn the_builds_keep_no_incremental_caches_and_line_tables_only() {
+fn the_builds_keep_no_incremental_caches_no_debug_information_and_no_symbols() {
     let env = file()["env"].clone();
     assert_eq!(env["CARGO_INCREMENTAL"].as_str(), Some("0"));
-    assert_eq!(
-        env["CARGO_PROFILE_DEV_DEBUG"].as_str(),
-        Some("line-tables-only")
-    );
+    assert_eq!(env["CARGO_PROFILE_DEV_DEBUG"].as_str(), Some("0"));
+    assert_eq!(env["CARGO_PROFILE_TEST_STRIP"].as_str(), Some("symbols"));
 }
 
 #[test]

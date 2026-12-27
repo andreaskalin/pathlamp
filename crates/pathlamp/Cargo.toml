@@ -38,8 +38,11 @@ serde_json.workspace = true
 
 [features]
 # On by default (P81): `cargo install pathlamp` has the tree-sitter
-# symbols. `--no-default-features` builds without them, and without C.
-default = ["tree-sitter"]
+# symbols and draws formulas. `--no-default-features` builds without
+# both, and without C.
+default = ["pictures", "tree-sitter"]
+# What draws formulas (pathlamp-draw's feature).
+pictures = ["pathlamp-core/pictures", "pathlamp-tui/pictures"]
 # The tree-sitter symbol source (pathlamp-index's feature).
 tree-sitter = ["pathlamp-core/tree-sitter"]
 

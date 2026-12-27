@@ -17,7 +17,7 @@ and RustSec, draft in `untracked/security-2026-12-27/notice-draft.md`). Andreas 
 * Every probe and test gets a HOME and XDG folders of its own.
 
 **The security stories stay with the orchestrating session** ("Pathlamp session orchestration"); the 0.3 session is back since 08:20
-UTC and has the rest of release 5. Last full `ci` of this session: 10daff0e, 12-27, 17:11 UTC.
+UTC and has the rest of release 5. Last full `ci` of this session: dff70d5a, 12-27, 21:22 UTC.
 
 **Two sessions work here.** The other one has 0.4; its state is in
 `plan/markdown/milestone-6-diagrams-maths-images/notes.md` (its name may change: see `ListAgents`):
@@ -44,14 +44,13 @@ history, `main` merged in, `red` and full `ci`, merge, "Verified" paragraph, pus
 * **Phases 1 to 4 (0.2) are closed.** Phase 5 (0.3) has release 4 (installing without cargo), release 5
   (after 0.2.0; **new findings go there**) and term 6 (platforms) open.
 * **In progress, worktrees in `../pathlamp-wt/`:**
-  * `search-far-hit` (search-shows-a-far-hit): tests written, some never compiled; the test writer compiles, sees red and commits. All
-    questions are settled in the story. Its prototype (`~/.claude/jobs/73a2bd37/tmp/far-hit/prototype.patch`) is throwaway. Then `red`, an implementer, an opus review.
-  * `runner-disk` (suite-fits-the-runners-disk): built, xtask's tests pass; goes into the next full `ci`, then waits for a run on GitHub.
-  * `wide-cell` (wide-cell-beside-many-columns): a test writer measures first whether the story is still worth it.
+  * `search-far-hit` (search-shows-a-far-hit): built; an opus review with random walks found faults F1 to F3 (scroll lost by `view.format` twice, wrong column in formatted data,
+    stale scroll after a switch in a typed search), its implementer mends them and merges `main` in. Then: the rest of the review (a slow frame F4, differences F5 without a search; walkers in
+    `~/.claude/jobs/73a2bd37/tmp/far-hit-review`), the sentence for `docs/command-signatures.md` (a search scrolls sideways to its hit, `nav.goto` does not), `ci`.
   * A mutation test of pathlamp-term, stopped now, in `mutants`: `untracked/mutants-2026-12-27-term/run.sh`, 14 parts, `progress.txt`; make a file
     `stop` there before a `ci` or a series of `red`, wait for the part to end, and start it again after.
   * No report from an agent? See `git log` and `git status` in its worktree, and start a new one on the story file.
-* **Ready to do, release 5:** kept-lines-are-moved, git-child-keeps-the-output (settled), first-line-copied-without-its-mark, failed-git-job-says-so, interrupt-gives-the-terminal-back, document-shared-with-the-view, large-file-parsed-beside-the-loop (contracts to settle), code-spans-after-an-open-one;
+* **Ready to do, release 5:** kept-lines-are-moved, interrupt-gives-the-terminal-back, document-shared-with-the-view, large-file-parsed-beside-the-loop (contracts to settle);
   long-list-measured, two-letter-hint-cut,
   blank-past-column-65535 (probably mended by wrap-off-in-results: test it),
   code-span-places-crlf, back-to-the-row-in-a-changed-file,
@@ -59,7 +58,8 @@ history, `main` merged in, `red` and full `ci`, merge, "Verified" paragraph, pus
   heading-letter-over-reload, prompt-over-several-reloads, long-line-reload-cost, click-keeps-the-view,
   undrawn-match-in-a-tall-row, empty-list-asks-its-project, history-pane-current-line, command-line-history-kept, tmux-buffer-left-behind, tab-selects-what-is-seen,
   copy-ends-with-the-whole-pair, record-leftovers, page-down-in-a-large-markdown, switch-keeps-the-screen, prompt-over-a-record and filter-key-in-vi (last).
-* **Waiting for CI runs:** copy-advice-over-ssh and the macOS part of git-waits-on-a-pipe (merged; the job `macos`); long-line-budgets-on-runners (five in a row, from the first run on
+* **Waits for comrak 1.5.0** (mended there): code-spans-after-an-open-one.
+* **Waiting for CI runs:** suite-fits-the-runners-disk (merged; the three Linux jobs); copy-advice-over-ssh and the macOS part of git-waits-on-a-pipe and git-child-keeps-the-output (merged; the job `macos`); long-line-budgets-on-runners (five in a row, from the first run on
   `main` after 2026-12-25); tags-hostile-on-runners (five in a row, from run 51637303209); daily-ci-only-after-a-change (one full run, one skipped); continued-without-a-stop (a look in zellij: Andreas);
   stdin-pipe-test-macos (one on an arm64 Mac).
 * **For Andreas to try:** `untracked/demos-2026-12-26.md`, ten minutes. When it suits: codegraph on
@@ -77,7 +77,7 @@ history, `main` merged in, `red` and full `ci`, merge, "Verified" paragraph, pus
    search-only-what-is-shown.
 3. The ready list, in its order.
 4. `cargo mutants` over release 2's and term 5's changed code: never run as a whole.
-5. Weekly stress: next due 2026-12-30.
+5. Weekly stress: next due 2026-12-30. Watch `format_large_job.rs`: it stalled once under load on 12-27, unexplained (each test has a real file watcher).
 6. A change to the view or the history is reviewed **before** its merge,
    with random sequences compared with `main`: each has found something.
 
@@ -85,7 +85,7 @@ history, `main` merged in, `red` and full `ci`, merge, "Verified" paragraph, pus
 
 * Run cargo and tests as `nice -n 19 ionice -c3 taskset -c 0-7,10-31`,
   with `TMPDIR=/var/tmp` in front. The prefix keeps
-  off the host's faulty CPUs 8 and 9. Brief agents the same.
+  off the host's faulty CPUs 8 and 9. Every probe and script under `prlimit --as` 4 GB and a timeout, big files in /var/tmp. Brief agents the same.
 * Andreas's `pathlamp` runs `~/devel/pathlamp/target/release/pathlamp`, the
   same path on the host: rebuild it here after merges.
 * **Disk:** a `ci` without debug information takes some 50 GB; `cargo xtask red` 1 to 4 since 820164ee, and needs no turn. Start one only with 120 GB

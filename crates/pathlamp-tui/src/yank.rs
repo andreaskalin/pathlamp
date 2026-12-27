@@ -275,7 +275,8 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              view the row the cursor is on, on a drawing the lines its \
              block is on, fences included), \
              sanitised as `doc.text` returns it, with no gutter, line \
-             number or frame. `link`: the focused link's target, not \
+             number or frame, and without the byte order mark a file starts \
+             with. `link`: the focused link's target, not \
              followed: an external URL as written, else the path \
              `nav.follow` would open, with `:LINE` when the link names a \
              line; error 1002 (view.no_link) with no link focused, 1001 \

@@ -40,6 +40,7 @@ use serde_json::{Value, json};
 use tui_input::{Input, InputRequest};
 use unicode_segmentation::UnicodeSegmentation;
 
+use crate::failed_jobs::started;
 use crate::indexing::{Noted, noted_answer};
 use crate::status::{clean, ellipsis, text_width, truncate_left};
 use crate::style::cell_style;
@@ -146,6 +147,9 @@ pub struct PromptState {
     /// What the line last run asked, when its answer was not complete
     /// ([`crate::indexing`]).
     asked: Option<Noted>,
+    /// The job that line has started, which the command does not answer
+    /// ([`crate::failed_jobs`]).
+    started: Option<String>,
 }
 
 /// The names of the `search.tree` options a project prompt has.
@@ -608,6 +612,7 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
         |ctx: &mut Context<'_, PromptState>, _: NoParams| {
             let line = ctx.state_mut().open_line()?;
             ctx.state_mut().asked = None;
+            ctx.state_mut().started = None;
             if ctx.state_mut().kind == PromptKind::Panes {
                 return panes::accept(ctx);
             }
@@ -633,9 +638,10 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             let ran = ctx.dispatch(&method, params.clone());
             let asked = noted_answer(&method, &params, &ran);
             match ran {
-                Ok(_) => {
+                Ok(answer) => {
                     let prompt = ctx.state_mut();
                     prompt.asked = asked;
+                    prompt.started = started(&method, &answer);
                     prompt.accept(&line);
                     mirror(ctx);
                     Ok(Accepted { job: None })
@@ -1079,6 +1085,11 @@ pub(crate) fn is_open(session: &mut Session) -> bool {
 /// not complete.
 pub(crate) fn take_asked(session: &mut Session) -> Option<Noted> {
     session.state_mut::<PromptState>()?.asked.take()
+}
+
+/// The job that the line `prompt.accept` last ran has started.
+pub(crate) fn take_started(session: &mut Session) -> Option<String> {
+    session.state_mut::<PromptState>()?.started.take()
 }
 
 /// Whether a search was accepted since this was last asked.

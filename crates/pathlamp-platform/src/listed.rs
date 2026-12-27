@@ -3,11 +3,13 @@
 //! [`spawn::end_listed`](crate::spawn::end_listed).
 //!
 //! A program is on the list from its start until its exit status is asked
-//! for, both under the lock of the list: until then its number is no other
-//! program's, so that a signal reaches nobody else.
+//! for, both under the lock of the list: until then its number, which is
+//! that of its group too, is no other's, so that a signal reaches nobody
+//! else. That a program has ended is seen without asking for the status, for
+//! something that it started may still be in the group.
 
 use std::io;
-use std::process::Child;
+use std::process::{Child, ExitStatus};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, MutexGuard, TryLockError};
 use std::time::{Duration, Instant};
@@ -56,16 +58,20 @@ impl Listed {
         Some(started)
     }
 
-    /// Whether the program `child`, which leads `group`, has ended; its
-    /// result is kept in `child`, and it is taken off the list. Never once
-    /// pathlamp is ending.
-    pub(crate) fn has_ended(&self, child: &mut Child, group: Option<u32>) -> io::Result<bool> {
+    /// Whether the program `child` has ended; it stays on the list. Never
+    /// once pathlamp is ending.
+    pub(crate) fn has_ended(&self, child: &mut Child) -> io::Result<bool> {
+        let _groups = self.lock();
+        Ok(!self.is_ending() && has_ended(child)?)
+    }
+
+    /// The exit status of the program `child`, which leads `group` and has
+    /// ended ([`has_ended`](Listed::has_ended)). It is taken off the list.
+    pub(crate) fn status(&self, child: &mut Child, group: Option<u32>) -> io::Result<ExitStatus> {
         let mut groups = self.lock();
-        if self.is_ending() || child.try_wait()?.is_none() {
-            return Ok(false);
-        }
+        let status = child.wait()?;
         groups.retain(|&listed| Some(listed) != group);
-        Ok(true)
+        Ok(status)
     }
 
     /// Ends every program on the list, and has no other one start.
@@ -104,6 +110,42 @@ impl Listed {
     pub(crate) fn groups(&self) -> Vec<u32> {
         self.lock().clone()
     }
+}
+
+/// Whether `child` has ended, without asking for its exit status: its
+/// number stays its own.
+#[cfg(unix)]
+fn has_ended(child: &mut Child) -> io::Result<bool> {
+    let mut seen = std::mem::MaybeUninit::<libc::siginfo_t>::zeroed();
+    let options = libc::WEXITED | libc::WNOHANG | libc::WNOWAIT;
+    loop {
+        // SAFETY: the call writes at most one `siginfo_t` through the
+        // pointer.
+        let result = unsafe {
+            libc::waitid(
+                libc::P_PID,
+                child.id() as libc::id_t,
+                seen.as_mut_ptr(),
+                options,
+            )
+        };
+        if result == 0 {
+            // SAFETY: plain numbers, which were zeroed, and written if the
+            // program has ended.
+            return Ok(unsafe { seen.assume_init() }.si_signo != 0);
+        }
+        let error = io::Error::last_os_error();
+        if error.kind() != io::ErrorKind::Interrupted {
+            return Err(error);
+        }
+    }
+}
+
+/// Whether `child` has ended. There are no groups here, and the number is
+/// its own for as long as pathlamp has the child open.
+#[cfg(not(unix))]
+fn has_ended(child: &mut Child) -> io::Result<bool> {
+    Ok(child.try_wait()?.is_some())
 }
 
 /// Asks everything in `group` to end, and insists with the program that

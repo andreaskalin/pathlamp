@@ -17,6 +17,9 @@ so that one stray pair of backticks does not spoil the rest of the paragraph.
 * **First question of the story:** whether a later comrak has it mended; else a
   way round it on our side that stays linear. A report to comrak is written under
   Andreas's name, so he decides about that.
+* **Answered 2026-12-27:** comrak mended it on its main branch, version 1.5.0, not released yet (1.4.0 is the newest on crates.io): once a search has
+  failed, later ones no longer overwrite the places it found. By reading, not tried. No report is needed. **Waits for comrak 1.5.0** on crates.io; then the story
+  is the update, these tests, and a look at what else 1.5.0 changes. A way round it here would be thrown away again.
 
 ## Acceptance criteria
 

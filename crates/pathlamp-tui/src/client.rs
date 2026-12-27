@@ -14,6 +14,12 @@
 //! `pathlamp-term`'s. A client whose terminal has no hyperlinks
 //! (`caps.osc8`) groups cells by style alone and writes no link.
 //!
+//! Each frame has the whole list of the pictures its screen shows
+//! ([`Frame::pictures`](pathlamp_term::frame::Frame::pictures)), and is
+//! written when only that has changed. The pictures themselves are sent
+//! between the frames (`Client::send`). A client whose terminal shows no
+//! pictures draws as if there were none.
+//!
 //! The two kinds of client share all of that and differ only in where
 //! the bytes go:
 //!
@@ -23,15 +29,19 @@
 //!   full redraw;
 //! * the virtual client ([`Client::new_virtual`]) draws into memory and
 //!   records every redraw as a [`Redraw`], which is what makes the loop
-//!   testable without a terminal, and what headless mode shows.
+//!   testable without a terminal, and what headless mode shows. It has a
+//!   picture engine of its own, which goes by the client's clock.
 
 use std::collections::BTreeSet;
 use std::io;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
 use pathlamp_term::frame::{self, Frame};
 use pathlamp_term::mouse::{self, Reporting};
-use pathlamp_term::{Background, Caps, ColorDepth, degrade, title};
+use pathlamp_term::pictures::{self, Next};
+use pathlamp_term::{Background, Caps, CellSize, ColorDepth, degrade, title};
 use pathlamp_theme::Style as ThemeStyle;
 use ratatui::buffer::{Buffer, Cell, CellDiffOption, CellWidth};
 
@@ -48,6 +58,42 @@ pub struct Redraw {
     pub lines: BTreeSet<u16>,
     /// The bytes a terminal would have been sent.
     pub bytes: Vec<u8>,
+    /// The bytes it would have been sent after them and before the next
+    /// redraw, by [`FrontEnd::between_frames`](pathlamp_core::runtime::FrontEnd::between_frames).
+    pub sent: Vec<u8>,
+}
+
+/// What a virtual client takes for the time: it stands still until it is
+/// moved on. A clone is the same clock.
+#[derive(Debug, Clone)]
+pub struct VirtualClock {
+    started: Instant,
+    /// In nanoseconds.
+    passed: Arc<AtomicU64>,
+}
+
+impl VirtualClock {
+    fn new() -> VirtualClock {
+        VirtualClock {
+            started: Instant::now(),
+            passed: Arc::default(),
+        }
+    }
+
+    /// Moves the clock on by `by`.
+    pub fn advance(&self, by: Duration) {
+        let by = u64::try_from(by.as_nanos()).unwrap_or(u64::MAX);
+        self.passed.fetch_add(by, Ordering::Relaxed);
+    }
+
+    /// What time it is.
+    pub fn now(&self) -> Instant {
+        self.started + self.passed()
+    }
+
+    fn passed(&self) -> Duration {
+        Duration::from_nanos(self.passed.load(Ordering::Relaxed))
+    }
 }
 
 /// How many of its most recent redraws the virtual client keeps.
@@ -59,6 +105,8 @@ struct Record {
     kept: Vec<Redraw>,
     made: usize,
     titles: Vec<String>,
+    /// What a terminal would have of the pictures.
+    pictures: pictures::Engine,
 }
 
 impl Record {
@@ -73,7 +121,7 @@ impl Record {
 
 enum Output {
     Terminal,
-    Virtual(Record),
+    Virtual(Box<Record>),
 }
 
 /// The last left click, for counting a multi-click.
@@ -98,12 +146,14 @@ pub struct Client {
     /// The frame on the screen, or `None` when nothing may be assumed
     /// about the screen.
     shown: Option<Screen>,
+    /// The size of a cell in that frame, as far as pictures go.
+    shown_cell: Option<CellSize>,
     /// Whether the virtual client's mouse reports; see
     /// [`Client::set_virtual_mouse`].
     virtual_mouse: bool,
     /// What the virtual client's clock says: it stands still until
     /// [`Client::advance_clock`].
-    virtual_time: Duration,
+    virtual_clock: VirtualClock,
     /// When the client was made: the terminal client's clock counts
     /// from here.
     started: Instant,
@@ -120,8 +170,9 @@ impl Client {
             caps,
             output: Output::Terminal,
             shown: None,
+            shown_cell: None,
             virtual_mouse: true,
-            virtual_time: Duration::ZERO,
+            virtual_clock: VirtualClock::new(),
             started: Instant::now(),
             last_click: None,
         }
@@ -132,10 +183,11 @@ impl Client {
         Client {
             background: caps.background,
             caps,
-            output: Output::Virtual(Record::default()),
+            output: Output::Virtual(Box::default()),
             shown: None,
+            shown_cell: None,
             virtual_mouse: true,
-            virtual_time: Duration::ZERO,
+            virtual_clock: VirtualClock::new(),
             started: Instant::now(),
             last_click: None,
         }
@@ -151,7 +203,12 @@ impl Client {
     /// Moves the virtual client's clock on by `by`. The terminal
     /// client's clock is the real one.
     pub fn advance_clock(&mut self, by: Duration) {
-        self.virtual_time += by;
+        self.virtual_clock.advance(by);
+    }
+
+    /// The clock [`Client::advance_clock`] moves on.
+    pub fn virtual_clock(&self) -> VirtualClock {
+        self.virtual_clock.clone()
     }
 
     /// The client's clock: time since it was made for the terminal
@@ -160,7 +217,7 @@ impl Client {
     pub(crate) fn now(&self) -> Duration {
         match self.output {
             Output::Terminal => self.started.elapsed(),
-            Output::Virtual(_) => self.virtual_time,
+            Output::Virtual(_) => self.virtual_clock.passed(),
         }
     }
 
@@ -276,7 +333,7 @@ impl Client {
     /// it is also one when nothing was shown before or the size changed.
     /// A frame without changes writes nothing.
     pub fn present(&mut self, next: impl Into<Screen>, full: bool) -> io::Result<()> {
-        let next = next.into();
+        let mut next = next.into();
         if matches!(self.output, Output::Terminal) {
             // Replies to queries upgrade the capabilities while the
             // client runs; a reply that does asks for a full redraw.
@@ -284,6 +341,11 @@ impl Client {
                 self.caps = caps;
             }
         }
+        let cell = self.caps.picture_cell();
+        if cell.is_none() {
+            next.drop_pictures();
+        }
+        let is_same_cell = std::mem::replace(&mut self.shown_cell, cell) == cell;
         // Without hyperlinks in the terminal no run is a link's: cells
         // are grouped by style alone, as a buffer's are.
         let linked = self.caps.osc8;
@@ -291,11 +353,13 @@ impl Client {
             .shown
             .take()
             .filter(|shown| shown.buffer.area == next.buffer.area);
+        let had = shown.as_ref().map_or(&[][..], Screen::pictures);
+        let same_pictures = had == next.pictures() && (is_same_cell || had.is_empty());
         let (full, runs) = match shown {
             Some(shown) if !full => (false, runs(changed(&shown, &next), &next, linked)),
             _ => (true, runs(all_cells(&next.buffer), &next, linked)),
         };
-        if runs.is_empty() {
+        if runs.is_empty() && same_pictures {
             self.shown = Some(next);
             return Ok(());
         }
@@ -306,23 +370,49 @@ impl Client {
             runs.iter().try_for_each(|run| match &run.link {
                 Some(uri) => frame.put_link(run.x, run.y, &run.text, &run.style, uri),
                 None => frame.put(run.x, run.y, &run.text, &run.style),
-            })
+            })?;
+            // Every frame has to say which it shows.
+            frame.pictures(next.pictures())
         };
         let drawn = match &mut self.output {
             Output::Terminal => frame::draw_terminal(&self.caps, paint)?,
             Output::Virtual(record) => {
                 let mut bytes = Vec::new();
-                frame::draw(&mut bytes, &self.caps, paint)?;
+                let now = self.virtual_clock.now();
+                frame::draw_with_pictures(
+                    &mut bytes,
+                    &self.caps,
+                    &mut record.pictures,
+                    now,
+                    paint,
+                )?;
                 record.push(Redraw {
                     full,
                     lines: runs.iter().map(|run| run.y).collect(),
                     bytes,
+                    sent: Vec::new(),
                 });
                 true
             }
         };
         self.shown = drawn.then_some(next);
         Ok(())
+    }
+
+    /// Sends some of the pictures that the terminal lacks, and says when it
+    /// wants to go on ([`pathlamp_term::pictures`]). What the virtual
+    /// client sends belongs to its last redraw.
+    pub(crate) fn send(&mut self) -> io::Result<Next> {
+        match &mut self.output {
+            Output::Terminal => pictures::send(),
+            Output::Virtual(record) => match record.kept.last_mut() {
+                Some(redraw) => {
+                    let now = || self.virtual_clock.now();
+                    record.pictures.send(&mut redraw.sent, &now)
+                }
+                None => Ok(Next::Idle),
+            },
+        }
     }
 }
 
@@ -408,4 +498,77 @@ fn runs(cells: Vec<(u16, u16, &Cell)>, screen: &Screen, linked: bool) -> Vec<Run
 
 fn cell_width(cell: &Cell) -> u16 {
     cell.cell_width().max(1)
+}
+
+#[cfg(test)]
+mod tests {
+    use pathlamp_term::pictures::{Part, Picture, Placement};
+    use pathlamp_term::{Images, Overrides, detect};
+    use ratatui::layout::Rect;
+
+    use super::*;
+
+    /// A client of a terminal with cells of 10 by 20 pixels.
+    fn client() -> Client {
+        let mut caps = detect(&|_| None, &Overrides::default()).caps;
+        caps.images = Images::Kitty;
+        caps.cell_size = Some(CellSize {
+            width: 10,
+            height: 20,
+        });
+        Client::new_virtual(caps)
+    }
+
+    /// A blank screen with a picture of 40 by 40 pixels, two cells by two of
+    /// it at the top left.
+    fn screen() -> Screen {
+        let mut screen = Screen::empty(Rect::new(0, 0, 8, 4));
+        screen.show_picture(Placement {
+            picture: Picture::new(vec![7; 100], 40, 40),
+            x: 0,
+            y: 0,
+            part: Part {
+                x: 0,
+                y: 0,
+                cols: 2,
+                rows: 2,
+            },
+        });
+        screen
+    }
+
+    fn last(client: &Client) -> String {
+        String::from_utf8(client.redraws().last().unwrap().bytes.clone()).unwrap()
+    }
+
+    /// The font has changed, and nothing else: the same cells of the picture
+    /// are other pixels of it.
+    #[test]
+    fn the_same_pictures_in_cells_of_another_size_are_placed_anew() {
+        let mut client = client();
+        let screen = screen();
+        client.present(screen.clone(), true).unwrap();
+        client.send().unwrap();
+        client.caps.cell_size = Some(CellSize {
+            width: 20,
+            height: 20,
+        });
+        client.present(screen, false).unwrap();
+        assert_eq!(client.redraw_count(), 2);
+        assert!(last(&client).contains("w=40,h=40,c=2,r=2"));
+    }
+
+    /// The terminal has answered after the first frame.
+    #[test]
+    fn a_picture_shown_before_the_cell_size_was_known_comes_once_it_is() {
+        let mut client = client();
+        let cell_size = client.caps.cell_size.take();
+        let screen = screen();
+        client.present(screen.clone(), true).unwrap();
+        assert_eq!(client.send().unwrap(), Next::Idle);
+        client.caps.cell_size = cell_size;
+        client.present(screen, false).unwrap();
+        client.send().unwrap();
+        assert!(client.redraws().last().unwrap().sent.starts_with(b"\x1b_G"));
+    }
 }

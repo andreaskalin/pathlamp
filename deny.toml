@@ -25,8 +25,14 @@ confidence-threshold = 0.93
 unused-allowed-license = "allow"
 # MPL-2.0 (tree-house, syntastica, nucleo, ...) is allowed only as a named
 # per-crate exception, e.g. `{ allow = ["MPL-2.0"], crate = "nucleo" }`.
-# There are none yet.
-exceptions = []
+# There are none of it yet.
+#
+# OFL-1.1 is the licence of the font in mathra, STIX Two Math, whose outlines
+# are in the binary. It is no licence of code, so it is allowed for the crate
+# that brings a font, by name.
+exceptions = [
+    { allow = ["OFL-1.1"], crate = "mathra" },
+]
 
 [bans]
 multiple-versions = "deny"
@@ -58,6 +64,14 @@ ignore = [
     # 1.x, or if pathlamp ever loads syntaxes or dumps at run time.
     # Decision P34 in docs/decisions.md (Andreas, 2026-10-05).
     { id = "RUSTSEC-2025-0141", reason = "bincode only decodes syntect dumps embedded at compile time; see the comment above" },
+    # ttf-parser is unmaintained, not vulnerable. mathra reads its font
+    # with it, for the outlines of a formula. Here it reads only that
+    # font, which is compiled into the binary, never one from a file or
+    # from the system. Goes when mathra changes, perhaps to `skrifa`.
+    # Revisit when a vulnerability is filed against it, or if pathlamp
+    # ever loads a font at run time. Decision P124 in
+    # docs/decisions.md (Andreas, 2026-12-27).
+    { id = "RUSTSEC-2026-0192", reason = "ttf-parser only reads the font built into mathra; see the comment above" },
 ]
 
 [sources]

@@ -224,7 +224,7 @@ fn tree_sitter_is_a_default_feature_of_the_binary_crate() {
         .lines()
         .find(|line| line.trim_start().starts_with("default"))
         .unwrap_or("");
-    assert_eq!(default.replace(' ', ""), r#"default=["tree-sitter"]"#);
+    assert!(default.contains(r#""tree-sitter""#), "{default}");
 }
 
 #[cfg(feature = "tree-sitter")]

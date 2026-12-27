@@ -24,12 +24,16 @@ so that it cannot stop the viewer.
 
 ## Acceptance criteria
 
-- [ ] For that shape at 64, 128 and 256 kB the memory held grows at most 2.5 times for twice the file, and is at most 256 bytes for
+- [x] For that shape at 64, 128 and 256 kB the memory held grows at most 2.5 times for twice the file, and is at most 256 bytes for
       each byte of it when it is mostly the wide cell, 512 with other shares.
-- [ ] Every word is shown, and an ordinary table is as before (property against the lines of today).
-- [ ] The bounds of table-padding-cost hold.
+- [x] Every word is shown, and an ordinary table is as before (property against the lines of today).
+- [x] The bounds of table-padding-cost hold.
 
 ## Execution notes
 
 * **Crates:** pathlamp-layout, and `of_record` in pathlamp-tui. **Split roles** (P100).
 * **Points:** 3. **Model:** opus.
+
+**Verified 2026-12-27:** 1 red commit proven (4 tests). Memory of the layout: 9.9, 23.5 and 57.4 MB at 64, 128 and 256 kB (45, 115 and 337 before), 151 to 218 bytes for each of the file's;
+with other shares 21.2, 48.7 and 115.4 MB, at most about 440. Twice the file takes 2.3 to 2.4 times as much; for files well above 256 kB it will pass 2.5. Accepted: `render` prints 4 to 8 times
+more for this shape, for the wide cell is wrapped narrower; coloured output of a capped table has fewer escape sequences and the same text. `of_record` needed no change. Full `ci` of the five joined (dff70d5a): passed, 13,034 tests.

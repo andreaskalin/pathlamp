@@ -120,23 +120,41 @@ fn deny_rejects_mpl_unless_the_crate_is_a_named_exception() {
 
     let path = scratch.0.path().join("deny.toml");
     let policy = fs::read_to_string(&path).unwrap();
-    let excepted = policy.replace(
-        "exceptions = []",
-        "exceptions = [{ allow = [\"MPL-2.0\"], crate = \"mpl-fixture\" }]",
+    // Beside the exceptions there are.
+    let excepted = policy.replacen(
+        "exceptions = [",
+        "exceptions = [\n{ allow = [\"MPL-2.0\"], crate = \"mpl-fixture\" },",
+        1,
     );
     assert_ne!(
         policy, excepted,
-        "real deny.toml must contain `exceptions = []`"
+        "real deny.toml must have `exceptions = [`"
     );
     fs::write(&path, excepted).unwrap();
     let out = scratch.xtask(&["deny", DENY_CHECKS[0], DENY_CHECKS[1]]);
     assert!(out.status.success(), "{}", all_output(&out));
 }
 
+/// The licence that mathra declares: its own, and that of the font in it.
+const WITH_A_FONT: &str = "(MIT OR Apache-2.0) AND OFL-1.1";
+
+/// The font's licence is let through for the crate that has the font, by
+/// name (P120), and for no other.
 #[test]
-fn real_deny_policy_has_no_exceptions_yet() {
-    let policy = fs::read_to_string(real_root().join("deny.toml")).unwrap();
-    assert!(policy.lines().any(|l| l.trim() == "exceptions = []"));
+fn deny_lets_the_licence_of_a_font_through_for_mathra_alone() {
+    for (name, passes) in [("mathra", true), ("font-fixture", false)] {
+        let scratch = Scratch::with_dependency(name, WITH_A_FONT);
+        // The exception may name the version too.
+        for file in ["dep/Cargo.toml", "Cargo.lock"] {
+            let path = scratch.0.path().join(file);
+            let text = fs::read_to_string(&path).unwrap();
+            fs::write(&path, text.replace("\"1.2.3\"", "\"1.12.0\"")).unwrap();
+        }
+        let out = scratch.xtask(&["deny", DENY_CHECKS[0], DENY_CHECKS[1]]);
+        let text = all_output(&out);
+        assert_eq!(out.status.success(), passes, "{name}: {text}");
+        assert!(passes || text.contains("OFL-1.1"), "{text}");
+    }
 }
 
 #[test]

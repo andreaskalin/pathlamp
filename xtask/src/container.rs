@@ -27,8 +27,9 @@ const JOB_KEYS: [&str; 9] = [
 /// Keys a step may have. A step that `uses` an action is skipped, with
 /// its `with`; `name` and `id` are ignored.
 const STEP_KEYS: [&str; 6] = ["name", "id", "run", "env", "uses", "with"];
-/// Keys a `container` mapping may have.
-const CONTAINER_KEYS: [&str; 2] = ["image", "options"];
+/// Keys a `container` mapping may have. `volumes` are directories of the
+/// hosted runner that a job empties for the room; there are none here.
+const CONTAINER_KEYS: [&str; 3] = ["image", "options", "volumes"];
 /// The only `options` a container may have: `ci-container` always runs
 /// with `--init`, as the hosted job must.
 const CONTAINER_OPTIONS: &str = "--init";
@@ -465,31 +466,49 @@ mod tests {
                 variables,
                 [
                     ("CARGO_INCREMENTAL", "0"),
-                    ("CARGO_PROFILE_DEV_DEBUG", "line-tables-only"),
+                    ("CARGO_PROFILE_DEV_DEBUG", "0"),
+                    ("CARGO_PROFILE_TEST_STRIP", "symbols"),
                 ]
             );
         }
         assert_eq!(
             jobs[0].script,
             [
+                "if [ -d /runner ]; then find /runner -mindepth 2 -delete; fi\ndf -h .\n",
                 "git config --system --add safe.directory \"$GITHUB_WORKSPACE\"",
                 "rustup toolchain install",
                 "apt-get update -qq && apt-get install -y -qq jq",
                 "cargo install --locked cargo-deny",
                 "cargo xtask ci",
-                "cargo xtask smoke"
+                "cargo xtask smoke",
+                "df -h ."
             ]
         );
-        assert_eq!(
-            jobs[1].script.last().unwrap(),
-            "cargo xtask ci --target x86_64-unknown-linux-musl"
-        );
-        assert_eq!(
-            jobs[2].script.last().unwrap(),
-            "cargo xtask ci --no-default-features"
-        );
+        assert!(jobs[1].script.ends_with(&[
+            "cargo xtask ci --target x86_64-unknown-linux-musl".to_owned(),
+            "df -h .".to_owned()
+        ]));
+        assert!(jobs[2].script.ends_with(&[
+            "cargo xtask ci --no-default-features".to_owned(),
+            "df -h .".to_owned()
+        ]));
         assert_eq!(jobs[3].script.last().unwrap(), "cargo xtask publish-check");
         assert_eq!(jobs[4].image, "rust:1-trixie");
+    }
+
+    /// The first step of these jobs empties the directories of the hosted
+    /// runner that `volumes` mounts at `/runner`: none of this machine may
+    /// be there.
+    #[test]
+    fn guard_the_volumes_of_the_file_are_never_mounted_here() {
+        assert!(real_file().contains(":/runner/"));
+        for job in parse_jobs(&real_file()).unwrap() {
+            let args = run_args(&job, Path::new("/nonexistent/project"));
+            let mounts = args.windows(2).filter(|pair| pair[0] == "-v");
+            let mounts: Vec<&str> = mounts.map(|pair| pair[1].as_str()).collect();
+            assert_eq!(mounts.len(), 3, "{mounts:?}");
+            assert!(mounts.iter().all(|m| !m.contains("/runner")), "{mounts:?}");
+        }
     }
 
     /// The two check jobs are one job: the musl one differs in the
@@ -513,16 +532,14 @@ mod tests {
         let at = script.iter().position(|l| l == install);
         assert!(at.is_some(), "no musl-tools install in {script:?}");
         script.remove(at.unwrap());
-        let last = script.last_mut().unwrap();
-        *last = last.replace(" --target x86_64-unknown-linux-musl", "");
-        assert_eq!(script, glibc.script[..script.len()]);
-        assert_eq!(glibc.script.len(), script.len() + 1);
-
+        let suite = script.len() - 2;
         assert_eq!(
-            musl.script.last().unwrap(),
+            script[suite],
             "cargo xtask ci --target x86_64-unknown-linux-musl"
         );
-        assert_eq!(glibc.script[script.len() - 1], "cargo xtask ci");
+        script[suite] = "cargo xtask ci".to_owned();
+        script.insert(suite + 1, "cargo xtask smoke".to_owned());
+        assert_eq!(script, glibc.script);
     }
 
     /// The job installs the pinned multiplexers, checks the zellij

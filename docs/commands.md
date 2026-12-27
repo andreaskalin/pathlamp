@@ -312,11 +312,12 @@ Result: object
 
 Layer: primitive · Stability: unstable
 
-Draws the diagram of a code block in the language `mermaid` as rows of text no wider than `width`, by a job of any size of diagram. The job's result is `block`, `width` (what the widest row takes) and `rows`, each a list of runs with their `text` and `role` (`node`, `edge`, `label`, `group` or `blank`); or `block` and the `reason` why it is not drawn: `unsupported`, a kind of diagram that is not drawn as text; `invalid`; `too_large`; or `too_narrow`, with a width in `needs` that is enough. Error 1002 (doc.not_a_diagram) for a block that is not such a code block, 1001 (doc.block_not_found) for an id the document does not have.
+Draws a block by a job of any size of block: the diagram of a code block in the language `mermaid` as rows of text no wider than `width`, or a formula (a `math` block) as an SVG. The job's result for a diagram is `block`, `width` (what the widest row takes) and `rows`, each a list of runs with their `text` and `role` (`node`, `edge`, `label`, `group` or `blank`); for a formula it is `block`, `svg` (outlines in `currentColor`, but for the colours the formula itself names, with no text, script or reference to anything outside it) and its size in em, `width`, `height` and `depth`, the part of `height` below the baseline. What is not drawn has `block` and the `reason`: `unsupported`, a kind of diagram that is not drawn as text, a formula in a build without the feature `pictures`, or a block that is not drawn as `as` asks; `invalid`, for a formula also a command that is not drawn and a macro that is more than an abbreviation; `too_large`; or, for a diagram, `too_narrow`, with a width in `needs` that is enough. Error 1002 (doc.not_a_diagram) for a block that is neither, 1001 (doc.block_not_found) for an id the document does not have.
 
 | Parameter | Required | Type | Default | Description |
 | --- | --- | --- | --- | --- |
-| `block` | yes | string | - | The id of the code block, as `doc.blocks` gives it. |
+| `as` | no | one of `text`, `svg` | - | What to draw the block as. Default what it can be: `text` for a diagram, `svg` for a formula; the other of the two gives the reason `unsupported`. |
+| `block` | yes | string | - | The id of the block, as `doc.blocks` gives it. |
 | `glyphs` | no | one of `unicode`, `ascii` | - | What the diagram is drawn with. Default `unicode`. |
 | `path` | no | string | - | The file the block is in; `-` is standard input. Omitted: the current document. |
 | `width` | no | integer | - | The most cells a row may take. Default 80. |
@@ -1344,7 +1345,7 @@ Result: object {range}
 
 Layer: view · Stability: unstable
 
-Returns the selection: its `range` and its `text`, the source text of the range (gutters, line numbers and frames are not part of it), sanitised as `doc.text` returns it for that range: the offsets are the source's, a control or bidi character is its visible replacement; in the record view the values' parts, one per line, as `sel.start` says. A selection that has any of the source of a block shown as a drawing (`view.draw`) has the block's whole source, fences included, and by lines the whole lines it is on. Error 1002 (sel.none) without a selection.
+Returns the selection: its `range` and its `text`, the source text of the range (gutters, line numbers and frames are not part of it), sanitised as `doc.text` returns it for that range: the offsets are the source's, a control or bidi character is its visible replacement, and the byte order mark a file starts with is left out; in the record view the values' parts, one per line, as `sel.start` says. A selection that has any of the source of a block shown as a drawing (`view.draw`) has the block's whole source, fences included, and by lines the whole lines it is on. Error 1002 (sel.none) without a selection, or with one of that mark alone.
 
 No parameters.
 
@@ -1378,7 +1379,7 @@ Result: object
 
 Layer: view · Stability: unstable
 
-Copies the text of `target` with `clip.copy` and returns its result (`bytes`, `truncated`); the message line says how much was copied. `selection`: the text `sel.get` returns, after which the selection ends and the column cursor goes off (`view.column`): it leaves the session's cursor and the view at the start of the selection, or where they are when that is the end it was extended to; error 1002 (sel.none) without one. `line`: the cursor's source line without its line end (in a formatted view the row the cursor is on, on a drawing the lines its block is on, fences included), sanitised as `doc.text` returns it, with no gutter, line number or frame. `link`: the focused link's target, not followed: an external URL as written, else the path `nav.follow` would open, with `:LINE` when the link names a line; error 1002 (view.no_link) with no link focused, 1001 (nav.no_target) when the target does not exist. `location`: `<path>:<line>` of the current document and the cursor. A link target or a path that holds a control or bidi character or a line end is not copied: error 1003 (sel.unsafe_text). `clip.copy`'s errors are returned as they are, and then nothing changed.
+Copies the text of `target` with `clip.copy` and returns its result (`bytes`, `truncated`); the message line says how much was copied. `selection`: the text `sel.get` returns, after which the selection ends and the column cursor goes off (`view.column`): it leaves the session's cursor and the view at the start of the selection, or where they are when that is the end it was extended to; error 1002 (sel.none) without one. `line`: the cursor's source line without its line end (in a formatted view the row the cursor is on, on a drawing the lines its block is on, fences included), sanitised as `doc.text` returns it, with no gutter, line number or frame, and without the byte order mark a file starts with. `link`: the focused link's target, not followed: an external URL as written, else the path `nav.follow` would open, with `:LINE` when the link names a line; error 1002 (view.no_link) with no link focused, 1001 (nav.no_target) when the target does not exist. `location`: `<path>:<line>` of the current document and the cursor. A link target or a path that holds a control or bidi character or a line end is not copied: error 1003 (sel.unsafe_text). `clip.copy`'s errors are returned as they are, and then nothing changed.
 
 | Parameter | Required | Type | Default | Description |
 | --- | --- | --- | --- | --- |

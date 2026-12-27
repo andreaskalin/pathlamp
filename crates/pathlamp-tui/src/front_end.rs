@@ -43,7 +43,9 @@
 //!   ([`crate::drawings`]).
 //! * What a finished user command or hook said is told in the status
 //!   line ([`crate::user_output`]); a send of `view.send` whose pane was
-//!   refused opens the list of panes ([`crate::send`]).
+//!   refused opens the list of panes ([`crate::send`]). Any other job that
+//!   the reader started and that failed shows its message, as a command
+//!   does that fails at once ([`crate::failed_jobs`]).
 //! * A reload of the document shown is told in the status line
 //!   ([`crate::reload`]), and so is how a project search goes
 //!   ([`crate::results`]), and which settings files of the project were
@@ -58,6 +60,7 @@
 //!   the same way, and the status line says it was cut.
 //! * A present renders the view once and hands it to the client, which
 //!   writes only what changed, or everything after a resume or resize.
+//! * Between two frames the client sends the pictures of the last one.
 //!
 //! [`EventLoop`] and [`Event`] are the core's loop and events with the
 //! view's client and size.
@@ -65,10 +68,11 @@
 use std::io;
 
 use pathlamp_core::command::Error;
-use pathlamp_core::runtime::{self, FrontEnd, Mouse, Runtime};
+use pathlamp_core::runtime::{self, Again, FrontEnd, Mouse, Runtime};
 use pathlamp_core::{Ran, Session};
 use pathlamp_keymap::Key;
 use pathlamp_layout::Glyphs;
+use pathlamp_term::pictures::Next;
 use pathlamp_term::suspend;
 use serde_json::{Value, json};
 
@@ -153,6 +157,8 @@ impl FrontEnd for Client {
         } else if !ran.is_empty() {
             view_of(session).set_message(None);
         }
+        // Last: a job that has ended already says so now.
+        crate::failed_jobs::keys_ran(session, ran);
     }
 
     fn gesture(&mut self, session: &mut Session, mouse: Mouse) -> Option<bool> {
@@ -259,6 +265,14 @@ impl FrontEnd for Client {
         Client::present(self, screen, full)?;
         crate::prompt::drawn(session, size.height, size.width);
         Ok(())
+    }
+
+    fn between_frames(&mut self) -> io::Result<Again> {
+        Ok(match self.send()? {
+            Next::Now => Again::Now,
+            Next::At(at) => Again::At(at),
+            Next::Idle => Again::Idle,
+        })
     }
 }
 
@@ -384,6 +398,7 @@ fn catch_up(session: &mut Session, coloured: Option<bool>) {
     crate::reload::unwatched(session);
     crate::reload::parse_failed(session);
     crate::user_output::refresh(session);
+    crate::failed_jobs::refresh(session);
     if let Some(coloured) = coloured {
         crate::tokens::refresh(session, coloured);
     }

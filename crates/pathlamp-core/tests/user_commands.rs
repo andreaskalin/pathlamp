@@ -419,6 +419,49 @@ fn a_session_without_configuration_has_no_user_commands() {
     assert_eq!(user_methods(&mut session), [] as [&str; 0]);
 }
 
+// A program that a user command leaves behind, on purpose maybe.
+
+/// Its output is waited for as long as it has that open, unlike git's.
+#[test]
+fn guard_the_output_of_a_program_left_behind_is_waited_for() {
+    let config = Config::new("late");
+    let program = config.program("late", "(sleep 3; echo late) & echo early");
+    config.write(
+        "config.toml",
+        &format!("[commands.late]\nrun = \"{program}\"\n"),
+    );
+    let result = run_job(&mut config.session(), "user.late");
+    assert_eq!(result["stdout"], "early\nlate\n", "{result}");
+}
+
+/// It has taken its output elsewhere: the job ends without it, and it goes
+/// on until its file is gone.
+#[test]
+fn guard_a_program_left_behind_goes_on_after_the_job() {
+    let config = Config::new("stay");
+    let stay = config.write("stay", "");
+    let program = config.program(
+        "leaves",
+        &format!(
+            "(while [ -e '{}' ]; do sleep 0.05; done; : > '{}') >/dev/null 2>&1 &",
+            stay.display(),
+            config.path("heard").display()
+        ),
+    );
+    config.write(
+        "config.toml",
+        &format!("[commands.leaves]\nrun = \"{program}\"\n"),
+    );
+    run_job(&mut config.session(), "user.leaves");
+    assert!(!config.path("heard").exists());
+    fs::remove_file(stay).unwrap();
+    let give_up = std::time::Instant::now() + TIMEOUT;
+    while !config.path("heard").exists() {
+        assert!(std::time::Instant::now() < give_up, "it was ended");
+        thread::sleep(Duration::from_millis(5));
+    }
+}
+
 // Filter mode, and the timeout.
 
 /// A script that records its own pid and the pid of a child it forked in

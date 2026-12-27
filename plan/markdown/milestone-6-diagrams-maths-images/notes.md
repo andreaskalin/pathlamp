@@ -1,6 +1,6 @@
 # Notes of milestone 6: diagrams, mathematics and images
 
-## Where the work is (2026-12-27, 17:12 UTC)
+## Where the work is (2026-12-27, 19:53 UTC)
 
 Written so that a fresh session can go on from here.
 
@@ -32,21 +32,18 @@ table without empty lines between lose cells in 0.2.x, not in `main`.
 
 **Merged 2026-12-27, 15:55 UTC: deep-line-costs-little and tex-colours-in-render** (`76023a67`; `ci` 12,671 passed).
 
-**In its second look: pictures-in-the-viewer** (5 pts), `../pathlamp-wt/pictures-view`, `738d773f` with `main` of 15:15 merged in.
-The three findings of the first review are mended, that diff is read. The reviewer (worktrees `pictures-review` and
-`pictures-main`, both built) has found no defect so far: the suites of pathlamp-term and -platform pass, the seven PTY test
-programs ten times; SIGTERM takes 0.01 s, SIGTSTP 0.25 s at most. The four bad runs of 120 are explained by a slow
-start, `main` does the same. Signals before, during and after `enter`: none bad; `p_moments.py` 319 of 320, the one (after a burst of SIGTSTP and SIGCONT the viewer did
-not come back) is being explained. Left for it: the walks with and without pictures. `red` is done for the three mends too, 14 of 14 in all; `main` of 17:10 is merged in (`6ab857f8`).
-Then: mends if any, `ci`, **stress** with a time limit (ask for the turn), merge. Filed: end-past-a-stuck-terminal (release 5), older than the pictures. On a non-blocking terminal the branch waits where
-`main` ended by itself and left the terminal in disorder: accepted.
+**Merged 2026-12-27, 19:53 UTC: pictures-in-the-viewer** (`ci` 12,876 passed; stress ten rounds of the tests it touches). **Next: room-for-pictures.** kitty and zellij were not looked at after the
+last mends: do it with the first formula. A stress run of all tests of core, tui and the binary on one CPU takes far more than 10 minutes a round: name the tests with `--test`.
 
-**In work: formula-svg** (4 pts), `../pathlamp-wt/formula-svg`. The acceptance tests are written and read (46 were red), an opus implementer works.
-The tests and the implementer found that mathra has no bounds: 28 bytes of `\chemfig` ask for 8 GB, macros and nested commands of `physics` grow
-without end. So the story on the branch has two more limits: the tree is weighed before the layout (`load.rs`), and only plain macros are read (`growth.rs`, a
-strict scan that refuses, no expander: a first version that followed TeX was given up). Left there: the fuzz run against that guard, the stack, the
-licences, all checks; then my reading, an opus review with fuzzing, `red`, `ci`. If the guard does not hold: draw in a process of its own with a limit on memory
-and time, which would hold against anything, and is a contract change. room-for-pictures begins when pictures-in-the-viewer is merged.
+**Memory** (2026-12-27): a generator of a review's fuzz grew without a bound and froze all of Andreas's terminals. Every probe, fuzz and generator, Python too, runs under
+`prlimit --as=4000000000` and `timeout` from its first run, one at a time, and bounds a text while it builds it; large files in /var/tmp (/tmp is memory); nothing heavy starts
+while `some avg60` in /proc/pressure/memory is 5 or more. It belongs in every brief.
+
+**Merged 2026-12-27, 21:09 UTC: formula-svg** (`ci` 12,978 passed). The guard is an allowlist and held in two fuzz runs. If it ever fails: draw in a process of its own with limits on memory and time (a contract change).
+Fuzz programs: `untracked/tools/formula-fuzz`.
+
+**In work: room-for-pictures**, `../pathlamp-wt/room-for-pictures`: tests read, implementer at work (brief room-for-pictures-impl). The viewer's view.rs and search_mode.rs come last, after search-shows-a-far-hit of release 5. Then an opus review with random walks, `red`,
+`ci`. **After it: formula-bitmaps** (needs both), then mathematics.
 
 **What waits for others:** `main` is pushed only after 0.2.1 is published, which waits for Andreas (through the
 orchestrating session), and has git-waits-on-a-pipe and deep-line-costs-little in it now. The report to
