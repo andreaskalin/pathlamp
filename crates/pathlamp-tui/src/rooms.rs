@@ -10,7 +10,7 @@
 use std::ops::Range;
 
 use pathlamp_term::pictures::{Part, Picture, Placement};
-use ratatui::buffer::Buffer;
+use ratatui::buffer::{Buffer, CellWidth};
 use ratatui::layout::Rect;
 
 use crate::{Room, Screen};
@@ -47,7 +47,8 @@ impl<'a> Rooms<'a> {
     }
 
     /// Marks the cells of rooms among the cells `columns` of row `y` of
-    /// `buffer`, whose top left cell is the cell `origin` of the screen.
+    /// `buffer`, whose top left cell is the cell `origin` of the screen. Of
+    /// a wide character that is half in a room nothing is left.
     pub(crate) fn mark(
         &self,
         buffer: &mut Buffer,
@@ -65,6 +66,9 @@ impl<'a> Rooms<'a> {
                 let cell = &mut buffer[(x, y)];
                 cell.reset();
                 cell.set_symbol(MARK);
+            }
+            if first < end && first > columns.start && buffer[(first - 1, y)].cell_width() > 1 {
+                buffer[(first - 1, y)].set_symbol(" ");
             }
         }
     }
