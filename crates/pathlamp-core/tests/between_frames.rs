@@ -255,6 +255,26 @@ fn what_is_to_be_sent_is_sent_from_the_first_frame_on_without_a_key() {
 }
 
 #[test]
+fn a_loop_with_nothing_to_send_sleeps_until_an_event_comes() {
+    assert_eq!(run(&[], vec![]), [frame(0, ""), between(0), sleep(0, None)]);
+}
+
+#[test]
+fn the_loop_wakes_up_once_at_the_time_it_was_told_and_then_sleeps() {
+    assert_eq!(
+        run(&[Now, At(105)], vec![]),
+        [
+            frame(0, ""),
+            between(0),
+            between(5),
+            sleep(5, 105),
+            between(105),
+            sleep(105, None),
+        ]
+    );
+}
+
+#[test]
 fn a_time_that_has_passed_already_is_now() {
     assert_eq!(
         run(&[Now, At(3), At(5)], vec![]),
