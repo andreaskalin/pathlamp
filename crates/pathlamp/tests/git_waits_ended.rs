@@ -295,3 +295,47 @@ fn a_command_of_the_readers_outlives_the_server() {
     std::thread::sleep(Duration::from_millis(500));
     assert!(started.is_there(), "it was ended with the server");
 }
+
+/// Whoever starts pathlamp can have it ignore a signal, as `nohup` does
+/// with SIGHUP and a shell's script with SIGINT for a program in the
+/// background: that goes on to hold.
+#[test]
+fn a_signal_that_is_ignored_from_the_start_ends_nothing() {
+    let run: &[&str] = &["run", "git.status", "--wait"];
+    for (args, signals) in [
+        (run, &[Signal::Hup, Signal::Int][..]),
+        (&SERVE, &[Signal::Hup]),
+    ] {
+        let sandbox = Sandbox::new();
+        let pathlamp = sandbox.pathlamp(args);
+        let mut command = common::command("/bin/sh");
+        command
+            .args(["-c", "trap '' HUP INT; exec \"$@\"", "sh"])
+            .arg(pathlamp.get_program())
+            .args(args)
+            .current_dir(sandbox.repo.root())
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null());
+        for (name, value) in pathlamp.get_envs() {
+            match value {
+                Some(value) => command.env(name, value),
+                None => command.env_remove(name),
+            };
+        }
+        let mut running = Running::start(&mut command);
+        if args == SERVE {
+            sandbox.wait_for_session();
+            sandbox.ctl(&["git.status"]);
+        }
+        let git = sandbox.gits.wait_for("status");
+        for signal in signals {
+            running.signal(*signal);
+        }
+        // Time for what would end it to do so.
+        std::thread::sleep(Duration::from_millis(500));
+        let ended = running.0.try_wait().unwrap();
+        assert!(ended.is_none(), "{args:?}: {ended:?}");
+        assert!(git.is_there(), "{args:?}: git was ended");
+    }
+}
