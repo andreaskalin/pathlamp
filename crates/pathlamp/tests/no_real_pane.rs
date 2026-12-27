@@ -1,10 +1,14 @@
-//! A test that names a pane itself, after the shared helpers of `common`
-//! have made its environment, reaches the stand-in it put on `PATH`
-//! (release 5, tests-reach-no-real-pane).
+//! A test that starts the program reaches no pane somebody works in
+//! (release 5, tests-reach-no-real-pane): the shared helpers of `common`
+//! take the names of zellij's, tmux's and kitty's panes and sockets out
+//! of the environment, and every test that starts the program goes
+//! through them, or through the terminal harness, which inherits nothing
+//! (`the_child_sees_exactly_the_documented_environment` of
+//! `pathlamp-ptytest`).
 //!
-//! Seen from a process of its own, this test program run again with
-//! stand-ins for `zellij`, `tmux` and `kitten` first on `PATH`. No real
-//! one is started here.
+//! What the helpers do is seen from a process of its own, this test
+//! program run again with invented names set and stand-ins for the three
+//! programs first on `PATH`. No real one is started here.
 
 #![cfg(unix)]
 
@@ -12,8 +16,8 @@ mod common;
 
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
-use std::path::PathBuf;
-use std::process::{Command, Stdio};
+use std::path::{Path, PathBuf};
+use std::process::{Command, Output, Stdio};
 
 /// Set in the process of its own, to the scratch directory.
 const SCRATCH: &str = "PATHLAMP_TEST_NO_REAL_PANE";
@@ -127,9 +131,84 @@ impl Scratch {
     }
 }
 
+/// The error a failed `pathlamp run` printed.
+fn error_kind(output: &Output) -> String {
+    assert_eq!(output.status.code(), Some(1), "{output:?}");
+    let error: serde_json::Value = serde_json::from_slice(&output.stderr).unwrap();
+    error["data"]["kind"].as_str().unwrap().to_owned()
+}
+
+#[test]
+fn a_program_started_by_the_shared_helpers_gets_no_name_of_a_pane() {
+    let names: Vec<_> = [&IN_ZELLIJ[..], &IN_TMUX, &IN_KITTY].concat();
+    from_a_pane(
+        "a_program_started_by_the_shared_helpers_gets_no_name_of_a_pane",
+        &names,
+        |_| {
+            let mut isolated = Command::new("env");
+            common::isolate(&mut isolated);
+            for mut command in [isolated, common::command("env")] {
+                let environment = text(&command.output().unwrap().stdout);
+                assert!(environment.contains("HOME="), "{environment}");
+                let reached: Vec<&str> = environment
+                    .lines()
+                    .filter(|line| {
+                        ["ZELLIJ", "TMUX", "KITTY_"]
+                            .iter()
+                            .any(|family| line.starts_with(family))
+                    })
+                    .collect();
+                assert_eq!(reached, Vec::<&str>::new());
+            }
+        },
+    );
+}
+
+#[test]
+fn the_program_started_from_a_zellij_pane_does_not_call_zellij() {
+    from_a_pane(
+        "the_program_started_from_a_zellij_pane_does_not_call_zellij",
+        &IN_ZELLIJ,
+        |scratch| {
+            let output = scratch.run(&["user.send_panes"]).output().unwrap();
+            assert_eq!(scratch.calls(), "", "{output:?}");
+            assert_eq!(error_kind(&output), "send.no_pane_list");
+        },
+    );
+}
+
+#[test]
+fn the_program_started_from_a_tmux_pane_does_not_call_tmux() {
+    from_a_pane(
+        "the_program_started_from_a_tmux_pane_does_not_call_tmux",
+        &IN_TMUX,
+        |scratch| {
+            let output = scratch.run(&["user.send_panes"]).output().unwrap();
+            assert_eq!(scratch.calls(), "", "{output:?}");
+            assert_eq!(error_kind(&output), "send.no_pane_list");
+        },
+    );
+}
+
+#[test]
+fn the_program_started_from_a_kitty_window_does_not_call_kitten() {
+    from_a_pane(
+        "the_program_started_from_a_kitty_window_does_not_call_kitten",
+        &IN_KITTY,
+        |scratch| {
+            let output = scratch
+                .run(&["user.send_kitty", "text=hi", "pane=1"])
+                .output()
+                .unwrap();
+            assert_eq!(scratch.calls(), "", "{output:?}");
+            assert_eq!(error_kind(&output), "send.kitty_no_socket");
+        },
+    );
+}
+
 /// A test of sending names its pane itself, after the helper; that name
-/// stays. It is also a control: the stand-ins are what the program
-/// calls.
+/// stays. It is also the control of the tests above: the stand-ins are
+/// what the program calls.
 #[test]
 fn a_test_that_names_a_pane_itself_reaches_the_stand_in() {
     from_a_pane(
@@ -153,5 +232,109 @@ fn a_test_that_names_a_pane_itself_reaches_the_stand_in() {
                 assert_eq!(scratch.calls(), call, "{name}: {output:?}");
             }
         },
+    );
+}
+
+/// The programs a test may start with a `Command` of its own: they start
+/// nothing else, so not the program either. `git` is the tests' own
+/// repositories.
+const TOOLS: [&str; 9] = [
+    "ps", "pgrep", "mkfifo", "kill", "true", "git", "jq", "hostname", "man",
+];
+
+/// The other files with a `Command` of their own, each with what it
+/// starts. Before a file joins them: can what it starts be the program,
+/// with the environment of whoever runs the tests? Then it goes through
+/// `common::pathlamp`, `common::command` or `common::isolate` instead.
+const STARTERS: [(&str, &str); 7] = [
+    (
+        "build_commit.rs",
+        "cargo, and the program it built for its version",
+    ),
+    ("common/mod.rs", "the program: the shared helpers"),
+    ("external_policy_pin.rs", "its spies"),
+    (
+        "man_and_completions.rs",
+        "shells that read a completion script",
+    ),
+    ("mux_smoke.rs", "tmux and zellij, by a socket of its own"),
+    ("no_real_pane.rs", "itself, and `env`"),
+    ("server_dies_with_test.rs", "itself"),
+];
+
+/// The test files, by their path from the tests' directory, in order,
+/// with their text, but those that are for Windows only.
+fn test_files() -> Vec<(String, String)> {
+    fn read(dir: &Path, below: &str, files: &mut Vec<(String, String)>) {
+        for entry in fs::read_dir(dir).unwrap() {
+            let path = entry.unwrap().path();
+            let name = format!("{below}{}", path.file_name().unwrap().to_str().unwrap());
+            if path.is_dir() {
+                read(&path, &format!("{name}/"), files);
+            } else if name.ends_with(".rs") {
+                files.push((name, fs::read_to_string(&path).unwrap()));
+            }
+        }
+    }
+    let mut files = Vec::new();
+    read(
+        &Path::new(env!("CARGO_MANIFEST_DIR")).join("tests"),
+        "",
+        &mut files,
+    );
+    files.retain(|(name, text)| {
+        !text.lines().any(|line| line == "#![cfg(windows)]") && name != "pseudo_console/mod.rs"
+    });
+    files.sort();
+    assert!(files.len() > 100, "the tests are read: {}", files.len());
+    files
+}
+
+/// The files whose code starts a program with a `Command` of its own,
+/// but for one of [`TOOLS`].
+fn starters(files: &[(String, String)]) -> Vec<&str> {
+    let starts = |line: &str| {
+        !line.trim_start().starts_with("//")
+            && line.split("Command::new(").skip(1).any(|argument| {
+                !TOOLS
+                    .iter()
+                    .any(|tool| argument.starts_with(&format!("\"{tool}\")")))
+            })
+    };
+    files
+        .iter()
+        .filter(|(_, text)| text.lines().any(starts))
+        .map(|(name, _)| name.as_str())
+        .collect()
+}
+
+#[test]
+fn every_test_starts_the_program_through_a_shared_helper() {
+    let listed: Vec<&str> = STARTERS.iter().map(|(name, _)| *name).collect();
+    assert_eq!(
+        starters(&test_files()),
+        listed,
+        "left: the files with a `Command` of their own; right: the ones looked at"
+    );
+}
+
+#[test]
+fn the_check_sees_a_command_of_its_own_and_not_a_tool_or_a_comment() {
+    let file = |name: &str, text: &str| (name.to_owned(), text.to_owned());
+    let files = [
+        file(
+            "binary.rs",
+            "let c = Command::new(env!(\"CARGO_BIN_EXE_pathlamp\"));",
+        ),
+        file("comment.rs", "// Command::new(program)"),
+        file("helper.rs", "let c = common::command(\"bash\");"),
+        file("shell.rs", "    std::process::Command::new(\"setsid\")"),
+        file("split.rs", "Command::new(\n    program,\n)"),
+        file("tool.rs", "Command::new(\"mkfifo\").arg(&pipe)"),
+        file("two.rs", "(Command::new(\"ps\"), Command::new(\"psql\"))"),
+    ];
+    assert_eq!(
+        starters(&files),
+        ["binary.rs", "shell.rs", "split.rs", "two.rs"]
     );
 }
