@@ -146,8 +146,8 @@ use crate::cell::{self, Size};
 use crate::map::Unit;
 use crate::wrap::is_space;
 use crate::{
-    BlockHeight, BlockMode, FirstRow, FrozenRegion, Glyphs, PIECE_BYTES, TableLayout, TableStage,
-    fallback, inline,
+    BlockHeight, BlockMode, FirstRow, FrozenRegion, Glyphs, PIECE_BYTES, Run, TableLayout,
+    TableStage, fallback, inline,
 };
 use pathlamp_model::{Alignment, Block, BlockKind, Span};
 use pathlamp_text::{WidthOptions, width_of};
@@ -156,9 +156,9 @@ use std::ops::Range;
 /// One rendered cell: runs and units from column 0.
 #[derive(Default)]
 pub(crate) struct Rendered {
-    runs: Vec<crate::Run>,
-    units: Vec<Unit>,
-    width: usize,
+    pub runs: Vec<Run>,
+    pub units: Vec<Unit>,
+    pub width: usize,
 }
 
 /// The characters of the separators and the divider.
@@ -861,7 +861,7 @@ fn cells_source(row: &[Vec<Span>], at: usize) -> (usize, usize) {
 
 /// A cell's spans as runs and units, laid out like a paragraph that
 /// never wraps.
-fn render_cell(b: &Builder<'_>, text: &str, id: &str, spans: &[Span]) -> Rendered {
+pub(crate) fn render_cell(b: &Builder<'_>, text: &str, id: &str, spans: &[Span]) -> Rendered {
     joined(b, &cell_lines(b.scratch(usize::MAX), text, id, spans))
 }
 
@@ -933,7 +933,7 @@ fn cell_lines(mut sb: Builder<'_>, text: &str, id: &str, spans: &[Span]) -> Vec<
 /// A line being put together from cells and unmapped text.
 struct Row {
     width: WidthOptions,
-    runs: Vec<crate::Run>,
+    runs: Vec<Run>,
     units: Vec<Unit>,
     col: usize,
 }
@@ -954,7 +954,7 @@ impl Row {
         if width == 0 {
             return;
         }
-        self.runs.push(crate::Run {
+        self.runs.push(Run {
             text: text.to_string(),
             class: class.to_string(),
             link: None,
