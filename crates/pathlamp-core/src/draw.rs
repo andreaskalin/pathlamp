@@ -173,6 +173,8 @@ pub(crate) struct Drawings {
     threads: Arc<()>,
     /// How often a bitmap was asked for.
     bitmaps_asked: Cell<usize>,
+    /// Whether none is given ([`Drawings::withhold_bitmaps`]).
+    bitmaps_withheld: bool,
 }
 
 impl Drawings {
@@ -301,6 +303,9 @@ impl Drawings {
     /// were asked for last.
     pub(crate) fn bitmap(&self, document: &Document, id: &DrawnId) -> Option<Arc<Bitmap>> {
         self.bitmaps_asked.set(self.bitmaps_asked.get() + 1);
+        if self.bitmaps_withheld {
+            return None;
+        }
         self.formulas_look()?;
         let known = self.of.get(&document.path)?;
         let rooms = known.rooms.as_ref()?;
@@ -308,6 +313,12 @@ impl Drawings {
             return None;
         }
         known.formulas.bitmap(&rooms.cells, &id.block)
+    }
+
+    /// Gives no bitmap from now on, or again, for the tests: the sizes stay
+    /// known.
+    pub(crate) fn withhold_bitmaps(&mut self, on: bool) {
+        self.bitmaps_withheld = on;
     }
 
     /// How often a bitmap was asked for.
