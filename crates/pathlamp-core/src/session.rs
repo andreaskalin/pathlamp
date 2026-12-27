@@ -7,7 +7,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use pathlamp_command::{Error, Registry};
-use pathlamp_fs::LeftOut;
+use pathlamp_fs::{LeftOut, Untold};
 use pathlamp_index::{Provider, SymbolSource};
 use serde_json::Value;
 
@@ -46,6 +46,13 @@ struct BetweenCommands {
     client: Option<fn(&mut Session)>,
     /// How many calls of [`between_commands`] are in progress.
     depth: usize,
+}
+
+/// The state slot of the settings files that were left out.
+struct LeftOutFiles {
+    untold: Untold,
+    /// See [`Session::set_left_out_teller`].
+    teller: Option<fn(&LeftOut)>,
 }
 
 /// How deep [`between_commands`] may be in itself: the turn that settles
@@ -122,6 +129,12 @@ impl Session {
                 depth: 0,
             })
             .expect("one between-commands slot");
+        registry
+            .insert_state(LeftOutFiles {
+                untold: Untold::new(),
+                teller: None,
+            })
+            .expect("one slot of the files left out");
         Session { registry }
     }
 
@@ -257,13 +270,28 @@ impl Session {
     /// client that shows them; none once there is a teller
     /// ([`Session::set_left_out_teller`]). Not a command.
     pub fn take_left_out(&mut self) -> Vec<LeftOut> {
-        Vec::new()
+        self.left_out().untold.take()
     }
 
     /// Has `teller` told of each file that [`Session::take_left_out`]
     /// would give, as each turn settles: for a session that no reader
     /// looks at. Not a command.
-    pub fn set_left_out_teller(&mut self, _teller: fn(&LeftOut)) {}
+    pub fn set_left_out_teller(&mut self, teller: fn(&LeftOut)) {
+        self.left_out().teller = Some(teller);
+    }
+
+    fn left_out(&mut self) -> &mut LeftOutFiles {
+        self.registry
+            .state_mut::<LeftOutFiles>()
+            .expect("the slot of the files left out is inserted at construction")
+    }
+
+    fn tell_left_out(&mut self) {
+        let files = self.left_out();
+        if let Some(teller) = files.teller {
+            files.untold.take().iter().for_each(teller);
+        }
+    }
 
     /// Whether `session.close` has run. The session's owner ends it
     /// after the batch of commands in hand.
@@ -696,7 +724,8 @@ impl Session {
     /// asked for (`git.marks`). Then the watch follows the open
     /// documents: always with `always_sync`, otherwise only when a
     /// follow-up ran or the feed published (job collection that finished
-    /// nothing changed no document).
+    /// nothing changed no document). Last, the teller hears of the
+    /// settings files left out.
     fn settle(&mut self, always_sync: bool) {
         let followed = jobs::follow_up(&mut self.registry);
         let drained = commands::drain_changes(&mut self.registry);
@@ -708,6 +737,7 @@ impl Session {
         if always_sync || followed || drained {
             self.sync_watch();
         }
+        self.tell_left_out();
     }
 
     /// Records the files that became current (`nav.visited`), and makes
