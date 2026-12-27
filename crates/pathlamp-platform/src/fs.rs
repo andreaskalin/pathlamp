@@ -1,6 +1,7 @@
 //! What the file system says about a file that `std` leaves to the platform.
 
 use std::fs::Metadata;
+use std::time::SystemTime;
 
 /// A file that is neither a regular file nor a directory.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -19,6 +20,28 @@ pub enum Special {
 /// such files.
 pub fn special(metadata: &Metadata) -> Option<Special> {
     imp::special(metadata)
+}
+
+/// What tells a file from every other, by whatever path it is found.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct Identity {
+    device: u64,
+    inode: u64,
+    /// When it was made, where the file system says: the inode of a file
+    /// that is gone is given to a new one.
+    born: Option<SystemTime>,
+}
+
+/// The identity of the file `metadata` describes. Always `None` on
+/// Windows.
+pub fn identity(_metadata: &Metadata) -> Option<Identity> {
+    None
+}
+
+/// What standard input is: its metadata, without a read of it. `None` on
+/// Windows, and when it is closed.
+pub fn stdin_metadata() -> Option<Metadata> {
+    None
 }
 
 #[cfg(unix)]
@@ -68,6 +91,30 @@ mod tests {
         let file = dir.join("file");
         std::fs::write(&file, b"x").unwrap();
         assert_eq!(special(&std::fs::metadata(&file).unwrap()), None);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_file_has_one_identity_by_every_path_and_a_new_one_another() {
+        let tmp = tempfile::Builder::new().prefix("pl-fs-").tempdir().unwrap();
+        let of = |name: &str| identity(&std::fs::metadata(tmp.path().join(name)).unwrap());
+        for name in ["one", "two"] {
+            std::fs::write(tmp.path().join(name), b"x").unwrap();
+        }
+        std::os::unix::fs::symlink("one", tmp.path().join("way")).unwrap();
+        assert!(of("one").is_some());
+        assert_eq!(of("one"), of("way"));
+        assert_ne!(of("one"), of("two"));
+        std::fs::write(tmp.path().join("one"), b"longer").unwrap();
+        assert_eq!(of("one"), of("way"));
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn standard_input_is_what_its_path_leads_to() {
+        let by_path = std::fs::metadata("/proc/self/fd/0").unwrap();
+        let by_itself = stdin_metadata().expect("the test has standard input");
+        assert_eq!(identity(&by_itself), identity(&by_path));
     }
 
     #[cfg(unix)]
