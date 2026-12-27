@@ -459,24 +459,20 @@ fn the_standard_batch_asks_for_the_background() {
     );
 }
 
-/// The ink of a formula follows it, so whoever draws has to hear of it, though
-/// nothing that the terminal can do is another.
 #[test]
-fn the_colour_of_the_text_counts_as_a_change_once_and_after_the_fence_too() {
+fn the_colour_of_the_text_is_known_from_its_one_reply_after_the_fence_too() {
     let (mut engine, start) = sent(xterm(), Query::standard());
     let before = engine.report(after(start, 5)).caps;
     engine.answer(Reply::PrimaryAttributes(vec![62]), after(start, 5));
     engine.answer(background_reply(BLACKISH), after(start, 6));
-    assert!(engine.answer(foreground_reply(WHITISH), after(start, 60)));
-    let report = engine.report(after(start, 60));
-    assert_eq!(report.query.foreground, Some(WHITISH));
-    assert_eq!(report.query.background, Some(BLACKISH));
-    assert_eq!(report.query.state, QueryState::Answered);
-    assert_eq!(report.caps, before);
-    // It was asked for once.
-    assert!(!engine.answer(foreground_reply(BLACKISH), after(start, 61)));
-    let report = engine.report(after(start, 61));
-    assert_eq!(report.query.foreground, Some(WHITISH));
+    for (rgb, ms) in [(WHITISH, 60), (BLACKISH, 61)] {
+        engine.answer(foreground_reply(rgb), after(start, ms));
+        let report = engine.report(after(start, ms));
+        assert_eq!(report.query.foreground, Some(WHITISH));
+        assert_eq!(report.query.background, Some(BLACKISH));
+        assert_eq!(report.query.state, QueryState::Answered);
+        assert_eq!(report.caps, before, "no capability");
+    }
 }
 
 #[test]

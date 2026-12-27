@@ -275,6 +275,22 @@ fn an_answered_batch_is_over_and_a_batch_without_the_two_replies_is_too() {
     assert_eq!(terminal.engine.deadline(terminal.now), None);
 }
 
+/// The pictures are in it, so whoever draws them has to hear of it. Without
+/// any nothing is drawn otherwise for it, and a change has all drawn anew.
+#[test]
+fn the_colour_of_the_text_is_a_change_where_there_are_pictures_and_only_there() {
+    const TEXT: &str = "\x1b]10;rgb:cdcd/d6d6/f4f4\x1b\\";
+    let mut terminal = Terminal::with_pictures();
+    assert!(terminal.reply(&[TEXT]));
+    assert!(!terminal.reply(&[TEXT]), "it was asked for once");
+    let mut terminal = Terminal::xterm();
+    assert!(!terminal.reply(&[TEXT]));
+    let ok = terminal.ok();
+    assert!(terminal.reply(&[&ok, SIZE_REPLY, DA1_REPLY]));
+    let told = terminal.report().query.foreground;
+    assert!(told.is_some(), "known when the pictures are");
+}
+
 #[test]
 fn one_reply_alone_shows_no_pictures() {
     let mut terminal = Terminal::xterm();
