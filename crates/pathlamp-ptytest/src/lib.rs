@@ -19,8 +19,9 @@
 //!   queries itself) or a binary that is not pathlamp.
 //! * [`Harness::wait_for`] is the only way to synchronise with what the
 //!   child draws ([`Harness::wait_for_output`] with the bytes it writes,
-//!   for what draws nothing, such as a terminal query). There is no sleep-based helper; the one pause in the
-//!   harness is between the bytes of [`Harness::send_bytewise`].
+//!   for what draws nothing, such as a terminal query). There is no sleep-based helper; the pauses in the
+//!   harness are between the bytes of [`Harness::send_bytewise`] and
+//!   those of a slow terminal ([`Reading::Slowly`]).
 
 mod screen;
 
@@ -40,9 +41,9 @@ pub use screen::Screen;
 /// that the child reads each byte on its own.
 const BYTE_DELAY: Duration = Duration::from_millis(5);
 
-/// How often [`Harness::close_console`] looks whether the child has
-/// ended: nothing signals it.
-const EXIT_POLL: Duration = Duration::from_millis(20);
+/// How often [`Harness::close_console`] and [`Harness::wait_ended`] look
+/// whether the child has ended: nothing signals it.
+const EXIT_POLL: Duration = Duration::from_millis(5);
 
 /// How often [`Harness::spawn`] asks for a terminal before it gives up,
 /// and the pause between two calls: 1.9 s of waiting in all.
@@ -78,6 +79,21 @@ impl Default for Options {
         }
     }
 }
+
+/// How the terminal takes what the child writes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Reading {
+    /// As fast as it comes, as from the start.
+    All,
+    /// Not at all, as a stopped multiplexer or a dead connection does: once
+    /// the system's buffer is full, a write of the child's does not return.
+    Nothing,
+    /// At most `bytes` at a time, with `pause` after each time.
+    Slowly { bytes: usize, pause: Duration },
+}
+
+/// The most that is read at a time.
+const READ_SIZE: usize = 4096;
 
 /// The terminal modes the child has set, as far as a shell after it
 /// would notice them.
@@ -158,7 +174,38 @@ pub struct Harness {
     master: Option<Box<dyn MasterPty + Send>>,
     writer: Mutex<Box<dyn Write + Send>>,
     output: Arc<Output>,
+    reading: Arc<Pace>,
     home: tempfile::TempDir,
+}
+
+/// The [`Reading`] the thread that reads is to go by.
+struct Pace {
+    reading: Mutex<Reading>,
+    changed: Condvar,
+}
+
+impl Pace {
+    fn set(&self, reading: Reading) {
+        *self.reading.lock().unwrap_or_else(|e| e.into_inner()) = reading;
+        self.changed.notify_all();
+    }
+
+    /// Waits while nothing is to be read; how much is, and the pause after.
+    fn next(&self) -> (usize, Duration) {
+        let mut reading = self.reading.lock().unwrap_or_else(|e| e.into_inner());
+        loop {
+            match *reading {
+                Reading::All => return (READ_SIZE, Duration::ZERO),
+                Reading::Slowly { bytes, pause } => return (bytes.clamp(1, READ_SIZE), pause),
+                Reading::Nothing => {
+                    reading = self
+                        .changed
+                        .wait(reading)
+                        .unwrap_or_else(|e| e.into_inner());
+                }
+            }
+        }
+    }
 }
 
 /// Everything the child has written, as a modelled screen.
@@ -281,15 +328,27 @@ impl Harness {
             changed: Condvar::new(),
         });
         let drain = Arc::clone(&output);
-        std::thread::spawn(move || read_until_closed(reader, &drain));
+        let reading = Arc::new(Pace {
+            reading: Mutex::new(Reading::All),
+            changed: Condvar::new(),
+        });
+        let pace = Arc::clone(&reading);
+        std::thread::spawn(move || read_until_closed(reader, &drain, &pace));
         Ok(Self {
             child: Mutex::new(child),
             pid,
             master: Some(pair.master),
             writer: Mutex::new(writer),
             output,
+            reading,
             home,
         })
+    }
+
+    /// Has the terminal take what the child writes as `reading` says. A read
+    /// that is under way still takes what comes first, at most 4096 bytes.
+    pub fn read(&self, reading: Reading) {
+        self.reading.set(reading);
     }
 
     /// The child's process id.
@@ -426,6 +485,13 @@ impl Harness {
         })
     }
 
+    /// Every setting of the line discipline (`termios`), as text, to
+    /// compare with that of another time. Still there after the child has
+    /// exited.
+    pub fn settings(&self) -> Result<String, Error> {
+        Ok(pathlamp_platform::tty::pty_settings(self.master()?)?)
+    }
+
     /// Waits until `predicate` holds for the screen, and returns that
     /// screen. Fails as soon as the timeout elapses or the child closes
     /// the terminal without the predicate holding.
@@ -526,6 +592,24 @@ impl Harness {
         Ok(self.lock_child().wait()?)
     }
 
+    /// Waits until the child has ended, whether or not all that it wrote is
+    /// read, and returns its exit status.
+    pub fn wait_ended(&self, timeout: Duration) -> Result<ExitStatus, Error> {
+        let deadline = Instant::now() + timeout;
+        loop {
+            if let Some(status) = self.lock_child().try_wait()? {
+                return Ok(status);
+            }
+            if Instant::now() >= deadline {
+                return Err(Error::Timeout {
+                    waited: timeout,
+                    screen: self.screen(),
+                });
+            }
+            std::thread::sleep(EXIT_POLL);
+        }
+    }
+
     fn lock_child(&self) -> MutexGuard<'_, Box<dyn Child + Send + Sync>> {
         self.child
             .lock()
@@ -538,6 +622,9 @@ impl Drop for Harness {
         let mut child = self.lock_child();
         // Both fail harmlessly when the child has already been reaped.
         let _ = child.kill();
+        // Or the thread that reads would stay, and the terminal with it; and
+        // a system may have the end wait until the terminal took it all.
+        self.reading.set(Reading::All);
         let _ = child.wait();
     }
 }
@@ -553,10 +640,11 @@ fn pty_size(size: Size) -> PtySize {
 
 /// Feeds everything the child writes into the model until the terminal
 /// closes, waking every waiter after each read.
-fn read_until_closed(mut reader: Box<dyn Read + Send>, output: &Output) {
-    let mut buffer = [0; 4096];
+fn read_until_closed(mut reader: Box<dyn Read + Send>, output: &Output, pace: &Pace) {
+    let mut buffer = [0; READ_SIZE];
     loop {
-        let read = match reader.read(&mut buffer) {
+        let (most, pause) = pace.next();
+        let read = match reader.read(&mut buffer[..most]) {
             Err(error) if error.kind() == io::ErrorKind::Interrupted => continue,
             read => read,
         };
@@ -576,6 +664,8 @@ fn read_until_closed(mut reader: Box<dyn Read + Send>, output: &Output) {
         if state.closed {
             return;
         }
+        drop(state);
+        std::thread::sleep(pause);
     }
 }
 

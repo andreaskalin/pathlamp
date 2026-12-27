@@ -6,7 +6,7 @@ use std::process::Command;
 use std::sync::OnceLock;
 use std::time::{Duration, Instant};
 
-use pathlamp_ptytest::{Error, Harness, Modes, Options, Screen, Signal, Size};
+use pathlamp_ptytest::{Error, Harness, Modes, Options, Reading, Screen, Signal, Size};
 
 /// Generous, so a loaded CI machine does not fail a test; every wait
 /// ends as soon as its predicate holds.
@@ -515,4 +515,58 @@ fn a_replacement_character_split_across_reads_still_takes_one_column() {
     );
     let screen = harness.wait_for(|s| s.contains("xyz"), TIMEOUT).unwrap();
     assert_eq!(screen.rows()[0], "a\u{fffd}b3xyz789", "{screen}");
+}
+
+/// Longer than any system's buffer for a terminal.
+const LONG: usize = 300_000;
+
+fn write_long() -> Harness {
+    spawn_sh(&format!(
+        "read go; /usr/bin/awk 'BEGIN {{ for (i = 0; i < {LONG} / 100; i++) printf \"%0100d\", i }}'"
+    ))
+}
+
+#[test]
+#[cfg(unix)]
+fn a_terminal_that_is_not_read_holds_its_child_up_until_it_is_read() {
+    let harness = write_long();
+    harness.read(Reading::Nothing);
+    harness.send_keys("\r").unwrap();
+    assert!(harness.wait_ended(Duration::from_millis(500)).is_err());
+    assert!(harness.output().len() < 10_000);
+    harness.read(Reading::All);
+    assert!(harness.wait_exit(TIMEOUT).unwrap().success());
+    assert!(harness.output().len() >= LONG);
+}
+
+#[test]
+#[cfg(unix)]
+fn a_slow_terminal_takes_everything_at_its_pace() {
+    let harness = write_long();
+    harness.read(Reading::Slowly {
+        bytes: 1000,
+        pause: Duration::from_millis(5),
+    });
+    let start = Instant::now();
+    harness.send_keys("\r").unwrap();
+    assert!(harness.wait_exit(TIMEOUT).unwrap().success());
+    assert!(harness.output().len() >= LONG);
+    // One of the pauses may have begun before.
+    assert!(start.elapsed() >= Duration::from_millis(5) * (LONG as u32 / 1000 - 1));
+}
+
+#[test]
+#[cfg(unix)]
+fn the_settings_say_of_every_change_whether_it_was_undone() {
+    let harness = spawn_sh(
+        "echo one; read go; /bin/stty -ixon; echo two; read go; /bin/stty ixon; echo three; read go",
+    );
+    let mut settings = Vec::new();
+    for line in ["one", "two", "three"] {
+        harness.wait_for(|s| has_line(s, line), TIMEOUT).unwrap();
+        settings.push(harness.settings().unwrap());
+        harness.send_keys("\r").unwrap();
+    }
+    assert_ne!(settings[0], settings[1]);
+    assert_eq!(settings[0], settings[2]);
 }

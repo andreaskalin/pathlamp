@@ -20,6 +20,8 @@ pub enum Signal {
     Hup,
     /// `SIGINT`: interrupt.
     Int,
+    /// `SIGQUIT`: end, with a core dump (Ctrl-\\).
+    Quit,
     /// `SIGTERM`: please terminate.
     Term,
     /// `SIGKILL`: end the process, which cannot refuse.
@@ -410,7 +412,7 @@ mod imp {
     use std::time::Duration;
 
     use signal_hook::consts::signal::{
-        SIGCONT, SIGHUP, SIGINT, SIGKILL, SIGTERM, SIGTSTP, SIGWINCH,
+        SIGCONT, SIGHUP, SIGINT, SIGKILL, SIGQUIT, SIGTERM, SIGTSTP, SIGWINCH,
     };
     use signal_hook::iterator::Signals;
 
@@ -420,6 +422,7 @@ mod imp {
         match signal {
             Signal::Hup => SIGHUP,
             Signal::Int => SIGINT,
+            Signal::Quit => SIGQUIT,
             Signal::Term => SIGTERM,
             Signal::Kill => SIGKILL,
             Signal::Tstp => SIGTSTP,
@@ -432,6 +435,7 @@ mod imp {
         [
             Signal::Hup,
             Signal::Int,
+            Signal::Quit,
             Signal::Term,
             Signal::Kill,
             Signal::Tstp,

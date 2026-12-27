@@ -1,0 +1,213 @@
+//! The viewer is ended while its terminal takes nothing of a frame, or only
+//! some kilobytes at a time (end-past-a-stuck-terminal). One that takes
+//! nothing does not keep it: it ends within seconds, after its last work, and
+//! the settings of the terminal are what they were. One that is only slow
+//! gets everything whole, however long that takes.
+//!
+//! The harness reads the terminal, and here it stops or is slow.
+
+#![cfg(unix)]
+
+mod common;
+#[path = "../../pathlamp-core/tests/git_support/mod.rs"]
+mod git_support;
+#[path = "../../pathlamp-core/tests/git_waits_support/mod.rs"]
+mod git_waits_support;
+mod signals_common;
+
+use std::fs;
+use std::path::PathBuf;
+use std::process::{Child, Command, Stdio};
+use std::time::{Duration, Instant};
+
+use git_support::{Repo, clear_git_variables};
+use git_waits_support::{Gits, pipe, put_git_in};
+use pathlamp_ptytest::{Reading, Signal};
+use signals_common::{LARGE, TIMEOUT, Viewer, assert_ended_for, start, wide_text};
+
+/// The longest an end may take when the terminal takes nothing.
+const LIMIT: Duration = Duration::from_secs(3);
+
+/// How long a `ctl` waits for its answer before the viewer counts as held up.
+const NO_ANSWER: Duration = Duration::from_secs(2);
+
+/// The document's lines: a few screens of [`LARGE`].
+const LINES: usize = 1000;
+
+/// A repository with a document of which one screen is more than a terminal
+/// holds, and in which `git status` waits for ever; and beside it what the
+/// viewer needs.
+struct Sandbox {
+    // Dropped first: it ends what still runs in the repository.
+    gits: Gits,
+    repo: Repo,
+}
+
+/// A program that is ended when the test is over.
+struct Running(Child);
+
+impl Drop for Running {
+    fn drop(&mut self) {
+        let _ = self.0.kill();
+        let _ = self.0.wait();
+    }
+}
+
+impl Sandbox {
+    fn new() -> Sandbox {
+        let mut repo = Repo::new("stk");
+        common::assert_fits(repo.base(), "/run/pathlamp/t1.sock");
+        repo.write("f.txt", b"one\n");
+        repo.commit("Add f");
+        repo.write("wide.txt", wide_text(LINES).as_bytes());
+        pipe(&repo.root().join(".gitattributes"));
+        for sub in ["home", "run", "bin"] {
+            fs::create_dir(repo.base().join(sub)).unwrap();
+        }
+        put_git_in(&repo.base().join("bin"));
+        let gits = Gits::new(repo.base());
+        Sandbox { gits, repo }
+    }
+
+    fn path(&self, name: &str) -> PathBuf {
+        self.repo.base().join(name)
+    }
+
+    fn socket(&self) -> PathBuf {
+        self.path("run/pathlamp/t1.sock")
+    }
+
+    fn environment(&self) -> Vec<(String, String)> {
+        let path = std::env::var("PATH").unwrap();
+        let text = |name: &str| self.path(name).display().to_string();
+        [
+            ("PATH", format!("{}:{path}", text("bin"))),
+            ("HOME", text("home")),
+            ("XDG_RUNTIME_DIR", text("run")),
+            ("GIT_CONFIG_NOSYSTEM", "1".to_owned()),
+        ]
+        .map(|(name, value)| (name.to_owned(), value))
+        .into()
+    }
+
+    /// The viewer on the document as the session `t1`, once it shows all of it.
+    fn viewer(&self) -> Viewer {
+        let file = self.repo.path("wide.txt");
+        let args = ["--no-query", "--session", "t1", &file];
+        let viewer = start(&args, &self.environment(), LARGE);
+        // The last line of the screen, and so the end of the first frame.
+        viewer.wait_for(&format!("1/{LINES}"));
+        viewer
+    }
+
+    /// `pathlamp ctl --session t1 METHOD`, started; its answer is dropped.
+    fn ctl(&self, method: &str) -> Running {
+        let mut command: Command = common::pathlamp();
+        clear_git_variables(&mut command);
+        command
+            .args(["ctl", "--session", "t1", method])
+            .current_dir(self.repo.root())
+            .envs(self.environment())
+            .env_remove("PATHLAMP_ROOT")
+            .env_remove("PATHLAMP_SOCKET")
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null());
+        Running(command.spawn().unwrap())
+    }
+
+    /// Whether the viewer answers a command within `patience`, which its main
+    /// loop does.
+    fn answers(&self, method: &str, patience: Duration) -> bool {
+        let mut ctl = self.ctl(method);
+        let give_up = Instant::now() + patience;
+        loop {
+            if let Some(status) = ctl.0.try_wait().unwrap() {
+                assert!(status.success(), "{method}: {status}");
+                return true;
+            }
+            if Instant::now() >= give_up {
+                return false;
+            }
+            std::thread::sleep(Duration::from_millis(5));
+        }
+    }
+
+    /// Has the terminal take nothing more, and the viewer draw until it is
+    /// held up by that.
+    fn hold_up(&self, viewer: &Viewer) {
+        viewer.harness.read(Reading::Nothing);
+        viewer.harness.send_keys("G").unwrap();
+        let give_up = Instant::now() + TIMEOUT;
+        while self.answers("doc.list", NO_ANSWER) {
+            assert!(Instant::now() < give_up, "the terminal took the frame");
+        }
+    }
+}
+
+/// As before SIGQUIT gave the terminal back: whatever else it does, it ends
+/// such a viewer.
+#[test]
+fn guard_sigquit_ends_a_viewer_whose_terminal_takes_nothing() {
+    let sandbox = Sandbox::new();
+    let viewer = sandbox.viewer();
+    sandbox.hold_up(&viewer);
+    viewer.harness.signal(Signal::Quit).unwrap();
+    let status = viewer.harness.wait_ended(LIMIT).unwrap();
+    assert_ended_for(Signal::Quit, &status);
+}
+
+const LEAVE: &[u8] = b"\x1b[?1049l";
+
+/// 20 kB in a second.
+const SLOWLY: Reading = Reading::Slowly {
+    bytes: 2048,
+    pause: Duration::from_millis(100),
+};
+
+/// The viewer is sent `signal` while its terminal takes a frame slowly, for
+/// longer than the end would wait for one that takes nothing.
+#[track_caller]
+fn assert_a_slow_terminal_gets_everything(signal: Signal) {
+    let sandbox = Sandbox::new();
+    let viewer = sandbox.viewer();
+    assert!(sandbox.answers("git.status", TIMEOUT));
+    sandbox.gits.wait_for("status");
+    viewer.harness.read(SLOWLY);
+    let before = viewer.harness.output().len();
+    viewer.harness.send_keys("G").unwrap();
+    let begun = |output: &[u8]| output.len() > before + 4000;
+    viewer.harness.wait_for_output(begun, TIMEOUT).unwrap();
+    let sent = Instant::now();
+    viewer.harness.signal(signal).unwrap();
+    let status = viewer.harness.wait_ended(TIMEOUT).unwrap();
+    let took = sent.elapsed();
+    viewer.harness.read(Reading::All);
+    viewer.harness.wait_exit(TIMEOUT).unwrap();
+
+    assert_ended_for(signal, &status);
+    viewer.assert_given_back();
+    // The frame came to its end: the last line was on the screen that the
+    // viewer left.
+    let output = viewer.harness.output();
+    let left = output.windows(LEAVE.len()).position(|part| part == LEAVE);
+    let mut terminal = vt100::Parser::new(LARGE.rows, LARGE.cols, 0);
+    terminal.process(&output[..left.unwrap()]);
+    let screen = terminal.screen().contents();
+    let text = wide_text(LINES);
+    let last = text.lines().last().unwrap().trim_end();
+    assert!(screen.contains(last), "the frame was cut off");
+    assert!(took > LIMIT, "too fast to say anything: {took:?}");
+    assert!(!sandbox.socket().exists(), "the socket file is left");
+    sandbox.gits.assert_none_left("the viewer");
+}
+
+#[test]
+fn guard_sigterm_waits_for_a_frame_that_a_slow_terminal_takes() {
+    assert_a_slow_terminal_gets_everything(Signal::Term);
+}
+
+#[test]
+fn guard_sighup_waits_for_a_frame_that_a_slow_terminal_takes() {
+    assert_a_slow_terminal_gets_everything(Signal::Hup);
+}

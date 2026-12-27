@@ -4,9 +4,9 @@
 //! `git.status` and ended in each of its ways, long before a limit of
 //! git's could be what ends git.
 //!
-//! The ways: the key `q`, SIGTERM and SIGHUP in the viewer; the command
-//! `session.close` and both signals in `serve --headless`; both signals and
-//! SIGINT in `run --wait`, and the end of what `run --batch` is given.
+//! The ways: the key `q`, SIGTERM, SIGHUP, SIGINT and SIGQUIT in the viewer;
+//! the command `session.close`, SIGTERM and SIGHUP in `serve --headless`; the
+//! four signals in `run --wait`, and the end of what `run --batch` is given.
 //!
 //! The git is the one that writes itself down (`git_waits_support`); it is
 //! looked for by its process id and the time it started.
@@ -153,12 +153,18 @@ fn assert_viewer_leaves_none(what: &str, end: impl FnOnce(&Harness)) {
     let sandbox = Sandbox::new();
     let options = Options {
         env: sandbox.environment(),
+        no_query: false,
         ..Options::default()
     };
     let file = sandbox.repo.path("f.txt");
     let viewer = Harness::spawn(
-        env!("CARGO_BIN_EXE_pathlamp"),
-        &["--session", "t1", &file],
+        "/bin/sh",
+        &[
+            "-c",
+            "ulimit -c 0; exec \"$0\" --no-query --session t1 \"$1\"",
+            env!("CARGO_BIN_EXE_pathlamp"),
+            &file,
+        ],
         Size { cols: 80, rows: 24 },
         options,
     )
@@ -232,7 +238,13 @@ fn assert_run_leaves_none(signal: Signal) {
     use std::os::unix::process::ExitStatusExt;
 
     let sandbox = Sandbox::new();
-    let mut run = Running::start(&mut sandbox.pathlamp(&["run", "git.status", "--wait"]));
+    let command = sandbox.pathlamp(&["run", "git.status", "--wait"]);
+    let mut command = common::without_core(&command);
+    command
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null());
+    let mut run = Running::start(&mut command);
     sandbox.gits.wait_for("status");
     run.signal(signal);
     let status = run.wait();

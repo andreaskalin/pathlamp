@@ -15,7 +15,7 @@ use std::process::{Child, Command, Output, Stdio};
 use std::time::{Duration, Instant};
 
 use pathlamp_platform::ipc::Stream;
-use pathlamp_ptytest::{Harness, Modes, Options, Screen, Size};
+use pathlamp_ptytest::{Harness, Modes, Options, Screen, Signal, Size};
 use serde_json::{Value, json};
 
 /// Generous, so a loaded machine does not fail a test; every wait ends
@@ -162,7 +162,7 @@ impl Scratch {
     /// the document is drawn and the socket accepts.
     fn viewer(&self) -> Harness {
         let line = format!(
-            "exec env XDG_RUNTIME_DIR='{}' '{}' --no-query --config '{}' --session {SESSION} '{}'",
+            "ulimit -c 0; exec env XDG_RUNTIME_DIR='{}' '{}' --no-query --config '{}' --session {SESSION} '{}'",
             self.path("run").display(),
             pathlamp().display(),
             self.config().display(),
@@ -317,6 +317,27 @@ fn ctrl_c_typed_to_the_program_ends_it_and_pathlamp_runs_on() {
     harness.wait_for(numbered_at_the_top, TIMEOUT).unwrap();
     harness.send_keys("q").unwrap();
     assert_eq!(harness.wait_exit(TIMEOUT).unwrap().exit_code(), 0);
+}
+
+/// Sent to pathlamp alone, not typed.
+#[test]
+fn guard_sigint_and_sigquit_to_pathlamp_do_nothing_while_the_program_runs() {
+    let scratch = Scratch::new();
+    scratch.declare_echo();
+    let harness = scratch.viewer();
+    harness.send_keys(KEY).unwrap();
+    scratch.wait_prompting(&harness);
+    harness.signal(Signal::Int).unwrap();
+    harness.signal(Signal::Quit).unwrap();
+    // Time for what would end it to do so.
+    std::thread::sleep(Duration::from_millis(500));
+    harness.send_keys("still here\r").unwrap();
+    harness.wait_for(at_the_top, TIMEOUT).unwrap();
+    assert_eq!(fs::read_to_string(scratch.got()).unwrap(), "still here");
+    assert_eq!(harness.modes().unwrap(), ENTERED);
+    harness.send_keys("q").unwrap();
+    let status = harness.wait_exit(TIMEOUT).unwrap();
+    assert_eq!((status.signal(), status.exit_code()), (None, 0));
 }
 
 /// Waits for `child` and returns its output; it must exit 0.

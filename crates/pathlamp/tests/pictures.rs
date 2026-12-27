@@ -11,6 +11,7 @@
 #![cfg(all(unix, debug_assertions))]
 
 mod common;
+mod signals_common;
 #[path = "../../../test-support/picture_terminal/mod.rs"]
 mod terminal;
 
@@ -21,7 +22,7 @@ use std::os::unix::net::UnixStream;
 use std::path::Path;
 use std::time::Duration;
 
-use pathlamp_ptytest::{Harness, Options, Screen, Signal, Size};
+use pathlamp_ptytest::{Harness, Options, Reading, Screen, Signal, Size};
 use tempfile::TempDir;
 use terminal::{Shown, Terminal, fingerprint, png};
 
@@ -299,6 +300,22 @@ fn sigterm_with_a_picture_half_sent_leaves_nothing_of_it() {
     wait_until_half_sent(&harness);
     harness.signal(Signal::Term).unwrap();
     nothing_is_left(&ended(&harness, 143), false);
+}
+
+#[test]
+fn guard_sigterm_with_a_picture_half_sent_to_a_slow_terminal_cuts_no_sequence_off() {
+    let fixture = Fixture::new(LARGE);
+    let harness = fixture.start();
+    wait_until_half_sent(&harness);
+    harness.read(Reading::Slowly {
+        bytes: 2048,
+        pause: Duration::from_millis(100),
+    });
+    harness.signal(Signal::Term).unwrap();
+    harness.wait_ended(TIMEOUT).unwrap();
+    harness.read(Reading::All);
+    nothing_is_left(&ended(&harness, 143), false);
+    signals_common::pieces(&harness.output()).unwrap();
 }
 
 /// Waits until the shell says that the viewer is stopped.

@@ -219,6 +219,14 @@ pub fn pty_line_discipline(master: &dyn portable_pty::MasterPty) -> io::Result<L
     imp::pty_line_discipline(master)
 }
 
+/// Every setting of the pseudo-terminal whose controlling side is
+/// `master` (`termios`), as text, to compare with that of another time.
+/// Read as [`pty_line_discipline`] reads, with the same limits.
+#[cfg(feature = "pty")]
+pub fn pty_settings(master: &dyn portable_pty::MasterPty) -> io::Result<String> {
+    imp::pty_settings(master)
+}
+
 /// Sets the line discipline of the pseudo-terminal whose controlling
 /// side is `master`, as a shell does when it takes the terminal back;
 /// every other setting stays as it is. Linux applies settings made
@@ -492,6 +500,21 @@ mod imp {
         })
     }
 
+    #[cfg(feature = "pty")]
+    pub fn pty_settings(master: &dyn portable_pty::MasterPty) -> io::Result<String> {
+        let settings = termios(master_fd(master)?)?;
+        Ok(format!(
+            "input {:o}, output {:o}, control {:o}, local {:o}, characters {:?}",
+            settings.c_iflag,
+            settings.c_oflag,
+            settings.c_cflag,
+            // Without the note to read again what was typed before, which some
+            // systems set by themselves when canonical input is back.
+            settings.c_lflag & !libc::PENDIN,
+            settings.c_cc
+        ))
+    }
+
     pub struct RawMode {
         /// The terminal, when it is not standard input.
         device: Option<File>,
@@ -724,6 +747,11 @@ mod imp {
     pub fn pty_line_discipline(
         _master: &dyn portable_pty::MasterPty,
     ) -> io::Result<super::LineDiscipline> {
+        Err(unsupported())
+    }
+
+    #[cfg(feature = "pty")]
+    pub fn pty_settings(_master: &dyn portable_pty::MasterPty) -> io::Result<String> {
         Err(unsupported())
     }
 
