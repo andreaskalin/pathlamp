@@ -42,6 +42,13 @@ so that a formula can be drawn, and tested, without a terminal.
     A command that repeats an argument, if it is wanted at all, may not hold another that does.
   * The depth of groups and environments is bounded on what comes out, `\ce` within `\ce` is refused, and so is a repeat count in a column specification.
   * The library is given a text written anew from these pieces, in one form for each, never the author's. A blank parts a command from a letter after it.
+* **After the second review** (2026-12-27: no abort and no joined command in 1.4 million texts, but two texts over the second):
+  * The bound on cells is for all tables of a formula together, and counts the lines between columns. A `\middle` weighs as a bracket does.
+  * Also drawn, as many write them: `*{n}{…}` in a column specification, written out by pathlamp, n at most 50 and none within another; `\let` of one name to a
+    command or macro; `\gdef` and `\global\def`, as `\def`; `\require{…}`, left out; the length in `\\[1em]`, as a strut; `\dots` before an operator or a
+    relation, in the middle as amsmath has it. The columns of `eqnarray` stand right, centre, left.
+  * Not drawn, and its source shown: `\mathchoice`, `\DeclarePairedDelimiter`, `\pmatrix{…\cr…}`, `\ref`, `$…$` in `\ce`, and what is refused above. `alignat` has a gap between its
+    pairs that TeX has not, and in `x'_i` the index stands after the prime: the library's own way.
 * **Decided by the orchestrator, 2026-12-27:**
   * Hostile TeX is answered within 1 second, off the main loop, and not within 100 ms: that
     text took 145 ms in mathra alone, which cannot be stopped.
