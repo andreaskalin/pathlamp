@@ -42,6 +42,8 @@
 //! entering thread, a signal, or a suspend). Any other panic writes its
 //! message at once, after the kept ones. Code that must run on a panic
 //! registers it with [`on_panic`] instead of chaining a hook of its own.
+//! A panic that the program catches and goes on after, one of the markdown
+//! parser, is none of these: the hook does nothing ([`caught_panics`]).
 //!
 //! Suspending (Ctrl-Z) gives the terminal back through the same
 //! restore routine and takes it over again through the same sequence
@@ -734,9 +736,24 @@ pub fn on_panic(cleanup: impl Fn() + Send + Sync + 'static) {
         .push(Arc::new(cleanup));
 }
 
+/// What [`caught_panics`] was given.
+static IS_CAUGHT: OnceLock<fn() -> bool> = OnceLock::new();
+
 /// Has every panic hook do nothing for a panic that the program catches and
 /// goes on after: `is_caught` says so of the calling thread, in the hook.
-pub fn caught_panics(_is_caught: fn() -> bool) {}
+///
+/// Called once, first in the program: until [`enter`] or [`on_panic`]
+/// installs the hook of this module, the one that is there stays,
+/// behind the same question.
+pub fn caught_panics(is_caught: fn() -> bool) {
+    let _ = IS_CAUGHT.set(is_caught);
+    let hook = panic::take_hook();
+    panic::set_hook(Box::new(move |info| {
+        if !is_caught() {
+            hook(info);
+        }
+    }));
+}
 
 /// Installs the panic hook, once per process. It replaces the hook
 /// before it, which is never called (see the module documentation).
@@ -749,8 +766,12 @@ fn install_panic_hook() {
 
 /// The panic hook: restores the terminal for a panic of the thread that
 /// entered it, runs the [`on_panic`] cleanups, then writes the message,
-/// or keeps it while the terminal stays entered.
+/// or keeps it while the terminal stays entered. Nothing of that for a
+/// panic that is caught ([`caught_panics`]).
 fn on_panic_hook(info: &panic::PanicHookInfo<'_>) {
+    if IS_CAUGHT.get().is_some_and(|is_caught| is_caught()) {
+        return;
+    }
     let entered = if is_owner() {
         give_back_on_panic();
         false

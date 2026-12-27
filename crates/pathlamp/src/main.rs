@@ -13,7 +13,7 @@ use pathlamp_core::jobs::handle_job;
 use pathlamp_core::wire::{encode, handle_line};
 use pathlamp_layout::Glyphs;
 use pathlamp_rpc::lines::{Line, read_bounded_line, request_too_large_response};
-use pathlamp_term::{Background, ColorMode, GlyphSet, Overrides};
+use pathlamp_term::{Background, ColorMode, GlyphSet, Overrides, lifecycle};
 use pathlamp_text::sanitise;
 use serde_json::{Value, json};
 
@@ -383,6 +383,7 @@ fn generate_file(kind: &str) -> ExitCode {
 }
 
 fn main() -> ExitCode {
+    lifecycle::caught_panics(pathlamp_markdown::is_parsing);
     #[cfg(debug_assertions)]
     if let Some(code) = debug_hooks::run() {
         return code;
@@ -576,8 +577,8 @@ fn print_if_it_fits(
     }
     let size = pathlamp_platform::tty::size().ok()?;
     let width = usize::from(size.cols);
-    let lines = render::render_file(&mut session, path, width, requested_glyphs(glyphs)).ok()?;
-    (lines.len() < usize::from(size.rows))
+    let rendered = render::render_file(&mut session, path, width, requested_glyphs(glyphs)).ok()?;
+    (rendered.lines.len() < usize::from(size.rows))
         .then(|| print_rendered(path, width, requested_glyphs(glyphs), color))
 }
 
@@ -602,20 +603,29 @@ fn print_rendered(path: &str, width: usize, glyphs: Glyphs, color: ColorMode) ->
         }
     };
     match rendered {
-        Ok(lines) => {
-            let mut text = String::new();
-            for line in &lines {
-                text.push_str(line);
-                text.push('\n');
-            }
-            write_text(&mut io::stdout(), &text)?;
-            Ok(0)
-        }
+        Ok(rendered) => print_lines(path, &rendered).map(|()| 0),
         Err(error) => {
             write_text(&mut io::stderr(), &(encode(&error) + "\n"))?;
             Ok(1)
         }
     }
+}
+
+/// Writes what `path` was rendered to on stdout, and on stderr when that is
+/// the text of a markdown file that the parser failed on.
+fn print_lines(path: &str, rendered: &render::Rendered) -> io::Result<()> {
+    let mut text = String::new();
+    for line in &rendered.lines {
+        text.push_str(line);
+        text.push('\n');
+    }
+    write_text(&mut io::stdout(), &text)?;
+    if rendered.parse_failed {
+        let said = format!("{path}: {}", pathlamp_tui::PARSE_FAILED);
+        // With stderr closed there is nobody to tell.
+        let _ = write_text(&mut io::stderr(), &error_line(&said));
+    }
+    Ok(())
 }
 
 fn exit_code(result: io::Result<i32>) -> ExitCode {
