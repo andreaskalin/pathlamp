@@ -150,7 +150,7 @@ fn each_case(depths: &[usize], check: impl Fn(usize, usize, usize, Around, &str)
 #[test]
 fn a_paragraph_has_its_columns_on_every_row() {
     let md = "eightchr words of a longer text that goes on over some rows eightchr\n";
-    each_case(&[16, 64], |depth, width, drawn, around, what| {
+    each_case(&[16, 48], |depth, width, drawn, around, what| {
         let doc = within(md, depth, around);
         let laid = lay(&doc, width, &LayoutOptions::default());
         assert_before(&doc, &laid, drawn, what);
@@ -171,7 +171,7 @@ fn a_paragraph_has_its_columns_on_every_row() {
 /// Where all of the blocks have room, all of them are drawn.
 #[test]
 fn nothing_is_left_out_where_there_is_room() {
-    for (depth, width) in [(16, 40), (16, 80), (36, 80), (6, 20), (11, 30), (64, 136)] {
+    for (depth, width) in [(16, 40), (16, 80), (36, 80), (6, 20), (11, 30), (48, 104)] {
         for around in ALL {
             let doc = within("some words of a text\n", depth, around);
             let laid = lay(&doc, width, &LayoutOptions::default());
@@ -213,7 +213,7 @@ const BLOCKS: [&str; 6] = [
 
 #[test]
 fn code_tables_and_formulas_have_their_columns() {
-    each_case(&[16, 64], |depth, width, drawn, around, what| {
+    each_case(&[16, 48], |depth, width, drawn, around, what| {
         for md in BLOCKS {
             let doc = within(md, depth, around);
             let laid = lay(&doc, width, &LayoutOptions::default());
@@ -230,7 +230,7 @@ fn frames_and_tables_are_no_wider_than_the_window() {
     for md in [BLOCKS[0], table, BLOCKS[3]] {
         for around in ALL {
             for width in [80, 30, 20] {
-                let doc = within(md, 64, around);
+                let doc = within(md, 48, around);
                 let options = LayoutOptions::default();
                 let laid = lay(&doc, width, &options);
                 let widest = laid
@@ -247,7 +247,7 @@ fn frames_and_tables_are_no_wider_than_the_window() {
         }
     }
     // A frame has 4 columns of the 8 for itself.
-    let doc = within("```\nabcd\n```\n", 64, Quotes);
+    let doc = within("```\nabcd\n```\n", 48, Quotes);
     let shown = texts(&lay(&doc, 20, &LayoutOptions::default()));
     assert!(
         shown.iter().any(|line| line.contains("│ abcd │")),
@@ -261,7 +261,7 @@ fn frames_and_tables_are_no_wider_than_the_window() {
 fn the_blocks_beside_each_other_are_alike() {
     let md = "words before\n\n```\ncode\n```\n\n| h |\n|---|\n| a |\n\nafter it\n";
     for (width, drawn) in WIDTHS {
-        let doc = within(md, 64, Quotes);
+        let doc = within(md, 48, Quotes);
         let laid = lay(&doc, width, &LayoutOptions::default());
         assert_before(&doc, &laid, drawn, &format!("at {width}"));
         for line in &laid.lines {
@@ -320,7 +320,7 @@ fn a_task_has_its_columns_beside_its_box() {
 #[test]
 fn a_drawing_has_its_columns() {
     let md = "```mermaid\nflowchart TD\n    a --> b\n```\n";
-    each_case(&[16, 64], |depth, width, drawn, around, what| {
+    each_case(&[16, 48], |depth, width, drawn, around, what| {
         let doc = within(md, depth, around);
         let id = leaves(&doc)[0].id.clone();
         // What there is for it is what is left beside the frame.
@@ -359,7 +359,7 @@ fn a_drawing_has_its_columns() {
 #[test]
 fn the_places_of_the_text_are_right() {
     let md = "eightchr words *of* a longer `text` that goes on\n\n```\nsome code\n```\n\n| h | i |\n|---|---|\n| a b c | d |\n";
-    each_case(&[16, 64], |depth, width, _, around, what| {
+    each_case(&[16, 48], |depth, width, _, around, what| {
         let doc = within(md, depth, around);
         let laid = lay(&doc, width, &LayoutOptions::default());
         let mut letters = 0;
@@ -391,7 +391,7 @@ fn the_places_of_the_text_are_right() {
 #[test]
 fn heights_and_parts_are_those_of_the_layout() {
     let md = "eightchr words of a longer text\n\n```\nsome code\n```\n\n| h | i |\n|---|---|\n| a b c | d |\n";
-    each_case(&[16, 64], |depth, width, _, around, what| {
+    each_case(&[16, 48], |depth, width, _, around, what| {
         let doc = within(md, depth, around);
         let options = LayoutOptions::default();
         let laid = lay(&doc, width, &options);

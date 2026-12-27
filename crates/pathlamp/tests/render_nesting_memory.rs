@@ -166,18 +166,18 @@ fn short_lines_of_a_list_at_the_limit_of_levels_and_past_it() {
             .collect()
     };
     let deep = |marks: &str| {
-        let lines = format!("\n{}{marks}a\n", " ".repeat(98));
-        let list = list(25, "    ");
+        let lines = format!("\n{}{marks}a\n", " ".repeat(66));
+        let list = list(17, "    ");
         list.clone() + &filled(&lines, FILE - list.len())
     };
     assert_little_more(&[
-        ("32 levels", filled(&list(32, "    "), FILE)),
+        ("24 levels", filled(&list(24, "    "), FILE)),
         ("40 levels", filled(&list(40, "    "), FILE)),
-        ("32 levels by tabs", filled(&list(32, "\t"), FILE)),
-        ("64 levels by two", filled(&list(64, "  "), FILE)),
-        ("64 levels on each line", deep(&"> ".repeat(15))),
-        ("65 levels on each line", deep(&"> ".repeat(16))),
-        ("64 levels of items", deep(&"- ".repeat(15))),
+        ("24 levels by tabs", filled(&list(24, "\t"), FILE)),
+        ("48 levels by two", filled(&list(48, "  "), FILE)),
+        ("48 levels on each line", deep(&"> ".repeat(15))),
+        ("49 levels on each line", deep(&"> ".repeat(16))),
+        ("48 levels of items", deep(&"- ".repeat(15))),
     ]);
 }
 
