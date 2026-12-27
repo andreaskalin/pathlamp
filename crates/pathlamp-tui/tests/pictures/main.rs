@@ -4,6 +4,7 @@
 //! be on a terminal's screen says the model of one that `pathlamp-term`'s
 //! tests have too ([`terminal`]).
 
+mod client;
 mod common;
 mod plain;
 #[path = "../../../../test-support/picture_terminal/mod.rs"]
