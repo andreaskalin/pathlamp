@@ -171,6 +171,16 @@ environment (`TERM`, `COLORTERM`, `LANG=C.UTF-8`, `TZ=UTC`, `HOME` in a
 temp directory), `--no-query`, wait for a screen predicate and never
 sleep, no wall-clock content in the UI.
 
+Whatever runs the program or its tests outside the harness (a probe of
+a review, a random walk, a measurement, `cargo test` by hand) runs with
+no `ZELLIJ*`, `TMUX*` or `KITTY_*` variable, or in a tmux server of its
+own (`tmux -L`): the key `S` sends to the panes these name, and what
+arrives in a pane is taken for the words of the person at it. Its home
+is a directory of its own, set before anything else runs and with the
+script stopping at the first error (`set -eu`); a setting for git goes
+in a file named by `GIT_CONFIG_GLOBAL`, never through
+`git config --global`.
+
 Budgets: a test that times something asserts a bound loose enough for
 a debug build on a loaded machine, and runs in `cargo xtask ci`. The
 test step there runs the test executables several at a time (a quarter

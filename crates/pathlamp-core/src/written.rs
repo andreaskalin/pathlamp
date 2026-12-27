@@ -35,6 +35,7 @@ pub fn as_written(document: &Document) -> Document {
         blocks: lines(&document.text),
         front_matter: None,
         language: Some("markdown".to_owned()),
+        parse_failed: false,
         tab_width: None,
     };
     relink(&mut written, document);

@@ -15,7 +15,7 @@ use std::time::Duration;
 use pathlamp_command::{CommandSpec, Error, Layer, NoParams, RegisterError, Registry, Stability};
 use pathlamp_config::{System, config_file};
 use pathlamp_core::config_files::{ConfigSpec, load};
-use pathlamp_core::{Register, Session};
+use pathlamp_core::{Register, SendEnv, Session};
 use pathlamp_platform::os::{Os, current_os};
 use pathlamp_platform::tty;
 use pathlamp_term::mouse::{self, MouseError};
@@ -71,8 +71,9 @@ pub fn set_set_flags(assignments: Vec<String>) {
 /// `$PATHLAMP_CONFIG`, else the reader's own (see [`config_file`]), with
 /// the base and profile files beside it and the `--profile` names, then
 /// `$PATHLAMP` and the `--set` assignments over them, and the user's
-/// state and cache directories. A broken file does not stop the session;
-/// see [`Session::config_issues`].
+/// state and cache directories. The send commands read the environment of
+/// the process, for the pane it runs in ([`SendEnv`]). A broken file does
+/// not stop the session; see [`Session::config_issues`].
 pub fn session() -> Session {
     let system = match current_os() {
         Os::Windows => System::Windows,
@@ -93,6 +94,10 @@ pub fn session() -> Session {
             settings: SET_FLAGS.get().cloned().unwrap_or_default(),
         }),
     );
+    session
+        .state_mut::<SendEnv>()
+        .expect("core registers the send commands")
+        .install(Box::new(|name| std::env::var_os(name)));
     session.set_state_dir(pathlamp_platform::dirs::state_dir());
     session.set_cache_dir(pathlamp_platform::dirs::cache_dir());
     session

@@ -76,6 +76,10 @@ pub struct Document {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[schemars(range(min = 1, max = 16))]
     pub tab_width: Option<u8>,
+    /// Whether the markdown parser failed on the text: the document is then
+    /// of the kind `text`. Absent when it did not.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub parse_failed: bool,
 }
 
 /// The revision a freshly built document starts at.
@@ -103,6 +107,7 @@ impl Document {
             front_matter: None,
             language: None,
             tab_width: None,
+            parse_failed: false,
         }
     }
 

@@ -275,9 +275,10 @@ fn serve_steps(
 }
 
 /// The binary `bin`, to be run in `root` with no terminal on standard
-/// input.
+/// input and no name of a pane.
 fn pathlamp(bin: &Path, root: &Path, appdata: &Path) -> Command {
     let mut command = Command::new(bin);
+    crate::hostile_home::leave_the_pane(&mut command);
     command
         .current_dir(root)
         .env("APPDATA", appdata)
@@ -306,6 +307,14 @@ mod tests {
             .into_iter()
             .find(|s| s.args == args)
             .unwrap_or_else(|| panic!("no step {args:?}"))
+    }
+
+    #[test]
+    fn the_program_gets_no_name_of_a_pane() {
+        crate::hostile_home::assert_leaves_the_pane(
+            "smoke::tests::the_program_gets_no_name_of_a_pane",
+            || pathlamp(Path::new("pathlamp"), Path::new("."), Path::new(".")),
+        );
     }
 
     #[test]

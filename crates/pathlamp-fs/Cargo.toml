@@ -10,6 +10,7 @@ readme = false
 exclude = ["/tests", "/proptest-regressions"]
 
 [dependencies]
+globset.workspace = true
 ignore.workspace = true
 notify.workspace = true
 pathlamp-platform.workspace = true

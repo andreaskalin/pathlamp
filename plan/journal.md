@@ -12,6 +12,13 @@ were open then and are done now: the plan's checkboxes and
 
 ## Sessions
 
+**2026-12-27, day. Large tables open near the screen, and tests that cannot reach a pane.** Merged together:
+**large-tables-open** (a CSV file of 5.5 MB opens in 1.8 s, 2.8 before; the first sideways scroll 0.01 s, up to 2 before; 980 MB
+and not 1,700) and **tests-reach-no-real-pane**: text of a random walk had come in as input in panes where people and agents
+work, since `S` sends a selection to the next pane and the tests handed on the names of the panes. By mistake a probe also set
+`safe.bareRepository` in Andreas's own git configuration; Andreas keeps it. The execution guide says now how probes run. Three
+sessions shared the machine: at a load above 60 and little memory a full `ci` failed on time limits, and passed when it was calm.
+
 **2026-12-27, early morning. Long records of a CSV file, and `render` in little memory.** Merged:
 **further-rows-of-a-record** (`j`, `n`, a click, a mark and `Y` go by the row one sees in a field of many lines)
 and **table-rows-as-pieces** (`render` of a CSV file of 5 MB takes 275 MB and not 2.1 GB). process-substitution-opens

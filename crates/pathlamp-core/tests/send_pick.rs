@@ -17,7 +17,7 @@ use std::time::{Duration, Instant};
 use pathlamp_command::{
     CommandSpec, Context, Empty, Error, Layer, NoParams, RegisterError, Registry, Stability,
 };
-use pathlamp_core::{PaneJob, PaneRow, PaneSend, Session, listed_panes};
+use pathlamp_core::{PaneJob, PaneRow, PaneSend, SendEnv, Session, listed_panes};
 use serde_json::{Value, json};
 
 /// Set in the process of its own, to the scratch directory.
@@ -149,6 +149,16 @@ fn list(session: &mut Session) -> Vec<PaneRow> {
     listed_panes(&result).unwrap()
 }
 
+/// A session that reads the environment of this process.
+fn session() -> Session {
+    let mut session = Session::with_extensions(&[client]);
+    session
+        .state_mut::<SendEnv>()
+        .unwrap()
+        .install(Box::new(|name| std::env::var_os(name)));
+    session
+}
+
 /// Lists the panes and starts the send to the first.
 fn pick(session: &mut Session) -> PaneJob {
     let row = list(session).swap_remove(0);
@@ -170,7 +180,7 @@ fn the_list_gives_rows_with_the_directory_as_it_is_shown() {
         "the_list_gives_rows_with_the_directory_as_it_is_shown",
         |s| {
             s.zellij("", "");
-            let mut session = Session::with_extensions(&[client]);
+            let mut session = session();
             let rows = list(&mut session);
             let row = |id: &str, command: &str, directory: &str| PaneRow {
                 id: id.to_owned(),
@@ -195,7 +205,7 @@ fn the_list_gives_rows_with_the_directory_as_it_is_shown() {
 fn a_pick_pairs_and_pastes_in_one_job() {
     isolated("a_pick_pairs_and_pastes_in_one_job", |s| {
         s.zellij("", "");
-        let mut session = Session::with_extensions(&[client]);
+        let mut session = session();
         let job = pick(&mut session);
         let sent = session.wait_job(job.id(), Some(TIMEOUT)).unwrap();
         assert_eq!(sent["status"], "sent to terminal_2 (claude)", "{sent}");
@@ -210,7 +220,7 @@ fn a_pick_taken_back_before_its_check_neither_pairs_nor_pastes() {
         "a_pick_taken_back_before_its_check_neither_pairs_nor_pastes",
         |s| {
             s.zellij(HELD, "");
-            let mut session = Session::with_extensions(&[client]);
+            let mut session = session();
             let row = list(&mut session).swap_remove(0);
             session.state_mut::<Picker>().unwrap().row = Some(row);
             fs::write(s.dir.join("hold"), "").unwrap();
@@ -231,7 +241,7 @@ fn a_pick_whose_check_has_passed_cannot_be_taken_back() {
     isolated("a_pick_whose_check_has_passed_cannot_be_taken_back", |s| {
         s.zellij("", HELD);
         fs::write(s.dir.join("hold"), "").unwrap();
-        let mut session = Session::with_extensions(&[client]);
+        let mut session = session();
         let job = pick(&mut session);
         s.until("pasted");
         assert!(!job.withdraw(), "too late");
@@ -248,7 +258,7 @@ fn a_paste_that_cannot_start_is_an_error_and_keeps_the_pairing() {
         "a_paste_that_cannot_start_is_an_error_and_keeps_the_pairing",
         |s| {
             s.zellij("[ -e listed ] && /bin/rm bin/zellij; : > listed", "");
-            let mut session = Session::with_extensions(&[client]);
+            let mut session = session();
             let job = pick(&mut session);
             let error = session.wait_job(job.id(), Some(TIMEOUT)).unwrap_err();
             assert_eq!(error.kind(), "user.program_missing", "{error:?}");
@@ -263,7 +273,7 @@ fn a_pairing_started_after_the_pick_is_the_one_that_stays() {
         "a_pairing_started_after_the_pick_is_the_one_that_stays",
         |s| {
             s.zellij("", HELD);
-            let mut session = Session::with_extensions(&[client]);
+            let mut session = session();
             let job = pick(&mut session);
             let handle = session
                 .dispatch("user.send_pane", json!({"tool": "zellij", "pane": "4"}))

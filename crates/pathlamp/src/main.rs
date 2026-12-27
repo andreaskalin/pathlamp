@@ -13,7 +13,7 @@ use pathlamp_core::jobs::handle_job;
 use pathlamp_core::wire::{encode, handle_line};
 use pathlamp_layout::Glyphs;
 use pathlamp_rpc::lines::{Line, read_bounded_line, request_too_large_response};
-use pathlamp_term::{Background, ColorMode, GlyphSet, Overrides};
+use pathlamp_term::{Background, ColorMode, GlyphSet, Overrides, lifecycle};
 use pathlamp_text::sanitise;
 use serde_json::{Value, json};
 
@@ -383,6 +383,7 @@ fn generate_file(kind: &str) -> ExitCode {
 }
 
 fn main() -> ExitCode {
+    lifecycle::caught_panics(pathlamp_markdown::is_parsing);
     #[cfg(debug_assertions)]
     if let Some(code) = debug_hooks::run() {
         return code;
@@ -576,8 +577,8 @@ fn print_if_it_fits(
     }
     let size = pathlamp_platform::tty::size().ok()?;
     let width = usize::from(size.cols);
-    let lines = render::render_file(&mut session, path, width, requested_glyphs(glyphs)).ok()?;
-    (lines.len() < usize::from(size.rows))
+    let rendered = render::render_file(&mut session, path, width, requested_glyphs(glyphs)).ok()?;
+    (rendered.lines.len() < usize::from(size.rows))
         .then(|| print_rendered(path, width, requested_glyphs(glyphs), color))
 }
 
@@ -602,20 +603,29 @@ fn print_rendered(path: &str, width: usize, glyphs: Glyphs, color: ColorMode) ->
         }
     };
     match rendered {
-        Ok(lines) => {
-            let mut text = String::new();
-            for line in &lines {
-                text.push_str(line);
-                text.push('\n');
-            }
-            write_text(&mut io::stdout(), &text)?;
-            Ok(0)
-        }
+        Ok(rendered) => print_lines(path, &rendered).map(|()| 0),
         Err(error) => {
             write_text(&mut io::stderr(), &(encode(&error) + "\n"))?;
             Ok(1)
         }
     }
+}
+
+/// Writes what `path` was rendered to on stdout, and on stderr when that is
+/// the text of a markdown file that the parser failed on.
+fn print_lines(path: &str, rendered: &render::Rendered) -> io::Result<()> {
+    let mut text = String::new();
+    for line in &rendered.lines {
+        text.push_str(line);
+        text.push('\n');
+    }
+    write_text(&mut io::stdout(), &text)?;
+    if rendered.parse_failed {
+        let said = format!("{path}: {}", pathlamp_tui::PARSE_FAILED);
+        // With stderr closed there is nobody to tell.
+        let _ = write_text(&mut io::stderr(), &error_line(&said));
+    }
+    Ok(())
 }
 
 fn exit_code(result: io::Result<i32>) -> ExitCode {
@@ -867,7 +877,14 @@ fn write_text(out: &mut impl Write, text: &str) -> io::Result<()> {
 ///
 /// * `--debug-hold` enters the terminal, shows one line, waits for `q`,
 ///   leaves and exits 0;
-/// * `--debug-panic` enters the terminal and panics.
+/// * `--debug-panic` enters the terminal and panics;
+/// * `--debug-parse-panic THEN` enters the terminal and parses a text that
+///   the markdown parser panics on, on the main thread and on another; if
+///   THEN is `worker` a thread panics after that, and it leaves and exits
+///   0; if it is `main` the main thread panics.
+///
+/// With `PATHLAMP_DEBUG_PARSER_PANICS_ON` set the program runs as ever, but
+/// the markdown parser panics on each text that has its value in it.
 ///
 /// `--no-query` may come with either. The viewer (tui milestone 1)
 /// brings the real full-screen mode and may retire `--debug-hold`.
@@ -876,10 +893,14 @@ mod debug_hooks {
     use std::process::ExitCode;
 
     use pathlamp_term::{lifecycle, mouse};
+    use pathlamp_text::TextStore;
 
     /// Runs the hook the arguments name, or returns `None` when they
     /// name none.
     pub fn run() -> Option<ExitCode> {
+        if let Ok(mark) = std::env::var("PATHLAMP_DEBUG_PARSER_PANICS_ON") {
+            pathlamp_markdown::panic_on(&mark);
+        }
         // `args_os`: an argument that is not UTF-8 is clap's to report.
         let args: Vec<_> = std::env::args_os()
             .skip(1)
@@ -899,7 +920,35 @@ mod debug_hooks {
                 }
                 panic!("forced by --debug-panic");
             }
+            [flag, then] if flag == "--debug-parse-panic" => {
+                Some(parse_panic(then.to_str().unwrap_or_default()))
+            }
             _ => None,
+        }
+    }
+
+    /// A panic of the parser, then a real one of the thread `then`.
+    fn parse_panic(then: &str) -> ExitCode {
+        const MARK: &str = "a mark of --debug-parse-panic";
+        allow_mouse();
+        pathlamp_markdown::panic_on(MARK);
+        if let Err(error) = lifecycle::enter() {
+            eprintln!("pathlamp: {error}");
+            return ExitCode::FAILURE;
+        }
+        let parse = || pathlamp_markdown::parse("a.md", TextStore::from_bytes(MARK.as_bytes()));
+        parse();
+        let _ = std::thread::spawn(parse).join();
+        match then {
+            "worker" => {
+                let worker = std::thread::spawn(|| panic!("a worker panics for real"));
+                let _ = worker.join();
+            }
+            _ => panic!("the main thread panics for real"),
+        }
+        match lifecycle::leave() {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(_) => ExitCode::FAILURE,
         }
     }
 

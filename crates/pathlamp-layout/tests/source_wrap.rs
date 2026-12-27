@@ -14,7 +14,8 @@
 //! does.
 
 use pathlamp_layout::{
-    Cell, Glyphs, Layout, LayoutOptions, Line, heights, layout, layout_pieces, line_width, pieces,
+    Cell, Glyphs, Layout, LayoutOptions, Line, heights, layout, layout_pieces, line_width,
+    pieces_with_tables,
 };
 use pathlamp_markdown::parse;
 use pathlamp_model::{Block, Document, Span, SpanKind};
@@ -226,7 +227,7 @@ fn a_window_of_blocks_has_the_rows_the_full_layout_has() {
     let d = text_doc(&format!("{LONG}\nshort\n{LONG}{LONG}\n"));
     let options = LayoutOptions::default();
     let full = layout(&d, 8, &options, Glyphs::Unicode);
-    let table = pieces(&d, &options);
+    let table = pieces_with_tables(&d, 8, &options, Glyphs::Unicode);
     let window = layout_pieces(&d, &table, 8, &options, Glyphs::Unicode, 2..3, None);
     assert_eq!(texts(&window), texts(&full)[4..]);
 }

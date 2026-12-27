@@ -264,19 +264,22 @@ pub(crate) struct Formulas {
 
 impl Formulas {
     /// The formulas in the text of the blocks below `root`. `s` is what the
-    /// parser has read.
+    /// parser has read. It is read here without the stand-ins of labels, which
+    /// are as long as what they stand for.
     pub(crate) fn find(ctx: &Ctx<'_>, s: &str, root: Node<'_>) -> Formulas {
         let mut out = Formulas::default();
         let Some(stand_in) = stand_in(s) else {
             return out;
         };
         out.stand_in = stand_in;
+        // White space in a label is what it is to a formula.
+        let s = &ctx.stand_ins.put_back(s.to_string());
         let mut labels = None;
         for node in root.descendants() {
             let Some(text) = Text::of(ctx, s, node) else {
                 continue;
             };
-            let labels = labels.get_or_insert_with(|| Labels::below(root));
+            let labels = labels.get_or_insert_with(|| Labels::below(ctx, root));
             for found in text.formulas(labels) {
                 let formula = text.formula(ctx, s, &found, stand_in);
                 // They are in order, unless the parser gives a wrong place.
@@ -793,7 +796,8 @@ struct Labels {
 }
 
 impl Labels {
-    fn below(root: Node<'_>) -> Self {
+    /// Those below `root`, as they are written.
+    fn below(ctx: &Ctx<'_>, root: Node<'_>) -> Self {
         let mut out = Labels {
             links: HashSet::new(),
             footnotes: HashSet::new(),
@@ -804,7 +808,8 @@ impl Labels {
                     out.links.insert(folded(&link.label));
                 }
                 NodeValue::FootnoteDefinition(note) => {
-                    out.footnotes.insert(note.name.clone());
+                    let name = ctx.stand_ins.put_back(note.name.clone());
+                    out.footnotes.insert(name);
                 }
                 _ => {}
             }

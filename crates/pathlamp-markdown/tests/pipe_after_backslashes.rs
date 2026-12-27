@@ -11,7 +11,9 @@ use pathlamp_model::{Block, BlockKind, Document, Span, SpanKind};
 use pathlamp_text::TextStore;
 
 fn parse_str(md: &str) -> Document {
-    parse("t.md", TextStore::from_bytes(md.as_bytes()))
+    let doc = parse("t.md", TextStore::from_bytes(md.as_bytes()));
+    assert!(!doc.parse_failed, "{md:?}");
+    doc
 }
 
 fn table(blocks: &[Block]) -> Option<&Block> {

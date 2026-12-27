@@ -78,6 +78,7 @@ proptest! {
     #[test]
     fn a_literal_text_span_covers_its_own_bytes(s in tabby()) {
         let doc = parse("t.md", TextStore::from_bytes(s.as_bytes()));
+        prop_assert!(!doc.parse_failed, "{:?}", s);
         let src = doc.text.text().to_string();
         check_blocks(&src, &doc.blocks, &s)?;
     }

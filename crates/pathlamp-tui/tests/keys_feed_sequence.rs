@@ -4,6 +4,8 @@
 //! or a prompt change the context between two keys). So do the keys a
 //! key bound to `keys.feed` feeds (keys-feed-nested).
 
+#[cfg(unix)]
+mod from_a_pane_common;
 mod mouse_common;
 mod mouse_select_common;
 
@@ -325,6 +327,40 @@ fn a_name_looked_up_in_a_generated_document_indexes_only_the_temp_directory() {
         together(&mut view, typed);
         settle(&mut view);
     }
+}
+
+/// The send key is among the keys of the walks: with something selected
+/// it opens the list of the panes of the multiplexer the viewer runs in,
+/// and `enter` sends to one. The maintainer runs the tests in a pane
+/// himself, so a walk that comes there starts no program.
+#[cfg(unix)]
+#[test]
+fn a_walk_that_presses_the_send_key_starts_no_program() {
+    use from_a_pane_common::{MUXES, from_a_pane};
+    from_a_pane(
+        "a_walk_that_presses_the_send_key_starts_no_program",
+        &MUXES,
+        || {
+            let walk = ["v", "v", "S", "enter"];
+            let pool = pool("vi");
+            for key in walk {
+                assert!(pool.iter().any(|k| k == key), "{key} is no key of a walk");
+            }
+            let _cwd = work_directory();
+            let (_dir, path) = deep("three.txt");
+            let mut view = viewer(&path, "vi");
+            let pressed: Vec<String> = walk
+                .iter()
+                .flat_map(|key| {
+                    let fed = together(&mut view, key);
+                    settle(&mut view);
+                    fed
+                })
+                .map(|fed| fed["command"].as_str().unwrap().to_owned())
+                .collect();
+            assert!(pressed.iter().any(|c| c == "view.send"), "{pressed:?}");
+        },
+    );
 }
 
 proptest! {

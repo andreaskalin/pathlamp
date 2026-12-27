@@ -5,12 +5,23 @@
 //! **Pieces.** The window counts in the document's pieces
 //! (`pathlamp_layout::Pieces`, [`DocView::pieces`]): its top-level
 //! blocks, with a source line longer than `pathlamp_layout::PIECE_BYTES`
-//! cut into several, each laid out and measured on its own (P98). A file
+//! and a long table cut into several, each laid out and measured on its own
+//! (P98). A file
 //! of one line of 16 MiB is then a thousand pieces, as a file of a
 //! thousand lines is a thousand blocks, and the window holds the few
-//! near the screen. The table is made when a document is first laid
+//! near the screen. The pieces are made when a document is first laid
 //! out, and again when the options start or stop formatting it (a
-//! formatted line is not cut); [`DocView::blocks`] is its length.
+//! formatted line is not cut); [`DocView::blocks`] is their number.
+//!
+//! **Tables.** A long table at the top level is cut between its rows. Its
+//! columns are planned for a width and for the options its cells are
+//! measured by, in one pass over them, so with such a table the pieces are
+//! made again for another of those ([`DocView::cut_pieces`]), not for a
+//! sideways scroll. Records without text have no place of their own in the
+//! source, and several pieces of them start at one offset: which piece has
+//! a source line ([`DocView::locate`]), an offset
+//! ([`DocView::block_of_offset`]) or a row ([`DocView::row_steps_on`]) is
+//! told by the number of the row.
 //!
 //! A [`DocView`] that knows its rows (the document area's, once a client
 //! is attached) lays out a **window** of consecutive pieces
@@ -65,7 +76,8 @@
 //!
 //! **Beyond the window.** What reads the layout away from the screen
 //! slides the window first: the column cursor's motions as they walk
-//! over the lines ([`DocView::reach`]), a selection's free end put
+//! over the lines ([`DocView::reach`]), at once over the rows of a table
+//! without text ([`DocView::over_rows_without_text`]), a selection's free end put
 //! anywhere ([`DocView::hold_offset`]), a column placed on a line far
 //! away ([`DocView::locate`]). What only asks about an offset outside
 //! the window, the sticky column of a column cursor scrolled away from
@@ -82,7 +94,8 @@ use std::ops::Range;
 
 use pathlamp_layout::{BlockHeight, Layout, LayoutOptions, Line, Piece, Pieces, line_width};
 
-use crate::line_source::Lines;
+use crate::column::places_in;
+use crate::line_source::{Lines, partition_point, record_without_text};
 use crate::motion::{block_starts, heading_starts, stepped};
 use crate::view::DocView;
 
@@ -92,6 +105,11 @@ pub(crate) type WindowLayout = Box<
     dyn Fn(&Pieces, usize, &LayoutOptions, Range<usize>, Option<(&Layout, Range<usize>)>) -> Layout
         + Send,
 >;
+
+/// Makes the pieces of the document for a width in columns and options;
+/// `None` when the given ones are for those too.
+pub(crate) type Cutter =
+    Box<dyn Fn(Option<&Pieces>, usize, &LayoutOptions) -> Option<Pieces> + Send>;
 
 /// Measures a range of pieces of a piece table at a width in columns.
 pub(crate) type Measurer =
@@ -172,6 +190,9 @@ pub(crate) struct Kept {
     /// The window the view held: what the next layout most likely holds
     /// again.
     window: Range<usize>,
+    /// Whether the next layout is of the very document it was measured of,
+    /// for which the pieces need not be made again.
+    same: bool,
 }
 
 impl Kept {
@@ -256,6 +277,10 @@ impl DocView {
     /// Whether the view lays out the whole document: it has no rows to
     /// lay out a window for (see the module documentation).
     pub(crate) fn wants_wide(&self) -> bool {
+        #[cfg(test)]
+        if self.whole {
+            return true;
+        }
         self.rows.is_none()
     }
 
@@ -392,20 +417,30 @@ impl DocView {
         low.min(to)
     }
 
-    /// Makes the piece table of the document shown for `options`
-    /// ([`DocView::pieces`]), unless it was made for options that cut
-    /// the same blocks: only a plan (`view.format`) changes which.
-    pub(crate) fn cut_pieces(&mut self, options: &LayoutOptions) {
+    /// Makes the pieces of the document shown ([`DocView::pieces`]) for
+    /// `options` and the layout's width, unless those there are, or those in
+    /// `kept`, are for them: only a plan (`view.format`) changes which lines
+    /// are cut, and a table that is cut is planned for a width and options.
+    pub(crate) fn cut_pieces(&mut self, options: &LayoutOptions, kept: Option<&mut Kept>) {
         let plain = options.format.is_none();
-        if self.cut == Some(plain) {
-            return;
+        if let Some(kept) = kept.filter(|kept| kept.same) {
+            self.pieces = std::mem::take(&mut kept.pieces);
+            self.cut = Some(kept.options.format.is_none());
         }
-        let shown = self.document.as_ref().and(self.shown.as_deref());
-        self.pieces = shown.map_or_else(Pieces::default, |document| {
-            pathlamp_layout::pieces(document, options)
-        });
+        let had = (self.cut == Some(plain)).then_some(&self.pieces);
+        let made = self
+            .cutter
+            .as_ref()
+            .and_then(|cut| cut(had, self.text_width, options));
+        self.cut = Some(plain);
+        if let Some(pieces) = made {
+            self.pieces = pieces;
+            #[cfg(test)]
+            {
+                self.cuts += 1;
+            }
+        }
         self.blocks = self.pieces.len();
-        self.cut = shown.map(|_| plain);
     }
 
     /// Piece `index` of the document shown; `None` past the last.
@@ -420,7 +455,8 @@ impl DocView {
 
     /// The pieces of the top-level block source line `line` is in: the
     /// last block that starts on it or before it, the first when none
-    /// does. Several for a long source line.
+    /// does. Several for a long source line; of a table that is cut only the
+    /// one with the row that shows the line.
     fn pieces_of_line(&self, line: usize) -> Range<usize> {
         let Some(document) = self.shown.as_deref() else {
             return 0..0;
@@ -429,28 +465,145 @@ impl DocView {
             .blocks
             .partition_point(|block| block.source.start.line <= line)
             .saturating_sub(1);
-        self.pieces.of_block(block)
+        let pieces = self.pieces.of_block(block);
+        if self.pieces.first_row(pieces.start).is_none() {
+            return pieces;
+        }
+        let after = partition_point(pieces.clone(), |piece| {
+            self.row_starts(piece).is_some_and(|start| start.0 <= line)
+        });
+        let piece = after.saturating_sub(1).max(pieces.start);
+        piece..piece + 1
+    }
+
+    /// The source line that the first row of piece `piece` starts on, and the
+    /// offset of its text or, without any, of that line; `None` when the piece
+    /// is not of a table that is cut.
+    fn row_starts(&self, piece: usize) -> Option<(usize, usize)> {
+        let first = self.pieces.first_row(piece)?;
+        let start = self.piece(piece)?.start;
+        if first.text == Some(first.row) {
+            return Some((start.line, start.offset));
+        }
+        let source = self.text.as_ref()?;
+        let line = record_without_text(source, self.delimited, start.line, first.text, first.row);
+        Some((line, source.line_text(line)?.start))
+    }
+
+    /// The last row with text above row `row` of the table that is cut whose
+    /// text is at offset `at`, when row `row` starts a piece and has none:
+    /// asked of the document, for the window may not hold it.
+    pub(crate) fn text_above(&self, at: usize, row: usize) -> Option<usize> {
+        let document = self.shown.as_deref()?;
+        let starts = |offset| {
+            let blocks = &document.blocks;
+            blocks.partition_point(|block| block.source.start.offset <= offset)
+        };
+        let block = starts(at).checked_sub(1)?;
+        self.pieces
+            .first_row(self.pieces.of_row(block, row))
+            .filter(|first| first.row == row)?
+            .text
+    }
+
+    /// The source of the top-level table that offset `at` is in; `None`
+    /// anywhere else.
+    pub(crate) fn table_at(&self, at: usize) -> Option<Range<usize>> {
+        let block = self.piece(self.last_from(at))?.block;
+        let table = self.shown.as_deref()?.blocks.get(block)?;
+        let source = table.source.start.offset..table.source.end.offset;
+        (!table.rows.is_empty() && source.contains(&at)).then_some(source)
+    }
+
+    /// Whether `part`, which is not empty and in a top-level table, has some
+    /// text of a row in it. The last row that starts in it is looked for, in
+    /// one piece.
+    pub(crate) fn has_text_of_row(&self, part: &Range<usize>) -> bool {
+        let last = self.last_from(part.end - 1);
+        let piece = self.piece(last);
+        let blocks = self.shown.as_deref().map(|document| &document.blocks);
+        let Some((piece, blocks)) = piece.zip(blocks) else {
+            return false;
+        };
+        let rows = &blocks[piece.block].rows;
+        let first = self.pieces.first_row(last);
+        // The first row of the next piece, which may be of another table.
+        let next = self.pieces.first_row(last + 1).map(|next| next.row);
+        let end = next.filter(|&row| row > 0).unwrap_or(rows.len());
+        let mut own = rows[first.map_or(0, |first| first.row)..end].iter().rev();
+        let ends = own.find_map(|row| {
+            let mut spans = row.iter().flatten();
+            let start = spans.next()?.source;
+            let end = spans.next_back().map_or(start.end, |last| last.source.end);
+            (start.start.offset < part.end).then_some(end.offset)
+        });
+        // Without one the piece starts where the last text above it ends.
+        let above = || first?.text.and(Some(piece.bytes.start));
+        ends.or_else(above).is_some_and(|end| end > part.start)
+    }
+
+    /// The display column that the text of the nearest record with any begins
+    /// in, above the window or else below it, for line `index` of a record
+    /// without text that has none above it in the window; `None` for any other
+    /// line, and where the window holds the one below.
+    pub(crate) fn col_beside_window(&self, index: usize) -> Option<usize> {
+        let line = self.layout.lines.get(index)?;
+        let first = self.pieces.first_row(self.window.start)?;
+        let starts = self.piece(self.window.start)?;
+        if self.shown.as_deref()?.blocks.get(starts.block)?.id != line.block {
+            return None;
+        }
+        let col = |layout: &Layout, i: usize| Some(places_in(layout, i).next()?.col);
+        match first.text {
+            Some(text) if text == first.row => None,
+            Some(text) => {
+                let above = self.pieces.of_row(starts.block, text);
+                self.laid_aside(above, |layout, _| {
+                    let mut lines = (0..layout.lines.len()).rev();
+                    lines.find_map(|i| col(layout, i))
+                })?
+            }
+            None => {
+                // The last piece that starts where the table does, or the one
+                // after it, has the first record with text.
+                let first = self.last_from(starts.bytes.start);
+                let end = self.pieces.of_block(starts.block).end;
+                (first..end).take(2).find_map(|piece| {
+                    self.laid_aside(piece, |layout, _| {
+                        (0..layout.lines.len()).find_map(|i| col(layout, i))
+                    })?
+                })
+            }
+        }
+    }
+
+    /// The offset from which the source is of piece `piece`: where its text
+    /// starts, or for a table row without any the line it is on. `None` past
+    /// the last piece.
+    fn source_starts(&self, piece: usize) -> Option<usize> {
+        match self.row_starts(piece) {
+            Some((_, offset)) => Some(offset),
+            None => self.piece_start(piece),
+        }
     }
 
     /// The source offsets just outside a layout of the pieces `pieces`
     /// that are of the same source line as the layout's first row and
     /// its last: the end of the piece before, when the first piece does
     /// not start its line, and the start of the piece after, when the
-    /// last does not end it. What a row at the layout's edge reads of
+    /// last does not end it. A table is cut between its rows, which share
+    /// no source line. What a row at the layout's edge reads of
     /// the rows beyond it.
     pub(crate) fn seams(&self, pieces: &Range<usize>) -> (Option<usize>, Option<usize>) {
         if !self.windowed || pieces.is_empty() {
             return (None, None);
         }
-        let before = self
-            .piece(pieces.start)
-            .filter(|piece| !piece.first)
-            .map(|piece| piece.bytes.start - 1);
-        let after = self
-            .piece(pieces.end)
-            .filter(|piece| !piece.first)
-            .map(|piece| piece.bytes.start);
-        (before, after)
+        let goes_on = |index: usize| {
+            let piece = self.piece(index).filter(|piece| !piece.first)?;
+            let is_row = self.pieces.first_row(index).is_some();
+            (!is_row).then_some(piece.bytes.start)
+        };
+        (goes_on(pieces.start).map(|at| at - 1), goes_on(pieces.end))
     }
 
     /// The height pass to keep for a layout of `new`, the document `old`
@@ -502,6 +655,9 @@ impl DocView {
             measure: std::mem::take(&mut self.measure),
             changed: Vec::new(),
             window: self.window.clone(),
+            // The rendered document is kept as it is; the one as it is
+            // written may get other links.
+            same: !self.written,
         })
     }
 
@@ -521,6 +677,7 @@ impl DocView {
             measure: self.measure.clone(),
             changed: changed_pieces(document, &self.pieces, &self.measure, changed),
             window: self.window.clone(),
+            same: false,
         }
     }
 
@@ -534,7 +691,8 @@ impl DocView {
     /// weave-links-within-a-frame).
     pub(crate) fn keep(&mut self, kept: Kept) {
         let options = self.layout_options();
-        if kept.width != self.text_width || kept.options != options || kept.pieces != self.pieces {
+        let same_pieces = kept.same || kept.pieces == self.pieces;
+        if kept.width != self.text_width || kept.options != options || !same_pieces {
             return;
         }
         let (Some(measurer), Some(window_layout), Some(document)) =
@@ -587,6 +745,108 @@ impl DocView {
         if let Some(layout) = laid_out {
             self.layout = layout;
             self.window = window;
+        }
+    }
+
+    /// The global layout line that a step of `count` rows (negative: up) from
+    /// the cursor's goes to in a window of a table that is cut: the first line
+    /// of that row, past the last row the line after the table, or that of
+    /// the last row where the document ends, and above the header the line
+    /// before the table, or its first. The window slides to hold the row. `None`
+    /// elsewhere, and for no rows.
+    pub(crate) fn row_steps_on(&mut self, count: i64) -> Option<usize> {
+        if !self.windowed || count == 0 {
+            return None;
+        }
+        let row = self.cursor_row()?;
+        let at = self.block_at(self.global_cursor());
+        self.pieces.first_row(at)?;
+        let block = self.piece(at)?.block;
+        let rows = self.shown.as_deref()?.blocks.get(block)?.rows.len();
+        let pieces = self.pieces.of_block(block);
+        let count =
+            isize::try_from(count).unwrap_or(if count < 0 { isize::MIN } else { isize::MAX });
+        let to = match row.checked_add_signed(count) {
+            Some(to) if to < rows => to,
+            None if pieces.start > 0 => {
+                return Some(self.measure.starts.get(pieces.start)? - 1);
+            }
+            None => 0,
+            Some(_) if pieces.end < self.blocks => {
+                self.measure_to(pieces.end);
+                return self.measure.starts.get(pieces.end).copied();
+            }
+            Some(_) => rows - 1,
+        };
+        Some(self.hold_row(block, to)?.start)
+    }
+
+    /// The global layout lines of row `row` of the top-level block `block`, a
+    /// table that is cut, the rule among the header's. The window slides to
+    /// hold them.
+    fn hold_row(&mut self, block: usize, row: usize) -> Option<Range<usize>> {
+        let piece = self.pieces.of_row(block, row);
+        self.hold_blocks(piece..piece + 1);
+        let starts = self.measure.starts.get(piece)?.checked_sub(self.base)?;
+        let lines = self.layout.lines.get(starts..)?;
+        let of_row = |line: &Line| line.row == Some(row);
+        // A blank line above the table is of its block too.
+        let first = lines.iter().position(of_row)?;
+        let count = lines[first..].iter().take_while(|line| of_row(line));
+        let first = self.base + starts + first;
+        Some(first..first + count.count())
+    }
+
+    /// The last of the global layout lines from line `line` on (`forward`), or
+    /// back, that are of rows of a table without text: a motion that looks for
+    /// text goes on from there, to a row with some or out of the table. `line`
+    /// itself when the window does not hold it, or it is not of such a row of a
+    /// table that is cut. The blank line above a table is of its first row
+    /// here. The lines between are not laid out: the document tells the row
+    /// with text, some pieces and the rows of one looked at, and the window
+    /// slides to it.
+    pub(crate) fn over_rows_without_text(&mut self, line: usize, forward: bool) -> usize {
+        self.rows_without_text_end(line, forward).unwrap_or(line)
+    }
+
+    /// [`DocView::over_rows_without_text`]; `None` when that is `line`.
+    fn rows_without_text_end(&mut self, line: usize, forward: bool) -> Option<usize> {
+        if !self.windowed {
+            return None;
+        }
+        let row = self.layout.lines.get(line.checked_sub(self.base)?)?.row?;
+        let at = self.block_at(line);
+        self.pieces.first_row(at)?;
+        let block = self.piece(at)?.block;
+        let rows = &self.shown.as_deref()?.blocks.get(block)?.rows;
+        let has_text = |row: &usize| rows[*row].iter().any(|cell| !cell.is_empty());
+        if has_text(&row) {
+            return None;
+        }
+        let pieces = self.pieces.of_block(block);
+        if !forward {
+            let first = self.pieces.first_row(at)?;
+            let above = (first.row..row).rev().find(has_text).or(first.text);
+            return match above {
+                Some(found) => Some(self.hold_row(block, found)?.end),
+                None => self.measure.starts.get(pieces.start).copied(),
+            };
+        }
+        // The next row with text is the first of piece `next`, or in the piece
+        // before it: up to every earlier piece's first row there is none.
+        let next = partition_point(at + 1..pieces.end, |piece| {
+            let first = self.pieces.first_row(piece);
+            first.is_some_and(|first| first.text <= Some(row))
+        });
+        let from = self.pieces.first_row(next - 1)?.row.max(row + 1);
+        let to = self.pieces.first_row(next).filter(|_| next < pieces.end);
+        let to = to.map_or(rows.len(), |first| first.row + 1);
+        match (from..to).find(has_text) {
+            Some(found) => Some(self.hold_row(block, found)?.start - 1),
+            None => {
+                self.measure_to(pieces.end);
+                Some(self.measure.starts.get(pieces.end)? - 1)
+            }
         }
     }
 
@@ -799,9 +1059,9 @@ impl DocView {
     /// `offset` and the piece after it, so that the layout's position map
     /// finds the cell of the offset as it does in the whole document: a
     /// cell of that piece, or the first of the next for an offset between
-    /// the two.
+    /// the two, or in the rows of a table without text.
     pub(crate) fn hold_offset(&mut self, offset: usize) {
-        let piece = self.block_of_offset(offset);
+        let piece = self.last_from(offset);
         self.hold_blocks(piece..piece.saturating_add(2));
     }
 
@@ -820,8 +1080,22 @@ impl DocView {
     }
 
     /// The piece that holds source offset `offset`: the last that starts
-    /// at it or before it, the first when none does.
+    /// at it or before it, the first when none does. Of the rows of a table
+    /// without text, which all start where the text above them ends, it is
+    /// the one that `offset` is on the line of.
     pub(crate) fn block_of_offset(&self, offset: usize) -> usize {
+        let last = self.last_from(offset);
+        let first = self.pieces.first_row(last);
+        if first.is_none_or(|first| first.text == Some(first.row)) {
+            return last;
+        }
+        let line = self.text.as_ref().map(|text| text.line_at(offset));
+        line.map_or(last, |line| self.pieces_of_line(line).start)
+    }
+
+    /// The last piece whose text starts at source offset `offset` or before
+    /// it.
+    fn last_from(&self, offset: usize) -> usize {
         self.shown
             .as_deref()
             .map_or(0, |document| self.pieces.of_offset(document, offset))
@@ -836,9 +1110,9 @@ impl DocView {
             return 0..usize::MAX;
         }
         let start = (self.window.start > 0)
-            .then(|| self.piece_start(self.window.start))
+            .then(|| self.source_starts(self.window.start))
             .flatten();
-        let end = self.piece_start(self.window.end);
+        let end = self.source_starts(self.window.end);
         start.unwrap_or(0)..end.unwrap_or(usize::MAX)
     }
 
@@ -860,7 +1134,15 @@ impl DocView {
         offset: usize,
         f: impl FnOnce(&Layout, Range<usize>) -> R,
     ) -> Option<R> {
-        let piece = self.block_of_offset(offset);
+        self.laid_aside(self.block_of_offset(offset), f)
+    }
+
+    /// [`Self::aside`] of piece `piece`.
+    pub(crate) fn laid_aside<R>(
+        &self,
+        piece: usize,
+        f: impl FnOnce(&Layout, Range<usize>) -> R,
+    ) -> Option<R> {
         let mut kept = self.aside.borrow_mut();
         if let Some(at) = kept.iter().position(|(held, _)| *held == piece) {
             return Some(f(&kept[at].1, piece..piece + 1));
@@ -1090,7 +1372,9 @@ impl DocView {
                         left -= 1;
                     }
                 }
-                block += 1;
+                // The further pieces of a block start nothing.
+                let further = self.piece(block).map(|piece| piece.block);
+                block = further.map_or(block + 1, |block| self.pieces.of_block(block).end);
             } else {
                 for line in starts.into_iter().rev().map(|s| start + s) {
                     if line < at && left > 0 {
@@ -1098,10 +1382,10 @@ impl DocView {
                         left -= 1;
                     }
                 }
-                match block.checked_sub(1) {
-                    Some(previous) => block = previous,
-                    None => break,
-                }
+                let Some(previous) = block.checked_sub(1).and_then(|at| self.piece(at)) else {
+                    break;
+                };
+                block = self.pieces.of_block(previous.block).start;
             }
         }
         at
@@ -1524,6 +1808,154 @@ mod tests {
         let runs = runs.lock().unwrap().clone();
         assert!(runs.len() <= 1, "the window slid more than once: {runs:?}");
         assert_eq!(view(&mut session).area().position(), position);
+    }
+
+    /// The pieces of a table are for the width it is planned for and the
+    /// options that its cells are measured by: they are made again when one of
+    /// those is another, and not for a motion, sideways or not.
+    #[test]
+    fn the_pieces_of_a_table_are_made_again_only_for_another_plan() {
+        let row = |cell: &str| format!("{}\n", [cell; 12].join(","));
+        let table = row("head") + &row("some words").repeat(300);
+        let (_dir, path) = file("made-again.csv", &table);
+        let size = Size {
+            width: 80,
+            height: 12,
+        };
+        let mut session = shown_at(&path, size, false);
+        view(&mut session).area_mut().cuts = 0;
+        let steps = [
+            ("view.hscroll", json!({"count": 8}), 0),
+            ("view.hscroll", json!({"count": 8}), 0),
+            ("view.goto", json!({"target": "bottom"}), 0),
+            ("view.hscroll", json!({"offset": 0}), 0),
+            ("view.resize", json!({"width": 80, "height": 20}), 0),
+            ("view.resize", json!({"width": 70, "height": 20}), 1),
+            ("view.wrap", json!({"enabled": true}), 1),
+            ("view.wrap", json!({"enabled": false}), 1),
+        ];
+        for (method, params, made) in steps {
+            session.dispatch(method, params.clone()).unwrap();
+            let area = view(&mut session).area_mut();
+            let cuts = std::mem::take(&mut area.cuts);
+            assert_eq!(cuts, made, "{method} {params}");
+        }
+        view(&mut session).set_tab_width(7);
+        assert_eq!(view(&mut session).area().cuts, 1, "another tab width");
+    }
+
+    /// Has a view with a window and one of the whole document do `steps` on
+    /// `table` in a CSV file, and compares the screen, the selection and the
+    /// cursor after each.
+    fn assert_selected_alike(table: &str, steps: &[(&str, Value)]) {
+        assert_selected_alike_in("selected.csv", table, steps);
+    }
+
+    /// [`assert_selected_alike`] for `text` in a file `name`, and compares the screen, the selection and the
+    /// cursor after each.
+    fn assert_selected_alike_in(name: &str, text: &str, steps: &[(&str, Value)]) {
+        let (_dir, path) = file(name, text);
+        let size = Size {
+            width: 40,
+            height: 12,
+        };
+        let mut both = [false, true].map(|whole| shown_at(&path, size, whole));
+        for (method, params) in steps {
+            let [window, whole] = both.each_mut().map(|session| {
+                session.dispatch(method, params.clone()).unwrap();
+                let said = ["sel.get", "view.cursor", "view.info"]
+                    .map(|asked| session.dispatch(asked, json!({})).ok());
+                (said, crate::view::render(view(session), size))
+            });
+            assert_eq!(window, whole, "{method} {params}");
+        }
+        let area = view(&mut both[0]).area();
+        assert!(area.window.len() < area.blocks, "a window");
+    }
+
+    /// Records with text around `empty` records without any.
+    fn with_empty(above: usize, empty: usize, below: usize) -> String {
+        let text = |of: &str, count: usize| -> String {
+            (0..count).map(|i| format!("{of}{i},x,y,z\n")).collect()
+        };
+        let none = ",,,\n".repeat(empty);
+        format!(",b,c,d\n{}{none}{}", text("a", above), text("b", below))
+    }
+
+    fn line(value: usize) -> (&'static str, Value) {
+        ("view.goto", json!({"target": "line", "value": value}))
+    }
+
+    /// A selection by rows whose ends are in records without text, one of them
+    /// or both outside the window: the rows marked as selected are those
+    /// between what draws a character and the cursor.
+    #[test]
+    fn a_selection_among_records_without_text_marks_the_rows_that_the_whole_does() {
+        let column = ("view.column", json!({"enabled": true}));
+        let select = |mode: &str| ("sel.start", json!({ "mode": mode }));
+        let down = |count: i64| ("view.scroll", json!({"unit": "line", "count": count}));
+        let text = with_empty(3, 2_000, 3);
+        for mode in ["line", "char"] {
+            // All between records without text, far apart, both ways.
+            let steps = [line(300), column.clone(), select(mode), down(900)];
+            assert_selected_alike(&text, &steps);
+            let steps = [line(1_300), column.clone(), select(mode), down(-900)];
+            assert_selected_alike(&text, &steps);
+            // From a record with text, and to one.
+            let steps = [line(3), column.clone(), select(mode), down(900)];
+            assert_selected_alike(&text, &steps);
+            let steps = [
+                line(900),
+                column.clone(),
+                select(mode),
+                down(1_106),
+                down(-500),
+            ];
+            assert_selected_alike(&text, &steps);
+        }
+    }
+
+    /// A range set beside the cursor: what is above and below the window
+    /// counts only where it draws something.
+    #[test]
+    fn a_range_of_records_without_text_marks_the_rows_that_the_whole_does() {
+        let text = with_empty(3, 2_000, 3);
+        let set = |from: usize, to: usize| {
+            let range = json!({"start": {"line": from}, "end": {"line": to}});
+            ("sel.set", json!({ "range": range }))
+        };
+        for (from, to) in [
+            (3, 1_500),
+            (100, 1_500),
+            (100, 2_006),
+            (900, 1_100),
+            (3, 900),
+        ] {
+            assert_selected_alike(&text, &[line(1_000), set(from, to)]);
+        }
+    }
+
+    /// A range from a short table, which is one piece, to the end of a long one
+    /// whose only text is there: it begins with text above the window, and ends
+    /// with text below it.
+    #[test]
+    fn a_range_from_a_short_table_marks_the_rows_that_the_whole_does() {
+        let short = "| a | b |\n|---|---|\n| c | d |\n";
+        let none = "|  |  |\n".repeat(1_500);
+        let text = format!("{short}\n|  |  |\n|---|---|\n{none}| x | y |\n");
+        let range = json!({"start": {"line": 3}, "end": {"line": 1_507, "col": 5}});
+        let steps = [line(698), ("sel.set", json!({ "range": range }))];
+        assert_selected_alike_in("short-table.md", &text, &steps);
+    }
+
+    /// The header and all records but the last are without text: the cursor
+    /// on one is drawn where the text of the last begins.
+    #[test]
+    fn a_cursor_far_above_the_first_text_is_drawn_in_its_column() {
+        let text = format!("{},,x,y\n", ",,,\n".repeat(1_500));
+        let column = ("view.column", json!({"enabled": true}));
+        assert_selected_alike(&text, &[line(20), column.clone()]);
+        assert_selected_alike(&text, &[line(700), column]);
     }
 
     /// `view.hscroll`'s reach is the same whether the view lays out a

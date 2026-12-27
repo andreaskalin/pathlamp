@@ -8,7 +8,9 @@ use pathlamp_model::{Block, BlockKind, Document, Span, SpanKind};
 use pathlamp_text::{Range, TextStore};
 
 pub fn doc(md: &str) -> Document {
-    parse("t.md", TextStore::from_bytes(md.as_bytes()))
+    let doc = parse("t.md", TextStore::from_bytes(md.as_bytes()));
+    assert!(!doc.parse_failed, "{md:?}");
+    doc
 }
 
 /// A `math` span or block of a document.

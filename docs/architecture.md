@@ -173,6 +173,7 @@ Document
 ├─ id, kind, path, revision, front_matter?  (source range of a leading --- block; never a block)
 ├─ language?                      (a `source` document's detected language, a lower-case name; absent when none was detected)
 ├─ tab_width?                     (the tab width the file's `.editorconfig` gives it, 1 to 16; absent when none does, and the client then uses the option `tabs.width`; P49)
+├─ parse_failed?                  (true when the markdown parser panicked on the text: the document is then of the kind `text`)
 ├─ text: TextStore                 (the file's content; escaped in JSON, sanitised as raw text)
 └─ blocks: [Block]
      Block { id, kind, source: Range, children | spans | rows, entry? }
@@ -194,6 +195,11 @@ Document
   is a delimited file (CSV, TSV): one table block. A directory listing and a search
   result list are documents, so history, marks, search and selection
   work in them without special cases.
+- **No text ends the program.** `pathlamp_markdown::parse` catches a panic of the
+  parser and gives the text as a document of the kind `text`, with
+  `parse_failed`; a client says so on its message line. While a thread parses,
+  `pathlamp_markdown::is_parsing` is true there, and the program's panic hooks
+  neither print nor keep the message.
 - **Every block and link has a stable id** within a revision. Ids are
   index paths (`b3.1.2`, `l17`), so they are reproducible.
 - **A formula is `math`.** The span kind `math`, class `math.inline`, is a
@@ -427,7 +433,8 @@ Line   { runs: [Run { text, class, style?, link? }], source: Range, block: Block
 - A long table at the top level is cut between its rows. It is measured
   and planned once for a width (its columns are as wide as the whole
   table asks for), and its rows are laid out some at a time by that plan.
-  `pathlamp render` does this; the viewer lays a table out whole.
+  `pathlamp render` and the viewer both do so: the viewer holds the rows
+  near the screen, and plans the table again for another width.
 - The look matches markless (see `research/markless.md`, section 5):
   heading prefixes and colours, framed code blocks, borderless tables.
 - **Wide tables** use a cascade: natural widths → proportional shrink

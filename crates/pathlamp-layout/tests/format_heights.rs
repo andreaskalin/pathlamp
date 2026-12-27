@@ -15,7 +15,7 @@ use format_common::*;
 use pathlamp_data::{Kind, Plan};
 use pathlamp_layout::{
     BlockHeight, Glyphs, Layout, LayoutOptions, heights, heights_pieces, layout, layout_pieces,
-    pieces,
+    pieces_with_tables,
 };
 use pathlamp_model::Document;
 use pathlamp_text::width_of;
@@ -114,7 +114,7 @@ fn check(text: &str, kind: Kind, width: usize, wrap: bool, tokens: bool, cut: (u
     let n = d.blocks.len();
     let (a, b) = (cut.0 % (n + 1), cut.1 % (n + 1));
     let range = a.min(b)..a.max(b);
-    let table = pieces(&d, &options);
+    let table = pieces_with_tables(&d, width, &options, Glyphs::Unicode);
     assert_eq!(table.len(), n, "a formatted line is one piece");
     let part = heights_pieces(&d, &table, width, &options, Glyphs::Unicode, range.clone());
     assert_eq!(

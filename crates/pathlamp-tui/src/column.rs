@@ -205,19 +205,20 @@ impl DocView {
         };
         let of_block = |i: &usize| lines[*i].block == line.block;
         let map = &self.layout.map;
-        let above = map.drawn_above(index).take_while(of_block);
-        let below = map.drawn_below(index).take_while(of_block);
-        let text = above.chain(below).find_map(|i| self.places(i).next());
-        text.map_or_else(
-            || {
-                let bars = line
-                    .runs
-                    .iter()
-                    .take_while(|run| matches!(run.class.as_str(), "code.frame" | "quote.bar"));
-                bars.map(run_width).sum()
-            },
-            |unit| unit.col,
-        )
+        let mut above = map.drawn_above(index).take_while(of_block);
+        let mut below = map.drawn_below(index).take_while(of_block);
+        let col = |i| self.places(i).next().map(|unit| unit.col);
+        // Of the records of a long table, that may be outside the window.
+        let outside = || self.col_beside_window(index);
+        let text = above.find_map(col);
+        let text = text.or_else(outside).or_else(|| below.find_map(col));
+        text.unwrap_or_else(|| {
+            let bars = line
+                .runs
+                .iter()
+                .take_while(|run| matches!(run.class.as_str(), "code.frame" | "quote.bar"));
+            bars.map(run_width).sum()
+        })
     }
 
     /// The cell of `buffer` that stands for the text of the empty line

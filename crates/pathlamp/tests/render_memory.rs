@@ -131,7 +131,7 @@ fn assert_little_more_than_the_document(
 #[test]
 fn a_csv_file_is_rendered_plain_in_little_more_than_its_document() {
     assert_little_more_than_the_document(|session, path| {
-        render::render_file(session, path, 80, Glyphs::Unicode)
+        render::render_file(session, path, 80, Glyphs::Unicode).map(|rendered| rendered.lines)
     });
 }
 
@@ -146,5 +146,6 @@ fn a_csv_file_is_rendered_in_colour_in_little_more_than_its_document() {
     assert_eq!(caps.color, ColorDepth::Rgb);
     assert_little_more_than_the_document(|session, path| {
         render::render_file_styled(session, path, 80, Glyphs::Unicode, &caps)
+            .map(|rendered| rendered.lines)
     });
 }
