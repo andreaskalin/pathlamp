@@ -11,7 +11,7 @@ use pathlamp_command::{
 };
 use pathlamp_data::Kind;
 use pathlamp_fs::Read;
-use pathlamp_model::{Block, Document, DocumentKind, Link, LinkKind, Span, SymbolKind};
+use pathlamp_model::{Block, BlockKind, Document, DocumentKind, Link, LinkKind, Span, SymbolKind};
 use pathlamp_text::{Pos, Range, RangeSpec, TextStore, byte_order_mark_len, sanitise};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -206,7 +206,7 @@ struct DrawParams {
     /// current document.
     #[serde(default)]
     path: Option<String>,
-    /// The id of the code block, as `doc.blocks` gives it.
+    /// The id of the block, as `doc.blocks` gives it.
     block: String,
     /// What to draw the block as. Default what it can be: `text` for a
     /// diagram, `svg` for a formula; the other of the two gives the reason
@@ -344,17 +344,24 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             "doc.draw",
             Layer::Primitive,
             Stability::Unstable,
-            "Draws the diagram of a code block in the language `mermaid` as \
-             rows of text no wider than `width`, by a job of any size of \
-             diagram. The job's result is `block`, `width` (what the widest \
+            "Draws a block by a job of any size of block: the diagram of a \
+             code block in the language `mermaid` as rows of text no wider \
+             than `width`, or a formula (a `math` block) as an SVG. The \
+             job's result for a diagram is `block`, `width` (what the widest \
              row takes) and `rows`, each a list of runs with their `text` \
-             and `role` (`node`, `edge`, `label`, `group` or `blank`); or \
-             `block` and the `reason` why it is not drawn: `unsupported`, a \
-             kind of diagram that is not drawn as text; `invalid`; \
-             `too_large`; or `too_narrow`, with a width in `needs` that is \
+             and `role` (`node`, `edge`, `label`, `group` or `blank`); for a \
+             formula it is `block`, `svg` (outlines in `currentColor`, but \
+             for the colours the formula itself names, with no text, script \
+             or reference to anything outside it) and its size in em, \
+             `width`, `height` and `depth`, the part of `height` below the \
+             baseline. What is not drawn has `block` and the `reason`: \
+             `unsupported`, a kind of diagram that is not drawn as text, a \
+             formula in a build without the feature `pictures`, or a block \
+             that is not drawn as `as` asks; `invalid`; `too_large`; or, for \
+             a diagram, `too_narrow`, with a width in `needs` that is \
              enough. Error 1002 (doc.not_a_diagram) for a block that is \
-             not such a code block, 1001 (doc.block_not_found) for an id \
-             the document does not have.",
+             neither, 1001 (doc.block_not_found) for an id the document \
+             does not have.",
         ),
         |context: &mut Context<'_, Open>, p: DrawParams| {
             let threshold = long_line_threshold(context);
@@ -375,8 +382,8 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
                     DrawGlyphs::Ascii => pathlamp_draw::Glyphs::Ascii,
                 },
             };
-            let _ = p.form;
-            draw_block(context.registry_mut(), &document, is_open, &p.block, size)
+            let registry = context.registry_mut();
+            draw_block(registry, &document, is_open, &p.block, p.form, size)
         },
     )?;
     registry.register_with_context(
@@ -1126,21 +1133,29 @@ fn draw_block(
     document: &Document,
     open: bool,
     id: &str,
+    form: Option<DrawAs>,
     size: draw::Size,
 ) -> Result<Handle, Error> {
     let block = draw::find(&document.blocks, id).ok_or_else(|| {
         Error::not_found("doc.block_not_found", format!("no block `{id}`"))
             .with_data("block", id.into())
     })?;
-    if !draw::is_diagram(block) {
-        return Err(Error::nothing_to_do(
-            "doc.not_a_diagram",
-            format!("block `{id}` is not a code block in the language `mermaid`"),
-        )
-        .with_data("block", id.into()));
-    }
-    Ok(Drawings::start(registry, document, open, block, size)
-        .expect("the drawing and the job slots are inserted at registration"))
+    let job = match (&block.kind, form) {
+        (BlockKind::Math { .. }, Some(DrawAs::Text)) => draw::start_unsupported(registry, block),
+        (BlockKind::Math { tex, .. }, _) => draw::start_formula(registry, block, tex),
+        _ if !draw::is_diagram(block) => {
+            return Err(Error::nothing_to_do(
+                "doc.not_a_diagram",
+                format!(
+                    "block `{id}` is neither a code block in the language `mermaid` nor a formula"
+                ),
+            )
+            .with_data("block", id.into()));
+        }
+        (_, Some(DrawAs::Svg)) => draw::start_unsupported(registry, block),
+        _ => Drawings::start(registry, document, open, block, size),
+    };
+    Ok(job.expect("the drawing and the job slots are inserted at registration"))
 }
 
 /// The headings a reload re-anchors by in the open document at `path`,
