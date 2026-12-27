@@ -299,7 +299,13 @@ impl Session {
     /// API.
     #[doc(hidden)]
     pub fn parse(&self, path: &str) -> Result<Document, Error> {
-        Err(Error::not_found("doc.not_found", path))
+        let threshold = self
+            .registry
+            .state::<ConfigLoad>()
+            .map_or(ConfigLoad::DEFAULT_LONG_LINE_THRESHOLD, |config| {
+                config.long_line_threshold()
+            });
+        commands::parse(self.open(), path, threshold)
     }
 
     /// The current document, as `doc.open` holds it; `None` when no
