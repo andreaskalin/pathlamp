@@ -1,5 +1,5 @@
 //! Searching a tree: the walk, read and match behind `search.tree`.
-//! The files are those [`pathlamp_fs::walk_typed_while`] lists (text files,
+//! The files are those [`pathlamp_fs::walk_within`] lists (text files,
 //! by the ignore rules), read one at a time and matched with a
 //! [`Matcher`]; what matched goes to the caller as each file is done,
 //! so nothing is buffered beyond one file. A file is matched line by
@@ -10,11 +10,11 @@
 //! the files it walks.
 
 use std::fs::Metadata;
-use std::io::{self, BufRead, Read};
+use std::io::{self, BufRead};
 use std::path::{Path, PathBuf};
 
-use pathlamp_fs::{FileTypes, WalkOptions, walk_typed_while};
-use pathlamp_platform::regular;
+use pathlamp_fs::{FileTypes, WalkOptions, walk_within};
+use pathlamp_platform::regular::{self, Patience};
 use pathlamp_text::TextStore;
 
 use crate::{MatchedLine, Matcher};
@@ -63,8 +63,10 @@ pub fn search(
     keep_going: impl FnMut() -> bool,
     found: impl FnMut(&Path, Vec<MatchedLine>),
 ) -> Searched {
+    let patience = Patience::default();
     read_and_match(
-        walk_typed_while(root, options, types, keep_going),
+        walk_within(root, options, types, patience.clone(), keep_going),
+        &patience,
         matcher,
         limits,
         found,
@@ -84,6 +86,7 @@ pub fn search_list(
 ) -> Searched {
     read_and_match(
         paths.iter().take_while(move |_| keep_going()).cloned(),
+        &Patience::default(),
         matcher,
         limits,
         found,
@@ -189,15 +192,15 @@ fn stream_lines(
 fn match_file(
     path: &Path,
     metadata: &Metadata,
+    patience: &Patience,
     matcher: &Matcher,
     room: usize,
 ) -> io::Result<(Vec<MatchedLine>, bool)> {
-    let mut file = regular::open_seen(path, metadata)?;
+    let file = regular::open_seen(path, metadata, patience)?;
     if matcher.is_line_bound() {
         return stream_lines(io::BufReader::new(file), matcher, room);
     }
-    let mut bytes = Vec::new();
-    file.read_to_end(&mut bytes)?;
+    let bytes = regular::read_all(file)?;
     let mut lines = matcher.lines(&TextStore::from_bytes(&bytes));
     let beyond = lines.len() > room;
     lines.truncate(room);
@@ -205,9 +208,11 @@ fn match_file(
 }
 
 /// Reads and matches each of `files`, up to `limits.cap` matching lines;
-/// a file over `limits.max_file_size` is counted and not opened.
+/// a file over `limits.max_file_size` is counted and not opened. The
+/// opens share `patience`.
 fn read_and_match(
     files: impl Iterator<Item = PathBuf>,
+    patience: &Patience,
     matcher: &Matcher,
     limits: Limits,
     mut found: impl FnMut(&Path, Vec<MatchedLine>),
@@ -222,7 +227,7 @@ fn read_and_match(
             searched.skipped_large += 1;
             continue;
         }
-        let Ok((lines, beyond)) = match_file(&path, &metadata, matcher, room) else {
+        let Ok((lines, beyond)) = match_file(&path, &metadata, patience, matcher, room) else {
             continue;
         };
         searched.files += 1;

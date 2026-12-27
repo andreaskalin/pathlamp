@@ -301,3 +301,20 @@ fn stands_alone(line: &str, at: usize, name: &str) -> bool {
     let ends = name.chars().next_back().is_some_and(part);
     !(starts && before.is_some_and(part)) && !(ends && after.is_some_and(part))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// An index may name any file of the project, and this one says it
+    /// has no bytes and gives them without end.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn guard_a_file_without_an_end_has_no_text() {
+        let root = paths::canonicalize("/proc/self").unwrap();
+        let sight = Sight::default();
+        assert!(read_under(&sight, &root, &root.join("pagemap")).is_none());
+        let small = read_under(&sight, &root, &root.join("status")).unwrap();
+        assert!(small.text().starts_with("Name:"));
+    }
+}

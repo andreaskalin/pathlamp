@@ -52,8 +52,15 @@ struct BetweenCommands {
 struct LeftOutFiles {
     untold: Untold,
     /// See [`Session::set_left_out_teller`].
-    teller: Option<fn(&LeftOut)>,
+    teller: Option<fn(&str)>,
+    /// How many the teller has heard of by name.
+    named: usize,
+    /// How many there are besides that it has not heard of.
+    more: usize,
 }
+
+/// The most files left out that a session tells of by name.
+const MOST_LEFT_OUT_NAMED: usize = 10;
 
 /// How deep [`between_commands`] may be in itself: the turn that settles
 /// between two lines of a program may run the lines of another. A program
@@ -133,6 +140,8 @@ impl Session {
             .insert_state(LeftOutFiles {
                 untold: Untold::new(),
                 teller: None,
+                named: 0,
+                more: 0,
             })
             .expect("one slot of the files left out");
         Session { registry }
@@ -273,10 +282,12 @@ impl Session {
         self.left_out().untold.take()
     }
 
-    /// Has `teller` told of each file that [`Session::take_left_out`]
-    /// would give, as each turn settles: for a session that no reader
+    /// Has `teller` given a line for each file that
+    /// [`Session::take_left_out`] would give, as each turn settles, up to
+    /// ten in the session; then a line that says how many more there are,
+    /// once no job is walking a project. For a session that no reader
     /// looks at. Not a command.
-    pub fn set_left_out_teller(&mut self, teller: fn(&LeftOut)) {
+    pub fn set_left_out_teller(&mut self, teller: fn(&str)) {
         self.left_out().teller = Some(teller);
     }
 
@@ -288,9 +299,32 @@ impl Session {
 
     fn tell_left_out(&mut self) {
         let files = self.left_out();
-        if let Some(teller) = files.teller {
-            files.untold.take().iter().for_each(teller);
+        let Some(teller) = files.teller else {
+            return;
+        };
+        for file in files.untold.take() {
+            if files.named < MOST_LEFT_OUT_NAMED {
+                files.named += 1;
+                teller(&file.to_string());
+            } else {
+                files.more += 1;
+            }
         }
+        if files.more == 0 || self.is_walking() {
+            return;
+        }
+        teller(&match std::mem::take(&mut self.left_out().more) {
+            1 => "1 more file is left out".to_owned(),
+            more => format!("{more} more files are left out"),
+        });
+    }
+
+    /// Whether a job that walks a project is running.
+    fn is_walking(&self) -> bool {
+        let walks = ["search.files", "search.tree", "sym.index"];
+        self.jobs_as_known().iter().any(|(_, command, state)| {
+            *state == State::Running && walks.contains(&command.as_str())
+        })
     }
 
     /// Whether `session.close` has run. The session's owner ends it

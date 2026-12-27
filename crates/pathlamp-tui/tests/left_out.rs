@@ -159,3 +159,23 @@ fn a_file_left_out_by_the_file_finder_is_named_above_it() {
     viewer.finish_search();
     viewer.assert_says(".gitignore is left out: it is larger than ");
 }
+
+#[test]
+fn after_ten_files_by_name_the_others_are_only_counted() {
+    let _alone = alone();
+    let (_temp, root) = project(&[]);
+    let mut viewer = viewer(&root);
+    for n in 0..12 {
+        let dir = root.join(format!("d{n}"));
+        std::fs::create_dir(&dir).unwrap();
+        std::fs::write(dir.join("b.md"), "b\n").unwrap();
+        std::fs::write(dir.join(".editorconfig"), vec![b'#'; (1 << 20) + 1]).unwrap();
+        viewer.run("doc.open", json!({ "path": dir.join("b.md") }));
+        if n < 10 {
+            viewer.assert_says(".editorconfig is left out: ");
+        } else {
+            viewer.assert_says("1 more file is left out");
+            assert!(!viewer.rows().contains(".editorconfig"));
+        }
+    }
+}

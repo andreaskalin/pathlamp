@@ -12,10 +12,18 @@ use std::path::{Path, PathBuf};
 use std::sync::{LazyLock, Mutex, MutexGuard, PoisonError};
 
 use pathlamp_platform::paths;
-use pathlamp_platform::regular::{self, Refusal, Unread};
+use pathlamp_platform::regular::{self, Patience, Refusal, Unread};
 
-/// The largest settings file that is read, in bytes.
+/// The largest settings file that is read, in bytes, but for an ignore
+/// file.
 const LARGEST_SETTINGS: u64 = 1 << 20;
+
+/// The largest ignore file that is read, in bytes. What its patterns are
+/// made into takes hundreds of times as much.
+const LARGEST_IGNORE_FILE: u64 = 128 << 10;
+
+/// The bytes of all ignore files that are read for one walk.
+const ALL_IGNORE_FILES: u64 = 1 << 20;
 
 /// A file that was left out, and why.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -62,7 +70,46 @@ pub fn leave_out(path: &Path, why: Refusal) {
 /// that is not to be read is noted as left out; what cannot be opened
 /// as a file (a directory, a link to nothing) is as no file.
 pub(crate) fn settings(path: &Path) -> Option<Vec<u8>> {
-    match regular::read(path, LARGEST_SETTINGS) {
+    noted(path, regular::read(path, LARGEST_SETTINGS))
+}
+
+/// The ignore files that belong together, those of one walk: they share
+/// the bytes and the time there are for them.
+pub(crate) struct IgnoreFiles {
+    bytes_left: u64,
+    patience: Patience,
+}
+
+impl IgnoreFiles {
+    pub(crate) fn new(patience: Patience) -> IgnoreFiles {
+        IgnoreFiles {
+            bytes_left: ALL_IGNORE_FILES,
+            patience,
+        }
+    }
+
+    /// The content of the ignore file at `path`, as [`settings`] gives
+    /// it. One for which there are not enough bytes left is left out; a
+    /// smaller one after it may still be read.
+    pub(crate) fn read(&mut self, path: &Path) -> Option<Vec<u8>> {
+        let read = regular::read_within(path, LARGEST_IGNORE_FILE, &self.patience);
+        let read = read.and_then(
+            |bytes| match self.bytes_left.checked_sub(bytes.len() as u64) {
+                Some(left) => {
+                    self.bytes_left = left;
+                    Ok(bytes)
+                }
+                None => Err(Unread::Refused(Refusal::NoRoomIn(ALL_IGNORE_FILES))),
+            },
+        );
+        noted(path, read)
+    }
+}
+
+/// What was `read` of the file at `path`, which is noted when it was
+/// refused.
+fn noted(path: &Path, read: Result<Vec<u8>, Unread>) -> Option<Vec<u8>> {
+    match read {
         Ok(bytes) => Some(bytes),
         Err(Unread::Refused(why)) => {
             leave_out(path, why);

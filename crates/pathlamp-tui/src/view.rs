@@ -1471,6 +1471,8 @@ pub struct ViewState {
     /// The settings files left out that the status line has not named
     /// yet ([`crate::left_out`]).
     pub(crate) left_out: Vec<pathlamp_core::LeftOut>,
+    /// How many it has named.
+    pub(crate) left_out_named: usize,
     /// The change marks of the files shown ([`crate::marks`]).
     pub(crate) change_marks: crate::marks::Marks,
     /// How the reader chose to see each document ([`crate::format`]).
@@ -1537,6 +1539,7 @@ impl Default for ViewState {
             closed: crate::closed::Closed::default(),
             user_output: crate::user_output::UserOutput::default(),
             left_out: Vec::new(),
+            left_out_named: 0,
             change_marks: crate::marks::Marks::default(),
             choices: crate::format::Choices::default(),
             paced: crate::drawings::Paced::default(),

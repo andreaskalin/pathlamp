@@ -1691,7 +1691,10 @@ fn read_as_declared(path: &str) -> Result<(TextStore, Option<u8>), Error> {
 /// The bytes of the file or pipe `path`, which is no socket or device.
 fn read_bytes(path: &str) -> Result<Vec<u8>, Error> {
     refuse_device(path)?;
-    std::fs::read(path).map_err(|e| io_error(path, &e))
+    std::fs::File::open(path)
+        .map_err(Into::into)
+        .and_then(pathlamp_platform::regular::read_all)
+        .map_err(|e| io_error(path, &e.into()))
 }
 
 /// Reads at most `cap` bytes of the regular file `path` and decodes them as
@@ -1703,7 +1706,9 @@ pub(super) fn read_prefix(path: &str, cap: usize) -> Result<(TextStore, Option<u
     regular::open(Path::new(path))
         .map_err(io::Error::from)
         .and_then(|file| {
-            io::Read::read_to_end(&mut io::Read::take(file, cap as u64 + 1), &mut bytes)
+            // Some files of `/proc` give their bytes only by eights.
+            let most = (cap as u64 + 1).next_multiple_of(8);
+            io::Read::read_to_end(&mut io::Read::take(file, most), &mut bytes)
         })
         .map_err(|e| io_error(path, &e))?;
     let more = bytes.len() > cap;
