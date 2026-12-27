@@ -38,9 +38,10 @@
 //! * A markdown document shown is asked for its implicit links once
 //!   per revision, and laid out again, keeping the view, in the turn
 //!   that collects the detection job ([`crate::implicit`]).
-//! * The diagrams of the document shown are asked for, at a resize too,
-//!   and it is laid out again when a drawing has come
-//!   ([`crate::drawings`]).
+//! * The diagrams and formulas of the document shown are asked for, at a
+//!   resize too, and it is laid out again when a drawing has come
+//!   ([`crate::drawings`]). What the terminal has answered is taken before
+//!   that, and before a present.
 //! * What a finished user command or hook said is told in the status
 //!   line ([`crate::user_output`]); a send of `view.send` whose pane was
 //!   refused opens the list of panes ([`crate::send`]). Any other job that
@@ -58,8 +59,10 @@
 //!   most 64 KiB ([`crate::prompt::paste`]); with no prompt open it
 //!   changes nothing else. A paste the terminal's decoder cut goes in
 //!   the same way, and the status line says it was cut.
-//! * A present renders the view once and hands it to the client, which
-//!   writes only what changed, or everything after a resume or resize.
+//! * A present takes the pictures of the formulas on the screen
+//!   ([`crate::formulas`]), renders the view once and hands it to the
+//!   client, which writes only what changed, or everything after a resume or
+//!   resize.
 //! * Between two frames the client sends the pictures of the last one.
 //!
 //! [`EventLoop`] and [`Event`] are the core's loop and events with the
@@ -94,6 +97,7 @@ impl FrontEnd for Client {
     /// When `session` was built without [`crate::register`] among its
     /// extensions: there is no view to show.
     fn resize(&mut self, session: &mut Session, told: Size) {
+        take_answers(self, session);
         let size = self.current_size(told);
         view_of(session).attach(size);
         view_of(session).set_mouse(self.mouse());
@@ -187,6 +191,7 @@ impl FrontEnd for Client {
     }
 
     fn dispatched(&mut self, session: &mut Session) -> bool {
+        take_answers(self, session);
         view_of(session).set_mouse(self.mouse());
         catch_up(session, Some(self.coloured()));
         let requested = session
@@ -248,12 +253,11 @@ impl FrontEnd for Client {
     }
 
     fn present(&mut self, session: &mut Session, full: bool) -> io::Result<()> {
+        take_answers(self, session);
+        crate::formulas::refresh(session);
         let mouse = self.mouse();
         let view = view_of(session);
         view.set_mouse(mouse);
-        if let Some(background) = self.background_change() {
-            view.set_background(background);
-        }
         let size = view.size().expect("attached in resize");
         let screen = view::render_screen(view, size);
         if let Some(title) = window_title(session) {
@@ -274,6 +278,19 @@ impl FrontEnd for Client {
             Next::Idle => Again::Idle,
         })
     }
+}
+
+/// Has the view know what the terminal of `client` has answered: before the
+/// turn asks for drawings, so that the turn of an answer starts the pictures
+/// it makes possible, and before a frame, which is drawn for what the
+/// terminal is then.
+fn take_answers(client: &mut Client, session: &mut Session) {
+    let background = client.background_change();
+    let view = view_of(session);
+    if let Some(background) = background {
+        view.set_background(background);
+    }
+    view.set_terminal(client.picture_terminal());
 }
 
 /// The window title: `pathlamp: <session name>`, and ` · <file name>`

@@ -1551,17 +1551,11 @@ pub struct ViewState {
     pub(crate) choices: crate::format::Choices,
     /// What this turn has done for drawings ([`crate::drawings`]).
     pub(crate) paced: crate::drawings::Paced,
-    /// The rooms of a document, by its id, for the tests: no document has
-    /// pictures of its own yet.
+    /// The rooms of a document, by its id, that a test gave it.
     rooms: (Option<String>, Vec<Room>),
-    /// The pictures of the formulas, for the tests: none is drawn yet.
-    pictures: Option<Pictures>,
+    /// The pictures of the formulas ([`crate::formulas`]).
+    pub(crate) formulas: crate::formulas::Formulas,
 }
-
-/// The picture there is of a formula of a document.
-type Pictures = std::sync::Arc<
-    dyn Fn(&pathlamp_core::Document, &pathlamp_layout::DrawnId) -> Option<Picture> + Send + Sync,
->;
 
 /// Where a picture stands in the document area: a room of `cols` by `rows`
 /// cells, as many as the picture has. Column 0 is that of the first
@@ -1641,7 +1635,7 @@ impl Default for ViewState {
             choices: crate::format::Choices::default(),
             paced: crate::drawings::Paced::default(),
             rooms: (None, Vec::new()),
-            pictures: None,
+            formulas: crate::formulas::Formulas::default(),
         }
     }
 }
@@ -1660,27 +1654,6 @@ impl ViewState {
     #[doc(hidden)]
     pub fn set_rooms(&mut self, rooms: Vec<Room>) {
         self.rooms = (self.area.id().map(str::to_owned), rooms);
-    }
-
-    /// Gives each formula of a document the picture that stands in its room,
-    /// where `of` has one, the same each time it is asked. The size of the
-    /// room is the session's to say (`Session::set_pictures`); the room of a
-    /// formula without a picture is empty.
-    #[doc(hidden)]
-    pub fn set_pictures(
-        &mut self,
-        of: impl Fn(&pathlamp_core::Document, &pathlamp_layout::DrawnId) -> Option<Picture>
-        + Send
-        + Sync
-        + 'static,
-    ) {
-        self.pictures = Some(std::sync::Arc::new(of));
-    }
-
-    /// The picture there is of the drawing `id` of the document in the
-    /// document area.
-    pub(crate) fn picture_of(&self, id: &pathlamp_layout::DrawnId) -> Option<Picture> {
-        self.pictures.as_ref()?(&*self.area.document_shown()?, id)
     }
 
     /// The rooms the document in the document area was given

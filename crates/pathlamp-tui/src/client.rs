@@ -47,6 +47,7 @@ use pathlamp_theme::Style as ThemeStyle;
 use ratatui::buffer::{Buffer, Cell, CellDiffOption, CellWidth};
 
 use crate::Size;
+use crate::formulas::Terminal;
 use crate::screen::Screen;
 use crate::style::theme_style;
 
@@ -252,9 +253,10 @@ impl Client {
         }
     }
 
-    /// The terminal's background when a reply to a query changed it
-    /// since the client last looked (or was made); `None` otherwise,
-    /// and always for the virtual client.
+    /// Takes what the terminal has answered: replies to queries upgrade the
+    /// capabilities while the client runs. Returns the background when a
+    /// reply changed it since the client last looked (or was made); `None`
+    /// otherwise, and always for the virtual client.
     pub fn background_change(&mut self) -> Option<Background> {
         if !matches!(self.output, Output::Terminal) {
             return None;
@@ -263,7 +265,18 @@ impl Client {
         let changed = caps.background != self.background;
         self.background = caps.background;
         self.caps = caps;
+        self.foreground = pathlamp_term::query::foreground();
         changed.then_some(self.background)
+    }
+
+    /// What pictures are made for on this client's terminal.
+    pub(crate) fn picture_terminal(&self) -> Terminal {
+        Terminal {
+            cell: self.caps.picture_cell(),
+            foreground: self.foreground,
+            background: self.caps.background,
+            coloured: self.coloured(),
+        }
     }
 
     /// Whether the client draws colour at all: not with `--color never`,
@@ -354,13 +367,6 @@ impl Client {
     /// A frame without changes writes nothing.
     pub fn present(&mut self, next: impl Into<Screen>, full: bool) -> io::Result<()> {
         let mut next = next.into();
-        if matches!(self.output, Output::Terminal) {
-            // Replies to queries upgrade the capabilities while the
-            // client runs; a reply that does asks for a full redraw.
-            if let Some(caps) = pathlamp_term::query::caps() {
-                self.caps = caps;
-            }
-        }
         let cell = self.caps.picture_cell();
         if cell.is_none() {
             next.drop_pictures();
