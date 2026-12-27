@@ -20,6 +20,11 @@ pub(crate) struct Parsed {
 }
 
 pub(crate) fn blocks(text: &TextStore) -> Parsed {
+    blocks_within(text, limit::MISSING_CELLS)
+}
+
+/// The blocks of `text`, whose tables may miss `most_missing` cells.
+pub(crate) fn blocks_within(text: &TextStore, most_missing: usize) -> Parsed {
     let mut ctx = Ctx::new(text);
     let mut input = ctx.read.to_string();
     let front_matter = front_matter(&input).inspect(|matter| {
@@ -40,7 +45,7 @@ pub(crate) fn blocks(text: &TextStore) -> Parsed {
         start: ctx.pos(matter.start),
         end: ctx.pos(matter.end),
     });
-    let hidden = limit::find(&input, from).places;
+    let hidden = limit::find(&input, from, most_missing).places;
     if !hidden.is_empty() {
         let Some(stand_ins) = StandIns::new(&input, &hidden) else {
             return Parsed {

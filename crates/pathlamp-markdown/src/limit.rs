@@ -29,7 +29,7 @@ const MARKS: usize = 16;
 /// header. Only cells that are not written count, so a complete table never
 /// comes near this, however large it is. It is the limit comrak has in later
 /// versions, about 85 MB of its tree. A table that would go past it is text.
-const MISSING_CELLS: usize = 500_000;
+pub(crate) const MISSING_CELLS: usize = 500_000;
 
 /// What is found in a text.
 #[derive(Debug, Default)]
@@ -80,9 +80,9 @@ impl Run {
 impl Found {
     /// Ends `run` in a document that misses `missing` cells before it, and
     /// gives how many it misses with it.
-    fn end(&mut self, run: Run, missing: usize) -> usize {
+    fn end(&mut self, run: Run, missing: usize, most_missing: usize) -> usize {
         let with = missing.saturating_add(run.missing);
-        if with <= MISSING_CELLS {
+        if with <= most_missing {
             return with;
         }
         self.places.extend(run.delimiters);
@@ -96,7 +96,7 @@ impl Found {
 pub fn has_table_as_text(doc: &Document) -> bool {
     let read = readable(doc.text.text());
     let from = doc.front_matter.map_or(0, |matter| matter.end.offset);
-    let tables = find(&read, from).tables;
+    let tables = find(&read, from, MISSING_CELLS).tables;
     !tables.is_empty() && has_paragraph_at(&doc.blocks, &tables)
 }
 
@@ -121,8 +121,8 @@ pub(crate) fn readable(text: &str) -> Cow<'_, str> {
 }
 
 /// What has to be hidden from comrak in `text`, from the byte `from` on, the
-/// end of the front matter.
-pub(crate) fn find(text: &str, from: usize) -> Found {
+/// end of the front matter, if its tables may miss `most_missing` cells.
+pub(crate) fn find(text: &str, from: usize, most_missing: usize) -> Found {
     let mut found = Found::default();
     let (mut run, mut missing) = (Run::default(), 0);
     let mut start = from;
@@ -135,14 +135,14 @@ pub(crate) fn find(text: &str, from: usize) -> Found {
         }
         // Only blanks behind the marks: this ends a table.
         if end == line.len() {
-            missing = found.end(std::mem::take(&mut run), missing);
+            missing = found.end(std::mem::take(&mut run), missing, most_missing);
         } else {
             run.push(&line[end..], start + end);
         }
         let ending = &rest[line.len()..];
         start += line.len() + if ending.starts_with("\r\n") { 2 } else { 1 };
     }
-    found.end(run, missing);
+    found.end(run, missing, most_missing);
     found
 }
 
@@ -371,6 +371,7 @@ mod tests {
     use super::*;
     use crate::parse;
     use pathlamp_text::TextStore;
+    use proptest::prelude::*;
 
     fn parsed(md: &str) -> Document {
         parse("t.md", TextStore::from_bytes(md.as_bytes()))
@@ -457,6 +458,233 @@ mod tests {
             let source = block.source.start.offset..block.source.end.offset;
             assert_eq!(&doc.text.text()[source], body);
             assert_eq!(doc.front_matter.is_some(), start.starts_with('-'));
+        }
+    }
+
+    /// Cells of a table; `W` is a word. No word is in an address.
+    const CELLS: &[&str] = &[
+        "W", "W", "W", "*W*", "`W`", "[W", "W](u)", "<W", "W>", "\\| W", "[W]:", "W `", "**W",
+        "~~W~~", "[^W]", "![W", "- W", "# W", "&amp; W", "\u{e9} W", "W \\",
+    ];
+
+    /// Rows of one cell that look like something else.
+    const ODD_ROWS: &[&str] = &["| - |", "|-|", ":-:", "-|", "===", "--", "|:-", "=", "x"];
+
+    /// Lines before a table. After `true` there is always an empty line, as
+    /// what follows would be cut to the columns of that table.
+    const BEFORE: &[(&str, bool)] = &[
+        ("para", false),
+        ("para | b", false),
+        ("# h | b", false),
+        ("---", false),
+        ("===", false),
+        ("- item", false),
+        ("1. a | b", false),
+        ("> quote", false),
+        ("> [!NOTE] t", false),
+        ("[a]: /u\npara", false),
+        ("[^n]: note", false),
+        ("```", false),
+        ("~~~ a | b", false),
+        ("<div>", false),
+        ("<!-- c", false),
+        ("    code", false),
+        // Under a line of `---` without one between, comrak has the places of a
+        // table wrong, large or small (`joined.rs`), and cells are lost.
+        ("[a]: /u", true),
+        ("x\n|-|\ny", true),
+        ("|a|b|\n|-|-|\n|c|", true),
+        ("a\n|-|-|", true),
+    ];
+
+    /// Lines after a table.
+    const AFTER: &[&str] = &[
+        "---",
+        "===",
+        "***",
+        "- - -",
+        "# h",
+        "#",
+        "```",
+        "~~~",
+        "- item",
+        "-",
+        "2. b",
+        "> quote",
+        "<div>",
+        "<!-- c",
+        "<b>",
+        "    code",
+        "[^n]: note",
+        "[a]: /u",
+        "para",
+        "| - |",
+        "|-|-|",
+        "|a|b|\n|-|-|\n|c|",
+        "x\n|-|\ny",
+    ];
+
+    /// What the lines in a container start with: the first, and the others.
+    const AROUND: &[(&str, &str)] = &[
+        ("", ""),
+        ("> ", "> "),
+        ("> > ", "> > "),
+        ("- ", "  "),
+        ("1. ", "   "),
+        ("> - ", ">   "),
+        ("[^m]: ", "    "),
+    ];
+
+    #[derive(Debug, Clone)]
+    enum Row {
+        Cells(Vec<&'static str>, bool),
+        Odd(&'static str),
+    }
+
+    #[derive(Debug, Clone)]
+    struct Text {
+        md: String,
+        /// The words in the cells of the table.
+        words: Vec<String>,
+    }
+
+    fn cells_of(
+        columns: std::ops::RangeInclusive<usize>,
+    ) -> impl Strategy<Value = Vec<&'static str>> {
+        prop::collection::vec(prop::sample::select(CELLS), columns)
+    }
+
+    /// A table with what is before and after it, with an empty line between
+    /// or without.
+    fn a_table() -> impl Strategy<Value = Text> {
+        (2usize..8).prop_flat_map(|columns| {
+            let row = prop_oneof![
+                4 => (cells_of(1..=columns), any::<bool>()).prop_map(|(c, end)| Row::Cells(c, end)),
+                1 => prop::sample::select(ODD_ROWS).prop_map(Row::Odd),
+            ];
+            let blank = prop::bool::weighted(0.3);
+            (
+                prop::sample::select(AROUND),
+                prop::collection::vec((prop::sample::select(BEFORE), blank), 0..3),
+                cells_of(columns..=columns),
+                prop::sample::select(&["|-", "|:-:", "| - "][..]),
+                prop::collection::vec(row, 0..12),
+                prop::collection::vec((prop::sample::select(AFTER), blank), 0..5),
+                any::<bool>(),
+            )
+                .prop_map(text_of_table)
+        })
+    }
+
+    type Parts = (
+        (&'static str, &'static str),
+        Vec<((&'static str, bool), bool)>,
+        Vec<&'static str>,
+        &'static str,
+        Vec<Row>,
+        Vec<(&'static str, bool)>,
+        bool,
+    );
+
+    fn text_of_table((around, before, header, delimiter, rows, after, crlf): Parts) -> Text {
+        let mut words = Vec::new();
+        let mut cells = |cells: &[&str]| -> String {
+            let word = |cell: &&str| {
+                words.push(format!("w{}.", words.len()));
+                format!("| {} ", cell.replace('W', words.last().unwrap()))
+            };
+            cells.iter().map(word).collect()
+        };
+        let mut lines = vec!["start".to_string(), String::new()];
+        let blank_if = |lines: &mut Vec<String>, is_one| {
+            if is_one {
+                lines.push(String::new());
+            }
+        };
+        for ((block, closed), blank) in before {
+            lines.extend(block.lines().map(str::to_string));
+            blank_if(&mut lines, closed || blank);
+        }
+        lines.push(cells(&header));
+        lines.push(delimiter.repeat(header.len()));
+        lines.extend(rows.iter().map(|row| match row {
+            Row::Cells(row, end) => cells(row) + if *end { "|" } else { "" },
+            Row::Odd(row) => row.to_string(),
+        }));
+        for (block, blank) in after {
+            blank_if(&mut lines, blank);
+            lines.extend(block.lines().map(str::to_string));
+        }
+        let mut md = String::new();
+        for (i, line) in lines.iter().enumerate() {
+            md += if i == 0 { around.0 } else { around.1 };
+            md += line;
+            md += if crlf { "\r\n" } else { "\n" };
+        }
+        Text { md, words }
+    }
+
+    /// What is shown of `blocks`: the text of spans, and code and HTML as they
+    /// are in the source `md`.
+    fn shown(md: &str, blocks: &[Block], out: &mut String) {
+        for block in blocks {
+            if matches!(block.kind, BlockKind::Code { .. } | BlockKind::Html) {
+                *out += &md[block.source.start.offset..block.source.end.offset];
+            }
+            for spans in [&block.spans]
+                .into_iter()
+                .chain(block.rows.iter().flatten())
+            {
+                *out += &text(spans);
+                out.push(' ');
+            }
+            shown(md, &block.children, out);
+        }
+    }
+
+    /// The kind and the start of every block, a table as a paragraph.
+    fn outline(blocks: &[Block], out: &mut Vec<(String, usize)>) {
+        for block in blocks {
+            let kind = match &block.kind {
+                BlockKind::Table { .. } => &BlockKind::Paragraph,
+                kind => kind,
+            };
+            out.push((format!("{kind:?}"), block.source.start.offset));
+            outline(&block.children, out);
+        }
+    }
+
+    fn within(md: &str, most_missing: usize) -> Vec<Block> {
+        crate::blocks::blocks_within(&TextStore::from_bytes(md.as_bytes()), most_missing).blocks
+    }
+
+    proptest! {
+        /// However few cells may be missing, every word in a cell of a table
+        /// is shown, whatever lines are before and after it.
+        #[test]
+        fn every_word_of_a_table_past_the_limit_is_shown(
+            table in a_table(),
+            most_missing in 0usize..30,
+        ) {
+            let Text { md, words } = &table;
+            let mut all = String::new();
+            shown(md, &within(md, most_missing), &mut all);
+            for word in words {
+                prop_assert!(all.contains(word.as_str()), "no {word} in {all:?} of\n{md}");
+            }
+        }
+
+        /// A table past the limit is one paragraph where the table was, and
+        /// every other block is what it was.
+        #[test]
+        fn a_table_past_the_limit_changes_no_other_block(
+            table in a_table(),
+            most_missing in 0usize..30,
+        ) {
+            let (mut limited, mut whole) = (Vec::new(), Vec::new());
+            outline(&within(&table.md, most_missing), &mut limited);
+            outline(&within(&table.md, usize::MAX), &mut whole);
+            prop_assert_eq!(limited, whole, "{}", table.md);
         }
     }
 }
