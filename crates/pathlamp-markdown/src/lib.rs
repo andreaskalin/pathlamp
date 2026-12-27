@@ -112,7 +112,6 @@ mod blocks;
 mod forced;
 mod inlines;
 mod links;
-#[cfg_attr(not(test), allow(dead_code))]
 mod net;
 mod outline;
 #[doc(hidden)]
@@ -133,8 +132,18 @@ pub const MAX_DEPTH: usize = 100;
 /// Parse markdown into a document of kind `markdown`. Block and link ids
 /// are assigned by [`Document::new`]. The store's decoded text is parsed,
 /// so invalid UTF-8 has already become U+FFFD.
+///
+/// A panic of the parser goes no further: the text is a document of kind
+/// `text` then, a line block to a line, with `parse_failed`.
 pub fn parse(path: impl Into<String>, text: TextStore) -> Document {
     let path = path.into();
+    net::caught(|| markdown(path.clone(), text.clone())).unwrap_or_else(|| Document {
+        parse_failed: true,
+        ..Document::from_text(path, text)
+    })
+}
+
+fn markdown(path: String, text: TextStore) -> Document {
     let parsed = blocks::blocks(&text);
     let doc = Document::new(
         path.clone(),
