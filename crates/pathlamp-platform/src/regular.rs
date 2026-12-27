@@ -82,6 +82,12 @@ pub fn look(path: &Path) -> Result<(), Unread> {
     is_regular(&std::fs::metadata(path)?)
 }
 
+/// Whether `path` leads to the device that is always empty (`/dev/null`),
+/// which people name to say that there is no file.
+pub fn is_null_device(path: &Path) -> bool {
+    imp::is_null_device(path)
+}
+
 /// [`open`], with `between` run after the first look.
 fn open_after(path: &Path, between: impl FnOnce()) -> Result<File, Unread> {
     look(path)?;
@@ -125,6 +131,7 @@ fn is_regular(metadata: &Metadata) -> Result<(), Unread> {
 mod imp {
     use std::fs::{Metadata, OpenOptions};
     use std::os::unix::fs::{FileTypeExt, OpenOptionsExt};
+    use std::path::Path;
 
     use super::Refusal;
 
@@ -133,6 +140,10 @@ mod imp {
     /// has the handle closed in a program that is started.
     pub fn without_waiting(options: &mut OpenOptions) -> &mut OpenOptions {
         options.custom_flags(libc::O_NONBLOCK | libc::O_NOCTTY)
+    }
+
+    pub fn is_null_device(path: &Path) -> bool {
+        std::fs::canonicalize(path).is_ok_and(|real| real == Path::new("/dev/null"))
     }
 
     pub fn what(metadata: &Metadata) -> Refusal {
@@ -152,11 +163,17 @@ mod imp {
 #[cfg(windows)]
 mod imp {
     use std::fs::{Metadata, OpenOptions};
+    use std::path::Path;
 
     use super::Refusal;
 
     pub fn without_waiting(options: &mut OpenOptions) -> &mut OpenOptions {
         options
+    }
+
+    pub fn is_null_device(path: &Path) -> bool {
+        let is = |name: &str| path.as_os_str().eq_ignore_ascii_case(name);
+        is("NUL") || is(r"\\.\NUL")
     }
 
     pub fn what(_metadata: &Metadata) -> Refusal {
@@ -277,6 +294,17 @@ mod tests {
                 }
                 fs::remove_file(&link).unwrap();
             }
+        }
+
+        #[test]
+        fn the_null_device_is_known_through_a_link_and_no_other_is() {
+            let (_temp, dir) = dir();
+            symlink("/dev/null", dir.join("null")).unwrap();
+            assert!(is_null_device(Path::new("/dev/null")));
+            assert!(is_null_device(&dir.join("null")));
+            assert!(!is_null_device(Path::new("/dev/zero")));
+            assert!(!is_null_device(&file(&dir, 0)));
+            assert!(!is_null_device(&dir.join("gone")));
         }
 
         /// The first look finds a regular file; the open, which would

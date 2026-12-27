@@ -5,6 +5,8 @@
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
+#[cfg(unix)]
+use pathlamp_core::config_files::{ConfigSpec, load};
 use pathlamp_core::{LeftOut, Session};
 use serde_json::json;
 
@@ -63,4 +65,15 @@ fn a_teller_is_told_when_the_command_has_run_and_the_client_is_not() {
     let told = std::mem::take(&mut *TOLD.lock().unwrap());
     assert_eq!(in_dir(told, &dir), [dir.join(".editorconfig")]);
     assert!(in_dir(session.take_left_out(), &dir).is_empty());
+}
+
+/// `PATHLAMP_CONFIG=/dev/null` says that there is no configuration.
+#[cfg(unix)]
+#[test]
+fn guard_the_null_device_is_no_configuration_and_no_issue() {
+    let loaded = load(ConfigSpec {
+        file: Some("/dev/null".into()),
+        ..ConfigSpec::default()
+    });
+    assert_eq!(loaded.issues, []);
 }
