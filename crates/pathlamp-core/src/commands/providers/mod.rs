@@ -287,27 +287,39 @@ fn read_by(
 /// or cannot be read, when the line is not in the file or lacks the
 /// name, and when its name or path holds a character [`flat`] would
 /// replace. A candidate's path is its file's, canonical. The files that
-/// the hints of a `tags` file have read share the limit of `tagged`. The
-/// same hint again, which a file can have hundreds of times for a line
-/// that is long to look through, gives nothing more.
+/// the hints of a `tags` file have read share the limit of `tagged`.
+///
+/// Of the hints for one place, which are those with the same canonical
+/// file, line, column and name, only the first is looked at, whether it
+/// gives a candidate or not: a file can name a place in hundreds of ways,
+/// and its line may be long to look through.
 pub(super) fn locate(
     open: &Open,
     texts: &mut Texts,
     mut tagged: Option<TaggedFiles>,
     hints: Vec<Hint>,
 ) -> Vec<Symbol> {
+    // The same hint again needs no look at its path either.
     let mut seen = HashSet::new();
+    let mut places = HashSet::new();
     hints
         .into_iter()
         .filter(|hint| seen.insert(hint.clone()))
-        .filter_map(|hint| located(open, texts, tagged.as_mut(), hint))
+        .filter_map(|hint| located(open, texts, tagged.as_mut(), &mut places, hint))
         .collect()
 }
 
+/// Where a hint says that a name is: the canonical file, the line, the
+/// column and the name.
+type Place = (String, usize, usize, String);
+
+/// The symbol that `hint` points at, unless its place is one of `places`,
+/// to which it is added.
 fn located(
     open: &Open,
     texts: &mut Texts,
     tagged: Option<&mut TaggedFiles>,
+    places: &mut HashSet<Place>,
     hint: Hint,
 ) -> Option<Symbol> {
     if hint.name.is_empty() || flat(&hint.name) != hint.name || flat(&hint.path) != hint.path {
@@ -317,6 +329,10 @@ fn located(
     let file = texts.sight.canonical_under(&texts.root, &named)?;
     let path = file.to_str()?.to_owned();
     if flat(&path) != path {
+        return None;
+    }
+    let from = hint.col.unwrap_or(1);
+    if !places.insert((path.clone(), hint.line, from, hint.name.clone())) {
         return None;
     }
     // Stale: the file changed after the index recorded the entry. An
@@ -334,7 +350,6 @@ fn located(
     let start = text
         .pos_to_offset(&PosSpec::at_line_col(hint.line, 1))
         .ok()?;
-    let from = hint.col.unwrap_or(1);
     let at = place_in(line, &hint.name, from)?;
     let pos = text.offset_to_pos(start + at).ok()?;
     Some(Symbol {
