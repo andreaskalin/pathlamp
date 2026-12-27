@@ -573,8 +573,8 @@ impl Diagrams {
     }
 
     /// Takes over what `before` knows of the texts that are here too; `limit`
-    /// is that of the pictures.
-    /// Returns the numbers of the jobs that draw the others.
+    /// is that of the pictures. Returns the numbers of the jobs that draw the
+    /// others.
     fn take_over(&mut self, before: Diagrams, limit: usize) -> Vec<u64> {
         let mut gone = self.formulas.take_over(before.formulas, limit);
         let texts = before.texts.into_iter();
