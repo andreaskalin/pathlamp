@@ -369,6 +369,22 @@ their text, so you do not lose your place if lines are added above.
 The status line says `reloaded`. A file that is deleted stays on the
 screen as it was. A document from standard input cannot be reloaded.
 
+## Asking git
+
+`:` opens the prompt, and four commands there ask git: `git.status`
+lists the changed files, `git.diff` shows what changed in this file,
+`git.blame` shows who last changed each line, and `git.show` with an id
+shows a commit. They have no keys. Once you have asked, the changed
+lines of every file of that repository are marked beside the text.
+
+A project that somebody else wrote can name programs in its git
+configuration. pathlamp does not let git run them, so you can ask about
+any project. Programs that your own configuration names do run, such as
+Git LFS. A filter that only the project's configuration names is left
+out. A diff may then show a short pointer in the place of a large file.
+A program that you run yourself, `git` too, is not covered.
+More is in `docs/configuration.md`, under "Git".
+
 ## Copying
 
 Copying has two steps: choose the text, then copy it. `v` starts the
