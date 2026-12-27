@@ -43,9 +43,13 @@ pub(crate) fn blocks(text: &TextStore) -> Parsed {
             end: ctx.pos(matter.end),
         }),
     };
-    let marks = limit::past(&input, front_matter.as_ref().map_or(0, |matter| matter.end));
+    let from = front_matter.as_ref().map_or(0, |matter| matter.end);
+    let marks = limit::past(&input, from);
     if !marks.is_empty() {
-        limit::hide(&input, &marks, &mut ctx.stand_ins);
+        if limit::hide(&input, &marks, &mut ctx.stand_ins).is_none() {
+            let blocks = vec![ctx.as_code(from)];
+            return parsed(&ctx, blocks);
+        }
         ctx.stand_ins.put_in(&mut input, &marks);
         ctx.stand_ins.put_in(ctx.read.to_mut(), &marks);
     }
@@ -322,6 +326,25 @@ impl<'t> Ctx<'t> {
                 col: 1,
             }),
         }
+    }
+
+    /// The text from the byte `from` on as one block of code, which has all that
+    /// is written: for one that comrak cannot be given, as it has every
+    /// character that could stand for a mark.
+    fn as_code(&self, from: usize) -> Block {
+        let text = self.text.text();
+        let from = from.max(byte_order_mark_len(text));
+        let written = &text[from..];
+        let start = from + written.len() - written.trim_start_matches(['\n', '\r']).len();
+        let source = Range {
+            start: self.pos(start),
+            end: self.pos(text.trim_end().len()),
+        };
+        let kind = BlockKind::Code {
+            lang: None,
+            fence: None,
+        };
+        Block::new(kind, source)
     }
 
     /// `text`, which comrak has read the escapes in, with what a `\\|` is.

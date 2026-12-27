@@ -264,15 +264,15 @@ pub(crate) struct Formulas {
 
 impl Formulas {
     /// The formulas in the text of the blocks below `root`. `s` is what the
-    /// parser has read. It is read here without the stand-ins of labels, which
-    /// are as long as what they stand for.
+    /// parser has read. It is read here without the stand-ins of labels and
+    /// marks, which are as long as what they stand for.
     pub(crate) fn find(ctx: &Ctx<'_>, s: &str, root: Node<'_>) -> Formulas {
         let mut out = Formulas::default();
         let Some(stand_in) = stand_in(s) else {
             return out;
         };
         out.stand_in = stand_in;
-        // White space in a label is what it is to a formula.
+        // White space in a label and a mark are what they are to a formula.
         let s = &ctx.stand_ins.put_back(s.to_string());
         let mut labels = None;
         for node in root.descendants() {
@@ -540,7 +540,8 @@ impl Text {
             if i > 0 {
                 out.text.push('\n');
                 let around = around.get_or_insert_with(|| containers(node));
-                from += text_start(&s.as_bytes()[from..to], around).1;
+                // A mark that is hidden from the parser is none of theirs.
+                from += text_start(&ctx.read.as_bytes()[from..to], around).1;
             }
             out.push(s, from..to, has_bars);
         }
@@ -805,7 +806,8 @@ impl Labels {
         for node in root.descendants() {
             match &node.data().value {
                 NodeValue::LinkReferenceDefinition(link) => {
-                    out.links.insert(folded(&link.label));
+                    let label = ctx.stand_ins.put_back(link.label.to_string());
+                    out.links.insert(folded(&label));
                 }
                 NodeValue::FootnoteDefinition(note) => {
                     let name = ctx.stand_ins.put_back(note.name.clone());
