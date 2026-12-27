@@ -254,13 +254,20 @@ colours come as the highlighting job delivers them, the lines around
 what is on screen first; nothing waits for it, and the text, the cursor
 and the place in the document never move when colour arrives. After a
 jump of 500 lines or more in a document still being highlighted, the
-job starts again around the new place. The search marks, the selection,
+job starts again around the new place. Markdown shown as it is written
+(`=`) has the same colours in its fences, and the rest of it is drawn in
+the theme classes of the rendered view: `heading.1` to `heading.6`,
+`emphasis`, `strong`, `strike`, `code.inline`, `link`, `image`,
+`footnote.ref`, `rule`, `html.block` and `html.inline`; a fence line is
+`code.frame`, its language `code.lang` and its code `code.block`; front
+matter is `token.comment`. The search marks, the selection,
 the column cursor and the focused link are drawn over the colours. The
 viewer keeps the colours of the eight documents shown most recently, so
 going back to one shows them at once; of one document it keeps 200 000
 tokens, those farthest from where it was last read dropped first. With
 no colour (`--color=never` or `none`, `NO_COLOR`, a monochrome
-terminal) code is not highlighted at all.
+terminal) code is not highlighted at all, and markdown as it is written
+is plain but for the underline of its links.
 
 ## Selecting with the keyboard
 

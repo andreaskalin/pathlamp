@@ -11,6 +11,9 @@
 //! `nav.follow` looks up. All of what is written of it is the link, its
 //! brackets and its target too; of a link in another (an image) the inner
 //! one has its text. One over several lines is a span on each.
+//!
+//! What it looks like is not in it: [`pieces`] finds, in the markdown
+//! document, what a part of the text is when it is rendered.
 
 use std::borrow::Cow;
 use std::cmp::Reverse;
