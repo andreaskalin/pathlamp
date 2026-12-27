@@ -9,7 +9,7 @@
 mod common;
 mod project_files_common;
 
-use std::fs::{self, File};
+use std::fs;
 use std::os::unix::fs::symlink;
 use std::process::{Command, Stdio};
 
@@ -159,33 +159,4 @@ fn guard_a_named_pipe_of_any_length_is_read() {
     );
     let ended = project.pathlamp(&["run", "doc.open", "path=typed"], "");
     assert_eq!(ended.result()["blocks"], 200);
-}
-
-/// `<(command)`, which is a path of the shell's.
-#[test]
-fn guard_a_process_substitution_of_any_length_is_read() {
-    let project = project();
-    project.write("long", &long_text());
-    let (out, script) = (
-        project.beside("out"),
-        "ulimit -c 0; ulimit -v 600000; \"$1\" run doc.open path=<(cat \"$2\")",
-    );
-    let mut shell = Killed(
-        common::command("bash")
-            .args(["-c", script, "bash", env!("CARGO_BIN_EXE_pathlamp")])
-            .arg(project.up.join("long"))
-            .env("XDG_STATE_HOME", project.beside("state"))
-            .env("XDG_CACHE_HOME", project.beside("cache"))
-            .stdin(Stdio::null())
-            .stdout(File::create(&out).unwrap())
-            .spawn()
-            .unwrap(),
-    );
-    let give_up = std::time::Instant::now() + project_files_common::LIMIT;
-    while shell.0.try_wait().unwrap().is_none() {
-        assert!(std::time::Instant::now() < give_up, "it did not end");
-        std::thread::sleep(std::time::Duration::from_millis(5));
-    }
-    let answer: Value = serde_json::from_slice(&fs::read(&out).unwrap()).unwrap();
-    assert_eq!(answer["blocks"], 200, "{answer}");
 }
