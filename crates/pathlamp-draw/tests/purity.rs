@@ -1,11 +1,12 @@
-//! The crate is pure, and it alone knows the drawing library. Rust has no
+//! The crate is pure, and it alone knows the drawing libraries. Rust has no
 //! test double that fails on file-system or network calls, so purity is
 //! checked structurally: the source names no I/O module, and the manifest
-//! names what the crate table allows and the library.
+//! names what the crate table allows and the libraries.
 
 use std::path::{Path, PathBuf};
 
-const LIBRARY: &str = "vt-mermaid";
+/// The library of diagrams, and that of formulas.
+const LIBRARIES: [&str; 2] = ["mathra", "vt-mermaid"];
 const IO_MODULES: &[&str] = &["std::fs", "std::io", "std::net", "std::process", "std::env"];
 
 fn crate_dir() -> &'static Path {
@@ -56,20 +57,22 @@ fn the_source_uses_no_io_module() {
 }
 
 #[test]
-fn the_crate_depends_on_the_text_crate_and_the_library() {
+fn the_crate_depends_on_the_text_crate_and_the_libraries() {
     let mut names = dependencies(crate_dir());
     names.sort();
-    assert_eq!(names, ["pathlamp-text", LIBRARY]);
+    assert_eq!(names, [LIBRARIES[0], "pathlamp-text", LIBRARIES[1]]);
 }
 
 #[test]
-fn no_other_crate_names_the_library() {
+fn no_other_crate_names_a_library() {
     for entry in std::fs::read_dir(crate_dir().parent().unwrap()).unwrap() {
         let dir = entry.unwrap().path();
         if dir != crate_dir() && dir.join("Cargo.toml").exists() {
             let names = dependencies(&dir);
             assert!(
-                !names.iter().any(|n| n.starts_with("vt-")),
+                !names
+                    .iter()
+                    .any(|n| n.starts_with("vt-") || n == "mathra" || n == "ttf-parser"),
                 "{}",
                 dir.display()
             );
@@ -77,13 +80,24 @@ fn no_other_crate_names_the_library() {
     }
 }
 
+/// So that each can be replaced by changing one module.
 #[test]
-fn no_type_of_the_library_is_offered() {
+fn one_module_names_the_library_of_formulas() {
+    let mut files = Vec::new();
+    sources(&crate_dir().join("src"), &mut files);
+    let naming = files.iter().filter(|(_, text)| text.contains("mathra::"));
+    let naming: Vec<_> = naming.map(|(path, _)| path.display()).collect();
+    assert_eq!(naming.len(), 1, "{naming:?}");
+}
+
+#[test]
+fn no_type_of_a_library_is_offered() {
     let mut files = Vec::new();
     sources(&crate_dir().join("src"), &mut files);
     for (path, text) in &files {
         for line in text.lines().filter(|l| l.trim_start().starts_with("pub ")) {
-            assert!(!line.contains("vt_"), "{}: {line}", path.display());
+            let named = line.contains("vt_") || line.contains("mathra");
+            assert!(!named, "{}: {line}", path.display());
         }
     }
 }
