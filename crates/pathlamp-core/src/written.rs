@@ -397,6 +397,23 @@ mod tests {
             ],
         );
     }
+    #[test]
+    fn a_heading_a_rule_html_and_front_matter_are_pieces_whole() {
+        assert_pieces(
+            "---\nt: 1\n---\n## a *b* [c](d) ##\n\n> [r]: u\n> e\n> ===\n>\n> ---\n\n<p>\n*x*\n",
+            &[
+                ("---\nt: 1\n---", "token.comment"),
+                ("## a ", "heading.2"),
+                ("*b*", "heading.2.emphasis"),
+                (" ", "heading.2"),
+                ("[c](d)", "heading.2.link+link"),
+                (" ##", "heading.2"),
+                ("e\n> ===", "heading.1"),
+                ("---", "rule"),
+                ("<p>\n*x*", "html.block"),
+            ],
+        );
+    }
     proptest! {
         /// The lines are those of a text file of the same text, whatever
         /// ends them.
