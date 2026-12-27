@@ -9,6 +9,7 @@ mod common;
 #[path = "../no_watch/mod.rs"]
 mod no_watch;
 mod plain;
+mod property;
 mod rooms;
 #[path = "../../../../test-support/picture_terminal/mod.rs"]
 mod terminal;
