@@ -406,7 +406,7 @@ pub fn before_a_signal_ends_us() {
 
 fn main() -> ExitCode {
     let _at_the_end = AtTheEnd;
-    lifecycle::caught_panics(pathlamp_markdown::is_parsing);
+    lifecycle::caught_panics(|| pathlamp_markdown::is_parsing() || pathlamp_draw::is_drawing());
     #[cfg(debug_assertions)]
     if let Some(code) = debug_hooks::run() {
         return code;
