@@ -7,6 +7,9 @@ use ignore::Match;
 use ignore::gitignore::{Gitignore, GitignoreBuilder};
 use pathlamp_platform::paths;
 
+use crate::left_out::settings;
+use crate::rules::add_text;
+
 /// The outermost directory below `root` that the ignore rules (the
 /// `.gitignore` and `.ignore` files from `root` down, and what hides
 /// dotfiles) leave out and `file` lies in. When the rules leave out
@@ -37,11 +40,15 @@ pub fn ignored_ancestor(root: &Path, file: &Path) -> Option<PathBuf> {
 /// `.git/info/exclude` too when `dir` is the root.
 fn rules_in(dir: &Path, root: bool) -> Gitignore {
     let mut builder = GitignoreBuilder::new(dir);
-    if root {
-        builder.add(dir.join(".git").join("info").join("exclude"));
+    let exclude = root.then(|| dir.join(".git").join("info").join("exclude"));
+    for file in exclude
+        .into_iter()
+        .chain([dir.join(".gitignore"), dir.join(".ignore")])
+    {
+        if let Some(text) = settings(&file) {
+            add_text(&mut builder, &text);
+        }
     }
-    builder.add(dir.join(".gitignore"));
-    builder.add(dir.join(".ignore"));
     builder.build().unwrap_or_else(|_| Gitignore::empty())
 }
 
