@@ -30,11 +30,19 @@ then `red` for all its red commits (`git log --grep='^red:' 9c9ae658^..`, those 
 `49aeea1c..HEAD`), `ci`, merge, ticks. Accepted: `H$_2$O` and `2$\times$3` hold no
 formula, `$5 - 6$` does.
 
-**Next, in order:** mathematics (8 pts: the first picture in the viewer; stress is
-due with it, and Andreas's look in kitty and zellij), inline-formulas,
-images-in-the-terminal, mermaid-as-pictures; then the mutants of the milestone.
-The other parts of 0.4 are core 6 (the technical debt), tui 10 and tui 13. Each
-story is adjusted against the code before it is given out.
+**Next, in order** (dependencies allow it, and the first three wait for no answer): tex-colours,
+pictures-in-the-viewer (stress), room-for-pictures, formula-svg, formula-bitmaps, mathematics (the first
+picture a reader sees; stress, and Andreas's look in kitty and zellij), formula-in-a-paragraph,
+inline-formulas, images-in-the-terminal, mermaid-as-pictures; then the mutants of the milestone. The other
+parts of 0.4 are core 6 (the technical debt), tui 10 and tui 13. Each story is adjusted against the code
+before it is given out; the last three once mathematics is done.
+
+**Mathematics was split** (2026-12-27) after a study with programs that were run: 8 points became seven
+stories, 28 points. What was hidden in it is what every picture needs: the main loop that sends (it wakes for
+events and the key timeout only) and a room in the layout whose rows are blank (the viewer knows a
+drawing by its characters' classes). The study also showed that mathra's own SVG holds the TeX as text, that
+it can panic and that hostile TeX can take it 145 ms; and that a formula on reversed cells cannot be seen.
+What was decided is in each story. If 0.4 is to be shorter, formula-in-a-paragraph can be left out.
 
 **How a story goes here:**
 * Contract by the orchestrator on the story's branch, then a brief for an opus test
@@ -79,7 +87,11 @@ open on purpose.
 * The first publish of `pathlamp-draw` by hand, before the first release
   that has it (`docs/releasing.md`). A patch of 0.2 before that is cut from
   the tag `v0.2.0`.
-* In picture-output: a look at pictures in his own kitty and zellij.
+* In mathematics: a look at pictures in his own kitty and zellij.
+* Before formula-svg: may `ttf-parser`, which mathra reads its built-in font with and whose author has
+  stopped (RUSTSEC-2026-0192), be excepted in `cargo deny`? Recommended: yes, as `bincode` was (P34).
+* May the panic in mathra (formula-svg) be reported to its author, publicly, from Andreas's account?
+  Recommended: yes. Nothing waits for it.
 
 ## Kept from the study
 
