@@ -397,6 +397,26 @@ fn a_half_typed_key_sequence_ends_at_its_own_time_while_something_is_sent() {
     );
 }
 
+/// A front end whose clock is not the loop's: it wants to go on at 30, which
+/// for itself never comes. It is asked again only after the next event.
+#[test]
+fn a_front_end_for_which_the_time_it_named_never_comes_is_not_called_for_ever() {
+    assert_eq!(
+        run(&[At(30); 100], vec![(50, key("x"))]),
+        [
+            frame(0, ""),
+            between(0),
+            sleep(0, 30),
+            between(30),
+            sleep(30, None),
+            frame(50, "x"),
+            between(50),
+            between(50),
+            sleep(50, None),
+        ]
+    );
+}
+
 #[test]
 fn a_time_to_send_at_does_not_end_a_half_typed_key_sequence() {
     let due = 10 + key_timeout();
