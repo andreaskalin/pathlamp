@@ -196,6 +196,16 @@ fn the_viewer_leaves_no_git_after_sighup() {
     assert_viewer_leaves_none("SIGHUP", |viewer| viewer.signal(Signal::Hup).unwrap());
 }
 
+#[test]
+fn the_viewer_leaves_no_git_after_sigint() {
+    assert_viewer_leaves_none("SIGINT", |viewer| viewer.signal(Signal::Int).unwrap());
+}
+
+#[test]
+fn the_viewer_leaves_no_git_after_sigquit() {
+    assert_viewer_leaves_none("SIGQUIT", |viewer| viewer.signal(Signal::Quit).unwrap());
+}
+
 const SERVE: [&str; 6] = ["serve", "--headless", "--session", "t1", "--size", "100x24"];
 
 /// The same for `serve --headless`.
@@ -268,6 +278,12 @@ fn run_leaves_no_git_after_sigterm() {
 #[test]
 fn run_leaves_no_git_after_sighup() {
     assert_run_leaves_none(Signal::Hup);
+}
+
+/// Ctrl-\\ in the terminal that `run` was started in.
+#[test]
+fn run_leaves_no_git_after_sigquit() {
+    assert_run_leaves_none(Signal::Quit);
 }
 
 /// `run --batch` ends by itself when there is nothing more to read, also

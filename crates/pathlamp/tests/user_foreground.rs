@@ -340,6 +340,25 @@ fn guard_sigint_and_sigquit_to_pathlamp_do_nothing_while_the_program_runs() {
     assert_eq!((status.signal(), status.exit_code()), (None, 0));
 }
 
+/// Once the program is over, they are the viewer's again.
+#[test]
+fn sigint_after_the_program_gives_the_terminal_back_and_ends_with_130() {
+    let scratch = Scratch::new();
+    scratch.declare_echo();
+    let harness = scratch.viewer();
+    harness.send_keys(KEY).unwrap();
+    scratch.wait_prompting(&harness);
+    harness.send_keys("done\r").unwrap();
+    harness.wait_for(at_the_top, TIMEOUT).unwrap();
+    // It has read a key: the program is over for it.
+    harness.send_keys("#").unwrap();
+    harness.wait_for(numbered_at_the_top, TIMEOUT).unwrap();
+    harness.signal(Signal::Int).unwrap();
+    let status = harness.wait_exit(TIMEOUT).unwrap();
+    assert_eq!((status.signal(), status.exit_code()), (None, 130));
+    assert_eq!(harness.modes().unwrap(), RESTORED);
+}
+
 /// Waits for `child` and returns its output; it must exit 0.
 fn succeeded(child: Child) -> Output {
     let output = child.wait_with_output().unwrap();

@@ -50,6 +50,16 @@ fn assert_gives_the_terminal_back(signal: Signal) {
 }
 
 #[test]
+fn sigint_gives_the_terminal_back_and_ends_with_130() {
+    assert_gives_the_terminal_back(Signal::Int);
+}
+
+#[test]
+fn sigquit_gives_the_terminal_back_and_ends_by_that_signal() {
+    assert_gives_the_terminal_back(Signal::Quit);
+}
+
+#[test]
 fn guard_sigterm_and_sighup_give_the_terminal_back_as_before() {
     assert_gives_the_terminal_back(Signal::Term);
     assert_gives_the_terminal_back(Signal::Hup);
