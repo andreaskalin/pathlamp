@@ -227,6 +227,16 @@ fn run(answers: &[Answer], script: Vec<(u64, Event<()>)>) -> Vec<Did> {
     world.did.clone()
 }
 
+/// How long a `z` waits for another, in milliseconds.
+fn key_timeout() -> u64 {
+    let did = run(&[], vec![(0, key("z"))]);
+    let until = did.iter().find_map(|did| match did {
+        Did::Sleep(0, until) => *until,
+        _ => None,
+    });
+    until.expect("a z waits for another")
+}
+
 use Answer::{At, Idle, Now};
 
 #[test]
@@ -338,6 +348,93 @@ fn it_is_called_after_a_turn_that_showed_nothing_too() {
             between(35),
             sleep(35, None),
         ]
+    );
+}
+
+#[test]
+fn a_half_typed_key_sequence_ends_at_its_own_time_while_something_is_sent() {
+    let typed = 2;
+    let due = typed + key_timeout();
+    let did = run(&[Now; 40], vec![(typed, key("z"))]);
+    let run_at = did.iter().find_map(|did| match did {
+        Did::Frame(at, marks) if marks == "z" => Some(*at),
+        _ => None,
+    });
+    let run_at = run_at.unwrap_or_else(|| panic!("the key never ran: {did:?}"));
+    assert!(run_at >= due, "the key ran at {run_at}, before {due}");
+    assert!(run_at < due + SENDING, "the key ran at {run_at}, due {due}");
+    // Until then it goes on being sent, and after it.
+    let calls: Vec<u64> = did
+        .iter()
+        .filter_map(|did| match did {
+            Did::Between(at) => Some(*at),
+            _ => None,
+        })
+        .collect();
+    assert!(
+        (0..=200).step_by(5).all(|at| calls.contains(&at)),
+        "{did:?}"
+    );
+}
+
+#[test]
+fn a_time_to_send_at_does_not_end_a_half_typed_key_sequence() {
+    let due = 10 + key_timeout();
+    assert!(due > 40);
+    assert_eq!(
+        run(&[At(30), At(30), At(40)], vec![(10, key("z"))]),
+        [
+            frame(0, ""),
+            between(0),
+            sleep(0, 30),
+            // The keys typed are shown.
+            frame(10, ""),
+            between(10),
+            sleep(10, 30),
+            between(30),
+            sleep(30, 40),
+            between(40),
+            sleep(40, due),
+            frame(due, "z"),
+            between(due),
+            sleep(due, None),
+        ]
+    );
+}
+
+#[test]
+fn a_half_typed_key_sequence_does_not_wait_for_a_later_time_to_send_at() {
+    let due = 10 + key_timeout();
+    let later = due + 100;
+    assert_eq!(
+        run(&[At(later), At(later), At(later)], vec![(10, key("z"))]),
+        [
+            frame(0, ""),
+            between(0),
+            sleep(0, later),
+            frame(10, ""),
+            between(10),
+            sleep(10, due),
+            frame(due, "z"),
+            between(due),
+            sleep(due, later),
+            between(later),
+            sleep(later, None),
+        ]
+    );
+}
+
+#[test]
+fn a_key_sequence_typed_to_its_end_while_something_is_sent_is_that_sequence() {
+    let did = run(&[Now; 10], vec![(2, key("z")), (22, key("z"))]);
+    assert_eq!(did.last(), Some(&sleep(50, None)));
+    assert!(did.contains(&frame(25, "zz")), "{did:?}");
+    assert!(!did.contains(&frame(25, "z")), "{did:?}");
+    assert_eq!(
+        did.iter()
+            .filter(|did| matches!(did, Did::Between(_)))
+            .count(),
+        11
     );
 }
 
