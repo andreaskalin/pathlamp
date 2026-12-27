@@ -231,14 +231,21 @@ fn guard_an_unsorted_tags_file_of_7_mb_answers() {
     answers(&project, &names.map(|name| (name, true)));
 }
 
-/// One of 50 MB has never answered, and has never been in the way.
+/// More than a look-up may read, so there is no answer, and that is said:
+/// `ctags` can write the file sorted.
 #[test]
-fn guard_an_unsorted_tags_file_of_50_mb_gives_nothing() {
-    let names = ["n00000_00000"];
-    let project = project("");
-    let size = write_tags(&project, UNSORTED, 60, &names);
-    assert!(size > 50_000_000, "{size}");
-    answers(&project, &[("n00000_00000", false)]);
+fn an_unsorted_tags_file_above_8_mib_is_named() {
+    let name = "n00000_00000";
+    for header in [UNSORTED, ""] {
+        let project = project("");
+        let size = write_tags(&project, header, 11, &[name]);
+        assert!(size > LARGEST, "{size}");
+        let (answers, ended) = project.batch(&[definition(name), definition(name)]);
+        for answer in &answers {
+            assert_eq!(candidates(&project, answer), [""; 0], "{answer}");
+        }
+        ended.assert_names_once(&project.root.join("tags"));
+    }
 }
 
 /// Of generated sources: too long to be entries, and passed over.
