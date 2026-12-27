@@ -422,3 +422,12 @@ fn a_picture_comes_whole_on_a_terminal_that_was_left_non_blocking() {
     harness.send_keys("q").unwrap();
     nothing_is_left(&ended(&harness, 0), true);
 }
+
+#[test]
+fn sigterm_with_a_picture_half_sent_leaves_nothing_on_a_non_blocking_terminal() {
+    let fixture = Fixture::new(LARGE);
+    let harness = fixture.start_non_blocking();
+    wait_until_half_sent(&harness);
+    harness.signal(Signal::Term).unwrap();
+    nothing_is_left(&ended(&harness, 143), false);
+}

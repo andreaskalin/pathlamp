@@ -18,6 +18,7 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::{Duration, Instant};
 
 use crate::frame::UntilTheEnd;
+use crate::output::Patient;
 use crate::{CellSize, clipboard, lifecycle};
 
 /// The most bytes a turn of [`Engine::send`] writes, and the time after
@@ -732,7 +733,7 @@ pub fn send_through<W: Write>(
         return Ok(Next::Idle);
     }
     lifecycle::may_have_pictures(state.pictures.ids());
-    let mut out = UntilTheEnd(through(io::stdout().lock()));
+    let mut out = UntilTheEnd(Patient::new(through(io::stdout().lock())));
     let is_wished_for = &lifecycle::is_wished_for;
     state
         .pictures

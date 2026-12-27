@@ -44,7 +44,7 @@ use crossterm::terminal::{BeginSynchronizedUpdate, Clear, ClearType, EndSynchron
 use pathlamp_theme::Style;
 
 use crate::pictures::{Engine, Painted, Placement};
-use crate::{Caps, degrade, hyperlink, lifecycle, query, sgr};
+use crate::{Caps, degrade, hyperlink, lifecycle, output, query, sgr};
 
 /// A frame being drawn; see the module documentation.
 pub struct Frame<'w> {
@@ -205,7 +205,7 @@ pub fn draw_terminal(
     if !state.entered {
         return Ok(false);
     }
-    let mut out = UntilTheEnd(io::stdout().lock());
+    let mut out = UntilTheEnd(output::stdout());
     draw_asking(
         &mut out,
         caps,

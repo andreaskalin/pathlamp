@@ -1,4 +1,13 @@
 //! Standard output as every sequence for the terminal is written to it.
+//!
+//! `O_NONBLOCK` belongs to the open terminal, not to the program that sets
+//! it: one that ends or crashes without taking it back leaves it to the shell
+//! and to every program after it, and one that runs beside pathlamp may set it
+//! at any time. A write then fails with `WouldBlock` once the terminal is
+//! some kilobytes behind, in the middle of a sequence, where a blocking one
+//! would wait. [`Patient`] waits instead, for frames, pictures and what gives
+//! the terminal back alike, so that nobody else has to know. The flag stays as
+//! it is: it is not pathlamp's.
 
 use std::io::{self, StdoutLock, Write};
 
@@ -9,11 +18,10 @@ pub(crate) fn stdout() -> Patient<StdoutLock<'static>> {
     Patient::new(io::stdout().lock())
 }
 
-/// A terminal that takes everything, as a blocking one does.
+/// Writes on `W`, which may be non-blocking, as if it were blocking.
 pub(crate) struct Patient<W> {
     out: W,
     /// Waits until `out` may take more.
-    #[allow(dead_code)]
     wait: fn() -> io::Result<()>,
 }
 
@@ -24,15 +32,26 @@ impl<W: Write> Patient<W> {
             wait: tty::wait_for_output,
         }
     }
+
+    /// What `write` gives once it does not say any more that it would
+    /// block, which says too that it has taken nothing.
+    fn until_taken<T>(&mut self, mut write: impl FnMut(&mut W) -> io::Result<T>) -> io::Result<T> {
+        loop {
+            match write(&mut self.out) {
+                Err(error) if error.kind() == io::ErrorKind::WouldBlock => (self.wait)()?,
+                written => return written,
+            }
+        }
+    }
 }
 
 impl<W: Write> Write for Patient<W> {
     fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
-        self.out.write(bytes)
+        self.until_taken(|out| out.write(bytes))
     }
 
     fn flush(&mut self) -> io::Result<()> {
-        self.out.flush()
+        self.until_taken(W::flush)
     }
 }
 
