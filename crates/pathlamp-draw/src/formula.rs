@@ -6,10 +6,11 @@
 //!
 //! **What a formula may cost.** The library has no limits, cannot be stopped,
 //! and ends the program when it asks for more memory than there is. So the
-//! formula is weighed between its two halves: it reads the TeX into a tree
-//! ([`latex::read_with`]), whose growth by macros it does limit, and the
-//! layout of a tree over the limit is never begun ([`load`]).
+//! formula is weighed before each of its two halves: what the macros make of
+//! the TeX ([`growth`]) before that is read into a tree, and the tree
+//! ([`load`]) before it is laid out.
 
+mod growth;
 mod load;
 
 use std::collections::BTreeSet;
@@ -35,13 +36,14 @@ const FONT: MathFont = MathFont::StixTwo;
 
 /// See [`formula_svg`](crate::formula_svg).
 pub(crate) fn svg(tex: &str, block: bool) -> Result<FormulaSvg, NotDrawn> {
-    if tex.len() > MAX_TEX || load::has_dots_that_grow(tex) {
+    if tex.len() > MAX_TEX {
         return Err(NotDrawn::TooLarge);
     }
     // MathML: as TeX it would be its tags, letter by letter.
     if tex.trim_start().starts_with("<math") {
         return Err(NotDrawn::Invalid);
     }
+    growth::allowed(tex)?;
     // The library panics on some wrong TeX.
     catch_unwind(|| set(tex, block)).unwrap_or(Err(NotDrawn::Invalid))
 }
@@ -346,7 +348,7 @@ mod tests {
         assert_eq!(weighed(tex), Err(NotDrawn::TooLarge), "{shown}");
     }
 
-    /// `part` some 20 000 times by macros, within `levels` of `open` and
+    /// `part` 12 000 times by macros, within `levels` of `open` and
     /// `close`.
     fn grown(part: &str, open: &str, close: &str, levels: usize) -> String {
         format!(
@@ -354,7 +356,7 @@ mod tests {
             part.repeat(20),
             r"\p".repeat(30),
             open.repeat(levels),
-            r"\q".repeat(30),
+            r"\q".repeat(20),
             close.repeat(levels),
         )
     }
@@ -362,7 +364,7 @@ mod tests {
     #[test]
     fn a_formula_that_grows_by_macros_is_weighed_by_what_it_became() {
         too_large(&grown("x_1", r"\binom{", "}{x}", 30));
-        too_large(&grown(r"\bigcurlyvee ", r"\sqrt{", "}", 3));
+        too_large(&grown(r"\bigcurlyvee", r"\sqrt{", "}", 9));
         // Text is one node, whatever its length.
         let text = format!(
             r"\def\p#1{{#1#1#1#1}}\p{{\p{{\p{{\p{{\text{{{}}}}}}}}}}}",
@@ -415,9 +417,9 @@ mod tests {
             ),
             // Longer than its lengths, by what makes it larger.
             format!(
-                r"\begin{{array}}{{c}}\hdashline{}\rule{{999em}}{{1em}}{}\end{{array}}",
-                r"\scalebox{20}{$".repeat(5),
-                "$}".repeat(5)
+                r"\begin{{array}}{{c}}\hdashline{}xxxxx{}\end{{array}}",
+                r"\scalebox{20}{".repeat(6),
+                "}".repeat(6)
             ),
             r"\begin{array}{:c}\resizebox{!}{9em}{$\rule{1em}{0.00001em}$}\end{array}".into(),
             r"\begin{array}{:c}\raisebox{0em}[9\height]{$x$}\end{array}".into(),
@@ -465,24 +467,105 @@ mod tests {
         assert_eq!(weighed(r"\text{chemistry}"), Ok(()));
     }
 
-    /// 300 nodes for 13 characters, and so by macros a gigabyte.
+    /// The library limits this only in the text it began with, not in a part
+    /// that it reads on its own: these took up to 5 GB.
     #[test]
-    fn dots_over_many_columns_are_not_repeated() {
+    fn what_grows_without_end_is_not_read() {
+        let columns = ",".repeat(1500);
+        let doubled = format!(
+            r"\newcommand{{\p}}[1]{{#1#1}}\substack{{{}x{}}}",
+            r"\p{".repeat(30),
+            "}".repeat(30)
+        );
         for tex in [
-            r"\def\p{\hdotsfor{50}}\p\p",
-            r"\newcommand{\p}[1]{\dotsfor{#1}}\p{50}",
-            r"\xmat*{\hdotsfor[2]{50}}{60}{60}",
-            r"\frac{\hdotsfor{3}}{\hdotsfor {12}}",
+            r"\def\p{\hdotsfor{50}}\def\q{\p\p\p\p\p\p\p\p}\def\r{\q\q\q\q\q\q\q\q}".to_owned()
+                + &r"\r".repeat(20),
+            doubled,
+            r"\substack{\xmat*{\substack{\xmat*{\substack{\xmat*{x}{9}{9}}}{9}{9}}}{9}{9}}".into(),
+            r"\newenvironment{e}{\xmat{x}{64}{64}}{}".to_owned() + &r"\begin{e}\end{e}".repeat(20),
+            format!(r"\dmat[{}]{{{columns}}}", "x".repeat(2000)),
+            // By a name that is not in the text.
+            r"\let\d\def\d\p{x}\p".into(),
+            r"\def\d#1{\def#1{x}}\d\p".into(),
         ] {
-            assert!(load::has_dots_that_grow(tex), "{tex}");
+            assert_eq!(growth::allowed(&tex), Err(NotDrawn::TooLarge), "{tex}");
         }
+    }
+
+    #[test]
+    fn a_macro_that_comes_back_to_itself_is_invalid_unread() {
         for tex in [
-            r"\begin{matrix}a&b\\\hdotsfor{50}\end{matrix}",
-            r"\left\{\begin{matrix}a&b\\\hdotsfor{12}\end{matrix}\right.",
-            r"\det{\begin{matrix}a&b\\\hdotsfor[2]{3}\end{matrix}}",
-            "x",
+            r"\def\a{\substack{x\a}}\a",
+            r"\def\a{\b}\def\b{\a}\a",
+            r"\newenvironment{a}{\begin{a}}{\end{a}}\begin{a}\end{a}",
         ] {
-            assert!(!load::has_dots_that_grow(tex), "{tex}");
+            assert_eq!(growth::allowed(tex), Err(NotDrawn::Invalid), "{tex}");
+        }
+    }
+
+    #[test]
+    fn ordinary_macros_and_matrices_are_read() {
+        for tex in [
+            r"\newcommand{\R}{\mathbb{R}}\text{for $x \in \R$} f\colon \R \to \R",
+            r"\newcommand{\norm}[2][2]{\left\lVert #2 \right\rVert_{#1}} \norm[1]{\norm{x}}",
+            r"\DeclarePairedDelimiter{\abs}{\lvert}{\rvert} \abs*{\frac{\abs{x}}{2}}",
+            r"\DeclareMathOperator*{\argmax}{arg\,max} \argmax_x f(x)",
+            r"\def\b{x}\let\a\b\def\b{\a\a}\b",
+            r"\newenvironment{e}{\left(}{\right)}\begin{e}x\end{e}",
+            r"\pmqty{\imat{3}} \pmqty{\xmat*{a}{3}{3}} \pmqty{\dmat[0]{a,b,c}}",
+            r"\begin{matrix}a&b\\\hdotsfor{2}\end{matrix}",
+            "x % \\def\\a{\\a}\n",
+        ] {
+            assert_eq!(growth::allowed(tex), Ok(()), "{tex}");
+            assert!(svg(tex, true).is_ok(), "{tex}");
+        }
+    }
+
+    /// The label of an arrow is laid out twice, and one in it four times: 28 of
+    /// them took minutes.
+    #[test]
+    fn arrows_of_diagrams_in_each_other_weigh_twice_as_much_each() {
+        let nested = |levels: usize| {
+            let (open, close) = (r"\begin{CD}x@>{", r"}>>x\end{CD}");
+            format!("{}x{}", open.repeat(levels), close.repeat(levels))
+        };
+        too_large(&nested(28));
+        assert_eq!(weighed(&nested(3)), Ok(()));
+        // Beside each other they are only two.
+        let apart = r"\begin{CD}x@>a>>x\end{CD}".repeat(100);
+        assert_eq!(weighed(&apart), Ok(()));
+    }
+
+    /// 4 kB as they are written, without macros or great lengths.
+    #[test]
+    fn a_long_ordinary_formula_is_drawn() {
+        for (open, part, close) in [
+            ("", r"\frac{a_1^2 + \sqrt{b}}{\left( c + d \right)} + ", "x"),
+            (
+                "",
+                r"\int_0^\infty e^{-x^2} \, dx = \sum_{k=1}^{n} \alpha_k + ",
+                "x",
+            ),
+            (
+                r"\begin{aligned}",
+                r"f(x) &= \left( \frac{x}{y} \right)^2 + \ln x \\ ",
+                r"\end{aligned}",
+            ),
+            (
+                r"\left[\begin{array}{c:c:c}",
+                r"a_{11} & \frac12 & \sqrt{x} \\ \hdashline ",
+                r"x\end{array}\right]",
+            ),
+            ("", r"\ce{2H2 + O2 ->[\Delta] 2H2O} \\ ", "x"),
+        ] {
+            let times = (MAX_TEX - open.len() - close.len()) / part.len();
+            let tex = format!("{open}{}{close}", part.repeat(times));
+            assert!(tex.len() > MAX_TEX - 100);
+            assert!(
+                svg(&tex, true).is_ok(),
+                "{part}: {:?}",
+                svg(&tex, true).err()
+            );
         }
     }
 }
