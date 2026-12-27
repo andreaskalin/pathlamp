@@ -7,7 +7,10 @@
 //! * the block of a match is opened when a search leads there, and stays
 //!   open while the search goes on elsewhere;
 //! * another pattern of the search in progress begins with the blocks that
-//!   were open when that search began.
+//!   were open when that search began, and giving the search up gives those
+//!   back;
+//! * a clear closes them all, those that a search in progress would give
+//!   back too.
 
 use std::collections::BTreeMap;
 
@@ -38,10 +41,14 @@ impl Opened {
     /// have led to the block `led`, last.
     pub(crate) fn advance(&mut self, now: SearchTrail, led: Option<BlockId>) {
         let was = std::mem::replace(&mut self.seen, now);
+        if now.clears != was.clears {
+            self.blocks.clear();
+            self.before = self.before.take().map(|_| Blocks::new());
+        }
         if now.begun != was.begun && now.begun.is_some() {
             self.before = Some(self.blocks.clone());
         } else if let Some(before) = &self.before
-            && now.patterns != was.patterns
+            && (now.patterns, now.aborts) != (was.patterns, was.aborts)
         {
             self.blocks.clone_from(before);
         }
