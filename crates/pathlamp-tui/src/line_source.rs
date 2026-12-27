@@ -173,21 +173,36 @@ impl Lines<'_> {
         start..end
     }
 
-    /// The source from the start of the source line that line `index` starts on
-    /// to the end of that line, or of the text it shows of a line joined to it.
-    /// Of a table row it is every source line the row is written on.
-    pub(crate) fn source_lines(&self, index: usize) -> Option<Range<usize>> {
-        let shown = self.shows(index)?;
-        let record = table_row_lines(self.layout, index).filter(|_| self.is_of_record(index));
-        let Some(record) = record else {
-            let line = self.source.line_text(shown.line)?;
-            return Some(line.start..line.end.max(shown.bytes.end));
-        };
-        let start = self.shows(record.start)?.bytes.start;
-        // A record whose cells are all empty is laid out above its line.
-        let end = self.layout.lines[index].source.end.offset;
-        let end = end.max(shown.bytes.end);
-        Some(self.source.line_around(start).start..self.source.line_around(end).end)
+    /// The source of which the text is on line `index` of a table row
+    /// ([`Self::holds`]), in order: a piece of each cell, with what draws
+    /// nothing before a character, and on the row's last line what does after
+    /// all of them.
+    pub(crate) fn pieces_of_record(&self, index: usize) -> Vec<Range<usize>> {
+        let map = &self.layout.map;
+        let shown = |offset| map.to_source(map.to_cell(offset)?);
+        let mut pieces: Vec<Range<usize>> = Vec::new();
+        for unit in map.sources(index, 0..usize::MAX) {
+            let from = pieces.last().map_or(0, |last| last.end);
+            let before = (from..unit.start).rev();
+            // Markup, or a blank where the line above was wrapped.
+            let hidden = before.take_while(|&at| {
+                shown(at) == Some(unit.start)
+                    && drawn_in_table_row(self.layout, index, at) == Some(index)
+            });
+            let start = unit.start - hidden.count();
+            match pieces.last_mut() {
+                Some(last) if last.end == start => last.end = unit.end,
+                _ => pieces.push(start..unit.end),
+            }
+        }
+        if Some(index) == self.last_of_record(index) {
+            let end = self.layout.lines[index].source.end.offset;
+            let after = (0..end)
+                .rev()
+                .take_while(|&at| shown(at).is_none_or(|shown| shown >= end));
+            pieces.push(end - after.count()..end);
+        }
+        pieces
     }
 
     /// Whether the text at source `offset` is on line `index`. Of a table row

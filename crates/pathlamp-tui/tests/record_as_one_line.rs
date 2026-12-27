@@ -211,3 +211,19 @@ fn the_rule_of_a_table_in_a_quote_is_no_row() {
         assert_eq!(status_line(&mut view), 3, "{text}");
     }
 }
+
+/// A match may start with what draws nothing: markup, and the blanks where a
+/// line was wrapped.
+#[test]
+fn the_column_cursor_begins_on_a_match_that_starts_with_nothing_drawn() {
+    let words = "oak elm ash fir oak elm";
+    let markdown = format!("| k | wide |\n|--|--|\n| a | {words} **yew** {words} |\n");
+    let blanks = format!("k,wide\na,\"{words}   yew {words}\"\nz,last\n");
+    for (name, text, pattern) in [("t.md", markdown, "**yew"), ("t.csv", blanks, "  yew")] {
+        let (mut view, _dir) = selecting(&text, name, WIDTH, HEIGHT);
+        ok(&mut view, "view.wrap", json!({"enabled": true}));
+        ok(&mut view, "search.start", json!({"pattern": pattern}));
+        assert!(cursor_words(&mut view).starts_with("yew"), "{name}");
+        assert_eq!(column_on(&mut view), text.find("yew").unwrap(), "{name}");
+    }
+}

@@ -64,7 +64,7 @@ use std::ops::Range;
 use pathlamp_core::command::{
     CommandSpec, Context, Error, Layer, RegisterError, Registry, Stability,
 };
-use pathlamp_core::{Document, highlight_starting_in};
+use pathlamp_core::{Document, highlight_starting_in, highlight_starting_in_any};
 use pathlamp_layout::{Layout, Line, LineUnit};
 use ratatui::buffer::Buffer;
 use ratatui::style::Modifier;
@@ -376,6 +376,8 @@ impl DocView {
         }
         if let Some(offset) = self.character_left() {
             self.column = Some(offset);
+        } else if let Some(mark) = mark.filter(|_| self.cursor_is_of_record()) {
+            self.column_in_row(mark);
         } else if let Some(mark) = mark
             && let Some(source) = &self.text
         {
@@ -388,15 +390,39 @@ impl DocView {
         Ok(())
     }
 
+    /// Turns the column cursor on at the character of the cursor's row that
+    /// shows `mark`, or the next one, or the row's last: of a table row, where a
+    /// cell beside it or a wrap would lead elsewhere.
+    fn column_in_row(&mut self, mark: usize) {
+        let map = &self.layout.map;
+        let shown = map.to_cell(mark).and_then(|cell| map.to_source(cell));
+        let on = self
+            .places(self.cursor)
+            .find(|unit| Some(unit.offset) == shown);
+        let on = on.or_else(|| self.places(self.cursor).last());
+        let on = on.map_or_else(|| self.no_place().offset, |unit| unit.offset);
+        self.column = Some(on);
+    }
+
     /// The bytes in which a search match that the column cursor begins on
     /// starts: the source line the cursor line shows, or a line joined to
-    /// it or wrapped from it, or any of its record in a table, as far as it is
-    /// not above or below the `rows` rows of the screen. How far it is
-    /// scrolled sideways does not count.
+    /// it or wrapped from it, as far as it is not above or below the `rows`
+    /// rows of the screen. How far it is scrolled sideways does not count.
     fn mark_span(&self, rows: usize) -> Option<Range<usize>> {
-        let lines = self.lines()?.source_lines(self.cursor)?;
+        let shown = self.line_source(self.cursor)?;
+        let line = self.text.as_ref()?.line_text(shown.line)?;
         let screen = self.source_of(self.top..self.top.saturating_add(rows.max(1)))?;
-        Some(lines.start.max(screen.start)..lines.end.min(screen.end))
+        let end = line.end.max(shown.bytes.end).min(screen.end);
+        Some(line.start.max(screen.start)..end)
+    }
+
+    /// The same where the cursor is on a table row, so that it does not leave
+    /// its row: what that shows of the source.
+    fn mark_pieces(&self) -> Option<Vec<Range<usize>>> {
+        let lines = self.lines()?;
+        lines
+            .is_of_record(self.cursor)
+            .then(|| lines.pieces_of_record(self.cursor))
     }
 
     /// Puts the column cursor on the place that shows character `col`
@@ -488,17 +514,21 @@ impl ViewState {
 }
 
 /// Where the search match starts that the column cursor begins on: of those
-/// in the [`DocView::mark_span`] the one the session is at, else the first.
+/// in the [`DocView::mark_pieces`] or the [`DocView::mark_span`] the one the session is at, else the first.
 /// An error, too, when the command is put back until that is known.
 fn mark_on(context: &mut Context<'_, ViewState>) -> Result<Option<usize>, Error> {
     let view = context.state_mut();
+    let pieces = view.active().mark_pieces();
     let Some(span) = view.active().mark_span(view.active_rows()?) else {
         return Ok(None);
     };
     let info = context.dispatch("session.info", json!({}))?;
     let at = info["location"]["pos"]["offset"].as_u64();
     let at = at.and_then(|offset| usize::try_from(offset).ok());
-    highlight_starting_in(context.registry_mut(), span, at)
+    match pieces {
+        Some(pieces) => highlight_starting_in_any(context.registry_mut(), pieces, at),
+        None => highlight_starting_in(context.registry_mut(), span, at),
+    }
 }
 
 #[derive(Deserialize, JsonSchema)]
@@ -536,7 +566,8 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              character drawn of the cursor line, or where search marks \
              are shown on one that starts on that line: the match the \
              session is at, as after `search.next`, else the first that \
-             starts on the screen; in the \
+             starts on the screen; in a table row only a match on that row \
+             of the screen counts; in the \
              record view (`view.record`) on the first character of the \
              record's first value: there it stands on values only, never \
              on a label or the separator, and its motions move over the \

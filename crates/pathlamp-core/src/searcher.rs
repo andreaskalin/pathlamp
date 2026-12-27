@@ -84,11 +84,12 @@ pub(crate) enum What {
         direction: Direction,
         count: usize,
     },
-    /// Where the match starts that is at `at`, when that is in `range`, else
-    /// the first that starts in `range` ([`Matcher::first_starting_in`]).
+    /// Where the match starts that is at `at`, when that is in one of `ranges`,
+    /// else the first that starts in the first of them that has one
+    /// ([`Matcher::first_starting_in`]).
     Starting {
         query: Query,
-        range: std::ops::Range<usize>,
+        ranges: Vec<std::ops::Range<usize>>,
         at: Option<usize>,
     },
     /// The matches that have to do with one of `ranges`
@@ -162,16 +163,17 @@ impl Question {
                 Ok(matcher) => Ok(matcher.step(text, *origin, *direction, *count, keep_going)?),
                 Err(error) => Err(error),
             }),
-            What::Starting { query, range, at } => {
+            What::Starting { query, ranges, at } => {
                 if !keep_going() {
                     return Err(Stopped);
                 }
                 let Ok(matcher) = Matcher::for_text(query, text) else {
                     return Ok(Answer::Starting(None));
                 };
-                let at = at.filter(|at| range.contains(at));
+                let at = at.filter(|at| ranges.iter().any(|range| range.contains(at)));
                 let mut found = None;
-                for range in at.map(|at| at..at + 1).into_iter().chain([range.clone()]) {
+                let at = at.map(|at| at..at + 1);
+                for range in at.into_iter().chain(ranges.iter().cloned()) {
                     if found.is_none() {
                         found = matcher.first_starting_in(text, range, &mut keep_going)?;
                     }

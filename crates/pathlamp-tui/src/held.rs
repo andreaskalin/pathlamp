@@ -664,7 +664,7 @@ impl DocView {
     }
 
     /// Whether the cursor is on a line of a table row, the rule left out.
-    fn cursor_is_of_record(&self) -> bool {
+    pub(crate) fn cursor_is_of_record(&self) -> bool {
         self.lines()
             .is_some_and(|lines| lines.is_of_record(self.cursor))
     }
