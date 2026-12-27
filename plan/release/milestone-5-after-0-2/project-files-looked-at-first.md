@@ -37,6 +37,19 @@ so that nobody can take my computer's memory with a link.
   * What reads `.editorconfig`, the ignore files and `fs.classify` is in pathlamp-fs and stands on its own, so that a
     patch release from the tag v0.2.0 can take it.
 
+* **Settled after the review, 2026-12-27.** The walk gives what it gave (15,000 requests on 837 random trees against
+  `main`), and links to devices are closed. Mended here besides; git and `.editorconfig` have stories of their own
+  (git-runs-nothing-of-a-project, editorconfig-in-bounded-time):
+  * **Ignore files** are read to 128 KiB, not 1 MiB: a file of 1 MB with star patterns took 2.5 s and 720 MB to
+    compile. A line longer than 4,096 bytes, or with more than 32 open braces, is passed over: `{a,` 16,000 times
+    overflowed the stack and aborted the viewer. What is above the limit is left out with the message.
+  * **A file with no size that has no end:** `/proc/self/pagemap` is a "regular" file. One whose size is said to be 0
+    and that gives more than 16 MiB is refused, by `doc.open` as well as by the helper: "has no end that
+    pathlamp can see". The readers without a limit (`providers`, the watcher) get this one.
+  * **A file that another process holds a lease on** (Samba, NFS) is waited for, as before: the open without waiting is
+    tried again for up to two seconds, and then the file counts as not to be opened, with an error where one is given.
+  * **The message:** at most ten files by name in a session, then one line that says how many more.
+
 ## Acceptance criteria
 
 - [ ] Opening a file, the file finder, a search in the project, a directory list, the outline and the symbols of a
