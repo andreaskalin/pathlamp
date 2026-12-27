@@ -22,8 +22,8 @@
   minutes when the build turn is asked for.
 * **In progress: markdown-source-colours** (colours in the view that `=` shows):
   implemented (`ce68f326`), read, and merged into the branch mermaid-source
-  (`b59cc4ff`), so that one `ci` covers both. Since 02:30 `red` for its 13
-  (in `../pathlamp-wt/sc-red`).
+  (`b59cc4ff`), so that one `ci` covers both. Since 02:30 `red` for its 13:
+  all proven.
 * **In progress: mermaid-source** (a search opens the drawing its match is in),
   `../pathlamp-wt/mermaid-source`, on top of mermaid-copy. The contract and the
   tests are in (42 red, 5 guards, `5c827497` to `c7bc287b`), read by the
@@ -33,10 +33,11 @@
   (`35fc8163`), read, `main` merged in; `red` 11 of 11. The opus review: 144,000
   steps equal to `main` but for five defects, two of them to be mended before a
   merge: a clear scrolled the text sideways in any file, and a reload opened the
-  diagram the cursor stood on, though no search had led there. Since 02:34 the
-  implementer mends them, each with a red test. Then: a short second review of
-  the mends with the same probes (kept outside git), `red` for the new ones, `ci`
-  with markdown-source-colours, merge, ticks, demos of both.
+  diagram the cursor stood on, though no search had led there. All are
+  mended (`ac6e03ef`), each with a red test (`925edbf8`, `99bd0c3e`, `84d8177e`,
+  `89c88641`, `3b5051be`, `90d08adb`), and read. Since 03:17 the second review, of
+  the mends and of markdown-source-colours. Then: `red` for the six, `ci` for
+  both stories, merge, ticks; the demos are written.
 * **In progress: formulas-in-the-model**, `../pathlamp-wt/formulas`, from `main`:
   adjusted (5 pts, was 3: a formula that our rule refuses must be read again as
   text). The contract (`9c9ae658`: "Which dollar signs are a formula's") and the
