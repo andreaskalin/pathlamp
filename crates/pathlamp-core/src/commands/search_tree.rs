@@ -510,9 +510,10 @@ enum Files {
         root: PathBuf,
         options: WalkOptions,
         types: Option<FileTypes>,
-        /// An ignored directory under `root` searched too, with the
-        /// ignore rules off.
-        also: Option<PathBuf>,
+        /// The document that is read, in the project: when it is in a
+        /// directory that the ignore rules leave out, that is searched
+        /// too, with the rules off.
+        reading: Option<PathBuf>,
     },
     /// These files, as they are.
     List(Vec<PathBuf>),
@@ -535,13 +536,17 @@ fn walk(
         progress.borrow_mut().tick();
         !worker.is_cancelled()
     };
+    let mut also = None;
     let searched = match files {
         Files::Walk {
             root,
             options,
             types,
-            also,
+            reading,
         } => {
+            also = reading
+                .as_deref()
+                .and_then(|file| pathlamp_fs::ignored_ancestor(root, file));
             let mut searched = tree::search(
                 root,
                 *options,
@@ -589,12 +594,7 @@ fn walk(
         searched: searched.files,
         capped: searched.capped,
         skipped_large: searched.skipped_large,
-        also: match files {
-            Files::Walk {
-                also: Some(also), ..
-            } => Some(relative(base, also)),
-            _ => None,
-        },
+        also: also.map(|also| relative(base, &also)),
     }
 }
 
@@ -650,7 +650,7 @@ fn files_of(
         }
     };
     let project = base_of(&root);
-    let also = (p.path.is_none() && p.ignore.is_none() && p.scope != ScopeParam::Visited)
+    let reading = (p.path.is_none() && p.ignore.is_none() && p.scope != ScopeParam::Visited)
         .then(|| reading_place(open, &root, &project))
         .flatten();
     Ok((
@@ -658,22 +658,21 @@ fn files_of(
             root,
             options,
             types,
-            also,
+            reading,
         },
         project.clone(),
         Some(project),
     ))
 }
 
-/// The ignored directory the current document lies in, when it is in
-/// the project searched: what a search with the defaults also searches.
+/// The file of the current document, when it is in the project searched:
+/// a search with the defaults also searches the ignored directory that it
+/// lies in. Which one that is, if any, is for the job to find out, as
+/// that reads ignore files.
 fn reading_place(open: &Open, root: &Path, project: &Path) -> Option<PathBuf> {
     let document = open.current()?;
     let file = paths::canonicalize(&document.path).ok()?;
-    if paths::below(&file, root).is_none() || paths::below(&file, project).is_none() {
-        return None;
-    }
-    pathlamp_fs::ignored_ancestor(root, &file)
+    (paths::below(&file, root).is_some() && paths::below(&file, project).is_some()).then_some(file)
 }
 
 /// Starts `search.tree`: checks `p`, cancels the search running, makes
