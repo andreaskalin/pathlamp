@@ -41,7 +41,7 @@ so that a long record is read like any other text.
     the record view, what `view.scroll` and `view.goto` answer, `V` over two long fields side by side.
 
 * **Settled after the review, 2026-12-27:** in a table row the column cursor begins on the match the session is at,
-  when that is drawn on the screen; else on the first match drawn on the cursor's own row; else on the row's
+  when the cursor's own row draws it; else on the first match drawn on that row; else on the row's
   first character. It never moves the reader to another row, as `v` in vim. The same for records of one source line
   and of several, and for markdown tables. `=` keeps the place on the screen in a wrapped table row too.
   A click on a row near the top of the screen, whose source line starts above, may scroll by the margin.
