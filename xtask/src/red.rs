@@ -24,7 +24,9 @@ use std::process::{Command, ExitCode};
 
 use crate::chosen::{Change, Choice, Status, choose};
 use crate::tempguard::{self, PrivateTemp};
-use crate::workspace::{Package, Target, packages_in, targets_in, touched_packages, workspace_metadata};
+use crate::workspace::{
+    Package, Target, packages_in, targets_in, touched_packages, workspace_metadata,
+};
 
 const USAGE: &str = "usage: xtask red <range> [--allow-none] [--root <dir>]";
 
@@ -274,7 +276,7 @@ fn check(root: &Path, sha: &str, temp: &Path) -> Verdict {
         Ok(worktree) => worktree,
         Err(why) => return Verdict::Bad(format!("cannot check out: {why}")),
     };
-    let (packages, choice) = match chosen_tests(root, &worktree.path, sha) {
+    let (packages, targets, choice) = match chosen_tests(root, &worktree.path, sha) {
         Ok(chosen) => chosen,
         Err(why) => return Verdict::Bad(why),
     };
@@ -285,16 +287,43 @@ fn check(root: &Path, sha: &str, temp: &Path) -> Verdict {
         .collect();
     let target = std::env::var_os("CARGO_TARGET_DIR")
         .map_or_else(|| root.join("target"), |dir| root.join(dir));
-    let build = cargo_command(
-        &worktree.path,
-        &target,
-        &[
-            "test",
-            "--workspace",
-            "--no-run",
-            "--message-format=json-render-diagnostics",
-        ],
-    );
+    // First, so that a commit that does not compile is refused before a
+    // program is built; then the plain programs, which a test may start
+    // though they are of another package.
+    for args in [
+        ["check", "--workspace", "--all-targets"],
+        ["build", "--workspace", "--bins"],
+    ] {
+        let step = cargo_command(&worktree.path, &target, &args).output();
+        match step {
+            Ok(out) if out.status.success() => {}
+            Ok(out) => return does_not_compile(&String::from_utf8_lossy(&out.stderr)),
+            Err(e) => return Verdict::Bad(format!("cannot run cargo: {e}")),
+        }
+    }
+    let chosen: Vec<Target> = targets
+        .into_iter()
+        .filter(|t| t.tested && choice.runs(&t.package, &t.name, &t.kind))
+        .collect();
+    if chosen.is_empty() && with_docs.is_empty() {
+        return nothing_built();
+    }
+    let mut options = target_args(&chosen);
+    // With doc tests alone cargo is still to be kept from building every
+    // test program; there is a library, as it has doc tests.
+    if options.is_empty() {
+        options.push("--lib".into());
+    }
+    // One command for all, so that cargo unites the features as it does
+    // for the whole workspace.
+    let mut args = vec![
+        "test",
+        "--workspace",
+        "--no-run",
+        "--message-format=json-render-diagnostics",
+    ];
+    args.extend(options.iter().map(String::as_str));
+    let build = cargo_command(&worktree.path, &target, &args);
     let doc = (!with_docs.is_empty()).then(|| {
         let mut args = vec!["test", "--doc", "--no-fail-fast"];
         for &name in &with_docs {
@@ -312,22 +341,21 @@ fn check(root: &Path, sha: &str, temp: &Path) -> Verdict {
     let finished = match crate::runner::test_workspace(
         build,
         doc,
-        |exe| choice.runs(&exe.package, &exe.target, &exe.kind),
+        // What comes along with a name is built and not run.
+        |exe| {
+            chosen
+                .iter()
+                .any(|t| t.package == exe.package && t.name == exe.target && t.kind == exe.kind)
+        },
         Some(temp),
         prepare,
         |_| {},
     ) {
         Ok(finished) => finished,
-        Err(stderr) => {
-            let tail: Vec<_> = stderr.lines().rev().take(15).collect();
-            let tail: Vec<_> = tail.into_iter().rev().collect();
-            return Verdict::Bad(format!("does not compile\n{}", tail.join("\n")));
-        }
+        Err(stderr) => return does_not_compile(&stderr),
     };
     if finished.is_empty() {
-        return Verdict::Bad(
-            "no test program is built for what it changes, so this is not a red step".into(),
-        );
+        return nothing_built();
     }
     let programs = finished.len() - usize::from(!with_docs.is_empty());
     println!(
@@ -374,9 +402,24 @@ fn check(root: &Path, sha: &str, temp: &Path) -> Verdict {
     Verdict::Red(failed)
 }
 
-/// The packages of the checkout of `sha`, and the test programs that
-/// the commit's files choose. `Err` says why there is nothing to run.
-fn chosen_tests(root: &Path, checkout: &Path, sha: &str) -> Result<(Vec<Package>, Choice), String> {
+/// The refusal of a commit, with the last lines of what cargo said.
+fn does_not_compile(stderr: &str) -> Verdict {
+    let tail: Vec<_> = stderr.lines().rev().take(15).collect();
+    let tail: Vec<_> = tail.into_iter().rev().collect();
+    Verdict::Bad(format!("does not compile\n{}", tail.join("\n")))
+}
+
+fn nothing_built() -> Verdict {
+    Verdict::Bad("no test program is built for what it changes, so this is not a red step".into())
+}
+
+/// The packages and targets of the checkout of `sha`, and the test
+/// programs that the commit's files choose. `Err` says why there is nothing to run.
+fn chosen_tests(
+    root: &Path,
+    checkout: &Path,
+    sha: &str,
+) -> Result<(Vec<Package>, Vec<Target>, Choice), String> {
     let cannot = |why| format!("cannot tell which tests it changes: {why}");
     let changes = changed_files(root, sha).map_err(cannot)?;
     let metadata = workspace_metadata(checkout).map_err(cannot)?;
@@ -388,14 +431,15 @@ fn chosen_tests(root: &Path, checkout: &Path, sha: &str) -> Result<(Vec<Package>
     if touched_packages(&files, &packages).is_empty() {
         return Err("changes no crate, so no test can fail: this is not a red step".into());
     }
-    let choice = choose(&changes, &packages, &targets_in(&metadata, &dir));
+    let targets = targets_in(&metadata, &dir);
+    let choice = choose(&changes, &packages, &targets);
     if choice.is_empty() {
         return Err(
             "changes no file that chooses a test, so no test can fail: this is not a red step"
                 .into(),
         );
     }
-    Ok((packages, choice))
+    Ok((packages, targets, choice))
 }
 
 /// The options of `cargo test` that name `targets`, each once.
