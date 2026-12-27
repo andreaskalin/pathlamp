@@ -538,19 +538,74 @@ impl Text {
         Some(out)
     }
 
-    /// The formulas in the text. None is in the brackets at the start of a line
-    /// that would be the label of a link definition or of a footnote with the
-    /// image of a formula, and are none with its brackets.
+    /// The formulas in the text, but for those in what their images would make
+    /// the label of a link definition or of a footnote.
     fn formulas(&self, labels: &Labels) -> Vec<Found> {
-        let mut reader = Reader::new(&self.text, labels);
-        reader.read();
-        if self.can_define && !reader.no_labels.is_empty() {
-            let not_in = std::mem::take(&mut reader.no_labels);
-            reader = Reader::new(&self.text, labels);
-            reader.not_in = not_in;
-            reader.read();
+        let found = Reader::new(&self.text, labels).formulas(Vec::new());
+        let not_in = self.false_labels(&found);
+        if not_in.is_empty() {
+            return found;
         }
-        reader.found
+        Reader::new(&self.text, labels).formulas(not_in)
+    }
+
+    /// The labels at the start of the text and of its lines, that are none with
+    /// the square brackets in `found`, and are some with the images of these,
+    /// which have none. In order.
+    fn false_labels(&self, found: &[Found]) -> Vec<Range<usize>> {
+        if !self.can_define || found.is_empty() {
+            return Vec::new();
+        }
+        let is_footnote = |start: &usize| self.text[*start..].starts_with("[^");
+        let later = self.text.match_indices('\n').map(|(at, _)| at + 1);
+        let footnotes = [0].into_iter().chain(later).filter(is_footnote);
+        let mut out: Vec<_> = footnotes
+            .filter_map(|start| self.false_label(start + 2, found, true))
+            .collect();
+        // Only a text can start with the definition of a link.
+        if out.first().is_none_or(|label| label.start > 2) && self.text.starts_with('[') {
+            out.extend(self.false_label(1, found, false));
+            out.sort_by_key(|label| label.start);
+        }
+        out
+    }
+
+    /// The label that starts at `start`, if it is one of [`Self::false_labels`].
+    /// That of a footnote has no blank, and that of a link no bracket that
+    /// opens; a bracket can be escaped in the latter.
+    fn false_label(
+        &self,
+        start: usize,
+        found: &[Found],
+        is_footnote: bool,
+    ) -> Option<Range<usize>> {
+        let bytes = self.text.as_bytes();
+        let next = found.partition_point(|found| found.all.start < start);
+        let mut formulas = found[next..].iter().peekable();
+        let mut has_brackets = false;
+        let mut at = start;
+        loop {
+            if let Some(formula) = formulas.next_if(|formula| formula.all.start == at) {
+                let text = &self.text[formula.all.clone()];
+                if is_footnote && text.contains(blank) {
+                    return None;
+                }
+                has_brackets |= text.contains(['[', ']']);
+                at = formula.all.end;
+                continue;
+            }
+            match bytes.get(at)? {
+                b']' => break,
+                b'[' if !is_footnote => return None,
+                b'\\' if !is_footnote => {
+                    let next = bytes.get(at + 1);
+                    at += 1 + usize::from(next.is_some_and(u8::is_ascii_punctuation));
+                }
+                b if is_footnote && is_blank(*b) => return None,
+                _ => at += 1,
+            }
+        }
+        (has_brackets && bytes.get(at + 1) == Some(&b':')).then_some(start..at)
     }
 
     /// Adds the line `s[line]`.
@@ -803,8 +858,6 @@ struct Reader<'t> {
     closers: [Option<usize>; 2],
     /// The last word that seemed to have an address in it.
     word: Word,
-    /// What is in brackets that must not be a label, in order.
-    no_labels: Vec<Range<usize>>,
     /// Where no formula may start, in order.
     not_in: Vec<Range<usize>>,
     /// How far line endings were looked for, and the start of the line there.
@@ -826,15 +879,15 @@ impl<'t> Reader<'t> {
             ticks: None,
             closers: [Some(0); 2],
             word: Word::default(),
-            no_labels: Vec::new(),
             not_in: Vec::new(),
             line: (0, 0),
             found: Vec::new(),
         }
     }
 
-    /// Reads the text up to where no formula can be any more.
-    fn read(&mut self) {
+    /// The formulas in the text, of which none starts in `not_in`.
+    fn formulas(mut self, not_in: Vec<Range<usize>>) -> Vec<Found> {
+        self.not_in = not_in;
         let last = self.text.rfind('$').unwrap_or(0);
         // What is found can still be the label of a link that ends after it.
         while self.at < last
@@ -863,6 +916,7 @@ impl<'t> Reader<'t> {
                 _ => self.at += 1,
             }
         }
+        self.found
     }
 
     /// The length of the run of the byte at `at`.
@@ -1132,25 +1186,6 @@ impl<'t> Reader<'t> {
         });
     }
 
-    /// Whether the text of `bracket`, which ends at `end`, is where a line
-    /// has the label of a definition, and is none for a bracket in a formula.
-    fn may_define(&self, bracket: Bracket, end: usize) -> bool {
-        let open = bracket.text - 1;
-        let in_formula = |found: &Found| {
-            found.all.start >= bracket.text && self.text[found.all.clone()].contains(['[', ']'])
-        };
-        self.bytes.get(end + 1) == Some(&b':')
-            && !bracket.is_image
-            && !bracket.has_after
-            && (open == 0 || self.bytes[open - 1] == b'\n')
-            && self
-                .found
-                .iter()
-                .rev()
-                .take_while(|f| f.all.start >= bracket.text)
-                .any(in_formula)
-    }
-
     fn close_bracket(&mut self) {
         let end = self.at;
         self.at += 1;
@@ -1164,9 +1199,6 @@ impl<'t> Reader<'t> {
             return;
         }
         let after = self.at;
-        if self.may_define(bracket, end) {
-            self.no_labels.push(bracket.text..end);
-        }
         let target = (self.bytes.get(after) == Some(&b'('))
             .then(|| reader::target(self.text, after))
             .flatten();
