@@ -26,8 +26,8 @@
 //! A [`DocView`] that knows its rows (the document area's, once a client
 //! is attached) lays out a **window** of consecutive pieces
 //! (`DocView::window`) through `pathlamp_layout::layout_pieces`: the
-//! pieces whose lines cover [`ABOVE`] screens above the screen and
-//! [`BELOW`] below it, as far as the document goes. `DocView::layout`
+//! pieces whose lines cover two screens above the screen and three below it
+//! (`PLACED`), as far as the document goes. `DocView::layout`
 //! holds the window's lines only; `top` and `cursor` stay indices into
 //! them, so whatever reads the layout on and near the screen reads it as
 //! before. `DocView::base` is the layout line of the whole document the
@@ -36,20 +36,25 @@
 //! `view.scroll`'s result and `view.cursor`'s `index` are the whole
 //! document's numbers (`docs/decisions.md`, P59).
 //!
-//! The window slides when what a motion lands on is not within [`SLACK`]
-//! screens of its edges: the pieces of the new window that the old one
-//! holds are reused, the others laid out, and the pieces beyond the new
-//! window dropped. So scrolling lays each piece out once while it stays
-//! in the window. With the lines chopped (wrapping off, or scrolled
-//! sideways) a piece of a long line is one row, as costly as a screen of
-//! wrapped rows: the window then holds no more than [`REACH`] bytes of
-//! source beyond the lines it is placed for on either side, and is
-//! placed anew once it holds more than twice that beyond the screen it is
-//! asked to show (a window placed around a screen of a long line's pieces
-//! is not kept for a screen of the short lines above them). Pieces asked
-//! for by name (going to a line or an offset) need only be held: the
-//! screen that follows them applies the check, so a turn lays each piece
-//! out once.
+//! On either side the window is bounded in source too, to [`REACH`] bytes, or
+//! a piece where that is longer. A piece of a long line that is chopped
+//! (wrapping off, or scrolled sideways) is one row, as costly as a screen of
+//! wrapped rows, and so is a row of a table of many columns. Ordinary text has
+//! far less in some screens.
+//!
+//! The window slides when what a motion lands on does not have [`SLACK`]
+//! beside it, a screen of lines or a part of those bytes: the pieces of the
+//! new window that the old one holds are reused, the others laid out, and the
+//! pieces beyond the new window dropped. So scrolling lays each piece out once
+//! while it stays in the window, and the window slides now and then, not at
+//! every line. It is also placed anew once it holds more than twice [`REACH`]
+//! beyond the screen it is asked to show (a window placed around a screen of a
+//! long line's pieces is not kept for a screen of the short lines above them).
+//!
+//! What looks for a line before the screen is known (going to a line or an
+//! offset, a walk of the column cursor) says which screen will follow
+//! ([`Shown`]): the window is placed for that one, so one motion places it
+//! once, also where a screen is longer than [`REACH`].
 //!
 //! A window may start or end inside a long line. What reads the rows of
 //! a source line at the window's edge reads the rest of the line from
@@ -115,17 +120,49 @@ pub(crate) type Cutter =
 pub(crate) type Measurer =
     Box<dyn Fn(&Pieces, usize, &LayoutOptions, Range<usize>) -> Vec<BlockHeight> + Send>;
 
-/// The screens of lines a window covers above the screen when it is
-/// placed.
-const ABOVE: usize = 2;
+/// What a window holds beside the screen: some screens of lines, but on
+/// either side no more than some bytes of source, at least a piece
+/// ([`DocView::around`]).
+#[derive(Debug, Clone, Copy)]
+struct Beside {
+    above: usize,
+    below: usize,
+    bytes: usize,
+}
 
-/// The screens of lines a window covers below the screen when it is
-/// placed.
-const BELOW: usize = 3;
+/// The source bytes that a window is placed with on either side of the screen,
+/// at most. The rows of a table of many columns, and the pieces of a long line
+/// that is chopped, are a line each and cost as much as a screen of others.
+const REACH: usize = 64 * 1024;
 
-/// The screens of lines a window must still cover above and below the
-/// screen, else it slides.
-const SLACK: usize = 1;
+/// What a window covers when it is placed.
+const PLACED: Beside = Beside {
+    above: 2,
+    below: 3,
+    bytes: REACH,
+};
+
+/// What a window must still cover, else it slides. Fewer bytes than it is
+/// placed with, or it would slide at every line.
+const SLACK: Beside = Beside {
+    above: 1,
+    below: 1,
+    bytes: REACH / 4,
+};
+
+/// The screen that lines are held for: when the window has to slide, it is
+/// placed for that one, and the screen that follows finds it there.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Shown {
+    /// The lines are the screen and the cursor.
+    These,
+    /// The first of them is put at the top, or the document's last screen is
+    /// shown.
+    AtTop,
+    /// The view is scrolled just as far as shows them
+    /// ([`DocView::reveal_at`]).
+    Revealed,
+}
 
 /// The fewest pieces the height pass measures at a time when it measures
 /// on to a line.
@@ -134,11 +171,6 @@ const CHUNK: usize = 64;
 /// The source bytes past which the height pass stops measuring at a
 /// time, [`CHUNK`] pieces or not (at least one piece).
 const SOURCE: usize = 64 * 1024;
-
-/// The source bytes beyond the lines it is placed for that a window of
-/// chopped lines holds on either side, at least a piece: a piece of a
-/// long line is a row then ([`DocView::hold`]).
-const REACH: usize = 64 * 1024;
 
 /// The most pieces [`DocView::aside`] keeps laid out: one for the column
 /// cursor's offset and one for a selection's anchor, and room for both
@@ -786,7 +818,7 @@ impl DocView {
     /// hold them.
     fn hold_row(&mut self, block: usize, row: usize) -> Option<Range<usize>> {
         let piece = self.pieces.of_row(block, row);
-        self.hold_blocks(piece..piece + 1);
+        self.hold_blocks(piece..piece + 1, Shown::Revealed);
         let starts = self.measure.starts.get(piece)?.checked_sub(self.base)?;
         let lines = self.layout.lines.get(starts..)?;
         let of_row = |line: &Line| line.row == Some(row);
@@ -876,66 +908,29 @@ impl DocView {
     }
 
     /// Slides the window, if the view lays out one, so that it holds the
-    /// global lines `lines` with [`SLACK`] screens around them, as far as
-    /// the document has them, and the pieces `blocks`; `force` places it
-    /// anew even so. `top` and `cursor` stay on their global lines where
-    /// the new window holds them; a caller that moves them reads them
-    /// first.
-    fn hold(&mut self, lines: Range<usize>, blocks: Option<Range<usize>>, force: bool) {
+    /// global lines `lines` with [`SLACK`] around them ([`DocView::around`]),
+    /// and the pieces `blocks`; `force` places it anew even so. It is placed
+    /// for the screen that `shown` says. `top` and `cursor` stay on their
+    /// global lines where the new window holds them; a caller that moves them
+    /// reads them first.
+    fn hold(
+        &mut self,
+        lines: Range<usize>,
+        blocks: Option<Range<usize>>,
+        shown: Shown,
+        force: bool,
+    ) {
         if !self.windowed {
             return;
         }
-        let screen = self.rows.unwrap_or(1).max(1);
-        // Chopped, the pieces a screen's lines are in: a window that holds
-        // more than twice `REACH` beyond them is placed anew, so that one
-        // placed around a screen of a long line's pieces is not kept for
-        // a screen far from them. Pieces asked for by name only need to
-        // be held: each caller that moves the screen to them then slides
-        // to the screen, which applies the check, and a window cut to
-        // the pieces would be laid out again for that screen.
-        let shown = (blocks.is_none() && self.chops()).then(|| {
-            let first = self.block_at(lines.start);
-            first..self.block_at(lines.end.saturating_sub(1)).max(first) + 1
-        });
-        let held = |view: &Self| {
-            let window = &view.window;
-            let first = window.start == 0 || view.base + SLACK * screen <= lines.start;
-            let end = view.base + view.layout.lines.len();
-            let last = window.end >= view.blocks || end >= lines.end + SLACK * screen;
-            let blocks = blocks
-                .as_ref()
-                .is_none_or(|b| window.start <= b.start && b.end <= window.end);
-            let near = shown.as_ref().is_none_or(|shown| view.near(shown));
-            !window.is_empty() && first && last && blocks && near
-        };
-        if !force && held(self) {
+        let blocks = blocks.unwrap_or_else(|| self.pieces_at(&lines));
+        if !force && self.holds(&lines, &blocks, shown) {
             return;
         }
-        let low = lines.start.saturating_sub(ABOVE * screen);
-        let high = lines.end.saturating_add(BELOW * screen);
-        let mut first = self.block_at(low);
-        let mut last = if self.chops() {
-            // Chopped, a piece of a long line is one row as costly to lay
-            // out and measure as a screen of wrapped rows: the window
-            // holds no more than `REACH` bytes beyond the lines asked for.
-            let shown = self.block_at(lines.start);
-            first = first.max(self.reach_back(shown));
-            let shown = self.block_at(lines.end.saturating_sub(1)) + 1;
-            let reach = self.reach_on(shown);
-            self.measure_lines_within(high.saturating_sub(1), reach);
-            let measured = &self.measure.starts[..reach.min(self.measure.heights.len())];
-            measured
-                .partition_point(|&start| start < high)
-                .max(shown)
-                .min(reach)
-        } else {
-            self.block_at(high.saturating_sub(1)) + 1
-        };
-        if let Some(blocks) = &blocks {
-            first = first.min(blocks.start);
-            last = last.max(blocks.end);
-        }
-        let last = last.min(self.blocks);
+        let screen = self.screen_of(&lines, shown);
+        let around = self.around(&lines, &screen, PLACED);
+        let first = around.start.min(blocks.start);
+        let last = around.end.max(blocks.end).min(self.blocks);
         self.measure_to(last);
         let options = self.layout_options();
         let Some(window_layout) = &self.window_layout else {
@@ -957,64 +952,104 @@ impl DocView {
         self.cursor = cursor.saturating_sub(self.base);
     }
 
-    /// Whether the window holds no more than twice [`REACH`] bytes of
-    /// source before the pieces `shown` and after them, or a single piece
-    /// on a side that holds more.
+    /// Whether the window need not slide to hold what [`DocView::hold`] is
+    /// asked to. Only a screen that is shown is asked whether it is still
+    /// near: the lines that a motion looks at may be at the edge of the
+    /// screen, and the screen that follows them is asked.
+    fn holds(&mut self, lines: &Range<usize>, blocks: &Range<usize>, shown: Shown) -> bool {
+        if self.window.is_empty() {
+            return false;
+        }
+        let slack = self.around(lines, lines, SLACK);
+        let within = |pieces: &Range<usize>| {
+            self.window.start <= pieces.start && pieces.end <= self.window.end
+        };
+        within(blocks) && within(&slack) && (shown != Shown::These || self.near(blocks))
+    }
+
+    /// The screen, in global lines, that the window is placed for when it is
+    /// to hold `lines`.
+    fn screen_of(&mut self, lines: &Range<usize>, shown: Shown) -> Range<usize> {
+        let rows = self.rows.unwrap_or(1).max(1);
+        let top = match shown {
+            Shown::These => return lines.clone(),
+            Shown::AtTop => {
+                let end = lines.start.saturating_add(rows);
+                lines.start.min(self.lines_upto(end).saturating_sub(rows))
+            }
+            Shown::Revealed => {
+                let lowest = lines.end.saturating_sub(rows);
+                self.global_top().min(lines.start).max(lowest)
+            }
+        };
+        top..top.saturating_add(rows)
+    }
+
+    /// The pieces that have the global lines `lines` and some beside them:
+    /// the screens of lines that `beside` says, but no more than its bytes of
+    /// source from `screen` on, the screen that they are held for, or a piece
+    /// where that is longer. As far as the document has them.
+    fn around(
+        &mut self,
+        lines: &Range<usize>,
+        screen: &Range<usize>,
+        beside: Beside,
+    ) -> Range<usize> {
+        let rows = self.rows.unwrap_or(1).max(1);
+        let low = self.block_at(lines.start.saturating_sub(beside.above * rows));
+        let high = lines.end.saturating_add(beside.below * rows);
+        let held = lines.start.min(screen.start)..lines.end.max(screen.end);
+        let held = self.pieces_at(&held);
+        let reach = self.reach_on(held.end, beside.bytes);
+        self.measure_lines_within(high.saturating_sub(1), reach);
+        let measured = &self.measure.starts[..reach.min(self.measure.heights.len())];
+        let last = measured.partition_point(|&start| start < high);
+        low.max(self.reach_back(held.start, beside.bytes))..last.max(held.end).min(reach)
+    }
+
+    /// The pieces that the global lines `lines` are in, one at least.
+    fn pieces_at(&mut self, lines: &Range<usize>) -> Range<usize> {
+        let first = self.block_at(lines.start);
+        first..self.block_at(lines.end.saturating_sub(1)).max(first) + 1
+    }
+
+    /// Whether the window holds no more than twice [`REACH`] bytes of source on
+    /// each side of the pieces `shown`, without the piece at its end: a long
+    /// one is not dropped as soon as there is another beside it, to be laid out
+    /// again a line later.
     fn near(&self, shown: &Range<usize>) -> bool {
         // Past the last piece, the end of the text.
         let text = self.text.as_ref().map_or(0, |source| source.text().len());
         let start = |piece: usize| self.piece_start(piece).unwrap_or(text);
-        let window = &self.window;
-        let above = window.start + 1 >= shown.start
-            || start(shown.start).saturating_sub(start(window.start)) <= 2 * REACH;
-        let below = window.end <= shown.end + 1
-            || start(window.end).saturating_sub(start(shown.end)) <= 2 * REACH;
-        above && below
+        let above = start(shown.start).saturating_sub(start(self.window.start + 1));
+        let below = start(self.window.end.saturating_sub(1)).saturating_sub(start(shown.end));
+        above.max(below) <= 2 * REACH
     }
 
     /// The first piece from which the source to piece `piece` is no more
-    /// than [`REACH`] bytes, the piece before `piece` at least.
-    fn reach_back(&self, piece: usize) -> usize {
+    /// than `bytes`, the piece before `piece` at least.
+    fn reach_back(&self, piece: usize, bytes: usize) -> usize {
         let Some(end) = self.piece_start(piece) else {
             return piece.saturating_sub(1);
         };
-        let (mut low, mut high) = (0, piece);
-        while low < high {
-            let middle = low + (high - low) / 2;
-            let near = self
-                .piece_start(middle)
-                .is_some_and(|start| end - start <= REACH);
-            if near {
-                high = middle;
-            } else {
-                low = middle + 1;
-            }
-        }
-        low.min(piece.saturating_sub(1))
+        let far = |before| {
+            self.piece_start(before)
+                .is_none_or(|start| end - start > bytes)
+        };
+        partition_point(0..piece, far).min(piece.saturating_sub(1))
     }
 
     /// The end of the pieces from piece `piece` whose source is no more
-    /// than [`REACH`] bytes, one piece at least, as far as the document
-    /// has them.
-    fn reach_on(&self, piece: usize) -> usize {
+    /// than `bytes`, one piece at least, as far as the document has them.
+    fn reach_on(&self, piece: usize, bytes: usize) -> usize {
         let Some(start) = self.piece_start(piece) else {
             return self.blocks;
         };
-        // The first piece after `piece` that starts `REACH` bytes past
-        // it, or the end.
-        let (mut low, mut high) = (piece + 1, self.blocks.max(piece + 1));
-        while low < high {
-            let middle = low + (high - low) / 2;
-            let far = self
-                .piece_start(middle)
-                .is_none_or(|end| end - start > REACH);
-            if far {
-                high = middle;
-            } else {
-                low = middle + 1;
-            }
-        }
-        low.min(self.blocks)
+        let near = |after| {
+            self.piece_start(after)
+                .is_some_and(|end| end - start <= bytes)
+        };
+        partition_point(piece + 1..self.blocks.max(piece + 1), near).min(self.blocks)
     }
 
     /// Slides the window to show global lines `top` and `cursor`, and puts
@@ -1033,26 +1068,27 @@ impl DocView {
     pub(crate) fn slide(&mut self, top: usize, cursor: usize, force: bool) {
         let screen = self.rows.unwrap_or(1).max(1);
         let lines = top.min(cursor)..top.saturating_add(screen).max(cursor.saturating_add(1));
-        self.hold(lines, None, force);
+        self.hold(lines, None, Shown::These, force);
     }
 
     /// Slides the window to hold piece `piece`, the piece before it and
     /// `after` pieces from it on, which is where the layout lines that
     /// show a source line of the piece are.
     fn hold_around(&mut self, piece: usize, after: usize) {
-        self.hold_blocks(piece.saturating_sub(1)..piece.saturating_add(after));
+        let pieces = piece.saturating_sub(1)..piece.saturating_add(after);
+        self.hold_blocks(pieces, Shown::AtTop);
     }
 
     /// Slides the window to hold the pieces `blocks`, as far as the
-    /// document has them.
-    fn hold_blocks(&mut self, blocks: Range<usize>) {
+    /// document has them, for the screen that `shown` says.
+    fn hold_blocks(&mut self, blocks: Range<usize>, shown: Shown) {
         if !self.windowed {
             return;
         }
         let blocks = blocks.start.min(self.blocks)..blocks.end.min(self.blocks);
         self.measure_to(blocks.end);
         let lines = self.measure.starts[blocks.start]..self.measure.starts[blocks.end];
-        self.hold(lines, Some(blocks), false);
+        self.hold(lines, Some(blocks), shown, false);
     }
 
     /// Slides the window to hold the piece that holds source offset
@@ -1062,7 +1098,7 @@ impl DocView {
     /// the two, or in the rows of a table without text.
     pub(crate) fn hold_offset(&mut self, offset: usize) {
         let piece = self.last_from(offset);
-        self.hold_blocks(piece..piece.saturating_add(2));
+        self.hold_blocks(piece..piece.saturating_add(2), Shown::Revealed);
     }
 
     /// The local index of global layout line `line`, sliding the window
@@ -1074,7 +1110,7 @@ impl DocView {
         if self.lines_upto(line) <= line {
             return None;
         }
-        self.hold(line..line + 1, None, false);
+        self.hold(line..line + 1, None, Shown::Revealed, false);
         line.checked_sub(self.base)
             .filter(|&local| local < self.layout.lines.len())
     }
