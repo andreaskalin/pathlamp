@@ -121,7 +121,7 @@ struct Cut {
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct Rows {
     /// The first row of each piece.
-    firsts: Vec<usize>,
+    firsts: Vec<FirstRow>,
     /// What each is laid out by.
     planned: Planned,
 }
@@ -129,8 +129,14 @@ struct Rows {
 impl Rows {
     /// The rows of piece `k` of the table `block`.
     fn of_piece(&self, block: &Block, k: usize) -> Range<usize> {
-        let end = self.firsts.get(k + 1).copied();
-        self.firsts[k]..end.unwrap_or(block.rows.len())
+        let end = self.firsts.get(k + 1).map(|first| first.row);
+        self.firsts[k].row..end.unwrap_or(block.rows.len())
+    }
+
+    /// Which of the table's pieces has row `row`.
+    fn piece_of(&self, row: usize) -> usize {
+        let after = self.firsts.partition_point(|first| first.row <= row);
+        after.saturating_sub(1)
     }
 }
 
@@ -150,14 +156,10 @@ impl Cut {
     /// it shows, or the last that starts at or before its source. A line
     /// above a table is of the first.
     fn of_line(&self, line: &Line) -> usize {
-        let after = match &self.rows {
-            Some(rows) => {
-                let row = line.row.unwrap_or(0);
-                rows.firsts.partition_point(|&first| first <= row)
-            }
-            None => self.after(line.source.start.offset),
-        };
-        after.saturating_sub(1)
+        match &self.rows {
+            Some(rows) => rows.piece_of(line.row.unwrap_or(0)),
+            None => self.after(line.source.start.offset).saturating_sub(1),
+        }
     }
 
     /// How many of its pieces start at or before `offset`.
@@ -197,7 +199,7 @@ pub struct Pieces {
     blocks: usize,
     /// The cut blocks, in order.
     cuts: Vec<Cut>,
-    /// What they can be laid out with alone, when tables are cut.
+    /// What they can be laid out with alone, when a table is cut.
     made_for: Option<MadeFor>,
 }
 
@@ -234,18 +236,19 @@ pub fn pieces_with_tables(
         }
         let b = block_builder(document, index, width, options, glyphs);
         let planned = Planned::of(&b, text, block)?;
-        let (firsts, offsets): (_, Vec<usize>) = starts.into_iter().unzip();
+        let firsts = starts.iter().map(|start| start.row).collect();
         let pos = |at| {
             document
                 .text
                 .offset_to_pos(at)
                 .unwrap_or(block.source.start)
         };
-        let starts = offsets.into_iter().map(pos).collect();
+        let starts = starts.into_iter().map(|start| pos(start.offset)).collect();
         Some((starts, Some(Rows { firsts, planned })))
     });
+    let has_tables = cut.cuts.iter().any(|cut| cut.rows.is_some());
     Pieces {
-        made_for: Some(MadeFor::of(width, options, glyphs)),
+        made_for: has_tables.then(|| MadeFor::of(width, options, glyphs)),
         ..cut
     }
 }
@@ -393,22 +396,27 @@ impl Pieces {
     }
 
     /// The first row of piece `index`, if it is of a table that is cut.
-    pub fn first_row(&self, _index: usize) -> Option<FirstRow> {
-        None
+    pub fn first_row(&self, index: usize) -> Option<FirstRow> {
+        let c = self.cuts.partition_point(|cut| cut.first <= index);
+        let cut = &self.cuts[c.checked_sub(1)?];
+        let firsts = &cut.rows.as_ref()?.firsts;
+        firsts.get(index - cut.first).copied()
     }
 
     /// The piece that has row `row` of the top-level block `block`, a table:
     /// where several start at one offset, the offset does not tell it.
-    pub fn of_row(&self, block: usize, _row: usize) -> usize {
-        self.of_block(block).start
+    pub fn of_row(&self, block: usize, row: usize) -> usize {
+        let rows = self.cut(block).and_then(|cut| cut.rows.as_ref());
+        self.of_block(block).start + rows.map_or(0, |rows| rows.piece_of(row))
     }
 
     /// Whether they can be laid out at `width` with `options` and `glyphs`: a
     /// table that is cut is planned for one width, and what its cells are
     /// measured by. They are for one kind of
     /// [`format`](LayoutOptions::format), plan or none, whatever this says.
-    pub fn are_for(&self, _width: usize, _options: &LayoutOptions, _glyphs: Glyphs) -> bool {
-        true
+    pub fn are_for(&self, width: usize, options: &LayoutOptions, glyphs: Glyphs) -> bool {
+        let made_for = self.made_for.as_ref();
+        made_for.is_none_or(|made_for| *made_for == MadeFor::of(width, options, glyphs))
     }
 
     /// The cut block `block`, if it is cut.
@@ -420,10 +428,10 @@ impl Pieces {
     /// Panics in a debug build if the tables are planned for something else
     /// than these.
     fn assert_made_for(&self, width: usize, options: &LayoutOptions, glyphs: Glyphs) {
-        let made_for = self.made_for.as_ref();
         debug_assert!(
-            made_for.is_none_or(|made_for| *made_for == MadeFor::of(width, options, glyphs)),
-            "pieces made for {made_for:?} are laid out with {:?}",
+            self.are_for(width, options, glyphs),
+            "pieces made for {:?} are laid out with {:?}",
+            self.made_for,
             MadeFor::of(width, options, glyphs)
         );
     }
