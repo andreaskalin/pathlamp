@@ -93,7 +93,9 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
                         let cursor = shown.locate(line);
                         shown.place_at_start_of(line);
                         let margin = view.effective_margin(rows);
-                        view.active_mut().reveal_at(top, cursor, rows, margin);
+                        let shown = view.active_mut();
+                        shown.reveal_at(top, cursor, rows, margin);
+                        shown.place_on_line_of_row(line);
                     }
                 }
             }
