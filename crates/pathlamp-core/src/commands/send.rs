@@ -170,14 +170,27 @@ struct Params {
     pane: Option<Pane>,
 }
 
-/// The slot for the lookup of `KITTY_LISTEN_ON`, by default the
-/// process's environment. A test replaces it, so that it neither sets
-/// its own environment nor depends on the one it was started in.
+/// The slot for the lookup of the variables that tell of the pane the
+/// session runs in: `ZELLIJ` and `TMUX`, which choose the multiplexer,
+/// `ZELLIJ_PANE_ID` and `TMUX_PANE`, the session's own pane, and
+/// `KITTY_LISTEN_ON`. By default it finds none, so that a session made by
+/// a test or by a program that embeds this crate reaches no pane of the
+/// person who runs it. A program whose user sends from it installs the
+/// lookup of its environment:
+///
+/// ```
+/// use pathlamp_core::{SendEnv, Session};
+///
+/// let mut session = Session::new();
+/// if let Some(env) = session.state_mut::<SendEnv>() {
+///     env.install(Box::new(|name| std::env::var_os(name)));
+/// }
+/// ```
 pub struct SendEnv(Lookup);
 
 impl Default for SendEnv {
     fn default() -> Self {
-        SendEnv(Box::new(|name| std::env::var_os(name)))
+        SendEnv(Box::new(|_| None))
     }
 }
 

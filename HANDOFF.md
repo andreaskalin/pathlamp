@@ -7,9 +7,7 @@ whole; it answers "status?".
 What a session did goes to `plan/journal.md`, one dated entry, newest first. Progress bars: `python3 plan/status.py`, never here.
 
 Updated 2026-12-27, night. **pathlamp 0.2.0 is on crates.io** (tag `v0.2.0`, `936a5e9e`). `main` is
-far ahead of it: the journal of 12-26 has what. The last full `ci`
-passed at `b3a01290`, which is `main` but for `plan/`. The branch
-`file-links` is old and stays unmerged (windows-file-links waits for Andreas, P115).
+far ahead of it: the journal of 12-26 has what. The branch `file-links` is old and stays unmerged (windows-file-links waits for Andreas, P115).
 
 **DO NOT PUSH ANYTHING until Andreas has published 0.2.1**: the plan and the mends describe security faults of the published 0.2.0.
 Andreas answered on 12-27: yes to a 0.2.1 with all the security mends and nothing else, and yes to a notice at the same time (GitHub
@@ -24,8 +22,8 @@ and RustSec, draft in `untracked/security-2026-12-27/notice-draft.md`). Andreas 
   tags-and-ignores-in-bounds, `patch-021-markdown`, e4c0acec (CSV), 3b6f553d; then the version, `cargo xtask docs`, a last review, a full
   `ci`, `publish-check`, and the exact steps for Andreas. Every probe and test gets a HOME and XDG folders of its own.
 
-**The 0.3 session's context was full from 04:04 UTC on 12-27** and waits for Andreas to compact it; since then the orchestrating session
-has the security stories. Ask it before starting any of them. The rest of release 5 stands still until then.
+**The security stories stay with the orchestrating session** ("Pathlamp session orchestration"); the 0.3 session is back since 08:20
+UTC and has the rest of release 5. Queue for full builds: parser-panic-ends-nothing, tags-and-ignores-in-bounds, `release-0.2.1`, large-tables-open.
 
 **Two sessions work here.** The other one has 0.4; its state is in
 `plan/markdown/milestone-6-diagrams-maths-images/notes.md` (its name may change: see `ListAgents`):
@@ -52,12 +50,12 @@ history, `main` merged in, `red` and full `ci`, merge, "Verified" paragraph, pus
 * **Phases 1 to 4 (0.2) are closed.** Phase 5 (0.3) has release 4 (installing without cargo), release 5
   (after 0.2.0; **new findings go there**) and term 6 (platforms) open.
 * **In progress, worktrees in `../pathlamp-wt/`:**
-  * `large-tables` (large-tables-open): implemented and read, `main` merged in; an opus review is at work. Then mend; take the old `pieces` out of
-    pathlamp-layout (only tests use it now); `red` (f533d299 22e25331 ea914937 bde079c3 cf6805b4 f7fbcb94 c1668719), `ci`, merge.
-  * A mutation test of pathlamp-term runs in `mutants`: `untracked/mutants-2026-12-27-term/run.sh`, 14 parts, `progress.txt`; make a file
+  * `large-tables` (large-tables-open): implemented; the review found no difference, but `w`, `b`, `e`, `l` over long runs of empty records
+    are slow: tests for it are being written. Then mend, take the old `pieces` out of pathlamp-layout (only tests use it), `red`, `ci`, merge.
+  * A mutation test of pathlamp-term, stopped now, in `mutants`: `untracked/mutants-2026-12-27-term/run.sh`, 14 parts, `progress.txt`; make a file
     `stop` there before a `ci` or a series of `red`, wait for the part to end, and start it again after.
   * No report from an agent? See `git log` and `git status` in its worktree, and start a new one on the story file.
-* **Ready to do, release 5:** large tables, in this order: plain-cell-costs-little, wide-cell-beside-many-columns, document-shared-with-the-view, large-file-parsed-beside-the-loop (contracts to settle), code-spans-after-an-open-one;
+* **Ready to do, release 5:** tests-reach-no-real-pane (until then: every test run and probe without `ZELLIJ*`, `TMUX*`, `KITTY_*`); large tables, in this order: plain-cell-costs-little, wide-cell-beside-many-columns, document-shared-with-the-view, large-file-parsed-beside-the-loop (contracts to settle), code-spans-after-an-open-one;
   long-list-measured, two-letter-hint-cut,
   blank-past-column-65535 (probably mended by wrap-off-in-results: test it),
   code-span-places-crlf, back-to-the-row-in-a-changed-file,
