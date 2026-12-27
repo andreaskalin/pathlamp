@@ -545,7 +545,12 @@ impl TagsFile {
         match entries {
             Ok(entries) => self.locate(entries, limit, &mut found),
             Err(Unread::Refused(why)) => found.left_out.push((self.path.clone(), why)),
-            Err(Unread::Failed(_)) => {}
+            Err(Unread::Failed(error)) => {
+                let why = regular::unreadable(&self.path, &error);
+                found
+                    .left_out
+                    .extend(why.map(|why| (self.path.clone(), why)));
+            }
         }
         found
     }

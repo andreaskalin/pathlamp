@@ -65,7 +65,12 @@ impl Tags {
                 leave_out(path, why);
                 None
             }
-            Err(Unread::Failed(_)) => None,
+            Err(Unread::Failed(error)) => {
+                if let Some(why) = regular::unreadable(path, &error) {
+                    leave_out(path, why);
+                }
+                None
+            }
         }
     }
 
