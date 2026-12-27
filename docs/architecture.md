@@ -397,7 +397,8 @@ Line   { runs: [Run { text, class, style?, link? }], source: Range, block: Block
 - A long table at the top level is cut between its rows. It is measured
   and planned once for a width (its columns are as wide as the whole
   table asks for), and its rows are laid out some at a time by that plan.
-  `pathlamp render` does this; the viewer lays a table out whole.
+  `pathlamp render` and the viewer both do so: the viewer holds the rows
+  near the screen, and plans the table again for another width.
 - The look matches markless (see `research/markless.md`, section 5):
   heading prefixes and colours, framed code blocks, borderless tables.
 - **Wide tables** use a cascade: natural widths → proportional shrink
