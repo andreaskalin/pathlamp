@@ -5,6 +5,7 @@
 //! take. [`canonicalize`] gives the plain form, `C:\work\a.md`, where it
 //! names the same file, and the extended one elsewhere.
 
+use std::ffi::OsString;
 use std::io;
 use std::path::{Path, PathBuf};
 
@@ -75,6 +76,16 @@ fn is_device(name: &str) -> bool {
         return matches!(port.next(), Some('1'..='9' | '¹' | '²' | '³')) && port.next().is_none();
     }
     ["CON", "PRN", "AUX", "NUL", "CONIN$", "CONOUT$"].contains(&stem.as_str())
+}
+
+/// What a program wrote, as an argument, a variable or a path to give to
+/// another: any bytes on a Unix; on Windows only UTF-8, `None` for what
+/// is not.
+pub fn os_string(bytes: Vec<u8>) -> Option<OsString> {
+    #[cfg(unix)]
+    return Some(std::os::unix::ffi::OsStringExt::from_vec(bytes));
+    #[cfg(not(unix))]
+    return String::from_utf8(bytes).ok().map(OsString::from);
 }
 
 /// `std::fs::canonicalize` with its result in the plain form

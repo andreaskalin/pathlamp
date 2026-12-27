@@ -3,7 +3,7 @@
 //! job and `sym.search` answers from what the last one left.
 //!
 //! **The worker** walks the root by the ignore rules
-//! (`pathlamp_fs::walk_while`, which it stops when the job is
+//! (`pathlamp_fs::walk_within`, which it stops when the job is
 //! cancelled) and gives each file an entry as the walk comes to it. A file whose
 //! modification time and size are those of the index it starts from is
 //! taken from it unread; any other is read, parsed as the viewer
@@ -40,12 +40,14 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock};
 
 use pathlamp_command::Error;
+use pathlamp_config::DEFAULT_MAX_FILE_SIZE;
 use pathlamp_fs::WalkOptions;
 use pathlamp_highlight::RuleSet;
 use pathlamp_index::{
     FileEntry, Index, SourceName, Sources, Stamp, SymbolSource, UserQuery, cache, located,
 };
 use pathlamp_model::{Document, Symbol};
+use pathlamp_platform::regular::{self, Patience};
 use pathlamp_text::TextStore;
 use serde_json::{Value, json};
 
@@ -278,8 +280,14 @@ impl Plan<'_> {
         let mut index = Index::new();
         let (mut cached, mut symbols) = (0, 0);
         let mut files = 0_usize;
-        let walk =
-            pathlamp_fs::walk_while(self.root, WalkOptions::default(), || !worker.is_cancelled());
+        let patience = Patience::default();
+        let walk = pathlamp_fs::walk_within(
+            self.root,
+            WalkOptions::default(),
+            None,
+            patience.clone(),
+            || !worker.is_cancelled(),
+        );
         for file in walk {
             cancelled(worker)?;
             files += 1;
@@ -295,7 +303,7 @@ impl Plan<'_> {
                     cached += 1;
                     entry.clone()
                 }
-                _ => match self.extract(&path) {
+                _ => match self.extract(&path, &patience) {
                     Some((source, symbols)) => FileEntry {
                         stamp,
                         source,
@@ -329,9 +337,15 @@ impl Plan<'_> {
 
     /// The symbols of the file at `path`, and which source read it:
     /// none for a file with no language, or one the source does not
-    /// cover; `None` for a file that cannot be read.
-    fn extract(&self, path: &str) -> Option<(Option<SourceName>, Vec<Symbol>)> {
-        let text = TextStore::from_bytes(&fs::read(path).ok()?);
+    /// cover; `None` for a file that cannot be read, or is larger than a
+    /// project search reads by default.
+    fn extract(
+        &self,
+        path: &str,
+        patience: &Patience,
+    ) -> Option<(Option<SourceName>, Vec<Symbol>)> {
+        let bytes = regular::read_within(Path::new(path), DEFAULT_MAX_FILE_SIZE, patience).ok()?;
+        let text = TextStore::from_bytes(&bytes);
         if pathlamp_source::detect_language(path, text.text()).is_none() {
             return Some((None, Vec::new()));
         }

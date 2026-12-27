@@ -25,6 +25,7 @@ use super::fs::{default_root, document_base, resolve_path};
 use super::nav::{Readable, START, readable_file};
 use super::open::Open;
 use crate::state::{self, StateDir};
+use crate::stream::leads_to_pipe;
 
 const KIND: &str = "bookmarks";
 
@@ -125,12 +126,14 @@ fn target_missing(path: &str) -> Error {
 /// The absolute, canonical path to bookmark, or an error.
 fn target(open: &Open, path: Option<&str>) -> Result<String, Error> {
     let typed = match path {
-        // A later session has no way to open this one's input again.
-        Some(STDIN) => return Err(not_a_file(STDIN)),
         Some(path) => resolve_path(open, path),
         None => document_base(open)
             .ok_or_else(|| Error::not_found("nav.no_document", "no document is open"))?,
     };
+    // A later session has no way to open this one's input again.
+    if typed == Path::new(STDIN) || leads_to_pipe(&typed) {
+        return Err(not_a_file(&typed.to_string_lossy()));
+    }
     paths::canonicalize(&typed)
         .map(|path| path.to_string_lossy().into_owned())
         .map_err(|_| target_missing(&typed.to_string_lossy()))
@@ -213,7 +216,7 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              current file (with no document open: error 1001, \
              `nav.no_document`). A path that does not exist: error 1001, \
              `bookmark.target_missing`, and nothing is stored. `-`, \
-             standard input, cannot be opened by a later session: error \
+             standard input, and a pipe cannot be opened by a later session: error \
              1003, `doc.not_a_file` (the file of that name is `./-`). A `name` \
              that is empty or has a control character: error -32602, \
              `bookmark.invalid_name`. The project is that of the current \

@@ -13,6 +13,7 @@ use std::sync::Arc;
 
 use pathlamp_index::{Answer, Provider, Query, Stamp, TagsFile, Tier};
 use pathlamp_platform::paths;
+use pathlamp_platform::regular::{self, Unread};
 use pathlamp_platform::sight::Sight;
 
 /// The `tags` file of each project asked about.
@@ -52,9 +53,15 @@ impl Tags {
     }
 
     /// The stamp of `tags` in `root`, when it is a regular file that
-    /// stays inside the project.
+    /// stays inside the project. A pipe, a socket or a device is left
+    /// out, wherever it is.
     fn stamp(root: &Path) -> Option<Stamp> {
-        let path = paths::canonicalize(root.join("tags")).ok()?;
+        let tags = root.join("tags");
+        if let Err(Unread::Refused(why)) = regular::look(&tags) {
+            pathlamp_fs::leave_out(&tags, why);
+            return None;
+        }
+        let path = paths::canonicalize(tags).ok()?;
         // Only a file under the root is read.
         paths::below(&path, root)?;
         let metadata = path.metadata().ok()?;

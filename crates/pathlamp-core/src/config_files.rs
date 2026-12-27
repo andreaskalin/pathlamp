@@ -4,7 +4,7 @@
 //! does not affect keep the next-lower layer's value.
 
 use std::fs;
-use std::io::ErrorKind;
+use std::io::{self, ErrorKind, Read};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -14,7 +14,7 @@ use pathlamp_highlight::{RuleSet, resolve_language};
 use pathlamp_index::READS_QUERIES;
 pub use pathlamp_index::UserQuery;
 use pathlamp_keymap::PROFILE_NAMES;
-use pathlamp_platform::paths;
+use pathlamp_platform::{paths, regular};
 use serde_json::json;
 
 /// One problem found while loading a configuration file.
@@ -230,6 +230,18 @@ impl ConfigLoad {
     }
 }
 
+/// The text of the reader's configuration file at `path`, a link
+/// followed. What is no regular file is an error and is not opened, so
+/// that nothing waits or reads for ever; the null device is an empty
+/// file, as people name it for no configuration.
+fn read_text(path: &Path) -> io::Result<String> {
+    let mut text = String::new();
+    if !regular::is_null_device(path) {
+        regular::open(path)?.read_to_string(&mut text)?;
+    }
+    Ok(text)
+}
+
 /// Applies the file at `path` as `layer` and returns its text. No file
 /// there is no configuration and no issue.
 fn apply_file(
@@ -238,7 +250,7 @@ fn apply_file(
     layer: FileLayer,
     issues: &mut Vec<ConfigIssue>,
 ) -> Option<String> {
-    match fs::read_to_string(path) {
+    match read_text(path) {
         Ok(text) => {
             issues.extend(
                 options
@@ -316,7 +328,7 @@ fn load_rules(dir: Option<&Path>, issues: &mut Vec<ConfigIssue>) -> RuleSet {
             ));
             continue;
         };
-        match fs::read_to_string(&path) {
+        match read_text(&path) {
             Ok(text) => {
                 if let Err(error) = rules.replace(language, &path.to_string_lossy(), &text) {
                     issues.push(issue(Some(error.line), error.kind.to_string()));
@@ -337,7 +349,7 @@ fn load_editors(dir: Option<&Path>, issues: &mut Vec<ConfigIssue>) -> EditorTabl
     let Some(path) = dir.map(|d| d.join("editors.toml")) else {
         return editors;
     };
-    match fs::read_to_string(&path) {
+    match read_text(&path) {
         Ok(text) => {
             if let Err(issue) = editors.replace(&text) {
                 issues.push(ConfigIssue {
@@ -405,7 +417,7 @@ fn load_queries(dir: Option<&Path>, issues: &mut Vec<ConfigIssue>) -> Vec<UserQu
             )));
             continue;
         };
-        match fs::read_to_string(&path) {
+        match read_text(&path) {
             Ok(text) => queries.push(UserQuery {
                 language: language.as_str().to_owned(),
                 path: path.to_string_lossy().into_owned(),

@@ -35,8 +35,8 @@
 use std::path::Path;
 use std::sync::mpsc::Receiver;
 
-use pathlamp_core::Session;
 use pathlamp_core::command::{Context, Error, Event as Published, RegisterError, Registry};
+use pathlamp_core::{Session, check_untyped};
 use pathlamp_platform::paths;
 use serde_json::{Value, json};
 
@@ -398,7 +398,10 @@ pub(super) fn accept(ctx: &mut Context<'_, PromptState>) -> Result<Empty, Error>
         json!({ "path": path })
     };
     let line = prompt.text().to_owned();
-    if let Err(error) = ctx.dispatch("nav.goto", target) {
+    let path = target["path"].as_str().unwrap_or_default();
+    let gone =
+        check_untyped(ctx.registry_mut(), path).and_then(|()| ctx.dispatch("nav.goto", target));
+    if let Err(error) = gone {
         return Err(refused(ctx, error));
     }
     let prompt = ctx.state_mut();

@@ -2,9 +2,10 @@
 //! image is decoded: PNG `IHDR`, a JPEG start-of-frame marker and the GIF
 //! logical screen descriptor hold the size, and nothing else is looked at.
 
-use std::fs::File;
 use std::io::{self, Read};
 use std::path::Path;
+
+use pathlamp_platform::regular;
 
 /// How many bytes of an image file are read to find its size.
 pub const HEADER_BYTES: usize = 64 * 1024;
@@ -36,11 +37,11 @@ pub fn image_size(header: &[u8]) -> Option<(u32, u32)> {
     }
 }
 
-/// Reads at most [`HEADER_BYTES`] of the file at `path` and returns its
-/// [`image_size`].
+/// Reads at most [`HEADER_BYTES`] of the regular file at `path` and
+/// returns its [`image_size`].
 pub fn image_size_of(path: &Path) -> io::Result<Option<(u32, u32)>> {
     let mut header = Vec::with_capacity(HEADER_BYTES);
-    File::open(path)?
+    regular::open(path)?
         .take(HEADER_BYTES as u64)
         .read_to_end(&mut header)?;
     Ok(image_size(&header))

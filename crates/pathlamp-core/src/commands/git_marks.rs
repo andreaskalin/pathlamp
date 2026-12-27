@@ -42,7 +42,6 @@ use super::git_diff::{FileChange, file_change};
 use super::open::Open;
 use crate::config_files::ConfigLoad;
 use crate::jobs::{Jobs, number};
-use crate::watch::has_file;
 
 /// The job's name, as `job.list` reports it.
 const COMMAND: &str = "git.marks";
@@ -94,7 +93,7 @@ pub(crate) fn sync(registry: &mut Registry) {
     let wanted: Vec<Wanted> = open
         .documents()
         .iter()
-        .filter(|d| marked_kind(d.kind) && has_file(&d.path, d.kind))
+        .filter(|d| marked_kind(d.kind) && open.has_file(d))
         .map(|d| Wanted {
             path: d.path.clone(),
             revision: d.revision,
