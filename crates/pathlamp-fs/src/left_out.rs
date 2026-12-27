@@ -1,5 +1,6 @@
 //! The files of a project that are left out because they are not ones to
-//! read ([`Refusal`]): an `.editorconfig`, an ignore file, an index.
+//! read ([`Refusal`]): an `.editorconfig`, an ignore file, an index; and
+//! those of which a part does not hold.
 //!
 //! What reads them (a walk, a file being opened, on any thread) goes on
 //! as if they were not there and has no answer to put them in, so they
@@ -33,7 +34,18 @@ pub struct LeftOut {
 
 impl fmt::Display for LeftOut {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "{} is left out: it {}", self.path.display(), self.why)
+        write!(f, "{} {}: it {}", self.path.display(), self.how(), self.why)
+    }
+}
+
+impl LeftOut {
+    /// What the file is, to go after its name: "is left out", or that
+    /// this is so for a part of it.
+    pub fn how(&self) -> &'static str {
+        match self.why {
+            Refusal::InPart(_) => "is left out in part",
+            _ => "is left out",
+        }
     }
 }
 
@@ -95,8 +107,9 @@ impl SettingsFiles {
     }
 
     /// The content of the settings file at `path`, when there is one. One
-    /// that is not to be read is noted as left out; what cannot be opened
-    /// as a file (a directory, a link to nothing) is as no file. One for
+    /// that is not to be read, or that the system does not let be read, is
+    /// noted as left out; what cannot be opened as a file (a directory, a
+    /// link to nothing) is as no file. One for
     /// which there are not enough bytes left is left out; a smaller one
     /// after it may still be read.
     pub(crate) fn read(&mut self, path: &Path) -> Option<Vec<u8>> {
@@ -122,17 +135,18 @@ impl SettingsFiles {
     }
 }
 
-/// What was `read` of the file at `path`, which is noted when it was
-/// refused.
+/// What was `read` of the file at `path`, which is noted when it is there
+/// and was not read.
 fn noted(path: &Path, read: Result<Vec<u8>, Unread>) -> Option<Vec<u8>> {
-    match read {
-        Ok(bytes) => Some(bytes),
-        Err(Unread::Refused(why)) => {
-            leave_out(path, why);
-            None
-        }
-        Err(Unread::Failed(_)) => None,
+    let why = match read {
+        Ok(bytes) => return Some(bytes),
+        Err(Unread::Refused(why)) => Some(why),
+        Err(Unread::Failed(error)) => regular::unreadable(path, &error),
+    };
+    if let Some(why) = why {
+        leave_out(path, why);
     }
+    None
 }
 
 /// The files left out since it was made that it has not told yet.
@@ -249,6 +263,14 @@ mod tests {
         assert_eq!(
             file.to_string(),
             "/a/.gitignore is left out: it is a named pipe"
+        );
+        let file = LeftOut {
+            why: Refusal::InPart("has a long line"),
+            ..file
+        };
+        assert_eq!(
+            file.to_string(),
+            "/a/.gitignore is left out in part: it has a long line"
         );
     }
 }

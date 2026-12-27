@@ -134,3 +134,31 @@ fn a_sibling_ignored_folder_and_binary_files_are_not_searched() {
     assert!(!files.iter().any(|f| f.starts_with("node_modules")));
     assert!(!files.iter().any(|f| f.ends_with("blob.bin")));
 }
+
+/// Rules that are more than the library makes one set of are held in
+/// several, here too, where the rules of the three files are together.
+/// Story tags-and-ignores-in-bounds.
+#[test]
+fn a_folder_is_ignored_whatever_else_the_ignore_files_have() {
+    let many: String = (0..12_000).map(|n| format!("*x{n}*\n")).collect();
+    let rule = "untracked/\n";
+    for files in [
+        vec![(".gitignore", format!("{rule}{many}"))],
+        vec![(".ignore", format!("{many}{rule}"))],
+        vec![
+            (".git/info/exclude", many.clone()),
+            (".gitignore", rule.to_owned()),
+        ],
+    ] {
+        let project = Project::new();
+        for (name, text) in &files {
+            project.write(name, text);
+        }
+        // What makes the folder ignored is the rule alone.
+        fs::remove_file(project.root.join("untracked/.gitignore")).unwrap();
+        let (result, files_found, _) = search(&project, "untracked/notes.md", json!({}));
+        let first = files[0].0;
+        assert_eq!(result["also"], "untracked", "{first}");
+        assert!(files_found.contains(&"untracked/sub/more.md".to_owned()));
+    }
+}

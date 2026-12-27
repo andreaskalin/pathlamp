@@ -1,71 +1,62 @@
 # Notes of milestone 6: diagrams, mathematics and images
 
-## Where the work is (2026-12-27, 05:45)
+## Where the work is (2026-12-27, 09:36 UTC)
 
 Written so that a fresh session can go on from here.
 
 **Who.** Three sessions: "Pathlamp session orchestration" (questions for Andreas,
 gives out the build turn for now), the one of release 5 (`HANDOFF.md`, the
-journal, security mends; stopped since 04:04, its context is full), and this one,
+journal, security mends), and this one,
 0.4. **Nobody pushes `main` or a branch** until the orchestrating session says so;
 merging into local `main` goes on. Andreas travels: demos are collected for him.
 
 **Done and on `main`:** drawing-study, diagram-text-crate, picture-capability,
 picture-output (not called by the viewer yet), mermaid-diagrams,
 markdown-as-written, format-choice-kept, diagram-arrows, mermaid-copy,
-mermaid-source, markdown-source-colours.
+mermaid-source, markdown-source-colours, formulas-in-the-model.
 
-**Waits for its `ci`: formulas-in-the-model** (5 pts), branch of that name in
-`../pathlamp-wt/formulas`. All findings of two reviews are mended, `red` 21 of 21, `main`
-merged in; the `ci` runs at `45e1eaa7` since 07:48. Then: merge with `--no-ff`, tick the story
-with "As built" and "Verified", a demo, the binary, the turn. For the story file: the rule is
-in `docs/architecture.md`; the text is parsed again with an image of each formula in its
-place, and a net reads a paragraph as text where that would lose any; a table row that
-starts with `[^` or a fence's marks holds no formula with a bracket or a backtick;
-`H$_2$O` and `2$\times$3` hold none, `$5 - 6$` does. Fuzzed with more than 170 million texts.
-Found beside it, in release 5: parser-panic-ends-nothing, code-spans-after-an-open-one.
+**The order now** (agreed with the orchestrating session, since the machine was overloaded, 156 on 32 CPUs):
+the patch and parser-panic-ends-nothing first, then deep-line-costs-little, then tex-colours and
+pictures-in-the-viewer. At most two agents that build at a time, each with `-j 6`, 6 test threads and one
+cargo command at a time; no conclusion from a test of time under load.
 
-**In progress: tex-colours** (3 pts), `../pathlamp-wt/tex-colours`, on top of
-formulas-in-the-model: the contract is in; since 07:48 an opus test writer.
+**In progress for the patch 0.2.1:** branch `patch-021-markdown` in `../pathlamp-wt/patch-021`, tip
+`2c2a56c1`, from `release-0.2.1` (`f47b48d3`), which belongs to the orchestrating session. Implemented, the
+diff read. A table of very many missing cells: 94c044d9 and 57341b9b from `main`, and a limit of 500,000
+missing cells for a document; the table past it is text, with a notice. At most 16 marks of containers on a
+line: with 32, files of 1 MB ran out of 8 GB in 22 of 156 runs, with 16 in none. `622897a6` and `ef158adb`
+do not compile alone (`65488c8a` repairs them); neither is a red commit. Since 09:34 the `red` of its twelve
+commits (`../pathlamp-wt/patch-red`) and an opus review (`../pathlamp-wt/patch-review`, `-base`). Then the
+orchestrating session joins it, takes e4c0acec (CSV) itself and runs the `ci`. 300 kB of very short lines take
+1 GB in 0.2.x and 184 MB in `main`: no story, and the notice does not claim it.
 
-**In progress: pictures-in-the-viewer** (5 pts), `../pathlamp-wt/pictures-view`:
-implemented (`2ec92fd3`; 7,552 tests, the PTY tests twenty times), the loop's diff read,
-`main` merged in (`ef0fcdf4`). `lifecycle.rs` is not touched. Since 07:26 an opus review,
-with random walks against `main` and a look in kitty and zellij under Xvfb
-(`../pathlamp-wt/pictures-review` and `-main`). `red` for the eight of the tests runs in
-`../pathlamp-wt/two-red`; left: `b32dc6b6`, `c0a460b6`, `a5955c90`. Then: mends, `ci`,
-**stress** with a time limit, merge.
+**In progress: parser-panic-ends-nothing** (3 pts, release 5, done by this session),
+`../pathlamp-wt/parser-net`, at `1814c000` with `main` merged in. `red` 10 of 10. The opus review says merge;
+since 09:25 its implementer mends four findings: formulas and emphasis read a stand-in as a letter; the older
+"never panics" tests must look at `parse_failed`; the message is lost behind an open prompt; it stays after
+`ctl nav.back`. Then `red` for the new ones, `ci`, merge. After it **deep-line-costs-little** (release 5).
+Both come before any push of `main`.
 
-**In progress beside them: parser-panic-ends-nothing** (3 pts, release 5, taken over by this
-session on 2026-12-27), `../pathlamp-wt/parser-net`, from `main`. A line of markdown makes
-comrak 1.4 panic, which ends the viewer. 0.2.0 (comrak 0.55) does not have that fault. The
-contract, the study and the tests are in (34 red in five commits, `c4ee8cad` to `39033897`);
-since 07:18 an opus implementer. The net and the mend of the cause are separate commits.
-Then an opus review. `red` for it and for pictures-in-the-viewer runs since 07:18
-(`../pathlamp-wt/two-red`). **Nothing of it
-goes into the patch 0.2.1** (studied: 0.2.0 has no such panic). What 0.2.0 has instead, and
-`main` not: a small table with a wide header takes gigabytes (mended on `main` by
-table-of-missing-cells), and a line of 300 kB of `>` is not read in 30 s (mended by comrak 1); this
-session patches both. No report to comrak's author before 0.2.1 is
-published, `main` is mended and Andreas has read the text (P125).
+**Paused: tex-colours** (3 pts), `../pathlamp-wt/tex-colours`. Contract, tests (`red` 4 of 4) and an opus
+implementer who waits to be woken. The highlighter gets the formula's own opening sign before the TeX. Then
+the diff, an opus review, `main` merged in, `ci`.
 
-**In progress for the patch 0.2.1:** branch `patch-021-markdown` in `../pathlamp-wt/patch-021`, from
-`release-0.2.1` (`f47b48d3`), which itself belongs to the orchestrating session; it runs the `ci` of
-the patch. (1) The table that takes gigabytes: 94c044d9 (markdown) and 57341b9b (layout) are taken
-over from `main` with their red commits; e4c0acec, the same fault in CSV files, is left to the
-orchestrating session. And a limit of 500,000 missing cells for a
-document before the parser sees it, since comrak 0.55's own tree is what takes most. (2) A long
-line of `>`: at most 16 marks of containers on a line, the rest is text (real files have at most 6);
-the rule is at the head of `nesting_limit.rs`. The tests are in (13 commits, `d33705b5` to
-`b988465d`); since 07:36 an opus implementer. Then an opus review, `red`, and the orchestrating
-session takes the branch.
-Measured before the mends, 107 patterns to 4 MB and 28 nestings to 100,000 levels, 8 GB and 30 s at most:
-105 patterns end, the slowest in 10.3 s; the table of 50 kB is out of memory, `>` of 1 MB does not end;
-no nesting crashes. On `main` too a line of `> - ` takes much (1 GB for 100 kB): the story
-deep-line-costs-little in release 5 brings the limit there.
+**Paused: pictures-in-the-viewer** (5 pts), `../pathlamp-wt/pictures-view`, tip `2b6fc4d0`. `red` 11 of 11, the
+opus review says merge, its three findings are mended and that diff is read: a signal from outside waits for
+one chunk of a picture (6.5 s before, 0.4 s now), a terminal left with `O_NONBLOCK` is waited for, a virtual
+client does not spin. Left: the suites of pathlamp-term and -platform; ten times the PTY tests (`pictures`,
+`lifecycle`, `suspend`, `cell_size_after_suspend`, `answers_at_the_end`, `alternate_screen`, `picture_output`);
+an opus look at the lock (`Wish`, `lock_to_send`), and at four of 120 random moments that failed at a load of
+200, the alternate screen never entered, a slow start being the likely and unproven cause; `red` for `a96f2896`,
+`5ba01687` and `fd822813`; `main` merged in, `ci`, **stress** with a time limit, merge.
 
-**Next, in order** (dependencies allow it, and the first three wait for no answer): tex-colours,
-pictures-in-the-viewer (stress), room-for-pictures, formula-svg, formula-bitmaps, mathematics (the first
+**No test may reach a real pane.** Claude's shells run in Andreas's zellij and have its variables. On
+2026-12-26 and 27 random walks of two reviews pressed `S`, the send key, and pasted test text into at least one
+real pane. Every probe, test run, `ci`, `red` and `stress` is started without `ZELLIJ*`, `TMUX*` and
+`KITTY_*` (`env -u …`), and every brief says so. The story tests-reach-no-real-pane (the session of release 5)
+makes `xtask` do it.
+
+**Next, in order** (none waits for an answer), after those above: room-for-pictures, formula-svg, formula-bitmaps, mathematics (the first
 picture a reader sees; stress, and Andreas's look in kitty and zellij), formula-in-a-paragraph,
 inline-formulas, images-in-the-terminal, mermaid-as-pictures; then the mutants of the milestone. The other
 parts of 0.4 are core 6 (the technical debt), tui 10 and tui 13. Each story is adjusted against the code
@@ -94,7 +85,7 @@ What was decided is in each story. If 0.4 is to be shorter, formula-in-a-paragra
   the test programs the commit changed, one to five minutes each. A `ci` takes some 15
   minutes with its build.
 * **One full build at a time over all sessions**, by message. None is started under
-  120 GB free, 60 GB are kept; a build folder with the whole viewer is 55 to 60 GB: delete
+  120 GB free, 60 GB are kept; a build folder with the whole viewer is 55 to 60 GB, one of `red` up to 114: delete
   it when a worktree is idle.
 * `main` is merged in before the `ci`, never rebased. Two finished stories may share a
   branch and a `ci`.
@@ -105,7 +96,7 @@ What was decided is in each story. If 0.4 is to be shorter, formula-in-a-paragra
 
 **Demos that wait for Andreas** (outside git, the orchestrating session has the list):
 larger arrows and the light theme; `=` and its memory; copying a diagram; a
-search into a diagram, with the colours of `=`.
+search into a diagram, with the colours of `=`; formulas known as formulas, and their colour.
 
 **Stress, soak and mutants** are allowed while Andreas is away, one heavy job at a time.
 
@@ -127,7 +118,8 @@ Answered on 2026-12-27: `ttf-parser` may be excepted, so formula-svg waits for n
 Faults in mathra and comrak are reported from Andreas's account, but he reads each text first, and
 the orchestrating session puts them forward; this session writes the texts and sends nothing (P125).
 The one to mathra's author suggests `skrifa`. Nothing about a fault that 0.2.x or `main` still has
-before 0.2.1 is published and `main` is mended.
+before 0.2.1 is published and `main` is mended. Both texts are written (outside git), and Andreas has said
+ok to them; the one to comrak waits for the two things above.
 
 ## Kept from the study
 

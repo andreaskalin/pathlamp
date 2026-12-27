@@ -176,10 +176,11 @@ fn the_symbol_index_leaves_them_out() {
     }
 }
 
-/// A search with a document open asks first whether an ignored directory
-/// holds the document, which reads the rules another way
-/// (`ignored_ancestor`), before the command answers. The files from the
-/// project's root down to the document are read there.
+/// The job of a search with a document open looks first whether an
+/// ignored directory holds the document, which reads the rules another
+/// way (`ignored_ancestor`). The files from the project's root down to
+/// the document are read there. Nothing need be said before the job has
+/// finished: a batch that ends sooner has no answer either.
 #[test]
 fn a_search_from_a_document_leaves_them_out() {
     for &behind in Behind::REFUSED {
@@ -187,11 +188,11 @@ fn a_search_from_a_document_leaves_them_out() {
             let mut project = project();
             let path = project.put(name, behind);
             let document = project.root.join("sub/b.rs");
-            let (answers, ended) = project.batch(&[
+            let (result, ended) = project.batch_with_job(&[
                 ("doc.open", json!({ "path": document })),
                 ("search.tree", json!({"pattern": "main"})),
             ]);
-            assert!(answers[1]["error"].is_null(), "{}", answers[1]);
+            assert_eq!(paths_in(&result["files"]), found_without(&[name]));
             project.assert_no_pipe_was_opened();
             ended.assert_names_once(&path);
         }
