@@ -16,7 +16,7 @@ were open then and are done now: the plan's checkboxes and
 (Ctrl-Z and `fg` in quick succession could leave the viewer running without the terminal for good, 42 of 2,560
 random runs; none now), **copy-refused-in-vte** (GNOME Terminal and Ptyxis drop a copy, and pathlamp says so
 now), **table-measured-without-layout** (a CSV file of 5 MB: first drawing 3.2 s, now 1.7; a sideways scroll
-1.4 s, now 0.02), fmt-in-parts (the session of 0.4). That session also merged markdown-as-written,
+1.4 s, now 0.02, but for the first), fmt-in-parts (the session of 0.4). That session also merged markdown-as-written,
 format-choice-kept and diagram-arrows. A test of the send key failed once at a load above 300: it did not count
 the pause before a key is held; mended, and 80 runs under load passed.
 
