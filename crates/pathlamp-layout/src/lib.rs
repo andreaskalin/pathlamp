@@ -135,6 +135,7 @@ mod wrap;
 
 pub use code::{CodeLine, code_line, code_lines};
 pub use heights::{BlockHeight, Heights, heights, heights_blocks};
+pub use inline::span_class;
 pub use map::{Cell, LineUnit, PositionMap};
 /// A run's [`Run::style`], the model's span style.
 pub use pathlamp_model::SpanStyle;
