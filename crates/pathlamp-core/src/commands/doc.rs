@@ -357,7 +357,9 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              baseline. What is not drawn has `block` and the `reason`: \
              `unsupported`, a kind of diagram that is not drawn as text, a \
              formula in a build without the feature `pictures`, or a block \
-             that is not drawn as `as` asks; `invalid`; `too_large`; or, for \
+             that is not drawn as `as` asks; `invalid`, for a formula also a \
+             command that is not drawn and a macro that is more than an \
+             abbreviation; `too_large`; or, for \
              a diagram, `too_narrow`, with a width in `needs` that is \
              enough. Error 1002 (doc.not_a_diagram) for a block that is \
              neither, 1001 (doc.block_not_found) for an id the document \

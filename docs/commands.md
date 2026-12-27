@@ -312,12 +312,12 @@ Result: object
 
 Layer: primitive · Stability: unstable
 
-Draws the diagram of a code block in the language `mermaid` as rows of text no wider than `width`, by a job of any size of diagram. The job's result is `block`, `width` (what the widest row takes) and `rows`, each a list of runs with their `text` and `role` (`node`, `edge`, `label`, `group` or `blank`); or `block` and the `reason` why it is not drawn: `unsupported`, a kind of diagram that is not drawn as text; `invalid`; `too_large`; or `too_narrow`, with a width in `needs` that is enough. Error 1002 (doc.not_a_diagram) for a block that is not such a code block, 1001 (doc.block_not_found) for an id the document does not have.
+Draws a block by a job of any size of block: the diagram of a code block in the language `mermaid` as rows of text no wider than `width`, or a formula (a `math` block) as an SVG. The job's result for a diagram is `block`, `width` (what the widest row takes) and `rows`, each a list of runs with their `text` and `role` (`node`, `edge`, `label`, `group` or `blank`); for a formula it is `block`, `svg` (outlines in `currentColor`, but for the colours the formula itself names, with no text, script or reference to anything outside it) and its size in em, `width`, `height` and `depth`, the part of `height` below the baseline. What is not drawn has `block` and the `reason`: `unsupported`, a kind of diagram that is not drawn as text, a formula in a build without the feature `pictures`, or a block that is not drawn as `as` asks; `invalid`, for a formula also a command that is not drawn and a macro that is more than an abbreviation; `too_large`; or, for a diagram, `too_narrow`, with a width in `needs` that is enough. Error 1002 (doc.not_a_diagram) for a block that is neither, 1001 (doc.block_not_found) for an id the document does not have.
 
 | Parameter | Required | Type | Default | Description |
 | --- | --- | --- | --- | --- |
 | `as` | no | one of `text`, `svg` | - | What to draw the block as. Default what it can be: `text` for a diagram, `svg` for a formula; the other of the two gives the reason `unsupported`. |
-| `block` | yes | string | - | The id of the code block, as `doc.blocks` gives it. |
+| `block` | yes | string | - | The id of the block, as `doc.blocks` gives it. |
 | `glyphs` | no | one of `unicode`, `ascii` | - | What the diagram is drawn with. Default `unicode`. |
 | `path` | no | string | - | The file the block is in; `-` is standard input. Omitted: the current document. |
 | `width` | no | integer | - | The most cells a row may take. Default 80. |
