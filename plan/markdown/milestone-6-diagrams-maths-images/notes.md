@@ -1,6 +1,6 @@
 # Notes of milestone 6: diagrams, mathematics and images
 
-## Where the work is (2026-12-26, 23:40)
+## Where the work is (2026-12-27, 00:50)
 
 * **Three sessions work at the same time.** One orchestrates pathlamp and
   collects questions for Andreas ("Pathlamp session orchestration"). One runs the bug queue of 0.3
@@ -22,13 +22,21 @@
   contract and the tests are in (27 red, 5 guards, `246d4116` to `c88ae3ab`),
   read by the orchestrator. By characters a drawing is its block, by lines it
   is whole lines of the file, the prefix of a quote or a list included.
-  Implemented (`e42d897b`) and read. After the three: `red` (`239cbdac`,
-  `c539f0de`, `57d701e9`, `19992624`, `82d9f2a8`, `c88ae3ab`, `74bb04b4`), `ci`,
-  merge.
+  Implemented (`e42d897b`) and read; `red` 7 of 7. The `ci` at `82b4917a`
+  (00:30) failed on one test only, the length of rustfmt's command line on
+  Windows: pathlamp-tui has too many test files. So **fmt-in-parts** (release
+  5, 1 pt) goes first, in `../pathlamp-wt/fmt-in-parts`: the red commit
+  `c53bde4f` is the orchestrator's, a sonnet agent implements. Then `main` into
+  mermaid-copy, `ci` for both, merge, ticks, the demo.
 * **In progress: mermaid-source** (a search opens the drawing its match is in),
-  `../pathlamp-wt/mermaid-source`, on top of mermaid-copy. The contract is in;
-  since 23:37 an opus test writer. Settled: a block stays open until
-  `search.clear` or another document, also over a new search.
+  `../pathlamp-wt/mermaid-source`, on top of mermaid-copy. The contract and the
+  tests are in (42 red, 5 guards, `5c827497` to `c7bc287b`), read by the
+  orchestrator. A block stays open until `search.clear` or another document,
+  also over a new search; while a search is in progress what only an earlier
+  pattern opened is drawn again. Since 00:50 an opus implementer. Then an opus
+  review.
+* **Next is adjusted:** markdown-source-colours, colours from the parsed
+  document and no job; its contract needs one sentence in the architecture.
 * **How a story goes here:** briefs are kept outside git with the other
   working files; each names the exact cargo prefix, what is not allowed and
   what to report. The `red` helper takes one range: run it once for each commit
