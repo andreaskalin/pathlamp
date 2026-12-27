@@ -12,6 +12,12 @@ were open then and are done now: the plan's checkboxes and
 
 ## Sessions
 
+**2026-12-27, early morning. Long records of a CSV file, and `render` in little memory.** Merged:
+**further-rows-of-a-record** (`j`, `n`, a click, a mark and `Y` go by the row one sees in a field of many lines)
+and **table-rows-as-pieces** (`render` of a CSV file of 5 MB takes 275 MB and not 2.1 GB). process-substitution-opens
+is done and reviewed, not merged yet. **Its review led to a security fault that 0.2.0 has too**
+(project-files-looked-at-first), so nothing is pushed until Andreas has answered.
+
 **2026-12-27, night. Suspends that hold, and large tables open twice as fast.** Merged: **continued-without-a-stop**
 (Ctrl-Z and `fg` in quick succession could leave the viewer running without the terminal for good, 42 of 2,560
 random runs; none now), **copy-refused-in-vte** (GNOME Terminal and Ptyxis drop a copy, and pathlamp says so

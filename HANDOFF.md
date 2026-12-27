@@ -8,7 +8,7 @@ What a session did goes to `plan/journal.md`, one dated entry, newest first. Pro
 
 Updated 2026-12-27, night. **pathlamp 0.2.0 is on crates.io** (tag `v0.2.0`, `936a5e9e`). `main` is
 far ahead of it: the journal of 12-26 has what. The last full `ci`
-passed at `b49e7230`, which is `main` but for `plan/`. The branch
+passed at `b3a01290`, which is `main` but for `plan/`. The branch
 `file-links` is old and stays unmerged (windows-file-links waits for Andreas, P115).
 
 **DO NOT PUSH ANYTHING (from 2026-12-27, 01:10) until Andreas has answered**, neither `main` nor a 0.2.1 branch: a security
@@ -45,24 +45,22 @@ history, `main` merged in, `red` and full `ci`, merge, "Verified" paragraph, pus
 * **Phases 1 to 4 (0.2) are closed.** Phase 5 (0.3) has release 4 (installing without cargo), release 5
   (after 0.2.0; **new findings go there**) and term 6 (platforms) open.
 * **In progress, worktrees in `../pathlamp-wt/`:**
-  * `further-rows` (further-rows-of-a-record): reviewed; three findings are being mended (the new red commits need `red`). Then
-    `ci`, merge. `red` is proven, three of them by hand: `39431836` before them left a unit test module that does not compile (say so in the story).
-  * `table-pieces` (table-rows-as-pieces): **done**, read; left: `red` (its 8 commits), a `ci` with the others, merge.
+  * `large-tables` (large-tables-open): a test writer is at work.
   * A mutation test of pathlamp-term runs in `mutants`: `untracked/mutants-2026-12-27-term/run.sh`, 14 parts, `progress.txt`; make a file
     `stop` there before a `ci` or a series of `red`, wait for the part to end, and start it again after.
-  * `pipes` (process-substitution-opens): reviewed; four findings are being mended. Then `red`
-    (b5daf330 48c07dda f58c98b8 6fb07733 c5606ea6 483ff33c 97a499e9 3c6204c0), `ci`, merge.
+  * `pipes` (process-substitution-opens): **done**, reviewed, mended and read. Left: `red` (b5daf330 48c07dda f58c98b8 6fb07733 c5606ea6
+    483ff33c 97a499e9 3c6204c0 190aa458 ff9793cc 46988df6 ba71f9c9), `ci` (with the security story), merge; `main` is merged in (3d4c6710).
+  * `red-helper` (red-and-a-new-helper-file): **done** and read; left: `red` (397fc65c bb6db0e2 d16c5625 d2aac536 89187166), a `ci` with others, merge.
   * No report from an agent? See `git log` and `git status` in its worktree, and start a new one on the story file.
-* **Ready to do, release 5:** **project-files-looked-at-first** (security, see above; on top of `pipes`; worktree `project-files`, a
-  test writer is at work); large tables, in this order: large-tables-open,
-  plain-cell-costs-little, wide-cell-beside-many-columns, large-file-parsed-beside-the-loop (a contract to settle);
+* **Ready to do, release 5:** **project-files-looked-at-first** (security, see above; on top of `pipes`; worktree `project-files`, an
+  opus implementer is at work; what a 0.2.1 takes are its first commits, in pathlamp-platform and pathlamp-fs); large tables, in this order: plain-cell-costs-little, wide-cell-beside-many-columns, large-file-parsed-beside-the-loop (a contract to settle);
   long-list-measured, two-letter-hint-cut,
   blank-past-column-65535 (probably mended by wrap-off-in-results: test it),
   code-span-places-crlf, back-to-the-row-in-a-changed-file,
   lower-screen-keeps-cursor, blank-last-line-after-reload,
   heading-letter-over-reload, prompt-over-several-reloads, long-line-reload-cost, click-keeps-the-view,
   undrawn-match-in-a-tall-row, empty-list-asks-its-project, history-pane-current-line, command-line-history-kept, tmux-buffer-left-behind, tab-selects-what-is-seen,
-  copy-ends-with-the-whole-pair, record-leftovers, red-and-a-new-helper-file, page-down-in-a-large-markdown, switch-keeps-the-screen, prompt-over-a-record and filter-key-in-vi (last).
+  copy-ends-with-the-whole-pair, record-leftovers, page-down-in-a-large-markdown, switch-keeps-the-screen, prompt-over-a-record and filter-key-in-vi (last).
 * **Waiting for CI runs:** long-line-budgets-on-runners (five in a row, from the first run on
   `main` after 2026-12-25); tags-hostile-on-runners (five in a row, from run 51637303209); daily-ci-only-after-a-change (one full run, one skipped); continued-without-a-stop (a look in zellij: Andreas);
   stdin-pipe-test-macos (one on an arm64 Mac).
