@@ -21,8 +21,8 @@ use crate::watch::has_file;
 
 mod searching;
 
-pub use searching::is_put_back;
 pub(crate) use searching::{Patience, with_patience};
+pub use searching::{SearchTrail, is_put_back};
 
 /// What a link resolver says about a link's target.
 pub(crate) struct Resolution {

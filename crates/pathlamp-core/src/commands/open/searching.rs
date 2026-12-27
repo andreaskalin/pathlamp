@@ -39,6 +39,25 @@ pub(crate) enum Patience {
     Drawing,
 }
 
+/// What the searches have done, in counts that a client compares with those
+/// it saw last. Not part of the command API.
+#[doc(hidden)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct SearchTrail {
+    /// Which of the searches begun is in progress, one begun over another
+    /// told from that; `None` without a search.
+    pub begun: Option<u64>,
+    /// How often the pattern of a search in progress has become another.
+    pub patterns: u64,
+    /// How many searches were given up, their place given back.
+    pub aborts: u64,
+    /// How many `search.clear` there were.
+    pub clears: u64,
+    /// The generation of the last move to a match, by any `search.*`; `None`
+    /// before the first and after a `search.clear`.
+    pub led: Option<u64>,
+}
+
 /// The kind of the error of a command that was put back; it reaches no
 /// client.
 const PUT_BACK: &str = "search.put_back";

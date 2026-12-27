@@ -19,7 +19,7 @@ use pathlamp_text::WidthOptions;
 
 use crate::commands::{
     self, Closed, Edition, FilledList, KeyFeed, Open, Patience, Previews, Providers, Ran, Register,
-    SocketInfo, SocketSlot,
+    SearchTrail, SocketInfo, SocketSlot,
 };
 use crate::config_files::{ConfigIssue, ConfigLoad};
 use crate::data_outline::DataOutlines;
@@ -539,6 +539,14 @@ impl Session {
     #[doc(hidden)]
     pub fn search_returned(&self) -> Option<u64> {
         self.open().search_returned()
+    }
+
+    /// What the searches have done: a client that shows something for as long
+    /// as a search does sees with it what has changed. Not part of the
+    /// command API.
+    #[doc(hidden)]
+    pub fn search_trail(&self) -> SearchTrail {
+        SearchTrail::default()
     }
 
     /// Puts the location at [`Session::search_location`], as a key typed
