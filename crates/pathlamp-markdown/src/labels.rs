@@ -154,4 +154,20 @@ mod tests {
             assert_eq!(stand_ins.put_back(read), md);
         }
     }
+
+    #[test]
+    fn a_stand_in_is_not_in_the_text_not_as_an_entity_either() {
+        let md =
+            "\u{1}&#2;&#x0003;&#X4;&#0005;&#x6 &#x;&#99999999999;[^\u{c}\u{a0}]:\u{80}&#129;\u{7}";
+        let (read, stand_ins) = StandIns::read(md).unwrap();
+        assert!(read.contains("[^\u{8}\u{82}]:"), "{read:?}");
+        assert_eq!(stand_ins.put_back(read), md);
+    }
+
+    /// The net has such a text then.
+    #[test]
+    fn a_text_with_every_unusual_character_is_left_as_it_is() {
+        let all: String = UNUSUAL[0].iter().cloned().flatten().collect();
+        assert!(StandIns::read(&format!("{all}[^\u{c}]:")).is_none());
+    }
 }
