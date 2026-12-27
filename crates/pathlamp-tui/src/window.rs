@@ -1551,7 +1551,9 @@ impl DocView {
         if self.has_lines && !self.chops() {
             return false;
         }
-        let columns = self.width.saturating_sub(self.gutter) + target.saturating_sub(1);
+        let columns = target
+            .saturating_sub(1)
+            .saturating_add(self.width.saturating_sub(self.gutter));
         let mut lines = self.layout.lines.iter();
         lines.any(|line| is_wider(line, columns))
     }

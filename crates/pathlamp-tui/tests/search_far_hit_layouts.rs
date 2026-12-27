@@ -188,6 +188,19 @@ fn both(width: u16) -> [(u16, bool); 2] {
     [(width, false), (width, true)]
 }
 
+/// The largest number there is means all the way to the right.
+#[test]
+fn no_scroll_goes_past_the_widest_line() {
+    for doc in [csv("wide.csv", &cells()[..20]), chopped(&long_lines())] {
+        let end = |offset: u64| {
+            let mut reader = doc.clone().open();
+            reader.ok("view.hscroll", json!({ "offset": offset }));
+            reader.shown()
+        };
+        assert_eq!(end(u64::MAX), end(1_000_000), "{}", doc.name);
+    }
+}
+
 /// What the view of a document was asked for.
 #[derive(Debug, Clone, Copy, PartialEq)]
 struct Asked {
