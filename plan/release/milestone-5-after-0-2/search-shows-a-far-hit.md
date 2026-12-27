@@ -14,13 +14,15 @@ so that I need not look for it by scrolling sideways.
   beside a frozen first column it is not under that column. A hit in the frozen column needs no scroll.
 * A search from a view that is scrolled sideways, without the column cursor, ends the scroll and lays the place it leaves
   out again (up to 1.4 MB of a wide table): look at both together.
-* **To settle when it is adjusted:** whether the search while it is typed scrolls as well (less and vim do), and what
-  Escape then gives back; what the cursor motions of the column cursor do is not part of this.
+* **Settled 2026-12-27, as less and vim (`incsearch`) do:** the search while it is typed scrolls sideways as well. Escape gives back the view
+  as it was before the prompt, sideways too; Enter keeps what is shown. What the cursor motions of the column cursor do is not
+  part of this.
 
 ## Acceptance criteria
 
 - [ ] `n`, `N`, a search and a jump from a results list to a hit off the screen sideways bring it into view: a table of 250
       columns, a chopped long line, a code block.
+- [ ] So does the search while it is typed; Escape gives back the view as it was, sideways too.
 - [ ] A hit on the screen does not move the view.
 - [ ] The place that is left is not laid out again.
 
