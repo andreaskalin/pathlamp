@@ -212,7 +212,8 @@ impl Project {
     }
 
     /// `pathlamp ARGS` in the project, with `input` on standard input.
-    /// Panics when it has not ended within [`LIMIT`].
+    /// Panics when it has not ended within [`LIMIT`]. Its state and its
+    /// cache are beside the project.
     #[track_caller]
     pub fn pathlamp(&self, args: &[&str], input: &str) -> Ended {
         self.pathlamp_at_home(args, input, None)
@@ -221,6 +222,18 @@ impl Project {
     /// [`Project::pathlamp`] with the home directory `home`.
     #[track_caller]
     pub fn pathlamp_at_home(&self, args: &[&str], input: &str, home: Option<&Path>) -> Ended {
+        self.pathlamp_within(LIMIT, args, input, home)
+    }
+
+    /// [`Project::pathlamp_at_home`] with a time limit of its own.
+    #[track_caller]
+    pub fn pathlamp_within(
+        &self,
+        most: Duration,
+        args: &[&str],
+        input: &str,
+        home: Option<&Path>,
+    ) -> Ended {
         let limit = if cfg!(target_os = "linux") {
             format!("ulimit -c 0 && ulimit -v {ADDRESS_SPACE} && ")
         } else {
@@ -236,6 +249,9 @@ impl Project {
             .current_dir(&self.root)
             .env_remove("PATHLAMP_ROOT")
             .env_remove("PATHLAMP_SOCKET")
+            // Never the reader's own, whatever the home directory is.
+            .env("XDG_STATE_HOME", self.beside("state"))
+            .env("XDG_CACHE_HOME", self.beside("cache"))
             .stdin(Stdio::piped())
             .stdout(File::create(&out).unwrap())
             .stderr(File::create(&err).unwrap());
@@ -245,14 +261,14 @@ impl Project {
         let mut child = Killed(command.spawn().unwrap());
         // A child that was ended by its limit has closed its input.
         let _ = child.0.stdin.take().unwrap().write_all(input.as_bytes());
-        let give_up = Instant::now() + LIMIT;
+        let give_up = Instant::now() + most;
         let status = loop {
             if let Some(status) = child.0.try_wait().unwrap() {
                 break status;
             }
             assert!(
                 Instant::now() < give_up,
-                "`pathlamp {}` did not end",
+                "`pathlamp {}` did not end in {most:?}",
                 args.join(" ")
             );
             std::thread::sleep(Duration::from_millis(5));
