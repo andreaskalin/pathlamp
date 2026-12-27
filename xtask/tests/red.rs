@@ -1348,8 +1348,8 @@ fn a_new_file_that_is_not_under_tests_runs_all_tests_beside_a_test() {
     assert_ran("a new build script", ws.check_last(), &ALPHA_ALL);
 }
 
-// A check builds the test programs it runs and no others
-// (red-builds-what-it-runs).
+// A check builds the test programs it runs, and beside them only what
+// one cargo command with their names builds (red-builds-what-it-runs).
 
 /// A package of [`Workspace::of`]: its name, what its manifest says
 /// beside that, and its files with their text.
@@ -1718,35 +1718,9 @@ fn the_test_step_goes_on_building_and_running_every_test_program() {
     assert_eq!(ws.built_in("target"), all);
 }
 
-#[test]
-fn a_changed_integration_test_is_the_one_test_program_built() {
-    let ws = Workspace::marked();
-    ws.assert_runs(&["crates/alpha/tests/first_target.rs"], &["alpha_first"]);
-    // `beta` has a test of the same name.
-    assert_eq!(ws.built(), ["alpha_first"]);
-}
-
-#[test]
-fn a_file_under_src_builds_the_unit_test_programs_of_its_package_only() {
-    let ws = Workspace::marked();
-    ws.assert_runs(&["crates/alpha/src/lib.rs"], &ALPHA_UNIT_AND_DOC);
-    assert_eq!(ws.built(), ["alpha_bin_unit", "alpha_lib_unit"]);
-}
-
-#[test]
-fn any_other_file_builds_the_test_programs_of_its_package_only() {
-    let ws = Workspace::marked();
-    ws.assert_runs(&["crates/alpha/tests/common/mod.rs"], &ALPHA_ALL);
-    let mut all: Vec<_> = ALPHA_ALL
-        .into_iter()
-        .filter(|m| !m.ends_with("_doc"))
-        .collect();
-    all.sort();
-    assert_eq!(ws.built(), all);
-}
-
-#[test]
-fn a_commit_in_two_packages_builds_what_each_package_chooses() {
+/// [`Workspace::marked`], where the second test of `beta` has a name of
+/// its own, `of_beta`.
+fn with_a_name_of_its_own() -> Workspace {
     let ws = Workspace::marked();
     fs::remove_file(ws.0.path().join("crates/beta/tests/second_target.rs")).unwrap();
     ws.write(
@@ -1754,14 +1728,65 @@ fn a_commit_in_two_packages_builds_what_each_package_chooses() {
         &ws.test("beta_second", false),
     );
     ws.commit("core: beta has a test of a name of its own");
+    ws
+}
+
+/// All test programs of `chosen` are built, and beside them at most
+/// those of `beside`: cargo is given the names of targets and not of
+/// packages, so that it unites the features of the whole workspace.
+fn assert_built(ws: &Workspace, chosen: &[&str], beside: &[&str]) {
+    let built = ws.built();
+    for mark in chosen.iter().filter(|m| !m.ends_with("_doc")) {
+        assert!(built.contains(mark), "{mark} is not built: {built:?}");
+    }
+    for mark in &built {
+        assert!(
+            chosen.contains(mark) || beside.contains(mark),
+            "{mark} is built for {chosen:?}: {built:?}"
+        );
+    }
+}
+
+#[test]
+fn a_changed_integration_test_builds_the_tests_of_its_name_only() {
+    let ws = with_a_name_of_its_own();
+    ws.assert_runs(&["crates/alpha/tests/first_target.rs"], &["alpha_first"]);
+    assert_built(&ws, &["alpha_first"], &["beta_first"]);
+}
+
+#[test]
+fn a_changed_integration_test_of_a_name_of_its_own_is_the_one_program_built() {
+    let ws = with_a_name_of_its_own();
+    ws.assert_runs(&["crates/beta/tests/of_beta.rs"], &["beta_second"]);
+    assert_built(&ws, &["beta_second"], &[]);
+}
+
+#[test]
+fn a_file_under_src_builds_unit_test_programs_only() {
+    let ws = with_a_name_of_its_own();
+    ws.assert_runs(&["crates/alpha/src/lib.rs"], &ALPHA_UNIT_AND_DOC);
+    assert_built(&ws, &ALPHA_UNIT_AND_DOC, &["beta_lib_unit"]);
+}
+
+#[test]
+fn any_other_file_builds_no_test_of_another_name_than_those_of_its_package() {
+    let ws = with_a_name_of_its_own();
+    ws.assert_runs(&["crates/alpha/tests/common/mod.rs"], &ALPHA_ALL);
+    assert_built(&ws, &ALPHA_ALL, &["beta_lib_unit", "beta_first"]);
+}
+
+#[test]
+fn a_commit_in_two_packages_builds_what_each_package_chooses() {
+    let ws = with_a_name_of_its_own();
+    let chosen = ["alpha_renamed", "beta_second"];
     ws.assert_runs(
         &[
             "crates/alpha/tests/odd_file.rs",
             "crates/beta/tests/of_beta.rs",
         ],
-        &["alpha_renamed", "beta_second"],
+        &chosen,
     );
-    assert_eq!(ws.built(), ["alpha_renamed", "beta_second"]);
+    assert_built(&ws, &chosen, &[]);
 }
 
 #[test]
