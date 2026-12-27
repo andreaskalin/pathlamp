@@ -10,6 +10,7 @@
 //! * `counted`: how many rows are laid out, for a table and one of 8 times
 //!   the rows.
 //! * `far_down`: what a window far below the header shows and says of it.
+//! * `rows_without_text`: the line a motion goes on from in such a run.
 //! * `runs`: the column cursor over runs of records without text.
 //! * `runs_counted`: how many pieces are laid out to cross one.
 
@@ -17,6 +18,7 @@ mod counted;
 mod far_down;
 mod files;
 mod property;
+mod rows_without_text;
 mod runs;
 mod runs_counted;
 

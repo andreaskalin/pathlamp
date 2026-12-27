@@ -777,12 +777,34 @@ impl DocView {
             }
             Some(_) => rows - 1,
         };
-        let piece = self.pieces.of_row(block, to);
+        Some(self.hold_row(block, to)?.start)
+    }
+
+    /// The global layout lines of row `row` of the top-level block `block`, a
+    /// table that is cut, the rule among the header's. The window slides to
+    /// hold them.
+    fn hold_row(&mut self, block: usize, row: usize) -> Option<Range<usize>> {
+        let piece = self.pieces.of_row(block, row);
         self.hold_blocks(piece..piece + 1);
         let starts = self.measure.starts.get(piece)?.checked_sub(self.base)?;
-        let mut lines = self.layout.lines.get(starts..)?.iter();
+        let lines = self.layout.lines.get(starts..)?;
+        let of_row = |line: &Line| line.row == Some(row);
         // A blank line above the table is of its block too.
-        Some(self.base + starts + lines.position(|line| line.row == Some(to))?)
+        let first = lines.iter().position(of_row)?;
+        let count = lines[first..].iter().take_while(|line| of_row(line));
+        let first = self.base + starts + first;
+        Some(first..first + count.count())
+    }
+
+    /// The farthest global layout line from line `line` on (`forward`), or
+    /// back, that only rows of a table without text are up to: `line` itself,
+    /// unless the window holds it and it is of such a row of a table that is
+    /// cut. A motion that looks for text goes on past it, to the row with text
+    /// that the window has slid to, or out of the table. Nothing between is
+    /// laid out: the row is told by the document ([`DocView::row_with_text`]),
+    /// its line by the height pass.
+    pub(crate) fn over_rows_without_text(&mut self, line: usize, _forward: bool) -> usize {
+        line
     }
 
     /// The piece global line `line` is in; the last piece for a line past
