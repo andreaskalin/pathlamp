@@ -26,6 +26,13 @@ impl StandIns {
         Some(stand_in)
     }
 
+    /// Puts what stands for it in the place of each byte of `text` at `places`
+    /// that something stands for.
+    #[allow(dead_code)]
+    pub(crate) fn put_in(&self, text: &mut String, places: &[usize]) {
+        let _ = (text, places);
+    }
+
     /// Puts back in `text` what is written.
     pub(crate) fn put_back(&self, text: String) -> String {
         if self.0.is_empty() {

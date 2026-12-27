@@ -123,6 +123,8 @@ mod forced;
 mod formulas;
 mod inlines;
 mod labels;
+#[allow(dead_code)]
+mod limit;
 mod links;
 mod net;
 mod outline;
