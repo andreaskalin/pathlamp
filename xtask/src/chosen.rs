@@ -68,6 +68,8 @@ fn is_unit(kind: &str) -> bool {
 
 pub fn choose(changes: &[Change], packages: &[Package], targets: &[Target]) -> Choice {
     let mut choice = Choice::default();
+    // The packages of the helpers passed over.
+    let mut passed = BTreeSet::new();
     for change in changes {
         let Some(package) = owner(&change.file, packages) else {
             continue;
@@ -86,6 +88,7 @@ pub fn choose(changes: &[Change], packages: &[Package], targets: &[Target]) -> C
             continue;
         }
         if change.status == Status::Added && in_tests && tests.is_empty() {
+            passed.insert(package.name.clone());
             continue;
         }
         if change.status == Status::Deleted
@@ -97,6 +100,9 @@ pub fn choose(changes: &[Change], packages: &[Package], targets: &[Target]) -> C
             choice.units.insert(package.name.clone());
         }
         choice.tests.extend(tests);
+    }
+    if choice.is_empty() {
+        choice.all.extend(passed);
     }
     choice
 }
