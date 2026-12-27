@@ -53,7 +53,10 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              git's output was cut at 64 MiB. No git on PATH, or a \
              directory in no repository, ends the job with 1004 \
              `git.unavailable` (`reason` `missing` or `not_a_repository`); \
-             any other failure of git with 1000 `git.failed`.",
+             any other failure of git with 1000 `git.failed`. A git that gets \
+             no further, at a named pipe in the place of a file of the \
+             project for instance, is ended, and the job ends with 1005 \
+             `git.timeout`.",
         ),
         |context: &mut Context<'_, Open>, _: StatusParams| {
             let dir = git::directory(context);

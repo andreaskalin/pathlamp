@@ -383,6 +383,12 @@ any project. Programs that your own configuration names do run, such as
 Git LFS. A filter that only the project's configuration names is left
 out. A diff may then show a short pointer in the place of a large file.
 A program that you run yourself, `git` too, is not covered.
+
+A project can also have a file that git waits for without end, a named
+pipe. pathlamp ends a git that gets no further for 30 seconds and says so;
+the changed lines are then not marked until a git command has succeeded
+there. A git that is only slow is not ended, and one that waits for a
+program of your own, such as Git LFS, gets ten minutes.
 More is in `docs/configuration.md`, under "Git".
 
 ## Copying
