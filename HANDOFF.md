@@ -8,7 +8,7 @@ What a session did goes to `plan/journal.md`, one dated entry, newest first. Pro
 
 Updated 2026-12-27, night. **pathlamp 0.2.0 is on crates.io** (tag `v0.2.0`, `936a5e9e`). `main` is
 far ahead of it: the journal of 12-26 has what. The last full `ci`
-passed at `b49e7230`, which is `main` but for `plan/`. The branch
+passed at `b3a01290`, which is `main` but for `plan/`. The branch
 `file-links` is old and stays unmerged (windows-file-links waits for Andreas, P115).
 
 **DO NOT PUSH ANYTHING (from 2026-12-27, 01:10) until Andreas has answered**, neither `main` nor a 0.2.1 branch: a security
@@ -45,10 +45,7 @@ history, `main` merged in, `red` and full `ci`, merge, "Verified" paragraph, pus
 * **Phases 1 to 4 (0.2) are closed.** Phase 5 (0.3) has release 4 (installing without cargo), release 5
   (after 0.2.0; **new findings go there**) and term 6 (platforms) open.
 * **In progress, worktrees in `../pathlamp-wt/`:**
-  * `batch` (branch batch-three): further-rows-of-a-record (reviewed, mended) and table-rows-as-pieces, both done and read. Left: `red`
-    (85eed8d4 94e63773 857f8e62 40d86ee1 3789ae53 27850a7d 3aa94f7a 3914c6cb 74874e62 fdea8d35; three of further-rows, 55f26454 d427a483
-    e2f34858, are proven by hand, for `39431836` before them left a unit test module that does not compile), `ci`, merge.
-  * `large-tables` (large-tables-open, on top of `batch`): a test writer is at work.
+  * `large-tables` (large-tables-open): a test writer is at work.
   * A mutation test of pathlamp-term runs in `mutants`: `untracked/mutants-2026-12-27-term/run.sh`, 14 parts, `progress.txt`; make a file
     `stop` there before a `ci` or a series of `red`, wait for the part to end, and start it again after.
   * `pipes` (process-substitution-opens): **done**, reviewed, mended and read. Left: `red` (b5daf330 48c07dda f58c98b8 6fb07733 c5606ea6

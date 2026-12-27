@@ -38,15 +38,19 @@ so that it can be used in a pipe.
 
 ## Acceptance criteria
 
-- [ ] Any split of the pieces, with or without a window before, put together is `layout`; so are the
+- [x] Any split of the pieces, with or without a window before, put together is `layout`; so are the
       heights (property: rows without text, short rows, quoted line breaks, blank lines between records).
-- [ ] Every window with a part of a table has its entry, once.
-- [ ] To lay one piece out allocates the same, within a tenth, in a table of N rows and of 8N.
-- [ ] `render` prints what it did, byte for byte, plain and in colour, for CSV, markdown and source, and
+- [x] Every window with a part of a table has its entry, once.
+- [x] To lay one piece out allocates the same, within a tenth, in a table of N rows and of 8N.
+- [x] `render` prints what it did, byte for byte, plain and in colour, for CSV, markdown and source, and
       quit-if-one-screen decides as before.
-- [ ] The peak memory of `render` of a CSV file is at most 1.5 times that of its document.
+- [x] The peak memory of `render` of a CSV file is at most 1.5 times that of its document.
 
 ## Execution notes
 
 * **Crates:** pathlamp-layout, pathlamp. **Split roles** (P100).
 * **Points:** 5. **Model:** opus.
+
+**As built:** `pieces_with_tables` cuts a table and holds its plan; `layout_in_parts` lays a document out a part at a time, and `render` uses it.
+
+**Verified 2026-12-27:** 8 red commits proven. `render` of 5 MB, the same output: a CSV file 2.9 s and 2.1 GB, now 2.1 s and 275 MB; markdown 4.7 s and 2.4 GB, now 1.6 s and 576 MB. No review of its own: what is drawn is held by properties and pins. Full `ci` of both at b3a01290: passed at the first try, 1,161 test programs.

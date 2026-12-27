@@ -48,12 +48,16 @@ so that a long record is read like any other text.
 
 ## Acceptance criteria
 
-- [ ] The five above, each by a command test with the example, and by a click through the mouse.
-- [ ] A record written over several source lines and the same with spaces for its breaks behave alike under
+- [x] The five above, each by a command test with the example, and by a click through the mouse.
+- [x] A record written over several source lines and the same with spaces for its breaks behave alike under
       random motions, searches, clicks, marks and copies (property).
-- [ ] Markdown, source files and CSV files without breaks behave as before.
+- [x] Markdown, source files and CSV files without breaks behave as before.
 
 ## Execution notes
 
 * **Crates:** pathlamp-tui. **Split roles** (P100). After csv-breaks-and-quotes, before large-tables-open.
 * **Points:** 5. **Model:** opus.
+
+**As built:** `crates/pathlamp-tui/src/line_source.rs` answers what a layout line shows of the source, and everything that asked the line itself asks there.
+
+**Verified 2026-12-27:** The red commits proven, three of them by hand (55f26454 d427a483 e2f34858: `xtask red` refuses them, for 39431836 before them left a unit test module that does not compile). Opus review against `main`: some 20,000 random steps without a difference outside of table rows; two regressions in where `v` begins and an older fault of `=` mended. The reader's keys cost at most 0.35 ms in 100,000 records. Full `ci` of both at b3a01290: passed at the first try, 1,161 test programs.
