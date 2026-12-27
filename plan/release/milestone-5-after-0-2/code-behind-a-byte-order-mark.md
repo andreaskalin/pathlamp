@@ -18,7 +18,8 @@ so that Python and YAML are shown as they are.
 
 - [ ] A fence, an indented block of code and a `math` fence behind a byte order mark have the
       indent they have without it, in the rendered view and with `render`.
-- [ ] What is copied from such a block is what is written, without the mark.
+- [ ] What is copied from the code of such a block has its indent. (That the first line of a file is copied with the mark is
+      [first-line-copied-without-its-mark](first-line-copied-without-its-mark.md).)
 
 ## Execution notes
 
