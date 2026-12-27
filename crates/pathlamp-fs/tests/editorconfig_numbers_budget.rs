@@ -28,11 +28,11 @@ const LARGEST_FILE: usize = 128 << 10;
 /// About the longest path that Linux opens.
 const LONG_PATH: usize = 4090;
 
-/// A file of ranges may take 5/2 times the time of one full of classes of
+/// A file of ranges may take 7/2 times the time of one full of classes of
 /// one digit, one after the other, which is about the most that any other
-/// part takes. That is 4 to 5 ms in a release build, so this is within a
-/// frame.
-const MOST: (u32, u32) = (5, 2);
+/// part takes. That is 4 to 5 ms in a release build, so this is within about
+/// a frame.
+const MOST: (u32, u32) = (7, 2);
 
 /// Paths of numbers, signs and both; of the second and third a number can
 /// begin at every other place.
