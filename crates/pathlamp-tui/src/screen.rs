@@ -11,7 +11,7 @@
 //! a hyperlink and writes it. A URI here is a candidate only, and is
 //! never written by this crate. The parts of pictures travel beside the
 //! buffer too; the view cuts them out of the rooms of the document
-//! ([`crate::rooms`]).
+//! (`crate::rooms`).
 
 use pathlamp_term::pictures::Placement;
 use ratatui::buffer::Buffer;

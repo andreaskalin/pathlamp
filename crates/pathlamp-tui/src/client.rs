@@ -17,7 +17,7 @@
 //! Each frame has the whole list of the pictures its screen shows
 //! ([`Frame::pictures`](pathlamp_term::frame::Frame::pictures)), and is
 //! written when only that has changed. The pictures themselves are sent
-//! between the frames ([`Client::send`]). A client whose terminal shows no
+//! between the frames (`Client::send`). A client whose terminal shows no
 //! pictures draws as if there were none.
 //!
 //! The two kinds of client share all of that and differ only in where
