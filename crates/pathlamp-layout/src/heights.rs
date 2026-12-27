@@ -13,7 +13,7 @@
 //! others from a previous result, as
 //! [`layout_blocks`](crate::layout_blocks) does.
 //! [`heights_pieces`](crate::heights_pieces) measures a range of pieces
-//! alone (see [`pieces`](crate::pieces)), for a viewer that measures a
+//! alone (see [`Pieces`](crate::Pieces)), for a viewer that measures a
 //! prefix of the document on demand: a piece
 //! of a long line has its own measure, which has `first_text` only when
 //! the piece starts its block, so a step to the next block does not stop

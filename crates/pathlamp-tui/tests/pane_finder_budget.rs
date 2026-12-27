@@ -21,7 +21,7 @@ use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
 use in_turns::in_turns;
-use pathlamp_core::Session;
+use pathlamp_core::{SendEnv, Session};
 use pathlamp_layout::Glyphs;
 use pathlamp_term::{Overrides, detect};
 use pathlamp_tui::{Client, Event, EventLoop, Size, Viewing};
@@ -60,6 +60,10 @@ fn listing(dir: &Path, count: u64) -> EventLoop {
     fs::write(&document, "line 1\n").unwrap();
     let mut session = Session::with_extensions(&[pathlamp_tui::register]);
     session.set_cache_dir(None);
+    session
+        .state_mut::<SendEnv>()
+        .unwrap()
+        .install(Box::new(|name| std::env::var_os(name)));
     no_watch::unwatched(&mut session);
     let caps = detect(
         &|_| None,

@@ -118,23 +118,43 @@ macro_rules! show_document {
         let whole = std::sync::Arc::clone(&document);
         #[cfg(test)]
         let probe = $view.probe.clone();
+        #[cfg(test)]
+        let source_probe = $view.source_probe.clone();
         $view.document = Some(Box::new(move |width, options: &LayoutOptions| {
             let laid_out = layout(&whole, width, options, glyphs);
             #[cfg(test)]
             if let Some(probe) = &probe {
                 probe(0..whole.blocks.len());
             }
+            #[cfg(test)]
+            if let Some(probe) = &source_probe {
+                probe(0..whole.text.text().len());
+            }
             laid_out
         }));
         let windowed = std::sync::Arc::clone(&document);
         #[cfg(test)]
         let probe = $view.probe.clone();
+        #[cfg(test)]
+        let source_probe = $view.source_probe.clone();
         $view.window_layout = Some(Box::new(
             move |pieces: &pathlamp_layout::Pieces,
                   width,
                   options: &LayoutOptions,
                   range: std::ops::Range<usize>,
                   previous: Option<(&Layout, std::ops::Range<usize>)>| {
+                #[cfg(test)]
+                if let Some(probe) = &source_probe {
+                    let kept = previous.as_ref().map_or(0..0, |(_, kept)| kept.clone());
+                    let ends = |run: std::ops::Range<usize>| {
+                        let first = pieces.piece(&windowed, run.start)?;
+                        let last = pieces.piece(&windowed, run.end - 1)?;
+                        Some(first.bytes.start..last.bytes.end)
+                    };
+                    crate::window::fresh(range.clone(), kept)
+                        .filter_map(ends)
+                        .for_each(|bytes| probe(bytes));
+                }
                 #[cfg(test)]
                 if let Some(probe) = &probe {
                     let kept = previous.as_ref().map_or(0..0, |(_, kept)| kept.clone());
@@ -145,6 +165,13 @@ macro_rules! show_document {
                 pathlamp_layout::layout_pieces(
                     &windowed, pieces, width, options, glyphs, range, previous,
                 )
+            },
+        ));
+        let cut = std::sync::Arc::clone(&document);
+        $view.cutter = Some(Box::new(
+            move |had: Option<&pathlamp_layout::Pieces>, width, options: &LayoutOptions| {
+                let fits = had.is_some_and(|had| had.are_for(width, options, glyphs));
+                (!fits).then(|| pathlamp_layout::pieces_with_tables(&cut, width, options, glyphs))
             },
         ));
         let measured = std::sync::Arc::clone(&document);
@@ -231,7 +258,7 @@ macro_rules! show_document {
                     },
                     glyphs,
                 );
-                let columns = table.rows.iter().map(Vec::len).max().unwrap_or(0);
+                let columns = table.rows.first().map_or(0, Vec::len);
                 let cells = table.rows.get(row).map_or(&[][..], Vec::as_slice);
                 let values = (0..columns)
                     .map(|c| {
@@ -431,9 +458,20 @@ pub(crate) struct DocView {
     /// How often a document was made as it is written; for tests.
     #[cfg(test)]
     pub(crate) made: usize,
+    /// How often the pieces of a document were made; for tests.
+    #[cfg(test)]
+    pub(crate) cuts: usize,
+    /// Whether the view lays out the whole document though it has rows
+    /// ([`DocView::wants_wide`]); for tests that compare a window with it.
+    #[cfg(test)]
+    pub(crate) whole: bool,
     /// Told of every run of blocks laid out ([`Probe`]); for tests.
     #[cfg(test)]
     pub(crate) probe: Option<Probe>,
+    /// Told of the source of every run of pieces laid out ([`Probe`]), in
+    /// bytes, from the next time a document is shown on; for tests.
+    #[cfg(test)]
+    pub(crate) source_probe: Option<Probe>,
     /// Told of every run of blocks the height pass measures, from the
     /// next time a document is shown on ([`Probe`]); for tests.
     #[cfg(test)]
@@ -441,10 +479,12 @@ pub(crate) struct DocView {
     /// The number of pieces of the document shown
     /// ([`DocView::pieces`]): what the window counts.
     pub(crate) blocks: usize,
-    /// The document's top-level blocks as pieces, a long source line
-    /// cut into several (`pathlamp_layout::Pieces`), as the layout
+    /// The document's top-level blocks as pieces, a long source line and a
+    /// long table cut into several (`pathlamp_layout::Pieces`), as the layout
     /// options lay them out: made at the first layout of a document,
-    /// and again when the options start or stop formatting it.
+    /// again when the options start or stop formatting it, and with a table
+    /// that is cut also for another width or options its cells are measured
+    /// by ([`DocView::cut_pieces`]).
     pub(crate) pieces: pathlamp_layout::Pieces,
     /// Whether [`DocView::pieces`] was made for options without a plan
     /// (`view.format` off); `None` before it is made.
@@ -456,6 +496,8 @@ pub(crate) struct DocView {
     /// Lays out a window of the document's pieces ([`crate::window`]);
     /// `None` while there is no document.
     pub(crate) window_layout: Option<crate::window::WindowLayout>,
+    /// Makes the document's pieces; `None` while there is no document.
+    pub(crate) cutter: Option<crate::window::Cutter>,
     /// Measures a range of the document's pieces (the height pass);
     /// `None` while there is no document.
     pub(crate) measurer: Option<crate::window::Measurer>,
@@ -540,12 +582,28 @@ impl DocView {
         Some(record)
     }
 
-    /// Moves the cursor `count` table rows on, with the record view's
-    /// step ([`crate::record::row_step`]) over the lines of the layout,
+    /// Moves the cursor `count` table rows on, by the number of the row in a
+    /// table that is cut ([`DocView::row_steps_on`]), else with the record
+    /// view's step ([`crate::record::row_step`]) over the lines of the layout,
     /// and scrolls just far enough to keep it in `rows` rows with
     /// `margin`. Whether it moved: not when the cursor is not on a table
     /// row or `count` is 0.
     pub(crate) fn step_record_row(&mut self, count: i64, rows: usize, margin: usize) -> bool {
+        let top = self.global_top();
+        let target = self.row_steps_on(count).or_else(|| self.row_steps(count));
+        let Some(target) = target else {
+            return false;
+        };
+        self.reveal_at(top, target, rows, margin);
+        if self.column.is_some() {
+            self.column_to_first_value();
+        }
+        true
+    }
+
+    /// The global layout line that a step of `count` table rows from the
+    /// cursor's goes to, over the lines of the layout.
+    fn row_steps(&self, count: i64) -> Option<usize> {
         let lines = &self.layout.lines;
         let step = row_step(
             lines.len(),
@@ -555,18 +613,11 @@ impl DocView {
             self.windowed && self.window.end < self.blocks,
             self.windowed && self.base > 0,
         );
-        let target = match step {
-            None => return false,
-            Some(Landing::Line(stepped)) => self.base + stepped.line,
-            Some(Landing::After) => self.base + lines.len(),
-            Some(Landing::Before) => self.base - 1,
-        };
-        let top = self.global_top();
-        self.reveal_at(top, target, rows, margin);
-        if self.column.is_some() {
-            self.column_to_first_value();
-        }
-        true
+        Some(match step? {
+            Landing::Line(stepped) => self.base + stepped.line,
+            Landing::After => self.base + lines.len(),
+            Landing::Before => self.base - 1,
+        })
     }
 
     /// The table row the cursor's line shows, the header being 0; `None`
@@ -709,6 +760,7 @@ impl DocView {
         // What lays it out holds it.
         self.document = None;
         self.window_layout = None;
+        self.cutter = None;
         self.measurer = None;
         self.record_layout = None;
         relinked(self.shown.take()?, document)
@@ -928,6 +980,7 @@ impl DocView {
         self.uris.get_mut().clear();
         self.entries.clear();
         self.window_layout = None;
+        self.cutter = None;
         self.measurer = None;
         self.blocks = 0;
         self.pieces = pathlamp_layout::Pieces::default();
@@ -972,7 +1025,7 @@ impl DocView {
     pub(crate) fn lay_out_keeping(
         &mut self,
         width: Option<u16>,
-        kept: Option<crate::window::Kept>,
+        mut kept: Option<crate::window::Kept>,
     ) {
         self.focus = None;
         self.hints = None;
@@ -988,8 +1041,7 @@ impl DocView {
         self.window = 0..0;
         self.layout = Layout::default();
         self.source_lines = 0;
-        self.cut_pieces(&options);
-        if let (Some(document), Some(width)) = (&self.document, width) {
+        if let (Some(_), Some(width)) = (&self.document, width) {
             let numbered = self.numbered && self.source;
             if self.shown_marks().is_some() {
                 self.mark_width = crate::marks::width(numbered);
@@ -1006,7 +1058,8 @@ impl DocView {
                 options.drawings.clear();
             }
             self.source_lines = self.document_lines;
-            if self.wants_wide() {
+            self.cut_pieces(&options, kept.as_mut());
+            if let Some(document) = self.document.as_ref().filter(|_| self.wants_wide()) {
                 self.layout = document(text, &options);
                 self.window = 0..self.blocks;
             } else {

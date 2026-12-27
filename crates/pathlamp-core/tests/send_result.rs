@@ -14,8 +14,8 @@ use std::path::PathBuf;
 use std::process::Command;
 use std::time::Duration;
 
-use pathlamp_core::Session;
 use pathlamp_core::config_files::{ConfigSpec, load};
+use pathlamp_core::{SendEnv, Session};
 use serde_json::{Value, json};
 
 /// Set in the process of its own, to the scratch directory.
@@ -101,13 +101,18 @@ impl Scratch {
     fn session(&self) -> Session {
         let file = self.dir.join("config.toml");
         fs::write(&file, "").unwrap();
-        Session::with_config(
+        let mut session = Session::with_config(
             &[],
             load(ConfigSpec {
                 file: Some(file),
                 ..ConfigSpec::default()
             }),
-        )
+        );
+        session
+            .state_mut::<SendEnv>()
+            .unwrap()
+            .install(Box::new(|name| std::env::var_os(name)));
+        session
     }
 }
 

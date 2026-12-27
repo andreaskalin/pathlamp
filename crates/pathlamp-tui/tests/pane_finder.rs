@@ -19,8 +19,8 @@ use std::process::Command;
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
-use pathlamp_core::Session;
 use pathlamp_core::runtime::{Mouse, MouseButton};
+use pathlamp_core::{SendEnv, Session};
 use pathlamp_layout::Glyphs;
 use pathlamp_term::{Caps, Overrides, detect};
 use pathlamp_tui::{Client, Event, EventLoop, Size, Viewing};
@@ -331,6 +331,10 @@ impl Scratch {
             }),
         );
         session.set_cache_dir(None);
+        session
+            .state_mut::<SendEnv>()
+            .unwrap()
+            .install(Box::new(|name| std::env::var_os(name)));
         assert_eq!(session.config_issues(), []);
         no_watch::unwatched(&mut session);
         let caps: Caps = detect(

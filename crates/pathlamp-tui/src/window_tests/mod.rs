@@ -41,6 +41,8 @@
 //!   of a markdown document come, wherever the reader is, the height
 //!   pass the view keeps is what a fresh one measures, and the top and
 //!   the cursor are where a fresh layout puts them.
+//! * `tables` (large-tables-open): tables of many times the rows of a
+//!   screen, in a view with a window and in one of the whole document.
 //!
 //! **The bound** on the window is [`WINDOW_PER_ROW`] blocks per row of
 //! the screen. The window covers at least two screens above the top line
@@ -70,6 +72,7 @@ mod reload;
 mod reweave;
 mod scrolling;
 mod selection;
+mod tables;
 mod wrap_cost;
 
 use std::ops::Range;

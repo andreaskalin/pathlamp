@@ -9,7 +9,7 @@ mod table_measured_common;
 
 use pathlamp_layout::{
     BlockHeight, BlockMode, Glyphs, Heights, Layout, LayoutOptions, Line, TALL_ROW, TableStage,
-    heights, heights_pieces, layout, pieces,
+    heights, heights_pieces, layout, pieces_with_tables,
 };
 use pathlamp_markdown::parse;
 use pathlamp_text::{AmbiguousWidth, TextStore, width_of};
@@ -54,6 +54,19 @@ fn read_off(case: &Case, laid: &Layout) -> Vec<BlockHeight> {
     measured
 }
 
+/// The measure of a block from those of its pieces, itself for a single one:
+/// a long table is several, which have the first text and the headings of it
+/// in the first.
+fn together(pieces: &[BlockHeight]) -> BlockHeight {
+    let mut whole = pieces[0].clone();
+    for piece in &pieces[1..] {
+        assert_eq!((piece.first_text, piece.heading_starts.len()), (None, 0));
+        whole.height += piece.height;
+        whole.widest = whole.widest.max(piece.widest);
+    }
+    whole
+}
+
 /// `cases` cases, unless `PROPTEST_CASES` says otherwise.
 fn config(cases: u32) -> ProptestConfig {
     let set = std::env::var("PROPTEST_CASES").ok();
@@ -67,8 +80,12 @@ proptest! {
     fn a_table_measures_as_it_is_laid_out(case in any_case()) {
         let (d, w, o, g) = (&case.document, case.width, &case.options, case.glyphs);
         let blocks = read_off(&case, &case.layout());
-        let table = pieces(d, o);
-        prop_assert_eq!(&heights_pieces(d, &table, w, o, g, 0..table.len()), &blocks);
+        let table = pieces_with_tables(d, w, o, g);
+        let measured = heights_pieces(d, &table, w, o, g, 0..table.len());
+        let of_blocks: Vec<_> = (0..d.blocks.len())
+            .map(|block| together(&measured[table.of_block(block)]))
+            .collect();
+        prop_assert_eq!(&of_blocks, &blocks);
         prop_assert_eq!(heights(d, w, o, g), Heights { blocks });
     }
 }

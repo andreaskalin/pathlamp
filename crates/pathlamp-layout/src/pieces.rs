@@ -6,13 +6,12 @@
 //!
 //! A `line` block that is laid out as its source text (a text or source
 //! document's line: not a directory entry, not a line of `text` spans,
-//! and not formatted, which is why [`pieces`] takes the options) and
+//! and not formatted, which is why [`pieces_with_tables`] takes the options) and
 //! whose source is longer than [`PIECE_BYTES`] is several pieces. So is a
-//! table of more than 512 cells or [`PIECE_BYTES`] of source, but only in
-//! the pieces that [`pieces_with_tables`] makes, and not in a list or a
-//! quote, which is one block. Every other block is one piece, the whole block, laid out and measured as
-//! before. Only the cut blocks are stored, so the table of a file of a
-//! million short lines is small.
+//! table of more than 512 cells or [`PIECE_BYTES`] of source, but not in
+//! a list or a quote, which is one block. Every other block is one piece, the
+//! whole block, laid out and measured as before. Only the cut blocks are
+//! stored, so the table of a file of a million short lines is small.
 //!
 //! # Where a line is cut
 //!
@@ -30,8 +29,8 @@
 //!
 //! # Where a table is cut
 //!
-//! Between its rows: a piece is as many of them as fit in 512 cells and
-//! [`PIECE_BYTES`] of source, but at least one, and the first has the
+//! Between its rows: a piece is as many of them, up to 512, as fit in 512
+//! cells and [`PIECE_BYTES`] of source, but at least one, and the first has the
 //! header with its divider. It starts at the text of its first row. A row
 //! without text has no place of its own but the end of the row before, so
 //! that several pieces may start at one offset; a line belongs to the
@@ -93,6 +92,17 @@ pub struct Piece {
     pub first: bool,
 }
 
+/// The row a piece of a table that is cut starts with.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct FirstRow {
+    /// Its index in the table's rows, the header being 0.
+    pub row: usize,
+    /// The last row up to it, itself included, that has text; `None` when none
+    /// has. The piece starts where the text of that row does, or at its end if
+    /// it is a row above.
+    pub text: Option<usize>,
+}
+
 /// A block that is cut: where its pieces start, two or more.
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct Cut {
@@ -110,7 +120,7 @@ struct Cut {
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct Rows {
     /// The first row of each piece.
-    firsts: Vec<usize>,
+    firsts: Vec<FirstRow>,
     /// What each is laid out by.
     planned: Planned,
 }
@@ -118,8 +128,14 @@ struct Rows {
 impl Rows {
     /// The rows of piece `k` of the table `block`.
     fn of_piece(&self, block: &Block, k: usize) -> Range<usize> {
-        let end = self.firsts.get(k + 1).copied();
-        self.firsts[k]..end.unwrap_or(block.rows.len())
+        let end = self.firsts.get(k + 1).map(|first| first.row);
+        self.firsts[k].row..end.unwrap_or(block.rows.len())
+    }
+
+    /// Which of the table's pieces has row `row`.
+    fn piece_of(&self, row: usize) -> usize {
+        let after = self.firsts.partition_point(|first| first.row <= row);
+        after.saturating_sub(1)
     }
 }
 
@@ -139,14 +155,10 @@ impl Cut {
     /// it shows, or the last that starts at or before its source. A line
     /// above a table is of the first.
     fn of_line(&self, line: &Line) -> usize {
-        let after = match &self.rows {
-            Some(rows) => {
-                let row = line.row.unwrap_or(0);
-                rows.firsts.partition_point(|&first| first <= row)
-            }
-            None => self.after(line.source.start.offset),
-        };
-        after.saturating_sub(1)
+        match &self.rows {
+            Some(rows) => rows.piece_of(line.row.unwrap_or(0)),
+            None => self.after(line.source.start.offset).saturating_sub(1),
+        }
     }
 
     /// How many of its pieces start at or before `offset`.
@@ -179,33 +191,24 @@ impl MadeFor {
     }
 }
 
-/// The pieces of a document; see [`pieces`] and [`pieces_with_tables`].
+/// The pieces of a document; see [`pieces_with_tables`].
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Pieces {
     /// The number of top-level blocks.
     blocks: usize,
     /// The cut blocks, in order.
     cuts: Vec<Cut>,
-    /// What they can be laid out with alone, when tables are cut.
+    /// What they can be laid out with alone, when a table is cut.
     made_for: Option<MadeFor>,
 }
 
-/// The pieces of `document`'s top-level blocks, in order, when laid out
-/// with `options`, a table being one. One pass over each cut line.
-pub fn pieces(document: &Document, options: &LayoutOptions) -> Pieces {
-    let text = document.text.text();
-    cut_blocks(document, |_, block| {
-        Some((cut_line(text, block, options)?, None))
-    })
-}
-
-/// The pieces of `document` as [`pieces`] makes them, but with its tables
-/// cut too. They hold how each table that is cut is laid out at `width`
-/// with `options` and `glyphs`, found in one pass over its cells, and are
-/// for that: [`layout_pieces`] and [`heights_pieces`] panic in a debug
-/// build when they get them with another width, other glyphs, or options
-/// of which the tab width, the width of ambiguous characters, the joining
-/// of lines or a block's mode is another.
+/// The pieces of `document`'s top-level blocks, in order, when laid out at
+/// `width` with `options` and `glyphs`, in one pass over each cut line. They
+/// hold how each table that is cut is laid out, found in one pass over its
+/// cells, and are then for that width and those options: [`layout_pieces`]
+/// and [`heights_pieces`] panic in a debug build when they get them with
+/// another width, other glyphs, or options of which the tab width, the width
+/// of ambiguous characters, the joining of lines or a block's mode is another.
 pub fn pieces_with_tables(
     document: &Document,
     width: usize,
@@ -223,18 +226,19 @@ pub fn pieces_with_tables(
         }
         let b = block_builder(document, index, width, options, glyphs);
         let planned = Planned::of(&b, text, block)?;
-        let (firsts, offsets): (_, Vec<usize>) = starts.into_iter().unzip();
+        let firsts = starts.iter().map(|start| start.row).collect();
         let pos = |at| {
             document
                 .text
                 .offset_to_pos(at)
                 .unwrap_or(block.source.start)
         };
-        let starts = offsets.into_iter().map(pos).collect();
+        let starts = starts.into_iter().map(|start| pos(start.offset)).collect();
         Some((starts, Some(Rows { firsts, planned })))
     });
+    let has_tables = cut.cuts.iter().any(|cut| cut.rows.is_some());
     Pieces {
-        made_for: Some(MadeFor::of(width, options, glyphs)),
+        made_for: has_tables.then(|| MadeFor::of(width, options, glyphs)),
         ..cut
     }
 }
@@ -381,6 +385,30 @@ impl Pieces {
         first + after.saturating_sub(1)
     }
 
+    /// The first row of piece `index`, if it is of a table that is cut.
+    pub fn first_row(&self, index: usize) -> Option<FirstRow> {
+        let c = self.cuts.partition_point(|cut| cut.first <= index);
+        let cut = &self.cuts[c.checked_sub(1)?];
+        let firsts = &cut.rows.as_ref()?.firsts;
+        firsts.get(index - cut.first).copied()
+    }
+
+    /// The piece that has row `row` of the top-level block `block`, a table:
+    /// where several start at one offset, the offset does not tell it.
+    pub fn of_row(&self, block: usize, row: usize) -> usize {
+        let rows = self.cut(block).and_then(|cut| cut.rows.as_ref());
+        self.of_block(block).start + rows.map_or(0, |rows| rows.piece_of(row))
+    }
+
+    /// Whether they can be laid out at `width` with `options` and `glyphs`: a
+    /// table that is cut is planned for one width, and what its cells are
+    /// measured by. They are for one kind of
+    /// [`format`](LayoutOptions::format), plan or none, whatever this says.
+    pub fn are_for(&self, width: usize, options: &LayoutOptions, glyphs: Glyphs) -> bool {
+        let made_for = self.made_for.as_ref();
+        made_for.is_none_or(|made_for| *made_for == MadeFor::of(width, options, glyphs))
+    }
+
     /// The cut block `block`, if it is cut.
     fn cut(&self, block: usize) -> Option<&Cut> {
         let c = self.cuts.partition_point(|cut| cut.block < block);
@@ -390,10 +418,10 @@ impl Pieces {
     /// Panics in a debug build if the tables are planned for something else
     /// than these.
     fn assert_made_for(&self, width: usize, options: &LayoutOptions, glyphs: Glyphs) {
-        let made_for = self.made_for.as_ref();
         debug_assert!(
-            made_for.is_none_or(|made_for| *made_for == MadeFor::of(width, options, glyphs)),
-            "pieces made for {made_for:?} are laid out with {:?}",
+            self.are_for(width, options, glyphs),
+            "pieces made for {:?} are laid out with {:?}",
+            self.made_for,
             MadeFor::of(width, options, glyphs)
         );
     }
@@ -631,7 +659,7 @@ mod tests {
         options: &LayoutOptions,
     ) -> (Vec<BlockHeight>, Vec<BlockHeight>) {
         let d = Document::from_text("t.txt", TextStore::from_bytes(line.as_bytes()));
-        let table = pieces(&d, options);
+        let table = pieces_with_tables(&d, width, options, Glyphs::Unicode);
         let all = 0..table.len();
         let glyphs = Glyphs::Unicode;
         let layout = layout_pieces(&d, &table, width, options, glyphs, all.clone(), None);
@@ -639,6 +667,96 @@ mod tests {
             heights_pieces(&d, &table, width, options, glyphs, all.clone()),
             measure_laid_out(&d, &table, options, &layout, all),
         )
+    }
+
+    /// A header, `above` rows with text, `empty` without and `below` with, of
+    /// four cells: 128 rows to a piece.
+    fn table(header: &str, above: usize, empty: usize, below: usize) -> Document {
+        let row = "| a | b | c | d |\n";
+        let text = [
+            format!("words\n\n| {header} | | | |\n|---|---|---|---|\n"),
+            row.repeat(above),
+            "| | | | |\n".repeat(empty),
+            row.repeat(below),
+        ];
+        pathlamp_markdown::parse("t.md", TextStore::from_bytes(text.concat().as_bytes()))
+    }
+
+    fn with_tables(d: &Document, width: usize) -> Pieces {
+        pieces_with_tables(d, width, &LayoutOptions::default(), Glyphs::Unicode)
+    }
+
+    #[test]
+    fn a_piece_of_a_table_says_its_first_row_and_the_last_with_text_up_to_it() {
+        let d = table("h", 200, 500, 100);
+        let pieces = with_tables(&d, 80);
+        let first = |index| pieces.first_row(index).map(|first| (first.row, first.text));
+        assert_eq!(first(0), None, "the paragraph");
+        let of_table: Vec<_> = pieces.of_block(1).map(first).collect();
+        let last = Some(200);
+        assert_eq!(
+            of_table,
+            [
+                Some((0, Some(0))),
+                Some((128, Some(128))),
+                Some((256, last)),
+                Some((384, last)),
+                Some((512, last)),
+                Some((640, last)),
+                Some((768, Some(768))),
+            ]
+        );
+        assert_eq!(first(pieces.len()), None);
+    }
+
+    #[test]
+    fn a_table_without_text_up_to_a_piece_has_no_row_with_any() {
+        let d = table("", 0, 200, 1);
+        let pieces = with_tables(&d, 80);
+        let first: Vec<_> = pieces
+            .of_block(1)
+            .map(|index| pieces.first_row(index))
+            .collect();
+        let none = |row| Some(FirstRow { row, text: None });
+        assert_eq!(first, [none(0), none(128)]);
+    }
+
+    #[test]
+    fn the_piece_of_a_row_is_told_where_several_start_at_one_offset() {
+        let d = table("h", 200, 500, 100);
+        let pieces = with_tables(&d, 80);
+        let first = pieces.of_block(1).start;
+        for (row, piece) in [(0, 0), (127, 0), (128, 1), (383, 2), (384, 3), (800, 6)] {
+            assert_eq!(pieces.of_row(1, row), first + piece, "row {row}");
+        }
+        let short = with_tables(&table("h", 5, 0, 0), 80);
+        assert_eq!(short.of_row(1, 4), 1, "of a table that is not cut");
+    }
+
+    #[test]
+    fn pieces_with_a_table_that_is_cut_are_for_what_it_is_planned_for() {
+        let are_for = |d: &Document, width, options: &LayoutOptions| {
+            with_tables(d, 80).are_for(width, options, Glyphs::Unicode)
+        };
+        let options = LayoutOptions::default();
+        let unwrapped = LayoutOptions {
+            wrap_lines: !options.wrap_lines,
+            ..options.clone()
+        };
+        let tabs = LayoutOptions {
+            tab_width: options.tab_width + 1,
+            ..options.clone()
+        };
+        let long = table("h", 300, 0, 0);
+        assert!(are_for(&long, 80, &options));
+        assert!(are_for(&long, 80, &unwrapped));
+        assert!(!are_for(&long, 81, &options));
+        assert!(!are_for(&long, 80, &tabs));
+        // Where none is cut there is no plan: they are for any.
+        let short = table("h", 3, 0, 0);
+        assert!(are_for(&short, 81, &tabs));
+        let (pieces, all) = (with_tables(&short, 80), 0..2);
+        layout_pieces(&short, &pieces, 40, &tabs, Glyphs::Ascii, all, None);
     }
 
     fn wrapped(tab_width: usize, wide: bool) -> LayoutOptions {

@@ -21,9 +21,9 @@ use std::path::PathBuf;
 use std::process::Command;
 use std::sync::mpsc::{self, Receiver};
 
-use pathlamp_core::Session;
 use pathlamp_core::command::Event as Published;
 use pathlamp_core::config_files::{ConfigSpec, load};
+use pathlamp_core::{SendEnv, Session};
 use pathlamp_layout::Glyphs;
 use pathlamp_term::{Caps, Overrides, detect};
 use pathlamp_tui::{Client, Event, EventLoop, Size, Viewing};
@@ -143,6 +143,10 @@ impl Scratch {
             }),
         );
         session.set_cache_dir(None);
+        session
+            .state_mut::<SendEnv>()
+            .unwrap()
+            .install(Box::new(|name| std::env::var_os(name)));
         assert_eq!(session.config_issues(), []);
         let finished = session.registry().bus().subscribe("user.finished");
         no_watch::unwatched(&mut session);
