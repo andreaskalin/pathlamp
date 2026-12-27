@@ -1739,7 +1739,13 @@ mod tests {
     /// `table` in a CSV file, and compares the screen, the selection and the
     /// cursor after each.
     fn assert_selected_alike(table: &str, steps: &[(&str, Value)]) {
-        let (_dir, path) = file("selected.csv", table);
+        assert_selected_alike_in("selected.csv", table, steps);
+    }
+
+    /// [`assert_selected_alike`] for `text` in a file `name`, and compares the screen, the selection and the
+    /// cursor after each.
+    fn assert_selected_alike_in(name: &str, text: &str, steps: &[(&str, Value)]) {
+        let (_dir, path) = file(name, text);
         let size = Size {
             width: 40,
             height: 12,
@@ -1818,6 +1824,19 @@ mod tests {
         ] {
             assert_selected_alike(&text, &[line(1_000), set(from, to)]);
         }
+    }
+
+    /// A range from a short table, which is one piece, to the end of a long one
+    /// whose only text is there: it begins with text above the window, and ends
+    /// with text below it.
+    #[test]
+    fn a_range_from_a_short_table_marks_the_rows_that_the_whole_does() {
+        let short = "| a | b |\n|---|---|\n| c | d |\n";
+        let none = "|  |  |\n".repeat(1_500);
+        let text = format!("{short}\n|  |  |\n|---|---|\n{none}| x | y |\n");
+        let range = json!({"start": {"line": 3}, "end": {"line": 1_507, "col": 5}});
+        let steps = [line(698), ("sel.set", json!({ "range": range }))];
+        assert_selected_alike_in("short-table.md", &text, &steps);
     }
 
     /// The header and all records but the last are without text: the cursor
