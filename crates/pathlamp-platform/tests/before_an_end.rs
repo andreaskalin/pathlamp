@@ -41,11 +41,6 @@ fn ended_by(ignored: &str, signals: &[Signal]) -> (Option<i32>, String) {
     ended_with_pauses_by(ignored, signals, Duration::from_millis(300))
 }
 
-/// The signal that ended the process, which got `signals` without a pause.
-fn ended_at_once_by(signals: &[Signal]) -> Option<i32> {
-    ended_with_pauses_by("", signals, Duration::ZERO).0
-}
-
 fn ended_with_pauses_by(
     ignored: &str,
     signals: &[Signal],
@@ -93,18 +88,16 @@ fn a_signal_that_is_ignored_from_the_start_stays_ignored() {
     assert_eq!(ended, (term, "work\n".to_owned()));
 }
 
-/// Of two signals close together the first is the one, as without
-/// `before_an_end_by`. The system may hand both to the process at the same
-/// time, to a thread each, so that this holds of most tries only.
+/// The first signal is the one, also when another comes while the work is
+/// done. Of two at the same moment either may be: the system can give each
+/// to a thread of its own.
 #[test]
-fn of_two_signals_the_first_ends_the_process() {
+fn a_signal_that_comes_during_the_work_does_not_change_the_end() {
     for second in [Signal::Int, Signal::Hup] {
-        let tries: Vec<_> = (0..12)
-            .map(|_| ended_at_once_by(&[Signal::Term, second]))
-            .collect();
-        let term = Some(Signal::Term.exit_status() - 128);
-        let by_the_first = tries.iter().filter(|&&by| by == term).count();
-        assert!(by_the_first > 8, "{second:?} after Term: {tries:?}");
+        let pause = Duration::from_millis(30);
+        let (by, said) = ended_with_pauses_by("", &[Signal::Term, second], pause);
+        assert_eq!(by, Some(Signal::Term.exit_status() - 128), "{second:?}");
+        assert_eq!(said, "work\n", "{second:?}");
     }
 }
 

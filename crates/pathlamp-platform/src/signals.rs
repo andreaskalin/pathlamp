@@ -113,8 +113,12 @@ impl Iterator for Listener {
 ///
 /// A signal that is ignored now stays ignored: whoever started pathlamp
 /// wanted that (`nohup`, a script's program in the background). `work` runs
-/// on a thread of its own, and so may do what a signal handler may not;
-/// the process waits for it.
+/// on a thread of its own, and so may do what a signal handler may not.
+/// Meanwhile the other threads go on: a process that can come to its own
+/// end calls [`wait_for_an_end`] last of all, or it could end with a
+/// status of its own after it was sent a signal. Of several signals the
+/// first ends it, but of two at the same moment either may be the first:
+/// the system can give each to a thread of its own. When this fails the signals do what they did before.
 ///
 /// It does nothing on Windows, where the events of the console end the
 /// process.
@@ -125,8 +129,25 @@ pub fn before_an_end_by(
     imp::before_an_end_by(signals, work)
 }
 
-/// For a process that comes to its own end after [`before_an_end_by`].
-pub fn wait_for_an_end() {}
+/// Lets a signal that [`before_an_end_by`] has received end this process:
+/// called last of all, when the output is written and before the process
+/// ends with a status of its own. Returns at once when there was no such
+/// signal, and after some seconds when the work before the end takes
+/// longer than that.
+pub fn wait_for_an_end() {
+    if imp::is_ending() {
+        std::thread::sleep(PATIENCE_WITH_AN_END);
+    }
+}
+
+/// Whether a signal that [`before_an_end_by`] has received is ending this
+/// process: nothing new is to be begun.
+pub fn is_ending() -> bool {
+    imp::is_ending()
+}
+
+/// How long [`wait_for_an_end`] waits at most.
+const PATIENCE_WITH_AN_END: Duration = Duration::from_secs(5);
 
 /// Stops this process the way the default `SIGTSTP` action would, even
 /// while a [`Listener`] handles `SIGTSTP`. Returns once the process is
@@ -382,7 +403,8 @@ pub(crate) use imp::handle_console_events;
 mod imp {
     use std::io;
     use std::mem::MaybeUninit;
-    use std::sync::atomic::{AtomicU64, Ordering};
+    use std::panic::{AssertUnwindSafe, catch_unwind};
+    use std::sync::atomic::{AtomicI32, AtomicU64, Ordering};
     use std::sync::{Mutex, mpsc};
     use std::thread;
     use std::time::Duration;
@@ -532,14 +554,41 @@ mod imp {
         }
     }
 
+    /// The number of the first signal that [`before_an_end_by`] received,
+    /// 0 before that. Set in the signal handler: the thread that ends the
+    /// process wakes later, and gets several signals by their numbers.
+    static ENDS_BY: AtomicI32 = AtomicI32::new(0);
+
+    pub fn is_ending() -> bool {
+        ENDS_BY.load(Ordering::SeqCst) != 0
+    }
+
+    /// Notes `signal` if it is the first; the one that was.
+    fn first(signal: libc::c_int) -> libc::c_int {
+        match ENDS_BY.compare_exchange(0, signal, Ordering::SeqCst, Ordering::SeqCst) {
+            Ok(_) => signal,
+            Err(first) => first,
+        }
+    }
+
+    fn note_end_by(signal: libc::c_int) -> io::Result<()> {
+        let note = move || {
+            first(signal);
+        };
+        // SAFETY: the action only uses an atomic, which is safe in a signal
+        // handler.
+        unsafe { signal_hook::low_level::register(signal, note) }.map(drop)
+    }
+
     pub fn before_an_end_by(
         signals: &[Signal],
         work: impl FnOnce() + Send + 'static,
     ) -> io::Result<()> {
         let mut heard = Vec::new();
         for &signal in signals {
-            if !is_ignored(number(signal))? {
-                heard.push(number(signal));
+            let before = action_of(number(signal))?;
+            if before.sa_sigaction != libc::SIG_IGN {
+                heard.push((number(signal), before));
             }
         }
         if heard.is_empty() {
@@ -550,7 +599,24 @@ mod imp {
         thread::Builder::new()
             .name("pathlamp-last-work".into())
             .spawn(move || {
-                let mut signals = match Signals::new(heard) {
+                // The queue first, which can fail while the signals still do
+                // what they did. Then the note before the queue, for each:
+                // that is the order in the signal handler.
+                let queued = Signals::new([] as [libc::c_int; 0]).and_then(|signals| {
+                    let added = heard.iter().try_for_each(|&(signal, _)| {
+                        note_end_by(signal)?;
+                        signals.add_signal(signal)
+                    });
+                    if added.is_err() {
+                        // A handler that ends nothing must not stay.
+                        for (signal, before) in &heard {
+                            let mut unused = *before;
+                            let _ = sigaction(*signal, before, &mut unused);
+                        }
+                    }
+                    added.map(|()| signals)
+                });
+                let mut signals = match queued {
                     Ok(signals) => signals,
                     Err(error) => {
                         let _ = told.send(Err(error));
@@ -558,16 +624,22 @@ mod imp {
                     }
                 };
                 let _ = told.send(Ok(()));
-                if let Some(signal) = signals.forever().next() {
-                    work();
+                // One that came before it was queued is only noted.
+                let signal = match ENDS_BY.load(Ordering::SeqCst) {
+                    0 => signals.forever().next().map(first),
+                    noted => Some(noted),
+                };
+                if let Some(signal) = signal {
+                    // A panic there must not keep the process either.
+                    let _ = catch_unwind(AssertUnwindSafe(work));
                     let _ = signal_hook::low_level::emulate_default_handler(signal);
                 }
             })?;
         listening.recv().unwrap_or(Ok(()))
     }
 
-    /// Whether `signal` is ignored in this process now.
-    fn is_ignored(signal: libc::c_int) -> io::Result<bool> {
+    /// What `signal` does in this process now.
+    fn action_of(signal: libc::c_int) -> io::Result<libc::sigaction> {
         // SAFETY: an all-zero `sigaction` is valid; it is overwritten.
         let mut now: libc::sigaction = unsafe { std::mem::zeroed() };
         // SAFETY: without a new action the call only writes the present one
@@ -575,7 +647,7 @@ mod imp {
         if unsafe { libc::sigaction(signal, std::ptr::null(), &mut now) } != 0 {
             return Err(io::Error::last_os_error());
         }
-        Ok(now.sa_sigaction == libc::SIG_IGN)
+        Ok(now)
     }
 
     pub fn stop_self() -> io::Result<()> {
@@ -810,6 +882,10 @@ mod imp {
             unsafe { TerminateProcess(GetCurrentProcess(), status as u32) };
         }
         std::process::exit(status)
+    }
+
+    pub fn is_ending() -> bool {
+        false
     }
 
     pub fn before_an_end_by(
