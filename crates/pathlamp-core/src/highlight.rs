@@ -585,6 +585,10 @@ impl Unit {
 /// its own soon, and a document of thousands not as many events.
 const FORMULAS_IN_CHUNK: usize = 100;
 
+/// How many bytes of TeX there are in a chunk of several formulas at most: about
+/// a screen of them.
+const TEX_IN_CHUNK: usize = 4 * 1024;
+
 /// What is highlighted and published at once.
 struct Chunk<'a> {
     /// Its 1-based document lines, the end excluded.
@@ -1255,6 +1259,24 @@ mod tests {
         let over = format!("$a${}$b$\n", blank(CHECKPOINT_INTERVAL));
         let second = CHECKPOINT_INTERVAL + 1;
         assert_eq!(chunks_of(&over), [(1..2, 1), (second..second + 1, 1)]);
+    }
+
+    /// Long formulas are few in a chunk, and one that is longer than the bound
+    /// is alone, in pieces by its lines as code is.
+    #[test]
+    fn a_chunk_of_formulas_ends_at_a_number_of_bytes() {
+        let formula = |bytes: usize| format!("${}$\n\n", "x".repeat(bytes));
+        let halves = formula(TEX_IN_CHUNK / 2).repeat(3);
+        assert_eq!(chunks_of(&halves), [(1..4, 2), (5..6, 1)]);
+        let over = formula(TEX_IN_CHUNK / 2) + &formula(TEX_IN_CHUNK / 2 + 1);
+        assert_eq!(chunks_of(&over), [(1..2, 1), (3..4, 1)]);
+        let long = format!("$a$\n\n{}$b$ $c$\n", formula(TEX_IN_CHUNK + 1));
+        assert_eq!(chunks_of(&long), [(1..2, 1), (3..4, 1), (5..6, 2)]);
+        let line = "x".repeat(99) + "\n";
+        let lines = format!("```math\n{}```\n", line.repeat(CHECKPOINT_INTERVAL * 2));
+        let first = 2 + CHECKPOINT_INTERVAL;
+        let second = first + CHECKPOINT_INTERVAL;
+        assert_eq!(chunks_of(&lines), [(2..first, 1), (first..second, 1)]);
     }
 
     #[test]
