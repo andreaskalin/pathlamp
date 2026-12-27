@@ -229,3 +229,21 @@ fn a_picture_larger_than_a_room_may_be_does_not_cover_the_text_under_it() {
     let picture = nth_picture(view, 0);
     assert_eq!((picture.at, picture.part), ((1, 1), [0, 984, 12, 16]));
 }
+
+/// The record stands where the document does, and has rows of its own.
+#[test]
+fn the_record_view_shows_no_picture_of_the_formula_beside_the_table() {
+    let pictures = Pictures::of([(TEX, (12, 4))]);
+    let text = format!("| a | b |\n|---|---|\n| one | two |\n\n$${TEX}$$\n");
+    let mut v = shown(&text, &pictures);
+    let view = &mut v.view;
+    let picture = pictures_on(view);
+    assert_eq!(picture.len(), 1, "the premise");
+    ok(view, "view.cursor", json!({"line": 3}));
+    ok(view, "view.record", json!({"enabled": true}));
+    settle(view);
+    row_with(view, "two");
+    assert_eq!(pictures_on(view), []);
+    ok(view, "view.record", json!({"enabled": false}));
+    assert_eq!(pictures_on(view), picture);
+}
