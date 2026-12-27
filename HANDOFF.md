@@ -49,9 +49,8 @@ history, `main` merged in, `red` and full `ci`, merge, "Verified" paragraph, pus
     ea914937 and its own), `ci`.
   * A mutation test of pathlamp-term runs in `mutants`: `untracked/mutants-2026-12-27-term/run.sh`, 14 parts, `progress.txt`; make a file
     `stop` there before a `ci` or a series of `red`, wait for the part to end, and start it again after.
-  * `pipes` (process-substitution-opens): **done**, reviewed, mended and read, `main` merged in (3d4c6710). Left: `red` (ff9793cc
-    46988df6 ba71f9c9; nine others are proven), `ci` (with the security story), merge.
-  * `red-helper` (red-and-a-new-helper-file): **done** and read; left: `red` (397fc65c bb6db0e2 d16c5625 d2aac536 89187166), a `ci` with others, merge.
+  * `batch` (branch batch-four): process-substitution-opens (reviewed, mended) and red-and-a-new-helper-file, both done, read, `red` proven.
+    Waits for the security story; then `ci` of all three, merge.
   * No report from an agent? See `git log` and `git status` in its worktree, and start a new one on the story file.
 * **Ready to do, release 5:** **project-files-looked-at-first** (security, see above; on top of `pipes`; worktree `project-files`, an
   opus implementer is at work; what a 0.2.1 takes are its first commits, in pathlamp-platform and pathlamp-fs); large tables, in this order: plain-cell-costs-little, wide-cell-beside-many-columns, document-shared-with-the-view, large-file-parsed-beside-the-loop (contracts to settle), code-spans-after-an-open-one;
