@@ -45,19 +45,19 @@ Traps:
 
 ## Acceptance criteria
 
-- [ ] Both limits at the limit and one past it, for every kind of mark, alone and mixed, with tabs, in the
+- [x] Both limits at the limit and one past it, for every kind of mark, alone and mixed, with tabs, in the
       first line, after a byte order mark and front matter, with LF, CRLF and CR.
-- [ ] A list 24 levels deep by four columns or tabs, and 48 by two, is as today.
-- [ ] Property: every word of the text is shown, and its place is right, whatever the marks before it.
-- [ ] Property: a document with no line past a limit is the document of today, formulas, labels and tables
+- [x] A list 24 levels deep by four columns or tabs, and 48 by two, is as today.
+- [x] Property: every word of the text is shown, and its place is right, whatever the marks before it.
+- [x] Property: a document with no line past a limit is the document of today, formulas, labels and tables
       included.
-- [ ] `pathlamp render` of 100 kB of `> - `, `- `, `1. `, `>- 1. ` and of short lines of two words at and past the limits takes
+- [x] `pathlamp render` of 100 kB of `> - `, `- `, `1. `, `>- 1. ` and of short lines of two words at and past the limits takes
       less than 100 MB more than an ordinary file of that size, at widths 20, 30 and 80; time and memory
       grow with the text.
-- [ ] Layout: text in 16 and in 48 levels has its 8 columns at widths 20, 30 and 80, and half at 10; code,
+- [x] Layout: text in 16 and in 48 levels has its 8 columns at widths 20, 30 and 80, and half at 10; code,
       tables, formulas and drawings in them too. Documents whose blocks draw at most 12 cells before the
       text are drawn as today from 20 columns up.
-- [ ] Search, a click, copying and `=` find and take the right text in such a line.
+- [x] Search, a click, copying and `=` find and take the right text in such a line.
 
 ## Execution notes
 
@@ -65,3 +65,19 @@ Traps:
 * **Depends on:** the patch, formulas-in-the-model and parser-panic-ends-nothing, which change the
   same module.
 * **Split roles** (P100). **Points:** 3. **Model:** opus.
+
+## As built
+
+* `limit.rs` in pathlamp-markdown goes over the start of each line once and hides the last byte of the first mark past a
+  limit from comrak, by a stand-in as long. `stand_ins.rs` has these and those of the labels, and puts them
+  back. A text that has every candidate itself is one block of code, with all of it.
+* The builder of pathlamp-layout decides, when a block is entered, how many of the outermost bars and indents are left out;
+  drawing and measuring ask it. The box of a task is always drawn.
+* 100 kB of `> - ` take 44 MB in `render` (1,011 before), of `- ` 44 (598); 1 MB of `> - ` some 240 to 405 MB.
+* Left: text past the limit can become a link definition; a formula right behind a hidden `>` in an open `<!X` is
+  plain text (3 of 661,000 random texts); rows behind 48 levels of a list cost some 4 kB for each byte, as before
+  (rows-share-their-prefixes).
+
+**Verified** 2026-12-27 by the orchestrator: the diff read; `red` 9 of 9; an opus review ("merge"): 5.6 million random texts
+below the limits and 3,664 files as before, no word lost and no place wrong in 1.3 million past them, at most 96 blocks in
+comrak's tree, 43 kinds of hostile files of 1 MB; the full `ci` of the branch it was joined in.
