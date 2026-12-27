@@ -1,6 +1,12 @@
 //! Which test programs `xtask red` runs for a commit: those that the
 //! files it changes belong to. A pure function of the files and of the
 //! packages and targets of `cargo metadata`.
+//!
+//! A file that the commit adds can be used only by what it adds or
+//! changes. So an added file under `tests/` that is no target, is in no
+//! test's directory and is no regressions file, and an added snapshot
+//! under `src/`, choose nothing of their own when another file of the
+//! package chooses; with no such file they choose all its tests.
 
 use std::collections::BTreeSet;
 use std::path::Path;
@@ -92,7 +98,11 @@ pub fn choose(changes: &[Change], packages: &[Package], targets: &[Target]) -> C
         if away && (markdown || in_regressions(file)) {
             continue;
         }
-        if change.status == Status::Added && in_tests && tests.is_empty() {
+        if change.status == Status::Added
+            && tests.is_empty()
+            && (in_tests && !is_regressions(file) || in_src && is_snapshot(file))
+            && !targets.iter().any(|target| target.src == file)
+        {
             passed.insert(package.name.clone());
             continue;
         }
@@ -135,11 +145,17 @@ fn belongs(file: &Path, target: &Target) -> bool {
 /// Whether `file` is a regressions file or a snapshot: what some test
 /// reads, which its place does not say.
 fn is_recorded(file: &Path) -> bool {
+    is_regressions(file) || is_snapshot(file)
+}
+
+fn is_snapshot(file: &Path) -> bool {
     let name = file.file_name().unwrap_or_default().to_string_lossy();
-    name.ends_with(".proptest-regressions")
-        || name.ends_with(".snap")
-        || name.ends_with(".snap.new")
-        || in_regressions(file)
+    name.ends_with(".snap") || name.ends_with(".snap.new")
+}
+
+fn is_regressions(file: &Path) -> bool {
+    let name = file.file_name().unwrap_or_default().to_string_lossy();
+    name.ends_with(".proptest-regressions") || in_regressions(file)
 }
 
 fn in_regressions(file: &Path) -> bool {

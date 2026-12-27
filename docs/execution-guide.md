@@ -82,8 +82,11 @@ has answered the open questions that block it.
    root file or directory, the unit and doc tests for a file under
    `src/`, and all the tests of the package for any other file of it,
    except that markdown and `proptest-regressions/` outside `src/` and
-   `tests/` choose nothing. A missing or passing red commit sends the
-   story back. A run that was killed leaves its checkout in `target/xtask-red`, and
+   `tests/` choose nothing. Where another file of the package chooses, a
+   file that the commit adds chooses nothing if it is a helper or
+   fixture under `tests/` (no target, in no test's directory, no
+   regressions file) or a snapshot under `src/`. A missing or passing
+   red commit sends the story back. A run that was killed leaves its checkout in `target/xtask-red`, and
    cargo can take the builds made from it for those of the worktree.
    Before `cargo xtask` commands nothing is needed: `red` clears the
    leftovers, and so do `ci`, its steps that build, and `stress`
