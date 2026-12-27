@@ -421,14 +421,29 @@ impl FileRules {
 
 /// How many wildcards of the rule `line` have the automaton that the crate
 /// makes keep more places than one for the rule: all after the first star,
-/// as in `*a???` and `*a*b*`. The two stars of `**/` are one.
+/// as in `*a???` and `*a*b*`. The two stars of `**/` are one, unless the
+/// first is escaped.
 fn costly_wildcards(line: &str) -> usize {
-    let line = line.replace("**/", "*/");
-    unescaped(&line)
-        .skip_while(|byte| *byte != b'*')
-        .skip(1)
-        .filter(|byte| matches!(byte, b'*' | b'?' | b'[' | b'{'))
-        .count()
+    let mut rest = line.as_bytes().iter();
+    let mut wildcards = 0;
+    let mut has_star = false;
+    while let Some(byte) = rest.next() {
+        match byte {
+            b'\\' => {
+                rest.next();
+            }
+            b'*' => {
+                if rest.as_slice().starts_with(b"*/") {
+                    rest.next();
+                }
+                wildcards += usize::from(has_star);
+                has_star = true;
+            }
+            b'?' | b'[' | b'{' => wildcards += usize::from(has_star),
+            _ => {}
+        }
+    }
+    wildcards
 }
 
 /// Whether the rule `line` has a wildcard that is not escaped.
