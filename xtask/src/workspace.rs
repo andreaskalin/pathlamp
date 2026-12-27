@@ -24,6 +24,8 @@ pub struct Target {
     pub kind: String,
     /// Its root file, relative to the workspace root.
     pub src: PathBuf,
+    /// Whether cargo tests it: the `test` of its manifest.
+    pub tested: bool,
 }
 
 /// The targets of every package in `cargo metadata --no-deps` output,
@@ -45,6 +47,7 @@ pub fn targets_in(metadata: &str, root: &Path) -> Vec<Target> {
                         .strip_prefix(root)
                         .ok()?
                         .to_path_buf(),
+                    tested: true,
                 })
             };
             targets.extend(read());
@@ -171,25 +174,27 @@ mod tests {
     }
 
     #[test]
-    fn targets_come_from_metadata_with_their_kind_and_relative_root_file() {
+    fn targets_come_from_metadata_with_kind_relative_root_file_and_test_flag() {
         let metadata = serde_json::json!({"packages": [
             {"name": "a", "targets": [
                 {"name": "a", "kind": ["lib"], "src_path": "/w/crates/a/src/lib.rs"},
-                {"name": "t", "kind": ["test"], "src_path": "/w/crates/a/tests/t.rs"},
+                {"name": "t", "kind": ["test"], "src_path": "/w/crates/a/tests/t.rs",
+                 "test": false},
             ]},
         ]})
         .to_string();
-        let target = |name: &str, kind: &str, src: &str| Target {
+        let target = |name: &str, kind: &str, src: &str, tested| Target {
             package: "a".into(),
             name: name.into(),
             kind: kind.into(),
             src: src.into(),
+            tested,
         };
         assert_eq!(
             targets_in(&metadata, Path::new("/w")),
             [
-                target("a", "lib", "crates/a/src/lib.rs"),
-                target("t", "test", "crates/a/tests/t.rs"),
+                target("a", "lib", "crates/a/src/lib.rs", true),
+                target("t", "test", "crates/a/tests/t.rs", false),
             ]
         );
     }
