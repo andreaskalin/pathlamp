@@ -292,6 +292,14 @@ fn an_environment_has_its_cells_and_its_end() {
             r"\left\lbrace \begin{smallmatrix}a\end{smallmatrix}\right\rbrace ",
         ),
         (r"\begin{equation}x\end{equation}", "{x}"),
+        (
+            r"\begin{eqnarray}[t]\hline y&=&[x]\\ \hdashline&&{}^2\end{eqnarray}",
+            r"\begin{array}{rcl}\hline \displaystyle y& \displaystyle =& \displaystyle [x]\\ \hdashline & & \displaystyle {}^{2}\end{array}",
+        ),
+        (
+            r"\begin{eqnarray*}y\end{eqnarray*}",
+            r"\begin{array}{rcl}\displaystyle y\end{array}",
+        ),
         (r"\substack{a\\b}", r"\substack{a\\ b}"),
         (r"a \\ b", r"a \\ b"),
         // A bracket that is no option.
@@ -311,6 +319,7 @@ fn an_environment_has_its_cells_and_its_end() {
         NotDrawn::Invalid,
         &[
             r"\begin{matrix}a\end{pmatrix}",
+            r"\begin{eqnarray}a\end{array}",
             r"\begin{matrix}a",
             r"\begin{matrix}{a&b}\end{matrix}",
             r"\begin{matrix}\left(a&b\right)\end{matrix}",
