@@ -154,3 +154,66 @@ fn a_room_whose_picture_is_not_there_is_marked_whole() {
     settle(&mut v.view);
     assert_eq!(reversed(&mut v.view), [0, 13]);
 }
+
+/// Checks that a clear moves nothing after a search for `Beta` in `block`,
+/// with `prefix` before its lines, as the second block of a container that
+/// begins with `above`.
+#[track_caller]
+fn assert_a_clear_moves_nothing(block: &str, above: &str, prefix: &str) {
+    let block: String = block.lines().map(|l| format!("{prefix}{l}\n")).collect();
+    let text = format!("top\n\n{above}{block}\n{}", paragraphs(0..40));
+    let pictures = Pictures::of([("Alpha Beta", (12, 7))]);
+    for on in [false, true] {
+        let what = format!("the cursor mode {on}: {above}{block}");
+        let mut v = shown(&text, &pictures);
+        let view = &mut v.view;
+        resize(view, 60, 40);
+        settle(view);
+        cursor_mode(view, on);
+        let seen =
+            |view: &mut EventLoop| (info(view)["top"].clone(), pictures_on(view), body(view));
+        let before = seen(view);
+        found(view, "Beta");
+        let row = screen_row(view);
+        run(view, "search.clear");
+        settle(view);
+        assert_eq!(seen(view), before, "{what}");
+        assert_eq!(screen_row(view), row, "{what}");
+    }
+}
+
+const DIAGRAM: &str = "```mermaid\nflowchart TD\n    a[Alpha] --> b[Beta]\n```";
+const FORMULAS: [&str; 2] = ["$$Alpha Beta$$", "```math\nAlpha\nBeta\n```"];
+
+/// The blank row above a block in a quote has the quote's bar.
+#[test]
+fn a_clear_leaves_a_diagram_further_down_in_a_quote_where_it_is() {
+    assert_a_clear_moves_nothing(DIAGRAM, "> said\n>\n", "> ");
+}
+
+#[test]
+fn a_clear_leaves_a_picture_further_down_in_a_quote_where_it_is() {
+    for formula in FORMULAS {
+        assert_a_clear_moves_nothing(formula, "> said\n>\n", "> ");
+    }
+}
+
+#[test]
+fn a_clear_leaves_a_diagram_in_a_quote_in_a_list_where_it_is() {
+    assert_a_clear_moves_nothing(DIAGRAM, "- said\n\n  > said\n  >\n", "  > ");
+}
+
+#[test]
+fn a_clear_leaves_a_picture_in_a_quote_in_a_list_where_it_is() {
+    for formula in FORMULAS {
+        assert_a_clear_moves_nothing(formula, "- said\n\n  > said\n  >\n", "  > ");
+    }
+}
+
+/// The blank row there has nothing on it.
+#[test]
+fn a_clear_leaves_a_drawing_further_down_in_a_list_where_it_is() {
+    for block in [DIAGRAM].iter().chain(&FORMULAS) {
+        assert_a_clear_moves_nothing(block, "- said\n\n", "  ");
+    }
+}
