@@ -22,6 +22,13 @@ so that a formula can be drawn, and tested, without a terminal.
   before an SVG is written, 10 000 parts and 1000 em a side. The source alone is not enough:
   macros may add 200 000 characters. 2.2 kB of them gave 198 000 parts, which cost another
   second and 287 MB to draw.
+* **A fourth limit, on the tree** (2026-12-27, found by the tests). 1 kB of macros that grow to high brackets took
+  mathra 1.2 to 1.8 s, and within 30 `\binom` or `cases` 10 to 12 s and 0.5 GB: the count of the boxes comes too late.
+  The time goes to the layout, not to the reading, whose growth mathra limits itself. So the two are called
+  apart: `input::latex::read_with` gives the tree; its weight is each node times its depth (`Node::to_json`, the objects
+  by how deep they are); over the limit it is `too_large`, before `layout::compose_list`. It weighs what the macros became, however
+  they are written. The number is chosen by measuring: hostile TeX within the second with room to spare, and no
+  formula of 4 kB without macros refused that takes little time.
 * **Decided by the orchestrator, 2026-12-27:**
   * Hostile TeX is answered within 1 second, off the main loop, and not within 100 ms: that
     text took 145 ms in mathra alone, which cannot be stopped.
