@@ -1779,3 +1779,23 @@ fn a_commit_that_does_not_compile_is_refused_before_a_test_program_is_built() {
     assert!(marks.is_empty(), "{marks:?}");
     assert!(ws.built().is_empty(), "{:?}", ws.built());
 }
+
+#[test]
+fn a_doc_test_of_the_choice_that_does_not_compile_refuses_the_commit() {
+    let ws = Workspace::new();
+    let doc = |code: &str| format!("/// ```\n/// {code}\n/// ```\n{ADD}");
+    // Also beside a unit test that fails.
+    for beside in ["", A_FAILS] {
+        let out = ws.check_test(
+            "crates/a/src/lib.rs",
+            &format!("{}\n{beside}", doc("a::is_not_there();")),
+        );
+        let report = text(&out);
+        assert!(!out.status.success(), "{report}");
+        assert!(report.contains("FAILED: does not compile\n"), "{report}");
+        assert!(report.contains("is_not_there"), "{report}");
+    }
+    // One that compiles and fails is red.
+    let out = ws.check_test("crates/a/src/lib.rs", &doc("assert_eq!(a::add(1, 1), 3);"));
+    assert!(out.status.success(), "{}", text(&out));
+}
