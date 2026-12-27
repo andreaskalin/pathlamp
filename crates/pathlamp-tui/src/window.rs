@@ -353,6 +353,10 @@ impl DocView {
         });
         self.blocks = self.pieces.len();
         self.cut = shown.map(|_| plain);
+        #[cfg(test)]
+        {
+            self.cuts += 1;
+        }
     }
 
     /// Piece `index` of the document shown; `None` past the last.
@@ -1486,6 +1490,40 @@ mod tests {
         let runs = runs.lock().unwrap().clone();
         assert!(runs.len() <= 1, "the window slid more than once: {runs:?}");
         assert_eq!(view(&mut session).area().position(), position);
+    }
+
+    /// The pieces of a table are for the width it is planned for and the
+    /// options that its cells are measured by: they are made again when one of
+    /// those is another, and not for a motion, sideways or not.
+    #[test]
+    fn the_pieces_of_a_table_are_made_again_only_for_another_plan() {
+        let row = |cell: &str| format!("{}\n", [cell; 12].join(","));
+        let table = row("head") + &row("some words").repeat(300);
+        let (_dir, path) = file("made-again.csv", &table);
+        let size = Size {
+            width: 80,
+            height: 12,
+        };
+        let mut session = shown_at(&path, size, false);
+        view(&mut session).area_mut().cuts = 0;
+        let steps = [
+            ("view.hscroll", json!({"count": 8}), 0),
+            ("view.hscroll", json!({"count": 8}), 0),
+            ("view.goto", json!({"target": "bottom"}), 0),
+            ("view.hscroll", json!({"offset": 0}), 0),
+            ("view.resize", json!({"width": 80, "height": 20}), 0),
+            ("view.resize", json!({"width": 70, "height": 20}), 1),
+            ("view.wrap", json!({"enabled": true}), 1),
+            ("view.wrap", json!({"enabled": false}), 1),
+        ];
+        for (method, params, made) in steps {
+            session.dispatch(method, params.clone()).unwrap();
+            let area = view(&mut session).area_mut();
+            let cuts = std::mem::take(&mut area.cuts);
+            assert_eq!(cuts, made, "{method} {params}");
+        }
+        view(&mut session).set_tab_width(7);
+        assert_eq!(view(&mut session).area().cuts, 1, "another tab width");
     }
 
     /// `view.hscroll`'s reach is the same whether the view lays out a
