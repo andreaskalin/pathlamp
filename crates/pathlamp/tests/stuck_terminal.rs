@@ -145,6 +145,44 @@ impl Sandbox {
     }
 }
 
+/// The viewer, with a git that waits, is held up by its terminal; after
+/// `signal` it has soon ended as it always does for that, and has done its
+/// last work.
+#[track_caller]
+fn assert_ends_past_the_terminal(signal: Signal) {
+    let sandbox = Sandbox::new();
+    let viewer = sandbox.viewer();
+    assert!(sandbox.answers("git.status", TIMEOUT));
+    sandbox.gits.wait_for("status");
+    assert!(sandbox.socket().exists());
+    sandbox.hold_up(&viewer);
+
+    let sent = Instant::now();
+    viewer.harness.signal(signal).unwrap();
+    let Ok(status) = viewer.harness.wait_ended(LIMIT) else {
+        panic!("{signal:?}: the viewer runs on after {:?}", sent.elapsed());
+    };
+    assert_ended_for(signal, &status);
+    assert_eq!(viewer.harness.settings().unwrap(), viewer.before);
+    assert!(!sandbox.socket().exists(), "the socket file is left");
+    sandbox.gits.assert_none_left("the viewer");
+}
+
+#[test]
+fn sigterm_ends_a_viewer_whose_terminal_takes_nothing() {
+    assert_ends_past_the_terminal(Signal::Term);
+}
+
+#[test]
+fn sighup_ends_a_viewer_whose_terminal_takes_nothing() {
+    assert_ends_past_the_terminal(Signal::Hup);
+}
+
+#[test]
+fn sigint_ends_a_viewer_whose_terminal_takes_nothing() {
+    assert_ends_past_the_terminal(Signal::Int);
+}
+
 /// As before SIGQUIT gave the terminal back: whatever else it does, it ends
 /// such a viewer.
 #[test]
@@ -210,4 +248,14 @@ fn guard_sigterm_waits_for_a_frame_that_a_slow_terminal_takes() {
 #[test]
 fn guard_sighup_waits_for_a_frame_that_a_slow_terminal_takes() {
     assert_a_slow_terminal_gets_everything(Signal::Hup);
+}
+
+#[test]
+fn sigint_waits_for_a_frame_that_a_slow_terminal_takes() {
+    assert_a_slow_terminal_gets_everything(Signal::Int);
+}
+
+#[test]
+fn sigquit_waits_for_a_frame_that_a_slow_terminal_takes() {
+    assert_a_slow_terminal_gets_everything(Signal::Quit);
 }
