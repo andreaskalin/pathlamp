@@ -297,6 +297,13 @@ mod tests {
     }
 
     #[test]
+    fn an_added_helper_alone_chooses_all() {
+        assert_eq!(adding(&["tests/common/mod.rs"], &[]), ALL);
+        // A file that chooses nothing is no user of it.
+        assert_eq!(adding(&["tests/common/mod.rs"], &["README.md"]), ALL);
+    }
+
+    #[test]
     fn a_choice_of_nothing_says_that_it_is_empty() {
         let none = choose(&[], &[], &[]);
         assert!(none.is_empty());
