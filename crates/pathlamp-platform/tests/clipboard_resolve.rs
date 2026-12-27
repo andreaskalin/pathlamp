@@ -1,6 +1,8 @@
 //! How `auto` picks a clipboard mechanism: a table of environments.
 
-use pathlamp_platform::clipboard::{Mechanism, Os, Signals, resolve, signals_with};
+use pathlamp_platform::clipboard::{
+    Mechanism, Os, Signals, native_reaches_reader, resolve, signals_with,
+};
 
 fn signals(os: Os, vars: &[(&str, &str)]) -> Signals {
     let get = |name: &str| {
@@ -228,6 +230,40 @@ fn the_multiplexer_variables_are_read_and_empty_ones_are_unset() {
     assert_eq!(s.zellij.as_deref(), Some("0"));
     assert_eq!(s.tmux, None);
     assert_eq!(s.sty.as_deref(), Some("1.pts-0.h"));
+}
+
+// Whose clipboard a native program writes.
+
+/// What is set, and whether the reader is reached on a Unix, on macOS and
+/// on Windows.
+type Reached<'a> = (&'a [(&'a str, &'a str)], [bool; 3]);
+
+#[test]
+fn a_native_copy_reaches_the_reader_by_system_ssh_and_display() {
+    let ssh_tty = ("SSH_TTY", "/dev/pts/3");
+    let wayland = ("WAYLAND_DISPLAY", "wayland-0");
+    // Over ssh a display is a forwarded one, which only a Unix copies by.
+    let table: [Reached<'_>; 10] = [
+        (&[], [false, true, true]),
+        (&[DISPLAY], [true, true, true]),
+        (&[wayland], [true, true, true]),
+        (&[SSH], [false, false, false]),
+        (&[ssh_tty], [false, false, false]),
+        (&[SSH, DISPLAY], [true, false, false]),
+        (&[SSH, wayland], [true, false, false]),
+        (&[ssh_tty, DISPLAY], [true, false, false]),
+        (&[ssh_tty, wayland], [true, false, false]),
+        // Empty is unset.
+        (
+            &[("SSH_CONNECTION", ""), ("SSH_TTY", ""), ("DISPLAY", "")],
+            [false, true, true],
+        ),
+    ];
+    for (vars, expected) in table {
+        let reached =
+            [Os::Unix, Os::MacOs, Os::Windows].map(|os| native_reaches_reader(&signals(os, vars)));
+        assert_eq!(reached, expected, "{vars:?}");
+    }
 }
 
 mod property {

@@ -142,11 +142,13 @@ once its reply names it as something else.
 
 With the policy `osc52+native` the native program still copies.
 
-If there is a display, the message says to set `clipboard=native`: use
+If there is a display, or on macOS or Windows without ssh, the message
+says to set `clipboard=native`: use
 `--set clipboard=native`, or `clipboard = "native"` in the
 configuration file. With `ssh -X` that is the clipboard of your own
 machine; on the desktop of a remote machine it is that machine's.
-Without a display, do this instead:
+Without a display, or over ssh to a Mac or a Windows machine, whose
+native program writes that machine's clipboard, do this instead:
 
 * Hold `Shift` and drag over the text, then copy with the terminal's own
   menu or key. This takes what is on the screen, line numbers and frames

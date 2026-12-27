@@ -14,6 +14,7 @@ use std::path::{Path, PathBuf};
 use std::process::Output;
 use std::time::{Duration, Instant};
 
+use pathlamp_platform::clipboard::{Os, current_os};
 use pathlamp_ptytest::{Harness, Options, Size};
 use serde_json::{Value, json};
 
@@ -279,7 +280,12 @@ fn term_caps_names_the_environment_for_osc_52_where_the_variable_says_vte() {
 #[test]
 fn with_no_display_the_way_out_is_the_mouse_with_shift() {
     let viewer = vte(&[], "osc52");
-    says_shift_and_mouse(&viewer.refused());
+    let error = viewer.refused();
+    match current_os() {
+        Os::Unix => says_shift_and_mouse(&error),
+        // Its clipboard needs no display.
+        Os::MacOs | Os::Windows => says_native(&error),
+    }
     viewer.quit_having_sent_nothing();
 }
 
