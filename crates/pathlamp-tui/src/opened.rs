@@ -286,9 +286,16 @@ impl DocView {
     /// The first row of the block that the cursor's row is of.
     fn block_row(&self) -> Option<usize> {
         let block = &self.layout.lines.get(self.cursor)?.block;
-        let above = self.layout.lines[..self.cursor].iter().rev();
-        let within = above.take_while(|row| row.block == *block && !row.runs.is_empty());
-        Some(self.global_cursor() - within.count())
+        // The blank row above a block has its id, and in a quote the bar as a
+        // run. The bottom of a frame without a closing fence shows no source.
+        let within = |at: &usize| {
+            let row = &self.layout.lines[*at];
+            let shows = || self.layout.map.units(*at).next().is_some();
+            let framed = || row.runs.iter().any(|run| run.class == "code.frame");
+            row.block == *block && (shows() || framed())
+        };
+        let above = (0..self.cursor).rev().take_while(within);
+        Some(self.global_cursor() - above.count())
     }
 
     /// The top that the screen keeps, of `rows` rows from `top`, now that the
