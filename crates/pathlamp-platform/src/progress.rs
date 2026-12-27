@@ -21,8 +21,9 @@ pub struct Look {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Worked(pub [u64; 2]);
 
-/// Looks at the process `pid`; `None` when there is none, or when the
-/// system does not tell.
+/// Looks at the process `pid`; `None` when there is none, when the system
+/// does not tell, or when it has only just started and no time is counted
+/// yet.
 pub fn look(pid: u32) -> Option<Look> {
     imp::look(pid)
 }
@@ -184,8 +185,17 @@ mod tests {
             )
         }
 
+        /// Looks as soon as there is something to see.
+        #[track_caller]
         fn look(&self) -> Look {
-            look(self.0.id()).expect("the process is there, and the system tells")
+            let give_up = Instant::now() + Duration::from_secs(20);
+            loop {
+                if let Some(look) = look(self.0.id()) {
+                    return look;
+                }
+                assert!(Instant::now() < give_up, "nothing to see");
+                std::thread::sleep(Duration::from_millis(5));
+            }
         }
 
         /// Looks until `wanted` holds of a look and the one before it.
