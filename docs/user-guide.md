@@ -399,7 +399,8 @@ minutes.
 
 When git fails, no document opens and the status line says why: the
 file is not in a repository, for instance, or there is no such commit.
-Only the marks of the changed lines are left out without a word.
+Only the marks of the changed lines are left out without a word, and a
+git command that the output of a command of your own has run.
 More is in `docs/configuration.md`, under "Git".
 
 ## Copying

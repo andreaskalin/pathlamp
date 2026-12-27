@@ -687,16 +687,14 @@ impl Running {
         #[cfg(unix)]
         {
             use crate::signals::{Signal, send};
-            if self.has_ended()? {
-                return Ok(());
-            }
             // Asked while it has not been reaped: the pid is still its own.
-            send(self.pid(), Signal::Term)?;
-            if !self.wait_timeout(grace)? {
-                send(self.pid(), Signal::Kill)?;
-                self.status()?;
+            if !self.has_ended()? {
+                send(self.pid(), Signal::Term)?;
+                if !self.wait_timeout(grace)? {
+                    send(self.pid(), Signal::Kill)?;
+                }
             }
-            Ok(())
+            self.status().map(drop)
         }
         #[cfg(not(unix))]
         {
@@ -1289,5 +1287,18 @@ mod tests {
         assert!(running.output_closed(Duration::from_secs(10)));
         assert_eq!(running.finish().unwrap().code, Some(0));
         assert_eq!(list.groups(), []);
+    }
+
+    /// However it ends: a status that nobody asks for leaves a zombie.
+    #[test]
+    fn a_program_that_is_killed_alone_is_off_the_list() {
+        for script in ["exit 0", "exec sleep 60", "trap '' TERM; exec sleep 60"] {
+            let (list, running) = listed(script);
+            let mut running = running.unwrap();
+            // Time to end, or to say that it does not heed the request.
+            let _ = running.wait_timeout(Duration::from_millis(300)).unwrap();
+            running.kill(Duration::from_millis(200)).unwrap();
+            assert_eq!(list.groups(), [], "{script}");
+        }
     }
 }

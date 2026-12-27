@@ -3085,8 +3085,10 @@ A program of yours that git started may go on after git has ended, and
 keep git's output open. pathlamp then reads that output for two seconds
 more and takes it as it is. The program is asked to end, and after half
 a second made to, unless it has made a process group or a session of its
-own; on Windows it is not ended. A program that has not kept the output
-open is left alone.
+own; on Windows it is not ended. Whatever else git left behind is ended
+with it. When nothing keeps the output open, what git left behind is left
+alone. If pathlamp itself ends within the two seconds, the program is
+asked to end, but not made to.
 
 On Windows, files in `.git` may name a path on another server, which git
 would contact.
