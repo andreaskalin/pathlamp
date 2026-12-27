@@ -145,3 +145,19 @@ fn the_editorconfig_files_above_a_file_are_waited_for_together() {
     // Two seconds for all of them, and not for each.
     assert!(took < Duration::from_secs(6), "{took:?}");
 }
+
+/// The file counts as not there, so its rules do not hold: that is said,
+/// with the reason. Story tags-and-ignores-in-bounds.
+#[test]
+fn an_ignore_file_whose_lease_is_kept_is_named_with_the_reason() {
+    for args in [&SEARCH[..], &FINDER, &INDEX, &LIST] {
+        let ended = run_with_lease(args, ".gitignore", false);
+        let named: Vec<&str> = ended
+            .stderr
+            .lines()
+            .filter(|line| line.contains("/.gitignore is left out"))
+            .collect();
+        assert_eq!(named.len(), 1, "{args:?}: {}", ended.stderr);
+        assert!(named[0].contains("lease"), "{args:?}: {}", named[0]);
+    }
+}

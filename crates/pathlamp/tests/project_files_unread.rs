@@ -1,0 +1,123 @@
+//! An ignore file that is there and may not be read is named as left
+//! out, with the reason: its rules do not hold. What does not exist, and
+//! what cannot be known to, is as no file. Story
+//! tags-and-ignores-in-bounds.
+#![cfg(unix)]
+
+mod common;
+mod project_files_common;
+
+use std::fs::{self, Permissions};
+use std::os::unix::fs::PermissionsExt;
+use std::path::{Path, PathBuf};
+
+use project_files_common::Project;
+
+const COMMANDS: [&[&str]; 4] = [
+    &["run", "--wait", "search.tree", "pattern=main"],
+    &["run", "--wait", "search.files", "pattern="],
+    &["run", "--wait", "sym.index"],
+    &["run", "fs.list", "path=.", "ignore=true"],
+];
+
+/// The file or directory at the path has other permissions until dropped,
+/// so that the project can be removed.
+struct Mode(PathBuf, Permissions);
+
+impl Mode {
+    fn of(path: PathBuf, mode: u32) -> Mode {
+        let before = fs::metadata(&path).unwrap().permissions();
+        fs::set_permissions(&path, Permissions::from_mode(mode)).unwrap();
+        Mode(path, before)
+    }
+}
+
+impl Drop for Mode {
+    fn drop(&mut self) {
+        let _ = fs::set_permissions(&self.0, self.1.clone());
+    }
+}
+
+/// Whether permissions hold for this user, which they do not for root.
+fn permissions_hold(unreadable: &Path) -> bool {
+    let hold = fs::File::open(unreadable).is_err();
+    if !hold {
+        eprintln!("skipped: this user may read everything");
+    }
+    hold
+}
+
+/// A project with `a.rs`, `sub/b.rs`, and no ignore file.
+fn project() -> Project {
+    let project = Project::new();
+    project.write("project/a.rs", "fn main() {}\n");
+    project.write("project/sub/b.rs", "fn main() {}\n");
+    project
+}
+
+#[test]
+fn an_ignore_file_that_may_not_be_read_is_named_with_the_reason() {
+    for file in [
+        ".gitignore",
+        "project/.gitignore",
+        "project/.ignore",
+        "project/.git/info/exclude",
+    ] {
+        let project = project();
+        project.write(file, "a.rs\n");
+        let path = project.up.join(file);
+        let _mode = Mode::of(path.clone(), 0o000);
+        if !permissions_hold(&path) {
+            return;
+        }
+        for args in COMMANDS {
+            let ended = project.pathlamp(args, "");
+            assert!(ended.result().is_object(), "{args:?}");
+            ended.assert_names_once(&path);
+            let said = ended.stderr.to_lowercase();
+            assert!(said.contains("permission"), "{file}, {args:?}: {said}");
+        }
+    }
+}
+
+/// `args` answer and say nothing.
+#[track_caller]
+fn silent(project: &Project, args: &[&str]) {
+    let ended = project.pathlamp(args, "");
+    assert!(ended.result().is_object(), "{args:?}");
+    assert_eq!(ended.stderr, "", "{args:?}");
+}
+
+#[test]
+fn guard_ignore_files_that_do_not_exist_are_silent() {
+    let project = project();
+    for args in COMMANDS {
+        silent(&project, args);
+    }
+}
+
+/// The names in it are seen, but not whether an ignore file is there.
+#[test]
+fn guard_a_directory_that_cannot_be_looked_into_is_silent() {
+    let project = project();
+    for (dir, mode) in [("sub", 0o444), ("sub", 0o000), (".git", 0o000)] {
+        let _mode = Mode::of(project.root.join(dir), mode);
+        if !permissions_hold(&project.root.join(dir).join("b.rs")) {
+            return;
+        }
+        for args in COMMANDS {
+            silent(&project, args);
+        }
+    }
+}
+
+/// As in a worktree or a submodule: there is no `.git/info`.
+#[test]
+fn guard_a_git_file_is_silent() {
+    let project = project();
+    fs::remove_dir_all(project.root.join(".git")).unwrap();
+    project.write("project/.git", "gitdir: /nowhere\n");
+    for args in COMMANDS {
+        silent(&project, args);
+    }
+}
