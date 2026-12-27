@@ -1,6 +1,6 @@
 # Notes of milestone 6: diagrams, mathematics and images
 
-## Where the work is (2026-12-27, 15:56 UTC)
+## Where the work is (2026-12-27, 19:53 UTC)
 
 Written so that a fresh session can go on from here.
 
@@ -32,18 +32,21 @@ table without empty lines between lose cells in 0.2.x, not in `main`.
 
 **Merged 2026-12-27, 15:55 UTC: deep-line-costs-little and tex-colours-in-render** (`76023a67`; `ci` 12,671 passed).
 
-**In its second look: pictures-in-the-viewer** (5 pts), `../pathlamp-wt/pictures-view`, `738d773f` with `main` of 15:15 merged in.
-The three findings of the first review are mended, that diff is read. The reviewer (worktrees `pictures-review` and
-`pictures-main`, both built) has found no defect so far: the suites of pathlamp-term and -platform pass, the seven PTY test
-programs ten times; SIGTERM takes 0.01 s, SIGTSTP 0.25 s at most. The four bad runs of 120 are explained by a slow
-start, `main` does the same. Left for it, some 25 minutes with one or two busy CPUs, so not beside a `ci`: signals before,
-during and after `enter` (`starts.sh`), `p_moments.py` 300 times, the walks with and without pictures. Then: mends if any,
-`red` for `a96f2896`, `5ba01687`, `fd822813`, `main` merged in, `ci`, **stress** with a time limit (ask for the turn), merge.
-Filed: end-past-a-stuck-terminal (release 5), older than the pictures. On a non-blocking terminal the branch waits where
-`main` ended by itself and left the terminal in disorder: accepted.
+**Merged 2026-12-27, 19:53 UTC: pictures-in-the-viewer** (`ci` 12,876 passed; stress ten rounds of the tests it touches). **Next: room-for-pictures.** kitty and zellij were not looked at after the
+last mends: do it with the first formula. A stress run of all tests of core, tui and the binary on one CPU takes far more than 10 minutes a round: name the tests with `--test`.
+
+**Memory** (2026-12-27): a generator of a review's fuzz grew without a bound and froze all of Andreas's terminals. Every probe, fuzz and generator, Python too, runs under
+`prlimit --as=4000000000` and `timeout` from its first run, one at a time, and bounds a text while it builds it; large files in /var/tmp (/tmp is memory); nothing heavy starts
+while `some avg60` in /proc/pressure/memory is 5 or more. It belongs in every brief.
+
+**In work: formula-svg** (4 pts, now 6: the total of the milestone changes at its merge), `../pathlamp-wt/formula-svg`. Acceptance tests, the SVG's writer, `doc.draw`, the licences and
+the weighing of the tree (`load.rs`) are done and read. mathra has no bounds: 28 bytes of `\chemfig` ask for 8 GB. A guard that looked for what is dangerous (`growth.rs`)
+passed 370,000 random texts, and a review found seven likely ways round it by reading. So it is turned round: commands on a list only, macros expanded by pathlamp, and
+mathra gets a text that pathlamp has written (the story says how). The implementer builds that; then an opus review with fuzzing (the brief formula-svg-review), `red`, `ci`. If that does not hold either: draw in a process of its own
+with a limit on memory and time.
 
 **What waits for others:** `main` is pushed only after 0.2.1 is published, which waits for Andreas (through the
-orchestrating session), and with git-waits-on-a-pipe (the session of release 5, in review) in it. The report to
+orchestrating session), and has git-waits-on-a-pipe and deep-line-costs-little in it now. The report to
 comrak's author waits for the same.
 
 **No test may reach a real pane.** Claude's shells run in Andreas's zellij and have its variables. On
@@ -52,7 +55,7 @@ real pane. Every probe, test run, `ci`, `red` and `stress` is started without `Z
 `KITTY_*` (`env -u …`), and every brief says so. The story tests-reach-no-real-pane (the session of release 5)
 makes `xtask` do it.
 
-**Next, in order** (none waits for an answer), after those above: room-for-pictures, formula-svg, formula-bitmaps, mathematics (the first
+**Next, in order** (none waits for an answer), after those above: room-for-pictures, formula-bitmaps, mathematics (the first
 picture a reader sees; stress, and Andreas's look in kitty and zellij), formula-in-a-paragraph,
 inline-formulas, images-in-the-terminal, mermaid-as-pictures; then the mutants of the milestone. The other
 parts of 0.4 are core 6 (the technical debt), tui 10 and tui 13. Each story is adjusted against the code

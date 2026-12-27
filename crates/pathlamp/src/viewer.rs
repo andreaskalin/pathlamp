@@ -61,6 +61,7 @@ use std::time::Duration;
 use pathlamp_command::{Bus, Error};
 use pathlamp_core::wire::encode;
 use pathlamp_core::{Handoff, Handover, Session};
+use pathlamp_platform::spawn::end_listed;
 use pathlamp_platform::tty::{self, Size as TtySize};
 use pathlamp_rpc::{Error as SocketError, Handle, Server};
 use pathlamp_term::ColorMode;
@@ -143,6 +144,8 @@ pub fn run(
         caps.alternate_screen && uses_alternate_screen(&mut session),
         caps.bracketed_paste,
     );
+    // With a socket, what [`guard_removal`] registers takes its place.
+    lifecycle::on_signal_exit(end_listed);
     let bus = session.registry().bus().clone();
     let mut event_loop = EventLoop::new(
         session,
@@ -195,6 +198,8 @@ pub fn run(
     if let Some(message) = message {
         event_loop.view_mut().set_message(Some(message));
     }
+    #[cfg(debug_assertions)]
+    debug_picture(&mut event_loop);
     lifecycle::enter()?;
     let shown = show(event_loop, size);
     suspend::set_redraw(None);
@@ -211,6 +216,40 @@ pub fn run(
         );
     }
     shown.and(left).and(discarded).map(|()| 0)
+}
+
+/// Test builds: puts the picture that `PATHLAMP_DEBUG_PICTURE` names in the
+/// document, `COLSxROWS+X+Y:WIDTHxHEIGHT:PATH`, its size in cells, its place
+/// in the document area, its size in pixels and a PNG.
+#[cfg(debug_assertions)]
+fn debug_picture(event_loop: &mut EventLoop) {
+    let Ok(told) = std::env::var("PATHLAMP_DEBUG_PICTURE") else {
+        return;
+    };
+    let read = || {
+        let (room, rest) = told.split_once(':')?;
+        let (pixels, path) = rest.split_once(':')?;
+        let room: Vec<u16> = numbers(room)?;
+        let pixels: Vec<u32> = numbers(pixels)?;
+        let ([cols, rows, x, y], [width, height]) = (&room[..], &pixels[..]) else {
+            return None;
+        };
+        let png = std::fs::read(path).ok()?;
+        Some(pathlamp_tui::Room {
+            picture: pathlamp_term::pictures::Picture::new(png, *width, *height),
+            x: i32::from(*x),
+            y: i32::from(*y),
+            cols: *cols,
+            rows: *rows,
+        })
+    };
+    let room = read().expect("PATHLAMP_DEBUG_PICTURE is COLSxROWS+X+Y:WIDTHxHEIGHT:PATH");
+    event_loop.view_mut().set_rooms(vec![room]);
+}
+
+#[cfg(debug_assertions)]
+fn numbers<T: std::str::FromStr>(text: &str) -> Option<Vec<T>> {
+    text.split(['x', '+']).map(|n| n.parse().ok()).collect()
 }
 
 /// Opens `path` (behind the `results:args` document of `list` when
@@ -408,14 +447,18 @@ fn bind(
 /// that do not return here: a panic of the calling (main) thread, and
 /// `SIGTERM` or `SIGHUP`, which
 /// `pathlamp_term::lifecycle` answers by restoring the terminal,
-/// running this cleanup and exiting. A file that is no longer this
+/// running this cleanup, which also ends the gits that still run, and
+/// exiting. A file that is no longer this
 /// session's is left alone. The panic cleanup goes through
 /// `lifecycle::on_panic`, not a hook of its own: chaining to the hook
 /// before would end at the default hook, which writes the panic's
 /// message to the terminal raw; lifecycle's hook writes it sanitised.
 fn guard_removal(handle: &Handle) {
     let socket = handle.clone();
-    lifecycle::on_signal_exit(move || socket.remove());
+    lifecycle::on_signal_exit(move || {
+        end_listed();
+        socket.remove();
+    });
     let socket = handle.clone();
     let main = std::thread::current().id();
     lifecycle::on_panic(move || remove_on_panic(&socket, main));

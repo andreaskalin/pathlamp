@@ -12,6 +12,12 @@ were open then and are done now: the plan's checkboxes and
 
 ## Sessions
 
+**2026-12-27, evening. Neither git nor another program's file holds pathlamp.** Merged together: **git-waits-on-a-pipe** (a git that gets no
+further is ended, and none is left when pathlamp ends, however it ends), **leased-document-in-time** (a file that another program holds
+is waited for two seconds, not 45), **prefix-tags-on-one-line**, **code-behind-a-byte-order-mark** and **copy-advice-over-ssh** (on a Mac over ssh the
+advice for a dropped copy was wrong). The daily CI run was red for two reasons, both stories now: the test programs have outgrown the
+disk of GitHub's Linux machines, and three tests had never run on a Mac.
+
 **2026-12-27, afternoon. Wide tables within a frame, and hostile files that cost little.** Merged together:
 **plain-cell-costs-little** (a table of 250 columns: going to a line 16 ms, 163 before), **tags-that-name-one-place** and
 **editorconfig-long-numbers**. The review of the first found that a search beside very long paragraphs had become slow, by the same change;

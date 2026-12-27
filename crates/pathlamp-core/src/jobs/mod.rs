@@ -62,6 +62,7 @@ use std::thread;
 use std::time::Instant;
 
 use pathlamp_command::{Bus, CommandSpec, Error, RegisterError, Registry};
+use pathlamp_platform::regular::with_time_of_its_own;
 use schemars::JsonSchema;
 use serde::Serialize;
 use serde::de::DeserializeOwned;
@@ -470,7 +471,7 @@ pub(crate) fn follow_up(registry: &mut Registry) -> bool {
             }
             continue;
         }
-        let result = follow(registry, result);
+        let result = with_time_of_its_own(|| follow(registry, result));
         ran = true;
         if let Some(jobs) = registry.state_mut::<Jobs>() {
             jobs.finish(number, Ok(result));

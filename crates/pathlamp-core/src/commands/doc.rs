@@ -1,6 +1,7 @@
 //! `doc.*`: queries on one file, given by `path` or, without one, the
 //! session's current document; and the open documents themselves.
 
+use std::fs::File;
 use std::io;
 use std::path::Path;
 use std::sync::Arc;
@@ -19,7 +20,8 @@ use serde_json::json;
 
 use pathlamp_nav::{Found, Heading};
 use pathlamp_platform::fs::{Special, special};
-use pathlamp_platform::{paths, regular};
+use pathlamp_platform::paths;
+use pathlamp_platform::regular::{self, Refusal, Unread};
 
 use super::changes::Changes;
 use super::fallback_root;
@@ -676,16 +678,16 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
                 let watched = context
                     .other_state::<Watch>()
                     .is_some_and(|w| w.is_active());
-                // The file may be something else by now, which nobody typed.
-                let read = refuse_special(Path::new(&path), &path)
-                    .and_then(|()| parse_stamped(&path, threshold, watched));
-                let (document, read) = match read {
+                let (document, read) = match parse_stamped(&path, threshold, watched) {
                     Ok(read) => read,
-                    Err(error) => {
+                    Err(unread) => {
                         if let Some(changes) = context.other_state::<Changes>() {
                             changes.note_reload(&path, None);
                         }
-                        return Err(error);
+                        if is_leased(&unread) {
+                            context.state_mut().note_leased(&path);
+                        }
+                        return Err(unread_error(&path, unread));
                     }
                 };
                 if let (Some(read), Some(watch)) = (read, context.other_state::<Watch>()) {
@@ -1016,7 +1018,8 @@ pub fn check_untyped(registry: &Registry, path: &str) -> Result<(), Error> {
 /// The file at `key` read and parsed. What was read of it is kept in
 /// `open` for the watch of it, which compares with that.
 fn load_file(open: &mut Open, threshold: usize, key: &str) -> Result<Document, Error> {
-    let (document, read) = parse_stamped(key, threshold, open.is_watching())?;
+    let (document, read) = parse_stamped(key, threshold, open.is_watching())
+        .map_err(|unread| unread_error(key, unread))?;
     open.note_file(key, read);
     Ok(document)
 }
@@ -1712,7 +1715,9 @@ enum Source<'a> {
     Open(&'a Document),
     /// Standard input read to its end, in a session that does not.
     Input(TextStore),
-    /// A file, or a pipe read to its end as a file is.
+    /// A named pipe, to be read to its end as a file is.
+    Pipe,
+    /// A file: whatever is there and is no pipe.
     File,
 }
 
@@ -1732,10 +1737,13 @@ fn source<'a>(open: &'a Open, path: &str) -> Result<Source<'a>, Error> {
             None => streamed(STDIN),
         };
     }
-    if open.streams().is_streaming() && leads_to_pipe(path) {
-        return streamed(&absolute(path));
+    if !leads_to_pipe(path) {
+        Ok(Source::File)
+    } else if open.streams().is_streaming() {
+        streamed(&absolute(path))
+    } else {
+        Ok(Source::Pipe)
     }
-    Ok(Source::File)
 }
 
 /// The text of the typed `path` for a command that only reads it, see
@@ -1744,6 +1752,7 @@ pub(super) fn read(open: &Open, path: &str) -> Result<TextStore, Error> {
     Ok(match source(open, path)? {
         Source::Open(document) => document.text.clone(),
         Source::Input(text) => text,
+        Source::Pipe => read_pipe(path)?.0,
         Source::File => read_as_declared(path)?.0,
     })
 }
@@ -1751,10 +1760,10 @@ pub(super) fn read(open: &Open, path: &str) -> Result<TextStore, Error> {
 /// Reads and decodes a file that nobody typed now. Missing is `1001
 /// doc.not_found`; present but unreadable (a directory, no permission, a
 /// pipe, a socket, a device) is `1003 doc.unreadable`. `-` is a file's
-/// name here, never standard input.
+/// name here, never standard input. For a job, which waits no longer than
+/// a command does for what others hold.
 pub(super) fn read_file(path: &str) -> Result<TextStore, Error> {
-    refuse_special(Path::new(path), path)?;
-    read_as_declared(path).map(|(text, _)| text)
+    regular::with_time_of_its_own(|| read_as_declared(path)).map(|(text, _)| text)
 }
 
 /// Reads a file and decodes it as its `.editorconfig` declares it:
@@ -1763,16 +1772,51 @@ pub(super) fn read_file(path: &str) -> Result<TextStore, Error> {
 /// `.editorconfig` files are read again on every call. The errors are
 /// those of [`read_file`].
 fn read_as_declared(path: &str) -> Result<(TextStore, Option<u8>), Error> {
-    Ok(decode(path, &read_bytes(path)?))
+    let bytes = read_bytes(path).map_err(|unread| unread_error(path, unread))?;
+    Ok(decode(path, &bytes))
 }
 
-/// The bytes of the file or pipe `path`, which is no socket or device.
-fn read_bytes(path: &str) -> Result<Vec<u8>, Error> {
-    refuse_device(path)?;
-    std::fs::File::open(path)
-        .map_err(Into::into)
-        .and_then(pathlamp_platform::regular::read_all)
-        .map_err(|e| io_error(path, &e.into()))
+/// [`read_as_declared`] for the pipe `path`, which the reader typed: its
+/// writer is waited for.
+fn read_pipe(path: &str) -> Result<(TextStore, Option<u8>), Error> {
+    let bytes = regular::open_pipe(Path::new(path))
+        .and_then(regular::read_all)
+        .map_err(|unread| unread_error(path, unread))?;
+    Ok(decode(path, &bytes))
+}
+
+/// The bytes of the regular file `path`. Nothing else is opened, and only
+/// a file that another program holds is waited for, within the time that
+/// the command has.
+fn read_bytes(path: &str) -> Result<Vec<u8>, Unread> {
+    open_file(path).and_then(regular::read_all)
+}
+
+/// Opens the regular file `path`. One that is not given back in time is
+/// refused as leased ([`is_leased`]).
+fn open_file(path: &str) -> Result<File, Unread> {
+    regular::open(Path::new(path)).map_err(|unread| match unread {
+        Unread::Failed(e) if e.kind() == io::ErrorKind::WouldBlock => {
+            Unread::Refused(Refusal::Unreadable(e.kind()))
+        }
+        Unread::Failed(e) if e.kind() == io::ErrorKind::IsADirectory => {
+            Unread::Failed(regular::directory_error())
+        }
+        other => other,
+    })
+}
+
+/// Whether the file is not read because another program holds it and has
+/// not given it back.
+fn is_leased(unread: &Unread) -> bool {
+    matches!(
+        unread,
+        Unread::Refused(Refusal::Unreadable(io::ErrorKind::WouldBlock))
+    )
+}
+
+fn unread_error(path: &str, unread: Unread) -> Error {
+    io_error(path, &unread.into())
 }
 
 /// Reads at most `cap` bytes of the regular file `path` and decodes them as
@@ -1781,7 +1825,7 @@ fn read_bytes(path: &str) -> Result<Vec<u8>, Error> {
 /// cap.
 pub(super) fn read_prefix(path: &str, cap: usize) -> Result<(TextStore, Option<u8>, bool), Error> {
     let mut bytes = Vec::new();
-    regular::open(Path::new(path))
+    open_file(path)
         .map_err(io::Error::from)
         .and_then(|file| {
             // Some files of `/proc` give their bytes only by eights.
@@ -1812,17 +1856,6 @@ fn decode(path: &str, bytes: &[u8]) -> (TextStore, Option<u8>) {
     (text, declared.tab_width)
 }
 
-/// `1003 doc.unreadable` if `path`, symlinks followed, is a socket, or a
-/// character or a block device: reading it may never end. A named pipe
-/// passes, as this is for a path the reader typed. A path that cannot be
-/// examined is left to the read, which reports it.
-fn refuse_device(path: &str) -> Result<(), Error> {
-    match special_file(Path::new(path)) {
-        Some(what @ (Special::Socket | Special::Device)) => Err(special_refusal(path, what)),
-        _ => Ok(()),
-    }
-}
-
 /// `1003 doc.unreadable` if `file` (shown as `path`), symlinks followed,
 /// is a named pipe, a socket or a device: for a target that nobody
 /// typed, which must not hold the program. It is not opened.
@@ -1838,6 +1871,13 @@ pub(super) fn refuse_special(file: &Path, path: &str) -> Result<(), Error> {
 pub(crate) fn file_refusal(path: &str) -> Option<String> {
     let what = named(special_file(Path::new(path))?);
     Some(format!("the file is a {what} now"))
+}
+
+/// Why the file of a document was not read again that another program holds
+/// ([`is_leased`]), in the words of a status line, as [`file_refusal`].
+pub(crate) fn leased_refusal() -> String {
+    let why = Refusal::Unreadable(io::ErrorKind::WouldBlock);
+    format!("the file {why}")
 }
 
 /// What special file `path` leads to; `None` for any other and for a
@@ -1889,6 +1929,7 @@ pub(crate) fn parse(open: &Open, path: &str, threshold: usize) -> Result<Documen
     Ok(match source(open, path)? {
         Source::Open(document) => document.clone(),
         Source::Input(text) => parse_text(STDIN, text, threshold),
+        Source::Pipe => parse_decoded(path, read_pipe(path)?, threshold),
         Source::File => parse_file(path, threshold)?,
     })
 }
@@ -1919,7 +1960,7 @@ fn parse_stamped(
     path: &str,
     threshold: usize,
     watched: bool,
-) -> Result<(Document, Option<Read>), Error> {
+) -> Result<(Document, Option<Read>), Unread> {
     let started = SystemTime::now();
     let stamp = pathlamp_fs::stamp_of(Path::new(path));
     let bytes = read_bytes(path)?;
@@ -2004,6 +2045,7 @@ fn read_markdown(open: &Open, path: &str) -> Result<Document, Error> {
     let (path, text) = match source(open, path)? {
         Source::Open(document) => (document.path.as_str(), document.text.clone()),
         Source::Input(text) => (STDIN, text),
+        Source::Pipe => (path, read_pipe(path)?.0),
         Source::File => (path, read_as_declared(path)?.0),
     };
     Ok(pathlamp_markdown::parse(path, text))

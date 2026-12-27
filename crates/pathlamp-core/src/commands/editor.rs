@@ -18,6 +18,7 @@ use pathlamp_command::{
 use pathlamp_ext::{Mode, choose};
 use pathlamp_platform::clipboard::find_on_path;
 use pathlamp_platform::editor::default_editors;
+use pathlamp_platform::regular::with_time_of_its_own;
 use serde_json::json;
 
 use super::open::Open;
@@ -109,7 +110,7 @@ fn open_editor(ctx: &mut Context<'_, EditorEnv>) -> Result<Handle, Error> {
     // same place; one that is gone stays shown as it was.
     let after = stamp(&file);
     if after.is_some() && after != before {
-        let _ = registry.dispatch("doc.reload", json!({"path": file}));
+        let _ = with_time_of_its_own(|| registry.dispatch("doc.reload", json!({"path": file})));
     }
     Ok(handle)
 }

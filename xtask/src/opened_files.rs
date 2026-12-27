@@ -48,12 +48,6 @@ pub type Exception = (&'static str, &'static str, &'static str);
 
 pub const EXCEPTIONS: &[Exception] = &[
     (
-        "crates/pathlamp-core/src/commands/doc.rs",
-        "std::fs::File::open(path)",
-        "a path the reader typed, which may be a pipe; a device and a socket are refused before, \
-         and `refuse_special` refuses a pipe that nobody typed",
-    ),
-    (
         "crates/pathlamp-core/src/stream.rs",
         "Ok(Box::new(File::open(name)?))",
         "a pipe the reader typed, read as it arrives on a thread of its own",

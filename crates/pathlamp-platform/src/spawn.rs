@@ -9,17 +9,23 @@ use std::path::{Path, PathBuf};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
+use crate::listed::Listed;
 pub use crate::which::program_names_on;
 use crate::which::{find_in_dirs, first_executable, program_names};
 
 /// How often [`Running::wait_timeout`] looks.
 const POLL: Duration = Duration::from_millis(5);
 
-/// Why [`start`] or [`run`] did not start the program.
+/// How long [`Running::wait`] waits at a time for a program on the list.
+const LISTED_SLICE: Duration = Duration::from_secs(1);
+
+/// Why [`start`], [`run`] or [`run_listed`] did not start the program.
 #[derive(Debug)]
 pub enum StartError {
     /// There is no program to start.
     Empty,
+    /// pathlamp is ending ([`end_listed`]).
+    Ending,
     /// The program could not be started.
     Spawn {
         program: String,
@@ -31,6 +37,7 @@ impl std::fmt::Display for StartError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             StartError::Empty => f.write_str("there is no program to start"),
+            StartError::Ending => f.write_str("pathlamp is ending"),
             StartError::Spawn { program, source } => {
                 write!(f, "cannot start `{program}`: {source}")
             }
@@ -473,6 +480,8 @@ pub struct Finished {
 pub struct Running {
     child: std::process::Child,
     group: Option<u32>,
+    /// The list it is on ([`run_listed`]).
+    list: Option<&'static Listed>,
     stdin: Option<JoinHandle<()>>,
     stdout: Option<JoinHandle<Captured>>,
     stderr: Option<JoinHandle<Captured>>,
@@ -489,12 +498,25 @@ impl Running {
         self.group
     }
 
+    /// Whether it has ended; the result is kept for
+    /// [`wait`](Running::wait).
+    fn has_ended(&mut self) -> io::Result<bool> {
+        let Some(list) = self.list else {
+            return Ok(self.child.try_wait()?.is_some());
+        };
+        let ended = list.has_ended(&mut self.child, self.group)?;
+        if ended {
+            self.list = None;
+        }
+        Ok(ended)
+    }
+
     /// Waits at most `limit` for it to end; `true` when it has. The
     /// result is kept for [`wait`](Running::wait).
     pub fn wait_timeout(&mut self, limit: Duration) -> io::Result<bool> {
         let deadline = Instant::now() + limit;
         loop {
-            if self.child.try_wait()?.is_some() {
+            if self.has_ended()? {
                 return Ok(true);
             }
             let left = deadline.saturating_duration_since(Instant::now());
@@ -540,12 +562,10 @@ impl Running {
         // ended by itself first. A refusal asks whether the leader has
         // ended (and reaps it), which is what `EPERM` turns on.
         let send = |running: &mut Self, signal| match send_to_group(group, signal) {
-            Err(error) if !group_already_gone(&error, running.child.try_wait()?.is_some()) => {
-                Err(io::Error::new(
-                    error.kind(),
-                    format!("could not end the program (process {pid}): {error}"),
-                ))
-            }
+            Err(error) if !group_already_gone(&error, running.has_ended()?) => Err(io::Error::new(
+                error.kind(),
+                format!("could not end the program (process {pid}): {error}"),
+            )),
             _ => Ok(()),
         };
         send(self, Signal::Term)?;
@@ -569,7 +589,7 @@ impl Running {
         #[cfg(unix)]
         {
             use crate::signals::{Signal, send};
-            if self.child.try_wait()?.is_some() {
+            if self.has_ended()? {
                 return Ok(());
             }
             // Asked while it has not been reaped: the pid is still its own.
@@ -600,6 +620,8 @@ impl Running {
 
     /// Waits for it to end and for its streams to close.
     pub fn wait(mut self) -> io::Result<Finished> {
+        // By way of the list, which it is taken off then.
+        while self.list.is_some() && !self.wait_timeout(LISTED_SLICE)? {}
         let status = self.child.wait()?;
         let joined = |handle: Option<JoinHandle<Captured>>| {
             handle
@@ -719,10 +741,46 @@ pub fn run(spec: RunSpec) -> Result<Running, StartError> {
     Ok(Running {
         child,
         group,
+        list: None,
         stdin,
         stdout,
         stderr,
     })
+}
+
+/// The programs started by [`run_listed`].
+static LISTED: Listed = Listed::new();
+
+/// [`run`] for a program that only pathlamp has a use for, and that has
+/// nothing to tidy up: it does not outlive pathlamp, which calls
+/// [`end_listed`] when it ends. After that call none is started.
+///
+/// `spec` must ask for a process group of its own. Where there are no
+/// process groups the program is not ended.
+pub fn run_listed(spec: RunSpec) -> Result<Running, StartError> {
+    run_listed_in(&LISTED, spec)
+}
+
+fn run_listed_in(list: &'static Listed, spec: RunSpec) -> Result<Running, StartError> {
+    let mut running = list
+        .start(|| run(spec), Running::group)
+        .unwrap_or(Err(StartError::Ending))?;
+    running.list = Some(list);
+    Ok(running)
+}
+
+/// Ends the programs started by [`run_listed`] that still run, for the end
+/// of pathlamp, and has no other one start. It does not wait for them: it
+/// asks everything in their process groups with a termination signal, and
+/// at once insists with the program itself, which may have inherited that
+/// it ignores such a request. What the program started and does not heed
+/// the request is left.
+///
+/// From then on each of them counts as running, whatever became of it:
+/// nobody is to report an end that is only pathlamp's own. Calling it again
+/// is harmless.
+pub fn end_listed() {
+    LISTED.end();
 }
 
 /// Reads `stream` to its end, keeping at most `limit` bytes.
@@ -956,5 +1014,109 @@ mod tests {
         };
         in_turns(1, attempt, |&[took]| took <= grace * 3)
             .unwrap_or_else(|[took]| panic!("took {took:?}, more than 3 x the grace"));
+    }
+
+    /// A list of the test's own, and `sh` running `script` on it.
+    fn listed(script: &str) -> (&'static Listed, Result<Running, StartError>) {
+        let list: &'static Listed = Box::leak(Box::new(Listed::new()));
+        (list, run_listed_in(list, sh(script)))
+    }
+
+    fn sh(script: &str) -> RunSpec {
+        RunSpec {
+            program: "/bin/sh".into(),
+            args: vec!["-c".into(), script.into()],
+            env: Vec::new(),
+            stdin: Input::Closed,
+            stdout: Output::Capture,
+            stderr: Output::Capture,
+            limit: 1024,
+            own_group: true,
+        }
+    }
+
+    /// Whether soon no process of the group `group` is left. The signal it
+    /// asks with changes nothing.
+    fn soon_gone(group: u32) -> bool {
+        let give_up = Instant::now() + Duration::from_secs(10);
+        while crate::signals::send_to_group(group, crate::signals::Signal::Cont).is_ok() {
+            if Instant::now() > give_up {
+                return false;
+            }
+            std::thread::sleep(POLL);
+        }
+        true
+    }
+
+    /// Waits for the end of a program whose [`Running`] no longer tells.
+    fn exit_signal(running: &mut Running) -> Option<i32> {
+        let give_up = Instant::now() + Duration::from_secs(10);
+        loop {
+            if let Some(status) = running.child.try_wait().unwrap() {
+                return std::os::unix::process::ExitStatusExt::signal(&status);
+            }
+            if Instant::now() > give_up {
+                let _ = running.child.kill();
+                panic!("not ended");
+            }
+            std::thread::sleep(POLL);
+        }
+    }
+
+    #[test]
+    fn the_programs_on_the_list_are_ended_with_what_they_started() {
+        let (list, running) = listed("sleep 60 & exec sleep 60");
+        let mut first = running.unwrap();
+        let mut second = run_listed_in(list, sh("exec sleep 60")).unwrap();
+        list.end();
+        for running in [&mut first, &mut second] {
+            assert!(exit_signal(running).is_some());
+            assert!(soon_gone(running.pid()));
+        }
+    }
+
+    #[test]
+    fn a_program_on_the_list_that_does_not_heed_the_request_is_ended() {
+        let (list, running) = listed("trap '' TERM; echo; exec sleep 60");
+        let mut running = running.unwrap();
+        // Time for it to say so; ended before that it is ended as well.
+        std::thread::sleep(Duration::from_millis(300));
+        list.end();
+        assert_eq!(exit_signal(&mut running), Some(libc::SIGKILL));
+    }
+
+    #[test]
+    fn after_the_end_no_program_of_the_list_starts() {
+        let (list, running) = listed("exit 0");
+        running.unwrap().wait().unwrap();
+        list.end();
+        let error = run_listed_in(list, sh("exit 0")).map(|r| r.pid());
+        assert!(matches!(error, Err(StartError::Ending)), "{error:?}");
+    }
+
+    #[test]
+    fn after_the_end_nobody_is_told_that_a_program_of_the_list_ended() {
+        let (list, running) = listed("exec sleep 60");
+        let mut running = running.unwrap();
+        list.end();
+        let told = running.wait_timeout(Duration::from_millis(300)).unwrap();
+        assert!(!told);
+        exit_signal(&mut running);
+    }
+
+    /// Its number may be another's by then.
+    #[test]
+    fn a_program_that_has_ended_is_no_longer_on_the_list() {
+        let (list, running) = listed("exit 3");
+        let finished = running.unwrap().wait().unwrap();
+        assert_eq!(finished.code, Some(3));
+        let mut cancelled = run_listed_in(list, sh("exec sleep 60")).unwrap();
+        cancelled.kill_group(Duration::from_secs(10)).unwrap();
+        assert_eq!(list.groups(), []);
+        // One whose end was seen before pathlamp's tells it after that too.
+        let mut seen = run_listed_in(list, sh("exit 4")).unwrap();
+        while !seen.wait_timeout(POLL).unwrap() {}
+        list.end();
+        assert_eq!(seen.wait().unwrap().code, Some(4));
     }
 }

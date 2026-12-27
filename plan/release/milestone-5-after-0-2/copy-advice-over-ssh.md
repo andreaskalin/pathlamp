@@ -20,10 +20,12 @@ so that I do not set an option that fills the clipboard of the Mac.
 
 ## Acceptance criteria
 
-- [ ] For each system, with and without ssh and a display, a test that runs on any machine says which advice is given.
+- [x] For each system, with and without ssh and a display, a test that runs on any machine says which advice is given.
 - [ ] The tests of `vte_copy.rs` pass on Linux and on a Mac; the one without a display expects `clipboard=native` on a Mac.
 
 ## Execution notes
 
 * **Crates:** pathlamp, pathlamp-platform (the decision is a function of `Signals`, so that Linux can test the Mac's). **Split roles** (P100).
 * **Points:** 1. **Model:** opus writes the tests, sonnet implements.
+
+**Verified 2026-12-27:** 1 red commit proven (2 tests) for all three systems, on Linux. To be ticked when the job `macos` of CI has passed. Full `ci` of the five joined (10daff0e): passed, 12,811 tests.

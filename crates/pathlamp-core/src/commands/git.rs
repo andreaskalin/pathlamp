@@ -7,10 +7,11 @@
 //! `git --no-pager -c <setting>... -C <dir> <args>` ([`fixed_settings`],
 //! [`VARIABLES`]), stdin closed, both streams captured up to
 //! [`STREAM_LIMIT`], in a process group of its own that cancelling the
-//! job ends. Its stdout is turned into a document on the worker; a
-//! follow-up on the main thread opens it with [`Open::jump_derived`] and
-//! keeps the directory the call ran in beside the document's id, so that
-//! a git command run from that document runs there too. How git failed
+//! job ends, and the end of pathlamp too ([`spawn::run_listed`]). Its
+//! stdout is turned into a document on the worker; a follow-up on the
+//! main thread opens it with [`Open::jump_derived`] and keeps the
+//! directory the call ran in beside the document's id, so that a git
+//! command run from that document runs there too. How git failed
 //! becomes an error of `docs/command-api.md` in [`failure`].
 //!
 //! **Git runs no program that the project names.** A project may be a
@@ -34,7 +35,16 @@
 //! too. That does not hold for a file named by `include`, which git reads
 //! to answer the second question, nor for the files git looks for in the
 //! work tree itself, such as `.gitattributes`, `.gitignore` and
-//! `.mailmap`: a pipe there makes git wait until the job is cancelled.
+//! `.mailmap`: a pipe there makes git wait for ever.
+//!
+//! **Git is not waited for without end.** A question may take
+//! [`GitLimits::question`]. Every other call goes on for as long as git
+//! gets time on the processor now and then, however slow it is, and is
+//! ended when it has got none for [`GitLimits::idle`]; while a child of git
+//! runs, which is a filter of the reader's, for [`GitLimits::helped`]
+//! ([`git_patience`](super::git_patience)). Where the system does not tell
+//! how far git has got, only the questions have a limit. The error is 1005,
+//! `git.timeout`.
 //!
 //! When either cannot be answered, git is not run. What is configured
 //! could change between the question and the call: whoever can do that in
@@ -60,7 +70,8 @@ use pathlamp_git::settings::{overrides, parse_settings};
 use pathlamp_model::{Document, DocumentKind};
 use pathlamp_platform::os::current_os;
 use pathlamp_platform::paths;
-use pathlamp_platform::spawn::{self, Captured, Finished, Input, Output, RunSpec};
+use pathlamp_platform::progress;
+use pathlamp_platform::spawn::{self, Captured, Finished, Input, Output, RunSpec, StartError};
 use pathlamp_text::sanitise;
 use serde_json::{Map, Value};
 
@@ -69,6 +80,7 @@ use super::fs::home_dir;
 use super::git_blame;
 use super::git_diff;
 use super::git_marks;
+use super::git_patience::{Patience, Purpose};
 use super::git_show;
 use super::git_status;
 use super::open::Open;
@@ -91,6 +103,41 @@ const SHORT_SLICE: Duration = Duration::from_millis(1);
 
 /// How long git has to end after it is asked to, before it is made to.
 const KILL_GRACE: Duration = Duration::from_millis(500);
+
+/// How long the calls of git may wait. A slot of the session, so that a
+/// test need not wait for the limits of the product
+/// ([`crate::Session::set_git_limits`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct GitLimits {
+    /// The longest that each question before a call may take: which
+    /// repository, and what is configured there.
+    pub question: Duration,
+    /// The longest that git may go without time on the processor in every
+    /// other call, while no child of it runs. The time a child ran does
+    /// not count.
+    pub idle: Duration,
+    /// The same while a child of git runs, which is a filter of the
+    /// reader's own. One that stays running is there also when git waits
+    /// for something else.
+    pub helped: Duration,
+}
+
+impl Default for GitLimits {
+    fn default() -> Self {
+        GitLimits {
+            question: Duration::from_secs(10),
+            idle: Duration::from_secs(30),
+            helped: Duration::from_secs(600),
+        }
+    }
+}
+
+/// See [`crate::Session::set_git_limits`].
+pub(crate) fn set_limits(registry: &mut Registry, limits: GitLimits) {
+    *registry
+        .state_mut::<GitLimits>()
+        .expect("the slot of git's limits is inserted at registration") = limits;
+}
 
 /// Variables to set or remove in the environment of a call.
 type Variables = Vec<(OsString, Option<OsString>)>;
@@ -138,15 +185,18 @@ impl AskedRoots {
     }
 
     pub(super) fn contains(&self, root: &Path) -> bool {
-        self.0
-            .iter()
-            .any(|asked| paths::below(root, asked).is_some_and(|rest| rest.as_os_str().is_empty()))
+        self.0.iter().any(|asked| same_root(root, asked))
     }
 
     /// Whether `path` is in or under one of the roots.
     pub(super) fn covers(&self, path: &Path) -> bool {
         self.0.iter().any(|root| paths::below(path, root).is_some())
     }
+}
+
+/// Whether `one` and `other` are the same work-tree root.
+pub(super) fn same_root(one: &Path, other: &Path) -> bool {
+    paths::below(one, other).is_some_and(|rest| rest.as_os_str().is_empty())
 }
 
 /// What a call's output became: the document, and the fields the
@@ -162,6 +212,7 @@ pub(super) type Build = Box<dyn FnOnce(&[u8]) -> Built + Send>;
 pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
     registry.insert_state(GitDirs::default())?;
     registry.insert_state(AskedRoots::default())?;
+    registry.insert_state(GitLimits::default())?;
     git_marks::register(registry)?;
     git_show::register(registry)?;
     git_blame::register(registry)?;
@@ -247,6 +298,7 @@ pub(super) struct Runner<'a> {
     command: &'a str,
     dir: &'a Path,
     worker: &'a Worker,
+    limits: GitLimits,
     /// What [`Runner::find_repository`] found.
     repository: OnceCell<Repository>,
 }
@@ -260,16 +312,18 @@ struct Repository {
 }
 
 impl<'a> Runner<'a> {
-    fn new(command: &'a str, dir: &'a Path, worker: &'a Worker) -> Runner<'a> {
+    fn new(command: &'a str, dir: &'a Path, worker: &'a Worker, limits: GitLimits) -> Runner<'a> {
         Runner {
             command,
             dir,
             worker,
+            limits,
             repository: OnceCell::new(),
         }
     }
 
-    /// Runs `call` until it ends, or until the job is cancelled; git's
+    /// Runs `call` until it ends, until the job is cancelled, or until
+    /// git has been waited for long enough (see the module); git's
     /// stdout when it succeeded, else the error that ends the job. It
     /// runs no program that the project names (see the module).
     pub(super) fn run(&self, call: &GitCall) -> Result<Captured, Error> {
@@ -291,22 +345,36 @@ impl<'a> Runner<'a> {
             call.args.insert(1, "--no-ignore-revs-file".to_owned());
         }
         variables.extend_from_slice(&repository.variables);
-        self.succeed(&call, variables)
+        self.succeed(&call, variables, Purpose::Answer)
     }
 
     /// Runs `call` in the directory, with `variables`; an error when git
     /// ends without success.
-    fn succeed(&self, call: &GitCall, variables: Variables) -> Result<Captured, Error> {
-        let finished = self.start(call, self.dir, variables)?;
+    fn succeed(
+        &self,
+        call: &GitCall,
+        variables: Variables,
+        purpose: Purpose,
+    ) -> Result<Captured, Error> {
+        let finished = self.start(call, self.dir, variables, purpose)?;
         if finished.code != Some(0) {
             return Err(failure(&finished, self.dir));
         }
         Ok(finished.stdout)
     }
 
-    fn start(&self, call: &GitCall, dir: &Path, variables: Variables) -> Result<Finished, Error> {
-        run(call, dir, variables, || self.worker.is_cancelled())
-            .map_err(|stopped| stopped.into_error(self.command))
+    fn start(
+        &self,
+        call: &GitCall,
+        dir: &Path,
+        variables: Variables,
+        purpose: Purpose,
+    ) -> Result<Finished, Error> {
+        let patience = Patience::new(self.limits, purpose);
+        run(call, dir, variables, patience, || {
+            self.worker.is_cancelled()
+        })
+        .map_err(|stopped| stopped.into_error(self.command))
     }
 
     /// The repository that the reader's environment names, else that of
@@ -324,7 +392,7 @@ impl<'a> Runner<'a> {
         let real = paths::canonicalize(self.dir).unwrap_or_else(|_| self.dir.to_path_buf());
         for root in real.ancestors().filter(|dir| dir.join(".git").exists()) {
             let unnamed = vec![("GIT_WORK_TREE".into(), None)];
-            let finished = self.start(&repository_call(), root, unnamed)?;
+            let finished = self.start(&repository_call(), root, unnamed, Purpose::Question)?;
             if finished.code != Some(0) {
                 // Not so for a `.git` file that names no repository.
                 if says(&finished, &["not a git repository (or any"]) {
@@ -375,7 +443,7 @@ impl<'a> Runner<'a> {
         let heard = (HEARD.into(), "true".into());
         let mut variables = numbered(vec![heard]).unwrap_or_default();
         variables.extend_from_slice(&repository.variables);
-        let listed = self.succeed(&settings_call(), variables)?;
+        let listed = self.succeed(&settings_call(), variables, Purpose::Question)?;
         let settings = parse_settings(&listed.bytes)
             .filter(|_| !listed.truncated)
             .ok_or_else(|| failed("not all that is configured here could be learnt from git"))?;
@@ -464,8 +532,9 @@ fn is_plain(value: &[u8], work_tree: Option<&Path>) -> bool {
 /// Starts a job of `command` whose `work` runs on the worker and makes
 /// the document from as many git calls in `dir` as it needs, each
 /// through the [`Runner`] it is given, in order. The job's follow-up
-/// opens the document as [`start`] says, and adds the work tree of `dir`
-/// to [`AskedRoots`]. An error from `work`, or from a call it makes,
+/// opens the document as [`start`] says, adds the work tree of `dir` to
+/// [`AskedRoots`] and has its change marks asked for again
+/// ([`git_marks::wake`]). An error from `work`, or from a call it makes,
 /// ends the job with that error, opens nothing and adds nothing.
 pub(super) fn start_calls(
     context: &mut Context<'_, Open>,
@@ -477,13 +546,17 @@ pub(super) fn start_calls(
     let left = Arc::clone(&built);
     let name = command.to_owned();
     let worker_dir = dir.clone();
+    let limits = context
+        .other_state::<GitLimits>()
+        .copied()
+        .unwrap_or_default();
     let jobs = context
         .other_state::<Jobs>()
         .ok_or_else(|| Error::internal("rpc.missing_state", "the jobs slot is missing"))?;
     let handle = jobs.spawn(
         command,
         Box::new(move |worker| {
-            let done = work(&Runner::new(&name, &worker_dir, worker))?;
+            let done = work(&Runner::new(&name, &worker_dir, worker, limits))?;
             let root = project_root_of(&worker_dir, &worker_dir);
             *left.lock().unwrap_or_else(|e| e.into_inner()) = Some((done, root));
             Ok(Value::Null)
@@ -495,6 +568,7 @@ pub(super) fn start_calls(
             Box::new(move |registry, _| {
                 let taken = built.lock().unwrap_or_else(|e| e.into_inner()).take();
                 taken.map_or(Value::Null, |(done, root)| {
+                    git_marks::wake(registry, &root);
                     if let Some(roots) = registry.state_mut::<AskedRoots>() {
                         roots.0.insert(root);
                     }
@@ -507,18 +581,19 @@ pub(super) fn start_calls(
 }
 
 /// Starts a job of `command` whose `work` runs git calls in `dir` on the
-/// worker, through the [`Runner`] it is given, and whose result is what
-/// `work` returns. It opens no document and has no follow-up.
+/// worker, through the [`Runner`] it is given with `limits`, and whose
+/// result is what `work` returns. It opens no document and has no follow-up.
 pub(super) fn spawn_calls(
     jobs: &mut Jobs,
     command: &str,
     dir: PathBuf,
+    limits: GitLimits,
     work: impl FnOnce(&Runner<'_>) -> Result<Value, Error> + Send + 'static,
 ) -> Handle {
     let name = command.to_owned();
     jobs.spawn(
         command,
-        Box::new(move |worker| work(&Runner::new(&name, &dir, worker))),
+        Box::new(move |worker| work(&Runner::new(&name, &dir, worker, limits))),
     )
 }
 
@@ -550,10 +625,15 @@ fn open(registry: &mut Registry, built: Built, dir: PathBuf) -> Value {
 enum Stopped {
     /// No `git` on `PATH`.
     Missing,
-    NotStarted(spawn::StartError),
+    NotStarted(StartError),
     Cancelled,
+    /// Git was waited for as long as this limit, and ended.
+    TimedOut(Duration),
     Failed(io::Error),
 }
+
+/// The kind of the error for [`Stopped::TimedOut`].
+pub(super) const TIMEOUT: &str = "git.timeout";
 
 impl Stopped {
     fn into_error(self, command: &str) -> Error {
@@ -570,6 +650,14 @@ impl Stopped {
             Stopped::Cancelled => {
                 Error::cancelled("job.cancelled", format!("`{command}` was cancelled"))
             }
+            Stopped::TimedOut(limit) => Error::cancelled(
+                TIMEOUT,
+                format!(
+                    "waited {} s for git, which got no further, and ended it; a file of the \
+                     project may be a named pipe that nobody writes to",
+                    limit.as_secs()
+                ),
+            ),
             Stopped::Failed(error) => {
                 Error::internal("git.failed", format!("waiting for git: {error}"))
             }
@@ -603,12 +691,13 @@ fn fixed_settings(program: &Path) -> [String; 5] {
 }
 
 /// Runs `call` in `dir`, with `variables` beside [`VARIABLES`], until it
-/// ends, or until `cancelled` says so, when git and all it started are
-/// ended.
+/// ends, or until `cancelled` says so or `patience` runs out, when git and
+/// all it started are ended.
 fn run(
     call: &GitCall,
     dir: &Path,
     variables: Variables,
+    mut patience: Patience,
     cancelled: impl Fn() -> bool,
 ) -> Result<Finished, Stopped> {
     let program = program()?;
@@ -623,7 +712,7 @@ fn run(
         .map(|(name, value)| (name.into(), value.map(OsString::from)))
         .chain(variables)
         .collect();
-    let mut running = spawn::run(RunSpec {
+    let started = spawn::run_listed(RunSpec {
         program,
         args,
         env,
@@ -632,13 +721,36 @@ fn run(
         stderr: Output::Capture,
         limit: STREAM_LIMIT,
         own_group: true,
-    })
-    .map_err(Stopped::NotStarted)?;
-    let started = Instant::now();
-    loop {
-        if cancelled() {
-            running.kill_group(KILL_GRACE).map_err(Stopped::Failed)?;
+    });
+    let mut running = match started {
+        Ok(running) => running,
+        Err(StartError::Ending) => {
+            // As a git that is ended with pathlamp: it counts as running,
+            // and nobody is told of an error that is only that end.
+            while !cancelled() {
+                std::thread::sleep(SLICE);
+            }
             return Err(Stopped::Cancelled);
+        }
+        Err(error) => return Err(Stopped::NotStarted(error)),
+    };
+    let started = Instant::now();
+    let mut asked = started;
+    loop {
+        // After the wait: a git that has answered is not ended, also when
+        // pathlamp was stopped meanwhile.
+        let now = Instant::now();
+        let passed = now.duration_since(std::mem::replace(&mut asked, now));
+        let stopped = if cancelled() {
+            Some(Stopped::Cancelled)
+        } else {
+            patience
+                .has_run_out(passed, || progress::look(running.pid()))
+                .map(Stopped::TimedOut)
+        };
+        if let Some(stopped) = stopped {
+            running.kill_group(KILL_GRACE).map_err(Stopped::Failed)?;
+            return Err(stopped);
         }
         let slice = if started.elapsed() < SLICE {
             SHORT_SLICE

@@ -266,6 +266,17 @@ pub struct Caps {
     pub cell_size: Option<CellSize>,
 }
 
+impl Caps {
+    /// The size of a cell in a terminal that shows pictures; `None` in one
+    /// that does not, or that has not said how large a cell is.
+    pub fn picture_cell(&self) -> Option<CellSize> {
+        let shows_pictures = self.images == Images::Kitty;
+        self.cell_size
+            .filter(|_| shows_pictures)
+            .and_then(CellSize::checked)
+    }
+}
+
 /// Where a field's value came from.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "lowercase")]

@@ -24,7 +24,9 @@
 //! the document stays and nothing is said, for it would flash on every
 //! atomic save the watcher's debounce did not cover. When the file has
 //! become a named pipe, a socket or a device, which is not read, the
-//! status line says so, once. A reload of a
+//! status line says so, once. When another program holds the file and does
+//! not give it back, the status line says so after every such reload, for
+//! each has waited for it. A reload of a
 //! document that is not the one shown says nothing either, but the open
 //! history pane lists the lines its entries have now.
 //!
@@ -90,9 +92,15 @@ pub(crate) fn refresh(session: &mut Session) {
     {
         view_of(session).history.relist(&list);
     }
-    let Some(path) = session.current_plain().map(|d| d.path.clone()) else {
+    let path = session.current_plain().map(|d| d.path.clone());
+    let leased = session.take_leased_reload(path.as_deref());
+    let Some(path) = path else {
         return;
     };
+    if leased.is_some() {
+        view_of(session).set_message(leased);
+        return;
+    }
     let Some(event) = events.iter().rfind(|event| event.data["path"] == path) else {
         if automatic {
             refused(session, path);

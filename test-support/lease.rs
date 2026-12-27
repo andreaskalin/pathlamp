@@ -1,12 +1,15 @@
 // A lease on a file, as a file server takes one. The holder is the test
 // process: a thread looks whether the lease is being asked back, and
-// gives it back or not. Linux only.
+// gives it back or not, at once or after a while. Linux only.
+
+// Not every test needs both ways of holding one.
+#![allow(dead_code)]
 
 use std::fs::File;
 use std::os::fd::AsRawFd;
 use std::path::Path;
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, OnceLock};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
@@ -18,7 +21,7 @@ const F_SETSIG: i32 = 10;
 
 /// A lease on a file, held until dropped or asked back.
 pub struct Lease {
-    asked: Arc<AtomicBool>,
+    asked: Arc<OnceLock<Instant>>,
     done: Arc<AtomicBool>,
     holder: Option<JoinHandle<()>>,
 }
@@ -27,6 +30,19 @@ impl Lease {
     /// Takes the lease; when somebody opens the file it is given back if
     /// `obliging`, and kept if not.
     pub fn on(path: &Path, obliging: bool) -> Lease {
+        Lease::held(path, obliging.then_some(HESITATES))
+    }
+
+    /// Takes the lease, and gives it back when it has been asked back for
+    /// `after`: a test of something that waits for as long as the lease is
+    /// kept ends by itself.
+    pub fn given_back(path: &Path, after: Duration) -> Lease {
+        Lease::held(path, Some(after))
+    }
+
+    /// Takes the lease, and keeps it for `after` from when somebody opens
+    /// the file; until it is dropped if that is `None`.
+    fn held(path: &Path, after: Option<Duration>) -> Lease {
         let file = File::options().read(true).write(true).open(path).unwrap();
         // The signal that says the lease is asked back is SIGIO, which
         // ends a process; SIGURG is ignored unless it is asked for.
@@ -46,7 +62,7 @@ impl Lease {
             );
             std::thread::sleep(Duration::from_millis(5));
         }
-        let (asked, done) = <(Arc<AtomicBool>, Arc<AtomicBool>)>::default();
+        let (asked, done) = <(Arc<OnceLock<Instant>>, Arc<AtomicBool>)>::default();
         let holder = {
             let (asked, done) = (Arc::clone(&asked), Arc::clone(&done));
             std::thread::spawn(move || {
@@ -55,9 +71,8 @@ impl Lease {
                     // lease reads as what it is to become.
                     let lease = unsafe { libc::fcntl(file.as_raw_fd(), libc::F_GETLEASE) };
                     if lease != libc::F_WRLCK {
-                        asked.store(true, Ordering::Relaxed);
-                        if obliging {
-                            std::thread::sleep(HESITATES);
+                        let since = asked.get_or_init(Instant::now);
+                        if after.is_some_and(|after| since.elapsed() >= after) {
                             // Closing the file gives the lease back.
                             return;
                         }
@@ -76,7 +91,12 @@ impl Lease {
     /// Without this a test would pass that never met the lease.
     #[track_caller]
     pub fn assert_was_asked_back(&self) {
-        assert!(self.asked.load(Ordering::Relaxed), "nobody opened the file");
+        assert!(self.asked.get().is_some(), "nobody opened the file");
+    }
+
+    /// Since when the lease has been asked back, if it has.
+    pub fn asked_at(&self) -> Option<Instant> {
+        self.asked.get().copied()
     }
 }
 

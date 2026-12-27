@@ -88,7 +88,7 @@ pub use pathlamp_platform::tty::Size;
 
 use crate::frame::UntilTheEnd;
 use crate::lifecycle::{self, State};
-use crate::{input, query};
+use crate::{input, output, query};
 
 /// The longest a suspend waits for the answers the terminal owes, whatever
 /// the timeout of a query is. One that is slower may reach the shell.
@@ -220,6 +220,8 @@ pub(crate) fn on_tstp() {
     if signals::job_control() != JobControl::Available {
         return;
     }
+    // The lock is taken twice.
+    let wish = lifecycle::wish();
     let made = {
         let state = lifecycle::lock();
         if signals::stopped_since_tstp() {
@@ -234,6 +236,8 @@ pub(crate) fn on_tstp() {
     if !query::is_owed() {
         return stop_for_signal(made, input::drop_keys());
     }
+    // The wait is not for the lock.
+    drop(wish);
     if WAITING.swap(true, Ordering::SeqCst) {
         return;
     }
@@ -301,7 +305,7 @@ pub fn resume() -> io::Result<()> {
     }
     lifecycle::take_over(&mut state)?;
     execute!(
-        UntilTheEnd(io::stdout().lock()),
+        UntilTheEnd(output::stdout()),
         Clear(ClearType::All),
         MoveTo(0, 0)
     )?;
