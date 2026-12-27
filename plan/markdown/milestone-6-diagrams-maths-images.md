@@ -31,8 +31,8 @@ pane, press Ctrl-Z and quit, and nothing is left on the screen.
   first release that has it (diagram-text-crate).
 * ⚠️ In mathematics Andreas looks at the first picture in his real chain: the
   studies saw only a kitty without a real screen.
-* ⚠️ formula-svg waits for Andreas: may a library whose author has stopped
-  (`ttf-parser`, inside mathra) be excepted in `cargo deny`?
+* formula-svg may except a library whose author has stopped (`ttf-parser`,
+  inside mathra) in `cargo deny`: Andreas has said yes (P124).
 
 ## Stories
 

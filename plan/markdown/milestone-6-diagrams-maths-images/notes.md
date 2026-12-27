@@ -47,7 +47,7 @@ goes into the patch 0.2.1** (studied: 0.2.0 has no such panic). What 0.2.0 has i
 `main` not: a small table with a wide header takes gigabytes (mended on `main` by
 table-of-missing-cells), and a line of 300 kB of `>` is not read in 30 s (mended by comrak 1); this
 session patches both. No report to comrak's author before 0.2.1 is
-published and Andreas has said yes.
+published, `main` is mended and Andreas has read the text (P125).
 
 **In progress for the patch 0.2.1:** branch `patch-021-markdown` in `../pathlamp-wt/patch-021`, from
 `release-0.2.1` (`f47b48d3`), which itself belongs to the orchestrating session; it runs the `ci` of
@@ -122,10 +122,12 @@ open on purpose.
   that has it (`docs/releasing.md`). A patch of 0.2 before that is cut from
   the tag `v0.2.0`.
 * In mathematics: a look at pictures in his own kitty and zellij.
-* Before formula-svg: may `ttf-parser`, which mathra reads its built-in font with and whose author has
-  stopped (RUSTSEC-2026-0192), be excepted in `cargo deny`? Recommended: yes, as `bincode` was (P34).
-* May the panic in mathra (formula-svg) be reported to its author, publicly, from Andreas's account?
-  Recommended: yes. Nothing waits for it.
+
+Answered on 2026-12-27: `ttf-parser` may be excepted, so formula-svg waits for nothing (P124).
+Faults in mathra and comrak are reported from Andreas's account, but he reads each text first, and
+the orchestrating session puts them forward; this session writes the texts and sends nothing (P125).
+The one to mathra's author suggests `skrifa`. Nothing about a fault that 0.2.x or `main` still has
+before 0.2.1 is published and `main` is mended.
 
 ## Kept from the study
 
