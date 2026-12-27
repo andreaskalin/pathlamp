@@ -593,6 +593,7 @@ fn print_rendered(path: &str, width: usize, glyphs: Glyphs, color: ColorMode) ->
     let mut caps = term_commands::detected().caps;
     let (depth, _sequences) = render::output_depth(color, caps.color);
     let mut session = term_commands::session();
+    tell_left_out(&mut session);
     let rendered = match depth {
         None => render::render_file(&mut session, path, width, glyphs),
         Some(depth) => {
@@ -632,9 +633,19 @@ fn exit_code(result: io::Result<i32>) -> ExitCode {
     ExitCode::from(u8::try_from(code).unwrap_or(1))
 }
 
-/// The one line said on stderr for an error that ends pathlamp.
-fn error_line(error: &io::Error) -> String {
-    raw_line(&format!("pathlamp: {error}").replace(['\n', '\r'], " "))
+/// The one line said on stderr for `message`: an error that ends
+/// pathlamp, or a settings file left out.
+fn error_line(message: &impl std::fmt::Display) -> String {
+    raw_line(&format!("pathlamp: {message}").replace(['\n', '\r'], " "))
+}
+
+/// Has `session` say on stderr which of a project's settings files are
+/// left out: for a session without a screen of its own.
+pub fn tell_left_out(session: &mut Session) {
+    session.set_left_out_teller(|file| {
+        // With stderr closed there is nobody to tell.
+        let _ = write_text(&mut io::stderr(), &error_line(file));
+    });
 }
 
 fn run(args: RunArgs) -> io::Result<i32> {
@@ -652,6 +663,7 @@ fn run(args: RunArgs) -> io::Result<i32> {
         Err(message) => return usage(&message),
     };
     let mut session = term_commands::session();
+    tell_left_out(&mut session);
     for issue in session.config_issues() {
         write_text(
             &mut io::stderr(),
@@ -804,6 +816,7 @@ fn raw_item(text: &str) -> String {
 
 fn batch() -> io::Result<i32> {
     let mut session = term_commands::session();
+    tell_left_out(&mut session);
     session.set_stdin_holds_requests();
     let mut stdin = io::stdin().lock();
     let mut stdout = io::stdout().lock();

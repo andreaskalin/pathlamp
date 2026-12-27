@@ -454,7 +454,9 @@ fn register_classify(registry: &mut Registry) -> Result<(), RegisterError> {
              for recognised source extensions and `table` for `.csv` and \
              `.tsv`. A `path` \
              that has to be read and does not exist is error 1001, one \
-             that cannot be read is error 1003.",
+             that cannot be read is error 1003; so is one that leads to a \
+             named pipe, a socket or a device, whatever its extension: the \
+             message says which, and it is not opened.",
         ),
         |p: ClassifyParams| {
             let class = pathlamp_fs::classify(Path::new(&p.path)).map_err(|e| {
