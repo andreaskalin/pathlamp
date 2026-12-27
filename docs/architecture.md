@@ -391,6 +391,10 @@ Line   { runs: [Run { text, class, style?, link? }], source: Range, block: Block
   marks go on reading the session's document. Its `token` spans may carry a
   `link`, with the id the link has in the markdown document, and layout
   gives the id to the runs of that text.
+  Its colours are those of the rendered view: the client paints the theme
+  class of each heading, span and block by its place in the file, from the
+  markdown document, and the tokens of the fences over them. No job colours
+  markdown as it is written.
 - A source line longer than 16 KiB is cut into pieces at grapheme
   boundaries (P98); a piece is laid out on its own, so a window inside
   a very long line costs what one piece does.
