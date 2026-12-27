@@ -860,6 +860,7 @@ fn bench_command(step: &BenchStep, options: &Options) -> Command {
         "--test",
         step.test,
     ]);
+    hostile_home::leave_the_pane(&mut command);
     if step.release {
         command.arg("--release");
     }

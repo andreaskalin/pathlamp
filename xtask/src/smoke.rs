@@ -275,9 +275,10 @@ fn serve_steps(
 }
 
 /// The binary `bin`, to be run in `root` with no terminal on standard
-/// input.
+/// input and no name of a pane.
 fn pathlamp(bin: &Path, root: &Path, appdata: &Path) -> Command {
     let mut command = Command::new(bin);
+    crate::hostile_home::leave_the_pane(&mut command);
     command
         .current_dir(root)
         .env("APPDATA", appdata)

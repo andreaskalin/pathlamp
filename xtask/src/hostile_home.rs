@@ -5,6 +5,10 @@
 //! profile and changed options; the state and cache directories
 //! are fresh empty ones. A test that reads the reader's configuration,
 //! state or cache, instead of the one it sets up, fails on every machine.
+//!
+//! The names of the pane xtask was started in are taken away as well
+//! ([`leave_the_pane`]), here and from what `scripts`, `bench` and
+//! `smoke` start, so that no test writes in a pane somebody works in.
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -96,9 +100,26 @@ pub fn finish() {
     }
 }
 
-/// Runs `command` in the hostile home. The
+/// What the names of the variables of zellij's, tmux's and kitty's panes
+/// and sockets begin with.
+const PANES: [&str; 3] = ["ZELLIJ", "TMUX", "KITTY_"];
+
+/// Takes from `command` every variable of this process that tells of a
+/// pane or a socket of zellij, tmux or kitty. One that `command` is to
+/// have is set after this.
+pub fn leave_the_pane(command: &mut Command) {
+    for (name, _) in std::env::vars_os() {
+        let text = name.to_string_lossy();
+        if PANES.iter().any(|family| text.starts_with(family)) {
+            command.env_remove(&name);
+        }
+    }
+}
+
+/// Runs `command` in the hostile home, and in no pane. The
 /// scratch directories are made fresh for each call.
 pub fn apply(command: &mut Command) {
+    leave_the_pane(command);
     // Cargo and rustup find their directories from HOME: keep the real ones.
     for (name, dir) in [("CARGO_HOME", ".cargo"), ("RUSTUP_HOME", ".rustup")] {
         if std::env::var_os(name).is_none()
