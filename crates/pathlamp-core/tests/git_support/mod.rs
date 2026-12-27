@@ -71,6 +71,33 @@ pub fn fresh_dir(name: &str) -> (tempfile::TempDir, PathBuf) {
     (temp, dir)
 }
 
+/// Puts a stub `git` in `bin`, which must exist: `script`, in `sh`, for
+/// every call but the two questions that come before it, which
+/// repository this is (`rev-parse`) and what is configured there
+/// (`config`). Those go to the real git, by its absolute path, so call
+/// this while the real one is still found on `PATH`.
+#[cfg(unix)]
+pub fn stub_git(bin: &Path, script: &str) {
+    use std::os::unix::fs::PermissionsExt;
+
+    let path = std::env::var_os("PATH").unwrap();
+    let real = std::env::split_paths(&path)
+        .map(|dir| dir.join("git"))
+        .find(|git| git.is_absolute() && git.is_file())
+        .expect("git on PATH");
+    let stub = bin.join("git");
+    let text = format!(
+        "#!/bin/sh\n\
+         for word in \"$@\"; do\n\
+         case $word in rev-parse|config) exec '{}' \"$@\";; esac\n\
+         done\n\
+         {script}",
+        real.display()
+    );
+    fs::write(&stub, text).unwrap();
+    fs::set_permissions(&stub, fs::Permissions::from_mode(0o755)).unwrap();
+}
+
 /// A git repository in a directory of its own (the work tree is
 /// `<dir>/repo`), removed on drop. Commits get the dates
 /// 1700000000, 1700000100, ... seconds, UTC, in order.
