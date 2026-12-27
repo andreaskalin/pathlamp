@@ -44,13 +44,14 @@ env:
   CARGO_PROFILE_DEV_DEBUG: "0"
   CARGO_PROFILE_TEST_STRIP: "symbols"
 
-# A job that hangs is ended after 75 minutes, the one on an Intel Mac after
-# 120; the slowest of the others took 29 on 2026-12-20. `publish` has no such limit: crates.io may make the first one
+# A job that hangs is ended after 75 minutes, the suites on Linux in
+# containers (67 on a runner with two cores, 2026-12-27) and the one on an
+# Intel Mac after 120. `publish` has no such limit: crates.io may make the first one
 # wait for hours.
 jobs:
   linux-glibc:
     runs-on: ubuntu-latest
-    timeout-minutes: 75
+    timeout-minutes: 120
     container:
       image: rust:1
       options: --init
@@ -89,7 +90,7 @@ jobs:
   # scripts need `x86_64-linux-musl-gcc`, which musl-tools has.
   linux-musl:
     runs-on: ubuntu-latest
-    timeout-minutes: 75
+    timeout-minutes: 120
     container:
       image: rust:1
       options: --init
@@ -123,7 +124,7 @@ jobs:
   # build (the no-C check of `ci` reads that graph in every job).
   linux-no-tree-sitter:
     runs-on: ubuntu-latest
-    timeout-minutes: 75
+    timeout-minutes: 120
     container:
       image: rust:1
       options: --init
