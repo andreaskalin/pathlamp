@@ -312,7 +312,7 @@ fn no_osc52(report: &CapsReport, signals: &Signals) -> &'static str {
     if !report.vte_drops_osc52() {
         "this terminal does not take OSC 52 (TERM says so); use the policy \
          `native` or `command:<cmd>`"
-    } else if platform::native_possible(signals) {
+    } else if platform::native_reaches_reader(signals) {
         "the terminal drops copies: set clipboard=native"
     } else {
         "the terminal drops copies: use Shift and the mouse"

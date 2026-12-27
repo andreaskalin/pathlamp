@@ -61,9 +61,13 @@ pub fn native_possible(signals: &Signals) -> bool {
 }
 
 /// Whether what a native clipboard program writes reaches the reader's
-/// own clipboard.
+/// own clipboard. On macOS and Windows, not over ssh (`SSH_CONNECTION`
+/// or `SSH_TTY`): the program there writes the clipboard of the machine
+/// logged in to, display or not. Elsewhere, as [`native_possible`]: a
+/// display over ssh is a forwarded one, which leads to the reader.
 pub fn native_reaches_reader(signals: &Signals) -> bool {
-    native_possible(signals)
+    let ssh = set(&signals.ssh_connection) || set(&signals.ssh_tty);
+    native_possible(signals) && (signals.os == Os::Unix || !ssh)
 }
 
 /// The mechanism `auto` uses for `signals`, in two steps.
