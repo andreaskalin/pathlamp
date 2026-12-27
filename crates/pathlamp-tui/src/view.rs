@@ -2566,13 +2566,13 @@ pub fn follow(session: &mut Session) {
                 }
             }
             if in_area {
-                let stood = still.then(|| shown.stood());
                 if another {
                     shown.opened.forget();
                 } else if let Some(new) = document.as_ref().filter(|_| revised) {
                     shown.reopen_in(new);
                 }
                 let led = led.and_then(|at| shown.drawable_at(document.as_ref(), at));
+                let stood = (still && led.is_some()).then(|| shown.stood());
                 looked = Some((shown.opened.advance(trail, led), stood));
             }
             match document {
