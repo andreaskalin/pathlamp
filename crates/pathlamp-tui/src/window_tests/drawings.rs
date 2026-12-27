@@ -233,6 +233,48 @@ fn a_drawing_that_comes_measures_no_paragraph_again() {
     drop(tmp);
 }
 
+/// The same for a formula whose picture comes, whose picture is another size,
+/// and whose picture goes.
+#[test]
+fn a_picture_that_comes_measures_no_paragraph_again() {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::sync::{Arc, Mutex};
+
+    let words = "Words of a paragraph.\n\n".repeat(1500);
+    let (_tmp, path) = temp_file("pictures.md", &format!("{words}$$x^2$$\n\n{words}"));
+    let size = Arc::new(Mutex::new(None));
+    let measured = Arc::new(AtomicUsize::new(0));
+    let mut session = Session::with_extensions(&[crate::register]);
+    session.set_cache_dir(None);
+    let of = Arc::clone(&size);
+    session.set_pictures(move |_| *of.lock().unwrap());
+    let mut event_loop = EventLoop::new(session, Client::new_virtual(caps()), SIZE);
+    let count = Arc::clone(&measured);
+    event_loop.view_mut().area_mut().measure_probe =
+        Some(Arc::new(move |run: std::ops::Range<usize>| {
+            count.fetch_add(run.len(), Ordering::SeqCst);
+        }));
+    event_loop
+        .open(path.to_str().unwrap(), Glyphs::Unicode)
+        .unwrap();
+    event_loop.draw().unwrap();
+    ok(&mut event_loop, "view.goto", json!({"target": "bottom"}));
+    settle(&mut event_loop);
+    assert!(measured.swap(0, Ordering::SeqCst) > 3000);
+    for rows in [Some(3), Some(9), None] {
+        *size.lock().unwrap() = rows.map(|rows| pathlamp_layout::PictureSize { cols: 10, rows });
+        settle(&mut event_loop);
+        let area = event_loop.view_mut().area_mut();
+        assert_eq!(area.options.drawings.len(), usize::from(rows.is_some()));
+        let (heights, _) = area.measure.measured();
+        // The blank one above it too.
+        let shown = heights[1500].height;
+        assert_eq!(shown, 1 + usize::from(rows.unwrap_or(1)), "{rows:?}");
+        let again = measured.swap(0, Ordering::SeqCst);
+        assert!(again < 200, "{rows:?}: {again} pieces measured again");
+    }
+}
+
 proptest! {
     #![proptest_config(ProptestConfig::with_cases(24))]
 

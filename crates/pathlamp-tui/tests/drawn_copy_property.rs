@@ -1,5 +1,5 @@
-//! Any selection in any text with drawings among it (markdown 6,
-//! mermaid-copy): it has the text of its range, takes each drawing whole or
+//! Any selection in any text with drawings among it, diagrams and pictures of
+//! formulas (markdown 6, mermaid-copy and room-for-pictures): it has the text of its range, takes each drawing whole or
 //! not at all, and paints all the rows of its frame or none.
 
 mod draw_common;
@@ -25,6 +25,24 @@ enum Part {
     /// A diagram: which one, its fence, what each line begins with, and
     /// what the first does.
     Diagram(&'static str, &'static str, &'static str, &'static str),
+    /// A formula: which one of [`TEX`], the marks it is written between, and
+    /// what its first line and the others begin with.
+    Formula(
+        usize,
+        (&'static str, &'static str),
+        &'static str,
+        &'static str,
+    ),
+}
+
+const TEX: [&str; 3] = ["x^2", "a = b\n= c", "y"];
+
+/// `lines` with `first` before the first and `others` before the others.
+fn prefixed(lines: &str, first: &str, others: &str) -> String {
+    let lines = lines.lines().enumerate();
+    lines
+        .map(|(n, line)| format!("{}{line}\n", if n == 0 { first } else { others }))
+        .collect()
 }
 
 impl Part {
@@ -35,21 +53,29 @@ impl Part {
             Part::Item => "- one\n- two\n".into(),
             Part::Code => "```text\ncode here\n```\n".into(),
             Part::Diagram(source, fence, first, prefix) => {
-                format!("{fence}mermaid\n{source}{fence}\n")
-                    .lines()
-                    .enumerate()
-                    .map(|(n, line)| format!("{}{line}\n", if n == 0 { first } else { prefix }))
-                    .collect()
+                prefixed(&format!("{fence}mermaid\n{source}{fence}"), first, prefix)
+            }
+            Part::Formula(tex, (before, after), first, prefix) => {
+                prefixed(&format!("{before}{}{after}", TEX[tex]), first, prefix)
             }
         }
     }
 }
 
 fn part() -> impl Strategy<Value = Part> {
+    let within =
+        || prop::sample::select(vec![("", ""), ("> ", "> "), ("- ", "  "), ("> - ", ">   ")]);
+    let marks = vec![
+        ("$$", "$$"),
+        ("$$\n", "\n$$"),
+        ("```math\n", "\n```"),
+        ("~~~math\n", "\n~~~"),
+    ];
+    let formula = (0..TEX.len(), prop::sample::select(marks), within());
     let diagram = (
         prop::sample::select(vec![AB, CD, GANTT]),
         prop::sample::select(vec!["```", "~~~"]),
-        prop::sample::select(vec![("", ""), ("> ", "> "), ("- ", "  "), ("> - ", ">   ")]),
+        within(),
     );
     prop_oneof![
         1 => Just(Part::Paragraph),
@@ -58,6 +84,9 @@ fn part() -> impl Strategy<Value = Part> {
         1 => Just(Part::Code),
         4 => diagram.prop_map(|(source, fence, (first, prefix))| {
             Part::Diagram(source, fence, first, prefix)
+        }),
+        4 => formula.prop_map(|(tex, marks, (first, prefix))| {
+            Part::Formula(tex, marks, first, prefix)
         }),
     ]
 }
@@ -106,16 +135,18 @@ proptest! {
     #[test]
     fn a_selection_takes_each_drawing_whole_or_not_at_all(
         text in text(),
+        sizes in prop::array::uniform3((1u16..30, 1u16..7)),
         width in 34u16..90,
         ends in prop::collection::vec((0usize..1000, 0usize..1000, any::<bool>()), 4),
     ) {
         let size = Size { width, height: 70 };
-        let mut v = copying_with(&text, Setup { size, ..Setup::default() });
+        let pictures = Some(Pictures::of(TEX.into_iter().zip(sizes)));
+        let mut v = copying_with(&text, Setup { size, pictures, ..Setup::default() });
         settle(&mut v.view);
         for (a, b, by_line) in ends {
             let (a, b) = (a % text.len(), b % text.len());
             let range = characters(&text, a.min(b)..a.max(b) + 1);
-            let what = format!("{width} wide, {a} to {b}, by line {by_line}: {text:?}");
+            let what = format!("{width} wide, {a} to {b}, by line {by_line}, {sizes:?}: {text:?}");
             ok(&mut v.view, "sel.clear", json!({}));
             ok(&mut v.view, "view.column", json!({"enabled": false}));
 

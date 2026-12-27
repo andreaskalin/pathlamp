@@ -52,7 +52,9 @@ fn a_room_is_the_widest_drawing_that_does_not_widen_the_frame() {
             for (id, room) in rooms {
                 let framed = |cells: usize| {
                     let mut options = LayoutOptions::default();
-                    options.drawings.insert(id.clone(), bar(cells));
+                    options
+                        .drawings
+                        .insert(id.clone().into(), bar(cells).into());
                     let laid_out = layout(&d, columns, &options, glyphs);
                     let of_block = laid_out.lines.iter().filter(|line| line.block == id);
                     of_block.map(width).max().unwrap()

@@ -4,7 +4,7 @@
 //! ```text
 //! layout(document, width, options, glyphs) -> Layout
 //! Layout { lines: [Line], map: PositionMap }
-//! Line   { runs: [Run { text, class, style?, link? }], source: Range, block: BlockId }
+//! Line   { runs: [Run { text, class, style?, link? }], source: Range, block: BlockId, picture? }
 //! ```
 //!
 //! This is a pure crate: no I/O, no terminal, no colour. A run's `class`
@@ -139,6 +139,7 @@ mod list;
 mod map;
 mod paragraph;
 mod parts;
+mod picture;
 mod pieces;
 mod plain;
 mod quote;
@@ -246,7 +247,7 @@ pub enum TableStage {
 }
 
 /// One row of output.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub struct Line {
     pub runs: Vec<Run>,
     /// The source text the line shows, markup included.
@@ -257,6 +258,35 @@ pub struct Line {
     /// row's every line when it wraps, the header's for the divider.
     /// `None` for a line that is not of a table row.
     pub row: Option<usize>,
+    /// The row of a picture's room the line is; `None` for any other line.
+    pub picture: Option<PictureRow>,
+}
+
+/// As derived, but a line that is of no picture shows none, as a [`Run`]
+/// without a style does.
+impl std::fmt::Debug for Line {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let mut line = f.debug_struct("Line");
+        line.field("runs", &self.runs)
+            .field("source", &self.source)
+            .field("block", &self.block)
+            .field("row", &self.row);
+        if let Some(picture) = &self.picture {
+            line.field("picture", picture);
+        }
+        line.finish()
+    }
+}
+
+/// Which row of which picture a line of a picture's room is.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PictureRow {
+    /// Whose picture it is.
+    pub of: DrawnId,
+    /// The display column of the line the picture begins at.
+    pub col: usize,
+    /// The row of the picture, from 0.
+    pub row: usize,
 }
 
 /// Sanitised text with one class, one link and one style.
@@ -310,8 +340,70 @@ pub enum BlockMode {
     Scroll,
 }
 
-/// The finished drawings of diagrams, by the id of their code block.
-pub type Drawings = BTreeMap<BlockId, Arc<pathlamp_draw::TextDrawing>>;
+/// What a drawing is of: a block, or a formula within a paragraph. In the
+/// order of the block ids, those of a block together.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct DrawnId {
+    pub block: BlockId,
+    /// For a formula within a paragraph, where in the block's source its
+    /// span begins; `None` for a drawing of the whole block.
+    pub span: Option<usize>,
+}
+
+impl From<BlockId> for DrawnId {
+    /// The whole of `block`.
+    fn from(block: BlockId) -> DrawnId {
+        DrawnId { block, span: None }
+    }
+}
+
+impl From<&str> for DrawnId {
+    /// The whole of `block`.
+    fn from(block: &str) -> DrawnId {
+        block.to_owned().into()
+    }
+}
+
+/// A finished drawing, as far as the layout has to know it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Drawing {
+    /// The rows of a diagram.
+    Text(Arc<pathlamp_draw::TextDrawing>),
+    /// The size of a picture.
+    Picture(PictureSize),
+}
+
+impl From<Arc<pathlamp_draw::TextDrawing>> for Drawing {
+    fn from(rows: Arc<pathlamp_draw::TextDrawing>) -> Drawing {
+        Drawing::Text(rows)
+    }
+}
+
+/// The size of a picture in cells, at least one each way. A room is laid out
+/// as rows of blanks, so it has a bound: 1,000 columns and 1,000 rows
+/// ([`PictureSize::bounded`]). Of a larger picture there is room for the
+/// first of its columns and rows, as many as the bound.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct PictureSize {
+    pub cols: u16,
+    pub rows: u16,
+}
+
+impl PictureSize {
+    /// The most columns, and the most rows, of a picture that has room.
+    const MOST: u16 = 1000;
+
+    /// The part of a picture of this size that the layout makes room for.
+    pub fn bounded(self) -> PictureSize {
+        PictureSize {
+            cols: self.cols.min(Self::MOST),
+            rows: self.rows.min(Self::MOST),
+        }
+    }
+}
+
+/// The finished drawings of a document, by what they are of.
+pub type Drawings = BTreeMap<DrawnId, Drawing>;
 
 /// How text is measured, and how single blocks are fitted.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -358,9 +450,11 @@ pub struct LayoutOptions {
     /// (the default) lays such a block out as its source text. Part of
     /// what makes a layout reusable.
     pub format: Option<Arc<pathlamp_data::Plan>>,
-    /// The finished drawings of diagrams, by block id, for code blocks at
-    /// any depth: such a block is laid out as the rows of its drawing in
-    /// its own frame, as wide as the drawing needs. A block without an
+    /// The finished drawings, by what they are of, for blocks at any
+    /// depth. A code block with one of text is laid out as its rows in
+    /// its own frame, as wide as the drawing needs. A block with a picture
+    /// is laid out as the picture's room: as many rows as it has, blank and
+    /// without a frame, each with a [`Line::picture`]. A block without an
     /// entry is laid out as its source; layout never draws. Part of what
     /// makes a layout reusable.
     pub drawings: Drawings,
@@ -513,9 +607,9 @@ pub(crate) fn build_block<'a>(
 /// diagrams.
 fn drawings_in(id: &str, options: &LayoutOptions) -> Drawings {
     // `b1.1` sorts between `b1` and `b10`: those of a block are together.
-    let from = options.drawings.range(id.to_owned()..);
-    from.take_while(|(at, _)| top_level(at) == id)
-        .map(|(at, drawing)| (at.clone(), Arc::clone(drawing)))
+    let from = options.drawings.range(DrawnId::from(id)..);
+    from.take_while(|(at, _)| top_level(&at.block) == id)
+        .map(|(at, drawing)| (at.clone(), drawing.clone()))
         .collect()
 }
 
@@ -541,11 +635,13 @@ pub fn layout_block(
     }
 }
 
-/// The cells there are between the borders of the frame of each of the
-/// code blocks `ids`, at any depth, in a document laid out at `width`
-/// columns: the width a drawing of the block may take without widening
-/// its frame ([`LayoutOptions::drawings`]). 1 where the layout has no
-/// room for a frame. A block that is not there has none.
+/// The width a drawing of each of the blocks `ids`, at any depth, may take
+/// in a document laid out at `width` columns ([`LayoutOptions::drawings`]):
+/// the cells between the borders of a code block's frame, which a drawing of
+/// that width does not widen, and for a formula, in a fence or not, those of
+/// a picture whose room is no wider than the layout. 1 where there is no
+/// place for that. A block that is not there, or is of another kind, has
+/// none.
 pub fn code_rooms(
     document: &Document,
     ids: &[BlockId],
@@ -617,8 +713,14 @@ fn top_level(id: &str) -> &str {
 
 /// Lay out one block, at any depth, into the builder: the dispatch.
 pub(crate) fn lay_out_block(b: &mut Builder<'_>, text: &str, block: &Block) {
+    if matches!(block.kind, BlockKind::Math { .. }) {
+        b.code_rooms.push((block.id.clone(), picture::room(b)));
+    }
+    if let Some(size) = b.picture(&block.id) {
+        return picture::lay_out(b, block, size);
+    }
     match block.kind {
-        // A formula that is not drawn is shown as it is written.
+        // A formula without a picture is shown as it is written.
         BlockKind::Paragraph | BlockKind::Math { fence: None, .. } => {
             paragraph::lay_out(b, text, block)
         }

@@ -40,7 +40,9 @@ use std::sync::{Arc, OnceLock};
 
 use pathlamp_command::Registry;
 use pathlamp_draw::{Glyphs, NotDrawn, Role, TextDrawing, formula_svg, mermaid_text};
-use pathlamp_layout::{self as layout, BlockId, LayoutOptions, code_lines, code_rooms};
+use pathlamp_layout::{
+    self as layout, BlockId, LayoutOptions, PictureSize, code_lines, code_rooms,
+};
 use pathlamp_model::{Block, BlockKind, Document, DocumentKind};
 use pathlamp_text::{AmbiguousWidth, WidthOptions};
 use serde_json::{Value, json};
@@ -64,6 +66,10 @@ const KEPT: usize = 8;
 
 /// What a worker calls before it draws; a test holds it.
 type Hold = Arc<dyn Fn() + Send + Sync>;
+
+/// The size of the picture of the formula in TeX, if there is one: what a
+/// test gives in the place of whoever draws formulas.
+type Pictures = Arc<dyn Fn(&str) -> Option<PictureSize> + Send + Sync>;
 
 /// What a worker has while it draws: the hook to call first, and what its
 /// thread is counted by.
@@ -120,13 +126,15 @@ struct Rooms {
     cells: BTreeMap<BlockId, usize>,
 }
 
-/// The diagrams of one revision of a document.
+/// The diagrams and formulas of one revision of a document.
 struct Diagrams {
     revision: u64,
     /// Each block in document order, and the place in `texts` of its
     /// source.
     blocks: Vec<(BlockId, usize)>,
     texts: Vec<Text>,
+    /// Each formula that is a block, in document order, with its TeX.
+    formulas: Vec<(BlockId, String)>,
     rooms: Option<Rooms>,
     /// Whether a drawing was not started, for [`MAX_RUNNING`].
     put_off: bool,
@@ -138,6 +146,7 @@ struct Diagrams {
 pub(crate) struct Drawings {
     of: HashMap<String, Diagrams>,
     hold: Option<Hold>,
+    pictures: Option<Pictures>,
     /// Held by every worker for as long as its thread draws.
     threads: Arc<()>,
 }
@@ -167,14 +176,17 @@ impl Drawings {
             let Some(on_screen) = on_screen else {
                 let diagrams = drawings.diagrams(document, jobs);
                 diagrams.measure(document, width, measured, glyphs);
-                return (diagrams.look().0, false);
+                let mut drawn = diagrams.look().0;
+                drawings.add_pictures(document, &mut drawn);
+                return (drawn, false);
             };
             // Not collected here: whoever turns the session has done it.
             let came = drawings.settle(jobs);
             let diagrams = drawings.diagrams(document, jobs);
             diagrams.measure(document, width, measured, glyphs);
-            let (drawn, missing) = diagrams.look();
+            let (mut drawn, missing) = diagrams.look();
             let begun = drawings.begin_missing(document, missing, on_screen, jobs);
+            drawings.add_pictures(document, &mut drawn);
             (drawn, came || begun)
         })
         .unwrap_or_default()
@@ -236,9 +248,29 @@ impl Drawings {
         running.next().map(|r| r.job.job.as_str())
     }
 
+    /// Has `drawn` the pictures there are of the formulas of `document`, whose
+    /// diagrams have been found.
+    fn add_pictures(&self, document: &Document, drawn: &mut layout::Drawings) {
+        let known = self.of.get(&document.path);
+        let formulas = known.into_iter().flat_map(|known| &known.formulas);
+        for (id, tex) in formulas {
+            if let Some(size) = self.picture(tex) {
+                drawn.insert(id.clone().into(), layout::Drawing::Picture(size));
+            }
+        }
+    }
+
+    /// The size of the picture of the formula `tex`, if there is one.
+    fn picture(&self, tex: &str) -> Option<PictureSize> {
+        self.pictures.as_ref()?(tex)
+    }
+
     /// Whether it is known that the block `id` of `document` cannot be drawn,
-    /// however wide.
+    /// however wide: a formula without a picture is one.
     pub(crate) fn cannot_be_drawn(&self, document: &Document, id: &str) -> bool {
+        if let Some(BlockKind::Math { tex, .. }) = find(&document.blocks, id).map(|b| &b.kind) {
+            return self.picture(tex).is_none();
+        }
         let known = self.of.get(&document.path);
         known.is_some_and(|known| {
             let block = known.blocks.iter().find(|(of, _)| of == id);
@@ -394,13 +426,24 @@ impl Drawings {
     pub(crate) fn hold(&mut self, hook: impl Fn() + Send + Sync + 'static) {
         self.hold = Some(Arc::new(hook));
     }
+
+    /// Sets what gives the formulas their pictures.
+    pub(crate) fn set_pictures(
+        &mut self,
+        of: impl Fn(&str) -> Option<PictureSize> + Send + Sync + 'static,
+    ) {
+        self.pictures = Some(Arc::new(of));
+    }
 }
 
 impl Diagrams {
     /// The diagrams of `document`, of which nothing is known.
     fn of(document: &Document) -> Diagrams {
-        let mut found = Vec::new();
-        diagrams_in(&document.blocks, &mut found);
+        let (mut found, mut formulas) = (Vec::new(), Vec::new());
+        drawables_in(&document.blocks, &mut |block| match &block.kind {
+            BlockKind::Math { tex, .. } => formulas.push((block.id.clone(), tex.clone())),
+            _ => found.push(block),
+        });
         let mut places: HashMap<Arc<str>, usize> = HashMap::new();
         let mut texts: Vec<Text> = Vec::new();
         let blocks = found.into_iter().map(|block| {
@@ -412,10 +455,12 @@ impl Diagrams {
             texts[at].blocks += 1;
             (block.id.clone(), at)
         });
+        let blocks = blocks.collect();
         Diagrams {
             revision: document.revision,
-            blocks: blocks.collect(),
+            blocks,
             texts,
+            formulas,
             rooms: None,
             put_off: false,
         }
@@ -484,7 +529,7 @@ impl Diagrams {
             };
             match self.texts[*at].shown(Size { width, glyphs }) {
                 Ok(Some(drawing)) => {
-                    drawn.insert(id.clone(), drawing);
+                    drawn.insert(id.clone().into(), drawing.into());
                 }
                 Ok(None) => {}
                 Err(size) => missing.push((id.clone(), *at, size)),
@@ -634,20 +679,42 @@ pub(crate) fn is_diagram(block: &Block) -> bool {
     matches!(&block.kind, BlockKind::Code { lang: Some(lang), .. } if lang == LANGUAGE)
 }
 
-/// Whether the block `id` of `document` is a diagram, for a client. Not
-/// part of the command API.
-#[doc(hidden)]
-pub fn is_diagram_of(document: &Document, id: &str) -> bool {
-    find(&document.blocks, id).is_some_and(is_diagram)
+/// The kinds of blocks that a client may show as a drawing.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Drawable {
+    /// A code block in the language `mermaid`.
+    Diagram,
+    /// A formula that is a block, in a fence or not. It has a drawing only
+    /// where there are pictures.
+    Formula,
 }
 
-/// The diagrams in `blocks`, at any depth.
-fn diagrams_in<'a>(blocks: &'a [Block], found: &mut Vec<&'a Block>) {
-    for block in blocks {
-        if is_diagram(block) {
-            found.push(block);
+impl Drawable {
+    fn of(block: &Block) -> Option<Drawable> {
+        match block.kind {
+            BlockKind::Math { .. } => Some(Drawable::Formula),
+            _ => is_diagram(block).then_some(Drawable::Diagram),
         }
-        diagrams_in(&block.children, found);
+    }
+}
+
+/// What the block `id` of `document` is as a drawing, for a client; `None`
+/// for a block that is never drawn. Whether there is a drawing of it is
+/// [`Session::cannot_be_drawn`](crate::Session::cannot_be_drawn)'s to say.
+/// Not part of the command API.
+#[doc(hidden)]
+pub fn drawable(document: &Document, id: &str) -> Option<Drawable> {
+    Drawable::of(find(&document.blocks, id)?)
+}
+
+/// Hands the blocks among `blocks` that may be drawn, at any depth, to
+/// `found`, in order.
+fn drawables_in<'a>(blocks: &'a [Block], found: &mut impl FnMut(&'a Block)) {
+    for block in blocks {
+        if Drawable::of(block).is_some() {
+            found(block);
+        }
+        drawables_in(&block.children, found);
     }
 }
 
@@ -965,5 +1032,59 @@ mod tests {
         assert_eq!(finished.try_iter().count(), 0);
         session.collect_jobs();
         assert!(finished.try_iter().count() > 0);
+    }
+
+    const FORMULAS: &str = "$$x$$\n\n> ```math\n> y\n> ```\n\n$z$ and `x`\n\n$$z$$\n";
+
+    /// By their TeX, in a fence and in a container too; a formula within a
+    /// paragraph has no room of its own.
+    #[test]
+    fn a_client_is_given_the_pictures_of_the_formulas_that_have_one() {
+        let (mut session, document, _dir) = opened(&format!("{AB}\n{FORMULAS}"));
+        assert_eq!(ask_all(&mut session, &document, 40).len(), 1);
+        let size = |tex: &str| match tex.trim_end() {
+            "x" => Some(PictureSize { cols: 3, rows: 1 }),
+            "y" => Some(PictureSize { cols: 90, rows: 2 }),
+            _ => None,
+        };
+        session.set_pictures(size);
+        let expected = [("b2", "x"), ("b3.1", "y")];
+        let expected = expected.map(|(id, tex)| {
+            let picture = layout::Drawing::Picture(size(tex).unwrap());
+            (layout::DrawnId::from(id), picture)
+        });
+        for known in [false, true] {
+            let mut drawn = if known {
+                let (measured, glyphs) = (WidthOptions::default(), LayoutGlyphs::Unicode);
+                session.known_drawings(&document, 40, measured, glyphs)
+            } else {
+                ask(&mut session, &document, 40)
+            };
+            assert!(drawn.remove(&"b1".into()).is_some(), "the diagram");
+            assert_eq!(drawn, expected.clone().into(), "{known}");
+        }
+        assert_eq!(states(&mut session), ["done"], "no job of theirs");
+        let off = json!({"name": "view.draw", "value": false});
+        session.dispatch("config.set", off).unwrap();
+        assert!(ask(&mut session, &document, 40).is_empty());
+    }
+
+    /// A formula is one that can be drawn only while it has a picture.
+    #[test]
+    fn a_formula_without_a_picture_cannot_be_drawn() {
+        let (mut session, document, _dir) = opened(&format!("{AB}\n{FORMULAS}"));
+        let kinds = ["b1", "b2", "b3.1", "b4", "b5"].map(|id| drawable(&document, id));
+        let formula = Some(Drawable::Formula);
+        let diagram = Some(Drawable::Diagram);
+        assert_eq!(kinds, [diagram, formula, formula, None, formula]);
+        let cannot = |session: &Session| {
+            ["b1", "b2", "b3.1", "b5"].map(|id| session.cannot_be_drawn(&document, id))
+        };
+        assert_eq!(cannot(&session), [false, true, true, true]);
+        session.set_pictures(|tex| {
+            let size = PictureSize { cols: 3, rows: 1 };
+            (tex.trim_end() != "z").then_some(size)
+        });
+        assert_eq!(cannot(&session), [false, false, false, true]);
     }
 }

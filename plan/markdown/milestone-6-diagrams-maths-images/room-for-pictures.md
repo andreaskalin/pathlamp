@@ -17,6 +17,9 @@ so that I can scroll past it, select it, copy it and search in it as in a drawn 
   * **The selection and the cursor are shown at the two edge columns only.** Both themes
     show them in reverse, and in kitty a formula in the text's colour on reversed cells was
     all but invisible, whether placed over or under the text.
+* **Settled when the tests were read, 2026-12-27:** scrolled sideways, only a picture wider than the window is cut at the left, as only a line that does
+  not fit moves. A click on any row of a picture puts the cursor on its first row, as on a diagram. The selection and the column cursor are in reverse at the edge
+  columns; the line cursor is only bold in the dark theme, so there it is not seen on a picture, as it is not on a blank line: for Andreas's look in mathematics.
 * **Contract** (the orchestrator, before the tests), `docs/architecture.md`:
   * Layout: "`LayoutOptions::drawings` has by `DrawnId` (a block, and for a formula within a paragraph the
     place of its span in the block) a drawing: `Text`, the rows of a diagram, or `Picture`, a size
@@ -54,19 +57,19 @@ Traps:
 
 ## Acceptance criteria
 
-- [ ] A `math` block, in a fence or not, with a picture of so many columns and rows has that many rows: at the top
+- [x] A `math` block, in a fence or not, with a picture of so many columns and rows has that many rows: at the top
       level, in a list, a quote, a footnote, and a quote in a list. Without one it is as today.
-- [ ] Every row maps to the whole block, marks included. A click, a selection by characters and by lines, and
+- [x] Every row maps to the whole block, marks included. A click, a selection by characters and by lines, and
       `sel.yank target=line` follow the rules of mermaid-copy.
-- [ ] Selected, or under the cursor, the two edge columns show it, and the cells of the picture keep their look.
-- [ ] A search into it shows its source, which stays while the search goes on; `search.clear` shows the
+- [x] Selected, or under the cursor, the two edge columns show it, and the cells of the picture keep their look.
+- [x] A search into it shows its source, which stays while the search goes on; `search.clear` shows the
       picture again. `=` shows it as written.
-- [ ] `j` and `k` move a row at a time. Scrolled half out at the top, the first row of the screen is the right
+- [x] `j` and `k` move a row at a time. Scrolled half out at the top, the first row of the screen is the right
       row of the picture; a resize there and back keeps it.
-- [ ] Scrolled sideways in a document with a wide block, a picture is cut at the left.
-- [ ] The random walks of `drawn_search_property.rs` and `drawn_copy_property.rs` pass with pictures among the
+- [x] Scrolled sideways in a document with a wide block, a picture is cut at the left.
+- [x] The random walks of `drawn_search_property.rs` and `drawn_copy_property.rs` pass with pictures among the
       diagrams.
-- [ ] A picture that comes measures no other block again.
+- [x] A picture that comes measures no other block again.
 
 ## Execution notes
 
@@ -76,3 +79,13 @@ Traps:
 * **Points:** 5.
 * **Split roles** (P100). An opus review with random walks.
 * **Model:** opus.
+
+## As built
+
+* Layout: `picture.rs` lays out the room, of at most 1,000 columns and rows. Core: `drawable` says what a block can be drawn as. Viewer: `rooms.rs` finds the rooms on the screen and places the pictures.
+* `Session::set_pictures` gives sizes in the tests, without a bitmap.
+* A picture wider than the window, scrolled so that both its edges are outside, shows neither the selection nor the cursor: for Andreas's look, with the first formulas.
+* `search.clear` moved the text a row when a drawing was not the first block of a quote; diagrams on `main` did too. Mended here.
+
+**Verified** 2026-12-27 by the orchestrator: each diff read; `red` proven for all 8 red commits; full `ci` with `main` in it: 13,096 passed. An opus review with some 470 random walks said "merge", with four small mends, which are done.
+Not tried: follow mode, a real terminal, wide characters beside a picture.

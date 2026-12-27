@@ -16,6 +16,9 @@ so that I need not kill it hard and lose what it does at its end.
   writes. That is left as it is: the signals are the way out.
 * A terminal that is only slow must still get whole sequences: the limit is reached by one that
   took nothing, not by a long picture that is on its way.
+* **Settled 2026-12-27:** the limit is about 1.5 s without the terminal taking anything, and begins again whenever it takes something; SIGINT and SIGQUIT go the same way. In
+  this order: the terminal is given back, or forced back after the limit; the cleanup (gits, socket); nothing more is given back; the end. `docs/architecture.md` says "without
+  a limit on a Unix": the orchestrator changes it at the merge. An existing test in `ending.rs` held a frame for 4 s without a write, against this limit; it is 0.5 s now.
 
 ## Acceptance criteria
 

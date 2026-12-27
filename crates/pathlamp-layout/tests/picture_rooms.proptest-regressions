@@ -1,0 +1,7 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc 46f6d69ebbc25757718052541fece6cff2f52a43066686e830b138a477bb7b1e # shrinks to parts = ["$$x^2$$\n"], have = [Some((1, 1)), None, None, None, None, None], width = 1, cut = (0, 0)

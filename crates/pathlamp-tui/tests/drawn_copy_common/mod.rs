@@ -8,7 +8,7 @@
 
 use std::ops::Range;
 
-use pathlamp_tui::EventLoop;
+use pathlamp_tui::{EventLoop, Size, Viewing};
 use serde_json::json;
 
 use crate::draw_common::*;
@@ -61,20 +61,36 @@ fn lines(text: &str) -> Vec<(usize, &str)> {
         .collect()
 }
 
-/// The source of each `mermaid` block of `text`, from its opening fence to
-/// the end of its closing one or of the text, whatever it is in.
+/// The source of each `mermaid` block and each formula of `text`, from its
+/// opening fence or marks to the end of its closing ones or of the text,
+/// whatever it is in.
 pub fn blocks(text: &str) -> Vec<Range<usize>> {
     let mut found = Vec::new();
     let mut open: Option<(usize, &str)> = None;
     for (at, line) in lines(text) {
         match open {
             None => {
-                let fence = ["```", "~~~"].into_iter();
-                let mut fence = fence.filter_map(|f| Some((line.find(&format!("{f}mermaid"))?, f)));
+                let begins = [
+                    ("```mermaid", "```"),
+                    ("~~~mermaid", "~~~"),
+                    ("```math", "```"),
+                    ("~~~math", "~~~"),
+                    ("$$", "$$"),
+                ];
+                let begins = begins.into_iter();
+                let mut fence = begins.filter_map(|(opens, f)| Some((line.find(opens)?, f)));
                 open = fence.next().map(|(col, fence)| (at + col, fence));
+                // A formula on one line ends there.
+                if let Some((start, "$$")) = open
+                    && line[start - at + 2..].trim_end().ends_with("$$")
+                {
+                    found.push(start..at + line.trim_end().len());
+                    open = None;
+                }
             }
             Some((start, fence)) => {
-                if line.trim_start_matches(['>', ' ']).trim_end() == fence {
+                let line_of_fence = line.trim_start_matches(['>', ' ']).trim_end();
+                if line_of_fence == fence || fence == "$$" && line_of_fence.ends_with(fence) {
                     found.push(start..at + line.trim_end().len());
                     open = None;
                 }
@@ -150,7 +166,42 @@ fn cells(row: &str) -> Vec<char> {
     cells
 }
 
-/// The frames of diagrams that are whole on the screen, from the top.
+/// The room of each picture on the screen as a frame: its two blank columns
+/// and what is between them. A row is painted if both its edges are, as far
+/// as they are on the screen; that the cells of the picture are not is
+/// [`pictures_on`]'s to check.
+fn painted_rooms(view: &mut EventLoop) -> Vec<Frame> {
+    let width = view.view_mut().size().unwrap().width;
+    let rooms = pictures_on(view).into_iter();
+    rooms
+        .map(|picture| {
+            let (x, y) = picture.at;
+            let [left, _, cols, rows] = picture.part;
+            let edges = [
+                x.checked_sub(1).filter(|_| left == 0),
+                Some(x + cols).filter(|x| *x < width),
+            ];
+            let painted = |y: u16| {
+                let edges = edges.iter().flatten();
+                let on: Vec<bool> = edges.map(|x| highlighted(view, (x + 1, y + 1))).collect();
+                match on.iter().filter(|on| **on).count() {
+                    0 => Painted::Nothing,
+                    n if n == on.len() => Painted::All,
+                    _ => Painted::Partly,
+                }
+            };
+            Frame {
+                col: x,
+                row: y + 1,
+                width: cols + 2,
+                rows: (y..y + rows).map(painted).collect(),
+            }
+        })
+        .collect()
+}
+
+/// The frames of diagrams that are whole on the screen and the rooms of the
+/// pictures, from the top.
 pub fn painted_frames(view: &mut EventLoop) -> Vec<Frame> {
     let label: Vec<char> = "┌ mermaid ".chars().collect();
     let rows: Vec<Vec<char>> = screen(view).iter().map(|row| cells(row)).collect();
@@ -179,6 +230,8 @@ pub fn painted_frames(view: &mut EventLoop) -> Vec<Frame> {
             }
         }
     }
+    found.extend(painted_rooms(view));
+    found.sort_by_key(|frame| frame.row);
     found
 }
 
@@ -292,4 +345,17 @@ pub fn rows_to_stand_on(v: &mut Viewer, n: usize) -> Range<u64> {
     } else {
         first..last + 1
     }
+}
+
+/// [`copying_with`] of `text` and `pictures`, `width` by `height`, everything
+/// drawn.
+pub fn pictured(text: &str, (width, height): (u16, u16), pictures: &Pictures) -> Viewer {
+    let setup = Setup {
+        size: Size { width, height },
+        pictures: Some(pictures.clone()),
+        ..Setup::default()
+    };
+    let mut v = copying_with(text, setup);
+    settle(&mut v.view);
+    v
 }

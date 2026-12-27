@@ -9,6 +9,8 @@
 #[path = "../mouse_common/mod.rs"]
 pub mod mouse_common;
 
+mod pictures;
+
 use std::path::PathBuf;
 use std::sync::mpsc::RecvTimeoutError;
 use std::sync::{Arc, Condvar, Mutex};
@@ -22,6 +24,7 @@ use pathlamp_draw::mermaid_text;
 use pathlamp_layout::Glyphs;
 use pathlamp_term::Caps;
 use pathlamp_tui::{Client, Event, EventLoop, Size, Viewing};
+pub use pictures::*;
 use serde_json::{Value, json};
 use tempfile::TempDir;
 
@@ -78,6 +81,8 @@ pub struct Setup {
     pub draw: bool,
     pub glyphs: Glyphs,
     pub caps: Caps,
+    /// The pictures of the formulas, for a terminal that shows them.
+    pub pictures: Option<Pictures>,
 }
 
 impl Default for Setup {
@@ -92,6 +97,7 @@ impl Default for Setup {
             draw: true,
             glyphs: Glyphs::Unicode,
             caps: caps(false),
+            pictures: None,
         }
     }
 }
@@ -130,7 +136,17 @@ pub fn viewer_with(text: &str, setup: Setup, register: &[Register]) -> Viewer {
             json!({"name": "view.draw", "value": setup.draw}),
         )
         .unwrap();
-    let mut view = EventLoop::new(session, Client::new_virtual(setup.caps), setup.size);
+    let caps = match &setup.pictures {
+        Some(pictures) => {
+            pictures.size(&mut session);
+            of_pictures(setup.caps)
+        }
+        None => setup.caps,
+    };
+    let mut view = EventLoop::new(session, Client::new_virtual(caps), setup.size);
+    if let Some(pictures) = &setup.pictures {
+        pictures.show(&mut view);
+    }
     view.open(path.to_str().unwrap(), setup.glyphs).unwrap();
     view.draw().unwrap();
     Viewer {
