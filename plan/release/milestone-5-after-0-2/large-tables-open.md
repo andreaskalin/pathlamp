@@ -31,6 +31,19 @@ so that the viewer does not stand still and take gigabytes.
     columns comes from the header.
   * `cut_pieces` runs before the width of the text is known (`view.rs`).
   * `kept`, for links woven in, compares plans by value.
+* **Adjusted 2026-12-27,** after table-rows-as-pieces and further-rows-of-a-record:
+  * The viewer uses `pieces_with_tables`; its pieces are for a width and options (`wrap_lines` aside), so they are
+    made again after a resize, `view.wrap` of a block and a change of the options, not at a sideways scroll.
+    The old `pieces` goes when nobody uses it.
+  * The first sideways scroll lays the window out again, not the table: 2 s today.
+  * The source line of a record whose cells are all empty is counted from the last record with text in the layout
+    (`empty_record` in `line_source.rs`): with a window that record may be outside, and the document's rows
+    are asked instead. The window may begin and end inside a record that is wrapped over many rows: what
+    `line_source.rs` takes from the lines beside a line (the nearest that draws something, the first and the
+    last of the record) holds there too.
+  * Rows without any cell (a markdown table that misses many) count as no cells: a piece has at most 512 rows as
+    well, so that a window stays small.
+  * `docs/architecture.md` has the cut between rows; the orchestrator changes its sentence on the viewer.
 * If the adjustment finds more than 5 points: the record view first and alone, tables kept whole in it.
 
 ## Acceptance criteria

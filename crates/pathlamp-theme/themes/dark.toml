@@ -23,6 +23,9 @@ italic = true
 fg = "red"
 bold = true
 
+[classes."math.inline"]
+fg = "white"
+
 [classes."html.inline"]
 fg = "bright-black"
 
@@ -113,6 +116,9 @@ fg = "bright-black"
 [classes."code.lang"]
 fg = "bright-black"
 italic = true
+
+[classes."math.block"]
+fg = "white"
 
 [classes."diagram.node"]
 fg = "cyan"

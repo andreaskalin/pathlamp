@@ -32,6 +32,9 @@
 /// frame round a group with its title. Their characters tell them apart
 /// where there is no colour.
 ///
+/// `math.inline` is a formula within text and `math.block` one of its own,
+/// in a fence or not. Where it is not drawn, it is its TeX as it is written.
+///
 /// The last seven are the client's, not layout's: `cursor.line` is an
 /// overlay, not a class of its own: the cursor line's runs keep the style
 /// of their own class, and the modifiers of `cursor.line` (bold) are
@@ -52,6 +55,7 @@ pub const ELEMENT_CLASSES: &[&str] = &[
     "link",
     "image",
     "code.inline",
+    "math.inline",
     "html.inline",
     "footnote.ref",
     "heading.1",
@@ -84,6 +88,7 @@ pub const ELEMENT_CLASSES: &[&str] = &[
     "code.block",
     "code.frame",
     "code.lang",
+    "math.block",
     "diagram.node",
     "diagram.edge",
     "diagram.label",

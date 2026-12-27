@@ -172,6 +172,7 @@ macro_rules! show_document {
         $view.reach = None;
         $view.source = kind == "source" || kind == "text" || kind == "blame";
         $view.diff = kind == "diff";
+        $view.delimited = kind == "table";
         $view.help = kind == "help";
         $view.results = kind == "results";
         $view.list = $view.results || kind == "directory";
@@ -344,6 +345,9 @@ pub(crate) struct DocView {
     /// `view.goto` steps between. (Not `source`: that turns on the
     /// line-number gutter, which would number the diff's own lines.)
     pub(crate) diff: bool,
+    /// Whether the document is a delimited file, whose blank lines are no
+    /// records.
+    pub(crate) delimited: bool,
     /// Whether the document is the generated help (kind `help`).
     help: bool,
     /// Whether the document is a list, results or a directory: a step of
@@ -471,9 +475,14 @@ pub(crate) struct DocView {
     /// The columns of the text the layout was made at, the gutter left
     /// out.
     pub(crate) text_width: usize,
-    /// The [`text_width`](DocView::text_width) the drawings of the layout
-    /// options are for ([`crate::drawings`]).
+    /// The drawings there are of the document. The layout options have those
+    /// of the blocks that are not open.
+    pub(crate) drawings: pathlamp_layout::Drawings,
+    /// The [`text_width`](DocView::text_width) they are for
+    /// ([`crate::drawings`]).
     drawn_for: usize,
+    /// The blocks that a search has shown as their source.
+    pub(crate) opened: crate::opened::Opened,
 }
 
 impl DocView {
@@ -497,7 +506,8 @@ impl DocView {
         show_document!(self, document, glyphs);
         self.identity = None;
         self.options.block_modes.clear();
-        self.options.drawings.clear();
+        self.take_drawings(Default::default(), 0);
+        self.opened.forget();
         self.options.wrap_lines = self.wrap_default();
         self.reset_format();
         self.column = None;
@@ -622,10 +632,9 @@ impl DocView {
     /// starts.
     fn cursor_place(&self) -> Option<(Position, usize)> {
         let position = self.position()?;
-        let offset = position.offset.or_else(|| {
-            let line = self.layout.lines.get(self.cursor)?;
-            Some(line.source.start.offset)
-        })?;
+        let offset = position
+            .offset
+            .or_else(|| Some(self.line_source(self.cursor)?.bytes.start))?;
         Some((position, offset))
     }
 
@@ -775,11 +784,19 @@ impl DocView {
             document,
             stale: false,
             kept: self.kept_as_is(),
-            drawings: std::mem::take(&mut self.options.drawings),
+            drawings: std::mem::take(&mut self.drawings),
             drawn_for: self.drawn_for,
             left,
         });
         Some(next)
+    }
+
+    /// Has `drawings` as the ones there are, for a text `width` columns
+    /// wide, and shows those of the blocks that are not open.
+    fn take_drawings(&mut self, drawings: pathlamp_layout::Drawings, width: usize) {
+        self.options.drawings = self.opened.closed(&drawings);
+        self.drawings = drawings;
+        self.drawn_for = width;
     }
 
     /// Whether the document is markdown, rendered or as it is written.
@@ -891,13 +908,15 @@ impl DocView {
         self.record = false;
         self.source = false;
         self.diff = false;
+        self.delimited = false;
         self.help = false;
         self.list = false;
         self.results = false;
         self.own_tab_width = None;
         self.reach = None;
         self.options.block_modes.clear();
-        self.options.drawings.clear();
+        self.take_drawings(Default::default(), 0);
+        self.opened.forget();
         self.options.wrap_lines = self.wrap_default();
         self.reset_format();
         self.identity = None;
@@ -950,7 +969,11 @@ impl DocView {
     /// [`DocView::lay_out`], keeping the height pass `kept` of the text
     /// shown before if it was measured at the same width and options
     /// ([`DocView::kept`]).
-    fn lay_out_keeping(&mut self, width: Option<u16>, kept: Option<crate::window::Kept>) {
+    pub(crate) fn lay_out_keeping(
+        &mut self,
+        width: Option<u16>,
+        kept: Option<crate::window::Kept>,
+    ) {
         self.focus = None;
         self.hints = None;
         self.width = usize::from(width.unwrap_or(0));
@@ -978,6 +1001,7 @@ impl DocView {
             let text = usize::from(width).saturating_sub(self.gutter).max(1);
             self.text_width = text;
             if self.drawn_for != text {
+                self.drawings.clear();
                 self.options.drawings.clear();
                 options.drawings.clear();
             }
@@ -1195,10 +1219,7 @@ impl DocView {
 
     /// The source line the top layout line starts on, 1 without one.
     pub(crate) fn top_source_line(&self) -> usize {
-        self.layout
-            .lines
-            .get(self.top)
-            .map_or(1, |line| line.source.start.line)
+        self.line_source(self.top).map_or(1, |shown| shown.line)
     }
 
     /// The window: the pieces (indices into [`DocView::pieces`], in
@@ -1217,10 +1238,8 @@ impl DocView {
     /// `None` while there is no document.
     pub(crate) fn cursor_source_line(&self) -> Option<usize> {
         let row = self.layout.lines.get(self.cursor)?;
-        let first = row.source.start.line;
+        let first = self.line_source(self.cursor)?.line;
         if let Some(place) = self.column_place().filter(|place| place.drawn) {
-            // The further lines of a table row are at its end, whatever
-            // source line of it they show.
             return Some(match row.row {
                 Some(_) => place.line,
                 None => place.line.clamp(first, row.source.end.line.max(first)),
@@ -1231,20 +1250,14 @@ impl DocView {
         Some(line.unwrap_or(first))
     }
 
-    /// Whether the cursor's row shows source line `line`: its range may end
-    /// at the start of the next line, which it does not show.
+    /// Whether the cursor's row shows source line `line`.
     fn cursor_row_shows(&self, line: usize) -> bool {
         self.row_shows(self.cursor, line)
     }
 
     /// [`Self::cursor_row_shows`] for the row `at` of the layout.
     pub(crate) fn row_shows(&self, at: usize, line: usize) -> bool {
-        let start = self.text.as_ref().and_then(|text| text.line_text(line));
-        let row = self.layout.lines.get(at).map(|row| &row.source);
-        row.zip(start).is_some_and(|(row, start)| {
-            let within = row.start.offset..row.end.offset;
-            line == row.start.line || within.contains(&start.start)
-        })
+        self.lines().is_some_and(|lines| lines.shows_line(at, line))
     }
 
     /// The source range of the layout line the cursor is on, while the
@@ -1274,15 +1287,12 @@ impl DocView {
     /// there is no document.
     pub(crate) fn outline_place(&self) -> Option<(usize, usize)> {
         let line = self.cursor_source_line()?;
-        let row = self.layout.lines.get(self.cursor)?;
+        let row = self.line_source(self.cursor)?.bytes;
         let offset = self
             .column_place()
             .map(|place| place.offset)
             .or(self.placed_in_row())
-            .unwrap_or_else(|| {
-                let (start, end) = (row.source.start.offset, row.source.end.offset);
-                end.saturating_sub(1).max(start)
-            });
+            .unwrap_or_else(|| row.end.saturating_sub(1).max(row.start));
         Some((line, offset))
     }
 
@@ -1882,7 +1892,7 @@ impl ViewState {
     /// The places of the area and of the directory pane, to be shown in
     /// their next layout ([`ViewState::show_again`]), which is made with
     /// the sideways scroll of the place.
-    fn places_to_keep(&mut self) -> [Option<HeldPlace>; 2] {
+    pub(crate) fn places_to_keep(&mut self) -> [Option<HeldPlace>; 2] {
         self.note_screen();
         let line = self.session_line_now();
         let (area, dir) = if self.dir_shown() {
@@ -1900,7 +1910,7 @@ impl ViewState {
     }
 
     /// Puts the views back on the places [`ViewState::places_to_keep`] took.
-    fn show_again(&mut self, [area, dir]: [Option<HeldPlace>; 2]) {
+    pub(crate) fn show_again(&mut self, [area, dir]: [Option<HeldPlace>; 2]) {
         let Ok(rows) = self.doc_rows() else { return };
         if let Some(place) = area {
             self.area.show_again(place, rows);
@@ -1939,6 +1949,15 @@ impl ViewState {
         let known = self.reported == Some(position) && self.session_line == line;
         self.reported = Some(position);
         self.session_line = line;
+        let shown = self.active();
+        // No row of a drawing shows a character of its own, so the cursor
+        // mode has none to tell: the session has its place in the line, as
+        // without the mode.
+        let position = if shown.is_drawn(shown.cursor) {
+            position.without_character()
+        } else {
+            position
+        };
         Some((Position { line, ..position }, known))
     }
 
@@ -2035,8 +2054,12 @@ impl ViewState {
         // The links are the same, by the same ids, so their URIs stay.
         show_document!(shown, document, glyphs);
         shown.written = written;
-        shown.options.drawings = drawings;
-        shown.drawn_for = drawn_for;
+        shown.take_drawings(drawings, drawn_for);
+        let kept = kept.zip(shown.shown.as_deref());
+        let kept = kept.map(|(kept, document)| {
+            // Blocks were opened or closed meanwhile.
+            kept.but_drawings(document, &shown.options.drawings)
+        });
         // From the top: how far down the place is in the new rows is not
         // known, and the old rows would have too much of it measured.
         shown.restart();
@@ -2154,9 +2177,23 @@ impl ViewState {
 
     /// Lays the area out with `drawings`, made for the width it has now,
     /// when it has others, on the place it showed; the focused link stays.
-    /// Only the blocks with another drawing are measured again.
+    /// Only the blocks with another drawing are measured again. A block that
+    /// is open ([`crate::opened`]) stays its source.
     pub(crate) fn set_drawings(&mut self, drawings: pathlamp_layout::Drawings) {
         self.area.drawn_for = self.area.text_width;
+        if self.area.drawings == drawings {
+            return;
+        }
+        let had = std::mem::replace(&mut self.area.drawings, drawings);
+        let area = &self.area;
+        let ids = had.keys().chain(area.drawings.keys());
+        if ids
+            .filter(|id| area.opened.has(id))
+            .any(|id| had.get(id) != area.drawings.get(id))
+        {
+            self.forget_origin_rows();
+        }
+        let drawings = self.area.opened.closed(&self.area.drawings);
         if self.area.options.drawings == drawings {
             return;
         }
@@ -2477,7 +2514,20 @@ pub fn follow(session: &mut Session) {
             c.kind != "directory" && view_state(session).active().id() != Some(c.id.as_str())
         })
         .map(|_| crate::format::start(session));
+    // What the searches have done, and the match the last one led to, if the
+    // view has not seen that and nothing has moved the location since. Where
+    // nothing is drawn nothing is opened.
+    let trail = session.search_trail();
+    let new = view_state(session).area.opened.is_led(&trail);
+    let led = (new && trail.led == Some(moved_generation) && !written).then_some(trail.led_to);
+    let led = led.filter(|_| crate::drawings::are_wanted(session));
+    let led = led.and_then(|at| crate::drawings::drawable_at(session, document.as_ref(), at));
+    let mut looked = None;
     let view = view_state(session);
+    let in_area = !view.dir_shown();
+    if !in_area {
+        view.area.opened.advance(trail, None);
+    }
     let reason = view.area.format_invalid.clone();
     match current {
         Some(current) => {
@@ -2613,12 +2663,20 @@ pub fn follow(session: &mut Session) {
                     shown.column = None;
                 }
             }
+            if in_area {
+                if another {
+                    shown.opened.forget();
+                } else if let Some(new) = document.as_ref().filter(|_| revised) {
+                    shown.reopen_in(new);
+                }
+                let stood = (still && led.is_some()).then(|| shown.stood());
+                looked = Some((shown.opened.advance(trail, led), stood));
+            }
             match document {
                 Some(document) => {
                     let document = shown.take_document(std::sync::Arc::new(document), written);
                     show_document!(shown, document, glyphs);
-                    shown.options.drawings = drawings;
-                    shown.drawn_for = drawn_for;
+                    shown.take_drawings(drawings, drawn_for);
                     shown.restart();
                     shown.identity = Some((current.id, current.edition));
                     shown.path = Some(current.path);
@@ -2639,6 +2697,9 @@ pub fn follow(session: &mut Session) {
         }
         None => {
             view.active_mut().clear();
+            if in_area {
+                view.area.opened.advance(trail, None);
+            }
             view.question = None;
         }
     }
@@ -2648,10 +2709,27 @@ pub fn follow(session: &mut Session) {
         view.relayout();
     }
     let rows = view.active_rows().ok();
+    let mut lead = crate::opened::Lead::default();
+    let looked = looked.zip(rows).map(|((looked, stood), rows)| {
+        let going = crate::opened::Going {
+            moved: &mut moved,
+            began: &mut began,
+            kept: &mut kept,
+            start,
+        };
+        lead = view.follow_opened(&looked, stood, going, rows);
+        looked
+    });
     if let (Some(rows), Some((origin, hscroll)), Some(start)) = (rows, began, start) {
         view.lay_out_sideways(hscroll);
-        if back || !view.active().counts(&origin) {
-            let origin = view.show_origin(origin, start, hscroll, rows);
+        if back || lead.changed || !view.active().counts(&origin) {
+            let origin = if view.area.opened.has_more() {
+                // The rows it is counted in are those without what the search
+                // has opened.
+                view.show_place_of(origin, start, hscroll, rows)
+            } else {
+                view.show_origin(origin, start, hscroll, rows)
+            };
             if let Some(moved) = &mut moved {
                 moved.origin = Some(origin);
             }
@@ -2741,6 +2819,16 @@ pub fn follow(session: &mut Session) {
                 stayed = at.cursor_row.is_some();
             } else {
                 shown.show_place(line, offset, top_line, rows);
+                let top = looked.as_ref().zip(lead.top);
+                let top = top.and_then(|(looked, top)| shown.top_kept(looked, top, rows));
+                match (top, &mut kept) {
+                    (Some(top), Some(kept)) => kept.keep_top(top),
+                    (Some(top), None) => {
+                        let cursor = shown.global_cursor();
+                        shown.settle_at(top, cursor, rows);
+                    }
+                    (None, _) => {}
+                }
             }
             if placed {
                 shown.place_column(at.0, at.1);
@@ -3012,6 +3100,7 @@ fn render_body(view: &ViewState, size: Size) -> Screen {
         ..Style::default()
     });
     let mut labelled: Vec<String> = Vec::new();
+    let colours = crate::tokens::Colours::of(view);
     crate::pane::draw(view, &mut screen.buffer, rows);
     // Draws the columns `cols` of `line` from column `x0` of `target` on,
     // to its right edge.
@@ -3050,13 +3139,16 @@ fn render_body(view: &ViewState, size: Size) -> Screen {
             if let Some(span) = &run.style {
                 style = crate::style::with_span_style(style, span);
             }
-            if record.is_none() && run.link.is_some() && run.link == area.focus {
-                style = overlaid(style, &focused);
-            }
-            if record.is_none() && index == area.cursor {
-                style = overlaid(style, &overlay);
-            }
-            let style = cell_style(&style);
+            let over = |mut style: Style| {
+                if record.is_none() && run.link.is_some() && run.link == area.focus {
+                    style = overlaid(style, &focused);
+                }
+                if record.is_none() && index == area.cursor {
+                    style = overlaid(style, &overlay);
+                }
+                style
+            };
+            let style = cell_style(&over(style));
             let (start, x) = (x_of(first), x_of(col));
             let (mut end, _) = target.buffer.set_stringn(x, y, text, usize::MAX, style);
             col += usize::from(end - x);
@@ -3067,6 +3159,14 @@ fn render_body(view: &ViewState, size: Size) -> Screen {
                 let blank = " ".repeat(usize::from(right - end));
                 (end, _) = target.buffer.set_stringn(end, y, blank, usize::MAX, style);
                 col = cols.end;
+            }
+            if let Some(colours) = &colours {
+                for x in start..end {
+                    let col = cols.start + usize::from(x - x0);
+                    if let Some(style) = colours.at(index, col) {
+                        crate::tokens::set_style(&mut target.buffer[(x, y)], &over(style));
+                    }
+                }
             }
             if let Some(uri) = run.link.as_ref().and_then(|id| area.uri_of(line, id)) {
                 target.link(start, y, end - start, &uri);

@@ -39,14 +39,23 @@ so that two outputs can be opened side by side in one viewer, as in `less`.
     extension says nothing, so there the first text decides.
   * `git.diff`, `git.blame`, the editor, `user.open_with` and `dir.sibling` do with a pipe what they do with `-`.
 
+* **Settled after the review, 2026-12-27:** a pipe is known by device, inode and time of creation as well: by another
+  path (a link, `..`) it is the same document under its first name, and any path to standard input's own pipe
+  is `-`. Another pipe under the name of one that has ended is read anew. When the path becomes a file or a
+  directory the stream is let go of, its thread ends at its next read and the pipe is closed. The moves
+  that nobody typed (the next match, the file finder, leaving the directory pane, `user.follow`) ask
+  `check_untyped` first; the directory pane then stays, with the message.
+
 ## Acceptance criteria
 
-- [ ] `pathlamp <(command)`, two of them, and a named pipe with and without an extension open in the
+- [x] `pathlamp <(command)`, two of them, and a named pipe with and without an extension open in the
       viewer; keys are answered while the command has not ended.
-- [ ] The pipe is opened once.
-- [ ] A document whose file has become a pipe is not read again, and the message says why.
+- [x] The pipe is opened once.
+- [x] A document whose file has become a pipe is not read again, and the message says why.
 
 ## Execution notes
 
 * **Crates:** pathlamp-core, pathlamp, pathlamp-fs. **Split roles** (P100). After links-to-a-pipe.
 * **Points:** 5. **Model:** opus.
+
+**Verified 2026-12-27** by the orchestrating session: The red commits were proven and the review done by the 0.3 session; d9965afb, made after it, was proven on the joined branch. Joined with project-files-looked-at-first: a pipe that is typed is shown, one that is found is not opened. Full `ci` of the joined branch at 74b758ec: 12,144 tests passed, none failed.

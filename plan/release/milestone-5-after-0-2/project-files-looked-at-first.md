@@ -58,16 +58,18 @@ so that nobody can take my computer's memory with a link.
 
 ## Acceptance criteria
 
-- [ ] Opening a file, the file finder, a search in the project, a directory list, the outline and the symbols of a
+- [x] Opening a file, the file finder, a search in the project, a directory list, the outline and the symbols of a
       project answer in a second when `.editorconfig`, `.gitignore`, `.ignore`, `.git/info/exclude` and `tags` are
       links to `/dev/zero`, to `/dev/tty` or to a pipe, are pipes, or are ordinary files of 100 MB, also in a parent
       directory; the rest of the settings holds, and one message says which file was left out.
-- [ ] A test fails when a new place in pathlamp-fs, pathlamp-git, pathlamp-index or pathlamp-core opens a file without
+- [x] A test fails when a new place in pathlamp-fs, pathlamp-git, pathlamp-index or pathlamp-core opens a file without
       the helper and is not on a list with a reason.
-- [ ] Settings through an ordinary link to a regular file hold as before.
+- [x] Settings through an ordinary link to a regular file hold as before.
 
 ## Execution notes
 
 * **Crates:** pathlamp-fs, pathlamp-core, pathlamp-platform, perhaps pathlamp-git and pathlamp-index. **Split roles**
   (P100). After process-substitution-opens and links-to-a-pipe, whose helpers it shares.
 * **Points:** 5. **Model:** opus.
+
+**Verified 2026-12-27** by the orchestrating session: 19 red commits proven. Two opus reviews; the second found nothing in the helper itself, and what it found in `tags` and ignore files is the story tags-and-ignores-in-bounds. Full `ci` of the joined branch at 74b758ec: 12,144 tests passed, none failed. Not tried: Windows, macOS.

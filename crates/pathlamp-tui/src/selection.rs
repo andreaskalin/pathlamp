@@ -74,6 +74,7 @@
 //! character in the range comes back as its visible replacement, since a
 //! selection's text is pasted into shells and editors.
 
+use std::cell::OnceCell;
 use std::ops::Range;
 use std::sync::Arc;
 
@@ -104,6 +105,8 @@ pub(crate) fn is_word_char(c: char) -> bool {
 pub(crate) struct Source {
     text: Arc<str>,
     starts: Vec<usize>,
+    /// The empty lines, from 1, once they are asked for.
+    empty: OnceCell<Vec<usize>>,
 }
 
 impl Source {
@@ -125,6 +128,7 @@ impl Source {
         Source {
             text: text.into(),
             starts,
+            empty: OnceCell::new(),
         }
     }
 
@@ -148,6 +152,33 @@ impl Source {
     /// The 0-based line `offset` is in.
     fn line_index(&self, offset: usize) -> usize {
         self.starts.partition_point(|&s| s <= offset) - 1
+    }
+
+    /// The line that is `count` lines after `line`, both from 1, with empty
+    /// lines not counted.
+    pub(crate) fn written_after(&self, line: usize, count: usize) -> usize {
+        let empty = self.empty.get_or_init(|| {
+            let lines = 1..=self.starts.len();
+            let empty = |line: &usize| self.line_text(*line).is_some_and(|text| text.is_empty());
+            lines.filter(empty).collect()
+        });
+        let after = &empty[empty.partition_point(|&empty| empty <= line)..];
+        // Each empty line up to the one looked for puts it a line further on.
+        let (mut low, mut high) = (0, after.len());
+        while low < high {
+            let middle = low + (high - low) / 2;
+            if after[middle] <= line + count + middle {
+                low = middle + 1;
+            } else {
+                high = middle;
+            }
+        }
+        line + if count == 0 { 0 } else { count + low }
+    }
+
+    /// The line, from 1, that `offset` is on.
+    pub(crate) fn line_at(&self, offset: usize) -> usize {
+        self.line_index(offset.min(self.len())) + 1
     }
 
     /// The bytes of 0-based line `index`, terminator included.
@@ -185,7 +216,7 @@ impl Source {
         let next = self.starts.partition_point(|&start| start < range.start);
         match self.starts.get(next) {
             Some(&start) if start <= range.end => next + 1,
-            _ => self.line_index(range.start.min(self.len())) + 1,
+            _ => self.line_at(range.start),
         }
     }
 
@@ -358,6 +389,9 @@ impl DocView {
         let source = self.text.as_ref()?;
         let offsets = |i: usize| places_in(layout, i).map(|unit| unit.offset);
         let (first, last) = (offsets(index).min()?, offsets(index).max()?);
+        if let Some(lines) = self.lines_of(layout).filter(|l| l.is_of_record(index)) {
+            return Some(lines.row_drawn(first, source.cluster(last)));
+        }
         let (before, after) = self.seams(pieces);
         let above = (0..index).rev().find_map(|i| offsets(i).max()).or(before);
         let below = (index + 1..layout.lines.len())
@@ -504,7 +538,7 @@ impl DocView {
                 col,
             })
         });
-        Some(first.unwrap_or(line.source.start.offset))
+        first.or_else(|| Some(self.line_source(self.cursor)?.bytes.start))
     }
 
     /// Where the cursor is, as an end of a selection: the character the

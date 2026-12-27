@@ -48,8 +48,8 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              once. With no `path` it diffs the current document's file; on \
              a diff document, that document's file again, which refreshes \
              it. The job runs `git status` in the file's directory, then \
-             `git diff --no-color --no-ext-diff --no-textconv -M HEAD` \
-             for the file (and a renamed file's old path, so that git \
+             `git diff --no-color --no-ext-diff --no-textconv \
+             --ignore-submodules=dirty -M HEAD` for the file (and a renamed file's old path, so that git \
              finds the rename), and opens the `diff` document \
              `git:diff:<absolute path>`, current afterwards and replacing \
              an earlier diff of the same file: one line block per line of \
@@ -59,7 +59,9 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              added lines, without the second call; a file deleted from \
              the work tree as one hunk of removed lines; a binary file as \
              git's one `Binary files ... differ` line; an unchanged file \
-             as the one line `no changes`. The result is the document's \
+             as the one line `no changes`. No program that the \
+             repository's own configuration names is run, and nothing is \
+             fetched. The result is the document's \
              info, with the absolute `old_path` of a renamed file; \
              `truncated` is true when git's output was cut at 64 MiB. No \
              document is published as opened. With no `path` and no \

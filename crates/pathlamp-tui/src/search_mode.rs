@@ -41,6 +41,12 @@
 //! that depends on the screen the search is typed from, the next match
 //! typed after the rows have changed is gone to from the origin.
 //!
+//! **A block that is drawn** is shown as its source while a search has a
+//! match in it ([`crate::opened`]), so a search changes the rows. The rows of
+//! the origin are those of the blocks that were open when the search began.
+//! Each pattern goes from there: the block it opens stays on its row of that
+//! screen when the match fits below, whatever the letters before opened.
+//!
 //! A reload while the line is typed leaves the view as if the line had been
 //! typed in the new text ([`over_reload`]): where it is while the match is
 //! the same and on the screen, else where the search in the new text puts it,
@@ -56,7 +62,6 @@ use serde_json::{Value, json};
 use crate::held::{Anchor, Character, HeldPlace, Shape};
 use crate::record::RecordOn;
 use crate::view::{Current, DocView, ViewState, view_state};
-use crate::window::row_showing;
 
 /// The history as the view last saw it: the entry the session is at, and
 /// how many there are.
@@ -90,8 +95,10 @@ pub(crate) struct Origin {
     /// when rows changed in the same shape ([`ViewState::recount_origin`]).
     row: usize,
     shape: Option<Shape>,
-    /// The layout line at the top of the screen, in the same layout, and
-    /// the rows of the screen, when the top was past the last full screen.
+    /// The layout line at the top of the screen, in the same layout.
+    top: usize,
+    /// That line and the rows of the screen, when it was past the last full
+    /// screen.
     past_end: Option<(usize, usize)>,
     /// The number of the search (`Session::search_number`).
     number: u64,
@@ -145,6 +152,12 @@ impl Origin {
     /// The sideways scroll it was taken with.
     pub(crate) fn hscroll(&self) -> usize {
         self.place.hscroll()
+    }
+
+    /// The layout line at the top of the screen, in the layout it was last
+    /// counted in.
+    pub(crate) fn top(&self) -> usize {
+        self.top
     }
 
     /// This place, to be shown in the text of a reload, which `places` is
@@ -587,7 +600,9 @@ impl ViewState {
         let line = self.session_line_now()?;
         let rows = self.active_rows().ok()?;
         let shown = self.active_mut();
-        let offset = shown.position()?.offset.unwrap_or(start.offset);
+        let character = shown.position()?.offset;
+        let character = character.filter(|_| !shown.is_drawn(shown.cursor));
+        let offset = character.unwrap_or(start.offset);
         let here = (line, offset) == (start.line, start.offset);
         if shown.path.as_deref() != Some(path) || (shown.revision() == revision && !here) {
             return None;
@@ -613,6 +628,13 @@ impl ViewState {
     pub(crate) fn recount_origin(&mut self, before: Option<usize>) {
         let after = self.origin_rows();
         if let Some(origin) = self.search.origin.as_mut().filter(|_| before != after) {
+            origin.shape = None;
+        }
+    }
+
+    /// [`Self::recount_origin`] when rows changed that are not shown now.
+    pub(crate) fn forget_origin_rows(&mut self) {
+        if let Some(origin) = &mut self.search.origin {
             origin.shape = None;
         }
     }
@@ -696,7 +718,8 @@ impl ViewState {
 
 /// What the view had before a search moved the location, to be put on
 /// the place the search went to ([`DocView::land`]): its lines counted
-/// over the whole document, which a search within it does not change.
+/// over the whole document. A search that opens or closes a block changes
+/// the rows, and this is taken again then ([`crate::opened`]).
 pub(crate) struct Kept {
     typing: bool,
     top: usize,
@@ -708,6 +731,11 @@ impl Kept {
     /// The sideways scroll the view had.
     pub(crate) fn hscroll(&self) -> usize {
         self.hscroll
+    }
+
+    /// Has the view keep `top` when the match is on the screen from there.
+    pub(crate) fn keep_top(&mut self, top: usize) {
+        self.top = top;
     }
 }
 
@@ -730,7 +758,7 @@ impl DocView {
         let typed = self.typed.filter(|typed| typed.found != typed.start)?;
         let text = &self.shown.as_ref()?.text;
         let found = text.offset_to_pos(typed.found).ok()?;
-        let row = row_showing(&self.layout, found.line, found.offset);
+        let row = self.lines()?.showing(found.line, found.offset);
         Some(row.is_some_and(|row| (self.top..self.top + rows).contains(&row)))
     }
 
@@ -738,12 +766,9 @@ impl DocView {
     /// character, else the one the cursor was placed at (a match) or the
     /// start of its row.
     pub(crate) fn text_at_cursor(&self) -> Option<usize> {
-        let row = self.layout.lines.get(self.cursor)?;
+        let row = self.line_source(self.cursor)?;
         let on = self.column_place().map(|place| place.offset);
-        Some(
-            on.or(self.placed_in_row())
-                .unwrap_or(row.source.start.offset),
-        )
+        Some(on.or(self.placed_in_row()).unwrap_or(row.bytes.start))
     }
 
     /// Whether the cursor's row draws the character [`Self::text_at_cursor`]
@@ -755,9 +780,7 @@ impl DocView {
 
     /// The source from the top row to the cursor's.
     fn source_shown(&self) -> Option<Range<usize>> {
-        let top = self.layout.lines.get(self.top)?.source.start.offset;
-        let end = self.layout.lines.get(self.cursor)?.source.end.offset;
-        Some(top..end.max(top))
+        self.source_of(self.top..self.cursor + 1)
     }
 
     /// The origin of search `number` with `place` shown as the view stands,
@@ -774,6 +797,7 @@ impl DocView {
             revision: self.revision(),
             row: self.global_cursor(),
             shape: Some(self.shape()),
+            top,
             past_end: (top > last).then_some((top, rows)),
             number,
             character: Character::At(pos.offset),
@@ -819,6 +843,15 @@ impl DocView {
     /// same text, laid out in the same shape.
     pub(crate) fn counts(&self, origin: &Origin) -> bool {
         origin.revision == self.revision() && origin.shape == Some(self.shape())
+    }
+
+    /// [`Self::counts`] for a layout with the blocks open that `opened` is
+    /// the mark of ([`crate::opened`]).
+    pub(crate) fn counts_with(&self, origin: &Origin, opened: u64) -> bool {
+        let was = origin.shape.map(|shape| (shape, shape.with_opened(opened)));
+        let now = self.shape().with_opened(opened);
+        origin.revision == self.revision()
+            && was.is_some_and(|(was, with)| with == now && was.opened() == opened)
     }
 
     /// What to keep of this view for a search that moved the location,

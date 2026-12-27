@@ -102,3 +102,19 @@ fn that_a_file_has_become_a_pipe_is_said_each_time_it_becomes_one() {
         assert!(!screen.contains("is a named pipe"), "{screen}");
     }
 }
+
+/// The path is on the status line already: what is said has room beside it,
+/// however long it is.
+#[test]
+fn that_a_file_has_become_a_pipe_is_said_whole_beside_a_long_path() {
+    let (dir, _temp) = directory();
+    let dir = dir.join("a-directory-of-a-long-name/and-another-one-below-it");
+    fs::create_dir_all(&dir).unwrap();
+    let (file, pipe) = (dir.join("a.md"), dir.join("p"));
+    fs::write(&file, "one\n").unwrap();
+    let mut view = viewer(&file);
+    mkfifo(&pipe);
+    fs::rename(&pipe, &file).unwrap();
+    let screen = reloaded(&mut view, &file);
+    assert!(screen.contains("is a named pipe"), "{screen}");
+}

@@ -82,8 +82,11 @@ has answered the open questions that block it.
    root file or directory, the unit and doc tests for a file under
    `src/`, and all the tests of the package for any other file of it,
    except that markdown and `proptest-regressions/` outside `src/` and
-   `tests/` choose nothing. A missing or passing red commit sends the
-   story back. A run that was killed leaves its checkout in `target/xtask-red`, and
+   `tests/` choose nothing. Where another file of the package chooses, a
+   file that the commit adds chooses nothing if it is a helper or
+   fixture under `tests/` (no target, in no test's directory, no
+   regressions file) or a snapshot under `src/`. A missing or passing
+   red commit sends the story back. A run that was killed leaves its checkout in `target/xtask-red`, and
    cargo can take the builds made from it for those of the worktree.
    Before `cargo xtask` commands nothing is needed: `red` clears the
    leftovers, and so do `ci`, its steps that build, and `stress`
@@ -167,6 +170,16 @@ Determinism rules for screen and terminal tests: fixed size, explicit
 environment (`TERM`, `COLORTERM`, `LANG=C.UTF-8`, `TZ=UTC`, `HOME` in a
 temp directory), `--no-query`, wait for a screen predicate and never
 sleep, no wall-clock content in the UI.
+
+Whatever runs the program or its tests outside the harness (a probe of
+a review, a random walk, a measurement, `cargo test` by hand) runs with
+no `ZELLIJ*`, `TMUX*` or `KITTY_*` variable, or in a tmux server of its
+own (`tmux -L`): the key `S` sends to the panes these name, and what
+arrives in a pane is taken for the words of the person at it. Its home
+is a directory of its own, set before anything else runs and with the
+script stopping at the first error (`set -eu`); a setting for git goes
+in a file named by `GIT_CONFIG_GLOBAL`, never through
+`git config --global`.
 
 Budgets: a test that times something asserts a bound loose enough for
 a debug build on a loaded machine, and runs in `cargo xtask ci`. The

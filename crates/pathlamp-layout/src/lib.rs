@@ -102,8 +102,10 @@
 //! of pieces, so that a window inside a long line costs what one piece
 //! does, whatever the line's length. Each piece is laid out on its own
 //! (wrapped on its own, or one row with wrapping off; P98), and the
-//! functions above lay a cut block out as all its pieces in order. See
-//! the `pieces` module.
+//! functions above lay a cut block out as all its pieces in order. With
+//! [`pieces_with_tables`] a long table is several pieces too, of some rows
+//! each, laid out by the one plan for the whole table that the pieces
+//! hold. See the `pieces` module.
 //!
 //! A table or code block can be laid out in a mode of its own, by block
 //! id: see [`LayoutOptions::block_modes`]. The modes are part of the
@@ -125,6 +127,7 @@ mod inline;
 mod list;
 mod map;
 mod paragraph;
+mod parts;
 mod pieces;
 mod plain;
 mod quote;
@@ -133,17 +136,20 @@ mod table;
 mod tokens;
 mod wrap;
 
-pub use code::code_lines;
+pub use code::{CodeLine, code_line, code_lines};
 pub use heights::{BlockHeight, Heights, heights, heights_blocks};
+pub use inline::span_class;
 pub use map::{Cell, LineUnit, PositionMap};
+pub use parts::layout_in_parts;
 /// A run's [`Run::style`], the model's span style.
 pub use pathlamp_model::SpanStyle;
 pub use pieces::{
     PIECE_BYTES, Piece, Pieces, heights_pieces, layout_pieces, measure_laid_out, pieces,
+    pieces_with_tables,
 };
 pub use plain::{plain_lines, render_plain};
 pub use table::TALL_ROW;
-pub use tokens::{TokenSpan, apply_tokens};
+pub use tokens::{TokenSpan, apply_tokens, tokens_in};
 
 use builder::Builder;
 use pathlamp_model::{Block, BlockKind, Document, DocumentKind};
@@ -601,7 +607,10 @@ fn top_level(id: &str) -> &str {
 /// Lay out one block, at any depth, into the builder: the dispatch.
 pub(crate) fn lay_out_block(b: &mut Builder<'_>, text: &str, block: &Block) {
     match block.kind {
-        BlockKind::Paragraph => paragraph::lay_out(b, text, block),
+        // A formula that is not drawn is shown as it is written.
+        BlockKind::Paragraph | BlockKind::Math { fence: None, .. } => {
+            paragraph::lay_out(b, text, block)
+        }
         // Each arm below is replaced by its own story's module.
         BlockKind::Heading { .. } => heading::lay_out(b, text, block),
         BlockKind::List { .. } => list::lay_out(b, text, block),
@@ -609,7 +618,7 @@ pub(crate) fn lay_out_block(b: &mut Builder<'_>, text: &str, block: &Block) {
         // item outside one.
         BlockKind::Item { .. } => fallback::lay_out(b, text, block),
         BlockKind::Quote | BlockKind::Alert { .. } => quote::lay_out(b, text, block),
-        BlockKind::Code { .. } => code::lay_out(b, text, block),
+        BlockKind::Code { .. } | BlockKind::Math { .. } => code::lay_out(b, text, block),
         BlockKind::Table { .. } => table::lay_out(b, text, block),
         BlockKind::Rule => heading::lay_out_rule(b, block),
         BlockKind::Image => fallback::lay_out(b, text, block),

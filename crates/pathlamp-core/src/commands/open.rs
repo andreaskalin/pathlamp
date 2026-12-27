@@ -21,8 +21,8 @@ use crate::watch::has_file;
 
 mod searching;
 
-pub use searching::is_put_back;
 pub(crate) use searching::{Patience, with_patience};
+pub use searching::{SearchTrail, is_put_back};
 
 /// What a link resolver says about a link's target.
 pub(crate) struct Resolution {
@@ -53,9 +53,9 @@ impl Written<'_> {
         matches!(self.origin, Some(Origin::Reader))
     }
 
-    /// [`Open::holds`].
+    /// Whether the session has what is at `path` ([`Open::held`]).
     pub(crate) fn holds(self, path: &str) -> bool {
-        self.open.holds(path)
+        self.open.held(path).is_some()
     }
 }
 
@@ -210,6 +210,8 @@ pub(crate) struct Open {
     /// began, and the generation at which it did
     /// ([`search_returned`](Open::search_returned)).
     returned: Option<(u64, u64)>,
+    /// What the searches have done ([`search_trail`](Open::search_trail)).
+    trail: SearchTrail,
     /// How many searches have been numbered ([`LiveSearch::number`]).
     numbered: u64,
     /// The last accepted search of each document, by path: a search
@@ -347,6 +349,7 @@ impl Open {
     /// are not its own ([`highlights`](Open::highlights)). A directory that
     /// was open did not enter the open set: no `doc.opened` for it.
     fn insert_listing(&mut self, mut document: Document, view: DirView) -> String {
+        self.let_go(&document.path);
         self.directories.insert(document.path.clone(), view);
         let open = self.documents.iter().position(|d| d.path == document.path);
         if let Some(index) = open {
@@ -523,6 +526,14 @@ impl Open {
             .map(staged);
         let stage = located.as_ref().map(|(_, stage)| *stage);
         let location = located.map(|(location, _)| location);
+        // The last match is in the current document while nothing has moved
+        // the location since.
+        if location.is_some() && self.trail.led == Some(self.moved) {
+            match places.character(self.trail.led_to) {
+                Some(at) => self.trail.led_to = at,
+                None => self.trail.led = None,
+            }
+        }
         let live = self
             .search
             .take_if(|live| live.start.path == old.path)
@@ -593,8 +604,11 @@ impl Open {
         self.show_kept(kept, location);
         self.searched_at = self.moved;
         let live = self.search.as_ref();
-        if let Some(live) = live.filter(|live| live.session.current().is_none()) {
-            self.returned = Some((live.number, self.moved));
+        match live {
+            Some(live) if live.session.current().is_none() => {
+                self.returned = Some((live.number, self.moved));
+            }
+            _ => self.led_to_match(),
         }
     }
 
@@ -869,6 +883,17 @@ impl Open {
         range: std::ops::Range<usize>,
         at: Option<usize>,
     ) -> Result<Option<usize>, Error> {
+        self.highlight_starting_in_any(vec![range], at)
+    }
+
+    /// [`Self::highlight_starting_in`] one of `ranges`, of which the first with
+    /// a match that starts in it says the first. One question to the searcher:
+    /// of several, each would give up the one before.
+    pub(crate) fn highlight_starting_in_any(
+        &mut self,
+        ranges: Vec<std::ops::Range<usize>>,
+        at: Option<usize>,
+    ) -> Result<Option<usize>, Error> {
         self.settled()?;
         // The one a key asked for before the text grew goes on.
         let text = self.current().map(|document| &document.text);
@@ -884,7 +909,7 @@ impl Open {
             text: document.text.clone(),
             what: What::Starting {
                 query: query.clone(),
-                range,
+                ranges,
                 at,
             },
         })
@@ -1178,14 +1203,19 @@ impl Open {
     }
 
     /// Notes that the document `path` being opened is a file, and keeps
-    /// `read`, what was read of it, for the watch of it. What a pipe gave
-    /// that was there before is let go.
+    /// `read`, what was read of it, for the watch of it.
     pub(crate) fn note_file(&mut self, path: &str, read: Option<Read>) {
-        self.pipes.remove(path);
-        self.streams.forget(path);
+        self.let_go(path);
         if let Some(read) = read {
             self.reads.push((path.to_owned(), read));
         }
+    }
+
+    /// Lets go of the pipe that was at `path`, where something else is now,
+    /// and of what it gave.
+    fn let_go(&mut self, path: &str) {
+        self.pipes.remove(path);
+        self.streams.forget(path);
     }
 
     /// Notes that the document `path` being opened is read from a pipe
@@ -1196,10 +1226,19 @@ impl Open {
         }
     }
 
-    /// Whether the session has the document at `path` without a look at
-    /// the disk: it is open, or a stream that goes on while it is closed.
-    pub(crate) fn holds(&self, path: &str) -> bool {
-        self.get(path).is_some() || self.streams.is_open(path)
+    /// The path of the document the session has for the absolute `path`
+    /// without a new open of a file: `path` itself when that is open, else
+    /// that of the stream of the pipe at `path`, open or closed, or of one
+    /// that has left the disk.
+    pub(crate) fn held(&self, path: &str) -> Option<String> {
+        if self.get(path).is_some() {
+            return Some(path.to_owned());
+        }
+        if let Some(name) = self.streams.of_pipe(path) {
+            return Some(name.to_owned());
+        }
+        let left = self.streams.is_open(path) && !Path::new(path).exists();
+        left.then(|| path.to_owned())
     }
 
     /// Whether the document at `path`, open or closed, was read from a

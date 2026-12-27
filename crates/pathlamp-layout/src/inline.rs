@@ -7,7 +7,7 @@
 //!
 //! * `image` in an image, whatever is in its alt text;
 //! * otherwise its own `class` if it has one (`code.inline`, `html.inline`,
-//!   `footnote.ref`, `token.*`), passed through unchanged;
+//!   `footnote.ref`, `math.block`, `token.*`), passed through unchanged;
 //! * otherwise, for a `code` or `link` leaf, `code.inline` or `link`;
 //! * otherwise the class of the innermost enclosing container: the
 //!   container's own `class` if set, else `emphasis`, `strong`, `strike`
@@ -144,21 +144,14 @@ fn walk<'s>(spans: &'s [Span], joins_lines: bool, style: Style<'s>, f: &mut dyn 
             f(Part {
                 span,
                 shows: if joined { Shows::Space } else { Shows::Break },
-                style: Style { link, ..style },
+                style: Style {
+                    class: span.class.as_deref().unwrap_or(style.class),
+                    link,
+                },
             });
             continue;
         }
-        let class = match (span.class.as_deref(), span.kind) {
-            _ if in_image => IMAGE,
-            (Some(class), _) => class,
-            (_, SpanKind::Code) => "code.inline",
-            (_, SpanKind::Image) => IMAGE,
-            (_, SpanKind::Link) => link_class(style.class),
-            (_, SpanKind::Emphasis) => "emphasis",
-            (_, SpanKind::Strong) => "strong",
-            (_, SpanKind::Strike) => "strike",
-            _ => style.class,
-        };
+        let class = span_class(span, style.class);
         let style = Style { class, link };
         if span.children.is_empty() {
             f(Part {
@@ -169,6 +162,23 @@ fn walk<'s>(spans: &'s [Span], joins_lines: bool, style: Style<'s>, f: &mut dyn 
         } else {
             walk(&span.children, joins_lines, style, f);
         }
+    }
+}
+
+/// The class of `span`, which is directly in a span of class `around`, or
+/// `text` for none: that of its text, where no span in it has another (see
+/// the module docs).
+pub fn span_class<'s>(span: &'s Span, around: &'s str) -> &'s str {
+    match (span.class.as_deref(), span.kind) {
+        _ if around == IMAGE => IMAGE,
+        (Some(class), _) => class,
+        (_, SpanKind::Code) => "code.inline",
+        (_, SpanKind::Image) => IMAGE,
+        (_, SpanKind::Link) => link_class(around),
+        (_, SpanKind::Emphasis) => "emphasis",
+        (_, SpanKind::Strong) => "strong",
+        (_, SpanKind::Strike) => "strike",
+        _ => around,
     }
 }
 

@@ -7,9 +7,23 @@ whole; it answers "status?".
 What a session did goes to `plan/journal.md`, one dated entry, newest first. Progress bars: `python3 plan/status.py`, never here.
 
 Updated 2026-12-27, night. **pathlamp 0.2.0 is on crates.io** (tag `v0.2.0`, `936a5e9e`). `main` is
-far ahead of it: the journal of 12-26 has what. The last full `ci`
-passed at `b49e7230`, which is `main` but for `plan/`. The branch
-`file-links` is old and stays unmerged (windows-file-links waits for Andreas, P115).
+far ahead of it: the journal of 12-26 has what. The branch `file-links` is old and stays unmerged (windows-file-links waits for Andreas, P115).
+
+**DO NOT PUSH ANYTHING until Andreas has published 0.2.1**: the plan and the mends describe security faults of the published 0.2.0.
+Andreas answered on 12-27: yes to a 0.2.1 with all the security mends and nothing else, and yes to a notice at the same time (GitHub
+and RustSec, draft in `untracked/security-2026-12-27/notice-draft.md`). Andreas publishes both. The stray test files are deleted.
+* **In local `main`, verified 12-27** (full `ci` at 74b758ec): git-runs-nothing-of-a-project, project-files-looked-at-first,
+  editorconfig-in-bounded-time, and with them batch-four (process-substitution-opens, red-and-a-new-helper-file).
+* **tags-and-ignores-in-bounds** (worktree `tags-bounded`): tests written, an implementer of the orchestrating session is at work.
+* **parser-panic-ends-nothing** (0.4 session; `main` only, 0.2.0 does not have the fault) and `patch-021-markdown`
+  (0.4 session, from `release-0.2.1`: tables 94c044d9 and 57341b9b, and a limit for lines of `>`).
+* **`release-0.2.1`** (worktree `release-021`, from `v0.2.0`): has the first eight commits and `CHANGELOG.md`. The orchestrating session
+  joins the rest: the git mend (24 commits, apply cleanly), the rest of the file mends (`regular.rs` with `Patience` by hand),
+  tags-and-ignores-in-bounds, `patch-021-markdown`, e4c0acec (CSV), 3b6f553d; then the version, `cargo xtask docs`, a last review, a full
+  `ci`, `publish-check`, and the exact steps for Andreas. Every probe and test gets a HOME and XDG folders of its own.
+
+**The security stories stay with the orchestrating session** ("Pathlamp session orchestration"); the 0.3 session is back since 08:20
+UTC and has the rest of release 5. Queue for full builds: parser-panic-ends-nothing, tags-and-ignores-in-bounds, `release-0.2.1`, large-tables-open.
 
 **Two sessions work here.** The other one has 0.4; its state is in
 `plan/markdown/milestone-6-diagrams-maths-images/notes.md` (its name may change: see `ListAgents`):
@@ -21,12 +35,8 @@ is pushed from here; who edits `plan/README.md` says so.
 
 **Release notes start with the next release** (Andreas, 2026-12-26): `CHANGELOG.md` and a GitHub release,
 steps 2 and 6 of "A normal release" in `docs/releasing.md`. **Before a release from `main` Andreas publishes
-`pathlamp-draw` by hand**, a new crate; a patch before that is cut from the tag. It may get a section for 0.2.0 too: a viewer on Windows; `E` opens the
-editor (P117); `/` takes a regular expression, and `/^$` finds empty lines; bookmarks and search
-history of 0.1.x on Windows are not found again; a configuration under `HOME\.config` there moves to
-`%APPDATA%\pathlamp`; more file types are refused by `user.open_with` there, and a link or a short
-name to one; links to files are no longer the terminal's there (P115); the fault in 0.1.0 that
-windows-open-runs-nothing mended.
+`pathlamp-draw` by hand**, a new crate; a patch before that is cut from the tag. What a section
+for 0.2.0 may say is in `plan/release/milestone-5-after-0-2/notes.md`.
 
 **Windows and Macs:** tests that need them come from temporary branches on GitHub with one small
 workflow: `untracked/tools/ci-probe` (probe2.sh pushes, probe-wait2.sh reads; `example-*.yml`,
@@ -40,24 +50,19 @@ history, `main` merged in, `red` and full `ci`, merge, "Verified" paragraph, pus
 * **Phases 1 to 4 (0.2) are closed.** Phase 5 (0.3) has release 4 (installing without cargo), release 5
   (after 0.2.0; **new findings go there**) and term 6 (platforms) open.
 * **In progress, worktrees in `../pathlamp-wt/`:**
-  * `further-rows` (further-rows-of-a-record): reviewed; three findings are being mended (the new red commits need `red`). Then
-    `ci`, merge. `red` is proven, three of them by hand: `39431836` before them left a unit test module that does not compile (say so in the story).
-  * `table-pieces` (table-rows-as-pieces): an opus implementer is at work; then `red`, `ci`.
-  * A mutation test of pathlamp-term runs in `mutants`: `untracked/mutants-2026-12-27-term/run.sh`, 14 parts, `progress.txt`; make a file
+  * `large-tables` (large-tables-open): implemented; the review found no difference, but `w`, `b`, `e`, `l` over long runs of empty records
+    are slow: tests for it are being written. Then mend, take the old `pieces` out of pathlamp-layout (only tests use it), `red`, `ci`, merge.
+  * A mutation test of pathlamp-term, stopped now, in `mutants`: `untracked/mutants-2026-12-27-term/run.sh`, 14 parts, `progress.txt`; make a file
     `stop` there before a `ci` or a series of `red`, wait for the part to end, and start it again after.
-  * `pipes` (process-substitution-opens): reviewed; four findings are being mended. Then `red`
-    (b5daf330 48c07dda f58c98b8 6fb07733 c5606ea6 483ff33c 97a499e9 3c6204c0), `ci`, merge.
   * No report from an agent? See `git log` and `git status` in its worktree, and start a new one on the story file.
-* **Ready to do, release 5:** **project-files-looked-at-first** (security: a link `.editorconfig` to `/dev/zero` in a clone takes all memory; 0.2.0
-  has it; on top of `pipes`); large tables, in this order: large-tables-open,
-  plain-cell-costs-little, wide-cell-beside-many-columns, large-file-parsed-beside-the-loop (a contract to settle);
+* **Ready to do, release 5:** tests-reach-no-real-pane (until then: every test run and probe without `ZELLIJ*`, `TMUX*`, `KITTY_*`); large tables, in this order: plain-cell-costs-little, wide-cell-beside-many-columns, document-shared-with-the-view, large-file-parsed-beside-the-loop (contracts to settle), code-spans-after-an-open-one;
   long-list-measured, two-letter-hint-cut,
   blank-past-column-65535 (probably mended by wrap-off-in-results: test it),
   code-span-places-crlf, back-to-the-row-in-a-changed-file,
   lower-screen-keeps-cursor, blank-last-line-after-reload,
   heading-letter-over-reload, prompt-over-several-reloads, long-line-reload-cost, click-keeps-the-view,
   undrawn-match-in-a-tall-row, empty-list-asks-its-project, history-pane-current-line, command-line-history-kept, tmux-buffer-left-behind, tab-selects-what-is-seen,
-  copy-ends-with-the-whole-pair, record-leftovers, red-and-a-new-helper-file, page-down-in-a-large-markdown, switch-keeps-the-screen, prompt-over-a-record and filter-key-in-vi (last).
+  copy-ends-with-the-whole-pair, record-leftovers, page-down-in-a-large-markdown, switch-keeps-the-screen, prompt-over-a-record and filter-key-in-vi (last).
 * **Waiting for CI runs:** long-line-budgets-on-runners (five in a row, from the first run on
   `main` after 2026-12-25); tags-hostile-on-runners (five in a row, from run 51637303209); daily-ci-only-after-a-change (one full run, one skipped); continued-without-a-stop (a look in zellij: Andreas);
   stdin-pipe-test-macos (one on an arm64 Mac).
@@ -111,5 +116,5 @@ history, `main` merged in, `red` and full `ci`, merge, "Verified" paragraph, pus
 
 * Plan: `plan/README.md`, track READMEs, `python3 plan/status.py`,
   `python3 plan/check.py .`, each milestone's `notes.md`. Decisions:
-  `docs/decisions.md` (next P124). History: `plan/journal.md`. Method:
+  `docs/decisions.md` (next P126). History: `plan/journal.md`. Method:
   `docs/execution-guide.md`.

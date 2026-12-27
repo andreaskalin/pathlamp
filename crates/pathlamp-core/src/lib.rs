@@ -34,10 +34,10 @@ mod written;
 
 pub use commands::{
     ChangeSink, Edition, EditorEnv, FilledList, Handoff, Handover, KeyFeed, Opener, PairedSend,
-    PaneJob, PaneRow, PaneSend, Ran, Register, RenameError, Renamer, SendEnv, SocketSlot,
-    TreeWatch, TreeWatcherFactory, filter_fault, held_history_entry, highlight_starting_in,
-    hold_history_entry, is_put_back, listed_panes, repeat_search, search_number, send_to_paired,
-    type_search, typed_fault,
+    PaneJob, PaneRow, PaneSend, Ran, Register, RenameError, Renamer, SearchTrail, SendEnv,
+    SocketSlot, TreeWatch, TreeWatcherFactory, check_untyped, filter_fault, held_history_entry,
+    highlight_starting_in, highlight_starting_in_any, hold_history_entry, is_put_back,
+    listed_panes, repeat_search, search_number, send_to_paired, type_search, typed_fault,
 };
 pub use config_files::{ConfigIssue, ConfigLoad};
 pub use draw::is_diagram_of as is_diagram;
@@ -48,4 +48,4 @@ pub use pathlamp_model::Document;
 pub use session::Session;
 pub use stream::{leads_to_pipe, names_stdin, place_of};
 pub use watch::{FileWatcher, WatcherFactory};
-pub use written::{as_written, relink};
+pub use written::{Piece as WrittenPiece, as_written, pieces as written_pieces, relink};

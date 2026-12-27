@@ -745,7 +745,7 @@ pub(super) fn readable_file(
     file: &std::path::Path,
     path: &str,
 ) -> Result<Readable, Error> {
-    if special_file(file).is_some() && open.holds(path) {
+    if special_file(file).is_some() && open.held(path).is_some() {
         return load_noted(open, threshold, path).map(|d| Readable::Document(Box::new(d)));
     }
     refuse_special(file, path)?;

@@ -9,9 +9,10 @@
 
 use std::fs::{self, File, OpenOptions, Permissions};
 use std::io::Write;
-use std::os::unix::fs::PermissionsExt;
+use std::os::unix::fs::{PermissionsExt, symlink};
 use std::path::PathBuf;
 use std::process::Command;
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use pathlamp_command::Error;
@@ -197,4 +198,178 @@ fn a_pipe_that_may_not_be_read_is_an_error_and_not_an_empty_document() {
     assert_eq!(error.kind(), "doc.unreadable");
     let list = ok(&mut session, "doc.list", json!({}));
     assert_eq!(list["documents"], json!([]));
+}
+
+// A stream that is let go of.
+
+/// The pipe `path` open in `session` and closed again, and its only
+/// writer, which is told when nobody reads any more. What the session
+/// posts is in the list.
+fn closed_with_a_writer(path: &str) -> (Session, File, Arc<Mutex<Vec<String>>>) {
+    let made = Command::new("mkfifo").arg(path).status().unwrap();
+    assert!(made.success());
+    let posts: Arc<Mutex<Vec<String>>> = Arc::default();
+    let posted = Arc::clone(&posts);
+    let mut session = Session::new();
+    session.set_change_poster(move |path| posted.lock().unwrap().push(path));
+    ok(&mut session, "doc.open", json!({ "path": path }));
+    // The reader waits in its open, so this one does not wait for long.
+    let writer = OpenOptions::new().write(true).open(path).unwrap();
+    (session, writer, posts)
+}
+
+/// The writer is told by one of its next writes that the pipe is closed.
+#[track_caller]
+fn is_let_go(mut writer: File) {
+    for _ in 0..200 {
+        if writer.write_all(b"more words\n").is_err() {
+            return;
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    panic!("the pipe is still read");
+}
+
+#[test]
+fn a_pipe_replaced_by_a_file_is_let_go_and_posts_no_more() {
+    let place = Place::new();
+    let path = place.path("p.md");
+    let (mut session, mut writer, posts) = closed_with_a_writer(&path);
+    ok(&mut session, "doc.close", json!({ "path": path }));
+    fs::remove_file(&path).unwrap();
+    fs::write(&path, "# File\n").unwrap();
+    // A post of it is due when the file is opened.
+    writer.write_all(b"words\n").unwrap();
+    ok(&mut session, "doc.open", json!({ "path": path }));
+    posts.lock().unwrap().clear();
+    is_let_go(writer);
+    std::thread::sleep(Duration::from_millis(300));
+    assert_eq!(*posts.lock().unwrap(), Vec::<String>::new());
+}
+
+#[test]
+fn a_pipe_replaced_by_a_directory_is_let_go_and_the_listing_stays() {
+    for close in [false, true] {
+        let place = Place::new();
+        let path = place.path("p");
+        let (mut session, mut writer, _) = closed_with_a_writer(&path);
+        if close {
+            ok(&mut session, "doc.close", json!({ "path": path }));
+        }
+        fs::remove_file(&path).unwrap();
+        fs::create_dir(&path).unwrap();
+        fs::write(place.path("p/in.md"), "in\n").unwrap();
+        let opened = ok(&mut session, "doc.open", json!({ "path": path }));
+        assert_eq!(opened["kind"], "directory", "{opened}");
+        // It may be taken up to the time the reader sees that it is let go.
+        let _ = writer.write_all(b"words\n");
+        std::thread::sleep(Duration::from_millis(200));
+        let error = refused(&mut session, "doc.reload", json!({ "path": path }));
+        assert_eq!(error.kind(), "doc.not_a_file");
+        let info = ok(&mut session, "doc.info", json!({ "path": path }));
+        assert_eq!(info["kind"], "directory", "{info}");
+        assert!(info.get("complete").is_none(), "{info}");
+        let text = ok(&mut session, "doc.text", json!({}));
+        assert!(text["text"].as_str().unwrap().contains("in.md"), "{text}");
+        is_let_go(writer);
+    }
+}
+
+// One pipe by several names, and several pipes by one.
+
+#[test]
+fn a_pipe_by_another_name_is_the_document_it_has_already() {
+    let place = Place::new();
+    let (path, mut writer) = place.pipe("p.md");
+    fs::create_dir(place.path("sub")).unwrap();
+    symlink(&path, place.path("way")).unwrap();
+    let names = [place.path("sub/../p.md"), place.path("way")];
+    let mut session = streaming();
+    open(&mut session, &path);
+    for method in ["doc.open", "nav.goto"] {
+        for name in &names {
+            let opened = ok(&mut session, method, json!({ "path": name }));
+            assert_eq!(opened["path"], *path, "{method} {name}: {opened}");
+        }
+    }
+    let list = ok(&mut session, "doc.list", json!({}));
+    assert_eq!(list["documents"].as_array().unwrap().len(), 1, "{list}");
+    for name in &names {
+        for method in ["doc.text", "doc.parse", "doc.info", "doc.reload"] {
+            ok(&mut session, method, json!({ "path": name }));
+        }
+        // Closed by one name and opened again by another.
+        ok(&mut session, "doc.close", json!({ "path": name }));
+        writer.write_all(b"more\n").unwrap();
+        let opened = ok(&mut session, "doc.open", json!({ "path": name }));
+        assert_eq!(opened["path"], *path, "{name}: {opened}");
+    }
+    let give_up = Instant::now() + Duration::from_secs(20);
+    let whole = [TEXT, "more\n", "more\n"].concat();
+    while ok(&mut session, "doc.text", json!({}))["text"] != whole {
+        assert!(Instant::now() < give_up, "a part went elsewhere");
+        std::thread::sleep(Duration::from_millis(10));
+        ok(&mut session, "doc.reload", json!({}));
+    }
+}
+
+/// Waits until the open pipe `path` has ended.
+#[track_caller]
+fn ends(session: &mut Session, path: &str) {
+    let give_up = Instant::now() + Duration::from_secs(20);
+    while ok(session, "doc.info", json!({ "path": path }))["complete"] != true {
+        assert!(Instant::now() < give_up, "{path} never ended");
+        std::thread::sleep(Duration::from_millis(10));
+    }
+}
+
+/// A new pipe in the place of `path`, with `text` in it, and its writer.
+/// The file system may give it the inode the old one had.
+fn new_pipe(path: &str, text: &str) -> File {
+    fs::remove_file(path).unwrap();
+    let made = Command::new("mkfifo").arg(path).status().unwrap();
+    assert!(made.success());
+    let mut both = OpenOptions::new();
+    let mut writer = both.read(true).write(true).open(path).unwrap();
+    writer.write_all(text.as_bytes()).unwrap();
+    writer
+}
+
+#[test]
+fn a_new_pipe_by_the_name_of_one_that_has_ended_is_read_when_that_is_closed() {
+    let place = Place::new();
+    let (path, writer) = place.pipe("p.md");
+    let mut session = streaming();
+    open(&mut session, &path);
+    drop(writer);
+    ends(&mut session, &path);
+    ok(&mut session, "mark.set", json!({"name": "A"}));
+    let _new = new_pipe(&path, "the new one\n");
+    // Open, the name is that document.
+    ok(&mut session, "doc.open", json!({ "path": path }));
+    ok(&mut session, "doc.reload", json!({ "path": path }));
+    assert_eq!(ok(&mut session, "doc.text", json!({}))["text"], TEXT);
+    ok(&mut session, "doc.close", json!({ "path": path }));
+    // Nobody types the new one here.
+    let error = refused(&mut session, "mark.jump", json!({"name": "A"}));
+    assert_eq!(error.kind(), "doc.unreadable");
+    ok(&mut session, "doc.open", json!({ "path": path }));
+    let give_up = Instant::now() + Duration::from_secs(20);
+    while ok(&mut session, "doc.text", json!({}))["text"] != "the new one\n" {
+        assert!(Instant::now() < give_up, "the new pipe was not read");
+        std::thread::sleep(Duration::from_millis(10));
+        ok(&mut session, "doc.reload", json!({}));
+    }
+}
+
+#[test]
+fn a_new_pipe_by_the_name_of_one_that_goes_on_is_not_read() {
+    let place = Place::new();
+    let (path, _writer) = place.pipe("p.md");
+    let mut session = streaming();
+    open(&mut session, &path);
+    let _new = new_pipe(&path, "the new one\n");
+    ok(&mut session, "doc.close", json!({ "path": path }));
+    ok(&mut session, "doc.open", json!({ "path": path }));
+    assert_eq!(ok(&mut session, "doc.text", json!({}))["text"], TEXT);
 }

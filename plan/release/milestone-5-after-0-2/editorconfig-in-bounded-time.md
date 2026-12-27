@@ -27,13 +27,15 @@ so that opening a file cannot stop the viewer.
 
 ## Acceptance criteria
 
-- [ ] The hostile files above, and random ones by a generator of nested, repeated and wide patterns up to the limits, are
+- [x] The hostile files above, and random ones by a generator of nested, repeated and wide patterns up to the limits, are
       answered within a budget, in time and memory, that grows with their size only.
-- [ ] For ordinary patterns the result is that of `ec4rs` (property, with it as a dependency of the tests alone), and
+- [x] For ordinary patterns the result is that of `ec4rs` (property, with it as a dependency of the tests alone), and
       where the two differ the specification says who is right.
-- [ ] 1,500 nested directories with an `.editorconfig` at the limit each open in little time and memory.
+- [x] 1,500 nested directories with an `.editorconfig` at the limit each open in little time and memory.
 
 ## Execution notes
 
 * **Crates:** pathlamp-fs. **Split roles** (P100).
 * **Points:** 3. **Model:** opus.
+
+**Verified 2026-12-27** by the orchestrating session: 7 red commits proven. Independent opus review: 5.6 million matches of random patterns without a panic, the slowest 11 ms; a look-up can pass a frame with very long numbers and a very long path (story editorconfig-long-numbers). Full `ci` of the joined branch at 74b758ec: 12,144 tests passed, none failed.
