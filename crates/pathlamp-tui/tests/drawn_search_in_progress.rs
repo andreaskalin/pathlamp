@@ -1,7 +1,7 @@
 //! A search in progress that leads into drawn diagrams (markdown 6,
 //! mermaid-source): another pattern by a script, a clear before the search is
-//! given up, a search begun over another, a step within an open block, and the
-//! end by a script.
+//! given up, a search begun over another, a step within an open block, the
+//! end by a script, and a reload of the file while the line is typed.
 
 mod draw_common;
 mod drawn_search_common;
@@ -94,6 +94,23 @@ fn a_search_begun_over_another_gives_back_what_was_open_when_it_began() {
         assert_eq!(shown(view), FIRST, "{by_prompt}");
         run(view, "search.clear");
         assert_eq!(shown(view), NONE, "{by_prompt}");
+    }
+}
+
+/// The line typed goes on in the text of the reload, where its first match is
+/// in another block.
+#[test]
+fn a_reload_while_the_line_is_typed_opens_the_block_of_the_match_there_is_then() {
+    for on in [false, true] {
+        let mut v = sized(&two(), 60, WHOLE);
+        cursor_mode(&mut v.view, on);
+        key(&mut v.view, "/");
+        typed(&mut v.view, "eta|Delta");
+        assert_eq!(shown(&mut v.view), FIRST, "{on}");
+        reload(&mut v, &two().replace("Beta", "Bxxx"));
+        settle(&mut v.view);
+        assert_eq!(shown(&mut v.view), SECOND, "{on}");
+        assert_eq!(location(&mut v.view).0, 40, "{on}");
     }
 }
 
