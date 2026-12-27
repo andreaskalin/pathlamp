@@ -64,7 +64,8 @@ use pathlamp_highlight::{
     SyntectHighlighter, chunk_lines, resolve_language, viewport_order,
 };
 use pathlamp_index::{QueryIssue, Sources, SymbolSource, UserQuery, located};
-use pathlamp_model::{Block, BlockKind, Document, DocumentKind, Location, Symbol};
+use pathlamp_model::{Block, BlockKind, Document, DocumentKind, Location, Span, SpanKind, Symbol};
+use pathlamp_text::TextStore;
 use serde_json::{Value, json};
 
 use crate::commands::Open;
@@ -474,16 +475,105 @@ fn parsed(sources: &Sources, document: &Document) -> Vec<Symbol> {
     })
 }
 
-/// A run of code to highlight, a fenced block or a whole source file:
-/// its language, and its code lines as byte
+/// A run of code to highlight, a fenced block, a formula or a whole
+/// source file: its language, and its code lines as byte
 /// ranges of the document text with the 0-based document line of each.
 struct Unit {
     language: LanguageId,
+    /// Of a formula.
+    tex: Option<Tex>,
     lines: Vec<Range<usize>>,
     /// Per line: too long to give to the highlighter, which sees an
     /// empty line in its place.
     guarded: Vec<bool>,
     doc_lines: Vec<usize>,
+}
+
+/// What the highlighter is given of a formula that is not in its lines as
+/// they are written.
+struct Tex {
+    /// The dollar signs before the first line: without them the syntax reads
+    /// TeX as text.
+    sign: &'static str,
+    /// Where a bar is written with a backslash that is not of the TeX, as in a
+    /// table: the places of the backslashes, in order.
+    bars: Vec<usize>,
+}
+
+impl Tex {
+    /// The bars on the line at `line`.
+    fn bars_on(&self, line: &Range<usize>) -> &[usize] {
+        let first = self.bars.partition_point(|&bar| bar < line.start);
+        let after = self.bars.partition_point(|&bar| bar < line.end);
+        &self.bars[first..after]
+    }
+}
+
+impl Unit {
+    /// The lines as the highlighter is given them, but for those that
+    /// [`rewritten`](Unit::rewritten) has.
+    fn written<'t>(&self, text: &'t str) -> Vec<&'t str> {
+        let lines = self.lines.iter().zip(&self.guarded);
+        lines
+            .map(|(line, &guarded)| if guarded { "" } else { &text[line.clone()] })
+            .collect()
+    }
+
+    /// The lines that the highlighter is given otherwise than they are
+    /// written, by their place in the unit.
+    fn rewritten(&self, text: &str) -> Vec<(usize, String)> {
+        let Some(tex) = &self.tex else {
+            return Vec::new();
+        };
+        let mut out = Vec::new();
+        for (n, line) in self.lines.iter().enumerate() {
+            let bars = if self.guarded[n] {
+                &[]
+            } else {
+                tex.bars_on(line)
+            };
+            if n > 0 && bars.is_empty() {
+                continue;
+            }
+            let mut given = if n == 0 { tex.sign } else { "" }.to_owned();
+            if !self.guarded[n] {
+                let mut from = line.start;
+                for &bar in bars {
+                    given.push_str(&text[from..bar]);
+                    from = bar + 1;
+                }
+                given.push_str(&text[from..line.end]);
+            }
+            out.push((n, given));
+        }
+        out
+    }
+
+    /// The bytes of the document that the bytes `given` of the line `n` are,
+    /// as the highlighter was given it; `None` if they are in the sign.
+    fn place(&self, n: usize, given: &Range<usize>) -> Option<Range<usize>> {
+        let line = &self.lines[n];
+        let Some(tex) = &self.tex else {
+            return Some(line.start + given.start..line.start + given.end);
+        };
+        let sign = if n == 0 { tex.sign.len() } else { 0 };
+        if given.end <= sign {
+            return None;
+        }
+        let bars = tex.bars_on(line);
+        let place = |at: usize| {
+            let mut place = line.start + at.saturating_sub(sign);
+            for &bar in bars {
+                if bar >= place {
+                    break;
+                }
+                // Its backslash was not given.
+                place += 1;
+            }
+            place
+        };
+        Some(place(given.start)..place(given.end))
+    }
 }
 
 /// A chunk of a unit, highlighted.
@@ -503,9 +593,9 @@ impl Chunk<'_> {
             .clone()
             .zip(&self.highlighted)
             .flat_map(|(line, highlighted)| {
-                let base = self.unit.lines[line].start;
-                highlighted.spans.iter().map(move |s| {
-                    json!({"start": base + s.range.start, "end": base + s.range.end, "class": s.class})
+                highlighted.spans.iter().filter_map(move |s| {
+                    let place = self.unit.place(line, &s.range)?;
+                    Some(json!({"start": place.start, "end": place.end, "class": s.class}))
                 })
             })
             .collect()
@@ -628,14 +718,16 @@ where
         })
         .collect();
     let spans: Vec<Range<usize>> = chunks.iter().map(|(_, _, d)| d.clone()).collect();
+    let rewritten: Vec<Vec<(usize, String)>> = units.iter().map(|u| u.rewritten(text)).collect();
     let code: Vec<Vec<&str>> = units
         .iter()
-        .map(|u| {
-            u.lines
-                .iter()
-                .zip(&u.guarded)
-                .map(|(r, &guarded)| if guarded { "" } else { &text[r.clone()] })
-                .collect()
+        .zip(&rewritten)
+        .map(|(u, rewritten)| {
+            let mut lines = u.written(text);
+            for (n, line) in rewritten {
+                lines[*n] = line;
+            }
+            lines
         })
         .collect();
     let mut highlighted = 0;
@@ -654,9 +746,9 @@ where
 
 /// What `document` has to highlight: the whole of a `source` document
 /// as one unit, in its language when the highlighter knows it; the
-/// fenced code blocks of any other kind, in document order. A line of a
-/// fence longer than `threshold` bytes is guarded, as a `line` block of a
-/// `source` document is when the parser marks it.
+/// fenced code blocks and the formulas of any other kind, in document order.
+/// A line of a fence or of a formula longer than `threshold` bytes is guarded,
+/// as a `line` block of a `source` document is when the parser marks it.
 fn units(document: &Document, threshold: usize) -> Vec<Unit> {
     if document.kind == DocumentKind::Source {
         return source_unit(document).into_iter().collect();
@@ -667,34 +759,140 @@ fn units(document: &Document, threshold: usize) -> Vec<Unit> {
     if document.kind == DocumentKind::Diff {
         return diff_units(document, threshold);
     }
-    let mut blocks = Vec::new();
-    code_blocks(&document.blocks, &mut blocks);
-    let store = &document.text;
-    blocks
-        .into_iter()
-        .filter_map(|block| {
-            let BlockKind::Code {
-                lang: Some(lang), ..
-            } = &block.kind
-            else {
-                return None;
-            };
-            let language = resolve_language(lang)?;
-            let lines = pathlamp_layout::code_lines(store.text(), block);
-            let doc_lines = lines
-                .iter()
-                .map(|r| store.offset_to_pos(r.start).map_or(0, |p| p.line - 1))
-                .collect();
-            let guarded = lines.iter().map(|r| r.len() > threshold).collect();
-            Some(Unit {
-                language,
-                lines,
-                guarded,
-                doc_lines,
-            })
-        })
-        .filter(|unit| !unit.lines.is_empty())
-        .collect()
+    let mut finder = Finder {
+        store: &document.text,
+        threshold,
+        latex: resolve_language("latex"),
+        units: Vec::new(),
+    };
+    finder.in_blocks(&document.blocks);
+    finder.units
+}
+
+/// Finds the code and the formulas among the blocks of a document.
+struct Finder<'d> {
+    store: &'d TextStore,
+    threshold: usize,
+    latex: Option<LanguageId>,
+    units: Vec<Unit>,
+}
+
+impl Finder<'_> {
+    fn in_blocks(&mut self, blocks: &[Block]) {
+        for block in blocks {
+            match &block.kind {
+                BlockKind::Code {
+                    lang: Some(lang), ..
+                } => self.add_fence(block, resolve_language(lang), None),
+                BlockKind::Math { fence: Some(_), .. } => {
+                    let tex = Tex {
+                        sign: "$$",
+                        bars: Vec::new(),
+                    };
+                    self.add_fence(block, self.latex, Some(tex));
+                }
+                BlockKind::Math { tex, fence: None } => self.add_formula(&block.spans, tex),
+                _ => self.in_spans(&block.spans),
+            }
+            for cell in block.rows.iter().flatten() {
+                self.in_spans(cell);
+            }
+            self.in_blocks(&block.children);
+        }
+    }
+
+    fn in_spans(&mut self, spans: &[Span]) {
+        for span in spans {
+            match (span.kind, &span.tex) {
+                (SpanKind::Math, Some(tex)) => self.add_formula(&span.children, tex),
+                _ => self.in_spans(&span.children),
+            }
+        }
+    }
+
+    /// The lines within the fence of `block`.
+    fn add_fence(&mut self, block: &Block, language: Option<LanguageId>, tex: Option<Tex>) {
+        let Some(language) = language else { return };
+        let lines = pathlamp_layout::code_lines(self.store.text(), block);
+        let line_of =
+            |r: &Range<usize>| self.store.offset_to_pos(r.start).map_or(0, |p| p.line - 1);
+        let doc_lines = lines.iter().map(line_of).collect();
+        self.add(language, tex, lines, doc_lines);
+    }
+
+    /// The formula `tex`, of which `written` is what is written, its marks
+    /// included.
+    fn add_formula(&mut self, written: &[Span], tex: &str) {
+        let (Some(language), Some(first)) = (self.latex, written.first()) else {
+            return;
+        };
+        let text = self.store.text();
+        let mut lines = Vec::new();
+        let mut doc_lines = Vec::new();
+        let mut bars = Vec::new();
+        let mut line = first.source.start.offset..first.source.start.offset;
+        let mut is_new = true;
+        for leaf in written {
+            let (start, end) = (leaf.source.start, leaf.source.end.offset);
+            if is_new {
+                line = start.offset..start.offset;
+                doc_lines.push(start.line - 1);
+            }
+            is_new = leaf.kind == SpanKind::Break;
+            if is_new {
+                // The blanks at the end of the line are the break's.
+                let blanks = text[start.offset..end].trim_end_matches(['\r', '\n']);
+                line.end = start.offset + blanks.len();
+                lines.push(line.clone());
+                continue;
+            }
+            if leaf.text == "|" && end - start.offset == 2 {
+                bars.push(start.offset);
+            }
+            line.end = end;
+        }
+        if !is_new {
+            lines.push(line);
+        }
+        let (sign, marks) = marks(&text[first.source.start.offset..], tex);
+        if let Some(line) = lines.first_mut() {
+            line.start = (line.start + marks).min(line.end);
+        }
+        if let Some(line) = lines.last_mut() {
+            line.end = line.end.saturating_sub(marks).max(line.start);
+        }
+        self.add(language, Some(Tex { sign, bars }), lines, doc_lines);
+    }
+
+    fn add(
+        &mut self,
+        language: LanguageId,
+        tex: Option<Tex>,
+        lines: Vec<Range<usize>>,
+        doc_lines: Vec<usize>,
+    ) {
+        if lines.is_empty() {
+            return;
+        }
+        self.units.push(Unit {
+            language,
+            tex,
+            guarded: lines.iter().map(|r| r.len() > self.threshold).collect(),
+            lines,
+            doc_lines,
+        });
+    }
+}
+
+/// The dollar signs of the formula `tex`, with which `written` starts, and how
+/// long the marks at each end of it are: `$`, `$$`, or `$` and backticks.
+fn marks(written: &str, tex: &str) -> (&'static str, usize) {
+    if written.starts_with("$$") {
+        return ("$$", 2);
+    }
+    let ticks = |text: &str| text.len() - text.trim_start_matches('`').len();
+    let sign = written.strip_prefix('$').unwrap_or(written);
+    ("$", 1 + ticks(sign).saturating_sub(ticks(tex)))
 }
 
 /// A `source` document's lines as one unit: each `line` block's text,
@@ -709,6 +907,7 @@ fn source_unit(document: &Document) -> Option<Unit> {
         .collect();
     (!lines.is_empty()).then(|| Unit {
         language,
+        tex: None,
         doc_lines: (0..lines.len()).collect(),
         guarded: document.blocks.iter().map(|block| block.guarded).collect(),
         lines,
@@ -733,6 +932,7 @@ fn blame_unit(document: &Document, threshold: usize) -> Option<Unit> {
         .collect();
     (!lines.is_empty()).then(|| Unit {
         language,
+        tex: None,
         doc_lines: (0..lines.len()).collect(),
         guarded: lines.iter().map(|r| r.len() > threshold).collect(),
         lines,
@@ -791,6 +991,7 @@ fn diff_units(document: &Document, threshold: usize) -> Vec<Unit> {
                 if let Some(language) = language {
                     units.push(Unit {
                         language,
+                        tex: None,
                         lines: Vec::new(),
                         guarded: Vec::new(),
                         doc_lines: Vec::new(),
@@ -814,15 +1015,6 @@ fn diff_units(document: &Document, threshold: usize) -> Vec<Unit> {
     }
     units.retain(|unit| !unit.lines.is_empty());
     units
-}
-
-fn code_blocks<'a>(blocks: &'a [Block], out: &mut Vec<&'a Block>) {
-    for block in blocks {
-        if matches!(block.kind, BlockKind::Code { .. }) {
-            out.push(block);
-        }
-        code_blocks(&block.children, out);
-    }
 }
 
 #[cfg(test)]
