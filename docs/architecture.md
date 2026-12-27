@@ -209,8 +209,9 @@ Document
   so prices and shell variables are none. A letter or a digit two cells wide does
   not count, since Chinese, Japanese and Korean set no space there. What stands
   beside a sign is a whole grapheme, a letter with its marks. What is within a
-  formula does not begin with `)`, `}`, `"` or `'`, nor end with `(`, `{` or `"`: a
-  sign in quotes or brackets is meant as a sign (`"$@" or "$*"`, `($) and ($)`). A
+  formula does not begin with `)`, `}`, `"` or `'`, nor end with `(`, `{` or `"`
+  that no backslash escapes, or with a `'` after a blank: a sign in quotes or
+  brackets is meant as a sign (`"$@" or "$*"`, `($) and ($)`). A
   `$…$` has no blank or line end just inside its signs. A `$$…$$` has one only when
   it begins a line and ends one, or fills its heading or table cell: `kill $$ and
   $$` is none. What fails this is ordinary text, as is any formula in code, and as
