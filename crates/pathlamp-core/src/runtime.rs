@@ -177,7 +177,8 @@ pub trait FrontEnd {
 pub enum Again {
     /// More waits to be sent; what has happened meanwhile goes first.
     Now,
-    /// There is something to write then, and nothing before.
+    /// There is something to write then, and nothing before. Whoever says
+    /// the same time again once it has come is called after the next event.
     At(Instant),
     /// Nothing, until another frame is drawn.
     Idle,
@@ -475,8 +476,14 @@ impl<F: FrontEnd> Runtime<F> {
             let send_at = match self.again {
                 Again::Idle => None,
                 Again::At(at) if !is_due(at) => Some(at),
-                Again::At(_) | Again::Now => {
+                told => {
                     self.send()?;
+                    if told != Again::Now && self.again == told {
+                        // Its own clock says that the time is still to come
+                        // (a virtual client's may stand still), and only the
+                        // front end can know when: after the next event.
+                        self.again = Again::Idle;
+                    }
                     continue;
                 }
             };
