@@ -1,6 +1,6 @@
 # Notes of milestone 6: diagrams, mathematics and images
 
-## Where the work is (2026-12-27, 15:56 UTC)
+## Where the work is (2026-12-27, 17:12 UTC)
 
 Written so that a fresh session can go on from here.
 
@@ -36,17 +36,20 @@ table without empty lines between lose cells in 0.2.x, not in `main`.
 The three findings of the first review are mended, that diff is read. The reviewer (worktrees `pictures-review` and
 `pictures-main`, both built) has found no defect so far: the suites of pathlamp-term and -platform pass, the seven PTY test
 programs ten times; SIGTERM takes 0.01 s, SIGTSTP 0.25 s at most. The four bad runs of 120 are explained by a slow
-start, `main` does the same. Left for it, some 25 minutes with one or two busy CPUs, so not beside a `ci`: signals before,
-during and after `enter` (`starts.sh`), `p_moments.py` 300 times, the walks with and without pictures. Then: mends if any,
-`red` for `a96f2896`, `5ba01687`, `fd822813`, `main` merged in, `ci`, **stress** with a time limit (ask for the turn), merge.
-Filed: end-past-a-stuck-terminal (release 5), older than the pictures. On a non-blocking terminal the branch waits where
+start, `main` does the same. Signals before, during and after `enter`: none bad; `p_moments.py` 319 of 320, the one (after a burst of SIGTSTP and SIGCONT the viewer did
+not come back) is being explained. Left for it: the walks with and without pictures. `red` is done for the three mends too, 14 of 14 in all; `main` of 17:10 is merged in (`6ab857f8`).
+Then: mends if any, `ci`, **stress** with a time limit (ask for the turn), merge. Filed: end-past-a-stuck-terminal (release 5), older than the pictures. On a non-blocking terminal the branch waits where
 `main` ended by itself and left the terminal in disorder: accepted.
 
-**In work: formula-svg** (4 pts), `../pathlamp-wt/formula-svg`: the contract is committed, an opus test writer works. It touches nothing
-that the pictures do, so it goes beside them. room-for-pictures begins when pictures-in-the-viewer is merged.
+**In work: formula-svg** (4 pts), `../pathlamp-wt/formula-svg`. The acceptance tests are written and read (46 were red), an opus implementer works.
+The tests and the implementer found that mathra has no bounds: 28 bytes of `\chemfig` ask for 8 GB, macros and nested commands of `physics` grow
+without end. So the story on the branch has two more limits: the tree is weighed before the layout (`load.rs`), and only plain macros are read (`growth.rs`, a
+strict scan that refuses, no expander: a first version that followed TeX was given up). Left there: the fuzz run against that guard, the stack, the
+licences, all checks; then my reading, an opus review with fuzzing, `red`, `ci`. If the guard does not hold: draw in a process of its own with a limit on memory
+and time, which would hold against anything, and is a contract change. room-for-pictures begins when pictures-in-the-viewer is merged.
 
 **What waits for others:** `main` is pushed only after 0.2.1 is published, which waits for Andreas (through the
-orchestrating session), and with git-waits-on-a-pipe (the session of release 5, in review) in it. The report to
+orchestrating session), and has git-waits-on-a-pipe and deep-line-costs-little in it now. The report to
 comrak's author waits for the same.
 
 **No test may reach a real pane.** Claude's shells run in Andreas's zellij and have its variables. On
