@@ -484,8 +484,10 @@ pub(crate) fn of_fence(ctx: &Ctx<'_>, node: Node<'_>, source: Range<usize>) -> V
 struct Text {
     text: String,
     leaf: Leaf,
-    /// Whether link definitions can be in it.
+    /// Whether it can start with link definitions, and its lines with a
+    /// footnote.
     can_define: bool,
+    can_note: bool,
     /// Offsets in `text` and what they are in the file, where the difference
     /// of the two is another than before.
     places: Vec<(usize, usize)>,
@@ -515,14 +517,18 @@ impl Text {
         end -= written.len() - written.trim_end_matches(blank).len();
 
         let has_bars = is_cell || is_above_table(node);
-        let can_define = match &ast.value {
-            NodeValue::Heading(heading) => heading.setext,
-            _ => !is_cell,
+        let can_define = !is_cell && !matches!(&ast.value, NodeValue::Heading(h) if !h.setext);
+        // A cell does where its row has no bar before it.
+        let starts_line = || {
+            let line = s[..start].rfind(['\n', '\r']).map_or(0, |at| at + 1);
+            line + text_start(&s.as_bytes()[line..end], &containers(node)).1 == start
         };
+        let can_note = can_define || is_cell && s[start..end].starts_with("[^") && starts_line();
         let mut out = Text {
             text: String::with_capacity(end - start),
             leaf: Leaf::of(node),
             can_define,
+            can_note,
             places: Vec::new(),
         };
         let mut around = None;
@@ -553,7 +559,7 @@ impl Text {
     /// the square brackets in `found`, and are some with the images of these,
     /// which have none. In order.
     fn false_labels(&self, found: &[Found]) -> Vec<Range<usize>> {
-        if !self.can_define || found.is_empty() {
+        if !self.can_note || found.is_empty() {
             return Vec::new();
         }
         let is_footnote = |start: &usize| self.text[*start..].starts_with("[^");
@@ -563,7 +569,8 @@ impl Text {
             .filter_map(|start| self.false_label(start + 2, found, true))
             .collect();
         // Only a text can start with the definition of a link.
-        if out.first().is_none_or(|label| label.start > 2) && self.text.starts_with('[') {
+        let has_first = out.first().is_some_and(|label| label.start <= 2);
+        if self.can_define && !has_first && self.text.starts_with('[') {
             out.extend(self.false_label(1, found, false));
             out.sort_by_key(|label| label.start);
         }
