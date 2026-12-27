@@ -72,6 +72,10 @@ pub(super) struct DocInfo {
     revision: u64,
     /// The number of top-level blocks.
     blocks: usize,
+    /// True for a markdown file on which the parser failed, whose `kind` is
+    /// then `text`; absent for any other.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    parse_failed: bool,
 }
 
 impl DocInfo {
@@ -81,6 +85,7 @@ impl DocInfo {
             kind: document.kind,
             revision: document.revision,
             blocks: document.blocks.len(),
+            parse_failed: document.parse_failed,
         }
     }
 }
@@ -268,7 +273,9 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             "Parses a file into a document: its text and a tree of blocks. \
              Markdown files (by extension, or by content when the file has \
              no extension) get kind `markdown` and their block tree; any \
-             other file is kind `text` and gets one `line` block per line. \
+             other file is kind `text` and gets one `line` block per line, \
+             and so does a markdown file on which the parser failed, with \
+             `parse_failed` true. \
              The path `-` is standard input, sniffed by content, as a file \
              with no extension is: in a session that streams it (see \
              `doc.open`) the open document, 1001 `doc.not_open` when `-` is \
@@ -720,7 +727,9 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             Layer::Session,
             Stability::Unstable,
             "Returns the path, kind, revision and block count of an open \
-             document; without `path`, the current one. For standard input \
+             document; without `path`, the current one. `parse_failed` is \
+             true for a markdown file on which the parser failed, whose kind \
+             is then `text`, and absent for any other. For standard input \
              (`-`) and a pipe also `complete`: false until the stream has \
              ended.",
         ),
@@ -848,9 +857,13 @@ fn stream_parse(open: &mut Open, name: &str, taken: Taken, threshold: usize) -> 
 }
 
 /// The kind to parse the rest of a stream as, whose first text is
-/// `document`.
+/// `document`: markdown again when the parser failed on that.
 fn kind_of_stream(document: &Document) -> DocumentKind {
-    document.kind
+    if document.parse_failed {
+        DocumentKind::Markdown
+    } else {
+        document.kind
+    }
 }
 
 /// `doc.reload` of standard input or the pipe `name`: takes what has
