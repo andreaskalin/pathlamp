@@ -39,9 +39,17 @@ comrak 1.4 panic, which ends the viewer. 0.2.0 (comrak 0.55) does not have that 
 (`../pathlamp-wt/v020` is the tag), and then writes the tests. **Nothing of it
 goes into the patch 0.2.1** (studied: 0.2.0 has no such panic). What 0.2.0 has instead, and
 `main` not: a small table with a wide header takes gigabytes (mended on `main` by
-table-of-missing-cells), and a line of 300 kB of `>` is not read in 30 s (mended by comrak 1); the
-orchestrating session decides who patches these. No report to comrak's author before 0.2.1 is
+table-of-missing-cells), and a line of 300 kB of `>` is not read in 30 s (mended by comrak 1); this
+session patches both. No report to comrak's author before 0.2.1 is
 published and Andreas has said yes.
+
+**In progress for the patch 0.2.1:** branch `patch-021-markdown` in `../pathlamp-wt/patch-021`, from
+`release-0.2.1` (`f47b48d3`), which itself belongs to the orchestrating session; it runs the `ci` of
+the patch. (1) The table that takes gigabytes: 94c044d9 (markdown) and 57341b9b (layout) are taken
+over from `main` with their red commits; e4c0acec, the same fault in CSV files, is left to the
+orchestrating session. (2) A long line of `>`: a limit of our own, chosen from measurements, not
+comrak 1. Since 07:00 an opus agent measures and writes the tests; another mends; an opus
+review; then the 107 patterns and the deep nesting once more, with the numbers written here.
 
 **Next, in order** (dependencies allow it, and the first three wait for no answer): tex-colours,
 pictures-in-the-viewer (stress), room-for-pictures, formula-svg, formula-bitmaps, mathematics (the first
