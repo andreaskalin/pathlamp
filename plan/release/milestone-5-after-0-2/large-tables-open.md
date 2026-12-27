@@ -57,16 +57,16 @@ so that the viewer does not stand still and take gigabytes.
 
 ## Acceptance criteria
 
-- [ ] A viewer with a window and one with the whole document answer alike over random tables and motions:
+- [x] A viewer with a window and one with the whole document answer alike over random tables and motions:
       lines, bottom, percent, sideways scroll, search, click, drag, column cursor, selection of rows, record
       steps past the window, `view.wrap`, resize, a reload with rows added above, links woven in.
-- [ ] The first drawing, the first sideways scroll, the bottom, `view.wrap` and a resize lay out a number of rows bounded by the
+- [x] The first drawing, the first sideways scroll, the bottom, `view.wrap` and a resize lay out a number of rows bounded by the
       screen, counted, for N rows and 8N.
-- [ ] The first drawing takes at most half the time of `doc.open` of the same file (9 times it now), for a
+- [x] The first drawing takes at most half the time of `doc.open` of the same file (9 times it now), for a
       CSV file and a markdown table (budget test).
-- [ ] The first drawing adds at most 32 bytes for each row, and a constant.
-- [ ] A line down in a table of 8N rows takes at most 1.5 times that in one of N.
-- [ ] The frozen first column stays in a window far below the header.
+- [x] The first drawing adds at most 32 bytes for each row, and a constant.
+- [x] A line down in a table of 8N rows takes at most 1.5 times that in one of N.
+- [x] The frozen first column stays in a window far below the header.
 
 ## Execution notes
 
@@ -74,3 +74,15 @@ so that the viewer does not stand still and take gigabytes.
   "Layout": a table is cut between rows; incremental by piece; "horizontal scroll with frozen header" is
   not so today (the header scrolls away) and is corrected.
 * **Points:** 5. **Model:** opus.
+
+**As built:** the viewer uses `pieces_with_tables`; a table is laid out by the rows near the screen (`window.rs`). A piece has at most 512
+rows. `w`, `b`, `e`, `l` and `h` go over a run of rows without text at once (`over_rows_without_text`): the review found that they slid the
+window over all of it, up to 1.4 s a press. The old `pieces` is gone from pathlamp-layout.
+
+**Accepted:** planning the pieces again after a resize or `view.wrap` takes some 70 ms for 100,000 rows (1 to 3 s before). With 100 columns or
+more a page down takes over a frame until [plain-cell-costs-little](plain-cell-costs-little.md) is in: the two go into one release. A long run of
+cells that hold only characters without a width is still crossed line by line.
+
+**Verified 2026-12-27:** 10 red commits proven. Review with 172,020 random steps in 2,506 documents and 8,626 over the socket: no difference from
+`main` in what is shown. A CSV file of 5.5 MB in the release program: opens in 1.8 s (2.8), first sideways scroll 0.01 s (1.4 to 2.0), 980 MB at the
+most (1,700); `w` over 200,000 empty records 1 ms (848). Full `ci` with tests-reach-no-real-pane at e2ddfd9d: passed, 12,371 tests.

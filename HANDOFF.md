@@ -23,7 +23,7 @@ and RustSec, draft in `untracked/security-2026-12-27/notice-draft.md`). Andreas 
   `ci`, `publish-check`, and the exact steps for Andreas. Every probe and test gets a HOME and XDG folders of its own.
 
 **The security stories stay with the orchestrating session** ("Pathlamp session orchestration"); the 0.3 session is back since 08:20
-UTC and has the rest of release 5. Queue for full builds: parser-panic-ends-nothing, tags-and-ignores-in-bounds, `release-0.2.1`, large-tables-open.
+UTC and has the rest of release 5. Merged 12-27 with full `ci`: large-tables-open, tests-reach-no-real-pane (e2ddfd9d).
 
 **Two sessions work here.** The other one has 0.4; its state is in
 `plan/markdown/milestone-6-diagrams-maths-images/notes.md` (its name may change: see `ListAgents`):
@@ -50,13 +50,11 @@ history, `main` merged in, `red` and full `ci`, merge, "Verified" paragraph, pus
 * **Phases 1 to 4 (0.2) are closed.** Phase 5 (0.3) has release 4 (installing without cargo), release 5
   (after 0.2.0; **new findings go there**) and term 6 (platforms) open.
 * **In progress, worktrees in `../pathlamp-wt/`:**
-  * `large-tables` (large-tables-open): the slow `w`, `b`, `e`, `l` are mended (to f921b8f3, read). Uncommitted there: the old `pieces` of pathlamp-layout is
-    taken out. Left: whole pathlamp-layout and pathlamp-tui, `red` of all red commits since `main`, `ci`, merge. No build while the other two `ci` run.
-  * `no-real-pane` (tests-reach-no-real-pane): red tests 2ee155c7 and f55dd76b, an implementer is at work.
+  * `plain-cell` (plain-cell-costs-little): its tests are being written. It goes into one release with large-tables-open (paging with 100 columns).
   * A mutation test of pathlamp-term, stopped now, in `mutants`: `untracked/mutants-2026-12-27-term/run.sh`, 14 parts, `progress.txt`; make a file
     `stop` there before a `ci` or a series of `red`, wait for the part to end, and start it again after.
   * No report from an agent? See `git log` and `git status` in its worktree, and start a new one on the story file.
-* **Ready to do, release 5:** large tables, in this order: plain-cell-costs-little, wide-cell-beside-many-columns, document-shared-with-the-view, large-file-parsed-beside-the-loop (contracts to settle), code-spans-after-an-open-one;
+* **Ready to do, release 5:** wide-cell-beside-many-columns; then, before `main` is pushed, the small security ones: git-waits-on-a-pipe, tags-that-name-one-place, editorconfig-long-numbers, leased-document-in-time; then code-behind-a-byte-order-mark, interrupt-gives-the-terminal-back, document-shared-with-the-view, large-file-parsed-beside-the-loop (contracts to settle), code-spans-after-an-open-one;
   long-list-measured, two-letter-hint-cut,
   blank-past-column-65535 (probably mended by wrap-off-in-results: test it),
   code-span-places-crlf, back-to-the-row-in-a-changed-file,
@@ -107,7 +105,7 @@ history, `main` merged in, `red` and full `ci`, merge, "Verified" paragraph, pus
 * Merge `main` into a story branch, never rebase; explicit paths. After editing `ci.yml`: `cargo test -p xtask --test workflow`.
 * Pushing: `git push origin main` over ssh (`github-private`); the key has
   no passphrase now. `gh auth status` (only `andreaskalin`) before every `gh` call.
-* Until tests-reach-no-real-pane is merged: every test run without `ZELLIJ*`, `TMUX*`, `KITTY_*` (the walks press `S`).
+* A probe, and a test on a branch older than 41e9fea9, runs without `ZELLIJ*`, `TMUX*`, `KITTY_*` (the walks press `S`).
 * Kill by PID only; never SIGSTOP a background job's top process.
 * Andreas travels (from 12-26, some days): `red`, `ci`, stress, soak and mutants may run day and night
   until they are back, one at a time over both sessions, with a time limit. They cannot press keys here: do not wait for a demo.

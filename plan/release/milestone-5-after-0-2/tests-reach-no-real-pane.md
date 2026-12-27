@@ -31,12 +31,19 @@ so that nothing a test wrote is read as my words, by a shell or by an agent.
 
 ## Acceptance criteria
 
-- [ ] A run that `xtask` starts with these names set does not hand them on (test for each kind of run).
-- [ ] With the names of a pane set and a stand-in `zellij`, `tmux` and `kitten` first on `PATH`, the tests that start the program
+- [x] A run that `xtask` starts with these names set does not hand them on (test for each kind of run).
+- [x] With the names of a pane set and a stand-in `zellij`, `tmux` and `kitten` first on `PATH`, the tests that start the program
       call none of them, but for those that test sending.
-- [ ] A random walk in pathlamp-tui that presses `S` starts no program.
+- [x] A random walk in pathlamp-tui that presses `S` starts no program.
 
 ## Execution notes
 
 * **Crates:** xtask, pathlamp-core (`SendEnv`), pathlamp (where it is installed), tests of pathlamp and pathlamp-tui. **Split roles** (P100).
 * **Points:** 2. **Model:** opus (writer), opus (implementer).
+
+**As built:** `hostile_home::leave_the_pane` in xtask, for `ci`, `red`, `stress`, `scripts`, `bench` and `smoke`; `common::isolate` in the tests of
+pathlamp; `SendEnv` finds nothing unless a lookup is installed, which the program does in `session()` (`term_commands.rs`). For the release notes: a
+program that embeds pathlamp-core and sends to panes installs the lookup itself (the doc comment of `SendEnv` has the call).
+
+**Verified 2026-12-27:** 3 red commits proven, 15 tests; the sending tests pass unchanged. Full `ci` at e2ddfd9d: passed. Not covered: a test that
+names the tool itself (`tool=zellij`) without a stand-in.
