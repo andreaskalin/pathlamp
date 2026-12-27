@@ -200,6 +200,7 @@ macro_rules! show_document {
         $view.source = kind == "source" || kind == "text" || kind == "blame";
         $view.diff = kind == "diff";
         $view.delimited = kind == "table";
+        $view.has_lines = $view.written || !(kind == "table" || kind == "markdown");
         $view.help = kind == "help";
         $view.results = kind == "results";
         $view.list = $view.results || kind == "directory";
@@ -372,6 +373,9 @@ pub(crate) struct DocView {
     /// `view.goto` steps between. (Not `source`: that turns on the
     /// line-number gutter, which would number the diff's own lines.)
     pub(crate) diff: bool,
+    /// Whether the document may have lines that wrap or are chopped
+    /// ([`DocView::chops`]).
+    pub(crate) has_lines: bool,
     /// Whether the document is a delimited file, whose blank lines are no
     /// records.
     pub(crate) delimited: bool,
@@ -960,6 +964,7 @@ impl DocView {
         self.record = false;
         self.source = false;
         self.diff = false;
+        self.has_lines = false;
         self.delimited = false;
         self.help = false;
         self.list = false;
@@ -1088,7 +1093,15 @@ impl DocView {
     /// a list, are laid out chopped: wrapping is off, or the view is scrolled sideways, as
     /// less shows a wrapping file once the reader scrolls right.
     pub(crate) fn chops(&self) -> bool {
-        !self.options.wrap_lines || self.hscroll > 0
+        self.chops_at(self.hscroll)
+    }
+
+    /// [`Self::chops`] when the view is scrolled sideways to `hscroll`. A
+    /// document without such lines, a table file or rendered markdown, is laid
+    /// out alike in either case, so a sideways scroll does not lay it out
+    /// again.
+    pub(crate) fn chops_at(&self, hscroll: usize) -> bool {
+        !self.options.wrap_lines || (hscroll > 0 && self.has_lines)
     }
 
     /// What the option `view.wrap` says, the wrapping a document starts
@@ -1125,15 +1138,20 @@ impl DocView {
     }
 
     /// Whether `line` is drawn from the scroll offset on in `avail` columns,
-    /// but for its frozen ones: it is wider than they are, or it is a row
-    /// that ends early in a table that is wider, so that its cells stay
-    /// under their columns.
+    /// but for its frozen ones.
     fn moves_sideways(&self, line: &Line, avail: usize) -> bool {
+        self.hscroll != 0 && self.is_wide(line, avail)
+    }
+
+    /// Whether `line` moves when the view scrolls sideways in `avail` columns:
+    /// it is wider than they are, or it is a row that ends early in a table
+    /// that is wider, so that its cells stay under their columns.
+    fn is_wide(&self, line: &Line, avail: usize) -> bool {
         let in_wider_table = || {
             let mut tables = self.layout.tables.iter();
             tables.any(|table| table.block == line.block && table.width > avail)
         };
-        self.hscroll != 0 && (is_wider(line, avail) || in_wider_table())
+        is_wider(line, avail) || in_wider_table()
     }
 
     /// The columns of `line` that the `avail` columns right of the gutter
@@ -2195,7 +2213,7 @@ impl ViewState {
         } else {
             target.min(shown.max_hscroll())
         };
-        let again = shown.options.wrap_lines && (offset > 0) != shown.chops();
+        let again = shown.chops_at(offset) != shown.chops();
         (offset, again)
     }
 

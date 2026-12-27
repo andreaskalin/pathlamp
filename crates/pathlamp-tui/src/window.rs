@@ -1533,11 +1533,11 @@ impl DocView {
     }
 
     /// The widest line of the document with the lines chopped, in cells
-    /// as the layout counts them, from the layout when it is chopped,
-    /// else from a layout of the whole document, or the height pass
+    /// as the layout counts them, from the layout when it is chopped or
+    /// has no such lines, else from a layout of the whole document, or the height pass
     /// when the view lays out windows.
     fn widest_chopped(&mut self, options: &LayoutOptions) -> usize {
-        if !self.chops() {
+        if self.has_lines && !self.chops() {
             match (&self.document, &self.measurer) {
                 (Some(document), _) if !self.windowed => document(self.text_width, options)
                     .lines
