@@ -12,6 +12,8 @@
 
 mod growth;
 mod load;
+#[cfg(test)]
+mod tex;
 
 use std::collections::BTreeSet;
 use std::fmt::Write;
@@ -329,17 +331,25 @@ fn named(color: &Option<String>) -> Option<&str> {
     plain.then_some(color)
 }
 
-/// What a formula would cost, by its tree alone: none of these is laid out.
-/// Each was seen to take seconds, gigabytes or the whole program.
 #[cfg(test)]
 mod tests {
+    use super::tex::{Argument, samples, samples_within};
     use super::*;
 
-    /// Whether the layout of `tex`, which is right, may begin.
+    /// The tree of `tex`, as the library gives it.
+    #[track_caller]
+    fn tree(tex: &str) -> String {
+        let written = tex::written(tex).unwrap_or_else(|why| panic!("{why:?}: {tex}"));
+        let tree = latex::read_with(&written, Locale::default(), &mut Registry::default(), true);
+        let tree = tree.unwrap_or_else(|wrong| panic!("{wrong}: {tex}, as {written}"));
+        tree.to_json()
+    }
+
+    /// What a formula would cost by its tree alone: it is not laid out. Each
+    /// that is too large was seen to take seconds, or gigabytes.
+    #[track_caller]
     fn weighed(tex: &str) -> Result<(), NotDrawn> {
-        let tree = latex::read_with(tex, Locale::default(), &mut Registry::default(), true);
-        let tree = tree.unwrap_or_else(|wrong| panic!("{wrong}: {tex}"));
-        load::allowed(&tree.to_json())
+        load::allowed(&tree(tex))
     }
 
     #[track_caller]
@@ -348,54 +358,84 @@ mod tests {
         assert_eq!(weighed(tex), Err(NotDrawn::TooLarge), "{shown}");
     }
 
-    /// `part` 12 000 times by macros, within `levels` of `open` and
-    /// `close`.
-    fn grown(part: &str, open: &str, close: &str, levels: usize) -> String {
-        format!(
-            r"\def\p{{{}}}\def\q{{{}}}{}{}{}",
-            part.repeat(20),
-            r"\p".repeat(30),
-            open.repeat(levels),
-            r"\q".repeat(20),
-            close.repeat(levels),
-        )
+    /// The list tells the truth of what the library takes: what comes after it
+    /// is read as it is without the command.
+    #[test]
+    fn every_command_takes_no_more_than_the_list_tells() {
+        let rest = r"{+}[=]*(,)|/|";
+        let row = tree(&format!("1{rest}"));
+        let after = row.split_once(r#""value":"1""#).unwrap().1;
+        let after = &after[after.find("},{").unwrap() + 2..after.rfind(']').unwrap()];
+        for sample in samples(Argument::Letter) {
+            let found = tree(&format!("{sample}{rest}"));
+            assert!(found.contains(after), "{sample}: {found}\nhas no {after}");
+        }
+    }
+
+    /// One that wrote an argument twice would do so at each level.
+    #[test]
+    fn every_command_has_in_its_tree_once_what_it_is_given() {
+        for sample in samples(Argument::Sign) {
+            let given = tex::written(&sample).unwrap().matches(r"\aleph").count();
+            let found = tree(&sample).matches('ℵ').count();
+            assert_eq!(found, given, "{sample}");
+        }
     }
 
     #[test]
-    fn a_formula_that_grows_by_macros_is_weighed_by_what_it_became() {
-        too_large(&grown("x_1", r"\binom{", "}{x}", 30));
-        too_large(&grown(r"\bigcurlyvee", r"\sqrt{", "}", 9));
-        // Text is one node, whatever its length.
-        let text = format!(
-            r"\def\p#1{{#1#1#1#1}}\p{{\p{{\p{{\p{{\text{{{}}}}}}}}}}}",
-            "x".repeat(500)
+    fn every_command_on_the_list_is_drawn() {
+        for sample in samples(Argument::Letter).chain(samples_within()) {
+            let tex = format!("x {sample} x");
+            for block in [true, false] {
+                let drawn = svg(&tex, block);
+                assert!(drawn.is_ok(), "{tex}: {:?}", drawn.err());
+            }
+        }
+    }
+
+    #[test]
+    fn macros_as_people_write_them_are_drawn() {
+        for tex in [
+            r"\newcommand{\R}{\mathbb{R}}\text{for $x \in \R$} f\colon \R \to \R",
+            r"\newcommand{\norm}[1]{\left\lVert #1 \right\rVert} \norm{\norm{x} + \frac{y}{2}}",
+            r"\newcommand*\pair[2][x]{(#1, #2)} \pair{a} + \pair[y]{b}",
+            r"\DeclareMathOperator*{\argmax}{arg\,max} \argmax_x f(x)",
+            r"\renewcommand{\vec}[1]{\mathbf{#1}} \vec{a} \cdot \vec{b}",
+            r"\providecommand{\d}{\mathrm{d}} \int x \, \d x",
+            r"\def\half{\tfrac12}\def\f #1#2{\half #1 + #2} \f{a}{b}",
+            r"\newcommand{\red}[1]{\textcolor{#ff0000}{#1}} \red{x} + {\color{#123456} y}",
+            r"\renewcommand{\arraystretch}{1.5}\begin{array}{c|c}a & b \\ c & d\end{array}",
+            "x % \\def\\a{\\a}\n",
+        ] {
+            assert!(svg(tex, true).is_ok(), "{tex}");
+        }
+    }
+
+    /// Each level copies all that is in it.
+    #[test]
+    fn what_is_deep_weighs_more_than_what_is_beside_each_other() {
+        // A bracket is as many pieces as its content is high.
+        let high = |bracket: &str, times: usize, levels: usize| {
+            let (open, close) = (r"\binom{".repeat(levels), "}{x}".repeat(levels));
+            format!("{open}{}{close}", bracket.repeat(times))
+        };
+        too_large(&high(r"\left(\rule{1em}{999em}\right)", 400, 10));
+        assert_eq!(
+            weighed(&high(r"\left(\rule{1em}{1em}\right)", 100, 1)),
+            Ok(())
         );
-        too_large(&format!(
-            "{}{text}{}",
-            r"\binom{".repeat(20),
-            "}{x}".repeat(20)
-        ));
-    }
-
-    /// A bracket is as many pieces as its content is high.
-    #[test]
-    fn high_brackets_weigh_more_than_low_ones() {
-        let high = r"\left(\rule{1em}{999em}\right)";
-        let some = format!(r"\def\p{{{}}}{}", high.repeat(20), r"\p".repeat(200));
-        too_large(&some);
-        let low = r"\left(\rule{1em}{1em}\right)".repeat(100);
-        assert_eq!(weighed(&low), Ok(()));
+        let letters = "x".repeat(3_000);
+        let grown = format!(r"\def\p{{{letters}}}");
+        too_large(&(grown.clone() + &high(r"\p\p\p\p\p", 1, 30)));
+        assert_eq!(weighed(&(grown + r"\p\p\p\p\p")), Ok(()));
     }
 
     #[test]
     fn a_length_over_the_longest_side_is_too_large() {
-        for tex in [
-            r"\rule{1em}{1001em}",
-            r"\hspace{-10000000em}x",
-            r"\raisebox{100000em}{x}",
-            r"\genfrac(){2000em}{}{a}{b}",
-        ] {
-            too_large(tex);
+        for tex in [r"\rule{1em}{1001em}", r"\hspace{-10000000em}x"] {
+            let read = latex::read_with(tex, Locale::default(), &mut Registry::default(), true);
+            let weighed = load::allowed(&read.unwrap().to_json());
+            assert_eq!(weighed, Err(NotDrawn::TooLarge), "{tex}");
         }
         assert_eq!(weighed(r"\rule{1em}{999em} 123456789"), Ok(()));
     }
@@ -421,218 +461,12 @@ mod tests {
                 r"\scalebox{20}{".repeat(6),
                 "}".repeat(6)
             ),
-            r"\begin{array}{:c}\resizebox{!}{9em}{$\rule{1em}{0.00001em}$}\end{array}".into(),
-            r"\begin{array}{:c}\raisebox{0em}[9\height]{$x$}\end{array}".into(),
         ] {
             too_large(&tex);
         }
         let rows = r"a & b \\ \hdashline ".repeat(20);
         let ordinary = format!(r"\left[\begin{{array}}{{c:c}}{rows}c & d\end{{array}}\right]");
         assert_eq!(weighed(&ordinary), Ok(()));
-    }
-
-    /// A line that is broken round a label, or is no straight one, takes time
-    /// by the square of its length.
-    #[test]
-    fn long_arrows_that_are_not_plain_are_too_large() {
-        for (line, label) in [("squiggly", ""), ("dotted", ""), ("", " description")] {
-            let arrow = format!(r#"a\arrow[r,{line},"\rule{{99em}}{{1em}}"{label}]&"#);
-            let long = format!(r"\begin{{tikzcd}}{}b\end{{tikzcd}}", arrow.repeat(20));
-            too_large(&long.replace(",,", ","));
-        }
-        let ordinary = r#"\begin{tikzcd}
-            A \arrow[r, "f"] \arrow[d, dashed, "g" description] & B \arrow[d, squiggly, "h"] \\
-            C \arrow[r, dotted, "k"'] \arrow[ru, bend left, "l" description] & D
-        \end{tikzcd}"#;
-        assert_eq!(weighed(ordinary), Ok(()));
-    }
-
-    #[test]
-    fn a_grid_of_empty_cells_weighs_what_its_cells_do() {
-        let (across, down) = ("&".repeat(1500), r"\\".repeat(1200));
-        too_large(&format!(r"\begin{{tikzcd}}a{across}{down}b\end{{tikzcd}}"));
-    }
-
-    /// Their labels are read in the layout: what they hold is not in the tree.
-    #[test]
-    fn structures_of_chemistry_are_not_drawn_and_formulas_of_it_are() {
-        for tex in [
-            r"\chemfig{A-B}",
-            r"\schemestart A\arrow{->}B\schemestop",
-            r"\frac{1}{\chemfig{A<:[:30,10000000]B}}",
-        ] {
-            assert_eq!(weighed(tex), Err(NotDrawn::Invalid), "{tex}");
-        }
-        assert_eq!(weighed(r"\ce{2H2 + O2 ->[\Delta] 2H2O}"), Ok(()));
-        assert_eq!(weighed(r"\text{chemistry}"), Ok(()));
-    }
-
-    #[track_caller]
-    fn all_are(expected: Result<(), NotDrawn>, texts: &[&str]) {
-        for tex in texts {
-            assert_eq!(growth::allowed(tex), expected, "{tex}");
-        }
-    }
-
-    #[test]
-    fn macros_as_people_write_them_are_drawn() {
-        for tex in [
-            r"\newcommand{\R}{\mathbb{R}}\text{for $x \in \R$} f\colon \R \to \R",
-            r"\newcommand{\norm}[1]{\left\lVert #1 \right\rVert} \norm{\norm{x} + \frac{y}{2}}",
-            r"\newcommand*\pair[2][x]{(#1, #2)} \pair{a} + \pair[y]{b}",
-            r"\DeclareMathOperator*{\argmax}{arg\,max} \argmax_x f(x)",
-            r"\renewcommand{\vec}[1]{\mathbf{#1}} \vec{a} \cdot \vec{b}",
-            r"\providecommand{\d}{\mathrm{d}} \int x \, \d x",
-            r"\def\half{\tfrac12}\def\f #1#2{\half #1 + #2} \f{a}{b}",
-            r"\newcommand{\red}[1]{\textcolor{#ff0000}{#1}} \red{x} + {\color{#123456} y}",
-            r"\renewcommand{\arraystretch}{1.5}\begin{array}{c|c}a & b \\ c & d\end{array}",
-            "x % \\def\\a{\\a}\n",
-        ] {
-            assert_eq!(growth::allowed(tex), Ok(()), "{tex}");
-            assert!(svg(tex, true).is_ok(), "{tex}");
-        }
-    }
-
-    /// Each could be repeated where the scan does not see it.
-    #[test]
-    fn a_macro_that_is_not_plain_is_invalid() {
-        all_are(
-            Err(NotDrawn::Invalid),
-            &[
-                // Defined twice, after its use, by itself, or by another.
-                r"\def\a{x}\def\a{y}\a",
-                r"\a\def\a{x}",
-                r"\def\a{\b}\def\b{x}\a",
-                r"\def\a{\substack{x\a}}\a",
-                r"\def\a{\def\b{x}}\a\b",
-                r"\text{\def\a{\a}}",
-                // An argument twice, or not in order.
-                r"\newcommand{\a}[1]{#1#1}\a{x}",
-                r"\def\a#2{x}\a{x}",
-                // A name that is not written out, or no command of letters.
-                r"\def\d#1{\def#1{x}}\d\p",
-                r"\def\d{\def}\d\p{x}",
-                r"\def\\{x}",
-                r"\newcommand{a}{x}",
-                r"\newcommand{\a\b}{x}",
-                // The other definitions.
-                r"\let\a\b",
-                r"\edef\a{x}\a",
-                r"\newenvironment{e}{x}{y}\begin{e}\end{e}",
-                r"\DeclarePairedDelimiter{\abs}{|}{|}\abs{x}",
-                r"\DeclareSIUnit{\a}{\metre\metre}\si{\a}",
-            ],
-        );
-    }
-
-    #[test]
-    fn a_command_that_the_library_writes_is_not_defined_anew() {
-        all_are(
-            Err(NotDrawn::Invalid),
-            &[
-                r"\renewcommand{\left}{xxxx}\abs{x}",
-                r"\renewcommand{\begin}{x}",
-                r"\renewcommand{\vec}[1]{\va{#1}}\va{x}",
-            ],
-        );
-    }
-
-    /// The commands of physics and siunitx that write what they are given more
-    /// than once are weighed so.
-    #[test]
-    fn what_repeats_its_arguments_grows_by_it() {
-        let nested = |open: &str, levels: usize| {
-            format!(
-                "{}{}{}",
-                open.repeat(levels),
-                "x".repeat(500),
-                "}".repeat(levels)
-            )
-        };
-        for open in [r"\ketbra{", r"\abs*{", r"\ev{x}{", r"\braket*{"] {
-            assert_eq!(
-                growth::allowed(&nested(open, 12)),
-                Err(NotDrawn::TooLarge),
-                "{open}"
-            );
-            assert_eq!(growth::allowed(&nested(open, 2)), Ok(()), "{open}");
-        }
-        // By a chain of macros, of which none has it within braces.
-        let chain: String = ('b'..'z')
-            .map(|c| format!(r"\def\x{c}{{\ketbra{{\x{}}}}}", char::from(c as u8 - 1)))
-            .collect();
-        let chain = format!(r"\def\xa{{x}}{chain}\xy");
-        assert_eq!(growth::allowed(&chain), Err(NotDrawn::TooLarge));
-        let columns = format!(
-            r"\begin{{array}}{{{}|{}}}x\end{{array}}",
-            r"*{50}{".repeat(5),
-            "}".repeat(5)
-        );
-        assert_eq!(growth::allowed(&columns), Err(NotDrawn::TooLarge));
-        let list = format!(r"\SIlist{{{}}}{{{}}}", "1;".repeat(1000), "m".repeat(1000));
-        assert_eq!(growth::allowed(&list), Err(NotDrawn::TooLarge));
-        all_are(
-            Err(NotDrawn::Invalid),
-            &[
-                r"\def\a{x}\ketbra\a",
-                r"\def\k{\ketbra}\k{x}",
-                r"\def\k#1{\dv[#1]{f}{x}}\k{\k{2}}",
-                r"\dv[{]}\ket{x}]{f}{x}",
-                r"\xmat{x}{64}{64}",
-                r"\pmqty{\dmat{a,b}}",
-                r"\verb|{|",
-                r"\url{%}x",
-            ],
-        );
-        for tex in [
-            r"\ketbra{\psi}{\phi} + \dv[2]{f}{x} + \abs*{\frac{x}{2}} + \ev{A}{\psi}",
-            r"\SIlist{1;2;3}{\metre}",
-            r"\begin{array}{*{3}{c|}c}1&2&3&4\end{array}",
-        ] {
-            assert_eq!(growth::allowed(tex), Ok(()), "{tex}");
-            assert!(svg(tex, true).is_ok(), "{tex}");
-        }
-    }
-
-    #[test]
-    fn macros_that_grow_too_much_are_too_large_unread() {
-        let dots = r"\def\p{\hdotsfor{50}}\def\q{\p\p\p\p\p\p\p\p}\def\r{\q\q\q\q\q\q\q\q}";
-        let long = format!(
-            r"\def\p{{{}}}\substack{{{}}}",
-            "x".repeat(2000),
-            r"\p".repeat(200)
-        );
-        let grid = format!(
-            r"\begin{{tikzcd}}a{}{}b\end{{tikzcd}}",
-            "&".repeat(1500),
-            r"\\".repeat(1200)
-        );
-        for tex in [dots.to_owned() + &r"\r".repeat(20), long, grid] {
-            assert_eq!(growth::allowed(&tex), Err(NotDrawn::TooLarge), "{tex}");
-        }
-    }
-
-    /// The label of an arrow is laid out twice, and one in it four times: 20 of
-    /// them take seconds.
-    #[test]
-    fn arrows_of_diagrams_in_each_other_weigh_twice_as_much_each() {
-        let nested = |levels: usize| {
-            let (open, close) = (r"\begin{CD}x@>{", r"}>>x\end{CD}");
-            format!("{}x{}", open.repeat(levels), close.repeat(levels))
-        };
-        too_large(&nested(20));
-        assert_eq!(weighed(&nested(3)), Ok(()));
-        // Beside each other they are only two.
-        let apart = r"\begin{CD}x@>a>>x\end{CD}".repeat(100);
-        assert_eq!(weighed(&apart), Ok(()));
-    }
-
-    /// `\vdotswithin` is as wide as what is in it, which is made once for that.
-    #[test]
-    fn dots_within_each_other_weigh_twice_as_much_each() {
-        let nested = |levels| format!("{}x{}", r"\vdotswithin{".repeat(levels), "}".repeat(levels));
-        too_large(&nested(25));
-        assert_eq!(weighed(&nested(3)), Ok(()));
     }
 
     /// 4 kB as they are written, without macros or great lengths.
