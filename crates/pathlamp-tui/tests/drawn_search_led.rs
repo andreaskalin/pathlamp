@@ -69,17 +69,19 @@ enum Step {
     Reload(usize),
 }
 
-const PATTERNS: [&str; 5] = ["elm", "Node", "Node1", "ash", "wood"];
+/// Most of their matches are beside the diagrams, where a search leaves them
+/// all drawn for the reader to go to.
+const PATTERNS: [&str; 5] = ["elm", "a wood", "an ash", "Node1", "ash"];
 
 fn step() -> impl Strategy<Value = Step> {
     let keys = ["j", "k", "ctrl-d", "ctrl-u", "g g", "G"];
     prop_oneof![
         3 => (0..PATTERNS.len(), any::<bool>()).prop_map(|(n, accept)| Step::Search(n, accept)),
-        2 => Just(Step::Next),
+        1 => Just(Step::Next),
         1 => Just(Step::Clear),
         4 => prop::sample::select(keys.to_vec()).prop_map(Step::Key),
-        4 => (1..60usize).prop_map(Step::Cursor),
-        1 => (1..60usize).prop_map(Step::Goto),
+        4 => (1..30usize).prop_map(Step::Cursor),
+        1 => (1..30usize).prop_map(Step::Goto),
         1 => any::<bool>().prop_map(Step::Column),
         1 => (40..90u16).prop_map(Step::Resize),
         1 => Just(Step::Prompt),
@@ -121,7 +123,7 @@ proptest! {
     /// Whatever the reader and the file do, no diagram is open that no search
     /// of the reader has led into since the last clear.
     #[test]
-    fn only_what_a_search_led_to_is_open(steps in prop::collection::vec(step(), 1..20)) {
+    fn only_what_a_search_led_to_is_open(steps in prop::collection::vec(step(), 4..24)) {
         let mut text = wood();
         let mut v = sized(&text, 60, WHOLE);
         let mut led = std::collections::BTreeSet::new();
