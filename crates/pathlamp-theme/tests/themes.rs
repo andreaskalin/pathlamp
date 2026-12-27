@@ -555,3 +555,14 @@ fn the_parts_of_a_diagram_are_told_apart() {
         assert_ne!(style("diagram.node"), style("diagram.edge"));
     }
 }
+
+#[test]
+fn formulas_have_classes_of_their_own_in_both_themes() {
+    for class in ["math.inline", "math.block"] {
+        assert!(ELEMENT_CLASSES.contains(&class), "{class}");
+        for theme in [dark(), light()] {
+            let style = theme.resolve(class);
+            assert_ne!(style, Default::default(), "{class} in {}", theme.name());
+        }
+    }
+}
