@@ -445,7 +445,7 @@ impl Highlights {
         let mut symbols = Vec::new();
         let extracted: Result<usize, Error> =
             highlight_chunks(highlighter, document, threshold, None, |chunk| {
-                symbols.extend(chunk.symbols(document));
+                symbols.extend(chunk.parts.iter().flat_map(|part| part.symbols(document)));
                 Ok(())
             });
         debug_assert!(extracted.is_ok(), "nothing cancels the pass");
@@ -576,18 +576,28 @@ impl Unit {
     }
 }
 
-/// A chunk of a unit, highlighted.
+/// How many formulas there are in a chunk at most: a screen has the colours of
+/// its own soon, and a document of thousands not as many events.
+const FORMULAS_IN_CHUNK: usize = 100;
+
+/// What is highlighted and published at once.
 struct Chunk<'a> {
     /// Its 1-based document lines, the end excluded.
     doc: Range<usize>,
+    /// In the order of the text.
+    parts: Vec<Part<'a>>,
+}
+
+/// Lines of a unit, highlighted.
+struct Part<'a> {
     unit: &'a Unit,
-    /// Its lines of the unit, and what the highlighter found in each.
+    /// The lines of the unit, and what the highlighter found in each.
     lines: Range<usize>,
     highlighted: Vec<HighlightedLine>,
 }
 
-impl Chunk<'_> {
-    /// The chunk's token spans, as `doc.progressed` gives them.
+impl Part<'_> {
+    /// The part's token spans, as `doc.progressed` gives them.
     fn tokens(&self) -> Vec<Value> {
         self.lines
             .clone()
@@ -601,7 +611,7 @@ impl Chunk<'_> {
             .collect()
     }
 
-    /// The chunk's symbols, in the order of `document`'s text, each at
+    /// The part's symbols, in the order of `document`'s text, each at
     /// its name. The scope tier knows no extent and no nesting.
     fn symbols<'a>(&'a self, document: &'a Document) -> impl Iterator<Item = Symbol> + 'a {
         self.lines
@@ -643,9 +653,9 @@ fn run(
     let scopes = document.kind == DocumentKind::Source && tree_sitter.is_none();
     let mut symbols = Vec::new();
     let highlighted = highlight_chunks(highlighter, document, threshold, viewport, |chunk| {
-        let tokens = chunk.tokens();
+        let tokens: Vec<Value> = chunk.parts.iter().flat_map(Part::tokens).collect();
         if scopes {
-            symbols.extend(chunk.symbols(document));
+            symbols.extend(chunk.parts.iter().flat_map(|part| part.symbols(document)));
         }
         let live = live.lock().unwrap_or_else(|e| e.into_inner());
         if !*live || worker.is_cancelled() {
@@ -735,9 +745,11 @@ where
         let (i, lines, doc) = &chunks[at];
         publish(Chunk {
             doc: doc.clone(),
-            unit: &units[*i],
-            lines: lines.clone(),
-            highlighted: caches[*i].highlight_lines(highlighter, &code[*i], lines.clone()),
+            parts: vec![Part {
+                unit: &units[*i],
+                lines: lines.clone(),
+                highlighted: caches[*i].highlight_lines(highlighter, &code[*i], lines.clone()),
+            }],
         })?;
         highlighted += lines.len();
     }
@@ -1169,6 +1181,58 @@ mod tests {
                 (resolve_language("python").unwrap(), vec!["def f(): pass"]),
             ],
             "the file of an unknown language has no unit"
+        );
+    }
+
+    fn markdown(text: &str) -> Document {
+        pathlamp_markdown::parse("doc.md", TextStore::from_bytes(text.as_bytes()))
+    }
+
+    /// The lines and the number of formulas or fences of each chunk of `text`.
+    fn chunks_of(text: &str) -> Vec<(Range<usize>, usize)> {
+        let mut chunks = Vec::new();
+        let counting = Counting::default();
+        highlight_chunks(&counting, &markdown(text), 20_000, None, |chunk| {
+            chunks.push((chunk.doc, chunk.parts.len()));
+            Ok(())
+        })
+        .unwrap();
+        chunks
+    }
+
+    /// A subscriber to the events has a queue with a bound: formulas are many
+    /// more than fences, and have not an event each.
+    #[test]
+    fn formulas_that_are_neighbours_are_in_one_chunk() {
+        assert_eq!(chunks_of("$a$ b $c$\n\n$$\nd\n$$\n"), [(1..6, 3)]);
+        let many = chunks_of(&"$a$ ".repeat(FORMULAS_IN_CHUNK * 2 + 1));
+        assert_eq!(
+            many,
+            [
+                (1..2, FORMULAS_IN_CHUNK),
+                (1..2, FORMULAS_IN_CHUNK),
+                (1..2, 1)
+            ]
+        );
+    }
+
+    #[test]
+    fn a_chunk_of_formulas_is_over_no_more_lines_than_one_of_code() {
+        let blank = |lines: usize| "\n".repeat(lines);
+        let within = format!("$a${}$b$\n", blank(CHECKPOINT_INTERVAL - 1));
+        assert_eq!(chunks_of(&within), [(1..CHECKPOINT_INTERVAL + 1, 2)]);
+        let over = format!("$a${}$b$\n", blank(CHECKPOINT_INTERVAL));
+        let second = CHECKPOINT_INTERVAL + 1;
+        assert_eq!(chunks_of(&over), [(1..2, 1), (second..second + 1, 1)]);
+    }
+
+    #[test]
+    fn a_fence_has_a_chunk_of_its_own_among_formulas() {
+        let fence = "```rust\nx\n```\n";
+        let text = format!("$a$ $b$\n\n{fence}{fence}\n$c$\n");
+        assert_eq!(
+            chunks_of(&text),
+            [(1..2, 2), (4..5, 1), (7..8, 1), (10..11, 1)]
         );
     }
 }
