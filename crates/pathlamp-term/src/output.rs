@@ -11,7 +11,7 @@
 //!
 //! The end by a signal waits for a terminal that is slow, but not for one that
 //! takes nothing ([`crate::lifecycle`]). So [`Patient`] counts what is taken
-//! ([`times_taken`]), and writes little at once: a blocking write returns only
+//! ([`times_taken`]), and writes only so much at once: a blocking write returns only
 //! when all of it is taken.
 
 use std::io::{self, StdoutLock, Write};
@@ -19,8 +19,10 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 use pathlamp_platform::tty;
 
-/// The most that is written at once.
-const AT_ONCE: usize = 1024;
+/// The most that is written at once. A terminal that takes 20 kB in a second
+/// has taken it in less than half of one, well within the limit of the end;
+/// and it is so much that a large picture does not take noticeably longer.
+const AT_ONCE: usize = 8192;
 
 static TIMES_TAKEN: AtomicU64 = AtomicU64::new(0);
 
@@ -156,8 +158,8 @@ mod tests {
     fn a_long_write_is_counted_as_it_goes_and_not_only_when_all_of_it_is_taken() {
         let before = times_taken();
         let mut out = Patient::new(Wide::default());
-        out.write_all(&[b'x'; 2500]).unwrap();
-        assert_eq!(out.out.0, [1024, 1024, 452]);
+        out.write_all(&[b'x'; 20_000]).unwrap();
+        assert_eq!(out.out.0, [8192, 8192, 3616]);
         // At least: other tests write too.
         assert!(times_taken() >= before + 3);
     }
