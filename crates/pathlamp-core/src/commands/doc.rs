@@ -912,7 +912,10 @@ pub(super) fn load_typed(open: &mut Open, threshold: usize, path: &str) -> Resul
     if let Some(open_already) = open_document(open, path) {
         return Ok(open_already.clone());
     }
-    if let Some(name) = open.held(&absolute(path)) {
+    // `-` is no path: the file `./-` has no part in it.
+    if !names_stdin(path)
+        && let Some(name) = open.held(&absolute(path))
+    {
         return load_stream(open, threshold, &name);
     }
     let key = resolve(path)?;
@@ -932,12 +935,14 @@ pub(super) fn load_noted(open: &mut Open, threshold: usize, path: &str) -> Resul
     if let Some(open_already) = open.get(path) {
         return Ok(open_already.clone());
     }
+    if path == STDIN {
+        return load_stream(open, threshold, path);
+    }
     if let Some(name) = open.held(path) {
         return load_stream(open, threshold, &name);
     }
     // A session that does not stream opens a pipe again.
-    let again = !open.streams().is_streaming() && open.is_pipe(path) && leads_to_pipe(path);
-    if path == STDIN || again {
+    if !open.streams().is_streaming() && open.is_pipe(path) && leads_to_pipe(path) {
         return load_stream(open, threshold, path);
     }
     refuse_special(Path::new(path), path)?;
