@@ -1717,3 +1717,65 @@ fn the_test_step_goes_on_building_and_running_every_test_program() {
     all.retain(|mark| !mark.ends_with("_doc"));
     assert_eq!(ws.built_in("target"), all);
 }
+
+#[test]
+fn a_changed_integration_test_is_the_one_test_program_built() {
+    let ws = Workspace::marked();
+    ws.assert_runs(&["crates/alpha/tests/first_target.rs"], &["alpha_first"]);
+    // `beta` has a test of the same name.
+    assert_eq!(ws.built(), ["alpha_first"]);
+}
+
+#[test]
+fn a_file_under_src_builds_the_unit_test_programs_of_its_package_only() {
+    let ws = Workspace::marked();
+    ws.assert_runs(&["crates/alpha/src/lib.rs"], &ALPHA_UNIT_AND_DOC);
+    assert_eq!(ws.built(), ["alpha_bin_unit", "alpha_lib_unit"]);
+}
+
+#[test]
+fn any_other_file_builds_the_test_programs_of_its_package_only() {
+    let ws = Workspace::marked();
+    ws.assert_runs(&["crates/alpha/tests/common/mod.rs"], &ALPHA_ALL);
+    let mut all: Vec<_> = ALPHA_ALL
+        .into_iter()
+        .filter(|m| !m.ends_with("_doc"))
+        .collect();
+    all.sort();
+    assert_eq!(ws.built(), all);
+}
+
+#[test]
+fn a_commit_in_two_packages_builds_what_each_package_chooses() {
+    let ws = Workspace::marked();
+    fs::remove_file(ws.0.path().join("crates/beta/tests/second_target.rs")).unwrap();
+    ws.write(
+        "crates/beta/tests/of_beta.rs",
+        &ws.test("beta_second", false),
+    );
+    ws.commit("core: beta has a test of a name of its own");
+    ws.assert_runs(
+        &[
+            "crates/alpha/tests/odd_file.rs",
+            "crates/beta/tests/of_beta.rs",
+        ],
+        &["alpha_renamed", "beta_second"],
+    );
+    assert_eq!(ws.built(), ["alpha_renamed", "beta_second"]);
+}
+
+#[test]
+fn a_commit_that_does_not_compile_is_refused_before_a_test_program_is_built() {
+    let ws = Workspace::marked();
+    // It is compiled after `beta`, and so after most test programs
+    // where they are built in the same step.
+    ws.write(
+        "crates/beta/examples/shown.rs",
+        "fn main() {\n    let _: String = beta::one();\n}\n",
+    );
+    ws.commit("core: does not compile");
+    let (out, marks) = ws.check_change(&["crates/alpha/tests/first_target.rs"]);
+    assert_does_not_compile(&out, "`beta` (example \"shown\")");
+    assert!(marks.is_empty(), "{marks:?}");
+    assert!(ws.built().is_empty(), "{:?}", ws.built());
+}
