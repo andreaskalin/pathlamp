@@ -111,6 +111,8 @@
 mod blocks;
 mod forced;
 mod inlines;
+#[cfg_attr(not(test), allow(dead_code))]
+mod labels;
 mod links;
 mod net;
 mod outline;
