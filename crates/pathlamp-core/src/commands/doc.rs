@@ -842,9 +842,15 @@ fn stream_parse(open: &mut Open, name: &str, taken: Taken, threshold: usize) -> 
     let found = !taken.text.text().is_empty() && Path::new(name).extension().is_none();
     let document = parse_text(name, taken.text, threshold);
     if found {
-        open.streams_mut().set_kind(name, document.kind);
+        open.streams_mut().set_kind(name, kind_of_stream(&document));
     }
     document
+}
+
+/// The kind to parse the rest of a stream as, whose first text is
+/// `document`.
+fn kind_of_stream(document: &Document) -> DocumentKind {
+    document.kind
 }
 
 /// `doc.reload` of standard input or the pipe `name`: takes what has
@@ -2080,6 +2086,17 @@ mod tests {
         );
         assert_eq!(coloured.kind, DocumentKind::Text);
         assert!(coloured.blocks[0].spans.iter().any(|s| s.style.is_some()));
+    }
+
+    #[test]
+    fn a_stream_the_parser_failed_on_is_parsed_as_markdown_again_when_more_arrives() {
+        pathlamp_markdown::panic_on("core-stream-kind");
+        let parsed = |text: &str| parse_text(STDIN, TextStore::from_bytes(text.as_bytes()), 1000);
+        let failed = parsed("# core-stream-kind\n");
+        assert!(failed.parse_failed);
+        assert_eq!(kind_of_stream(&failed), DocumentKind::Markdown);
+        assert_eq!(kind_of_stream(&parsed("# a\n")), DocumentKind::Markdown);
+        assert_eq!(kind_of_stream(&parsed("a\n")), DocumentKind::Text);
     }
 
     fn definition(name: &str) -> crate::symbols::Definition {
