@@ -47,7 +47,7 @@ history, `main` merged in, `red` and full `ci`, merge, "Verified" paragraph, pus
 * **In progress, worktrees in `../pathlamp-wt/`:**
   * `further-rows` (further-rows-of-a-record): reviewed; three findings are being mended (the new red commits need `red`). Then
     `ci`, merge. `red` is proven, three of them by hand: `39431836` before them left a unit test module that does not compile (say so in the story).
-  * `table-pieces` (table-rows-as-pieces): an opus implementer is at work; then `red`, `ci`.
+  * `table-pieces` (table-rows-as-pieces): **done**, read; left: `red` (its 8 commits), a `ci` with the others, merge.
   * A mutation test of pathlamp-term runs in `mutants`: `untracked/mutants-2026-12-27-term/run.sh`, 14 parts, `progress.txt`; make a file
     `stop` there before a `ci` or a series of `red`, wait for the part to end, and start it again after.
   * `pipes` (process-substitution-opens): reviewed; four findings are being mended. Then `red`
