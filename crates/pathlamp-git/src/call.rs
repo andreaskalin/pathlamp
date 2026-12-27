@@ -7,6 +7,36 @@ pub struct GitCall {
     pub args: Vec<String>,
 }
 
+/// The call that says which repository git finds from the directory it
+/// runs in: the absolute path of the repository's own directory and,
+/// after it, that of the call's directory in the work tree, which is
+/// empty at its top ([`repository_at_top`]).
+pub fn repository_call() -> GitCall {
+    let args = ["rev-parse", "--absolute-git-dir", "--show-prefix"];
+    GitCall {
+        args: args.into_iter().map(str::to_owned).collect(),
+    }
+}
+
+/// The repository's directory in the output of [`repository_call`], when
+/// the call ran at the top of the work tree; `None` when git found the
+/// repository of a directory above.
+pub fn repository_at_top(output: &[u8]) -> Option<&[u8]> {
+    let output = output.strip_suffix(b"\n")?;
+    let path = output.strip_suffix(b"\n")?;
+    (!path.is_empty()).then_some(path)
+}
+
+/// The call that lists what is configured, with where each setting is
+/// from ([`parse_settings`](crate::settings::parse_settings)). It runs
+/// nothing.
+pub fn settings_call() -> GitCall {
+    let args = ["config", "--list", "-z", "--show-scope", "--includes"];
+    GitCall {
+        args: args.into_iter().map(str::to_owned).collect(),
+    }
+}
+
 /// The call that shows the commit, or any object, `id`.
 ///
 /// `--format=raw` keeps the parents in the header; the `--no-*`
