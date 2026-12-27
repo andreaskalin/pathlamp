@@ -25,9 +25,9 @@
   Implemented (`e42d897b`) and read; `red` 7 of 7. The `ci` at `82b4917a`
   failed on one test only, the length of rustfmt's command line on
   Windows: pathlamp-tui has too many test files. So **fmt-in-parts** (release
-  5, 1 pt) goes first, in `../pathlamp-wt/fmt-in-parts`: the red commit
-  `c53bde4f` is the orchestrator's, a sonnet agent implements. Then `main` into
-  mermaid-copy, `ci` for both, merge, ticks, the demo.
+  5, 1 pt) goes with it: implemented (`be50fd40`), read, its red commit proven,
+  merged into mermaid-copy (`5c58a7dc`) with `main`. Waits for the build turn
+  (00:23): one `ci` for both, merge, ticks, the demo.
 * **In progress: mermaid-source** (a search opens the drawing its match is in),
   `../pathlamp-wt/mermaid-source`, on top of mermaid-copy. The contract and the
   tests are in (42 red, 5 guards, `5c827497` to `c7bc287b`), read by the
