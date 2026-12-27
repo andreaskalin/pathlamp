@@ -468,9 +468,14 @@ pub(crate) struct DocView {
     /// The columns of the text the layout was made at, the gutter left
     /// out.
     pub(crate) text_width: usize,
-    /// The [`text_width`](DocView::text_width) the drawings of the layout
-    /// options are for ([`crate::drawings`]).
+    /// The drawings there are of the document. The layout options have those
+    /// of the blocks that are not open.
+    pub(crate) drawings: pathlamp_layout::Drawings,
+    /// The [`text_width`](DocView::text_width) they are for
+    /// ([`crate::drawings`]).
     drawn_for: usize,
+    /// The blocks that a search has shown as their source.
+    pub(crate) opened: crate::opened::Opened,
 }
 
 impl DocView {
@@ -494,7 +499,8 @@ impl DocView {
         show_document!(self, document, glyphs);
         self.identity = None;
         self.options.block_modes.clear();
-        self.options.drawings.clear();
+        self.take_drawings(Default::default(), 0);
+        self.opened.forget();
         self.options.wrap_lines = self.wrap_default();
         self.reset_format();
         self.column = None;
@@ -705,10 +711,18 @@ impl DocView {
         self.other = Some(Other {
             document,
             kept: self.kept_as_is(),
-            drawings: std::mem::take(&mut self.options.drawings),
+            drawings: std::mem::take(&mut self.drawings),
             drawn_for: self.drawn_for,
         });
         Some(next)
+    }
+
+    /// Has `drawings` as the ones there are, for a text `width` columns
+    /// wide, and shows those of the blocks that are not open.
+    fn take_drawings(&mut self, drawings: pathlamp_layout::Drawings, width: usize) {
+        self.options.drawings = self.opened.closed(&drawings);
+        self.drawings = drawings;
+        self.drawn_for = width;
     }
 
     /// Whether the document is markdown, rendered or as it is written.
@@ -826,7 +840,8 @@ impl DocView {
         self.own_tab_width = None;
         self.reach = None;
         self.options.block_modes.clear();
-        self.options.drawings.clear();
+        self.take_drawings(Default::default(), 0);
+        self.opened.forget();
         self.options.wrap_lines = self.wrap_default();
         self.reset_format();
         self.identity = None;
@@ -879,7 +894,11 @@ impl DocView {
     /// [`DocView::lay_out`], keeping the height pass `kept` of the text
     /// shown before if it was measured at the same width and options
     /// ([`DocView::kept`]).
-    fn lay_out_keeping(&mut self, width: Option<u16>, kept: Option<crate::window::Kept>) {
+    pub(crate) fn lay_out_keeping(
+        &mut self,
+        width: Option<u16>,
+        kept: Option<crate::window::Kept>,
+    ) {
         self.focus = None;
         self.hints = None;
         self.width = usize::from(width.unwrap_or(0));
@@ -907,6 +926,7 @@ impl DocView {
             let text = usize::from(width).saturating_sub(self.gutter).max(1);
             self.text_width = text;
             if self.drawn_for != text {
+                self.drawings.clear();
                 self.options.drawings.clear();
                 options.drawings.clear();
             }
@@ -1799,7 +1819,7 @@ impl ViewState {
     /// The places of the area and of the directory pane, to be shown in
     /// their next layout ([`ViewState::show_again`]), which is made with
     /// the sideways scroll of the place.
-    fn places_to_keep(&mut self) -> [Option<HeldPlace>; 2] {
+    pub(crate) fn places_to_keep(&mut self) -> [Option<HeldPlace>; 2] {
         self.note_screen();
         let line = self.session_line_now();
         let (area, dir) = if self.dir_shown() {
@@ -1817,7 +1837,7 @@ impl ViewState {
     }
 
     /// Puts the views back on the places [`ViewState::places_to_keep`] took.
-    fn show_again(&mut self, [area, dir]: [Option<HeldPlace>; 2]) {
+    pub(crate) fn show_again(&mut self, [area, dir]: [Option<HeldPlace>; 2]) {
         let Ok(rows) = self.doc_rows() else { return };
         if let Some(place) = area {
             self.area.show_again(place, rows);
@@ -1948,8 +1968,12 @@ impl ViewState {
         // The links are the same, by the same ids, so their URIs stay.
         show_document!(shown, document, glyphs);
         shown.written = written;
-        shown.options.drawings = drawings;
-        shown.drawn_for = drawn_for;
+        shown.take_drawings(drawings, drawn_for);
+        let kept = kept.zip(shown.shown.as_deref());
+        let kept = kept.map(|(kept, document)| {
+            // Blocks were opened or closed meanwhile.
+            kept.but_drawings(document, &shown.options.drawings)
+        });
         // From the top: how far down the place is in the new rows is not
         // known, and the old rows would have too much of it measured.
         shown.restart();
@@ -2058,9 +2082,23 @@ impl ViewState {
 
     /// Lays the area out with `drawings`, made for the width it has now,
     /// when it has others, on the place it showed; the focused link stays.
-    /// Only the blocks with another drawing are measured again.
+    /// Only the blocks with another drawing are measured again. A block that
+    /// is open ([`crate::opened`]) stays its source.
     pub(crate) fn set_drawings(&mut self, drawings: pathlamp_layout::Drawings) {
         self.area.drawn_for = self.area.text_width;
+        if self.area.drawings == drawings {
+            return;
+        }
+        let had = std::mem::replace(&mut self.area.drawings, drawings);
+        let area = &self.area;
+        let ids = had.keys().chain(area.drawings.keys());
+        if ids
+            .filter(|id| area.opened.has(id))
+            .any(|id| had.get(id) != area.drawings.get(id))
+        {
+            self.forget_origin_rows();
+        }
+        let drawings = self.area.opened.closed(&self.area.drawings);
         if self.area.options.drawings == drawings {
             return;
         }
@@ -2255,6 +2293,7 @@ pub fn follow(session: &mut Session) {
     let location = session.current_location();
     let mut line = location.map_or(1, |l| l.pos.line);
     let mut offset = location.map(|l| l.pos.offset);
+    let location_offset = offset;
     let top_line = location.and_then(|l| l.view.as_ref()).map(|v| v.top_line);
     let left_at = location.and_then(|l| l.view.as_ref()).map(|v| Rows {
         top_line: v.top_line,
@@ -2381,7 +2420,17 @@ pub fn follow(session: &mut Session) {
             c.kind != "directory" && view_state(session).active().id() != Some(c.id.as_str())
         })
         .map(|_| crate::format::start(session));
+    // What the searches have done, and where the last one led, if nothing has
+    // moved the location since. Where nothing is drawn nothing is opened.
+    let trail = session.search_trail();
+    let led = location_offset.filter(|_| trail.led == Some(moved_generation) && !written);
+    let led = led.filter(|_| crate::drawings::are_wanted(session));
+    let mut looked = None;
     let view = view_state(session);
+    let in_area = !view.dir_shown();
+    if !in_area {
+        view.area.opened.advance(trail, None);
+    }
     let reason = view.area.format_invalid.clone();
     match current {
         Some(current) => {
@@ -2516,12 +2565,21 @@ pub fn follow(session: &mut Session) {
                     shown.column = None;
                 }
             }
+            if in_area {
+                let stood = still.then(|| shown.stood());
+                if another {
+                    shown.opened.forget();
+                } else if let Some(new) = document.as_ref().filter(|_| revised) {
+                    shown.reopen_in(new);
+                }
+                let led = led.and_then(|at| shown.drawable_at(document.as_ref(), at));
+                looked = Some((shown.opened.advance(trail, led), stood));
+            }
             match document {
                 Some(document) => {
                     let document = shown.take_document(std::sync::Arc::new(document), written);
                     show_document!(shown, document, glyphs);
-                    shown.options.drawings = drawings;
-                    shown.drawn_for = drawn_for;
+                    shown.take_drawings(drawings, drawn_for);
                     shown.restart();
                     shown.identity = Some((current.id, current.edition));
                     shown.path = Some(current.path);
@@ -2542,6 +2600,9 @@ pub fn follow(session: &mut Session) {
         }
         None => {
             view.active_mut().clear();
+            if in_area {
+                view.area.opened.advance(trail, None);
+            }
             view.question = None;
         }
     }
@@ -2551,10 +2612,27 @@ pub fn follow(session: &mut Session) {
         view.relayout();
     }
     let rows = view.active_rows().ok();
+    let mut lead = crate::opened::Lead::default();
+    let looked = looked.zip(rows).map(|((looked, stood), rows)| {
+        let going = crate::opened::Going {
+            moved: &mut moved,
+            began: &mut began,
+            kept: &mut kept,
+            start,
+        };
+        lead = view.follow_opened(&looked, stood, going, rows);
+        looked
+    });
     if let (Some(rows), Some((origin, hscroll)), Some(start)) = (rows, began, start) {
         view.lay_out_sideways(hscroll);
-        if back || !view.active().counts(&origin) {
-            let origin = view.show_origin(origin, start, hscroll, rows);
+        if back || lead.changed || !view.active().counts(&origin) {
+            let origin = if view.area.opened.has_more() {
+                // The rows it is counted in are those without what the search
+                // has opened.
+                view.show_place_of(origin, start, hscroll, rows)
+            } else {
+                view.show_origin(origin, start, hscroll, rows)
+            };
             if let Some(moved) = &mut moved {
                 moved.origin = Some(origin);
             }
@@ -2641,6 +2719,16 @@ pub fn follow(session: &mut Session) {
                 stayed = at.cursor_row.is_some();
             } else {
                 shown.show_place(line, offset, top_line, rows);
+                let top = looked.as_ref().zip(lead.top);
+                let top = top.and_then(|(looked, top)| shown.top_kept(looked, top, rows));
+                match (top, &mut kept) {
+                    (Some(top), Some(kept)) => kept.keep_top(top),
+                    (Some(top), None) => {
+                        let cursor = shown.global_cursor();
+                        shown.settle_at(top, cursor, rows);
+                    }
+                    (None, _) => {}
+                }
             }
             if placed {
                 shown.place_column(at.0, at.1);

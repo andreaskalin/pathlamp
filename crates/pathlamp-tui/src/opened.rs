@@ -13,13 +13,26 @@
 //!   back too.
 
 use std::collections::BTreeMap;
+use std::hash::{DefaultHasher, Hash, Hasher};
+use std::ops::Range;
 
-use pathlamp_core::SearchTrail;
-use pathlamp_layout::BlockId;
+use pathlamp_core::{Document, SearchTrail, Session};
+use pathlamp_layout::{BlockId, Drawings};
+use pathlamp_nav::ReAnchor;
+use pathlamp_text::Pos;
 
-/// Blocks that are open, by their id in the text shown, each with the one
-/// it had when it was opened.
-type Blocks = BTreeMap<BlockId, BlockId>;
+use crate::column::block_at;
+use crate::held::HeldPlace;
+use crate::mouse::markup_only;
+use crate::search_mode::{Kept, Origin, Searched};
+use crate::view::{DocView, ViewState, view_state};
+
+/// A block as it was called when it was opened: its id then, and how many
+/// reloads there had been. It stays when a reload gives the block another id.
+type Name = (u64, BlockId);
+
+/// Blocks that are open, by their id in the text shown.
+type Blocks = BTreeMap<BlockId, Name>;
 
 /// Which blocks of the document shown are open.
 #[derive(Debug, Clone, Default)]
@@ -29,6 +42,22 @@ pub(crate) struct Opened {
     before: Option<Blocks>,
     /// What the searches had done when the view last looked.
     seen: SearchTrail,
+    /// How many reloads there have been.
+    reloads: u64,
+}
+
+/// What the searches have done since the view last looked.
+#[derive(Debug, Default)]
+pub(crate) struct Looked {
+    /// The block a search has led into, last.
+    led: Option<BlockId>,
+    /// Whether that was closed on the screen the search is to go on from.
+    newly: bool,
+    /// Whether the search goes from where it began: it has just begun, or has
+    /// another pattern.
+    anew: bool,
+    /// Whether the search was accepted.
+    accepted: bool,
 }
 
 impl Opened {
@@ -37,27 +66,363 @@ impl Opened {
         self.blocks.contains_key(id)
     }
 
+    /// Those of `drawings` that are shown: the ones of blocks that are not
+    /// open.
+    pub(crate) fn closed(&self, drawings: &Drawings) -> Drawings {
+        let mut closed = drawings.clone();
+        closed.retain(|id, _| !self.has(id));
+        closed
+    }
+
     /// Takes in what the searches have done since the view last looked: they
     /// have led to the block `led`, last.
-    pub(crate) fn advance(&mut self, now: SearchTrail, led: Option<BlockId>) {
+    pub(crate) fn advance(&mut self, now: SearchTrail, led: Option<BlockId>) -> Looked {
         let was = std::mem::replace(&mut self.seen, now);
+        let begins = now.begun != was.begun && now.begun.is_some();
+        let gave_up = now.aborts != was.aborts;
+        let shown = self.blocks.clone();
         if now.clears != was.clears {
-            self.blocks.clear();
-            self.before = self.before.take().map(|_| Blocks::new());
+            self.close_all();
         }
-        if now.begun != was.begun && now.begun.is_some() {
+        if begins {
             self.before = Some(self.blocks.clone());
         } else if let Some(before) = &self.before
-            && (now.patterns, now.aborts) != (was.patterns, was.aborts)
+            && (now.patterns != was.patterns || gave_up)
         {
             self.blocks.clone_from(before);
         }
         if now.begun.is_none() {
             self.before = None;
         }
-        if let Some(id) = led {
-            self.blocks.entry(id.clone()).or_insert(id);
+        let anew = now.begun.is_some() && (begins || now.patterns != was.patterns);
+        let mut newly = false;
+        if let Some(id) = &led
+            && !self.has(id)
+        {
+            newly = anew || shown == self.blocks;
+            let name = (self.reloads, id.clone());
+            self.blocks.insert(id.clone(), name);
         }
+        Looked {
+            newly,
+            anew,
+            accepted: was.begun.is_some() && now.begun.is_none() && !gave_up && led.is_some(),
+            led,
+        }
+    }
+
+    fn close_all(&mut self) {
+        self.blocks.clear();
+        if let Some(before) = &mut self.before {
+            before.clear();
+        }
+    }
+
+    /// Another document is shown: none of its blocks is open.
+    pub(crate) fn forget(&mut self) {
+        self.close_all();
+    }
+
+    /// What tells these blocks from any others in the layout of a text and
+    /// of its reloads.
+    pub(crate) fn mark(&self) -> u64 {
+        mark_of(&self.blocks)
+    }
+
+    /// [`Self::mark`] of the blocks that were open when the search in
+    /// progress began.
+    fn mark_before(&self) -> u64 {
+        self.before.as_ref().map_or(0, mark_of)
+    }
+
+    /// Whether more blocks are open than were when the search in progress
+    /// began.
+    pub(crate) fn has_more(&self) -> bool {
+        self.before
+            .as_ref()
+            .is_some_and(|before| *before != self.blocks)
+    }
+
+    /// Whether `search.clear` has run since the view last looked: `clears` is
+    /// how many times it has.
+    pub(crate) fn is_cleared(&self, clears: u64) -> bool {
+        self.seen.clears != clears
+    }
+
+    /// The text `old` was reloaded as `new`: a block stays open as the one
+    /// with the same source, of several the one in the same place in their
+    /// order, and one that was edited as the one that has its lines. One that
+    /// is gone is forgotten.
+    pub(crate) fn re_anchor(&mut self, old: &Document, new: &Document) {
+        self.reloads += 1;
+        if self.blocks.is_empty() && self.before.as_ref().is_none_or(Blocks::is_empty) {
+            return;
+        }
+        let places = ReAnchor::new(&old.text, &new.text, &[], &[]);
+        for blocks in std::iter::once(&mut self.blocks).chain(&mut self.before) {
+            *blocks = std::mem::take(blocks)
+                .into_iter()
+                .filter_map(|(id, name)| Some((again(old, new, &places, &id)?, name)))
+                .collect();
+        }
+    }
+}
+
+fn mark_of(blocks: &Blocks) -> u64 {
+    if blocks.is_empty() {
+        return 0;
+    }
+    let mut names: Vec<&Name> = blocks.values().collect();
+    names.sort_unstable();
+    let mut hasher = DefaultHasher::new();
+    names.hash(&mut hasher);
+    hasher.finish()
+}
+
+/// The blocks of `document` with no blocks in them, in order, with their
+/// sources.
+fn leaves(document: &Document) -> Vec<(&BlockId, Range<usize>)> {
+    let mut found = Vec::new();
+    let mut stack: Vec<_> = document.blocks.iter().rev().collect();
+    while let Some(block) = stack.pop() {
+        if block.children.is_empty() {
+            let source = block.source.start.offset..block.source.end.offset;
+            found.push((&block.id, source));
+        }
+        stack.extend(block.children.iter().rev());
+    }
+    found
+}
+
+/// The block `id` of `old` in `new`; see [`Opened::re_anchor`].
+fn again(old: &Document, new: &Document, places: &ReAnchor<'_>, id: &str) -> Option<BlockId> {
+    let (was, is) = (old.text.text(), new.text.text());
+    let (then, now) = (leaves(old), leaves(new));
+    let at = then.iter().position(|(of, _)| *of == id)?;
+    let source = then[at].1.clone();
+    let text = &was[source.clone()];
+    let same = |source: &Range<usize>| was[source.clone()] == *text;
+    let twins = then.iter().filter(|(_, source)| same(source)).count();
+    let before = then[..at].iter().filter(|(_, source)| same(source)).count();
+    let mut found = now.iter().filter(|(_, source)| is[source.clone()] == *text);
+    if found.clone().count() == twins {
+        return found.nth(before).map(|(id, _)| (*id).clone());
+    }
+    // Edited, or one of the same came or went.
+    let lines = std::iter::once(0).chain(text.match_indices('\n').map(|(at, _)| at + 1));
+    let known = |source: &str| then.iter().any(|(_, of)| was[of.clone()] == *source);
+    lines
+        .filter(|at| *at < text.len())
+        .filter_map(|at| block_at(new, places.character(source.start + at)?))
+        .find(|(id, source)| {
+            let now = &is[source.clone()];
+            (now == text || !known(now)) && pathlamp_core::is_diagram(new, id)
+        })
+        .map(|(id, _)| id.to_owned())
+}
+
+/// Where the area stood before the view followed a search.
+pub(crate) struct Stood {
+    top: usize,
+    /// In the cursor mode, which a search stays in.
+    place: Option<HeldPlace>,
+}
+
+impl DocView {
+    pub(crate) fn stood(&mut self) -> Stood {
+        Stood {
+            top: self.global_top(),
+            place: self.column.and_then(|_| self.place_to_keep(None)),
+        }
+    }
+
+    /// Has the blocks that are open found again in `new`, a reload of the
+    /// document shown.
+    pub(crate) fn reopen_in(&mut self, new: &Document) {
+        let other = self.other.as_ref().filter(|_| self.written);
+        let old = other.map(|other| other.document.clone());
+        if let Some(old) = old.or_else(|| self.shown.clone()) {
+            self.opened.re_anchor(&old, new);
+        }
+    }
+
+    /// The block at `at` in `document`, the one shown when `None`, if it is
+    /// one that is drawn.
+    pub(crate) fn drawable_at(&self, document: Option<&Document>, at: usize) -> Option<BlockId> {
+        let document = document.or(self.shown.as_deref())?;
+        let (id, _) = block_at(document, at)?;
+        pathlamp_core::is_diagram(document, id).then(|| id.to_owned())
+    }
+
+    /// The first row of the block that the cursor's row is of.
+    fn block_row(&self) -> Option<usize> {
+        let block = &self.layout.lines.get(self.cursor)?.block;
+        let above = self.layout.lines[..self.cursor].iter().rev();
+        let within = above.take_while(|row| row.block == *block && !row.runs.is_empty());
+        Some(self.global_cursor() - within.count())
+    }
+
+    /// The top that the screen keeps, of `rows` rows from `top`, now that the
+    /// cursor is on a match in the block that `looked` says: where the block
+    /// was opened on that screen and the match fits below its first row, or
+    /// where an accepted match is on it already.
+    pub(crate) fn top_kept(&self, looked: &Looked, top: usize, rows: usize) -> Option<usize> {
+        let id = looked.led.as_ref()?;
+        let block = &self.layout.lines.get(self.cursor)?.block;
+        if block != id || !self.drawings.contains_key(id) {
+            return None;
+        }
+        let on_screen = |row: usize| (top..top + rows).contains(&row);
+        let begins = looked.accepted || self.block_row().is_some_and(on_screen);
+        (begins && on_screen(self.global_cursor())).then_some(top)
+    }
+
+    /// The row of the drawing to put the cursor on when the open block it is
+    /// in is drawn again: as far down in the frame as it is now.
+    fn row_when_drawn(&self) -> Option<usize> {
+        let row = self.layout.lines.get(self.cursor)?;
+        let opened = self.opened.has(&row.block) && self.drawings.contains_key(&row.block);
+        if !opened || markup_only(row) {
+            return None;
+        }
+        (self.global_cursor() - self.block_row()?).checked_sub(1)
+    }
+}
+
+/// What [`ViewState::follow_opened`] leaves for the view to go to the match.
+#[derive(Default)]
+pub(crate) struct Lead {
+    /// The top of the screen the search goes on from, as far as the block it
+    /// has led into is to stay on it ([`DocView::top_kept`]).
+    pub(crate) top: Option<usize>,
+    /// Whether the area was laid out again.
+    pub(crate) changed: bool,
+}
+
+/// Where the view goes in the cursor mode, and with what: see
+/// [`crate::view::follow`].
+pub(crate) struct Going<'a> {
+    pub(crate) moved: &'a mut Option<Searched>,
+    /// The place the search began at, to be shown first.
+    pub(crate) began: &'a mut Option<(Origin, usize)>,
+    pub(crate) kept: &'a mut Option<Kept>,
+    /// Where the session has the search begin.
+    pub(crate) start: Option<Pos>,
+}
+
+impl ViewState {
+    /// Lays the area out with the blocks that are open now as their source
+    /// and the others drawn; whether that is another layout. Only the blocks
+    /// that change are measured. The place is the caller's.
+    fn lay_out_opened(&mut self) -> bool {
+        let area = self.area();
+        let drawings = area.opened.closed(&area.drawings);
+        if area.options.drawings == drawings {
+            return false;
+        }
+        let width = self.size().map(|_| self.document_width());
+        let area = self.area_mut();
+        let kept = area.kept_but_drawings(&drawings);
+        area.options.drawings = drawings;
+        area.lay_out_keeping(width, kept);
+        true
+    }
+
+    /// Lays the area out with the blocks that the searches have opened and
+    /// closed (`looked`), in `rows` rows, before the view goes to the match.
+    /// `stood` is where it stood, in the same text.
+    pub(crate) fn follow_opened(
+        &mut self,
+        looked: &Looked,
+        stood: Option<Stood>,
+        going: Going<'_>,
+        rows: usize,
+    ) -> Lead {
+        let Going {
+            moved,
+            began,
+            kept,
+            start,
+        } = going;
+        let origin = moved.and_then(|moved| moved.origin);
+        let mut top = None;
+        let mut changed = false;
+        if let Some((origin, start)) = origin.zip(start).filter(|_| looked.anew && looked.newly) {
+            // Whatever the letters before have led to, the screen is the one
+            // the search began on.
+            let (origin, again) = self.origin_drawn(origin, start, rows);
+            changed |= again;
+            if let Some(moved) = moved {
+                moved.origin = Some(origin);
+            }
+            if let Some((began, _)) = began {
+                *began = origin;
+            }
+            top = Some(origin.top());
+        } else if looked.newly || looked.accepted {
+            top = stood.as_ref().map(|stood| stood.top);
+        }
+        changed |= self.lay_out_opened();
+        if changed && kept.is_some() {
+            let origin = moved.and_then(|moved| moved.origin);
+            let hscroll = self.area().hscroll;
+            if looked.anew {
+                *began = began.or(origin.map(|origin| (origin, hscroll)));
+            } else if let Some(place) = stood.and_then(|stood| stood.place) {
+                self.area_mut().show_again(place, rows);
+                *kept = self.area().keep_for_search(*moved);
+            }
+        }
+        Lead { top, changed }
+    }
+
+    /// `origin` with the rows it has while the blocks that the search in
+    /// progress has opened are drawn, and whether the area was laid out for
+    /// that and shows it.
+    fn origin_drawn(&mut self, origin: Origin, start: Pos, rows: usize) -> (Origin, bool) {
+        let area = self.area_mut();
+        if area.counts_with(&origin, area.opened.mark_before()) {
+            return (origin, false);
+        }
+        let before = area.opened.before.clone().unwrap_or_default();
+        let blocks = std::mem::replace(&mut area.opened.blocks, before);
+        let hscroll = area.hscroll;
+        self.lay_out_opened();
+        let origin = self.show_origin(origin, start, hscroll, rows);
+        self.area_mut().opened.blocks = blocks;
+        (origin, true)
+    }
+}
+
+/// Draws the blocks again that are open, once `search.clear` has run: the
+/// cursor stays on its text, or in its block, and on its row of the screen.
+/// The session is where it was, also when the cursor mode has no character of
+/// a drawing to be on.
+pub(crate) fn clear(session: &mut Session) {
+    let clears = session.search_trail().clears;
+    let view = view_state(session);
+    if !view.area().opened.is_cleared(clears) {
+        return;
+    }
+    let position = view.active().position();
+    let told = view.reported == position;
+    let drawn = view.area().row_when_drawn();
+    let focus = view.area().focus.clone();
+    let [mut area, _] = view.places_to_keep();
+    if let Some(place) = area.as_mut().filter(|_| drawn.is_some()) {
+        place.held.drawn = drawn;
+    }
+    let opened = &mut view.area_mut().opened;
+    opened.seen.clears = clears;
+    opened.close_all();
+    if !view.lay_out_opened() {
+        return;
+    }
+    view.show_again([area, None]);
+    view.area_mut().focus = focus;
+    if told && !view.dir_shown() {
+        let position = view.active().position();
+        view.reported = position.map(|position| position.rows_untold());
     }
 }
 

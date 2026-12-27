@@ -124,8 +124,9 @@ pub(crate) fn paint(view: &ViewState, buffer: &mut Buffer, left: u16, rows: u16)
     }
     let area = view.area();
     // A match in a diagram's code is in no cell of its drawing.
-    let found =
-        |index, offset| (marked(&view.marks, offset) && !area.is_drawn(index)).then_some(());
+    // Its frame stands for the fences, which are not to be seen either.
+    let is_drawn = |index: usize| area.is_a_drawing(&area.layout.lines[index].block);
+    let found = |index, offset| (marked(&view.marks, offset) && !is_drawn(index)).then_some(());
     paint_source(view, buffer, left, rows, found, |cell, ()| {
         cell.modifier.insert(Modifier::REVERSED);
     });

@@ -57,6 +57,25 @@ pub(crate) struct Shape {
     written: bool,
     /// [`DocView::block_mode_changes`].
     block_modes: usize,
+    /// The blocks a search has open ([`crate::opened::Opened::mark`]).
+    opened: u64,
+}
+
+impl Shape {
+    /// The mark of the blocks that are open.
+    pub(crate) fn opened(self) -> u64 {
+        self.opened
+    }
+
+    /// This shape with the blocks open that `opened` is the mark of. Only
+    /// markdown has any, whose rows are the same whether lines wrap or not.
+    pub(crate) fn with_opened(self, opened: u64) -> Shape {
+        Shape {
+            opened,
+            wrap_lines: true,
+            ..self
+        }
+    }
 }
 
 /// Where the cursor stood in a view before a new layout: its row, counted
@@ -209,6 +228,7 @@ impl DocView {
             formatted: self.options.format.is_some(),
             written: self.written,
             block_modes: self.block_mode_changes,
+            opened: self.opened.mark(),
         }
     }
 
