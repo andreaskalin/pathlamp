@@ -244,6 +244,23 @@ fn plain_text(spans: &[Span]) -> String {
     spans
         .iter()
         .map(|s| {
+/// The most cells without text at the ends of a table's rows, for each byte
+/// of the table, that its rows are filled up with. A header of very many
+/// columns over very many rows `|x` is a small file that misses their
+/// product. An ordinary table is far below: with ten columns, all its rows
+/// may be `|x`.
+const FILLED_PER_BYTE: usize = 8;
+
+/// The cells of the table row `node` up to the last with content; at least
+/// one, so that no row is without cells.
+fn written_cells(node: Node<'_>) -> usize {
+    node.children()
+        .enumerate()
+        .filter(|(_, cell)| cell.first_child().is_some())
+        .last()
+        .map_or(1, |(i, _)| i + 1)
+}
+
             if s.children.is_empty() {
                 s.text.clone()
             } else {
@@ -438,16 +455,18 @@ impl<'t> Ctx<'t> {
             block.spans = self.spans(node, range);
         }
         if let BlockKind::Table { widths, .. } = &mut block.kind {
-            block.rows = self.rows(node);
+            block.rows = self.rows(node, range.end.offset - range.start.offset);
             *widths = natural_widths(&block.rows, widths_len(node));
         }
         Some(block)
     }
 
-    /// The rows of a table `node`: header first, each cell the inline spans
-    /// of its content. A cell has no block of its own; its spans lie between
-    /// its first source byte (just after the pipe) and the start of the next
-    /// cell, or the end of the row.
+    /// The rows of a table `node` of `bytes` bytes: header first, each cell
+    /// the inline spans of its content. A cell has no block of its own; its
+    /// spans lie between its first source byte (just after the pipe) and the
+    /// start of the next cell, or the end of the row. comrak fills every row
+    /// up to the table's columns, and so are they here, unless that takes
+    /// more than [`FILLED_PER_BYTE`].
     ///
     /// comrak counts the columns of every row from where the header starts,
     /// so all of a row's are off by as much as it starts elsewhere (see
@@ -455,11 +474,22 @@ impl<'t> Ctx<'t> {
     /// unescaped pipes. Where comrak's cell does not start there, or its
     /// spans come out unsound, the cell is one text span of its own source
     /// (`\|` read as `|`).
-    fn rows(&self, node: Node<'_>) -> Vec<Vec<Vec<Span>>> {
+    fn rows(&self, node: Node<'_>, bytes: usize) -> Vec<Vec<Vec<Span>>> {
+        let columns = widths_len(node);
+        let written: Vec<usize> = node.children().skip(1).map(written_cells).collect();
+        let missing: usize = written
+            .iter()
+            .map(|cells| columns.saturating_sub(*cells))
+            .sum();
+        let fill = missing <= FILLED_PER_BYTE * bytes;
+        let body = written
+            .into_iter()
+            .map(|cells| if fill { columns } else { cells });
         let around = self.around(node);
         let table = node.data().sourcepos.start.column;
         node.children()
-            .map(|node| {
+            .zip([columns].into_iter().chain(body))
+            .map(|(node, cells)| {
                 let row = self.row(node, table, &around);
                 node.children()
                     .enumerate()
@@ -501,6 +531,7 @@ impl<'t> Ctx<'t> {
             return Vec::new();
         };
         let within = Range {
+                    .take(cells)
             start: self.pos(start),
             end: self.pos(row.cells.get(i + 1).map_or(row.end, |next| next.start)),
         };
