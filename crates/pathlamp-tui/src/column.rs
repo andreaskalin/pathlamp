@@ -106,19 +106,18 @@ pub(crate) fn places_in(layout: &Layout, index: usize) -> impl Iterator<Item = L
         .filter(move |unit| text && unit.width > 0)
 }
 
-/// Whether the source offset `at` is in a block of `document` and not in
-/// the space between two, at any depth.
-fn in_a_block(document: &Document, at: usize) -> bool {
+/// The id and the source of the block of `document` with no blocks in it
+/// that the offset `at` is in, at any depth; `None` in the space between two. The blocks are in
+/// the order of the source, so a few of each level are looked at.
+pub(crate) fn block_at(document: &Document, at: usize) -> Option<(&str, Range<usize>)> {
     let mut blocks = &document.blocks;
     loop {
         let after = blocks.partition_point(|block| block.source.start.offset <= at);
-        let Some(last) = after.checked_sub(1) else {
-            return false;
-        };
-        let block = &blocks[last];
-        let within = at < block.source.end.offset || at == block.source.start.offset;
+        let block = &blocks[after.checked_sub(1)?];
+        let source = block.source.start.offset..block.source.end.offset;
+        let within = at < source.end || at == source.start;
         if !within || block.children.is_empty() {
-            return within;
+            return within.then_some((block.id.as_str(), source));
         }
         blocks = &block.children;
     }
@@ -176,7 +175,7 @@ impl DocView {
         let at = stands_at(index)?;
         let source = self.text.as_ref()?;
         let empty = at < source.text().len() && source.line_around(at).is_empty();
-        let shown = empty && in_a_block(self.shown.as_deref()?, at);
+        let shown = empty && block_at(self.shown.as_deref()?, at).is_some();
         (shown && stands_at(index + 1) != Some(at)).then_some(at)
     }
 

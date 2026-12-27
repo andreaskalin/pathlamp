@@ -24,13 +24,17 @@
 //! The rows of a drawing all lead to the whole code of the block, and no
 //! cell of them is a character of it. So what is painted by source
 //! offset, the colours of the code and the matches of a search, is not
-//! painted on them ([`DocView::is_drawn`]).
+//! painted on them ([`DocView::is_drawn`]). For the same reason a selection
+//! has all of a drawing or nothing ([`DocView::with_drawings`]).
+
+use std::ops::Range;
 
 use pathlamp_core::{Document, Session};
 use pathlamp_layout::{BlockId, Drawings};
 
+use crate::column::block_at;
 use crate::mouse::markup_only;
-use crate::view::{DocView, ViewState, view_state};
+use crate::view::{DocView, ViewState, line_width, run_width, view_state};
 
 /// What the turn has done for drawings.
 #[derive(Default)]
@@ -124,8 +128,55 @@ impl DocView {
     /// Whether layout line `index` is a row of a drawing.
     pub(crate) fn is_drawn(&self, index: usize) -> bool {
         let line = self.layout.lines.get(index);
-        line.is_some_and(|line| {
-            self.options.drawings.contains_key(&line.block) && !markup_only(line)
+        line.is_some_and(|line| self.is_a_drawing(&line.block) && !markup_only(line))
+    }
+
+    /// Whether the block `id` is shown as a drawing now, and not as its
+    /// source: the one place that decides.
+    pub(crate) fn is_a_drawing(&self, id: &str) -> bool {
+        self.options.drawings.contains_key(id)
+    }
+
+    /// The columns of the bottom of the frame on layout line `index`, when
+    /// it is a drawing's whose block has no closing fence, and where that
+    /// block ends: the row then stands for no source, so nothing painted by
+    /// source offset finds it.
+    pub(crate) fn unfenced_bottom(&self, index: usize) -> Option<(Range<usize>, usize)> {
+        let line = self.layout.lines.get(index)?;
+        let shows_source = || self.layout.map.units(index).next().is_some();
+        if !self.is_a_drawing(&line.block) || shows_source() {
+            return None;
+        }
+        let frame = line.runs.iter().position(|run| run.class == "code.frame")?;
+        let left = line.runs[..frame].iter().map(run_width).sum();
+        Some((left..line_width(line), line.source.end.offset))
+    }
+
+    /// The source of the block shown as a drawing that `at` is in, its
+    /// fences included; `None` anywhere else. Asked of the document, not of
+    /// the layout, which may not hold the block.
+    fn drawing_at(&self, at: usize) -> Option<Range<usize>> {
+        if self.options.drawings.is_empty() {
+            return None;
+        }
+        let (id, source) = block_at(self.shown.as_deref()?, at)?;
+        (self.is_a_drawing(id) && source.contains(&at)).then_some(source)
+    }
+
+    /// `range` with the whole of each drawing it has a part of, as `whole`
+    /// makes it of the drawing's source. A drawing between its ends is in it
+    /// already, so only those at the ends are looked for. An empty range has
+    /// a part of the drawing it is in.
+    pub(crate) fn with_drawings(
+        &self,
+        range: Range<usize>,
+        whole: impl Fn(Range<usize>) -> Range<usize>,
+    ) -> Range<usize> {
+        let last = range.end.saturating_sub(1).max(range.start);
+        let touched = [range.start, last].into_iter();
+        let touched = touched.filter_map(|at| self.drawing_at(at)).map(whole);
+        touched.fold(range, |all, drawing| {
+            all.start.min(drawing.start)..all.end.max(drawing.end)
         })
     }
 }

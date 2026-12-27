@@ -40,6 +40,11 @@
 //!   source and contributes the empty range at the offset it stands
 //!   for, which the selection remembers for its ends: one by rows of
 //!   spacers alone is empty, and `sel.get` and `sel.yank` say so.
+//! * **A drawing is selected whole** ([`crate::drawings`]): a range that
+//!   has any of the source of a block shown as one has all of it, fences
+//!   included, and by lines the whole lines it is on. The ends stay where
+//!   they were put, so the range is theirs again once the block is shown
+//!   as its source, or the free end has left it ([`DocView::range_of`]).
 //! * **Blank rows are marked.** A blank row ([`DocView::empty_row`])
 //!   from the first to the last row of a selection, the rows of its
 //!   ends and of the cursor included for one made in the mode, shows
@@ -233,6 +238,12 @@ impl Source {
             .expect("an index from line_index is a line")
     }
 
+    /// The bytes of the lines `range` is on, without the last one's
+    /// terminator.
+    pub(crate) fn lines_around(&self, range: &Range<usize>) -> Range<usize> {
+        self.line_around(range.start).start..self.line_around(range.end).end
+    }
+
     /// `end`, or when a line's text ends there, the end of that line's
     /// terminator.
     fn terminated(&self, end: usize) -> usize {
@@ -397,8 +408,31 @@ impl DocView {
     }
 
     /// The source range `selection` covers with its free end at `free`
-    /// (a spacer when `free_spacer`).
+    /// (a spacer when `free_spacer`): what is between its ends, with the
+    /// whole of each drawing it has a part of, by rows the whole lines the
+    /// drawing is on. Asked for every frame and every step of a drag.
     fn range_of(
+        &self,
+        source: &Source,
+        selection: &Selection,
+        free: (usize, bool),
+    ) -> Range<usize> {
+        let range = self.between_ends(source, selection, free);
+        if range.is_empty() {
+            return range;
+        }
+        self.with_drawings(range, |drawing| match selection.mode {
+            Mode::Char => drawing,
+            Mode::Line => {
+                let lines = source.lines_around(&drawing);
+                lines.start..source.terminated(lines.end)
+            }
+        })
+    }
+
+    /// The source range between the ends of `selection`, with its free end
+    /// at `free` (a spacer when `free_spacer`), drawings or not.
+    fn between_ends(
         &self,
         source: &Source,
         selection: &Selection,
@@ -598,6 +632,14 @@ impl DocView {
         let source = self.text.as_ref()?;
         let range = self.range_of(source, selection, self.free(selection));
         (selection.mode == Mode::Char || !range.is_empty()).then_some(range)
+    }
+
+    /// The source range between the ends of the selection: what `sel.set`
+    /// makes the same selection of, whatever is shown as a drawing.
+    pub(crate) fn selected_ends(&self) -> Option<Range<usize>> {
+        let selection = self.selection.as_ref()?;
+        let source = self.text.as_ref()?;
+        Some(self.between_ends(source, selection, self.free(selection)))
     }
 
     /// Where the column cursor goes when a copy ends the cursor mode, as in
@@ -958,7 +1000,10 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              part of it), sanitised as `doc.text` returns it for that \
              range: the offsets are the source's, a control or bidi \
              character is its visible replacement; in the record view the \
-             values' parts, one per line, as `sel.start` says. Error 1002 \
+             values' parts, one per line, as `sel.start` says. A selection \
+             that has any of the source of a block shown as a drawing \
+             (`view.draw`) has the block's whole source, fences included, \
+             and by lines the whole lines it is on. Error 1002 \
              (sel.none) without a selection.",
         ),
         |context: &mut Context<'_, ViewState>, _: NoParams| {
@@ -1107,6 +1152,10 @@ pub(crate) fn paint(view: &ViewState, buffer: &mut Buffer, left: u16, rows: u16)
     let area = view.area();
     let Some(range) = area.selected() else { return };
     let overlay = view.theme.resolve("selection");
+    let mark = |cell: &mut ratatui::buffer::Cell| {
+        let merged = overlaid(theme_style(cell), &overlay);
+        cell.set_style(cell_style(&merged));
+    };
     if let Some(record) = area.record_view() {
         // The record is drawn from its first line, unscrolled.
         for (line, unit) in record_places(&record.layout, usize::from(rows)) {
@@ -1119,8 +1168,7 @@ pub(crate) fn paint(view: &ViewState, buffer: &mut Buffer, left: u16, rows: u16)
             for dx in 0..u16::try_from(unit.width).unwrap_or(0) {
                 let at = left.saturating_add(x).saturating_add(dx);
                 if let Some(cell) = buffer.cell_mut((at, y)) {
-                    let merged = overlaid(theme_style(cell), &overlay);
-                    cell.set_style(cell_style(&merged));
+                    mark(cell);
                 }
             }
         }
@@ -1137,8 +1185,7 @@ pub(crate) fn paint(view: &ViewState, buffer: &mut Buffer, left: u16, rows: u16)
             && area.empty_row(index)
             && let Some(cell) = area.empty_cell(buffer, left, rows, index)
         {
-            let merged = overlaid(theme_style(cell), &overlay);
-            cell.set_style(cell_style(&merged));
+            mark(cell);
         }
     }
     crate::search_marks::paint_cells(
@@ -1147,11 +1194,25 @@ pub(crate) fn paint(view: &ViewState, buffer: &mut Buffer, left: u16, rows: u16)
         left,
         rows,
         |offset| range.contains(&offset),
-        |cell| {
-            let merged = overlaid(theme_style(cell), &overlay);
-            cell.set_style(cell_style(&merged));
-        },
+        mark,
     );
+    let avail = usize::from(buffer.area.width.saturating_sub(left));
+    for (y, index) in (0..rows).zip(area.top..area.layout.lines.len()) {
+        let Some((frame, end)) = area.unfenced_bottom(index) else {
+            continue;
+        };
+        if !(range.start < end && end <= range.end) {
+            continue;
+        }
+        let columns = area.shown_columns(&area.layout.lines[index], avail);
+        for (col, x) in columns.into_iter().flatten().zip(left..) {
+            if frame.contains(&col)
+                && let Some(cell) = buffer.cell_mut((x, y))
+            {
+                mark(cell);
+            }
+        }
+    }
 }
 
 #[cfg(test)]

@@ -372,6 +372,12 @@ Selecting and copying work in the record view (`x`) too: a selection
 there covers the values only, never the column names, and `y` copies
 the selected part of each value, one per line.
 
+A diagram that is shown as a drawing is selected as a whole. As soon as the
+selection touches it, by keys or with the mouse, it is highlighted with its
+frame, and what is copied is the text it was drawn from, the lines with the
+fences included, so that what you paste is a diagram again. `Y` on a drawing
+copies that text too.
+
 <!-- keys: cursor -->
 | Key | What it does | Command |
 | --- | --- | --- |
