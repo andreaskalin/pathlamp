@@ -39,9 +39,11 @@ defaults:
 
 env:
   # The shared runners of the earlier CI ran out of disk (pipelines 9
-  # and 10): no incremental caches, and line tables only in test binaries.
+  # and 10), and GitHub's did on 2026-12-27 with 1,112 test programs: no
+  # incremental caches, and no debug information or symbols in them.
   CARGO_INCREMENTAL: "0"
-  CARGO_PROFILE_DEV_DEBUG: "line-tables-only"
+  CARGO_PROFILE_DEV_DEBUG: "0"
+  CARGO_PROFILE_TEST_STRIP: "symbols"
 
 # A job that hangs is ended after 75 minutes, the one on an Intel Mac after
 # 120; the slowest of the others took 29 on 2026-12-20. `publish` has no such limit: crates.io may make the first one

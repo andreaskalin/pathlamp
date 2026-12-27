@@ -465,7 +465,8 @@ mod tests {
                 variables,
                 [
                     ("CARGO_INCREMENTAL", "0"),
-                    ("CARGO_PROFILE_DEV_DEBUG", "line-tables-only"),
+                    ("CARGO_PROFILE_DEV_DEBUG", "0"),
+                    ("CARGO_PROFILE_TEST_STRIP", "symbols"),
                 ]
             );
         }

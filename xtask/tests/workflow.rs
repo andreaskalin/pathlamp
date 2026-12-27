@@ -225,15 +225,13 @@ fn linux_glibc_runs_the_smoke_after_the_suite() {
 }
 
 /// The shared runners of the earlier CI ran out of disk (pipelines 9
-/// and 10).
+/// and 10), and so did GitHub's.
 #[test]
-fn the_builds_keep_no_incremental_caches_and_line_tables_only() {
+fn the_builds_keep_no_incremental_caches_no_debug_information_and_no_symbols() {
     let env = file()["env"].clone();
     assert_eq!(env["CARGO_INCREMENTAL"].as_str(), Some("0"));
-    assert_eq!(
-        env["CARGO_PROFILE_DEV_DEBUG"].as_str(),
-        Some("line-tables-only")
-    );
+    assert_eq!(env["CARGO_PROFILE_DEV_DEBUG"].as_str(), Some("0"));
+    assert_eq!(env["CARGO_PROFILE_TEST_STRIP"].as_str(), Some("symbols"));
 }
 
 #[test]
