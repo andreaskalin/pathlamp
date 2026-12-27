@@ -15,16 +15,18 @@ picture-output (not called by the viewer yet), mermaid-diagrams,
 markdown-as-written, format-choice-kept, diagram-arrows, mermaid-copy,
 mermaid-source, markdown-source-colours.
 
-**In progress: formulas-in-the-model** (5 pts), branch of that name in
-`../pathlamp-wt/formulas`. Implemented, reviewed twice with 70 million random texts:
-no text is lost now; the tests are exact (`c3a94aa0`, 61 million texts); `red` 18 of 18 up to
-`a1393140`. Since 06:45 the implementer mends the second review's findings (a table
-row of very many cells that start with `[^` takes quadratic time; the safety net gives up
-more formulas than it must for two kinds of row), merges `main` (conflict in the layout's
-`code.rs`: `code_line` uses `fence_of`) and gives formulas their classes in the source view.
-Then: read the diff, `red` for the new red commits, `ci`, merge, ticks. Accepted:
-`H$_2$O` and `2$\times$3` hold no formula, `$5 - 6$` does. Found beside it, in release 5:
-parser-panic-ends-nothing and code-spans-after-an-open-one, both faults of comrak 1.4.
+**Waits for its `ci`: formulas-in-the-model** (5 pts), branch of that name in
+`../pathlamp-wt/formulas`. All findings of two reviews are mended, `red` 21 of 21, `main`
+merged in; the `ci` runs at `45e1eaa7` since 07:48. Then: merge with `--no-ff`, tick the story
+with "As built" and "Verified", a demo, the binary, the turn. For the story file: the rule is
+in `docs/architecture.md`; the text is parsed again with an image of each formula in its
+place, and a net reads a paragraph as text where that would lose any; a table row that
+starts with `[^` or a fence's marks holds no formula with a bracket or a backtick;
+`H$_2$O` and `2$\times$3` hold none, `$5 - 6$` does. Fuzzed with more than 170 million texts.
+Found beside it, in release 5: parser-panic-ends-nothing, code-spans-after-an-open-one.
+
+**In progress: tex-colours** (3 pts), `../pathlamp-wt/tex-colours`, on top of
+formulas-in-the-model: the contract is in; since 07:48 an opus test writer.
 
 **In progress: pictures-in-the-viewer** (5 pts), `../pathlamp-wt/pictures-view`:
 implemented (`2ec92fd3`; 7,552 tests, the PTY tests twenty times), the loop's diff read,
