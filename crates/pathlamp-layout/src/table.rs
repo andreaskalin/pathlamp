@@ -102,11 +102,18 @@
 //! * The cap is the widest column's width, halved until the padding is
 //!   within the bound. It is never less than [`FLOOR_CAP`], nor so narrow
 //!   that a row does not fill the layout width: a wide cell between short
-//!   ones is wrapped at a screenful, not in a thin column. The further
-//!   lines of a wrapped row count as padding too, with [`EMPTY_CELL`] more
-//!   for each cell, so that a wide cell beside very many columns is not
-//!   wrapped into more than it saves: where no cap is within the bound, it
-//!   is the one with the least padding.
+//!   ones is wrapped at a screenful, not in a thin column.
+//! * The further lines of a wrapped row count as padding too, about as many
+//!   cells as they take bytes, so that a wide cell beside very many columns
+//!   is not wrapped into more than it saves. A narrower cap saves padding in
+//!   every row and costs further lines: where no halving is within the bound,
+//!   the width at which the two are equal is tried as well, and the cap is
+//!   the one of all these with the least padding.
+//! * In the further lines, more than [`SEPARATE_CELLS`] empty cells side by
+//!   side are one run of class `table.border`, their blanks and bars, all but
+//!   the last of them. That one is drawn as ever, so a row always ends with
+//!   its padding, and the rule under the header, which ends with its dashes,
+//!   can be told from the header's lines.
 //!
 //! # Measure, plan, rows
 //!
@@ -264,14 +271,23 @@ const FLOOR_CAP: usize = 20;
 /// scrolls has before its columns are capped.
 const PADDING_PER_BYTE: usize = 32;
 
-/// How many cells of padding an empty cell in a further line of a row counts
-/// for: its runs and their classes take about as many bytes, whatever its
-/// width.
+/// How many cells of padding an empty cell with runs of its own in a further
+/// line of a row counts for beside its width: its runs and their classes take
+/// about as many bytes.
 const EMPTY_CELL: usize = 256;
 
 /// The most empty cells side by side in a further line of a row that are drawn
-/// each with runs of its own.
+/// each with runs of its own, as in any other line. One run would be less from
+/// two cells on; but a few for each line cost little, and only very many
+/// columns need it. A table of up to five columns has none that are joined.
 const SEPARATE_CELLS: usize = 4;
+
+/// How many cells of padding a joined empty cell of a further line counts for
+/// beside its width: the bytes of the two blanks around it and of its bar.
+/// Counted as [`EMPTY_CELL`] they gave a cap that is too wide: the layout of a
+/// file of 256 kB, three quarters of it one cell before 16,000 columns, held
+/// 531 bytes for each of the file's, and now 218.
+const JOINED_CELL: usize = "  │".len();
 
 /// The tallest a wrapped row may get before the table scrolls instead:
 /// a row of more than this many lines is too tall to read.
@@ -381,18 +397,21 @@ impl Measure {
 
     /// The cells that are not text in the lines of a table with its columns
     /// capped at `cap`, without those around every cell of a row's first
-    /// line; an empty cell of its further lines counts for [`EMPTY_CELL`]
-    /// more. `rows` has the cells of each row and the width of the widest that
-    /// may be above the cap; none are needed at the width of the widest cell.
+    /// line. Each cell of its further lines counts for more than its width,
+    /// the first [`SEPARATE_CELLS`] of a line for [`EMPTY_CELL`], as if they
+    /// were not joined, and the others for [`JOINED_CELL`]. `rows` has the
+    /// cells of each row and the width of the widest that may be above the cap;
+    /// none are needed at the width of the widest cell.
     fn padding(&self, rows: &[(usize, usize)], cap: usize) -> Padding {
         let mut first = 0;
         // What a further line takes, by the number of its row's cells.
         let mut further = vec![0];
         let mut line = 0;
-        for column in &self.columns {
+        for (c, column) in self.columns.iter().enumerate() {
             let width = column.most.width.min(cap);
             first += width * column.cells;
-            line += width + EMPTY_CELL;
+            let runs = c < SEPARATE_CELLS;
+            line += width + if runs { EMPTY_CELL } else { JOINED_CELL };
             further.push(line);
         }
         let lines = rows
@@ -864,8 +883,11 @@ fn scroll_cap(
     least_padded(measure, &rows, least..widest, most)
 }
 
-/// The width in `caps` to cap the columns of a table at: its end halved until
-/// the padding is at most `most`.
+/// The width in `caps` to cap the columns of a table at: the end of `caps`
+/// halved until the padding is at most `most`. If it never is, the one with
+/// the least padding of these and of the width where the first lines of the
+/// rows, which take more the wider the columns are, and their further lines,
+/// which take less, are equal.
 fn least_padded(
     measure: &Measure,
     rows: &[(usize, usize)],
@@ -1200,6 +1222,16 @@ mod tests {
         let mut rows = vec![(1 + names, wide)];
         rows.extend(vec![(1, 1); records]);
         (Measure { columns, text }, rows)
+    }
+
+    #[test]
+    fn a_joined_cell_of_a_further_line_counts_for_the_bytes_of_its_blanks_and_bar() {
+        // Nine further lines of 100 cells, the first of 100 columns.
+        let (measure, rows) = measured(1000, 99, 0);
+        let separate = SEPARATE_CELLS * EMPTY_CELL;
+        let joined = (100 - SEPARATE_CELLS) * "  │".len();
+        let line = 100 + 99 + separate + joined;
+        assert_eq!(measure.padding(&rows, 100).further, 9 * line);
     }
 
     #[test]
