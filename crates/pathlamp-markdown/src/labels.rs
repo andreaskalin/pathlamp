@@ -104,12 +104,12 @@ fn is_defined(text: &str) -> bool {
     false
 }
 
-/// The characters that can be stand-ins, by their length: neither white
-/// space nor punctuation, and of no use in a text.
-const UNUSUAL: [&[RangeInclusive<char>]; 3] = [
-    &['\u{1}'..='\u{8}', '\u{e}'..='\u{1f}'],
-    &['\u{80}'..='\u{84}', '\u{86}'..='\u{9f}'],
-    &['\u{e000}'..='\u{f8ff}'],
+/// The characters that can be stand-ins, by their length, unless they are
+/// white space: no punctuation, and of no use in a text.
+const UNUSUAL: [RangeInclusive<char>; 3] = [
+    '\u{1}'..='\u{1f}',
+    '\u{80}'..='\u{9f}',
+    '\u{e000}'..='\u{f8ff}',
 ];
 
 /// The unusual characters that can still be taken.
@@ -136,8 +136,8 @@ impl Free {
 
     /// One of `len` bytes, taken now.
     fn next(&mut self, len: usize) -> Option<char> {
-        let mut unusual = UNUSUAL.get(len - 1)?.iter().cloned().flatten();
-        unusual.find(|&c| self.taken.insert(c))
+        let mut unusual = UNUSUAL.get(len - 1)?.clone();
+        unusual.find(|&c| !c.is_whitespace() && self.taken.insert(c))
     }
 }
 
@@ -182,7 +182,7 @@ mod tests {
     /// The net has such a text then.
     #[test]
     fn a_text_with_every_unusual_character_is_left_as_it_is() {
-        let all: String = UNUSUAL[0].iter().cloned().flatten().collect();
+        let all: String = UNUSUAL[0].clone().collect();
         assert!(StandIns::read(&format!("{all}[^\u{c}]:")).is_none());
     }
 }
