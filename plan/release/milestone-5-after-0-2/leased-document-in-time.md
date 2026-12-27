@@ -28,13 +28,15 @@ so that opening or reloading it cannot stop the viewer.
 
 ## Acceptance criteria
 
-- [ ] `doc.open` and a reload of a file whose lease is kept answer within three seconds with an error that names the reason,
+- [x] `doc.open` and a reload of a file whose lease is kept answer within three seconds with an error that names the reason,
       and the viewer goes on; the document that was there stays.
-- [ ] A lease that is given back is waited for, and the document opens without a message.
-- [ ] A pipe that the reader typed opens as before.
+- [x] A lease that is given back is waited for, and the document opens without a message.
+- [x] A pipe that the reader typed opens as before.
 
 ## Execution notes
 
 * **Crates:** pathlamp-core, pathlamp-platform, a little of pathlamp-tui. **Split roles** (P100). After tags-and-ignores-in-bounds, whose test helper
   for leases it uses.
 * **Points:** 2. **Model:** opus.
+
+**Verified 2026-12-27:** 1 red commit proven (23 tests). What one command opens shares two seconds (`regular::with_time_of_its_own`), its settings files included; ten rounds of the timing tests passed. Left as it is: when a plain file takes the place of a typed pipe just before a session that streams opens it, the file is streamed. Full `ci` of the five joined (10daff0e): passed, 12,811 tests.

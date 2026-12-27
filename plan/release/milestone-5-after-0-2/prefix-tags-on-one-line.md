@@ -16,10 +16,12 @@ so that no `tags` file can hold the viewer.
 
 ## Acceptance criteria
 
-- [ ] 200 names on one line of 2 MiB are answered in at most 5 times the time of one name, and at most 5 times that of the same
+- [x] 200 names on one line of 2 MiB are answered in at most 5 times the time of one name, and at most 5 times that of the same
       question for an exact name (so that one name does not become slow for it), with the same candidates as before.
 
 ## Execution notes
 
 * **Crates:** pathlamp-core. **Split roles** (P100). After tags-that-name-one-place.
 * **Points:** 1. **Model:** opus.
+
+**Verified 2026-12-27:** 1 red commit proven (6 tests). 200 names on a line of 2 MiB: 68 to 950 ms before, now 8 to 26 (debug build), at most 2.4 times one name; one pass for all names (`places_alone` in pathlamp-text). Full `ci` of the five joined (10daff0e): passed, 12,811 tests.

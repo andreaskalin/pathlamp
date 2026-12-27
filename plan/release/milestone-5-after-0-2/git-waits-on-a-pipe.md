@@ -56,13 +56,15 @@ so that a file of the project's cannot hold my question, or leave a git behind.
 
 ## Acceptance criteria
 
-- [ ] With a pipe in each of the three places, `git.blame`, `git.diff`, `git.status`, `git.show` and the change marks end
+- [x] With a pipe in each of the three places, `git.blame`, `git.diff`, `git.status`, `git.show` and the change marks end
       within the limit, with an error that says that git was waited for and ended.
-- [ ] After that, after a cancelled job, and after pathlamp is ended by `q`, SIGTERM or SIGHUP while git waits, no git of
+- [x] After that, after a cancelled job, and after pathlamp is ended by `q`, SIGTERM or SIGHUP while git waits, no git of
       its is left.
-- [ ] A git that is slow but gets on is not cut off.
+- [x] A git that is slow but gets on is not cut off.
 
 ## Execution notes
 
 * **Crates:** pathlamp-core, pathlamp-platform. **Split roles** (P100). After git-runs-nothing-of-a-project.
 * **Points:** 3. **Model:** opus.
+
+**Verified 2026-12-27:** 13 red commits proven. The review: some 6,650 random ends, and 1,050 more after the mends: no git was left, and every run that got one signal ended by it. What a user of a Mac gets is linted and tested by CI only, not run yet. Full `ci` of the five joined (10daff0e): passed, 12,811 tests.
