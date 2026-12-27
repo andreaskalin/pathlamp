@@ -27,3 +27,5 @@ mod reload;
 mod sending;
 #[cfg(feature = "pictures")]
 mod shown;
+#[cfg(feature = "pictures")]
+mod walk;
