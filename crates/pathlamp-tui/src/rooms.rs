@@ -130,3 +130,29 @@ fn take_marked(screen: &mut Screen, area: Rect) -> Vec<Rect> {
     }
     parts
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn room(x: i32, y: i32, cols: u16, rows: u16) -> Room {
+        Room {
+            picture: Picture::new(vec![7], u32::from(cols) * 10, u32::from(rows) * 20),
+            x,
+            y,
+            cols,
+            rows,
+        }
+    }
+
+    /// Half a character cannot be drawn, and the terminal would draw the
+    /// whole of it over the picture's first cell.
+    #[test]
+    fn a_wide_character_that_is_half_in_a_room_is_a_blank() {
+        let mut buffer = Buffer::with_lines(["a漢漢b"]);
+        let area = buffer.area;
+        Rooms::new(&[room(2, 0, 2, 1)], area).mark(&mut buffer, (0, 0), 0, 0..6);
+        let symbols: Vec<&str> = buffer.content.iter().map(|cell| cell.symbol()).collect();
+        assert_eq!(symbols, ["a", " ", MARK, MARK, " ", "b"]);
+    }
+}
