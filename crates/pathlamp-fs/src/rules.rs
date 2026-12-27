@@ -20,6 +20,7 @@ use std::io::BufRead;
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, PoisonError};
 
+use globset::Glob;
 use ignore::gitignore::{Gitignore, GitignoreBuilder};
 use ignore::types::Types;
 use ignore::{DirEntry, Match};
@@ -28,7 +29,7 @@ use pathlamp_platform::paths;
 use pathlamp_platform::regular::{Patience, Refusal};
 
 use crate::left_out::{SettingsFiles, leave_out};
-use wildcards::{Name, Wildcards};
+use wildcards::{Name, RegexOf, Wildcards};
 
 /// The ignore files of a directory, the one that wins first.
 const FILES: [&[&str]; 3] = [&[".ignore"], &[".gitignore"], &[".git", "info", "exclude"]];
@@ -245,6 +246,7 @@ const WORTH_A_LOOK_UP: usize = 16;
 const TOO_MANY_OF_A_FILE: &str =
     "has more than 2000 rules with wildcards, of which the first 2000 hold";
 const TOO_MANY_IN_FORCE: &str = "has rules with wildcards after the 4000 that hold at one place";
+const NOT_UNDERSTOOD: &str = "has a rule with wildcards that pathlamp cannot match";
 const COSTLY_LINE: &str = "has a line that is too long or has too many braces";
 
 /// What the files in force at a place have, for which there is a limit.
@@ -292,6 +294,18 @@ impl FileRules {
     /// is not UTF-8. A rule that would cost too much is passed over too,
     /// and the file is noted as left out in part.
     pub(crate) fn of(path: &Path, dir: &Path, text: &[u8], in_force: InForce) -> Option<FileRules> {
+        FileRules::read(path, dir, text, in_force, Glob::regex)
+    }
+
+    /// [`FileRules::of`], with what gives the regular expressions of the
+    /// patterns.
+    fn read(
+        path: &Path,
+        dir: &Path,
+        text: &[u8],
+        in_force: InForce,
+        regex: RegexOf,
+    ) -> Option<FileRules> {
         let mut left_out = None;
         // Those that hold, and whether each has a wildcard.
         let mut lines: Vec<(String, bool)> = Vec::new();
@@ -338,8 +352,9 @@ impl FileRules {
         for run in lines.chunk_by(|(_, one), (_, other)| few || one == other) {
             let matched = !few && (run[0].1 || run.len() < WORTH_A_LOOK_UP);
             let lines = run.iter().map(|(line, _)| line.as_str());
-            if matched || !rules.add_looked_up(lines.clone()) {
-                rules.add_matched(lines);
+            if (matched || !rules.add_looked_up(lines.clone())) && !rules.add_matched(lines, regex)
+            {
+                left_out = Some(NOT_UNDERSTOOD);
             }
         }
         if let Some(why) = left_out {
@@ -364,14 +379,26 @@ impl FileRules {
         true
     }
 
-    /// Adds the rules `lines` to those that are matched one by one.
-    fn add_matched<'a>(&mut self, lines: impl Iterator<Item = &'a str>) {
-        if !matches!(self.runs.last(), Some(Run::Wildcards(_))) {
-            self.runs.push(Run::Wildcards(Wildcards::default()));
+    /// Adds the rules `lines` to those that are matched one by one, and says
+    /// whether all hold. One that is not understood, as another version of
+    /// `globset` may write it another way, is for the crate, but not when
+    /// it would cost much there, or when there are many.
+    fn add_matched<'a>(&mut self, lines: impl Iterator<Item = &'a str>, regex: RegexOf) -> bool {
+        let (mut all, mut for_the_crate) = (true, 0);
+        for line in lines {
+            if !matches!(self.runs.last(), Some(Run::Wildcards(_))) {
+                self.runs.push(Run::Wildcards(Wildcards::default()));
+            }
+            if let Some(Run::Wildcards(rules)) = self.runs.last_mut()
+                && rules.add_rule(line, regex)
+            {
+                continue;
+            }
+            for_the_crate += usize::from(has_wildcard(line));
+            let is_cheap = costly_wildcards(line) == 0 && for_the_crate <= FEW;
+            all &= is_cheap && self.add_looked_up([line].into_iter());
         }
-        if let Some(Run::Wildcards(rules)) = self.runs.last_mut() {
-            lines.for_each(|line| rules.add_rule(line));
-        }
+        all
     }
 
     /// What the last rule for `path` says, if there is one.
@@ -607,6 +634,51 @@ mod tests {
         assert_eq!(beside("*a*b*\n", 98), (true, 4));
         assert_eq!(beside("*a*b*\n", 99), (false, 0));
         assert_eq!(beside("*a\n", 100), (true, 0));
+    }
+
+    /// The rules with an `u` have a regular expression that is not known.
+    /// The cheap one and the plain one hold in their places, and the costly
+    /// one does not, which is said.
+    #[test]
+    fn a_rule_that_is_not_understood_is_for_the_crate_or_said_to_be_left_out() {
+        fn regex(glob: &Glob) -> &str {
+            match glob.glob().contains('u') {
+                true => "(?-u)^\\w$",
+                false => glob.regex(),
+            }
+        }
+        let temp = tempfile::tempdir().unwrap();
+        let dir = pathlamp_platform::paths::canonicalize(temp.path()).unwrap();
+        let path = dir.join(".gitignore");
+        let many = "*x*x*\n".repeat(60);
+        let read = |rules: &str| {
+            let mut untold = Untold::new();
+            let text = format!("{many}{rules}{many}");
+            let in_force = InForce::default();
+            let file = FileRules::read(&path, &dir, text.as_bytes(), in_force, regex).unwrap();
+            let told = untold.take().into_iter().find(|told| told.path == path);
+            (file, told.map(|told| told.why))
+        };
+        let (file, told) = read("*b\n!*ub\nplainu\n*cub\n");
+        assert_eq!(told, None);
+        for (name, decision) in [
+            ("ab", Some(Decision::LeaveOut)),
+            ("aub", Some(Decision::Keep)),
+            ("acub", Some(Decision::LeaveOut)),
+            ("plainu", Some(Decision::LeaveOut)),
+            ("xx", Some(Decision::LeaveOut)),
+            ("w", None),
+        ] {
+            assert_eq!(file.decide(&dir.join(name), false), decision, "{name}");
+        }
+        let (file, told) = read("*b\n!*u*b\n");
+        assert_eq!(told, Some(Refusal::InPart(NOT_UNDERSTOOD)));
+        let decision = file.decide(&dir.join("aub"), false);
+        assert_eq!(decision, Some(Decision::LeaveOut));
+        let (_, told) = read(&"*u\n".repeat(FEW));
+        assert_eq!(told, None);
+        let (_, told) = read(&"*u\n".repeat(FEW + 1));
+        assert_eq!(told, Some(Refusal::InPart(NOT_UNDERSTOOD)));
     }
 
     /// Of many rules, plain ones in a long row are looked up, and the last
