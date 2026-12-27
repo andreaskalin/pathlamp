@@ -56,6 +56,21 @@ so that nothing in a project can hold pathlamp, take its memory or turn off the 
     holds no whole file; no call with `u64::MAX` is left. That it takes little memory has no test: it would need a
     program that watches a file while this grows. A guard has the hash be that of the bytes, in files of about a block.
   * `fs.list` with `ignore=true` reads the rules on the main loop: a story of its own, list-rules-beside-the-loop.
+* **Settled after the second review, 2026-12-27:**
+  * **A name very many times on one line.** For each place of a name the column was counted from the start of the line: 8 MiB of
+    `helper ` on one line, named by a tag, held the main loop for minutes. The time grows with the length of the line only.
+    What is beside it was looked at: `sym.definition`, `sym.search` and `sym.references` check at most 200 candidates, and the
+    symbols of a file come from lines of at most 20,000 bytes, so these are bounded (200 references on such lines give a list of 7.6 MB
+    in 2 s in a debug build). **`sym.callers` was not:** the function around each call was looked for among all the symbols of the
+    file, which grows with the square of them: some 15 s for 33,600 calls in 300 KB in a debug build on a
+    busy machine, on the main loop. It is mended here too.
+  * **Small ignore files are bounded together.** Every star after the first of a rule is costly to the crate, and the costly
+    rules are counted over all files in force at a place. What is above goes to pathlamp's own matcher, so nothing is left out
+    that was not before. In a debug build on a busy machine, the walk of the first test took more than 45 s with the
+    crate and 6 s when our own matcher had all the rules, one after the other; the times are for that comparison only.
+  * **A form of `globset` that our own matcher does not know** is no longer taken for its bytes: the rule goes to the crate if
+    it is cheap, and otherwise is left out with the message.
+  * **A `tags` file that may not be read** is named with the reason.
 * A guard of project-files-looked-at-first said that none of 65,536 rules `*` holds. It is changed: they leave everything
   out, with the message.
 * **For a patch release from v0.2.0:** 1, 2 and the job of 3 are in code that 0.2.0 has nearly as it is
@@ -75,11 +90,15 @@ so that nothing in a project can hold pathlamp, take its memory or turn off the 
 - [ ] `search.tree`, `search.files` and `fs.list` below eight nested ignore files full of rules with wildcards answer in
       little time and memory, with a message. Thousands of plain rules, and 2,000 with wildcards, hold as before without
       one.
+- [ ] A name a million times on one line, and a hundred thousand calls of one name, are answered in seconds in a debug
+      build; the columns are the same as before, also after characters that are not ASCII.
+- [ ] Few rules with many stars in each of hundreds of directories, or in one file, do not hold a walk, and all of them hold
+      without a message.
 - [ ] `search.tree` returns its handle before any ignore file is read; `also` in the job's result is as before.
 - [ ] A plain rule holds whatever the other lines of its file are; which rule wins does not depend on the sets; no rule is
       left out without the message.
-- [ ] An ignore file or an `.editorconfig` that may not be read, or whose lease is kept, is named with the reason; one that does not exist, and a
-      directory that cannot be looked into, are silent.
+- [ ] An ignore file or an `.editorconfig` that may not be read, or whose lease is kept, and a `tags` file that may not be
+      read, are named with the reason; one that does not exist, and a directory that cannot be looked into, are silent.
 - [ ] The check `opened-files` finds each of the forms above, and the workspace passes it.
 
 ## Execution notes
