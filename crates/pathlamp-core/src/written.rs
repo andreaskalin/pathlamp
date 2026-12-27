@@ -188,6 +188,7 @@ impl<'d> Finder<'d> {
                 BlockKind::Code { lang, .. } => self.in_code(block, lang.is_some()),
                 BlockKind::Rule => self.add(bytes, PLAIN.with("rule")),
                 BlockKind::Html => self.add(bytes, PLAIN.with("html.block")),
+                BlockKind::Table { .. } => self.in_table(block),
                 _ => self.in_spans(&block.spans, bytes, PLAIN),
             }
             self.in_blocks(&block.children);
@@ -210,21 +211,57 @@ impl<'d> Finder<'d> {
         self.in_spans(&block.spans, bytes, look);
     }
 
-    fn in_code(&mut self, block: &'d Block, has_lang: bool) {
-        let shown = bytes_of(&block.source);
-        let shown = shown.start.max(self.within.start)..shown.end.min(self.within.end);
-        let starts = self.text.line_starts();
-        let first = starts.partition_point(|&start| start <= shown.start);
-        for line in first..=self.text.line_count() {
+    /// The lines of `block` that have something in `within`, each with its
+    /// bytes.
+    fn lines_on(&self, block: &Block) -> impl Iterator<Item = (usize, Range<usize>)> + use<'d> {
+        let bytes = bytes_of(&block.source);
+        let (from, to) = (
+            bytes.start.max(self.within.start),
+            bytes.end.min(self.within.end),
+        );
+        let text = self.text;
+        let starts = text.line_starts();
+        let first = starts.partition_point(|&start| start <= from);
+        let last = starts.partition_point(|&start| start < to);
+        (first..=last).filter_map(move |line| {
             let start = starts[line - 1];
-            if start >= shown.end {
-                break;
-            }
-            let end = start + self.text.line_text(line).map_or(0, str::len);
-            match code_line(self.text.text(), block, start..end) {
+            Some((line, start..start + text.line_text(line)?.len()))
+        })
+    }
+
+    fn in_code(&mut self, block: &'d Block, has_lang: bool) {
+        for (_, line) in self.lines_on(block) {
+            match code_line(self.text.text(), block, line) {
                 CodeLine::Open(fence) => self.add_fence(fence, has_lang),
                 CodeLine::Code(code) => self.add(code, PLAIN.with("code.block")),
                 CodeLine::Close(fence) => self.add(fence, PLAIN.with("code.frame")),
+            }
+        }
+    }
+
+    /// A row is a line, and the second line has none: it is the divider. So
+    /// the row of a line is known without a look at the others, which may
+    /// have nothing in them that has a place.
+    fn in_table(&mut self, block: &'d Block) {
+        for (line, bytes) in self.lines_on(block) {
+            let row = match line - block.source.start.line {
+                0 => 0,
+                1 => continue,
+                line => line - 1,
+            };
+            let Some(cells) = block.rows.get(row) else {
+                return;
+            };
+            // What is over is not written: the row is filled up.
+            let cells = &cells[..cells.len().min(bytes.len())];
+            for cell in &cells[first_cell(cells, self.within.start)..] {
+                let Some(first) = cell.first() else {
+                    continue;
+                };
+                if first.source.start.offset >= self.within.end {
+                    break;
+                }
+                self.in_spans(cell, self.within.clone(), PLAIN);
             }
         }
     }
@@ -265,6 +302,22 @@ impl<'d> Finder<'d> {
 
 fn bytes_of(source: &Source) -> Range<usize> {
     source.start.offset..source.end.offset
+}
+
+/// The first of `cells`, the cells of a row, that may have something from
+/// `at` on. An empty one has no place, so it is asked of the next that has.
+fn first_cell(cells: &[Vec<Span>], at: usize) -> usize {
+    let (mut from, mut to) = (0, cells.len());
+    while from < to {
+        let middle = from + (to - from) / 2;
+        let ends = |cell: &Vec<Span>| Some(cell.last()?.source.end.offset);
+        let next = (middle..to).find_map(|index| Some((index, ends(&cells[index])?)));
+        match next {
+            Some((index, end)) if end <= at => from = index + 1,
+            _ => to = middle,
+        }
+    }
+    from
 }
 
 /// Those of `items`, each written in its `source` and in the order of the
