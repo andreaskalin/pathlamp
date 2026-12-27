@@ -6,6 +6,9 @@
 use std::ffi::{OsStr, OsString};
 use std::io;
 use std::path::{Path, PathBuf};
+use std::process::ExitStatus;
+use std::sync::mpsc::{self, Receiver, RecvTimeoutError};
+use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
@@ -482,9 +485,61 @@ pub struct Running {
     group: Option<u32>,
     /// The list it is on ([`run_listed`]).
     list: Option<&'static Listed>,
+    /// Whether it was seen to have ended.
+    ended: bool,
     stdin: Option<JoinHandle<()>>,
-    stdout: Option<JoinHandle<Captured>>,
-    stderr: Option<JoinHandle<Captured>>,
+    stdout: Option<Reader>,
+    stderr: Option<Reader>,
+}
+
+/// The thread that reads a captured stream until it is closed, by the
+/// program and by everything that has inherited it.
+#[derive(Debug)]
+struct Reader {
+    thread: JoinHandle<()>,
+    /// Nothing is sent: it is disconnected when the thread is through.
+    through: Receiver<()>,
+    /// What was read; `None` once it is taken, and no more is wanted.
+    read: Arc<Mutex<Option<Captured>>>,
+}
+
+impl Reader {
+    /// Reads `stream`, keeping at most `limit` bytes.
+    fn start(stream: impl io::Read + Send + 'static, limit: usize) -> Reader {
+        let (reads, through) = mpsc::channel::<()>();
+        let read = Arc::new(Mutex::new(Some(Captured::default())));
+        let kept = Arc::clone(&read);
+        let thread = std::thread::spawn(move || {
+            let _reads = reads;
+            capture(stream, limit, &kept);
+        });
+        Reader {
+            thread,
+            through,
+            read,
+        }
+    }
+
+    /// Waits at most `limit` for the stream to be closed; `true` when it
+    /// is, and all of it read.
+    fn is_through(&self, limit: Duration) -> bool {
+        self.through.recv_timeout(limit) == Err(RecvTimeoutError::Disconnected)
+    }
+
+    /// What it has read until now. The thread ends when the stream is
+    /// closed or something more comes, which nobody waits for.
+    fn take(self) -> Captured {
+        let mut read = self.read.lock().unwrap_or_else(|e| e.into_inner());
+        read.take().unwrap_or_default()
+    }
+
+    /// All that comes until the stream is closed.
+    fn join(self) -> Captured {
+        let Reader { thread, read, .. } = self;
+        let _ = thread.join();
+        let mut read = read.lock().unwrap_or_else(|e| e.into_inner());
+        read.take().unwrap_or_default()
+    }
 }
 
 impl Running {
@@ -501,14 +556,23 @@ impl Running {
     /// Whether it has ended; the result is kept for
     /// [`wait`](Running::wait).
     fn has_ended(&mut self) -> io::Result<bool> {
-        let Some(list) = self.list else {
-            return Ok(self.child.try_wait()?.is_some());
-        };
-        let ended = list.has_ended(&mut self.child, self.group)?;
-        if ended {
-            self.list = None;
+        if !self.ended {
+            self.ended = match self.list {
+                Some(list) => list.has_ended(&mut self.child)?,
+                None => self.child.try_wait()?.is_some(),
+            };
         }
-        Ok(ended)
+        Ok(self.ended)
+    }
+
+    /// Waits for it to end, and takes it off the list. From then on the
+    /// number of its group may be another's.
+    fn status(&mut self) -> io::Result<ExitStatus> {
+        while self.list.is_some() && !self.wait_timeout(LISTED_SLICE)? {}
+        match self.list.take() {
+            Some(list) => list.status(&mut self.child, self.group),
+            None => self.child.wait(),
+        }
     }
 
     /// Waits at most `limit` for it to end; `true` when it has. The
@@ -524,6 +588,40 @@ impl Running {
                 return Ok(false);
             }
             std::thread::sleep(left.min(POLL));
+        }
+    }
+
+    /// Waits at most `limit` for its captured streams to be closed; `true`
+    /// when they are. After its end that is not so while something that it
+    /// started has one of them open.
+    pub fn output_closed(&self, limit: Duration) -> bool {
+        let deadline = Instant::now() + limit;
+        [&self.stdout, &self.stderr]
+            .into_iter()
+            .flatten()
+            .all(|reader| reader.is_through(deadline.saturating_duration_since(Instant::now())))
+    }
+
+    /// Ends what is left of the process group of a program that has ended
+    /// ([`wait_timeout`](Running::wait_timeout)), when something still has
+    /// a captured stream open: asks with a termination signal, and insists
+    /// when a stream is still open after `grace`. What has left the group
+    /// is not ended, nor is anything where there are no groups.
+    ///
+    /// Only for a program started by [`run_listed`]: the number of its
+    /// group is no other's until [`finish`](Running::finish).
+    pub fn end_left(&mut self, grace: Duration) {
+        use crate::signals::{Signal, send_to_group};
+        let Some(group) = self.group.filter(|_| self.list.is_some()) else {
+            return;
+        };
+        if self.output_closed(Duration::ZERO) {
+            return;
+        }
+        // There is nobody to tell of a failure: the program has ended.
+        let _ = send_to_group(group, Signal::Term);
+        if !self.output_closed(grace) {
+            let _ = send_to_group(group, Signal::Kill);
         }
     }
 
@@ -578,7 +676,7 @@ impl Running {
                 "could not end the program (process {pid}): it still runs {grace:?} after it was killed"
             )));
         }
-        Ok(())
+        self.status().map(drop)
     }
 
     /// Ends it, and only it, by its process id: asks with a termination
@@ -596,7 +694,7 @@ impl Running {
             send(self.pid(), Signal::Term)?;
             if !self.wait_timeout(grace)? {
                 send(self.pid(), Signal::Kill)?;
-                self.child.wait()?;
+                self.status()?;
             }
             Ok(())
         }
@@ -620,29 +718,39 @@ impl Running {
 
     /// Waits for it to end and for its streams to close.
     pub fn wait(mut self) -> io::Result<Finished> {
-        // By way of the list, which it is taken off then.
-        while self.list.is_some() && !self.wait_timeout(LISTED_SLICE)? {}
-        let status = self.child.wait()?;
-        let joined = |handle: Option<JoinHandle<Captured>>| {
-            handle
-                .map(|h| h.join().unwrap_or_default())
-                .unwrap_or_default()
-        };
+        let status = self.status()?;
+        let joined = |reader: Option<Reader>| reader.map(Reader::join).unwrap_or_default();
         let stdout = joined(self.stdout.take());
         let stderr = joined(self.stderr.take());
         if let Some(stdin) = self.stdin.take() {
             let _ = stdin.join();
         }
+        Ok(Running::finished(status, stdout, stderr))
+    }
+
+    /// Its result, with what it and all it started have written until now,
+    /// for a program that has ended ([`wait_timeout`](Running::wait_timeout)):
+    /// unlike [`wait`](Running::wait) this does not wait for its streams to
+    /// close.
+    pub fn finish(mut self) -> io::Result<Finished> {
+        let status = self.status()?;
+        let taken = |reader: Option<Reader>| reader.map(Reader::take).unwrap_or_default();
+        let stdout = taken(self.stdout.take());
+        let stderr = taken(self.stderr.take());
+        Ok(Running::finished(status, stdout, stderr))
+    }
+
+    fn finished(status: ExitStatus, stdout: Captured, stderr: Captured) -> Finished {
         #[cfg(unix)]
         let signal = std::os::unix::process::ExitStatusExt::signal(&status);
         #[cfg(not(unix))]
         let signal = None;
-        Ok(Finished {
+        Finished {
             code: status.code(),
             signal,
             stdout,
             stderr,
-        })
+        }
     }
 }
 
@@ -729,19 +837,14 @@ pub fn run(spec: RunSpec) -> Result<Running, StartError> {
         _ => None,
     };
     let limit = spec.limit;
-    let stdout = child
-        .stdout
-        .take()
-        .map(|pipe| std::thread::spawn(move || capture(pipe, limit)));
-    let stderr = child
-        .stderr
-        .take()
-        .map(|pipe| std::thread::spawn(move || capture(pipe, limit)));
+    let stdout = child.stdout.take().map(|pipe| Reader::start(pipe, limit));
+    let stderr = child.stderr.take().map(|pipe| Reader::start(pipe, limit));
     let group = (cfg!(unix) && spec.own_group).then(|| child.id());
     Ok(Running {
         child,
         group,
         list: None,
+        ended: false,
         stdin,
         stdout,
         stderr,
@@ -783,14 +886,18 @@ pub fn end_listed() {
     LISTED.end();
 }
 
-/// Reads `stream` to its end, keeping at most `limit` bytes.
-fn capture(mut stream: impl io::Read, limit: usize) -> Captured {
-    let mut captured = Captured::default();
+/// Reads `stream` into `captured` to its end, or until that is taken,
+/// keeping at most `limit` bytes.
+fn capture(mut stream: impl io::Read, limit: usize, captured: &Mutex<Option<Captured>>) {
     let mut buffer = [0u8; 64 * 1024];
     loop {
         match stream.read(&mut buffer) {
             Ok(0) => break,
             Ok(n) => {
+                let mut captured = captured.lock().unwrap_or_else(|e| e.into_inner());
+                let Some(captured) = captured.as_mut() else {
+                    break;
+                };
                 let room = limit.saturating_sub(captured.bytes.len());
                 captured.bytes.extend_from_slice(&buffer[..n.min(room)]);
                 captured.truncated |= n > room;
@@ -799,7 +906,6 @@ fn capture(mut stream: impl io::Read, limit: usize) -> Captured {
             Err(_) => break,
         }
     }
-    captured
 }
 
 /// Finds the program `run` names: `~/…` under `home`, an absolute path
@@ -1118,5 +1224,70 @@ mod tests {
         while !seen.wait_timeout(POLL).unwrap() {}
         list.end();
         assert_eq!(seen.wait().unwrap().code, Some(4));
+    }
+
+    /// Lines of `sh` that start a process, which `$!` names then, that
+    /// keeps the output open, outside the group.
+    const LEAVES_THE_GROUP: &str = "perl -e 'use POSIX; POSIX::setsid(); exec \"sleep\", \"60\"' &";
+
+    /// The process that a script names on a line of its output, ended when
+    /// dropped.
+    struct Left(u32);
+
+    impl Left {
+        fn named_in(output: &Captured) -> Left {
+            let text = String::from_utf8_lossy(&output.bytes);
+            Left(text.trim().parse().unwrap())
+        }
+    }
+
+    impl Drop for Left {
+        fn drop(&mut self) {
+            let _ = crate::signals::send(self.0, crate::signals::Signal::Kill);
+        }
+    }
+
+    #[track_caller]
+    fn wait_for_the_end(running: &mut Running) {
+        assert!(running.wait_timeout(Duration::from_secs(20)).unwrap());
+    }
+
+    #[test]
+    fn a_program_that_has_ended_is_finished_with_what_was_read_while_another_has_its_output() {
+        let (_, running) = listed(&format!("{LEAVES_THE_GROUP} echo $!; exit 3"));
+        let mut running = running.unwrap();
+        wait_for_the_end(&mut running);
+        assert!(!running.output_closed(Duration::from_millis(300)));
+        let finished = running.finish().unwrap();
+        let left = Left::named_in(&finished.stdout);
+        assert_eq!(finished.code, Some(3));
+        assert!(crate::signals::send(left.0, crate::signals::Signal::Cont).is_ok());
+    }
+
+    #[test]
+    fn what_is_left_and_has_the_output_open_is_ended_also_when_it_does_not_heed_the_request() {
+        for script in ["sleep 60 &", "(trap '' TERM; echo; exec sleep 60) &"] {
+            let (_, running) = listed(script);
+            let mut running = running.unwrap();
+            wait_for_the_end(&mut running);
+            // Time for it to say so; ended before that it is ended as well.
+            assert!(!running.output_closed(Duration::from_millis(300)));
+            running.end_left(Duration::from_millis(100));
+            assert!(running.output_closed(Duration::from_secs(10)), "{script}");
+            assert_eq!(running.finish().unwrap().code, Some(0));
+        }
+    }
+
+    /// Until then the number of its group is no other's.
+    #[test]
+    fn a_program_that_has_ended_stays_on_the_list_until_it_is_finished() {
+        let (list, running) = listed("sleep 60 &");
+        let mut running = running.unwrap();
+        wait_for_the_end(&mut running);
+        assert_eq!(list.groups(), [running.pid()]);
+        list.end();
+        assert!(running.output_closed(Duration::from_secs(10)));
+        assert_eq!(running.finish().unwrap().code, Some(0));
+        assert_eq!(list.groups(), []);
     }
 }
