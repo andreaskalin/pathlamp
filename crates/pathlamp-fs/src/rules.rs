@@ -19,8 +19,9 @@ use ignore::types::Types;
 use ignore::{DirEntry, Match};
 use pathlamp_platform::hidden::is_hidden;
 use pathlamp_platform::paths;
+use pathlamp_platform::regular::Patience;
 
-use crate::left_out::settings;
+use crate::left_out::IgnoreFiles;
 
 /// The ignore files of a directory, the one that wins first.
 const FILES: [&[&str]; 3] = [&[".ignore"], &[".gitignore"], &[".git", "info", "exclude"]];
@@ -36,12 +37,19 @@ pub(crate) struct Filter {
 }
 
 impl Filter {
-    /// The filter of a walk of `root`: with `ignore` what the ignore
+    /// The filter of a walk of `root`, whose opens share `patience`: with `ignore` what the ignore
     /// files match is left out, with `hidden` what is hidden, and with
     /// `types` every file of another type.
-    pub(crate) fn new(root: &Path, ignore: bool, hidden: bool, types: Option<Types>) -> Filter {
+    pub(crate) fn new(
+        root: &Path,
+        ignore: bool,
+        hidden: bool,
+        types: Option<Types>,
+        patience: &Patience,
+    ) -> Filter {
+        let rules = || Mutex::new(Rules::of(root, IgnoreFiles::new(patience.clone())));
         Filter {
-            rules: ignore.then(|| Mutex::new(Rules::of(root))),
+            rules: ignore.then(rules),
             hidden,
             types,
         }
@@ -106,13 +114,14 @@ struct Rules {
     /// The directory the walk came to last, which it may enter: its
     /// ignore files are read when something in it is asked about.
     next: Option<PathBuf>,
+    files: IgnoreFiles,
 }
 
 /// The files with rules, by name as in [`FILES`], each the nearest last.
 type Stacks = [Vec<Gitignore>; FILES.len()];
 
 impl Rules {
-    fn of(root: &Path) -> Rules {
+    fn of(root: &Path, mut files: IgnoreFiles) -> Rules {
         let mut above = Stacks::default();
         let mut real_root = PathBuf::new();
         if root.is_dir()
@@ -122,7 +131,7 @@ impl Rules {
             let mut dirs: Vec<&Path> = real_root.ancestors().skip(1).collect();
             dirs.reverse();
             for dir in dirs {
-                read_into(&mut above, dir);
+                read_into(&mut above, dir, &mut files);
             }
         }
         Rules {
@@ -132,6 +141,7 @@ impl Rules {
             within: Stacks::default(),
             entered: Vec::new(),
             next: Some(root.to_path_buf()),
+            files,
         }
     }
 
@@ -180,17 +190,17 @@ impl Rules {
             }
         } else if let Some(dir) = self.next.take() {
             self.entered.push(self.within.each_ref().map(Vec::len));
-            read_into(&mut self.within, &dir);
+            read_into(&mut self.within, &dir, &mut self.files);
         }
     }
 }
 
 /// Adds the rules of the ignore files in `dir`.
-fn read_into(stacks: &mut Stacks, dir: &Path) {
+fn read_into(stacks: &mut Stacks, dir: &Path, files: &mut IgnoreFiles) {
     for (rules, file) in stacks.iter_mut().zip(FILES) {
         let mut path = dir.to_path_buf();
         path.extend(file);
-        let Some(text) = settings(&path) else {
+        let Some(text) = files.read(&path) else {
             continue;
         };
         let mut builder = GitignoreBuilder::new(dir);
@@ -202,15 +212,36 @@ fn read_into(stacks: &mut Stacks, dir: &Path) {
 /// Adds the rules in the `text` of an ignore file, as
 /// `GitignoreBuilder::add` does with a file: a byte order mark at the
 /// start is none of them, a line that is no pattern is passed over, and
-/// the text ends before a line that is not UTF-8.
+/// the text ends before a line that is not UTF-8. A line that would cost
+/// too much ([`costs_too_much`]) is passed over too.
 pub(crate) fn add_text(builder: &mut GitignoreBuilder, text: &[u8]) {
     for (number, line) in text.lines().map_while(Result::ok).enumerate() {
         let line = match number {
             0 => line.trim_start_matches('\u{feff}'),
             _ => &line,
         };
-        let _ = builder.add_line(None, line);
+        if !costs_too_much(line) {
+            let _ = builder.add_line(None, line);
+        }
     }
+}
+
+/// The longest line that is a rule, in bytes.
+const LONGEST_LINE: usize = 4096;
+
+/// The most braces that the line of a rule opens.
+const MOST_BRACES: usize = 32;
+
+/// Whether the crate is not to be given `line`: it reads a pattern by a
+/// function that calls itself at every brace, until the stack ends.
+fn costs_too_much(line: &str) -> bool {
+    let mut braces = 0;
+    let mut escaped = false;
+    for byte in line.bytes() {
+        braces += usize::from(byte == b'{' && !escaped);
+        escaped = byte == b'\\' && !escaped;
+    }
+    line.len() > LONGEST_LINE || braces > MOST_BRACES
 }
 
 #[cfg(test)]

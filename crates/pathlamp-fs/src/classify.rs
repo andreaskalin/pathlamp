@@ -5,7 +5,7 @@
 use std::io::{self, Read};
 use std::path::Path;
 
-use pathlamp_platform::regular::{self, Unread};
+use pathlamp_platform::regular::{self, Patience, Unread};
 
 /// How many bytes of a file are sniffed for a NUL byte.
 const SNIFF_BLOCK: usize = 8192;
@@ -63,12 +63,13 @@ pub fn classify(path: &Path) -> io::Result<Class> {
     match regular::look(path) {
         Err(special @ Unread::Refused(_)) => Err(special.into()),
         // Without a file the extension may still decide.
-        Ok(()) | Err(Unread::Failed(_)) => classify_regular(path),
+        Ok(()) | Err(Unread::Failed(_)) => classify_regular(path, &Patience::default()),
     }
 }
 
-/// [`classify`] for a `path` that was just found to be a regular file.
-pub(crate) fn classify_regular(path: &Path) -> io::Result<Class> {
+/// [`classify`] for a `path` that was just found to be a regular file,
+/// opened within `patience`.
+pub(crate) fn classify_regular(path: &Path, patience: &Patience) -> io::Result<Class> {
     if let Some(ext) = path.extension().and_then(|e| e.to_str()) {
         let ext = ext.to_ascii_lowercase();
         let ext = ext.as_str();
@@ -89,7 +90,7 @@ pub(crate) fn classify_regular(path: &Path) -> io::Result<Class> {
         }
     }
     let mut block = Vec::with_capacity(SNIFF_BLOCK);
-    regular::open(path)?
+    regular::open_within(path, patience)?
         .take(SNIFF_BLOCK as u64)
         .read_to_end(&mut block)?;
     Ok(if block.contains(&0) {

@@ -26,7 +26,7 @@ pub use left_out::{LeftOut, Untold, leave_out};
 pub use list::{Entry, EntryError, Kind, ListOptions, SortKey, list, natural_cmp, sort, stat};
 pub use project_key::project_key;
 pub use tree_watch::{Change, ChangeKind, TreeWatcher};
-pub use walk::{FileTypes, WalkOptions, walk, walk_typed_while, walk_while};
+pub use walk::{FileTypes, WalkOptions, walk, walk_typed_while, walk_while, walk_within};
 pub use watch::{
     DEBOUNCE, RACY_MARGIN, Read, Stamp, Watcher, coalesce, hash_of, hashes_made_on_this_thread,
     is_racy, stamp_of,

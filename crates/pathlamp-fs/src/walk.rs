@@ -4,6 +4,7 @@
 use std::path::{Path, PathBuf};
 
 use pathlamp_platform::paths;
+use pathlamp_platform::regular::Patience;
 
 use crate::classify::{Class, classify_regular};
 use crate::rules::Filter;
@@ -88,24 +89,40 @@ pub fn walk_typed_while(
     root: &Path,
     options: WalkOptions,
     types: Option<&FileTypes>,
+    keep_going: impl FnMut() -> bool,
+) -> impl Iterator<Item = PathBuf> {
+    walk_within(root, options, types, Patience::default(), keep_going)
+}
+
+/// Like [`walk_typed_while`], for a caller that opens the files itself:
+/// the walk's own opens and the caller's share `patience`.
+pub fn walk_within(
+    root: &Path,
+    options: WalkOptions,
+    types: Option<&FileTypes>,
+    patience: Patience,
     mut keep_going: impl FnMut() -> bool,
 ) -> impl Iterator<Item = PathBuf> {
-    typed_builder(root, options, types)
+    typed_builder(root, options, types, &patience)
         .build()
         .take_while(move |_| keep_going())
         .filter_map(Result::ok)
         .filter(|entry| entry.file_type().is_some_and(|kind| kind.is_file()))
         .map(ignore::DirEntry::into_path)
-        .filter(|path| is_listed_file(path))
+        .filter(move |path| is_listed_file(path, &patience))
         .map(paths::plain)
 }
 
 /// A walk of `root` with the filters of `options`, in name order, that
 /// never enters `.git`: what [`walk`] reads, files and directories. Its
 /// paths are to be read as they are, and given through [`paths::plain`].
-/// It is to be built once.
-pub(crate) fn builder(root: &Path, options: WalkOptions) -> ignore::WalkBuilder {
-    typed_builder(root, options, None)
+/// It is to be built once, and opens files within `patience`.
+pub(crate) fn builder(
+    root: &Path,
+    options: WalkOptions,
+    patience: &Patience,
+) -> ignore::WalkBuilder {
+    typed_builder(root, options, None, patience)
 }
 
 /// [`builder`] with only the files of `types` when given.
@@ -113,10 +130,11 @@ fn typed_builder(
     root: &Path,
     options: WalkOptions,
     types: Option<&FileTypes>,
+    patience: &Patience,
 ) -> ignore::WalkBuilder {
     let root = paths::literal(root);
     let types = types.map(|FileTypes(types)| types.clone());
-    let filter = Filter::new(&root, options.ignore, !options.hidden, types);
+    let filter = Filter::new(&root, options.ignore, !options.hidden, types, patience);
     let mut walker = unfiltered(&root);
     walker
         .sort_by_file_name(Ord::cmp)
@@ -134,7 +152,8 @@ pub(crate) fn unfiltered(root: &Path) -> ignore::WalkBuilder {
 }
 
 /// Whether [`walk`] lists the regular file at `path`, which the walk's
-/// filters let through: it does when the file is text.
-pub(crate) fn is_listed_file(path: &Path) -> bool {
-    classify_regular(path).is_ok_and(Class::is_text)
+/// filters let through: it does when the file is text. A file that has
+/// to be opened to tell is opened within `patience`.
+pub(crate) fn is_listed_file(path: &Path, patience: &Patience) -> bool {
+    classify_regular(path, patience).is_ok_and(Class::is_text)
 }
