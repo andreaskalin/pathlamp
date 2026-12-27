@@ -26,7 +26,7 @@ use std::process::{Child, Command, ExitStatus, Stdio};
 use std::time::{Duration, Instant};
 
 use git_support::{Repo, clear_git_variables};
-use git_waits_support::{Gits, SOON, pipe, put_git_in};
+use git_waits_support::{Gits, SOON, put_git_in, status_waits};
 use pathlamp_platform::ipc::Stream;
 use pathlamp_platform::signals::{Signal, send};
 use pathlamp_ptytest::{Harness, Options, Size};
@@ -47,7 +47,7 @@ impl Sandbox {
         common::assert_fits(repo.base(), "/run/pathlamp/t1.sock");
         repo.write("f.txt", b"one\ntwo\n");
         repo.commit("Add f");
-        pipe(&repo.root().join(".gitattributes"));
+        status_waits(&repo.root(), "f.txt");
         for sub in ["home", "run", "bin"] {
             fs::create_dir(repo.base().join(sub)).unwrap();
         }

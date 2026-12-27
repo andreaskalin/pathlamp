@@ -21,7 +21,7 @@ use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
 
 use git_support::{Repo, clear_git_variables};
-use git_waits_support::{Gits, pipe, put_git_in};
+use git_waits_support::{Gits, put_git_in, status_waits};
 use pathlamp_ptytest::{Reading, Signal};
 use signals_common::{LARGE, TIMEOUT, Viewer, assert_ended_for, start, wide_text};
 
@@ -60,7 +60,7 @@ impl Sandbox {
         repo.write("f.txt", b"one\n");
         repo.commit("Add f");
         repo.write("wide.txt", wide_text(LINES).as_bytes());
-        pipe(&repo.root().join(".gitattributes"));
+        status_waits(&repo.root(), "f.txt");
         for sub in ["home", "run", "bin"] {
             fs::create_dir(repo.base().join(sub)).unwrap();
         }
