@@ -26,8 +26,9 @@ const JOB_KEYS: [&str; 9] = [
 /// Keys a step may have. A step that `uses` an action is skipped, with
 /// its `with`; `name` and `id` are ignored.
 const STEP_KEYS: [&str; 6] = ["name", "id", "run", "env", "uses", "with"];
-/// Keys a `container` mapping may have.
-const CONTAINER_KEYS: [&str; 2] = ["image", "options"];
+/// Keys a `container` mapping may have. `volumes` are directories of the
+/// hosted runner that a job empties for the room; there are none here.
+const CONTAINER_KEYS: [&str; 3] = ["image", "options", "volumes"];
 /// The only `options` a container may have: `ci-container` always runs
 /// with `--init`, as the hosted job must.
 const CONTAINER_OPTIONS: &str = "--init";
@@ -470,6 +471,7 @@ mod tests {
         assert_eq!(
             jobs[0].script,
             [
+                "if [ -d /runner ]; then find /runner -mindepth 2 -delete; fi\ndf -h .\n",
                 "git config --system --add safe.directory \"$GITHUB_WORKSPACE\"",
                 "rustup toolchain install",
                 "apt-get update -qq && apt-get install -y -qq jq",
