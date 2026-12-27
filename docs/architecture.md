@@ -532,6 +532,11 @@ All terminal knowledge lives in `pathlamp-term`.
   colour that the theme gives in RGB is used as it is.
 - What a terminal answers is taken before the turn asks for drawings, so the
   turn of the answer starts the pictures: none waits for a key.
+- The pictures kept for a document are at most 32 MB, beside those on the
+  screen. Over that, the ones farthest from the screen are dropped and no more
+  are made beforehand. The size of a dropped one is still known, so nothing
+  moves: its room is empty until it is made again, which begins when it comes
+  on the screen.
 - A client with something to send between frames does it in
   `FrontEnd::between_frames`, called after each turn and after the first frame.
   It writes for a few milliseconds at most and says when it wants to be called

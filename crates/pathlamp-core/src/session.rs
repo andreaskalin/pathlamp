@@ -940,6 +940,16 @@ impl Session {
         Drawings::show_pictures(&mut self.registry, look);
     }
 
+    /// Sets the most bytes of pictures that are kept for a document beside
+    /// those on the screen. For a test. Not part of the command API.
+    #[doc(hidden)]
+    pub fn limit_pictures(&mut self, bytes: usize) {
+        self.registry
+            .state_mut::<Drawings>()
+            .expect("the drawing slot is inserted at registration")
+            .limit_pictures(bytes);
+    }
+
     /// The bitmap of what `document` has drawn at `id`, of the size that
     /// [`drawings`](Session::drawings) or
     /// [`known_drawings`](Session::known_drawings) gave last. It is shared:

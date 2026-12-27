@@ -13,6 +13,8 @@ use formula_pictures_common::{
 };
 use pathlamp_core::PictureLook;
 use pathlamp_core::jobs::State;
+use pathlamp_layout::{Drawing, Drawings, Glyphs};
+use pathlamp_text::WidthOptions;
 use serde_json::json;
 
 // ---- Widths ----
@@ -174,17 +176,45 @@ const OTHERS: [PictureLook; 3] = [
     LARGE,
 ];
 
+/// Turns until every formula has its bitmap, which none has yet. The drawings
+/// `left` are known from the first turn on.
+#[track_caller]
+fn made_again(client: &mut Client, left: &Drawings) {
+    let (measured, glyphs) = (WidthOptions::default(), Glyphs::Unicode);
+    let (session, document) = (&mut client.session, &client.document);
+    let known = session.known_drawings(document, client.width, measured, glyphs);
+    assert_eq!(known, *left);
+    let all = formulas(&client.document.blocks);
+    for (id, _) in &all {
+        assert!(client.bitmap(id).is_none(), "{id}");
+    }
+    while all.iter().any(|(id, _)| client.bitmap(id).is_none()) {
+        let (session, document) = (&mut client.session, &client.document);
+        let (drawn, news) = session.drawings(document, client.width, measured, glyphs, &[]);
+        assert!(left.iter().all(|(id, size)| drawn.get(id) == Some(size)));
+        assert!(news || client.running() > 0, "nothing makes the others");
+        if client.running() > 0 {
+            client.wait();
+        }
+    }
+}
+
 #[test]
 fn another_colour_or_cell_makes_new_bitmaps_and_none_of_the_old_is_given() {
     for other in OTHERS {
         let mut client = Client::of(&everywhere(), Some(SMALL));
         client.finish();
         assert_eq!(client.drawn().len(), 5);
+        let sizes = client.known();
+        assert_eq!(sizes.len(), 6);
         client.show(Some(other));
-        assert_eq!(client.known().len(), 1, "the diagram");
-        for (id, _) in formulas(&client.document.blocks) {
-            assert!(client.bitmap(&id).is_none(), "{id}");
+        // The rooms of the formulas stay, empty, while the cell is the same.
+        let mut left = sizes.clone();
+        if other.cell != SMALL.cell {
+            left.retain(|_, drawing| matches!(drawing, Drawing::Text(_)));
+            assert_eq!(left.len(), 1, "the diagram");
         }
+        made_again(&mut client, &left);
         client.finish();
         client.assert_right();
         assert_eq!(client.drawn().len(), 5);
@@ -194,9 +224,10 @@ fn another_colour_or_cell_makes_new_bitmaps_and_none_of_the_old_is_given() {
         client.finish();
         assert_eq!(client.states().len(), jobs);
         client.show(Some(SMALL));
+        made_again(&mut client, &left);
         client.finish();
         client.assert_right();
-        assert_eq!(client.drawn().len(), 5);
+        assert_eq!(client.known(), sizes);
     }
 }
 

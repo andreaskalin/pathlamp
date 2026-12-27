@@ -68,6 +68,10 @@ const LANGUAGE: &str = "mermaid";
 /// those of cancelled jobs included: they run to the end of their drawing.
 const MAX_RUNNING: usize = 4;
 
+/// The most bytes of pictures that are kept for a document beside those on the
+/// screen.
+const MOST_PICTURES: usize = 32_000_000;
+
 /// How many answers are kept of a text for each block that has it.
 const KEPT: usize = 8;
 
@@ -169,6 +173,8 @@ pub(crate) struct Drawings {
     pictures: Option<Pictures>,
     /// What the client's pictures are for; `None` when it shows none.
     look: Option<PictureLook>,
+    /// A test's in the place of [`MOST_PICTURES`].
+    most_pictures: Option<usize>,
     /// Held by every worker for as long as its thread draws.
     threads: Arc<()>,
     /// How often a bitmap was asked for.
@@ -281,8 +287,19 @@ impl Drawings {
         self.look.filter(|_| self.pictures.is_none())
     }
 
+    /// The most bytes of pictures beside those on the screen.
+    fn most_pictures(&self) -> usize {
+        self.most_pictures.unwrap_or(MOST_PICTURES)
+    }
+
+    /// Sets the most bytes of pictures beside those on the screen.
+    pub(crate) fn limit_pictures(&mut self, bytes: usize) {
+        self.most_pictures = Some(bytes);
+    }
+
     /// The client's pictures are for `look` from now on. The bitmaps for
-    /// another are dropped, and the jobs making them cancelled.
+    /// another are dropped, and the jobs making them cancelled. Their sizes
+    /// are the same for another ink, and stay known.
     pub(crate) fn show_pictures(registry: &mut Registry, look: Option<PictureLook>) {
         // A build that draws none has none to wait for.
         let look = look.filter(|_| cfg!(feature = "pictures"));
@@ -290,9 +307,17 @@ impl Drawings {
             if drawings.look == look {
                 return;
             }
+            let cell = |look: Option<PictureLook>| look.map(|look| look.cell);
+            let same_cell = cell(drawings.look) == cell(look);
             drawings.look = look;
             for diagrams in drawings.of.values_mut() {
-                for number in diagrams.formulas.forget() {
+                let formulas = &mut diagrams.formulas;
+                let stopped = if same_cell {
+                    formulas.drop_bitmaps()
+                } else {
+                    formulas.forget()
+                };
+                for number in stopped {
                     jobs.cancel(number);
                 }
             }
@@ -453,7 +478,9 @@ impl Drawings {
     /// of their texts, and cancels the jobs that draw others.
     fn revise(&mut self, path: &str, mut now: Diagrams, jobs: &mut Jobs) {
         let before = self.of.remove(path);
-        for number in before.into_iter().flat_map(|before| now.take_over(before)) {
+        let limit = self.most_pictures();
+        let stopped = before.map(|before| now.take_over(before, limit));
+        for number in stopped.into_iter().flatten() {
             jobs.cancel(number);
         }
         self.of.insert(path.to_owned(), now);
@@ -462,8 +489,8 @@ impl Drawings {
     /// Starts the jobs of what is `missing` of the drawings of `document`, as
     /// far as there are threads for them: the formulas `on_screen`, which are
     /// one job, then the diagrams, those `on_screen` first, then the other
-    /// formulas. Formulas are drawn for `look`, or not at all. Whether it
-    /// started one.
+    /// formulas. Formulas are drawn for `look`, or not at all, and before it
+    /// the pictures over their limit are dropped. Whether it started one.
     fn begin_missing(
         &mut self,
         document: &Document,
@@ -478,11 +505,16 @@ impl Drawings {
         // The slot's own and the one just taken are no thread's.
         let under_way = Arc::strong_count(&self.threads) - 2;
         let mut free = MAX_RUNNING.saturating_sub(under_way);
+        let limit = self.most_pictures();
         let diagrams = self.diagrams(document, jobs);
         diagrams.put_off = false;
         let mut begun = false;
+        let screen = diagrams.formulas.screen(on_screen);
+        if let Some(rooms) = diagrams.rooms.as_ref().filter(|_| look.is_some()) {
+            (diagrams.formulas).drop_over(limit, &rooms.cells, &screen);
+        }
         if let Some(look) = look.filter(|_| free > 0)
-            && (diagrams.formulas).begin_on_screen(&formulas, on_screen, look, &begin, jobs)
+            && (diagrams.formulas).begin_on_screen(&formulas, &screen, look, &begin, jobs)
         {
             free -= 1;
             begun = true;
@@ -503,7 +535,7 @@ impl Drawings {
             begun = true;
         }
         if let Some(look) = look.filter(|_| free > 0) {
-            begun |= (diagrams.formulas).begin_others(&formulas, look, &begin, jobs);
+            begun |= (diagrams.formulas).begin_others(formulas, &screen, look, &begin, jobs);
         }
         begun
     }
@@ -560,10 +592,11 @@ impl Diagrams {
         }
     }
 
-    /// Takes over what `before` knows of the texts that are here too.
-    /// Returns the numbers of the jobs that draw the others.
-    fn take_over(&mut self, before: Diagrams) -> Vec<u64> {
-        let mut gone = self.formulas.take_over(before.formulas);
+    /// Takes over what `before` knows of the texts that are here too; `limit`
+    /// is that of the pictures. Returns the numbers of the jobs that draw the
+    /// others.
+    fn take_over(&mut self, before: Diagrams, limit: usize) -> Vec<u64> {
+        let mut gone = self.formulas.take_over(before.formulas, limit);
         let texts = before.texts.into_iter();
         let mut known: HashMap<Arc<str>, Text> =
             texts.map(|text| (Arc::clone(&text.source), text)).collect();

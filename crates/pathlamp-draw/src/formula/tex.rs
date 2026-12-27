@@ -47,6 +47,9 @@ const MAX_REPEATED: usize = 50;
 /// How deep a row of a table is at least, in em, for an `\arraystretch` of 1.
 const ROW_DEPTH: f64 = 0.36;
 
+/// The colour of the ground of a box that has none.
+pub(super) const NO_GROUND: &str = "none";
+
 type Read<T = ()> = Result<T, NotDrawn>;
 
 /// `tex` as it is given to the library.
@@ -980,9 +983,14 @@ impl<'a> Writer<'a> {
         let mut before = format!(r"\{name}");
         match takes {
             Takes::ColouredBox(count) => {
-                let colours = (0..count)
+                let mut colours = (0..count)
                     .map(|_| self.colour())
                     .collect::<Read<Vec<_>>>()?;
+                // Its text is the ink too, and would not be seen on it.
+                let ground = colours.last_mut().and_then(Option::as_mut);
+                if let Some(ground) = ground.filter(|ground| *ground == colour::INK) {
+                    *ground = NO_GROUND.to_owned();
+                }
                 // A box without a colour is only its text.
                 let colours: Option<Vec<_>> = colours.into_iter().collect();
                 before = colours.map_or(r"\text".to_owned(), |colours| {

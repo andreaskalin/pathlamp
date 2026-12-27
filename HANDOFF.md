@@ -44,13 +44,14 @@ history, `main` merged in, `red` and full `ci`, merge, "Verified" paragraph, pus
 * **Phases 1 to 4 (0.2) are closed.** Phase 5 (0.3) has release 4 (installing without cargo), release 5
   (after 0.2.0; **new findings go there**) and term 6 (platforms) open.
 * **In progress, worktrees in `../pathlamp-wt/`:**
-  * `search-far-hit` (search-shows-a-far-hit): built; an opus review with random walks found faults F1 to F3 (scroll lost by `view.format` twice, wrong column in formatted data,
-    stale scroll after a switch in a typed search), its implementer mends them and merges `main` in. Then: the rest of the review (a slow frame F4, differences F5 without a search; walkers in
-    `~/.claude/jobs/73a2bd37/tmp/far-hit-review`), the sentence for `docs/command-signatures.md` (a search scrolls sideways to its hit, `nav.goto` does not), `ci`.
+  * `search-far-hit` (search-shows-a-far-hit): the review's findings are mended and `main` is merged in (157471a6); the reviewer does a second round. Then the sentence
+    for `docs/command-signatures.md` (a search scrolls sideways to its hit, `nav.goto` does not; a hit that is seen moves nothing), `ci`, merge.
+  * `signals` (interrupt-gives-the-terminal-back, end-past-a-stuck-terminal): reds proven, built; the implementer mends a process left stopped, then an opus review, the new sentence
+    in `docs/architecture.md` ("without a limit on a Unix" is no longer so: 1.5 s without anything taken), `ci` and a stress run of pathlamp-term, -platform and the PTY tests.
   * A mutation test of pathlamp-term, stopped now, in `mutants`: `untracked/mutants-2026-12-27-term/run.sh`, 14 parts, `progress.txt`; make a file
     `stop` there before a `ci` or a series of `red`, wait for the part to end, and start it again after.
   * No report from an agent? See `git log` and `git status` in its worktree, and start a new one on the story file.
-* **Ready to do, release 5:** kept-lines-are-moved, interrupt-gives-the-terminal-back, document-shared-with-the-view, large-file-parsed-beside-the-loop (contracts to settle);
+* **Ready to do, release 5:** kept-lines-are-moved, document-shared-with-the-view, large-file-parsed-beside-the-loop (contracts to settle);
   long-list-measured, two-letter-hint-cut,
   blank-past-column-65535 (probably mended by wrap-off-in-results: test it),
   code-span-places-crlf, back-to-the-row-in-a-changed-file,

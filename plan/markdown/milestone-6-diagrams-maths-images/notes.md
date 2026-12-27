@@ -1,6 +1,6 @@
 # Notes of milestone 6: diagrams, mathematics and images
 
-## Where the work is (2026-12-27, 21:41 UTC)
+## Where the work is (2026-12-27, 22:54 UTC)
 
 Written so that a fresh session can go on from here.
 
@@ -44,7 +44,10 @@ Fuzz programs: `untracked/tools/formula-fuzz`.
 
 **Merged 2026-12-27, 22:48 UTC: room-for-pictures** (`ci` 13,096 passed). The review's probes: `untracked/review-probes-rooms`.
 
-**In review: formula-bitmaps**, `../pathlamp-wt/formula-bitmaps`: built, its code read, an opus review runs (brief formula-bitmaps-review). Then mends, `main` merged in, full `ci`, a stress run (jobs and threads), merge. Then mathematics.
+**In review: formula-bitmaps**, `../pathlamp-wt/formula-bitmaps`: built, its code read, `red` 10 of 10; an opus review runs (brief formula-bitmaps-review). From its reading, to be mended: a colour name that neither mathra nor `usvg` knows
+(`NavyBlue`) is painted black, so it gets the ink instead; a made-smaller picture that is on the screen may be dropped; `job.cancel` gives up formulas for good. Then `main` merged in, full `ci`, a stress run (jobs and threads), merge.
+
+**In work: mathematics**, `../pathlamp-wt/mathematics`, on top of formula-bitmaps: the contract is written, the test writer at work (brief mathematics-tests). Merge formula-bitmaps' mends into it.
 
 **What waits for others:** `main` is pushed only after 0.2.1 is published, which waits for Andreas (through the
 orchestrating session), and has git-waits-on-a-pipe and deep-line-costs-little in it now. The report to
