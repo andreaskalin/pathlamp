@@ -269,6 +269,10 @@ const PADDING_PER_BYTE: usize = 32;
 /// width.
 const EMPTY_CELL: usize = 256;
 
+/// The most empty cells side by side in a further line of a row that are drawn
+/// each with runs of its own.
+const SEPARATE_CELLS: usize = 4;
+
 /// The tallest a wrapped row may get before the table scrolls instead:
 /// a row of more than this many lines is too tall to read.
 pub const TALL_ROW: usize = 6;
@@ -678,18 +682,38 @@ fn lay_out_row(
         .collect();
     let (start, end) = cells_source(row, at);
     let height = cells.iter().map(Cell::height).max().unwrap_or(1);
+    let scrolls = plan.table.stage == TableStage::Scroll;
     for k in 0..height {
+        let joins = scrolls && k > 0;
+        let apart = if joins {
+            // One cell with text, between as many empty ones as are not joined.
+            cells.len().min(2 * SEPARATE_CELLS + 1)
+        } else {
+            cells.len()
+        };
         // The padding on both sides of each cell, the cell and a bar.
-        let mut line = Row::with_room(options, 4 * cells.len());
-        for (c, cell) in cells.iter_mut().enumerate() {
-            if c > 0 {
-                line.text(g.bar, "table.border");
+        let mut line = Row::with_room(options, 4 * apart);
+        let mut c = 0;
+        while c < cells.len() {
+            if joins {
+                let empty = cells[c..].iter().take_while(|cell| cell.height() <= k);
+                let empty = empty.count();
+                if empty > SEPARATE_CELLS {
+                    // The last one is drawn as ever: a row ends with its padding.
+                    line.empty_cells(&plan.widths[c..c + empty - 1], g.bar);
+                    c += empty - 1;
+                }
             }
+            let cell = &mut cells[c];
             let align = alignments.get(c).copied().unwrap_or(Alignment::None);
             let (left, right) = padding(align, plan.widths[c].saturating_sub(cell.width(k)));
             line.blank(1 + left);
             cell.draw(b, k, &mut line);
             line.blank(1 + right);
+            c += 1;
+            if c < cells.len() {
+                line.text(g.bar, "table.border");
+            }
         }
         let from = if k == 0 { start } else { end };
         b.table_line(id, i, line.runs, line.units, from, end);
@@ -1020,6 +1044,19 @@ impl Row {
         self.unmapped(" ".repeat(cells), cells, "text");
     }
 
+    /// Cells without text in columns of `widths`, a `bar` after each, as one
+    /// run.
+    fn empty_cells(&mut self, widths: &[usize], bar: &str) {
+        let blanks: usize = widths.iter().map(|width| width + 2).sum();
+        let mut text = String::with_capacity(blanks + widths.len() * bar.len());
+        for width in widths {
+            text.extend(std::iter::repeat_n(' ', width + 2));
+            text.push_str(bar);
+        }
+        let cells = blanks + widths.len() * width_of(bar, self.width);
+        self.unmapped(text, cells, "table.border");
+    }
+
     /// Text that is not from the source and is `width` cells wide.
     fn unmapped(&mut self, text: String, width: usize, class: &str) {
         if width == 0 {
@@ -1048,7 +1085,9 @@ impl Row {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use pathlamp_text::AmbiguousWidth;
+    use crate::{Layout, LayoutOptions, layout};
+    use pathlamp_markdown::parse;
+    use pathlamp_text::{AmbiguousWidth, TextStore};
 
     fn wide() -> WidthOptions {
         WidthOptions {
@@ -1065,5 +1104,46 @@ mod tests {
     fn a_narrow_glyph_fills_every_cell() {
         assert_eq!(fill("─", 3, WidthOptions::default()), "───");
         assert_eq!(fill("-", 3, wide()), "---");
+    }
+
+    /// A table that is capped: a cell of 600 words before `names` cells `n`,
+    /// over 250 rows.
+    fn capped(names: usize) -> Layout {
+        let cells = "word ".repeat(600) + &"|n".repeat(names);
+        let marks = "-|".repeat(names + 1);
+        let text = format!("|{cells}|\n|{marks}\n{}", "|x|\n".repeat(250));
+        let document = parse("t.md", TextStore::from_bytes(text.as_bytes()));
+        let laid = layout(&document, 80, &LayoutOptions::default(), Glyphs::Unicode);
+        assert!(laid.tables[0].frozen.unwrap().header_lines > 3);
+        laid
+    }
+
+    /// The classes of the runs of the header's second line after its words.
+    fn beside_the_words(laid: &Layout) -> Vec<&str> {
+        let runs = laid.lines[1].runs.iter();
+        let mut classes = runs.map(|run| run.class.as_str());
+        // The padding before the words, and they.
+        assert_eq!([classes.next(), classes.next()], [Some("text"); 2]);
+        classes.collect()
+    }
+
+    #[test]
+    fn many_empty_cells_of_a_further_line_are_a_run_and_the_last_is_drawn_as_ever() {
+        let laid = capped(SEPARATE_CELLS + 1);
+        let border = "table.border";
+        // Of the words' cell the padding and the bar, then the joined cells,
+        // and the last one's padding on both sides.
+        let want = ["text", border, border, "text", "text"];
+        assert_eq!(beside_the_words(&laid), want);
+        let run = &laid.lines[1].runs[4];
+        assert_eq!(run.text, "   │".repeat(SEPARATE_CELLS));
+    }
+
+    #[test]
+    fn a_few_empty_cells_of_a_further_line_have_runs_of_their_own() {
+        let laid = capped(SEPARATE_CELLS);
+        let cell = ["table.border", "text", "text"];
+        let want = [&["text"][..], &cell.repeat(SEPARATE_CELLS)].concat();
+        assert_eq!(beside_the_words(&laid), want);
     }
 }
