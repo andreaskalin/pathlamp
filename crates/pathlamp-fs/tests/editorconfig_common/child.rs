@@ -19,7 +19,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
 
-use pathlamp_fs::{EditorConfig, editorconfig};
+use pathlamp_fs::{EditorConfig, Untold, editorconfig};
 
 /// The test that is the child.
 pub const TEST: &str = "child_that_looks_up";
@@ -42,6 +42,8 @@ pub struct Answer {
     pub took: Duration,
     /// The most memory in use at once beyond what was in use before.
     pub memory: usize,
+    /// How many files were named as left out.
+    pub named: usize,
 }
 
 struct Killed(Child);
@@ -106,7 +108,7 @@ pub fn look_up(paths: &[PathBuf]) -> Vec<Answer> {
 
 fn answer(line: &str) -> Answer {
     let numbers: Vec<usize> = line.split(' ').map(|n| n.parse().unwrap()).collect();
-    let &[width, latin1, nanos, memory] = numbers.as_slice() else {
+    let &[width, latin1, nanos, memory, named] = numbers.as_slice() else {
         panic!("{line:?}");
     };
     Answer {
@@ -116,6 +118,7 @@ fn answer(line: &str) -> Answer {
         },
         took: Duration::from_nanos(nanos as u64),
         memory,
+        named,
     }
 }
 
@@ -127,6 +130,7 @@ pub fn look_up_what_is_asked() {
     let asked = fs::read_to_string(asked).unwrap();
     let mut answers = File::create(answers).unwrap();
     for path in asked.lines() {
+        let mut untold = Untold::new();
         // The peak starts again from what is in use now.
         fs::write("/proc/self/clear_refs", "5").unwrap();
         let (before, began) = (status_kib("VmRSS:"), processor_nanos());
@@ -134,8 +138,9 @@ pub fn look_up_what_is_asked() {
         let took = processor_nanos() - began;
         let memory = status_kib("VmHWM:").saturating_sub(before) * 1024;
         let width = found.tab_width.unwrap_or(0);
+        let named = untold.take().len();
         let latin1 = u8::from(found.latin1);
-        writeln!(answers, "{width} {latin1} {took} {memory}").unwrap();
+        writeln!(answers, "{width} {latin1} {took} {memory} {named}").unwrap();
     }
 }
 

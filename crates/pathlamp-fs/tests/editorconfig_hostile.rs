@@ -15,9 +15,9 @@ use editorconfig_common::{Rng, Tree};
 /// The largest `.editorconfig` that is read, in bytes.
 const LARGEST_FILE: usize = 128 << 10;
 /// The most that is read of all the files of one look-up.
-const LARGEST_TOTAL: usize = 1 << 20;
+const LARGEST_TOTAL: usize = 256 << 10;
 /// The longest name of a section, in characters.
-const LONGEST_NAME: usize = 1024;
+const LONGEST_NAME: usize = 4096;
 
 /// The beginning of `text`, for a message.
 fn short(text: &str) -> String {
@@ -130,13 +130,13 @@ fn near_misses() -> [String; 3] {
 fn alternatives_that_begin_alike_are_answered() {
     let misses = near_misses();
     let [end, start, middle] = misses.each_ref().map(String::as_str);
-    for count in [20, 28, 30, 170] {
+    for count in [20, 28, 30, 170, 682] {
         assert_answered(&"{a,aa}".repeat(count), &[end, start, middle], Some(5));
     }
     let pattern = "{a,aa}".repeat(100);
     assert_answered(&pattern, &[&many_a(150, "")], Some(7));
-    assert_answered(&repeated("{a*,*a,aa}"), &[end, start, middle], Some(7));
-    assert_answered(&repeated("{,a,?}"), &[end, start, middle], Some(5));
+    assert_answered(&"{a*,*a,aa}".repeat(100), &[end, start, middle], Some(7));
+    assert_answered(&repeated("{,a,?}"), &[end, start, middle], Some(7));
     assert_answered(&repeated("{a,a,a,a,a,a,a}"), &[end, start, middle], Some(5));
 }
 
@@ -209,16 +209,16 @@ fn wide_classes_are_answered() {
         Some(5),
     );
     // As many ranges as there is place for in one class.
-    let ranges: String = (0..340u32)
+    let ranges: String = (0..1360u32)
         .map(|i| {
-            let first = char::from_u32(0x4e00 + i * 50).unwrap();
-            let last = char::from_u32(0x4e00 + i * 50 + 40).unwrap();
+            let first = char::from_u32(0x4e00 + i * 10).unwrap();
+            let last = char::from_u32(0x4e00 + i * 10 + 7).unwrap();
             format!("{first}-{last}")
         })
         .collect();
     assert_answered(&format!("[{ranges}]"), &["\u{4e01}"], Some(7));
     assert_answered(&format!("[!{ranges}]"), &["\u{4e01}"], Some(5));
-    let overlapping = "\u{2}-\u{10ffff}".repeat(340);
+    let overlapping = "\u{2}-\u{10ffff}".repeat(1360);
     assert_answered(&format!("[{overlapping}]"), &["a"], Some(7));
 }
 
@@ -501,6 +501,9 @@ fn assert_nested_answered(text: &str, width: u8) {
     // A little for each directory, which is looked into.
     assert_cheap(&answer, read + DEPTH * 64, &short(text));
     assert_eq!(answer.found.tab_width, Some(width));
+    // Of all the files above the total one is named.
+    let above = text.len() * DEPTH > LARGEST_TOTAL;
+    assert_eq!(answer.named, usize::from(above));
 }
 
 /// `text` made as large as a file may be, by comments.
@@ -533,6 +536,8 @@ fn guard_directories_with_a_small_file_each_are_answered() {
 fn directories_with_a_hostile_file_each_are_answered() {
     let text = section("*.rs") + &section(&"{a,aa}".repeat(170));
     assert_nested_answered(&text, 7);
-    let many = section(&repeated("**d")).repeat(100);
-    assert_nested_answered(&padded(section("*.rs") + &many), 7);
+    let first = section("*.rs");
+    let hostile = section(&repeated("**d"));
+    let many = hostile.repeat((LARGEST_FILE - first.len() - 1) / hostile.len());
+    assert_nested_answered(&padded(first + &many), 7);
 }
