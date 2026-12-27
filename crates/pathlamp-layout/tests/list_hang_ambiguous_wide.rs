@@ -68,9 +68,9 @@ fn containers(blocks: &[Block], outer: &[Option<String>], out: &mut Chains) {
 type Chains = HashMap<String, Vec<Option<String>>>;
 
 /// The rows of one block start at one column; every line of an item,
-/// its first aside, is indented by the cells of its marker; and the lines
-/// of a code block are equally wide.
-fn hangs(md: &str, l: &Layout, o: &LayoutOptions) -> Result<(), TestCaseError> {
+/// its first aside, is indented by the cells of its marker, if all of the
+/// containers are drawn (`all`); and the lines of a code block are equally wide.
+fn hangs(md: &str, l: &Layout, o: &LayoutOptions, all: bool) -> Result<(), TestCaseError> {
     let d = doc(md);
     let mut chains = Chains::new();
     containers(&d.blocks, &[], &mut chains);
@@ -81,7 +81,9 @@ fn hangs(md: &str, l: &Layout, o: &LayoutOptions) -> Result<(), TestCaseError> {
         let lead = lead_runs(line);
         let chain = &chains[&line.block];
         for (run, item) in line.runs.iter().take(lead).zip(chain) {
-            let Some(item) = item else { continue };
+            let Some(item) = item.as_ref().filter(|_| all) else {
+                continue;
+            };
             let cells = width_of(&run.text, o.width);
             if run.class == "list.marker" {
                 markers.insert(item.clone(), cells);
@@ -109,14 +111,14 @@ fn hangs(md: &str, l: &Layout, o: &LayoutOptions) -> Result<(), TestCaseError> {
     Ok(())
 }
 
-fn check(md: &str, w: usize, wide: bool, glyphs: Glyphs) -> Result<(), TestCaseError> {
+fn check(md: &str, w: usize, wide: bool, glyphs: Glyphs, all: bool) -> Result<(), TestCaseError> {
     let o = options(wide);
     let l = layout(&doc(md), w, &o, glyphs);
-    hangs(md, &l, &o)
+    hangs(md, &l, &o, all)
 }
 
 fn assert_hangs(md: &str, w: usize) {
-    check(md, w, true, Glyphs::Unicode).unwrap_or_else(|e| panic!("{e}"));
+    check(md, w, true, Glyphs::Unicode, true).unwrap_or_else(|e| panic!("{e}"));
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -215,6 +217,10 @@ fn list() -> impl Strategy<Value = String> {
     items(deeper(middle))
 }
 
+/// The width from which all the containers of [`list`] are drawn: in a
+/// narrower window the outermost are left out, so that the text has room.
+const ALL_DRAWN: usize = 44;
+
 proptest! {
     #![proptest_config(ProptestConfig::with_cases(512))]
 
@@ -229,7 +235,7 @@ proptest! {
             Just(Glyphs::Ascii)
         ],
     ) {
-        check(&md, w, wide, g)?;
+        check(&md, w, wide, g, w >= ALL_DRAWN)?;
     }
 }
 

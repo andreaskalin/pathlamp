@@ -21,6 +21,11 @@ so that opening or reloading it cannot stop the viewer.
   * After a reload that failed so the document stays as it was, and the message line says why; the next change on disk or the
     reader's own reload tries again.
 
+* **Settled after the tests, 2026-12-27:** each document that changes on disk is a reload of its own, with two seconds of its own;
+  `pathlamp -F` opens a file twice and may take four. The files that `sym.definition` and the other symbol commands read for one
+  question share the two seconds. A link to a document that is held is not a broken link. The message after a change on
+  disk needs a change in pathlamp-tui (`reload.rs`) as well.
+
 ## Acceptance criteria
 
 - [ ] `doc.open` and a reload of a file whose lease is kept answer within three seconds with an error that names the reason,
@@ -30,6 +35,6 @@ so that opening or reloading it cannot stop the viewer.
 
 ## Execution notes
 
-* **Crates:** pathlamp-core, pathlamp-platform. **Split roles** (P100). After tags-and-ignores-in-bounds, whose test helper
+* **Crates:** pathlamp-core, pathlamp-platform, a little of pathlamp-tui. **Split roles** (P100). After tags-and-ignores-in-bounds, whose test helper
   for leases it uses.
 * **Points:** 2. **Model:** opus.

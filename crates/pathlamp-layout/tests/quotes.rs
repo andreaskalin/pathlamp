@@ -107,8 +107,8 @@ fn a_quote_inside_a_list_item_sits_after_the_marker_and_wraps_under_it() {
 
 #[test]
 fn a_quote_in_a_quote_in_a_list_in_a_quote_stacks_everything() {
-    let l = uni("> - > x y z\n", 9);
-    assert_eq!(texts(&l), vec!["│ • │ x y", "│   │ z"]);
+    let l = uni("> - > xx yy zz\n", 12);
+    assert_eq!(texts(&l), vec!["│ • │ xx yy", "│   │ zz"]);
 }
 
 #[test]

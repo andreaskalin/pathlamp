@@ -40,6 +40,14 @@ so that a file of the project's cannot hold my question, or leave a git behind.
   count. On a Linux that does not tell the children of a process, the limit is the 10 minutes. On Windows only the questions
   have a limit, and a git that runs is not ended with pathlamp.
 
+* **Settled after the review, 2026-12-27** (some 6,650 random ends left no git; nothing of a project's runs). To mend before the merge:
+  * `run` could end with a status of its own after a signal (3 of 472; none on `main`). A flag set in the handler, which main looks at when it ends, and
+    a wait with an end; the last work may panic without a hang (`catch_unwind`). `run --batch` carries out no further request once a signal is heard, and a
+    git that is refused since pathlamp is ending reports nothing.
+  * Of two signals close together the first decides the status, as on `main`: the flag holds its number.
+  * When no thread can be started for the last work, `run` goes on without it.
+  * The user guide says that the viewer tells of a git that was ended; it does not: say what is true. A filter that leaves a program behind and ends is
+    not seen as a child of git: a sentence in the documentation.
 * **For the contract files, at the merge:** docs/command-api.md, at 1005: "A git that gets no further is ended, and its job fails with
   `git.timeout`." docs/command-signatures.md, at `git.status`, `git.diff`, `git.blame` and `git.show`: "1005 `git.timeout` when git got no
   further, for instance at a named pipe in the place of a file of the project."

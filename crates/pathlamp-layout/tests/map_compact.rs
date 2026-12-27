@@ -367,7 +367,27 @@ fn line_end(old: &oracle::Layout, line: usize) -> usize {
     units.unwrap_or(0).max(text)
 }
 
-/// The layout and the oracle agree on `d` at `w`: the same lines, runs,
+/// Whether the text has 8 columns on every line of the oracle's layout `old`
+/// at `w`, or half of the width, behind what the blocks around it draw. The
+/// layout leaves out some of that where it has not, and the oracle does not
+/// know of it (`nesting_room.rs`).
+fn has_room(old: &oracle::Layout, w: usize) -> bool {
+    let leads = |class: &str| {
+        matches!(class, "list.marker" | "prefix" | "quote.bar")
+            || class.starts_with("list.task.")
+            || (class.starts_with("alert.") && !class.ends_with(".title"))
+    };
+    old.lines.iter().all(|line| {
+        let before = line.runs.iter().take_while(|run| leads(&run.class));
+        let cells: usize = before
+            .map(|run| pathlamp_text::width_of(&run.text, Default::default()))
+            .sum();
+        cells == 0 || cells + 8.min(w / 2) <= w
+    })
+}
+
+/// The layout and the oracle agree on `d` at `w`, if the text has room there:
+/// the same lines, runs,
 /// tables and code blocks; the same units of every line; the same source
 /// at every cell, a few past each line's end and on the line past the
 /// last; the same cell for every offset, a few past the text's end.
@@ -376,6 +396,9 @@ fn agrees_with_oracle(d: &Document, w: usize, p: &Params) -> Result<Layout, Test
     let (oopts, oglyphs) = oracle_options(p);
     let new = layout(d, w, &opts, glyphs);
     let old = oracle::layout(d, w, &oopts, oglyphs);
+    if !has_room(&old, w) {
+        return Ok(new);
+    }
     prop_assert_eq!(format!("{:?}", new.lines), format!("{:?}", old.lines));
     // The oracle's tables have no width.
     let new_tables: Vec<_> = new

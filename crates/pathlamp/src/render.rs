@@ -7,7 +7,7 @@
 //! to do, waits for the job to finish before it lays anything out. The
 //! token spans arrive as `doc.progressed` events, collected from a
 //! subscription made before the job starts; layout puts their classes
-//! on the code runs, the theme the viewer would use (dark or light by
+//! on the runs of code and formulas, the theme the viewer would use (dark or light by
 //! `caps.background`) turns classes into styles, and `pathlamp-term`
 //! writes them as SGR.
 //!
@@ -177,7 +177,7 @@ fn styled_line(line: &Line, theme: &Theme, uris: &HashMap<&str, String>, caps: &
     sgr::line_linked(&runs, caps)
 }
 
-/// The token spans of the current document's code, highlighted now, sorted by
+/// The token spans of the current document's code and formulas, highlighted now, sorted by
 /// their start.
 fn highlighted(session: &mut Session) -> Result<Vec<TokenSpan>, Error> {
     let (path, kind) = current(session).map(|document| (document.path.clone(), document.kind))?;
