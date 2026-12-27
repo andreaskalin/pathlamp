@@ -12,7 +12,7 @@ use proptest::prelude::*;
 const TIMEOUT: Duration = Duration::from_millis(1000);
 
 /// The queries that have nothing to do with pictures, without DA1.
-const OTHERS: &str = "\x1b[>c\x1b[>0q\x1b[?u\x1b[?2026$p\x1b]11;?\x1b\\";
+const OTHERS: &str = "\x1b[>c\x1b[>0q\x1b[?u\x1b[?2026$p\x1b]11;?\x1b\\\x1b]10;?\x1b\\";
 const DA1: &str = "\x1b[c";
 const CELL_SIZE: &str = "\x1b[16t";
 
@@ -186,7 +186,7 @@ fn the_batch_asks_about_pictures_and_the_cell_size_before_da1() {
     assert_eq!(
         without_pictures(asked),
         [OTHERS, DA1].concat(),
-        "what was asked before is asked still"
+        "and the rest as without pictures"
     );
 }
 

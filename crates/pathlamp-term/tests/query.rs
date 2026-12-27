@@ -42,7 +42,7 @@ fn the_batch_is_every_query_at_once_with_da1_last_as_the_fence() {
     assert_eq!(engine.report(start).query.state, QueryState::Pending);
     // The queries about pictures are pictures.rs's subject.
     let batch = String::from_utf8(engine.send(start).unwrap()).unwrap();
-    let first = "\x1b[>c\x1b[>0q\x1b[?u\x1b[?2026$p\x1b]11;?\x1b\\";
+    let first = "\x1b[>c\x1b[>0q\x1b[?u\x1b[?2026$p\x1b]11;?\x1b\\\x1b]10;?\x1b\\";
     assert!(batch.starts_with(first), "{batch:?}");
     assert!(batch.ends_with("\x1b[c"), "{batch:?}");
     assert_eq!(batch.matches("\x1b[c").count(), 1, "{batch:?}");
@@ -457,6 +457,26 @@ fn the_standard_batch_asks_for_the_background() {
         Query::standard().contains(&Query::Color(ColorSlot::Background)),
         "one batch, no second round trip"
     );
+}
+
+/// The ink of a formula follows it, so whoever draws has to hear of it, though
+/// nothing that the terminal can do is another.
+#[test]
+fn the_colour_of_the_text_counts_as_a_change_once_and_after_the_fence_too() {
+    let (mut engine, start) = sent(xterm(), Query::standard());
+    let before = engine.report(after(start, 5)).caps;
+    engine.answer(Reply::PrimaryAttributes(vec![62]), after(start, 5));
+    engine.answer(background_reply(BLACKISH), after(start, 6));
+    assert!(engine.answer(foreground_reply(WHITISH), after(start, 60)));
+    let report = engine.report(after(start, 60));
+    assert_eq!(report.query.foreground, Some(WHITISH));
+    assert_eq!(report.query.background, Some(BLACKISH));
+    assert_eq!(report.query.state, QueryState::Answered);
+    assert_eq!(report.caps, before);
+    // It was asked for once.
+    assert!(!engine.answer(foreground_reply(BLACKISH), after(start, 61)));
+    let report = engine.report(after(start, 61));
+    assert_eq!(report.query.foreground, Some(WHITISH));
 }
 
 #[test]

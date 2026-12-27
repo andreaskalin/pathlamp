@@ -17,10 +17,10 @@ const TIMEOUT: Duration = Duration::from_secs(10);
 const SIZE: Size = Size { cols: 80, rows: 24 };
 
 /// What the viewer sends just before its first frame begins with DA2,
-/// XTVERSION, the kitty keyboard flags, DECRQM 2026 and the background
-/// colour (OSC 11). What it asks about pictures comes after them, and
+/// XTVERSION, the kitty keyboard flags, DECRQM 2026, the background
+/// colour (OSC 11) and that of the text (OSC 10). What it asks about pictures comes after them, and
 /// DA1 ([`FENCE`]) last.
-const BATCH: &[u8] = b"\x1b[>c\x1b[>0q\x1b[?u\x1b[?2026$p\x1b]11;?\x1b\\";
+const BATCH: &[u8] = b"\x1b[>c\x1b[>0q\x1b[?u\x1b[?2026$p\x1b]11;?\x1b\\\x1b]10;?\x1b\\";
 
 /// DA1, the end of the batch.
 const FENCE: &[u8] = b"\x1b[c";
