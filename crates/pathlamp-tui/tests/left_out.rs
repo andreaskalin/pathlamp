@@ -4,6 +4,7 @@
 
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{self, Receiver};
+use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use pathlamp_core::Session;
 use pathlamp_core::command::Event as Published;
@@ -16,6 +17,13 @@ const SIZE: Size = Size {
     width: 200,
     height: 12,
 };
+
+/// What is left out is noted for the process, which has one session but
+/// in tests: they run one at a time.
+fn alone() -> MutexGuard<'static, ()> {
+    static ALONE: Mutex<()> = Mutex::new(());
+    ALONE.lock().unwrap_or_else(PoisonError::into_inner)
+}
 
 /// A project whose settings files `too_large` are not to be read.
 fn project(too_large: &[&str]) -> (tempfile::TempDir, PathBuf) {
@@ -98,6 +106,7 @@ impl Viewer {
 
 #[test]
 fn a_file_left_out_when_the_first_file_is_opened_is_named_until_the_next_key() {
+    let _alone = alone();
     let (_temp, root) = project(&[".editorconfig"]);
     let mut viewer = viewer(&root);
     let message = format!(
@@ -116,6 +125,7 @@ fn a_file_left_out_when_the_first_file_is_opened_is_named_until_the_next_key() {
 
 #[test]
 fn several_files_are_counted() {
+    let _alone = alone();
     let (_temp, root) = project(&[".editorconfig", "sub/.editorconfig"]);
     std::fs::write(root.join("sub/b.md"), "b\n").unwrap();
     let mut viewer = viewer(&root);
@@ -128,6 +138,7 @@ fn several_files_are_counted() {
 
 #[test]
 fn a_file_left_out_by_a_search_is_named_when_the_search_is_done() {
+    let _alone = alone();
     let (_temp, root) = project(&["sub/.gitignore"]);
     let mut viewer = viewer(&root);
     viewer.run("search.tree", json!({ "pattern": "two" }));
@@ -137,6 +148,7 @@ fn a_file_left_out_by_a_search_is_named_when_the_search_is_done() {
 
 #[test]
 fn a_file_left_out_by_the_file_finder_is_named_above_it() {
+    let _alone = alone();
     let (_temp, root) = project(&["sub/.gitignore"]);
     let mut viewer = viewer(&root);
     viewer.run("prompt.open", json!({ "kind": "files" }));

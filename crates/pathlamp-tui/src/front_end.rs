@@ -46,7 +46,8 @@
 //!   refused opens the list of panes ([`crate::send`]).
 //! * A reload of the document shown is told in the status line
 //!   ([`crate::reload`]), and so is how a project search goes
-//!   ([`crate::results`]).
+//!   ([`crate::results`]), and which settings files of the project were
+//!   left out ([`crate::left_out`]).
 //! * A mouse gesture is answered by [`crate::mouse`]: a click or a
 //!   wheel tick dispatches the commands it stands for at its cells,
 //!   and reports them as a key's.
@@ -389,6 +390,8 @@ fn catch_up(session: &mut Session, coloured: Option<bool>) {
     crate::results::refresh(session);
     crate::prompt::refresh(session);
     crate::send::refresh(session);
+    // After whatever tells how far a walk is.
+    crate::left_out::refresh(session);
     // Before the session is told: the end of the cursor mode with the place.
     crate::column::leave_unfocused(session);
     tell_place(session);
