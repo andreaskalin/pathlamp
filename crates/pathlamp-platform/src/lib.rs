@@ -7,6 +7,7 @@ pub mod console;
 pub mod dirs;
 pub mod editor;
 pub mod fs;
+pub mod hidden;
 pub mod host;
 #[cfg(all(test, unix))]
 #[path = "../../../test-support/in_turns.rs"]

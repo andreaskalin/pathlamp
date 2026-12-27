@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 use pathlamp_platform::paths;
 
 use crate::classify::{Class, classify};
+use crate::rules::Filter;
 
 /// Which files a walk leaves out.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -89,11 +90,7 @@ pub fn walk_typed_while(
     types: Option<&FileTypes>,
     mut keep_going: impl FnMut() -> bool,
 ) -> impl Iterator<Item = PathBuf> {
-    let mut walker = builder(root, options);
-    if let Some(FileTypes(types)) = types {
-        walker.types(types.clone());
-    }
-    walker
+    typed_builder(root, options, types)
         .build()
         .take_while(move |_| keep_going())
         .filter_map(Result::ok)
@@ -106,17 +103,33 @@ pub fn walk_typed_while(
 /// A walk of `root` with the filters of `options`, in name order, that
 /// never enters `.git`: what [`walk`] reads, files and directories. Its
 /// paths are to be read as they are, and given through [`paths::plain`].
+/// It is to be built once.
 pub(crate) fn builder(root: &Path, options: WalkOptions) -> ignore::WalkBuilder {
-    let mut walker = ignore::WalkBuilder::new(paths::literal(root));
+    typed_builder(root, options, None)
+}
+
+/// [`builder`] with only the files of `types` when given.
+fn typed_builder(
+    root: &Path,
+    options: WalkOptions,
+    types: Option<&FileTypes>,
+) -> ignore::WalkBuilder {
+    let root = paths::literal(root);
+    let types = types.map(|FileTypes(types)| types.clone());
+    let filter = Filter::new(&root, options.ignore, !options.hidden, types);
+    let mut walker = unfiltered(&root);
     walker
-        .standard_filters(options.ignore)
-        .hidden(!options.hidden)
-        .git_global(false)
-        // With `true` a `.git` file is opened and its `gitdir:` followed,
-        // wherever the text of it leads, also to another server.
-        .require_git(false)
         .sort_by_file_name(Ord::cmp)
-        .filter_entry(|entry| entry.file_name() != ".git");
+        .filter_entry(move |entry| entry.file_name() != ".git" && filter.keeps(entry));
+    walker
+}
+
+/// A walk of `root` that leaves nothing out: the `ignore` crate opens
+/// every ignore file by itself, whatever is behind its name, so all of
+/// its filters are off and [`Filter`] has their part.
+pub(crate) fn unfiltered(root: &Path) -> ignore::WalkBuilder {
+    let mut walker = ignore::WalkBuilder::new(root);
+    walker.standard_filters(false);
     walker
 }
 

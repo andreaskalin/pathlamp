@@ -13,6 +13,7 @@ mod image;
 mod left_out;
 mod list;
 mod project_key;
+mod rules;
 mod tree_watch;
 mod walk;
 mod watch;
