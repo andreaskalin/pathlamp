@@ -116,6 +116,8 @@ fn piece() -> impl Strategy<Value = &'static str> {
             "😀",
             "\nz",
             "\r\nz",
+            "\n$$",
+            "$$\nz",
         ][..],
     )
 }
@@ -128,11 +130,11 @@ fn piece() -> impl Strategy<Value = &'static str> {
 /// Read from the left: a backslash escapes the mark after it. Backticks are
 /// code up to the next as many. A dollar sign with backticks after it is a
 /// formula if one ends that code. Else one or two dollar signs are one with
-/// the first after them that are as many and not escaped, with no blank within
-/// the marks: this paragraph is never two dollar signs alone. More are no mark
-/// at all. In no form is a letter or a digit right outside the marks, unless
-/// it is two cells wide with its marks, nor a `{` or a `(` right after them. What is no mark is text, and
-/// reading goes on after it.
+/// the first after them that are as many and not escaped. They have no blank
+/// just within the marks, but for two that begin a line and end one. More are
+/// no mark at all. In no form is a letter or a digit right outside the marks,
+/// unless it is two cells wide with its marks, nor a `{` or a `(` right after
+/// them. What is no mark is text, and reading goes on after it.
 fn formulas_of(md: &str) -> (Vec<(Range<usize>, String)>, usize) {
     let run = |at: usize, of: char| md[at..].len() - md[at..].trim_start_matches(of).len();
     let blank = |c: Option<char>| c.is_none_or(char::is_whitespace);
@@ -145,6 +147,10 @@ fn formulas_of(md: &str) -> (Vec<(Range<usize>, String)>, usize) {
         let after = graphemes(&md[marks.end..]).next();
         !before.is_some_and(of_a_word)
             && !after.is_some_and(|c| of_a_word(c) || matches!(c, "{" | "("))
+    };
+    let whole_lines = |marks: Range<usize>| {
+        let rest = md[marks.end..].split('\n').next().unwrap_or("");
+        (marks.start == 0 || md[..marks.start].ends_with('\n')) && rest.trim().is_empty()
     };
     // The end of the code whose text starts at `from`.
     let code_end = |from: usize, ticks: usize| {
@@ -204,7 +210,8 @@ fn formulas_of(md: &str) -> (Vec<(Range<usize>, String)>, usize) {
                 let Some(end) = end else { continue };
                 let within = &md[from..end - marks];
                 let blank_ends = blank(within.chars().next()) || blank(within.chars().next_back());
-                if within.is_empty() || !in_code && blank_ends || !alone(start..end) {
+                let may_have_blanks = in_code || dollars == 2 && whole_lines(start..end);
+                if within.is_empty() || blank_ends && !may_have_blanks || !alone(start..end) {
                     continue;
                 }
                 out.push((start..end, one_blank(within)));
