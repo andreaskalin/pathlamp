@@ -128,6 +128,25 @@ fn a_selection_extended_far_away_places_the_window_once() {
     assert_placed_once(&[start, to(400), to(100), ("sel.clear", json!({}))]);
 }
 
+/// To lines beyond the window, which the view is scrolled to just as far as
+/// shows them.
+#[test]
+fn the_cursor_put_on_a_line_off_the_screen_places_the_window_once() {
+    let to = |line: usize| ("view.cursor", json!({ "line": line }));
+    let at = |line: usize| ("view.cursor", json!({"line": line, "col": 1}));
+    assert_placed_once(&[to(330), to(180), at(330), at(180)]);
+}
+
+/// Back at a place whose cursor was at the bottom of the screen.
+#[test]
+fn a_way_back_places_the_window_once() {
+    let mark = ("mark.set", json!({"name": "a"}));
+    let jump = ("mark.jump", json!({"name": "a"}));
+    let back = ("nav.back", json!({}));
+    let low = ("view.cursor", json!({"line": FROM + SHOWN - 2}));
+    assert_placed_once(&[low, mark, line(450), jump, line(50), back]);
+}
+
 /// A window that holds a block of 300 KB is not placed without it as soon as
 /// the block beside it is passed, to lay it out again a line later.
 #[test]

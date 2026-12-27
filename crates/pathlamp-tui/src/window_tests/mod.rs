@@ -28,6 +28,9 @@
 //! * `links`, `record` (viewport-layout-cursor): hints, the link focus,
 //!   the TOC pane and the record view in a long markdown document, on a
 //!   window.
+//! * `long_blocks` (plain-cell-costs-little): blocks longer than what the
+//!   window holds beside the screen are laid out once while the reader is
+//!   near.
 //! * `long_lines` (long-line-layout-cost): a selection by rows from a
 //!   row at the edge of a piece of a long line, which the window does
 //!   not hold.
@@ -60,6 +63,7 @@ mod drawings;
 mod first_frame;
 mod jumps;
 mod links;
+mod long_blocks;
 mod long_lines;
 mod mouse;
 mod mutants;
