@@ -5,8 +5,8 @@
 //! git's could be what ends git.
 //!
 //! The ways: the key `q`, SIGTERM and SIGHUP in the viewer; the command
-//! `session.close` and both signals in `serve --headless`; both signals in
-//! `run --wait`, and the end of what `run --batch` is given.
+//! `session.close` and both signals in `serve --headless`; both signals and
+//! SIGINT in `run --wait`, and the end of what `run --batch` is given.
 //!
 //! The git is the one that writes itself down (`git_waits_support`); it is
 //! looked for by its process id and the time it started.
@@ -224,8 +224,9 @@ fn the_server_leaves_no_git_after_sighup() {
     assert_server_leaves_none("SIGHUP", |_, server| server.signal(Signal::Hup));
 }
 
-/// The same for `run --wait`, which a caller sees ended by the signal: as
-/// the signal itself does it, or with the status that a shell gives that.
+/// The same for `run --wait`, which its caller sees ended by the signal
+/// itself, as before: a shell that runs a script stops it after Ctrl-C only
+/// then, and not for an exit status of 130.
 #[track_caller]
 fn assert_run_leaves_none(signal: Signal) {
     use std::os::unix::process::ExitStatusExt;
@@ -235,11 +236,16 @@ fn assert_run_leaves_none(signal: Signal) {
     sandbox.gits.wait_for("status");
     run.signal(signal);
     let status = run.wait();
-    let told = status.code().or(status.signal().map(|number| 128 + number));
+    let told = status.signal().map(|number| 128 + number);
     assert_eq!(told, Some(signal.exit_status()), "{status:?}");
     sandbox
         .gits
         .assert_none_left(&format!("`run --wait`, {signal:?}"));
+}
+
+#[test]
+fn run_leaves_no_git_after_sigint() {
+    assert_run_leaves_none(Signal::Int);
 }
 
 #[test]
