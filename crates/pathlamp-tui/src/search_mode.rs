@@ -600,7 +600,9 @@ impl ViewState {
         let line = self.session_line_now()?;
         let rows = self.active_rows().ok()?;
         let shown = self.active_mut();
-        let offset = shown.position()?.offset.unwrap_or(start.offset);
+        let character = shown.position()?.offset;
+        let character = character.filter(|_| !shown.is_drawn(shown.cursor));
+        let offset = character.unwrap_or(start.offset);
         let here = (line, offset) == (start.line, start.offset);
         if shown.path.as_deref() != Some(path) || (shown.revision() == revision && !here) {
             return None;

@@ -1942,6 +1942,15 @@ impl ViewState {
         let known = self.reported == Some(position) && self.session_line == line;
         self.reported = Some(position);
         self.session_line = line;
+        let shown = self.active();
+        // No row of a drawing shows a character of its own, so the cursor
+        // mode has none to tell: the session has its place in the line, as
+        // without the mode.
+        let position = if shown.is_drawn(shown.cursor) {
+            position.without_character()
+        } else {
+            position
+        };
         Some((Position { line, ..position }, known))
     }
 
