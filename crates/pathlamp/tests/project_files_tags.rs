@@ -1,6 +1,6 @@
-//! What a `tags` file may cost: one with a line that has no end does
-//! not hold the main loop, and is said to be left out; large ordinary
-//! ones answer. Story
+//! What a `tags` file may cost: one with a line that has no end, or a tag
+//! that names a large file, holds neither the main loop nor the memory,
+//! and is said to be left out; large ordinary ones answer. Story
 //! tags-and-ignores-in-bounds.
 #![cfg(unix)]
 
@@ -11,7 +11,7 @@ use std::fs::File;
 use std::io::{BufWriter, Write};
 use std::path::PathBuf;
 
-use project_files_common::{Ended, Project};
+use project_files_common::{Ended, HUGE, Project};
 use serde_json::{Value, json};
 
 const SORTED: &str = "!_TAG_FILE_SORTED\t1\t/0=unsorted, 1=sorted, 2=foldcase/\n";
@@ -107,6 +107,66 @@ fn a_tags_file_with_a_hole_after_its_lines_is_left_out() {
 #[test]
 fn a_tags_file_with_a_hole_between_its_lines_is_left_out() {
     hole_is_left_out(&format!("{SORTED}{MAIN}"), "\nzzz\ta.rs\t1;\"\tf\n");
+}
+
+// A tag that names a large file.
+
+/// `big.rs` with `main` on its first line and `size` bytes, sparse.
+fn big(project: &Project, size: u64) -> PathBuf {
+    project.write("project/big.rs", "fn main() {}\n");
+    let path = project.root.join("big.rs");
+    let file = File::options().append(true).open(&path).unwrap();
+    file.set_len(size).unwrap();
+    path
+}
+
+const BIG: &str = "main\tbig.rs\t1;\"\tf\n";
+
+#[track_caller]
+fn too_large_for_a_tag(size: u64) {
+    let project = project(BIG);
+    let path = big(&project, size);
+    let (answers, ended) = project.batch(&[definition("main"), definition("main")]);
+    for answer in &answers {
+        let files = candidates(&project, answer);
+        assert!(!files.contains(&"big.rs".to_owned()), "{answer}");
+    }
+    ended.assert_names_once(&path);
+}
+
+/// More than the child may have, when it is read and decoded.
+#[test]
+fn a_tag_that_names_a_file_of_400_mb_does_not_end_the_program() {
+    too_large_for_a_tag(4 * HUGE);
+}
+
+#[test]
+fn a_file_just_over_8_mib_is_not_read_for_a_tag() {
+    too_large_for_a_tag(LARGEST + 1);
+}
+
+#[test]
+fn guard_a_file_of_8_mib_is_read_for_a_tag() {
+    let project = project(BIG);
+    big(&project, LARGEST);
+    let (answers, ended) = project.batch(&[definition("main")]);
+    assert_eq!(candidates(&project, &answers[0]), ["big.rs"]);
+    assert_eq!(answers[0]["result"]["source"], "tags");
+    assert_eq!(ended.stderr, "");
+}
+
+/// It has been read, and answers from the text there is.
+#[test]
+fn guard_an_open_document_over_8_mib_is_a_candidate() {
+    let project = project("main\tbig.txt\t1;\"\tf\n");
+    let text = "fn main() {}\n".to_owned() + &format!("{}\n", "x".repeat(99)).repeat(90_000);
+    assert!(text.len() as u64 > LARGEST);
+    project.write("project/big.txt", &text);
+    let document = project.root.join("big.txt");
+    let open = ("doc.open", json!({ "path": document }));
+    let (answers, ended) = project.batch(&[open, definition("main")]);
+    assert_eq!(candidates(&project, &answers[1]), ["big.txt"]);
+    assert_eq!(ended.stderr, "");
 }
 
 // Large ordinary files.
