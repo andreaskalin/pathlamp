@@ -139,13 +139,17 @@ pub(crate) fn unwatched(session: &mut Session) {
 }
 
 /// Tells, once for each revision, that the document shown is markdown the
-/// parser failed on; again when it is shown again after another.
+/// parser failed on; again when it is shown again after another, and once
+/// there is no prompt open.
 pub(crate) fn parse_failed(session: &mut Session) {
     let shown = session.current_plain();
     let now = shown
         .filter(|document| document.parse_failed)
         .map(|document| (document.path.clone(), document.revision));
-    if view_of(session).reload.failed == now {
+    if view_of(session).reload.failed == now
+        // The key that ends a prompt clears what was said under it.
+        || now.is_some() && crate::prompt::is_open(session)
+    {
         return;
     }
     if now.is_some() {
