@@ -177,6 +177,13 @@ impl<'a> Writer<'a> {
         Ok(())
     }
 
+    /// Whether nothing is left of the formula that is read, but blanks.
+    fn is_at_stop(&mut self) -> Read<bool> {
+        self.input.skip_blanks()?;
+        let next = self.input.peek()?;
+        Ok(next.is_none_or(|token| Stop::of(token, None).is_some()))
+    }
+
     fn closed(&mut self, until: Option<char>) -> Read {
         match self.formula(until)? {
             Stop::Close => Ok(()),
@@ -325,7 +332,7 @@ impl<'a> Writer<'a> {
                 if self.take()? != Token::Open {
                     return Err(NotDrawn::Invalid);
                 }
-                self.cells(Stop::Close, 1)?;
+                self.cells(Stop::Close, 1, "")?;
                 self.put("}");
             }
             Takes::Left => self.left()?,
@@ -529,10 +536,13 @@ impl<'a> Writer<'a> {
     }
 
     /// The rows of a table up to `end`, which is taken. A row has at least
-    /// `widest` parts.
-    fn cells(&mut self, end: Stop, mut widest: usize) -> Read {
+    /// `widest` parts, and a cell that is not empty begins with `style`.
+    fn cells(&mut self, end: Stop, mut widest: usize, style: &str) -> Read {
         let (mut rows, mut cells) = (1, 1);
         loop {
+            if !style.is_empty() && !self.is_at_stop()? {
+                self.put(style);
+            }
             let stop = self.formula(None)?;
             // Those of the tables within this one are in `self.cells` by now.
             let all = self.cells + rows * widest;
@@ -588,8 +598,16 @@ impl<'a> Writer<'a> {
             }
             Environment::Small(open, close) => {
                 self.put(&format!(r"\left{open}\begin{{smallmatrix}}"));
-                self.cells(Stop::EndEnvironment, 1)?;
+                self.cells(Stop::EndEnvironment, 1, "")?;
                 self.put(&format!(r"\end{{smallmatrix}}\right{close}"));
+                return end(self);
+            }
+            // The library would set them as it does `align`.
+            Environment::Equations => {
+                self.place()?;
+                self.put(r"\begin{array}{rcl}");
+                self.cells(Stop::EndEnvironment, 3, r"\displaystyle ")?;
+                self.put(r"\end{array}");
                 return end(self);
             }
             _ => self.put(&format!(r"\begin{{{name}}}")),
@@ -617,7 +635,7 @@ impl<'a> Writer<'a> {
                 self.put_before_bracket("");
             }
         }
-        self.cells(Stop::EndEnvironment, widest)?;
+        self.cells(Stop::EndEnvironment, widest, "")?;
         self.put(&format!(r"\end{{{name}}}"));
         end(self)
     }

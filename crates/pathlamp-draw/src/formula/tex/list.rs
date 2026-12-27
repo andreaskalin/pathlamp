@@ -337,6 +337,8 @@ pub(super) enum Environment {
     Matrix,
     /// A small matrix within brackets.
     Small(&'static str, &'static str),
+    /// Equations in three columns.
+    Equations,
     /// A formula.
     Formula,
 }
@@ -345,9 +347,9 @@ const ENVIRONMENTS: &[(Environment, &str)] = &[
     (
         Environment::Table,
         "matrix pmatrix bmatrix Bmatrix vmatrix Vmatrix smallmatrix cases dcases rcases drcases \
-         aligned align align* gathered gather gather* split multline multline* eqnarray eqnarray* \
-         flalign flalign*",
+         aligned align align* gathered gather gather* split multline multline* flalign flalign*",
     ),
+    (Environment::Equations, "eqnarray eqnarray*"),
     (Environment::Pairs, "alignedat alignat alignat*"),
     (Environment::Columns, "array subarray"),
     (
