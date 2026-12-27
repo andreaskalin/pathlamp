@@ -121,7 +121,7 @@ impl Record {
 
 enum Output {
     Terminal,
-    Virtual(Record),
+    Virtual(Box<Record>),
 }
 
 /// The last left click, for counting a multi-click.
@@ -183,7 +183,7 @@ impl Client {
         Client {
             background: caps.background,
             caps,
-            output: Output::Virtual(Record::default()),
+            output: Output::Virtual(Box::default()),
             shown: None,
             shown_cell: None,
             virtual_mouse: true,
