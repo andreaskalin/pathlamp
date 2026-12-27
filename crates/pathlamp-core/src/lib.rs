@@ -44,6 +44,7 @@ pub use config_files::{ConfigIssue, ConfigLoad};
 pub use draw::{Drawable, drawable};
 pub use format::{Format, Formats};
 pub use pathlamp_command as command;
+pub use pathlamp_draw::{Bitmap, CellPixels, Ink, PictureLook};
 pub use pathlamp_fs::{Change, ChangeKind, LeftOut, Read, Stamp};
 pub use pathlamp_model::Document;
 pub use session::Session;

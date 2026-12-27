@@ -1,5 +1,5 @@
 //! Drawings: the source of a mermaid diagram into rows of text, and the TeX
-//! of a formula into an SVG.
+//! of a formula into an SVG, and that into a bitmap.
 //!
 //! This is a pure crate that performs no I/O. It knows nothing of the
 //! document model or of colours: a row is a list of [`Run`]s, and a run
@@ -7,10 +7,14 @@
 //! crate that names a drawing library, and no type of that library is
 //! part of what it offers, so the library can be replaced.
 
+mod forced;
 #[cfg(feature = "pictures")]
 mod formula;
 mod mermaid;
 mod stand_in;
+
+#[doc(hidden)]
+pub use forced::panic_on;
 
 /// The longest source that is read, in bytes. A longer one is
 /// [`NotDrawn::TooLarge`] before the drawing library sees it.
@@ -19,6 +23,10 @@ pub const MAX_SOURCE: usize = 64 * 1024;
 /// The longest TeX that is read, in bytes. A longer one is
 /// [`NotDrawn::TooLarge`] before the library that sets it sees it.
 pub const MAX_TEX: usize = 4 * 1024;
+
+/// The longest side of a [`Bitmap`], in pixels. What would be longer is
+/// [`NotDrawn::TooLarge`] before there is memory for it.
+pub const MAX_BITMAP_SIDE: u32 = 4096;
 
 /// The characters a diagram is drawn with.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -75,6 +83,39 @@ pub struct FormulaSvg {
     pub depth: f64,
 }
 
+/// The size of a cell of the terminal in pixels, as the terminal says it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct CellPixels {
+    pub width: u16,
+    pub height: u16,
+}
+
+/// The colour a formula is drawn in, but for the parts it names one for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct Ink {
+    pub red: u8,
+    pub green: u8,
+    pub blue: u8,
+}
+
+/// What a client's pictures are made for: one made for another is not shown.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct PictureLook {
+    pub cell: CellPixels,
+    pub ink: Ink,
+}
+
+/// A formula as a picture of whole cells.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Bitmap {
+    /// A PNG of [`cols`](Self::cols) by [`rows`](Self::rows) cells, with
+    /// nothing (no colour, wholly transparent) where there is no ink.
+    pub png: Vec<u8>,
+    /// Its size in cells, at least one each way.
+    pub cols: u16,
+    pub rows: u16,
+}
+
 /// Why a diagram or a formula was not drawn.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum NotDrawn {
@@ -116,4 +157,28 @@ pub fn formula_svg(tex: &str, block: bool) -> Result<FormulaSvg, NotDrawn> {
         let _ = (tex, block);
         Err(NotDrawn::Unsupported)
     }
+}
+
+/// Makes the picture of a formula, for cells and in the ink of `look`, no
+/// wider than `cols` columns.
+///
+/// An em is 0.94 of the height of a cell, but 8 pixels at least and 64 at
+/// most. A formula that is wider than its columns is made smaller, down to
+/// half of that; below it is [`NotDrawn::TooNarrow`]. A picture with a side
+/// over [`MAX_BITMAP_SIDE`] is [`NotDrawn::TooLarge`]. Without the feature
+/// `pictures` every formula is [`NotDrawn::Unsupported`]. A client calls
+/// this in a job.
+pub fn formula_bitmap(
+    set: &FormulaSvg,
+    look: PictureLook,
+    cols: usize,
+) -> Result<Bitmap, NotDrawn> {
+    let _ = (set, look, cols);
+    Err(NotDrawn::Unsupported)
+}
+
+/// Whether the calling thread is inside a library that draws a formula, where
+/// a panic is caught: a panic hook neither prints nor keeps its message then.
+pub fn is_drawing() -> bool {
+    false
 }

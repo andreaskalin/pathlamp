@@ -979,6 +979,7 @@ dependencies = [
  "pathlamp-command",
  "pathlamp-config",
  "pathlamp-core",
+ "pathlamp-draw",
  "pathlamp-highlight",
  "pathlamp-layout",
  "pathlamp-markdown",

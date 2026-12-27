@@ -914,7 +914,8 @@ fn write_text(out: &mut impl Write, text: &str) -> io::Result<()> {
 ///   0; if it is `main` the main thread panics.
 ///
 /// With `PATHLAMP_DEBUG_PARSER_PANICS_ON` set the program runs as ever, but
-/// the markdown parser panics on each text that has its value in it. With
+/// the markdown parser panics on each text that has its value in it; with
+/// `PATHLAMP_DEBUG_FORMULA_PANICS_ON` so does what draws formulas. With
 /// `PATHLAMP_DEBUG_SLOW_END` set, the last work before a signal ends `run`
 /// or `serve` takes so many milliseconds longer.
 ///
@@ -932,6 +933,9 @@ mod debug_hooks {
     pub fn run() -> Option<ExitCode> {
         if let Ok(mark) = std::env::var("PATHLAMP_DEBUG_PARSER_PANICS_ON") {
             pathlamp_markdown::panic_on(&mark);
+        }
+        if let Ok(mark) = std::env::var("PATHLAMP_DEBUG_FORMULA_PANICS_ON") {
+            pathlamp_draw::panic_on(&mark);
         }
         // `args_os`: an argument that is not UTF-8 is clap's to report.
         let args: Vec<_> = std::env::args_os()

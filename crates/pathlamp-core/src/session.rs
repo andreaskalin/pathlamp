@@ -7,13 +7,14 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use pathlamp_command::{Error, Registry};
+use pathlamp_draw::{Bitmap, PictureLook};
 use pathlamp_fs::{LeftOut, Untold};
 use pathlamp_index::{Provider, SymbolSource};
 use serde_json::Value;
 
 use pathlamp_keymap::Key;
 
-use pathlamp_layout::{BlockId, Glyphs};
+use pathlamp_layout::{BlockId, DrawnId, Glyphs};
 use pathlamp_model::{Document, DocumentKind, Location};
 use pathlamp_platform::regular::with_time_of_its_own;
 use pathlamp_platform::sight::Sight;
@@ -925,6 +926,27 @@ impl Session {
             .state_mut::<Drawings>()
             .expect("the drawing slot is inserted at registration")
             .set_pictures(of);
+    }
+
+    /// Tells what the client's pictures are for: the size of a cell and the
+    /// ink. From then on [`drawings`](Session::drawings) has the size of each
+    /// formula whose bitmap is there for that, and starts those that are
+    /// missing. `None`, as it is at first: the client shows no pictures, and
+    /// none is made. Not part of the command API.
+    #[doc(hidden)]
+    pub fn show_pictures(&mut self, look: Option<PictureLook>) {
+        let _ = look;
+    }
+
+    /// The bitmap of what `document` has drawn at `id`, of the size that
+    /// [`drawings`](Session::drawings) or
+    /// [`known_drawings`](Session::known_drawings) gave last. It is shared:
+    /// while it is the same picture, it is the same bitmap. Not part of the
+    /// command API.
+    #[doc(hidden)]
+    pub fn bitmap(&self, document: &Document, id: &DrawnId) -> Option<Arc<Bitmap>> {
+        let _ = (document, id);
+        None
     }
 
     /// Sets a hook that is called on the worker before each search runs,

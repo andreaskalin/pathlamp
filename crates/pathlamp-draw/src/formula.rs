@@ -22,7 +22,7 @@ use mathra::input::latex;
 use mathra::layout::{self, Item, MathBox};
 use mathra::rules::Registry;
 
-use crate::{FormulaSvg, MAX_TEX, NotDrawn};
+use crate::{FormulaSvg, MAX_TEX, NotDrawn, forced};
 
 /// The most parts (letters, lines, pieces of a bracket) of a formula.
 const MAX_PARTS: usize = 10_000;
@@ -42,9 +42,13 @@ pub(crate) fn svg(tex: &str, block: bool) -> Result<FormulaSvg, NotDrawn> {
     if tex.trim_start().starts_with("<math") {
         return Err(NotDrawn::Invalid);
     }
-    let tex = tex::written(tex)?;
+    let written = tex::written(tex)?;
     // The library panics on some wrong TeX.
-    catch_unwind(|| set(&tex, block)).unwrap_or(Err(NotDrawn::Invalid))
+    let drawn = catch_unwind(|| {
+        forced::check(tex);
+        set(&written, block)
+    });
+    drawn.unwrap_or(Err(NotDrawn::Invalid))
 }
 
 fn set(tex: &str, block: bool) -> Result<FormulaSvg, NotDrawn> {
