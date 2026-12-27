@@ -5,7 +5,10 @@
 mod common;
 
 use common::{doc, text, texts, width};
-use pathlamp_layout::{Cell, Glyphs, Layout, LayoutOptions, layout};
+use pathlamp_layout::{
+    Cell, CodeLine, Glyphs, Layout, LayoutOptions, code_line, code_lines, layout,
+};
+use pathlamp_model::{Block, BlockKind};
 use pathlamp_text::{expand_tabs, sanitise};
 use proptest::prelude::*;
 
@@ -547,4 +550,72 @@ fn code_lines_of_an_unclosed_block_run_to_its_end() {
         .map(|r| &md[r])
         .collect();
     assert_eq!(lines, vec!["x", "y"]);
+}
+
+/// What each line of the first code block of `md` is, looked at alone.
+fn lines_alone(md: &str) -> Vec<CodeLine> {
+    let d = doc(md);
+    let block = first_code(&d.blocks).expect("a code block");
+    let (from, to) = (block.source.start.offset, block.source.end.offset);
+    let mut at = 0;
+    let mut lines = Vec::new();
+    for line in md.split_inclusive('\n') {
+        let end = at + line.trim_end_matches(['\r', '\n']).len();
+        if at < to && at + line.len() > from {
+            lines.push(code_line(md, block, at..end));
+        }
+        at += line.len();
+    }
+    lines
+}
+
+fn first_code(blocks: &[Block]) -> Option<&Block> {
+    blocks.iter().find_map(|block| match block.kind {
+        BlockKind::Code { .. } => Some(block),
+        _ => first_code(&block.children),
+    })
+}
+
+#[test]
+fn a_line_looked_at_alone_is_a_fence_or_code_without_the_prefix() {
+    let md = "> ```rust x\n> a\n> ```\n";
+    let is = |line| match line {
+        CodeLine::Open(at) => ("open", &md[at]),
+        CodeLine::Code(at) => ("code", &md[at]),
+        CodeLine::Close(at) => ("close", &md[at]),
+    };
+    let lines: Vec<_> = lines_alone(md).into_iter().map(is).collect();
+    assert_eq!(
+        lines,
+        [("open", "```rust x"), ("code", "a"), ("close", "```")]
+    );
+}
+
+proptest! {
+    /// Of any code block the lines looked at alone are those looked at
+    /// together.
+    #[test]
+    fn lines_looked_at_alone_are_those_of_the_block(
+        prefix in prop::sample::select(vec![("", ""), ("> ", "> "), ("- ", "  "), ("> 1. ", ">    "), ("   ", " ")]),
+        fence in prop::sample::select(vec!["```", "~~~~", "```rust", "    ", "\t"]),
+        lines in prop::collection::vec(
+            prop::sample::select(vec!["", " ", "a", "  b", "\tc", "```", " ````  ", "~~~", "~~~~~", "    d", "> e", "- f", "\r"]),
+            0..8,
+        ),
+    ) {
+        let mut md = format!("{}{fence}first\n", prefix.0);
+        for line in lines {
+            md += &format!("{}{line}\n", prefix.1);
+        }
+        let d = doc(&md);
+        let block = first_code(&d.blocks).expect("a code block");
+        let alone: Vec<_> = lines_alone(&md)
+            .into_iter()
+            .filter_map(|line| match line {
+                CodeLine::Code(at) => Some(at),
+                _ => None,
+            })
+            .collect();
+        prop_assert_eq!(alone, code_lines(&md, block), "{:?}", md);
+    }
 }

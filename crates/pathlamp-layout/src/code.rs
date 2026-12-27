@@ -328,6 +328,25 @@ pub fn code_lines(text: &str, block: &Block) -> Vec<std::ops::Range<usize>> {
     code.into_iter().map(|(s, e)| s..e).collect()
 }
 
+/// What a line of a code block is, with its byte range: without its line
+/// ending and without the prefix of the block's containers.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum CodeLine {
+    /// The fence the block starts with and what is after it.
+    Open(std::ops::Range<usize>),
+    /// A line of the code, one of [`code_lines`].
+    Code(std::ops::Range<usize>),
+    /// The fence the block ends with.
+    Close(std::ops::Range<usize>),
+}
+
+/// What `line`, the byte range of a line of the document `text` without its
+/// line ending, is in the code block `block`, which is on it. The other
+/// lines of the block are not looked at.
+pub fn code_line(_text: &str, _block: &Block, line: std::ops::Range<usize>) -> CodeLine {
+    CodeLine::Code(line)
+}
+
 /// The opening fence, the closing fence and the code lines of `block`,
 /// container prefix taken off every line after the first.
 fn fenced_lines(

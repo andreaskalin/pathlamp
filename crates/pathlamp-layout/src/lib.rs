@@ -133,7 +133,7 @@ mod table;
 mod tokens;
 mod wrap;
 
-pub use code::code_lines;
+pub use code::{CodeLine, code_line, code_lines};
 pub use heights::{BlockHeight, Heights, heights, heights_blocks};
 pub use map::{Cell, LineUnit, PositionMap};
 /// A run's [`Run::style`], the model's span style.
