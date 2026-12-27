@@ -10,6 +10,8 @@ use std::fmt;
 use std::fs::{File, Metadata, OpenOptions};
 use std::io::{self, Read};
 use std::path::Path;
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 /// Why a file that is there is not read.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -24,6 +26,12 @@ pub enum Refusal {
     Other,
     /// A regular file of more bytes than this.
     LargerThan(u64),
+    /// One that has no room left in these bytes, which it shares with
+    /// others.
+    NoRoomIn(u64),
+    /// A regular file that says it has no bytes, and gives more than
+    /// anything of that kind should (`/proc/self/pagemap`).
+    Endless,
 }
 
 impl fmt::Display for Refusal {
@@ -34,6 +42,11 @@ impl fmt::Display for Refusal {
             Refusal::Device => f.write_str("is a device"),
             Refusal::Other => f.write_str("is not a regular file"),
             Refusal::LargerThan(most) => write!(f, "is larger than {most} bytes"),
+            Refusal::NoRoomIn(most) => write!(
+                f,
+                "comes after others that fill the {most} bytes there are for all"
+            ),
+            Refusal::Endless => f.write_str("has no end that pathlamp can see"),
         }
     }
 }
@@ -65,16 +78,55 @@ impl From<Unread> for io::Error {
     }
 }
 
+/// What a regular file that says it has no bytes may have.
+const ENDLESS: u64 = 16 << 20;
+
+/// How long opens may wait, all that share it together, for files that
+/// another process holds a lease on, as a file server does. An open that
+/// does not wait fails on such a file, and has the holder asked to give
+/// it back; so it is tried again for a while.
+#[derive(Debug, Clone)]
+pub struct Patience(Arc<Mutex<Duration>>);
+
+impl Default for Patience {
+    fn default() -> Patience {
+        Patience::of(Duration::from_secs(2))
+    }
+}
+
+impl Patience {
+    fn of(left: Duration) -> Patience {
+        Patience(Arc::new(Mutex::new(left)))
+    }
+}
+
 /// Opens the regular file at `path`, symbolic links followed, for
-/// reading. Nothing else is opened, and nothing waits.
+/// reading. Nothing else is opened, and nothing waits but for a lease
+/// ([`Patience`]).
 pub fn open(path: &Path) -> Result<File, Unread> {
-    open_after(path, || ())
+    open_within(path, &Patience::default())
+}
+
+/// [`open`] with a [`Patience`] that other opens share.
+pub fn open_within(path: &Path, patience: &Patience) -> Result<File, Unread> {
+    open_after(path, patience, || ())
 }
 
 /// The content of the regular file at `path`, symbolic links followed,
-/// when it has at most `most` bytes.
+/// when it has at most `most` bytes, and an end ([`Refusal::Endless`]).
 pub fn read(path: &Path, most: u64) -> Result<Vec<u8>, Unread> {
-    read_after(path, most, || ())
+    read_within(path, most, &Patience::default())
+}
+
+/// [`read`] with a [`Patience`] that other opens share.
+pub fn read_within(path: &Path, most: u64, patience: &Patience) -> Result<Vec<u8>, Unread> {
+    read_after(path, most, patience, || ())
+}
+
+/// All that `file` has, which may be a pipe; a regular file must have an
+/// end ([`Refusal::Endless`]).
+pub fn read_all(file: File) -> Result<Vec<u8>, Unread> {
+    read_to(file, u64::MAX)
 }
 
 /// Whether [`open`] would open the file at `path`, without opening it.
@@ -89,7 +141,7 @@ pub fn is_null_device(path: &Path) -> bool {
 }
 
 /// [`open`], with `between` run after the first look.
-fn open_after(path: &Path, between: impl FnOnce()) -> Result<File, Unread> {
+fn open_after(path: &Path, patience: &Patience, between: impl FnOnce()) -> Result<File, Unread> {
     look(path)?;
     between();
     let file = imp::without_waiting(&mut OpenOptions::new())
@@ -100,8 +152,17 @@ fn open_after(path: &Path, between: impl FnOnce()) -> Result<File, Unread> {
 }
 
 /// [`read`], with `between` run after the first look.
-fn read_after(path: &Path, most: u64, between: impl FnOnce()) -> Result<Vec<u8>, Unread> {
-    let file = open_after(path, between)?;
+fn read_after(
+    path: &Path,
+    most: u64,
+    patience: &Patience,
+    between: impl FnOnce(),
+) -> Result<Vec<u8>, Unread> {
+    read_to(open_after(path, patience, between)?, most)
+}
+
+/// The content of `file` when it has at most `most` bytes.
+fn read_to(file: File, most: u64) -> Result<Vec<u8>, Unread> {
     let too_large = Unread::Refused(Refusal::LargerThan(most));
     let size = file.metadata()?.len();
     if size > most {
@@ -240,6 +301,24 @@ mod tests {
         assert_refused(read(path, 10), Refusal::LargerThan(10));
     }
 
+    /// The kernel answers a read of a length that is no multiple of 8
+    /// with an error, so this is also about how it is read.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_file_without_a_size_or_an_end_is_refused_and_a_small_one_read() {
+        let endless = Path::new("/proc/self/pagemap");
+        assert_eq!(fs::metadata(endless).unwrap().len(), 0);
+        for most in [ENDLESS + 1, u64::MAX] {
+            assert_refused(read(endless, most), Refusal::Endless);
+        }
+        for most in [10, 100_000, ENDLESS] {
+            assert_refused(read(endless, most), Refusal::LargerThan(most));
+        }
+        assert_refused(read_all(File::open(endless).unwrap()), Refusal::Endless);
+        let small = read(Path::new("/proc/self/status"), u64::MAX).unwrap();
+        assert!(small.starts_with(b"Name:"));
+    }
+
     #[test]
     fn a_directory_and_a_missing_file_are_errors_and_not_refused() {
         let (_temp, dir) = dir();
@@ -253,7 +332,10 @@ mod tests {
         let (_temp, dir) = dir();
         let path = file(&dir, 1);
         let grow = || fs::write(&path, [b'x'; 11]).unwrap();
-        assert_refused(read_after(&path, 10, grow), Refusal::LargerThan(10));
+        assert_refused(
+            read_after(&path, 10, &Patience::default(), grow),
+            Refusal::LargerThan(10),
+        );
     }
 
     #[cfg(unix)]
@@ -278,6 +360,74 @@ mod tests {
             file(&dir, 3);
             symlink("file", dir.join("link")).unwrap();
             assert_eq!(read(&dir.join("link"), 10).unwrap(), b"xxx");
+        }
+
+        /// As long as it is read whole: a pipe says it has no bytes too.
+        #[test]
+        fn a_pipe_of_any_length_is_read_when_it_is_open() {
+            let (_temp, dir) = dir();
+            let path = dir.join("pipe");
+            pipe(&path);
+            let length = usize::try_from(ENDLESS).unwrap() + 1;
+            let writer = {
+                let path = path.clone();
+                std::thread::spawn(move || fs::write(path, vec![b'x'; length]).unwrap())
+            };
+            let read = read_all(File::open(&path).unwrap());
+            assert_eq!(read.unwrap().len(), length);
+            writer.join().unwrap();
+        }
+
+        /// A lease on `path`, given back after `held` (`None`: when the
+        /// handle is dropped).
+        #[cfg(target_os = "linux")]
+        fn lease(path: &Path, held: Option<Duration>) -> Option<File> {
+            use std::os::fd::AsRawFd;
+            /// Of `<fcntl.h>`, not in `libc`: the signal that says the
+            /// lease is asked back, SIGIO by default, which would end us.
+            const F_SETSIG: i32 = 10;
+            let file = File::options().read(true).write(true).open(path).unwrap();
+            for (command, value) in [(F_SETSIG, libc::SIGURG), (libc::F_SETLEASE, libc::F_WRLCK)] {
+                // SAFETY: fcntl with integer arguments on an open descriptor.
+                let set = unsafe { libc::fcntl(file.as_raw_fd(), command, value) };
+                assert_eq!(set, 0, "{}", io::Error::last_os_error());
+            }
+            let Some(held) = held else {
+                return Some(file);
+            };
+            std::thread::spawn(move || {
+                std::thread::sleep(held);
+                drop(file);
+            });
+            None
+        }
+
+        #[cfg(target_os = "linux")]
+        #[test]
+        fn a_file_whose_lease_is_given_back_is_read() {
+            let (_temp, dir) = dir();
+            let path = file(&dir, 3);
+            lease(&path, Some(Duration::from_millis(100)));
+            assert_eq!(read(&path, 10).unwrap(), b"xxx");
+        }
+
+        /// The first takes all the time there is, the second none.
+        #[cfg(target_os = "linux")]
+        #[test]
+        fn files_whose_leases_are_kept_are_waited_for_together() {
+            let (_temp, dir) = dir();
+            let patience = Patience::of(Duration::from_millis(300));
+            let mut took = Vec::new();
+            for name in ["a", "b"] {
+                let path = dir.join(name);
+                fs::write(&path, "x").unwrap();
+                let _held = lease(&path, None);
+                let began = std::time::Instant::now();
+                assert_failed(open_within(&path, &patience), io::ErrorKind::WouldBlock);
+                took.push(began.elapsed());
+            }
+            assert!(took[0] >= Duration::from_millis(300), "{took:?}");
+            assert!(took[1] < Duration::from_millis(300), "{took:?}");
         }
 
         #[test]
@@ -328,7 +478,10 @@ mod tests {
                     fs::remove_file(&path).unwrap();
                     symlink(&target, &path).unwrap();
                 };
-                assert_refused(read_after(&path, 10, exchange), refusal);
+                assert_refused(
+                    read_after(&path, 10, &Patience::default(), exchange),
+                    refusal,
+                );
             }
         }
     }
