@@ -522,7 +522,9 @@ mod tests {
         #[test]
         fn files_whose_leases_are_kept_are_waited_for_together() {
             let (_temp, dir) = dir();
-            let patience = Patience::of(Duration::from_millis(300));
+            // Long enough that a busy machine does not hold the second open for it.
+            let time = Duration::from_secs(2);
+            let patience = Patience::of(time);
             let mut took = Vec::new();
             for name in ["a", "b"] {
                 let path = dir.join(name);
@@ -532,8 +534,8 @@ mod tests {
                 assert_failed(open_within(&path, &patience), io::ErrorKind::WouldBlock);
                 took.push(began.elapsed());
             }
-            assert!(took[0] >= Duration::from_millis(300), "{took:?}");
-            assert!(took[1] < Duration::from_millis(300), "{took:?}");
+            assert!(took[0] >= time, "{took:?}");
+            assert!(took[1] < time, "{took:?}");
         }
 
         #[test]

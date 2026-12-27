@@ -8,8 +8,8 @@ so that no `tags` file can hold the viewer.
 
 * **Found 2026-12-27** by the tests of tags-that-name-one-place; older. `sym.search` with `match=prefix` goes through the line of
   a tag once for each name, up to 200 times: that story mends many tags of one name, not many names. From reading the code; not measured.
-* **To settle by measuring:** go through a line once for all the names that are looked for on it, or limit the bytes
-  gone through for one question. Hints with many columns on one line are of the same kind, but no provider we ship gives columns.
+* **Settled 2026-12-27:** a line is gone through once for all the names that are looked for on it, in the order of the hints. No limit on
+  the bytes: an answer that depends on how long a line is could not be explained. Hints with many columns on one line are of the same kind, but no provider we ship gives columns.
 
 ## Acceptance criteria
 
