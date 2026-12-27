@@ -924,6 +924,12 @@ fn run_cleanups() {
     }
 }
 
+/// How long a `SIGCONT` waits before the terminal is taken for it. A signal
+/// that came while the process was stopped is delivered at the same moment,
+/// maybe on another thread, and so may be received a little later. If it ends
+/// the process, nothing is to be written on the shell's screen.
+const AFTER_A_CONTINUE: Duration = Duration::from_millis(20);
+
 /// Installs the panic hook and starts the signal thread, and the one that
 /// stops and resumes for it.
 fn guard() -> io::Result<()> {
@@ -936,6 +942,7 @@ fn guard() -> io::Result<()> {
                 if signal == Signal::Tstp {
                     suspend::on_tstp();
                 } else {
+                    thread::sleep(AFTER_A_CONTINUE);
                     // Nobody to report a failure to; the next
                     // SIGCONT or key tries again.
                     let _ = suspend::resume();
