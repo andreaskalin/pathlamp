@@ -526,7 +526,7 @@ tier-1 outline (P50). Nothing is downloaded automatically.
 | Arguments | clap | MIT OR Apache-2.0 |
 | Config | toml | MIT OR Apache-2.0 |
 | Delimited files | csv-core | Unlicense OR MIT |
-| EditorConfig | ec4rs (in `pathlamp-fs`) | Apache-2.0 |
+| EditorConfig | in-house (`pathlamp-fs`); ec4rs in its tests only, to compare with | —; Apache-2.0 |
 | Signals | signal-hook | MIT OR Apache-2.0 |
 | File watching | notify | CC0-1.0 |
 | Width and graphemes | unicode-width, unicode-segmentation | MIT OR Apache-2.0 |
