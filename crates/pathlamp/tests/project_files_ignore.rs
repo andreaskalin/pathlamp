@@ -214,6 +214,9 @@ fn the_message_comes_once_in_a_session_and_not_for_each_list() {
     ended.assert_names_once(&path);
 }
 
+/// The most bytes of an ignore file that is read.
+const MOST: usize = 128 * 1024;
+
 /// `rules` made `size` bytes long by comments before them.
 fn padded(rules: &str, size: usize) -> String {
     let mut all = "#\n".repeat((size - rules.len()) / 2);
@@ -226,12 +229,12 @@ fn padded(rules: &str, size: usize) -> String {
 }
 
 #[test]
-fn a_file_just_over_1_mb_is_left_out_whole() {
+fn a_file_just_over_128_kib_is_left_out_whole() {
     for (name, ignored) in FILES {
         let project = project();
         // The rule comes first: it does not hold either.
         let first = format!("{}\n", rule(ignored));
-        let text = first.clone() + &padded("", (1 << 20) + 1 - first.len());
+        let text = first.clone() + &padded("", MOST + 1 - first.len());
         project.write(name, &text);
         let (found, ended) = finder(&project);
         assert_eq!(found, found_without(&[name]), "{name}");
@@ -253,11 +256,11 @@ fn guard_every_rule_holds_when_each_file_is_an_ordinary_one() {
 }
 
 #[test]
-fn guard_a_file_of_1_mb_is_read_to_its_end() {
+fn guard_a_file_of_128_kib_is_read_to_its_end() {
     for (name, ignored) in FILES {
         let project = project();
         let rule = format!("{}\n", rule(ignored));
-        project.write(name, &padded(&rule, 1_000_000));
+        project.write(name, &padded(&rule, MOST));
         let (found, ended) = finder(&project);
         assert_eq!(found, found_without(&[]), "{name}");
         assert_eq!(ended.stderr, "", "{name}");
