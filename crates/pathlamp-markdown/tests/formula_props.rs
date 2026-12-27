@@ -106,6 +106,9 @@ fn piece() -> impl Strategy<Value = &'static str> {
             "(",
             ")",
             "{",
+            "}",
+            "\"",
+            "'",
             "日",
             "１",
             "ｱ",
@@ -134,7 +137,9 @@ fn piece() -> impl Strategy<Value = &'static str> {
 /// just within the marks, but for two that begin a line and end one. More are
 /// no mark at all. In no form is a letter or a digit right outside the marks,
 /// unless it is two cells wide with its marks, nor a `{` or a `(` right after
-/// them. What is no mark is text, and reading goes on after it.
+/// them; what is within does not begin with a `)`, a `}` or a quote, nor end
+/// with a `(`, a `{` or a double quote. What is no mark is text, and reading
+/// goes on after it.
 fn formulas_of(md: &str) -> (Vec<(Range<usize>, String)>, usize) {
     let run = |at: usize, of: char| md[at..].len() - md[at..].trim_start_matches(of).len();
     let blank = |c: Option<char>| c.is_none_or(char::is_whitespace);
@@ -211,7 +216,12 @@ fn formulas_of(md: &str) -> (Vec<(Range<usize>, String)>, usize) {
                 let within = &md[from..end - marks];
                 let blank_ends = blank(within.chars().next()) || blank(within.chars().next_back());
                 let may_have_blanks = in_code || dollars == 2 && whole_lines(start..end);
-                if within.is_empty() || blank_ends && !may_have_blanks || !alone(start..end) {
+                if within.is_empty()
+                    || blank_ends && !may_have_blanks
+                    || !alone(start..end)
+                    || within.starts_with([')', '}', '"', '\''])
+                    || within.ends_with(['(', '{', '"'])
+                {
                     continue;
                 }
                 out.push((start..end, one_blank(within)));

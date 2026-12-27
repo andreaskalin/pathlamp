@@ -92,7 +92,7 @@ pub struct Written {
 const TEX: [&str; 7] = ["x", "x^2", "a + b", "1", "f(日)", "e\u{301} = {y}", "k-1"];
 
 /// TeX that a parser without formulas finds markdown in.
-const MARKED_TEX: [&str; 16] = [
+const MARKED_TEX: [&str; 17] = [
     "a_1 + b_1",
     "x*y*z",
     "a \\_ b",
@@ -109,10 +109,11 @@ const MARKED_TEX: [&str; 16] = [
     "a@b.co",
     "x\\_",
     "l&#35;",
+    "g'",
 ];
 
 /// No formula, and nothing a formula could end with.
-const MONEY: [&str; 19] = [
+const MONEY: [&str; 24] = [
     "$5",
     "$1,000",
     "$3.50,",
@@ -128,6 +129,11 @@ const MONEY: [&str; 19] = [
     "&#36;x&#36;",
     "$*x*",
     "kill $$",
+    "\"$\"",
+    "\"$@\"",
+    "($)",
+    "{$}",
+    "($/kg)",
     "${HOME}/bin:${PATH}",
     "$(id)-$(date)",
     "${A}",

@@ -40,6 +40,31 @@ fn prices_and_variables_hold_no_formula() {
         "\\$x$",
         "$x\\$",
         "&#36;x&#36;",
+        // A sign in quotes or brackets is meant as a sign.
+        "\"$@\" or \"$*\"",
+        "pay $5 or \"$\"",
+        "\"$\", \"$$\" and \"$$$\"",
+        "cost ($) and revenue ($)",
+        "Price ($/kg) or ($/lb)",
+        "'$' and '$'",
+        "{$} or {$}",
+        "(`$`) `$` ($)",
+        "$)x$",
+        "$}x$",
+        "$\"x$",
+        "$'x$",
+        "$x($",
+        "$x{$",
+        "$x\"$",
+        "a $$)x$$",
+        "a $$'x$$",
+        "a $$x\"$$",
+        "a $$x{$$",
+        "$$}x$$",
+        "$`\"x`$",
+        "$`)x`$",
+        "$`x(`$",
+        "$`x\"`$",
         // Letters and digits right before and right after, and what a shell
         // has after a dollar sign.
         "a$x$",
@@ -138,7 +163,9 @@ fn the_other_marks_of_latex_are_not_read() {
 
 /// A dollar sign that a narrow letter, a digit, a brace or a parenthesis
 /// follows: whatever is around it, it closes no formula, so there is none. Or
-/// two with blanks round them, which are no marks within a line.
+/// two with blanks round them, which are no marks within a line; or one behind
+/// a quote or an open bracket, where none ends, and with what none begins with
+/// after it.
 fn money() -> impl Strategy<Value = String> {
     prop_oneof![
         "\\$[0-9]{1,3}(,000|\\.50)?",
@@ -153,6 +180,13 @@ fn money() -> impl Strategy<Value = String> {
         Just("${HOME}/bin:${PATH}".to_string()),
         Just("$(id)-$(date)".to_string()),
         Just("\"$(ls $DIR)\"".to_string()),
+        // A sign in quotes or brackets, alone or with a unit.
+        Just("\"$\"".to_string()),
+        Just("\"$@\"".to_string()),
+        Just("\"$$\"".to_string()),
+        Just("($)".to_string()),
+        Just("{$}".to_string()),
+        "\\(\\$/[a-z]{1,2}\\)",
         // The process number, with a blank on each side and a word before it.
         Just("kill $$ ".to_string()),
     ]
