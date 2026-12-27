@@ -269,7 +269,11 @@ fn a_dot_git_file_that_names_no_repository_is_an_error() {
     let project = Project::new(&sandbox, "p", Form::Unpacked, &lines("none", ""));
     fs::write(project.root.join("below/.git"), "gitdir: nowhere\n").unwrap();
     let error = session.blame(&project.path("below/f.txt")).unwrap_err();
-    assert!(no_repository(&error), "{error}");
+    // A newer git says it in words of its own.
+    let of_the_file = error["data"]["stderr"]
+        .as_str()
+        .is_some_and(|said| said.contains("gitfile does not point to a valid repository"));
+    assert!(no_repository(&error) || of_the_file, "{error}");
 }
 
 /// Beside its work trees a repository may have none itself: its commits
