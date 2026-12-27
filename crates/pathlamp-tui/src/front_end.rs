@@ -43,7 +43,9 @@
 //!   ([`crate::drawings`]).
 //! * What a finished user command or hook said is told in the status
 //!   line ([`crate::user_output`]); a send of `view.send` whose pane was
-//!   refused opens the list of panes ([`crate::send`]).
+//!   refused opens the list of panes ([`crate::send`]). Any other job that
+//!   the reader started and that failed shows its message, as a command
+//!   does that fails at once ([`crate::failed_jobs`]).
 //! * A reload of the document shown is told in the status line
 //!   ([`crate::reload`]), and so is how a project search goes
 //!   ([`crate::results`]), and which settings files of the project were
@@ -153,6 +155,8 @@ impl FrontEnd for Client {
         } else if !ran.is_empty() {
             view_of(session).set_message(None);
         }
+        // Last: a job that has ended already says so now.
+        crate::failed_jobs::keys_ran(session, ran);
     }
 
     fn gesture(&mut self, session: &mut Session, mouse: Mouse) -> Option<bool> {
@@ -384,6 +388,7 @@ fn catch_up(session: &mut Session, coloured: Option<bool>) {
     crate::reload::unwatched(session);
     crate::reload::parse_failed(session);
     crate::user_output::refresh(session);
+    crate::failed_jobs::refresh(session);
     if let Some(coloured) = coloured {
         crate::tokens::refresh(session, coloured);
     }
