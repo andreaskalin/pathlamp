@@ -10,6 +10,7 @@ mod formulas;
 
 use formulas::{Found, doc, found};
 use pathlamp_model::{Block, BlockKind, Document, SpanKind};
+use pathlamp_text::{WidthOptions, width_of};
 
 /// The only formula of `md`, which must be `source`, the first such text in
 /// `md`, and have the TeX `tex`.
@@ -292,6 +293,35 @@ fn a_formula_nested_too_deep_is_not_lost() {
     text(&doc.blocks[0].spans, &mut shown);
     assert!(shown.contains("$x$"), "{shown:?}");
     assert_eq!(found(&doc.blocks).last().map(|f| f.tex.as_str()), Some("y"));
+}
+
+/// Chinese, Japanese and Korean set no space round a formula. What decides is
+/// the width of the letter beside the dollar sign: two cells.
+#[test]
+fn a_letter_two_cells_wide_can_stand_right_beside_a_formula() {
+    for (before, after) in [("变量", "是"), ("変数", "は"), ("값", "는"), ("カ", "ー")] {
+        for beside in [before, after] {
+            let letter = beside.chars().next().unwrap().to_string();
+            assert_eq!(width_of(&letter, WidthOptions::default()), 2);
+        }
+        for source in ["$x$", "$$x$$", "$`x`$"] {
+            span(&format!("{before}{source}{after}"), source, "x");
+        }
+    }
+    span("$x$日", "$x$", "x");
+    // No price by the rule: outside the two dollar signs stands nothing.
+    span("$日 and 5$", "$日 and 5$", "日 and 5");
+}
+
+/// A brace or a parenthesis only keeps the dollar sign before it from closing.
+#[test]
+fn a_formula_can_start_with_a_brace_or_a_parenthesis() {
+    span("a $(a+b)$ b", "$(a+b)$", "(a+b)");
+    span("${n \\choose k}$", "${n \\choose k}$", "{n \\choose k}");
+    span("a $${n}$$", "$${n}$$", "{n}");
+    block("$$(a+b)$$", "$$(a+b)$$", "(a+b)");
+    span("$(id)-$(date) or $(a+b)$", "$(a+b)$", "(a+b)");
+    span("${HOME}/bin:${PATH} $x$", "$x$", "x");
 }
 
 /// What cannot be a formula takes nothing with it: what stands between two
