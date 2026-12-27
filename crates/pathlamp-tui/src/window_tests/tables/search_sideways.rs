@@ -116,6 +116,18 @@ fn assert_not_laid_out_again(name: &str, sideways: usize, columns: &[usize]) {
     assert!(again.is_empty(), "{name} from {sideways}: {again:#?}");
 }
 
+#[test]
+fn a_search_from_a_table_scrolled_sideways_does_not_lay_out_the_place_it_leaves() {
+    assert_not_laid_out_again("long.csv", 1_000, &[0, 1, 40, 85, 240]);
+}
+
+/// To hits that the lines are still scrolled for. At the left edge they wrap
+/// again, for which more may be laid out.
+#[test]
+fn a_search_from_lines_scrolled_sideways_does_not_lay_out_the_place_it_leaves() {
+    assert_not_laid_out_again("long.txt", 820, &[40, 85, 240]);
+}
+
 /// From the left edge nothing of it is laid out today.
 #[test]
 fn guard_a_search_from_the_left_edge_does_not_lay_out_the_place_it_leaves() {
