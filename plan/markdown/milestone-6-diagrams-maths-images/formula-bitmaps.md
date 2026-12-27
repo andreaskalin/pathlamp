@@ -19,13 +19,15 @@ so that the document opens at once and keys are answered meanwhile.
   * An em is 0.94 of the cell's height, 16 pixels in a cell of 17: it looked right in kitty beside Liberation
     Mono at 11 points. A constant; Andreas judges it in mathematics.
   * **A panic of mathra is not told at the end.** The panic hook keeps every panic of another thread
-    and prints it when the viewer ends. A panic that is expected and caught is left out.
+    and prints it when the viewer ends. A panic that is expected and caught is left out: `lifecycle::caught_panics` does that
+    since parser-panic-is-caught, and takes one function, so the binary gives it one that asks both `is_parsing` and `is_drawing`.
+  * **What the client says and is given** (2026-12-27). It tells the session once what pictures are for: the size of a cell in pixels and the ink, or that there are none (the
+    default, and all that `render` ever has). `Session::drawings` then has the size of each formula whose bitmap is there, and starts what is missing, as with diagrams. A second call gives
+    the bitmap of a `DrawnId`: the PNG, shared, with its size in cells. It replaces `Session::set_pictures`, which the tests of room-for-pictures may go on using until mathematics.
 * `deny.toml` needs a `skip` for `miniz_oxide` 0.8, which `png` brings beside our 0.9.
 * **Contract** (the orchestrator, before the tests), `docs/architecture.md`:
-  * `pathlamp-draw`: "… and an SVG, with the size of a cell and a colour, → a PNG padded to whole cells."
-  * Terminal, panics: "A worker whose panics are expected and caught (it draws by a library) has a thread
-    name that says so, told to `pathlamp_term::lifecycle` by the binary; the hook neither writes nor keeps its
-    message." The core does not depend on `pathlamp-term`, so the name is what joins them.
+  * `pathlamp-draw`: "… ; such an SVG, the size of a cell, a colour and the columns there are → a PNG padded to whole cells."
+  * No text ends the program: "So it is with a formula: `pathlamp_draw::is_drawing` is true while a library draws it."
 
 Traps:
 
@@ -62,7 +64,7 @@ Traps:
 
 ## Execution notes
 
-* **Crates:** pathlamp-draw, pathlamp-core (`draw.rs`, `jobs`), pathlamp-term (`panics.rs`), pathlamp (the name).
+* **Crates:** pathlamp-draw, pathlamp-core (`draw.rs`, `jobs`), pathlamp (`caught_panics`).
 * **Depends on:** formula-svg, room-for-pictures.
 * **Commands:** none new.
 * **Points:** 4.

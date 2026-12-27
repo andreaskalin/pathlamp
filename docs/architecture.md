@@ -100,7 +100,7 @@ A Cargo workspace under `crates/`. Dependencies point downwards only.
 | `pathlamp-highlight` | `Highlighter` trait and the syntect implementation; produces token classes, never colours. Symbols of a text from the highlighter's scopes, by rule files (the scope tier, P50): raw scopes never leave this crate | model |
 | `pathlamp-theme` | Element and token classes → abstract styles | model |
 | `pathlamp-data` | Formatted data: JSON, JSON Lines and XML text into rows that each show a range of the text, the nesting depth of every line, and the keys and elements for an outline. Pure: no I/O, no model, no width (code 6, P97) | — |
-| `pathlamp-draw` | The source of a diagram, a width and a glyph set → rows of text whose runs have a role (node, edge, label, group), or the reason why not; the TeX of a formula → an SVG of outlines with its size in em, or the reason why not. Its cargo feature `pictures` has the formulas; without it they are `unsupported`. The only crate that names a drawing library. Pure: no I/O, no model, no colours (P120) | text |
+| `pathlamp-draw` | The source of a diagram, a width and a glyph set → rows of text whose runs have a role (node, edge, label, group), or the reason why not; the TeX of a formula → an SVG of outlines with its size in em, or the reason why not; such an SVG, the size of a cell, a colour and the columns there are → a PNG padded to whole cells. Its cargo feature `pictures` has the formulas and the bitmaps; without it they are `unsupported`. The only crate that names a drawing library. Pure: no I/O, no model, no colours (P120) | text |
 | `pathlamp-layout` | Model + width + glyph set → laid-out lines with a position map; wrapping, lists, code frames, tables, formatted data, drawings | model, text, data, draw (the rows of a drawing) |
 | `pathlamp-fs` | Directory listing, file classification, ignore rules, watching, resolving a link target to a file and the project root | platform (the canonical path in the form the system's people write) |
 | `pathlamp-nav` | Locations, history, marks, link resolution, per-directory cursor memory, breadcrumbs | model, fs, text |
@@ -203,7 +203,8 @@ Document
   parser and gives the text as a document of the kind `text`, with
   `parse_failed`; a client says so on its message line. While a thread parses,
   `pathlamp_markdown::is_parsing` is true there, and the program's panic hooks
-  neither print nor keep the message.
+  neither print nor keep the message. So it is with a formula:
+  `pathlamp_draw::is_drawing` is true while a library draws it.
 - **Every block and link has a stable id** within a revision. Ids are
   index paths (`b3.1.2`, `l17`), so they are reproducible.
 - **A formula is `math`.** The span kind `math`, class `math.inline`, is a
