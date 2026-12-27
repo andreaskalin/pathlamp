@@ -518,6 +518,19 @@ mod tests {
         }
     }
 
+    /// Large ones: the least would take seconds.
+    #[test]
+    fn a_job_ends_after_half_a_second_however_few_it_has_drawn() {
+        for (on_screen, drawn) in [(false, 1..LEAST / 2), (true, LEAST..LEAST + 1)] {
+            let batch = batch(LEAST, on_screen);
+            batch.draw(|| {
+                std::thread::sleep(Duration::from_millis(60));
+                false
+            });
+            assert!(drawn.contains(&count(&batch)), "{on_screen}");
+        }
+    }
+
     /// That fills its room to the last column, and so is no smaller one.
     #[cfg(feature = "pictures")]
     #[test]
