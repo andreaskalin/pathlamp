@@ -9,6 +9,8 @@ use comrak::{Arena, Node};
 use pathlamp_model::{AlertKind, Alignment, Block, BlockKind, Span};
 use pathlamp_text::{Pos, PosSpec, Range, TextStore, WidthOptions, byte_order_mark_len, width_of};
 
+use crate::formulas::{self, Formulas, Leaves};
+use crate::labels::StandIns;
 use crate::{MAX_DEPTH, options};
 
 /// What [`blocks`] found: the block tree and the front matter range.
@@ -18,7 +20,7 @@ pub(crate) struct Parsed {
 }
 
 pub(crate) fn blocks(text: &TextStore) -> Parsed {
-    let ctx = Ctx::new(text);
+    let mut ctx = Ctx::new(text);
     let mut input = ctx.read.to_string();
     let front_matter = front_matter(&input).inspect(|matter| {
         // comrak would drop or shift positions after front matter, and
@@ -33,13 +35,48 @@ pub(crate) fn blocks(text: &TextStore) -> Parsed {
             .collect();
         input.replace_range(matter.clone(), &blank);
     });
+    crate::forced::check(text.text());
+    let parsed = |ctx: &Ctx<'_>, blocks| Parsed {
+        blocks,
+        front_matter: front_matter.clone().map(|matter| Range {
+            start: ctx.pos(matter.start),
+            end: ctx.pos(matter.end),
+        }),
+    };
     let arena = Arena::new();
     let root = comrak::parse_document(&arena, &input, &options());
+    if input.contains('$') {
+        ctx.formulas = Formulas::find(&ctx, &input, root);
+    }
+    let read = ctx.read.clone();
+    for _ in 0..MOST_DRAWN {
+        if ctx.formulas.all.is_empty() {
+            break;
+        }
+        let drawn = formulas::draw(&input, &ctx.formulas.all);
+        let arena = Arena::new();
+        let root = comrak::parse_document(&arena, &drawn, &options());
+        ctx.read = drawn.into();
+        let leaves = Leaves::below(root);
+        let blocks = tree(&ctx, root);
+        if !ctx.formulas.drop_lost(&leaves, &blocks) {
+            return parsed(&ctx, blocks);
+        }
+    }
+    ctx.formulas = Formulas::default();
+    ctx.read = read;
+    let blocks = tree(&ctx, root);
+    parsed(&ctx, blocks)
+}
+
+/// How often a text is parsed with its formulas drawn, until none is lost.
+const MOST_DRAWN: usize = 2;
+
+/// The blocks below `root`.
+fn tree(ctx: &Ctx<'_>, root: Node<'_>) -> Vec<Block> {
     let whole = Range {
-        start: text.offset_to_pos(0).expect("0 is a boundary"),
-        end: text
-            .offset_to_pos(text.text().len())
-            .expect("end is a boundary"),
+        start: ctx.pos(0),
+        end: ctx.pos(ctx.text.text().len()),
     };
 
     let mut top: Vec<Block> = Vec::new();
@@ -68,13 +105,7 @@ pub(crate) fn blocks(text: &TextStore) -> Parsed {
             break;
         }
     }
-    Parsed {
-        blocks: top,
-        front_matter: front_matter.map(|matter| Range {
-            start: ctx.pos(matter.start),
-            end: ctx.pos(matter.end),
-        }),
-    }
+    top
 }
 
 /// The front matter of `s`: a first line of exactly `---`, after a byte
@@ -119,6 +150,12 @@ fn is_container(node: Node<'_>) -> bool {
             | NodeValue::TaskItem(_)
             | NodeValue::FootnoteDefinition(_)
     )
+}
+
+/// `leaves`, what is written in a formula, as the spans of its block.
+fn in_math_block(leaves: Vec<Span>) -> Vec<Span> {
+    let classed = |leaf: Span| leaf.with_class("math.block");
+    leaves.into_iter().map(classed).collect()
 }
 
 fn is_definition(node: Node<'_>) -> bool {
@@ -238,11 +275,15 @@ fn stand_for_pairs(s: &str, paired: char) -> String {
 
 pub(crate) struct Ctx<'t> {
     pub(crate) text: &'t TextStore,
-    /// The text as comrak reads it, byte for byte: a NUL is a space, and a
-    /// `\\|` is `paired`.
+    /// The text as comrak reads it, byte for byte: a NUL is a space, a
+    /// `\\|` is `paired`, and some labels have `stand_ins`.
     pub(crate) read: Cow<'t, str>,
     /// What stands for a `\\|` in `read` (see [`stand_in`]).
     pub(crate) paired: Option<char>,
+    /// What stands for white space in the labels of footnotes in `read`.
+    pub(crate) stand_ins: StandIns,
+    /// The formulas within text, in order; `read` has their images.
+    pub(crate) formulas: Formulas,
     /// The last position given: the next is counted on from there.
     known: Cell<Pos>,
 }
@@ -253,6 +294,10 @@ impl<'t> Ctx<'t> {
         if read.contains('\0') {
             read = read.replace('\0', " ").into();
         }
+        let mut stand_ins = StandIns::default();
+        if let Some(labelled) = StandIns::read(&read) {
+            (read, stand_ins) = (labelled.0.into(), labelled.1);
+        }
         let paired = stand_in(&read);
         if let Some(paired) = paired {
             read = stand_for_pairs(&read, paired).into();
@@ -261,6 +306,8 @@ impl<'t> Ctx<'t> {
             text,
             read,
             paired,
+            stand_ins,
+            formulas: Formulas::default(),
             known: Cell::new(Pos {
                 offset: 0,
                 line: 1,
@@ -280,10 +327,10 @@ impl<'t> Ctx<'t> {
     }
 
     fn put_back(&self, text: &str, pair: &str) -> String {
-        match self.paired {
+        self.stand_ins.put_back(match self.paired {
             Some(paired) => text.replace(paired, pair),
             None => text.to_string(),
-        }
+        })
     }
 
     /// Make a task of `item` if its text starts with the marker of a task after
@@ -396,12 +443,21 @@ impl<'t> Ctx<'t> {
             },
             NodeValue::CodeBlock(c) => {
                 let info = self.unescaped(&c.info);
-                let lang = info.split_whitespace().next().map(str::to_string);
-                BlockKind::Code {
-                    lang: if c.fenced { lang } else { None },
-                    fence: c
-                        .fenced
-                        .then(|| char::from(c.fence_char).to_string().repeat(c.fence_length)),
+                let lang = info.split_whitespace().next().filter(|_| c.fenced);
+                let fence = c
+                    .fenced
+                    .then(|| char::from(c.fence_char).to_string().repeat(c.fence_length));
+                if lang == Some("math") {
+                    let tex = c.literal.strip_suffix('\n').unwrap_or(&c.literal);
+                    BlockKind::Math {
+                        tex: self.written(tex),
+                        fence,
+                    }
+                } else {
+                    BlockKind::Code {
+                        lang: lang.map(str::to_string),
+                        fence,
+                    }
                 }
             }
             NodeValue::Table(t) => BlockKind::Table {
@@ -438,12 +494,32 @@ impl<'t> Ctx<'t> {
                 end: range.end,
             };
             block.spans = self.level(node, within, 0);
+            self.make_formula(&mut block);
+        }
+        if let BlockKind::Math { fence: Some(_), .. } = &block.kind {
+            let written = range.start.offset..range.end.offset;
+            block.spans = in_math_block(formulas::of_fence(self, node, written));
         }
         if let BlockKind::Table { widths, .. } = &mut block.kind {
             block.rows = self.rows(node, range.end.offset - range.start.offset);
             *widths = natural_widths(&block.rows, widths_len(node));
         }
         Some(block)
+    }
+
+    /// Make a formula of `block` if it is a paragraph of nothing but a `$$…$$`.
+    fn make_formula(&self, block: &mut Block) {
+        let [span] = &mut block.spans[..] else {
+            return;
+        };
+        let is_display = self.text.text()[span.source.start.offset..].starts_with("$$");
+        if block.kind != BlockKind::Paragraph || span.source != block.source || !is_display {
+            return;
+        }
+        if let Some(tex) = span.tex.take() {
+            block.spans = in_math_block(std::mem::take(&mut span.children));
+            block.kind = BlockKind::Math { tex, fence: None };
+        }
     }
 
     /// The rows of a table `node` of `bytes` bytes: header first, each cell

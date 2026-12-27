@@ -16,7 +16,9 @@ use std::fmt::Write;
 const ENDINGS: [&str; 3] = ["\n", "\r\n", "\r"];
 
 fn parse_str(s: &str) -> Document {
-    parse("t.md", TextStore::from_bytes(s.as_bytes()))
+    let doc = parse("t.md", TextStore::from_bytes(s.as_bytes()));
+    assert!(!doc.parse_failed, "{s:?}");
+    doc
 }
 
 /// The paragraph that a table follows, and the table.

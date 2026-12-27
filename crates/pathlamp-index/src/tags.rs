@@ -4,7 +4,7 @@
 //! line a tag, `name<TAB>file<TAB>address;"<TAB>fields`, the address a
 //! line number or an ex pattern (`/^text$/`, with `\/` and `\\`).
 //! A file that says `!_TAG_FILE_SORTED 1` is searched by bytes with a
-//! bisection that reads one block a step, so a file of any size costs
+//! bisection that reads two blocks a step, so a file of any size costs
 //! about forty reads; any other file is read once from its start, and
 //! not at all when it is larger than [`TagsFile::UNSORTED_LIMIT`].
 //! (`libreadtags` is the reference of the algorithm, not a source.)
@@ -13,9 +13,11 @@
 //! longer than a block, is skipped, and a pattern is looked for only
 //! in a file under the tags file's own directory, with every link and
 //! `..` followed. The caller still finds the name on the line before
-//! it is a candidate (`Provider`).
+//! it is a candidate (`Provider`). What an open or a search reads has a
+//! limit, as a line may have no end, and so have the source files that
+//! one search reads ([`TaggedFiles`]).
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::fs::File;
 use std::io::{self, Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
@@ -23,10 +25,10 @@ use std::time::SystemTime;
 
 use pathlamp_model::{SymbolKind, SymbolRole};
 use pathlamp_platform::paths;
-use pathlamp_platform::regular;
+use pathlamp_platform::regular::{self, Refusal, Unread};
 use pathlamp_platform::sight::Sight;
 
-use crate::{Hint, Stamp};
+use crate::{Hint, Query, Stamp};
 
 /// The longest line that is read; a longer one is skipped.
 const BLOCK: usize = 64 << 10;
@@ -43,6 +45,8 @@ const LONGEST_PATTERN: usize = 512;
 /// The most header lines read.
 const MOST_HEADERS: usize = 200;
 const HEADER: &[u8] = b"!_TAG_";
+/// Why a file has no answer when a limit ends the reading of it.
+const TOO_MUCH_TO_READ: Refusal = Refusal::TakesMoreThan(TagsFile::MOST_READ);
 
 /// An extended-format `tags` file.
 pub struct TagsFile {
@@ -57,6 +61,57 @@ pub struct TagsFile {
     sight: Sight,
 }
 
+/// What a query of a `tags` file gave.
+#[derive(Debug)]
+pub struct TagsFound {
+    /// The places it names.
+    pub hints: Vec<Hint>,
+    /// The files that were not read, or not to the end, and why: the
+    /// `tags` file itself, which then has no answer, or source files.
+    pub left_out: Vec<(PathBuf, Refusal)>,
+    /// The source files that were read, for whoever reads more of them.
+    pub files: TaggedFiles,
+}
+
+/// The source files that one query reads for its tags: there is a limit
+/// for all of them together, each counted once.
+#[derive(Debug)]
+pub struct TaggedFiles {
+    left: u64,
+    counted: HashSet<PathBuf>,
+}
+
+impl Default for TaggedFiles {
+    fn default() -> TaggedFiles {
+        TaggedFiles {
+            left: TaggedFiles::MOST,
+            counted: HashSet::new(),
+        }
+    }
+}
+
+impl TaggedFiles {
+    /// The most bytes of all the files of one query.
+    pub const MOST: u64 = 32 << 20;
+
+    /// The content of the file at the canonical `path`, when it has at
+    /// most `most` bytes and those read before leave room for it.
+    pub fn read(&mut self, path: &Path, most: u64) -> Result<Vec<u8>, Unread> {
+        if self.counted.contains(path) {
+            return regular::read(path, most);
+        }
+        let bytes = regular::read(path, most.min(self.left)).map_err(|unread| match unread {
+            Unread::Refused(Refusal::LargerThan(limit)) if limit < most => {
+                Unread::Refused(Refusal::NoRoomIn(TaggedFiles::MOST))
+            }
+            other => other,
+        })?;
+        self.left -= bytes.len() as u64;
+        self.counted.insert(path.to_owned());
+        Ok(bytes)
+    }
+}
+
 /// What a line read gave.
 enum Line {
     /// The line, without its newline, is in the buffer.
@@ -67,9 +122,12 @@ enum Line {
     Long,
 }
 
-/// Lines of a file, one block at a time, from any offset.
+/// Lines of a file, one block at a time, from any offset, until
+/// [`TagsFile::MOST_READ`] bytes have been read.
 struct Lines {
     file: File,
+    /// How many bytes more may be read.
+    left: usize,
     buf: Vec<u8>,
     start: usize,
     end: usize,
@@ -81,6 +139,7 @@ impl Lines {
     fn new(file: File) -> Lines {
         Lines {
             file,
+            left: TagsFile::MOST_READ as usize,
             buf: vec![0; BLOCK],
             start: 0,
             end: 0,
@@ -88,7 +147,7 @@ impl Lines {
         }
     }
 
-    fn seek(&mut self, offset: u64) -> io::Result<()> {
+    fn seek(&mut self, offset: u64) -> Result<(), Unread> {
         self.file.seek(SeekFrom::Start(offset))?;
         self.start = 0;
         self.end = 0;
@@ -96,18 +155,31 @@ impl Lines {
         Ok(())
     }
 
+    /// The next bytes of the file into the buffer, and how many they are.
+    fn fill(&mut self) -> Result<usize, Unread> {
+        // With nothing left, a byte shows whether the file ends there.
+        let most = self.left.clamp(1, BLOCK);
+        let read = loop {
+            match self.file.read(&mut self.buf[..most]) {
+                Err(e) if e.kind() == io::ErrorKind::Interrupted => {}
+                read => break read?,
+            }
+        };
+        match self.left.checked_sub(read) {
+            Some(left) => self.left = left,
+            None => return Err(Unread::Refused(TOO_MUCH_TO_READ)),
+        }
+        Ok(read)
+    }
+
     /// The next line into `out`; `None` at the end of the file.
-    fn next(&mut self, out: &mut Vec<u8>) -> io::Result<Option<Line>> {
+    fn next(&mut self, out: &mut Vec<u8>) -> Result<Option<Line>, Unread> {
         out.clear();
         let mut long = false;
         let mut any = false;
         loop {
             if self.start == self.end {
-                let read = match self.file.read(&mut self.buf) {
-                    Ok(read) => read,
-                    Err(e) if e.kind() == io::ErrorKind::Interrupted => continue,
-                    Err(e) => return Err(e),
-                };
+                let read = self.fill()?;
                 if read == 0 {
                     return Ok(any.then_some(if long { Line::Long } else { Line::Text }));
                 }
@@ -366,13 +438,18 @@ fn kind_letter(letter: &str) -> SymbolKind {
 }
 
 impl TagsFile {
+    /// The most bytes of the file that an open or a query reads. The
+    /// search by halves of an ordinary file of gigabytes stays below it.
+    pub const MOST_READ: u64 = 8 << 20;
+
     /// The largest file that is read whole, in bytes: the limit for a
     /// file that is not sorted, which is read from its start to its end
     /// on every query.
-    pub const UNSORTED_LIMIT: u64 = 8 << 20;
+    pub const UNSORTED_LIMIT: u64 = TagsFile::MOST_READ;
 
-    /// Reads the header of the file at `path`.
-    pub fn open(path: &Path) -> io::Result<TagsFile> {
+    /// Reads the header of the file at `path`. One with a line that is
+    /// too long to get past is refused.
+    pub fn open(path: &Path) -> Result<TagsFile, Unread> {
         let file = regular::open(path)?;
         let metadata = file.metadata()?;
         let mut lines = Lines::new(file);
@@ -433,21 +510,54 @@ impl TagsFile {
     /// The definitions named exactly `name`. Nothing when the file
     /// cannot be read.
     pub fn lookup(&self, name: &str) -> Vec<Hint> {
-        if name.is_empty() {
-            return Vec::new();
-        }
-        self.find(name, true, MOST_OF_A_NAME).unwrap_or_default()
+        self.found(name, true, MOST_OF_A_NAME).hints
     }
 
     /// The definitions whose name starts with `text`, `limit` at most.
     pub fn prefix(&self, text: &str, limit: usize) -> Vec<Hint> {
-        self.find(text, false, limit).unwrap_or_default()
+        self.found(text, false, limit).hints
     }
 
-    fn find(&self, target: &str, exact: bool, limit: usize) -> io::Result<Vec<Hint>> {
-        if limit == 0 || !self.searchable() {
-            return Ok(Vec::new());
+    /// The answer to `query`; `None` for one that is not about
+    /// definitions, which are all that the file has.
+    pub fn answer(&self, query: &Query) -> Option<TagsFound> {
+        match query {
+            Query::Definitions(name) => Some(self.found(name, true, MOST_OF_A_NAME)),
+            Query::Search { prefix, limit } => Some(self.found(prefix, false, *limit)),
+            Query::References(_) | Query::Callers(_) | Query::Callees(_) => None,
         }
+    }
+
+    fn found(&self, target: &str, exact: bool, limit: usize) -> TagsFound {
+        let mut found = TagsFound {
+            hints: Vec::new(),
+            left_out: Vec::new(),
+            files: TaggedFiles::default(),
+        };
+        if limit == 0 || (exact && target.is_empty()) {
+            return found;
+        }
+        let entries = if self.searchable() {
+            self.entries(target, exact)
+        } else {
+            Err(Unread::Refused(TOO_MUCH_TO_READ))
+        };
+        match entries {
+            Ok(entries) => self.locate(entries, limit, &mut found),
+            Err(Unread::Refused(why)) => found.left_out.push((self.path.clone(), why)),
+            Err(Unread::Failed(error)) => {
+                let why = regular::unreadable(&self.path, &error);
+                found
+                    .left_out
+                    .extend(why.map(|why| (self.path.clone(), why)));
+            }
+        }
+        found
+    }
+
+    /// The entries named `target`, or whose name starts with it when not
+    /// `exact`: [`MOST_LOOKED_AT`] at most.
+    fn entries(&self, target: &str, exact: bool) -> Result<Vec<Entry>, Unread> {
         let target = target.as_bytes();
         let matches = |name: &[u8]| {
             if exact {
@@ -487,19 +597,19 @@ impl TagsFile {
                 }
             }
         }
-        Ok(self.hints(entries, limit))
+        Ok(entries)
     }
 
     /// The offset of the first line whose name is not before `target`,
     /// by bisection over the sorted data.
-    fn first_at_or_after(&self, lines: &mut Lines, target: &[u8]) -> io::Result<u64> {
+    fn first_at_or_after(&self, lines: &mut Lines, target: &[u8]) -> Result<u64, Unread> {
         let mut low = self.data;
         let mut high = self.stamp.size;
         let mut line = Vec::new();
         // The line at `at`, and where it ends; a line at the end
         // counts as before the target, and a line too long by what is
         // known of its name.
-        let mut before = |lines: &mut Lines, at: u64| -> io::Result<(bool, u64)> {
+        let mut before = |lines: &mut Lines, at: u64| -> Result<(bool, u64), Unread> {
             lines.seek(at)?;
             let read = lines.next(&mut line)?;
             let is_before = match read {
@@ -537,10 +647,10 @@ impl TagsFile {
         TagsFile { sight, ..self }
     }
 
-    /// The hints of `entries`, `limit` at most: those with a line, and
-    /// those whose pattern matches a line of a file under the tags
-    /// file's directory.
-    fn hints(&self, entries: Vec<Entry>, limit: usize) -> Vec<Hint> {
+    /// Adds to `found` the hints of `entries`, `limit` at most: those
+    /// with a line, and those whose pattern matches a line of a file under
+    /// the tags file's directory.
+    fn locate(&self, entries: Vec<Entry>, limit: usize, found: &mut TagsFound) {
         let dir = self.path.parent().unwrap_or(Path::new(""));
         let root = self
             .sight
@@ -551,10 +661,9 @@ impl TagsFile {
             })
             .ok();
         let mut sources: HashMap<String, Option<Vec<u8>>> = HashMap::new();
-        let mut hints = Vec::new();
         let mut budget = SCAN_BUDGET;
         for entry in entries {
-            if hints.len() >= limit {
+            if found.hints.len() >= limit {
                 break;
             }
             let line = match (&entry.address, entry.line) {
@@ -568,7 +677,7 @@ impl TagsFile {
                     }
                     let text = sources
                         .entry(entry.file.clone())
-                        .or_insert_with(|| read_under(&self.sight, root, dir, &entry.file))
+                        .or_insert_with(|| self.source(root, dir, &entry.file, found))
                         .as_deref()?;
                     let mut at = 0;
                     for line in text.split(|&b| b == b'\n') {
@@ -584,7 +693,7 @@ impl TagsFile {
                 }),
             };
             if let Some(line) = line {
-                hints.push(Hint {
+                found.hints.push(Hint {
                     path: entry.file,
                     line,
                     col: None,
@@ -595,16 +704,30 @@ impl TagsFile {
                 });
             }
         }
-        hints
     }
-}
 
-/// The text of `file`, named relative to `dir`, when it is a regular
-/// file of at most [`LARGEST_SOURCE`] bytes under the canonical `root`.
-fn read_under(sight: &Sight, root: &Path, dir: &Path, file: &str) -> Option<Vec<u8>> {
-    // Only a file under the root is read.
-    let path = sight.canonical_under(root, &paths::join_on(sight.os(), dir, file))?;
-    regular::read(&path, LARGEST_SOURCE).ok()
+    /// The text of `file`, named relative to `dir`, when it is a regular
+    /// file of at most [`LARGEST_SOURCE`] bytes under the canonical
+    /// `root` and there is room for it.
+    fn source(
+        &self,
+        root: &Path,
+        dir: &Path,
+        file: &str,
+        found: &mut TagsFound,
+    ) -> Option<Vec<u8>> {
+        // Only a file under the root is read.
+        let file = paths::join_on(self.sight.os(), dir, file);
+        let path = self.sight.canonical_under(root, &file)?;
+        match found.files.read(&path, LARGEST_SOURCE) {
+            Ok(text) => Some(text),
+            Err(Unread::Refused(why)) => {
+                found.left_out.push((path, why));
+                None
+            }
+            Err(Unread::Failed(_)) => None,
+        }
+    }
 }
 
 #[cfg(test)]
@@ -673,6 +796,33 @@ mod tests {
             }
             prop_assert!(scanned <= budget);
         }
+    }
+
+    /// Files of 1 MiB that are counted once, and then no room for 1 byte.
+    #[test]
+    fn sources_are_read_until_they_fill_what_there_is() {
+        let temp = tempfile::tempdir().unwrap();
+        let file = |name: &str, size: u64| {
+            let path = temp.path().join(name);
+            File::create(&path).unwrap().set_len(size).unwrap();
+            path
+        };
+        const MIB: u64 = 1 << 20;
+        let mut sources = TaggedFiles::default();
+        for n in 0..TaggedFiles::MOST / MIB {
+            let path = file(&n.to_string(), MIB);
+            for _ in 0..2 {
+                assert_eq!(sources.read(&path, MIB).unwrap().len() as u64, MIB);
+            }
+        }
+        let refusal = |read| match read {
+            Err(Unread::Refused(why)) => why,
+            other => panic!("{other:?}"),
+        };
+        let over = sources.read(&file("over", 1), MIB);
+        assert_eq!(refusal(over), Refusal::NoRoomIn(TaggedFiles::MOST));
+        let large = TaggedFiles::default().read(&file("large", MIB + 1), MIB);
+        assert_eq!(refusal(large), Refusal::LargerThan(MIB));
     }
 
     #[test]

@@ -77,8 +77,11 @@ has answered the open questions that block it.
    runs `cargo xtask ci --affected main..<branch>` itself — subagent
    claims are not evidence — and `cargo xtask red main..<branch>`,
    which checks out each `red:` commit and requires it to compile and
-   fail. It builds the whole workspace but runs only the test programs
-   that the commit's files belong to: an integration test for its own
+   fail. `cargo check --workspace --all-targets` proves that the commit
+   compiles; then the plain programs and only the chosen test programs
+   are built (what shares a name with one comes along and is not run).
+   A doc test of the choice that does not compile refuses the commit.
+   It runs only the test programs that the commit's files belong to: an integration test for its own
    root file or directory, the unit and doc tests for a file under
    `src/`, and all the tests of the package for any other file of it,
    except that markdown and `proptest-regressions/` outside `src/` and
@@ -170,6 +173,16 @@ Determinism rules for screen and terminal tests: fixed size, explicit
 environment (`TERM`, `COLORTERM`, `LANG=C.UTF-8`, `TZ=UTC`, `HOME` in a
 temp directory), `--no-query`, wait for a screen predicate and never
 sleep, no wall-clock content in the UI.
+
+Whatever runs the program or its tests outside the harness (a probe of
+a review, a random walk, a measurement, `cargo test` by hand) runs with
+no `ZELLIJ*`, `TMUX*` or `KITTY_*` variable, or in a tmux server of its
+own (`tmux -L`): the key `S` sends to the panes these name, and what
+arrives in a pane is taken for the words of the person at it. Its home
+is a directory of its own, set before anything else runs and with the
+script stopping at the first error (`set -eu`); a setting for git goes
+in a file named by `GIT_CONFIG_GLOBAL`, never through
+`git config --global`.
 
 Budgets: a test that times something asserts a bound loose enough for
 a debug build on a loaded machine, and runs in `cargo xtask ci`. The

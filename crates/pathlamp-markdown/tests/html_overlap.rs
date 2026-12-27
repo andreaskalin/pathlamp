@@ -5,7 +5,9 @@ use pathlamp_model::{Block, BlockKind, Document};
 use pathlamp_text::TextStore;
 
 fn parse_str(s: &str) -> Document {
-    parse("t.md", TextStore::from_bytes(s.as_bytes()))
+    let doc = parse("t.md", TextStore::from_bytes(s.as_bytes()));
+    assert!(!doc.parse_failed, "{s:?}");
+    doc
 }
 
 /// Siblings are in order and do not overlap; children lie within parents.

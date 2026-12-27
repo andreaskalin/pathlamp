@@ -6,7 +6,9 @@ use pathlamp_text::TextStore;
 use std::path::Path;
 
 fn parse_str(s: &str) -> Document {
-    parse("t.md", TextStore::from_bytes(s.as_bytes()))
+    let doc = parse("t.md", TextStore::from_bytes(s.as_bytes()));
+    assert!(!doc.parse_failed, "{s:?}");
+    doc
 }
 
 fn slugs(md: &str) -> Vec<String> {

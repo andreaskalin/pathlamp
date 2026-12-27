@@ -153,16 +153,24 @@ fn guard_a_line_at_the_limits_is_a_rule() {
     }
 }
 
-/// In the memory and the time that a child here may have. The second is
-/// more patterns than the `ignore` crate compiles, and then none of the
-/// file's rules holds, as before.
+/// In the memory and the time that a child here may have.
 #[test]
 fn guard_a_file_at_the_limit_full_of_star_patterns_does_not_hold_a_walk() {
-    for line in [STARS, "*"] {
-        let project = project(".gitignore", "");
-        project.write("project/.gitignore", &full_of(line, MOST));
-        assert_eq!(finder(&project).len(), 4, "{line}");
-    }
+    let project = project(".gitignore", "");
+    project.write("project/.gitignore", &full_of(STARS, MOST));
+    assert_eq!(finder(&project).len(), 4);
+}
+
+/// 65,536 rules, of which one is enough to leave everything out: more
+/// than the `ignore` crate makes one set of (story
+/// tags-and-ignores-in-bounds).
+#[test]
+fn a_file_at_the_limit_full_of_stars_leaves_everything_out() {
+    let project = project(".gitignore", "");
+    project.write("project/.gitignore", &full_of("*", MOST));
+    let (found, ended) = finder_within(&project, LIMIT);
+    assert_eq!(found, [""; 0]);
+    ended.assert_names_once(&project.root.join(".gitignore"));
 }
 
 /// 20 directories, beside each other and then one in the other, with

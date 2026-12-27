@@ -6,7 +6,8 @@
 //! line that has a place, so a blank line, a rule and a frame row are
 //! stepped over (`row` is the exception: it stops on blank lines), and
 //! markup that is not drawn, a gutter and a table's bars are never
-//! stepped on. A motion reads the layout lines it crosses and no others.
+//! stepped on. A motion reads the layout lines it crosses and no others,
+//! and of a run of table rows without text only its ends.
 //!
 //! * **What a place shows** is the character drawn in its first cell,
 //!   read from the line's runs: it is what `find` and `till` compare
@@ -46,6 +47,12 @@
 //!   the window to it ([`DocView::reach`]), so a motion across the
 //!   window's edge lands where it lands in the whole layout, and the
 //!   window is put around the screen again when it has landed.
+//! * **Rows of a table without text** have no place, and there may be very
+//!   many of them. In a table that is cut into pieces a motion from place to
+//!   place does not go over their lines but from the first of them to the last
+//!   ([`DocView::over_rows_without_text`]), and on from there: the window
+//!   slides to the next row with text, or to the line after the table, or not
+//!   at all where the document ends. `row` stops on each of them.
 //! * **In the record view** the lines are the record's lines drawn and
 //!   the places their value places ([`crate::record::value_places`]):
 //!   a label, the separator and the padding are stepped over as a
@@ -432,6 +439,9 @@ impl<'a> Walk<'a> {
                 self.index = index;
                 self.row = row;
                 return self.here();
+            }
+            if self.record.is_none() {
+                index = self.view.over_rows_without_text(index, forward);
             }
         }
     }

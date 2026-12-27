@@ -10,10 +10,11 @@ so that a formula can be drawn, and tested, without a terminal.
 * `pathlamp-draw` gets a module that alone names `mathra` 1.12.0 (the newest). It calls
   `mathra::typeset` in strict mode, which gives boxes, and **writes the SVG itself**.
 * `doc.draw` answers for a `math` block. The cargo feature `pictures` begins here.
-* ⚠️ **Andreas's answer is needed before this story begins:** mathra reads its font with
-  `ttf-parser`, whose author has stopped (RUSTSEC-2026-0192, "unmaintained", no known
-  fault), and `cargo deny` fails on it. It reads only the font built into pathlamp, never a
-  file, as `bincode` does its data (P34). Recommended: an exception with that reason.
+* **`ttf-parser` is excepted** (P124, Andreas, 2026-12-27): mathra reads its font with it, its
+  author has stopped (RUSTSEC-2026-0192, "unmaintained", no known fault), and `cargo deny` fails
+  on it. The exception in `deny.toml` is for that advisory only, with the reason that it reads only
+  the font built into pathlamp, never a file, as for `bincode` (P34). It goes when mathra changes,
+  perhaps to `skrifa`, which the advisory names; the comment in `deny.toml` says so.
 * **Measured** (release build): 11 of 12 samples and 23 of 24 everyday formulas were set, in
   under 1 ms each; the two refused had Chinese in `\text` and an `\eqref` alone. An SVG is 2 to
   12 kB. mathra and `resvg` are 50 crates, 26 new to us, without C code.

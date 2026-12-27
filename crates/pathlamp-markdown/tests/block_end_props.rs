@@ -294,6 +294,7 @@ proptest! {
     ) {
         let md = write(&blocks, end);
         let doc = parse("t.md", TextStore::from_bytes(md.as_bytes()));
+        prop_assert!(!doc.parse_failed, "{:?}", md);
         if let Err(what) = ends(&md, &doc.blocks, (0, md.len())) {
             prop_assert!(false, "{what} in {md:?}");
         }

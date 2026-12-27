@@ -11,7 +11,7 @@ use common::{block, doc, text, texts, width};
 use pathlamp_draw::{Role, Run, TextDrawing, mermaid_text};
 use pathlamp_layout::{
     BlockHeight, BlockMode, Cell, Glyphs, Layout, LayoutOptions, code_lines, heights,
-    heights_pieces, layout, layout_blocks, layout_pieces, line_width, pieces,
+    heights_pieces, layout, layout_blocks, layout_pieces, line_width, pieces_with_tables,
 };
 use pathlamp_model::Document;
 use proptest::prelude::*;
@@ -340,7 +340,7 @@ proptest! {
         let want = expected(&d, &l, &options);
         prop_assert_eq!(&heights(&d, width, &options, Glyphs::Unicode).blocks, &want);
 
-        let table = pieces(&d, &options);
+        let table = pieces_with_tables(&d, width, &options, Glyphs::Unicode);
         let n = d.blocks.len();
         prop_assert_eq!(table.len(), n);
         let (a, b) = (cut.0 % (n + 1), cut.1 % (n + 1));

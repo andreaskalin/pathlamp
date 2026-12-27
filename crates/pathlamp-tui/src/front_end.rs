@@ -392,6 +392,7 @@ fn catch_up(session: &mut Session, coloured: Option<bool>) {
     crate::drawings::refresh(session);
     crate::reload::refresh(session);
     crate::reload::unwatched(session);
+    crate::reload::parse_failed(session);
     crate::user_output::refresh(session);
     if let Some(coloured) = coloured {
         crate::tokens::refresh(session, coloured);
@@ -589,6 +590,7 @@ impl Viewing for EventLoop {
         crate::reload::subscribe(self.session_mut());
         crate::closed::subscribe(self.session_mut());
         crate::reload::unwatched(self.session_mut());
+        crate::reload::parse_failed(self.session_mut());
         crate::left_out::refresh(self.session_mut());
         crate::implicit::refresh(self.session_mut());
         crate::drawings::refresh(self.session_mut());

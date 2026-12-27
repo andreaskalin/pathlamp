@@ -67,6 +67,14 @@ fn sample_blocks(r: Range) -> Vec<Block> {
         BlockKind::Image,
         BlockKind::Html,
         BlockKind::Footnote { label: "1".into() },
+        BlockKind::Math {
+            tex: "x^2".into(),
+            fence: None,
+        },
+        BlockKind::Math {
+            tex: "x^2".into(),
+            fence: Some("```".into()),
+        },
         BlockKind::Line,
     ];
     kinds
@@ -135,6 +143,7 @@ fn json_shape_reads_like_the_architecture_doc() {
     assert_eq!(b["spans"][0]["kind"], "text");
     assert!(b["spans"][0].get("class").is_none());
     assert!(b["spans"][0].get("link").is_none());
+    assert!(b["spans"][0].get("tex").is_none());
     assert!(b.get("children").is_none());
     assert!(b.get("rows").is_none());
     assert_eq!(

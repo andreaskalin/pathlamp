@@ -45,20 +45,20 @@ Traps:
 
 ## Acceptance criteria
 
-- [ ] `doc.parse` gives each form its kind, its TeX and its exact source
+- [x] `doc.parse` gives each form its kind, its TeX and its exact source
       range, also in a table cell, a heading, a list, a quote and emphasis, over
       two lines, and with CRLF.
-- [ ] `$5 and $10`, `$1,000`, `$HOME/bin:$PATH`, `$FOO and $BAR`,
+- [x] `$5 and $10`, `$1,000`, `$HOME/bin:$PATH`, `$FOO and $BAR`,
       `echo $A$B` and `\$x$` hold no formula, and are what they are today: the
       same spans, emphasis and links in and round them included.
-- [ ] Property: prices and shell variables put at random into ordinary markdown
+- [x] Property: prices and shell variables put at random into ordinary markdown
       give no formula and the document of today.
-- [ ] Property: true formulas put at random among those are all found, with
+- [x] Property: true formulas put at random among those are all found, with
       their places.
-- [ ] A document with formulas has the rows it had, but for markdown within a
+- [x] A document with formulas has the rows it had, but for markdown within a
       formula; the classes are in both themes. `=`, links, search, the outline and
       copying are as before.
-- [ ] A text of 1 MB of dollar signs in any order is parsed in time that grows with
+- [x] A text of 1 MB of dollar signs in any order is parsed in time that grows with
       the text (a test that compares times measured in turns).
 
 ## Execution notes
@@ -69,3 +69,18 @@ Traps:
 * **Commands:** `doc.parse`, `doc.blocks` (a new kind).
 * **Split roles** (P100).
 * **Model:** opus.
+
+## As built
+
+* The rule is in `docs/architecture.md` ("Which dollar signs are a formula's"). The text is
+  parsed again with an image in the place of each formula; a net reads a paragraph as
+  text where that would lose any of it.
+* A table row that starts with `[^` or with a fence's marks holds no formula with a
+  bracket or a backtick. `H$_2$O` and `2$\times$3` hold none; `$5 - 6$` does.
+* The fuzzing found two faults that are older than this story: parser-panic-ends-nothing and
+  code-spans-after-an-open-one, both in release 5.
+
+**Verified** 2026-12-27 by the orchestrator: the diff read; `xtask red` 21 of 21; two opus
+reviews found seven ways of losing text, a table row whose time was quadratic and a net that
+caught too much, all mended; more than 170 million random texts; the full `ci` at
+`45e1eaa7`, 12,231 tests.

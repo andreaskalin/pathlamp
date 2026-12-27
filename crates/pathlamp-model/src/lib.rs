@@ -76,6 +76,10 @@ pub struct Document {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[schemars(range(min = 1, max = 16))]
     pub tab_width: Option<u8>,
+    /// Whether the markdown parser failed on the text: the document is then
+    /// of the kind `text`. Absent when it did not.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub parse_failed: bool,
 }
 
 /// The revision a freshly built document starts at.
@@ -103,6 +107,7 @@ impl Document {
             front_matter: None,
             language: None,
             tab_width: None,
+            parse_failed: false,
         }
     }
 
@@ -330,6 +335,15 @@ pub enum BlockKind {
         /// of the footnote-reference links that point at it.
         label: String,
     },
+    /// A formula alone in its paragraph, `$$…$$`, or in a fence of the
+    /// language `math`. Its `spans` hold what is written.
+    Math {
+        /// The formula without its marks.
+        tex: String,
+        /// The fence, for a formula in one.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        fence: Option<String>,
+    },
     Line,
 }
 
@@ -368,9 +382,14 @@ pub struct Span {
     pub style: Option<SpanStyle>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub link: Option<Link>,
+    /// For a `math` span, the formula without its marks; absent on every
+    /// other span.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tex: Option<String>,
     /// Nested spans of a container span (`emphasis`, `strong`, `strike`,
-    /// `link`, and `image`, whose children are the leaves of its alt
-    /// text); empty for leaf spans.
+    /// `link`, `image`, whose children are the leaves of its alt text,
+    /// and `math`, whose children are what is written); empty for leaf
+    /// spans.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub children: Vec<Span>,
     /// For a `break`, whether it is hard (two trailing spaces or a
@@ -390,6 +409,7 @@ impl Span {
             class: None,
             style: None,
             link: None,
+            tex: None,
             children: Vec::new(),
             hard: None,
         }
@@ -472,6 +492,8 @@ pub enum SpanKind {
     Image,
     Break,
     Token,
+    /// A formula within text.
+    Math,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]

@@ -441,6 +441,7 @@ pub(crate) fn lay_out_block(b: &mut Builder<'_>, text: &str, block: &Block) {
         BlockKind::Image => fallback::lay_out(b, text, block),
         BlockKind::Html => fallback::lay_out(b, text, block),
         BlockKind::Footnote { .. } => fallback::lay_out(b, text, block),
+        BlockKind::Math { .. } => fallback::lay_out(b, text, block),
         BlockKind::Line => fallback::lay_out(b, text, block),
     }
 }

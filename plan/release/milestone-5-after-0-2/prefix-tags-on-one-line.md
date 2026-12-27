@@ -1,0 +1,22 @@
+# Many names on one long line are looked for once
+
+As a reader of a project with a strange `tags` file
+I want a search for the beginning of a name to be answered at once
+so that no `tags` file can hold the viewer.
+
+## Refinement
+
+* **Found 2026-12-27** by the tests of tags-that-name-one-place; older. `sym.search` with `match=prefix` goes through the line of
+  a tag once for each name, up to 200 times: that story mends many tags of one name, not many names. From reading the code; not measured.
+* **To settle by measuring:** go through a line once for all the names that are looked for on it, or limit the bytes
+  gone through for one question. Hints with many columns on one line are of the same kind, but no provider we ship gives columns.
+
+## Acceptance criteria
+
+- [ ] 200 names on one line of 2 MiB are answered in at most 3 times the time of one name (or what the measuring shows to be
+      right), with the same candidates as before.
+
+## Execution notes
+
+* **Crates:** pathlamp-core. **Split roles** (P100). After tags-that-name-one-place.
+* **Points:** 1. **Model:** opus.

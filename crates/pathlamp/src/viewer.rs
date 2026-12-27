@@ -322,8 +322,8 @@ fn print_pipe_if_it_fits(
         session
             .dispatch("doc.reload", json!({ "path": path }))
             .ok()?;
-        let lines = render::render_current(session, width, glyphs).ok()?;
-        if lines.len() >= usize::from(rows) {
+        let rendered = render::render_current(session, width, glyphs).ok()?;
+        if rendered.lines.len() >= usize::from(rows) {
             return None;
         }
         if complete {
@@ -340,10 +340,7 @@ fn print_pipe_if_it_fits(
         }
     };
     Some(match rendered {
-        Ok(lines) => {
-            let text: String = lines.iter().map(|line| format!("{line}\n")).collect();
-            crate::write_text(&mut io::stdout(), &text).map(|()| 0)
-        }
+        Ok(rendered) => crate::print_lines(path, &rendered).map(|()| 0),
         Err(error) => crate::write_text(&mut io::stderr(), &(encode(&error) + "\n")).map(|()| 1),
     })
 }

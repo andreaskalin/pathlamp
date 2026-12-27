@@ -327,13 +327,13 @@ Result: object {job, state}
 
 Layer: session · Stability: unstable
 
-Returns the path, kind, revision and block count of an open document; without `path`, the current one. For standard input (`-`) and a pipe also `complete`: false until the stream has ended.
+Returns the path, kind, revision and block count of an open document; without `path`, the current one. `parse_failed` is true for a markdown file on which the parser failed, whose kind is then `text`, and absent for any other. For standard input (`-`) and a pipe also `complete`: false until the stream has ended.
 
 | Parameter | Required | Type | Default | Description |
 | --- | --- | --- | --- | --- |
 | `path` | no | string | - | An open document. Omitted: the current document. |
 
-Result: object {blocks, complete, kind, path, revision, unwatched}
+Result: object {blocks, complete, kind, parse_failed, path, revision, unwatched}
 
 ### `doc.links`
 
@@ -368,7 +368,7 @@ Opens a file and makes it the current document, moving the current location to i
 | --- | --- | --- | --- | --- |
 | `path` | yes | string | - | The file to open; `-` reads standard input. |
 
-Result: object {blocks, kind, path, revision}
+Result: object {blocks, kind, parse_failed, path, revision}
 
 ### `doc.outline`
 
@@ -386,7 +386,7 @@ Result: object {complete, headings}
 
 Layer: primitive · Stability: unstable
 
-Parses a file into a document: its text and a tree of blocks. Markdown files (by extension, or by content when the file has no extension) get kind `markdown` and their block tree; any other file is kind `text` and gets one `line` block per line. The path `-` is standard input, sniffed by content, as a file with no extension is: in a session that streams it (see `doc.open`) the open document, 1001 `doc.not_open` when `-` is not open; in any other it is read to its end, once. So is a pipe (see `doc.open`). A socket and a character or block device are refused with `1003 doc.unreadable`.
+Parses a file into a document: its text and a tree of blocks. Markdown files (by extension, or by content when the file has no extension) get kind `markdown` and their block tree; any other file is kind `text` and gets one `line` block per line, and so does a markdown file on which the parser failed, with `parse_failed` true. The path `-` is standard input, sniffed by content, as a file with no extension is: in a session that streams it (see `doc.open`) the open document, 1001 `doc.not_open` when `-` is not open; in any other it is read to its end, once. So is a pipe (see `doc.open`). A socket and a character or block device are refused with `1003 doc.unreadable`.
 
 | Parameter | Required | Type | Default | Description |
 | --- | --- | --- | --- | --- |
@@ -404,7 +404,7 @@ Reads an open document's file again and replaces the document with the result, o
 | --- | --- | --- | --- | --- |
 | `path` | no | string | - | An open document. Omitted: the current document. |
 
-Result: object {blocks, kind, line, path, revision, stage}
+Result: object {blocks, kind, line, parse_failed, path, revision, stage}
 
 ### `doc.text`
 
@@ -572,7 +572,7 @@ Generates the help and makes it the current document: a jump, so `nav.back` retu
 | `columns` | no | integer | - | How many groups of the key sheet stand side by side, 1 to 4; the client chooses it from its width. Omitted: 1. |
 | `context` | no | string | - | The key context whose keys come first: `document`, `toc`, `dir`, `results`, `prompt`, `hints`, `select`, `help`, `cursor`, `record` or `link`. Omitted: `document`. |
 
-Result: object {blocks, kind, path, revision}
+Result: object {blocks, kind, parse_failed, path, revision}
 
 ## hints
 

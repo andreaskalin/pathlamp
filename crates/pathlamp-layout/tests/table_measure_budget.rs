@@ -25,7 +25,9 @@ mod in_turns;
 mod thread_time;
 
 use in_turns::in_turns;
-use pathlamp_layout::{Glyphs, LayoutOptions, TableStage, heights, heights_pieces, layout, pieces};
+use pathlamp_layout::{
+    Glyphs, LayoutOptions, TableStage, heights, heights_pieces, layout, pieces_with_tables,
+};
 use pathlamp_markdown::parse;
 use pathlamp_model::Document;
 use pathlamp_text::TextStore;
@@ -185,15 +187,23 @@ const BYTES_PER_ROW: isize = 16;
 
 /// Measuring a table of four times the rows holds at most
 /// [`BYTES_PER_ROW`] more for each further row, with every shape and text.
-/// `measure` is one of the ways a table is measured.
-fn assert_holds_little(measure: impl Fn(&Document) -> usize) {
+/// `measure` is one of the ways a table is measured, with what `ready` makes
+/// of it before.
+fn assert_holds_little<T>(
+    ready: impl Fn(&Document) -> T,
+    measure: impl Fn(&Document, &T) -> usize,
+) {
     let mut over = Vec::new();
     for shape in SHAPES {
         for text in TEXTS {
             let (short, long) = (table(shape, text, ROWS), table(shape, text, 4 * ROWS));
             assert_comes_out(shape, &short);
-            assert!(measure(&short) > ROWS && measure(&long) > 4 * ROWS);
-            let peaks = [&short, &long].map(|document| peak_of(|| measure(document)));
+            let tables = [short, long].map(|document| (ready(&document), document));
+            let counted = tables.each_ref().map(|(made, table)| measure(table, made));
+            assert!(counted[0] > ROWS && counted[1] > 4 * ROWS);
+            let peaks = tables
+                .each_ref()
+                .map(|(made, table)| peak_of(|| measure(table, made)));
             let further = 3 * ROWS as isize;
             let said = format!(
                 "{shape:?}, {text:?}: {} bytes for {ROWS} rows, {} for {}, {} for each further row",
@@ -217,22 +227,25 @@ fn assert_holds_little(measure: impl Fn(&Document) -> usize) {
 
 #[test]
 fn measuring_a_table_holds_at_most_16_bytes_for_each_further_row() {
-    assert_holds_little(|document| {
-        heights(document, 80, &options(), Glyphs::Unicode).blocks[0].height
-    });
+    assert_holds_little(
+        |_| (),
+        |document, ()| heights(document, 80, &options(), Glyphs::Unicode).blocks[0].height,
+    );
 }
 
 /// How `view.hscroll` asks for the widest line: of all pieces, not wrapped.
+/// They are there already; what making them holds is in `table_pieces_cost.rs`.
 #[test]
 fn the_reach_of_a_sideways_scroll_holds_at_most_16_bytes_for_each_further_row() {
-    assert_holds_little(|document| {
-        let options = LayoutOptions {
-            wrap_lines: false,
-            ..options()
-        };
-        let all = pieces(document, &options);
+    let options = LayoutOptions {
+        wrap_lines: false,
+        ..options()
+    };
+    let cut = |document: &Document| pieces_with_tables(document, 80, &options, Glyphs::Unicode);
+    assert_holds_little(cut, |document, all| {
         let range = 0..all.len();
-        heights_pieces(document, &all, 80, &options, Glyphs::Unicode, range)[0].height
+        let measured = heights_pieces(document, all, 80, &options, Glyphs::Unicode, range);
+        measured.iter().map(|piece| piece.height).sum()
     });
 }
 

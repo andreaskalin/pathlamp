@@ -146,8 +146,8 @@ use crate::cell::{self, Size};
 use crate::map::Unit;
 use crate::wrap::is_space;
 use crate::{
-    BlockHeight, BlockMode, FrozenRegion, Glyphs, PIECE_BYTES, TableLayout, TableStage, fallback,
-    inline,
+    BlockHeight, BlockMode, FirstRow, FrozenRegion, Glyphs, PIECE_BYTES, TableLayout, TableStage,
+    fallback, inline,
 };
 use pathlamp_model::{Alignment, Block, BlockKind, Span};
 use pathlamp_text::{WidthOptions, width_of};
@@ -205,22 +205,47 @@ pub const TALL_ROW: usize = 6;
 /// The most cells of a piece of a table of more than one row.
 const PIECE_CELLS: usize = 512;
 
-/// Where the pieces of the table `block` start: the first row of each, and
-/// the offset of its text, for the first piece that of the table. A piece has
+/// The most rows of a piece of a table: what bounds it where rows have no
+/// cells.
+const PIECE_ROWS: usize = 512;
+
+/// Where a piece of a table starts.
+pub(crate) struct PieceStart {
+    pub row: FirstRow,
+    /// The offset of the row's text, for the first piece that of the table.
+    pub offset: usize,
+}
+
+/// Where the pieces of the table `block` start. A piece has
 /// as many rows as fit [`PIECE_CELLS`] cells and [`PIECE_BYTES`] of source up
-/// to the start of the next piece, and at least one.
-pub(crate) fn piece_starts(block: &Block) -> Vec<(usize, usize)> {
+/// to the start of the next piece, at least one and at most [`PIECE_ROWS`].
+pub(crate) fn piece_starts(block: &Block) -> Vec<PieceStart> {
     let end = block.source.end.offset;
-    let mut starts = vec![(0, block.source.start.offset)];
+    // The last row with text.
+    let mut text = None;
+    let mut starts: Vec<PieceStart> = Vec::new();
     let mut cells = 0;
     let mut sources = row_sources(block).peekable();
     for (i, row) in block.rows.iter().enumerate() {
         let from = sources.next().map_or(end, |(start, _)| start);
         let next = sources.peek().map_or(end, |&(start, _)| start);
-        let (first, start) = starts[starts.len() - 1];
-        let fits = cells + row.len() <= PIECE_CELLS && next.saturating_sub(start) <= PIECE_BYTES;
-        if i > first && !fits {
-            starts.push((i, from));
+        if row.iter().any(|cell| !cell.is_empty()) {
+            text = Some(i);
+        }
+        let fits = starts.last().is_some_and(|last| {
+            i - last.row.row < PIECE_ROWS
+                && cells + row.len() <= PIECE_CELLS
+                && next.saturating_sub(last.offset) <= PIECE_BYTES
+        });
+        // A single row is a piece however large.
+        if !fits {
+            let offset = if i == 0 {
+                block.source.start.offset
+            } else {
+                from
+            };
+            let row = FirstRow { row: i, text };
+            starts.push(PieceStart { row, offset });
             cells = 0;
         }
         cells += row.len();
@@ -642,7 +667,8 @@ pub(crate) fn lay_out_record(b: &mut Builder<'_>, text: &str, block: &Block, row
     let (Some(values), Some(headers)) = (block.rows.get(row), block.rows.first()) else {
         return;
     };
-    let columns = block.rows.iter().map(Vec::len).max().unwrap_or(0);
+    // The parsers give the header a cell for each column.
+    let columns = headers.len();
     if columns == 0 {
         return;
     }

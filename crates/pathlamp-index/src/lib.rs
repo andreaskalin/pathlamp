@@ -35,7 +35,7 @@ pub use provider::{
 pub use rank::rank;
 pub use source::{Found, ScopeSource, SymbolSource, SymbolSpan, located};
 pub use sources::{QueryInfo, QueryIssue, READS_QUERIES, SourceName, Sources, UserQuery};
-pub use tags::TagsFile;
+pub use tags::{TaggedFiles, TagsFile, TagsFound};
 #[cfg(feature = "tree-sitter")]
 pub use tree_sitter::TreeSitterSource;
 

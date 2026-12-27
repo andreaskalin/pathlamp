@@ -507,6 +507,31 @@ Known limits:
 - XML entities are not resolved and no DTD is read: `&amp;` is shown
   as written.
 
+## Formulas in markdown
+
+A formula in TeX is known as one in a markdown file, wherever text can be:
+
+- `$x^2$` and `` $`x^2`$ `` within text;
+- `$$x^2$$`, which is a formula of its own when it is alone in its
+  paragraph, and can then go over many lines;
+- a fenced block in the language `math`.
+
+It is shown as it is written, in a colour of its own (the theme classes
+`math.inline` and `math.block`), and its commands, numbers and operators in
+those of LaTeX code (`token.*`). Nothing in it is read as markdown:
+`$a_1 + b_1$` has no emphasis. A script finds its TeX in `doc.blocks`.
+
+Prices and shell variables are left alone: `$5 and $10`, `$HOME/bin:$PATH`
+and `kill $$ and $$` have no formula. A dollar sign opens one only when no
+letter or digit is right before it, and closes one only when no letter,
+digit, `{` or `(` is right after it; Chinese, Japanese and Korean letters
+can stand on both sides. A sign in quotes or brackets, as in `"$@" or "$*"`
+and `($) and ($)`, is only a sign: a formula does not begin with `)`, `}` or
+a quote, nor end with `(`, `{` or `"` without a backslash. There is no blank
+just inside the dollar signs, but for `$$` that begin a line and end one.
+`\$` is always a dollar sign, and in code there are no formulas. `\(…\)` and
+`\[…\]` are not read.
+
 ## Markdown as it is written
 
 A markdown file opens rendered: a link shows its text and not its target,
@@ -516,10 +541,15 @@ a line, and rendered again when you press it a second time. So you see
 where a link goes, how a table is typed, and the source of a diagram. A
 search that leads into a diagram shows the source of that one by itself.
 
+Should the part of pathlamp that reads markdown ever fail on a file, you see
+its text as it is written, and the status line says `shown as text: the
+markdown parser failed on this file`. `pathlamp render` prints the text and
+says the same on standard error. That is a fault of pathlamp, not of the file.
+
 It has the colours of the rendered view: a heading with its `#`, emphasis,
-inline code and links with their marks, front matter as a comment, and the
-code of a fence as in an editor. The mark of a list item, the `>` of a quote
-and the bars of a table are plain.
+inline code, formulas and links with their marks, front matter as a comment,
+and the code of a fence and the TeX of a formula as in an editor. The mark
+of a list item, the `>` of a quote and the bars of a table are plain.
 
 It is the same document. The cursor stays on its line, and in the cursor
 mode on its character. Search, copying, headings, the contents pane, marks
