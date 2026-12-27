@@ -124,13 +124,22 @@ impl Ctx<'_> {
             }),
             end: block.end,
         };
-        self.level(node, text, 0, None)
+        self.level_shown(node, text, None)
     }
 
     /// The inline spans of a table cell `node` that is at `cell` (see the
     /// crate docs for the escaped pipe repair).
     pub(crate) fn cell_spans(&self, node: Node<'_>, within: Range, cell: CellPlace) -> Vec<Span> {
-        self.level(node, within, 0, Some(cell))
+        self.level_shown(node, within, Some(cell))
+    }
+
+    /// The spans of `node` with what was hidden from comrak put back.
+    fn level_shown(&self, node: Node<'_>, within: Range, cell: Option<CellPlace>) -> Vec<Span> {
+        let mut spans = self.level(node, within, 0, cell);
+        if let Some(stand_ins) = &self.stand_ins {
+            stand_ins.put_back(&mut spans);
+        }
+        spans
     }
 
     /// The first and the last line of the text of `node` if there are more

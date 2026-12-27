@@ -103,6 +103,14 @@
 //!   the start of its last line. The table ends with that line, and the
 //!   blocks that end with it reach it too.
 //!
+//! # Limit on the marks of a line
+//!
+//! At most 16 marks of a line (`>`, `-`, `1.`, `[^a]:`; two columns of indent
+//! count as one) open or go on with blocks. The next mark is text, and so is
+//! what follows it on the line. A text that has very nearly every ASCII
+//! character in it, control characters too, leaves nothing to tell comrak so
+//! with: if it has such a line, it is one block of `code`.
+//!
 //! # Nesting cap
 //!
 //! The model is a recursive tree (ids, serialisation and drop all
@@ -114,6 +122,7 @@ mod blocks;
 mod definitions;
 mod inlines;
 mod joined;
+mod limit;
 mod links;
 mod outline;
 mod places;

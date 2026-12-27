@@ -9,6 +9,7 @@ use comrak::{Arena, Node};
 use pathlamp_model::{AlertKind, Alignment, Block, BlockKind, Span, SpanKind};
 use pathlamp_text::{Pos, PosSpec, Range, TextStore, WidthOptions, byte_order_mark_len, width_of};
 
+use crate::limit::{self, StandIns};
 use crate::prefix::{Container, prefix};
 use crate::{MAX_DEPTH, options};
 
@@ -19,7 +20,7 @@ pub(crate) struct Parsed {
 }
 
 pub(crate) fn blocks(text: &TextStore) -> Parsed {
-    let ctx = Ctx::new(text);
+    let mut ctx = Ctx::new(text);
     let mut input = ctx.read.to_string();
     let front_matter = front_matter(&input).inspect(|matter| {
         // comrak would drop or shift positions after front matter, and
@@ -34,6 +35,23 @@ pub(crate) fn blocks(text: &TextStore) -> Parsed {
             .collect();
         input.replace_range(matter.clone(), &blank);
     });
+    let from = front_matter.as_ref().map_or(0, |matter| matter.end);
+    let front_matter = front_matter.map(|matter| Range {
+        start: ctx.pos(matter.start),
+        end: ctx.pos(matter.end),
+    });
+    let hidden = limit::find(&input, from).places;
+    if !hidden.is_empty() {
+        let Some(stand_ins) = StandIns::new(&input, &hidden) else {
+            return Parsed {
+                blocks: ctx.as_code(from),
+                front_matter,
+            };
+        };
+        input = stand_ins.put_in(&input, &hidden);
+        ctx.read = stand_ins.put_in(&ctx.read, &hidden).into();
+        ctx.stand_ins = Some(stand_ins);
+    }
     let arena = Arena::new();
     let root = comrak::parse_document(&arena, &input, &options());
     ctx.end_tables(root);
@@ -73,10 +91,7 @@ pub(crate) fn blocks(text: &TextStore) -> Parsed {
     }
     Parsed {
         blocks: top,
-        front_matter: front_matter.map(|matter| Range {
-            start: ctx.pos(matter.start),
-            end: ctx.pos(matter.end),
-        }),
+        front_matter,
     }
 }
 
@@ -298,8 +313,11 @@ fn signed(at: usize) -> isize {
 
 pub(crate) struct Ctx<'t> {
     pub(crate) text: &'t TextStore,
-    /// The text as comrak reads it, byte for byte: a NUL is a space.
+    /// The text as comrak reads it, byte for byte: a NUL is a space, and
+    /// the `stand_ins` are in it.
     pub(crate) read: Cow<'t, str>,
+    /// What stands for the bytes that are hidden from comrak, if any are.
+    pub(crate) stand_ins: Option<StandIns>,
     /// The last position given: the next is counted on from there.
     known: Cell<Pos>,
     /// The escaped pipes of the text, found once for all table cells (see
@@ -324,6 +342,7 @@ impl<'t> Ctx<'t> {
         Ctx {
             text,
             read,
+            stand_ins: None,
             known: Cell::new(Pos {
                 offset: 0,
                 line: 1,
@@ -331,6 +350,26 @@ impl<'t> Ctx<'t> {
             }),
             pipes: OnceCell::new(),
         }
+    }
+
+    /// The text from the byte `from` on, a front matter's end or 0, as one
+    /// block of code.
+    fn as_code(&self, from: usize) -> Vec<Block> {
+        let s = self.text.text();
+        let start = if from == 0 {
+            byte_order_mark_len(s)
+        } else {
+            s.len() - s[from..].trim_start_matches(['\n', '\r']).len()
+        };
+        let range = Range {
+            start: self.pos(start),
+            end: self.pos(trim_end(s, start, s.len(), 0, 0)),
+        };
+        let kind = BlockKind::Code {
+            lang: None,
+            fence: None,
+        };
+        vec![Block::new(kind, range)]
     }
 
     /// Put right the end of every table, and of the paragraph that comrak
