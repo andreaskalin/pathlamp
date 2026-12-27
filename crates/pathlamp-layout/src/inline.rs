@@ -76,9 +76,9 @@ use std::ops::Range;
 
 /// The class and link inherited from enclosing containers.
 #[derive(Clone, Copy)]
-struct Style<'s> {
-    class: &'s str,
-    link: Option<&'s str>,
+pub(crate) struct Style<'s> {
+    pub class: &'s str,
+    pub link: Option<&'s str>,
 }
 
 /// Lay out `spans` into the builder's open line, breaking lines at hard
@@ -88,12 +88,13 @@ pub(crate) fn spans(b: &mut Builder<'_>, text: &str, spans: &[Span]) {
     let joins_lines = b.joins_lines();
     parts(spans, joins_lines, &mut |part| {
         let Part { span: s, style, .. } = part;
+        let is_written = part.is_written(text);
         let source = s.source.start.offset..s.source.end.offset;
         match part.shows {
             Shows::Space => b.push(" ", source, style.class, style.link),
             Shows::Break => b.break_line(source.start, source.end),
             Shows::Text => {
-                let aligned = if text.get(source.clone()) == Some(s.text.as_str()) {
+                let aligned = if is_written {
                     as_written(&s.text, source.start)
                 } else if b.is_delimited() {
                     field::align(&s.text, text, source)
@@ -112,7 +113,16 @@ pub(crate) fn spans(b: &mut Builder<'_>, text: &str, spans: &[Span]) {
 pub(crate) struct Part<'s> {
     pub span: &'s Span,
     pub shows: Shows,
-    style: Style<'s>,
+    pub style: Style<'s>,
+}
+
+impl Part<'_> {
+    /// Whether it shows its text and that is in `text`, the document's, as it
+    /// stands.
+    pub fn is_written(&self, text: &str) -> bool {
+        let source = self.span.source.start.offset..self.span.source.end.offset;
+        matches!(self.shows, Shows::Text) && text.get(source) == Some(self.span.text.as_str())
+    }
 }
 
 /// What a line has of a [`Part`].

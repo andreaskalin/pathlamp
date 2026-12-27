@@ -437,7 +437,7 @@ impl DocView {
     /// stays on its global line only where the window still holds it, so
     /// a caller that keeps the top reads it before.
     pub(crate) fn place_column(&mut self, line: usize, col: usize) {
-        let first = self.locate(line);
+        let first = self.locate_revealed(line);
         self.cursor = first - self.base;
         let Some(source) = &self.text else {
             self.column = Some(0);
