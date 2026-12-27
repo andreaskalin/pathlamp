@@ -98,7 +98,8 @@
 //!
 //! `code.frame` is every border glyph, `code.lang` the language label,
 //! `rule` the gutter (as the gutter of a source document) and
-//! `code.block` the code (with its padding). A border line is one unit
+//! `code.block` the code (with its padding), or `math.block` where the block
+//! is a formula in a fence of the language `math`. A border line is one unit
 //! that maps to the start of its fence line (unmapped for an indented
 //! block or a missing closing fence); the side borders, padding and
 //! gutter map to nothing; code cells map to the graphemes they show (a
@@ -117,6 +118,7 @@ use pathlamp_text::{WidthOptions, graphemes, joins, sanitise, width_of};
 const MIN_FRAME: usize = 6;
 
 const CODE: &str = "code.block";
+const MATH: &str = "math.block";
 const FRAME: &str = "code.frame";
 const LANG: &str = "code.lang";
 const GUTTER: &str = "rule";
@@ -136,10 +138,12 @@ struct Cell {
 type Span = (usize, usize);
 
 pub(crate) fn lay_out(b: &mut Builder<'_>, text: &str, block: &Block) {
-    let (lang, fence) = match &block.kind {
-        BlockKind::Code { lang, fence } => (lang.as_deref(), fence.as_deref()),
-        _ => (None, None),
+    let (lang, class) = match &block.kind {
+        BlockKind::Code { lang, .. } => (lang.as_deref(), CODE),
+        BlockKind::Math { .. } => (Some("math"), MATH),
+        _ => (None, CODE),
     };
+    let fence = fence_of(block);
     let glyphs = b.glyphs();
     // The cells of a side border, and what both sides and the padding
     // take of a row: the code's room is what is left.
@@ -246,7 +250,7 @@ pub(crate) fn lay_out(b: &mut Builder<'_>, text: &str, block: &Block) {
                 });
                 (room, glyphs, number)
             });
-            body_line(b, id, &cells, (from, to), side);
+            body_line(b, id, (&cells, class), (from, to), side);
         }
     }
     if framed {
@@ -320,12 +324,16 @@ fn label_of(b: &Builder<'_>, lang: Option<&str>) -> Vec<String> {
 /// prefix of its containers (see the module documentation, Content).
 /// What a highlighter is given, a line at a time.
 pub fn code_lines(text: &str, block: &Block) -> Vec<std::ops::Range<usize>> {
-    let fence = match &block.kind {
-        BlockKind::Code { fence, .. } => fence.as_deref(),
-        _ => None,
-    };
-    let (_, _, code) = fenced_lines(text, block, fence);
+    let (_, _, code) = fenced_lines(text, block, fence_of(block));
     code.into_iter().map(|(s, e)| s..e).collect()
+}
+
+/// The fence of a block of code, or of a formula in one.
+fn fence_of(block: &Block) -> Option<&str> {
+    match &block.kind {
+        BlockKind::Code { fence, .. } | BlockKind::Math { fence, .. } => fence.as_deref(),
+        _ => None,
+    }
 }
 
 /// The opening fence, the closing fence and the code lines of `block`,
@@ -640,13 +648,13 @@ fn unmapped(units: &mut Vec<Unit>, col: &mut usize, width: usize) {
     *col += width;
 }
 
-/// One row of code: `cells` shown from source `span`. Framed, it has the
+/// One row of code: `cells` of a class shown from source `span`. Framed, it has the
 /// borders and padding around the code, which fills `room` columns, and
 /// the gutter's text, if numbered, before the code.
 fn body_line(
     b: &mut Builder<'_>,
     id: &str,
-    cells: &[Cell],
+    (cells, class): (&[Cell], &str),
     span: Span,
     framed: Option<(usize, Glyphs, Option<String>)>,
 ) {
@@ -666,7 +674,7 @@ fn body_line(
         // The padding is code; the gutter after it is not.
         match number {
             Some(number) => {
-                runs.push(run(" ".to_string(), CODE));
+                runs.push(run(" ".to_string(), class));
                 runs.push(run(number.clone(), GUTTER));
                 unmapped(&mut units, &mut col, number.len());
             }
@@ -685,12 +693,12 @@ fn body_line(
         Some((room, v, _)) => {
             let fill = room.saturating_sub(used) + 1;
             code.push_str(&padding(&code, fill, b.width_options()));
-            runs.push(run(code, CODE));
+            runs.push(run(code, class));
             unmapped(&mut units, &mut col, fill);
             runs.push(run(v.to_string(), FRAME));
             unmapped(&mut units, &mut col, edge);
         }
-        None if !code.is_empty() => runs.push(run(code, CODE)),
+        None if !code.is_empty() => runs.push(run(code, class)),
         None => {}
     }
     b.line(id, runs, units, span.0, span.1);
