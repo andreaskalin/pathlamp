@@ -184,7 +184,7 @@ fn nothing_within_a_formula_is_markdown() {
         "[a](b)",
         "a<b>c",
         "x &amp; y",
-        "\\alpha \\_ \\\\ \\{",
+        "\\alpha \\_ \\\\ \\{ x \\}",
         "x`y",
         "a `b` c",
         "[^n]",
@@ -335,6 +335,31 @@ fn a_display_formula_within_a_line_has_no_blanks_at_its_ends() {
     block("$$ x $$", "$$ x $$", "x");
     block("a\n\n$$ x +\ny $$\n\nb", "$$ x +\ny $$", "x +\ny");
     block("> $$\n> x\n> $$", "$$\n> x\n> $$", "x");
+}
+
+/// Quotes and brackets that are the formula's own.
+#[test]
+fn a_formula_can_end_with_a_prime_and_have_any_bracket_it_closes() {
+    for tex in [
+        "f'",
+        "f''",
+        "]0,1[",
+        "[0,1)",
+        "(a+b)",
+        "{x}",
+        "\\{x\\}",
+        "f(\"a\")",
+        "\\text{\"a\"}",
+        "<a",
+    ] {
+        for (open, close) in [("$", "$"), ("$$", "$$"), ("$`", "`$")] {
+            let source = format!("{open}{tex}{close}");
+            span(&format!("a {source} b"), &source, tex);
+        }
+    }
+    // The first two are none, and take nothing with them.
+    span("\"$\" and \"$x$\"", "$x$", "x");
+    span("cost ($) and ($x$)", "$x$", "x");
 }
 
 /// With something beside it in its paragraph it is a span.
