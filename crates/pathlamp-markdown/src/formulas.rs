@@ -1346,13 +1346,40 @@ mod tests {
             ("| [$[$]: c |\n|---|", 1),
             ("| [^$]$]: c |\n|---|", 1),
             ("[^$]$]: a | b\n--|--", 0),
-            ("a | b\n--|--\n[^$]$]: a | [^$]$]: b", 1),
             ("> a | b\n> --|--\n> [^$]$]: a | b", 0),
             ("[$[$]: a | b\n--|--", 1),
         ] {
             let found = found(md);
             assert_eq!(found, shown(md).0, "{md:?}");
             assert_eq!(found.len(), formulas, "{md:?}");
+        }
+    }
+
+    /// Without a bar before it a row starts its line, and with the image of a
+    /// formula it could be another block. What follows it keeps its formulas.
+    #[test]
+    fn a_formula_makes_no_other_block_of_a_row() {
+        for (row, formulas) in [
+            ("[^$]$|]:", 0),
+            ("[^|$]$]:", 0),
+            ("[^$]$]: a|$[$ $y$", 1),
+            ("```|$x`y$", 0),
+            ("```|$`x`$ $y$", 1),
+            ("```$x`y$|b", 0),
+            ("[^a]|$y$", 1),
+            ("|[^|$]$]:", 1),
+            ("|```|$x`y$", 1),
+            ("a|$]$ $x`y$", 2),
+        ] {
+            for md in [
+                format!("a|b\n--|--\n{row}\n$v$|c\n\nd $w$\n"),
+                format!("> a|b\n> --|--\n> {row}\n> $v$|c\n\nd $w$\n"),
+                format!("{row}\n--|--\n$v$|c\n\nd $w$\n"),
+            ] {
+                let found = found(&md);
+                assert_eq!(found, shown(&md).0, "{md:?}");
+                assert_eq!(found.len(), formulas + 2, "{md:?}");
+            }
         }
     }
 
