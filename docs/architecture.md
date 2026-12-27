@@ -524,6 +524,11 @@ All terminal knowledge lives in `pathlamp-term`.
   source, and shown as its source while a search has it open and by `=`. The
   selection and the cursor are shown at the room's two edge columns, not under
   the picture, whose ink would not be seen there.
+- The pictures kept for a document are at most 32 MB, beside those on the
+  screen. Over that, the ones farthest from the screen are dropped and no more
+  are made beforehand. The size of a dropped one is still known, so nothing
+  moves: its room is empty until it is made again, which begins when it comes
+  on the screen.
 - A client with something to send between frames does it in
   `FrontEnd::between_frames`, called after each turn and after the first frame.
   It writes for a few milliseconds at most and says when it wants to be called
