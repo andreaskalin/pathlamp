@@ -46,7 +46,8 @@
 //! Suspending (Ctrl-Z) gives the terminal back through the same
 //! restore routine and takes it over again through the same sequence
 //! as [`enter`]; see [`crate::suspend`]. The signal thread also receives
-//! `SIGTSTP` and `SIGCONT` for it.
+//! `SIGTSTP` and `SIGCONT` for it. A process that is continued without a
+//! suspend before gives the modes back and takes them again.
 //!
 //! # One writer at a time
 //!
@@ -64,8 +65,8 @@
 //! closes some seconds, so there the platform sets a limit
 //! ([`signals::END_LIMIT`]), after which the terminal is given back past
 //! the lock, by `force_back`. From then on nobody has the terminal: the
-//! rest of the frame is dropped, and what else asks for the terminal is
-//! told that it is not entered. When the lock is free before the process
+//! rest of the frame, or of a take-over, is dropped, and what else asks for
+//! the terminal is told that it is not entered. When the lock is free before the process
 //! has ended, the terminal is given back once more, after whatever was
 //! written meanwhile.
 //!
@@ -76,6 +77,14 @@
 //! at most (`PANIC_LIMIT`), and gives the terminal back past it after that,
 //! as for a signal. Either way nobody has the terminal from then on
 //! (`PANICKED`), also if the panic is caught.
+//!
+//! A suspend holds the lock while the process is stopped. Nobody waits for
+//! it then, since every thread is stopped, but the time counts: the wait of
+//! the hook, or a limit of the end, may be over once the process is
+//! continued. The terminal was given back before the stop, so that nothing
+//! is left to be given back past the lock, and the resume finds that nobody
+//! has the terminal any more. A signal that ends the process is received
+//! when it is continued, and is handled before that `SIGCONT` or after it.
 //!
 //! Locking is safe on the signal thread because it is an ordinary
 //! thread: the actual signal handler (in `pathlamp-platform`, through
@@ -104,6 +113,7 @@ use crossterm::{execute, queue};
 use pathlamp_platform::signals::{self, Signal};
 use pathlamp_platform::tty;
 
+use crate::frame::UntilTheEnd;
 use crate::{mouse, panics, pictures, query, suspend, title};
 
 /// Whether the terminal is entered, whether it was given back by a
@@ -369,7 +379,13 @@ pub fn enter() -> io::Result<()> {
 
 /// The one take-over routine, for [`enter`] and for resuming. It sets
 /// every mode even if it was set before: after a stop the shell has set
-/// its own, whatever pathlamp last set.
+/// its own, whatever pathlamp last set. What must not be set twice, the
+/// alternate screen and the title pushed, is undone first when nobody has
+/// given it back ([`undo_to_take_again`]).
+///
+/// Nothing is written any more once the terminal was given back past the
+/// lock, which the caller holds. If this fails before raw mode is on, the
+/// state is as it was, suspended for example.
 pub(crate) fn take_over(state: &mut State) -> io::Result<()> {
     // Off (to the saved mode) first, or raw would be saved as the mode
     // to give back. Raw mode is taken before anything is written:
@@ -377,44 +393,54 @@ pub(crate) fn take_over(state: &mut State) -> io::Result<()> {
     // processing on, for good, and that is not the shell's mode either.
     give_back_raw_mode()?;
     let raw = tty::raw_mode()?;
+    taken().raw = Some(raw);
+    let written = take_modes(state);
+    if no_longer_ours() {
+        // Given back past the lock, maybe before raw mode was on.
+        give_back_raw_mode()?;
+    }
+    written
+}
+
+/// The part of [`take_over`] that writes, with raw mode on.
+fn take_modes(state: &mut State) -> io::Result<()> {
+    if state.entered {
+        undo_to_take_again(state)?;
+    }
     let screen = state.wanted;
     state.entered = true;
+    state.suspended = false;
     // The terminal may have been resized while another program had it.
     query::resized();
-    *taken() = Taken {
-        raw: Some(raw),
-        title_pushed: false,
-        modes: Some(Modes {
-            screen,
-            mouse: state.mouse_allowed,
-            pictures: state.pictures.ids(),
-            console_title: None,
-        }),
-    };
-    let mut stdout = io::stdout();
-    // Still there when the process was continued without a suspend: zellij
-    // would show them on the shell's screen after the end.
-    state.pictures.give_back(&mut stdout)?;
+    taken().modes = Some(Modes {
+        screen,
+        mouse: state.mouse_allowed,
+        pictures: state.pictures.ids(),
+        console_title: None,
+    });
+    // Once `modes` says what is to be undone: this may wait for another
+    // thread that writes, and the terminal be given back meanwhile.
+    let out = &mut UntilTheEnd(io::stdout().lock());
+    // Any that could not be deleted when the terminal was given back.
+    state.pictures.give_back(out)?;
     if screen.alternate_screen {
-        queue!(stdout, EnterAlternateScreen)?;
+        queue!(out, EnterAlternateScreen)?;
     } else {
         // From wherever the cursor is, one newline per row scrolls every
         // row up to the cursor's into the scrollback and leaves the
         // screen blank.
         let rows = tty::size()?.rows;
-        queue!(
-            stdout,
-            Print("\r\n".repeat(usize::from(rows))),
-            MoveTo(0, 0)
-        )?;
+        queue!(out, Print("\r\n".repeat(usize::from(rows))), MoveTo(0, 0))?;
     }
-    queue!(stdout, Hide)?;
+    queue!(out, Hide)?;
     if screen.bracketed_paste {
-        queue!(stdout, EnableBracketedPaste)?;
+        queue!(out, EnableBracketedPaste)?;
     }
-    stdout.flush()?;
-    mouse::write(mouse::transition(false, state.mouse))?;
-    if state.title_allowed {
+    if let Some(on) = mouse::transition(false, state.mouse) {
+        out.write_all(on.as_bytes())?;
+    }
+    out.flush()?;
+    if state.title_allowed && !no_longer_ours() {
         let console_title = tty::console_title();
         {
             let mut taken = taken();
@@ -423,10 +449,45 @@ pub(crate) fn take_over(state: &mut State) -> io::Result<()> {
                 modes.console_title = console_title;
             }
         }
-        mouse::write(Some(title::PUSH))?;
-        mouse::write(state.title.as_deref())?;
+        out.write_all(title::PUSH.as_bytes())?;
+        out.write_all(state.title.as_deref().unwrap_or_default().as_bytes())?;
+        out.flush()?;
     }
     Ok(())
+}
+
+/// Undoes what the last take-over wrote, for the next one: the process was
+/// continued without a suspend before. A terminal that is told to enter the
+/// alternate screen while it is on it may keep that screen as the shell's
+/// (zellij does), and a title pushed twice is popped once at the end. In
+/// place the cursor stays where it is, below whatever the shell wrote.
+fn undo_to_take_again(state: &mut State) -> io::Result<()> {
+    let out = &mut UntilTheEnd(io::stdout().lock());
+    // While the terminal still shows them: zellij would show them on the
+    // shell's screen after the end.
+    state.pictures.give_back(out)?;
+    let Some(modes) = taken().modes.clone() else {
+        return Ok(());
+    };
+    if let Some(off) = mouse::transition(state.mouse, false) {
+        out.write_all(off.as_bytes())?;
+    }
+    // Popped by whoever takes it, whatever happens meanwhile: past the
+    // check of `out`.
+    if !no_longer_ours() && take_title_push() {
+        out.0.write_all(title::POP.as_bytes())?;
+    }
+    if let Some(title) = &modes.console_title {
+        let _ = tty::set_console_title(title);
+    }
+    if modes.screen.bracketed_paste {
+        queue!(out, DisableBracketedPaste)?;
+    }
+    queue!(out, SetAttribute(Attribute::Reset))?;
+    if modes.screen.alternate_screen {
+        queue!(out, LeaveAlternateScreen)?;
+    }
+    out.flush()
 }
 
 /// Gives the terminal back: the pictures deleted, mouse reporting off,
@@ -487,9 +548,14 @@ fn take_title_push() -> bool {
 /// The half of [`restore`] that writes: undoes `modes`, and the mouse
 /// reporting if it is on. Each is undone whatever becomes of the others.
 fn give_back_modes(mouse: bool, modes: Modes) -> io::Result<()> {
-    let mouse = mouse::write(mouse::transition(mouse, false));
+    let write = |sequence: &str| {
+        let mut stdout = io::stdout().lock();
+        stdout.write_all(sequence.as_bytes())?;
+        stdout.flush()
+    };
+    let mouse = mouse::transition(mouse, false).map_or(Ok(()), write);
     let popped = if take_title_push() {
-        mouse::write(Some(title::POP))
+        write(title::POP)
     } else {
         Ok(())
     };
