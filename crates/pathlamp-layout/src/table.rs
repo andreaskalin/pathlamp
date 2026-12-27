@@ -384,21 +384,39 @@ impl Measure {
     /// line; an empty cell of its further lines counts for [`EMPTY_CELL`]
     /// more. `rows` has the cells of each row and the width of the widest that
     /// may be above the cap; none are needed at the width of the widest cell.
-    fn padding(&self, rows: &[(usize, usize)], cap: usize) -> usize {
-        let mut cells = 0;
+    fn padding(&self, rows: &[(usize, usize)], cap: usize) -> Padding {
+        let mut first = 0;
         // What a further line takes, by the number of its row's cells.
         let mut further = vec![0];
         let mut line = 0;
         for column in &self.columns {
             let width = column.most.width.min(cap);
-            cells += width * column.cells;
+            first += width * column.cells;
             line += width + EMPTY_CELL;
             further.push(line);
         }
-        for &(columns, widest) in rows {
-            cells += widest.saturating_sub(1) / cap.max(1) * further[columns];
+        let lines = rows
+            .iter()
+            .map(|&(columns, widest)| widest.saturating_sub(1) / cap.max(1) * further[columns]);
+        Padding {
+            first,
+            further: lines.sum(),
         }
-        cells.saturating_sub(self.text)
+    }
+}
+
+/// The cells of a table's lines, see [`Measure::padding`].
+struct Padding {
+    /// Those of the first line of every row: the more the wider the columns.
+    first: usize,
+    /// What the further lines count for: the less the wider the columns.
+    further: usize,
+}
+
+impl Padding {
+    /// The cells that are not the text of the table measured as `measure`.
+    fn cells(&self, measure: &Measure) -> usize {
+        (self.first + self.further).saturating_sub(measure.text)
     }
 }
 
@@ -819,22 +837,13 @@ fn scroll_cap(
     let widths = || measure.columns.iter().map(|column| column.most.width);
     let most = PADDING_PER_BYTE * (block.source.end.offset - block.source.start.offset);
     let widest = widths().max().unwrap_or(0);
-    let mut best = (measure.padding(&[], widest), widest);
-    if best.0 <= most {
+    if measure.padding(&[], widest).cells(measure) <= most {
         return widest;
     }
     let fills =
         |cap: usize| chrome + widths().map(|width| width.min(cap)).sum::<usize>() >= available;
     // The narrowest cap at which a row fills the layout width.
-    let (mut least, mut enough) = (FLOOR_CAP, widest);
-    while least < enough {
-        let middle = least.midpoint(enough);
-        if fills(middle) {
-            enough = middle;
-        } else {
-            least = middle + 1;
-        }
-    }
+    let least = partition_point(FLOOR_CAP..widest, |cap| !fills(cap));
     if widest <= least {
         return widest;
     }
@@ -852,12 +861,47 @@ fn scroll_cap(
         .iter()
         .map(|row| (row.len(), widest_in(row)))
         .collect();
-    let mut cap = widest;
-    while cap > least && best.0 > most {
-        cap = (cap / 2).max(least);
-        best = best.min((measure.padding(&rows, cap), cap));
+    least_padded(measure, &rows, least..widest, most)
+}
+
+/// The width in `caps` to cap the columns of a table at: its end halved until
+/// the padding is at most `most`.
+fn least_padded(
+    measure: &Measure,
+    rows: &[(usize, usize)],
+    caps: Range<usize>,
+    most: usize,
+) -> usize {
+    let padded = |cap| (measure.padding(rows, cap).cells(measure), cap);
+    let mut cap = caps.end;
+    let mut best = padded(cap);
+    while cap > caps.start && best.0 > most {
+        cap = (cap / 2).max(caps.start);
+        best = best.min(padded(cap));
+    }
+    if best.0 > most {
+        let balanced = partition_point(caps, |cap| {
+            let padding = measure.padding(rows, cap);
+            padding.first < padding.further
+        });
+        best = best.min(padded(balanced));
     }
     best.1
+}
+
+/// The first of `among` that `before` does not hold for, its end if it holds
+/// for all: it holds up to some number and for none after.
+fn partition_point(among: Range<usize>, before: impl Fn(usize) -> bool) -> usize {
+    let Range { mut start, mut end } = among;
+    while start < end {
+        let middle = start.midpoint(end);
+        if before(middle) {
+            start = middle + 1;
+        } else {
+            end = middle;
+        }
+    }
+    start
 }
 
 /// Column widths that share `room` in proportion to the `natural`
@@ -1137,6 +1181,45 @@ mod tests {
         assert_eq!(beside_the_words(&laid), want);
         let run = &laid.lines[1].runs[4];
         assert_eq!(run.text, "   │".repeat(SEPARATE_CELLS));
+    }
+
+    /// A header of a cell `wide` cells wide before `names` of one, over
+    /// `records` rows of one cell as wide.
+    fn measured(wide: usize, names: usize, records: usize) -> (Measure, Vec<(usize, usize)>) {
+        let column = |width, cells| Column {
+            most: Size {
+                width,
+                word: 1,
+                breaks: false,
+            },
+            cells,
+        };
+        let mut columns = vec![column(wide, 1 + records)];
+        columns.extend(vec![column(1, 1); names]);
+        let text = wide + names + records;
+        let mut rows = vec![(1 + names, wide)];
+        rows.extend(vec![(1, 1); records]);
+        (Measure { columns, text }, rows)
+    }
+
+    #[test]
+    fn where_no_halving_is_within_the_bound_the_cap_has_the_least_padding() {
+        for (wide, names, records) in [
+            (48_000, 4_000, 4_000),
+            (96_000, 8_000, 8_000),
+            (24_000, 12_000, 8_000),
+            (50_000, 3, 9_000),
+        ] {
+            let (measure, rows) = measured(wide, names, records);
+            let cap = least_padded(&measure, &rows, FLOOR_CAP..wide, 0);
+            let padding = |cap| measure.padding(&rows, cap).cells(&measure);
+            let least = (FLOOR_CAP..wide).step_by(7).map(padding).min().unwrap();
+            let got = padding(cap);
+            assert!(
+                100 * got <= 102 * least,
+                "{wide}, {names}, {records}: {got}, {least}"
+            );
+        }
     }
 
     #[test]
