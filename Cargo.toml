@@ -25,6 +25,12 @@ debug = "line-tables-only"
 [profile.dev.package.pathlamp-text]
 opt-level = 3
 
+# Not optimised, the frames of mathra's reader are so large that 60 formulas
+# within each other overflow the 2 MB stack of a job, which ends the
+# program. A release build needs less than 512 kB for them.
+[profile.dev.package.mathra]
+opt-level = 1
+
 # Versions from the Stack table in docs/architecture.md. A crate opts in
 # with `name.workspace = true`; every resolved crate needs a line in
 # THIRD-PARTY.md.
