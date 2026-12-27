@@ -462,6 +462,23 @@ mod tests {
             ],
         );
     }
+    #[test]
+    fn a_line_of_a_fence_is_a_piece_without_the_prefix() {
+        assert_pieces(
+            "> ~~~  rust x\n> a\n>\n> b\n> ~~~~\n\n    c\n\n```\nd",
+            &[
+                ("~~~  ", "code.frame"),
+                ("rust", "code.lang"),
+                (" x", "code.frame"),
+                ("a", "code.block"),
+                ("b", "code.block"),
+                ("~~~~", "code.frame"),
+                ("c", "code.block"),
+                ("```", "code.frame"),
+                ("d", "code.block"),
+            ],
+        );
+    }
     proptest! {
         /// The lines are those of a text file of the same text, whatever
         /// ends them.
