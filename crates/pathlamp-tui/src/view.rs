@@ -1115,7 +1115,7 @@ impl DocView {
     /// table laid out in the scroll stage, unless it leaves fewer than
     /// [`BESIDE_FIRST_COLUMN`] for the others, or the frame and gutter of
     /// a numbered code block; 0 for every other line.
-    fn frozen_width(&self, line: &Line, avail: usize) -> usize {
+    pub(crate) fn frozen_width(&self, line: &Line, avail: usize) -> usize {
         let table = self
             .layout
             .tables
@@ -1146,7 +1146,7 @@ impl DocView {
     /// Whether `line` moves when the view scrolls sideways in `avail` columns:
     /// it is wider than they are, or it is a row that ends early in a table
     /// that is wider, so that its cells stay under their columns.
-    fn is_wide(&self, line: &Line, avail: usize) -> bool {
+    pub(crate) fn is_wide(&self, line: &Line, avail: usize) -> bool {
         let in_wider_table = || {
             let mut tables = self.layout.tables.iter();
             tables.any(|table| table.block == line.block && table.width > avail)
@@ -2194,13 +2194,14 @@ impl ViewState {
     }
 
     /// [`Self::scroll_sideways`] for a caller that puts the view on its
-    /// place after.
-    pub(crate) fn lay_out_sideways(&mut self, target: usize) {
+    /// place after. Whether the lines were laid out again.
+    pub(crate) fn lay_out_sideways(&mut self, target: usize) -> bool {
         let (offset, again) = self.sideways(target);
         self.active_mut().hscroll = offset;
         if again {
             self.relayout();
         }
+        again
     }
 
     /// The sideways scroll the active view has when asked for `target`,
@@ -2472,6 +2473,11 @@ pub fn follow(session: &mut Session) {
     let mut hscroll = restored.unwrap_or(0);
     let mut at = location.map_or((1, 1), |l| (l.pos.line, l.pos.col));
     let start = session.search_start().or(location).map(|l| l.pos);
+    let hit = crate::far_hit::Hit::gone_to(session).filter(|_| jumped);
+    if hit.is_some() {
+        let before = crate::far_hit::scrolled_before(session, moved, current.as_ref());
+        hscroll = before.unwrap_or(hscroll);
+    }
     let mut kept = None;
     let mut placed = false;
     let mut held = None;
@@ -2795,8 +2801,8 @@ pub fn follow(session: &mut Session) {
         looked
     });
     if let (Some(rows), Some((origin, hscroll)), Some(start)) = (rows, began, start) {
-        view.lay_out_sideways(hscroll);
-        if back || lead.changed || !view.active().counts(&origin) {
+        let again = view.lay_out_sideways(hscroll);
+        if back || again || lead.changed || !view.active().counts(&origin) {
             let origin = if view.area.opened.has_more() {
                 // The rows it is counted in are those without what the search
                 // has opened.
@@ -2918,6 +2924,12 @@ pub fn follow(session: &mut Session) {
             // The screen stayed where the match was on it. A line being
             // typed has no place yet.
             stayed = moved.is_some_and(|moved| !moved.typing);
+        }
+        if let Some(hit) = hit {
+            view.bring_into_view(hit, rows);
+            // The location does not say how the view is scrolled for it.
+            let typing = moved.is_some_and(|moved| moved.typing);
+            stayed |= !typing && view.active().hscroll != restored.unwrap_or(0);
         }
     }
     if view.area.format_invalid != reason {

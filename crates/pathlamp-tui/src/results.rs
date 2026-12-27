@@ -22,7 +22,7 @@
 //! its match links are those whose target ends in `:<line>:<col>`, in
 //! document order (a file's line links to the path alone). The client
 //! keeps the target of the match last followed from the list
-//! ([`note_followed`], by `view.follow`) or gone to by a step, and
+//! ([`following`], by `view.follow`) or gone to by a step, and
 //! [`step`] takes the match so many further on or back: with none kept,
 //! or one the next search no longer lists, `next` counts from before
 //! the first and `prev` from after the last. It goes there with
@@ -48,6 +48,9 @@ pub(crate) struct Results {
     events: Receiver<Published>,
     /// The target of the match last followed or gone to.
     followed: Option<String>,
+    /// Whether the session has just gone there and the view has not
+    /// ([`take_arrived`]).
+    arrived: bool,
 }
 
 /// Registers the [`Results`] slot, subscribed to the session's
@@ -57,12 +60,13 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
     registry.insert_state(Results {
         events,
         followed: None,
+        arrived: false,
     })
 }
 
 /// A match link's target, `<path>:<line>:<col>`, as the place it names;
 /// `None` for any other target.
-fn place(target: &str) -> Option<(String, u64, u64)> {
+fn place(target: &str) -> Option<(String, usize, usize)> {
     let mut parts = target.rsplitn(3, ':');
     let col = parts.next()?.parse().ok()?;
     let line = parts.next()?.parse().ok()?;
@@ -70,27 +74,56 @@ fn place(target: &str) -> Option<(String, u64, u64)> {
     Some((path, line, col))
 }
 
-/// `view.follow` is following the link `link` of the current document:
-/// when that is the results of a project search and the link a match's,
-/// its target is kept for [`step`].
-pub(crate) fn note_followed(context: &mut Context<'_, ViewState>, link: &str) {
-    if context.state_mut().active().id() != Some(DOCUMENT) {
-        return;
+/// The place `(path, line, col)` of the match that a jump from the list has
+/// just gone to, once: the view follows it as it does no other jump
+/// ([`crate::far_hit`]).
+pub(crate) fn take_arrived(session: &mut Session) -> Option<(String, usize, usize)> {
+    let results = session.state_mut::<Results>()?;
+    if !std::mem::take(&mut results.arrived) {
+        return None;
     }
-    let Ok(links) = context.dispatch("doc.links", json!({})) else {
-        return;
-    };
+    place(results.followed.as_deref()?)
+}
+
+/// `view.follow` follows the link `link` of the current document with
+/// `follow`: when that is the results of a project search and the link a
+/// match's, its target is kept for [`step`].
+pub(crate) fn following<T>(
+    context: &mut Context<'_, ViewState>,
+    link: &str,
+    follow: impl FnOnce(&mut Context<'_, ViewState>) -> Result<T, Error>,
+) -> Result<T, Error> {
+    let target = match_target(context, link);
+    let followed = follow(context)?;
+    if let Some(target) = target {
+        arrive(context, target);
+    }
+    Ok(followed)
+}
+
+/// The session has gone to the match that `target` names.
+fn arrive(context: &mut Context<'_, ViewState>, target: String) {
+    if let Some(results) = context.other_state::<Results>() {
+        results.followed = Some(target);
+        results.arrived = true;
+    }
+}
+
+/// The target of the link `link` of the current document, when that is the
+/// results of a project search and the link a match's.
+fn match_target(context: &mut Context<'_, ViewState>, link: &str) -> Option<String> {
+    if context.state_mut().active().id() != Some(DOCUMENT) {
+        return None;
+    }
+    let links = context.dispatch("doc.links", json!({})).ok()?;
     let target = links["links"]
         .as_array()
         .into_iter()
         .flatten()
         .find(|found| found["id"] == link)
         .and_then(|found| found["target"].as_str())
-        .filter(|target| place(target).is_some())
-        .map(str::to_owned);
-    if let (Some(target), Some(results)) = (target, context.other_state::<Results>()) {
-        results.followed = Some(target);
-    }
+        .filter(|target| place(target).is_some());
+    target.map(str::to_owned)
 }
 
 fn no_result(message: impl Into<String>) -> Error {
@@ -135,9 +168,7 @@ pub(crate) fn step(context: &mut Context<'_, ViewState>, steps: i64) -> Result<V
         "nav.goto",
         json!({ "path": path, "line": line, "col": col }),
     )?;
-    if let Some(results) = context.other_state::<Results>() {
-        results.followed = Some(target);
-    }
+    arrive(context, target);
     Ok(location)
 }
 

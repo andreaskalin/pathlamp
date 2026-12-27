@@ -132,6 +132,15 @@ pub(crate) struct Searched {
     pub(crate) origin: Option<Origin>,
 }
 
+impl Searched {
+    /// The sideways scroll that the view had where the search began that is
+    /// being typed: each letter starts from there.
+    pub(crate) fn typed_from(&self) -> Option<usize> {
+        let origin = self.origin.filter(|_| self.typing)?;
+        Some(origin.hscroll())
+    }
+}
+
 /// Whether the view goes back to where the search `moved` began: the search
 /// has just put the location there, not at a match there.
 pub(crate) fn is_back(session: &mut Session, moved: Option<Searched>) -> bool {
@@ -723,6 +732,7 @@ impl ViewState {
 pub(crate) struct Kept {
     typing: bool,
     top: usize,
+    /// The sideways scroll; while a line is typed, that before the prompt.
     hscroll: usize,
     cursor: usize,
 }
@@ -821,7 +831,8 @@ impl DocView {
         if back {
             return Some((origin, restored.unwrap_or(origin.place.hscroll())));
         }
-        (moved.typing && self.column.is_some()).then_some((origin, self.hscroll))
+        self.column?;
+        Some((origin, moved.typed_from()?))
     }
 
     /// Puts global line `top` at the top of the `rows` rows, also past the
@@ -857,7 +868,8 @@ impl DocView {
     /// What to keep of this view for a search that moved the location,
     /// if the cursor mode is on: its column and selection are kept.
     pub(crate) fn keep_for_search(&self, moved: Option<Searched>) -> Option<Kept> {
-        let Searched { typing, origin, .. } = moved?;
+        let moved = moved?;
+        let Searched { typing, origin } = moved;
         self.column?;
         let row = origin
             .filter(|_| typing)
@@ -865,7 +877,7 @@ impl DocView {
         Some(Kept {
             typing,
             top: self.global_top(),
-            hscroll: self.hscroll,
+            hscroll: moved.typed_from().unwrap_or(self.hscroll),
             cursor: row,
         })
     }
