@@ -14,16 +14,15 @@ use std::sync::{LazyLock, Mutex, MutexGuard, PoisonError};
 use pathlamp_platform::paths;
 use pathlamp_platform::regular::{self, Patience, Refusal, Unread};
 
-/// The largest settings file that is read, in bytes, but for an ignore
-/// file.
-const LARGEST_SETTINGS: u64 = 1 << 20;
-
-/// The largest ignore file that is read, in bytes. What its patterns are
-/// made into takes hundreds of times as much.
-const LARGEST_IGNORE_FILE: u64 = 128 << 10;
+/// The largest settings file that is read, in bytes. What the patterns
+/// of an ignore file are made into takes hundreds of times as much.
+const LARGEST: u64 = 128 << 10;
 
 /// The bytes of all ignore files that are read for one walk.
 const ALL_IGNORE_FILES: u64 = 1 << 20;
+
+/// The bytes of all `.editorconfig` files that are read for one file.
+const ALL_EDITORCONFIGS: u64 = 256 << 10;
 
 /// A file that was left out, and why.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -66,43 +65,60 @@ pub fn leave_out(path: &Path, why: Refusal) {
     record.files.insert(path, (time, why));
 }
 
-/// The content of the settings file at `path`, when there is one. One
-/// that is not to be read is noted as left out; what cannot be opened
-/// as a file (a directory, a link to nothing) is as no file.
-pub(crate) fn settings(path: &Path) -> Option<Vec<u8>> {
-    noted(path, regular::read(path, LARGEST_SETTINGS))
-}
-
-/// The ignore files that belong together, those of one walk: they share
-/// the bytes and the time there are for them.
-pub(crate) struct IgnoreFiles {
+/// The settings files that belong together, the ignore files of one walk
+/// or the `.editorconfig` files above one file: they share the bytes and
+/// the time there are for them.
+pub(crate) struct SettingsFiles {
+    /// The bytes there are for all of them.
+    most: u64,
     bytes_left: u64,
     patience: Patience,
+    full: bool,
 }
 
-impl IgnoreFiles {
-    pub(crate) fn new(patience: Patience) -> IgnoreFiles {
-        IgnoreFiles {
-            bytes_left: ALL_IGNORE_FILES,
+impl SettingsFiles {
+    pub(crate) fn ignore_files(patience: Patience) -> SettingsFiles {
+        SettingsFiles::new(ALL_IGNORE_FILES, patience)
+    }
+
+    pub(crate) fn editorconfigs() -> SettingsFiles {
+        SettingsFiles::new(ALL_EDITORCONFIGS, Patience::default())
+    }
+
+    fn new(most: u64, patience: Patience) -> SettingsFiles {
+        SettingsFiles {
+            most,
+            bytes_left: most,
             patience,
+            full: false,
         }
     }
 
-    /// The content of the ignore file at `path`, as [`settings`] gives
-    /// it. One for which there are not enough bytes left is left out; a
-    /// smaller one after it may still be read.
+    /// The content of the settings file at `path`, when there is one. One
+    /// that is not to be read is noted as left out; what cannot be opened
+    /// as a file (a directory, a link to nothing) is as no file. One for
+    /// which there are not enough bytes left is left out; a smaller one
+    /// after it may still be read.
     pub(crate) fn read(&mut self, path: &Path) -> Option<Vec<u8>> {
-        let read = regular::read_within(path, LARGEST_IGNORE_FILE, &self.patience);
+        let read = regular::read_within(path, LARGEST, &self.patience);
         let read = read.and_then(
             |bytes| match self.bytes_left.checked_sub(bytes.len() as u64) {
                 Some(left) => {
                     self.bytes_left = left;
                     Ok(bytes)
                 }
-                None => Err(Unread::Refused(Refusal::NoRoomIn(ALL_IGNORE_FILES))),
+                None => {
+                    self.full = true;
+                    Err(Unread::Refused(Refusal::NoRoomIn(self.most)))
+                }
             },
         );
         noted(path, read)
+    }
+
+    /// Whether one was left out because of the others.
+    pub(crate) fn are_full(&self) -> bool {
+        self.full
     }
 }
 

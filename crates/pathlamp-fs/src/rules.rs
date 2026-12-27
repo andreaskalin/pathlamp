@@ -21,7 +21,7 @@ use pathlamp_platform::hidden::is_hidden;
 use pathlamp_platform::paths;
 use pathlamp_platform::regular::Patience;
 
-use crate::left_out::IgnoreFiles;
+use crate::left_out::SettingsFiles;
 
 /// The ignore files of a directory, the one that wins first.
 const FILES: [&[&str]; 3] = [&[".ignore"], &[".gitignore"], &[".git", "info", "exclude"]];
@@ -47,7 +47,12 @@ impl Filter {
         types: Option<Types>,
         patience: &Patience,
     ) -> Filter {
-        let rules = || Mutex::new(Rules::of(root, IgnoreFiles::new(patience.clone())));
+        let rules = || {
+            Mutex::new(Rules::of(
+                root,
+                SettingsFiles::ignore_files(patience.clone()),
+            ))
+        };
         Filter {
             rules: ignore.then(rules),
             hidden,
@@ -114,14 +119,14 @@ struct Rules {
     /// The directory the walk came to last, which it may enter: its
     /// ignore files are read when something in it is asked about.
     next: Option<PathBuf>,
-    files: IgnoreFiles,
+    files: SettingsFiles,
 }
 
 /// The files with rules, by name as in [`FILES`], each the nearest last.
 type Stacks = [Vec<Gitignore>; FILES.len()];
 
 impl Rules {
-    fn of(root: &Path, mut files: IgnoreFiles) -> Rules {
+    fn of(root: &Path, mut files: SettingsFiles) -> Rules {
         let mut above = Stacks::default();
         let mut real_root = PathBuf::new();
         if root.is_dir()
@@ -196,7 +201,7 @@ impl Rules {
 }
 
 /// Adds the rules of the ignore files in `dir`.
-fn read_into(stacks: &mut Stacks, dir: &Path, files: &mut IgnoreFiles) {
+fn read_into(stacks: &mut Stacks, dir: &Path, files: &mut SettingsFiles) {
     for (rules, file) in stacks.iter_mut().zip(FILES) {
         let mut path = dir.to_path_buf();
         path.extend(file);

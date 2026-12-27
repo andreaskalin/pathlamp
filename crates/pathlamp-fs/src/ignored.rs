@@ -8,7 +8,7 @@ use ignore::gitignore::{Gitignore, GitignoreBuilder};
 use pathlamp_platform::paths;
 use pathlamp_platform::regular::Patience;
 
-use crate::left_out::IgnoreFiles;
+use crate::left_out::SettingsFiles;
 use crate::rules::add_text;
 
 /// The outermost directory below `root` that the ignore rules (the
@@ -24,7 +24,7 @@ pub fn ignored_ancestor(root: &Path, file: &Path) -> Option<PathBuf> {
     let (last, directories) = names.split_last()?;
     let root = paths::literal(root);
     // The rules in force at each level, outermost first.
-    let mut files = IgnoreFiles::new(Patience::default());
+    let mut files = SettingsFiles::ignore_files(Patience::default());
     let mut rules: Vec<Gitignore> = vec![rules_in(&root, true, &mut files)];
     let mut at = root.clone();
     for name in directories {
@@ -40,7 +40,7 @@ pub fn ignored_ancestor(root: &Path, file: &Path) -> Option<PathBuf> {
 
 /// The rules of the ignore files in `dir`; those of the repository's
 /// `.git/info/exclude` too when `dir` is the root.
-fn rules_in(dir: &Path, root: bool, files: &mut IgnoreFiles) -> Gitignore {
+fn rules_in(dir: &Path, root: bool, files: &mut SettingsFiles) -> Gitignore {
     let mut builder = GitignoreBuilder::new(dir);
     let exclude = root.then(|| dir.join(".git").join("info").join("exclude"));
     for file in exclude
