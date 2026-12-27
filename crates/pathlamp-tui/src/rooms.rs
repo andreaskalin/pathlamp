@@ -50,6 +50,7 @@ impl ViewState {
                 return None;
             };
             let [_, scrolled] = area.shown_columns(line, avail);
+            let size = size.bounded();
             let from = if scrolled.is_empty() {
                 0
             } else {
