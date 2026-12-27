@@ -150,4 +150,20 @@ mod tests {
         searches.step(Some("1"));
         assert_eq!(searches.clear(), NONE);
     }
+
+    /// By `search.start`, and by the prompt, which gives the search in
+    /// progress up first.
+    #[test]
+    fn a_search_begun_over_another_begins_with_what_that_had_open() {
+        for by_prompt in [false, true] {
+            let mut searches = Searches::default();
+            searches.start(Some("1"));
+            if by_prompt {
+                searches.trail.aborts += 1;
+            }
+            assert_eq!(searches.start(Some("2")), ["1", "2"], "{by_prompt}");
+            assert_eq!(searches.update(Some("3")), ["1", "3"], "{by_prompt}");
+            assert_eq!(searches.abort(), ["1"], "{by_prompt}");
+        }
+    }
 }
