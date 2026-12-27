@@ -27,6 +27,9 @@
 //! status line says so, once. A reload of a
 //! document that is not the one shown says nothing either, but the open
 //! history pane lists the lines its entries have now.
+//!
+//! A markdown file that the parser failed on is shown as text, and the
+//! status line says so instead ([`PARSE_FAILED`]), at every revision.
 
 use std::sync::mpsc::Receiver;
 
@@ -34,12 +37,18 @@ use crate::view::ViewState;
 use pathlamp_core::Session;
 use pathlamp_core::command::Event as Published;
 
+/// What is said of a document with `parse_failed`, here and by the
+/// program where it prints one.
+pub const PARSE_FAILED: &str = "shown as text: the markdown parser failed on this file";
+
 /// The session's `doc.reloaded` events, once subscribed.
 #[derive(Default)]
 pub(crate) struct Reload {
     events: Option<Receiver<Published>>,
     /// The path and reason of the watch failure already told.
     told: Option<(String, String)>,
+    /// The path and revision already told that the parser failed on.
+    failed: Option<(String, u64)>,
     /// The path and refusal already told of a file that has become a
     /// pipe, a socket or a device.
     refused: Option<(String, String)>,
@@ -127,6 +136,22 @@ pub(crate) fn unwatched(session: &mut Session) {
         view_of(session).set_message(Some(format!("not watched: {reason}")));
     }
     view_of(session).reload.told = now;
+}
+
+/// Tells, once for each revision, that the document shown is markdown the
+/// parser failed on; again when it is shown again after another.
+pub(crate) fn parse_failed(session: &mut Session) {
+    let shown = session.current_plain();
+    let now = shown
+        .filter(|document| document.parse_failed)
+        .map(|document| (document.path.clone(), document.revision));
+    if view_of(session).reload.failed == now {
+        return;
+    }
+    if now.is_some() {
+        view_of(session).set_message(Some(PARSE_FAILED.to_owned()));
+    }
+    view_of(session).reload.failed = now;
 }
 
 /// The status line's message for a `doc.reloaded` event's data.
