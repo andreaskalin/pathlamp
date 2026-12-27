@@ -72,8 +72,9 @@ fn formulas_have_a_colour_and_prices_have_none() {
         line("Costs").starts_with("Costs $5 to $10 in "),
         "{shown:?}"
     );
-    // The start of the first row of each: no price has a colour before it.
-    for (of, formula) in [("The ", "$a_1 + b_1$"), ("x^2", "$$")] {
+    // The start of the first row of each, whose TeX may have colours of its
+    // own: no price has a colour before it.
+    for (of, formula) in [("The ", "$"), ("$$", "$$")] {
         let line = line(of);
         let (before, _) = line.split_once(formula).expect("the formula's start");
         assert!(
