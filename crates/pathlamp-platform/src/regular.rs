@@ -77,14 +77,19 @@ pub fn read(path: &Path, most: u64) -> Result<Vec<u8>, Unread> {
     read_after(path, most, || ())
 }
 
+/// Whether [`open`] would open the file at `path`, without opening it.
+pub fn look(path: &Path) -> Result<(), Unread> {
+    is_regular(&std::fs::metadata(path)?)
+}
+
 /// [`open`], with `between` run after the first look.
 fn open_after(path: &Path, between: impl FnOnce()) -> Result<File, Unread> {
-    look(&std::fs::metadata(path)?)?;
+    look(path)?;
     between();
     let file = imp::without_waiting(&mut OpenOptions::new())
         .read(true)
         .open(path)?;
-    look(&file.metadata()?)?;
+    is_regular(&file.metadata()?)?;
     Ok(file)
 }
 
@@ -106,7 +111,7 @@ fn read_after(path: &Path, most: u64, between: impl FnOnce()) -> Result<Vec<u8>,
 }
 
 /// Whether `metadata` is that of a file to read.
-fn look(metadata: &Metadata) -> Result<(), Unread> {
+fn is_regular(metadata: &Metadata) -> Result<(), Unread> {
     if metadata.is_file() {
         Ok(())
     } else if metadata.is_dir() {
