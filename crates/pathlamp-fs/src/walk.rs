@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 
 use pathlamp_platform::paths;
 
-use crate::classify::{Class, classify};
+use crate::classify::{Class, classify_regular};
 use crate::rules::Filter;
 
 /// Which files a walk leaves out.
@@ -133,8 +133,8 @@ pub(crate) fn unfiltered(root: &Path) -> ignore::WalkBuilder {
     walker
 }
 
-/// Whether [`walk`] lists the file at `path`, which the walk's filters
-/// let through: it does when the file is text.
+/// Whether [`walk`] lists the regular file at `path`, which the walk's
+/// filters let through: it does when the file is text.
 pub(crate) fn is_listed_file(path: &Path) -> bool {
-    classify(path).is_ok_and(Class::is_text)
+    classify_regular(path).is_ok_and(Class::is_text)
 }
