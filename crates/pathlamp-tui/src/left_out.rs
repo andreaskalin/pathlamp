@@ -4,34 +4,39 @@
 //! (<directory>)`, the directory last, as that is what the line cuts. Of
 //! several at once one is named and all are counted.
 //!
-//! A walk tells how far it is in the same slot (`walking: `,
-//! `searching: `), and finds these files on its way: they are held until
-//! it is done.
+//! A walk of the file finder or a project search tells in the same slot
+//! how far it is and what it found, and comes to these files on its way:
+//! they are held until it is done.
 
+use pathlamp_core::jobs::State;
 use pathlamp_core::{LeftOut, Session};
 
 use crate::view::ViewState;
 
 /// Sets the status line's message when files were left out since it was
-/// told last, and no walk is telling how far it is.
+/// told last, once no walk is running.
 pub(crate) fn refresh(session: &mut Session) {
     let files = session.take_left_out();
-    let Some(view) = session.state_mut::<ViewState>() else {
-        return;
-    };
-    view.left_out.extend(files);
-    let walks = ["walking: ", "searching: "].iter().any(|start| {
-        view.message
-            .as_deref()
-            .is_some_and(|m| m.starts_with(start))
-    });
-    if walks {
+    let held = &mut view_of(session).left_out;
+    held.extend(files);
+    if held.is_empty() || is_walking(session) {
         return;
     }
-    let files = std::mem::take(&mut view.left_out);
-    if let Some(told) = message(&files) {
-        view.set_message(Some(told));
-    }
+    let view = view_of(session);
+    let told = message(&std::mem::take(&mut view.left_out));
+    view.set_message(told);
+}
+
+fn is_walking(session: &Session) -> bool {
+    session.jobs_as_known().iter().any(|(_, command, state)| {
+        *state == State::Running && matches!(command.as_str(), "search.files" | "search.tree")
+    })
+}
+
+fn view_of(session: &mut Session) -> &mut ViewState {
+    session
+        .state_mut::<ViewState>()
+        .expect("the session has the view extension (pathlamp_tui::register)")
 }
 
 fn message(files: &[LeftOut]) -> Option<String> {
