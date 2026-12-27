@@ -343,8 +343,26 @@ pub enum CodeLine {
 /// What `line`, the byte range of a line of the document `text` without its
 /// line ending, is in the code block `block`, which is on it. The other
 /// lines of the block are not looked at.
-pub fn code_line(_text: &str, _block: &Block, line: std::ops::Range<usize>) -> CodeLine {
-    CodeLine::Code(line)
+pub fn code_line(text: &str, block: &Block, line: std::ops::Range<usize>) -> CodeLine {
+    let fence = match &block.kind {
+        BlockKind::Code { fence, .. } => fence.as_deref(),
+        _ => None,
+    };
+    let (start, end) = (block.source.start.offset, block.source.end.offset);
+    let to = line.end.min(end);
+    if line.start <= start {
+        let first = start..to;
+        return match fence {
+            Some(_) => CodeLine::Open(first),
+            None => CodeLine::Code(first),
+        };
+    }
+    let from = strip(text, &container_prefix(text, start), line.start, to);
+    if to == end && fence.is_some_and(|fence| closes(&text[from..to], fence)) {
+        CodeLine::Close(from..to)
+    } else {
+        CodeLine::Code(from..to)
+    }
 }
 
 /// The opening fence, the closing fence and the code lines of `block`,
@@ -479,7 +497,8 @@ fn closes(line: &str, fence: &str) -> bool {
         return false;
     };
     let line = line.trim_start_matches(' ').trim_end_matches([' ', '\t']);
-    line.chars().count() >= fence.chars().count() && line.chars().all(|x| x == c)
+    // A line of code is known by its first character, however long it is.
+    line.chars().all(|x| x == c) && line.chars().count() >= fence.chars().count()
 }
 
 /// `s` as cells: sanitised, tabs expanded and widths measured by the

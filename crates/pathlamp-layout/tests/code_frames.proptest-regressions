@@ -5,3 +5,4 @@
 # It is recommended to check this file in to source control so that
 # everyone who runs the test benefits from these saved cases.
 cc 34c6ff2345b0bf06e3a04afa184151afedd2459fb5c6120de78e3085373e4ed1 # shrinks to prefix = ("", ""), fence = "```", lines = []
+cc ed9827ce8a03c11a9542632cca326ac7e106d79fbf51e402a5e7c9e0ee068b5d # shrinks to prefix = ("> ", "> "), fence = "\t", lines = []

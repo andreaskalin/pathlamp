@@ -555,7 +555,9 @@ fn code_lines_of_an_unclosed_block_run_to_its_end() {
 /// What each line of the first code block of `md` is, looked at alone.
 fn lines_alone(md: &str) -> Vec<CodeLine> {
     let d = doc(md);
-    let block = first_code(&d.blocks).expect("a code block");
+    let Some(block) = first_code(&d.blocks) else {
+        return Vec::new();
+    };
     let (from, to) = (block.source.start.offset, block.source.end.offset);
     let mut at = 0;
     let mut lines = Vec::new();
@@ -608,7 +610,8 @@ proptest! {
             md += &format!("{}{line}\n", prefix.1);
         }
         let d = doc(&md);
-        let block = first_code(&d.blocks).expect("a code block");
+        // A tab after a marker may be too little for code.
+        let code = first_code(&d.blocks).map_or(Vec::new(), |block| code_lines(&md, block));
         let alone: Vec<_> = lines_alone(&md)
             .into_iter()
             .filter_map(|line| match line {
@@ -616,6 +619,6 @@ proptest! {
                 _ => None,
             })
             .collect();
-        prop_assert_eq!(alone, code_lines(&md, block), "{:?}", md);
+        prop_assert_eq!(alone, code, "{:?}", md);
     }
 }
