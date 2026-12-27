@@ -13,8 +13,10 @@ passed at `b3a01290`, which is `main` but for `plan/`. The branch
 
 **DO NOT PUSH ANYTHING (from 2026-12-27, 01:10) until Andreas has answered**, neither `main` nor a 0.2.1 branch: a security
 fault of the published 0.2.0 (story project-files-looked-at-first) is described in the plan and in its mend. Asked through
-the orchestrating session: a 0.2.1 from the tag with only that mend? To prepare for it, all local: the mend on `main`, a branch
-`release-0.2.1` from `v0.2.0`, a full `ci` on it, and the exact steps for Andreas to publish. No tag, no publishing.
+the orchestrating session: a 0.2.1 from the tag with only that mend? The mend is implemented and read (worktree `project-files`); an
+opus review is at work. The branch `release-0.2.1` (worktree `release-021`) has its nine commits on `v0.2.0`. Left: what the review
+finds, on both; the version, `CHANGELOG.md`, `cargo xtask docs`, a full `ci` and `publish-check` there; the exact steps for Andreas
+to the orchestrating session. No tag, no publishing.
 
 **Two sessions work here.** The other one has 0.4; its state is in
 `plan/markdown/milestone-6-diagrams-maths-images/notes.md` (its name may change: see `ListAgents`):
@@ -45,16 +47,15 @@ history, `main` merged in, `red` and full `ci`, merge, "Verified" paragraph, pus
 * **Phases 1 to 4 (0.2) are closed.** Phase 5 (0.3) has release 4 (installing without cargo), release 5
   (after 0.2.0; **new findings go there**) and term 6 (platforms) open.
 * **In progress, worktrees in `../pathlamp-wt/`:**
-  * `large-tables` (large-tables-open): an opus implementer is at work; then an opus review (it changes the view), `red` (f533d299 22e25331
-    ea914937 and its own), `ci`.
+  * `large-tables` (large-tables-open): implemented and read, `main` merged in; an opus review is at work. Then mend; take the old `pieces` out of
+    pathlamp-layout (only tests use it now); `red` (f533d299 22e25331 ea914937 bde079c3 cf6805b4 f7fbcb94 c1668719), `ci`, merge.
   * A mutation test of pathlamp-term runs in `mutants`: `untracked/mutants-2026-12-27-term/run.sh`, 14 parts, `progress.txt`; make a file
     `stop` there before a `ci` or a series of `red`, wait for the part to end, and start it again after.
-  * `pipes` (process-substitution-opens): **done**, reviewed, mended and read, `main` merged in (3d4c6710). Left: `red` (ff9793cc
-    46988df6 ba71f9c9; nine others are proven), `ci` (with the security story), merge.
-  * `red-helper` (red-and-a-new-helper-file): **done** and read; left: `red` (397fc65c bb6db0e2 d16c5625 d2aac536 89187166), a `ci` with others, merge.
+  * `batch` (branch batch-four): process-substitution-opens (reviewed, mended) and red-and-a-new-helper-file, both done, read, `red` proven.
+    Waits for the security story (its `red`: c1edfefa 3425b6a1 06282e36 6b672d47 f39ec065 2f11b82b
+    e9acd3ab c94ccf7b 3d935136 1dd22241 82608a31 5ec6d1ca); then `ci` of all three, merge.
   * No report from an agent? See `git log` and `git status` in its worktree, and start a new one on the story file.
-* **Ready to do, release 5:** **project-files-looked-at-first** (security, see above; on top of `pipes`; worktree `project-files`, an
-  opus implementer is at work; what a 0.2.1 takes are its first commits, in pathlamp-platform and pathlamp-fs); large tables, in this order: plain-cell-costs-little, wide-cell-beside-many-columns, document-shared-with-the-view, large-file-parsed-beside-the-loop (contracts to settle), code-spans-after-an-open-one;
+* **Ready to do, release 5:** large tables, in this order: plain-cell-costs-little, wide-cell-beside-many-columns, document-shared-with-the-view, large-file-parsed-beside-the-loop (contracts to settle), code-spans-after-an-open-one;
   long-list-measured, two-letter-hint-cut,
   blank-past-column-65535 (probably mended by wrap-off-in-results: test it),
   code-span-places-crlf, back-to-the-row-in-a-changed-file,

@@ -20,21 +20,24 @@
 * **`main` is not pushed** by anyone until the session of release 5 says so
   (2026-12-27, 01:13). Its mutation test stops within some seven
   minutes when the build turn is asked for.
-* **In progress: markdown-source-colours** (colours in the view that `=` shows),
-  branch of that name in `../pathlamp-wt/source-colours`, from `main`. The
-  contract (`f108f3ac`) and the tests are in (46 red, 3 guards, `f2f0dac0` to
-  `7827966b`), read by the orchestrator. Since 01:20 an opus implementer. The
-  first line of an alert stays plain; a tag within a line is `html.inline`.
+* **In progress: markdown-source-colours** (colours in the view that `=` shows):
+  implemented (`ce68f326`), read, and merged into the branch mermaid-source
+  (`b59cc4ff`), so that one `ci` covers both. Since 02:30 `red` for its 13:
+  all proven.
 * **In progress: mermaid-source** (a search opens the drawing its match is in),
   `../pathlamp-wt/mermaid-source`, on top of mermaid-copy. The contract and the
   tests are in (42 red, 5 guards, `5c827497` to `c7bc287b`), read by the
   orchestrator. A block stays open until `search.clear` or another document,
   also over a new search; while a search is in progress what only an earlier
   pattern opened is drawn again. Implemented
-  (`35fc8163`), read, `main` merged in. Since 01:27 an opus review in
-  `../pathlamp-wt/source-review`, with `source-main` beside it. Then: mend what
-  it finds, `red` (the seven of the tests, `84b8912d` to `c7bc287b`, and
-  `b766d672`, `ac569686`, `45ac85c3`, `158333c9`), `ci`, merge, ticks, a demo.
+  (`35fc8163`), read, `main` merged in; `red` 11 of 11. The opus review: 144,000
+  steps equal to `main` but for five defects, two of them to be mended before a
+  merge: a clear scrolled the text sideways in any file, and a reload opened the
+  diagram the cursor stood on, though no search had led there. All are
+  mended (`ac6e03ef`), each with a red test (`925edbf8`, `99bd0c3e`, `84d8177e`,
+  `89c88641`, `3b5051be`, `90d08adb`), and read. Since 03:17 the second review, of
+  the mends and of markdown-source-colours. Then: `red` for the six, `ci` for
+  both stories, merge, ticks; the demos are written.
 * **In progress: formulas-in-the-model**, `../pathlamp-wt/formulas`, from `main`:
   adjusted (5 pts, was 3: a formula that our rule refuses must be read again as
   text). The contract (`9c9ae658`: "Which dollar signs are a formula's") and the
