@@ -112,10 +112,13 @@ mod blocks;
 mod forced;
 mod inlines;
 mod links;
+#[cfg_attr(not(test), allow(dead_code))]
+mod net;
 mod outline;
 #[doc(hidden)]
 pub use forced::panic_on;
 pub use inlines::MAX_SPAN_DEPTH;
+pub use net::is_parsing;
 pub use outline::{Heading, Slugger, outline};
 
 use comrak::Options;
@@ -145,12 +148,6 @@ pub fn parse(path: impl Into<String>, text: TextStore) -> Document {
         Some(range) => doc.with_front_matter(range),
         None => doc,
     }
-}
-
-/// Whether the calling thread is inside [`parse`], where a panic is caught:
-/// a panic hook neither prints nor keeps its message then.
-pub fn is_parsing() -> bool {
-    false
 }
 
 pub(crate) fn options() -> Options<'static> {
