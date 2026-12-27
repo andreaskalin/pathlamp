@@ -651,8 +651,8 @@ impl Stopped {
             Stopped::TimedOut(limit) => Error::cancelled(
                 TIMEOUT,
                 format!(
-                    "git got no further for {} s and was ended; a file of the project may be a \
-                     named pipe that nobody writes to",
+                    "waited {} s for git, which got no further, and ended it; a file of the \
+                     project may be a named pipe that nobody writes to",
                     limit.as_secs()
                 ),
             ),
