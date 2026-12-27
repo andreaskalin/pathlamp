@@ -38,6 +38,8 @@
 //!   signs are the label's.
 //! * A formula with a backtick, in a line that starts with three: that line
 //!   would be a fence without it.
+//! * A formula in a word with eight addresses before it that are none, such as
+//!   `www.$`.
 //! * A text that has every control character has no formulas.
 
 use crate::blocks::Ctx;
@@ -575,11 +577,22 @@ struct Bracket {
     has_after: bool,
 }
 
+/// What an address can be in at the most: it ends before a blank or a `<`.
+#[derive(Clone, Copy, Default)]
+struct Word {
+    end: usize,
+    /// The last character in it that is read here.
+    read: Option<usize>,
+    /// How often the parser was asked for an address in it that was none.
+    asked: usize,
+}
+
 /// The longest run of backticks that the parser takes for the mark of a code
 /// span.
 const MOST_TICKS: usize = 80;
 
-/// How many addresses that are none are asked for in one word.
+/// How many addresses that are none are asked for in one word. The rest of it
+/// is passed over then.
 const MOST_ASKED: usize = 8;
 
 /// Reads the text of a block from left to right for its formulas.
@@ -599,9 +612,8 @@ struct Reader<'t> {
     ticks: Option<Vec<(usize, Option<usize>)>>,
     /// The last closing marks found, for one dollar sign and for two.
     closers: [Option<usize>; 2],
-    /// The end of the last word that was asked for an address in vain, and how
-    /// often.
-    asked: (usize, usize),
+    /// The last word that seemed to have an address in it.
+    word: Word,
     /// How far line endings were looked for, and the start of the line there.
     line: (usize, usize),
     found: Vec<Found>,
@@ -620,7 +632,7 @@ impl<'t> Reader<'t> {
             ticks_seen: None,
             ticks: None,
             closers: [Some(0); 2],
-            asked: (0, 0),
+            word: Word::default(),
             line: (0, 0),
             found: Vec::new(),
         }
@@ -873,25 +885,35 @@ impl<'t> Reader<'t> {
             let is_scheme = schemes.iter().any(|s| scheme.eq_ignore_ascii_case(s));
             is_scheme.then_some(start)?
         };
-        // It ends before a blank or a `<` at the latest.
-        let len = rest.bytes().position(|b| is_blank(b) || b == b'<');
-        let word = at + len.unwrap_or(rest.len());
-        let text = &self.text[start..word];
+        let word = self.word(at);
         // Nothing is lost if it has nothing in it that is read here.
-        let is_read = |b: u8| b"$`[]\\".contains(&b);
-        if !text.bytes().any(is_read) || self.asked.0 == word && self.asked.1 == MOST_ASKED {
+        if word.read.is_none_or(|read| read < start) {
             return None;
         }
-        let end = address_end(text);
-        if end.is_none() {
-            let before = if self.asked.0 == word {
-                self.asked.1
-            } else {
-                0
-            };
-            self.asked = (word, before + 1);
+        if word.asked == MOST_ASKED {
+            return Some(word.end);
         }
+        let end = address_end(&self.text[start..word.end]);
+        self.word.asked += usize::from(end.is_none());
         Some(start + end?)
+    }
+
+    /// The word that `at` is in.
+    fn word(&mut self, at: usize) -> Word {
+        if at >= self.word.end {
+            let rest = &self.bytes[at..];
+            let len = rest.iter().position(|&b| is_blank(b) || b == b'<');
+            let end = at + len.unwrap_or(rest.len());
+            let read = self.bytes[at..end]
+                .iter()
+                .rposition(|b| b"$`[]\\".contains(b));
+            self.word = Word {
+                end,
+                read: read.map(|read| at + read),
+                asked: 0,
+            };
+        }
+        self.word
     }
 
     fn open_bracket(&mut self, is_image: bool) {
