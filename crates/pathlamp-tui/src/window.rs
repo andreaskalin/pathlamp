@@ -796,15 +796,47 @@ impl DocView {
         Some(first..first + count.count())
     }
 
-    /// The farthest global layout line from line `line` on (`forward`), or
-    /// back, that only rows of a table without text are up to: `line` itself,
-    /// unless the window holds it and it is of such a row of a table that is
-    /// cut. A motion that looks for text goes on past it, to the row with text
-    /// that the window has slid to, or out of the table. Nothing between is
-    /// laid out: the row is told by the document ([`DocView::row_with_text`]),
-    /// its line by the height pass.
-    pub(crate) fn over_rows_without_text(&mut self, line: usize, _forward: bool) -> usize {
-        line
+    /// The last of the global layout lines from line `line` on (`forward`), or
+    /// back, that are of rows of a table without text: a motion that looks for
+    /// text goes on from there, to a row with some or out of the table. `line`
+    /// itself when the window does not hold it, or it is not of such a row of a
+    /// table that is cut. The lines between are not laid out: the document
+    /// tells the row with text, and the window slides to it.
+    pub(crate) fn over_rows_without_text(&mut self, line: usize, forward: bool) -> usize {
+        self.rows_without_text_end(line, forward).unwrap_or(line)
+    }
+
+    /// [`DocView::over_rows_without_text`]; `None` when that is `line`.
+    fn rows_without_text_end(&mut self, line: usize, forward: bool) -> Option<usize> {
+        if !self.windowed || !forward {
+            return None;
+        }
+        let row = self.layout.lines.get(line.checked_sub(self.base)?)?.row?;
+        let at = self.block_at(line);
+        self.pieces.first_row(at)?;
+        let block = self.piece(at)?.block;
+        let rows = &self.shown.as_deref()?.blocks.get(block)?.rows;
+        let has_text = |row: &usize| rows[*row].iter().any(|cell| !cell.is_empty());
+        if has_text(&row) {
+            return None;
+        }
+        let pieces = self.pieces.of_block(block);
+        // The first piece with text above it that is below the row: it starts
+        // with the next row with text, or the piece before it has that.
+        let next = partition_point(at + 1..pieces.end, |piece| {
+            let first = self.pieces.first_row(piece);
+            first.is_some_and(|first| first.text <= Some(row))
+        });
+        let from = self.pieces.first_row(next - 1)?.row.max(row + 1);
+        let to = self.pieces.first_row(next).filter(|_| next < pieces.end);
+        let to = to.map_or(rows.len(), |first| first.row + 1);
+        match (from..to).find(has_text) {
+            Some(found) => Some(self.hold_row(block, found)?.start - 1),
+            None => {
+                self.measure_to(pieces.end);
+                Some(self.measure.starts.get(pieces.end)? - 1)
+            }
+        }
     }
 
     /// The piece global line `line` is in; the last piece for a line past

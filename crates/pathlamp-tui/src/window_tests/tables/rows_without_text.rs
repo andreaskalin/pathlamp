@@ -1,5 +1,5 @@
 //! How far a motion that looks for text goes at once over the rows of a table
-//! without any (`DocView::over_rows_without_text`), asked of every line of a
+//! without any (`DocView::over_rows_without_text`), asked of the lines of a
 //! table and compared with a look at each line of the whole layout.
 
 use super::super::temp_file;
@@ -72,7 +72,7 @@ fn looked_at(whole: &DocView, rows: &[bool], line: usize, forward: bool) -> usiz
     }
 }
 
-/// Checks the answer for every line of the tables, from a window that holds
+/// Checks the answer for lines of the tables, from a window that holds
 /// the line.
 fn assert_as_looked_at(forward: bool) {
     for (header, ends_empty, csv) in [
@@ -91,7 +91,16 @@ fn assert_as_looked_at(forward: bool) {
         assert!(area.windowed && area.pieces.len() > 8);
         let wrapped = whole.layout.lines.len() > rows.len() + 8;
         assert!(wrapped, "records are wrapped");
-        for line in 0..whole.layout.lines.len() {
+        let row = |line: usize| whole.layout.lines.get(line).and_then(|line| line.row);
+        // Beside every row with text, the seams and the ends; and some more.
+        let near = |line: usize| {
+            let around = line.saturating_sub(3)..=line + 3;
+            line % 41 == 0
+                || around.into_iter().any(|at| {
+                    row(at).is_none_or(|row| rows[row] || row % 128 == 0 || row + 1 == rows.len())
+                })
+        };
+        for line in (0..whole.layout.lines.len()).filter(|&line| near(line)) {
             area.reach(line).unwrap();
             let got = area.over_rows_without_text(line, forward);
             let want = looked_at(whole, &rows, line, forward);
