@@ -517,7 +517,8 @@ A formula in TeX is known as one in a markdown file, wherever text can be:
 - a fenced block in the language `math`.
 
 It is shown as it is written, in a colour of its own (the theme classes
-`math.inline` and `math.block`), and nothing in it is read as markdown:
+`math.inline` and `math.block`), and its commands, numbers and operators in
+those of LaTeX code (`token.*`). Nothing in it is read as markdown:
 `$a_1 + b_1$` has no emphasis. A script finds its TeX in `doc.blocks`.
 
 Prices and shell variables are left alone: `$5 and $10`, `$HOME/bin:$PATH`
@@ -542,8 +543,8 @@ search that leads into a diagram shows the source of that one by itself.
 
 It has the colours of the rendered view: a heading with its `#`, emphasis,
 inline code, formulas and links with their marks, front matter as a comment,
-and the code of a fence as in an editor. The mark of a list item, the `>` of
-a quote and the bars of a table are plain.
+and the code of a fence and the TeX of a formula as in an editor. The mark
+of a list item, the `>` of a quote and the bars of a table are plain.
 
 It is the same document. The cursor stays on its line, and in the cursor
 mode on its character. Search, copying, headings, the contents pane, marks
