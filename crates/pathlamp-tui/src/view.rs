@@ -1554,8 +1554,10 @@ pub struct ViewState {
     pictures: Option<Pictures>,
 }
 
-/// The picture of the formula in TeX, if it is there.
-type Pictures = std::sync::Arc<dyn Fn(&str) -> Option<Picture> + Send + Sync>;
+/// The picture there is of a formula of a document.
+type Pictures = std::sync::Arc<
+    dyn Fn(&pathlamp_core::Document, &pathlamp_layout::DrawnId) -> Option<Picture> + Send + Sync,
+>;
 
 /// Where a picture stands in the document area: a room of `cols` by `rows`
 /// cells, as many as the picture has. Column 0 is that of the first
@@ -1655,13 +1657,18 @@ impl ViewState {
         self.rooms = (self.area.id().map(str::to_owned), rooms);
     }
 
-    /// Gives each formula that is a block, by its TeX, the picture that
-    /// stands in its room, where `of` has one, the same each time it is
-    /// asked. The size of the room is the session's to say
-    /// (`Session::set_pictures`); the room of a formula without a picture is
-    /// empty.
+    /// Gives each formula of a document the picture that stands in its room,
+    /// where `of` has one, the same each time it is asked. The size of the
+    /// room is the session's to say (`Session::set_pictures`); the room of a
+    /// formula without a picture is empty.
     #[doc(hidden)]
-    pub fn set_pictures(&mut self, of: impl Fn(&str) -> Option<Picture> + Send + Sync + 'static) {
+    pub fn set_pictures(
+        &mut self,
+        of: impl Fn(&pathlamp_core::Document, &pathlamp_layout::DrawnId) -> Option<Picture>
+        + Send
+        + Sync
+        + 'static,
+    ) {
         self.pictures = Some(std::sync::Arc::new(of));
     }
 
