@@ -23,6 +23,7 @@ use std::time::SystemTime;
 
 use pathlamp_model::{SymbolKind, SymbolRole};
 use pathlamp_platform::paths;
+use pathlamp_platform::regular;
 use pathlamp_platform::sight::Sight;
 
 use crate::{Hint, Stamp};
@@ -372,14 +373,8 @@ impl TagsFile {
 
     /// Reads the header of the file at `path`.
     pub fn open(path: &Path) -> io::Result<TagsFile> {
-        let file = File::open(path)?;
+        let file = regular::open(path)?;
         let metadata = file.metadata()?;
-        if !metadata.is_file() {
-            return Err(io::Error::new(
-                io::ErrorKind::InvalidInput,
-                "not a regular file",
-            ));
-        }
         let mut lines = Lines::new(file);
         let mut line = Vec::new();
         let mut sorted = false;
@@ -461,7 +456,7 @@ impl TagsFile {
                 name.starts_with(target)
             }
         };
-        let mut lines = Lines::new(File::open(&self.path)?);
+        let mut lines = Lines::new(regular::open(&self.path)?);
         let mut entries = Vec::new();
         let mut line = Vec::new();
         if self.sorted {
@@ -609,11 +604,7 @@ impl TagsFile {
 fn read_under(sight: &Sight, root: &Path, dir: &Path, file: &str) -> Option<Vec<u8>> {
     // Only a file under the root is read.
     let path = sight.canonical_under(root, &paths::join_on(sight.os(), dir, file))?;
-    let metadata = path.metadata().ok()?;
-    if !metadata.is_file() || metadata.len() > LARGEST_SOURCE {
-        return None;
-    }
-    std::fs::read(path).ok()
+    regular::read(&path, LARGEST_SOURCE).ok()
 }
 
 #[cfg(test)]
