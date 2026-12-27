@@ -205,10 +205,14 @@ pub const TALL_ROW: usize = 6;
 /// The most cells of a piece of a table of more than one row.
 const PIECE_CELLS: usize = 512;
 
+/// The most rows of a piece of a table: what bounds it where rows have no
+/// cells.
+const PIECE_ROWS: usize = 512;
+
 /// Where the pieces of the table `block` start: the first row of each, and
 /// the offset of its text, for the first piece that of the table. A piece has
 /// as many rows as fit [`PIECE_CELLS`] cells and [`PIECE_BYTES`] of source up
-/// to the start of the next piece, and at least one.
+/// to the start of the next piece, at least one and at most [`PIECE_ROWS`].
 pub(crate) fn piece_starts(block: &Block) -> Vec<(usize, usize)> {
     let end = block.source.end.offset;
     let mut starts = vec![(0, block.source.start.offset)];
@@ -218,7 +222,9 @@ pub(crate) fn piece_starts(block: &Block) -> Vec<(usize, usize)> {
         let from = sources.next().map_or(end, |(start, _)| start);
         let next = sources.peek().map_or(end, |&(start, _)| start);
         let (first, start) = starts[starts.len() - 1];
-        let fits = cells + row.len() <= PIECE_CELLS && next.saturating_sub(start) <= PIECE_BYTES;
+        let fits = cells + row.len() <= PIECE_CELLS
+            && i - first < PIECE_ROWS
+            && next.saturating_sub(start) <= PIECE_BYTES;
         if i > first && !fits {
             starts.push((i, from));
             cells = 0;

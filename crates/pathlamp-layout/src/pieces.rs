@@ -30,8 +30,8 @@
 //!
 //! # Where a table is cut
 //!
-//! Between its rows: a piece is as many of them as fit in 512 cells and
-//! [`PIECE_BYTES`] of source, but at least one, and the first has the
+//! Between its rows: a piece is as many of them, up to 512, as fit in 512
+//! cells and [`PIECE_BYTES`] of source, but at least one, and the first has the
 //! header with its divider. It starts at the text of its first row. A row
 //! without text has no place of its own but the end of the row before, so
 //! that several pieces may start at one offset; a line belongs to the
