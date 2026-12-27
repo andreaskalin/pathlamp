@@ -46,8 +46,11 @@
 //! # Why two limits
 //!
 //! What costs is marks that are written on one line. A list that goes in by
-//! its indent has lines as long as it is deep, so it may be deeper: 32 levels
-//! by four columns or tabs. The 1 883 markdown files (10.8 MB) of the crates in
+//! its indent has lines as long as it is deep, so it may be deeper: 24 levels
+//! by four columns or tabs, and 48 by two. A level of a list is two blocks, the list
+//! and its item, so 48 levels are at most 96 blocks. That is below `MAX_DEPTH`, and
+//! below the 100 blocks past which comrak takes no more marks of lists.
+//! The 1 883 markdown files (10.8 MB) of the crates in
 //! the cargo registry of the machine this was written on have at most 6 marks
 //! on a line, 11 in comrak's own tests.
 
@@ -297,34 +300,41 @@ mod levels {
         }
     }
 
-    /// Before the 33rd mark are 128 columns: 64 levels and itself.
+    /// Before the 25th mark are 96 columns: 48 levels and itself.
     #[test]
-    fn a_list_by_four_columns_or_tabs_has_32() {
-        assert_levels("    ", "- ", 32);
-        assert_levels("\t", "- ", 32);
-        assert_levels("\t", "+ ", 32);
-        assert_levels("\t", "1. ", 32);
-        assert_levels("    ", "1. ", 32);
+    fn a_list_by_four_columns_or_tabs_has_24() {
+        assert_levels("    ", "- ", 24);
+        assert_levels("\t", "- ", 24);
+        assert_levels("\t", "+ ", 24);
+        assert_levels("\t", "1. ", 24);
+        assert_levels("    ", "1. ", 24);
     }
 
-    /// Before the 43rd mark are 126 columns: 63 levels and itself. Before the
-    /// next are 129.
+    /// Before the 49th mark are 96 columns.
     #[test]
-    fn a_list_by_three_columns_has_43() {
-        assert_levels("   ", "- ", 43);
-        assert_levels("   ", "1. ", 43);
+    fn a_list_by_two_columns_has_48() {
+        assert_levels("  ", "- ", 48);
+        assert_levels("  ", "+ ", 48);
     }
 
-    /// A list 25 levels deep by four columns, and a line in all of it whose
-    /// indent is 49 levels: 15 marks more are within the limit.
+    /// Before the 32nd mark are 93 columns: 46 levels and itself. Before the
+    /// next are 96.
+    #[test]
+    fn a_list_by_three_columns_has_32() {
+        assert_levels("   ", "- ", 32);
+        assert_levels("   ", "1. ", 32);
+    }
+
+    /// A list 17 levels deep by four columns, and a line in all of it whose
+    /// indent is 33 levels: 15 marks more are within the limit.
     #[test]
     fn the_marks_and_the_indent_count_together() {
-        for (indent, step, own) in [("    ", 98, " "), ("\t", 98, "\t")] {
-            let list = levels(25, indent, "- ");
+        for (indent, step, own) in [("    ", 66, " "), ("\t", 66, "\t")] {
+            let list = levels(17, indent, "- ");
             let start = if own == " " {
                 " ".repeat(step)
             } else {
-                "\t".repeat(24) + "  "
+                "\t".repeat(16) + "  "
             };
             for (unit, names) in [
                 ("> ", "q"),
@@ -341,7 +351,7 @@ mod levels {
                 assert_text_from(
                     &md,
                     at,
-                    &format!("{}{}", "i".repeat(25), cycle(names, room)),
+                    &format!("{}{}", "i".repeat(17), cycle(names, room)),
                 );
             }
         }
@@ -350,20 +360,20 @@ mod levels {
     /// One mark less, and all of them open a block.
     #[test]
     fn a_line_at_the_limit_of_levels_is_whole() {
-        let list = levels(25, "    ", "- ");
-        let md = format!("{list}{}{}a\n", " ".repeat(98), "> ".repeat(LEVELS - 49));
-        let names = format!("{}{}", "i".repeat(25), "q".repeat(LEVELS - 49));
+        let list = levels(17, "    ", "- ");
+        let md = format!("{list}{}{}a\n", " ".repeat(66), "> ".repeat(LEVELS - 33));
+        let names = format!("{}{}", "i".repeat(17), "q".repeat(LEVELS - 33));
         assert_text_from(&md, md.len() - 2, &names);
     }
 
     /// An odd column of indent is no level.
     #[test]
     fn a_single_column_does_not_count() {
-        let list = levels(25, "    ", "- ");
+        let list = levels(17, "    ", "- ");
         for (more, room) in [(1, 15), (2, 14), (3, 14)] {
-            let start = format!("{list}{}", " ".repeat(98 + more));
+            let start = format!("{list}{}", " ".repeat(66 + more));
             let md = format!("{start}{}a\n", "> ".repeat(MARKS));
-            let names = format!("{}{}", "i".repeat(25), "q".repeat(room));
+            let names = format!("{}{}", "i".repeat(17), "q".repeat(room));
             assert_text_from(&md, start.len() + 2 * room, &names);
         }
     }
@@ -371,29 +381,30 @@ mod levels {
     /// Blanks between marks count for the levels as those before the first do.
     #[test]
     fn the_indent_between_marks_counts() {
-        let list = levels(20, "    ", "- ");
-        // The first mark is level 40. Each one after it is two levels more; but
+        let list = levels(12, "    ", "- ");
+        // The first mark is level 24. Each one after it is two levels more; but
         // the first tab leads one column on only, which is the mark's own.
-        let start = format!("{list}{}", " ".repeat(78));
+        let start = format!("{list}{}", " ".repeat(46));
         for unit in [">   ", ">\t"] {
             let md = format!("{start}{}a\n", unit.repeat(MARKS));
-            let names = format!("{}{}", "i".repeat(20), "q".repeat(13));
+            let names = format!("{}{}", "i".repeat(12), "q".repeat(13));
             assert_text_from(&md, start.len() + 13 * unit.len(), &names);
         }
     }
 
-    /// 48 levels of a list by two columns and 16 quotes in it are 64 levels.
-    /// Each level of the list is two blocks, so these are 112 blocks. No text of
-    /// them is lost.
+    /// 32 levels of a list by two columns and 16 marks in it are 48 levels, and 96
+    /// blocks if those are items too. No text of them is lost.
     #[test]
-    fn no_text_at_the_limit_is_too_deep_to_be_shown() {
-        for (list, step) in [(48, "  "), (47, "  ")] {
-            let start = format!("{}{}", levels(list, step, "- "), step.repeat(list));
-            let md = format!("{start}{}deep\n\nafter\n", "> ".repeat(MARKS));
+    fn the_text_at_the_limit_is_shown_in_all_its_blocks() {
+        let start = levels(32, "  ", "- ") + &"  ".repeat(32);
+        for (unit, name) in [("> ", "q"), ("- ", "i"), ("[^b]: ", "f"), ("> - ", "qi")] {
+            let marks = unit.repeat(MARKS / name.len());
+            let md = format!("{start}{marks}deep\n\nafter\n");
             let doc = doc(&md);
             let (names, block) = around_word(&doc, "deep");
-            assert_eq!(names, format!("{}{}", "i".repeat(list), "q".repeat(MARKS)));
-            assert_eq!(text(&block.spans), "deep");
+            let own = cycle(name, MARKS);
+            assert_eq!(names, format!("{}{own}", "i".repeat(32)), "{unit:?}");
+            assert_eq!(text(&block.spans), "deep", "{unit:?}");
         }
     }
 }

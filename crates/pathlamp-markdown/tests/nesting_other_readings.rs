@@ -153,18 +153,18 @@ mod with_formulas {
     /// Past the limit of levels the same is so.
     #[test]
     fn behind_a_deep_indent() {
-        let list: String = (0..33)
+        let list: String = (0..25)
             .map(|i| format!("{}- w{i}. $x_{i}$\n", "\t".repeat(i)))
             .collect();
         let doc = doc(&list);
         let found = found(&doc.blocks);
         let found: Vec<_> = found.iter().map(|f| f.tex.clone()).collect();
-        let expected: Vec<_> = (0..33).map(|i| format!("x_{i}")).collect();
+        let expected: Vec<_> = (0..25).map(|i| format!("x_{i}")).collect();
         assert_eq!(found, expected);
-        let (names, block) = around_word(&doc, "w32.");
+        let (names, block) = around_word(&doc, "w24.");
         assert_eq!(
             (names.len(), text(&block.spans).as_str()),
-            (32, "w31. $x_31$\n- w32. $x_32$")
+            (24, "w23. $x_23$\n- w24. $x_24$")
         );
     }
 }

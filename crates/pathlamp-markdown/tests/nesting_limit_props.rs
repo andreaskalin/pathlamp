@@ -76,26 +76,13 @@ fn word(i: usize) -> String {
     format!("wé{i}.")
 }
 
-/// `start` without footnotes if it is far in: comrak has a limit of its own, of
-/// 100 blocks in each other, a list and its item being two, and past it reads
-/// `[^b]:word` as the definition of a link, which is not shown. (The marks of
-/// a list are text there.)
-fn without_far_notes(start: &str) -> String {
-    let blanks = start.chars().take_while(|c| c.is_whitespace());
-    let columns: usize = blanks.map(|c| if c == '\t' { 4 } else { 1 }).sum();
-    match columns > 64 {
-        true => start.replace("[^a]: ", "> ").replace("[^b]:", ">"),
-        false => start.to_string(),
-    }
-}
-
 /// The document of `parts`, and the text each of its lines has to show: its
 /// word, after the marks that are past a limit.
 fn document(parts: &[(Vec<String>, bool)], end: &str) -> (String, Vec<String>) {
     let (mut md, mut shown) = (String::new(), Vec::new());
     for (starts, blank) in parts {
         for start in starts {
-            let line = without_far_notes(start) + &word(shown.len());
+            let line = start.clone() + &word(shown.len());
             let from = past(&line).unwrap_or(line.len() - word(shown.len()).len());
             shown.push(line[from..].to_string());
             md += &(line + end);
