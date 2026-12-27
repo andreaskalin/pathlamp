@@ -4,10 +4,17 @@
 //! The bound is in times a [`reference`] measured beside it, not in
 //! seconds, as in `full_history_budget.rs`.
 
+#[path = "../../../test-support/in_turns.rs"]
+mod in_turns;
+#[path = "../../../test-support/thread_time.rs"]
+mod thread_time;
+
+use in_turns::in_turns;
 use std::collections::HashMap;
 use std::fmt::Write as _;
 use std::hint::black_box;
-use std::time::{Duration, Instant};
+use std::time::Duration;
+use thread_time::thread_time;
 
 use pathlamp_nav::ReAnchor;
 use pathlamp_text::TextStore;
@@ -41,19 +48,17 @@ fn texts() -> (String, String) {
 }
 
 /// The time to put every line of both texts in a map, and to look each up
-/// again. The fastest of five.
+/// again.
 fn reference(old: &str, new: &str) -> Duration {
-    let run = || {
-        let started = Instant::now();
+    thread_time(|| {
         let mut lines: HashMap<&str, Vec<usize>> = HashMap::new();
         for (n, line) in new.lines().enumerate() {
             lines.entry(line).or_default().push(n);
         }
         let found = old.lines().filter(|line| lines.contains_key(line));
         black_box(found.count());
-        started.elapsed()
-    };
-    (0..5).map(|_| run()).min().unwrap()
+    })
+    .1
 }
 
 #[test]
@@ -64,23 +69,25 @@ fn places_in_a_file_whose_every_line_changed_and_moved_are_found_within_a_budget
         TextStore::from_bytes(new.as_bytes()),
     );
     let length = old.text().len();
-    // A run that is too slow is made again, twice at most.
-    let within = (0..3).any(|_| {
-        let started = Instant::now();
-        let places = ReAnchor::new(&old, &new, &[], &[]);
-        for n in 0..PLACES {
-            let _ = places.place(n * (length / PLACES) + 20);
-        }
-        let took = started.elapsed();
-        let reference = reference(old.text(), new.text());
-        let times = took.as_secs_f64() / reference.as_secs_f64();
-        println!(
-            "{PLACES} places in {LINES} changed lines: {took:?}, {times:.1} times {reference:?}"
-        );
-        times < TIMES
-    });
-    assert!(
-        within,
-        "each run took more than {TIMES} times the reference"
-    );
+    let round = || {
+        let ((), took) = thread_time(|| {
+            let places = ReAnchor::new(&old, &new, &[], &[]);
+            for n in 0..PLACES {
+                let _ = places.place(n * (length / PLACES) + 20);
+            }
+        });
+        [took, reference(old.text(), new.text())]
+    };
+    let times = |[took, reference]: [Duration; 2]| took.as_secs_f64() / reference.as_secs_f64();
+    let report = |pair: [Duration; 2]| {
+        let [took, reference] = pair;
+        format!(
+            "{PLACES} places in {LINES} changed lines: {took:?}, {:.1} times {reference:?}",
+            times(pair)
+        )
+    };
+    match in_turns(3, round, |&pair| times(pair) < TIMES) {
+        Ok(pair) => println!("{}", report(pair)),
+        Err(pair) => panic!("{}, over {TIMES} times", report(pair)),
+    }
 }

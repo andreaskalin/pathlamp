@@ -5,9 +5,16 @@
 //! GitHub's Intel Macs took 5.6 to 10.2 s for what took 1.5 s here
 //! (2026-12-24).
 
+#[path = "../../../test-support/in_turns.rs"]
+mod in_turns;
+#[path = "../../../test-support/thread_time.rs"]
+mod thread_time;
+
+use in_turns::in_turns;
 use std::collections::HashSet;
 use std::hint::black_box;
-use std::time::{Duration, Instant};
+use std::time::Duration;
+use thread_time::thread_time;
 
 use pathlamp_nav::ReAnchor;
 use pathlamp_text::TextStore;
@@ -17,17 +24,14 @@ fn store(text: &str) -> TextStore {
 }
 
 /// The time to put every eighth piece of sixteen bytes of both texts in a
-/// set: work of the same kind, on the same machine under the same load. The
-/// fastest of three.
+/// set: work of the same kind, on the same machine under the same load.
 fn reference(old: &TextStore, new: &TextStore) -> Duration {
-    let run = || {
-        let started = Instant::now();
+    thread_time(|| {
         let pieces = |text| TextStore::text(text).as_bytes().windows(16).step_by(8);
         let set: HashSet<&[u8]> = pieces(old).chain(pieces(new)).collect();
         black_box(set.len());
-        started.elapsed()
-    };
-    (0..3).map(|_| run()).min().unwrap()
+    })
+    .1
 }
 
 /// Numbers that look random, the same ones in each run.
@@ -63,23 +67,25 @@ fn places_on_long_lines_that_were_all_replaced_are_found_within_a_budget() {
     };
     let (old, new) = (store(&log("monday")), store(&log("tuesday")));
     let length = old.text().len() / LINES;
-    let reference = reference(&old, &new);
-    // A run that is too slow is made again, twice at most.
-    let within = (0..3).any(|_| {
+    let round = || {
         let places = ReAnchor::new(&old, &new, &[], &[]);
-        let begun = Instant::now();
-        for n in 0..LINES {
-            let _ = places.place(n * length + length / 2);
-        }
-        let took = begun.elapsed();
-        let times = took.as_secs_f64() / reference.as_secs_f64();
-        println!(
-            "{LINES} places on lines of {length} bytes: {took:?}, {times:.1} times {reference:?}"
-        );
-        times < TIMES
-    });
-    assert!(
-        within,
-        "each run took more than {TIMES} times {reference:?}"
-    );
+        let ((), took) = thread_time(|| {
+            for n in 0..LINES {
+                let _ = places.place(n * length + length / 2);
+            }
+        });
+        [took, reference(&old, &new)]
+    };
+    let times = |[took, reference]: [Duration; 2]| took.as_secs_f64() / reference.as_secs_f64();
+    let report = |pair: [Duration; 2]| {
+        let [took, reference] = pair;
+        format!(
+            "{LINES} places on lines of {length} bytes: {took:?}, {:.1} times {reference:?}",
+            times(pair)
+        )
+    };
+    match in_turns(3, round, |&pair| times(pair) < TIMES) {
+        Ok(pair) => println!("{}", report(pair)),
+        Err(pair) => panic!("{}, over {TIMES} times", report(pair)),
+    }
 }

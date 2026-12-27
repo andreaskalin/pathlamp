@@ -18,10 +18,17 @@
 //! A timing test, so its file name ends in `_budget` and it runs alone
 //! in `cargo xtask ci` (`docs/execution-guide.md`, "Budgets").
 
+#[path = "../../../test-support/in_turns.rs"]
+mod in_turns;
+#[path = "../../../test-support/thread_time.rs"]
+mod thread_time;
+
+use in_turns::in_turns;
 use pathlamp_markdown::parse;
 use pathlamp_text::TextStore;
 use std::sync::{Mutex, PoisonError};
-use std::time::{Duration, Instant};
+use std::time::Duration;
+use thread_time::thread_time;
 
 /// Held by every test, so that the tests of the binary do not load each
 /// other's times.
@@ -58,31 +65,26 @@ fn line(place: Place, unit: &str, len: usize) -> String {
 /// The time one parse of `md` takes.
 fn time(md: &str) -> Duration {
     let store = TextStore::from_bytes(md.as_bytes());
-    let started = Instant::now();
-    let doc = parse("t.md", store);
-    let took = started.elapsed();
+    let (doc, took) = thread_time(|| parse("t.md", store));
     assert!(!doc.blocks.is_empty());
     took
 }
 
-/// `long` takes at most `times` as long as `short`: the best of five runs
-/// of `short`, and three tries for `long` to come in under the bound.
+/// `long` takes at most `times` as long as `short`, the fastest of each
+/// measured in turns.
 fn at_most(times: u32, short: &str, long: &str, what: &str) {
-    let best = (0..5).map(|_| time(short)).min().unwrap();
-    let bound = best * times;
-    let mut tries = Vec::new();
-    for _ in 0..3 {
-        let took = time(long);
-        tries.push(took);
-        if took <= bound {
-            return;
-        }
-    }
-    panic!(
-        "{what}: {} bytes took {best:?}, {} bytes took {tries:?} (bound {bound:?})",
-        short.len(),
-        long.len()
-    );
+    in_turns(
+        3,
+        || [time(short), time(long)],
+        |&[short, long]| long <= short * times,
+    )
+    .unwrap_or_else(|[took_short, took_long]| {
+        panic!(
+            "{what}: {} bytes took {took_short:?}, {} bytes took {took_long:?} (bound {times} times)",
+            short.len(),
+            long.len()
+        )
+    });
 }
 
 /// Four times the length of one line of `unit` at `place` takes at most
