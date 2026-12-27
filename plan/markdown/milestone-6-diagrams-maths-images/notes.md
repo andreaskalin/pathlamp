@@ -22,7 +22,9 @@
   minutes when the build turn is asked for.
 * **In progress: markdown-source-colours** (colours in the view that `=` shows),
   branch of that name in `../pathlamp-wt/source-colours`, from `main`. The
-  contract is in (`f108f3ac`); an opus test writer makes the `red:` commits.
+  contract (`f108f3ac`) and the tests are in (46 red, 3 guards, `f2f0dac0` to
+  `7827966b`), read by the orchestrator. Since 01:20 an opus implementer. The
+  first line of an alert stays plain; a tag within a line is `html.inline`.
 * **In progress: mermaid-source** (a search opens the drawing its match is in),
   `../pathlamp-wt/mermaid-source`, on top of mermaid-copy. The contract and the
   tests are in (42 red, 5 guards, `5c827497` to `c7bc287b`), read by the
