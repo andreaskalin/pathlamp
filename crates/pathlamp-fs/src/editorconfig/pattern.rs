@@ -10,7 +10,7 @@
 //! Where the EditorConfig specification does not say what is meant, this
 //! is what the library `ec4rs` made of it, which pathlamp used before.
 
-use std::ops::RangeInclusive;
+use std::cell::OnceCell;
 use std::path::{Component, Path};
 
 /// Places of a [`Name`], one bit for each.
@@ -37,6 +37,22 @@ pub(super) struct Name {
     /// For each number `n` up to that of `chars`, the places of the
     /// first `n` of them: a set for each range is the difference of two.
     of_first: Vec<u64>,
+    /// Found out for the first number in a pattern.
+    digits: OnceCell<Digits>,
+}
+
+/// Where the digits of a [`Name`] are, as numbers are looked for.
+struct Digits {
+    /// For each `n` up to 10, how many of the characters of the name are
+    /// before the digit `n`.
+    before: [usize; 11],
+    /// The places after a digit other than zero.
+    after_one: Places,
+    zeros: Places,
+    signs: Places,
+    /// The places that 1, 2, 4, 8 and 16 digits come after, each with a
+    /// word more, in which there are none.
+    runs: [Places; 5],
 }
 
 impl Name {
@@ -66,6 +82,7 @@ impl Name {
             others: vec![0; words],
             of_first: vec![0; words * (chars.len() + 1)],
             chars,
+            digits: OnceCell::new(),
         };
         let mut slash = true;
         for (place, c) in text.into_iter().enumerate() {
@@ -95,12 +112,17 @@ impl Name {
         self.chars.partition_point(|c| below(*c))
     }
 
+    /// The places of the first `n` characters.
+    fn row(&self, n: usize) -> &[u64] {
+        &self.of_first[n * self.words..][..self.words]
+    }
+
     /// Adds the places of the characters `first` to `last` to `places`.
     fn add(&self, places: &mut [u64], first: char, last: char) {
         let (from, to) = (self.count(|c| c < first), self.count(|c| c <= last));
         if from < to {
-            let row = |n: usize| &self.of_first[n * self.words..][..self.words];
-            for ((place, to), from) in places.iter_mut().zip(row(to)).zip(row(from)) {
+            let (from, to) = (self.row(from), self.row(to));
+            for ((place, to), from) in places.iter_mut().zip(to).zip(from) {
                 *place |= to & !from;
             }
         }
@@ -134,82 +156,151 @@ impl Name {
         }
     }
 
+    fn digits(&self) -> &Digits {
+        self.digits.get_or_init(|| {
+            let mut after_one = vec![u64::MAX; self.words];
+            step(&mut after_one, &self.places_of('1', '9'));
+            let mut run = self.places_of('0', '9');
+            run.push(0);
+            let mut long = 1;
+            let runs = std::array::from_fn(|_| {
+                let shorter = run.clone();
+                for i in 0..self.words {
+                    run[i] &= shorter[i] >> long | shorter[i + 1] << (64 - long);
+                }
+                long *= 2;
+                shorter
+            });
+            Digits {
+                before: std::array::from_fn(|n| self.count(|c| c < digit(n as u64))),
+                after_one,
+                zeros: self.places_of('0', '0'),
+                signs: self.places_of('-', '-'),
+                runs,
+            }
+        })
+    }
+
     /// The places after a number from `low` to `high` at one of `now`.
     ///
     /// A number has no zero before it, and no other digit than a zero
     /// but when it has a sign. Its digits may go on after it.
     fn pass_number(&self, now: &[u64], low: i64, high: i64) -> Places {
-        let mut ends = vec![0; self.words];
-        if high >= 0 {
-            let mut after_digit = vec![u64::MAX; self.words];
-            step(&mut after_digit, &self.places_of('1', '9'));
-            let starts: Places = (now.iter().zip(&after_digit))
-                .map(|(now, digit)| now & !digit)
-                .collect();
-            self.pass_digits(&starts, low.max(0), high, &mut ends);
-        }
-        if low <= 0 {
+        let digits = self.digits();
+        let pass_signed = || {
             let mut starts = now.to_vec();
-            step(&mut starts, &self.places_of('-', '-'));
-            self.pass_digits(&starts, high.min(0), low, &mut ends);
+            step(&mut starts, &digits.signs);
+            self.pass_digits(starts, high.min(0).unsigned_abs(), low.unsigned_abs())
+        };
+        if high < 0 {
+            return pass_signed();
+        }
+        let starts = (now.iter().zip(&digits.after_one)).map(|(now, after_one)| now & !after_one);
+        let low_digits = low.max(0).unsigned_abs();
+        let mut ends = self.pass_digits(starts.collect(), low_digits, high.unsigned_abs());
+        if low <= 0 {
+            unite(&mut ends, &pass_signed());
         }
         ends
     }
 
-    /// Adds to `ends` the places after a number at one of `starts` whose
-    /// digits are from those of `low` to those of `high`, of which the
-    /// signs do not count.
-    fn pass_digits(&self, starts: &[u64], low: i64, high: i64, ends: &mut [u64]) {
-        let digits = |number: i64| number.unsigned_abs().to_string();
-        let (low, high) = (digits(low), digits(high));
-        let mut from_low = self.pass_as_long(starts, &low, |digit| after(digit)..='9');
-        let mut to_high = self.pass_as_long(starts, &high, |digit| '0'..=before(digit));
-        if low.len() == high.len() {
-            for (from_low, to_high) in from_low.iter_mut().zip(&to_high) {
-                *from_low &= to_high;
+    /// The places after a number from `low` to `high` without a sign at one
+    /// of `starts`.
+    fn pass_digits(&self, mut starts: Places, low: u64, high: u64) -> Places {
+        if starts.iter().all(|starts| *starts == 0) {
+            return starts;
+        }
+        if high < 10 {
+            step(&mut starts, &self.places_of(digit(low), digit(high)));
+            return starts;
+        }
+        let long = |number: u64| number.checked_ilog10().map_or(1, |tens| tens as usize + 1);
+        let (short, long) = (long(low), long(high));
+        let words = self.words;
+        let mut ends = vec![0; words];
+        // First what is on the wrong side of the one limit and on the right
+        // side of the other, and then the ones at `starts` that are right.
+        let mut from_low = self.below(low, false);
+        let mut to_high = self.below(high, true);
+        {
+            let zeros = &self.digits().zeros[..words];
+            let (from_low, to_high) = (&mut from_low[..words], &mut to_high[..words]);
+            let starts = &mut starts[..words];
+            for i in 0..words {
+                from_low[i] = starts[i] & !from_low[i];
+                // What is longer than `low` begins with no zero.
+                starts[i] &= !zeros[i];
+                to_high[i] &= starts[i];
             }
-            unite(ends, &from_low);
-            return;
         }
-        // Longer than `low`, and then as long as `high` too.
-        let mut longer = starts.to_vec();
-        step(&mut longer, &self.places_of('1', '9'));
-        let digit = self.places_of('0', '9');
-        for long in 2..=high.len() {
-            step(&mut longer, &digit);
-            if low.len() < long && long < high.len() {
-                unite(ends, &longer);
+        if short == long {
+            for (to_high, from_low) in to_high.iter_mut().zip(&from_low) {
+                *to_high &= from_low;
+            }
+            self.pass_run(&mut to_high, long, &mut ends);
+            return ends;
+        }
+        // All between the two, first those one digit longer than `low`. Each
+        // time what is there goes on by one digit more than it has.
+        if let Some(more) = (long - short).checked_sub(2) {
+            self.pass_run(&mut starts, short + 1, &mut ends);
+            let (mut passed, mut next) = (0, 1);
+            while passed < more {
+                next = next.min(more - passed);
+                starts.copy_from_slice(&ends);
+                self.pass_run(&mut starts, next, &mut ends);
+                passed += next;
+                next *= 2;
             }
         }
-        for (to_high, longer) in to_high.iter_mut().zip(&longer) {
-            *to_high &= longer;
-        }
-        unite(ends, &from_low);
-        unite(ends, &to_high);
+        self.pass_run(&mut from_low, short, &mut ends);
+        self.pass_run(&mut to_high, long, &mut ends);
+        ends
     }
 
-    /// The places after a number at one of `starts` that has as many
-    /// digits as `limit` and either the same ones or, as the first other
-    /// one, one that is `past` that of the limit.
-    fn pass_as_long(
-        &self,
-        starts: &[u64],
-        limit: &str,
-        past: impl Fn(char) -> RangeInclusive<char>,
-    ) -> Places {
-        let digit = self.places_of('0', '9');
-        let mut same = starts.to_vec();
-        let mut other = vec![0; self.words];
-        for c in limit.chars() {
-            let past = past(c);
-            let mut leaves = same.clone();
-            step(&mut leaves, &self.places_of(*past.start(), *past.end()));
-            step(&mut same, &self.places_of(c, c));
-            step(&mut other, &digit);
-            unite(&mut other, &leaves);
+    /// Adds to `to` the places after `long` digits, from 1 to 19, at one of
+    /// `from`, of which it keeps those.
+    fn pass_run(&self, from: &mut [u64], long: usize, to: &mut [u64]) {
+        let words = self.words;
+        let (from, to) = (&mut from[..words], &mut to[..words]);
+        // Two runs that may lie over each other.
+        let which = long.ilog2();
+        let rest = long - (1 << which);
+        let run = &self.digits().runs[which as usize][..=words];
+        for i in 0..words {
+            from[i] &= run[i];
         }
-        unite(&mut same, &other);
-        same
+        if rest > 0 {
+            for i in 0..words {
+                from[i] &= run[i] >> rest | run[i + 1] << (64 - rest);
+            }
+        }
+        to[0] |= from[0] << long;
+        for i in 1..words {
+            to[i] |= from[i] << long | from[i - 1] >> (64 - long);
+        }
+    }
+
+    /// The places at which as many digits as `limit` has, if they are
+    /// there, are below it, or with `or_same` the same.
+    fn below(&self, mut limit: u64, or_same: bool) -> Places {
+        // From the last digit to the first, for the digits from there on.
+        let mut below = vec![if or_same { u64::MAX } else { 0 }; self.words + 1];
+        let before = &self.digits().before;
+        loop {
+            let digit = (limit % 10) as usize;
+            let (less, up_to) = (self.row(before[digit]), self.row(before[digit + 1]));
+            let below = &mut below[..=self.words];
+            for i in 0..self.words {
+                let next = below[i] >> 1 | below[i + 1] << 63;
+                below[i] = less[i] | up_to[i] & next;
+            }
+            limit /= 10;
+            if limit == 0 {
+                break;
+            }
+        }
+        below
     }
 
     fn places_of(&self, first: char, last: char) -> Places {
@@ -219,12 +310,9 @@ impl Name {
     }
 }
 
-fn before(digit: char) -> char {
-    char::from(digit as u8 - 1)
-}
-
-fn after(digit: char) -> char {
-    char::from(digit as u8 + 1)
+/// The digit `n`, or for 10 the character after the last digit.
+fn digit(n: u64) -> char {
+    char::from(b'0' + n as u8)
 }
 
 /// Goes from each of the places `at` that is one `of` to the next.
