@@ -8,6 +8,9 @@
 //! their text is given to `ec4rs`: one that is not to be read is left out
 //! ([`crate::Untold`]).
 
+#[cfg(test)]
+mod pattern;
+
 use std::io::Cursor;
 use std::path::Path;
 
