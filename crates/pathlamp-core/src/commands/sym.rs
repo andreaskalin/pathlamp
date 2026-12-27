@@ -47,7 +47,7 @@ use super::doc::{current, load_noted, long_line_threshold, parse, read, resolve_
 use super::fs::{canonical_root, default_root, resolve_written};
 use super::nav::{START, position};
 use super::open::Open;
-use super::providers::{Hints, Providers, Ran, Said, Texts, locate, run_later};
+use super::providers::{Hints, Providers, Ran, Reply, Said, Texts, locate, run_later};
 use super::search::{Entry, flat, results_document};
 use crate::config_files::ConfigLoad;
 use crate::data_outline::data_kind;
@@ -575,7 +575,7 @@ fn ask_providers(
     let has_loop = slot::<Jobs>(registry).has_loop();
     let sight = slot::<Open>(registry).sight().clone();
     let providers = slot::<Providers>(registry);
-    let asked = providers.ask(&sight, root, query, !has_loop);
+    let replies = providers.ask(&sight, root, query, !has_loop);
     let kept = match later {
         Later::Take => providers.take(root, query),
         Later::Ran(hints) => Some(hints.clone()),
@@ -584,7 +584,12 @@ fn ask_providers(
     let mut unlisted = HashMap::new();
     let mut texts = Texts::new(root, sight);
     let open = slot::<Open>(registry);
-    for (provider, said) in asked {
+    for reply in replies {
+        let Reply {
+            provider,
+            said,
+            tagged,
+        } = reply;
         let (hints, more) = match said {
             Said::Found(hints, more) => (hints, more),
             Said::Later => {
@@ -614,7 +619,7 @@ fn ask_providers(
         answers.push(Answered {
             tier: provider.tier(),
             source: provider.name(),
-            candidates: locate(open, &mut texts, hints),
+            candidates: locate(open, &mut texts, tagged, hints),
         });
     }
     Heard {
