@@ -554,10 +554,7 @@ impl Session {
     /// command API.
     #[doc(hidden)]
     pub fn show_search(&mut self) {
-        let Some(location) = self.search_location() else {
-            return;
-        };
-        self.open_mut().follow_search(location);
+        self.open_mut().show_search();
     }
 
     fn open(&self) -> &Open {

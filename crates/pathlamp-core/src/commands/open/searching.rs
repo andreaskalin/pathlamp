@@ -47,7 +47,8 @@ pub struct SearchTrail {
     /// Which of the searches begun is in progress, one begun over another
     /// told from that; `None` without a search.
     pub begun: Option<u64>,
-    /// How often the pattern of a search in progress has become another.
+    /// How often the pattern of a search in progress has become another, or
+    /// was as if typed again in the text of a reload.
     pub patterns: u64,
     /// How many searches were given up, their place given back.
     pub aborts: u64,
@@ -215,6 +216,15 @@ impl Open {
     /// A search has moved the location, last, to a match.
     pub(crate) fn led_to_match(&mut self) {
         self.trail.led = Some(self.moved);
+    }
+
+    /// Moves the cursor to where the search in progress is, as if its pattern
+    /// had been typed again; nothing when that is not known.
+    pub(crate) fn show_search(&mut self) {
+        if let Some(location) = self.search_location() {
+            self.trail.patterns += 1;
+            self.follow_search(location);
+        }
     }
 
     /// A search was given up, and the location is where it began.
