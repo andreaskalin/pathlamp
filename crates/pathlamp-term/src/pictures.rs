@@ -18,6 +18,7 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::{Duration, Instant};
 
 use crate::frame::UntilTheEnd;
+use crate::output::Patient;
 use crate::{CellSize, clipboard, lifecycle};
 
 /// The most bytes a turn of [`Engine::send`] writes, and the time after
@@ -279,9 +280,19 @@ impl Engine {
     /// 8 ms have passed by `clock`, which is read after every chunk, and
     /// flushes it.
     pub fn send(&mut self, out: &mut dyn Write, clock: &dyn Fn() -> Instant) -> io::Result<Next> {
+        self.send_until(out, clock, &|| false)
+    }
+
+    /// [`Engine::send`], and no more once `is_enough` after a chunk.
+    fn send_until(
+        &mut self,
+        out: &mut dyn Write,
+        clock: &dyn Fn() -> Instant,
+        is_enough: &dyn Fn() -> bool,
+    ) -> io::Result<Next> {
         let sent = self
             .recover(out)
-            .and_then(|()| self.send_a_turn(out, clock));
+            .and_then(|()| self.send_a_turn(out, clock, is_enough));
         self.wrote(sent.is_ok());
         sent
     }
@@ -320,6 +331,7 @@ impl Engine {
         &mut self,
         out: &mut dyn Write,
         clock: &dyn Fn() -> Instant,
+        is_enough: &dyn Fn() -> bool,
     ) -> io::Result<Next> {
         let start = clock();
         let (mut now, mut written) = (start, 0);
@@ -332,8 +344,9 @@ impl Engine {
             };
             let bytes = self.bytes(&act);
             // The first is written however long it is, or it never would be.
-            let is_over = written + bytes.len() > TURN_BYTES || now - start >= TURN_TIME;
-            if written > 0 && is_over {
+            let is_over =
+                || written + bytes.len() > TURN_BYTES || now - start >= TURN_TIME || is_enough();
+            if written > 0 && is_over() {
                 break Next::Now;
             }
             let shows_a_picture =
@@ -702,7 +715,9 @@ fn forget(id: u32) -> Vec<u8> {
 }
 
 /// One turn of [`Engine::send`] on standard output, holding the terminal
-/// lock. Writes nothing while the terminal is not entered.
+/// lock. Another thread that wants the lock gets it first, or after the
+/// chunk that is being written. Writes nothing while the terminal is not
+/// entered.
 pub fn send() -> io::Result<Next> {
     send_through(|out| out)
 }
@@ -713,13 +728,16 @@ pub fn send() -> io::Result<Next> {
 pub fn send_through<W: Write>(
     through: impl FnOnce(io::StdoutLock<'static>) -> W,
 ) -> io::Result<Next> {
-    let mut state = lifecycle::lock();
+    let mut state = lifecycle::lock_to_send();
     if !state.entered {
         return Ok(Next::Idle);
     }
     lifecycle::may_have_pictures(state.pictures.ids());
-    let mut out = UntilTheEnd(through(io::stdout().lock()));
-    state.pictures.send(&mut out, &Instant::now)
+    let mut out = UntilTheEnd(Patient::new(through(io::stdout().lock())));
+    let is_wished_for = &lifecycle::is_wished_for;
+    state
+        .pictures
+        .send_until(&mut out, &Instant::now, is_wished_for)
 }
 
 #[cfg(test)]

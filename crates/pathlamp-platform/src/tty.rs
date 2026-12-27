@@ -75,6 +75,14 @@ pub fn unlocked_output() -> io::Result<File> {
 #[cfg(windows)]
 pub(crate) use imp::give_back_output;
 
+/// Waits until standard output takes more, after it said that it would
+/// block ([`io::ErrorKind::WouldBlock`]): another program may have left the
+/// terminal non-blocking. It may return too early, as when a signal comes.
+/// A Windows console never says so; there this is that error again.
+pub fn wait_for_output() -> io::Result<()> {
+    imp::wait_for_output()
+}
+
 /// The title of the Windows console, in UTF-16; `None` on a Unix, whose
 /// terminals keep theirs on a stack of their own, and without a console.
 pub fn console_title() -> Option<Vec<u16>> {
@@ -252,6 +260,30 @@ mod imp {
         Ok(File::from(io::stdout().as_fd().try_clone_to_owned()?))
     }
 
+    pub fn wait_for_output() -> io::Result<()> {
+        match wait_writable(&io::stdout(), None) {
+            Err(error) if error.kind() != io::ErrorKind::Interrupted => Err(error),
+            _ => Ok(()),
+        }
+    }
+
+    /// Whether `file` takes more, waited for at most `timeout`, or for as
+    /// long as it takes without one.
+    pub fn wait_writable(file: &impl AsRawFd, timeout: Option<Duration>) -> io::Result<bool> {
+        wait(file, For::Writing, timeout)
+    }
+
+    pub fn wait_readable(file: &File, timeout: Duration) -> io::Result<bool> {
+        wait(file, For::Reading, Some(timeout))
+    }
+
+    /// What a file is waited for.
+    #[derive(Clone, Copy, PartialEq, Eq)]
+    enum For {
+        Reading,
+        Writing,
+    }
+
     pub fn vt_console() -> bool {
         false
     }
@@ -297,21 +329,27 @@ mod imp {
     /// raised open-files limit can put the terminal above `FD_SETSIZE`,
     /// where `select` fails). Not on macOS: see the other definition.
     #[cfg(not(target_os = "macos"))]
-    pub fn wait_readable(file: &File, timeout: Duration) -> io::Result<bool> {
+    fn wait(file: &impl AsRawFd, wanted: For, timeout: Option<Duration>) -> io::Result<bool> {
         let mut poll = libc::pollfd {
             fd: file.as_raw_fd(),
-            events: libc::POLLIN,
+            events: match wanted {
+                For::Reading => libc::POLLIN,
+                For::Writing => libc::POLLOUT,
+            },
             revents: 0,
         };
-        let millis = libc::c_int::try_from(timeout.as_millis()).unwrap_or(libc::c_int::MAX);
+        // -1 is for as long as it takes.
+        let millis = timeout.map_or(-1, |timeout| {
+            libc::c_int::try_from(timeout.as_millis()).unwrap_or(libc::c_int::MAX)
+        });
         // SAFETY: poll reads and writes one `pollfd` through the pointer;
         // the descriptor is open for as long as `file` lives.
         let ready = unsafe { libc::poll(&mut poll, 1, millis) };
         match ready {
             -1 => Err(io::Error::last_os_error()),
             0 => Ok(false),
-            // Readable, at its end (POLLHUP) or failed (POLLERR,
-            // POLLNVAL): a read would not block either way.
+            // Ready, at its end (POLLHUP) or failed (POLLERR, POLLNVAL):
+            // a read or a write would not block either way.
             _ => Ok(poll.revents != 0),
         }
     }
@@ -321,7 +359,7 @@ mod imp {
     /// terminal at once, so a reader would block in its read after all.
     /// The price is an error for a descriptor at or above `FD_SETSIZE`.
     #[cfg(target_os = "macos")]
-    pub fn wait_readable(file: &File, timeout: Duration) -> io::Result<bool> {
+    fn wait(file: &impl AsRawFd, wanted: For, timeout: Option<Duration>) -> io::Result<bool> {
         let fd = file.as_raw_fd();
         if usize::try_from(fd).map_or(true, |fd| fd >= libc::FD_SETSIZE) {
             return Err(io::Error::new(
@@ -329,38 +367,37 @@ mod imp {
                 "the descriptor is beyond what select can wait for",
             ));
         }
-        let mut readable = MaybeUninit::<libc::fd_set>::zeroed();
+        let mut ready = MaybeUninit::<libc::fd_set>::zeroed();
         // SAFETY: FD_ZERO and FD_SET write within the one `fd_set`, and
         // `fd` is below FD_SETSIZE.
-        let mut readable = unsafe {
-            libc::FD_ZERO(readable.as_mut_ptr());
-            libc::FD_SET(fd, readable.as_mut_ptr());
-            readable.assume_init()
+        let mut ready = unsafe {
+            libc::FD_ZERO(ready.as_mut_ptr());
+            libc::FD_SET(fd, ready.as_mut_ptr());
+            ready.assume_init()
         };
         // Cast to the types the system has (`time_t` and `suseconds_t`
         // differ in width between systems): the seconds are capped to
         // fit 32 bits, the microseconds are under a million.
-        let mut time = libc::timeval {
+        let mut time = timeout.map(|timeout| libc::timeval {
             tv_sec: timeout.as_secs().min(i32::MAX as u64) as _,
             tv_usec: timeout.subsec_micros() as _,
+        });
+        // Null is for as long as it takes.
+        let time = time.as_mut().map_or(std::ptr::null_mut(), |time| time as _);
+        let none = std::ptr::null_mut();
+        let (readable, writable): (*mut libc::fd_set, *mut libc::fd_set) = match wanted {
+            For::Reading => (&mut ready, none),
+            For::Writing => (none, &mut ready),
         };
         // SAFETY: select reads and writes the one `fd_set` and the
-        // `timeval` through the pointers, the other sets are null; the
-        // descriptor is open for as long as `file` lives.
-        let ready = unsafe {
-            libc::select(
-                fd + 1,
-                &mut readable,
-                std::ptr::null_mut(),
-                std::ptr::null_mut(),
-                &mut time,
-            )
-        };
+        // `timeval`, if any, through the pointers, the other sets are null;
+        // the descriptor is open for as long as `file` lives.
+        let ready = unsafe { libc::select(fd + 1, readable, writable, none, time) };
         match ready {
             -1 => Err(io::Error::last_os_error()),
             0 => Ok(false),
-            // Readable, at its end or failed: a read would not block
-            // either way.
+            // Ready, at its end or failed: a read or a write would not
+            // block either way.
             _ => Ok(true),
         }
     }
@@ -722,6 +759,10 @@ mod imp {
         Ok(File::from(io::stdout().as_handle().try_clone_to_owned()?))
     }
 
+    pub fn wait_for_output() -> io::Result<()> {
+        Err(io::ErrorKind::WouldBlock.into())
+    }
+
     pub fn vt_console() -> bool {
         open(OUTPUT_DEVICE).and_then(Sequences::take).is_ok()
     }
@@ -789,5 +830,22 @@ mod tests {
     #[test]
     fn keys_come_from_the_controlling_terminal_device_not_standard_input() {
         assert_eq!(input_device(), Path::new("/dev/tty"));
+    }
+
+    #[test]
+    fn a_full_output_is_waited_for_until_somebody_reads_it() {
+        use std::io::{Read, Write};
+        use std::os::unix::net::UnixStream;
+
+        let (mut reader, mut writer) = UnixStream::pair().unwrap();
+        writer.set_nonblocking(true).unwrap();
+        let takes_more =
+            |writer: &UnixStream| imp::wait_writable(writer, Some(Duration::ZERO)).unwrap();
+        assert!(takes_more(&writer));
+        while writer.write(&[0; 1000]).is_ok() {}
+        assert!(!takes_more(&writer));
+        reader.set_nonblocking(true).unwrap();
+        while reader.read(&mut [0; 1000]).is_ok() {}
+        assert!(imp::wait_writable(&writer, None).unwrap());
     }
 }

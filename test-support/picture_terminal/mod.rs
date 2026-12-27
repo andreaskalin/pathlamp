@@ -17,13 +17,17 @@
 //!
 //! Clearing the screen takes the pictures and their data, and a picture
 //! half sent then is never whole.
+//!
+//! No crate has this directory as part of it: a test takes it in with
+//! `#[path]`.
+#![allow(dead_code)]
+
+pub mod png;
 
 use std::collections::BTreeMap;
 use std::hash::{DefaultHasher, Hash, Hasher};
 
 use pathlamp_text::{WidthOptions, width_of};
-
-use crate::png;
 
 /// Where a part of a picture is shown, and which: as
 /// `pathlamp_term::pictures::Placement` says it, in cells.
@@ -360,6 +364,11 @@ impl Terminal {
         }
         if payload.len() > 4096 {
             self.fault(format!("a chunk of {} bytes: {control}", payload.len()));
+        }
+        if keys.get("a") == Some(&"q") && self.transfer.is_none() {
+            // The question whether pictures are shown, which shows none and
+            // is to be answered.
+            return;
         }
         let goes_on = keys.keys().all(|key| ["m", "q"].contains(key));
         match (self.transfer.take(), goes_on) {

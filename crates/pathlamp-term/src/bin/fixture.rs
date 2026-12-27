@@ -29,7 +29,8 @@
 //! fixture are for a terminal with pictures and cells of that size),
 //! `text-frame` (a frame without pictures), `picture` (a frame with one,
 //! sent to its end), `half-picture` (a frame with one of 3 MB, and one
-//! turn of sending it), and `show` ([`show_pictures`]).
+//! turn of sending it), `term-in-a-turn` and `tstp-in-a-turn`
+//! ([`send_beside_a_signal`]), and `show` ([`show_pictures`]).
 //! The steps for a panic while the lock of the terminal is held:
 //! `frame-worker-panic` (another thread panics in the middle of a frame,
 //! which goes on) and `turn-worker-panic=BYTES` (the same in the turns of
@@ -741,6 +742,34 @@ fn send_interrupted(bytes: usize, then: fn()) -> io::Result<()> {
     }
 }
 
+/// Begins to send the large picture, sends this process a signal by `then`
+/// once `bytes` of it are written, and goes on sending until the terminal
+/// is given back.
+fn send_beside_a_signal(bytes: usize, then: fn()) -> io::Result<()> {
+    draw_pictures("a picture", false, &[placement(&large_picture(), 4, 2)])?;
+    let left = Cell::new(Some(bytes));
+    while pictures::send_through(|out| Interrupted {
+        out,
+        left: &left,
+        then,
+    })? == Next::Now
+    {}
+    Ok(())
+}
+
+/// Sends this process `signal`, in a turn of sending, and returns once the
+/// signal thread wants the terminal for it.
+fn signal_and_wait(signal: Signal) {
+    signals::send(std::process::id(), signal).expect("the signal is sent");
+    let limit = Instant::now() + Duration::from_secs(10);
+    while !lifecycle::is_wished_for() && Instant::now() < limit {
+        thread::sleep(Duration::from_millis(1));
+    }
+}
+
+/// How much of the picture is written when the signal comes.
+const BEFORE_THE_SIGNAL: usize = 10_000;
+
 /// Shows the small picture and reads keys until `q`: `j` and `k` move it
 /// a row down and up, `b` shows the large one beside it or takes it away,
 /// `p` panics and Ctrl-Z suspends. The first row says how many keys and
@@ -886,6 +915,17 @@ fn main() -> ExitCode {
                 &[placement(&large_picture(), 4, 2)],
             )
             .and_then(|()| pictures::send().map(drop)),
+            "term-in-a-turn" => {
+                send_beside_a_signal(BEFORE_THE_SIGNAL, || signal_and_wait(Signal::Term)).map(
+                    |()| loop {
+                        // The signal ends the process.
+                        thread::park();
+                    },
+                )
+            }
+            "tstp-in-a-turn" => {
+                send_beside_a_signal(BEFORE_THE_SIGNAL, || signal_and_wait(Signal::Tstp))
+            }
             "show" => show_pictures(),
             "hold" => lifecycle::hold(HOLDING, 'q'),
             "keys" => report_keys(),
@@ -923,7 +963,7 @@ fn main() -> ExitCode {
             _ if step.starts_with("title=") => title::set(&step["title=".len()..]),
             _ => {
                 eprintln!(
-                    "usage: pathlamp-term-fixture [--no-query] [enter|leave|mouse|mouse-on|mouse-off|in-place|no-paste|print|frame|worker-panic|panic|hostile-worker-panic|hostile-panic|title-allow|title=TEXT|limit=MS|stuck-frame|held-frame=MS|held-output=MS|slow-end|cell=WxH|text-frame|picture|half-picture|clean-up|frame-panic|cut-frame-panic|caught-frame-panic|panic-beside-a-frame|panic-beside-a-stuck-frame|panic-beside-a-late-frame|signal-in-panic|panic-in-the-end|suspended-panic|panic-beside-a-resume|pid|stopped-frame|stops=N|two-stops|panic-beside-a-stalled-resume|stalled-enter|failed-resume|panic-limit=MS|frame-worker-panic|turn-panic=BYTES|turn-worker-panic=BYTES|show|hold|keys|keys-beside-a-document]..."
+                    "usage: pathlamp-term-fixture [--no-query] [enter|leave|mouse|mouse-on|mouse-off|in-place|no-paste|print|frame|worker-panic|panic|hostile-worker-panic|hostile-panic|title-allow|title=TEXT|limit=MS|stuck-frame|held-frame=MS|held-output=MS|slow-end|cell=WxH|text-frame|picture|half-picture|term-in-a-turn|tstp-in-a-turn|clean-up|frame-panic|cut-frame-panic|caught-frame-panic|panic-beside-a-frame|panic-beside-a-stuck-frame|panic-beside-a-late-frame|signal-in-panic|panic-in-the-end|suspended-panic|panic-beside-a-resume|pid|stopped-frame|stops=N|two-stops|panic-beside-a-stalled-resume|stalled-enter|failed-resume|panic-limit=MS|frame-worker-panic|turn-panic=BYTES|turn-worker-panic=BYTES|show|hold|keys|keys-beside-a-document]..."
                 );
                 return ExitCode::from(2);
             }

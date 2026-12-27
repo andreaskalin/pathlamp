@@ -17,7 +17,7 @@ use std::fmt;
 use std::io::{self, Write};
 
 use crate::frame::UntilTheEnd;
-use crate::lifecycle;
+use crate::{lifecycle, output};
 
 /// Turns on reporting of clicks and the wheel (1000), drags (1002) and
 /// SGR coordinates (1006).
@@ -127,7 +127,7 @@ pub fn state() -> Reporting {
 pub(crate) fn write(sequence: Option<&str>) -> io::Result<()> {
     match sequence {
         Some(sequence) => {
-            let mut stdout = UntilTheEnd(io::stdout().lock());
+            let mut stdout = UntilTheEnd(output::stdout());
             stdout.write_all(sequence.as_bytes())?;
             stdout.flush()
         }

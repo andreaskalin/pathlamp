@@ -51,7 +51,10 @@
 //! * `resize`: `view.resize`, the virtual client's size.
 //! * `results`: the results of a project search: the status line while
 //!   it runs.
-//! * [`screen`]: a rendered screen, the cells and the link of each.
+//! * `rooms`: the rooms of a document's pictures, and what is cut out of
+//!   them.
+//! * [`screen`]: a rendered screen, the cells, the link of each and the
+//!   pictures.
 //! * `style`: theme styles into ratatui cell styles and back.
 //! * [`front_end`]: the clients plugged into the core's main loop
 //!   (`pathlamp_core::runtime`), and [`EventLoop`], that loop with a
@@ -101,6 +104,7 @@ mod reload;
 mod repeats;
 mod resize;
 mod results;
+mod rooms;
 pub mod screen;
 mod search_marks;
 mod search_mode;
@@ -120,7 +124,7 @@ mod yank;
 #[cfg(test)]
 mod window_tests;
 
-pub use client::{Client, REDRAW_RECORD_BOUND, Redraw};
+pub use client::{Client, REDRAW_RECORD_BOUND, Redraw, VirtualClock};
 pub use front_end::{Event, EventLoop, Viewing};
 pub use hints::DEFAULT_ALPHABET;
 #[doc(hidden)]
@@ -130,4 +134,4 @@ pub use prompt::{PromptKind, PromptState};
 pub use reload::PARSE_FAILED;
 pub use screen::Screen;
 pub use style::with_span_style;
-pub use view::{Size, ViewState, register};
+pub use view::{Room, Size, ViewState, register};
