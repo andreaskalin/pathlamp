@@ -71,7 +71,7 @@ use pathlamp_model::{Document, DocumentKind};
 use pathlamp_platform::os::current_os;
 use pathlamp_platform::paths;
 use pathlamp_platform::progress;
-use pathlamp_platform::spawn::{self, Captured, Finished, Input, Output, RunSpec};
+use pathlamp_platform::spawn::{self, Captured, Finished, Input, Output, RunSpec, StartError};
 use pathlamp_text::sanitise;
 use serde_json::{Map, Value};
 
@@ -625,7 +625,7 @@ fn open(registry: &mut Registry, built: Built, dir: PathBuf) -> Value {
 enum Stopped {
     /// No `git` on `PATH`.
     Missing,
-    NotStarted(spawn::StartError),
+    NotStarted(StartError),
     Cancelled,
     /// Git was waited for as long as this limit, and ended.
     TimedOut(Duration),
@@ -712,7 +712,7 @@ fn run(
         .map(|(name, value)| (name.into(), value.map(OsString::from)))
         .chain(variables)
         .collect();
-    let mut running = spawn::run_listed(RunSpec {
+    let started = spawn::run_listed(RunSpec {
         program,
         args,
         env,
@@ -721,8 +721,19 @@ fn run(
         stderr: Output::Capture,
         limit: STREAM_LIMIT,
         own_group: true,
-    })
-    .map_err(Stopped::NotStarted)?;
+    });
+    let mut running = match started {
+        Ok(running) => running,
+        Err(StartError::Ending) => {
+            // As a git that is ended with pathlamp: it counts as running,
+            // and nobody is told of an error that is only that end.
+            while !cancelled() {
+                std::thread::sleep(SLICE);
+            }
+            return Err(Stopped::Cancelled);
+        }
+        Err(error) => return Err(Stopped::NotStarted(error)),
+    };
     let started = Instant::now();
     let mut asked = started;
     loop {
