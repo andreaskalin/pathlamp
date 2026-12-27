@@ -10,8 +10,8 @@ use std::fmt;
 use std::fs::{File, Metadata, OpenOptions};
 use std::io::{self, Read};
 use std::path::Path;
-use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::sync::{Arc, Mutex, PoisonError};
+use std::time::{Duration, Instant};
 
 use crate::fs::{Special, special};
 
@@ -83,6 +83,13 @@ impl From<Unread> for io::Error {
 /// What a regular file that says it has no bytes may have.
 const ENDLESS: u64 = 16 << 20;
 
+/// How long after an open that failed for a lease it is tried again.
+const BETWEEN_TRIES: Duration = Duration::from_millis(5);
+
+/// The bytes asked for at once. Some files of `/proc` refuse a read whose
+/// length is no multiple of 8.
+const BLOCK: usize = 64 * 1024;
+
 /// How long opens may wait, all that share it together, for files that
 /// another process holds a lease on, as a file server does. An open that
 /// does not wait fails on such a file, and has the holder asked to give
@@ -99,6 +106,18 @@ impl Default for Patience {
 impl Patience {
     fn of(left: Duration) -> Patience {
         Patience(Arc::new(Mutex::new(left)))
+    }
+
+    /// Waits a little, and says whether there was time left to.
+    fn wait(&self) -> bool {
+        let mut left = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        if left.is_zero() {
+            return false;
+        }
+        let began = Instant::now();
+        std::thread::sleep(BETWEEN_TRIES.min(*left));
+        *left = left.saturating_sub(began.elapsed());
+        true
     }
 }
 
@@ -140,11 +159,21 @@ pub fn look(path: &Path) -> Result<(), Unread> {
 fn open_after(path: &Path, patience: &Patience, between: impl FnOnce()) -> Result<File, Unread> {
     look(path)?;
     between();
-    let file = imp::without_waiting(&mut OpenOptions::new())
-        .read(true)
-        .open(path)?;
+    let file = without_waiting(path, patience)?;
     is_regular(&file.metadata()?)?;
     Ok(file)
+}
+
+/// Opens whatever is at `path`, and waits for nothing but a lease.
+fn without_waiting(path: &Path, patience: &Patience) -> io::Result<File> {
+    let mut options = OpenOptions::new();
+    imp::without_waiting(&mut options).read(true);
+    loop {
+        match options.open(path) {
+            Err(error) if error.kind() == io::ErrorKind::WouldBlock && patience.wait() => {}
+            result => return result,
+        }
+    }
 }
 
 /// [`read`], with `between` run after the first look.
@@ -158,22 +187,41 @@ fn read_after(
 }
 
 /// The content of `file` when it has at most `most` bytes.
-fn read_to(file: File, most: u64) -> Result<Vec<u8>, Unread> {
-    let too_large = Unread::Refused(Refusal::LargerThan(most));
-    let size = file.metadata()?.len();
+fn read_to(mut file: File, most: u64) -> Result<Vec<u8>, Unread> {
+    let metadata = file.metadata()?;
+    let size = metadata.len();
+    let (most, refusal) = if metadata.is_file() && size == 0 && most > ENDLESS {
+        (ENDLESS, Refusal::Endless)
+    } else {
+        (most, Refusal::LargerThan(most))
+    };
     if size > most {
-        return Err(too_large);
+        return Err(Unread::Refused(refusal));
     }
-    // The size may be wrong by now, or never have been right.
     // More than there is memory for is an error, as in `std::fs::read`.
     let mut bytes = Vec::new();
     bytes
-        .try_reserve_exact(usize::try_from(size).unwrap_or(usize::MAX))
+        .try_reserve_exact(
+            usize::try_from(size)
+                .unwrap_or(usize::MAX)
+                .saturating_add(BLOCK),
+        )
         .map_err(|_| io::Error::from(io::ErrorKind::OutOfMemory))?;
-    file.take(most.saturating_add(1)).read_to_end(&mut bytes)?;
-    if bytes.len() as u64 > most {
-        return Err(too_large);
+    // The size may be wrong by now, or never have been right.
+    let mut length = 0;
+    loop {
+        bytes.resize(length + BLOCK, 0);
+        match file.read(&mut bytes[length..]) {
+            Ok(0) => break,
+            Ok(read) => length += read,
+            Err(error) if error.kind() == io::ErrorKind::Interrupted => {}
+            Err(error) => return Err(error.into()),
+        }
+        if length as u64 > most {
+            return Err(Unread::Refused(refusal));
+        }
     }
+    bytes.truncate(length);
     Ok(bytes)
 }
 
