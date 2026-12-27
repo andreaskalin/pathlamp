@@ -32,6 +32,15 @@ parser-panic-ends-nothing and code-spans-after-an-open-one, both faults of comra
 and a look at the give-back at the end, at Ctrl-Z and `fg`; a look in kitty and zellij
 under Xvfb by the orchestrator; `red`, `ci`, **stress**, merge.
 
+**In progress beside them: parser-panic-ends-nothing** (3 pts, release 5, taken over by this
+session on 2026-12-27), `../pathlamp-wt/parser-net`, from `main`. A line of markdown makes
+comrak 1.4 panic, which ends the viewer. 0.2.0 (comrak 0.55) does not have that fault. Since
+06:47 an opus agent studies both versions with random texts and deep nesting
+(`../pathlamp-wt/v020` is the tag), and then writes the tests. The net and the mend of the
+cause are separate commits. **For the patch 0.2.1:** not decided yet; if the net is
+wanted there, its commits are listed here. No report to comrak's author before 0.2.1 is
+published and Andreas has said yes.
+
 **Next, in order** (dependencies allow it, and the first three wait for no answer): tex-colours,
 pictures-in-the-viewer (stress), room-for-pictures, formula-svg, formula-bitmaps, mathematics (the first
 picture a reader sees; stress, and Andreas's look in kitty and zellij), formula-in-a-paragraph,
