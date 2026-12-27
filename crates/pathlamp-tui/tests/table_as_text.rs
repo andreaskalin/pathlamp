@@ -7,21 +7,30 @@ use mouse_common::*;
 use pathlamp_core::Session;
 use pathlamp_layout::Glyphs;
 use pathlamp_tui::{Client, EventLoop, Size, Viewing};
+use serde_json::json;
 
 const TOLD: &str = "a table is shown as it is written: too many of its cells are missing";
 
 /// The status line of a viewer that opened `name` with `text`.
 fn status(name: &str, text: &str) -> String {
     let (_tmp, path) = file(name, text);
+    last_line(&mut opened(&path))
+}
+
+fn opened(path: &std::path::Path) -> EventLoop {
     let session = Session::with_extensions(&[pathlamp_tui::register]);
     let size = Size {
-        width: 120,
+        width: 160,
         height: 20,
     };
     let mut view = EventLoop::new(session, Client::new_virtual(caps(false)), size);
     view.open(path.to_str().unwrap(), Glyphs::Unicode).unwrap();
     view.draw().unwrap();
-    screen(&mut view).last().unwrap().clone()
+    view
+}
+
+fn last_line(view: &mut EventLoop) -> String {
+    screen(view).last().unwrap().clone()
 }
 
 /// 1 000 columns, and `rows` rows of one cell.
@@ -50,4 +59,19 @@ fn nothing_is_told_where_no_table_would_be() {
         let last = status(name, &text);
         assert!(!last.contains("as it is written"), "{name}: {last}");
     }
+}
+
+#[test]
+fn a_table_that_a_reload_makes_text_is_told() {
+    let (_tmp, path) = file("wide.md", &wide_table(100));
+    let mut view = opened(&path);
+    std::fs::write(&path, wide_table(501)).unwrap();
+    ok(&mut view, "doc.reload", json!({}));
+    let last = last_line(&mut view);
+    assert!(last.contains(&format!("reloaded; {TOLD}")), "{last}");
+    std::fs::write(&path, wide_table(100)).unwrap();
+    ok(&mut view, "doc.reload", json!({}));
+    let last = last_line(&mut view);
+    assert!(last.contains("reloaded"), "{last}");
+    assert!(!last.contains("as it is written"), "{last}");
 }
