@@ -12,6 +12,10 @@ so that I can read it without translating the markup in my head.
 * `pathlamp-draw` turns TeX into an SVG with `mathra` 1.12, strict mode,
   and the SVG into a bitmap with `resvg`, without its text feature. Both
   of resvg's ways to open other files are switched off.
+* A `$$…$$` right under a line of text, with no empty line between, is a `math`
+  span of that paragraph and not a block (formulas-in-the-model). It stands on
+  lines of its own, and is common: it is drawn here as a block is. A formula may
+  be empty (`$$ $$`): it shows as it is written.
 * Limits, since mathra has none on these: 4 kB of source, a bitmap no
   larger than 4096 × 4096 pixels. The TeX size follows the cell height.
 * The formula is drawn in the theme's text colour on nothing, and drawn

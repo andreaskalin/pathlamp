@@ -37,7 +37,11 @@
   `b766d672`, `ac569686`, `45ac85c3`, `158333c9`), `ci`, merge, ticks, a demo.
 * **In progress: formulas-in-the-model**, `../pathlamp-wt/formulas`, from `main`:
   adjusted (5 pts, was 3: a formula that our rule refuses must be read again as
-  text). Since 01:38 an opus test writer.
+  text). The contract (`9c9ae658`: "Which dollar signs are a formula's") and the
+  tests are in, 38 red, `f92fa517` to `6f650c71`. Since 02:15 an opus
+  implementer. For the mathematics story: a formula can be empty, and a `$$…$$`
+  under a line of text without an empty line between is a span, though it stands
+  on lines of its own and should be drawn as a block.
 * **How a story goes here:** briefs are kept outside git with the other
   working files; each names the exact cargo prefix, what is not allowed and
   what to report. The `red` helper takes one range: run it once for each commit
