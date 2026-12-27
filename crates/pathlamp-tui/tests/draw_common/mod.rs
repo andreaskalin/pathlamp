@@ -17,6 +17,7 @@ use std::time::{Duration, Instant};
 
 pub use mouse_common::*;
 use pathlamp_core::Session;
+use pathlamp_core::command::{RegisterError, Registry};
 use pathlamp_draw::mermaid_text;
 use pathlamp_layout::Glyphs;
 use pathlamp_term::Caps;
@@ -65,6 +66,9 @@ impl Gate {
     }
 }
 
+/// What registers the commands of an extension.
+pub type Register = fn(&mut Registry) -> Result<(), RegisterError>;
+
 /// How a viewer is opened.
 pub struct Setup {
     pub size: Size,
@@ -108,8 +112,14 @@ impl Drop for Viewer {
 
 /// A viewer on `text` saved as `doc.md`, its first frame drawn.
 pub fn viewer(text: &str, setup: Setup) -> Viewer {
+    viewer_with(text, setup, &[pathlamp_tui::register])
+}
+
+/// [`viewer`] on a session with the extensions `register`, the viewer's own
+/// among them.
+pub fn viewer_with(text: &str, setup: Setup, register: &[Register]) -> Viewer {
     let (dir, path) = file("doc.md", text);
-    let mut session = Session::with_extensions(&[pathlamp_tui::register]);
+    let mut session = Session::with_extensions(register);
     no_watch::unwatched(&mut session);
     let gate = Gate::new(setup.open);
     let at = gate.clone();

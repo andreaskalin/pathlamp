@@ -12,6 +12,14 @@ were open then and are done now: the plan's checkboxes and
 
 ## Sessions
 
+**2026-12-27, night. Suspends that hold, and large tables open twice as fast.** Merged: **continued-without-a-stop**
+(Ctrl-Z and `fg` in quick succession could leave the viewer running without the terminal for good, 42 of 2,560
+random runs; none now), **copy-refused-in-vte** (GNOME Terminal and Ptyxis drop a copy, and pathlamp says so
+now), **table-measured-without-layout** (a CSV file of 5 MB: first drawing 3.2 s, now 1.7; a sideways scroll
+1.4 s, now 0.02, but for the first), fmt-in-parts (the session of 0.4). That session also merged markdown-as-written,
+format-choice-kept and diagram-arrows. A test of the send key failed once at a load above 300: it did not count
+the pause before a key is held; mended, and 80 runs under load passed.
+
 **2026-12-26, night. `S` sends to the agent, and nine stories in one suite.** Merged together, one full `ci` for
 all, 52 red commits proven: **send-key** (`S`: the first press asks which pane, the next ones send),
 **panic-in-a-frame** (a crash while drawing gives the shell back, with the message), **csv-breaks-and-quotes**

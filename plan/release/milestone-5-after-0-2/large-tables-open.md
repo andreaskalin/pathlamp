@@ -38,7 +38,7 @@ so that the viewer does not stand still and take gigabytes.
 - [ ] A viewer with a window and one with the whole document answer alike over random tables and motions:
       lines, bottom, percent, sideways scroll, search, click, drag, column cursor, selection of rows, record
       steps past the window, `view.wrap`, resize, a reload with rows added above, links woven in.
-- [ ] The first drawing, the bottom, `view.wrap` and a resize lay out a number of rows bounded by the
+- [ ] The first drawing, the first sideways scroll, the bottom, `view.wrap` and a resize lay out a number of rows bounded by the
       screen, counted, for N rows and 8N.
 - [ ] The first drawing takes at most half the time of `doc.open` of the same file (9 times it now), for a
       CSV file and a markdown table (budget test).

@@ -1,6 +1,6 @@
 # Notes of milestone 6: diagrams, mathematics and images
 
-## Where the work is (2026-12-27, 00:13)
+## Where the work is (2026-12-27, 00:51)
 
 * **Three sessions work at the same time.** One orchestrates pathlamp and
   collects questions for Andreas ("Pathlamp session orchestration"). One runs the bug queue of 0.3
@@ -13,21 +13,10 @@
   mermaid-diagrams; and since 23:40, merged together as `0efed90e` after one
   full `ci`: markdown-as-written (`=`), format-choice-kept and diagram-arrows.
   Their reviews left two stories in release 5: switch-keeps-the-screen and
-  page-down-in-a-large-markdown.
+  page-down-in-a-large-markdown. Since 2026-12-27 also mermaid-copy.
 * **Full builds day and night** for the next few days (Andreas, 2026-12-26: he
   is travelling); still one at a time. Nothing is published, tagged or
   released. No waiting for a demo: they are collected for him.
-* **In progress: mermaid-copy** (copying a drawing copies its source), branch of
-  that name in `../pathlamp-wt/mermaid-copy`, on top of format-choice-kept. The
-  contract and the tests are in (27 red, 5 guards, `246d4116` to `c88ae3ab`),
-  read by the orchestrator. By characters a drawing is its block, by lines it
-  is whole lines of the file, the prefix of a quote or a list included.
-  Implemented (`e42d897b`) and read; `red` 7 of 7. The `ci` at `82b4917a`
-  failed on one test only, the length of rustfmt's command line on
-  Windows: pathlamp-tui has too many test files. So **fmt-in-parts** (release
-  5, 1 pt) goes with it: implemented (`be50fd40`), read, its red commit proven,
-  merged into mermaid-copy (`5c58a7dc`) with `main`. Waits for the build turn
-  (00:23): one `ci` for both, merge, ticks, the demo.
 * **In progress: mermaid-source** (a search opens the drawing its match is in),
   `../pathlamp-wt/mermaid-source`, on top of mermaid-copy. The contract and the
   tests are in (42 red, 5 guards, `5c827497` to `c7bc287b`), read by the
@@ -58,7 +47,7 @@
   GB for seven commits without debug information and incremental builds
   (`CARGO_PROFILE_DEV_DEBUG=0 CARGO_PROFILE_TEST_DEBUG=0
   CARGO_INCREMENTAL=0`).
-* **Next stories, in order:** mermaid-copy, mermaid-source,
+* **Next stories, in order:** mermaid-source,
   markdown-source-colours, then the pictures and formulas. The other parts of
   0.4 are core 6 (the technical debt, not later than 0.4), tui 10 and tui 13.
 

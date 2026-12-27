@@ -16,11 +16,15 @@ so that a new test file never breaks it.
 
 ## Acceptance criteria
 
-- [ ] No command line of the check is longer than a fixed bound, whatever the number
+- [x] No command line of the check is longer than a fixed bound, whatever the number
       of targets; a file that is not formatted is still found, in any part.
-- [ ] The result is that of `cargo fmt --check` on the workspace.
+- [x] The result is that of `cargo fmt --check` on the workspace.
 
 ## Execution notes
 
 * **Crates:** xtask. **Split roles** (P100).
 * **Points:** 1. **Model:** sonnet.
+
+**As built:** `xtask/src/fmt.rs` calls rustfmt with the files of all targets in runs of at most 16,000 characters.
+
+**Verified 2026-12-27:** by the session of 0.4 (`red` proven) and in the `ci` at b49e7230.
