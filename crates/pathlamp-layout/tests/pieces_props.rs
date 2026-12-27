@@ -21,13 +21,13 @@ mod pieces_common;
 
 use pathlamp_layout::{
     Glyphs, Layout, LayoutOptions, LineUnit, PIECE_BYTES, Piece, Pieces, heights_pieces, layout,
-    layout_pieces, line_width, measure_laid_out, pieces,
+    layout_pieces, line_width, measure_laid_out,
 };
 use pathlamp_model::Document;
 use pieces_common::{
     all_pieces, alone, any_width, boundaries, cells_round_trip, config, doc, ending,
-    every_offset_maps_to_a_cell, expected_starts, long_text, options, positions_are_the_stores,
-    rows, runs_are_sanitised, short_line, shows_every_grapheme_once,
+    every_offset_maps_to_a_cell, expected_starts, long_text, options, pieces,
+    positions_are_the_stores, rows, runs_are_sanitised, short_line, shows_every_grapheme_once,
 };
 use proptest::prelude::*;
 

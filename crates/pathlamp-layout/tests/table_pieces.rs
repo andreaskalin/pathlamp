@@ -9,7 +9,7 @@ mod table_pieces_common;
 
 use pathlamp_layout::{
     BlockMode, Glyphs, Layout, LayoutOptions, PIECE_BYTES, Piece, Pieces, TableStage, heights,
-    heights_pieces, layout, layout_pieces, pieces, pieces_with_tables,
+    heights_pieces, layout, layout_pieces, pieces_with_tables,
 };
 use pathlamp_markdown::parse;
 use pathlamp_model::Document;
@@ -259,12 +259,11 @@ fn the_pieces_are_good_for_lines_wrapped_or_not() {
     }
 }
 
-/// The viewer's own pieces leave tables whole, and are good for any width
-/// and options.
+/// Where no table is cut the pieces are good for any width and options.
 #[test]
-fn the_pieces_without_tables_leave_a_table_whole() {
-    let d = document(&table(8, 200, "some words"));
-    let pieces = pieces(&d, &options());
+fn the_pieces_with_a_table_left_whole_are_good_for_any_width_and_options() {
+    let d = document(&table(8, 63, "some words"));
+    let pieces = cut(&d);
     assert_eq!(pieces.len(), 1);
     let mut others = options();
     others.tab_width = 7;

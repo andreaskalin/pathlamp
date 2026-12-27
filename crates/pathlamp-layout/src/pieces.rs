@@ -6,13 +6,12 @@
 //!
 //! A `line` block that is laid out as its source text (a text or source
 //! document's line: not a directory entry, not a line of `text` spans,
-//! and not formatted, which is why [`pieces`] takes the options) and
+//! and not formatted, which is why [`pieces_with_tables`] takes the options) and
 //! whose source is longer than [`PIECE_BYTES`] is several pieces. So is a
-//! table of more than 512 cells or [`PIECE_BYTES`] of source, but only in
-//! the pieces that [`pieces_with_tables`] makes, and not in a list or a
-//! quote, which is one block. Every other block is one piece, the whole block, laid out and measured as
-//! before. Only the cut blocks are stored, so the table of a file of a
-//! million short lines is small.
+//! table of more than 512 cells or [`PIECE_BYTES`] of source, but not in
+//! a list or a quote, which is one block. Every other block is one piece, the
+//! whole block, laid out and measured as before. Only the cut blocks are
+//! stored, so the table of a file of a million short lines is small.
 //!
 //! # Where a line is cut
 //!
@@ -192,7 +191,7 @@ impl MadeFor {
     }
 }
 
-/// The pieces of a document; see [`pieces`] and [`pieces_with_tables`].
+/// The pieces of a document; see [`pieces_with_tables`].
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Pieces {
     /// The number of top-level blocks.
@@ -203,22 +202,13 @@ pub struct Pieces {
     made_for: Option<MadeFor>,
 }
 
-/// The pieces of `document`'s top-level blocks, in order, when laid out
-/// with `options`, a table being one. One pass over each cut line.
-pub fn pieces(document: &Document, options: &LayoutOptions) -> Pieces {
-    let text = document.text.text();
-    cut_blocks(document, |_, block| {
-        Some((cut_line(text, block, options)?, None))
-    })
-}
-
-/// The pieces of `document` as [`pieces`] makes them, but with its tables
-/// cut too. They hold how each table that is cut is laid out at `width`
-/// with `options` and `glyphs`, found in one pass over its cells, and are
-/// for that: [`layout_pieces`] and [`heights_pieces`] panic in a debug
-/// build when they get them with another width, other glyphs, or options
-/// of which the tab width, the width of ambiguous characters, the joining
-/// of lines or a block's mode is another.
+/// The pieces of `document`'s top-level blocks, in order, when laid out at
+/// `width` with `options` and `glyphs`, in one pass over each cut line. They
+/// hold how each table that is cut is laid out, found in one pass over its
+/// cells, and are then for that width and those options: [`layout_pieces`]
+/// and [`heights_pieces`] panic in a debug build when they get them with
+/// another width, other glyphs, or options of which the tab width, the width
+/// of ambiguous characters, the joining of lines or a block's mode is another.
 pub fn pieces_with_tables(
     document: &Document,
     width: usize,
@@ -669,7 +659,7 @@ mod tests {
         options: &LayoutOptions,
     ) -> (Vec<BlockHeight>, Vec<BlockHeight>) {
         let d = Document::from_text("t.txt", TextStore::from_bytes(line.as_bytes()));
-        let table = pieces(&d, options);
+        let table = pieces_with_tables(&d, width, options, Glyphs::Unicode);
         let all = 0..table.len();
         let glyphs = Glyphs::Unicode;
         let layout = layout_pieces(&d, &table, width, options, glyphs, all.clone(), None);
