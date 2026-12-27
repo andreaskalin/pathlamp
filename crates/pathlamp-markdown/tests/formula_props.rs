@@ -219,7 +219,7 @@ fn formulas_of(md: &str) -> (Vec<(Range<usize>, String)>, usize) {
                 let but_last = &within[..within.len() - last.map_or(0, char::len_utf8)];
                 let backslashes = but_last.len() - but_last.trim_end_matches('\\').len();
                 let quote_end = match last {
-                    Some('(' | '{' | '"') => backslashes % 2 == 0,
+                    Some('(' | '{' | '"') => backslashes.is_multiple_of(2),
                     Some('\'') => but_last.ends_with(char::is_whitespace),
                     _ => false,
                 };
