@@ -26,7 +26,7 @@ use crate::commands::{
 };
 use crate::config_files::{ConfigIssue, ConfigLoad};
 use crate::data_outline::DataOutlines;
-use crate::draw::Drawings;
+use crate::draw::{Drawings, Wanted};
 use crate::format::{Format, Formats};
 use crate::highlight;
 use crate::index::Indexing;
@@ -478,7 +478,7 @@ impl Session {
     /// The drawings there are of the diagrams and the formulas of
     /// `document`, for a client that lays it out at `width` columns with
     /// `glyphs`, its text `measured` so, and hands them to the layout
-    /// (`LayoutOptions::drawings`). Diagrams that are missing are started as
+    /// (`LayoutOptions::drawings`). Those that are missing are started as
     /// jobs (`doc.draw`), the blocks `on_screen` first; a client asks
     /// again when a job has ended. With them whether one had come since it
     /// asked last, or was started now. None while `view.draw` is false.
@@ -492,14 +492,14 @@ impl Session {
         glyphs: Glyphs,
         on_screen: &[BlockId],
     ) -> (pathlamp_layout::Drawings, bool) {
-        let on_screen = Some(on_screen);
+        let wanted = Wanted::Started(on_screen);
         Drawings::of_view(
             &mut self.registry,
             document,
             width,
             measured,
             glyphs,
-            on_screen,
+            wanted,
         )
     }
 
@@ -514,12 +514,13 @@ impl Session {
         measured: WidthOptions,
         glyphs: Glyphs,
     ) -> pathlamp_layout::Drawings {
-        Drawings::of_view(&mut self.registry, document, width, measured, glyphs, None).0
+        let (registry, wanted) = (&mut self.registry, Wanted::Known);
+        Drawings::of_view(registry, document, width, measured, glyphs, wanted).0
     }
 
     /// Whether it is known that the block `id` of `document` cannot be drawn,
-    /// however wide a client is; so it is with a formula that has no
-    /// picture. Not part of the command API.
+    /// however wide a client is; so it is with every formula while there are
+    /// no pictures. Not part of the command API.
     #[doc(hidden)]
     pub fn cannot_be_drawn(&self, document: &Document, id: &str) -> bool {
         let slot = self.registry.state::<Drawings>();
@@ -535,9 +536,9 @@ impl Session {
         wake();
     }
 
-    /// [`drawings`](Session::drawings), all there will be: waits for the
-    /// jobs on this thread, for a caller with no loop. Not part of the
-    /// command API.
+    /// [`drawings`](Session::drawings), all there will be, but never a
+    /// picture: waits for the jobs on this thread, for a caller with no loop
+    /// that shows text. Not part of the command API.
     #[doc(hidden)]
     pub fn all_drawings(
         &mut self,
@@ -547,7 +548,8 @@ impl Session {
         glyphs: Glyphs,
     ) -> pathlamp_layout::Drawings {
         loop {
-            let (drawn, _) = self.drawings(document, width, measured, glyphs, &[]);
+            let (registry, wanted) = (&mut self.registry, Wanted::StartedText);
+            let (drawn, _) = Drawings::of_view(registry, document, width, measured, glyphs, wanted);
             // Turned off, what is under way is not asked for again.
             let wanted = Drawings::are_wanted(&self.registry);
             let slot = self.registry.state::<Drawings>().filter(|_| wanted);
@@ -915,8 +917,8 @@ impl Session {
     /// Has the client be one that shows pictures, and gives each formula
     /// that is a block, by its TeX, the size of its picture, where `of` has
     /// one: [`drawings`](Session::drawings) has it from the next time it is
-    /// asked. For a test, until the core draws formulas itself; without it
-    /// no formula is drawn. Not part of the command API.
+    /// asked, and the core draws none itself. For a test. Not part of the
+    /// command API.
     #[doc(hidden)]
     pub fn set_pictures(
         &mut self,
@@ -935,7 +937,7 @@ impl Session {
     /// none is made. Not part of the command API.
     #[doc(hidden)]
     pub fn show_pictures(&mut self, look: Option<PictureLook>) {
-        let _ = look;
+        Drawings::show_pictures(&mut self.registry, look);
     }
 
     /// The bitmap of what `document` has drawn at `id`, of the size that
@@ -945,8 +947,9 @@ impl Session {
     /// command API.
     #[doc(hidden)]
     pub fn bitmap(&self, document: &Document, id: &DrawnId) -> Option<Arc<Bitmap>> {
-        let _ = (document, id);
-        None
+        let wanted = Drawings::are_wanted(&self.registry);
+        let slot = self.registry.state::<Drawings>().filter(|_| wanted)?;
+        slot.bitmap(document, id)
     }
 
     /// Sets a hook that is called on the worker before each search runs,
