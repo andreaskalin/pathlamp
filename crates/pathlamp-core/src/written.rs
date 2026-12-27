@@ -12,6 +12,7 @@
 //! brackets and its target too; of a link in another (an image) the inner
 //! one has its text. One over several lines is a span on each.
 
+use std::borrow::Cow;
 use std::cmp::Reverse;
 use std::fmt::Write;
 use std::ops::Range;
@@ -90,6 +91,24 @@ fn lines(text: &TextStore) -> Vec<Block> {
         block
     };
     starts.map(line).collect()
+}
+
+/// A piece of a markdown text that is not plain: its bytes, and what a run
+/// of it is when it is rendered.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Piece<'d> {
+    pub bytes: Range<usize>,
+    /// The theme class, `text` for plain text in a link.
+    pub class: Cow<'d, str>,
+    /// Whether it is in a link.
+    pub linked: bool,
+}
+
+/// The pieces of the text of `document`, a markdown document, that are not
+/// plain and are in `within`, cut to it: in the order of the text and apart,
+/// each of the innermost thing it is in.
+pub fn pieces(_document: &Document, _within: Range<usize>) -> Vec<Piece<'_>> {
+    Vec::new()
 }
 
 /// The links of `document`, each with the bytes it is written in, by where
@@ -259,6 +278,42 @@ mod tests {
         for link in written.links() {
             assert!(known.contains(&link), "{link:?} is not of the document");
         }
+    }
+    /// The pieces of `text` in `within`: what is written, and the class,
+    /// `+link` after it in a link.
+    fn pieces_in(text: &str, within: Range<usize>) -> Vec<(String, String)> {
+        let document = markdown(text);
+        let piece = |piece: Piece<'_>| {
+            let link = if piece.linked { "+link" } else { "" };
+            let class = format!("{}{link}", piece.class);
+            (text[piece.bytes].to_owned(), class)
+        };
+        pieces(&document, within).into_iter().map(piece).collect()
+    }
+
+    #[track_caller]
+    fn assert_pieces(text: &str, expected: &[(&str, &str)]) {
+        let found = pieces_in(text, 0..text.len());
+        let found: Vec<_> = found.iter().map(|(t, c)| (&t[..], &c[..])).collect();
+        assert_eq!(found, expected);
+    }
+
+    #[test]
+    fn a_span_is_a_piece_with_its_marks_around_what_is_in_it() {
+        assert_pieces(
+            "a *b **c** `d`* e [f *g*](h) ![i *j*](k)",
+            &[
+                ("*b ", "emphasis"),
+                ("**c**", "strong"),
+                (" ", "emphasis"),
+                ("`d`", "code.inline"),
+                ("*", "emphasis"),
+                ("[f ", "link+link"),
+                ("*g*", "emphasis+link"),
+                ("](h)", "link+link"),
+                ("![i *j*](k)", "image+link"),
+            ],
+        );
     }
     proptest! {
         /// The lines are those of a text file of the same text, whatever
