@@ -21,6 +21,7 @@ mod git;
 mod git_blame;
 mod git_diff;
 mod git_marks;
+mod git_patience;
 mod git_show;
 mod git_status;
 mod help;
