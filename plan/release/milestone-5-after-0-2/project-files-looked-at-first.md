@@ -1,0 +1,41 @@
+# A project's own settings files cannot stop pathlamp
+
+As a reader of a repository I have just cloned
+I want pathlamp to look at `.editorconfig`, `.gitignore` and the like before it reads them
+so that nobody can take my computer's memory with a link.
+
+## Refinement
+
+* **Found 2026-12-27** by the review of process-substitution-opens, and followed up; older, by reading 0.1.0 and 0.2.0
+  have it. **First in the queue: security.** git stores symbolic links, so a clone can hold these:
+  * `.editorconfig` that is a link to `/dev/zero`: opening any file of the directory reads without end, until the
+    memory is gone (seen with a limit of 4 GB: 1.8 s to the abort).
+  * `.gitignore` the same: `search.tree`, and so the file finder.
+  * A pipe of either name (an unpacked archive can hold one; git cannot) holds the main loop for ever.
+* Others that pathlamp reads by a name that it knows and nobody typed, to be looked at one by one: `.ignore`,
+  `.git/info/exclude`, git's global excludes, `.git/config`, `.git/HEAD` and what else pathlamp-git reads, a tags file,
+  the files that the index walks over (`fs::read` in `crates/pathlamp-core/src/index.rs`), images whose size is asked,
+  the recipes and configuration of a project, if any are read. pathlamp's own configuration belongs to the reader:
+  there a link is theirs, but a directory or a device should give an error and not a hang.
+* **Settled:** one helper reads such a file: a regular file, links followed, looked at before it is opened and again
+  on the open handle, so that an exchange between the two does not matter; opened so that a pipe does not wait;
+  at most 1 MB for `.editorconfig` and the ignore files. What is refused counts as not there, with one message on
+  the status line or standard error that names the file. A library that opens such files itself (the `ignore`
+  crate) is given the text by us, or is kept from the file.
+* `fs.classify` of a path that leads to a pipe, a socket or a device says so and does not open it.
+
+## Acceptance criteria
+
+- [ ] Opening a file, the file finder, a search in the project, a directory list, the outline and the symbols of a
+      project answer in a second when `.editorconfig`, `.gitignore`, `.ignore`, `.git/info/exclude` and `tags` are
+      links to `/dev/zero`, to `/dev/tty` or to a pipe, are pipes, or are ordinary files of 100 MB, also in a parent
+      directory; the rest of the settings holds, and one message says which file was left out.
+- [ ] A test fails when a new place in pathlamp-fs, pathlamp-git, pathlamp-index or pathlamp-core opens a file without
+      the helper and is not on a list with a reason.
+- [ ] Settings through an ordinary link to a regular file hold as before.
+
+## Execution notes
+
+* **Crates:** pathlamp-fs, pathlamp-core, pathlamp-platform, perhaps pathlamp-git and pathlamp-index. **Split roles**
+  (P100). After process-substitution-opens and links-to-a-pipe, whose helpers it shares.
+* **Points:** 5. **Model:** opus.

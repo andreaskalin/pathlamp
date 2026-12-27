@@ -40,14 +40,16 @@ history, `main` merged in, `red` and full `ci`, merge, "Verified" paragraph, pus
 * **Phases 1 to 4 (0.2) are closed.** Phase 5 (0.3) has release 4 (installing without cargo), release 5
   (after 0.2.0; **new findings go there**) and term 6 (platforms) open.
 * **In progress, worktrees in `../pathlamp-wt/`:**
-  * `further-rows` (further-rows-of-a-record): implemented and read, `main` merged in; an opus review is at work. Then
-    `red` (55f26454 d427a483 e2f34858; the writer's are proven), `ci`, merge.
+  * `further-rows` (further-rows-of-a-record): reviewed; three findings are being mended (the new red commits need `red`). Then
+    `ci`, merge. `red` is proven, three of them by hand: `39431836` before them left a unit test module that does not compile (say so in the story).
   * `table-pieces` (table-rows-as-pieces): an opus implementer is at work; then `red`, `ci`.
   * A mutation test of pathlamp-term runs in `mutants`: `untracked/mutants-2026-12-27-term/run.sh`, 14 parts, `progress.txt`; make a file
     `stop` there before a `ci` or a series of `red`, wait for the part to end, and start it again after.
-  * `pipes` (process-substitution-opens): an opus implementer is at work; then a review, `red`, `ci`.
+  * `pipes` (process-substitution-opens): reviewed; four findings are being mended. Then `red`
+    (b5daf330 48c07dda f58c98b8 6fb07733 c5606ea6 483ff33c 97a499e9 3c6204c0), `ci`, merge.
   * No report from an agent? See `git log` and `git status` in its worktree, and start a new one on the story file.
-* **Ready to do, release 5:** large tables, in this order: large-tables-open,
+* **Ready to do, release 5:** **project-files-looked-at-first** (security: a link `.editorconfig` to `/dev/zero` in a clone takes all memory; 0.2.0
+  has it; on top of `pipes`); large tables, in this order: large-tables-open,
   plain-cell-costs-little, wide-cell-beside-many-columns, large-file-parsed-beside-the-loop (a contract to settle);
   long-list-measured, two-letter-hint-cut,
   blank-past-column-65535 (probably mended by wrap-off-in-results: test it),
