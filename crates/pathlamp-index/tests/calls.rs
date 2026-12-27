@@ -250,3 +250,52 @@ fn a_call_at_the_start_of_a_definition_is_inside_it_and_one_at_its_end_is_not() 
     let inside: Vec<&str> = found.iter().map(|c| c.site.name.as_str()).collect();
     assert_eq!(inside, ["start", "last"]);
 }
+
+proptest! {
+    /// Whatever way the function around a call is found.
+    #[test]
+    fn guard_the_callers_are_what_enclosing_gives_for_each_call(
+        defs in proptest::collection::vec((0usize..60, 1usize..40), 0..12),
+        calls in proptest::collection::vec(0usize..80, 0..12),
+    ) {
+        // Extents that cross, or are the same, too: a cache can have any.
+        let mut symbols: Vec<Symbol> = defs
+            .iter()
+            .enumerate()
+            .map(|(n, (start, length))| function(&format!("f{n}"), *start, start + length))
+            .collect();
+        symbols.extend(calls.iter().map(|at| call("g", *at)));
+        let mut sites = calls.clone();
+        sites.sort_unstable();
+        let expected: Vec<(usize, String)> = sites
+            .into_iter()
+            .filter_map(|at| Some((at, enclosing(&symbols, at)?.name.clone())))
+            .collect();
+        let found: Vec<(usize, String)> = callers_in(&symbols, "g")
+            .into_iter()
+            .map(|found| (found.site.location.pos.offset, found.within.name))
+            .collect();
+        prop_assert_eq!(found, expected);
+    }
+}
+
+/// `sym.callers` asks on the main loop. Looked for among all the symbols
+/// for each call, the function around it takes minutes. (Story
+/// tags-and-ignores-in-bounds, found by the review.)
+#[test]
+fn a_hundred_thousand_calls_have_their_callers_soon() {
+    let mut symbols = Vec::new();
+    for n in 0..1000 {
+        symbols.push(function(&format!("f{n}"), n * 1000, n * 1000 + 999));
+        symbols.extend((1..=100).map(|at| call("g", n * 1000 + at)));
+    }
+    let (done, wait) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let _ = done.send(callers_in(&symbols, "g"));
+    });
+    let found = wait
+        .recv_timeout(std::time::Duration::from_secs(20))
+        .expect("the callers are found");
+    assert_eq!(found.len(), 100_000);
+    assert_eq!(found[99_999].within.name, "f999");
+}

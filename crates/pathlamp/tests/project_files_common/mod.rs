@@ -234,6 +234,15 @@ impl Project {
         input: &str,
         home: Option<&Path>,
     ) -> Ended {
+        let mut child = self.spawn(args, home);
+        // A child that was ended by its limit has closed its input.
+        let _ = child.0.stdin.take().unwrap().write_all(input.as_bytes());
+        self.ended(child, args, Instant::now() + most)
+    }
+
+    /// `pathlamp ARGS` in the project, with a limit on its memory, whose
+    /// output goes to the files `stdout` and `stderr` beside it.
+    fn spawn(&self, args: &[&str], home: Option<&Path>) -> Killed {
         let limit = if cfg!(target_os = "linux") {
             format!("ulimit -c 0 && ulimit -v {ADDRESS_SPACE} && ")
         } else {
@@ -258,26 +267,29 @@ impl Project {
         if let Some(home) = home {
             command.env("HOME", home);
         }
-        let mut child = Killed(command.spawn().unwrap());
-        // A child that was ended by its limit has closed its input.
-        let _ = child.0.stdin.take().unwrap().write_all(input.as_bytes());
-        let give_up = Instant::now() + most;
+        Killed(command.spawn().unwrap())
+    }
+
+    /// How `child` ended. Panics when it has not by `give_up`.
+    #[track_caller]
+    fn ended(&self, mut child: Killed, args: &[&str], give_up: Instant) -> Ended {
         let status = loop {
             if let Some(status) = child.0.try_wait().unwrap() {
                 break status;
             }
             assert!(
                 Instant::now() < give_up,
-                "`pathlamp {}` did not end in {most:?}",
+                "`pathlamp {}` did not end in time",
                 args.join(" ")
             );
             std::thread::sleep(Duration::from_millis(5));
         };
-        let text = |path| String::from_utf8_lossy(&fs::read(path).unwrap()).into_owned();
+        let text =
+            |name| String::from_utf8_lossy(&fs::read(self.beside(name)).unwrap()).into_owned();
         Ended {
             code: status.code(),
-            stdout: text(&out),
-            stderr: text(&err),
+            stdout: text("stdout"),
+            stderr: text("stderr"),
         }
     }
 
@@ -302,6 +314,56 @@ impl Project {
             .collect();
         assert_eq!(answers.len(), requests.len(), "{answers:?}");
         (answers, ended)
+    }
+
+    /// The result of the job that the last of `requests` starts, all from
+    /// one session, which ends when the job has, and its standard error.
+    /// `job.wait` is an error in a batch while the job is running, so its
+    /// state is asked for until it is another.
+    #[track_caller]
+    pub fn batch_with_job(&self, requests: &[(&str, Value)]) -> (Value, Ended) {
+        let args = ["run", "--batch"];
+        let give_up = Instant::now() + LIMIT;
+        let mut child = self.spawn(&args, None);
+        let mut input = child.0.stdin.take().unwrap();
+        let mut asked = 0;
+        let mut ask = |method: &str, params: &Value| -> Value {
+            let request =
+                json!({"jsonrpc": "2.0", "id": asked, "method": method, "params": params});
+            let sent = writeln!(input, "{request}");
+            let answer = loop {
+                let said = fs::read(self.beside("stdout")).unwrap();
+                let said = String::from_utf8_lossy(&said);
+                // The last line is whole when its ending is there.
+                if let Some(line) = said.split_inclusive('\n').nth(asked)
+                    && line.ends_with('\n')
+                {
+                    break serde_json::from_str::<Value>(line).unwrap();
+                }
+                assert!(
+                    sent.is_ok() && Instant::now() < give_up,
+                    "no answer to {request}: {}",
+                    fs::read_to_string(self.beside("stderr")).unwrap()
+                );
+                std::thread::sleep(Duration::from_millis(5));
+            };
+            asked += 1;
+            assert!(answer["error"].is_null(), "{answer}");
+            answer["result"].clone()
+        };
+        let mut last = Value::Null;
+        for (method, params) in requests {
+            last = ask(method, params);
+        }
+        let job = json!({ "job": last["job"] });
+        while ask("job.status", &job)["state"] == "running" {
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        let result = ask("job.wait", &job);
+        drop(input);
+        let ended = self.ended(child, &args, give_up);
+        assert_eq!(ended.code, Some(0), "stderr: {}", ended.stderr);
+        (result, ended)
     }
 
     /// The viewer on `file`, relative to `up`, on a terminal of its own,

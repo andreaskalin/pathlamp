@@ -3,13 +3,11 @@
 
 use std::path::{Path, PathBuf};
 
-use ignore::Match;
-use ignore::gitignore::{Gitignore, GitignoreBuilder};
 use pathlamp_platform::paths;
 use pathlamp_platform::regular::Patience;
 
 use crate::left_out::SettingsFiles;
-use crate::rules::add_text;
+use crate::rules::{Decision, FileRules, InForce};
 
 /// The outermost directory below `root` that the ignore rules (the
 /// `.gitignore` and `.ignore` files from `root` down, and what hides
@@ -23,55 +21,51 @@ pub fn ignored_ancestor(root: &Path, file: &Path) -> Option<PathBuf> {
     let names: Vec<_> = relative.components().collect();
     let (last, directories) = names.split_last()?;
     let root = paths::literal(root);
-    // The rules in force at each level, outermost first.
     let mut files = SettingsFiles::ignore_files(Patience::default());
-    let mut rules: Vec<Gitignore> = vec![rules_in(&root, true, &mut files)];
+    let mut rules = Vec::new();
+    read_into(&mut rules, &root, true, &mut files);
     let mut at = root.clone();
     for name in directories {
         at.push(name);
         if left_out(&rules, &at, true) {
             return Some(paths::plain(at));
         }
-        rules.push(rules_in(&at, false, &mut files));
+        read_into(&mut rules, &at, false, &mut files);
     }
     let own = at.join(last);
     (left_out(&rules, &own, false) && at != root).then(|| paths::plain(at))
 }
 
-/// The rules of the ignore files in `dir`; those of the repository's
-/// `.git/info/exclude` too when `dir` is the root.
-fn rules_in(dir: &Path, root: bool, files: &mut SettingsFiles) -> Gitignore {
-    let mut builder = GitignoreBuilder::new(dir);
+/// Adds the rules of the ignore files in `dir` to `rules`, those that are
+/// in force there, the file that decides first last; with those of the
+/// repository's `.git/info/exclude` when `dir` is the root.
+fn read_into(rules: &mut Vec<FileRules>, dir: &Path, root: bool, files: &mut SettingsFiles) {
     let exclude = root.then(|| dir.join(".git").join("info").join("exclude"));
     for file in exclude
         .into_iter()
         .chain([dir.join(".gitignore"), dir.join(".ignore")])
     {
         if let Some(text) = files.read(&file) {
-            add_text(&mut builder, &text);
+            let in_force = InForce::of(rules.iter());
+            rules.extend(FileRules::of(&file, dir, &text, in_force));
         }
     }
-    builder.build().unwrap_or_else(|_| Gitignore::empty())
 }
 
 /// Whether a walk leaves `path` out: hidden, or matched by the nearest
 /// rule that says anything about it.
-fn left_out(rules: &[Gitignore], path: &Path, is_dir: bool) -> bool {
+fn left_out(rules: &[FileRules], path: &Path, is_dir: bool) -> bool {
     if path
         .file_name()
         .is_some_and(|name| name.as_encoded_bytes().starts_with(b"."))
     {
         return true;
     }
-    rules
+    let decision = rules
         .iter()
         .rev()
-        .find_map(|rules| match rules.matched(path, is_dir) {
-            Match::None => None,
-            Match::Ignore(_) => Some(true),
-            Match::Whitelist(_) => Some(false),
-        })
-        .unwrap_or(false)
+        .find_map(|rules| rules.decide(path, is_dir));
+    decision == Some(Decision::LeaveOut)
 }
 
 #[cfg(test)]
