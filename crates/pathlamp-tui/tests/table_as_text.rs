@@ -92,14 +92,18 @@ fn it_is_told_on_going_back() {
     let other = tmp.path().join("other.md");
     std::fs::write(&other, "other\n").unwrap();
     let mut view = opened(&path);
-    let there = |view: &mut EventLoop| ok(view, "doc.open", json!({ "path": other }));
-    there(&mut view);
-    assert!(!last_line(&mut view).contains(TOLD));
-    ok(&mut view, "nav.back", json!({}));
-    let last = last_line(&mut view);
-    assert!(last.contains(TOLD), "{last}");
-    there(&mut view);
-    key(&mut view, "H");
-    let last = last_line(&mut view);
-    assert!(last.contains("wide.md") && last.contains(TOLD), "{last}");
+    for by_key in [false, true] {
+        ok(&mut view, "doc.open", json!({ "path": other }));
+        // A message stays until the next key.
+        key(&mut view, "j");
+        let last = last_line(&mut view);
+        assert!(last.contains("other.md") && !last.contains(TOLD), "{last}");
+        if by_key {
+            key(&mut view, "H");
+        } else {
+            ok(&mut view, "nav.back", json!({}));
+        }
+        let last = last_line(&mut view);
+        assert!(last.contains("wide.md") && last.contains(TOLD), "{last}");
+    }
 }
