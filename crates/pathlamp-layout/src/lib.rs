@@ -127,6 +127,7 @@ mod inline;
 mod list;
 mod map;
 mod paragraph;
+mod parts;
 mod pieces;
 mod plain;
 mod quote;
@@ -138,6 +139,7 @@ mod wrap;
 pub use code::code_lines;
 pub use heights::{BlockHeight, Heights, heights, heights_blocks};
 pub use map::{Cell, LineUnit, PositionMap};
+pub use parts::layout_in_parts;
 /// A run's [`Run::style`], the model's span style.
 pub use pathlamp_model::SpanStyle;
 pub use pieces::{
