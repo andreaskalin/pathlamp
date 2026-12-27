@@ -17,15 +17,27 @@
 * **Full builds day and night** for the next few days (Andreas, 2026-12-26: he
   is travelling); still one at a time. Nothing is published, tagged or
   released. No waiting for a demo: they are collected for him.
+* **`main` is not pushed** by anyone until the session of release 5 says so
+  (2026-12-27, 01:13). Its mutation test stops within some seven
+  minutes when the build turn is asked for.
+* **In progress: markdown-source-colours** (colours in the view that `=` shows),
+  branch of that name in `../pathlamp-wt/source-colours`, from `main`. The
+  contract (`f108f3ac`) and the tests are in (46 red, 3 guards, `f2f0dac0` to
+  `7827966b`), read by the orchestrator. Since 01:20 an opus implementer. The
+  first line of an alert stays plain; a tag within a line is `html.inline`.
 * **In progress: mermaid-source** (a search opens the drawing its match is in),
   `../pathlamp-wt/mermaid-source`, on top of mermaid-copy. The contract and the
   tests are in (42 red, 5 guards, `5c827497` to `c7bc287b`), read by the
   orchestrator. A block stays open until `search.clear` or another document,
   also over a new search; while a search is in progress what only an earlier
-  pattern opened is drawn again. Since 00:13 an opus implementer. Then an opus
-  review.
-* **Next is adjusted:** markdown-source-colours, colours from the parsed
-  document and no job; its contract needs one sentence in the architecture.
+  pattern opened is drawn again. Implemented
+  (`35fc8163`), read, `main` merged in. Since 01:27 an opus review in
+  `../pathlamp-wt/source-review`, with `source-main` beside it. Then: mend what
+  it finds, `red` (the seven of the tests, `84b8912d` to `c7bc287b`, and
+  `b766d672`, `ac569686`, `45ac85c3`, `158333c9`), `ci`, merge, ticks, a demo.
+* **In progress: formulas-in-the-model**, `../pathlamp-wt/formulas`, from `main`:
+  adjusted (5 pts, was 3: a formula that our rule refuses must be read again as
+  text). Since 01:38 an opus test writer.
 * **How a story goes here:** briefs are kept outside git with the other
   working files; each names the exact cargo prefix, what is not allowed and
   what to report. The `red` helper takes one range: run it once for each commit

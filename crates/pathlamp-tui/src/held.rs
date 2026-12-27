@@ -26,7 +26,7 @@ use pathlamp_text::Pos;
 
 use crate::place::LeftOn;
 use crate::view::DocView;
-use crate::window::{drawing_rows, drawn_in_table_row, row_showing};
+use crate::window::drawing_rows;
 
 /// Where a view stands: its cursor and top layout lines (counted in the
 /// whole layout), its horizontal scroll, the offset of its column cursor (in
@@ -71,18 +71,21 @@ impl Shape {
 /// from the one that shows the start of a source line
 /// ([`DocView::row_starting`]), and its row on the screen. After a reload
 /// the line is found again in the new text, so nothing above it counts.
-/// The row is negative on a blank row above the line's block. In a
+/// The row is negative on a blank row above the line's block, and on one of a
+/// table row that shows the line in a cell beside the one it starts in. In a
 /// layout of another [`Shape`], where the line breaks at other places,
 /// the row is the one that shows the same text.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct Held {
     pub(crate) row: isize,
+    /// Whether that is a line of a table row.
+    of_record: bool,
     /// How far into the line the text the cursor is on starts, in bytes:
     /// the column cursor's character, or the offset the cursor was
     /// placed at, or the start of its row.
     at: usize,
-    /// The rows above the cursor's that start at `at` as well (a table
-    /// row that wraps).
+    /// The rows above the cursor's that start at `at` as well (of a table
+    /// row, those that draw nothing).
     within: usize,
     /// The row of its diagram's drawing the cursor is on, from 0; also
     /// after a reload that shows the source until it is drawn again.
@@ -504,10 +507,10 @@ impl DocView {
     /// Whether the text of `held`, counted from source line `line`, is on
     /// the cursor's row.
     fn on_row_shown(&self, line: usize, held: Held) -> bool {
-        let start = |row: usize| self.layout.lines[row].source.start.offset;
+        let start = |row: usize| self.line_source(row).map(|shown| shown.bytes.start);
         let text = self.text.as_ref().and_then(|text| text.line_text(line));
         let shown = line.saturating_add_signed(held.shown);
-        text.and_then(|text| row_showing(&self.layout, shown, text.start + held.at))
+        text.and_then(|text| self.lines()?.showing(shown, text.start + held.at))
             .is_some_and(|row| start(row) == start(self.cursor))
     }
 
@@ -528,20 +531,21 @@ impl DocView {
     pub(crate) fn held_place(&mut self, line: usize) -> Option<Held> {
         let shown = self.cursor_source_line()?;
         let cursor = self.global_cursor();
-        let starts = |row: &pathlamp_layout::Line| row.source.start.offset;
-        let start = starts(&self.layout.lines[self.cursor]);
+        let starts = |row: usize| self.line_source(row).map(|shown| shown.bytes.start);
+        let start = starts(self.cursor)?;
         let character = self.column_place().filter(|place| place.drawn);
         let text = character
             .map(|place| place.offset)
             .or(self.placed_in_row())
             .unwrap_or(start);
-        let above = self.layout.lines[..self.cursor].iter().rev();
-        let within = above.take_while(|row| starts(row) == text).count();
+        let above = (0..self.cursor).rev();
+        let within = above.take_while(|&row| starts(row) == Some(text)).count();
         let line_start = self.text.as_ref().and_then(|text| text.line_text(line));
         let screen_row = self.cursor.saturating_sub(self.top);
         let first = self.row_started(line);
         Some(Held {
             row: cursor.cast_signed() - first.cast_signed(),
+            of_record: self.cursor_is_of_record(),
             at: text.saturating_sub(line_start.map_or(text, |line| line.start)),
             within,
             drawn: self.drawn_row(),
@@ -603,11 +607,12 @@ impl DocView {
         // A layout with no rows (the directory pane's view while the pane
         // is closed) has no row to find a character in; the place is
         // still kept, to be shown when there are rows again.
-        let by_text = held.shape != self.shape()
-            && held.shown >= 0
-            && (held.row > 0 || held.at > 0)
-            && !self.layout.lines.is_empty();
-        let (cursor, has_row) = match text.filter(|_| by_text && held.row >= 0) {
+        let other_rows = held.shape != self.shape() && (held.row > 0 || held.at > 0);
+        // The rows of a table row above the one that its line starts on are
+        // not blank ones to count.
+        let above = held.row < 0 && held.of_record;
+        let by_text = (other_rows || above) && held.shown >= 0 && !self.layout.lines.is_empty();
+        let (cursor, has_row) = match text.filter(|_| by_text && (held.row >= 0 || above)) {
             Some(text) => {
                 let row = self.row_of_text(shown, text, held.within, held.on_character);
                 (row, true)
@@ -629,7 +634,8 @@ impl DocView {
         let placed = if held.shown == 0 { offset } else { start };
         let cursor = self.global_cursor();
         self.placed = placed.map(|offset| (cursor, offset));
-        if by_text && self.cursor_source_line() != Some(shown) {
+        let of_record = self.cursor_is_of_record();
+        if (by_text || of_record) && self.cursor_source_line() != Some(shown) {
             // The row starts on a line before: the text says which.
             self.placed = text.map(|text| (cursor, text));
         }
@@ -646,15 +652,31 @@ impl DocView {
         }
     }
 
+    /// Has the cursor, which a motion put on the row of a table that shows
+    /// source line `line`, on that line also where the row starts with one
+    /// before it. A paragraph's row goes by the line it starts with.
+    pub(crate) fn place_on_line_of_row(&mut self, line: usize) {
+        if !self.cursor_is_of_record() || self.cursor_source_line() == Some(line) {
+            return;
+        }
+        let start = self.text.as_ref().and_then(|text| text.line_text(line));
+        self.placed = start.map(|text| (self.global_cursor(), text.start));
+    }
+
+    /// Whether the cursor is on a line of a table row, the rule left out.
+    pub(crate) fn cursor_is_of_record(&self) -> bool {
+        self.lines()
+            .is_some_and(|lines| lines.is_of_record(self.cursor))
+    }
+
     /// Has the cursor placed at the start of the last source line its row
     /// shows, when the row starts on a line before it (joined lines);
     /// else at no offset of the row.
     pub(crate) fn place_at_last_line_shown(&mut self) {
         let shown = self.layout.map.units(self.cursor).map(|unit| unit.offset);
         let start = shown.max().zip(self.text.as_ref()).and_then(|(at, text)| {
-            let row = &self.layout.lines[self.cursor].source.start;
             let line = text.line_of(at..at);
-            (line > row.line).then(|| text.line_text(line))?
+            (line > self.line_source(self.cursor)?.line).then(|| text.line_text(line))?
         });
         self.placed = start.map(|line| (self.global_cursor(), line.start));
     }
@@ -662,10 +684,8 @@ impl DocView {
     /// The offset the cursor was placed at ([`DocView::placed`]), while
     /// the cursor's row shows it.
     pub(crate) fn placed_in_row(&self) -> Option<usize> {
-        let source = &self.layout.lines.get(self.cursor)?.source;
         let (global, offset) = self.placed?;
-        let shows = (source.start.offset..=source.end.offset).contains(&offset)
-            || drawn_in_table_row(&self.layout, self.cursor, offset) == Some(self.cursor);
-        (global == self.global_cursor() && shows).then_some(offset)
+        let here = global == self.global_cursor() && self.lines()?.holds(self.cursor, offset);
+        here.then_some(offset)
     }
 }

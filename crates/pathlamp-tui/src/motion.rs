@@ -464,6 +464,7 @@ fn go_to_line(view: &mut DocView, line: usize, height: usize) {
         .lines_upto(target.saturating_add(height))
         .saturating_sub(height);
     view.place(target.min(last_top), target);
+    view.place_on_line_of_row(line);
 }
 
 /// Puts the view on the last full screen of `height` rows, the cursor on
@@ -615,11 +616,7 @@ pub(crate) fn scroll_lines(view: &mut ViewState, count: i64) -> Result<(), Error
 fn result(view: &DocView) -> MotionResult {
     MotionResult {
         top: view.global_top(),
-        line: view
-            .layout
-            .lines
-            .get(view.top)
-            .map_or(1, |line| line.source.start.line),
+        line: view.top_source_line(),
     }
 }
 
@@ -648,6 +645,10 @@ fn scrolled(top: usize, delta: i128, total: usize, height: usize) -> usize {
 /// range holds the line: a table's divider reaches to the first cell of
 /// the first row, and that row's source line is the row, not the
 /// divider.
+///
+/// This goes by the ranges of the layout, in which a table row that wraps is
+/// on its first line: [`Lines::first_showing`](crate::line_source::Lines)
+/// says which of its lines shows the source line.
 pub(crate) fn first_layout_line(layout: &Layout, line: usize) -> usize {
     let shows = |l: &Line| shows_line(l, line);
     layout
@@ -665,7 +666,7 @@ pub(crate) fn first_layout_line(layout: &Layout, line: usize) -> usize {
 }
 
 /// Whether the source range of layout line `l` holds source line `line`.
-fn shows_line(l: &Line, line: usize) -> bool {
+pub(crate) fn shows_line(l: &Line, line: usize) -> bool {
     let (start, end) = (l.source.start, l.source.end);
     // An end at column 1 is the start of the next line, not on it.
     let end_line = if end.col == 1 && end.offset > start.offset {
@@ -692,7 +693,7 @@ pub(crate) fn last_layout_line(layout: &Layout, line: usize) -> usize {
 }
 
 /// Whether a cell of layout line `index` shows something of the source.
-fn shows_source(layout: &Layout, index: usize, line: &Line) -> bool {
+pub(crate) fn shows_source(layout: &Layout, index: usize, line: &Line) -> bool {
     (0..crate::view::line_width(line))
         .any(|col| layout.map.to_source(Cell { line: index, col }).is_some())
 }

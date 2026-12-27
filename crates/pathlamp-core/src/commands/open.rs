@@ -870,6 +870,17 @@ impl Open {
         range: std::ops::Range<usize>,
         at: Option<usize>,
     ) -> Result<Option<usize>, Error> {
+        self.highlight_starting_in_any(vec![range], at)
+    }
+
+    /// [`Self::highlight_starting_in`] one of `ranges`, of which the first with
+    /// a match that starts in it says the first. One question to the searcher:
+    /// of several, each would give up the one before.
+    pub(crate) fn highlight_starting_in_any(
+        &mut self,
+        ranges: Vec<std::ops::Range<usize>>,
+        at: Option<usize>,
+    ) -> Result<Option<usize>, Error> {
         self.settled()?;
         // The one a key asked for before the text grew goes on.
         let text = self.current().map(|document| &document.text);
@@ -885,7 +896,7 @@ impl Open {
             text: document.text.clone(),
             what: What::Starting {
                 query: query.clone(),
-                range,
+                ranges,
                 at,
             },
         })

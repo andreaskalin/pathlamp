@@ -1824,7 +1824,7 @@ pub(super) fn long_line_threshold<S: 'static>(context: &mut Context<'_, S>) -> u
 /// The document of the typed `path` for a command that only reads it, see
 /// [`source`]: a file as [`parse_file`] parses it; no `.editorconfig`
 /// applies to standard input.
-pub(super) fn parse(open: &Open, path: &str, threshold: usize) -> Result<Document, Error> {
+pub(crate) fn parse(open: &Open, path: &str, threshold: usize) -> Result<Document, Error> {
     Ok(match source(open, path)? {
         Source::Open(document) => document.clone(),
         Source::Input(text) => parse_text(STDIN, text, threshold),

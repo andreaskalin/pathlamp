@@ -53,11 +53,12 @@
 use std::borrow::Cow;
 use std::ops::Range;
 
-use crate::builder::{collect, shown};
+use crate::builder::{Builder, collect, shown};
+use crate::table::Planned;
 use crate::wrap::HardRows;
 use crate::{
     BlockId, Glyphs, LayoutOptions, Line, PIECE_BYTES, block_builder, build_block, fallback,
-    format, line_width, pieces, spacing, table,
+    format, line_width, pieces, spacing,
 };
 use pathlamp_model::{BlockKind, Document};
 use pathlamp_text::{LineUnit, graphemes, is_printable_ascii, line_units, row_width, width_of};
@@ -181,15 +182,33 @@ pub(crate) fn measure(
         };
     } else if matches!(block.kind, BlockKind::Table { .. }) {
         let b = block_builder(document, index, width, options, glyphs);
-        if let Some(mut measured) = table::measure(&b, document.text.text(), block) {
-            let above = spacing::blank_lines_above(&block.kind, index);
-            measured.height += above;
-            measured.first_text = measured.first_text.map(|line| above + line);
-            return measured;
+        if let Some(planned) = Planned::of(&b, document.text.text(), block) {
+            return measure_rows(document, index, &b, &planned, 0..block.rows.len());
         }
     }
     let b = build_block(document, index, width, options, glyphs);
     summarise(&b.lines, options)
+}
+
+/// The measure of the rows `rows` of the top-level table at `index`,
+/// `planned` with the options of `b`, the spacing above it with the first.
+pub(crate) fn measure_rows(
+    document: &Document,
+    index: usize,
+    b: &Builder<'_>,
+    planned: &Planned,
+    rows: Range<usize>,
+) -> BlockHeight {
+    let block = &document.blocks[index];
+    let above = if rows.start == 0 {
+        spacing::blank_lines_above(&block.kind, index)
+    } else {
+        0
+    };
+    let mut measured = planned.measure(b, document.text.text(), block, rows);
+    measured.height += above;
+    measured.first_text = measured.first_text.map(|line| above + line);
+    measured
 }
 
 /// The measure of printable ASCII pieces of a line of `cells` each (a
