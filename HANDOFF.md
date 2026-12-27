@@ -47,8 +47,8 @@ history, `main` merged in, `red` and full `ci`, merge, "Verified" paragraph, pus
 * **Phases 1 to 4 (0.2) are closed.** Phase 5 (0.3) has release 4 (installing without cargo), release 5
   (after 0.2.0; **new findings go there**) and term 6 (platforms) open.
 * **In progress, worktrees in `../pathlamp-wt/`:**
-  * `large-tables` (large-tables-open): an opus implementer is at work; then an opus review (it changes the view), `red` (f533d299 22e25331
-    ea914937 and its own), `ci`.
+  * `large-tables` (large-tables-open): implemented and read, `main` merged in; an opus review is at work. Then mend; take the old `pieces` out of
+    pathlamp-layout (only tests use it now); `red` (f533d299 22e25331 ea914937 bde079c3 cf6805b4 f7fbcb94 c1668719), `ci`, merge.
   * A mutation test of pathlamp-term runs in `mutants`: `untracked/mutants-2026-12-27-term/run.sh`, 14 parts, `progress.txt`; make a file
     `stop` there before a `ci` or a series of `red`, wait for the part to end, and start it again after.
   * `batch` (branch batch-four): process-substitution-opens (reviewed, mended) and red-and-a-new-helper-file, both done, read, `red` proven.
