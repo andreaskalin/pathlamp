@@ -11,13 +11,19 @@
 //! space that stands for a line ending, are put together. Of any other, one
 //! with a tab, a control character or a mark after markup, nothing is said
 //! ([`size`] and [`lines`] give `None`): it is laid out to be measured.
+//!
+//! Most cells of a table are one text that is so and is in the source as it
+//! stands. When such a cell goes on one line it is drawn from its units here
+//! too ([`written`]), without a builder of its own.
 
+use crate::Run;
 use crate::builder::Builder;
 use crate::inline::{Part, Shows, parts};
+use crate::map::{self, push_unit};
 use crate::wrap::is_space;
-use crate::{Run, map};
 use pathlamp_model::Span;
 use pathlamp_text::{LineUnit, WidthOptions, joins, line_units};
+use std::slice;
 
 /// The size of a cell on one line, a line ending in it a space.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -181,12 +187,24 @@ pub(crate) struct Written<'s> {
 
 /// The cell `spans` of the document text `text`, laid out with the options of
 /// `b`, if it is a [`Written`] one.
-pub(crate) fn written<'s>(
-    _b: &Builder<'_>,
-    _text: &str,
-    _spans: &'s [Span],
-) -> Option<Written<'s>> {
-    None
+pub(crate) fn written<'s>(b: &Builder<'_>, text: &str, spans: &'s [Span]) -> Option<Written<'s>> {
+    let mut all = 0;
+    let mut part = None;
+    parts(spans, b.joins_lines(), &mut |next| {
+        all += 1;
+        part = Some(next);
+    });
+    if all > 1 || part.as_ref().is_some_and(|part| !part.is_written(text)) {
+        return None;
+    }
+    let mut width = 0;
+    let mut one_line = true;
+    let whole = units(b, spans, &mut |unit| match unit {
+        Unit::Plain(run) => width += run.len(),
+        Unit::Grapheme(_, cells) => width += cells,
+        Unit::End => one_line = false,
+    });
+    (whole && one_line).then_some(Written { part, width })
 }
 
 impl Written<'_> {
@@ -194,11 +212,31 @@ impl Written<'_> {
     /// `col` of it on: what its layout has, without the builder for it.
     pub fn add_to(
         &self,
-        _b: &Builder<'_>,
-        _col: usize,
-        _runs: &mut Vec<Run>,
-        _units: &mut Vec<map::Unit>,
+        b: &Builder<'_>,
+        col: usize,
+        runs: &mut Vec<Run>,
+        units: &mut Vec<map::Unit>,
     ) {
+        let Some(part) = self.part.as_ref().filter(|part| !part.span.text.is_empty()) else {
+            return;
+        };
+        runs.push(Run {
+            text: part.span.text.clone(),
+            class: part.style.class.to_string(),
+            link: part.style.link.map(str::to_string),
+            style: None,
+        });
+        let (mut col, mut at) = (col, part.span.source.start.offset);
+        self::units(b, slice::from_ref(part.span), &mut |unit| {
+            let unit = match unit {
+                Unit::Plain(run) => map::Unit::stretch(col, at..at + run.len()),
+                Unit::Grapheme(g, width) => map::Unit::single(col, width, Some(at..at + g.len())),
+                Unit::End => return,
+            };
+            col += unit.width;
+            at = unit.source.as_ref().map_or(at, |source| source.end);
+            push_unit(units, unit);
+        });
     }
 }
 
@@ -435,6 +473,13 @@ mod tests {
         (written, (laid_out.runs, laid_out.units, laid_out.width))
     }
 
+    /// The text `shown` of all of a source of `bytes` bytes.
+    fn shown_for(shown: &str, bytes: usize) -> Span {
+        let mut span = placed(text(shown), 0);
+        span.source.end.offset = bytes;
+        span
+    }
+
     /// `span` for the source from offset `at` on, as long as its text.
     fn placed(mut span: Span, at: usize) -> Span {
         span.source.start.offset = at;
@@ -470,8 +515,8 @@ mod tests {
             ("a\tb", vec![placed(text("a\tb"), 0)]),
             ("a\x1bb", vec![placed(text("a\x1bb"), 0)]),
             ("a\nb", vec![placed(text("a\nb"), 0)]),
-            ("&amp;", vec![placed(text("&"), 0)]),
-            ("\\*", vec![placed(text("*"), 0)]),
+            ("&amp;", vec![shown_for("&", 5)]),
+            ("\\*", vec![shown_for("*", 2)]),
             ("ab", vec![placed(text("a"), 0), placed(text("b"), 1)]),
             ("  ", vec![hard]),
         ] {

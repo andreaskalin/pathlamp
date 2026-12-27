@@ -116,7 +116,9 @@
 //! measure, and has the stage, the widths of the columns and the
 //! [`TableLayout`]; it looks at the cells again only to find a row that is
 //! too tall and to cap the columns. [`lay_out_row`] draws one row by the
-//! plan. The height pass uses the first two and draws nothing. Both are kept
+//! plan. A cell that fits its column and is one text as it is in the source
+//! is drawn from that ([`cell::written`]), any other from the lines a builder
+//! of its own gives. The height pass uses the first two and draws nothing. Both are kept
 //! as a [`Planned`] for a table that is cut into pieces (see the `pieces`
 //! module), whose rows are laid out some at a time.
 //!
@@ -142,7 +144,7 @@
 //! [`first_column_width`]: crate::FrozenRegion::first_column_width
 
 use crate::builder::{Builder, fill};
-use crate::cell::{self, Size};
+use crate::cell::{self, Size, Written};
 use crate::map::Unit;
 use crate::wrap::is_space;
 use crate::{
@@ -159,6 +161,75 @@ pub(crate) struct Rendered {
     pub runs: Vec<Run>,
     pub units: Vec<Unit>,
     pub width: usize,
+}
+
+/// A cell of a row, laid out in its column.
+enum Cell<'s> {
+    /// On one line, as it is in the source.
+    Written(Written<'s>),
+    /// In lines laid out by a builder.
+    Lines(Vec<Rendered>),
+}
+
+impl<'s> Cell<'s> {
+    /// The cell `spans` of the table `block` in a column of `plan` that is
+    /// `width` wide. One that fits is on one line, but for its line endings in
+    /// a shrunk table.
+    fn of(
+        b: &Builder<'_>,
+        text: &str,
+        block: &Block,
+        plan: &Plan,
+        spans: &'s [Span],
+        width: usize,
+    ) -> Self {
+        let fits = |cell: usize| cell <= width;
+        if let Some(cell) = cell::written(b, text, spans).filter(|cell| fits(cell.width)) {
+            return Cell::Written(cell);
+        }
+        if plan.table.stage != TableStage::ShrinkWrap {
+            let line = render_cell(b, text, &block.id, spans);
+            if fits(line.width) {
+                return Cell::Lines(vec![line]);
+            }
+        }
+        Cell::Lines(wrap_cell(b, text, &block.id, spans, width))
+    }
+
+    /// The lines it takes.
+    fn height(&self) -> usize {
+        match self {
+            Cell::Written(_) => 1,
+            Cell::Lines(lines) => lines.len(),
+        }
+    }
+
+    /// The width of its line `k`, 0 past the last.
+    fn width(&self, k: usize) -> usize {
+        match self {
+            Cell::Written(cell) if k == 0 => cell.width,
+            Cell::Written(_) => 0,
+            Cell::Lines(lines) => lines.get(k).map_or(0, |line| line.width),
+        }
+    }
+
+    /// Adds its line `k` to `row`, nothing past the last. A line is drawn once.
+    fn draw(&mut self, b: &Builder<'_>, k: usize, row: &mut Row) {
+        match self {
+            Cell::Written(cell) if k == 0 => {
+                cell.add_to(b, row.col, &mut row.runs, &mut row.units);
+                row.col += cell.width;
+            }
+            Cell::Written(_) => {}
+            Cell::Lines(lines) => row.cell(taken(lines, k)),
+        }
+    }
+}
+
+/// Line `k` of the lines of a cell, taken out of them; one without text past
+/// the last.
+fn taken(lines: &mut [Rendered], k: usize) -> Rendered {
+    lines.get_mut(k).map(std::mem::take).unwrap_or_default()
 }
 
 /// The characters of the separators and the divider.
@@ -600,36 +671,25 @@ fn lay_out_row(
     let options = b.width_options();
     let alignments = alignments(block);
     let row = &block.rows[i];
-    let cells: Vec<Vec<Rendered>> = row
+    let mut cells: Vec<Cell> = row
         .iter()
         .zip(&plan.widths)
-        .map(|(cell, &width)| {
-            if plan.table.stage == TableStage::ShrinkWrap {
-                return wrap_cell(b, text, id, cell, width);
-            }
-            let line = render_cell(b, text, id, cell);
-            if line.width > width {
-                wrap_cell(b, text, id, cell, width)
-            } else {
-                vec![line]
-            }
-        })
+        .map(|(spans, &width)| Cell::of(b, text, block, plan, spans, width))
         .collect();
     let (start, end) = cells_source(row, at);
-    let height = cells.iter().map(Vec::len).max().unwrap_or(1);
+    let height = cells.iter().map(Cell::height).max().unwrap_or(1);
     for k in 0..height {
-        let mut line = Row::new(options);
-        for (c, cell) in cells.iter().enumerate() {
+        // The padding on both sides of each cell, the cell and a bar.
+        let mut line = Row::with_room(options, 4 * cells.len());
+        for (c, cell) in cells.iter_mut().enumerate() {
             if c > 0 {
                 line.text(g.bar, "table.border");
             }
-            let empty = Rendered::default();
-            let cell = cell.get(k).unwrap_or(&empty);
             let align = alignments.get(c).copied().unwrap_or(Alignment::None);
-            let (left, right) = padding(align, plan.widths[c].saturating_sub(cell.width));
-            line.text(&" ".repeat(1 + left), "text");
-            line.cell(cell);
-            line.text(&" ".repeat(1 + right), "text");
+            let (left, right) = padding(align, plan.widths[c].saturating_sub(cell.width(k)));
+            line.blank(1 + left);
+            cell.draw(b, k, &mut line);
+            line.blank(1 + right);
         }
         let from = if k == 0 { start } else { end };
         b.table_line(id, i, line.runs, line.units, from, end);
@@ -686,7 +746,7 @@ pub(crate) fn lay_out_record(b: &mut Builder<'_>, text: &str, block: &Block, row
     }
     let label_width = widest.clamp(1, most.max(1));
     let id = block.id.as_str();
-    let labels: Vec<Vec<Rendered>> = (0..columns)
+    let mut labels: Vec<Vec<Rendered>> = (0..columns)
         .map(|c| wrap_cell(b, text, id, cell(headers, c), label_width))
         .collect();
     // A grapheme wider than the column overflows its line: the column is
@@ -694,8 +754,8 @@ pub(crate) fn lay_out_record(b: &mut Builder<'_>, text: &str, block: &Block, row
     let widest = labels.iter().flatten().map(|l| l.width).max().unwrap_or(0);
     let label_width = label_width.max(widest);
     let value_width = b.width().saturating_sub(label_width + bar + 2).max(1);
-    for (c, label) in labels.iter().enumerate() {
-        let value = wrap_cell(b, text, id, cell(values, c), value_width);
+    for (c, label) in labels.iter_mut().enumerate() {
+        let mut value = wrap_cell(b, text, id, cell(values, c), value_width);
         let (start, end) = match (cell(values, c).first(), cell(values, c).last()) {
             (Some(first), Some(last)) => (first.source.start.offset, last.source.end.offset),
             _ => {
@@ -703,19 +763,15 @@ pub(crate) fn lay_out_record(b: &mut Builder<'_>, text: &str, block: &Block, row
                 (at, at)
             }
         };
-        let empty = Rendered::default();
         for k in 0..label.len().max(value.len()) {
-            let (l, v) = (
-                label.get(k).unwrap_or(&empty),
-                value.get(k).unwrap_or(&empty),
-            );
-            let mut line = Row::new(b.width_options());
-            line.cell(l);
-            line.text(&" ".repeat(label_width - l.width), "text");
-            line.text(" ", "text");
+            let mut line = Row::with_room(b.width_options(), 6);
+            line.cell(taken(label, k));
+            // The label, and a space before the bar.
+            line.blank(label_width - line.col);
+            line.blank(1);
             line.text(g.bar, "table.border");
-            line.text(" ", "text");
-            line.cell(v);
+            line.blank(1);
+            line.cell(taken(&mut value, k));
             let from = if k == 0 { start } else { end };
             b.line(id, line.runs, line.units, from, end);
         }
@@ -862,13 +918,13 @@ fn cells_source(row: &[Vec<Span>], at: usize) -> (usize, usize) {
 /// A cell's spans as runs and units, laid out like a paragraph that
 /// never wraps.
 pub(crate) fn render_cell(b: &Builder<'_>, text: &str, id: &str, spans: &[Span]) -> Rendered {
-    joined(b, &cell_lines(b.scratch(usize::MAX), text, id, spans))
+    joined(b, cell_lines(b.scratch(usize::MAX), text, id, spans))
 }
 
 /// The lines of a cell as one, a space between them.
-fn joined(b: &Builder<'_>, lines: &[Rendered]) -> Rendered {
+fn joined(b: &Builder<'_>, lines: Vec<Rendered>) -> Rendered {
     let mut row = Row::new(b.width_options());
-    for (i, line) in lines.iter().enumerate() {
+    for (i, line) in lines.into_iter().enumerate() {
         if i > 0 {
             row.text(" ", "text");
         }
@@ -884,11 +940,12 @@ fn joined(b: &Builder<'_>, lines: &[Rendered]) -> Rendered {
 /// The size of a cell, read off its layout.
 pub(crate) fn laid_out_size(b: &Builder<'_>, text: &str, id: &str, spans: &[Span]) -> Size {
     let lines = cell_lines(b.scratch(usize::MAX), text, id, spans);
-    let cell = joined(b, &lines);
+    let breaks = lines.len() > 1;
+    let cell = joined(b, lines);
     Size {
         width: cell.width,
         word: longest_word(b, &cell),
-        breaks: lines.len() > 1,
+        breaks,
     }
 }
 
@@ -940,22 +997,36 @@ struct Row {
 
 impl Row {
     fn new(width: WidthOptions) -> Self {
+        Row::with_room(width, 0)
+    }
+
+    /// A line with room for `runs` runs.
+    fn with_room(width: WidthOptions, runs: usize) -> Self {
         Row {
             width,
-            runs: Vec::new(),
-            units: Vec::new(),
+            runs: Vec::with_capacity(runs),
+            units: Vec::with_capacity(runs),
             col: 0,
         }
     }
 
     /// Text that is not from the source.
     fn text(&mut self, text: &str, class: &str) {
-        let width = width_of(text, self.width);
+        self.unmapped(text.to_string(), width_of(text, self.width), class);
+    }
+
+    /// `cells` blank cells.
+    fn blank(&mut self, cells: usize) {
+        self.unmapped(" ".repeat(cells), cells, "text");
+    }
+
+    /// Text that is not from the source and is `width` cells wide.
+    fn unmapped(&mut self, text: String, width: usize, class: &str) {
         if width == 0 {
             return;
         }
         self.runs.push(Run {
-            text: text.to_string(),
+            text,
             class: class.to_string(),
             link: None,
             style: None,
@@ -964,11 +1035,11 @@ impl Row {
         self.col += width;
     }
 
-    fn cell(&mut self, cell: &Rendered) {
-        self.runs.extend(cell.runs.iter().cloned());
-        self.units.extend(cell.units.iter().map(|u| Unit {
+    fn cell(&mut self, cell: Rendered) {
+        self.runs.extend(cell.runs);
+        self.units.extend(cell.units.into_iter().map(|u| Unit {
             col: u.col + self.col,
-            ..u.clone()
+            ..u
         }));
         self.col += cell.width;
     }
