@@ -385,9 +385,12 @@ impl<'a> Builder<'a> {
         self.options.block_modes.get(id).copied()
     }
 
-    /// The drawing the options give the code block `id`, if any.
+    /// The rows of the drawing the options give the code block `id`, if any.
     pub fn drawing(&self, id: &str) -> Option<std::sync::Arc<pathlamp_draw::TextDrawing>> {
-        self.options.drawings.get(id).cloned()
+        match self.options.drawings.get(&id.into())? {
+            crate::Drawing::Text(rows) => Some(std::sync::Arc::clone(rows)),
+            crate::Drawing::Picture(_) => None,
+        }
     }
 
     /// Whether the lines of a source or text document are wrapped
@@ -816,6 +819,7 @@ impl<'a> Builder<'a> {
             source: self.range(start, end.max(start)),
             block: block.to_string(),
             row: None,
+            picture: None,
         });
         self.units.push(all_units);
     }
@@ -900,6 +904,7 @@ impl<'a> Builder<'a> {
             source: self.range(start, end.max(start)),
             block: block.to_string(),
             row: None,
+            picture: None,
         });
         self.units.push(units);
     }

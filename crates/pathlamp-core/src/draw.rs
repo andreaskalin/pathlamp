@@ -35,7 +35,9 @@ use std::sync::{Arc, OnceLock};
 
 use pathlamp_command::Registry;
 use pathlamp_draw::{Glyphs, NotDrawn, Role, TextDrawing, mermaid_text};
-use pathlamp_layout::{self as layout, BlockId, LayoutOptions, code_lines, code_rooms};
+use pathlamp_layout::{
+    self as layout, BlockId, LayoutOptions, PictureSize, code_lines, code_rooms,
+};
 use pathlamp_model::{Block, BlockKind, Document, DocumentKind};
 use pathlamp_text::{AmbiguousWidth, WidthOptions};
 use serde_json::{Value, json};
@@ -59,6 +61,10 @@ const KEPT: usize = 8;
 
 /// What a worker calls before it draws; a test holds it.
 type Hold = Arc<dyn Fn() + Send + Sync>;
+
+/// The size of the picture of the formula in TeX, if there is one: what a
+/// test gives in the place of whoever draws formulas.
+type Pictures = Arc<dyn Fn(&str) -> Option<PictureSize> + Send + Sync>;
 
 /// What a worker has while it draws: the hook to call first, and what its
 /// thread is counted by.
@@ -133,6 +139,7 @@ struct Diagrams {
 pub(crate) struct Drawings {
     of: HashMap<String, Diagrams>,
     hold: Option<Hold>,
+    pictures: Option<Pictures>,
     /// Held by every worker for as long as its thread draws.
     threads: Arc<()>,
 }
@@ -389,6 +396,14 @@ impl Drawings {
     pub(crate) fn hold(&mut self, hook: impl Fn() + Send + Sync + 'static) {
         self.hold = Some(Arc::new(hook));
     }
+
+    /// Sets what gives the formulas their pictures.
+    pub(crate) fn set_pictures(
+        &mut self,
+        of: impl Fn(&str) -> Option<PictureSize> + Send + Sync + 'static,
+    ) {
+        self.pictures = Some(Arc::new(of));
+    }
 }
 
 impl Diagrams {
@@ -479,7 +494,7 @@ impl Diagrams {
             };
             match self.texts[*at].shown(Size { width, glyphs }) {
                 Ok(Some(drawing)) => {
-                    drawn.insert(id.clone(), drawing);
+                    drawn.insert(id.clone().into(), drawing.into());
                 }
                 Ok(None) => {}
                 Err(size) => missing.push((id.clone(), *at, size)),

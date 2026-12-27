@@ -263,7 +263,7 @@ fn drawn_otherwise<'a>(
 ) -> HashSet<&'a str> {
     let ids = had.keys().chain(now.keys());
     ids.filter(|id| had.get(*id) != now.get(*id))
-        .filter_map(|id| id.split('.').next())
+        .filter_map(|id| id.block.split('.').next())
         .collect()
 }
 

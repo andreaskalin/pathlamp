@@ -910,6 +910,22 @@ impl Session {
             .hold(hook);
     }
 
+    /// Has the client be one that shows pictures, and gives each formula
+    /// that is a block, by its TeX, the size of its picture, where `of` has
+    /// one: [`drawings`](Session::drawings) has it from the next time it is
+    /// asked. For a test, until the core draws formulas itself; without it
+    /// no formula is drawn. Not part of the command API.
+    #[doc(hidden)]
+    pub fn set_pictures(
+        &mut self,
+        of: impl Fn(&str) -> Option<pathlamp_layout::PictureSize> + Send + Sync + 'static,
+    ) {
+        self.registry
+            .state_mut::<Drawings>()
+            .expect("the drawing slot is inserted at registration")
+            .set_pictures(of);
+    }
+
     /// Sets a hook that is called on the worker before each search runs,
     /// and before its pattern is compiled there. A test holds a search
     /// with it. Not part of the command API.

@@ -1550,7 +1550,12 @@ pub struct ViewState {
     /// The rooms of a document, by its id, for the tests: no document has
     /// pictures of its own yet.
     rooms: (Option<String>, Vec<Room>),
+    /// The pictures of the formulas, for the tests: none is drawn yet.
+    pictures: Option<Pictures>,
 }
+
+/// The picture of the formula in TeX, if it is there.
+type Pictures = std::sync::Arc<dyn Fn(&str) -> Option<Picture> + Send + Sync>;
 
 /// Where a picture stands in the document area: a room of `cols` by `rows`
 /// cells, as many as the picture has. Column 0 is that of the first
@@ -1629,6 +1634,7 @@ impl Default for ViewState {
             choices: crate::format::Choices::default(),
             paced: crate::drawings::Paced::default(),
             rooms: (None, Vec::new()),
+            pictures: None,
         }
     }
 }
@@ -1647,6 +1653,16 @@ impl ViewState {
     #[doc(hidden)]
     pub fn set_rooms(&mut self, rooms: Vec<Room>) {
         self.rooms = (self.area.id().map(str::to_owned), rooms);
+    }
+
+    /// Gives each formula that is a block, by its TeX, the picture that
+    /// stands in its room, where `of` has one, the same each time it is
+    /// asked. The size of the room is the session's to say
+    /// (`Session::set_pictures`); the room of a formula without a picture is
+    /// empty.
+    #[doc(hidden)]
+    pub fn set_pictures(&mut self, of: impl Fn(&str) -> Option<Picture> + Send + Sync + 'static) {
+        self.pictures = Some(std::sync::Arc::new(of));
     }
 
     /// The rooms of the document in the document area.
@@ -2285,7 +2301,7 @@ impl ViewState {
         let area = &self.area;
         let ids = had.keys().chain(area.drawings.keys());
         if ids
-            .filter(|id| area.opened.has(id))
+            .filter(|id| area.opened.has(&id.block))
             .any(|id| had.get(id) != area.drawings.get(id))
         {
             self.forget_origin_rows();

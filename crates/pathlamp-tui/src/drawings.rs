@@ -159,7 +159,7 @@ impl DocView {
     /// Whether the block `id` is shown as a drawing now, and not as its
     /// source: the one place that decides.
     pub(crate) fn is_a_drawing(&self, id: &str) -> bool {
-        self.options.drawings.contains_key(id)
+        self.options.drawings.contains_key(&id.into())
     }
 
     /// The columns of the bottom of the frame on layout line `index`, when

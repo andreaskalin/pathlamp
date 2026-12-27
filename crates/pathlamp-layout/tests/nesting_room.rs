@@ -340,7 +340,9 @@ fn a_drawing_has_its_columns() {
         );
         let drawing = Arc::new(drawing.expect("a drawing"));
         let mut options = LayoutOptions::default();
-        options.drawings.insert(id, Arc::clone(&drawing));
+        options
+            .drawings
+            .insert(id.into(), Arc::clone(&drawing).into());
         let laid = lay(&doc, width, &options);
         assert_before(&doc, &laid, drawn, what);
         let shown = texts(&laid);

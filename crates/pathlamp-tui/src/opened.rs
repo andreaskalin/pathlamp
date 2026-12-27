@@ -70,7 +70,7 @@ impl Opened {
     /// open.
     pub(crate) fn closed(&self, drawings: &Drawings) -> Drawings {
         let mut closed = drawings.clone();
-        closed.retain(|id, _| !self.has(id));
+        closed.retain(|id, _| !self.has(&id.block));
         closed
     }
 
@@ -296,7 +296,7 @@ impl DocView {
     pub(crate) fn top_kept(&self, looked: &Looked, top: usize, rows: usize) -> Option<usize> {
         let id = looked.led.as_ref()?;
         let block = &self.layout.lines.get(self.cursor)?.block;
-        if block != id || !self.drawings.contains_key(id) {
+        if block != id || !self.drawings.contains_key(&id.as_str().into()) {
             return None;
         }
         let on_screen = |row: usize| (top..top + rows).contains(&row);
@@ -308,7 +308,8 @@ impl DocView {
     /// in is drawn again: as far down in the frame as it is now.
     fn row_when_drawn(&self) -> Option<usize> {
         let row = self.layout.lines.get(self.cursor)?;
-        let opened = self.opened.has(&row.block) && self.drawings.contains_key(&row.block);
+        let opened =
+            self.opened.has(&row.block) && self.drawings.contains_key(&row.block.as_str().into());
         if !opened || markup_only(row) {
             return None;
         }
