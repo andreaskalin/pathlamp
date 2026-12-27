@@ -1,29 +1,24 @@
-//! What comrak is not given as markup, because a small text of it takes very
-//! much memory or time: the marks of a line past [`MARKS`] of them, and tables
-//! whose rows miss more than [`MISSING_CELLS`] cells.
+//! What comrak is not given, because a small text of it takes very much memory
+//! or time: more than [`MARKS`] marks on a line, and tables whose rows miss
+//! more than [`MISSING_CELLS`] cells.
 //!
 //! comrak looks at all the `>` ahead again at each `>` of a line, and every
 //! later line walks through all the blocks that are open. It fills every row
 //! of a table up to the columns of the header, at about 170 bytes a cell; its
 //! own limit on that never counts in 0.55.
 //!
-//! [`find`] looks at the text once, before comrak does. For a mark past the
-//! limit it gives the place of one byte that has to be something else. That
-//! byte gets a stand-in ([`StandIns`]), a byte that means nothing in markdown
-//! and that the text does not have, so all lengths and places stay as they
-//! are, and what comrak makes of it is turned back in the spans. Code and HTML
-//! are read from the source by their places, and nothing is changed there.
-//!
-//! A table past the limit is given to comrak with one column, which misses no
-//! cell: its header without pipes, and `---|` under it. So it ends where it
-//! would, and its lines are shown from the source, as they are written. Not
-//! everything that looks like a table is one, so comrak reads the text twice:
-//! first a [`draft`], of which only the lines of its tables are asked.
+//! [`find`] looks at the text once, before comrak does. A text whose tables
+//! miss too many cells is not given to comrak at all: it is shown as its
+//! source. For a mark past the limit [`find`] gives the place of one byte that
+//! has to be something else. That byte gets a stand-in ([`StandIns`]), a byte
+//! that means nothing in markdown and that the text does not have, so all
+//! lengths and places stay as they are, and what comrak makes of it is turned
+//! back in the spans. Code and HTML are read from the source by their places,
+//! and nothing is changed there.
 
 use crate::prefix::Walk;
-use pathlamp_model::{Block, BlockKind, Document, Span};
+use pathlamp_model::{Document, Span};
 use std::borrow::Cow;
-use std::ops::Range;
 
 /// The marks of a line (`>`, `-`, `1.`, `[^a]:`) that open or go on with a
 /// block; two columns of indent count as one, so a list indented by four
@@ -36,87 +31,8 @@ const MARKS: usize = 16;
 /// together: how many more there would be if every row had as many as its
 /// header. Only cells that are not written count, so a complete table never
 /// comes near this, however large it is. It is the limit comrak has in later
-/// versions, about 85 MB of its tree. A table that would go past it is text.
+/// versions, about 85 MB of its tree.
 pub(crate) const MISSING_CELLS: usize = 500_000;
-
-/// What is found in a text.
-#[derive(Debug, Default)]
-pub(crate) struct Found {
-    /// The first byte of each mark that is text.
-    pub(crate) marks: Vec<usize>,
-    /// The delimiter rows of the tables past the limit, and all others among
-    /// the same lines, in their order.
-    pub(crate) delimiters: Vec<Delimiter>,
-}
-
-/// A line that looks like the one under the header of a table.
-#[derive(Debug)]
-pub(crate) struct Delimiter {
-    /// The row, without marks and blanks around it.
-    pub(crate) own: Range<usize>,
-    pub(crate) cells: usize,
-    /// The line above, `None` if it is empty.
-    above: Option<Above>,
-    fit: Fit,
-}
-
-impl Delimiter {
-    /// Whether the line above has as many cells for certain.
-    fn has_same_cells(&self) -> bool {
-        self.above
-            .as_ref()
-            .is_some_and(|line| line.cells == self.cells && !line.has_label)
-    }
-}
-
-/// Whether the line above a delimiter row has as many cells.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Fit {
-    Yes,
-    /// Only if comrak reads what is before its first pipe as a cell.
-    WithOneMore,
-    No,
-}
-
-/// A line that is not empty, for the one under it.
-#[derive(Debug, Clone)]
-struct Above {
-    line: Range<usize>,
-    /// Where its marks end.
-    row: usize,
-    cells: usize,
-    is_delimiter: bool,
-    /// Whether it starts with a pipe, but for what can be the start of its
-    /// text: a lazy line has its indent as a cell, and marks can be text.
-    is_indented: bool,
-    /// Whether a pipe is in the label of a footnote at its start, which can
-    /// be text and then has cells too.
-    has_label: bool,
-}
-
-impl Above {
-    /// Whether it has `cells` cells.
-    fn fit(&self, cells: usize) -> Fit {
-        // For one with a label it is looked at again, when it is known what
-        // is text (see `Ctx::find_written` in `crate::blocks`).
-        if self.cells == cells || self.has_label {
-            Fit::Yes
-        } else if self.is_indented && self.cells + 1 == cells {
-            Fit::WithOneMore
-        } else {
-            Fit::No
-        }
-    }
-}
-
-/// A table that is shown as it is written.
-#[derive(Debug)]
-pub(crate) struct Written {
-    /// The text of its header line, behind what blocks around it take off.
-    pub(crate) header: Range<usize>,
-    /// The row under it, as in [`Delimiter`].
-    pub(crate) delimiter: Range<usize>,
-}
 
 /// Lines that can be rows of one table: none of them but the first ends a
 /// table before it. Every line after a delimiter row counts as a row of the
@@ -127,83 +43,13 @@ struct Run {
     /// the same.
     quotes: usize,
     columns: usize,
-    missing: usize,
-    delimiters: Vec<Delimiter>,
 }
 
-impl Run {
-    /// Adds `line`, which is at `start`, has `head` at its start and is
-    /// under `above`.
-    fn push(&mut self, line: &str, start: usize, head: &Head, above: Option<Above>) -> Above {
-        let row = &line[head.end..];
-        let at = start + head.end;
-        let cells = cells(row);
-        let delimiter = delimiter(row).filter(|_| !head.is_past);
-        let is_delimiter = delimiter.is_some();
-        if let Some(own) = delimiter {
-            if cells > 1 {
-                self.columns = self.columns.max(cells);
-            }
-            self.delimiters.push(Delimiter {
-                own: at + own.start..at + own.end,
-                cells,
-                fit: above.as_ref().map_or(Fit::No, |above| above.fit(cells)),
-                above,
-            });
-        }
-        let missing = self.columns.saturating_sub(cells);
-        self.missing = self.missing.saturating_add(missing);
-        Above {
-            line: start..start + line.len(),
-            row: at,
-            cells,
-            is_delimiter,
-            is_indented: head.is_indented && row.starts_with('|'),
-            has_label: line[..head.end].contains('|'),
-        }
-    }
-}
-
-impl Found {
-    /// Ends `run` in a document that misses `missing` cells before it, and
-    /// gives how many it misses with it.
-    fn end(&mut self, run: Run, missing: usize, most_missing: usize) -> usize {
-        let with = missing.saturating_add(run.missing);
-        if with <= most_missing {
-            return with;
-        }
-        self.delimiters.extend(run.delimiters);
-        missing
-    }
-
-    pub(crate) fn is_empty(&self) -> bool {
-        self.marks.is_empty() && self.delimiters.is_empty()
-    }
-}
-
-/// Whether a table of `doc`, a markdown document, is shown as text because
-/// too many of its cells are missing.
-pub fn has_table_as_text(doc: &Document) -> bool {
-    let read = readable(doc.text.text());
+/// Whether `doc`, a markdown document, is shown as its source because its
+/// tables miss too many cells.
+pub fn misses_too_many_cells(doc: &Document) -> bool {
     let from = doc.front_matter.map_or(0, |matter| matter.end.offset);
-    let mut found = find(&read, from, MISSING_CELLS).delimiters;
-    found.retain(|row| row.cells > 1 && row.fit != Fit::No);
-    !found.is_empty() && has_paragraph_of(&doc.blocks, &found)
-}
-
-/// Whether one of the tables of `delimiters` is a paragraph in `blocks`.
-fn has_paragraph_of(blocks: &[Block], delimiters: &[Delimiter]) -> bool {
-    blocks.iter().any(|block| {
-        let (start, end) = (block.source.start.offset, block.source.end.offset);
-        // The next one whose row is on a line after the paragraph's first.
-        let next = delimiters.partition_point(|row| row.own.start <= start);
-        let is_it = |row: &Delimiter| {
-            let header = row.above.as_ref().map(|above| &above.line);
-            header.is_some_and(|line| line.contains(&start)) && row.own.start < end
-        };
-        block.kind == BlockKind::Paragraph && delimiters.get(next).is_some_and(is_it)
-            || has_paragraph_of(&block.children, delimiters)
-    })
+    find(&readable(doc.text.text()), from, MISSING_CELLS).is_none()
 }
 
 /// `text` without NUL, which comrak would make longer: a space is in its
@@ -216,12 +62,12 @@ pub(crate) fn readable(text: &str) -> Cow<'_, str> {
     }
 }
 
-/// What has to be hidden from comrak in `text`, from the byte `from` on, the
-/// end of the front matter, if its tables may miss `most_missing` cells.
-pub(crate) fn find(text: &str, from: usize, most_missing: usize) -> Found {
-    let mut found = Found::default();
-    let (mut run, mut missing) = (Run::default(), 0);
-    let mut above = None;
+/// The first byte of each mark in `text` that is past the limit, from the byte
+/// `from` on, the end of the front matter. `None` if the tables of the text
+/// miss more than `most_missing` cells.
+pub(crate) fn find(text: &str, from: usize, most_missing: usize) -> Option<Vec<usize>> {
+    let mut marks = Vec::new();
+    let (mut run, mut missing) = (Run::default(), 0_usize);
     let mut start = from;
     while start < text.len() {
         let rest = &text[start..];
@@ -229,7 +75,7 @@ pub(crate) fn find(text: &str, from: usize, most_missing: usize) -> Found {
         let ending = &rest[line.len()..];
         let head = head(line, start == 0);
         if head.is_past {
-            found.marks.push(start + head.end);
+            marks.push(start + head.end);
         }
         let row = &line[head.end..];
         // comrak can read the last line otherwise if it has no ending.
@@ -237,18 +83,22 @@ pub(crate) fn find(text: &str, from: usize, most_missing: usize) -> Found {
             && (head.has_block || !head.is_past && starts_block(row))
             || row.is_empty() && !head.has_block;
         if ends_table || head.quotes != run.quotes {
-            missing = found.end(std::mem::take(&mut run), missing, most_missing);
-            run.quotes = head.quotes;
+            run = Run {
+                quotes: head.quotes,
+                columns: 0,
+            };
         }
-        above = if ends_table && row.is_empty() {
-            None
-        } else {
-            Some(run.push(line, start, &head, above))
-        };
+        let cells = cells(row);
+        if cells > 1 && !head.is_past && is_delimiter(row) {
+            run.columns = run.columns.max(cells);
+        }
+        missing = missing.saturating_add(run.columns.saturating_sub(cells));
+        if missing > most_missing {
+            return None;
+        }
         start += line.len() + if ending.starts_with("\r\n") { 2 } else { 1 };
     }
-    found.end(run, missing, most_missing);
-    found
+    Some(marks)
 }
 
 /// Whether `row`, a line without its marks, starts a block that ends any table
@@ -289,107 +139,22 @@ fn starts_block(row: &str) -> bool {
     is_heading() || is_fence() || is_html()
 }
 
-/// `text`, in which the marks have their stand-ins, as comrak is to read it:
-/// with one column in the tables `written`, and a stand-in in every other of
-/// `delimiters` that has as many cells as the line above. One with other cells
-/// is left: comrak looks for no table in the rest of its paragraph.
-pub(crate) fn narrow(
-    text: &str,
-    delimiters: &[Delimiter],
-    written: &[Written],
-    stand_ins: &StandIns,
-) -> String {
-    let others = delimiters
-        .iter()
-        .filter(|row| row.cells > 1 && row.has_same_cells())
-        .map(|row| row.own.start);
-    let pipes = written.iter().flat_map(|table| {
-        let start = table.header.start;
-        pipes(&text[table.header.clone()]).map(move |at| start + at)
-    });
-    let mut bytes = stand_ins.put_in(text, others.chain(pipes)).into_bytes();
-    // After the headers: a line can be one and a delimiter row.
-    for table in written {
-        let Range { start, end } = table.delimiter;
-        bytes[start..end - 1].fill(b'-');
-        bytes[end - 1] = b'|';
-    }
-    String::from_utf8(bytes).expect("a delimiter row is ASCII")
-}
-
-/// `text` for comrak to say where the tables of `delimiters` are, without
-/// the cost of them: each delimiter row has at most four cells here. It has as
-/// many as the line above if it does in `text`, and not as many if not, so
-/// comrak makes the same tables. Only the lines are where they are in `text`.
-pub(crate) fn draft(text: &str, delimiters: &[Delimiter]) -> String {
-    let mut out = String::with_capacity(text.len());
-    let mut done = 0;
-    // The cells the last delimiter row has here.
-    let mut last = 1;
-    for row in delimiters {
-        // The cells the line above has here, if it has none more.
-        let mut above = 1;
-        match &row.above {
-            Some(line) if line.is_delimiter => above = last,
-            Some(line) => {
-                // The first pipe stays if there can be a cell before it.
-                let first = line.row + usize::from(line.is_indented);
-                out.push_str(&text[done..first]);
-                done = first;
-                for at in pipes(&text[line.row..line.line.end]).map(|at| line.row + at) {
-                    if at >= first {
-                        out.push_str(&text[done..at]);
-                        out.push('{');
-                        done = at + 1;
-                    }
-                }
-            }
-            None => {}
-        }
-        last = match row.fit {
-            Fit::Yes => above,
-            Fit::WithOneMore if above < 4 => above + 1,
-            _ if above > 2 => 1,
-            _ => above + 2,
-        };
-        out.push_str(&text[done..row.own.start]);
-        out.push_str(if text[row.own.clone()].starts_with('|') {
-            "|"
-        } else {
-            ""
-        });
-        out.push_str(&"-|".repeat(last));
-        done = row.own.end;
-    }
-    out.push_str(&text[done..]);
-    out
-}
-
 /// How many cells `row` has if it is a row of a table, as comrak counts them:
 /// a pipe with a backslash before it is always text.
-pub(crate) fn cells(row: &str) -> usize {
+fn cells(row: &str) -> usize {
     let row = row.trim_end_matches(TABLE_BLANKS);
-    let inner = row.strip_prefix('|').unwrap_or(row);
-    1 + pipes(inner).filter(|at| at + 1 < inner.len()).count()
+    let bytes = row.strip_prefix('|').unwrap_or(row).as_bytes();
+    let is_between = |&at: &usize| {
+        bytes[at] == b'|' && at + 1 < bytes.len() && (at == 0 || bytes[at - 1] != b'\\')
+    };
+    1 + (0..bytes.len()).filter(is_between).count()
 }
 
-/// The pipes in `row` that are between cells.
-fn pipes(row: &str) -> impl Iterator<Item = usize> {
-    let bytes = row.as_bytes();
-    (0..bytes.len()).filter(|&at| bytes[at] == b'|' && (at == 0 || bytes[at - 1] != b'\\'))
-}
-
-/// Where in `row`, a line without its marks, a delimiter row of a table is, if
-/// it is made of the characters of one. A line of dashes alone is none, as it
-/// is the underline of a heading first.
-fn delimiter(row: &str) -> Option<Range<usize>> {
-    let marks = ['|', '-', ':'];
-    let is_one = row.contains('-')
-        && row.contains(|c| !matches!(c, '-' | ' ' | '\t'))
-        && row
-            .chars()
-            .all(|c| marks.contains(&c) || TABLE_BLANKS.contains(&c));
-    (is_one).then(|| row.find(marks).unwrap_or(0)..row.trim_end_matches(TABLE_BLANKS).len())
+/// Whether `row`, a line without its marks, is made of the characters of the
+/// row under the header of a table.
+fn is_delimiter(row: &str) -> bool {
+    let is_own = |c| matches!(c, '|' | '-' | ':') || TABLE_BLANKS.contains(&c);
+    row.contains('-') && row.chars().all(is_own)
 }
 
 /// What comrak takes for blanks in a row of a table.
@@ -407,9 +172,6 @@ struct Head {
     /// Whether the line has a mark of another kind, or is a thematic break
     /// behind its marks: a new block, which ends any table before it.
     has_block: bool,
-    /// Whether there are blanks that are no mark's own, or a mark is not
-    /// `>`: part of it can be the start of a lazy line's text.
-    is_indented: bool,
 }
 
 /// The marks at the start of `line`.
@@ -420,7 +182,6 @@ fn head(line: &str, is_first: bool) -> Head {
         is_past: false,
         quotes: 0,
         has_block: false,
-        is_indented: false,
     };
     let mut count = 0;
     // No thematic break starts before this byte.
@@ -429,7 +190,6 @@ fn head(line: &str, is_first: bool) -> Head {
         let indent = walk.indent();
         walk.advance(indent);
         head.end = walk.at;
-        head.is_indented |= indent > 0 || head.has_block;
         let rest = walk.rest();
         if walk.at >= no_break {
             let (len, is_break) = thematic_break(rest);
@@ -535,18 +295,17 @@ pub(crate) struct StandIns {
 }
 
 impl StandIns {
-    /// Stand-ins for the bytes of `text` that `found` needs one for, one for
-    /// each different byte. `None` if the text has too many of the candidates
-    /// itself.
-    pub(crate) fn new(text: &str, found: &Found) -> Option<Self> {
+    /// Stand-ins for the bytes of `text` at `places`, one for each different
+    /// byte. `None` if the text has too many of the candidates itself.
+    pub(crate) fn new(text: &str, places: &[usize]) -> Option<Self> {
+        if places.is_empty() {
+            return Some(StandIns { pairs: Vec::new() });
+        }
         let used = bytes_shown(text);
         let mut free = candidates().filter(|&b| !used[usize::from(b)]);
-        let rows = found.delimiters.iter().map(|row| row.own.start);
-        let places = found.marks.iter().copied().chain(rows);
-        let bytes = places.map(|at| char::from(text.as_bytes()[at]));
-        let pipe = (!found.delimiters.is_empty()).then_some('|');
         let mut pairs: Vec<(char, char)> = Vec::new();
-        for own in bytes.chain(pipe) {
+        for &at in places {
+            let own = char::from(text.as_bytes()[at]);
             if pairs.iter().all(|pair| pair.1 != own) {
                 pairs.push((char::from(free.next()?), own));
             }
@@ -554,10 +313,10 @@ impl StandIns {
         Some(StandIns { pairs })
     }
 
-    /// `text` with stand-ins for its bytes at `places`.
-    pub(crate) fn put_in(&self, text: &str, places: impl IntoIterator<Item = usize>) -> String {
+    /// `text` with the stand-ins for its bytes at `places`.
+    pub(crate) fn put_in(&self, text: &str, places: &[usize]) -> String {
         let mut bytes = text.as_bytes().to_vec();
-        for at in places {
+        for &at in places {
             let own = char::from(bytes[at]);
             if let Some(pair) = self.pairs.iter().find(|pair| pair.1 == own) {
                 bytes[at] = pair.0 as u8;
@@ -627,6 +386,7 @@ mod tests {
     use super::*;
     use crate::parse;
     use comrak::nodes::NodeValue;
+    use pathlamp_model::{Block, BlockKind};
     use pathlamp_text::TextStore;
     use proptest::prelude::*;
 
@@ -797,19 +557,16 @@ mod tests {
         })
     }
 
-    /// How many cells comrak fills the rows of `md` up with, if it is given it.
-    fn filled(md: &str, most_missing: usize) -> usize {
+    /// How many cells comrak fills the rows of `md` up with.
+    fn filled(md: &str) -> usize {
         let store = TextStore::from_bytes(md.as_bytes());
-        let mut ctx = crate::blocks::Ctx::new(&store);
-        let mut read = ctx.read.to_string();
         let from = crate::blocks::blocks_within(&store, usize::MAX).front_matter;
         let from = from.map_or(0, |matter| matter.end.offset);
+        let mut read = readable(md).into_owned();
         read.replace_range(..from, &" ".repeat(from));
-        let found = find(&read, from, most_missing);
-        if !found.is_empty() {
-            let stand_ins = StandIns::new(&read, &found).expect("a free character");
-            read = ctx.hide(&read, found, stand_ins);
-        }
+        let marks = find(&read, from, usize::MAX).expect("no limit");
+        let stand_ins = StandIns::new(&read, &marks).expect("a free character");
+        let read = stand_ins.put_in(&read, &marks);
         let arena = comrak::Arena::new();
         let root = comrak::parse_document(&arena, &read, &crate::options());
         root.descendants()
@@ -848,7 +605,7 @@ mod tests {
             let whole = crate::blocks::blocks_within(&store, usize::MAX);
             prop_assert_eq!(parsed.front_matter, whole.front_matter);
             if parsed.blocks == whole.blocks {
-                let filled = filled(&md, most_missing);
+                let filled = filled(&md);
                 prop_assert!(filled <= most_missing, "{filled} in {md:?}");
                 return Ok(());
             }

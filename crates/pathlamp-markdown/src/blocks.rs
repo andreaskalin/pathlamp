@@ -9,7 +9,7 @@ use comrak::{Arena, Node};
 use pathlamp_model::{AlertKind, Alignment, Block, BlockKind, Span, SpanKind};
 use pathlamp_text::{Pos, PosSpec, Range, TextStore, WidthOptions, byte_order_mark_len, width_of};
 
-use crate::limit::{self, Delimiter, Found, StandIns, Written};
+use crate::limit::{self, StandIns};
 use crate::prefix::{Container, prefix};
 use crate::{MAX_DEPTH, options};
 
@@ -45,15 +45,20 @@ pub(crate) fn blocks_within(text: &TextStore, most_missing: usize) -> Parsed {
         start: ctx.pos(matter.start),
         end: ctx.pos(matter.end),
     });
-    let found = limit::find(&input, from, most_missing);
-    if !found.is_empty() {
-        let Some(stand_ins) = StandIns::new(&input, &found) else {
-            return Parsed {
-                blocks: ctx.as_code(from),
-                front_matter,
-            };
+    let marks = limit::find(&input, from, most_missing);
+    let stand_ins = marks
+        .as_ref()
+        .and_then(|marks| StandIns::new(&input, marks));
+    let (Some(marks), Some(stand_ins)) = (marks, stand_ins) else {
+        return Parsed {
+            blocks: ctx.as_code(from),
+            front_matter,
         };
-        input = ctx.hide(&input, found, stand_ins);
+    };
+    if !marks.is_empty() {
+        input = stand_ins.put_in(&input, &marks);
+        ctx.read = stand_ins.put_in(&ctx.read, &marks).into();
+        ctx.stand_ins = Some(stand_ins);
     }
     let arena = Arena::new();
     let root = comrak::parse_document(&arena, &input, &options());
@@ -247,19 +252,6 @@ fn widths_len(node: Node<'_>) -> usize {
     }
 }
 
-/// The lines of the table `node`, `None` for another node. They are counted
-/// from its last one: below link definitions with a line of `---` under them,
-/// comrak starts a table on too early a line.
-fn table_lines(node: Node<'_>) -> Option<std::ops::Range<usize>> {
-    let ast = node.data();
-    if !matches!(ast.value, NodeValue::Table(_)) {
-        return None;
-    }
-    // Besides the rows there is the line under the header.
-    let last = ast.sourcepos.end.line;
-    Some(last.checked_sub(node.children().count())?..last + 1)
-}
-
 /// The most cells without text at the ends of a table's rows, for each byte
 /// of the table, that its rows are filled up with. A header of very many
 /// columns over very many rows `|x` is a small file that misses their
@@ -334,8 +326,6 @@ pub(crate) struct Ctx<'t> {
     pub(crate) read: Cow<'t, str>,
     /// What stands for the bytes that are hidden from comrak, if any are.
     pub(crate) stand_ins: Option<StandIns>,
-    /// The tables that are shown as they are written, in their order.
-    written: Vec<Written>,
     /// The last position given: the next is counted on from there.
     known: Cell<Pos>,
     /// The escaped pipes of the text, found once for all table cells (see
@@ -356,7 +346,6 @@ impl<'t> Ctx<'t> {
             text,
             read: limit::readable(text.text()),
             stand_ins: None,
-            written: Vec::new(),
             known: Cell::new(Pos {
                 offset: 0,
                 line: 1,
@@ -364,91 +353,6 @@ impl<'t> Ctx<'t> {
             }),
             pipes: OnceCell::new(),
         }
-    }
-
-    /// `input` as comrak is to read it for what is `found` in it; [`Ctx::read`]
-    /// is made so too.
-    pub(crate) fn hide(&mut self, input: &str, found: Found, stand_ins: StandIns) -> String {
-        let marks = || found.marks.iter().copied();
-        let mut input = stand_ins.put_in(input, marks());
-        let mut read = stand_ins.put_in(&self.read, marks());
-        if !found.delimiters.is_empty() {
-            self.find_written(&input, &found.delimiters);
-            let narrow = |text| limit::narrow(text, &found.delimiters, &self.written, &stand_ins);
-            (input, read) = (narrow(&input), narrow(&read));
-        }
-        self.read = read.into();
-        self.stand_ins = Some(stand_ins);
-        input
-    }
-
-    /// Finds which of `rows`, rows as under the header of a table in `input`,
-    /// comrak makes a table of. The lines of the others are text.
-    fn find_written(&mut self, input: &str, rows: &[Delimiter]) {
-        let arena = Arena::new();
-        let draft = limit::draft(input, rows);
-        let root = comrak::parse_document(&arena, &draft, &options());
-        for node in root.descendants() {
-            let Some(lines) = table_lines(node) else {
-                continue;
-            };
-            let (start, end) = self.line_bytes(lines.start + 1);
-            let next = rows.partition_point(|row| row.own.start < start);
-            let Some(row) = rows.get(next).filter(|row| row.own.start < end) else {
-                continue;
-            };
-            let line = self.read_line(lines.start);
-            let prefix = prefix(line, lines.start, &self.around(node));
-            let text = " ".repeat(prefix.spaces) + &line[prefix.len..];
-            if row.cells > 1 && limit::cells(&text) == row.cells {
-                let first = self.line_bytes(lines.start).0;
-                self.written.push(Written {
-                    header: first + prefix.len..first + line.len(),
-                    delimiter: row.own.clone(),
-                });
-            }
-        }
-    }
-
-    /// The table `node` as a paragraph of its lines as they are written, if
-    /// it is one of those. Nothing in them is markup, and the line endings
-    /// are hard breaks, so that the rows are not joined.
-    fn written_table(&self, node: Node<'_>) -> Option<Block> {
-        let lines = table_lines(node)?;
-        let (start, end) = self.line_bytes(lines.start + 1);
-        let next = self
-            .written
-            .partition_point(|table| table.delimiter.start < start);
-        self.written
-            .get(next)
-            .filter(|table| table.delimiter.start < end)?;
-        let around = self.around(node);
-        let mut spans = Vec::new();
-        for line in lines.clone() {
-            let read = self.read_line(line);
-            let prefix = prefix(read, line, &around);
-            let (first, next) = self.line_bytes(line);
-            let end = first + read.len();
-            let start = (first + prefix.len + prefix.indent).min(end);
-            let (start, end) = self.on_characters((start, end));
-            let raw = self.text.text()[start..end].trim_end_matches([' ', '\t']);
-            let range = |start, end| Range {
-                start: self.pos(start),
-                end: self.pos(end),
-            };
-            let text = range(start, start + raw.len());
-            spans.push(Span::new(SpanKind::Text, text, limit::readable(raw)));
-            if line + 1 < lines.end {
-                spans.push(Span::line_break(range(end, next), true));
-            }
-        }
-        let source = Range {
-            start: spans.first()?.source.start,
-            end: spans.last()?.source.end,
-        };
-        let mut block = Block::new(BlockKind::Paragraph, source);
-        block.spans = spans;
-        Some(block)
     }
 
     /// The text from the byte `from` on, a front matter's end or 0, as one
@@ -518,11 +422,6 @@ impl<'t> Ctx<'t> {
     /// The block for `node`, or `None` for a node that is not a block of
     /// the model (inline nodes, front matter, and so on).
     fn block(&self, node: Node<'_>, parent: Range) -> Option<Block> {
-        if !self.written.is_empty()
-            && let Some(block) = self.written_table(node)
-        {
-            return Some(block);
-        }
         let ast = node.data.borrow();
         let kind = match &ast.value {
             NodeValue::Heading(h) => BlockKind::Heading { level: h.level },

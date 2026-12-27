@@ -115,11 +115,12 @@
 //! # Limit on the cells that tables miss
 //!
 //! Every short row of a table is filled up, so a table takes the product of
-//! its columns and rows. A table that would take the cells missing in the
-//! document past 500 000 is a paragraph instead: its lines as they are
-//! written, with nothing in them read as markup and a hard break after each.
-//! [`has_table_as_text`] says that there is one. Cells that are written do not
-//! count, so a complete table of any size is a table.
+//! its columns and rows. A document whose tables miss more than 500 000 cells
+//! is one block of `code` instead, everything behind the front matter as it is
+//! written, and [`misses_too_many_cells`] says so. Cells that are written do
+//! not count, so complete tables of any size are tables. They are counted
+//! before the text is parsed: a line after a table counts as a row of it unless it
+//! ends a table for certain, and a table in a fence counts too.
 //!
 //! # Nesting cap
 //!
@@ -138,7 +139,7 @@ mod outline;
 mod places;
 mod prefix;
 pub use inlines::MAX_SPAN_DEPTH;
-pub use limit::has_table_as_text;
+pub use limit::misses_too_many_cells;
 pub use outline::{Heading, Slugger, outline};
 
 use comrak::Options;
