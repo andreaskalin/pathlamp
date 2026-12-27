@@ -480,6 +480,8 @@ All terminal knowledge lives in `pathlamp-term`.
 Test builds have a hidden flag `--debug-panic`, which panics after
 entering the terminal. It exists to test the restore routine and is
 compiled only with the `debug-hooks` feature.
+In debug builds the variable `PATHLAMP_DEBUG_PICTURE` puts one picture on the
+screen, for the tests of the real program.
 
 Support tiers:
 
