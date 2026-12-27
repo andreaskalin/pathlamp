@@ -428,7 +428,13 @@ pub(crate) fn clear(session: &mut Session) {
 
 #[cfg(test)]
 mod tests {
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    use serde_json::{Value, json};
+
     use super::*;
+    use crate::Size;
 
     /// A view of the searches of a session that is told of each at once.
     #[derive(Default)]
@@ -530,5 +536,66 @@ mod tests {
             assert_eq!(searches.update(Some("3")), ["1", "3"], "{by_prompt}");
             assert_eq!(searches.abort(), ["1"], "{by_prompt}");
         }
+    }
+
+    /// Far down a document a search into a drawn block, the clear and the
+    /// switch to the text as written and back measure that block alone.
+    #[test]
+    fn only_the_block_that_is_opened_or_closed_is_measured() {
+        let text = |n: usize| match n {
+            1500 => "```mermaid\nflowchart TD\n    a[Alpha] --> b[Beta]\n```\n\n".to_owned(),
+            _ => format!("item {n}\n\n"),
+        };
+        let text: String = (0..2000).map(text).collect();
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("doc.md");
+        std::fs::write(&path, text).unwrap();
+        let mut session = Session::with_extensions(&[crate::register]);
+        let (width, height) = (40, 12);
+        view_state(&mut session).attach(Size { width, height });
+        let measured = Arc::new(AtomicUsize::new(0));
+        let told = Arc::clone(&measured);
+        let area = view_state(&mut session).area_mut();
+        area.measure_probe = Some(Arc::new(move |pieces| {
+            told.fetch_add(pieces.len(), Ordering::Relaxed);
+        }));
+        let run = |session: &mut Session, method: &str, params: Value| {
+            session.dispatch(method, params).unwrap();
+            crate::opened::clear(session);
+            crate::view::follow(session);
+        };
+        run(&mut session, "doc.open", json!({"path": path}));
+        run(
+            &mut session,
+            "search.start",
+            json!({"pattern": "item 1505"}),
+        );
+        run(&mut session, "search.accept", json!({}));
+        let (document, width, options) = {
+            let area = view_state(&mut session).area();
+            let shown = area.document_shown().unwrap();
+            (shown, area.text_width, area.options.width)
+        };
+        let glyphs = view_state(&mut session).glyphs;
+        let drawings = session.all_drawings(&document, width, options, glyphs);
+        assert_eq!(drawings.len(), 1, "the premise");
+        view_state(&mut session).set_drawings(drawings);
+        assert!(measured.swap(0, Ordering::Relaxed) > 1500, "the premise");
+
+        run(&mut session, "search.start", json!({"pattern": "Beta"}));
+        assert!(view_state(&mut session).area().options.drawings.is_empty());
+        run(&mut session, "search.clear", json!({}));
+        assert_eq!(view_state(&mut session).area().options.drawings.len(), 1);
+        run(&mut session, "search.next", json!({}));
+        let few = measured.swap(0, Ordering::Relaxed);
+        assert!(few < 200, "{few} pieces measured");
+
+        run(&mut session, "view.format", json!({}));
+        measured.store(0, Ordering::Relaxed);
+        run(&mut session, "search.clear", json!({}));
+        run(&mut session, "view.format", json!({}));
+        assert_eq!(view_state(&mut session).area().options.drawings.len(), 1);
+        let few = measured.load(Ordering::Relaxed);
+        assert!(few < 200, "{few} pieces measured after the switch");
     }
 }
