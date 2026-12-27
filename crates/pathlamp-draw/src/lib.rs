@@ -7,6 +7,7 @@
 //! crate that names a drawing library, and no type of that library is
 //! part of what it offers, so the library can be replaced.
 
+#[cfg(feature = "pictures")]
 mod formula;
 mod mermaid;
 mod stand_in;
@@ -108,5 +109,11 @@ pub fn mermaid_text(source: &str, width: usize, glyphs: Glyphs) -> Result<TextDr
 /// [`NotDrawn::Unsupported`]. A hostile one can take longer than a frame
 /// and much of the stack, so a client calls this in a job.
 pub fn formula_svg(tex: &str, block: bool) -> Result<FormulaSvg, NotDrawn> {
-    formula::svg(tex, block)
+    #[cfg(feature = "pictures")]
+    return formula::svg(tex, block);
+    #[cfg(not(feature = "pictures"))]
+    {
+        let _ = (tex, block);
+        Err(NotDrawn::Unsupported)
+    }
 }

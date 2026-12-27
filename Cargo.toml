@@ -112,6 +112,11 @@ vt100 = "0.16"
 # replaced (docs/research/diagrams-maths-images.md). It has no default
 # features; `measure`, its only one, is unstable and not wanted.
 vt-mermaid = { version = "0.6.1", default-features = false }
+# Formulas as boxes and outlines, for pathlamp-draw alone. This version and
+# no other: what a formula may cost is weighed on the names and numbers of
+# its tree, and the limits were measured with it. `latin-modern` and
+# `emoji` are other fonts under other licences, and stay off (P120).
+mathra = { version = "=1.12.0", default-features = false, features = ["chem"] }
 # Windows only, in pathlamp-platform: the shell's `open` (`ShellExecuteW`)
 # for `spawn::shell_open`, and COM initialised for it. Already in the
 # tree through crossterm; the same version, so there is no second copy.
