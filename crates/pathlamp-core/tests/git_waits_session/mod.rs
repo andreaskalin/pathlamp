@@ -197,5 +197,57 @@ pub fn show_with(script: &str) -> (Place, Result<Value, Error>) {
     (place, shown)
 }
 
-/// Work of about 10 ms, in `sh`.
-pub const WORK: &str = "n=0; while [ $n -lt 10000 ]; do n=$((n+1)); done";
+/// What [`become_slow`] is to do, in the environment of the process.
+const SLOW: &str = "PATHLAMP_TEST_SLOW_GIT";
+
+/// How long [`become_slow`] gets on: longer than the limit, twice.
+const GETS_ON: Duration = Duration::from_secs(7);
+
+/// A script for [`show_with`]: a git without a child that is slow in the
+/// way `how`, one of those of [`become_slow`].
+pub fn slow(how: &str) -> String {
+    let this = std::env::current_exe().unwrap();
+    format!(
+        "exec env {SLOW}={how} '{}' --exact git_waits_session::become_slow --ignored --quiet",
+        this.display()
+    )
+}
+
+/// Not a test: the program that a `git` of these tests becomes, by `exec`
+/// of this binary. It starts no program, since a git whose child runs is
+/// not cut off for that alone. For [`GETS_ON`] it
+///
+/// * `works`: some milliseconds of work now and then;
+/// * `barely`: a second thread gets some microseconds now and then, while
+///   the others wait for it;
+/// * `stops`: works, and then sleeps for a minute.
+#[test]
+#[ignore = "a program that the tests of slow gits start"]
+fn become_slow() {
+    let Some(how) = std::env::var_os(SLOW) else {
+        return;
+    };
+    let work = if how == "barely" { 0 } else { 10 };
+    let get_on = move || {
+        let started = Instant::now();
+        while started.elapsed() < GETS_ON {
+            let burst = Instant::now();
+            while burst.elapsed() < Duration::from_millis(work) {
+                std::hint::spin_loop();
+            }
+            std::thread::sleep(Duration::from_millis(300));
+        }
+    };
+    std::thread::spawn(get_on).join().unwrap();
+    if how == "stops" {
+        std::thread::sleep(Duration::from_secs(60));
+    }
+}
+
+/// Panics unless a git that is [`slow`] could get on for its time since
+/// `started`, and then for `and`.
+#[track_caller]
+pub fn at_least_slow(started: Instant, and: Duration) {
+    let took = started.elapsed();
+    assert!(took >= GETS_ON + and, "ended too early, after {took:?}");
+}

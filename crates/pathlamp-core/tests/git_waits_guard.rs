@@ -20,32 +20,9 @@ use serde_json::json;
 #[test]
 fn a_git_that_is_slow_but_works_is_not_cut_off() {
     let started = Instant::now();
-    let (_place, shown) = show_with(&format!(
-        "for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15; do {WORK}; sleep 0.4; done"
-    ));
+    let (_place, shown) = show_with(&slow("works"));
     shown.unwrap();
-    assert!(started.elapsed() > LIMITS.idle * 2, "it was not slow");
-}
-
-/// What [`become_slow`] is to do, in the environment of the process.
-const SLOW: &str = "PATHLAMP_TEST_SLOW_GIT";
-
-/// Not a test: the program that a `git` of these tests becomes, by `exec`
-/// of this binary. For twice the limit and more, a second thread gets a
-/// little time on the processor now and then, some microseconds in all of
-/// it, while the first waits for it.
-#[test]
-#[ignore = "a program that the tests of slow gits start"]
-fn become_slow() {
-    if std::env::var_os(SLOW).is_none() {
-        return;
-    }
-    let second = std::thread::spawn(|| {
-        for _ in 0..(LIMITS.idle.as_millis() * 2 / 300 + 2) {
-            std::thread::sleep(Duration::from_millis(300));
-        }
-    });
-    second.join().unwrap();
+    at_least_slow(started, Duration::ZERO);
 }
 
 /// Git has threads: a `git status` of many files looks at them in several
@@ -54,13 +31,43 @@ fn become_slow() {
 #[test]
 fn a_git_whose_second_thread_gets_very_little_time_is_not_cut_off() {
     let started = Instant::now();
-    let this = std::env::current_exe().unwrap();
-    let (_place, shown) = show_with(&format!(
-        "exec env {SLOW}=1 '{}' --exact become_slow --ignored --quiet",
-        this.display()
-    ));
+    let (_place, shown) = show_with(&slow("barely"));
     shown.unwrap();
-    assert!(started.elapsed() > LIMITS.idle * 2, "it was not slow");
+    at_least_slow(started, Duration::ZERO);
+}
+
+/// A filter that the reader's own configuration names, such as that of Git
+/// LFS, runs as a child of git, which waits for it without any work. Here
+/// it takes longer than the limit, the first time it is asked, and does
+/// nothing itself.
+#[test]
+fn a_git_that_waits_for_a_filter_of_the_readers_is_not_cut_off() {
+    let mut session = session();
+    let place = Place::new("fil");
+    let config = place.repo.base().join("reader.gitconfig");
+    let ran = place.repo.base().join("ran");
+    let filter = format!(
+        "[ -e '{0}' ] || {{ : > '{0}'; sleep 6; }}; cat",
+        ran.display()
+    );
+    std::fs::write(
+        &config,
+        format!("[filter \"slow\"]\n\tclean = \"{filter}\"\n"),
+    )
+    .unwrap();
+    place.repo.write(".gitattributes", b"f.txt filter=slow\n");
+    // For every call, the question what is configured with them.
+    let reader = format!("export GIT_CONFIG_GLOBAL='{}'", config.display());
+    place.gits.act("--no-pager", &reader);
+    open(&mut session, &place.file());
+    let path = json!({"path": place.file()});
+    let started = Instant::now();
+    git(&mut session, "git.diff", path).unwrap_or_else(|e| panic!("{e:?}"));
+    assert!(ran.exists(), "the filter did not run");
+    assert!(started.elapsed() > LIMITS.idle, "it was not slow");
+    let document = session.current_document().expect("the diff is open");
+    let text = document.text.text();
+    assert!(text.contains("-two\n+TWO\n"), "{text}");
 }
 
 #[test]

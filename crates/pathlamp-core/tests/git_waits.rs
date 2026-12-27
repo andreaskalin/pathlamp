@@ -16,7 +16,7 @@ mod git_waits_session;
 mod git_waits_support;
 
 use std::path::Path;
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
 use git_waits_session::*;
 use git_waits_support::{include_a_pipe, pipe};
@@ -86,12 +86,9 @@ fn a_git_that_sleeps_and_does_not_heed_a_request_to_end_is_ended() {
 #[test]
 fn a_git_that_stops_getting_on_is_ended() {
     let started = Instant::now();
-    let (place, shown) = show_with(&format!(
-        "for i in 1 2 3 4 5 6 7 8 9 10; do {WORK}; sleep 0.4; done; exec sleep 60"
-    ));
+    let (place, shown) = show_with(&slow("stops"));
     let error = shown.unwrap_err();
     assert_eq!((error.code(), error.kind()), (1005, "git.timeout"));
-    let least = Duration::from_secs(4) + LIMITS.idle;
-    assert!(started.elapsed() >= least, "ended too early");
+    at_least_slow(started, LIMITS.idle);
     place.gits.assert_none_left("after a git that stopped");
 }
