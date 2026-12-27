@@ -40,11 +40,10 @@ history, `main` merged in, `red` and full `ci`, merge, "Verified" paragraph, pus
 * **Phases 1 to 4 (0.2) are closed.** Phase 5 (0.3) has release 4 (installing without cargo), release 5
   (after 0.2.0; **new findings go there**) and term 6 (platforms) open.
 * **In progress, worktrees in `../pathlamp-wt/`:**
-  * `continued` (continued-without-a-stop): implemented and read; reviewed; three findings are being mended. `red` proven
-    but for the mends. Then `ci`, merge.
-  * `further-rows` (further-rows-of-a-record): an opus implementer is at work; then a review.
+  * `batch` (continued-without-a-stop and copy-refused-in-vte): both done, reviewed, `red` proven; the `ci` runs.
+  * `further-rows` (further-rows-of-a-record): implemented and read, `main` merged in; an opus review is at work. Then
+    `red` (55f26454 d427a483 e2f34858; the writer's are proven), `ci`, merge.
   * `table-measured` (table-measured-without-layout, the first of five for large tables): an opus implementer is at work; then `red` (a1b500d4 and its own), `ci`.
-  * `copy-vte` (copy-refused-in-vte): **done**, read, `red` proven; waits for a `ci` with `continued`.
   * `pipes` (process-substitution-opens): a test writer is at work.
   * No report from an agent? See `git log` and `git status` in its worktree, and start a new one on the story file.
 * **Ready to do, release 5:** large tables, in this order: table-rows-as-pieces, large-tables-open,
@@ -53,9 +52,9 @@ history, `main` merged in, `red` and full `ci`, merge, "Verified" paragraph, pus
   blank-past-column-65535 (probably mended by wrap-off-in-results: test it),
   code-span-places-crlf, back-to-the-row-in-a-changed-file,
   lower-screen-keeps-cursor, blank-last-line-after-reload,
-  heading-letter-over-reload, prompt-over-several-reloads, long-line-reload-cost, fmt-in-parts, click-keeps-the-view,
+  heading-letter-over-reload, prompt-over-several-reloads, long-line-reload-cost, click-keeps-the-view,
   undrawn-match-in-a-tall-row, empty-list-asks-its-project, history-pane-current-line, command-line-history-kept, tmux-buffer-left-behind, tab-selects-what-is-seen,
-  copy-ends-with-the-whole-pair, red-and-a-new-helper-file, page-down-in-a-large-markdown, switch-keeps-the-screen, prompt-over-a-record and filter-key-in-vi (last).
+  copy-ends-with-the-whole-pair, record-leftovers, red-and-a-new-helper-file, page-down-in-a-large-markdown, switch-keeps-the-screen, prompt-over-a-record and filter-key-in-vi (last).
 * **Waiting for CI runs:** long-line-budgets-on-runners (five in a row, from the first run on
   `main` after 2026-12-25); tags-hostile-on-runners (five in a row, from run 51637303209); daily-ci-only-after-a-change (one full run, one skipped);
   stdin-pipe-test-macos (one on an arm64 Mac).
