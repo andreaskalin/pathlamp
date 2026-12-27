@@ -122,8 +122,7 @@ pub fn before_an_end_by(
     signals: &[Signal],
     work: impl FnOnce() + Send + 'static,
 ) -> io::Result<()> {
-    let _ = (signals, work);
-    Ok(())
+    imp::before_an_end_by(signals, work)
 }
 
 /// Stops this process the way the default `SIGTSTP` action would, even
@@ -380,8 +379,9 @@ pub(crate) use imp::handle_console_events;
 mod imp {
     use std::io;
     use std::mem::MaybeUninit;
-    use std::sync::Mutex;
     use std::sync::atomic::{AtomicU64, Ordering};
+    use std::sync::{Mutex, mpsc};
+    use std::thread;
     use std::time::Duration;
 
     use signal_hook::consts::signal::{
@@ -527,6 +527,52 @@ mod imp {
         pub fn next(&mut self) -> Option<Signal> {
             self.0.forever().find_map(signal)
         }
+    }
+
+    pub fn before_an_end_by(
+        signals: &[Signal],
+        work: impl FnOnce() + Send + 'static,
+    ) -> io::Result<()> {
+        let mut heard = Vec::new();
+        for &signal in signals {
+            if !is_ignored(number(signal))? {
+                heard.push(number(signal));
+            }
+        }
+        if heard.is_empty() {
+            return Ok(());
+        }
+        let (told, listening) = mpsc::channel();
+        // The thread first: without it the signals would have no effect.
+        thread::Builder::new()
+            .name("pathlamp-last-work".into())
+            .spawn(move || {
+                let mut signals = match Signals::new(heard) {
+                    Ok(signals) => signals,
+                    Err(error) => {
+                        let _ = told.send(Err(error));
+                        return;
+                    }
+                };
+                let _ = told.send(Ok(()));
+                if let Some(signal) = signals.forever().next() {
+                    work();
+                    let _ = signal_hook::low_level::emulate_default_handler(signal);
+                }
+            })?;
+        listening.recv().unwrap_or(Ok(()))
+    }
+
+    /// Whether `signal` is ignored in this process now.
+    fn is_ignored(signal: libc::c_int) -> io::Result<bool> {
+        // SAFETY: an all-zero `sigaction` is valid; it is overwritten.
+        let mut now: libc::sigaction = unsafe { std::mem::zeroed() };
+        // SAFETY: without a new action the call only writes the present one
+        // through the pointer.
+        if unsafe { libc::sigaction(signal, std::ptr::null(), &mut now) } != 0 {
+            return Err(io::Error::last_os_error());
+        }
+        Ok(now.sa_sigaction == libc::SIG_IGN)
     }
 
     pub fn stop_self() -> io::Result<()> {
@@ -761,6 +807,13 @@ mod imp {
             unsafe { TerminateProcess(GetCurrentProcess(), status as u32) };
         }
         std::process::exit(status)
+    }
+
+    pub fn before_an_end_by(
+        _signals: &[Signal],
+        _work: impl FnOnce() + Send + 'static,
+    ) -> io::Result<()> {
+        Ok(())
     }
 
     pub fn stop_self() -> io::Result<()> {
