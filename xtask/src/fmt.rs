@@ -6,7 +6,9 @@
 //! a test program to a file grows past that. So the paths are handed over
 //! in runs of a bounded length, however many targets there are.
 
+use std::collections::BTreeMap;
 use std::path::Path;
+use std::process::Command;
 
 /// The most characters of paths on one command line, each with its quotes
 /// and a space.
@@ -24,16 +26,83 @@ pub(crate) struct Run {
 /// `metadata` (`cargo metadata --no-deps`), each with at most `line`
 /// characters of paths, or with one path that is longer.
 pub(crate) fn runs(metadata: &str, line: usize) -> Result<Vec<Run>, String> {
-    let _ = (metadata, line);
-    Ok(Vec::new())
+    let metadata: serde_json::Value =
+        serde_json::from_str(metadata).map_err(|e| format!("cannot parse cargo metadata: {e}"))?;
+    let packages = metadata["packages"]
+        .as_array()
+        .ok_or("metadata has no packages")?;
+    // By file, so that a file of two targets is checked once.
+    let mut files = BTreeMap::new();
+    for package in packages {
+        let targets = package["targets"]
+            .as_array()
+            .ok_or("a package in metadata has no targets")?;
+        for target in targets {
+            let file = target["src_path"]
+                .as_str()
+                .ok_or("a target in metadata has no src_path")?;
+            let edition = target["edition"]
+                .as_str()
+                .ok_or("a target in metadata has no edition")?;
+            files.insert(file, edition);
+        }
+    }
+    let mut editions: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
+    for (file, edition) in files {
+        editions.entry(edition).or_default().push(file);
+    }
+    let mut runs: Vec<Run> = Vec::new();
+    for (edition, files) in editions {
+        let mut length = 0;
+        let mut run = Vec::new();
+        for file in files {
+            // The path in quotes, and a space.
+            let more = file.chars().count() + 3;
+            if !run.is_empty() && length + more > line {
+                runs.push(Run {
+                    edition: edition.to_string(),
+                    files: std::mem::take(&mut run),
+                });
+                length = 0;
+            }
+            length += more;
+            run.push(file.to_string());
+        }
+        runs.push(Run {
+            edition: edition.to_string(),
+            files: run,
+        });
+    }
+    Ok(runs)
 }
 
 /// Whether every file of the workspace at `root` is formatted, checked in
 /// runs of `line` characters of paths. Each run is made, also after one that
 /// found something, so that all of it is shown at once.
 pub(crate) fn check(root: &Path, line: usize) -> bool {
-    let _ = (root, line);
-    true
+    let args = ["metadata", "--format-version", "1", "--no-deps"];
+    let runs = match crate::licences::cargo_metadata(root, &args)
+        .and_then(|metadata| runs(&metadata, line))
+    {
+        Ok(runs) => runs,
+        Err(problem) => {
+            eprintln!("{problem}");
+            return false;
+        }
+    };
+    // The one `cargo fmt` would call.
+    let rustfmt = std::env::var_os("RUSTFMT").unwrap_or_else(|| "rustfmt".into());
+    let mut formatted = true;
+    for run in runs {
+        let mut command = Command::new(&rustfmt);
+        command
+            .current_dir(root)
+            .args(["--check", "--edition", &run.edition])
+            .args(&run.files);
+        // Not `all`, which stops at the first run that fails.
+        formatted &= crate::succeeded(&mut command);
+    }
+    formatted
 }
 
 #[cfg(test)]
