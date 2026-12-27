@@ -34,6 +34,9 @@ pub enum Refusal {
     /// A regular file that says it has no bytes, and gives more than
     /// anything of that kind should (`/proc/self/pagemap`).
     Endless,
+    /// One of which more bytes than this would have to be read to find
+    /// anything in it.
+    TakesMoreThan(u64),
     /// The system does not let it be read, for this reason: no
     /// permission, or a lease that another process keeps (`WouldBlock`).
     Unreadable(io::ErrorKind),
@@ -55,6 +58,9 @@ impl fmt::Display for Refusal {
                 "comes after others that fill the {most} bytes there are for all"
             ),
             Refusal::Endless => f.write_str("has no end that pathlamp can see"),
+            Refusal::TakesMoreThan(most) => {
+                write!(f, "takes more than {most} bytes read to be searched")
+            }
             Refusal::Unreadable(io::ErrorKind::WouldBlock) => {
                 f.write_str("is leased by another program, which does not give it back")
             }

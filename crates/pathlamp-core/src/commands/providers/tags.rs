@@ -1,7 +1,8 @@
 //! The provider `tags`: a ctags `tags` file in the project root, read
 //! as an external index (P82). It has definitions only, so it answers
-//! `Definitions` and `Search` and nothing else; a file that cannot be
-//! searched, an unsorted one over the reader's limit, answers nothing.
+//! `Definitions` and `Search` and nothing else; a file that takes more to
+//! search than the reader's limit answers nothing, and is said to be left
+//! out.
 //!
 //! The provider of a root is made when the root is first asked about,
 //! and made again when the file's modification time or size changes;
@@ -9,9 +10,10 @@
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, PoisonError};
 
-use pathlamp_index::{Answer, Provider, Query, Stamp, TagsFile, Tier};
+use pathlamp_fs::leave_out;
+use pathlamp_index::{Answer, Provider, Query, Stamp, TaggedFiles, TagsFile, Tier};
 use pathlamp_platform::paths;
 use pathlamp_platform::regular::{self, Unread};
 use pathlamp_platform::sight::Sight;
@@ -26,7 +28,7 @@ impl Tags {
     /// The provider of the `tags` file in the canonical `root`, if
     /// there is a readable one, as the file is now. The files it names
     /// are looked at in `sight`.
-    pub(super) fn of(&mut self, root: &Path, sight: &Sight) -> Option<Arc<dyn Provider>> {
+    pub(super) fn of(&mut self, root: &Path, sight: &Sight) -> Option<Arc<TagsProvider>> {
         let found = Self::stamp(root).and_then(|stamp| {
             let kept = self
                 .by_root
@@ -34,9 +36,11 @@ impl Tags {
                 .filter(|kept| kept.file.stamp() == stamp);
             match kept {
                 Some(kept) => Some(Arc::clone(kept)),
-                None => TagsFile::open(&root.join("tags")).ok().map(|file| {
-                    let file = file.with_sight(sight.clone());
-                    Arc::new(TagsProvider { file })
+                None => Self::open(&root.join("tags")).map(|file| {
+                    Arc::new(TagsProvider {
+                        file: file.with_sight(sight.clone()),
+                        read: Mutex::default(),
+                    })
                 }),
             }
         });
@@ -52,13 +56,26 @@ impl Tags {
         }
     }
 
+    /// The file at `path`; one that is there and is not one to read is
+    /// left out.
+    fn open(path: &Path) -> Option<TagsFile> {
+        match TagsFile::open(path) {
+            Ok(file) => Some(file),
+            Err(Unread::Refused(why)) => {
+                leave_out(path, why);
+                None
+            }
+            Err(Unread::Failed(_)) => None,
+        }
+    }
+
     /// The stamp of `tags` in `root`, when it is a regular file that
     /// stays inside the project. A pipe, a socket or a device is left
     /// out, wherever it is.
     fn stamp(root: &Path) -> Option<Stamp> {
         let tags = root.join("tags");
         if let Err(Unread::Refused(why)) = regular::look(&tags) {
-            pathlamp_fs::leave_out(&tags, why);
+            leave_out(&tags, why);
             return None;
         }
         let path = paths::canonicalize(tags).ok()?;
@@ -69,8 +86,18 @@ impl Tags {
     }
 }
 
-struct TagsProvider {
+pub(super) struct TagsProvider {
     file: TagsFile,
+    /// The source files read for the last answer.
+    read: Mutex<TaggedFiles>,
+}
+
+impl TagsProvider {
+    /// The source files that were read for the last answer, for whoever
+    /// reads more of them.
+    pub(super) fn take_read(&self) -> TaggedFiles {
+        std::mem::take(&mut *self.read.lock().unwrap_or_else(PoisonError::into_inner))
+    }
 }
 
 impl Provider for TagsProvider {
@@ -83,13 +110,13 @@ impl Provider for TagsProvider {
     }
 
     fn answer(&self, query: &Query) -> Answer {
-        if !self.file.searchable() {
+        let Some(found) = self.file.answer(query) else {
             return Answer::None;
+        };
+        for (path, why) in found.left_out {
+            leave_out(&path, why);
         }
-        match query {
-            Query::Definitions(name) => Answer::Found(self.file.lookup(name)),
-            Query::Search { prefix, limit } => Answer::Found(self.file.prefix(prefix, *limit)),
-            Query::References(_) | Query::Callers(_) | Query::Callees(_) => Answer::None,
-        }
+        *self.read.lock().unwrap_or_else(PoisonError::into_inner) = found.files;
+        Answer::Found(found.hints)
     }
 }
