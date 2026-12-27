@@ -395,6 +395,13 @@ impl Drop for EndGits {
     }
 }
 
+/// The last work before a signal ends `run` or `serve`.
+pub fn before_a_signal_ends_us() {
+    #[cfg(debug_assertions)]
+    debug_hooks::slow_end();
+    end_listed();
+}
+
 fn main() -> ExitCode {
     let _end_gits = EndGits;
     lifecycle::caught_panics(pathlamp_markdown::is_parsing);
@@ -674,7 +681,10 @@ pub fn tell_left_out(session: &mut Session) {
 
 fn run(args: RunArgs) -> io::Result<i32> {
     // Its caller sees it ended by the signal itself, as without this.
-    before_an_end_by(&[Signal::Int, Signal::Term, Signal::Hup], end_listed)?;
+    before_an_end_by(
+        &[Signal::Int, Signal::Term, Signal::Hup],
+        before_a_signal_ends_us,
+    )?;
     if args.batch {
         if args.command.is_some() || args.json.is_some() || args.raw {
             return usage("--batch takes no command, parameters, --json or --raw");
@@ -900,7 +910,9 @@ fn write_text(out: &mut impl Write, text: &str) -> io::Result<()> {
 ///   0; if it is `main` the main thread panics.
 ///
 /// With `PATHLAMP_DEBUG_PARSER_PANICS_ON` set the program runs as ever, but
-/// the markdown parser panics on each text that has its value in it.
+/// the markdown parser panics on each text that has its value in it. With
+/// `PATHLAMP_DEBUG_SLOW_END` set, the last work before a signal ends `run`
+/// or `serve` takes so many milliseconds longer.
 ///
 /// `--no-query` may come with either. The viewer (tui milestone 1)
 /// brings the real full-screen mode and may retire `--debug-hold`.
@@ -940,6 +952,14 @@ mod debug_hooks {
                 Some(parse_panic(then.to_str().unwrap_or_default()))
             }
             _ => None,
+        }
+    }
+
+    /// Waits as long as `PATHLAMP_DEBUG_SLOW_END` says.
+    pub fn slow_end() {
+        let slow = std::env::var("PATHLAMP_DEBUG_SLOW_END").ok();
+        if let Some(slow) = slow.and_then(|slow| slow.parse().ok()) {
+            std::thread::sleep(std::time::Duration::from_millis(slow));
         }
     }
 

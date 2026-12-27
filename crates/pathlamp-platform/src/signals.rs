@@ -125,6 +125,9 @@ pub fn before_an_end_by(
     imp::before_an_end_by(signals, work)
 }
 
+/// For a process that comes to its own end after [`before_an_end_by`].
+pub fn wait_for_an_end() {}
+
 /// Stops this process the way the default `SIGTSTP` action would, even
 /// while a [`Listener`] handles `SIGTSTP`. Returns once the process is
 /// continued (`SIGCONT`).

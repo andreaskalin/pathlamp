@@ -23,7 +23,6 @@ use pathlamp_core::runtime::Event as LoopEvent;
 use pathlamp_core::{RenameError, Renamer, Session};
 use pathlamp_platform::dirs;
 use pathlamp_platform::signals::{self, Signal};
-use pathlamp_platform::spawn::end_listed;
 use pathlamp_rpc::{Error as SocketError, Handle, Server, Sink, default_name, socket_path};
 use pathlamp_term::{Overrides, detect};
 use pathlamp_tui::{Client, EventLoop, Size};
@@ -56,7 +55,8 @@ pub fn run(session_name: Option<String>, size: Size) -> io::Result<i32> {
         Ok(signals) => signals,
         Err(error) => return fail(&error),
     };
-    if let Err(error) = signals::before_an_end_by(&[Signal::Hup, Signal::Int], end_listed) {
+    let ends = [Signal::Hup, Signal::Int];
+    if let Err(error) = signals::before_an_end_by(&ends, crate::before_a_signal_ends_us) {
         return fail(&error);
     }
     let caps = detect(&|_| None, &Overrides::default()).caps;
