@@ -100,7 +100,7 @@ A Cargo workspace under `crates/`. Dependencies point downwards only.
 | `pathlamp-highlight` | `Highlighter` trait and the syntect implementation; produces token classes, never colours. Symbols of a text from the highlighter's scopes, by rule files (the scope tier, P50): raw scopes never leave this crate | model |
 | `pathlamp-theme` | Element and token classes → abstract styles | model |
 | `pathlamp-data` | Formatted data: JSON, JSON Lines and XML text into rows that each show a range of the text, the nesting depth of every line, and the keys and elements for an outline. Pure: no I/O, no model, no width (code 6, P97) | — |
-| `pathlamp-draw` | The source of a diagram, a width and a glyph set → rows of text whose runs have a role (node, edge, label, group), or the reason why not. The only crate that names a drawing library. Pure: no I/O, no model, no colours (P120) | text |
+| `pathlamp-draw` | The source of a diagram, a width and a glyph set → rows of text whose runs have a role (node, edge, label, group), or the reason why not; the TeX of a formula → an SVG of outlines with its size in em, or the reason why not. Its cargo feature `pictures` has the formulas; without it they are `unsupported`. The only crate that names a drawing library. Pure: no I/O, no model, no colours (P120) | text |
 | `pathlamp-layout` | Model + width + glyph set → laid-out lines with a position map; wrapping, lists, code frames, tables, formatted data, drawings | model, text, data, draw (the rows of a drawing) |
 | `pathlamp-fs` | Directory listing, file classification, ignore rules, watching, resolving a link target to a file and the project root | platform (the canonical path in the form the system's people write) |
 | `pathlamp-nav` | Locations, history, marks, link resolution, per-directory cursor memory, breadcrumbs | model, fs, text |
@@ -163,6 +163,10 @@ Rules:
   generated C grammars (D7, P50, P81). It is a default feature, so
   `cargo install` and the release binaries have it; nothing the build
   without it does depends on it.
+- **The cargo feature `pictures`** has what draws formulas and pictures, in
+  Rust without C. It is in `pathlamp-draw`, `-core`, `-tui` and the binary,
+  and a default feature of the binary only, as `tree-sitter` is. Without it
+  a formula is shown as its source.
 
 ## Document model
 
