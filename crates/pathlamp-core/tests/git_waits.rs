@@ -16,7 +16,7 @@ mod git_waits_session;
 mod git_waits_support;
 
 use std::path::Path;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use git_waits_session::*;
 use git_waits_support::{include_a_pipe, pipe};
@@ -91,4 +91,25 @@ fn a_git_that_stops_getting_on_is_ended() {
     assert_eq!((error.code(), error.kind()), (1005, "git.timeout"));
     at_least_slow(started, LIMITS.idle);
     place.gits.assert_none_left("after a git that stopped");
+}
+
+/// A git waits for its child, however long that takes; after the child
+/// the time without work counts from its end. One that has ended counts as
+/// ended also while git has not asked for its exit status.
+#[test]
+fn a_git_that_waits_without_end_after_its_child_is_ended() {
+    for script in ["sleep 5; exec sleep 60", "sleep 5 & exec sleep 60"] {
+        let started = Instant::now();
+        let (place, shown) = show_with(script);
+        let error = shown.unwrap_err();
+        assert_eq!(
+            (error.code(), error.kind()),
+            (1005, "git.timeout"),
+            "{script}"
+        );
+        let took = started.elapsed();
+        let least = Duration::from_secs(5) + LIMITS.idle;
+        assert!(took >= least, "{script}: ended too early, after {took:?}");
+        place.gits.assert_none_left(script);
+    }
 }
