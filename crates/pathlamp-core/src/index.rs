@@ -40,12 +40,14 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock};
 
 use pathlamp_command::Error;
+use pathlamp_config::DEFAULT_MAX_FILE_SIZE;
 use pathlamp_fs::WalkOptions;
 use pathlamp_highlight::RuleSet;
 use pathlamp_index::{
     FileEntry, Index, SourceName, Sources, Stamp, SymbolSource, UserQuery, cache, located,
 };
 use pathlamp_model::{Document, Symbol};
+use pathlamp_platform::regular;
 use pathlamp_text::TextStore;
 use serde_json::{Value, json};
 
@@ -329,9 +331,11 @@ impl Plan<'_> {
 
     /// The symbols of the file at `path`, and which source read it:
     /// none for a file with no language, or one the source does not
-    /// cover; `None` for a file that cannot be read.
+    /// cover; `None` for a file that cannot be read, or is larger than a
+    /// project search reads by default.
     fn extract(&self, path: &str) -> Option<(Option<SourceName>, Vec<Symbol>)> {
-        let text = TextStore::from_bytes(&fs::read(path).ok()?);
+        let bytes = regular::read(Path::new(path), DEFAULT_MAX_FILE_SIZE).ok()?;
+        let text = TextStore::from_bytes(&bytes);
         if pathlamp_source::detect_language(path, text.text()).is_none() {
             return Some((None, Vec::new()));
         }
