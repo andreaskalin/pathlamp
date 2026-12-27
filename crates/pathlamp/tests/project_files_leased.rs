@@ -18,7 +18,7 @@ use std::path::Path;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread::JoinHandle;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use project_files_common::{Ended, Project};
 use serde_json::{Value, json};
@@ -196,4 +196,30 @@ fn guard_a_file_whose_lease_is_kept_is_an_error_to_classify() {
     let ended = run_with_lease(&CLASSIFY, "plain", false);
     assert_eq!(ended.code, Some(1), "{}", ended.stdout);
     assert!(ended.stderr.contains("fs.unreadable"), "{}", ended.stderr);
+}
+
+/// However many of them there are, they are waited for together.
+#[test]
+fn the_editorconfig_files_above_a_file_are_waited_for_together() {
+    let project = project();
+    let mut dir = String::from("project/");
+    let mut leases = Vec::new();
+    for _ in 0..5 {
+        dir.push_str("d/");
+        let settings = format!("{dir}.editorconfig");
+        project.write(&settings, "[*]\ntab_width = 2\n");
+        let settings = project.root.parent().unwrap().join(settings);
+        leases.push(Lease::on(&settings, false));
+    }
+    let file = format!("{}a.rs", dir.strip_prefix("project/").unwrap());
+    project.write(&format!("{dir}a.rs"), "\tx\n");
+    let began = Instant::now();
+    let ended = project.pathlamp_within(KEPT, &["render", &file], "", None);
+    let took = began.elapsed();
+    for lease in &leases {
+        lease.assert_was_asked_back();
+    }
+    assert_eq!(ended.stdout, "       x\n", "{}", ended.stderr);
+    // Two seconds for all of them, and not for each.
+    assert!(took < Duration::from_secs(6), "{took:?}");
 }
