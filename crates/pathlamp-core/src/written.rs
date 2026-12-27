@@ -110,9 +110,13 @@ pub struct Piece<'d> {
 /// each of the innermost thing it is in.
 pub fn pieces(document: &Document, within: Range<usize>) -> Vec<Piece<'_>> {
     let mut finder = Finder {
+        text: document.text.text(),
         within,
         found: Vec::new(),
     };
+    if let Some(matter) = &document.front_matter {
+        finder.add(bytes_of(matter), PLAIN.with("token.comment"));
+    }
     finder.in_blocks(&document.blocks);
     finder.found
 }
@@ -122,16 +126,36 @@ pub fn pieces(document: &Document, within: Range<usize>) -> Vec<Piece<'_>> {
 struct Look<'d> {
     class: &'d str,
     linked: bool,
+    /// The level of the heading it is in.
+    heading: Option<u8>,
 }
 
 const PLAIN: Look<'static> = Look {
     class: "text",
     linked: false,
+    heading: None,
 };
+
+impl<'d> Look<'d> {
+    fn with(self, class: &'d str) -> Look<'d> {
+        Look { class, ..self }
+    }
+
+    /// The class it has when rendered: in a heading all are under that of
+    /// the heading.
+    fn theme_class(self) -> Cow<'d, str> {
+        match (self.heading, self.class) {
+            (None, class) => Cow::from(class),
+            (Some(level), "text") => Cow::from(format!("heading.{level}")),
+            (Some(level), class) => Cow::from(format!("heading.{level}.{class}")),
+        }
+    }
+}
 
 /// Finds the [`Piece`]s in `within`. What is before and after it is not
 /// looked at, but for some looks to find the place.
 struct Finder<'d> {
+    text: &'d str,
     within: Range<usize>,
     found: Vec<Piece<'d>>,
 }
@@ -139,27 +163,50 @@ struct Finder<'d> {
 impl<'d> Finder<'d> {
     fn add(&mut self, bytes: Range<usize>, look: Look<'d>) {
         let bytes = bytes.start.max(self.within.start)..bytes.end.min(self.within.end);
-        if bytes.is_empty() || (look.class == "text" && !look.linked) {
+        let class = look.theme_class();
+        if bytes.is_empty() || (class == "text" && !look.linked) {
             return;
         }
         if let Some(last) = self.found.last_mut()
-            && (last.bytes.end, &*last.class, last.linked) == (bytes.start, look.class, look.linked)
+            && (last.bytes.end, &last.class, last.linked) == (bytes.start, &class, look.linked)
         {
             last.bytes.end = bytes.end;
             return;
         }
         self.found.push(Piece {
             bytes,
-            class: Cow::from(look.class),
+            class,
             linked: look.linked,
         });
     }
 
     fn in_blocks(&mut self, blocks: &'d [Block]) {
         for block in on(blocks, self.within.clone(), |block| &block.source) {
-            self.in_spans(&block.spans, bytes_of(&block.source), PLAIN);
+            let bytes = bytes_of(&block.source);
+            match block.kind {
+                BlockKind::Heading { level } => self.in_heading(block, level),
+                BlockKind::Rule => self.add(bytes, PLAIN.with("rule")),
+                BlockKind::Html => self.add(bytes, PLAIN.with("html.block")),
+                _ => self.in_spans(&block.spans, bytes, PLAIN),
+            }
             self.in_blocks(&block.children);
         }
+    }
+
+    fn in_heading(&mut self, block: &'d Block, level: u8) {
+        let mut bytes = bytes_of(&block.source);
+        // The block of an underlined one starts with the link definitions
+        // right above it, which are not of the heading.
+        if !self.text[bytes.clone()].starts_with('#')
+            && let Some(first) = block.spans.first()
+        {
+            bytes.start = first.source.start.offset;
+        }
+        let look = Look {
+            heading: Some(level.clamp(1, 6)),
+            ..PLAIN
+        };
+        self.in_spans(&block.spans, bytes, look);
     }
 
     /// `spans`, which are all the spans in `bytes`, and what is around them
@@ -173,6 +220,7 @@ impl<'d> Finder<'d> {
             let inner = Look {
                 class: span_class(span, look.class),
                 linked: look.linked || span.link.is_some(),
+                ..look
             };
             self.in_spans(&span.children, source, inner);
         }
