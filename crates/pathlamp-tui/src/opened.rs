@@ -170,11 +170,17 @@ impl Opened {
         if self.blocks.is_empty() && self.before.as_ref().is_none_or(Blocks::is_empty) {
             return;
         }
-        let places = ReAnchor::new(&old.text, &new.text, &[], &[]);
+        let reload = Reload {
+            old,
+            new,
+            then: leaves(old),
+            now: leaves(new),
+            places: ReAnchor::new(&old.text, &new.text, &[], &[]),
+        };
         for blocks in std::iter::once(&mut self.blocks).chain(&mut self.before) {
             *blocks = std::mem::take(blocks)
                 .into_iter()
-                .filter_map(|(id, name)| Some((again(old, new, &places, &id)?, name)))
+                .filter_map(|(id, name)| Some((reload.again(&id)?, name)))
                 .collect();
         }
     }
@@ -208,31 +214,46 @@ fn leaves(document: &Document) -> Vec<(&BlockId, Range<usize>)> {
     found
 }
 
-/// The block `id` of `old` in `new`; see [`Opened::re_anchor`].
-fn again(old: &Document, new: &Document, places: &ReAnchor<'_>, id: &str) -> Option<BlockId> {
-    let (was, is) = (old.text.text(), new.text.text());
-    let (then, now) = (leaves(old), leaves(new));
-    let at = then.iter().position(|(of, _)| *of == id)?;
-    let source = then[at].1.clone();
-    let text = &was[source.clone()];
-    let same = |source: &Range<usize>| was[source.clone()] == *text;
-    let twins = then.iter().filter(|(_, source)| same(source)).count();
-    let before = then[..at].iter().filter(|(_, source)| same(source)).count();
-    let mut found = now.iter().filter(|(_, source)| is[source.clone()] == *text);
-    if found.clone().count() == twins {
-        return found.nth(before).map(|(id, _)| (*id).clone());
+/// A reload of the text `old` as `new`, with the [`leaves`] of both.
+struct Reload<'a> {
+    old: &'a Document,
+    new: &'a Document,
+    then: Vec<(&'a BlockId, Range<usize>)>,
+    now: Vec<(&'a BlockId, Range<usize>)>,
+    places: ReAnchor<'a>,
+}
+
+impl Reload<'_> {
+    /// The block `id` of the old text in the new; see
+    /// [`Opened::re_anchor`].
+    fn again(&self, id: &str) -> Option<BlockId> {
+        let (was, is) = (self.old.text.text(), self.new.text.text());
+        let at = self.then.iter().position(|(of, _)| *of == id)?;
+        let source = self.then[at].1.clone();
+        let text = &was[source.clone()];
+        let same = |(_, source): &&(&BlockId, Range<usize>)| was[source.clone()] == *text;
+        let twins = self.then.iter().filter(same).count();
+        let before = self.then[..at].iter().filter(same).count();
+        let now = self.now.iter();
+        let mut found = now.filter(|(_, source)| is[source.clone()] == *text);
+        if found.clone().count() == twins {
+            return found.nth(before).map(|(id, _)| (*id).clone());
+        }
+        // Edited, or one of the same came or went.
+        let lines = std::iter::once(0).chain(text.match_indices('\n').map(|(at, _)| at + 1));
+        let known = |source: &str| {
+            let mut then = self.then.iter();
+            then.any(|(_, of)| was[of.clone()] == *source)
+        };
+        lines
+            .filter(|at| *at < text.len())
+            .filter_map(|at| block_at(self.new, self.places.character(source.start + at)?))
+            .find(|(id, source)| {
+                let now = &is[source.clone()];
+                (now == text || !known(now)) && pathlamp_core::is_diagram(self.new, id)
+            })
+            .map(|(id, _)| id.to_owned())
     }
-    // Edited, or one of the same came or went.
-    let lines = std::iter::once(0).chain(text.match_indices('\n').map(|(at, _)| at + 1));
-    let known = |source: &str| then.iter().any(|(_, of)| was[of.clone()] == *source);
-    lines
-        .filter(|at| *at < text.len())
-        .filter_map(|at| block_at(new, places.character(source.start + at)?))
-        .find(|(id, source)| {
-            let now = &is[source.clone()];
-            (now == text || !known(now)) && pathlamp_core::is_diagram(new, id)
-        })
-        .map(|(id, _)| id.to_owned())
 }
 
 /// Where the area stood before the view followed a search.
