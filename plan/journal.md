@@ -12,6 +12,28 @@ were open then and are done now: the plan's checkboxes and
 
 ## Sessions
 
+**2026-12-27, night. Suspends that hold, and large tables open twice as fast.** Merged: **continued-without-a-stop**
+(Ctrl-Z and `fg` in quick succession could leave the viewer running without the terminal for good, 42 of 2,560
+random runs; none now), **copy-refused-in-vte** (GNOME Terminal and Ptyxis drop a copy, and pathlamp says so
+now), **table-measured-without-layout** (a CSV file of 5 MB: first drawing 3.2 s, now 1.7; a sideways scroll
+1.4 s, now 0.02, but for the first), fmt-in-parts (the session of 0.4). That session also merged markdown-as-written,
+format-choice-kept and diagram-arrows. A test of the send key failed once at a load above 300: it did not count
+the pause before a key is held; mended, and 80 runs under load passed.
+
+**2026-12-26, night. `S` sends to the agent, and nine stories in one suite.** Merged together, one full `ci` for
+all, 52 red commits proven: **send-key** (`S`: the first press asks which pane, the next ones send),
+**panic-in-a-frame** (a crash while drawing gives the shell back, with the message), **csv-breaks-and-quotes**
+(search and click land right in quoted fields), **links-to-a-pipe**, **prompt-open-says-its-words**,
+**rust-version-is-true**, **empty-task-then-definition**, **daily-ci-only-after-a-change** (to be seen on GitHub),
+**red-runs-the-commits-own-tests** and the first half of test-program-died-on-macos. A red check took 8 minutes,
+since it ran every test of the package; it takes 1 to 2 now, and a test that fails by chance elsewhere no longer
+proves anything. large-tables-open was studied and split in five: a table is laid out twice at the first
+drawing. The reviews found one regression before the merge (two byte order marks) and older faults that are
+stories now: further-rows-of-a-record, and in continued-without-a-stop **a viewer that ran on, suspended for
+good**: a stop signal makes the system discard a `SIGCONT` that is on its way. Found on the way: `pathlamp
+<(command)` has never worked in the viewer (process-substitution-opens). Decided: P123 (a table's header that
+stays: an option, off by default). Andreas travels: builds run day and night until they are back.
+
 **2026-12-26, evening, the session of 0.4. Diagrams are drawn, and pathlamp can show pictures.** Merged, all
 in markdown 6: **picture-capability** (does the terminal show pictures, and how large is a cell),
 **picture-output** (they are sent, placed and deleted; the viewer does not call it yet) and

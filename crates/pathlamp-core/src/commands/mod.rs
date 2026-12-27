@@ -84,7 +84,7 @@ pub(crate) use preview::Previews;
 pub(crate) use providers::Providers;
 pub use search::{filter_fault, highlight_starting_in, repeat_search, type_search, typed_fault};
 pub(crate) use search_tree::grow;
-pub use send::{PaneJob, PaneRow, PaneSend, SendEnv, listed_panes};
+pub use send::{PairedSend, PaneJob, PaneRow, PaneSend, SendEnv, listed_panes, send_to_paired};
 pub(crate) use session::{Closed, SocketInfo};
 pub use session::{RenameError, Renamer, SocketSlot};
 pub use sym::FilledList;

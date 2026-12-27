@@ -75,6 +75,7 @@ use serde_json::json;
 use crate::mouse::markup_only;
 use crate::style::{cell_style, overlaid, theme_style};
 use crate::view::{DocView, ViewState, run_width};
+use crate::window::{drawn_in_table_row, table_row_lines};
 
 /// Where the column cursor stands.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -429,11 +430,20 @@ impl DocView {
             return;
         };
         let text = source.text();
-        // The layout lines that show the source line follow one another.
-        let rows = (first..self.layout.lines.len())
-            .take_while(|&index| self.layout.lines[index].source.start.line <= line)
-            // Of a drawing, whose rows all show the same, the first.
-            .filter(|&index| index == first || !self.is_drawn(index));
+        // The layout lines that show the source line follow one another. In a
+        // table row, which can show several source lines, those are any of
+        // the row's.
+        let rows = table_row_lines(&self.layout, first).unwrap_or_else(|| {
+            let lines = &self.layout.lines;
+            let after = |&index: &usize| lines[index].source.start.line > line;
+            first..(first..lines.len()).find(after).unwrap_or(lines.len())
+        });
+        // For a line that draws nothing.
+        if let Some(at) = drawn_in_table_row(&self.layout, first, target) {
+            self.cursor = at;
+        }
+        // Of a drawing, whose rows all show the same, the first.
+        let rows = rows.filter(|&index| index == first || !self.is_drawn(index));
         // A character inside a unit is the unit: its start is what the
         // character's cell shows, where markup shows what follows it.
         let map = &self.layout.map;

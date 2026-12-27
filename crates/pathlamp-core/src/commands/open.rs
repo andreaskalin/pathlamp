@@ -46,6 +46,13 @@ pub(crate) struct Written<'a> {
     pub(crate) origin: Option<&'a Origin>,
 }
 
+impl Written<'_> {
+    /// Whether the reader typed the targets written here.
+    pub(crate) fn by_reader(self) -> bool {
+        matches!(self.origin, Some(Origin::Reader))
+    }
+}
+
 /// Whose words the targets of a generated document are. It has no
 /// directory that says which server is its own.
 pub(crate) enum Origin {

@@ -11,7 +11,8 @@ use yaml_rust2::{Yaml, YamlLoader};
 /// `timeout-minutes` (a limit for the hosted runners) and
 /// `permissions` are accepted and ignored, the jobs run in file order.
 /// `if` only tells whether the job runs on tags alone (see
-/// `Job::tags_only`).
+/// `Job::tags_only`), so a check job runs here whatever the workflow's
+/// gate would say.
 const JOB_KEYS: [&str; 9] = [
     "runs-on",
     "timeout-minutes",
@@ -49,7 +50,8 @@ pub struct Job {
 }
 
 /// The jobs of a workflow that run in a container, in file order. Jobs
-/// on a hosted runner itself (no `container`) are left out.
+/// on a hosted runner itself (no `container`), the gate among them, are
+/// left out.
 pub fn parse_jobs(yaml: &str) -> Result<Vec<Job>, String> {
     let docs = YamlLoader::load_from_str(yaml).map_err(|e| format!("invalid YAML: {e}"))?;
     let root = docs
@@ -445,12 +447,13 @@ mod tests {
                 "linux-no-tree-sitter",
                 "publish-check",
                 "multiplexer-smoke",
+                "rust-version",
                 "publish",
                 "install-smoke"
             ]
         );
         let tags: Vec<_> = jobs.iter().map(|j| j.tags_only).collect();
-        assert_eq!(tags, [false, false, false, false, false, true, true]);
+        assert_eq!(tags, [false, false, false, false, false, false, true, true]);
         for job in jobs.iter().take(4) {
             assert_eq!(job.image, "rust:1");
             let variables: Vec<_> = job
@@ -603,6 +606,24 @@ mod tests {
             .map(|j| j.name)
             .collect();
         assert_eq!(names, ["boxed"]);
+    }
+
+    /// The gate is for the hosted daily run; here a job that waits for it
+    /// always runs.
+    #[test]
+    fn the_gate_is_left_out_and_the_jobs_that_wait_for_it_run() {
+        let yaml = workflow(
+            "  gate:\n    runs-on: ubuntu-latest\n    outputs: {full: x}\n    steps:\n      - run: exit 1\n\
+             \x20 check:\n    needs: gate\n    if: ${{ !cancelled() && needs.gate.outputs.full != 'false' }}\n\
+             \x20   runs-on: ubuntu-latest\n    container: rust:1\n    steps:\n      - run: echo\n",
+        );
+        let jobs = parse_jobs(&yaml).unwrap();
+        let [check] = &jobs[..] else {
+            panic!("{jobs:?}");
+        };
+        assert_eq!(check.name, "check");
+        assert!(!check.tags_only);
+        assert_eq!(check.script, ["echo"]);
     }
 
     #[test]

@@ -5,7 +5,10 @@
 //! the session has is kept beside it ([`Other`]), and is shown again by
 //! the switch back. Whatever has the view show the session's document anew
 //! (a reload, links that were found, coming back to it) makes the other
-//! from it again ([`crate::view::follow`], [`crate::view::reweave`]).
+//! from it again ([`crate::view::follow`], [`crate::view::reweave`]). Of
+//! the same text only the links are new ([`pathlamp_core::relink`]): found
+//! links come after every reload, and making the lines of a large file
+//! takes many frames.
 //!
 //! **The place.** The switch gives other rows than the reader saw, so it is
 //! none of the new layouts that [`crate::held`] keeps a place over. The
@@ -13,12 +16,19 @@
 //! the cursor mode to its character. The text at the top of the screen
 //! stays there if the cursor is then on the screen; from the very top of
 //! one view it is the very top of the other, whatever that begins with.
+//!
+//! The way back is to the screen that was left ([`Left`]), while the reader
+//! has not moved from where the switch put the view: the rows of the two
+//! begin at other places in the text, so a place read off the one and then
+//! off the other would creep up a long paragraph. As for a place that is
+//! held, a new layout nobody asked for (a drawing that comes) is no move.
 
 use std::sync::Arc;
 
 use pathlamp_core::Document;
 use pathlamp_layout::Drawings;
 
+use crate::held::{Anchor, HeldPlace, Shape};
 use crate::view::DocView;
 use crate::window::Kept;
 
@@ -28,11 +38,34 @@ use crate::window::Kept;
 /// for a revision, and the rows of either view are measured once.
 pub(crate) struct Other {
     pub(crate) document: Arc<Document>,
+    /// Whether the links of the session's have changed since it was made.
+    pub(crate) stale: bool,
     /// The drawings there are of it, and the width they are for.
     pub(crate) drawings: Drawings,
     pub(crate) drawn_for: usize,
     /// What was measured of it, for the same width and options.
     pub(crate) kept: Option<Kept>,
+    /// The screen it was left on.
+    pub(crate) left: Option<Left>,
+}
+
+/// The screen a view was left on by the switch, in rows of its layout.
+pub(crate) struct Left {
+    stood: Anchor,
+    /// What was held there ([`DocView::held`]).
+    held: Option<(Anchor, HeldPlace)>,
+    /// What the rows were counted in, and how many the screen had.
+    shape: Shape,
+    rows: usize,
+    /// Where in the text the top row and the cursor's row began.
+    began: (usize, usize),
+}
+
+impl Left {
+    /// The sideways scroll, to lay the view out with.
+    pub(crate) fn hscroll(&self) -> usize {
+        self.stood.hscroll()
+    }
 }
 
 impl Other {
@@ -40,9 +73,11 @@ impl Other {
     pub(crate) fn unseen(document: Arc<Document>) -> Other {
         Other {
             document,
+            stale: false,
             drawings: Drawings::default(),
             drawn_for: 0,
             kept: None,
+            left: None,
         }
     }
 }
@@ -80,6 +115,35 @@ impl DocView {
             },
             very_top: self.global_top() == 0,
         })
+    }
+
+    /// Where in the text the top row and the cursor's row begin.
+    fn begins(&self) -> Option<(usize, usize)> {
+        let start = |row: usize| Some(self.layout.lines.get(row)?.source.start.offset);
+        Some((start(self.top)?, start(self.cursor)?))
+    }
+
+    /// The screen of `rows` rows, to be left by the switch.
+    pub(crate) fn leaves_by_switch(&self, rows: usize) -> Option<Left> {
+        Some(Left {
+            stood: self.anchor(),
+            held: self.held,
+            shape: self.shape(),
+            rows,
+            began: self.begins()?,
+        })
+    }
+
+    /// Shows the screen `left` again, if a screen of `rows` rows has the
+    /// same rows. Whether it did.
+    pub(crate) fn show_left_by_switch(&mut self, left: &Left, rows: usize) -> bool {
+        let same = (left.shape, left.rows) == (self.shape(), rows);
+        // Links or drawings that came may have moved the rows.
+        if !same || !self.stand(left.stood) || self.begins() != Some(left.began) {
+            return false;
+        }
+        self.held = left.held;
+        true
     }
 
     /// Puts the view on the place `before` the switch, in `rows` rows. When

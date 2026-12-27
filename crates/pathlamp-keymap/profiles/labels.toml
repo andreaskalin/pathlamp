@@ -108,6 +108,7 @@ links = "Links & history"
 "sel.yank target=selection" = ["select", "copy selection"]
 "sel.yank target=line" = ["select", "copy line"]
 "sel.yank target=location" = ["select", "copy location"]
+"view.send" = ["select", "send selection"]
 
 # view
 "view.wrap" = ["view", "toggle wrap"]

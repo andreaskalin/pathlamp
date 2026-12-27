@@ -14,8 +14,8 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use super::doc::{
-    STDIN, load_noted, long_line_threshold, markdown_of, opens_by_name, parse_file, stored_links,
-    woven,
+    STDIN, load_noted, long_line_threshold, markdown_of, opens_by_name, parse_file, refuse_special,
+    special_file, stored_links, woven,
 };
 use super::fs::{project_root, resolve_path, resolve_target, resolve_written};
 use super::open::{Open, Resolution, Written};
@@ -222,7 +222,10 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              target in the current document moves within it without \
              reloading. An id not in the current document, a target that \
              does not exist, or a slug with no such heading: error 1001 \
-             (`nav.no_anchor` for the slug). By what the target is: a \
+             (`nav.no_anchor` for the slug). A target that is a named pipe, \
+             a socket or a device is not opened: error 1003 \
+             `doc.unreadable`, saying which, unless the reader typed it, as \
+             the files on the command line. By what the target is: a \
              directory is opened as a directory document (as `dir.enter` \
              does) and returns `kind` `directory` and the `location`; an \
              image (by extension) is not opened and returns `kind` `image`, \
@@ -411,15 +414,15 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
 /// target exists when `fs.resolve` finds it and, for a `#slug`, when
 /// the target markdown document has such a heading. External URLs are
 /// never looked up, and a footnote's target is an id, not a path. A
-/// target on another server than the document is not looked at.
+/// target on another server than the document is not looked at. A named
+/// pipe, a socket or a device cannot be followed, so it does not exist
+/// unless the reader named it, and it is not opened.
 fn resolve_link(sight: &Sight, link: &Link, written: Written<'_>) -> Resolution {
     let document = written.document;
-    // An implicit link was verified when it was made, and a hit in standard
-    // input was found there.
-    if matches!(
-        link.kind,
-        LinkKind::Footnote | LinkKind::ImplicitPath | LinkKind::ImplicitSymbol
-    ) || pathlamp_nav::is_external_url(&link.target)
+    // An implicit link was verified when it was made, but for what kind of
+    // file a path leads to, and a hit in standard input was found there.
+    if matches!(link.kind, LinkKind::Footnote | LinkKind::ImplicitSymbol)
+        || pathlamp_nav::is_external_url(&link.target)
         || hit_in_stdin(document, link)
     {
         return Resolution {
@@ -427,18 +430,24 @@ fn resolve_link(sight: &Sight, link: &Link, written: Written<'_>) -> Resolution 
             unchecked: false,
         };
     }
+    let implicit = link.kind == LinkKind::ImplicitPath;
     let resolved = resolve_written(sight, &link.target, written);
     if resolved.unchecked {
         return Resolution {
-            exists: false,
-            unchecked: true,
+            exists: implicit,
+            unchecked: !implicit,
         };
     }
-    let exists = (resolved.exists || in_document(&resolved, &document.path))
-        && resolved
-            .anchor
-            .as_ref()
-            .is_none_or(|slug| has_heading(&resolved.path, document, slug));
+    let here = in_document(&resolved, &document.path);
+    let refused =
+        !here && resolved.exists && !written.by_reader() && special_file(&resolved.path).is_some();
+    let exists = !refused
+        && (implicit
+            || (resolved.exists || here)
+                && resolved
+                    .anchor
+                    .as_ref()
+                    .is_none_or(|slug| has_heading(&resolved.path, document, slug)));
     Resolution {
         exists,
         unchecked: false,
@@ -596,6 +605,9 @@ fn follow(
                 location: Some(super::dir::go(open, &directory, None)?),
                 ..FollowResult::new("directory")
             });
+        }
+        if !open.written(&current).by_reader() {
+            refuse_special(&resolved.path, &path)?;
         }
         match readable_file(open, threshold, &resolved.path, &path)? {
             Readable::Image { width, height } => {

@@ -121,7 +121,8 @@ fn the_publish_job_runs_after_publish_check_and_holds_no_secret() {
 /// Nothing is published before every check has run on the tagged
 /// commit: the publish job needs every job that is not itself tag-only
 /// (Andreas, 2026-12-13: all tests run before a publish), but the one on an
-/// arm64 Mac, which GitHub often has no machine for (P112).
+/// arm64 Mac, which GitHub often has no machine for (P112). The gate is no
+/// check, and `deny` only takes the place of a full run (P114).
 #[test]
 fn the_publish_job_waits_for_every_check_job_but_the_arm64_mac() {
     let needs = strings(&job("publish")["needs"]);
@@ -132,7 +133,7 @@ fn the_publish_job_waits_for_every_check_job_but_the_arm64_mac() {
     for (name, job) in jobs {
         let name = name.as_str().unwrap();
         let tag_only = job["if"].as_str() == Some(ON_VERSION_TAGS);
-        if !tag_only {
+        if !tag_only && !["gate", "deny"].contains(&name) {
             assert_eq!(
                 needs.contains(&name.to_string()),
                 name != "macos-arm64",

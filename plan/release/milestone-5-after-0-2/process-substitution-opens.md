@@ -1,0 +1,39 @@
+# `pathlamp <(command)` shows what the command prints
+
+As a reader at a shell
+I want to look at the output of a command as a file, `pathlamp <(git show HEAD:a.md)`
+so that two outputs can be opened side by side in one viewer, as in `less`.
+
+## Refinement
+
+* **Found 2026-12-26** by the test writer of links-to-a-pipe; older. The viewer, `doc.open` and `nav.goto` say
+  `doc.not_found` of `/dev/fd/63`: by reading, `canonicalize` follows the link in `/proc` to `pipe:[…]`,
+  which is no path. `render` and `doc.parse` work, since they only read.
+* A named pipe can be typed and opened, but one without an extension that `classify` knows is read twice, to
+  tell what it is and to load it: the second read waits for ever (seen with two files on the command
+  line).
+* **Settled 2026-12-26.** In a session that streams (the viewer, `serve`) a path that somebody typed and that
+  leads to a pipe (a named one, `/dev/fd/N`) is streamed as `-` is, by the same code:
+  * One reader thread opens it, once, and reads it: a pipe that nobody writes to yet shows an empty document,
+    and keys are answered. `doc.info` has `complete`; `doc.reload`, `doc.close` and opening it again do what
+    they do for `-` (what has arrived is shown; it is not read a second time).
+  * The document's path is the one typed, made absolute, its last step not followed. Its kind is told by that
+    name, and where the name says nothing by the first text, as for `-`.
+  * It is no file: no watcher, no bookmark (1003 `doc.not_a_file`), and closed for good in the history (P103).
+  * Several pipes are open beside each other and beside `-`. `/dev/stdin`, `/dev/fd/0` and `/proc/self/fd/0` are `-`.
+  * In a session that does not stream (`pathlamp run`, `render`) it is read to its end, once, as now.
+  * What nobody typed stays refused (links-to-a-pipe). A socket or a device stays refused, typed or not.
+* **Also here:** a file that is replaced by a pipe while it is open: `nav.back`, `nav.jump`, `doc.reload` and the
+  watcher read the path again and wait. They say what it is, as links-to-a-pipe does.
+
+## Acceptance criteria
+
+- [ ] `pathlamp <(command)`, two of them, and a named pipe with and without an extension open in the
+      viewer; keys are answered while the command has not ended.
+- [ ] The pipe is opened once.
+- [ ] A document whose file has become a pipe is not read again, and the message says why.
+
+## Execution notes
+
+* **Crates:** pathlamp-core, pathlamp, pathlamp-fs. **Split roles** (P100). After links-to-a-pipe.
+* **Points:** 5. **Model:** opus.

@@ -46,7 +46,8 @@
 //! Suspending (Ctrl-Z) gives the terminal back through the same
 //! restore routine and takes it over again through the same sequence
 //! as [`enter`]; see [`crate::suspend`]. The signal thread also receives
-//! `SIGTSTP` and `SIGCONT` for it.
+//! `SIGTSTP` and `SIGCONT` for it. A process that is continued without a
+//! suspend before gives the modes back and takes them again.
 //!
 //! # One writer at a time
 //!
@@ -64,17 +65,35 @@
 //! closes some seconds, so there the platform sets a limit
 //! ([`signals::END_LIMIT`]), after which the terminal is given back past
 //! the lock, by `force_back`. From then on nobody has the terminal: the
-//! rest of the frame is dropped, and what else asks for the terminal is
-//! told that it is not entered. When the lock is free before the process
+//! rest of the frame, or of a take-over, is dropped, and what else asks for
+//! the terminal is told that it is not entered. When the lock is free before the process
 //! has ended, the terminal is given back once more, after whatever was
 //! written meanwhile.
+//!
+//! The thread that entered can panic while the lock is held. By itself, in
+//! the middle of a frame or of switching modes: then the hook gives the
+//! terminal back past its own lock at once. By another thread, such as the
+//! signal thread as it resumes: then the hook waits for the lock, a second
+//! at most (`PANIC_LIMIT`), and gives the terminal back past it after that,
+//! as for a signal. Either way nobody has the terminal from then on
+//! (`PANICKED`), also if the panic is caught.
+//!
+//! A suspend holds the lock while the process is stopped. Nobody waits for
+//! it then, since every thread is stopped, but the time counts: the wait of
+//! the hook, or a limit of the end, may be over once the process is
+//! continued. The terminal was given back before the stop, so that nothing
+//! is left to be given back past the lock, and the resume finds that nobody
+//! has the terminal any more. A signal that ends the process is received
+//! when it is continued, and is handled before that `SIGCONT` or after it.
 //!
 //! Locking is safe on the signal thread because it is an ordinary
 //! thread: the actual signal handler (in `pathlamp-platform`, through
 //! `signal-hook`; on Windows the console's control handler) only queues
 //! the signal, and the thread receives it from that queue.
 
+use std::cell::Cell;
 use std::io::{self, Write};
+use std::ops::{Deref, DerefMut};
 use std::panic::{self, AssertUnwindSafe};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, Once, OnceLock, TryLockError, mpsc};
@@ -94,6 +113,7 @@ use crossterm::{execute, queue};
 use pathlamp_platform::signals::{self, Signal};
 use pathlamp_platform::tty;
 
+use crate::frame::UntilTheEnd;
 use crate::{mouse, panics, pictures, query, suspend, title};
 
 /// Whether the terminal is entered, whether it was given back by a
@@ -146,23 +166,67 @@ static STATE: Mutex<State> = Mutex::new(State {
     guarded: false,
 });
 
-/// The flag stays meaningful after a panic elsewhere, so a poisoned
-/// lock is used as it is. Whoever writes to the terminal asks the state
-/// for it, and does not have it any more once the process is ending: the
-/// terminal may have been forced back past this lock.
-pub(crate) fn lock() -> MutexGuard<'static, State> {
-    let mut state = lock_as_it_is();
-    if ending() {
-        state.entered = false;
-        state.suspended = false;
-    }
-    state
+thread_local! {
+    /// Whether this thread has a [`Locked`], which `try_lock` cannot tell
+    /// from another thread's: for the panic hook.
+    static HOLDS: Cell<bool> = const { Cell::new(false) };
 }
 
-fn lock_as_it_is() -> MutexGuard<'static, State> {
-    STATE
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner())
+/// The state, locked. The lock is only ever taken as one of these.
+pub(crate) struct Locked(MutexGuard<'static, State>);
+
+impl Locked {
+    /// Whoever writes to the terminal asks the state for it, and does not
+    /// have it any more once the terminal may have been given back past
+    /// this lock.
+    fn new(mut state: MutexGuard<'static, State>) -> Self {
+        HOLDS.set(true);
+        if no_longer_ours() {
+            state.entered = false;
+            state.suspended = false;
+        }
+        Self(state)
+    }
+}
+
+impl Drop for Locked {
+    fn drop(&mut self) {
+        // Before the lock itself, which goes with the field.
+        HOLDS.set(false);
+    }
+}
+
+impl Deref for Locked {
+    type Target = State;
+
+    fn deref(&self) -> &State {
+        &self.0
+    }
+}
+
+impl DerefMut for Locked {
+    fn deref_mut(&mut self) -> &mut State {
+        &mut self.0
+    }
+}
+
+/// The flag stays meaningful after a panic elsewhere, so a poisoned
+/// lock is used as it is.
+pub(crate) fn lock() -> Locked {
+    Locked::new(
+        STATE
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner()),
+    )
+}
+
+/// [`lock`], if no thread holds it.
+fn try_lock() -> Option<Locked> {
+    match STATE.try_lock() {
+        Ok(state) => Some(Locked::new(state)),
+        Err(TryLockError::Poisoned(poisoned)) => Some(Locked::new(poisoned.into_inner())),
+        Err(TryLockError::WouldBlock) => None,
+    }
 }
 
 /// What the last take-over took and nobody has given back. Apart from
@@ -205,7 +269,7 @@ pub(crate) fn may_have_pictures(ids: Vec<u32>) {
 }
 
 /// What [`force_back`] undid, until it is undone once more by
-/// [`restore_for_the_end`], which holds this lock as it writes.
+/// [`restore_once_free`], which holds this lock as it writes.
 static FORCED: Mutex<Option<Modes>> = Mutex::new(None);
 
 fn taken() -> MutexGuard<'static, Taken> {
@@ -230,6 +294,18 @@ pub(crate) fn ending() -> bool {
     ENDING.load(Ordering::SeqCst)
 }
 
+/// Whether a panic of the thread that entered found the lock held, so that
+/// the terminal is, or is about to be, given back past it
+/// ([`give_back_on_panic`]). It stays set, also when the panic is caught:
+/// the terminal is not entered again.
+static PANICKED: AtomicBool = AtomicBool::new(false);
+
+/// Whether the terminal may have been given back past the lock, by a
+/// signal or a panic: nobody has it any more.
+pub(crate) fn no_longer_ours() -> bool {
+    ending() || PANICKED.load(Ordering::SeqCst)
+}
+
 /// Waits for the end of the process, which is [`ENDING`]. Called without
 /// the lock, which a clean-up may want.
 pub(crate) fn wait_for_the_end() -> ! {
@@ -240,7 +316,7 @@ pub(crate) fn wait_for_the_end() -> ! {
 
 /// The lock, to enter or to leave: never while the process is
 /// [`ENDING`].
-fn lock_to_switch() -> MutexGuard<'static, State> {
+fn lock_to_switch() -> Locked {
     let state = lock();
     if ending() {
         drop(state);
@@ -279,8 +355,16 @@ pub fn entered() -> bool {
 ///
 /// Calling it while already entered does nothing. If it fails part way,
 /// [`leave`] still undoes what was done.
+///
+/// Refused after a panic of that thread that came while the terminal was
+/// locked, in the middle of a frame for example, and was caught.
 pub fn enter() -> io::Result<()> {
     let mut state = lock_to_switch();
+    if PANICKED.load(Ordering::SeqCst) {
+        return Err(io::Error::other(
+            "the terminal was given back for a panic, for good",
+        ));
+    }
     if !state.guarded {
         guard()?;
         state.guarded = true;
@@ -295,7 +379,13 @@ pub fn enter() -> io::Result<()> {
 
 /// The one take-over routine, for [`enter`] and for resuming. It sets
 /// every mode even if it was set before: after a stop the shell has set
-/// its own, whatever pathlamp last set.
+/// its own, whatever pathlamp last set. What must not be set twice, the
+/// alternate screen and the title pushed, is undone first when nobody has
+/// given it back ([`undo_to_take_again`]).
+///
+/// Nothing is written any more once the terminal was given back past the
+/// lock, which the caller holds. If this fails before raw mode is on, the
+/// state is as it was, suspended for example.
 pub(crate) fn take_over(state: &mut State) -> io::Result<()> {
     // Off (to the saved mode) first, or raw would be saved as the mode
     // to give back. Raw mode is taken before anything is written:
@@ -303,44 +393,54 @@ pub(crate) fn take_over(state: &mut State) -> io::Result<()> {
     // processing on, for good, and that is not the shell's mode either.
     give_back_raw_mode()?;
     let raw = tty::raw_mode()?;
+    taken().raw = Some(raw);
+    let written = take_modes(state);
+    if no_longer_ours() {
+        // Given back past the lock, maybe before raw mode was on.
+        give_back_raw_mode()?;
+    }
+    written
+}
+
+/// The part of [`take_over`] that writes, with raw mode on.
+fn take_modes(state: &mut State) -> io::Result<()> {
+    if state.entered {
+        undo_to_take_again(state)?;
+    }
     let screen = state.wanted;
     state.entered = true;
+    state.suspended = false;
     // The terminal may have been resized while another program had it.
     query::resized();
-    *taken() = Taken {
-        raw: Some(raw),
-        title_pushed: false,
-        modes: Some(Modes {
-            screen,
-            mouse: state.mouse_allowed,
-            pictures: state.pictures.ids(),
-            console_title: None,
-        }),
-    };
-    let mut stdout = io::stdout();
-    // Still there when the process was continued without a suspend: zellij
-    // would show them on the shell's screen after the end.
-    state.pictures.give_back(&mut stdout)?;
+    taken().modes = Some(Modes {
+        screen,
+        mouse: state.mouse_allowed,
+        pictures: state.pictures.ids(),
+        console_title: None,
+    });
+    // Once `modes` says what is to be undone: this may wait for another
+    // thread that writes, and the terminal be given back meanwhile.
+    let out = &mut UntilTheEnd(io::stdout().lock());
+    // Any that could not be deleted when the terminal was given back.
+    state.pictures.give_back(out)?;
     if screen.alternate_screen {
-        queue!(stdout, EnterAlternateScreen)?;
+        queue!(out, EnterAlternateScreen)?;
     } else {
         // From wherever the cursor is, one newline per row scrolls every
         // row up to the cursor's into the scrollback and leaves the
         // screen blank.
         let rows = tty::size()?.rows;
-        queue!(
-            stdout,
-            Print("\r\n".repeat(usize::from(rows))),
-            MoveTo(0, 0)
-        )?;
+        queue!(out, Print("\r\n".repeat(usize::from(rows))), MoveTo(0, 0))?;
     }
-    queue!(stdout, Hide)?;
+    queue!(out, Hide)?;
     if screen.bracketed_paste {
-        queue!(stdout, EnableBracketedPaste)?;
+        queue!(out, EnableBracketedPaste)?;
     }
-    stdout.flush()?;
-    mouse::write(mouse::transition(false, state.mouse))?;
-    if state.title_allowed {
+    if let Some(on) = mouse::transition(false, state.mouse) {
+        out.write_all(on.as_bytes())?;
+    }
+    out.flush()?;
+    if state.title_allowed && !no_longer_ours() {
         let console_title = tty::console_title();
         {
             let mut taken = taken();
@@ -349,10 +449,45 @@ pub(crate) fn take_over(state: &mut State) -> io::Result<()> {
                 modes.console_title = console_title;
             }
         }
-        mouse::write(Some(title::PUSH))?;
-        mouse::write(state.title.as_deref())?;
+        out.write_all(title::PUSH.as_bytes())?;
+        out.write_all(state.title.as_deref().unwrap_or_default().as_bytes())?;
+        out.flush()?;
     }
     Ok(())
+}
+
+/// Undoes what the last take-over wrote, for the next one: the process was
+/// continued without a suspend before. A terminal that is told to enter the
+/// alternate screen while it is on it may keep that screen as the shell's
+/// (zellij does), and a title pushed twice is popped once at the end. In
+/// place the cursor stays where it is, below whatever the shell wrote.
+fn undo_to_take_again(state: &mut State) -> io::Result<()> {
+    let out = &mut UntilTheEnd(io::stdout().lock());
+    // While the terminal still shows them: zellij would show them on the
+    // shell's screen after the end.
+    state.pictures.give_back(out)?;
+    let Some(modes) = taken().modes.clone() else {
+        return Ok(());
+    };
+    if let Some(off) = mouse::transition(state.mouse, false) {
+        out.write_all(off.as_bytes())?;
+    }
+    // Popped by whoever takes it, whatever happens meanwhile: past the
+    // check of `out`.
+    if !no_longer_ours() && take_title_push() {
+        out.0.write_all(title::POP.as_bytes())?;
+    }
+    if let Some(title) = &modes.console_title {
+        let _ = tty::set_console_title(title);
+    }
+    if modes.screen.bracketed_paste {
+        queue!(out, DisableBracketedPaste)?;
+    }
+    queue!(out, SetAttribute(Attribute::Reset))?;
+    if modes.screen.alternate_screen {
+        queue!(out, LeaveAlternateScreen)?;
+    }
+    out.flush()
 }
 
 /// Gives the terminal back: the pictures deleted, mouse reporting off,
@@ -413,9 +548,14 @@ fn take_title_push() -> bool {
 /// The half of [`restore`] that writes: undoes `modes`, and the mouse
 /// reporting if it is on. Each is undone whatever becomes of the others.
 fn give_back_modes(mouse: bool, modes: Modes) -> io::Result<()> {
-    let mouse = mouse::write(mouse::transition(mouse, false));
+    let write = |sequence: &str| {
+        let mut stdout = io::stdout().lock();
+        stdout.write_all(sequence.as_bytes())?;
+        stdout.flush()
+    };
+    let mouse = mouse::transition(mouse, false).map_or(Ok(()), write);
     let popped = if take_title_push() {
-        mouse::write(Some(title::POP))
+        write(title::POP)
     } else {
         Ok(())
     };
@@ -458,6 +598,21 @@ pub fn limit_end(limit: Option<Duration>) {
     *END_LIMIT.lock().unwrap_or_else(|e| e.into_inner()) = limit;
 }
 
+/// How long the panic of the thread that entered waits for another thread
+/// that holds the lock, before the terminal is given back past it.
+static PANIC_LIMIT: Mutex<Duration> = Mutex::new(PANIC_PATIENCE);
+
+/// The limit of that wait, and after it of the wait for each of the two
+/// things [`force_back`] writes: the message comes after them.
+const PANIC_PATIENCE: Duration = Duration::from_secs(1);
+
+/// Sets how long the panic of the thread that entered waits for the lock:
+/// for the tests in which it is to come free in time on any machine.
+#[doc(hidden)]
+pub fn limit_panic(limit: Duration) {
+    *PANIC_LIMIT.lock().unwrap_or_else(|e| e.into_inner()) = limit;
+}
+
 /// How long the end waits for each thing that is written once the limit
 /// has run out. There are three, together with the limit well below the
 /// five seconds Windows gives a program whose console closes.
@@ -481,16 +636,34 @@ fn within(limit: Duration, work: impl FnOnce() + Send + 'static) -> bool {
 /// nothing at all, and raw mode goes off in any case. It goes after the
 /// other modes here too: a Windows console processes sequences only with
 /// it. Then come the messages of panics, as in [`restore`].
-fn force_back() {
-    let modes = taken().modes.clone();
+///
+/// Each of the two things that are written is waited for at most
+/// `patience`.
+fn force_back(patience: Duration) {
+    // Taken: whoever comes second has nothing to undo.
+    let modes = taken().modes.take();
     if let Some(modes) = modes {
         *forced() = Some(modes.clone());
-        within(FORCED_PATIENCE, move || {
+        within(patience, move || {
             let _ = tty::unlocked_output().and_then(|mut out| undo_modes(&mut out, &modes));
         });
     }
     let _ = give_back_raw_mode();
-    within(FORCED_PATIENCE, panics::write_kept);
+    within(patience, panics::write_kept);
+}
+
+/// Gives the terminal back past the lock this thread holds itself, for its
+/// panic, in the middle of whatever it was writing.
+fn give_back_past_own_lock() {
+    // In a `let`: undoing them takes the lock of `TAKEN` too.
+    let modes = taken().modes.take();
+    if let Some(modes) = modes {
+        // Through the buffer, which may hold the start of a frame: it would
+        // be written to the shell's screen at the exit. Whatever lock of
+        // standard output this thread has, it can take it again.
+        let _ = undo_modes(&mut io::stdout(), &modes);
+    }
+    let _ = give_back_raw_mode();
 }
 
 fn forced() -> MutexGuard<'static, Option<Modes>> {
@@ -545,7 +718,8 @@ static ON_PANIC: Mutex<Vec<Cleanup>> = Mutex::new(Vec::new());
 /// the message is written; it can tell the threads apart itself. Every
 /// registered cleanup runs, in the order registered, also while another
 /// thread's panic runs them: a cleanup can run on two threads at once,
-/// and runs again on every panic, so it must be idempotent. It also installs
+/// and runs again on every panic, so it must be idempotent. It must not use
+/// the terminal, whose lock the panicking thread may hold. It also installs
 /// the panic hook, if [`enter`] has not yet, so the cleanup runs before
 /// the terminal is first entered too.
 ///
@@ -573,15 +747,13 @@ fn install_panic_hook() {
 /// entered it, runs the [`on_panic`] cleanups, then writes the message,
 /// or keeps it while the terminal stays entered.
 fn on_panic_hook(info: &panic::PanicHookInfo<'_>) {
-    // Not `leave`: this thread may be the one holding the lock, if the
-    // panic came from inside `enter` or `leave`. If another thread holds
-    // it, that thread is switching modes itself and finishes on its own;
-    // whether the terminal stays entered is then unknown, so the message
-    // is kept, the safe side.
-    let entered = match STATE.try_lock() {
-        Ok(mut state) => restore_on_panic(&mut state),
-        Err(TryLockError::Poisoned(poisoned)) => restore_on_panic(&mut poisoned.into_inner()),
-        Err(TryLockError::WouldBlock) => true,
+    let entered = if is_owner() {
+        give_back_on_panic();
+        false
+    } else {
+        // Not waited for. Whether the terminal stays entered is unknown
+        // while the lock is held, so the message is kept, the safe side.
+        try_lock().is_none_or(|state| state.entered)
     };
     run_cleanups();
     let message = panics::message(info);
@@ -639,12 +811,13 @@ fn guard() -> io::Result<()> {
     Ok(())
 }
 
-/// Gives the terminal back for the end of the process, once the lock is
-/// free. If it was forced back meanwhile, whoever held the lock, or this,
-/// may have written after that, so it is given back once more.
-fn restore_for_the_end() {
-    let mut state = lock_as_it_is();
-    if !ENDING.swap(true, Ordering::SeqCst) {
+/// Gives the terminal back once the lock is free, and sets `given_back`,
+/// unless that is set: then it was forced back meanwhile. Whoever held the
+/// lock, or this, may have written after that, so it is given back once
+/// more.
+fn restore_once_free(given_back: &AtomicBool) {
+    let mut state = lock();
+    if !given_back.swap(true, Ordering::SeqCst) {
         state.suspended = false;
         let _ = restore(&mut state);
     }
@@ -683,11 +856,11 @@ fn no_more_restoring() -> Option<MutexGuard<'static, Option<Modes>>> {
 fn end(signal: Signal) -> ! {
     let limit = *END_LIMIT.lock().unwrap_or_else(|e| e.into_inner());
     match limit {
-        None => restore_for_the_end(),
+        None => restore_once_free(&ENDING),
         Some(limit) => {
-            if !within(limit, restore_for_the_end) {
+            if !within(limit, || restore_once_free(&ENDING)) {
                 ENDING.store(true, Ordering::SeqCst);
-                force_back();
+                force_back(FORCED_PATIENCE);
             }
         }
     }
@@ -703,21 +876,28 @@ fn end(signal: Signal) -> ! {
     std::process::exit(signal.exit_status())
 }
 
-/// The panic hook's restore: only a panic on the thread that first entered
-/// ends the program; any other thread's panic is survived (a job's is
+/// The panic hook's restore, on the thread that first entered: only its
+/// panic ends the program. Any other thread's is survived (a job's is
 /// caught, a watcher's thread just ends), so the terminal stays as the
-/// program set it. Returns whether the terminal is still entered.
-fn restore_on_panic(state: &mut State) -> bool {
-    if ending() {
-        // Given back already, if need be past the lock.
-        return false;
+/// program set it. A failure has nobody to be reported to.
+fn give_back_on_panic() {
+    if HOLDS.get() {
+        PANICKED.store(true, Ordering::SeqCst);
+        give_back_past_own_lock();
+    } else if let Some(mut state) = try_lock() {
+        // Or a SIGCONT before the exit would take it again.
+        state.suspended = false;
+        let _ = restore(&mut state);
+    } else {
+        let limit = *PANIC_LIMIT.lock().unwrap_or_else(|e| e.into_inner());
+        if !within(limit, || restore_once_free(&PANICKED)) {
+            PANICKED.store(true, Ordering::SeqCst);
+            // The end by a signal gives it back itself.
+            if !ending() {
+                force_back(PANIC_PATIENCE);
+            }
+        }
     }
-    if is_owner() {
-        // A failure to restore has nobody to be reported to; the flag
-        // is clear either way.
-        let _ = restore(state);
-    }
-    state.entered
 }
 
 /// A test hook, until the viewer exists: shows `message` in the top

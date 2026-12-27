@@ -55,7 +55,7 @@ use crate::watch::has_file;
 
 mod pick;
 
-pub use pick::{PaneJob, PaneRow, PaneSend, listed_panes};
+pub use pick::{PairedSend, PaneJob, PaneRow, PaneSend, listed_panes, send_to_paired};
 
 /// What the sending commands work on: the tables and the templates in
 /// effect, the pane of each tool (set with `user.send_pane`, never
@@ -1212,7 +1212,8 @@ pub(super) fn register_send(registry: &mut Registry) -> Result<(), RegisterError
             Stability::Unstable,
             "Sends the selection, put in a template, to a terminal: renders the template \
              with the selection (`sel.get`) and the document's values (`{path}`, `{line}`, \
-             `{language}`), and sends it through `user.send_<target>`, whose text is made safe \
+             `{language}`; a line feed at the end of the selection is left out where the \
+             template goes on with one), and sends it through `user.send_<target>`, whose text is made safe \
              there and only there. `target` and `template` default to the last used in this \
              session; with the pane of one tool set (`user.send_pane`) it is the default \
              target, and the template `refactor` the default one. `pane` is where this one send \
@@ -1297,17 +1298,37 @@ fn send_selection(ctx: &mut Context<'_, SendTargets>, params: SendParams) -> Res
         sent.text = Some(body.as_str().to_owned());
         return Ok(sent);
     }
-    let mut call = json!({"text": rendered.text});
-    if let Some(pane) = &pane {
-        call["pane"] = json!(pane);
-    }
-    let handle = ctx.dispatch(&name, call)?;
+    let handle = deliver(ctx, tool, &template, &rendered.text, pane.as_deref())?;
     sent.job = handle["job"].as_str().map(str::to_owned);
     sent.state = handle["state"].as_str().map(str::to_owned);
-    let slot = ctx.state_mut();
-    slot.last_target = Some(tool);
-    slot.last_template = Some(template);
     Ok(sent)
+}
+
+/// Sends `text`, made of `template`, through `user.send_<tool>`, to `pane`
+/// or the one set, and remembers both for the next send. Returns the job's
+/// handle.
+fn deliver<S: 'static>(
+    ctx: &mut Context<'_, S>,
+    tool: Tool,
+    template: &str,
+    text: &str,
+    pane: Option<&str>,
+) -> Result<Value, Error> {
+    let mut call = json!({ "text": text });
+    if let Some(pane) = pane {
+        call["pane"] = json!(pane);
+    }
+    let handle = ctx.dispatch(&send_command(tool), call)?;
+    remember(ctx.registry_mut(), tool, template);
+    Ok(handle)
+}
+
+/// Makes `tool` and `template` the ones the next send takes.
+fn remember(registry: &mut Registry, tool: Tool, template: &str) {
+    if let Some(slot) = registry.state_mut::<SendTargets>() {
+        slot.last_target = Some(tool);
+        slot.last_template = Some(template.to_owned());
+    }
 }
 
 /// The command that sends through `tool`.
@@ -1321,6 +1342,13 @@ fn render_selection<S: 'static>(
     ctx: &mut Context<'_, S>,
     template: &str,
 ) -> Result<Rendered, Error> {
+    let fill = fill_with_selection(ctx)?;
+    Ok(render_with(ctx.registry_mut(), template, &fill))
+}
+
+/// The selection and the values of the current document; error as
+/// `sel.get`.
+fn fill_with_selection<S: 'static>(ctx: &mut Context<'_, S>) -> Result<Fill, Error> {
     let selected = ctx.dispatch("sel.get", json!({}))?;
     let selection = selected["text"].as_str().unwrap_or_default().to_owned();
     let line = selected["range"]["start"]["line"]
@@ -1328,20 +1356,21 @@ fn render_selection<S: 'static>(
         .and_then(|line| usize::try_from(line).ok())
         .unwrap_or(1);
     let (path, language) = document_values(ctx.registry_mut());
-    let text = ctx
-        .registry_mut()
+    Ok(Fill {
+        selection,
+        path,
+        line,
+        language,
+    })
+}
+
+/// `template`, one there is, filled with `fill`.
+fn render_with(registry: &Registry, template: &str, fill: &Fill) -> Rendered {
+    let text = registry
         .state::<SendTargets>()
         .and_then(|slot| slot.templates.get(template))
         .expect("choose_template found the template");
-    Ok(render(
-        text,
-        &Fill {
-            selection,
-            path,
-            line,
-            language,
-        },
-    ))
+    render(text, fill)
 }
 
 /// The tool to send through: the one named, else the last used, else
@@ -1356,16 +1385,22 @@ fn choose_target(slot: &SendTargets, params: &SendParams) -> Result<Tool, Error>
     let paired = with_pane(slot);
     match paired[..] {
         [only] => Tool::named(only).ok_or_else(|| unknown_target(only)),
-        _ => Err(Error::unavailable(
-            "send.no_target",
-            if paired.is_empty() {
-                format!("no pane is set; set one with `{SEND_PANE} tool=... pane=...`")
-            } else {
-                format!("`user.send` needs a `target`: panes are set for {paired:?}")
-            },
-        )
-        .with_data("targets", json!(paired))),
+        _ => Err(no_one_target(&paired)),
     }
+}
+
+/// 1004 for a send that names no tool, with the panes of `paired`, none or
+/// several, set.
+fn no_one_target(paired: &[&str]) -> Error {
+    Error::unavailable(
+        "send.no_target",
+        if paired.is_empty() {
+            format!("no pane is set; set one with `{SEND_PANE} tool=... pane=...`")
+        } else {
+            format!("`user.send` needs a `target`: panes are set for {paired:?}")
+        },
+    )
+    .with_data("targets", json!(paired))
 }
 
 /// The template to render: the one named, else the last used, else

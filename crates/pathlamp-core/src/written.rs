@@ -21,20 +21,49 @@ use pathlamp_text::{Pos, Range as Source, TextStore};
 
 /// `document`, a markdown document, as it is written.
 pub fn as_written(document: &Document) -> Document {
-    let mut blocks = lines(&document.text);
-    for (bytes, link) in apart(links_of(document)) {
-        put(&mut blocks, &document.text, bytes, link);
-    }
-    Document {
-        id: document.id.clone(),
+    let mut written = Document {
+        id: String::new(),
         kind: DocumentKind::Source,
-        path: document.path.clone(),
+        path: String::new(),
         revision: document.revision,
         text: document.text.clone(),
-        blocks,
+        blocks: lines(&document.text),
         front_matter: None,
         language: Some("markdown".to_owned()),
-        tab_width: document.tab_width,
+        tab_width: None,
+    };
+    relink(&mut written, document);
+    written
+}
+
+/// Makes `written`, a document as it is written, the one of `document`,
+/// which has the same text and may have other links: the lines are the
+/// same, and are not made again.
+pub fn relink(written: &mut Document, document: &Document) {
+    written.id.clone_from(&document.id);
+    written.path.clone_from(&document.path);
+    written.revision = document.revision;
+    written.text = document.text.clone();
+    written.tab_width = document.tab_width;
+    let mut links = apart(links_of(document)).into_iter().peekable();
+    let mut here = Vec::new();
+    for line in &mut written.blocks {
+        let (start, end) = (line.source.start.offset, line.source.end.offset);
+        here.clear();
+        while let Some((bytes, link)) = links.peek().filter(|(bytes, _)| bytes.start < end) {
+            let on_line = bytes.start.max(start)..bytes.end.min(end);
+            if !on_line.is_empty() {
+                here.push((on_line, *link));
+            }
+            if bytes.end > end {
+                // It goes on, on the next line.
+                break;
+            }
+            links.next();
+        }
+        if !are(&line.spans, &here) {
+            line.spans = spans(&document.text, line.source.start, &here);
+        }
     }
 }
 
@@ -123,33 +152,32 @@ fn close<'a>(
     }
 }
 
-/// Puts `link` on the text `bytes` of `text` in `blocks`, a block to a
-/// line: a span on each line it has text on, after those there.
-fn put(blocks: &mut [Block], text: &TextStore, bytes: Range<usize>, link: &Link) {
-    let first = blocks.partition_point(|line| line.source.end.offset <= bytes.start);
-    for line in &mut blocks[first..] {
-        let (start, end) = (line.source.start, line.source.end);
-        if start.offset >= bytes.end {
-            return;
-        }
-        let known = line.spans.last().map_or(start, |span| span.source.end);
-        let from = bytes.start.max(start.offset);
-        let to = bytes.end.min(end.offset);
-        let place = |known, at| text.offset_to_pos_from(known, at);
-        let Ok(start) = place(known, from) else {
-            return;
-        };
-        let Ok(end) = place(start, to) else { return };
-        if from < to {
-            let written = &text.text()[from..to];
-            let span = Span::new(SpanKind::Token, Source { start, end }, written);
-            // Most lines with a link have one: room for four is costly.
-            if line.spans.is_empty() {
-                line.spans.reserve_exact(1);
-            }
-            line.spans.push(span.with_link(link.clone()));
-        }
-    }
+/// Whether `spans`, of a line, are those of `links`: the bytes on the line
+/// of each and the link.
+fn are(spans: &[Span], links: &[(Range<usize>, &Link)]) -> bool {
+    let is = |(span, (bytes, link)): (&Span, &(Range<usize>, &Link))| {
+        let (start, end) = (span.source.start.offset, span.source.end.offset);
+        (start..end) == *bytes && span.link.as_ref() == Some(*link)
+    };
+    spans.len() == links.len() && spans.iter().zip(links).all(is)
+}
+
+/// A span for each of `links`, with the bytes it has on the line of `text`
+/// that starts at `from`.
+fn spans(text: &TextStore, from: Pos, links: &[(Range<usize>, &Link)]) -> Vec<Span> {
+    let mut known = from;
+    let mut place = |offset| {
+        known = text
+            .offset_to_pos_from(known, offset)
+            .expect("a link starts and ends between characters");
+        known
+    };
+    let span = |(bytes, link): &(Range<usize>, &Link)| {
+        let (start, end) = (place(bytes.start), place(bytes.end));
+        let written = &text.text()[bytes.clone()];
+        Span::new(SpanKind::Token, Source { start, end }, written).with_link((*link).clone())
+    };
+    links.iter().map(span).collect()
 }
 
 #[cfg(test)]
@@ -244,6 +272,43 @@ mod tests {
             let store = TextStore::from_bytes(atoms.concat().as_bytes());
             let blocks = Document::from_text("a", store.clone()).blocks;
             prop_assert_eq!(lines(&store), blocks);
+        }
+    }
+    /// Takes the links of `spans` off that `keep` says no to, asked once
+    /// for each.
+    fn unlink(spans: &mut [Span], keep: &mut impl FnMut() -> bool) {
+        for span in spans {
+            if span.link.is_some() && !keep() {
+                span.link = None;
+            }
+            unlink(&mut span.children, keep);
+        }
+    }
+
+    proptest! {
+        /// Links that come and go on the lines there are those of a
+        /// document made anew.
+        #[test]
+        fn relinked_is_as_made_anew(
+            atoms in prop::collection::vec(prop::sample::select(vec![
+                "[a](a.md)", "[![i](i.png)](c.md)", "[over\nlines](d.md)", "<https://e.org>",
+                "word ", "\n", "\n\n", "\n\n", "\u{e9}",
+            ]), 0..30),
+            keep in prop::collection::vec(any::<bool>(), 64),
+        ) {
+            let all = markdown(&atoms.concat());
+            let mut some = all.clone();
+            some.revision += 1;
+            some.path = "moved.md".to_owned();
+            let mut keep = keep.into_iter().cycle();
+            for block in &mut some.blocks {
+                unlink(&mut block.spans, &mut || keep.next().unwrap());
+            }
+            let mut written = as_written(&all);
+            relink(&mut written, &some);
+            prop_assert_eq!(&written, &as_written(&some), "links gone");
+            relink(&mut written, &all);
+            prop_assert_eq!(&written, &as_written(&all), "and come");
         }
     }
 }

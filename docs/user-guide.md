@@ -184,6 +184,11 @@ program of your choice, as `docs/configuration.md` describes under
 that its text names (`\\server\share\x.md`); following a link to one does.
 The document's own server, the project root's, and a drive letter you have
 mapped count as yours.
+
+A link can lead to a named pipe, a socket or a device. Reading one might
+never end, so it is not opened, and pathlamp says which it is. The same
+goes for such an entry in a directory list. A step to the next file
+passes over it. A pipe whose path you type yourself is read.
 Following a link, opening another file, going to a
 heading, to a search result or to a definition is a jump, and every jump
 is remembered in the history.
@@ -394,6 +399,25 @@ Where the copy goes is chosen for you: pathlamp looks at where it runs
 (on your own machine, over `ssh`, inside `tmux` or `zellij`) and picks a
 way that works there. For the cases where it cannot know, see [the
 terminal set-up guide](terminal-setup.md).
+
+### Sending to an agent
+
+When a coding agent runs in another pane of the same zellij or tmux
+session, `S` sends it what you have selected. Select some lines (`V`, then
+`j`) and press `S`. The first time, a list of the panes opens, the agents
+first: `enter` takes the row selected, and typing narrows the list. After
+that `S` sends to that pane at once, and the status line says where the
+text went. If the pane is gone, or zellij or tmux says that it runs another
+program now, nothing is sent and the list opens again. The text arrives in
+the agent's prompt with a short instruction before it and its `path:line`
+after it, and you press Enter there yourself. [Sending to a
+terminal](configuration.md#sending-to-a-terminal) has the rest: other
+instructions, other terminals, and what to be careful with.
+
+<!-- keys: document -->
+| Key | What it does | Command |
+| --- | --- | --- |
+| `S` | send the selection to another pane | `view.send` |
 
 ## Formatted JSON and XML
 

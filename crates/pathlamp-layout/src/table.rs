@@ -39,7 +39,8 @@
 //!   left and none on the right, right on the left, centre on both with
 //!   the odd cell on the right.
 //! * Cells are laid out by the inline machinery, so emphasis, code and
-//!   links keep their classes and their source mapping. A cell that
+//!   links keep their classes and their source mapping. A cell of a
+//!   delimited file is aligned by its rules (the `field` module). A cell that
 //!   holds a line ending shows its lines joined by a space.
 //! * Separators, padding and the divider have class `table.border` or
 //!   `text` and map to no source. The divider line's source is the gap
@@ -107,6 +108,16 @@
 //!   wrapped into more than it saves: where no cap is within the bound, it
 //!   is the one with the least padding.
 //!
+//! # Measure, plan, rows
+//!
+//! A table is laid out in three parts. The [`Measure`] is counted from its
+//! cells in one pass (see the `cell` module), some numbers for each column,
+//! and is good for every width. The [`Plan`] for a width comes from the
+//! measure, and has the stage, the widths of the columns and the
+//! [`TableLayout`]; it looks at the cells again only to find a row that is
+//! too tall and to cap the columns. [`lay_out_row`] draws one row by the
+//! plan. The height pass uses the first two and draws nothing ([`measure`]).
+//!
 //! # Record view
 //!
 //! Not a cascade stage: [`lay_out_record`] renders one row the client
@@ -129,15 +140,18 @@
 //! [`first_column_width`]: crate::FrozenRegion::first_column_width
 
 use crate::builder::{Builder, fill};
+use crate::cell::{self, Size};
 use crate::map::Unit;
 use crate::wrap::is_space;
-use crate::{BlockMode, FrozenRegion, Glyphs, TableLayout, TableStage, fallback, inline};
+use crate::{
+    BlockHeight, BlockMode, FrozenRegion, Glyphs, TableLayout, TableStage, fallback, inline,
+};
 use pathlamp_model::{Alignment, Block, BlockKind, Span};
 use pathlamp_text::{WidthOptions, width_of};
 
 /// One rendered cell: runs and units from column 0.
 #[derive(Default)]
-struct Rendered {
+pub(crate) struct Rendered {
     runs: Vec<crate::Run>,
     units: Vec<Unit>,
     width: usize,
@@ -184,144 +198,345 @@ const EMPTY_CELL: usize = 256;
 /// a row of more than this many lines is too tall to read.
 pub const TALL_ROW: usize = 6;
 
-pub(crate) fn lay_out(b: &mut Builder<'_>, text: &str, block: &Block) {
-    let alignments = match &block.kind {
-        BlockKind::Table { alignments, .. } => alignments.as_slice(),
-        _ => &[],
-    };
-    let columns = block
-        .rows
-        .iter()
-        .map(Vec::len)
-        .max()
-        .unwrap_or(0)
-        .max(alignments.len());
-    let rows: Vec<Vec<Rendered>> = block
-        .rows
-        .iter()
-        .map(|row| {
-            row.iter()
-                .map(|cell| render_cell(b, text, &block.id, cell))
-                .collect()
-        })
-        .collect();
-    let natural = widest(&rows, columns, |cell| cell.width);
-    let g = glyph(b.glyphs());
-    let bar = width_of(g.bar, b.width_options());
-    // Every column's padding, and the bars between them.
-    let chrome = 2 * columns + bar * columns.saturating_sub(1);
-    let room = b
-        .width()
-        .saturating_sub(b.context_width())
-        .checked_sub(chrome)
-        .filter(|_| columns > 0);
-    let mode = b.block_mode(&block.id);
-    let fit = room.and_then(|room| {
-        if mode == Some(BlockMode::Scroll) {
-            return None;
+/// What is counted of a table once for every width it is laid out at.
+struct Measure {
+    columns: Vec<Column>,
+    /// The width of all cells together.
+    text: usize,
+}
+
+/// What is counted of a column.
+#[derive(Clone, Default)]
+struct Column {
+    /// The most of its cells: the widest, the longest word, and whether any
+    /// has a line ending.
+    most: Size,
+    /// How many rows have a cell in it.
+    cells: usize,
+}
+
+impl Measure {
+    /// Counts the table `block` in one pass over its cells, keeping nothing
+    /// for a cell or a row. No columns if it has none.
+    fn of(b: &Builder<'_>, text: &str, block: &Block) -> Self {
+        let columns = block.rows.iter().map(Vec::len).max().unwrap_or(0);
+        let mut measure = Measure {
+            columns: vec![Column::default(); columns.max(alignments(block).len())],
+            text: 0,
+        };
+        for row in &block.rows {
+            for (column, cell) in measure.columns.iter_mut().zip(row) {
+                let size = size_of(b, text, &block.id, cell);
+                let most = &mut column.most;
+                most.width = most.width.max(size.width);
+                most.word = most.word.max(size.word);
+                most.breaks |= size.breaks;
+                column.cells += 1;
+                measure.text += size.width;
+            }
         }
-        if natural.iter().sum::<usize>() <= room {
-            return Some((TableStage::Natural, natural.clone()));
+        measure
+    }
+
+    /// The cells that are not text in the lines of a table with its columns
+    /// capped at `cap`, without those around every cell of a row's first
+    /// line; an empty cell of its further lines counts for [`EMPTY_CELL`]
+    /// more. `rows` has the cells of each row and the width of the widest that
+    /// may be above the cap; none are needed at the width of the widest cell.
+    fn padding(&self, rows: &[(usize, usize)], cap: usize) -> usize {
+        let mut cells = 0;
+        // What a further line takes, by the number of its row's cells.
+        let mut further = vec![0];
+        let mut line = 0;
+        for column in &self.columns {
+            let width = column.most.width.min(cap);
+            cells += width * column.cells;
+            line += width + EMPTY_CELL;
+            further.push(line);
         }
-        let floors: Vec<usize> = widest(&rows, columns, |cell| longest_word(b, cell))
-            .into_iter()
-            .zip(&natural)
-            .map(|(word, &natural)| natural.min(word.clamp(FLOOR, FLOOR_CAP)))
+        for &(columns, widest) in rows {
+            cells += widest.saturating_sub(1) / cap.max(1) * further[columns];
+        }
+        cells.saturating_sub(self.text)
+    }
+}
+
+/// How a table is laid out at a width. Any of its rows can be drawn by it
+/// ([`lay_out_row`]), without the others.
+struct Plan {
+    /// The width of each column.
+    widths: Vec<usize>,
+    /// The stage, the width and what is frozen.
+    table: TableLayout,
+}
+
+impl Plan {
+    /// The plan of the table `block`, measured as `measure`, for the width of
+    /// `b`. The table has a column.
+    fn of(b: &Builder<'_>, text: &str, block: &Block, measure: &Measure) -> Self {
+        let columns = &measure.columns;
+        let bar = width_of(glyph(b.glyphs()).bar, b.width_options());
+        // Every column's padding, and the bars between them.
+        let chrome = 2 * columns.len() + bar * (columns.len() - 1);
+        let available = b.width().saturating_sub(b.context_width());
+        let mode = b.block_mode(&block.id);
+        let natural: Vec<usize> = columns.iter().map(|column| column.most.width).collect();
+        let mut plan = Plan {
+            widths: natural,
+            table: TableLayout {
+                block: block.id.clone(),
+                stage: TableStage::Scroll,
+                width: 0,
+                frozen: None,
+            },
+        };
+        let room = available
+            .checked_sub(chrome)
+            .filter(|_| mode != Some(BlockMode::Scroll));
+        if let Some(room) = room {
+            plan.fit(room, columns);
+        }
+        if plan.table.stage == TableStage::ShrinkWrap
+            && mode != Some(BlockMode::Wrap)
+            && plan.has_tall_row(b, text, block, columns)
+        {
+            plan.table.stage = TableStage::Scroll;
+            plan.widths = columns.iter().map(|column| column.most.width).collect();
+        }
+        if plan.table.stage == TableStage::Scroll {
+            let cap = scroll_cap(b, text, block, measure, chrome, available);
+            for width in &mut plan.widths {
+                *width = cap.min(*width);
+            }
+            let wrapping = plan.wrapping(columns);
+            let header = block
+                .rows
+                .first()
+                .map(|header| plan.height(b, text, header, columns, &wrapping));
+            plan.table.frozen = Some(FrozenRegion {
+                header_lines: header.map_or(0, |lines| lines + 1),
+                first_column_width: b.context_width()
+                    + plan.widths[0]
+                    + 2
+                    + if columns.len() > 1 { bar } else { 0 },
+            });
+        }
+        plan.table.width = b.context_width() + chrome + plan.widths.iter().sum::<usize>();
+        plan
+    }
+
+    /// Lets the columns, as wide as their widest cells, keep that width if
+    /// it fits `room` cells, or shrinks them to it if their floors fit.
+    fn fit(&mut self, room: usize, columns: &[Column]) {
+        if self.widths.iter().sum::<usize>() <= room {
+            self.table.stage = TableStage::Natural;
+            return;
+        }
+        let floors: Vec<usize> = columns
+            .iter()
+            .map(|Column { most, .. }| most.width.min(most.word.clamp(FLOOR, FLOOR_CAP)))
             .collect();
-        shrink(&natural, &floors, room).map(|widths| (TableStage::ShrinkWrap, widths))
-    });
-    if columns == 0 {
+        if let Some(widths) = shrink(&self.widths, &floors, room) {
+            self.table.stage = TableStage::ShrinkWrap;
+            self.widths = widths;
+        }
+    }
+
+    /// Whether a cell of `size` in column `c` is wrapped: it is wider than
+    /// the column, or it has a line ending, which only a shrunk table shows.
+    fn wraps(&self, c: usize, size: &Size) -> bool {
+        size.width > self.widths[c] || size.breaks && self.table.stage == TableStage::ShrinkWrap
+    }
+
+    /// The columns with a cell that is wrapped.
+    fn wrapping(&self, columns: &[Column]) -> Vec<usize> {
+        (0..columns.len())
+            .filter(|&c| self.wraps(c, &columns[c].most))
+            .collect()
+    }
+
+    /// Whether a row takes more than [`TALL_ROW`] lines. Two neighbouring
+    /// lines of a cell are together wider than its column, or the second
+    /// would have gone on the first: a cell without a line ending has to be
+    /// three times as wide as the column and one, and only such are counted.
+    fn has_tall_row(&self, b: &Builder<'_>, text: &str, block: &Block, columns: &[Column]) -> bool {
+        let may_be_tall = |c: usize, size: &Size| {
+            size.breaks || size.width >= TALL_ROW / 2 * (self.widths[c] + 1)
+        };
+        let suspects: Vec<usize> = (0..columns.len())
+            .filter(|&c| may_be_tall(c, &columns[c].most))
+            .collect();
+        !suspects.is_empty()
+            && block.rows.iter().any(|row| {
+                cells_in(row, &suspects).any(|(c, cell)| {
+                    may_be_tall(c, &size_of(b, text, &block.id, cell))
+                        && lines_of(b, text, &block.id, cell, self.widths[c]) > TALL_ROW
+                })
+            })
+    }
+
+    /// The lines of the row `row`, those of its tallest cell, `wrapping`
+    /// being those of `columns` with a cell that is wrapped. One that is not
+    /// has one line, which is also what is counted for it but where it has a
+    /// line ending that does not show.
+    fn height(
+        &self,
+        b: &Builder<'_>,
+        text: &str,
+        row: &[Vec<Span>],
+        columns: &[Column],
+        wrapping: &[usize],
+    ) -> usize {
+        let id = &self.table.block;
+        let shows_endings = self.table.stage == TableStage::ShrinkWrap;
+        let lines = cells_in(row, wrapping).map(|(c, cell)| {
+            let counted = shows_endings || !columns[c].most.breaks;
+            if counted || self.wraps(c, &size_of(b, text, id, cell)) {
+                lines_of(b, text, id, cell, self.widths[c])
+            } else {
+                1
+            }
+        });
+        lines.max().unwrap_or(1)
+    }
+}
+
+/// The cells of `row` in `columns`, which are in order, up to the row's end.
+fn cells_in<'r>(
+    row: &'r [Vec<Span>],
+    columns: &[usize],
+) -> impl Iterator<Item = (usize, &'r Vec<Span>)> {
+    columns.iter().map_while(|&c| Some((c, row.get(c)?)))
+}
+
+/// The size of a cell: counted, or if it is not one of those that can be,
+/// read off its layout.
+fn size_of(b: &Builder<'_>, text: &str, id: &str, spans: &[Span]) -> Size {
+    cell::size(b, spans).unwrap_or_else(|| laid_out_size(b, text, id, spans))
+}
+
+/// The lines of a cell wrapped at `width`, counted or laid out as in
+/// [`size_of`].
+fn lines_of(b: &Builder<'_>, text: &str, id: &str, spans: &[Span], width: usize) -> usize {
+    cell::lines(b, spans, width).unwrap_or_else(|| wrap_cell(b, text, id, spans, width).len())
+}
+
+/// What the height pass measures of the lines that [`lay_out`] gives the
+/// table `block`, without laying it out. `None` for a table without columns.
+pub(crate) fn measure(b: &Builder<'_>, text: &str, block: &Block) -> Option<BlockHeight> {
+    let measure = Measure::of(b, text, block);
+    if measure.columns.is_empty() {
+        return None;
+    }
+    let Some(header) = block.rows.first() else {
+        return Some(BlockHeight::default());
+    };
+    let plan = Plan::of(b, text, block, &measure);
+    let wrapping = plan.wrapping(&measure.columns);
+    let lines = if wrapping.is_empty() {
+        block.rows.len()
+    } else {
+        let rows = block.rows.iter();
+        rows.map(|row| plan.height(b, text, row, &measure.columns, &wrapping))
+            .sum()
+    };
+    Some(BlockHeight {
+        // With the divider, which is as wide as the table. A header without
+        // cells is a line without text above it.
+        height: lines + 1,
+        first_text: Some(usize::from(header.is_empty())),
+        heading_starts: Vec::new(),
+        widest: plan.table.width,
+    })
+}
+
+pub(crate) fn lay_out(b: &mut Builder<'_>, text: &str, block: &Block) {
+    let measure = Measure::of(b, text, block);
+    if measure.columns.is_empty() {
         fallback::lay_out(b, text, block);
         return;
     }
-    let wrapped = |b: &Builder<'_>, widths: &[usize]| -> Vec<Vec<Vec<Rendered>>> {
-        block
-            .rows
-            .iter()
-            .map(|row| {
-                row.iter()
-                    .zip(widths)
-                    .map(|(cell, &width)| wrap_cell(b, text, &block.id, cell, width))
-                    .collect()
-            })
-            .collect()
-    };
-    let (stage, mut widths, cells) = match fit {
-        Some((TableStage::ShrinkWrap, widths)) => {
-            let cells = wrapped(b, &widths);
-            let tall = cells
-                .iter()
-                .any(|row| row.iter().any(|c| c.len() > TALL_ROW));
-            if tall && mode != Some(BlockMode::Wrap) {
-                (TableStage::Scroll, natural, None)
-            } else {
-                (TableStage::ShrinkWrap, widths, Some(cells))
-            }
-        }
-        Some((stage, widths)) => (stage, widths, None),
-        None => (TableStage::Scroll, natural, None),
-    };
-    let rows = cells.unwrap_or_else(|| {
-        let cap = match stage {
-            TableStage::Scroll => {
-                let bytes = block.source.end.offset - block.source.start.offset;
-                let available = b.width().saturating_sub(b.context_width());
-                scroll_cap(&rows, &widths, chrome, bytes, available)
-            }
-            _ => usize::MAX,
-        };
-        for width in &mut widths {
-            *width = cap.min(*width);
-        }
-        wrap_wide_cells(b, text, block, rows, cap)
-    });
-    let frozen = (stage == TableStage::Scroll).then(|| FrozenRegion {
-        header_lines: rows.first().map_or(0, |header| height(header) + 1),
-        first_column_width: b.context_width() + widths[0] + 2 + if columns > 1 { bar } else { 0 },
-    });
-    b.tables.push(TableLayout {
-        block: block.id.clone(),
-        stage,
-        width: b.context_width() + chrome + widths.iter().sum::<usize>(),
-        frozen,
-    });
-    let id = block.id.as_str();
+    let plan = Plan::of(b, text, block, &measure);
     let mut at = block.source.start.offset;
-    for (i, row) in block.rows.iter().enumerate() {
-        let (start, end) = cells_source(row, at);
-        for k in 0..height(&rows[i]) {
-            let mut line = Row::new(b.width_options());
-            for (c, cell) in rows[i].iter().enumerate() {
-                if c > 0 {
-                    line.text(g.bar, "table.border");
-                }
-                let empty = Rendered::default();
-                let cell = cell.get(k).unwrap_or(&empty);
-                let align = alignments.get(c).copied().unwrap_or(Alignment::None);
-                let (left, right) = padding(align, widths[c].saturating_sub(cell.width));
-                line.text(&" ".repeat(1 + left), "text");
-                line.cell(cell);
-                line.text(&" ".repeat(1 + right), "text");
+    for row in 0..block.rows.len() {
+        at = lay_out_row(b, text, block, &plan, row, at);
+    }
+    b.tables.push(plan.table);
+}
+
+/// Lay out row `i` of the table `block` by `plan`, the header with the
+/// divider under it. `at` is the end of the source of the rows before, that
+/// of the row is returned.
+fn lay_out_row(
+    b: &mut Builder<'_>,
+    text: &str,
+    block: &Block,
+    plan: &Plan,
+    i: usize,
+    at: usize,
+) -> usize {
+    let id = block.id.as_str();
+    let g = glyph(b.glyphs());
+    let options = b.width_options();
+    let alignments = alignments(block);
+    let row = &block.rows[i];
+    let cells: Vec<Vec<Rendered>> = row
+        .iter()
+        .zip(&plan.widths)
+        .map(|(cell, &width)| {
+            if plan.table.stage == TableStage::ShrinkWrap {
+                return wrap_cell(b, text, id, cell, width);
             }
-            let from = if k == 0 { start } else { end };
-            b.table_line(id, i, line.runs, line.units, from, end);
+            let line = render_cell(b, text, id, cell);
+            if line.width > width {
+                wrap_cell(b, text, id, cell, width)
+            } else {
+                vec![line]
+            }
+        })
+        .collect();
+    let (start, end) = cells_source(row, at);
+    let height = cells.iter().map(Vec::len).max().unwrap_or(1);
+    for k in 0..height {
+        let mut line = Row::new(options);
+        for (c, cell) in cells.iter().enumerate() {
+            if c > 0 {
+                line.text(g.bar, "table.border");
+            }
+            let empty = Rendered::default();
+            let cell = cell.get(k).unwrap_or(&empty);
+            let align = alignments.get(c).copied().unwrap_or(Alignment::None);
+            let (left, right) = padding(align, plan.widths[c].saturating_sub(cell.width));
+            line.text(&" ".repeat(1 + left), "text");
+            line.cell(cell);
+            line.text(&" ".repeat(1 + right), "text");
         }
-        at = end;
-        if i == 0 {
-            let next = block
-                .rows
-                .get(1)
-                .map_or(block.source.end.offset, |r| cells_source(r, end).0);
-            let options = b.width_options();
-            let divider = widths
-                .iter()
-                .map(|w| fill(g.dash, w + 2, options))
-                .collect::<Vec<_>>()
-                .join(g.cross);
-            let mut line = Row::new(options);
-            line.text(&divider, "table.border");
-            b.table_line(id, 0, line.runs, line.units, end, next.max(end));
-        }
+        let from = if k == 0 { start } else { end };
+        b.table_line(id, i, line.runs, line.units, from, end);
+    }
+    if i == 0 {
+        let next = block
+            .rows
+            .get(1)
+            .map_or(block.source.end.offset, |r| cells_source(r, end).0);
+        let divider = plan
+            .widths
+            .iter()
+            .map(|w| fill(g.dash, w + 2, options))
+            .collect::<Vec<_>>()
+            .join(g.cross);
+        let mut line = Row::new(options);
+        line.text(&divider, "table.border");
+        b.table_line(id, 0, line.runs, line.units, end, next.max(end));
+    }
+    end
+}
+
+/// The alignments of the columns of the table `block`.
+fn alignments(block: &Block) -> &[Alignment] {
+    match &block.kind {
+        BlockKind::Table { alignments, .. } => alignments,
+        _ => &[],
     }
 }
 
@@ -386,47 +601,29 @@ pub(crate) fn lay_out_record(b: &mut Builder<'_>, text: &str, block: &Block, row
     }
 }
 
-/// The largest `measure` of a cell in each of `columns` columns; 0 for a
-/// column without cells.
-fn widest(
-    rows: &[Vec<Rendered>],
-    columns: usize,
-    measure: impl Fn(&Rendered) -> usize,
-) -> Vec<usize> {
-    let mut widest = vec![0; columns];
-    for row in rows {
-        for (most, cell) in widest.iter_mut().zip(row) {
-            *most = (*most).max(measure(cell));
-        }
-    }
-    widest
-}
-
-/// The lines of a row whose cells have the lines `row`: those of the
-/// tallest, one without cells.
-fn height(row: &[Vec<Rendered>]) -> usize {
-    row.iter().map(Vec::len).max().unwrap_or(1)
-}
-
-/// The width that the columns of a table that scrolls are capped at: that of
-/// the widest, or less if the padding is out of proportion to the table's
-/// `bytes` bytes of source; see the module docs. Its columns are `natural`
-/// wide, with `chrome` cells around and between them, and `available` cells
-/// of the layout width are the table's.
+/// The width that the columns of the table `block` are capped at when it
+/// scrolls: that of the widest, or less if the padding is out of proportion
+/// to the table's source; see the module docs. There are `chrome` cells
+/// around and between its columns, and `available` cells of the layout width
+/// are the table's. Only when the padding is above its bound are the rows
+/// looked at again, and two numbers kept for each.
 fn scroll_cap(
-    rows: &[Vec<Rendered>],
-    natural: &[usize],
+    b: &Builder<'_>,
+    text: &str,
+    block: &Block,
+    measure: &Measure,
     chrome: usize,
-    bytes: usize,
     available: usize,
 ) -> usize {
-    let shape = Shape::of(rows, natural);
-    let most = PADDING_PER_BYTE * bytes;
-    let widest = natural.iter().copied().max().unwrap_or(0);
-    let mut best = (shape.padding(widest), widest);
-    let fills = |cap: usize| {
-        chrome + natural.iter().map(|&width| width.min(cap)).sum::<usize>() >= available
-    };
+    let widths = || measure.columns.iter().map(|column| column.most.width);
+    let most = PADDING_PER_BYTE * (block.source.end.offset - block.source.start.offset);
+    let widest = widths().max().unwrap_or(0);
+    let mut best = (measure.padding(&[], widest), widest);
+    if best.0 <= most {
+        return widest;
+    }
+    let fills =
+        |cap: usize| chrome + widths().map(|width| width.min(cap)).sum::<usize>() >= available;
     // The narrowest cap at which a row fills the layout width.
     let (mut least, mut enough) = (FLOOR_CAP, widest);
     while least < enough {
@@ -437,85 +634,29 @@ fn scroll_cap(
             least = middle + 1;
         }
     }
+    if widest <= least {
+        return widest;
+    }
+    // Only cells wider than a cap give a row further lines.
+    let columns = 0..measure.columns.len();
+    let wide: Vec<usize> = columns
+        .filter(|&c| measure.columns[c].most.width > least)
+        .collect();
+    let widest_in = |row| {
+        let widths = cells_in(row, &wide).map(|(_, cell)| size_of(b, text, &block.id, cell).width);
+        widths.max().unwrap_or(0)
+    };
+    let rows: Vec<(usize, usize)> = block
+        .rows
+        .iter()
+        .map(|row| (row.len(), widest_in(row)))
+        .collect();
     let mut cap = widest;
     while cap > least && best.0 > most {
         cap = (cap / 2).max(least);
-        best = best.min((shape.padding(cap), cap));
+        best = best.min((measure.padding(&rows, cap), cap));
     }
     best.1
-}
-
-/// What the padding of a table is counted from at any cap.
-struct Shape {
-    /// The natural width of each column, and how many rows have a cell in it.
-    columns: Vec<(usize, usize)>,
-    /// The cells of each row, and the width of the widest.
-    rows: Vec<(usize, usize)>,
-    /// The width of all cells together.
-    text: usize,
-}
-
-impl Shape {
-    fn of(rows: &[Vec<Rendered>], natural: &[usize]) -> Self {
-        let mut columns: Vec<_> = natural.iter().map(|&width| (width, 0)).collect();
-        let mut text = 0;
-        for row in rows {
-            for ((_, cells), cell) in columns.iter_mut().zip(row) {
-                *cells += 1;
-                text += cell.width;
-            }
-        }
-        let widest = |row: &Vec<Rendered>| row.iter().map(|cell| cell.width).max().unwrap_or(0);
-        Shape {
-            columns,
-            rows: rows.iter().map(|row| (row.len(), widest(row))).collect(),
-            text,
-        }
-    }
-
-    /// The cells that are not text in the lines of a table with its columns
-    /// capped at `cap`, without those around every cell of a row's first
-    /// line; an empty cell of its further lines counts for [`EMPTY_CELL`]
-    /// more.
-    fn padding(&self, cap: usize) -> usize {
-        let mut cells = 0;
-        // What a further line takes, by the number of its row's cells.
-        let mut further = vec![0];
-        let mut line = 0;
-        for &(width, rows) in &self.columns {
-            let width = width.min(cap);
-            cells += width * rows;
-            line += width + EMPTY_CELL;
-            further.push(line);
-        }
-        for &(columns, widest) in &self.rows {
-            cells += widest.saturating_sub(1) / cap.max(1) * further[columns];
-        }
-        cells.saturating_sub(self.text)
-    }
-}
-
-/// The lines of every cell of a table whose columns are capped at `cap`:
-/// those of `rows` as they are, but for the cells that are wider, which are
-/// wrapped.
-fn wrap_wide_cells(
-    b: &Builder<'_>,
-    text: &str,
-    block: &Block,
-    rows: Vec<Vec<Rendered>>,
-    cap: usize,
-) -> Vec<Vec<Vec<Rendered>>> {
-    let lines = |(cell, spans): (Rendered, &Vec<Span>)| {
-        if cell.width > cap {
-            wrap_cell(b, text, &block.id, spans, cap)
-        } else {
-            vec![cell]
-        }
-    };
-    rows.into_iter()
-        .zip(&block.rows)
-        .map(|(row, spans)| row.into_iter().zip(spans).map(lines).collect())
-        .collect()
 }
 
 /// Column widths that share `room` in proportion to the `natural`
@@ -600,15 +741,17 @@ fn cells_source(row: &[Vec<Span>], at: usize) -> (usize, usize) {
 /// A cell's spans as runs and units, laid out like a paragraph that
 /// never wraps.
 fn render_cell(b: &Builder<'_>, text: &str, id: &str, spans: &[Span]) -> Rendered {
+    joined(b, &cell_lines(b.scratch(usize::MAX), text, id, spans))
+}
+
+/// The lines of a cell as one, a space between them.
+fn joined(b: &Builder<'_>, lines: &[Rendered]) -> Rendered {
     let mut row = Row::new(b.width_options());
-    for (i, line) in cell_lines(b.scratch(usize::MAX), text, id, spans)
-        .into_iter()
-        .enumerate()
-    {
+    for (i, line) in lines.iter().enumerate() {
         if i > 0 {
             row.text(" ", "text");
         }
-        row.cell(&line);
+        row.cell(line);
     }
     Rendered {
         width: row.col,
@@ -617,9 +760,26 @@ fn render_cell(b: &Builder<'_>, text: &str, id: &str, spans: &[Span]) -> Rendere
     }
 }
 
+/// The size of a cell, read off its layout.
+pub(crate) fn laid_out_size(b: &Builder<'_>, text: &str, id: &str, spans: &[Span]) -> Size {
+    let lines = cell_lines(b.scratch(usize::MAX), text, id, spans);
+    let cell = joined(b, &lines);
+    Size {
+        width: cell.width,
+        word: longest_word(b, &cell),
+        breaks: lines.len() > 1,
+    }
+}
+
 /// A cell's spans wrapped at `width`, a [`Rendered`] per line; one empty
 /// line for an empty cell.
-fn wrap_cell(b: &Builder<'_>, text: &str, id: &str, spans: &[Span], width: usize) -> Vec<Rendered> {
+pub(crate) fn wrap_cell(
+    b: &Builder<'_>,
+    text: &str,
+    id: &str,
+    spans: &[Span],
+    width: usize,
+) -> Vec<Rendered> {
     let mut sb = b.scratch(width);
     sb.set_wrap(&[], &[]);
     let lines = cell_lines(sb, text, id, spans);
