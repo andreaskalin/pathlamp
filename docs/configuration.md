@@ -3066,7 +3066,8 @@ of a file that its configuration includes, makes git wait. pathlamp ends
 git then, and the error is 1005 `git.timeout`: after 10 seconds when git
 was asked for the repository or its configuration, else when git has had
 no time on the processor for 30 seconds, or for ten minutes while a
-program that git started runs. So a slow git goes on. The change marks of
+program that git started runs. So a slow git goes on. A program that
+leaves another one behind and ends itself does not count as running. The change marks of
 that work tree stay away until a git command of yours has succeeded there.
 The time on the processor is known on Linux and macOS only; elsewhere
 only the 10 seconds hold. A git that still runs when pathlamp ends is
