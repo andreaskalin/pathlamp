@@ -37,3 +37,11 @@ pub use pathlamp_fs::{Change, ChangeKind, LeftOut, Read, Stamp};
 pub use pathlamp_model::Document;
 pub use session::Session;
 pub use watch::{FileWatcher, WatcherFactory};
+
+/// What the viewer and `pathlamp render` say of `document` if it is shown as its
+/// source, as its tables miss too many cells: `None` for any other.
+pub fn table_notice(document: &Document) -> Option<&'static str> {
+    let is_source = document.kind == pathlamp_model::DocumentKind::Markdown
+        && pathlamp_markdown::misses_too_many_cells(document);
+    is_source.then_some("shown as it is written: too many table cells are missing")
+}

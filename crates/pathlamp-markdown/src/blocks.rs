@@ -9,6 +9,7 @@ use comrak::{Arena, Node};
 use pathlamp_model::{AlertKind, Alignment, Block, BlockKind, Span, SpanKind};
 use pathlamp_text::{Pos, PosSpec, Range, TextStore, WidthOptions, byte_order_mark_len, width_of};
 
+use crate::limit::{self, StandIns};
 use crate::prefix::{Container, prefix};
 use crate::{MAX_DEPTH, options};
 
@@ -19,7 +20,12 @@ pub(crate) struct Parsed {
 }
 
 pub(crate) fn blocks(text: &TextStore) -> Parsed {
-    let ctx = Ctx::new(text);
+    blocks_within(text, limit::MISSING_CELLS)
+}
+
+/// The blocks of `text`, whose tables may miss `most_missing` cells.
+pub(crate) fn blocks_within(text: &TextStore, most_missing: usize) -> Parsed {
+    let mut ctx = Ctx::new(text);
     let mut input = ctx.read.to_string();
     let front_matter = front_matter(&input).inspect(|matter| {
         // comrak would drop or shift positions after front matter, and
@@ -34,6 +40,26 @@ pub(crate) fn blocks(text: &TextStore) -> Parsed {
             .collect();
         input.replace_range(matter.clone(), &blank);
     });
+    let from = front_matter.as_ref().map_or(0, |matter| matter.end);
+    let front_matter = front_matter.map(|matter| Range {
+        start: ctx.pos(matter.start),
+        end: ctx.pos(matter.end),
+    });
+    let marks = limit::find(&input, from, most_missing);
+    let stand_ins = marks
+        .as_ref()
+        .and_then(|marks| StandIns::new(&input, marks));
+    let (Some(marks), Some(stand_ins)) = (marks, stand_ins) else {
+        return Parsed {
+            blocks: ctx.as_code(from),
+            front_matter,
+        };
+    };
+    if !marks.is_empty() {
+        input = stand_ins.put_in(&input, &marks);
+        ctx.read = stand_ins.put_in(&ctx.read, &marks).into();
+        ctx.stand_ins = Some(stand_ins);
+    }
     let arena = Arena::new();
     let root = comrak::parse_document(&arena, &input, &options());
     ctx.end_tables(root);
@@ -73,10 +99,7 @@ pub(crate) fn blocks(text: &TextStore) -> Parsed {
     }
     Parsed {
         blocks: top,
-        front_matter: front_matter.map(|matter| Range {
-            start: ctx.pos(matter.start),
-            end: ctx.pos(matter.end),
-        }),
+        front_matter,
     }
 }
 
@@ -229,6 +252,23 @@ fn widths_len(node: Node<'_>) -> usize {
     }
 }
 
+/// The most cells without text at the ends of a table's rows, for each byte
+/// of the table, that its rows are filled up with. A header of very many
+/// columns over very many rows `|x` is a small file that misses their
+/// product. An ordinary table is far below: with ten columns, all its rows
+/// may be `|x`.
+const FILLED_PER_BYTE: usize = 8;
+
+/// The cells of the table row `node` up to the last with content; at least
+/// one, so that no row is without cells.
+fn written_cells(node: Node<'_>) -> usize {
+    node.children()
+        .enumerate()
+        .filter(|(_, cell)| cell.first_child().is_some())
+        .last()
+        .map_or(1, |(i, _)| i + 1)
+}
+
 /// The unwrapped display width of the widest cell per column.
 fn natural_widths(rows: &[Vec<Vec<Span>>], columns: usize) -> Vec<usize> {
     let mut widths = vec![0; columns];
@@ -281,8 +321,11 @@ fn signed(at: usize) -> isize {
 
 pub(crate) struct Ctx<'t> {
     pub(crate) text: &'t TextStore,
-    /// The text as comrak reads it, byte for byte: a NUL is a space.
+    /// The text as comrak reads it, byte for byte: a NUL is a space, and
+    /// the `stand_ins` are in it.
     pub(crate) read: Cow<'t, str>,
+    /// What stands for the bytes that are hidden from comrak, if any are.
+    pub(crate) stand_ins: Option<StandIns>,
     /// The last position given: the next is counted on from there.
     known: Cell<Pos>,
     /// The escaped pipes of the text, found once for all table cells (see
@@ -299,14 +342,10 @@ struct EscapedPipe {
 
 impl<'t> Ctx<'t> {
     pub(crate) fn new(text: &'t TextStore) -> Self {
-        let read = if text.text().contains('\0') {
-            text.text().replace('\0', " ").into()
-        } else {
-            text.text().into()
-        };
         Ctx {
             text,
-            read,
+            read: limit::readable(text.text()),
+            stand_ins: None,
             known: Cell::new(Pos {
                 offset: 0,
                 line: 1,
@@ -314,6 +353,26 @@ impl<'t> Ctx<'t> {
             }),
             pipes: OnceCell::new(),
         }
+    }
+
+    /// The text from the byte `from` on, a front matter's end or 0, as one
+    /// block of code.
+    fn as_code(&self, from: usize) -> Vec<Block> {
+        let s = self.text.text();
+        let start = if from == 0 {
+            byte_order_mark_len(s)
+        } else {
+            s.len() - s[from..].trim_start_matches(['\n', '\r']).len()
+        };
+        let range = Range {
+            start: self.pos(start),
+            end: self.pos(trim_end(s, start, s.len(), 0, 0)),
+        };
+        let kind = BlockKind::Code {
+            lang: None,
+            fence: None,
+        };
+        vec![Block::new(kind, range)]
     }
 
     /// Put right the end of every table, and of the paragraph that comrak
@@ -438,16 +497,18 @@ impl<'t> Ctx<'t> {
             block.spans = self.spans(node, range);
         }
         if let BlockKind::Table { widths, .. } = &mut block.kind {
-            block.rows = self.rows(node);
+            block.rows = self.rows(node, range.end.offset - range.start.offset);
             *widths = natural_widths(&block.rows, widths_len(node));
         }
         Some(block)
     }
 
-    /// The rows of a table `node`: header first, each cell the inline spans
-    /// of its content. A cell has no block of its own; its spans lie between
-    /// its first source byte (just after the pipe) and the start of the next
-    /// cell, or the end of the row.
+    /// The rows of a table `node` of `bytes` bytes: header first, each cell
+    /// the inline spans of its content. A cell has no block of its own; its
+    /// spans lie between its first source byte (just after the pipe) and the
+    /// start of the next cell, or the end of the row. comrak fills every row
+    /// up to the table's columns, and so are they here, unless that takes
+    /// more than [`FILLED_PER_BYTE`].
     ///
     /// comrak counts the columns of every row from where the header starts,
     /// so all of a row's are off by as much as it starts elsewhere (see
@@ -455,13 +516,25 @@ impl<'t> Ctx<'t> {
     /// unescaped pipes. Where comrak's cell does not start there, or its
     /// spans come out unsound, the cell is one text span of its own source
     /// (`\|` read as `|`).
-    fn rows(&self, node: Node<'_>) -> Vec<Vec<Vec<Span>>> {
+    fn rows(&self, node: Node<'_>, bytes: usize) -> Vec<Vec<Vec<Span>>> {
+        let columns = widths_len(node);
+        let written: Vec<usize> = node.children().skip(1).map(written_cells).collect();
+        let missing: usize = written
+            .iter()
+            .map(|cells| columns.saturating_sub(*cells))
+            .sum();
+        let fill = missing <= FILLED_PER_BYTE * bytes;
+        let body = written
+            .into_iter()
+            .map(|cells| if fill { columns } else { cells });
         let around = self.around(node);
         let table = node.data().sourcepos.start.column;
         node.children()
-            .map(|node| {
+            .zip([columns].into_iter().chain(body))
+            .map(|(node, cells)| {
                 let row = self.row(node, table, &around);
                 node.children()
+                    .take(cells)
                     .enumerate()
                     .map(|(i, cell)| self.cell(cell, &row, i))
                     .collect()

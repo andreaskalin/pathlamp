@@ -44,7 +44,11 @@
 //!   links numbered like any other). A cell has no block and no range of
 //!   its own: its spans carry exact ranges, and an empty or missing cell
 //!   is an empty list. Rows are padded to the column count and cut to it,
-//!   as GFM says. `alignments` come from the delimiter row and `widths`
+//!   as GFM says, but the padding is bounded by the text: in a table with
+//!   more than eight empty cells at the ends of its body rows for each of
+//!   its bytes, a body row stops at its last cell with content (or its
+//!   first, if it has none). Nothing written is lost, and the header row
+//!   always has every column. `alignments` come from the delimiter row and `widths`
 //!   holds per column the display width of the widest cell's plain text
 //!   (`WidthOptions::default()`), unwrapped. In a cell, comrak reduces
 //!   `\|` to `|` before parsing and reports later positions one byte too
@@ -99,6 +103,25 @@
 //!   the start of its last line. The table ends with that line, and the
 //!   blocks that end with it reach it too.
 //!
+//! # Limit on the marks of a line
+//!
+//! At most 16 marks of a line (`>`, `-`, `1.`, `[^a]:`; two columns of indent
+//! count as one, so a list indented by four has eight levels) open or go on
+//! with blocks. The next mark is text, and so is
+//! what follows it on the line. A text that has very nearly every ASCII
+//! character in it, control characters too, leaves nothing to tell comrak so
+//! with: if it has such a line, it is one block of `code`.
+//!
+//! # Limit on the cells that tables miss
+//!
+//! Every short row of a table is filled up, so a table takes the product of
+//! its columns and rows. A document whose tables miss more than 500 000 cells
+//! is one block of `code` instead, everything behind the front matter as it is
+//! written, and [`misses_too_many_cells`] says so. Cells that are written do
+//! not count, so complete tables of any size are tables. They are counted
+//! before the text is parsed: a line after a table counts as a row of it unless it
+//! ends a table for certain, and a table in a fence counts too.
+//!
 //! # Nesting cap
 //!
 //! The model is a recursive tree (ids, serialisation and drop all
@@ -110,11 +133,13 @@ mod blocks;
 mod definitions;
 mod inlines;
 mod joined;
+mod limit;
 mod links;
 mod outline;
 mod places;
 mod prefix;
 pub use inlines::MAX_SPAN_DEPTH;
+pub use limit::misses_too_many_cells;
 pub use outline::{Heading, Slugger, outline};
 
 use comrak::Options;

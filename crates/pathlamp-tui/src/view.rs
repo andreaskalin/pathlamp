@@ -2157,6 +2157,10 @@ pub fn follow(session: &mut Session) {
             c.kind != "directory" && view_state(session).active().id() != Some(c.id.as_str())
         })
         .map(|_| crate::format::auto(session));
+    let table_notice = document
+        .as_ref()
+        .filter(|_| auto.is_some())
+        .and_then(pathlamp_core::table_notice);
     let view = view_state(session);
     match current {
         Some(current) => {
@@ -2431,6 +2435,8 @@ pub fn follow(session: &mut Session) {
     )) = &auto
     {
         view.set_message(Some(crate::format::invalid_message(made)));
+    } else if let Some(told) = table_notice {
+        view.set_message(Some(told.to_owned()));
     }
     crate::search_mode::give_back(session);
     let view = view_state(session);

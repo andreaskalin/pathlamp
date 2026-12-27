@@ -572,8 +572,8 @@ fn print_if_it_fits(
     }
     let size = pathlamp_platform::tty::size().ok()?;
     let width = usize::from(size.cols);
-    let lines = render::render_file(&mut session, path, width, requested_glyphs(glyphs)).ok()?;
-    (lines.len() < usize::from(size.rows))
+    let made = render::render_file(&mut session, path, width, requested_glyphs(glyphs)).ok()?;
+    (made.lines.len() < usize::from(size.rows))
         .then(|| print_rendered(path, width, requested_glyphs(glyphs), color))
 }
 
@@ -583,8 +583,9 @@ fn requested_glyphs(glyphs: Option<GlyphSet>) -> Glyphs {
 }
 
 /// Renders `path` to stdout, in colour when `color` says so for this
-/// output; a failure is the command's JSON error on stderr and exit
-/// status 1, as for `pathlamp run`.
+/// output, and says its notice, if there is one, in a line on stderr; a
+/// failure is the command's JSON error on stderr and exit status 1, as
+/// for `pathlamp run`.
 fn print_rendered(path: &str, width: usize, glyphs: Glyphs, color: ColorMode) -> io::Result<i32> {
     let mut caps = term_commands::detected().caps;
     let (depth, _sequences) = render::output_depth(color, caps.color);
@@ -598,13 +599,16 @@ fn print_rendered(path: &str, width: usize, glyphs: Glyphs, color: ColorMode) ->
         }
     };
     match rendered {
-        Ok(lines) => {
+        Ok(made) => {
             let mut text = String::new();
-            for line in &lines {
+            for line in &made.lines {
                 text.push_str(line);
                 text.push('\n');
             }
             write_text(&mut io::stdout(), &text)?;
+            if let Some(notice) = made.notice {
+                write_text(&mut io::stderr(), &format!("pathlamp: {notice}\n"))?;
+            }
             Ok(0)
         }
         Err(error) => {

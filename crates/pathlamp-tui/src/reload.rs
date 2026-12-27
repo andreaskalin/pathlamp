@@ -85,7 +85,12 @@ pub(crate) fn refresh(session: &mut Session) {
     if quiet(&event.data, automatic) {
         return;
     }
-    view_of(session).set_message(Some(message(&event.data)));
+    let mut told = message(&event.data);
+    let document = session.current_document();
+    if let Some(notice) = document.and_then(|document| pathlamp_core::table_notice(&document)) {
+        told = format!("{told}; {notice}");
+    }
+    view_of(session).set_message(Some(told));
 }
 
 /// Tells, once, that the document shown is not watched for changes,

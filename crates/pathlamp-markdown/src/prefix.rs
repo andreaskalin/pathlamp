@@ -93,10 +93,10 @@ pub(crate) fn task_indent(line: &str, number: usize, around: &[Container]) -> us
 }
 
 /// A walk over the start of a line, as comrak goes over it.
-struct Walk<'a> {
+pub(crate) struct Walk<'a> {
     line: &'a [u8],
     /// The byte the walk is at.
-    at: usize,
+    pub(crate) at: usize,
     column: usize,
     /// The columns left of the tab at `at`, when a part of it is taken.
     left: usize,
@@ -105,7 +105,7 @@ struct Walk<'a> {
 impl<'a> Walk<'a> {
     /// At the start of `line`, number `number`: after a byte order mark,
     /// which comrak passes over on the first line only.
-    fn new(line: &'a str, number: usize) -> Self {
+    pub(crate) fn new(line: &'a str, number: usize) -> Self {
         let mark = if number == 1 {
             byte_order_mark_len(line)
         } else {
@@ -119,18 +119,18 @@ impl<'a> Walk<'a> {
         }
     }
 
-    fn rest(&self) -> &'a [u8] {
+    pub(crate) fn rest(&self) -> &'a [u8] {
         &self.line[self.at..]
     }
 
     /// How many bytes ahead are spaces and tabs.
-    fn blanks(&self) -> usize {
+    pub(crate) fn blanks(&self) -> usize {
         let blank = |b: &&u8| matches!(b, b' ' | b'\t');
         self.rest().iter().take_while(blank).count()
     }
 
     /// How many columns those are.
-    fn indent(&self) -> usize {
+    pub(crate) fn indent(&self) -> usize {
         let blanks = &self.rest()[..self.blanks()];
         blanks.iter().fold(self.column, column_after) - self.column
     }
@@ -174,7 +174,7 @@ impl<'a> Walk<'a> {
         deep
     }
 
-    fn advance(&mut self, columns: usize) {
+    pub(crate) fn advance(&mut self, columns: usize) {
         let to = self.column + columns;
         while self.column < to
             && let Some(byte) = self.line.get(self.at)
