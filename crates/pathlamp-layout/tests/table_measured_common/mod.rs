@@ -5,10 +5,15 @@
 //! One generator serves the properties, which draw its choices with
 //! `proptest`, and the pins, which draw them from a seed. A choice of 0 is
 //! always the simplest one, so that a failing table shrinks.
+//!
+//! The same tables can be made long, of more than the 512 cells or 16 KiB
+//! of source after which one is laid out in pieces ([`any_long_case`]).
 
 #![allow(dead_code)]
 
-use pathlamp_layout::{BlockMode, Glyphs, Layout, LayoutOptions, TALL_ROW, TableStage, layout};
+use pathlamp_layout::{
+    BlockMode, Glyphs, Layout, LayoutOptions, PIECE_BYTES, TALL_ROW, TableStage, layout,
+};
 use pathlamp_markdown::parse;
 use pathlamp_model::{
     Alignment, Block, BlockKind, Document, DocumentKind, INITIAL_REVISION, Span, SpanKind,
@@ -78,13 +83,18 @@ impl std::fmt::Debug for Case {
             options.join_lines,
             options.wrap_lines
         )?;
-        writeln!(f, "{:?}", self.document.text.text())?;
+        // Of a long one the start: its rows are repeated.
+        let text = self.document.text.text();
+        let shown: String = text.chars().take(4_000).collect();
+        writeln!(f, "{shown:?}, {} bytes", text.len())?;
         // Breaks and missing cells are not all in the text.
         for table in tables(&self.document.blocks) {
-            for row in &table.rows {
+            for row in table.rows.iter().take(12) {
                 let cells: Vec<_> = row.iter().map(|spans| shape(spans)).collect();
-                writeln!(f, "{cells:?}")?;
+                let cells: String = format!("{cells:?}").chars().take(4_000).collect();
+                writeln!(f, "{cells}")?;
             }
+            writeln!(f, "{} rows", table.rows.len())?;
         }
         Ok(())
     }
@@ -173,8 +183,14 @@ const WRITTEN: &[(&str, &[&str])] = &[
     ("html", &["<b>", "<br>"]),
 ];
 
+/// The cells after which a table is cut.
+pub const PIECE_CELLS: usize = 512;
+
 struct Maker {
     dice: Dice,
+    /// Whether the table is made long enough to be cut. It draws no choice
+    /// when it is not, so that the tables of a seed stay as they are.
+    long: bool,
     kinds: BTreeSet<&'static str>,
 }
 
@@ -280,7 +296,56 @@ impl Maker {
         if shape == 3 {
             self.widen(markdown, plain, &mut out);
         }
+        if self.long {
+            self.lengthen(markdown, plain, &mut out);
+        }
         out
+    }
+
+    /// Repeats the rows of a table under it until they are some pieces, with
+    /// a run of rows without text among them, up to some pieces long too, and
+    /// maybe a row that is longer than a piece alone.
+    fn lengthen(&mut self, markdown: bool, plain: bool, rows: &mut Vec<Vec<String>>) {
+        let columns = rows[0].len();
+        if rows.len() == 1 {
+            rows.push(vec!["x".to_string(); columns]);
+        }
+        let mut body = rows[1..].to_vec();
+        if columns > 1 && self.dice.once_in(2) {
+            let row = self.dice.from(0..=body.len() - 1);
+            body[row].truncate(self.dice.from(1..=columns - 1));
+            self.kinds.insert("short row");
+        }
+        let pieces = self.dice.from(1..=3);
+        let over = self.dice.from(1..=200);
+        let size = |rows: &[Vec<String>]| {
+            let cells = rows.iter().flatten();
+            let bytes: usize = cells.clone().map(|cell| cell.len() + 1).sum();
+            (cells.count(), bytes)
+        };
+        let (mut cells, mut bytes) = size(rows);
+        for row in body.iter().cycle() {
+            if cells > pieces * PIECE_CELLS + over || bytes > pieces * PIECE_BYTES + 10 * over {
+                break;
+            }
+            let (more, longer) = size(std::slice::from_ref(row));
+            (cells, bytes) = (cells + more, bytes + longer);
+            rows.push(row.clone());
+        }
+        if self.dice.once_in(3) {
+            let run = self.dice.from(1..=2 * PIECE_CELLS / columns + 2);
+            let at = self.dice.from(1..=rows.len());
+            let empty = vec![vec![String::new(); columns]; run];
+            rows.splice(at..at, empty);
+            self.kinds.insert("rows without text");
+        }
+        if self.dice.once_in(8) {
+            let phrase = format!("{} ", self.atoms(markdown, plain, 4).trim());
+            let at = self.dice.from(1..=rows.len() - 1);
+            let cell = self.dice.from(0..=rows[at].len() - 1);
+            rows[at][cell] = phrase.repeat(PIECE_BYTES / phrase.len() + 1);
+            self.kinds.insert("row longer than a piece");
+        }
     }
 
     /// Puts some very wide cells into a table, and many short rows under
@@ -322,7 +387,10 @@ impl Maker {
             md = format!("# head\n\n{md}");
             self.kinds.insert("under a heading");
         }
-        for _ in 0..self.dice.from(0..=2) {
+        // One in a list or a quote is not cut: few of the long ones are.
+        let alone = self.long && !self.dice.once_in(3);
+        let around = if alone { 0 } else { self.dice.from(0..=2) };
+        for _ in 0..around {
             let (kind, first, rest) = *self.dice.pick(&[
                 ("none", "", ""),
                 ("quote", "> ", "> "),
@@ -338,7 +406,16 @@ impl Maker {
             md = format!("some words above\n\n{md}\n\n| k | v |\n|---|---|\n| a | b |\n");
             self.kinds.insert("among others");
         }
+        let long_lines = self.long && self.dice.once_in(4);
+        if long_lines {
+            let line = "some words ".repeat(PIECE_BYTES / 11 + 9);
+            md = format!("{line}\n\n{md}\n\n{line}\n");
+            self.kinds.insert("beside long lines");
+        }
         let mut document = parse("t.md", TextStore::from_bytes(md.as_bytes()));
+        if long_lines {
+            source_lines(&mut document);
+        }
         if self.dice.once_in(4) {
             tables_mut(&mut document.blocks, &mut |table| self.breaks(table));
         }
@@ -415,6 +492,10 @@ impl Maker {
                 places.push((start..text.len(), shown));
             }
             text.push('\n');
+            if self.long && self.dice.once_in(8) {
+                text.push_str(&"\n".repeat(self.dice.from(1..=3)));
+                self.kinds.insert("blank line between records");
+            }
             fields.push(places);
         }
         let store = TextStore::from_bytes(text.as_bytes());
@@ -501,20 +582,43 @@ impl Maker {
     }
 }
 
-fn case(dice: Dice) -> Case {
+/// Makes the paragraphs of `document` that are longer than a piece source
+/// lines, which are cut too: no parser gives a document with both.
+fn source_lines(document: &mut Document) {
+    for block in &mut document.blocks {
+        let length = block.source.end.offset - block.source.start.offset;
+        if block.kind == BlockKind::Paragraph && length > PIECE_BYTES {
+            block.kind = BlockKind::Line;
+            block.spans.clear();
+        }
+    }
+}
+
+fn case(dice: Dice, long: bool) -> Case {
     let kinds = BTreeSet::new();
-    Maker { dice, kinds }.case()
+    Maker { dice, long, kinds }.case()
 }
 
 /// The table of `seed`, the same one always.
 pub fn seeded(seed: u64) -> Case {
-    case(Dice::from_seed(seed))
+    case(Dice::from_seed(seed), false)
+}
+
+/// The long table of `seed`, the same one always.
+pub fn long_seeded(seed: u64) -> Case {
+    case(Dice::from_seed(seed), true)
 }
 
 /// Any table.
 pub fn any_case() -> impl Strategy<Value = Case> {
     prop::collection::vec(any::<u16>(), 0..1200)
-        .prop_map(|choices| case(Dice::from_choices(choices)))
+        .prop_map(|choices| case(Dice::from_choices(choices), false))
+}
+
+/// Any table that is long enough to be cut into pieces.
+pub fn any_long_case() -> impl Strategy<Value = Case> {
+    prop::collection::vec(any::<u16>(), 0..1200)
+        .prop_map(|choices| case(Dice::from_choices(choices), true))
 }
 
 impl Case {

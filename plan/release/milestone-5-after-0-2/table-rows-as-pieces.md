@@ -32,6 +32,10 @@ so that it can be used in a pipe.
   (1 MB: 0.4 to 0.6 or 1.0 s of CPU): such cells are laid out to be measured. Rare, in proportion to the
   file, and accepted.
 
+* **Settled after the tests:** `render_file` goes on giving the lines as they are now: the output is small
+  beside the document. The bound of 1.5 times holds in colour as well. Of a piece's 16 KiB the source is counted
+  from the start of its first row to the start of the next piece.
+
 ## Acceptance criteria
 
 - [ ] Any split of the pieces, with or without a window before, put together is `layout`; so are the
