@@ -35,15 +35,21 @@
   merge: a clear scrolled the text sideways in any file, and a reload opened the
   diagram the cursor stood on, though no search had led there. All are
   mended (`ac6e03ef`), each with a red test (`925edbf8`, `99bd0c3e`, `84d8177e`,
-  `89c88641`, `3b5051be`, `90d08adb`), and read. Since 03:17 the second review, of
-  the mends and of markdown-source-colours. Then: `red` for the six, `ci` for
-  both stories, merge, ticks; the demos are written.
+  `89c88641`, `3b5051be`, `90d08adb`), and read. The second review
+  says merge; `red` 17 of 17. Waits for the build turn: `ci` at `b7140952` or
+  later for both stories, merge, ticks; the demos are written. Known and small: a
+  diagram with an error, mended in the file while a search is on a match in it,
+  is drawn over the match; `n` opens it.
 * **In progress: formulas-in-the-model**, `../pathlamp-wt/formulas`, from `main`:
   adjusted (5 pts, was 3: a formula that our rule refuses must be read again as
   text). The contract (`9c9ae658`: "Which dollar signs are a formula's") and the
   tests are in, 38 red, `f92fa517` to `6f650c71`. Implemented
-  (`b9d25b54`), its 8,398 tests of the crates touched pass; read. Since 03:38 an
-  opus review with fuzzing (`../pathlamp-wt/formulas-review` and `-main`). Then:
+  (`b9d25b54`), its 8,398 tests of the crates touched pass; read. The opus review (27 million texts) found five ways in which text is lost or
+  replaced, and signs in quotes or brackets taken for formulas: no merge before
+  they are mended. The contract is more exact; since 04:16 the test writer extends the
+  tests, then the implementer mends, with a safety net: what the second parse
+  cannot give back whole is read as text. Accepted: `H$_2$O` and `2$\times$3` hold
+  no formula. The review once more, short. Then:
   merge onto mermaid-source's branch or `main`, where `code_line` in the layout's
   `code.rs` meets `fence_of`, and the colours of the source view get `math.inline`
   and `math.block`, with a test (the generator of source_colours_property has no
