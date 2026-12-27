@@ -41,7 +41,7 @@ use std::time::{Duration, Instant};
 use pathlamp_term::frame::{self, Frame};
 use pathlamp_term::mouse::{self, Reporting};
 use pathlamp_term::pictures::{self, Next};
-use pathlamp_term::{Background, Caps, ColorDepth, degrade, title};
+use pathlamp_term::{Background, Caps, CellSize, ColorDepth, degrade, title};
 use pathlamp_theme::Style as ThemeStyle;
 use ratatui::buffer::{Buffer, Cell, CellDiffOption, CellWidth};
 
@@ -146,6 +146,8 @@ pub struct Client {
     /// The frame on the screen, or `None` when nothing may be assumed
     /// about the screen.
     shown: Option<Screen>,
+    /// The size of a cell in that frame, as far as pictures go.
+    shown_cell: Option<CellSize>,
     /// Whether the virtual client's mouse reports; see
     /// [`Client::set_virtual_mouse`].
     virtual_mouse: bool,
@@ -168,6 +170,7 @@ impl Client {
             caps,
             output: Output::Terminal,
             shown: None,
+            shown_cell: None,
             virtual_mouse: true,
             virtual_clock: VirtualClock::new(),
             started: Instant::now(),
@@ -182,6 +185,7 @@ impl Client {
             caps,
             output: Output::Virtual(Record::default()),
             shown: None,
+            shown_cell: None,
             virtual_mouse: true,
             virtual_clock: VirtualClock::new(),
             started: Instant::now(),
@@ -337,9 +341,11 @@ impl Client {
                 self.caps = caps;
             }
         }
-        if self.caps.picture_cell().is_none() {
+        let cell = self.caps.picture_cell();
+        if cell.is_none() {
             next.drop_pictures();
         }
+        let is_same_cell = std::mem::replace(&mut self.shown_cell, cell) == cell;
         // Without hyperlinks in the terminal no run is a link's: cells
         // are grouped by style alone, as a buffer's are.
         let linked = self.caps.osc8;
@@ -348,7 +354,7 @@ impl Client {
             .take()
             .filter(|shown| shown.buffer.area == next.buffer.area);
         let had = shown.as_ref().map_or(&[][..], Screen::pictures);
-        let same_pictures = had == next.pictures();
+        let same_pictures = had == next.pictures() && (is_same_cell || had.is_empty());
         let (full, runs) = match shown {
             Some(shown) if !full => (false, runs(changed(&shown, &next), &next, linked)),
             _ => (true, runs(all_cells(&next.buffer), &next, linked)),
@@ -497,7 +503,7 @@ fn cell_width(cell: &Cell) -> u16 {
 #[cfg(test)]
 mod tests {
     use pathlamp_term::pictures::{Part, Picture, Placement};
-    use pathlamp_term::{CellSize, Images, Overrides, detect};
+    use pathlamp_term::{Images, Overrides, detect};
     use ratatui::layout::Rect;
 
     use super::*;
