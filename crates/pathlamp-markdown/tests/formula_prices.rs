@@ -186,13 +186,14 @@ fn money() -> impl Strategy<Value = String> {
         Just("${HOME}/bin:${PATH}".to_string()),
         Just("$(id)-$(date)".to_string()),
         Just("\"$(ls $DIR)\"".to_string()),
-        // A sign in quotes or brackets, alone or with a unit.
-        Just("\"$\"".to_string()),
-        Just("\"$@\"".to_string()),
-        Just("\"$$\"".to_string()),
-        Just("($)".to_string()),
-        Just("{$}".to_string()),
-        "\\(\\$/[a-z]{1,2}\\)",
+        // A sign in quotes or brackets, alone or with a unit. After a backslash
+        // the quote or the bracket could end a formula, so there is a blank.
+        Just(" \"$\"".to_string()),
+        Just(" \"$@\"".to_string()),
+        Just(" \"$$\"".to_string()),
+        Just(" ($)".to_string()),
+        Just(" {$}".to_string()),
+        " \\(\\$/[a-z]{1,2}\\)",
         // The process number, with a blank on each side and a word before it.
         Just("kill $$ ".to_string()),
     ]
