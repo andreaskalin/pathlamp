@@ -329,12 +329,33 @@ fn a_wide_letter_in_parts_and_a_wide_digit_can_stand_beside_a_formula() {
 
 /// Within a line two dollar signs are also a shell's process number.
 #[test]
-fn a_display_formula_has_blanks_at_its_ends_only_alone_in_its_paragraph() {
+fn a_display_formula_within_a_line_has_no_blanks_at_its_ends() {
     span("a $$x$$ b", "$$x$$", "x");
     span("kill $$ and $$x + y$$", "$$x + y$$", "x + y");
     block("$$ x $$", "$$ x $$", "x");
     block("a\n\n$$ x +\ny $$\n\nb", "$$ x +\ny $$", "x +\ny");
     block("> $$\n> x\n> $$", "$$\n> x\n> $$", "x");
+}
+
+/// With something beside it in its paragraph it is a span.
+#[test]
+fn a_display_formula_that_begins_a_line_and_ends_one_can_have_blanks() {
+    let lines = "$$\nx^2\n$$";
+    let (doc, formula) = span("Thus\n$$\nx^2\n$$\n", lines, "x^2");
+    assert_eq!(written(&doc, &formula, ""), lines);
+    span("Thus\n$$\nx^2\n$$\nholds.", lines, "x^2");
+    span("$$\nx^2\n$$\nholds.", lines, "x^2");
+    span("Thus\n$$ x $$\nholds.", "$$ x $$", "x");
+    span("Thus\r\n$$\r\nx\r\n$$\r\nholds.", "$$\r\nx\r\n$$", "x");
+    // After the prefix of a quote or a list, and before blanks.
+    span("> Thus\n> $$\n> x\n> $$\n", "$$\n> x\n> $$", "x");
+    span("- Thus\n  $$ x $$  \n  holds.", "$$ x $$", "x");
+    span("> - Thus\n>   $$ x $$\n", "$$ x $$", "x");
+    // The whole of a heading or a cell.
+    span("# $$ x $$\n", "$$ x $$", "x");
+    span("| h |\n|---|\n| $$ x $$ |\n", "$$ x $$", "x");
+    // Nothing tells this from a formula.
+    span("Pids\n$$ and $$\n", "$$ and $$", "and");
 }
 
 /// A brace or a parenthesis only keeps the dollar sign before it from closing.
