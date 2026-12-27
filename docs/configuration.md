@@ -1004,6 +1004,8 @@ Every other key (`indent_style`, `end_of_line`, ...) is for editors and
 is ignored: pathlamp never writes. An `.editorconfig` that cannot be
 read or parsed is skipped without a message; one that is not a file to
 read is [left out](#a-projects-settings-files-that-are-left-out).
+A section whose name has more than 4,096 characters is for no file, and
+the other sections hold.
 Standard input, directory listings, search results and the help have no
 `.editorconfig`.
 
@@ -1014,7 +1016,9 @@ of a settings file, such as a link to a device that never ends. So they
 are read only when they are regular files, symbolic links followed, and
 not too large:
 
-* an `.editorconfig`: at most 1 MiB;
+* an `.editorconfig`: at most 128 KiB, and 256 KiB together for those
+  above one file. The first that makes them larger is left out, and the
+  ones farther up are not looked at;
 * a `.gitignore`, an `.ignore` and a `.git/info/exclude`: at most
   128 KiB each, and 1 MiB together for one walk of the project;
 * a `tags` file: any size.
