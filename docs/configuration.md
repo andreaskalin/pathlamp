@@ -2843,6 +2843,7 @@ pathlamp makes git leave them out:
   are not looked for. Open a file in it and ask there.
 * A setting that names a file for git to read, such as
   `core.excludesFile`, is left out when the file is a pipe or a device.
+  This does not hold for a file named by `include`.
 
 pathlamp uses the repository of the nearest `.git` at or above the
 file. A directory that merely has the files of a repository in it, with
@@ -2857,8 +2858,9 @@ something to switch off, it needs git 2.31 or later, and a
 `GIT_CONFIG_COUNT` of yours must be a plain number.
 
 What remains: git still reads the project's files. A project with a
-pipe in the place of a `.gitignore` can make git wait; cancel the job
-then. On Windows, files in `.git` may name a path on another server,
+pipe in the place of a `.gitignore`, `.gitattributes` or `.mailmap`, or
+of a file that its configuration includes, can make git wait; cancel the
+job then. On Windows, files in `.git` may name a path on another server,
 which git would contact.
 
 ## Inspecting
