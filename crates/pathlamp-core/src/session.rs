@@ -1024,6 +1024,14 @@ impl Session {
         commands::hold_git_marks(&mut self.registry, hook);
     }
 
+    /// Sets how long the calls of git may wait, for the jobs that start
+    /// from now on. A test gives shorter limits with it. Not part of the
+    /// command API.
+    #[doc(hidden)]
+    pub fn set_git_limits(&mut self, limits: crate::GitLimits) {
+        commands::set_git_limits(&mut self.registry, limits);
+    }
+
     /// Sets a hook that every job making the outline of a data document
     /// calls once, on its own thread, before it starts. A test holds a
     /// job with it. Not part of the command API.

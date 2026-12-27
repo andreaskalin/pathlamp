@@ -92,6 +92,35 @@ const SHORT_SLICE: Duration = Duration::from_millis(1);
 /// How long git has to end after it is asked to, before it is made to.
 const KILL_GRACE: Duration = Duration::from_millis(500);
 
+/// How long the calls of git may wait. A slot of the session, so that a
+/// test need not wait for the limits of the product
+/// ([`crate::Session::set_git_limits`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct GitLimits {
+    /// The longest that each question before a call may take: which
+    /// repository, and what is configured there.
+    pub question: Duration,
+    /// The longest that git may go without time on the processor in every
+    /// other call.
+    pub idle: Duration,
+}
+
+impl Default for GitLimits {
+    fn default() -> Self {
+        GitLimits {
+            question: Duration::from_secs(10),
+            idle: Duration::from_secs(30),
+        }
+    }
+}
+
+/// See [`crate::Session::set_git_limits`].
+pub(crate) fn set_limits(registry: &mut Registry, limits: GitLimits) {
+    *registry
+        .state_mut::<GitLimits>()
+        .expect("the slot of git's limits is inserted at registration") = limits;
+}
+
 /// Variables to set or remove in the environment of a call.
 type Variables = Vec<(OsString, Option<OsString>)>;
 
@@ -162,6 +191,7 @@ pub(super) type Build = Box<dyn FnOnce(&[u8]) -> Built + Send>;
 pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
     registry.insert_state(GitDirs::default())?;
     registry.insert_state(AskedRoots::default())?;
+    registry.insert_state(GitLimits::default())?;
     git_marks::register(registry)?;
     git_show::register(registry)?;
     git_blame::register(registry)?;

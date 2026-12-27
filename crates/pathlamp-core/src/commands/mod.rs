@@ -68,6 +68,8 @@ pub(crate) fn drain_changes(registry: &mut Registry) -> bool {
 pub(crate) use doc::{note_reads, parse, publish_entered};
 pub use editor::EditorEnv;
 pub(crate) use fs::fallback_root;
+pub use git::GitLimits;
+pub(crate) use git::set_limits as set_git_limits;
 pub(crate) use git_marks::{hold as hold_git_marks, sync as sync_marks};
 pub(crate) use hooks::{act, apply as apply_hooks, rest, run as run_hooks};
 pub use keys::{KeyFeed, Ran};
