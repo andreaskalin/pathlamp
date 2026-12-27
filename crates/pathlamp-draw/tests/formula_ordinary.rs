@@ -12,7 +12,7 @@ use pathlamp_draw::formula_svg;
 fn ordinary_formulas_are_drawn() {
     let lines = include_str!("formula_ordinary.txt").lines();
     let formulas: Vec<&str> = lines.filter(|line| !line.starts_with("## ")).collect();
-    assert!(formulas.len() >= 150, "{}", formulas.len());
+    assert!(formulas.len() >= 270, "{}", formulas.len());
     let mut refused = Vec::new();
     for tex in formulas {
         for block in [true, false] {

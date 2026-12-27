@@ -160,3 +160,131 @@ E = mc^2 \tag{1}
 \newcommand{\pd}[3][]{\frac{\partial^{#1} #2}{\partial #3^{#1}}} \pd{f}{x} + \pd[2]{f}{y}
 \newcommand\Prob[2]{\operatorname{P}\!\left( #1 \,\middle|\, #2 \right)} \Prob{A}{B}
 \newcommand{\tp}{^{\mathsf{T}}} A\tp A = I
+## Other ways to write
+\left( \sum_{k=1}^n a_k b_k \right)^2 \leq \left( \sum_{k=1}^n a_k^2 \right) \left( \sum_{k=1}^n b_k^2 \right)
+\displaystyle \int_{-\infty}^{\infty} \hat{f}(\xi)\,e^{2 \pi i \xi x} \,d\xi
+\lim\limits_{n\to\infty}\left(1+\frac{1}{n}\right)^n = e
+f''(x) + 2f'(x)^2 = 0
+\begin{aligned} \nabla \times \vec{\mathbf{B}} -\, \frac1c\, \frac{\partial\vec{\mathbf{E}}}{\partial t} & = \frac{4\pi}{c}\vec{\mathbf{j}} \\ \nabla \cdot \vec{\mathbf{E}} & = 4 \pi \rho \\ \nabla \times \vec{\mathbf{E}}\, +\, \frac1c\, \frac{\partial\vec{\mathbf{B}}}{\partial t} & = \vec{\mathbf{0}} \\ \nabla \cdot \vec{\mathbf{B}} & = 0 \end{aligned}
+\mathbf{V}_1 \times \mathbf{V}_2 = \begin{vmatrix} \mathbf{i} & \mathbf{j} & \mathbf{k} \\ \frac{\partial X}{\partial u} & \frac{\partial Y}{\partial u} & 0 \\ \frac{\partial X}{\partial v} & \frac{\partial Y}{\partial v} & 0 \end{vmatrix}
+\frac{1}{\Bigl(\sqrt{\phi \sqrt{5}}-\phi\Bigr) e^{\frac25 \pi}} = 1+\frac{e^{-2\pi}} {1+\frac{e^{-4\pi}} {1+\frac{e^{-6\pi}} {1+\frac{e^{-8\pi}} {1+\cdots} } } }
+\begin{equation*} x = 1 \end{equation*}
+\begin{gather} a = b \\ c = d \end{gather}
+\begin{split} a &= b \\ &= c \end{split}
+\begin{eqnarray} y &=& x^4 + 4 \\ &=& (x^2+2)^2 -4x^2 \end{eqnarray}
+\begin{array}{c|lcr} n & \text{Left} & \text{Center} & \text{Right} \\ \hline 1 & 0.24 & 1 & 125 \\ 2 & -1 & 189 & -8 \end{array}
+\begin{array}{ccc} a & = & b \\[2pt] c & = & d \\[1em] \end{array}
+\vert x \vert \quad \lVert x \rVert \quad \| x \| \quad \lfloor x \rfloor \quad \lceil x \rceil \quad \langle x, y \rangle
+\hat{\theta}_{\text{MLE}} = \underset{\theta}{\operatorname{arg\,max}} \; \mathcal{L}(\theta)
+\theta^* = \arg\min_{\theta} \mathcal{L}(\theta)
+D_{\mathrm{KL}}(P \parallel Q) = \sum_{x} P(x) \log \left( \frac{P(x)}{Q(x)} \right)
+\dbinom{n}{k} + \tbinom{n}{k}
+\Theta(n \lg n)
+x \in A \iff x \notin A^c
+p \rightarrow q, p \leftrightarrow q
+A \xrightarrow{f} B \xleftarrow[g]{} C
+\ddot{x} + \omega^2 x = 0
+\bar\psi (i \gamma^\mu \partial_\mu - m) \psi
+\fbox{text}
+\overline{AB} \underline{x} \widehat{ABC} \widetilde{xyz}
+\overrightarrow{AB} \parallel \overleftarrow{CD}
+\angle ABC = 90^\circ
+45°
+\triangle ABC \cong \triangle DEF
+\sin^2\theta + \cos^2\theta = 1
+\tan^{-1} x
+\ln\left(\frac{a}{b}\right)
+\frac12 + \tfrac{3}{4} + \dfrac{5}{6}
+x'_i + x_i'
+a \cdot b \times c \div d \ast e \star f
+a \lt b \gt c \le d \ge e \ne f \approx g \sim h \simeq i
+a \ll b \gg c \propto d
+\pm \mp \infty \partial \nabla \ell \hbar \Re \Im \aleph
+\begin{array}{l} x = 1 \\ y = 2 \end{array}
+\left\{\begin{aligned} \dot{x} &= \sigma(y-x) \\ \dot{y} &= \rho x - y - xz \\ \dot{z} &= -\beta z + xy \end{aligned}\right.
+\begin{dcases} \frac{1}{2} & x \\ 0 & y \end{dcases}
+\bigcup_{i=1}^n A_i \quad \bigcap_{i \in I} B_i \quad \bigoplus_{n} V_n
+\Big( \bigg( \Bigg( \big( x \big) \Bigg) \bigg) \Big)
+x = y \tag*{(*)}
+\let\eps\varepsilon \eps > 0
+\gdef\foo{x} \foo
+\global\def\foo{x} \foo
+\require{cancel} \cancel{x}
+\cancelto{0}{x}
+\bcancel{5} \xcancel{ABC} \sout{abc}
+\text{a } \textbf{bold} \textit{italic} \texttt{code\_x}
+9.81\ \mathrm{m/s^2}
+\mathtt{foo\_bar}
+\mathsf{NP} \neq \mathsf{P}
+\mathscr{F} \mathfrak{g} \mathcal{H} \mathbb{1} \mathbf{1} \mathbb{H}
+\bm{x} = \boldsymbol{\alpha}
+\pmb{x}
+{\bf x} + {\rm d}x + {\it y} + {\cal L}
+\bold{x}
+\Bbb R
+\mathop{\mathrm{argmax}}_x
+\varlimsup \varliminf \varinjlim \varprojlim
+\sup_{x\in A} f(x) \inf_{y} g(y)
+\ker f \dim V \hom(A,B) \deg p
+A^{-1} A^T A^\top A^\dagger A^* A^{\prime}
+\therefore x = 1 \because y = 2
+\blacksquare \square \Box \checkmark
+\hookrightarrow \twoheadrightarrow \rightarrowtail \rightleftharpoons \leftrightarrow \Longleftrightarrow \nearrow
+\not= \not\in \not\subset \nsubseteq \nexists
+\phantom{x} y \hphantom{x} z \vphantom{\int} w
+a\!b\,c\:d\;e\ f\quad g\qquad h ~ i
+a\hspace{1cm}b \hskip 1em c \kern 3pt d \mkern-3mu e
+\displaystyle\sum_{i=0}^n \textstyle\sum_{i=0}^n
+\genfrac{(}{)}{0pt}{}{n}{k}
+{a \over b} + {n \atop k} + {n \brack k}
+\sideset{_1^2}{_3^4}\prod
+\prescript{14}{2}{\mathbf{C}}
+\tilde{x} \acute{a} \grave{a} \check{a} \breve{a} \mathring{a} \vec{v} \dddot{x}
+\imath \jmath \hat{\imath}
+\overbracket{abc} \underbracket{abc}_{x}
+\overgroup{ab} \undergroup{ab}
+\smash{x} \mathrlap{x} \mathclap{abc} \mathllap{y}
+\llap{=}x \rlap{x}y
+\raisebox{0.25em}{x}
+\url{https://katex.org/}
+\class{foo}{x} \cssId{bar}{y} \style{color:red}{z}
+\htmlClass{foo}{x} \htmlId{bar}{x}
+\begin{matrix} 0 & 1 \\ 1 & 0 \end{matrix}
+\begin{bmatrix}1 & 2 \cr 3 & 4\end{bmatrix}
+\begin{array}{c:c:c} a & b & c \\ \hline d & e & f \\ \hdashline g & h & i \end{array}
+\begin{array}{*{3}{c}} a & b & c \end{array}
+\begin{align} a &= b \nonumber \\ c &= d \tag{3} \end{align}
+\begin{multline} a + b + c \\ + d + e \end{multline}
+\begin{gathered} a \\ b \end{gathered}
+\begin{rcases} a \\ b \end{rcases} \Rightarrow c
+\begin{matrix*}[r] -1 & 2 \\ 3 & -4 \end{matrix*}
+\lvert x \rvert \lbrace x \rbrace \lbrack x \rbrack
+a \mid b \nmid c \perp d \vdash e \models f \top \bot
+\oplus \otimes \odot \ominus \wedge \vee
+\leqslant \geqslant \lesssim \gtrsim \preceq \succeq \prec \asymp
+\coloneqq := \triangleq \doteq \equiv \cong
+\clubsuit \diamondsuit \heartsuit \spadesuit \flat \natural \sharp
+\mathbin{\|} \mathrel{:=} \mathop{x} \mathord{+} \mathopen{(} \mathclose{)}
+]0,1[
+\Large x \small y \normalsize z
+\varnothing \complement \wp \mho
+\intop_0^1
+\text{Größe} = \text{größer}
+\text{“quoted” – dash — em … it’s}
+\text{naïve café \'e \"o}
+α + β ≤ γ
+a − b × c · d
+x² + y²
+\mathrm{ä}
+\ulcorner x \urcorner
+\dag \ddag \dagger
+\begin{subarray}{l} a \\ b \end{subarray}
+\xlongequal{def} \xRightarrow{x} \xleftrightarrow{y} \xmapsto{f}
+\ce{H2SO4 (aq) + 2NaOH (aq)}
+\ce{R-C#N} \ce{CH2=CH2}
+\ce{CuSO4 . 5H2O} \ce{CuSO4*5H2O}
+\ce{1/2 O2} \ce{(NH4)2S} \ce{Y^99+}
+\ce{CO2 (g)}, \ce{CH4 ^}
+\mbox{if } x
+\bigstar \star \ast \bullet \circ \cdot
+x_1 + x_2 + \dots + x_n = 1, 2, \dots, n
