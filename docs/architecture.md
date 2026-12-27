@@ -202,8 +202,10 @@ Document
   or a `math` fence, which has its `fence`. Both carry the formula in `tex`,
   without its marks. What is written, the marks included, is in leaf spans
   (`text`, `break`), the span's `children` or the block's `spans`: nothing within a
-  formula is markdown. A closing dollar sign is not followed by a letter or a digit
-  and an opening one does not follow one; what fails that is ordinary text, as is
+  formula is markdown. An opening dollar sign does not follow a letter or a digit, and a
+  closing one is not followed by a letter, a digit, `{` or `(`, so that prices and
+  shell variables are none; a letter two cells wide does not count, since Chinese,
+  Japanese and Korean set no space there. What fails that is ordinary text, as is
   any formula in code. Layout shows a formula that is not drawn as it is written.
 - **Spans nest.** `emphasis`, `strong`, `strike`, `link` and `image` are
   containers: their `children` hold the spans inside them and their
