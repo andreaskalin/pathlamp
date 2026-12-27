@@ -16,6 +16,7 @@ pub mod ipc;
 pub mod os;
 pub mod paths;
 pub mod private;
+pub mod progress;
 pub mod regular;
 pub mod sight;
 pub mod signals;
