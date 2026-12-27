@@ -51,7 +51,7 @@ history, `main` merged in, `red` and full `ci`, merge, "Verified" paragraph, pus
   (after 0.2.0; **new findings go there**) and term 6 (platforms) open.
 * **In progress, worktrees in `../pathlamp-wt/`:**
   * `git-waits` (git-waits-on-a-pipe): head 3f1e255f, 11 red commits proven. The review found that `run` may exit 0 after a signal: red tests are uncommitted there,
-    the mend is `~/.claude/jobs/73a2bd37/tmp/git-waits-impl/mend.py`. Then the rest of the review, `red`, `ci`. Two sentences for docs/command-*.md are in the story.
+    the mend is `~/.claude/jobs/73a2bd37/tmp/git-waits-impl/mend.py`. The review is through; what it asks for is in the story. Then `red`, `ci`. Two sentences for docs/command-*.md are in the story.
   * `rel5-lease` (leased-document-in-time, prefix-tags-on-one-line): tests written, uncommitted; to compile, see red and commit, then an implementer.
   * A mutation test of pathlamp-term, stopped now, in `mutants`: `untracked/mutants-2026-12-27-term/run.sh`, 14 parts, `progress.txt`; make a file
     `stop` there before a `ci` or a series of `red`, wait for the part to end, and start it again after.
