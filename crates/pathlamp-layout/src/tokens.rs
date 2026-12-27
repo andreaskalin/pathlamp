@@ -32,8 +32,10 @@ pub struct TokenSpan {
 /// Those of `tokens`, sorted by their start, that [`apply_tokens`] needs for
 /// a layout of the text `bytes`: those that start in it, and the last one
 /// that starts above, which may reach into it.
-pub fn tokens_in(tokens: &[TokenSpan], _bytes: Range<usize>) -> &[TokenSpan] {
-    tokens
+pub fn tokens_in(tokens: &[TokenSpan], bytes: Range<usize>) -> &[TokenSpan] {
+    let above = tokens.partition_point(|t| t.range.start <= bytes.start);
+    let end = tokens.partition_point(|t| t.range.start < bytes.end);
+    &tokens[above.saturating_sub(1).min(end)..end]
 }
 
 /// Gives the text of `layout`'s code that `tokens` cover their classes;
