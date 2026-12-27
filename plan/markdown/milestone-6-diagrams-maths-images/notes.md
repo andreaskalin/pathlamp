@@ -20,24 +20,30 @@
 * **`main` is not pushed** by anyone until the session of release 5 says so
   (2026-12-27, 01:13). Its mutation test stops within some seven
   minutes when the build turn is asked for.
-* **In progress: markdown-source-colours** (colours in the view that `=` shows),
-  branch of that name in `../pathlamp-wt/source-colours`, from `main`. The
-  contract (`f108f3ac`) and the tests are in (46 red, 3 guards, `f2f0dac0` to
-  `7827966b`), read by the orchestrator. Since 01:20 an opus implementer. The
-  first line of an alert stays plain; a tag within a line is `html.inline`.
+* **In progress: markdown-source-colours** (colours in the view that `=` shows):
+  implemented (`ce68f326`), read, and merged into the branch mermaid-source
+  (`b59cc4ff`), so that one `ci` covers both. Since 02:30 `red` for its 13
+  (in `../pathlamp-wt/sc-red`).
 * **In progress: mermaid-source** (a search opens the drawing its match is in),
   `../pathlamp-wt/mermaid-source`, on top of mermaid-copy. The contract and the
   tests are in (42 red, 5 guards, `5c827497` to `c7bc287b`), read by the
   orchestrator. A block stays open until `search.clear` or another document,
   also over a new search; while a search is in progress what only an earlier
   pattern opened is drawn again. Implemented
-  (`35fc8163`), read, `main` merged in. Since 01:27 an opus review in
-  `../pathlamp-wt/source-review`, with `source-main` beside it. Then: mend what
-  it finds, `red` (the seven of the tests, `84b8912d` to `c7bc287b`, and
-  `b766d672`, `ac569686`, `45ac85c3`, `158333c9`), `ci`, merge, ticks, a demo.
+  (`35fc8163`), read, `main` merged in; `red` 11 of 11. The opus review: 144,000
+  steps equal to `main` but for five defects, two of them to be mended before a
+  merge: a clear scrolled the text sideways in any file, and a reload opened the
+  diagram the cursor stood on, though no search had led there. Since 02:34 the
+  implementer mends them, each with a red test. Then: a short second review of
+  the mends with the same probes (kept outside git), `red` for the new ones, `ci`
+  with markdown-source-colours, merge, ticks, demos of both.
 * **In progress: formulas-in-the-model**, `../pathlamp-wt/formulas`, from `main`:
   adjusted (5 pts, was 3: a formula that our rule refuses must be read again as
-  text). Since 01:38 an opus test writer.
+  text). The contract (`9c9ae658`: "Which dollar signs are a formula's") and the
+  tests are in, 38 red, `f92fa517` to `6f650c71`. Since 02:15 an opus
+  implementer. For the mathematics story: a formula can be empty, and a `$$…$$`
+  under a line of text without an empty line between is a span, though it stands
+  on lines of its own and should be drawn as a block.
 * **How a story goes here:** briefs are kept outside git with the other
   working files; each names the exact cargo prefix, what is not allowed and
   what to report. The `red` helper takes one range: run it once for each commit
