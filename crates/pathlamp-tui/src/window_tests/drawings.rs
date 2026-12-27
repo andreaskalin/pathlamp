@@ -92,6 +92,20 @@ fn a_match_in_the_code_of_a_drawing_marks_none_of_its_cells() {
     assert_eq!(marked, [0, 14], "the matches over it and under it");
 }
 
+/// It is its source whatever a search does, and a search in it goes by the
+/// rules of one in any code block.
+#[test]
+fn a_block_that_cannot_be_drawn_is_not_opened() {
+    let bad = TEXT.replace("a[Alpha] --> b[Beta]", "]] Beta [[");
+    for (text, opens) in [(bad.as_str(), false), (TEXT, true)] {
+        let (_tmp, mut event_loop) = drawn(text, SIZE);
+        ok(&mut event_loop, "search.start", json!({"pattern": "Beta"}));
+        let area = event_loop.view_mut().area();
+        let block = &area.layout.lines[area.cursor].block;
+        assert_eq!(area.opened.has(block), opens, "{text}");
+    }
+}
+
 /// No highlighter knows the language today; one that did would colour
 /// what the cells do not show.
 #[test]
