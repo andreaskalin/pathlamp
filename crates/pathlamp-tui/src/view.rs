@@ -3153,7 +3153,11 @@ fn render_body(view: &ViewState, size: Size) -> Screen {
         ..Style::default()
     });
     let mut labelled: Vec<String> = Vec::new();
-    let colours = crate::tokens::Colours::of(view);
+    // A record has rows of its own.
+    let colours = match &record {
+        Some(_) => None,
+        None => crate::tokens::Colours::of(view),
+    };
     crate::pane::draw(view, &mut screen.buffer, rows);
     // Draws the columns `cols` of `line` from column `x0` of `target` on,
     // to its right edge.
@@ -3216,7 +3220,7 @@ fn render_body(view: &ViewState, size: Size) -> Screen {
             if let Some(colours) = &colours {
                 for x in start..end {
                     let col = cols.start + usize::from(x - x0);
-                    if let Some(style) = colours.at(index, col) {
+                    if let Some(style) = colours.at(index, col, run.link.is_some()) {
                         crate::tokens::set_style(&mut target.buffer[(x, y)], &over(style));
                     }
                 }
@@ -3273,7 +3277,6 @@ fn render_body(view: &ViewState, size: Size) -> Screen {
         }
     }
     let buffer = &mut screen.buffer;
-    crate::tokens::paint(view, buffer, left, size.height.saturating_sub(1));
     crate::search_marks::paint(view, buffer, left, size.height.saturating_sub(1));
     crate::selection::paint(view, buffer, left, size.height.saturating_sub(1));
     crate::column::paint(view, buffer, left, size.height.saturating_sub(1));

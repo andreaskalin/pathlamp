@@ -1,6 +1,6 @@
 //! Lazy highlighting of an open document's code, as a job
-//! (`docs/command-api.md`, Jobs): the fenced code blocks of a markdown
-//! document, the whole of a `source` document in its language.
+//! (`docs/command-api.md`, Jobs): the fenced code blocks and the formulas of a
+//! markdown document, the whole of a `source` document in its language.
 //! [`start`] returns the job's handle at once; the worker highlights
 //! each block's code a chunk of
 //! [`CHECKPOINT_INTERVAL`] lines at a time, the chunks nearest the
@@ -17,6 +17,13 @@
 //! are byte offsets in its text. The job's result says how many code
 //! lines were highlighted. Its command, as `job.status` reports it, is
 //! `doc.highlight`, so it finishes with `doc.finished` too.
+//!
+//! **Formulas** are read as LaTeX, each by itself: one that is not finished
+//! changes nothing after it. The highlighter is given the dollar signs before
+//! the TeX, `$$` for a `math` fence, and the signs have no span. Formulas with
+//! no code between them are published together, up to [`FORMULAS_IN_CHUNK`] and
+//! [`TEX_IN_CHUNK`], so that a document of thousands has not as many events, and
+//! none holds the main loop.
 //!
 //! **Where the highlighter lives.** Loading the syntax set costs a
 //! millisecond or two, so it is loaded once per session, not per job:
@@ -64,7 +71,8 @@ use pathlamp_highlight::{
     SyntectHighlighter, chunk_lines, resolve_language, viewport_order,
 };
 use pathlamp_index::{QueryIssue, Sources, SymbolSource, UserQuery, located};
-use pathlamp_model::{Block, BlockKind, Document, DocumentKind, Location, Symbol};
+use pathlamp_model::{Block, BlockKind, Document, DocumentKind, Location, Span, SpanKind, Symbol};
+use pathlamp_text::TextStore;
 use serde_json::{Value, json};
 
 use crate::commands::Open;
@@ -444,7 +452,7 @@ impl Highlights {
         let mut symbols = Vec::new();
         let extracted: Result<usize, Error> =
             highlight_chunks(highlighter, document, threshold, None, |chunk| {
-                symbols.extend(chunk.symbols(document));
+                symbols.extend(chunk.parts.iter().flat_map(|part| part.symbols(document)));
                 Ok(())
             });
         debug_assert!(extracted.is_ok(), "nothing cancels the pass");
@@ -474,11 +482,13 @@ fn parsed(sources: &Sources, document: &Document) -> Vec<Symbol> {
     })
 }
 
-/// A run of code to highlight, a fenced block or a whole source file:
-/// its language, and its code lines as byte
+/// A run of code to highlight, a fenced block, a formula or a whole
+/// source file: its language, and its code lines as byte
 /// ranges of the document text with the 0-based document line of each.
 struct Unit {
     language: LanguageId,
+    /// Of a formula.
+    tex: Option<Tex>,
     lines: Vec<Range<usize>>,
     /// Per line: too long to give to the highlighter, which sees an
     /// empty line in its place.
@@ -486,32 +496,132 @@ struct Unit {
     doc_lines: Vec<usize>,
 }
 
-/// A chunk of a unit, highlighted.
+/// What the highlighter is given of a formula that is not in its lines as
+/// they are written.
+struct Tex {
+    /// The dollar signs before the first line: without them the syntax reads
+    /// TeX as text.
+    sign: &'static str,
+    /// Where a bar is written with a backslash that is not of the TeX, as in a
+    /// table: the places of the backslashes, in order.
+    bars: Vec<usize>,
+}
+
+impl Tex {
+    /// The bars on the line at `line`.
+    fn bars_on(&self, line: &Range<usize>) -> &[usize] {
+        let first = self.bars.partition_point(|&bar| bar < line.start);
+        let after = self.bars.partition_point(|&bar| bar < line.end);
+        &self.bars[first..after]
+    }
+}
+
+impl Unit {
+    /// The lines as the highlighter is given them, but for those that
+    /// [`rewritten`](Unit::rewritten) has.
+    fn written<'t>(&self, text: &'t str) -> Vec<&'t str> {
+        let lines = self.lines.iter().zip(&self.guarded);
+        lines
+            .map(|(line, &guarded)| if guarded { "" } else { &text[line.clone()] })
+            .collect()
+    }
+
+    /// The lines that the highlighter is given otherwise than they are
+    /// written, by their place in the unit.
+    fn rewritten(&self, text: &str) -> Vec<(usize, String)> {
+        let Some(tex) = &self.tex else {
+            return Vec::new();
+        };
+        let mut out = Vec::new();
+        for (n, line) in self.lines.iter().enumerate() {
+            let end = if self.guarded[n] {
+                line.start
+            } else {
+                line.end
+            };
+            let bars = tex.bars_on(&(line.start..end));
+            if n > 0 && bars.is_empty() {
+                continue;
+            }
+            let mut given = if n == 0 { tex.sign } else { "" }.to_owned();
+            let mut from = line.start;
+            for &bar in bars {
+                given.push_str(&text[from..bar]);
+                from = bar + 1;
+            }
+            given.push_str(&text[from..end]);
+            out.push((n, given));
+        }
+        out
+    }
+
+    /// The bytes of the document that the bytes `given` of the line `n` are,
+    /// as the highlighter was given it; `None` if they are in the sign.
+    fn place(&self, n: usize, given: &Range<usize>) -> Option<Range<usize>> {
+        let line = &self.lines[n];
+        let Some(tex) = &self.tex else {
+            return Some(line.start + given.start..line.start + given.end);
+        };
+        let sign = if n == 0 { tex.sign.len() } else { 0 };
+        if given.end <= sign {
+            return None;
+        }
+        let bars = tex.bars_on(line);
+        let place = |at: usize| {
+            let mut place = line.start + at.saturating_sub(sign);
+            for &bar in bars {
+                if bar >= place {
+                    break;
+                }
+                // Its backslash was not given.
+                place += 1;
+            }
+            place
+        };
+        Some(place(given.start)..place(given.end))
+    }
+}
+
+/// How many formulas there are in a chunk at most: a screen has the colours of
+/// its own soon, and a document of thousands not as many events.
+const FORMULAS_IN_CHUNK: usize = 100;
+
+/// How many bytes of TeX there are in a chunk of several formulas at most: about
+/// a screen of them.
+const TEX_IN_CHUNK: usize = 4 * 1024;
+
+/// What is highlighted and published at once.
 struct Chunk<'a> {
     /// Its 1-based document lines, the end excluded.
     doc: Range<usize>,
+    /// In the order of the text.
+    parts: Vec<Part<'a>>,
+}
+
+/// Lines of a unit, highlighted.
+struct Part<'a> {
     unit: &'a Unit,
-    /// Its lines of the unit, and what the highlighter found in each.
+    /// The lines of the unit, and what the highlighter found in each.
     lines: Range<usize>,
     highlighted: Vec<HighlightedLine>,
 }
 
-impl Chunk<'_> {
-    /// The chunk's token spans, as `doc.progressed` gives them.
+impl Part<'_> {
+    /// The part's token spans, as `doc.progressed` gives them.
     fn tokens(&self) -> Vec<Value> {
         self.lines
             .clone()
             .zip(&self.highlighted)
             .flat_map(|(line, highlighted)| {
-                let base = self.unit.lines[line].start;
-                highlighted.spans.iter().map(move |s| {
-                    json!({"start": base + s.range.start, "end": base + s.range.end, "class": s.class})
+                highlighted.spans.iter().filter_map(move |s| {
+                    let place = self.unit.place(line, &s.range)?;
+                    Some(json!({"start": place.start, "end": place.end, "class": s.class}))
                 })
             })
             .collect()
     }
 
-    /// The chunk's symbols, in the order of `document`'s text, each at
+    /// The part's symbols, in the order of `document`'s text, each at
     /// its name. The scope tier knows no extent and no nesting.
     fn symbols<'a>(&'a self, document: &'a Document) -> impl Iterator<Item = Symbol> + 'a {
         self.lines
@@ -553,9 +663,9 @@ fn run(
     let scopes = document.kind == DocumentKind::Source && tree_sitter.is_none();
     let mut symbols = Vec::new();
     let highlighted = highlight_chunks(highlighter, document, threshold, viewport, |chunk| {
-        let tokens = chunk.tokens();
+        let tokens: Vec<Value> = chunk.parts.iter().flat_map(Part::tokens).collect();
         if scopes {
-            symbols.extend(chunk.symbols(document));
+            symbols.extend(chunk.parts.iter().flat_map(|part| part.symbols(document)));
         }
         let live = live.lock().unwrap_or_else(|e| e.into_inner());
         if !*live || worker.is_cancelled() {
@@ -613,50 +723,92 @@ where
         .iter()
         .map(|u| Checkpointed::new(u.language))
         .collect();
-    // Every chunk: its unit, its code lines, its 1-based document lines.
-    let chunks: Vec<(usize, Range<usize>, Range<usize>)> = units
-        .iter()
-        .enumerate()
-        .flat_map(|(i, unit)| {
-            chunk_lines(unit.lines.len(), CHECKPOINT_INTERVAL)
-                .into_iter()
-                .map(move |lines| {
-                    let first = unit.doc_lines[lines.start] + 1;
-                    let last = unit.doc_lines[lines.end - 1] + 1;
-                    (i, lines, first..last + 1)
-                })
-        })
-        .collect();
-    let spans: Vec<Range<usize>> = chunks.iter().map(|(_, _, d)| d.clone()).collect();
+    let chunks = planned(&units);
+    let spans: Vec<Range<usize>> = chunks.iter().map(|chunk| chunk.doc.clone()).collect();
+    let rewritten: Vec<Vec<(usize, String)>> = units.iter().map(|u| u.rewritten(text)).collect();
     let code: Vec<Vec<&str>> = units
         .iter()
-        .map(|u| {
-            u.lines
-                .iter()
-                .zip(&u.guarded)
-                .map(|(r, &guarded)| if guarded { "" } else { &text[r.clone()] })
-                .collect()
+        .zip(&rewritten)
+        .map(|(u, rewritten)| {
+            let mut lines = u.written(text);
+            for (n, line) in rewritten {
+                lines[*n] = line;
+            }
+            lines
         })
         .collect();
     let mut highlighted = 0;
     for at in viewport_order(&spans, viewport.as_ref()) {
-        let (i, lines, doc) = &chunks[at];
+        let chunk = &chunks[at];
+        let mut part = |(i, lines): &(usize, Range<usize>)| {
+            highlighted += lines.len();
+            Part {
+                unit: &units[*i],
+                lines: lines.clone(),
+                highlighted: caches[*i].highlight_lines(highlighter, &code[*i], lines.clone()),
+            }
+        };
         publish(Chunk {
-            doc: doc.clone(),
-            unit: &units[*i],
-            lines: lines.clone(),
-            highlighted: caches[*i].highlight_lines(highlighter, &code[*i], lines.clone()),
+            doc: chunk.doc.clone(),
+            parts: chunk.parts.iter().map(&mut part).collect(),
         })?;
-        highlighted += lines.len();
     }
     Ok(highlighted)
 }
 
+/// A [`Chunk`] that is to be highlighted.
+struct Planned {
+    /// Its 1-based document lines, the end excluded.
+    doc: Range<usize>,
+    /// The units in it by their place, each with its lines of the unit.
+    parts: Vec<(usize, Range<usize>)>,
+}
+
+/// The chunks of `units`, in their order. One of code is lines of one unit,
+/// and formulas with no code between them are together in one, within the
+/// bounds on their number, their lines and their bytes.
+fn planned(units: &[Unit]) -> Vec<Planned> {
+    let mut chunks: Vec<Planned> = Vec::new();
+    // Whether the last chunk is of formulas.
+    let mut of_formulas = false;
+    // The bytes of the last chunk.
+    let mut bytes = 0;
+    for (i, unit) in units.iter().enumerate() {
+        for lines in chunk_lines(unit.lines.len(), CHECKPOINT_INTERVAL) {
+            let own: usize = unit.lines[lines.clone()].iter().map(Range::len).sum();
+            let first = unit.doc_lines[lines.start] + 1;
+            let end = unit.doc_lines[lines.end - 1] + 2;
+            match chunks.last_mut() {
+                Some(last)
+                    if of_formulas
+                        && unit.tex.is_some()
+                        && last.parts.len() < FORMULAS_IN_CHUNK
+                        && end <= last.doc.start + CHECKPOINT_INTERVAL
+                        && bytes + own <= TEX_IN_CHUNK =>
+                {
+                    bytes += own;
+                    last.doc.end = end;
+                    last.parts.push((i, lines));
+                }
+                _ => {
+                    bytes = own;
+                    chunks.push(Planned {
+                        doc: first..end,
+                        parts: vec![(i, lines)],
+                    });
+                }
+            }
+            of_formulas = unit.tex.is_some();
+        }
+    }
+    chunks
+}
+
 /// What `document` has to highlight: the whole of a `source` document
 /// as one unit, in its language when the highlighter knows it; the
-/// fenced code blocks of any other kind, in document order. A line of a
-/// fence longer than `threshold` bytes is guarded, as a `line` block of a
-/// `source` document is when the parser marks it.
+/// fenced code blocks and the formulas of any other kind, in document order.
+/// A line of a fence or of a formula longer than `threshold` bytes is guarded,
+/// as a `line` block of a `source` document is when the parser marks it.
 fn units(document: &Document, threshold: usize) -> Vec<Unit> {
     if document.kind == DocumentKind::Source {
         return source_unit(document).into_iter().collect();
@@ -667,34 +819,137 @@ fn units(document: &Document, threshold: usize) -> Vec<Unit> {
     if document.kind == DocumentKind::Diff {
         return diff_units(document, threshold);
     }
-    let mut blocks = Vec::new();
-    code_blocks(&document.blocks, &mut blocks);
-    let store = &document.text;
-    blocks
-        .into_iter()
-        .filter_map(|block| {
-            let BlockKind::Code {
-                lang: Some(lang), ..
-            } = &block.kind
-            else {
-                return None;
-            };
-            let language = resolve_language(lang)?;
-            let lines = pathlamp_layout::code_lines(store.text(), block);
-            let doc_lines = lines
-                .iter()
-                .map(|r| store.offset_to_pos(r.start).map_or(0, |p| p.line - 1))
-                .collect();
-            let guarded = lines.iter().map(|r| r.len() > threshold).collect();
-            Some(Unit {
-                language,
-                lines,
-                guarded,
-                doc_lines,
-            })
-        })
-        .filter(|unit| !unit.lines.is_empty())
-        .collect()
+    let mut finder = Finder {
+        store: &document.text,
+        threshold,
+        latex: resolve_language("latex"),
+        units: Vec::new(),
+    };
+    finder.in_blocks(&document.blocks);
+    finder.units
+}
+
+/// Finds the code and the formulas among the blocks of a document.
+struct Finder<'d> {
+    store: &'d TextStore,
+    threshold: usize,
+    latex: Option<LanguageId>,
+    units: Vec<Unit>,
+}
+
+impl Finder<'_> {
+    fn in_blocks(&mut self, blocks: &[Block]) {
+        for block in blocks {
+            match &block.kind {
+                BlockKind::Code {
+                    lang: Some(lang), ..
+                } => self.add_fence(block, resolve_language(lang), None),
+                BlockKind::Math { fence: Some(_), .. } => {
+                    let tex = Tex {
+                        sign: "$$",
+                        bars: Vec::new(),
+                    };
+                    self.add_fence(block, self.latex, Some(tex));
+                }
+                BlockKind::Math { tex, fence: None } => self.add_formula(&block.spans, tex),
+                _ => self.in_spans(&block.spans),
+            }
+            for cell in block.rows.iter().flatten() {
+                self.in_spans(cell);
+            }
+            self.in_blocks(&block.children);
+        }
+    }
+
+    fn in_spans(&mut self, spans: &[Span]) {
+        for span in spans {
+            match (span.kind, &span.tex) {
+                (SpanKind::Math, Some(tex)) => self.add_formula(&span.children, tex),
+                _ => self.in_spans(&span.children),
+            }
+        }
+    }
+
+    /// The lines within the fence of `block`.
+    fn add_fence(&mut self, block: &Block, language: Option<LanguageId>, tex: Option<Tex>) {
+        let Some(language) = language else { return };
+        let lines = pathlamp_layout::code_lines(self.store.text(), block);
+        let line_of =
+            |r: &Range<usize>| self.store.offset_to_pos(r.start).map_or(0, |p| p.line - 1);
+        let doc_lines = lines.iter().map(line_of).collect();
+        self.add(language, tex, lines, doc_lines);
+    }
+
+    /// The formula `tex`, of which `written` is what is written, its marks
+    /// included.
+    fn add_formula(&mut self, written: &[Span], tex: &str) {
+        let (Some(language), Some(first)) = (self.latex, written.first()) else {
+            return;
+        };
+        let text = self.store.text();
+        let mut lines = Vec::new();
+        let mut doc_lines = Vec::new();
+        let mut bars = Vec::new();
+        for on_line in written.split_inclusive(|leaf| leaf.kind == SpanKind::Break) {
+            let (start, end) = (
+                on_line[0].source.start,
+                on_line[on_line.len() - 1].source.end,
+            );
+            // The blanks at the end of the line are the break's.
+            let line = text[start.offset..end.offset].trim_end_matches(['\r', '\n']);
+            lines.push(start.offset..start.offset + line.len());
+            doc_lines.push(start.line - 1);
+            let is_bar = |leaf: &&Span| leaf.text == "|" && bytes_of(leaf).len() == 2;
+            bars.extend(
+                on_line
+                    .iter()
+                    .filter(is_bar)
+                    .map(|leaf| bytes_of(leaf).start),
+            );
+        }
+        let (sign, marks) = marks(&text[bytes_of(first).start..], tex);
+        if let Some(line) = lines.first_mut() {
+            line.start = (line.start + marks).min(line.end);
+        }
+        if let Some(line) = lines.last_mut() {
+            line.end = line.end.saturating_sub(marks).max(line.start);
+        }
+        self.add(language, Some(Tex { sign, bars }), lines, doc_lines);
+    }
+
+    fn add(
+        &mut self,
+        language: LanguageId,
+        tex: Option<Tex>,
+        lines: Vec<Range<usize>>,
+        doc_lines: Vec<usize>,
+    ) {
+        if lines.is_empty() {
+            return;
+        }
+        self.units.push(Unit {
+            language,
+            tex,
+            guarded: lines.iter().map(|r| r.len() > self.threshold).collect(),
+            lines,
+            doc_lines,
+        });
+    }
+}
+
+fn bytes_of(span: &Span) -> Range<usize> {
+    span.source.start.offset..span.source.end.offset
+}
+
+/// The dollar signs of the formula `tex`, with which `written` starts, and how
+/// long the marks at each end of it are: `$`, `$$`, or `$` and backticks.
+fn marks(written: &str, tex: &str) -> (&'static str, usize) {
+    if written.starts_with("$$") {
+        return ("$$", 2);
+    }
+    let ticks = |text: &str| text.len() - text.trim_start_matches('`').len();
+    let sign = written.strip_prefix('$').unwrap_or(written);
+    ("$", 1 + ticks(sign).saturating_sub(ticks(tex)))
 }
 
 /// A `source` document's lines as one unit: each `line` block's text,
@@ -709,6 +964,7 @@ fn source_unit(document: &Document) -> Option<Unit> {
         .collect();
     (!lines.is_empty()).then(|| Unit {
         language,
+        tex: None,
         doc_lines: (0..lines.len()).collect(),
         guarded: document.blocks.iter().map(|block| block.guarded).collect(),
         lines,
@@ -733,6 +989,7 @@ fn blame_unit(document: &Document, threshold: usize) -> Option<Unit> {
         .collect();
     (!lines.is_empty()).then(|| Unit {
         language,
+        tex: None,
         doc_lines: (0..lines.len()).collect(),
         guarded: lines.iter().map(|r| r.len() > threshold).collect(),
         lines,
@@ -791,6 +1048,7 @@ fn diff_units(document: &Document, threshold: usize) -> Vec<Unit> {
                 if let Some(language) = language {
                     units.push(Unit {
                         language,
+                        tex: None,
                         lines: Vec::new(),
                         guarded: Vec::new(),
                         doc_lines: Vec::new(),
@@ -816,15 +1074,6 @@ fn diff_units(document: &Document, threshold: usize) -> Vec<Unit> {
     units
 }
 
-fn code_blocks<'a>(blocks: &'a [Block], out: &mut Vec<&'a Block>) {
-    for block in blocks {
-        if matches!(block.kind, BlockKind::Code { .. }) {
-            out.push(block);
-        }
-        code_blocks(&block.children, out);
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use std::cell::Cell;
@@ -832,6 +1081,8 @@ mod tests {
     use pathlamp_highlight::Highlighted;
 
     use super::*;
+    use crate::in_turns::in_turns;
+    use crate::thread_time::thread_time;
 
     /// A highlighter that classes nothing and counts the lines it is given.
     #[derive(Default)]
@@ -978,5 +1229,153 @@ mod tests {
             ],
             "the file of an unknown language has no unit"
         );
+    }
+
+    fn markdown(text: &str) -> Document {
+        pathlamp_markdown::parse("doc.md", TextStore::from_bytes(text.as_bytes()))
+    }
+
+    /// The lines and the number of formulas or fences of each chunk of `text`.
+    fn chunks_of(text: &str) -> Vec<(Range<usize>, usize)> {
+        let mut chunks = Vec::new();
+        let counting = Counting::default();
+        highlight_chunks(&counting, &markdown(text), 20_000, None, |chunk| {
+            chunks.push((chunk.doc, chunk.parts.len()));
+            Ok(())
+        })
+        .unwrap();
+        chunks
+    }
+
+    /// A subscriber to the events has a queue with a bound: formulas are many
+    /// more than fences, and have not an event each.
+    #[test]
+    fn formulas_that_are_neighbours_are_in_one_chunk() {
+        assert_eq!(chunks_of("$a$ b $c$\n\n$$\nd\n$$\n"), [(1..6, 3)]);
+        let many = chunks_of(&"$a$ ".repeat(FORMULAS_IN_CHUNK * 2 + 1));
+        assert_eq!(
+            many,
+            [
+                (1..2, FORMULAS_IN_CHUNK),
+                (1..2, FORMULAS_IN_CHUNK),
+                (1..2, 1)
+            ]
+        );
+    }
+
+    #[test]
+    fn a_chunk_of_formulas_is_over_no_more_lines_than_one_of_code() {
+        let blank = |lines: usize| "\n".repeat(lines);
+        let within = format!("$a${}$b$\n", blank(CHECKPOINT_INTERVAL - 1));
+        assert_eq!(chunks_of(&within), [(1..CHECKPOINT_INTERVAL + 1, 2)]);
+        let over = format!("$a${}$b$\n", blank(CHECKPOINT_INTERVAL));
+        let second = CHECKPOINT_INTERVAL + 1;
+        assert_eq!(chunks_of(&over), [(1..2, 1), (second..second + 1, 1)]);
+    }
+
+    /// Long formulas are few in a chunk, and one that is longer than the bound
+    /// is alone, in pieces by its lines as code is.
+    #[test]
+    fn a_chunk_of_formulas_ends_at_a_number_of_bytes() {
+        let formula = |bytes: usize| format!("${}$\n\n", "x".repeat(bytes));
+        let halves = formula(TEX_IN_CHUNK / 2).repeat(3);
+        assert_eq!(chunks_of(&halves), [(1..4, 2), (5..6, 1)]);
+        let over = formula(TEX_IN_CHUNK / 2) + &formula(TEX_IN_CHUNK / 2 + 1);
+        assert_eq!(chunks_of(&over), [(1..2, 1), (3..4, 1)]);
+        let long = format!("$a$\n\n{}$b$ $c$\n", formula(TEX_IN_CHUNK + 1));
+        assert_eq!(chunks_of(&long), [(1..2, 1), (3..4, 1), (5..6, 2)]);
+        let line = "x".repeat(99) + "\n";
+        let lines = format!("```math\n{}```\n", line.repeat(CHECKPOINT_INTERVAL * 2));
+        let first = 2 + CHECKPOINT_INTERVAL;
+        let second = first + CHECKPOINT_INTERVAL;
+        assert_eq!(chunks_of(&lines), [(2..first, 1), (first..second, 1)]);
+    }
+
+    /// The colours of a screen, about 4 kB of text, of long formulas take no
+    /// more than twice those of as many fences of the same TeX.
+    #[test]
+    fn a_screen_of_long_formulas_has_its_colours_as_soon_as_one_of_fences() {
+        let highlighter = load(&RuleSet::shipped());
+        // The time to the last chunk of the `lines` on the screen.
+        let screen = |document: &Document, lines: usize| {
+            let viewport = 1..lines + 1;
+            let mut near = 0;
+            let work = || {
+                highlight_chunks(
+                    &highlighter,
+                    document,
+                    20_000,
+                    Some(viewport.clone()),
+                    |c| {
+                        near += usize::from(c.doc.start < viewport.end);
+                        if c.doc.start < viewport.end {
+                            Ok(())
+                        } else {
+                            Err(Error::cancelled("job.cancelled", "the screen is done"))
+                        }
+                    },
+                )
+            };
+            let (ended, took) = thread_time(work);
+            assert!(ended.is_err() && near > 0, "the document is longer");
+            took
+        };
+        for bytes in [300, 2_000] {
+            let tex = "x_1 + ".repeat(bytes / 6);
+            let on_screen = (4_000 / bytes).max(1);
+            let formulas = markdown(&format!("${tex}y$\n\n").repeat(150));
+            let fences = markdown(&format!("```latex\n${tex}y$\n```\n\n").repeat(150));
+            let took = in_turns(
+                2,
+                || {
+                    [
+                        screen(&fences, on_screen * 4),
+                        screen(&formulas, on_screen * 2),
+                    ]
+                },
+                |[fences, formulas]| *formulas < *fences * 2,
+            );
+            println!("a screen of fences and of formulas of {bytes} bytes: {took:.1?}");
+            assert!(took.is_ok(), "of {bytes} bytes: {took:.1?}");
+        }
+    }
+
+    #[test]
+    fn a_fence_has_a_chunk_of_its_own_among_formulas() {
+        let fence = "```rust\nx\n```\n";
+        let text = format!("$a$ $b$\n\n{fence}{fence}\n$c$\n");
+        assert_eq!(
+            chunks_of(&text),
+            [(1..2, 2), (4..5, 1), (7..8, 1), (10..11, 1)]
+        );
+    }
+
+    /// What the highlighter is given of the one formula in `text`.
+    fn given(text: &str, threshold: usize) -> Vec<String> {
+        let document = markdown(text);
+        let units = units(&document, threshold);
+        let [unit] = &units[..] else {
+            panic!("{} units in {text:?}", units.len());
+        };
+        let text = document.text.text();
+        let mut lines: Vec<String> = unit.written(text).into_iter().map(Into::into).collect();
+        for (n, line) in unit.rewritten(text) {
+            lines[n] = line;
+        }
+        lines
+    }
+
+    #[test]
+    fn a_formula_whose_first_line_is_guarded_still_starts_with_its_sign() {
+        let text = "$$long + 1\nx_1$$\n";
+        assert_eq!(given(text, 8), ["$$long + 1", "x_1"]);
+        assert_eq!(given(text, 7), ["$$", "x_1"]);
+    }
+
+    /// Without the blank the command would be another.
+    #[test]
+    fn the_blanks_at_the_end_of_a_line_are_given_and_the_marks_are_not() {
+        assert_eq!(given("> a $x\\ \r\n> y$ b\r\n", 99), ["$x\\ ", "y"]);
+        assert_eq!(given("$`` `x` ``$", 99), ["$ `x` "]);
     }
 }

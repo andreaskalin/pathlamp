@@ -210,6 +210,9 @@ Document
   (`text`, `break`), the span's `children` or the block's `spans`: nothing within
   a formula is markdown. Layout shows a formula that is not drawn as it is
   written.
+- **TeX has its colours where it is shown as source.** The TeX of a formula has the
+  token classes of LaTeX, by the document's highlighting job, over `math.block`
+  and `math.inline`, which its marks keep.
 - **Which dollar signs are a formula's.** An opening one does not follow a letter
   or a digit, and a closing one is not followed by a letter, a digit, `{` or `(`,
   so prices and shell variables are none. A letter or a digit two cells wide does
