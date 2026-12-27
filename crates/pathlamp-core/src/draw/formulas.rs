@@ -205,16 +205,29 @@ impl Batch {
     /// Draws one after another, until it `is_cancelled` or has taken as long
     /// as it may.
     fn draw(&self, is_cancelled: impl Fn() -> bool) {
-        let begun = Instant::now();
+        let (begun, mut bytes) = (Instant::now(), 0);
         for (n, ((tex, cols), made)) in self.wanted.iter().zip(&self.made).enumerate() {
-            let longest = if n < LEAST { LONGEST_OF_FEW } else { LONGEST };
-            let long = !self.on_screen && begun.elapsed() >= longest;
-            if long || is_cancelled() {
+            let ends = !self.on_screen && is_enough(n, bytes, begun.elapsed());
+            if ends || is_cancelled() {
                 return;
             }
-            made.get_or_init(|| drawn(tex, self.look, *cols));
+            let answer = made.get_or_init(|| drawn(tex, self.look, *cols));
+            if let Ok(Made::Whole(bitmap) | Made::Smaller(bitmap)) = answer {
+                bytes += bitmap.png.len();
+            }
         }
     }
+}
+
+/// Whether a job of formulas that are not on the screen ends, when it has made
+/// so many, of so many `bytes` together, and has `taken` so long.
+fn is_enough(made: usize, _bytes: usize, taken: Duration) -> bool {
+    taken
+        >= if made < LEAST {
+            LONGEST_OF_FEW
+        } else {
+            LONGEST
+        }
 }
 
 /// The formula `tex` in a room of `cols` columns.
@@ -757,16 +770,13 @@ mod tests {
         }
     }
 
-    /// Large ones: the least would take seconds.
+    /// Those that take long and give nothing.
     #[test]
-    fn a_job_ends_after_half_a_second_however_few_it_has_drawn() {
-        for (on_screen, drawn) in [(false, 1..LEAST / 2), (true, LEAST..LEAST + 1)] {
-            let batch = batch(LEAST, on_screen);
-            batch.draw(|| {
-                std::thread::sleep(Duration::from_millis(60));
-                false
-            });
-            assert!(drawn.contains(&count(&batch)), "{on_screen}");
+    fn a_job_ends_after_its_longest_however_few_it_has_drawn() {
+        let longest = LONGEST_OF_FEW;
+        for made in [1, LEAST - 1] {
+            assert!(!is_enough(made, 0, longest - Duration::from_millis(1)));
+            assert!(is_enough(made, 0, longest));
         }
     }
 
