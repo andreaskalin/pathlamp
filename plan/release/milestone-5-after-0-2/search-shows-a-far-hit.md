@@ -17,6 +17,13 @@ so that I need not look for it by scrolling sideways.
 * **Settled 2026-12-27, as less and vim (`incsearch`) do:** the search while it is typed scrolls sideways as well. Escape gives back the view
   as it was before the prompt, sideways too; Enter keeps what is shown. What the cursor motions of the column cursor do is not
   part of this.
+* **Settled while the tests were written, 2026-12-27:**
+  * Each typed letter starts from the view before the prompt, as `incsearch` does. A hit wider than the screen whose start is seen moves nothing.
+  * A target of a project search has the start of the hit and not its end: the start is brought into view with room to its right as well.
+  * The list of `search.filter_lines` has lines and no columns: a jump from it goes to the line, as now. Not part of this.
+  * A plain `nav.goto` with a column does not scroll sideways, as now; only a jump from a results list does.
+  * What moves the view may not ask for a search and wait for it: the range of the hit comes from the live search in the core, by an accessor of
+    `Session` that is not part of the command API. The place gone to is laid out once.
 
 ## Acceptance criteria
 
@@ -28,5 +35,5 @@ so that I need not look for it by scrolling sideways.
 
 ## Execution notes
 
-* **Crates:** pathlamp-tui. **Split roles** (P100).
+* **Crates:** pathlamp-tui, an accessor in pathlamp-core. **Split roles** (P100).
 * **Points:** 3. **Model:** opus.
