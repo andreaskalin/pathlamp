@@ -80,29 +80,36 @@ so that nothing in a project can hold pathlamp, take its memory or turn off the 
 
 ## Acceptance criteria
 
-- [ ] `sym.definition` answers in little time and memory when `tags` is sparse and huge, with the hole in the header, after
+- [x] `sym.definition` answers in little time and memory when `tags` is sparse and huge, with the hole in the header, after
       it, in the middle of the sorted lines, or with no line ending at all; the message names the file once. A sorted file
       of hundreds of MB, one with some lines that are too long, and an unsorted one of up to 8 MiB answer as before.
-- [ ] An unsorted `tags` file above 8 MiB gives no answer and one message.
-- [ ] The files that one look-up reads for its tags are at most 32 MiB together, and those left out are named.
-- [ ] A tag that names a file above 8 MiB gives no candidate and one message; one of exactly 8 MiB, and an open document of
+- [x] An unsorted `tags` file above 8 MiB gives no answer and one message.
+- [x] The files that one look-up reads for its tags are at most 32 MiB together, and those left out are named.
+- [x] A tag that names a file above 8 MiB gives no candidate and one message; one of exactly 8 MiB, and an open document of
       any size, are candidates.
-- [ ] `search.tree`, `search.files` and `fs.list` below eight nested ignore files full of rules with wildcards answer in
+- [x] `search.tree`, `search.files` and `fs.list` below eight nested ignore files full of rules with wildcards answer in
       little time and memory, with a message. Thousands of plain rules, and 2,000 with wildcards, hold as before without
       one.
-- [ ] A name a million times on one line, and a hundred thousand calls of one name, are answered in seconds in a debug
+- [x] A name a million times on one line, and a hundred thousand calls of one name, are answered in seconds in a debug
       build; the columns are the same as before, also after characters that are not ASCII.
-- [ ] Few rules with many stars in each of hundreds of directories, or in one file, do not hold a walk, and all of them hold
+- [x] Few rules with many stars in each of hundreds of directories, or in one file, do not hold a walk, and all of them hold
       without a message.
-- [ ] `search.tree` returns its handle before any ignore file is read; `also` in the job's result is as before.
-- [ ] A plain rule holds whatever the other lines of its file are; which rule wins does not depend on the sets; no rule is
+- [x] `search.tree` returns its handle before any ignore file is read; `also` in the job's result is as before.
+- [x] A plain rule holds whatever the other lines of its file are; which rule wins does not depend on the sets; no rule is
       left out without the message.
-- [ ] An ignore file or an `.editorconfig` that may not be read, or whose lease is kept, and a `tags` file that may not be
+- [x] An ignore file or an `.editorconfig` that may not be read, or whose lease is kept, and a `tags` file that may not be
       read, are named with the reason; one that does not exist, and a directory that cannot be looked into, are silent.
-- [ ] The check `opened-files` finds each of the forms above, and the workspace passes it.
+- [x] The check `opened-files` finds each of the forms above, and the workspace passes it.
 
 ## Execution notes
 
 * **Crates:** pathlamp-index, pathlamp-core, pathlamp-fs, xtask. **Split roles** (P100). After editorconfig-in-bounded-time.
 * The documentation to change: "A project's settings files that are left out" and "Tags files" in `docs/configuration.md`.
 * **Points:** 5. **Model:** opus.
+
+**Verified 2026-12-27** by the orchestrating session: 15 red commits proven. Two opus reviews; the second look said merge, after
+4.6 million random calls and 12,600 random trees with the same answers as before. Full `ci` at b3466784: 12,302 tests passed, none
+failed. The run before it had 4 timeouts in 3 programs while the machine was short of memory; these passed 12 of 12 alone, and the
+pipe tests 748 of 748 under load. Known and left: a tag with only a pattern is looked for in files up to 2 MiB, also when the
+document is open; what follows a line that is not UTF-8 is still silent (ignore-line-not-utf8); tags-that-name-one-place. Not tried:
+Windows, macOS.
