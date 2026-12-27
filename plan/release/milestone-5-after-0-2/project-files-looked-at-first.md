@@ -24,6 +24,19 @@ so that nobody can take my computer's memory with a link.
   crate) is given the text by us, or is kept from the file.
 * `fs.classify` of a path that leads to a pipe, a socket or a device says so and does not open it.
 
+* **Settled after the tests, 2026-12-27** (the test writer's list of every file that is opened and that nobody typed
+  is in the exceptions of the xtask check `opened-files`, each with its reason):
+  * A directory, a dangling link or a loop of such a name counts as no file, without a message. An ordinary
+    `tags` file has no limit here and no message: large ones are usual.
+  * A message goes to standard error, once for each file and session; in the viewer to the status line. In a served
+    session it is standard error too.
+  * git reads its own files itself: links to devices end at once there. A pipe `.git/info/exclude` holds a
+    `git.*` job, which can be cancelled, and no clone can bring one: left as it is.
+  * The symbol index leaves out a file above the size at which `search.tree` leaves one out by default. The check
+    `opened-files` covers pathlamp-search too.
+  * What reads `.editorconfig`, the ignore files and `fs.classify` is in pathlamp-fs and stands on its own, so that a
+    patch release from the tag v0.2.0 can take it.
+
 ## Acceptance criteria
 
 - [ ] Opening a file, the file finder, a search in the project, a directory list, the outline and the symbols of a
