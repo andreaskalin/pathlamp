@@ -595,7 +595,18 @@ fn delimited_document(
 }
 
 /// A delimited file with the values `rows`, quoted where they have to be.
+/// Short records are filled up.
 pub fn delimited_file(rows: &[Vec<String>]) -> Document {
+    delimited(rows, true)
+}
+
+/// A delimited file with the values `rows` that misses so many fields that
+/// short records are left as they are.
+pub fn sparse_delimited_file(rows: &[Vec<String>]) -> Document {
+    delimited(rows, false)
+}
+
+fn delimited(rows: &[Vec<String>], filled: bool) -> Document {
     let mut text = String::new();
     let mut fields = Vec::new();
     for row in rows {
@@ -615,7 +626,7 @@ pub fn delimited_file(rows: &[Vec<String>]) -> Document {
         text.push('\n');
         fields.push(places);
     }
-    delimited_document(&text, &fields, true)
+    delimited_document(&text, &fields, filled)
 }
 
 /// The value of a field as a cell has it: line breaks are spaces.
