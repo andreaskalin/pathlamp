@@ -76,13 +76,18 @@ impl ViewState {
 /// apart: those of the visible columns of each row, and of the columns
 /// that stay in place, and the line end of an empty line.
 fn shown_source(view: &ViewState) -> Vec<Range<usize>> {
-    let area = view.area();
-    let rows = view.doc_rows().unwrap_or(0);
     // The matches of a listing in the directory pane are places in it, not
     // in the document of the area.
-    if area.record_view().is_some() || view.dir_shown() {
+    if view.area().record_view().is_some() || view.dir_shown() {
         return Vec::new();
     }
+    area_source(view)
+}
+
+/// [`shown_source`] of the document in the area, whichever the session's is.
+pub(crate) fn area_source(view: &ViewState) -> Vec<Range<usize>> {
+    let area = view.area();
+    let rows = view.doc_rows().unwrap_or(0);
     let avail = usize::from(view.document_width()).saturating_sub(area.gutter);
     let lines = area.layout.lines.iter().enumerate();
     let mut shown: Vec<Range<usize>> = lines

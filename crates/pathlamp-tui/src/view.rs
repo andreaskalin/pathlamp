@@ -3083,6 +3083,7 @@ fn render_body(view: &ViewState, size: Size) -> Screen {
         ..Style::default()
     });
     let mut labelled: Vec<String> = Vec::new();
+    let colours = crate::tokens::Colours::of(view);
     crate::pane::draw(view, &mut screen.buffer, rows);
     // Draws the columns `cols` of `line` from column `x0` of `target` on,
     // to its right edge.
@@ -3121,13 +3122,16 @@ fn render_body(view: &ViewState, size: Size) -> Screen {
             if let Some(span) = &run.style {
                 style = crate::style::with_span_style(style, span);
             }
-            if record.is_none() && run.link.is_some() && run.link == area.focus {
-                style = overlaid(style, &focused);
-            }
-            if record.is_none() && index == area.cursor {
-                style = overlaid(style, &overlay);
-            }
-            let style = cell_style(&style);
+            let over = |mut style: Style| {
+                if record.is_none() && run.link.is_some() && run.link == area.focus {
+                    style = overlaid(style, &focused);
+                }
+                if record.is_none() && index == area.cursor {
+                    style = overlaid(style, &overlay);
+                }
+                style
+            };
+            let style = cell_style(&over(style));
             let (start, x) = (x_of(first), x_of(col));
             let (mut end, _) = target.buffer.set_stringn(x, y, text, usize::MAX, style);
             col += usize::from(end - x);
@@ -3138,6 +3142,14 @@ fn render_body(view: &ViewState, size: Size) -> Screen {
                 let blank = " ".repeat(usize::from(right - end));
                 (end, _) = target.buffer.set_stringn(end, y, blank, usize::MAX, style);
                 col = cols.end;
+            }
+            if let Some(colours) = &colours {
+                for x in start..end {
+                    let col = cols.start + usize::from(x - x0);
+                    if let Some(style) = colours.at(index, col) {
+                        crate::tokens::set_style(&mut target.buffer[(x, y)], &over(style));
+                    }
+                }
             }
             if let Some(uri) = run.link.as_ref().and_then(|id| area.uri_of(line, id)) {
                 target.link(start, y, end - start, &uri);
