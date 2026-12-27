@@ -14,7 +14,6 @@ mod tex;
 
 use std::collections::BTreeSet;
 use std::fmt::Write;
-use std::panic::catch_unwind;
 
 use mathra::Locale;
 use mathra::font::{Font, MathFont};
@@ -22,7 +21,7 @@ use mathra::input::latex;
 use mathra::layout::{self, Item, MathBox};
 use mathra::rules::Registry;
 
-use crate::{FormulaSvg, MAX_TEX, NotDrawn, forced};
+use crate::{FormulaSvg, MAX_TEX, NotDrawn, forced, net};
 
 /// The most parts (letters, lines, pieces of a bracket) of a formula.
 const MAX_PARTS: usize = 10_000;
@@ -44,7 +43,7 @@ pub(crate) fn svg(tex: &str, block: bool) -> Result<FormulaSvg, NotDrawn> {
     }
     let written = tex::written(tex)?;
     // The library panics on some wrong TeX.
-    let drawn = catch_unwind(|| {
+    let drawn = net::caught(|| {
         forced::check(tex);
         set(&written, block)
     });

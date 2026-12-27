@@ -11,10 +11,12 @@ mod forced;
 #[cfg(feature = "pictures")]
 mod formula;
 mod mermaid;
+mod net;
 mod stand_in;
 
 #[doc(hidden)]
 pub use forced::panic_on;
+pub use net::is_drawing;
 
 /// The longest source that is read, in bytes. A longer one is
 /// [`NotDrawn::TooLarge`] before the drawing library sees it.
@@ -175,10 +177,4 @@ pub fn formula_bitmap(
 ) -> Result<Bitmap, NotDrawn> {
     let _ = (set, look, cols);
     Err(NotDrawn::Unsupported)
-}
-
-/// Whether the calling thread is inside a library that draws a formula, where
-/// a panic is caught: a panic hook neither prints nor keeps its message then.
-pub fn is_drawing() -> bool {
-    false
 }
