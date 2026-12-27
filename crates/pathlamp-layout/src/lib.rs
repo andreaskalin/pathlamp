@@ -139,6 +139,7 @@ mod list;
 mod map;
 mod paragraph;
 mod parts;
+mod picture;
 mod pieces;
 mod plain;
 mod quote;
@@ -435,7 +436,9 @@ pub struct LayoutOptions {
     pub format: Option<Arc<pathlamp_data::Plan>>,
     /// The finished drawings, by what they are of, for blocks at any
     /// depth. A code block with one of text is laid out as its rows in
-    /// its own frame, as wide as the drawing needs. A block without an
+    /// its own frame, as wide as the drawing needs. A block with a picture
+    /// is laid out as the picture's room: as many rows as it has, blank and
+    /// without a frame, each with a [`Line::picture`]. A block without an
     /// entry is laid out as its source; layout never draws. Part of what
     /// makes a layout reusable.
     pub drawings: Drawings,
@@ -616,11 +619,13 @@ pub fn layout_block(
     }
 }
 
-/// The cells there are between the borders of the frame of each of the
-/// code blocks `ids`, at any depth, in a document laid out at `width`
-/// columns: the width a drawing of the block may take without widening
-/// its frame ([`LayoutOptions::drawings`]). 1 where the layout has no
-/// room for a frame. A block that is not there has none.
+/// The width a drawing of each of the blocks `ids`, at any depth, may take
+/// in a document laid out at `width` columns ([`LayoutOptions::drawings`]):
+/// the cells between the borders of a code block's frame, which a drawing of
+/// that width does not widen, and for a formula, in a fence or not, those of
+/// a picture whose room is no wider than the layout. 1 where there is no
+/// place for that. A block that is not there, or is of another kind, has
+/// none.
 pub fn code_rooms(
     document: &Document,
     ids: &[BlockId],
@@ -692,8 +697,14 @@ fn top_level(id: &str) -> &str {
 
 /// Lay out one block, at any depth, into the builder: the dispatch.
 pub(crate) fn lay_out_block(b: &mut Builder<'_>, text: &str, block: &Block) {
+    if matches!(block.kind, BlockKind::Math { .. }) {
+        b.code_rooms.push((block.id.clone(), picture::room(b)));
+    }
+    if let Some(size) = b.picture(&block.id) {
+        return picture::lay_out(b, block, size);
+    }
     match block.kind {
-        // A formula that is not drawn is shown as it is written.
+        // A formula without a picture is shown as it is written.
         BlockKind::Paragraph | BlockKind::Math { fence: None, .. } => {
             paragraph::lay_out(b, text, block)
         }

@@ -76,7 +76,7 @@
 //!
 //! # Drawings
 //!
-//! A block with an entry in [`drawings`] has the rows of its drawing in
+//! A block with rows of text in [`drawings`] has the rows of its drawing in
 //! the frame instead of its code, a run of the drawing being a run with
 //! the class of its role (`diagram.node`, `diagram.edge`,
 //! `diagram.label`, `diagram.group`; `code.block` for its blanks). A
@@ -153,8 +153,11 @@ pub(crate) fn lay_out(b: &mut Builder<'_>, text: &str, block: &Block) {
     let width = b.width().saturating_sub(b.context_width());
     let (start, end) = (block.source.start.offset, block.source.end.offset);
     let (open, close, code) = fenced_lines(text, block, fence);
-    b.code_rooms
-        .push((block.id.clone(), width.saturating_sub(chrome).max(1)));
+    // A formula's drawing has no frame (`picture.rs`).
+    if matches!(block.kind, BlockKind::Code { .. }) {
+        b.code_rooms
+            .push((block.id.clone(), width.saturating_sub(chrome).max(1)));
+    }
     if let Some(drawing) = b.drawing(&block.id) {
         let fences = (open.unwrap_or((start, start)), close.unwrap_or((end, end)));
         let source = match (code.first(), code.last()) {
