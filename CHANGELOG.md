@@ -2,7 +2,7 @@
 
 What a user notices in each version of pathlamp, newest first.
 
-## 0.2.1 (not published yet)
+## 0.2.1 (2026-12-27)
 
 A security fix. All versions from 0.1.0 to 0.2.0 have the faults with git and with a project's settings files. If you
 open files of projects that others wrote, update, above all if you use `git.status`, `git.diff`, `git.blame` or
