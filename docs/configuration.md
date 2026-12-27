@@ -1022,10 +1022,14 @@ not too large:
   ones farther up are not looked at;
 * a `.gitignore`, an `.ignore` and a `.git/info/exclude`: at most
   128 KiB each, and 1 MiB together for one walk of the project;
-* a `tags` file: any size.
+* a `tags` file: any size, but a question reads at most 8 MiB of it
+  ([Tags files](#tags-files)).
 
 Any other is left out: pathlamp goes on as if it were not there, and
-the other files hold. It says so once for each file, in the status line
+the other files hold. So is an `.editorconfig` or an ignore file that is
+there and cannot be read, because you have no permission to, or because
+another program, such as a file server, holds a lease on it and does not
+give it back within two seconds. It says so once for each file, in the status line
 of the viewer and on standard error elsewhere; after ten files in a
 session it only says how many more there are:
 
@@ -1034,8 +1038,22 @@ pathlamp: /home/you/clone/.gitignore is left out: it is a device
 ```
 
 A directory of such a name, and a link to nothing, count as no file and
-are not mentioned. A line of an ignore file that is longer than 4,096
-bytes or opens more than 32 braces is no rule, and the other lines hold.
+are not mentioned.
+
+Of an ignore file that is read, a part can be left out:
+
+* a rule with a wildcard (`*`, `?`, `[` or `{` with no `\` before it)
+  after the first 2,000 of its file, or after the first 4,000 that are in
+  force in one directory: those of its own files and of the directories
+  above it;
+* a line that is longer than 4,096 bytes or opens more than 32 braces.
+
+The other rules hold, in their order, and any number of rules without a
+wildcard do, wherever they are in the file. This is said too:
+
+```text
+pathlamp: /home/you/clone/.gitignore is left out in part: it has more than 2000 rules with wildcards, of which the first 2000 hold
+```
 
 ## Long lines
 
@@ -1549,12 +1567,21 @@ already keeps.
   patterns; the entries left are not candidates, so a hostile file
   cannot stall the viewer. Emacs's `TAGS` format and the JSON output
   of Universal Ctags are not read.
+* A source file that an entry names is read when it has at most 8 MiB
+  (2 MiB to look for a pattern in it), and those of one question as long
+  as they have at most 32 MiB together. One above that gives no candidate
+  and is said to be [left out](#a-projects-settings-files-that-are-left-out).
+  An entry with a line number is checked against the text of an open
+  document, whatever its size.
 * A file whose header says `!_TAG_FILE_SORTED 1` (what Universal and
   Exuberant Ctags write by default) is searched without reading it
-  whole, so a large file costs nothing. A file with no header, or
-  `0` or `2` (sorted ignoring case), is read from start to end on each
-  question, and only when it is at most 8 MiB: a larger one gives no
-  answer, and the index answers. Have `ctags` write it sorted.
+  whole, so a large file costs next to nothing. A file with no header,
+  or `0` or `2` (sorted ignoring case), is read from start to end on each
+  question, and only when it is at most 8 MiB. Have `ctags` write it
+  sorted.
+* A question reads at most 8 MiB of the file. A larger one that is not
+  sorted, and one with a line that has no end, give no answer: the index
+  answers, and the file is said to be left out.
 * The kind comes from the `kind:` field when there is one, else from
   its letter (`f` function, `m` method, `c` `s` `g` `u` class, `i`
   interface, `t` type, `d` macro, `v` `l` variable, `e` `C` constant,
