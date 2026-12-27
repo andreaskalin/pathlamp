@@ -38,7 +38,9 @@
 //! what an inherited variable said of OSC 52. Everything else is
 //! recorded in the report's [`QueryReport`] for the detections that
 //! interpret it (colour depth); the OSC 11 reply decides the
-//! background, light or dark.
+//! background, light or dark. The OSC 10 reply is the colour that
+//! formulas are drawn in, so where there are pictures it counts as a
+//! change, though no field of `Caps` has it.
 //!
 //! [`Engine`] is pure: the time is passed in. The process has one
 //! engine, behind [`arm`], [`skip`], [`report`], [`answer`] and
@@ -102,9 +104,9 @@ pub enum Query {
 impl Query {
     /// The batch every terminal session sends: DA2, XTVERSION, the
     /// kitty keyboard flags, DECRQM for synchronised output (mode
-    /// 2026), the default background colour (OSC 11), and for pictures
-    /// the graphics query and the cell size. DA1 is added to every
-    /// batch, so it is not listed.
+    /// 2026), the default colours of the background (OSC 11) and of the
+    /// text (OSC 10), and for pictures the graphics query and the cell
+    /// size. DA1 is added to every batch, so it is not listed.
     pub fn standard() -> Vec<Query> {
         vec![
             Query::SecondaryAttributes,
@@ -112,6 +114,7 @@ impl Query {
             Query::KittyKeyboard,
             Query::Mode(SYNCHRONIZED_OUTPUT),
             Query::Color(ColorSlot::Background),
+            Query::Color(ColorSlot::Foreground),
             Query::Graphics,
             Query::CellSize,
         ]
@@ -404,7 +407,8 @@ impl Engine {
     /// Takes `reply` if it answers an open query of a batch that is
     /// not over at `now`, or may answer a question for the cell size
     /// after a resize and comes in the time of the last one, and returns
-    /// whether that changed the caps.
+    /// whether that changed the caps, or the colour of the text where
+    /// there are pictures, which are drawn in it.
     pub fn answer(&mut self, reply: Reply, now: Instant) -> bool {
         if let Reply::CellSize(size) = reply
             && !self.question.owed.is_empty()
@@ -433,6 +437,13 @@ impl Engine {
         };
         self.open.remove(index);
         let fence = matches!(reply, Reply::PrimaryAttributes(_));
+        let is_ink = matches!(
+            reply,
+            Reply::Color {
+                slot: ColorSlot::Foreground,
+                ..
+            }
+        );
         let before = self.report.caps.clone();
         self.record(reply);
         if fence {
@@ -440,7 +451,8 @@ impl Engine {
             // a multiplexer forwards to the host: the colour queries.
             self.open.retain(|query| query.is_color());
         }
-        self.report.caps != before
+        let caps = &self.report.caps;
+        *caps != before || (is_ink && caps.picture_cell().is_some())
     }
 
     fn record(&mut self, reply: Reply) {
@@ -701,6 +713,11 @@ pub fn report() -> Option<CapsReport> {
         .map(|engine| engine.report(Instant::now()))
 }
 
+/// The colour of text without one, once the terminal has told it.
+pub fn foreground() -> Option<Rgb> {
+    engine().as_ref()?.report.query.foreground
+}
+
 /// The process's [`Caps`] now; see [`report`].
 pub fn caps() -> Option<Caps> {
     engine()
@@ -716,7 +733,8 @@ pub fn deadline() -> Option<Instant> {
         .and_then(|engine| engine.deadline(Instant::now()))
 }
 
-/// Hands `reply` to the engine; whether it changed the caps.
+/// Hands `reply` to the engine; whether it changed what is drawn
+/// ([`Engine::answer`]).
 pub fn answer(reply: Reply) -> bool {
     let changed = engine()
         .as_mut()
