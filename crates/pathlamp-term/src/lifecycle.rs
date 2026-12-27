@@ -88,6 +88,14 @@
 //! has the terminal any more. A signal that ends the process is received
 //! when it is continued, and is handled before that `SIGCONT` or after it.
 //!
+//! Sending pictures takes the lock again and again, and a mutex may give it
+//! to the same thread each time. So whoever else wants it says so first
+//! ([`wish`]), and sending stops after the chunk it is at and stands back,
+//! asleep, until every such thread has had the lock ([`lock_to_send`]):
+//! `SIGTERM`, `SIGTSTP` and `SIGCONT` wait for one chunk, not for a picture.
+//! Nobody stands back for a thread that only waits for something else, and
+//! whoever stands back holds nothing that such a thread may wait for.
+//!
 //! Locking is safe on the signal thread because it is an ordinary
 //! thread: the actual signal handler (in `pathlamp-platform`, through
 //! `signal-hook`; on Windows the console's control handler) only queues
@@ -98,7 +106,7 @@ use std::io::{self, Write};
 use std::ops::{Deref, DerefMut};
 use std::panic::{self, AssertUnwindSafe};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex, MutexGuard, Once, OnceLock, TryLockError, mpsc};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard, Once, OnceLock, TryLockError, mpsc};
 use std::thread::{self, ThreadId};
 use std::time::{Duration, Instant};
 
@@ -116,6 +124,7 @@ use pathlamp_platform::signals::{self, Signal};
 use pathlamp_platform::tty;
 
 use crate::frame::UntilTheEnd;
+use crate::output::{self, Patient};
 use crate::{mouse, panics, pictures, query, suspend, title};
 
 /// Whether the terminal is entered, whether it was given back by a
@@ -212,14 +221,68 @@ impl DerefMut for Locked {
     }
 }
 
+/// How many [`Wish`]es there are, and that there is none any more. Locked
+/// only to count, never while waiting for another lock.
+static WISHES: Mutex<usize> = Mutex::new(0);
+static NO_WISHES: Condvar = Condvar::new();
+
+fn wishes() -> MutexGuard<'static, usize> {
+    WISHES
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+}
+
+/// Says, while it lives, that its thread is to have the lock before the
+/// next chunk of a picture is sent ([`lock_to_send`]). [`lock`] makes one;
+/// for one who takes the lock twice, one made before keeps the turn between
+/// the two.
+pub(crate) struct Wish(());
+
+pub(crate) fn wish() -> Wish {
+    *wishes() += 1;
+    Wish(())
+}
+
+impl Drop for Wish {
+    fn drop(&mut self) {
+        let mut wishes = wishes();
+        *wishes -= 1;
+        if *wishes == 0 {
+            NO_WISHES.notify_all();
+        }
+    }
+}
+
+/// Whether a thread waits for the lock, or is about to.
+#[doc(hidden)]
+pub fn is_wished_for() -> bool {
+    *wishes() > 0
+}
+
 /// The flag stays meaningful after a panic elsewhere, so a poisoned
 /// lock is used as it is.
 pub(crate) fn lock() -> Locked {
+    // Until it has the lock.
+    let _wish = wish();
+    take_lock()
+}
+
+fn take_lock() -> Locked {
     Locked::new(
         STATE
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner()),
     )
+}
+
+/// The lock for a turn of sending pictures: once nobody else wants it.
+/// Whoever wants it after that waits for this one turn.
+pub(crate) fn lock_to_send() -> Locked {
+    let none = NO_WISHES
+        .wait_while(wishes(), |wishes| *wishes > 0)
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    drop(none);
+    take_lock()
 }
 
 /// [`lock`], if no thread holds it.
@@ -422,7 +485,7 @@ fn take_modes(state: &mut State) -> io::Result<()> {
     });
     // Once `modes` says what is to be undone: this may wait for another
     // thread that writes, and the terminal be given back meanwhile.
-    let out = &mut UntilTheEnd(io::stdout().lock());
+    let out = &mut UntilTheEnd(output::stdout());
     // Any that could not be deleted when the terminal was given back.
     state.pictures.give_back(out)?;
     if screen.alternate_screen {
@@ -464,7 +527,7 @@ fn take_modes(state: &mut State) -> io::Result<()> {
 /// (zellij does), and a title pushed twice is popped once at the end. In
 /// place the cursor stays where it is, below whatever the shell wrote.
 fn undo_to_take_again(state: &mut State) -> io::Result<()> {
-    let out = &mut UntilTheEnd(io::stdout().lock());
+    let out = &mut UntilTheEnd(output::stdout());
     // While the terminal still shows them: zellij would show them on the
     // shell's screen after the end.
     state.pictures.give_back(out)?;
@@ -519,7 +582,7 @@ pub(crate) fn restore(state: &mut State) -> io::Result<()> {
     // `execute!` flushes. Raw mode goes last, and goes even if writing
     // failed: a line discipline left raw is the worst outcome. Mouse
     // reporting stays wanted, for a resume or another `enter`.
-    let deleted = state.pictures.give_back(&mut io::stdout());
+    let deleted = state.pictures.give_back(&mut output::stdout());
     let modes = taken().modes.clone();
     let modes = modes.map_or(Ok(()), |modes| give_back_modes(state.mouse, modes));
     let written = deleted.and(modes);
@@ -551,7 +614,7 @@ fn take_title_push() -> bool {
 /// reporting if it is on. Each is undone whatever becomes of the others.
 fn give_back_modes(mouse: bool, modes: Modes) -> io::Result<()> {
     let write = |sequence: &str| {
-        let mut stdout = io::stdout().lock();
+        let mut stdout = output::stdout();
         stdout.write_all(sequence.as_bytes())?;
         stdout.flush()
     };
@@ -565,7 +628,7 @@ fn give_back_modes(mouse: bool, modes: Modes) -> io::Result<()> {
         // A title that stays is no reason to say that leaving failed.
         let _ = tty::set_console_title(title);
     }
-    let written = give_back_screen(&mut io::stdout(), modes.screen);
+    let written = give_back_screen(&mut output::stdout(), modes.screen);
     mouse.and(popped).and(written)
 }
 
@@ -647,7 +710,8 @@ fn force_back(patience: Duration) {
     if let Some(modes) = modes {
         *forced() = Some(modes.clone());
         within(patience, move || {
-            let _ = tty::unlocked_output().and_then(|mut out| undo_modes(&mut out, &modes));
+            let _ =
+                tty::unlocked_output().and_then(|out| undo_modes(&mut Patient::new(out), &modes));
         });
     }
     let _ = give_back_raw_mode();
@@ -663,7 +727,7 @@ fn give_back_past_own_lock() {
         // Through the buffer, which may hold the start of a frame: it would
         // be written to the shell's screen at the exit. Whatever lock of
         // standard output this thread has, it can take it again.
-        let _ = undo_modes(&mut io::stdout(), &modes);
+        let _ = undo_modes(&mut output::stdout(), &modes);
     }
     let _ = give_back_raw_mode();
 }
@@ -853,7 +917,7 @@ fn restore_once_free(given_back: &AtomicBool) {
         // process sequences.
         if let Ok(_sequences) = tty::output_sequences() {
             // Not past the buffer, which may hold the rest of a frame.
-            let _ = undo_modes(&mut io::stdout(), &modes);
+            let _ = undo_modes(&mut output::stdout(), &modes);
         }
         panics::write_kept();
     }

@@ -52,6 +52,7 @@ use pathlamp_layout::{BlockMode, Glyphs, Layout, LayoutOptions, Line, Run, Table
 use pathlamp_platform::paths;
 use pathlamp_term::Background;
 use pathlamp_term::mouse::Reporting;
+use pathlamp_term::pictures::{Picture, Placement};
 use pathlamp_theme::{Style, Theme};
 use ratatui::buffer::{Buffer, CellWidth};
 use ratatui::layout::Rect;
@@ -67,6 +68,7 @@ use crate::motion::percent_of_line;
 use crate::pane::{PaneInfo, Panes};
 use crate::place::{LeftOn, Rows, Screens};
 use crate::record::{Landing, row_step};
+use crate::rooms::Rooms;
 use crate::screen::Screen;
 use crate::style::{cell_style, overlaid};
 use crate::toc::Toc;
@@ -1545,6 +1547,23 @@ pub struct ViewState {
     pub(crate) choices: crate::format::Choices,
     /// What this turn has done for drawings ([`crate::drawings`]).
     pub(crate) paced: crate::drawings::Paced,
+    /// The rooms of a document, by its id, for the tests: no document has
+    /// pictures of its own yet.
+    rooms: (Option<String>, Vec<Room>),
+}
+
+/// Where a picture stands in the document area: a room of `cols` by `rows`
+/// cells, as many as the picture has. Column 0 is that of the first
+/// character of the text, right of the panes and the gutter, and row 0 the
+/// one under the breadcrumbs; a room may begin before either and end past
+/// the area, as one that is scrolled half out.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Room {
+    pub picture: Picture,
+    pub x: i32,
+    pub y: i32,
+    pub cols: u16,
+    pub rows: u16,
 }
 
 /// How many lines a cursor keeps from the edges of the viewport unless
@@ -1609,6 +1628,7 @@ impl Default for ViewState {
             change_marks: crate::marks::Marks::default(),
             choices: crate::format::Choices::default(),
             paced: crate::drawings::Paced::default(),
+            rooms: (None, Vec::new()),
         }
     }
 }
@@ -1617,6 +1637,27 @@ impl ViewState {
     /// The attached client's size, or `None` when there is no client.
     pub fn size(&self) -> Option<Size> {
         self.size
+    }
+
+    /// Gives the document in the document area `rooms`, in the place of
+    /// those it had. They stand where its text stands, in the place of the
+    /// text in their cells; what is drawn over the text, as the label of a
+    /// hint, is drawn over them. None overlaps another. Another document
+    /// shown there does not have them.
+    #[doc(hidden)]
+    pub fn set_rooms(&mut self, rooms: Vec<Room>) {
+        self.rooms = (self.area.id().map(str::to_owned), rooms);
+    }
+
+    /// The rooms of the document in the document area.
+    #[doc(hidden)]
+    pub fn rooms(&self) -> &[Room] {
+        let (of, rooms) = &self.rooms;
+        if of.as_deref() == self.area.id() {
+            rooms
+        } else {
+            &[]
+        }
     }
 
     /// The view that shows the session's current document, which the
@@ -3104,8 +3145,8 @@ pub fn render(view: &ViewState, size: Size) -> Buffer {
 }
 
 /// The view at `size` as [`render`] renders it, with the cells of each
-/// link's runs marked with the link's candidate URI: what a client
-/// presents.
+/// link's runs marked with the link's candidate URI, and with the parts of
+/// pictures that are seen: what a client presents.
 pub fn render_screen(view: &ViewState, size: Size) -> Screen {
     let mut screen = Screen::empty(Rect::new(0, 0, size.width, size.height));
     if size.height > 0 {
@@ -3123,6 +3164,12 @@ pub fn render_screen(view: &ViewState, size: Size) -> Screen {
             screen.buffer[(x, y)] = body.buffer[(x, row)].clone();
             screen.copy_link(x, y, &body, (x, row));
         }
+    }
+    for placement in body.pictures() {
+        screen.show_picture(Placement {
+            y: placement.y + 1,
+            ..placement.clone()
+        });
     }
     screen
 }
@@ -3162,9 +3209,18 @@ fn render_body(view: &ViewState, size: Size) -> Screen {
         None => crate::tokens::Colours::of(view),
     };
     crate::pane::draw(view, &mut screen.buffer, rows);
+    let text = Rect::new(left, 0, size.width.saturating_sub(left), rows);
+    let shown_rooms = if record.is_none() { view.rooms() } else { &[] };
+    let rooms = Rooms::new(shown_rooms, text);
+    for y in 0..rows {
+        rooms.mark(&mut screen.buffer, (0, 0), y, 0..size.width);
+    }
     // Draws the columns `cols` of `line` from column `x0` of `target` on,
-    // to its right edge.
+    // to its right edge; `origin` is the cell of the screen its first cell
+    // comes to. A room has its cells before the text and after each run, so
+    // that a hint is drawn over it.
     let mut paint = |target: &mut Screen,
+                     origin: (u16, u16),
                      (x0, y): (u16, u16),
                      (index, line): (usize, &Line),
                      cols: std::ops::Range<usize>| {
@@ -3231,6 +3287,7 @@ fn render_body(view: &ViewState, size: Size) -> Screen {
             if let Some(uri) = run.link.as_ref().and_then(|id| area.uri_of(line, id)) {
                 target.link(start, y, end - start, &uri);
             }
+            rooms.mark(&mut target.buffer, origin, y, start..end);
             // On the first cell of the link that is on the screen.
             let hint = run
                 .link
@@ -3267,14 +3324,15 @@ fn render_body(view: &ViewState, size: Size) -> Screen {
             None => area.shown_columns(line, avail),
         };
         if scrolled.is_empty() {
-            paint(&mut screen, (left, y), (index, line), frozen);
+            paint(&mut screen, (0, 0), (left, y), (index, line), frozen);
             continue;
         }
         let mut x = left;
         for cols in [frozen, scrolled] {
             let count = u16::try_from(cols.len()).unwrap_or(u16::MAX);
             let mut row = Screen::empty(Rect::new(0, 0, count, 1));
-            paint(&mut row, (0, 0), (index, line), cols);
+            rooms.mark(&mut row.buffer, (x, y), 0, 0..count);
+            paint(&mut row, (x, y), (0, 0), (index, line), cols);
             copy_cells(&row, &mut screen, (x, y));
             x += count;
         }
@@ -3288,6 +3346,7 @@ fn render_body(view: &ViewState, size: Size) -> Screen {
         crate::external::draw(view, buffer, size.height - 1);
         crate::prompt::draw(view, buffer, size.height - 1);
     }
+    rooms.cut(&mut screen);
     screen
 }
 

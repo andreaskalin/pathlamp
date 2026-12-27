@@ -26,6 +26,12 @@
 //! 3. If `session.close` ran, stop: the loop ends after the batch in
 //!    hand. Otherwise the front end presents the session once.
 //!
+//! After the first frame and after every turn the front end sends some of
+//! what it has to send between frames ([`FrontEnd::between_frames`]), and
+//! says when it wants to go on. While the loop waits for the next event it
+//! wakes up for that too: an event goes first, then a key sequence whose
+//! time is over, then the sending. It is no turn.
+//!
 //! **A key whose command waits.** A key's command that needs an answer of
 //! the search worker which does not come within the wait of a turn is put
 //! back, and runs when the answer is there: the worker wakes the loop as
@@ -155,6 +161,40 @@ pub trait FrontEnd {
     /// Shows the session. `full` asks for a full redraw: nothing on the
     /// client's screen may be assumed.
     fn present(&mut self, session: &mut Session, full: bool) -> io::Result<()>;
+
+    /// Writes some of what is to be sent between two frames, for a few
+    /// milliseconds at most, and says when it wants to be called again. It
+    /// is called after the first frame and after each turn, and is no turn
+    /// itself. The default has nothing to send.
+    fn between_frames(&mut self) -> io::Result<Again> {
+        Ok(Again::Idle)
+    }
+}
+
+/// When a front end wants [`FrontEnd::between_frames`] called again. The
+/// loop does not sleep past it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Again {
+    /// More waits to be sent; what has happened meanwhile goes first.
+    Now,
+    /// There is something to write then, and nothing before. Whoever says
+    /// the same time again once it has come is called after the next event.
+    At(Instant),
+    /// Nothing, until another frame is drawn.
+    Idle,
+}
+
+/// The time a loop goes by, in place of the real one: for the tests of when
+/// it wakes up, which then wait for nothing.
+#[doc(hidden)]
+pub trait Clock {
+    /// What time it is.
+    fn now(&self) -> Instant;
+
+    /// No event is there, and the loop would sleep until `until`, or for
+    /// ever without one. Before this returns that time is made to come, or
+    /// an event is sent to the loop; else it is called once more.
+    fn sleep(&mut self, until: Option<Instant>);
 }
 
 /// Everything the loop reacts to. `S` is the front end's size.
@@ -273,6 +313,17 @@ pub struct Runtime<F: FrontEnd> {
     key_deadline: Option<Instant>,
     /// The keys, pastes and gestures behind a key whose command waits.
     behind: VecDeque<Event<F::Size>>,
+    /// When the front end wants to send more.
+    again: Again,
+    /// `None` for the real time.
+    clock: Option<Box<dyn Clock + Send>>,
+}
+
+/// What ends the wait of the loop.
+enum Wake<S> {
+    Event(Event<S>),
+    /// No key came in time after those typed.
+    KeyTimeout,
 }
 
 /// Whether `key` ends what waits: Escape or `ctrl-c`.
@@ -315,7 +366,21 @@ impl<F: FrontEnd> Runtime<F> {
             events,
             key_deadline: None,
             behind: VecDeque::new(),
+            again: Again::Idle,
+            clock: None,
         }
+    }
+
+    /// Goes by `clock` from now on.
+    #[doc(hidden)]
+    pub fn set_clock(&mut self, clock: impl Clock + Send + 'static) {
+        self.clock = Some(Box::new(clock));
+    }
+
+    fn now(&self) -> Instant {
+        self.clock
+            .as_ref()
+            .map_or_else(Instant::now, |clock| clock.now())
     }
 
     /// A sender for another thread to deliver events with. Sending fails
@@ -345,9 +410,17 @@ impl<F: FrontEnd> Runtime<F> {
         self.key_deadline
     }
 
-    /// Presents in full, as for the first frame.
+    /// Presents in full, as for the first frame, and begins to send what is
+    /// to be sent after it.
     pub fn draw(&mut self) -> io::Result<()> {
-        self.front_end.present(&mut self.session, true)
+        self.front_end.present(&mut self.session, true)?;
+        self.send()
+    }
+
+    /// Lets the front end send, and notes when it wants to go on.
+    fn send(&mut self) -> io::Result<()> {
+        self.again = self.front_end.between_frames()?;
+        Ok(())
     }
 
     /// Draws the first frame, then turns until the session is closed.
@@ -359,14 +432,15 @@ impl<F: FrontEnd> Runtime<F> {
     }
 
     /// Waits for events, applies every one queued, and presents once;
-    /// see the module documentation.
+    /// see the module documentation. The front end sends while this waits,
+    /// and once at the end.
     pub fn turn(&mut self) -> io::Result<Turn> {
         let mut batch = Batch::default();
-        let event = self.next_event();
+        let wake = self.wait()?;
         self.session.new_turn();
-        match event {
-            Some(event) => self.apply(event, &mut batch),
-            None => {
+        match wake {
+            Wake::Event(event) => self.apply(event, &mut batch),
+            Wake::KeyTimeout => {
                 self.key_deadline = None;
                 self.front_end.keys_elapsed(&mut self.session);
                 let ran = self.session.key_timeout();
@@ -384,18 +458,54 @@ impl<F: FrontEnd> Runtime<F> {
         if batch.changed || batch.full {
             self.front_end.present(&mut self.session, batch.full)?;
         }
+        self.send()?;
         Ok(Turn::Continue)
     }
 
-    /// The next event, or `None` when the key timeout elapsed first.
-    fn next_event(&mut self) -> Option<Event<F::Size>> {
-        let Some(deadline) = self.key_deadline else {
+    /// Waits for the next event or the end of the key timeout, whichever is
+    /// first; the front end sends meanwhile, when it wants to.
+    fn wait(&mut self) -> io::Result<Wake<F::Size>> {
+        loop {
+            if let Ok(event) = self.events.try_recv() {
+                return Ok(Wake::Event(event));
+            }
+            let is_due = |due: Instant| due <= self.now();
+            if self.key_deadline.is_some_and(is_due) {
+                return Ok(Wake::KeyTimeout);
+            }
+            let send_at = match self.again {
+                Again::Idle => None,
+                Again::At(at) if !is_due(at) => Some(at),
+                told => {
+                    self.send()?;
+                    if told != Again::Now && self.again == told {
+                        // Its own clock says that the time is still to come
+                        // (a virtual client's may stand still), and only the
+                        // front end can know when: after the next event.
+                        self.again = Again::Idle;
+                    }
+                    continue;
+                }
+            };
+            let until = self.key_deadline.into_iter().chain(send_at).min();
+            if let Some(event) = self.sleep(until) {
+                return Ok(Wake::Event(event));
+            }
+        }
+    }
+
+    /// Sleeps until `until`, or for ever without one, and no longer than
+    /// until an event comes. `None` may be too early.
+    fn sleep(&mut self, until: Option<Instant>) -> Option<Event<F::Size>> {
+        if let Some(clock) = &mut self.clock {
+            clock.sleep(until);
+            return None;
+        }
+        let Some(until) = until else {
             return Some(self.events.recv().expect("the loop holds a sender"));
         };
-        match self
-            .events
-            .recv_timeout(deadline.saturating_duration_since(Instant::now()))
-        {
+        let time = until.saturating_duration_since(Instant::now());
+        match self.events.recv_timeout(time) {
             Ok(event) => Some(event),
             Err(RecvTimeoutError::Timeout) => None,
             Err(RecvTimeoutError::Disconnected) => unreachable!("the loop holds a sender"),
@@ -492,7 +602,7 @@ impl<F: FrontEnd> Runtime<F> {
 
     /// The session was fed a key, or ran what waited.
     fn fed(&mut self, fed: KeyFeed, batch: &mut Batch) {
-        self.key_deadline = fed.pending_timeout.map(|timeout| Instant::now() + timeout);
+        self.key_deadline = fed.pending_timeout.map(|timeout| self.now() + timeout);
         self.front_end.keys_ran(&mut self.session, &fed.dispatched);
         self.dispatched(batch);
     }

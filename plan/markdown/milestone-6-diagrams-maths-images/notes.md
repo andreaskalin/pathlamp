@@ -1,6 +1,6 @@
 # Notes of milestone 6: diagrams, mathematics and images
 
-## Where the work is (2026-12-27, 17:50 UTC)
+## Where the work is (2026-12-27, 19:53 UTC)
 
 Written so that a fresh session can go on from here.
 
@@ -32,11 +32,12 @@ table without empty lines between lose cells in 0.2.x, not in `main`.
 
 **Merged 2026-12-27, 15:55 UTC: deep-line-costs-little and tex-colours-in-render** (`76023a67`; `ci` 12,671 passed).
 
-**In its stress run: pictures-in-the-viewer** (5 pts), `../pathlamp-wt/pictures-view`, `85ceab59`, `main` of 17:39 merged in. Two reviews, the second
-says "merge" (some 500 runs with signals, 1,160 random walks; the one bad run was the probe's); `red` 14 of 14; full `ci` 12,876 passed. The stress run began at 17:50, pinned
-to CPU 0, two parts with limits of 40 and 100 minutes; everybody keeps off CPU 0 meanwhile. If it passes: merge with `--no-ff`, tick, rebuild the release binary, remove
-the worktree, tell the session of release 5 (search-shows-a-far-hit waits for it), begin room-for-pictures. Filed: end-past-a-stuck-terminal. On a non-blocking terminal the
-branch waits where `main` ended by itself and left the terminal in disorder: accepted.
+**Merged 2026-12-27, 19:53 UTC: pictures-in-the-viewer** (`ci` 12,876 passed; stress ten rounds of the tests it touches). **Next: room-for-pictures.** kitty and zellij were not looked at after the
+last mends: do it with the first formula. A stress run of all tests of core, tui and the binary on one CPU takes far more than 10 minutes a round: name the tests with `--test`.
+
+**Memory** (2026-12-27): a generator of a review's fuzz grew without a bound and froze all of Andreas's terminals. Every probe, fuzz and generator, Python too, runs under
+`prlimit --as=4000000000` and `timeout` from its first run, one at a time, and bounds a text while it builds it; large files in /var/tmp (/tmp is memory); nothing heavy starts
+while `some avg60` in /proc/pressure/memory is 5 or more. It belongs in every brief.
 
 **In work: formula-svg** (4 pts, now 6: the total of the milestone changes at its merge), `../pathlamp-wt/formula-svg`. Acceptance tests, the SVG's writer, `doc.draw`, the licences and
 the weighing of the tree (`load.rs`) are done and read. mathra has no bounds: 28 bytes of `\chemfig` ask for 8 GB. A guard that looked for what is dangerous (`growth.rs`)

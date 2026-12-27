@@ -13,6 +13,8 @@ so that something it started cannot hold my question.
 * **Settled 2026-12-27:** both, and for git only. Once git has ended, its output is read for two seconds more and then taken as it is;
   what is left of its group is ended. A cancel in that time ends the job at once. A user command stays as it is: it may leave a
   program behind on purpose, and the documentation says so if it does not yet.
+  A program that git left behind and that does not hold the output is not ended, as now. One that has left git's group cannot be ended; the job
+  goes on without it all the same.
 
 ## Acceptance criteria
 

@@ -10,7 +10,10 @@ so that I do not wait for something that will not come.
   leaves the message line as it was: the job ends with its error, and nobody shows it. `run` prints it.
 * **Settled:** when a job that the reader started in the viewer ends with an error, its message is on the message line, as for a command that fails at
   once. Not for jobs that nobody asked for (change marks, indexing), nor for one that was cancelled.
-* **To look at when it is adjusted:** which other jobs end in silence, and which show their failure already.
+* **Settled 2026-12-27, when the tests were written:**
+  * The rule is for every job that the reader started, by a key or at `:`; also `git.marks` when it is typed. Outside git no job was found that ends in
+    silence and can be made to fail. Those that tell in their own words already (user commands, searches, symbols) keep them.
+  * A job that another client started says nothing in the viewer. `git.timeout` has the code of a cancelled job, so the code does not tell the two apart.
 
 ## Acceptance criteria
 

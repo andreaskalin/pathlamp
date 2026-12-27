@@ -1,4 +1,5 @@
-//! A rendered screen: the cells, and which of them are a link's.
+//! A rendered screen: the cells, which of them are a link's, and the parts
+//! of pictures over them.
 //!
 //! A ratatui cell has a symbol and a style and nothing else, so the
 //! hyperlink a cell belongs to travels beside the buffer: for each cell
@@ -8,8 +9,11 @@
 //! client groups cells into runs of one style and one link, and hands
 //! each to `pathlamp_term::frame`, which decides whether the URI may be
 //! a hyperlink and writes it. A URI here is a candidate only, and is
-//! never written by this crate.
+//! never written by this crate. The parts of pictures travel beside the
+//! buffer too; the view cuts them out of the rooms of the document
+//! (`crate::rooms`).
 
+use pathlamp_term::pictures::Placement;
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
 
@@ -24,6 +28,8 @@ pub struct Screen {
     links: Vec<usize>,
     /// The URIs of the links on the screen, each once.
     uris: Vec<String>,
+    /// The parts of pictures that are seen.
+    pictures: Vec<Placement>,
 }
 
 impl Screen {
@@ -45,6 +51,21 @@ impl Screen {
         }
     }
 
+    /// Shows a part of a picture. The cells it covers are to be blank.
+    pub fn show_picture(&mut self, placement: Placement) {
+        self.pictures.push(placement);
+    }
+
+    /// The parts of pictures that are seen, none over another.
+    pub fn pictures(&self) -> &[Placement] {
+        &self.pictures
+    }
+
+    /// Shows no picture any more.
+    pub(crate) fn drop_pictures(&mut self) {
+        self.pictures.clear();
+    }
+
     /// The URI of the link the cell at column `x` of row `y` belongs
     /// to; `None` when it belongs to none, or is outside the screen.
     pub fn link_at(&self, x: u16, y: u16) -> Option<&str> {
@@ -59,6 +80,13 @@ impl Screen {
             Some(uri) => self.link(x, y, 1, uri),
             None => self.set(x, y, 0),
         }
+    }
+
+    /// Makes the cell at (`x`, `y`), which is on the screen, a blank without
+    /// a link.
+    pub(crate) fn blank(&mut self, x: u16, y: u16) {
+        self.buffer[(x, y)].reset();
+        self.set(x, y, 0);
     }
 
     fn set(&mut self, x: u16, y: u16, link: usize) {
@@ -76,12 +104,13 @@ impl Screen {
 }
 
 impl From<Buffer> for Screen {
-    /// `buffer` as a screen without links.
+    /// `buffer` as a screen without links and pictures.
     fn from(buffer: Buffer) -> Screen {
         Screen {
             links: vec![0; buffer.content.len()],
             buffer,
             uris: Vec::new(),
+            pictures: Vec::new(),
         }
     }
 }

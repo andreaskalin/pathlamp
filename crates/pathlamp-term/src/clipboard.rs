@@ -22,7 +22,7 @@
 use std::fmt;
 use std::io::{self, Write};
 
-use crate::lifecycle;
+use crate::{lifecycle, output};
 
 /// The most base64 bytes one sequence may carry, the xterm convention.
 pub const MAX_PAYLOAD: usize = 100_000;
@@ -151,7 +151,7 @@ pub fn copy(text: &str, truncate: bool) -> Result<Copied, ClipError> {
     if !state.entered {
         return Err(ClipError::NotEntered);
     }
-    let mut stdout = io::stdout().lock();
+    let mut stdout = output::stdout();
     stdout
         .write_all(sequence.as_bytes())
         .and_then(|()| stdout.flush())

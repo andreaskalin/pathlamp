@@ -44,14 +44,14 @@ history, `main` merged in, `red` and full `ci`, merge, "Verified" paragraph, pus
 * **Phases 1 to 4 (0.2) are closed.** Phase 5 (0.3) has release 4 (installing without cargo), release 5
   (after 0.2.0; **new findings go there**) and term 6 (platforms) open.
 * **In progress, worktrees in `../pathlamp-wt/`:**
-  * `search-far-hit` (search-shows-a-far-hit): tests written, some never compiled; the test writer compiles, sees red and commits. All
-    questions are settled in the story. Its prototype (`~/.claude/jobs/73a2bd37/tmp/far-hit/prototype.patch`) is throwaway. Then `red`, an implementer, an opus review.
-  * `runner-disk` (suite-fits-the-runners-disk): built, xtask's tests pass; goes into the next full `ci`, then waits for a run on GitHub.
-  * `wide-cell` (wide-cell-beside-many-columns): a test writer measures first whether the story is still worth it.
+  * `search-far-hit` (search-shows-a-far-hit): built, reds proven, diff read; an opus review with random walks runs. Then main merged in (pictures-in-the-viewer
+    of the 0.4 session first), the sentence for `docs/command-signatures.md` (a search scrolls sideways to its hit, `nav.goto` does not), `ci`.
+  * `rel5-batch2` (branch rel5-batch-wide): wide-cell-beside-many-columns (done, diff read) and suite-fits-the-runners-disk (waits after the merge for a run on GitHub); next full `ci`.
+  * `git-says` (failed-git-job-says-so, git-child-keeps-the-output): reds proven, an implementer is at work.
   * A mutation test of pathlamp-term, stopped now, in `mutants`: `untracked/mutants-2026-12-27-term/run.sh`, 14 parts, `progress.txt`; make a file
     `stop` there before a `ci` or a series of `red`, wait for the part to end, and start it again after.
   * No report from an agent? See `git log` and `git status` in its worktree, and start a new one on the story file.
-* **Ready to do, release 5:** kept-lines-are-moved, git-child-keeps-the-output (settled), first-line-copied-without-its-mark, failed-git-job-says-so, interrupt-gives-the-terminal-back, document-shared-with-the-view, large-file-parsed-beside-the-loop (contracts to settle), code-spans-after-an-open-one;
+* **Ready to do, release 5:** kept-lines-are-moved, first-line-copied-without-its-mark, interrupt-gives-the-terminal-back, document-shared-with-the-view, large-file-parsed-beside-the-loop (contracts to settle), code-spans-after-an-open-one;
   long-list-measured, two-letter-hint-cut,
   blank-past-column-65535 (probably mended by wrap-off-in-results: test it),
   code-span-places-crlf, back-to-the-row-in-a-changed-file,
@@ -85,7 +85,7 @@ history, `main` merged in, `red` and full `ci`, merge, "Verified" paragraph, pus
 
 * Run cargo and tests as `nice -n 19 ionice -c3 taskset -c 0-7,10-31`,
   with `TMPDIR=/var/tmp` in front. The prefix keeps
-  off the host's faulty CPUs 8 and 9. Brief agents the same.
+  off the host's faulty CPUs 8 and 9. Every probe and script under `prlimit --as` 4 GB and a timeout, big files in /var/tmp. Brief agents the same.
 * Andreas's `pathlamp` runs `~/devel/pathlamp/target/release/pathlamp`, the
   same path on the host: rebuild it here after merges.
 * **Disk:** a `ci` without debug information takes some 50 GB; `cargo xtask red` 1 to 4 since 820164ee, and needs no turn. Start one only with 120 GB
