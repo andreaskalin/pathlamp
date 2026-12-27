@@ -1691,7 +1691,10 @@ fn read_as_declared(path: &str) -> Result<(TextStore, Option<u8>), Error> {
 /// The bytes of the file or pipe `path`, which is no socket or device.
 fn read_bytes(path: &str) -> Result<Vec<u8>, Error> {
     refuse_device(path)?;
-    std::fs::read(path).map_err(|e| io_error(path, &e))
+    std::fs::File::open(path)
+        .map_err(Into::into)
+        .and_then(pathlamp_platform::regular::read_all)
+        .map_err(|e| io_error(path, &e.into()))
 }
 
 /// Reads at most `cap` bytes of the regular file `path` and decodes them as
