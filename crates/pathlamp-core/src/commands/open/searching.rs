@@ -57,6 +57,9 @@ pub struct SearchTrail {
     /// The generation of the last move to a match, by any `search.*`; `None`
     /// before the first and after a `search.clear`.
     pub led: Option<u64>,
+    /// Where that match starts in the text its document has now, wherever in
+    /// it the reader has gone since. Without `led` it says nothing.
+    pub led_to: usize,
 }
 
 /// The kind of the error of a command that was put back; it reaches no

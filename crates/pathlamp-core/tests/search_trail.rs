@@ -93,3 +93,31 @@ fn a_search_begun_given_up_or_cleared_and_another_pattern_are_counted() {
     let accepted = (true, false, 0, 0, 0);
     assert_eq!(step("search.accept", json!({})), accepted);
 }
+
+/// The place of the match is not the reader's, who goes on from it, and it is
+/// found again in the text of a reload; when it is gone none is told.
+#[test]
+fn the_match_led_to_is_where_it_was_whatever_the_reader_does_since() {
+    let (mut session, dir) = session();
+    let session = &mut session;
+    let place = |session: &Session| {
+        let trail = session.search_trail();
+        trail.led.map(|_| trail.led_to)
+    };
+    run(session, "search.start", json!({"pattern": "wo"}));
+    assert_eq!(place(session), Some(5));
+    run(session, "search.accept", json!({}));
+    run(session, "nav.update", json!({"line": 5}));
+    assert_eq!(place(session), Some(5));
+    let path = dir.path().join("a.txt");
+    for (text, at) in [
+        ("zero\none\ntwo\nthree\none\ntwo\n", Some(10)),
+        ("one\nthree\none\n", None),
+    ] {
+        std::fs::write(&path, text).unwrap();
+        run(session, "doc.reload", json!({}));
+        assert_eq!(place(session), at, "{text:?}");
+    }
+    run(session, "search.start", json!({"pattern": "three"}));
+    assert_eq!(place(session), Some(4));
+}
