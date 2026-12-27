@@ -290,9 +290,21 @@ fn spoil(parts: &mut Vec<Part>, rng: &mut Rng) {
 /// Whether what is written of `parts` reads as those parts, and as what
 /// the specification says something about.
 fn well_formed(parts: &[Part], whole: bool) -> bool {
-    let starry = |part: &Part| matches!(part, Part::Star | Part::Stars);
     let slash = |part: &Part| matches!(part, Part::Slash | Part::Deep);
     let begins = parts.first().is_some_and(slash);
+    let last = parts.last().is_some_and(|last| !slash(last));
+    begins == whole
+        && reads_as_written(parts)
+        && last
+        && (whole || !has_slash(parts))
+        && !(parts.len() <= 2 && parts.last().is_some_and(may_be_empty))
+}
+
+/// Whether no two parts beside each other, in an alternative either, are
+/// written as something else.
+fn reads_as_written(parts: &[Part]) -> bool {
+    let starry = |part: &Part| matches!(part, Part::Star | Part::Stars);
+    let slash = |part: &Part| matches!(part, Part::Slash | Part::Deep);
     let pairs = parts.windows(2).all(|pair| {
         let (a, b) = (&pair[0], &pair[1]);
         !(starry(a) && starry(b)
@@ -303,12 +315,11 @@ fn well_formed(parts: &[Part], whole: bool) -> bool {
             || slash(a) && may_be_empty(b)
             || may_be_empty(a) && slash(b))
     });
-    let last = parts.last().is_some_and(|last| !slash(last));
-    begins == whole
-        && pairs
-        && last
-        && (whole || !has_slash(parts))
-        && !(parts.len() <= 2 && parts.last().is_some_and(may_be_empty))
+    pairs
+        && parts.iter().all(|part| match part {
+            Part::OneOf(options) => options.iter().all(|option| reads_as_written(option)),
+            _ => true,
+        })
 }
 
 fn may_be_empty(part: &Part) -> bool {
