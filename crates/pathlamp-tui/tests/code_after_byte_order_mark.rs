@@ -56,6 +56,28 @@ fn copied(text: &str, written: bool) -> String {
 }
 
 #[test]
+fn rendered_the_code_is_the_same_behind_a_mark() {
+    for md in BLOCKS {
+        assert_shown_alike(md, false);
+    }
+}
+
+#[test]
+fn as_written_the_code_is_the_same_behind_a_mark() {
+    for md in BLOCKS {
+        assert_shown_alike(md, true);
+    }
+}
+
+#[test]
+fn a_line_of_the_code_is_copied_with_its_indent() {
+    for md in BLOCKS {
+        assert_eq!(copied(md, false), "  b", "no mark: {md:?}");
+        assert_eq!(copied(&format!("{MARK}{md}"), false), "  b", "{md:?}");
+    }
+}
+
+#[test]
 fn guard_as_written_a_line_is_copied_whole() {
     for md in BLOCKS {
         let line = md.lines().find(|line| line.contains('b')).unwrap();

@@ -65,6 +65,32 @@ fn assert_keeps(md: &str, expected: &[&str]) {
 }
 
 #[test]
+fn a_fence_keeps_the_indent_of_its_lines() {
+    let lines = ["  a", " b", "\tc"];
+    assert_keeps("```\n  a\n b\n\tc\n```\n", &lines);
+    assert_keeps("~~~ python\r\n  a\r\n b\r\n\tc\r\n~~~\r\n", &lines);
+    // Not closed, and indented itself.
+    assert_keeps("```\n  a\n b\n\tc", &lines);
+    assert_keeps("  ```\n    a\n   b\n  \tc\n  ```\n", &lines);
+}
+
+#[test]
+fn an_indented_block_keeps_what_is_over_four_columns() {
+    assert_keeps("    a\n      b\n     c\n", &["a", "  b", " c"]);
+}
+
+#[test]
+fn a_math_fence_keeps_the_indent_of_its_lines() {
+    assert_keeps("```math\n x\n  y\n```\n", &[" x", "  y"]);
+}
+
+#[test]
+fn code_in_a_list_keeps_its_indent() {
+    assert_keeps("- ```\n    a\n   b\n  ```\n", &["  a", " b"]);
+    assert_keeps("-     a\n        b\n", &["a", "  b"]);
+}
+
+#[test]
 fn guard_code_in_a_quote_keeps_its_indent() {
     assert_keeps("> ```\n>   a\n>  b\n> ```\n", &["  a", " b"]);
 }
