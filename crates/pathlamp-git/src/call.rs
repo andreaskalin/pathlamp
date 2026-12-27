@@ -8,23 +8,48 @@ pub struct GitCall {
 }
 
 /// The call that says which repository git finds from the directory it
-/// runs in: the absolute path of the repository's own directory and,
-/// after it, that of the call's directory in the work tree, which is
-/// empty at its top ([`repository_at_top`]).
+/// runs in ([`parse_repository`]). It runs nothing.
 pub fn repository_call() -> GitCall {
-    let args = ["rev-parse", "--absolute-git-dir", "--show-prefix"];
+    let args = [
+        "rev-parse",
+        "--absolute-git-dir",
+        "--is-inside-work-tree",
+        "--show-prefix",
+    ];
     GitCall {
         args: args.into_iter().map(str::to_owned).collect(),
     }
 }
 
-/// The repository's directory in the output of [`repository_call`], when
-/// the call ran at the top of the work tree; `None` when git found the
-/// repository of a directory above.
-pub fn repository_at_top(output: &[u8]) -> Option<&[u8]> {
-    let output = output.strip_suffix(b"\n")?;
-    let path = output.strip_suffix(b"\n")?;
-    (!path.is_empty()).then_some(path)
+/// What [`repository_call`] says.
+#[derive(Debug, PartialEq, Eq)]
+pub struct Found<'a> {
+    /// The absolute path of the repository's own directory, any bytes.
+    pub git_dir: &'a [u8],
+    /// Whether the call's directory is in the work tree: not in a bare
+    /// repository, nor when the repository names a work tree elsewhere.
+    pub in_work_tree: bool,
+    /// Whether the call's directory is below the top of the work tree.
+    pub below_top: bool,
+}
+
+/// The output of [`repository_call`]; `None` when it is not that.
+pub fn parse_repository(output: &[u8]) -> Option<Found<'_>> {
+    // From the end: the path may have a newline in it.
+    let mut lines = output
+        .strip_suffix(b"\n")?
+        .rsplitn(3, |byte| *byte == b'\n');
+    let prefix = lines.next()?;
+    let in_work_tree = match lines.next()? {
+        b"true" => true,
+        b"false" => false,
+        _ => return None,
+    };
+    Some(Found {
+        git_dir: lines.next()?,
+        in_work_tree,
+        below_top: !prefix.is_empty(),
+    })
 }
 
 /// The call that lists what is configured, with where each setting is
@@ -62,6 +87,9 @@ pub fn show_call(id: &str) -> GitCall {
 /// The call that lists the changed files of the whole work tree, with
 /// the branch header that says whether `HEAD` exists. Without ahead and
 /// behind counts: they are not shown, and git walks history to make them.
+/// A submodule is listed when it is at another commit, not for changes
+/// inside it: git starts itself there to find them, and that git goes by
+/// the submodule's own configuration.
 pub fn status_call() -> GitCall {
     let args = [
         "status",
@@ -70,6 +98,7 @@ pub fn status_call() -> GitCall {
         "--branch",
         "--no-ahead-behind",
         "--untracked-files=all",
+        "--ignore-submodules=dirty",
     ];
     GitCall {
         args: args.into_iter().map(str::to_owned).collect(),
@@ -99,4 +128,29 @@ pub fn diff_call(path: &str, old_path: Option<&str>) -> GitCall {
     args.extend(old_path.map(str::to_owned));
     args.push(path.to_owned());
     GitCall { args }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn what_git_says_of_the_repository_is_read_from_the_end() {
+        for (output, git_dir, in_work_tree, below_top) in [
+            ("/w/.git\ntrue\n\n", "/w/.git", true, false),
+            ("/w/.git\ntrue\na/b/\n", "/w/.git", true, true),
+            ("/w/.bare\nfalse\n\n", "/w/.bare", false, false),
+            ("/a\nb/.git\ntrue\n\n", "/a\nb/.git", true, false),
+        ] {
+            let found = Found {
+                git_dir: git_dir.as_bytes(),
+                in_work_tree,
+                below_top,
+            };
+            assert_eq!(parse_repository(output.as_bytes()), Some(found));
+        }
+        for output in ["", "\n", "/w/.git\n", "true\n\n", "/w/.git\ntrue\na\nb/\n"] {
+            assert_eq!(parse_repository(output.as_bytes()), None, "{output:?}");
+        }
+    }
 }
