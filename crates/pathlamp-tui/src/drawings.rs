@@ -1,8 +1,10 @@
-//! The drawings of a markdown document's diagrams (`view.draw`): the
-//! `mermaid` code blocks the area shows as rows of text.
+//! The drawings of a markdown document (`view.draw`): the `mermaid` code
+//! blocks the area shows as rows of text, and the formulas it shows as
+//! pictures.
 //!
 //! The core draws them, by jobs (`Session::drawings`), and the layout
-//! puts them in their frames (`LayoutOptions::drawings`). The client asks
+//! puts them in their frames, and makes the rooms of the pictures
+//! (`LayoutOptions::drawings`). The client asks
 //! for those of the document and the width shown after every dispatch and
 //! at every resize, and lays the document out again when they are others
 //! than it has: the end of a job wakes the loop, and that turn's frame
@@ -133,7 +135,8 @@ pub(crate) fn drawable_at(
     let shown = view_state(session).area().document_shown();
     let document = document.or(shown.as_deref())?;
     let (id, _) = block_at(document, at)?;
-    let drawn = pathlamp_core::is_diagram(document, id) && !session.cannot_be_drawn(document, id);
+    let drawn =
+        pathlamp_core::drawable(document, id).is_some() && !session.cannot_be_drawn(document, id);
     drawn.then(|| id.to_owned())
 }
 

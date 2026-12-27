@@ -21,6 +21,7 @@
 //!   the view off its anchor, and a jump ends the place, also one to
 //!   where the view stands.
 
+use pathlamp_core::Drawable;
 use pathlamp_nav::{ReAnchor, Stage};
 use pathlamp_text::Pos;
 
@@ -106,9 +107,9 @@ pub(crate) struct Held {
     /// The rows above the cursor's that start at `at` as well (of a table
     /// row, those that draw nothing).
     within: usize,
-    /// The row of its diagram's drawing the cursor is on, from 0; also
-    /// after a reload that shows the source until it is drawn again.
-    pub(crate) drawn: Option<usize>,
+    /// The row of its block's drawing the cursor is on; also after a reload
+    /// that shows the source until it is drawn again.
+    pub(crate) drawn: Option<DrawnRow>,
     shape: Shape,
     /// The lines from the line counted from to the one the view says the
     /// cursor is on ([`DocView::cursor_source_line`]): not 0 on a table's
@@ -125,6 +126,15 @@ pub(crate) struct Held {
     /// The horizontal scroll the reader chose; the view has less of it
     /// where the lines reach less far.
     hscroll: usize,
+}
+
+/// A row of a drawing.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct DrawnRow {
+    /// Counted from 0.
+    row: usize,
+    /// What the drawing is of.
+    of: Drawable,
 }
 
 /// What became of the character the cursor was on in a reload.
@@ -446,11 +456,11 @@ impl DocView {
         } else {
             !same_shape || self.on_row_shown(line, held)
         };
-        // Its row is kept for a diagram that shows its source until it is
+        // Its row is kept for a block that shows its source until it is
         // drawn again; of one that is gone it says nothing.
         let drawn = self
             .drawn_row()
-            .or(was_drawn.filter(|_| self.is_on_diagram()));
+            .or(was_drawn.filter(|was| self.as_drawn(was.row) == Some(*was)));
         let gone = was_drawn.is_some() && drawn.is_none();
         let now = (!counts || gone).then(|| self.held_place(line)).flatten();
         let held = match now {
@@ -578,27 +588,28 @@ impl DocView {
         })
     }
 
-    /// The row of a drawing the cursor is on, from 0; `None` on any other.
-    fn drawn_row(&self) -> Option<usize> {
+    /// The row of a drawing the cursor is on; `None` on any other.
+    fn drawn_row(&self) -> Option<DrawnRow> {
         let rows = drawing_rows(&self.layout, self.cursor)?;
-        Some(self.cursor - rows.start)
+        self.as_drawn(self.cursor - rows.start)
     }
 
-    /// Whether the cursor is on a row of a diagram, drawn or not.
-    fn is_on_diagram(&self) -> bool {
-        let row = self.layout.lines.get(self.cursor);
-        row.zip(self.shown.as_deref())
-            .is_some_and(|(row, document)| pathlamp_core::is_diagram(document, &row.block))
+    /// Row `row`, from 0, of the drawing of the block the cursor is on, drawn
+    /// now or not; `None` on a block that is never drawn.
+    pub(crate) fn as_drawn(&self, row: usize) -> Option<DrawnRow> {
+        let block = &self.layout.lines.get(self.cursor)?.block;
+        let of = pathlamp_core::drawable(self.shown.as_deref()?, block)?;
+        Some(DrawnRow { row, of })
     }
 
     /// Global line `row`, or when it is of a drawing the row `drawn` of that,
-    /// from 0, as far as it has so many: which of its rows shows a place in
+    /// as far as it has so many: which of its rows shows a place in
     /// the code cannot be told from the source.
-    pub(crate) fn row_in_drawing(&self, row: usize, drawn: Option<usize>) -> usize {
+    pub(crate) fn row_in_drawing(&self, row: usize, drawn: Option<DrawnRow>) -> usize {
         let at = row.checked_sub(self.base);
         let rows = at.and_then(|at| drawing_rows(&self.layout, at));
         rows.map_or(row, |rows| {
-            self.base + (rows.start + drawn.unwrap_or(0)).min(rows.end - 1)
+            self.base + (rows.start + drawn.map_or(0, |drawn| drawn.row)).min(rows.end - 1)
         })
     }
 

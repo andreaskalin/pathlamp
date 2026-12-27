@@ -100,7 +100,9 @@
 use std::collections::HashSet;
 use std::ops::Range;
 
-use pathlamp_layout::{BlockHeight, Layout, LayoutOptions, Line, Piece, Pieces, line_width};
+use pathlamp_layout::{
+    BlockHeight, DrawnId, Layout, LayoutOptions, Line, Piece, Pieces, line_width,
+};
 
 use crate::column::places_in;
 use crate::line_source::{Lines, partition_point, record_without_text};
@@ -1570,14 +1572,24 @@ impl DocView {
     }
 }
 
-/// The rows of the drawing of a diagram that line `at` of `layout` is one
-/// of: each shows the whole code of the block. `None` for any other line.
+/// The rows of the drawing that line `at` of `layout` is one of: the room of
+/// a picture, or the rows of a diagram, each of which shows the whole code of
+/// the block. `None` for any other line.
 pub(crate) fn drawing_rows(layout: &Layout, at: usize) -> Option<Range<usize>> {
     let row = layout.lines.get(at)?;
-    let of_it = |line: &&Line| line.block == row.block && line.source == row.source;
+    fn picture(line: &Line) -> Option<&DrawnId> {
+        line.picture.as_ref().map(|picture| &picture.of)
+    }
+    let of_it = |line: &&Line| {
+        let same = line.block == row.block && line.source == row.source;
+        same && picture(line) == picture(row)
+    };
     let above = layout.lines[..at].iter().rev().take_while(of_it).count();
     let rest = layout.lines[at..].iter().take_while(of_it).count();
     let rows = at - above..at + rest;
+    if row.picture.is_some() {
+        return Some(rows);
+    }
     let mut runs = layout.lines[rows.clone()]
         .iter()
         .flat_map(|line| &line.runs);

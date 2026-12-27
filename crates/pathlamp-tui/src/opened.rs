@@ -17,12 +17,12 @@ use std::hash::{DefaultHasher, Hash, Hasher};
 use std::ops::Range;
 
 use pathlamp_core::{Document, SearchTrail, Session};
-use pathlamp_layout::{BlockId, Drawings};
+use pathlamp_layout::{BlockId, Drawing, Drawings};
 use pathlamp_nav::ReAnchor;
 use pathlamp_text::Pos;
 
 use crate::column::block_at;
-use crate::held::HeldPlace;
+use crate::held::{DrawnRow, HeldPlace};
 use crate::mouse::markup_only;
 use crate::search_mode::{Kept, Origin, Searched};
 use crate::view::{DocView, ViewState, view_state};
@@ -234,6 +234,7 @@ impl Reload<'_> {
         let same = |(_, source): &&(&BlockId, Range<usize>)| was[source.clone()] == *text;
         let twins = self.then.iter().filter(same).count();
         let before = self.then[..at].iter().filter(same).count();
+        let kind = pathlamp_core::drawable(self.old, id);
         let now = self.now.iter();
         let mut found = now.filter(|(_, source)| is[source.clone()] == *text);
         if found.clone().count() == twins {
@@ -250,7 +251,8 @@ impl Reload<'_> {
             .filter_map(|at| block_at(self.new, self.places.character(source.start + at)?))
             .find(|(id, source)| {
                 let now = &is[source.clone()];
-                (now == text || !known(now)) && pathlamp_core::is_diagram(self.new, id)
+                let same_kind = || kind.is_some() && pathlamp_core::drawable(self.new, id) == kind;
+                (now == text || !known(now)) && same_kind()
             })
             .map(|(id, _)| id.to_owned())
     }
@@ -305,15 +307,19 @@ impl DocView {
     }
 
     /// The row of the drawing to put the cursor on when the open block it is
-    /// in is drawn again: as far down in the frame as it is now.
-    fn row_when_drawn(&self) -> Option<usize> {
+    /// in is drawn again: as far down in the frame as it is now, and in the
+    /// room of a picture, which has no frame, as far down as in the block.
+    fn row_when_drawn(&self) -> Option<DrawnRow> {
         let row = self.layout.lines.get(self.cursor)?;
-        let opened =
-            self.opened.has(&row.block) && self.drawings.contains_key(&row.block.as_str().into());
-        if !opened || markup_only(row) {
+        let drawing = self.drawings.get(&row.block.as_str().into())?;
+        if !self.opened.has(&row.block) || markup_only(row) {
             return None;
         }
-        (self.global_cursor() - self.block_row()?).checked_sub(1)
+        let below = self.global_cursor() - self.block_row()?;
+        self.as_drawn(match drawing {
+            Drawing::Text(_) => below.checked_sub(1)?,
+            Drawing::Picture(_) => below,
+        })
     }
 }
 
@@ -590,7 +596,7 @@ mod tests {
         let (old, new) = (parsed(&text), parsed(&format!("above\n\n{text}")));
         let ids = |document: &Document| -> Vec<BlockId> {
             let of = leaves(document).into_iter();
-            of.filter(|(id, _)| pathlamp_core::is_diagram(document, id))
+            of.filter(|(id, _)| pathlamp_core::drawable(document, id).is_some())
                 .map(|(id, _)| id.clone())
                 .collect()
         };
