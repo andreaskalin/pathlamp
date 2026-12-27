@@ -77,8 +77,11 @@ has answered the open questions that block it.
    runs `cargo xtask ci --affected main..<branch>` itself — subagent
    claims are not evidence — and `cargo xtask red main..<branch>`,
    which checks out each `red:` commit and requires it to compile and
-   fail. It builds the whole workspace but runs only the test programs
-   that the commit's files belong to: an integration test for its own
+   fail. `cargo check --workspace --all-targets` proves that the commit
+   compiles; then the plain programs and only the chosen test programs
+   are built (what shares a name with one comes along and is not run).
+   A doc test of the choice that does not compile refuses the commit.
+   It runs only the test programs that the commit's files belong to: an integration test for its own
    root file or directory, the unit and doc tests for a file under
    `src/`, and all the tests of the package for any other file of it,
    except that markdown and `proptest-regressions/` outside `src/` and
