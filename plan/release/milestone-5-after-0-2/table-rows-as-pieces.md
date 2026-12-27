@@ -23,6 +23,15 @@ so that it can be used in a pipe.
   * `render_file` takes the document as it is and not through JSON; a batch of pieces is laid out, written
     and dropped, and gets only its own colours.
 
+* **Settled 2026-12-27, the interface:** `pieces(document, options)` stays as it is, for the viewer until
+  large-tables-open. A new `pieces_with_tables(document, width, options, glyphs) -> Pieces` cuts tables too, and
+  holds the measure and the plan of each table it cut. `layout_pieces` and `heights_pieces` take either; with
+  other widths, block modes, tab widths, ambiguous widths, `join_lines` or glyphs than those it was made for they
+  panic in a debug build. A table of one piece is not cut. `render` uses the new one, and nothing else does.
+* A table with a tab in every cell takes up to twice the time in `render` since table-measured-without-layout
+  (1 MB: 0.4 to 0.6 or 1.0 s of CPU): such cells are laid out to be measured. Rare, in proportion to the
+  file, and accepted.
+
 ## Acceptance criteria
 
 - [ ] Any split of the pieces, with or without a window before, put together is `layout`; so are the

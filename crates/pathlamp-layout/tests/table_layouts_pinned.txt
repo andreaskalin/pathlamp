@@ -1,0 +1,400 @@
+0: scrolled, 5 lines of 138, 490975e8a69c461b
+1: natural, shrunk, 11 lines of 149, 8661994d85dceed0
+2: scrolled, 8 lines of 144, 48f12e754741d603
+3: natural, shrunk, 23 lines of 129, ea848fabcff70374
+4: shrunk, 8 lines of 170, 97c606fa3d5925a7
+5: scrolled, 2 lines of 77, f24df029f7cc4455
+6: scrolled, 5 lines of 210, 3e18865470453485
+7: scrolled, 3 lines of 85, 2ca184f67dde019a
+8: scrolled, 5 lines of 288, 4f33d16fab123b34
+9: scrolled, 2 lines of 11, fb44867641f70ca8
+10: scrolled, 6 lines of 582, 089a7c7312331cc2
+11: natural, 3 lines of 58, a0223befeeffb694
+12: natural, 5 lines of 124, cce3cf62a05f838b
+13: capped, scrolled, 110 lines of 282, e9946476e60a9141
+14: natural, 2 lines of 2, 0a5763abf1144bc7
+15: shrunk, shrunk and tall, 13 lines of 146, 6615208ffdffeed9
+16: scrolled, 3 lines of 209, 44881a49e2319ec8
+17: natural, 7 lines of 93, bb2fb14d05fdbd6b
+18: scrolled, 7 lines of 156, 7de5d443fb3f555f
+19: scrolled, 4 lines of 349, 5920a7294591441b
+20: natural, 7 lines of 13, 436715cfccaf6e23
+21: scrolled, scrolled for a tall row, 5 lines of 615, 18a6abd6782bbbb7
+22: scrolled, 9 lines of 275, 792fcb21aaa105a9
+23: scrolled, 3 lines of 143, 2edbfa1f6bebd241
+24: natural, scrolled, scrolled for a tall row, 60 lines of 587, d007fc1e7198f3d9
+25: natural, 3 lines of 75, 8343fefe41b2f5a5
+26: shrunk, 11 lines of 56, 39d264a53cf3ccd1
+27: shrunk, shrunk and tall, 207 lines of 22, 0e580cb0c6ef779d
+28: shrunk, 8 lines of 128, 92348e8bb21b3945
+29: scrolled, scrolled for a tall row, 6 lines of 1393, 85d47753433ce2ba
+30: shrunk, 7 lines of 173, 0275da3ce5a61673
+31: capped, scrolled, 127 lines of 598, b51664668ded900f
+32: scrolled, 7 lines of 182, ec17fe63cf2698f9
+33: scrolled, 2 lines of 86, ebce848c9c94c1a4
+34: scrolled, 4 lines of 263, 7284bd3a8c4f4a86
+35: shrunk, 3 lines of 46, 9bd45678dd2958dd
+36: scrolled, 4 lines of 687, 8947bddf83eae37c
+37: natural, scrolled, scrolled for a tall row, 11 lines of 552, 300d18d68130de85
+38: scrolled, 5 lines of 94, ddcbc10778d0b1f9
+39: scrolled, 7 lines of 341, 5644406d65d4daa1
+40: scrolled, 6 lines of 49, 27edf4a2c4d2ce6a
+41: scrolled, 4 lines of 551, a9ea152a80c0e4b9
+42: shrunk, 9 lines of 48, ee00908ecdead86c
+43: natural, 8 lines of 76, 8e8c7d96776acd82
+44: scrolled, scrolled for a tall row, 84 lines of 1706, 79de6df24d97fe88
+45: scrolled, 3 lines of 177, 9b07d2dc7a2a47dd
+46: scrolled, 7 lines of 274, 182392f2fee67005
+47: natural, scrolled, 11 lines of 201, 9f125e7966029565
+48: scrolled, 4 lines of 193, 750a9d6a37175ca9
+49: scrolled, 5 lines of 468, 033b9787e6836706
+50: shrunk, 5 lines of 139, d1a22e137c4bfc1b
+51: capped, scrolled, 64 lines of 734, 820cccfc314273f7
+52: scrolled, 13 lines of 433, 5808929266cd6d66
+53: capped, scrolled, 70 lines of 1245, a1ce482be152cf5e
+54: scrolled, 7 lines of 197, 72479f975c707f84
+55: scrolled, 3 lines of 36, 3c7a49b84f162f94
+56: shrunk, 17 lines of 134, 53e9534658290b55
+57: natural, scrolled, 9 lines of 396, 6bcbf9b85e981063
+58: scrolled, 2 lines of 104, a4dfd3b75e0f9cef
+59: shrunk, 18 lines of 100, 4c1399c32ef8116e
+60: scrolled, 5 lines of 156, d33961802a17c948
+61: scrolled, 8 lines of 173, c927d66c7e64fd96
+62: capped, scrolled, 145 lines of 338, 5088b20d652d82cd
+63: shrunk, 6 lines of 179, faedb241891bb6ed
+64: scrolled, 5 lines of 175, 2438cefe7aa9e182
+65: scrolled, 3 lines of 151, 00867306e8a720dd
+66: scrolled, 5 lines of 274, c8d8c172b76f0bec
+67: scrolled, 3 lines of 139, 137923aab4cc776a
+68: scrolled, 5 lines of 422, 0e904ebfb78aa0f1
+69: shrunk, 7 lines of 22, 6bf26866d1ce6ce4
+70: shrunk, 21 lines of 108, d3fd05aae811753c
+71: natural, 2 lines of 2, a6ad120a454a8c03
+72: scrolled, 3 lines of 123, d60c33f3f268b89a
+73: shrunk, shrunk and tall, 17 lines of 70, 76077fac42028323
+74: shrunk, 9 lines of 42, 10fa880fa18bb5c9
+75: scrolled, 5 lines of 331, 9fd84a23aa01545b
+76: shrunk, 8 lines of 38, e15c209372062a9d
+77: shrunk, 9 lines of 111, 83c5d3ae0f24435c
+78: shrunk, 6 lines of 145, 9384c61679cd2252
+79: scrolled, 94 lines of 1175, 91eee5d932161309
+80: scrolled, 3 lines of 391, 0c4708f73c18f0d4
+81: scrolled, 5 lines of 292, ed469097a26fcd51
+82: natural, scrolled, 62 lines of 1374, b48b9e7a1c42a7f1
+83: scrolled, 10 lines of 450, 50a2836a038da31e
+84: scrolled, 4 lines of 250, 0fb6243f1e542e79
+85: scrolled, 4 lines of 138, e2251b0a06374157
+86: natural, scrolled, 16 lines of 962, 5209847c6594d08f
+87: natural, 4 lines of 94, 1459ca0cf730c524
+88: scrolled, 7 lines of 175, 2b2b93404e953927
+89: shrunk, 5 lines of 153, dbaa8d1ba067abce
+90: scrolled, 7 lines of 471, cf91315f5ef4090f
+91: scrolled, 3 lines of 64, 05d042dc9099689a
+92: scrolled, scrolled for a tall row, 5 lines of 570, 33a768c27d2a1189
+93: shrunk, 13 lines of 59, 60fe878b5e5a304c
+94: natural, 9 lines of 87, 5c66aaefe3925136
+95: natural, scrolled, 11 lines of 832, 9b446e9dcb6dd939
+96: scrolled, 7 lines of 351, ce942a39274c2aa0
+97: scrolled, 5 lines of 345, 5f6f491b25abfaf6
+98: scrolled, 5 lines of 132, 01c987e1783f69e7
+99: scrolled, 6 lines of 338, aef95dc52e41e939
+100: scrolled, 4 lines of 114, 042e54d024a4f750
+101: natural, 12 lines of 177, ef04821eb346e076
+102: scrolled, 6 lines of 217, e96a8ea1d3ae59ed
+103: natural, 5 lines of 168, 891d2307692d9433
+104: scrolled, 5 lines of 157, 3f654cd4df7daa29
+105: capped, scrolled, scrolled for a tall row, 128 lines of 369, 21011db3d90a2597
+106: scrolled, 7 lines of 170, db1bc37012708459
+107: scrolled, 5 lines of 691, 2cbaa1ea35694608
+108: natural, 5 lines of 187, 6187fc6c64e17b27
+109: natural, 3 lines of 39, fd4a03a05db4d64f
+110: shrunk, 7 lines of 120, ebd83a60fcae30c3
+111: shrunk, 12 lines of 50, 06b414a1e5f4d92b
+112: scrolled, 7 lines of 562, 24f8c2bb80844ae5
+113: scrolled, 4 lines of 435, 41053f68ebfb0488
+114: shrunk, 5 lines of 70, 8f9815ed20894d93
+115: scrolled, 7 lines of 330, abced05762b17205
+116: natural, scrolled, 12 lines of 383, c11145f2134d1dd0
+117: scrolled, 14 lines of 247, d4d7b0cae44bc55b
+118: shrunk, shrunk and tall, 25 lines of 147, 16734f0e0ed5c703
+119: scrolled, 5 lines of 304, c061412a66246264
+120: scrolled, 8 lines of 343, 1d53b4ccfd17eddf
+121: scrolled, 5 lines of 374, 4aec646ca2a92fb8
+122: shrunk, 7 lines of 63, dc7deb82a1020b14
+123: shrunk, 6 lines of 189, f7f3c9facf012565
+124: shrunk, 4 lines of 34, fc9cf08fe73aa7cd
+125: capped, scrolled, 97 lines of 737, c2c6bc6a7b4240eb
+126: shrunk, shrunk and tall, 16 lines of 65, 9e245866b8cc0832
+127: natural, shrunk, 14 lines of 71, 9df77af1a58e6c1f
+128: natural, 7 lines of 50, 8e2052b7088c73e1
+129: scrolled, 5 lines of 205, fd2441ae6caaa10f
+130: scrolled, 7 lines of 13, 469732da5a430ecd
+131: capped, scrolled, scrolled for a tall row, 55 lines of 1484, 62a9756541970d54
+132: shrunk, 11 lines of 43, b324dd7e955307e0
+133: scrolled, 9 lines of 490, 8dd4d0cdc4d72a63
+134: capped, scrolled, scrolled for a tall row, 95 lines of 581, d85c7122dc6e8dff
+135: natural, 3 lines of 149, f2b337f72751be7c
+136: natural, scrolled, 11 lines of 234, 18cfe85e6dca05fb
+137: scrolled, 3 lines of 670, d3fc3c13baee9dbd
+138: scrolled, 4 lines of 245, b9290a5057752050
+139: scrolled, 58 lines of 1026, 06c2c21d24076a02
+140: shrunk, 10 lines of 192, 9618e506c93b4391
+141: natural, 3 lines of 39, d94aef4599f8dcd2
+142: scrolled, 3 lines of 189, 01773b9b99ca6281
+143: scrolled, 5 lines of 440, 9c4d30a64b7f08b8
+144: capped, scrolled, scrolled for a tall row, 167 lines of 369, a6533fc68f319d46
+145: scrolled, 3 lines of 56, effd877bf6b46f80
+146: natural, 2 lines of 16, 11c22d68cb03bd9a
+147: shrunk, 7 lines of 42, 3f44706d0109320f
+148: scrolled, 7 lines of 192, 9743f8d66e761da0
+149: scrolled, 3 lines of 39, 26efbaf4dc739ab6
+150: natural, shrunk, 27 lines of 108, e3a27a00c2c8da3d
+151: scrolled, 3 lines of 229, 1dc6ced15404dec5
+152: scrolled, 3 lines of 210, 7a393f1d9ee472df
+153: shrunk, 5 lines of 160, 1753419fba1cc6bc
+154: scrolled, scrolled for a tall row, 63 lines of 1877, 0112f86e38acaecb
+155: scrolled, 11 lines of 190, 036f57fb905aa7b8
+156: capped, scrolled, 88 lines of 606, aba1c602f5ad4f74
+157: scrolled, 6 lines of 141, 22981ef10bd5dc30
+158: scrolled, scrolled for a tall row, 3 lines of 396, 941c0602f995a2c1
+159: natural, 11 lines of 62, 77cc0b68a98ce88d
+160: capped, scrolled, 165 lines of 592, 0be08f1262095104
+161: scrolled, 14 lines of 494, 66cc7035966b49c4
+162: shrunk, 6 lines of 67, 6e9275d13eb1e6bc
+163: scrolled, 3 lines of 144, 599afb4ddb16ccd3
+164: scrolled, 6 lines of 223, 430ae8dbe56ae269
+165: scrolled, 2 lines of 2, a53339a85cacfcf5
+166: shrunk, 16 lines of 79, 9fcc8cff9e6aa63c
+167: shrunk, 7 lines of 28, 860624cb38712f76
+168: natural, 11 lines of 49, 31e92927433cb55f
+169: scrolled, 3 lines of 343, 0aa0ecb4437520cf
+170: natural, 13 lines of 50, e7b102eb8ddac758
+171: capped, scrolled, 95 lines of 754, 1a93cc9be35f822e
+172: scrolled, 6 lines of 251, fee36cc9a3d7b42c
+173: shrunk, 8 lines of 32, 0331ef3d7d3dafce
+174: shrunk, 13 lines of 97, ac15fbaf12bf3c04
+175: scrolled, 5 lines of 360, 1ccacf39a842f04c
+176: capped, scrolled, 69 lines of 1404, 8c20c43343dc2f4a
+177: shrunk, 8 lines of 123, 7427a64d3c00a07a
+178: scrolled, 7 lines of 84, c2ff21ab4e024645
+179: scrolled, 3 lines of 168, 5e3cc6b4cc7d48b5
+180: shrunk, 7 lines of 127, 7c692dfb1042da44
+181: shrunk, 12 lines of 46, 9be2d7ba53a7e112
+182: natural, 3 lines of 73, 9b4088097815f660
+183: shrunk, 12 lines of 200, 8142402ec4694ae1
+184: scrolled, 5 lines of 397, 1c395f64eb9fa086
+185: scrolled, 3 lines of 103, 715a8bfb66529d51
+186: scrolled, 4 lines of 537, 8d6b8ee1b59e1c2c
+187: capped, scrolled, 150 lines of 520, 3ef3053f2b86888a
+188: scrolled, 6 lines of 91, 8b942adcf15b7a0b
+189: shrunk, shrunk and tall, 34 lines of 139, c0698743b95bbfaa
+190: scrolled, 6 lines of 553, c1adc851f223491c
+191: scrolled, 4 lines of 232, b68d0eaa2bc31716
+192: scrolled, 5 lines of 853, 309ee3665aaec3f1
+193: scrolled, 4 lines of 333, eee113dd3546557c
+194: natural, shrunk, 17 lines of 111, 6afdd680a4be00d1
+195: shrunk, 11 lines of 97, 049effab1453a191
+196: scrolled, 5 lines of 983, 0cae527e15b94401
+197: scrolled, 7 lines of 193, ba5c27262ff4b76c
+198: capped, scrolled, 103 lines of 751, bf927e9b86982a9e
+199: scrolled, 4 lines of 457, 7644b0142313fca7
+200: scrolled, 14 lines of 353, 5f23b9bb7eac25c9
+201: natural, 4 lines of 16, e3fc5ee046b08a17
+202: natural, scrolled, 10 lines of 216, c5d5db508917b037
+203: natural, 2 lines of 16, 2207ab6764f80da1
+204: scrolled, 5 lines of 538, edfb133d40544179
+205: scrolled, 7 lines of 60, a26c81bb7141d539
+206: capped, scrolled, scrolled for a tall row, 91 lines of 908, da1dfcaf00f8d9e4
+207: scrolled, 6 lines of 139, d00964e5d17a257d
+208: scrolled, 4 lines of 411, 23a1eff74b0114b0
+209: shrunk, 3 lines of 68, 757a4d37c59c77b4
+210: shrunk, 11 lines of 170, 311a3aa192d3c5fd
+211: scrolled, 10 lines of 166, c315864df8aec4a3
+212: capped, scrolled, 143 lines of 758, af0dad5e9a6069ea
+213: shrunk, 9 lines of 198, bf105743b91c7b15
+214: scrolled, 8 lines of 61, d1cb4c04c1df7237
+215: capped, scrolled, 56 lines of 719, ed79dc6cb5327d14
+216: scrolled, 6 lines of 252, 9d1e494c80a709a2
+217: capped, scrolled, 87 lines of 1027, 7f2aac0bdc66996d
+218: scrolled, 9 lines of 209, 02718366e74676e8
+219: scrolled, 5 lines of 199, efd0ad9b3e9d7d8b
+220: scrolled, 10 lines of 288, 66a5e4e11146aaf5
+221: scrolled, 23 lines of 737, 601b1805c92bdb86
+222: shrunk, shrunk and tall, 14 lines of 65, 6935bf8a752c6386
+223: scrolled, 5 lines of 317, c012dcec859870e9
+224: shrunk, 7 lines of 50, ddc26c878a6dd95c
+225: scrolled, 4 lines of 280, cb541938ba108d7d
+226: natural, 4 lines of 10, 02a464fd48da5ba1
+227: scrolled, 4 lines of 197, ba303f32d7a500fa
+228: scrolled, 4 lines of 316, 973b494b57de6e01
+229: shrunk, 8 lines of 170, 4298863b2bb91063
+230: scrolled, 114 lines of 871, a50260538a23576d
+231: natural, scrolled, 14 lines of 110, 14283612060f13f0
+232: capped, scrolled, scrolled for a tall row, 123 lines of 441, f5e5e0a591b22110
+233: scrolled, 12 lines of 222, 18c3f2c682e06403
+234: capped, scrolled, scrolled for a tall row, 61 lines of 452, 98bf6937c358dd5c
+235: scrolled, 9 lines of 190, 125c92d767b4b8f0
+236: scrolled, 4 lines of 729, 7800e49fc1ceccda
+237: capped, scrolled, scrolled for a tall row, 97 lines of 983, ec524bb919833861
+238: scrolled, 7 lines of 427, 1c90f7072ce70ac8
+239: scrolled, 6 lines of 503, 574c175a357499c2
+240: shrunk, 64 lines of 159, ea321949d82ed47c
+241: shrunk, 10 lines of 49, 1ecac37623592833
+242: scrolled, 3 lines of 255, c8d5eee595a5daf0
+243: natural, 8 lines of 101, a2230db81390c962
+244: shrunk, 8 lines of 51, 19aa20171ad00d41
+245: scrolled, 7 lines of 227, ad4c3da9317713a2
+246: natural, 5 lines of 58, 50d7c229f3fbcb9a
+247: natural, 3 lines of 129, 9c52b133ad935d9c
+248: shrunk, 8 lines of 63, ab3bd6a977aac1d5
+249: scrolled, 3 lines of 300, eb5dffd83291fc58
+250: scrolled, 6 lines of 187, 635fc052e223137f
+251: shrunk, 13 lines of 90, ae983090fea2a716
+252: scrolled, 5 lines of 102, f8cd52f9c3790849
+253: scrolled, 3 lines of 43, 17246f23d794cd7d
+254: scrolled, 4 lines of 222, 90e2339f90357137
+255: shrunk, 22 lines of 182, 814fb20b3f7caa2e
+256: scrolled, 3 lines of 238, f6f9f1998bdb4cca
+257: natural, 3 lines of 102, fee84c8660f005d8
+258: scrolled, 5 lines of 179, 9a1286b43e5e77a1
+259: shrunk, 4 lines of 89, e08f3d7051b941f2
+260: scrolled, 5 lines of 286, b831e8572dc6537d
+261: shrunk, shrunk and tall, 216 lines of 141, 5cf88a235e6f5285
+262: natural, shrunk, 26 lines of 40, b9aaef87b1507dd2
+263: shrunk, 13 lines of 68, d45799085cc0b36a
+264: scrolled, 5 lines of 114, 90424ff23eeccb84
+265: scrolled, 11 lines of 953, ad04111c4f4017c0
+266: scrolled, 8 lines of 465, 15213c266ac8822b
+267: scrolled, 5 lines of 235, 10dac48561cb0bb7
+268: scrolled, 6 lines of 152, 56017f9ec7b867b4
+269: scrolled, 7 lines of 246, a66b147f382f017c
+270: scrolled, 4 lines of 446, d234bc20d60d5afc
+271: scrolled, 5 lines of 473, 223b91b02c301402
+272: scrolled, 9 lines of 186, b1208ddf80dad440
+273: scrolled, 3 lines of 66, 184d223c4ed8b5a4
+274: shrunk, 13 lines of 192, 09c1c7db589f4a5b
+275: shrunk, 7 lines of 138, a929aaeee83731c2
+276: scrolled, 4 lines of 277, 02dcbd5b2da7c5e6
+277: shrunk, 137 lines of 162, 0b82412decdbb54b
+278: scrolled, 5 lines of 143, cd71643b6c107a9a
+279: scrolled, 4 lines of 117, c4e86da80236b683
+280: scrolled, 4 lines of 342, 8fa9f1dc1cc3c984
+281: scrolled, 5 lines of 166, a876f09dd9605d59
+282: scrolled, 5 lines of 446, be47f8f358977fca
+283: scrolled, scrolled for a tall row, 82 lines of 495, 3511538471291049
+284: scrolled, 7 lines of 10, 890b06eb9af23029
+285: scrolled, 5 lines of 274, 53505d1456849624
+286: capped, scrolled, 165 lines of 646, 29fd654c98ca11c8
+287: natural, shrunk, 15 lines of 143, fdf66c9ab637a848
+288: shrunk, 23 lines of 90, 7f277417278a73f8
+289: scrolled, 4 lines of 358, 24483afa94896df3
+290: scrolled, 4 lines of 148, 25d79e03f17f2df2
+291: shrunk, 6 lines of 63, 6b47aa8376b88edb
+292: scrolled, 3 lines of 438, c6976a8030080160
+293: scrolled, 4 lines of 518, 2c02bb75e194bd15
+294: scrolled, 3 lines of 40, 1560439df3e03462
+295: shrunk, 5 lines of 153, a9b0ebd247a012c2
+296: scrolled, 4 lines of 466, b0dae8327c22b850
+297: scrolled, 4 lines of 531, 53d2260493fdde77
+298: natural, scrolled, 12 lines of 913, 545c61acb05e51f5
+299: scrolled, 4 lines of 412, 85b3134f7d43cad1
+300: scrolled, 4 lines of 204, 1ba91ddc3dd43c30
+301: shrunk, 8 lines of 156, 7f695dc4e709af88
+302: shrunk, 10 lines of 137, c7fa1dfacbcf3582
+303: scrolled, 7 lines of 485, 2b8b714e97e10b91
+304: scrolled, scrolled for a tall row, 3 lines of 529, 6fd7df90f540d376
+305: scrolled, 2 lines of 105, cd27dddc9d43283e
+306: scrolled, 5 lines of 269, c4dd7a163ecf45c7
+307: scrolled, 3 lines of 116, 434e577b3ce77027
+308: natural, 7 lines of 85, ae24aeb2544897b6
+309: scrolled, 7 lines of 151, 331a4aa24c482f9d
+310: scrolled, 5 lines of 436, bcc7f93076eb6928
+311: shrunk, 111 lines of 176, 9fbca012d370ebdf
+312: shrunk, 7 lines of 191, 8986af2f71f13d89
+313: scrolled, 4 lines of 551, 68b384422c218af0
+314: scrolled, scrolled for a tall row, 6 lines of 285, c2836073e506744e
+315: natural, 9 lines of 144, af46e722a88d79c3
+316: shrunk, shrunk and tall, 108 lines of 94, a581e14ee2a236b3
+317: natural, 6 lines of 28, 60870ff58ec452ab
+318: scrolled, 2 lines of 74, 05aa68a85b98912a
+319: shrunk, 16 lines of 179, fbc7a139a73f0d5b
+320: scrolled, 5 lines of 542, eb666471b0f04a71
+321: scrolled, scrolled for a tall row, 3 lines of 271, b8501feb5ab65a53
+322: shrunk, 5 lines of 67, 82152499d41b810f
+323: shrunk, 11 lines of 149, 7622b110d805d103
+324: capped, scrolled, 150 lines of 505, 9e5677df81cfbe64
+325: capped, scrolled, 161 lines of 432, 2c2dfa891e631207
+326: scrolled, 4 lines of 392, c667200e376a5517
+327: natural, 4 lines of 43, 27e7137ad70a353b
+328: scrolled, scrolled for a tall row, 5 lines of 719, d4c73aab0bc7dc08
+329: natural, 5 lines of 59, 7fbf8548d57bb953
+330: scrolled, scrolled for a tall row, 4 lines of 423, 226b507be66e9f60
+331: scrolled, 10 lines of 267, 73b3762b1d8a2617
+332: scrolled, 5 lines of 354, 12e2b7ce549746b1
+333: shrunk, shrunk and tall, 31 lines of 88, 13ebc3af435bbaca
+334: shrunk, 10 lines of 173, 9bcb27daf1543469
+335: shrunk, shrunk and tall, 19 lines of 63, 91fb54b701b970a0
+336: natural, 10 lines of 25, 4b80f56a21bc5d18
+337: shrunk, 7 lines of 38, ae9b208b3d07710b
+338: capped, scrolled, scrolled for a tall row, 168 lines of 818, 3bbc2a7047a4e22a
+339: natural, scrolled, 11 lines of 179, 9758c1988dd8afb3
+340: natural, scrolled, 14 lines of 226, a40dea77edc49080
+341: scrolled, 7 lines of 72, 499f9cc004034160
+342: scrolled, 7 lines of 659, 0410082f40df65d2
+343: scrolled, 3 lines of 319, 5b41a7f6333787a4
+344: scrolled, 4 lines of 244, ea4dad8157b42123
+345: shrunk, 6 lines of 50, c144e63759da9255
+346: natural, 8 lines of 16, 485e55f28c40880e
+347: scrolled, 5 lines of 144, 10682fa820325ba8
+348: scrolled, scrolled for a tall row, 3 lines of 665, 2d995196af692f97
+349: scrolled, 7 lines of 64, 4f0a54d2e7d1acc7
+350: scrolled, 5 lines of 107, 9f33d501962dd347
+351: scrolled, 7 lines of 131, 8fcb23f737bb63f5
+352: scrolled, 5 lines of 143, 9a238aa9f24a03a9
+353: scrolled, 3 lines of 75, 6f2b9b47f5d95d17
+354: shrunk, 20 lines of 114, a37e924b47b2b0a2
+355: shrunk, 9 lines of 164, f12c27370040884e
+356: shrunk, 12 lines of 30, 1e9acc20d208dcfb
+357: scrolled, 4 lines of 94, 945fdd845a5a5a55
+358: shrunk, 11 lines of 171, f195239d390ae673
+359: scrolled, 8 lines of 911, 7e188de5939e773b
+360: scrolled, 5 lines of 253, 3940c41ed23b9fe7
+361: scrolled, scrolled for a tall row, 5 lines of 545, 56c2b7508c870424
+362: scrolled, 3 lines of 138, 43729fdf736c2e7e
+363: scrolled, 4 lines of 270, 0ffad928c4a84666
+364: scrolled, 4 lines of 861, 0fe753092712e44e
+365: natural, 5 lines of 59, 38b09ac55ca6434b
+366: scrolled, scrolled for a tall row, 54 lines of 1250, 3d861d1c4a210dc1
+367: shrunk, shrunk and tall, 125 lines of 28, 90d13c8392024ed9
+368: natural, 13 lines of 116, 07aabf211b3b3bfa
+369: scrolled, 13 lines of 152, a237872f61811978
+370: capped, scrolled, 162 lines of 643, 54d38c40d66ac6bc
+371: scrolled, 4 lines of 342, 7a171dd2653a5bcc
+372: capped, scrolled, scrolled for a tall row, 73 lines of 675, c259f8425ab4737b
+373: scrolled, 4 lines of 727, c675d03c9ef3ed9d
+374: natural, 4 lines of 45, 83ad7962977a7898
+375: scrolled, 5 lines of 510, d9583f0435b07e90
+376: scrolled, 3 lines of 459, 1aa04efeb2e3535b
+377: natural, scrolled, 14 lines of 305, ed5696c502488542
+378: shrunk, 8 lines of 194, 3759c491388e9619
+379: scrolled, 5 lines of 57, 83ab18becf28bcbd
+380: scrolled, 3 lines of 143, 91255ea1fb5d9cda
+381: scrolled, 7 lines of 65, e769f65ec5714760
+382: capped, scrolled, 158 lines of 842, 7ce1276fcdf44ad4
+383: shrunk, 8 lines of 88, ee7cf7168109f58d
+384: natural, scrolled, 13 lines of 230, 96c2ef28a63a7dc6
+385: scrolled, 10 lines of 51, 1952f62db45fa7fb
+386: scrolled, 4 lines of 462, e2ba7c181fb35d98
+387: natural, 3 lines of 117, 8a79dd73dd85e4d4
+388: shrunk, 10 lines of 123, 7b5866de704fa970
+389: scrolled, 6 lines of 329, 5d26e0ddb5ff8077
+390: scrolled, 3 lines of 247, 0fbca985d9a27e01
+391: scrolled, 6 lines of 191, 56f08046798722ad
+392: shrunk, 4 lines of 53, 558cd25b48f96dce
+393: scrolled, 5 lines of 615, a6c604b561c39f36
+394: scrolled, 4 lines of 83, 3b9948e40c66cdb3
+395: scrolled, 7 lines of 170, 879611c22f729012
+396: natural, 2 lines of 30, 3c1c17b99a97f556
+397: scrolled, 5 lines of 415, 3c19600a4f5162e9
+398: scrolled, 13 lines of 472, e8b44f185a5b762f
+399: scrolled, 7 lines of 157, 3bdd3d36e9332aa9

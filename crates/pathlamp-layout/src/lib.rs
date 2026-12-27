@@ -113,6 +113,7 @@
 //! [`Layout`].
 
 mod builder;
+mod cell;
 mod code;
 mod directory;
 mod fallback;
@@ -450,9 +451,8 @@ fn assemble(
     }
 }
 
-/// A builder holding the lines of the top-level block at `index`, the
-/// blank spacing above it included, as the full layout lays it out.
-pub(crate) fn build_block<'a>(
+/// A builder for the top-level block at `index`, without lines.
+pub(crate) fn block_builder<'a>(
     document: &'a Document,
     index: usize,
     width: usize,
@@ -469,6 +469,20 @@ pub(crate) fn build_block<'a>(
     let mut b = Builder::new(&document.text, options, width);
     b.set_glyphs(glyphs);
     b.set_delimited(document.kind == DocumentKind::Table);
+    b
+}
+
+/// A builder holding the lines of the top-level block at `index`, the
+/// blank spacing above it included, as the full layout lays it out.
+pub(crate) fn build_block<'a>(
+    document: &'a Document,
+    index: usize,
+    width: usize,
+    options: &LayoutOptions,
+    glyphs: Glyphs,
+) -> Builder<'a> {
+    let block = &document.blocks[index];
+    let mut b = block_builder(document, index, width, options, glyphs);
     let gap = spacing::blank_lines_above(&block.kind, index);
     let previous = index.checked_sub(1).map(|i| &document.blocks[i]);
     spacing::blank_lines(&mut b, &block.id, previous, block, gap);

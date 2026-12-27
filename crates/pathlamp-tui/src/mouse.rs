@@ -106,8 +106,10 @@ pub const MULTI_CLICK_INTERVAL: Duration = Duration::from_millis(400);
 /// `at` (column, row), 1-based as for [`hit`], selects: the word under
 /// it for 2, the row as drawn for 3 ([`DocView::row_source`]: what the
 /// row shows, which is the whole source line when the row is all of
-/// it; without the line end). `None` for any other count and for a cell
-/// that shows nothing of the source.
+/// it; without the line end). On a drawing, which shows no word and no
+/// line, both are the code it is drawn from, and so its block once it is
+/// selected ([`crate::selection`]). `None` for any other count and for a
+/// cell that shows nothing of the source.
 pub fn click_range(view: &ViewState, at: (u16, u16), count: u8) -> Option<Range<usize>> {
     let Hit::Document(Some(cell)) = hit(view, at.0, at.1) else {
         return None;
@@ -115,6 +117,10 @@ pub fn click_range(view: &ViewState, at: (u16, u16), count: u8) -> Option<Range<
     let offset = cell.offset?;
     let area = view.area();
     let range = match count {
+        2 | 3 if area.is_drawn(cell.line) => {
+            let code = &area.layout.lines.get(cell.line)?.source;
+            code.start.offset..code.end.offset
+        }
         2 => area.text.as_ref()?.word_at(offset)?,
         3 => area.row_source(cell.line)?,
         _ => return None,
@@ -840,7 +846,7 @@ fn select(run: &mut Gesture<'_>, from: (u16, u16), to: (u16, u16)) -> bool {
 /// Makes `range` the selection with `sel.set`, unless it is already.
 /// Returns whether it is the selection now.
 fn set_selection(run: &mut Gesture<'_>, range: &Range<usize>) -> bool {
-    if run.view().area().selected().as_ref() == Some(range) {
+    if run.view().area().selected_ends().as_ref() == Some(range) {
         return true;
     }
     let range = json!({ "start": { "offset": range.start }, "end": { "offset": range.end } });
@@ -862,7 +868,7 @@ fn copies_on_select(session: &mut Session) -> bool {
 /// release. A copy that fails leaves the selection as it is, and the
 /// message line says why.
 fn copy_selection(run: &mut Gesture<'_>) {
-    let Some(range) = run.view().area().selected() else {
+    let Some(range) = run.view().area().selected_ends() else {
         return;
     };
     if run

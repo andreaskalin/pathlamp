@@ -18,6 +18,7 @@ mod container;
 mod died;
 mod docs;
 mod fixtures;
+mod fmt;
 mod graph;
 mod hostile_home;
 mod licences;
@@ -320,7 +321,7 @@ fn run_named(name: &str, options: &Options) -> Result<(), String> {
         clear_before_build(name, options)?;
     }
     let ok = match name {
-        "fmt" => fmt(options),
+        "fmt" => fmt::check(&options.root, fmt::LINE),
         "clippy" => cargo(
             options,
             &["clippy", "--all-targets", "--", "-D", "warnings"],
@@ -380,46 +381,6 @@ fn feature_args_for(
         args.extend(["--features".to_string(), features.join(",")]);
     }
     args
-}
-
-/// `cargo fmt --check`, once per workspace package: one run over the
-/// whole workspace hands rustfmt every target's file on one command
-/// line, which on Windows passes the 32 767 character limit.
-fn fmt(options: &Options) -> bool {
-    let packages = match licences::cargo_metadata(
-        &options.root,
-        &["metadata", "--format-version", "1", "--no-deps"],
-    )
-    .and_then(|metadata| fmt_packages(&metadata))
-    {
-        Ok(packages) => packages,
-        Err(problem) => {
-            eprintln!("{problem}");
-            return false;
-        }
-    };
-    packages
-        .iter()
-        .all(|package| cargo(options, &["fmt", "--check", "-p", package], false))
-}
-
-/// The names of the workspace packages in `metadata` (`cargo metadata
-/// --no-deps`), the ones `cargo fmt` runs for in turn.
-fn fmt_packages(metadata: &str) -> Result<Vec<String>, String> {
-    let metadata: serde_json::Value =
-        serde_json::from_str(metadata).map_err(|e| format!("cannot parse cargo metadata: {e}"))?;
-    let packages = metadata["packages"]
-        .as_array()
-        .ok_or("metadata has no packages")?;
-    packages
-        .iter()
-        .map(|package| {
-            package["name"]
-                .as_str()
-                .map(str::to_string)
-                .ok_or_else(|| "a package in metadata has no name".to_string())
-        })
-        .collect()
 }
 
 /// The Windows targets the `windows-lint` step accepts, gnu first. The
@@ -1236,56 +1197,6 @@ mod tests {
         let plain = cargo_command(&options, &["fmt", "--check"], false);
         let _ = args(&plain);
         assert!(plain.get_envs().all(|(n, _)| n != "TMPDIR"));
-    }
-
-    fn workspace_metadata() -> String {
-        licences::cargo_metadata(
-            &options().root,
-            &["metadata", "--format-version", "1", "--no-deps"],
-        )
-        .unwrap()
-    }
-
-    #[test]
-    fn fmt_runs_for_every_workspace_package() {
-        let packages = fmt_packages(&workspace_metadata()).unwrap();
-        for name in ["xtask", "pathlamp", "pathlamp-core", "pathlamp-tui"] {
-            assert!(packages.iter().any(|p| p == name), "{name} in {packages:?}");
-        }
-        let metadata: serde_json::Value = serde_json::from_str(&workspace_metadata()).unwrap();
-        let members = metadata["packages"].as_array().unwrap().len();
-        assert_eq!(packages.len(), members);
-    }
-
-    /// rustfmt gets one path per target of the package. Windows allows
-    /// 32 767 characters on a command line; the longest root a runner
-    /// uses (`D:\a\pathlamp\pathlamp\`) and the quotes and spaces
-    /// are counted in. What is left up to the limit is for a deeper
-    /// checkout: about sixteen characters more in each path of the largest
-    /// package.
-    #[test]
-    fn no_fmt_run_nears_the_windows_command_line_limit() {
-        let metadata: serde_json::Value = serde_json::from_str(&workspace_metadata()).unwrap();
-        let root = metadata["workspace_root"].as_str().unwrap().to_string();
-        let wanted = fmt_packages(&workspace_metadata()).unwrap();
-        assert!(!wanted.is_empty());
-        for package in metadata["packages"].as_array().unwrap() {
-            let name = package["name"].as_str().unwrap();
-            if !wanted.iter().any(|w| w == name) {
-                continue;
-            }
-            let line: usize = package["targets"]
-                .as_array()
-                .unwrap()
-                .iter()
-                .map(|t| {
-                    let src = t["src_path"].as_str().unwrap();
-                    let relative = src.strip_prefix(&root).unwrap_or(src);
-                    "D:\\a\\pathlamp\\pathlamp\\".len() + relative.len() + 3
-                })
-                .sum();
-            assert!(line < 28_000, "{name}: {line} characters");
-        }
     }
 
     #[test]
