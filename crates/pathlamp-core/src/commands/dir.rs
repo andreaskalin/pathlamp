@@ -512,8 +512,8 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              error 1002, `data.kind` `dir.no_sibling`. A jump: the file left \
              is pushed onto the history like `nav.goto`; the neighbour \
              opens as `nav.follow` opens a file, at its start. The current \
-             document is not a file on disk (a directory, results, help or \
-             stdin document): error 1003, `dir.not_a_file`. No document: \
+             document is not a file on disk (a directory, results, help, \
+             stdin or pipe document): error 1003, `dir.not_a_file`. No document: \
              error 1001, `nav.no_document`; the current file no longer \
              listed: error 1001, `dir.no_entry`. Returns the new \
              `location`.",

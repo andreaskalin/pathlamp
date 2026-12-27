@@ -41,7 +41,7 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              shows `00000000 Not Committed Yet`. The result is the \
              document's info. No `doc.opened` is published for it. With no \
              `path` and no document, the error is 1001 `doc.no_current`; \
-             standard input, a directory or a generated document is 1003 \
+             standard input, a pipe, a directory or a generated document is 1003 \
              `doc.not_a_file`; a file git does not track ends the job with \
              1001 `git.not_tracked`; no git on PATH, or a file in no \
              repository, with 1004 `git.unavailable` (`reason` `missing` \

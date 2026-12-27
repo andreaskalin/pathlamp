@@ -64,7 +64,7 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              `truncated` is true when git's output was cut at 64 MiB. No \
              document is published as opened. With no `path` and no \
              document, the error is 1001 `doc.no_current`; standard \
-             input, a directory or another generated document is 1003 \
+             input, a pipe, a directory or another generated document is 1003 \
              `doc.not_a_file`; a path that does not exist and that git \
              has no change for is 1001 `doc.not_found`; no git on PATH, \
              or a file in no repository, ends the job with 1004 \

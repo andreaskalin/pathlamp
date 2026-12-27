@@ -193,7 +193,7 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              `doc.close`, it is recorded as an entry of its own first. `-` \
              is standard input, opened as `doc.open` opens it: a position \
              beyond what has arrived is error -32602 \
-             `nav.invalid_position`. The path of an open document that is \
+             `nav.invalid_position`. So is a pipe. The path of an open document that is \
              no file (a results list, the help, what a git command made) \
              is that document, as to `doc.open`. Returns the location.",
         ),
@@ -226,7 +226,7 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              (`nav.no_anchor` for the slug). A target that is a named pipe, \
              a socket or a device is not opened: error 1003 \
              `doc.unreadable`, saying which, unless the reader typed it, as \
-             the files on the command line. By what the target is: a \
+             the files on the command line, or it is open. By what the target is: a \
              directory is opened as a directory document (as `dir.enter` \
              does) and returns `kind` `directory` and the `location`; an \
              image (by extension) is not opened and returns `kind` `image`, \

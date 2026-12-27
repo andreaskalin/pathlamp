@@ -216,7 +216,7 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              current file (with no document open: error 1001, \
              `nav.no_document`). A path that does not exist: error 1001, \
              `bookmark.target_missing`, and nothing is stored. `-`, \
-             standard input, cannot be opened by a later session: error \
+             standard input, and a pipe cannot be opened by a later session: error \
              1003, `doc.not_a_file` (the file of that name is `./-`). A `name` \
              that is empty or has a control character: error -32602, \
              `bookmark.invalid_name`. The project is that of the current \

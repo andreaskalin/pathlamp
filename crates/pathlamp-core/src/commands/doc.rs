@@ -272,8 +272,9 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              The path `-` is standard input, sniffed by content, as a file \
              with no extension is: in a session that streams it (see \
              `doc.open`) the open document, 1001 `doc.not_open` when `-` is \
-             not open; in any other it is read to its end, once. A character or block device is refused \
-             with `1003 doc.unreadable`; a FIFO is read as a file is.",
+             not open; in any other it is read to its end, once. So is a pipe \
+             (see `doc.open`). A socket and a character or block device are \
+             refused with `1003 doc.unreadable`.",
         ),
         |context: &mut Context<'_, Open>, p: ParseParams| {
             let threshold = long_line_threshold(context);
@@ -509,7 +510,9 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              open, the error is 1001 `doc.not_open`, at once, and nothing is \
              taken from standard input. In any other session it is read to \
              its end, once; where standard input holds the requests \
-             (`run --batch`) it is 1003 `doc.unreadable`.",
+             (`run --batch`) it is 1003 `doc.unreadable`. A pipe is read as \
+             `-` is, but a session that does not stream opens a named one \
+             again each time.",
         ),
         |open: &mut Open, p: TextParams| {
             let store = match p.path {
@@ -556,7 +559,16 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              arrived, also while it was closed. Any other session reads it \
              to its end, once: after `doc.close` it is 1001 `doc.not_open`. \
              Where standard input holds the requests (`run --batch`), every \
-             command that would read `-` is 1003 `doc.unreadable`. A \
+             command that would read `-` is 1003 `doc.unreadable`. \
+             `/dev/stdin`, `/dev/fd/0` and `/proc/self/fd/0` are `-`. A path \
+             that leads to a pipe, a named one or the `/dev/fd/N` that a \
+             shell gives for `<(command)`, is read as `-` is, each pipe by a \
+             thread of its own that opens it once: with no writer yet the \
+             document is empty. Its path is the one given, made absolute, \
+             and nothing in it is followed; its kind is told by the name, or \
+             when that has no extension by the first text. It is no file: it \
+             is not watched and takes no bookmark. A socket and a device are \
+             1003 `doc.unreadable`. A \
              directory opens as a `directory` document, as `dir.open` \
              makes it. Publishes `doc.opened` with the path.",
         ),
@@ -598,18 +610,19 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              current one) and `line` (the first line of the new text that \
              differs from the revision before, the shorter text's end when \
              one is a prefix of the other; absent when no line differs and \
-             for standard input), and publishes `doc.reloaded` with the \
+             for standard input and a pipe), and publishes `doc.reloaded` with the \
              path, the new revision, the stage and the line. A file that \
              cannot be read leaves the document as it was and reports the \
-             error of `doc.open`. `-`, and a directory, results or help \
+             error of `doc.open`; so does one that has become a named pipe, \
+             a socket or a device, which is not opened. `-`, and a directory, results or help \
              document, have no file: 1003 `doc.not_a_file`. `-` is standard \
              input: while a stream of it is open (`doc.open` of `-` in a \
              session that reads it as it arrives) this takes what has \
              arrived since, and does nothing, publishes nothing, when \
              nothing has; with no stream open it is 1003 `doc.not_a_file`. \
-             The file watcher posts this command when an open file \
-             changes, and the reader of standard input when more of it \
-             has arrived.",
+             A pipe is reloaded as `-` is. The file watcher posts this command when an open file \
+             changes, and the reader of standard input or of a pipe when \
+             more of it has arrived.",
         ),
         {
             let bus = bus.clone();
@@ -659,7 +672,7 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              current, or none. Its highlighting, its detection of implicit \
              links and its `dir.preview`, if running, are cancelled. \
              A document with no file or directory to open again (standard \
-             input, the help, a results list, what a git command made) also \
+             input, a pipe, the help, a results list, what a git command made) also \
              leaves the history: its entries are removed, and when the \
              current entry was one, the entry before it becomes the current \
              one, or the first left; when that is in the document that \
@@ -707,7 +720,8 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             Stability::Unstable,
             "Returns the path, kind, revision and block count of an open \
              document; without `path`, the current one. For standard input \
-             (`-`) also `complete`: false until the stream has ended.",
+             (`-`) and a pipe also `complete`: false until the stream has \
+             ended.",
         ),
         |context: &mut Context<'_, Open>, p: OptionalPath| {
             let open = context.state_mut();
