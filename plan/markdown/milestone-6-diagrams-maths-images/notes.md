@@ -1,6 +1,6 @@
 # Notes of milestone 6: diagrams, mathematics and images
 
-## Where the work is (2026-12-27, 15:45 UTC)
+## Where the work is (2026-12-27, 16:00 UTC)
 
 Written so that a fresh session can go on from here.
 
@@ -14,7 +14,8 @@ merging into local `main` goes on. Andreas travels: demos are collected for him.
 picture-output (not called by the viewer yet), mermaid-diagrams,
 markdown-as-written, format-choice-kept, diagram-arrows, mermaid-copy,
 mermaid-source, markdown-source-colours, formulas-in-the-model,
-tex-colours. In release 5, by this session: parser-panic-ends-nothing, red-builds-what-it-runs.
+tex-colours, tex-colours-in-render. In release 5, by this session: parser-panic-ends-nothing,
+red-builds-what-it-runs, deep-line-costs-little.
 
 **Limits on the machine** (agreed with the orchestrating session): at most two agents that build at a time, each with
 `-j 6`, 6 test threads and one cargo command at a time; nothing heavy while anybody's full `ci` runs; no conclusion
@@ -29,13 +30,7 @@ two opus reviews ("join it"), all 73 hostile files end under 8 GB (3.9 GB at mos
 `ef158adb` do not compile alone, and `0337c3f0` has a failing test. Left alone there: a link definition, `---` and a
 table without empty lines between lose cells in 0.2.x, not in `main`.
 
-**In its full `ci`: deep-line-costs-little** (3 pts, release 5; before any push of `main`) **with tex-colours-in-render**
-(1 pt), joined with `main` in `../pathlamp-wt/deep-joined`, branch `batch-deep`, `45efcdbd`; begun 15:44. If it passes: merge
-`batch-deep` into `main` with `--no-ff`; deep-line-costs-little is ticked on that branch already (as built, verified), and
-rows-share-their-prefixes is filed there; tick tex-colours-in-render (diff read, `red` 2 of 2: `1e162d60`, `4aa7c49c`; no
-review of its own); rebuild `target/release/pathlamp`; remove the worktrees deep-joined, deep-line, tex-render and their
-branches; tell both sessions. If a test of time fails: repeat it alone, find out what it measures. A reviewed
-"merge", `red` 9 of 9.
+**Merged 2026-12-27, 16:00 UTC: deep-line-costs-little and tex-colours-in-render** (`76023a67`; `ci` 12,671 passed).
 
 **In its second look: pictures-in-the-viewer** (5 pts), `../pathlamp-wt/pictures-view`, `738d773f` with `main` of 15:15 merged in.
 The three findings of the first review are mended, that diff is read. The reviewer (worktrees `pictures-review` and
@@ -44,8 +39,7 @@ programs ten times; SIGTERM takes 0.01 s, SIGTSTP 0.25 s at most. The four bad r
 start, `main` does the same. Left for it, some 25 minutes with one or two busy CPUs, so not beside a `ci`: signals before,
 during and after `enter` (`starts.sh`), `p_moments.py` 300 times, the walks with and without pictures. Then: mends if any,
 `red` for `a96f2896`, `5ba01687`, `fd822813`, `main` merged in, `ci`, **stress** with a time limit (ask for the turn), merge.
-To file: SIGTERM, SIGHUP and Ctrl-Z do nothing while a write to a terminal that takes nothing is stuck, in `main` too; a time
-limit for the end of the process on Unix would mend it (`END_LIMIT`). On a non-blocking terminal the branch waits where
+Filed: end-past-a-stuck-terminal (release 5), older than the pictures. On a non-blocking terminal the branch waits where
 `main` ended by itself and left the terminal in disorder: accepted.
 
 **What waits for others:** `main` is pushed only after 0.2.1 is published, which waits for Andreas (through the
