@@ -4,7 +4,7 @@
 //! the rules for the protocol forbid.
 
 mod bench;
-mod png;
+#[path = "../../../../test-support/picture_terminal/mod.rs"]
 mod terminal;
 mod terminal_tests;
 // A Windows console does not pass graphics on to the test.
@@ -16,3 +16,5 @@ mod limits;
 mod property;
 mod restoring;
 mod sending;
+
+use terminal::png;

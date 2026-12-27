@@ -17,13 +17,17 @@
 //!
 //! Clearing the screen takes the pictures and their data, and a picture
 //! half sent then is never whole.
+//!
+//! No crate has this directory as part of it: a test takes it in with
+//! `#[path]`.
+#![allow(dead_code)]
+
+pub mod png;
 
 use std::collections::BTreeMap;
 use std::hash::{DefaultHasher, Hash, Hasher};
 
 use pathlamp_text::{WidthOptions, width_of};
-
-use crate::png;
 
 /// Where a part of a picture is shown, and which: as
 /// `pathlamp_term::pictures::Placement` says it, in cells.
