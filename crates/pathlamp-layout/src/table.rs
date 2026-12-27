@@ -116,7 +116,9 @@
 //! measure, and has the stage, the widths of the columns and the
 //! [`TableLayout`]; it looks at the cells again only to find a row that is
 //! too tall and to cap the columns. [`lay_out_row`] draws one row by the
-//! plan. The height pass uses the first two and draws nothing ([`measure`]).
+//! plan. The height pass uses the first two and draws nothing. Both are kept
+//! as a [`Planned`] for a table that is cut into pieces (see the `pieces`
+//! module), whose rows are laid out some at a time.
 //!
 //! # Record view
 //!
@@ -144,10 +146,12 @@ use crate::cell::{self, Size};
 use crate::map::Unit;
 use crate::wrap::is_space;
 use crate::{
-    BlockHeight, BlockMode, FrozenRegion, Glyphs, TableLayout, TableStage, fallback, inline,
+    BlockHeight, BlockMode, FrozenRegion, Glyphs, PIECE_BYTES, TableLayout, TableStage, fallback,
+    inline,
 };
 use pathlamp_model::{Alignment, Block, BlockKind, Span};
 use pathlamp_text::{WidthOptions, width_of};
+use std::ops::Range;
 
 /// One rendered cell: runs and units from column 0.
 #[derive(Default)]
@@ -198,7 +202,44 @@ const EMPTY_CELL: usize = 256;
 /// a row of more than this many lines is too tall to read.
 pub const TALL_ROW: usize = 6;
 
+/// The most cells of a piece of a table of more than one row.
+const PIECE_CELLS: usize = 512;
+
+/// Where the pieces of the table `block` start: the first row of each, and
+/// the offset of its text, for the first piece that of the table. A piece has
+/// as many rows as fit [`PIECE_CELLS`] cells and [`PIECE_BYTES`] of source up
+/// to the start of the next piece, and at least one.
+pub(crate) fn piece_starts(block: &Block) -> Vec<(usize, usize)> {
+    let end = block.source.end.offset;
+    let mut starts = vec![(0, block.source.start.offset)];
+    let mut cells = 0;
+    let mut sources = row_sources(block).peekable();
+    for (i, row) in block.rows.iter().enumerate() {
+        let from = sources.next().map_or(end, |(start, _)| start);
+        let next = sources.peek().map_or(end, |&(start, _)| start);
+        let (first, start) = starts[starts.len() - 1];
+        let fits = cells + row.len() <= PIECE_CELLS && next.saturating_sub(start) <= PIECE_BYTES;
+        if i > first && !fits {
+            starts.push((i, from));
+            cells = 0;
+        }
+        cells += row.len();
+    }
+    starts
+}
+
+/// The source of each row of the table `block`, see [`cells_source`].
+fn row_sources(block: &Block) -> impl Iterator<Item = (usize, usize)> {
+    let mut at = block.source.start.offset;
+    block.rows.iter().map(move |row| {
+        let source = cells_source(row, at);
+        at = source.1;
+        source
+    })
+}
+
 /// What is counted of a table once for every width it is laid out at.
+#[derive(Debug, Clone, PartialEq, Eq)]
 struct Measure {
     columns: Vec<Column>,
     /// The width of all cells together.
@@ -206,7 +247,7 @@ struct Measure {
 }
 
 /// What is counted of a column.
-#[derive(Clone, Default)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 struct Column {
     /// The most of its cells: the widest, the longest word, and whether any
     /// has a line ending.
@@ -263,6 +304,7 @@ impl Measure {
 
 /// How a table is laid out at a width. Any of its rows can be drawn by it
 /// ([`lay_out_row`]), without the others.
+#[derive(Debug, Clone, PartialEq, Eq)]
 struct Plan {
     /// The width of each column.
     widths: Vec<usize>,
@@ -321,8 +363,16 @@ impl Plan {
                     + if columns.len() > 1 { bar } else { 0 },
             });
         }
-        plan.table.width = b.context_width() + chrome + plan.widths.iter().sum::<usize>();
+        plan.table.width = plan.row_width(b, columns.len());
         plan
+    }
+
+    /// The width of the lines of a row of `cells` cells: what containers put
+    /// before it, the columns with their padding, and the bars between them.
+    fn row_width(&self, b: &Builder<'_>, cells: usize) -> usize {
+        let bar = width_of(glyph(b.glyphs()).bar, b.width_options());
+        let columns: usize = self.widths[..cells].iter().map(|width| width + 2).sum();
+        b.context_width() + columns + bar * cells.saturating_sub(1)
     }
 
     /// Lets the columns, as wide as their widest cells, keep that width if
@@ -421,47 +471,92 @@ fn lines_of(b: &Builder<'_>, text: &str, id: &str, spans: &[Span], width: usize)
     cell::lines(b, spans, width).unwrap_or_else(|| wrap_cell(b, text, id, spans, width).len())
 }
 
-/// What the height pass measures of the lines that [`lay_out`] gives the
-/// table `block`, without laying it out. `None` for a table without columns.
-pub(crate) fn measure(b: &Builder<'_>, text: &str, block: &Block) -> Option<BlockHeight> {
-    let measure = Measure::of(b, text, block);
-    if measure.columns.is_empty() {
-        return None;
+/// A table measured, and planned for a width: any of its rows can be laid
+/// out or measured by it, without the others.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Planned {
+    measure: Measure,
+    plan: Plan,
+}
+
+impl Planned {
+    /// The table `block`, for the width and the options of `b`. `None` for
+    /// one without columns.
+    pub fn of(b: &Builder<'_>, text: &str, block: &Block) -> Option<Self> {
+        let measure = Measure::of(b, text, block);
+        if measure.columns.is_empty() {
+            return None;
+        }
+        let plan = Plan::of(b, text, block, &measure);
+        Some(Planned { measure, plan })
     }
-    let Some(header) = block.rows.first() else {
-        return Some(BlockHeight::default());
-    };
-    let plan = Plan::of(b, text, block, &measure);
-    let wrapping = plan.wrapping(&measure.columns);
-    let lines = if wrapping.is_empty() {
-        block.rows.len()
-    } else {
-        let rows = block.rows.iter();
-        rows.map(|row| plan.height(b, text, row, &measure.columns, &wrapping))
-            .sum()
-    };
-    Some(BlockHeight {
-        // With the divider, which is as wide as the table. A header without
-        // cells is a line without text above it.
-        height: lines + 1,
-        first_text: Some(usize::from(header.is_empty())),
-        heading_starts: Vec::new(),
-        widest: plan.table.width,
-    })
+
+    /// The table's entry in [`Layout::tables`](crate::Layout::tables).
+    pub fn entry(&self) -> &TableLayout {
+        &self.plan.table
+    }
+
+    /// Lay out the rows `rows` of the table `block`, the header with the
+    /// divider under it. `at` is the end of the source of the rows before.
+    pub fn lay_out(
+        &self,
+        b: &mut Builder<'_>,
+        text: &str,
+        block: &Block,
+        rows: Range<usize>,
+        mut at: usize,
+    ) {
+        for row in rows {
+            at = lay_out_row(b, text, block, &self.plan, row, at);
+        }
+    }
+
+    /// What the height pass measures of the lines that
+    /// [`lay_out`](Self::lay_out) gives the rows `rows`, without laying them
+    /// out. Without the header they do not start the table, and have no
+    /// first line with text.
+    pub fn measure(
+        &self,
+        b: &Builder<'_>,
+        text: &str,
+        block: &Block,
+        rows: Range<usize>,
+    ) -> BlockHeight {
+        let has_header = rows.start == 0;
+        let rows = &block.rows[rows];
+        let Some(first) = rows.first() else {
+            return BlockHeight::default();
+        };
+        let columns = &self.measure.columns;
+        let wrapping = self.plan.wrapping(columns);
+        let lines = if wrapping.is_empty() {
+            rows.len()
+        } else {
+            rows.iter()
+                .map(|row| self.plan.height(b, text, row, columns, &wrapping))
+                .sum()
+        };
+        // The divider is as wide as the table.
+        let cells = rows.iter().map(Vec::len).max().unwrap_or(0);
+        let widest = if has_header { columns.len() } else { cells };
+        BlockHeight {
+            height: lines + usize::from(has_header),
+            // A header without cells is a line without text above the divider.
+            first_text: has_header.then_some(usize::from(first.is_empty())),
+            heading_starts: Vec::new(),
+            widest: self.plan.row_width(b, widest),
+        }
+    }
 }
 
 pub(crate) fn lay_out(b: &mut Builder<'_>, text: &str, block: &Block) {
-    let measure = Measure::of(b, text, block);
-    if measure.columns.is_empty() {
+    let Some(planned) = Planned::of(b, text, block) else {
         fallback::lay_out(b, text, block);
         return;
-    }
-    let plan = Plan::of(b, text, block, &measure);
-    let mut at = block.source.start.offset;
-    for row in 0..block.rows.len() {
-        at = lay_out_row(b, text, block, &plan, row, at);
-    }
-    b.tables.push(plan.table);
+    };
+    let start = block.source.start.offset;
+    planned.lay_out(b, text, block, 0..block.rows.len(), start);
+    b.tables.push(planned.plan.table);
 }
 
 /// Lay out row `i` of the table `block` by `plan`, the header with the

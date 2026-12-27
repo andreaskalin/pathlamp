@@ -102,8 +102,10 @@
 //! of pieces, so that a window inside a long line costs what one piece
 //! does, whatever the line's length. Each piece is laid out on its own
 //! (wrapped on its own, or one row with wrapping off; P98), and the
-//! functions above lay a cut block out as all its pieces in order. See
-//! the `pieces` module.
+//! functions above lay a cut block out as all its pieces in order. With
+//! [`pieces_with_tables`] a long table is several pieces too, of some rows
+//! each, laid out by the one plan for the whole table that the pieces
+//! hold. See the `pieces` module.
 //!
 //! A table or code block can be laid out in a mode of its own, by block
 //! id: see [`LayoutOptions::block_modes`]. The modes are part of the
