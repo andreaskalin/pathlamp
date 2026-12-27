@@ -162,6 +162,42 @@ fn assert_nothing_runs(
     assert!(problems.is_empty(), "{}", problems.join("\n"));
 }
 
+#[test]
+fn diff_of_a_file_whose_name_covers_a_submodule_runs_nothing() {
+    assert_nothing_runs(
+        |session, nested| session.diff(&nested.path("new")),
+        |layout, _, text| {
+            !layout.renamed
+                || (text.contains("rename from old\nrename to new\n")
+                    && text.contains("-two\n+TWO\n"))
+        },
+    );
+}
+
+/// The reader has asked about the project once, and then only opens a
+/// file.
+#[test]
+fn the_change_marks_of_a_file_whose_name_covers_a_submodule_run_nothing() {
+    let sandbox = Sandbox::new();
+    let session = Session::with_marks(&sandbox, &[]);
+    let mut problems = Vec::new();
+    for (number, layout) in LAYOUTS.iter().enumerate() {
+        let nested = Nested::new(&sandbox, &format!("p{number}"), layout);
+        session.status(&nested.path("t.txt")).unwrap();
+        session.settled();
+        nested.change();
+        sandbox.forget();
+        let job = session.marks_after(|| session.open(&nested.path("new")));
+        if job["result"]["path"] != nested.path("new") {
+            problems.push(format!("{}: {job}", layout.name));
+        }
+        if !sandbox.ran().is_empty() {
+            problems.push(format!("{}: the filter ran", layout.name));
+        }
+    }
+    assert!(problems.is_empty(), "{}", problems.join("\n"));
+}
+
 // What runs nothing already.
 
 #[test]
