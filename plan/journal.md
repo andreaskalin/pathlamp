@@ -12,6 +12,18 @@ were open then and are done now: the plan's checkboxes and
 
 ## Sessions
 
+**2026-12-27, evening. Neither git nor another program's file holds pathlamp.** Merged together: **git-waits-on-a-pipe** (a git that gets no
+further is ended, and none is left when pathlamp ends, however it ends), **leased-document-in-time** (a file that another program holds
+is waited for two seconds, not 45), **prefix-tags-on-one-line**, **code-behind-a-byte-order-mark** and **copy-advice-over-ssh** (on a Mac over ssh the
+advice for a dropped copy was wrong). The daily CI run was red for two reasons, both stories now: the test programs have outgrown the
+disk of GitHub's Linux machines, and three tests had never run on a Mac.
+
+**2026-12-27, afternoon. Wide tables within a frame, and hostile files that cost little.** Merged together:
+**plain-cell-costs-little** (a table of 250 columns: going to a line 16 ms, 163 before), **tags-that-name-one-place** and
+**editorconfig-long-numbers**. The review of the first found that a search beside very long paragraphs had become slow, by the same change;
+mended before the merge. `xtask red` builds only what it runs now (the 0.4 session): 1 GB and a minute for a commit, not 60 GB, so that
+only a full `ci` needs a turn among the three sessions. git-waits-on-a-pipe is implemented.
+
 **2026-12-27, day. Large tables open near the screen, and tests that cannot reach a pane.** Merged together:
 **large-tables-open** (a CSV file of 5.5 MB opens in 1.8 s, 2.8 before; the first sideways scroll 0.01 s, up to 2 before; 980 MB
 and not 1,700) and **tests-reach-no-real-pane**: text of a random walk had come in as input in panes where people and agents

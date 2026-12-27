@@ -1207,8 +1207,10 @@ impl DocView {
     /// when given, and settles in `rows` rows.
     pub(crate) fn show_line(&mut self, line: usize, top_line: Option<usize>, rows: usize) {
         self.held = None;
+        // The top first: the window is placed for the screen from there.
+        let top = top_line.map(|top_line| self.locate_from(top_line));
         let index = self.locate_from(line);
-        let top = top_line.map_or(index, |top_line| self.locate_from(top_line));
+        let top = top.unwrap_or(index);
         if self.hscroll > 0 {
             self.hscroll = self.hscroll.min(self.max_hscroll());
         }
@@ -1229,8 +1231,9 @@ impl DocView {
             return self.show_line(line, top_line, rows);
         };
         self.held = None;
+        let top = top_line.map(|top_line| self.locate_from(top_line));
         let index = self.locate_holding(line, offset);
-        let top = top_line.map_or(index, |top_line| self.locate_from(top_line));
+        let top = top.unwrap_or(index);
         if self.hscroll > 0 {
             self.hscroll = self.hscroll.min(self.max_hscroll());
         }

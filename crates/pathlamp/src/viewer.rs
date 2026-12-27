@@ -61,6 +61,7 @@ use std::time::Duration;
 use pathlamp_command::{Bus, Error};
 use pathlamp_core::wire::encode;
 use pathlamp_core::{Handoff, Handover, Session};
+use pathlamp_platform::spawn::end_listed;
 use pathlamp_platform::tty::{self, Size as TtySize};
 use pathlamp_rpc::{Error as SocketError, Handle, Server};
 use pathlamp_term::ColorMode;
@@ -143,6 +144,8 @@ pub fn run(
         caps.alternate_screen && uses_alternate_screen(&mut session),
         caps.bracketed_paste,
     );
+    // With a socket, what [`guard_removal`] registers takes its place.
+    lifecycle::on_signal_exit(end_listed);
     let bus = session.registry().bus().clone();
     let mut event_loop = EventLoop::new(
         session,
@@ -444,14 +447,18 @@ fn bind(
 /// that do not return here: a panic of the calling (main) thread, and
 /// `SIGTERM` or `SIGHUP`, which
 /// `pathlamp_term::lifecycle` answers by restoring the terminal,
-/// running this cleanup and exiting. A file that is no longer this
+/// running this cleanup, which also ends the gits that still run, and
+/// exiting. A file that is no longer this
 /// session's is left alone. The panic cleanup goes through
 /// `lifecycle::on_panic`, not a hook of its own: chaining to the hook
 /// before would end at the default hook, which writes the panic's
 /// message to the terminal raw; lifecycle's hook writes it sanitised.
 fn guard_removal(handle: &Handle) {
     let socket = handle.clone();
-    lifecycle::on_signal_exit(move || socket.remove());
+    lifecycle::on_signal_exit(move || {
+        end_listed();
+        socket.remove();
+    });
     let socket = handle.clone();
     let main = std::thread::current().id();
     lifecycle::on_panic(move || remove_on_panic(&socket, main));

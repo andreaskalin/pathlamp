@@ -25,10 +25,15 @@
 //! the diff; see [`file_change`]) and turns the hunks into marks. A file
 //! that is all new is all `added`. A failure ends the job with its
 //! error.
+//!
+//! **A work tree in which git got no further rests** (`git.timeout`): no
+//! job is started for a file in it until a git command of the reader's has
+//! succeeded there ([`wake`]). A job that was started before that command
+//! and ends after it has the work tree rest again; the next one wakes it.
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, MutexGuard};
 
 use pathlamp_command::{Error, RegisterError, Registry};
 use pathlamp_fs::project_root_of;
@@ -37,7 +42,7 @@ use pathlamp_git::marks::{MarkKind, Run, marks, runs};
 use pathlamp_model::DocumentKind;
 use serde_json::{Value, json};
 
-use super::git::{self, AskedRoots, Runner};
+use super::git::{self, AskedRoots, GitLimits, Runner};
 use super::git_diff::{FileChange, file_change};
 use super::open::Open;
 use crate::config_files::ConfigLoad;
@@ -52,7 +57,25 @@ const COMMAND: &str = "git.marks";
 pub(super) struct Asked {
     jobs: HashMap<String, (u64, u64)>,
     roots: HashMap<String, PathBuf>,
+    given_up: GivenUp,
     hold: Option<Hold>,
+}
+
+/// The paths whose jobs git got no further in, with their work trees, which
+/// rest: written by the workers. A path stays when its document is closed.
+#[derive(Clone, Default)]
+struct GivenUp(Arc<Mutex<HashMap<String, PathBuf>>>);
+
+impl GivenUp {
+    fn lock(&self) -> MutexGuard<'_, HashMap<String, PathBuf>> {
+        self.0.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    fn rests(&self, root: &Path) -> bool {
+        self.lock()
+            .values()
+            .any(|given| git::same_root(given, root))
+    }
 }
 
 type Hold = Arc<dyn Fn() + Send + Sync>;
@@ -69,6 +92,23 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
     registry.insert_state(Asked::default())
 }
 
+/// A git command of the reader's has succeeded in the work tree `root`: it
+/// rests no longer, and the next [`sync`] asks for the marks that were
+/// given up.
+pub(super) fn wake(registry: &mut Registry, root: &Path) {
+    let Some(asked) = registry.state_mut::<Asked>() else {
+        return;
+    };
+    let jobs = &mut asked.jobs;
+    asked.given_up.lock().retain(|path, given| {
+        let rests_on = !git::same_root(given, root);
+        if !rests_on {
+            jobs.remove(path);
+        }
+        rests_on
+    });
+}
+
 /// One open document that may want marks.
 struct Wanted {
     path: String,
@@ -78,8 +118,9 @@ struct Wanted {
 
 /// Starts a `git.marks` job for each open file document whose revision
 /// has none, in a work tree the reader asked git about, while the
-/// option `git.marks` is on; cancels the jobs of older revisions and of
-/// documents no longer open. A step of every turn.
+/// option `git.marks` is on and the work tree does not rest; cancels the
+/// jobs of older revisions and of documents no longer open. A step of
+/// every turn.
 pub(crate) fn sync(registry: &mut Registry) {
     let on = registry
         .state::<ConfigLoad>()
@@ -126,22 +167,26 @@ pub(crate) fn sync(registry: &mut Registry) {
         }
     }
     cancel(registry, cancelled);
-    let hold = registry
+    let Some((given_up, hold)) = registry
         .state::<Asked>()
-        .and_then(|asked| asked.hold.clone());
+        .map(|asked| (asked.given_up.clone(), asked.hold.clone()))
+    else {
+        return;
+    };
+    let limits = registry.state::<GitLimits>().copied().unwrap_or_default();
     for want in start {
         let root = root_of(registry, &want.path);
         let asked = registry
             .state::<AskedRoots>()
             .is_some_and(|roots| roots.contains(&root));
-        if !asked {
+        if !asked || given_up.rests(&root) {
             continue;
         }
         let Some(jobs) = registry.state_mut::<Jobs>() else {
             return;
         };
         let (path, revision) = (want.path.clone(), want.revision);
-        let handle = spawn(jobs, want, root, hold.clone());
+        let handle = spawn(jobs, want, root, limits, given_up.clone(), hold.clone());
         if let (Some(job), Some(asked)) = (number(&handle.job), registry.state_mut::<Asked>()) {
             asked.jobs.insert(path, (revision, job));
         }
@@ -207,10 +252,23 @@ fn directory(path: &str) -> PathBuf {
 }
 
 /// Starts the job for `want`, a file in the work tree `root`.
-fn spawn(jobs: &mut Jobs, want: Wanted, root: PathBuf, hold: Option<Hold>) -> crate::jobs::Handle {
+fn spawn(
+    jobs: &mut Jobs,
+    want: Wanted,
+    root: PathBuf,
+    limits: GitLimits,
+    given_up: GivenUp,
+    hold: Option<Hold>,
+) -> crate::jobs::Handle {
     let dir = directory(&want.path);
-    git::spawn_calls(jobs, COMMAND, dir, move |git| {
+    git::spawn_calls(jobs, COMMAND, dir, limits, move |git| {
         let result = work(git, &want, &root);
+        if result
+            .as_ref()
+            .is_err_and(|error| error.kind() == git::TIMEOUT)
+        {
+            given_up.lock().insert(want.path, root);
+        }
         if let Some(hold) = hold {
             hold();
         }

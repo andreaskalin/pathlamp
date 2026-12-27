@@ -41,6 +41,12 @@
 //! `None`: its cells map to no source offset. Tabs are expanded by column
 //! from the start of the text, after the prefix.
 //!
+//! What the containers put before a line, the builder's *context*, leaves the
+//! text [`TEXT_ROOM`] columns, or half of the width if that is less. Where all of it
+//! takes more, the outermost of its prefixes are left out, whole ones and
+//! no more than it takes ([`Builder::outermost_drawn`]). That is said when a
+//! container is entered, so all rows of a block have the same.
+//!
 //! Lines are broken softly (at words, see [`Builder::set_wrap`]) or
 //! hard (at units, keeping whitespace, see [`Builder::set_hard_wrap`]);
 //! [`Builder::set_hanging`] breaks hard behind prefixes, as a formatted
@@ -55,6 +61,10 @@ use pathlamp_text::{
 };
 use std::borrow::Cow;
 use std::collections::HashMap;
+
+/// The columns that text has however many containers it is in, in a window
+/// twice as wide or wider.
+const TEXT_ROOM: usize = 8;
 
 /// Text at the start of a wrapped line that is not from the source.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -308,6 +318,9 @@ pub(crate) struct Builder<'a> {
     context: Vec<Prefix>,
     /// Replacements of context entries (by index) for the next line.
     lead: Vec<(usize, Vec<Prefix>)>,
+    /// For each context entry, how many of the outermost are left out on the
+    /// lines within it.
+    left_out: Vec<usize>,
     /// Lists enclosing the block being laid out.
     pub list_depth: usize,
     pub lines: Vec<Line>,
@@ -341,6 +354,7 @@ impl<'a> Builder<'a> {
             delimited: false,
             context: Vec::new(),
             lead: Vec::new(),
+            left_out: Vec::new(),
             list_depth: 0,
             lines: Vec::new(),
             units: Vec::new(),
@@ -440,10 +454,12 @@ impl<'a> Builder<'a> {
     /// [`pop_context`]: Builder::pop_context
     pub fn push_context(&mut self, prefix: Prefix) {
         self.context.push(prefix);
+        self.left_out.push(self.outermost_drawn());
     }
 
     pub fn pop_context(&mut self) {
         self.context.pop();
+        self.left_out.pop();
         let depth = self.context.len();
         self.lead.retain(|(i, _)| *i < depth);
     }
@@ -453,6 +469,40 @@ impl<'a> Builder<'a> {
     pub fn set_lead(&mut self, lead: Vec<Prefix>) {
         let at = self.context.len().checked_sub(1).expect("a context entry");
         self.lead.push((at, lead));
+        self.left_out[at] = self.outermost_drawn();
+    }
+
+    /// Draw the innermost context entry whatever room it leaves.
+    pub fn keep_innermost(&mut self) {
+        let before = self.context.len().saturating_sub(1);
+        if let Some(left_out) = self.left_out.last_mut() {
+            *left_out = before.min(*left_out);
+        }
+    }
+
+    /// The first of the context entries that are drawn: with those before it,
+    /// the text within all of them would have too few columns. A lead counts
+    /// where it is wider than its entry.
+    fn outermost_drawn(&self) -> usize {
+        let most = self.width - TEXT_ROOM.min(self.width / 2);
+        let mut cells = 0;
+        let mut first = self.context.len();
+        while first > 0 {
+            let entry = std::slice::from_ref(&self.context[first - 1]);
+            let lead = self.lead.iter().find(|(at, _)| *at == first - 1);
+            let lead = lead.map_or(0, |(_, lead)| self.prefix_width(lead));
+            cells += self.prefix_width(entry).max(lead);
+            if cells > most {
+                break;
+            }
+            first -= 1;
+        }
+        first
+    }
+
+    /// How many of the outermost context entries are left out.
+    fn left_out(&self) -> usize {
+        self.left_out.last().copied().unwrap_or(0)
     }
 
     /// Whether a lead is still waiting for its line.
@@ -468,7 +518,7 @@ impl<'a> Builder<'a> {
             Vec::new()
         };
         let mut out = Vec::new();
-        for (i, p) in self.context.iter().enumerate() {
+        for (i, p) in self.context.iter().enumerate().skip(self.left_out()) {
             match leads.iter().find(|(at, _)| *at == i) {
                 Some((_, l)) => out.extend(l.iter().cloned()),
                 None => out.push(p.clone()),
@@ -723,15 +773,17 @@ impl<'a> Builder<'a> {
             .collect()
     }
 
-    /// The width of the context prefixes on any line, the widest of the
-    /// plain and the lead versions.
+    /// The width of the context prefixes that are drawn on any line, the
+    /// widest of the plain and the lead versions.
     pub fn context_width(&self) -> usize {
-        let plain: usize = self.prefix_width(&self.context);
+        let first = self.left_out();
+        let plain: usize = self.prefix_width(&self.context[first..]);
         let led = self
             .lead
             .iter()
+            .filter(|(at, _)| *at >= first)
             .map(|(at, lead)| {
-                self.prefix_width(&self.context[..*at])
+                self.prefix_width(&self.context[first..*at])
                     + self.prefix_width(lead)
                     + self.prefix_width(&self.context[*at + 1..])
             })
@@ -1636,5 +1688,73 @@ mod tests {
                 "{:?}", text
             );
         }
+    }
+
+    /// A builder of 20 columns within five bars and an item, with the lines
+    /// `lead`, `b` and `c` of a block, and a blank one.
+    fn in_containers(lead: &[&str], keep: bool) -> Vec<String> {
+        let store = pathlamp_text::TextStore::from_bytes(b"abc");
+        let mut b = Builder::new(&store, LayoutOptions::default(), 20);
+        let prefix = |text: &str| Prefix {
+            text: text.to_string(),
+            class: "prefix".to_string(),
+        };
+        for _ in 0..5 {
+            b.push_context(prefix("| "));
+        }
+        b.push_context(prefix("    "));
+        b.set_lead(lead.iter().map(|text| prefix(text)).collect());
+        if keep {
+            b.keep_innermost();
+        }
+        let width = b.context_width();
+        assert!(width <= 12, "{width}");
+        b.set_wrap(&[], &[]);
+        b.begin("b1", 0);
+        for (at, g) in ["a", "\n", "b", "\n", "c"].into_iter().enumerate() {
+            b.push(g, at.min(3)..(at + 1).min(3), "text", None);
+        }
+        b.end(3);
+        b.clear_wrap();
+        b.pop_context();
+        b.blank("b1", 3);
+        let text = |line: &Line| line.runs.iter().map(|run| run.text.as_str()).collect();
+        b.lines.iter().map(text).collect()
+    }
+
+    /// 14 cells are 2 too many.
+    #[test]
+    fn as_many_of_the_outermost_prefixes_are_left_out_as_it_takes() {
+        let bars = "| ".repeat(4);
+        let rows = ["  * a", "    b", "    c"].map(|row| format!("{bars}{row}"));
+        let blank = "| ".repeat(5);
+        let expected = [&rows[..], &[blank]].concat();
+        assert_eq!(in_containers(&["  * "], false), expected);
+        assert_eq!(in_containers(&["  * "], true), expected);
+    }
+
+    /// The first row alone has a wider one, and the others leave out as much.
+    #[test]
+    fn all_rows_leave_out_what_the_widest_lead_takes() {
+        let bars = "| ".repeat(2);
+        let rows = ["  * [x]a", "    b", "    c"].map(|row| format!("{bars}{row}"));
+        assert_eq!(in_containers(&["  * ", "[x]"], false)[..3], rows[..]);
+    }
+
+    /// Of 3 columns 2 are for what is around the text.
+    #[test]
+    fn the_innermost_prefix_can_be_kept() {
+        let store = pathlamp_text::TextStore::from_bytes(b"");
+        let mut b = Builder::new(&store, LayoutOptions::default(), 3);
+        for text in ["| ", "[x] "] {
+            let class = "prefix".to_string();
+            b.push_context(Prefix {
+                text: text.to_string(),
+                class,
+            });
+        }
+        assert_eq!(b.context_width(), 0);
+        b.keep_innermost();
+        assert_eq!(b.context_width(), 4);
     }
 }

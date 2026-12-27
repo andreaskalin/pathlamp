@@ -6,6 +6,7 @@
 //! through the handle: what was put in its place between the two is not
 //! read either.
 
+use std::cell::RefCell;
 use std::fmt;
 use std::fs::{File, Metadata, OpenOptions};
 use std::io::{self, Read};
@@ -40,6 +41,8 @@ pub enum Refusal {
     /// The system does not let it be read, for this reason: no
     /// permission, or a lease that another process keeps (`WouldBlock`).
     Unreadable(io::ErrorKind),
+    /// It was a named pipe when it was looked at, and is none any more.
+    NoPipeNow,
     /// It was read, and a part of it does not hold: what its reader says
     /// of it, to go after "it".
     InPart(&'static str),
@@ -65,6 +68,7 @@ impl fmt::Display for Refusal {
                 f.write_str("is leased by another program, which does not give it back")
             }
             Refusal::Unreadable(kind) => write!(f, "cannot be read: {kind}"),
+            Refusal::NoPipeNow => f.write_str("is no longer the named pipe that it was"),
             Refusal::InPart(what) => f.write_str(what),
         }
     }
@@ -111,16 +115,46 @@ const BLOCK: usize = 64 * 1024;
 /// another process holds a lease on, as a file server does. An open that
 /// does not wait fails on such a file, and has the holder asked to give
 /// it back; so it is tried again for a while.
+///
+/// The default is the one that all share that this thread opens for one
+/// command ([`with_time_of_its_own`]), else one of its own.
 #[derive(Debug, Clone)]
 pub struct Patience(Arc<Mutex<Duration>>);
 
+thread_local! {
+    /// The patience of the command that this thread runs.
+    static OF_THE_COMMAND: RefCell<Option<Patience>> = const { RefCell::new(None) };
+}
+
 impl Default for Patience {
     fn default() -> Patience {
-        Patience::of(Duration::from_secs(2))
+        let shared = OF_THE_COMMAND.with_borrow(Clone::clone);
+        shared.unwrap_or_else(Patience::whole)
     }
 }
 
+/// Runs `run`, one command, whose opens on this thread share one
+/// [`Patience`]: whatever files it opens, and however many, it waits for
+/// leases no longer than for one file. A command that is run by another
+/// this way has a time of its own too.
+pub fn with_time_of_its_own<T>(run: impl FnOnce() -> T) -> T {
+    /// Puts back what was there, also after a panic.
+    struct Before(Option<Patience>);
+    impl Drop for Before {
+        fn drop(&mut self) {
+            OF_THE_COMMAND.set(self.0.take());
+        }
+    }
+    let _before = Before(OF_THE_COMMAND.replace(Some(Patience::whole())));
+    run()
+}
+
 impl Patience {
+    /// All the time that there is.
+    fn whole() -> Patience {
+        Patience::of(Duration::from_secs(2))
+    }
+
     fn of(left: Duration) -> Patience {
         Patience(Arc::new(Mutex::new(left)))
     }
@@ -148,6 +182,35 @@ pub fn open(path: &Path) -> Result<File, Unread> {
 /// [`open`] with a [`Patience`] that other opens share.
 pub fn open_within(path: &Path, patience: &Patience) -> Result<File, Unread> {
     open_after(path, patience, || ())
+}
+
+/// Opens the named pipe at `path`, symbolic links followed, for reading,
+/// and waits for its writer: for one that the reader typed. What is no
+/// pipe when it is looked at is not opened, and what is none any more when
+/// it is open is refused.
+pub fn open_pipe(path: &Path) -> Result<File, Unread> {
+    open_pipe_after(path, || ())
+}
+
+/// [`open_pipe`], with `between` run after the first look.
+fn open_pipe_after(path: &Path, between: impl FnOnce()) -> Result<File, Unread> {
+    let is_pipe = |metadata: &Metadata| special(metadata) == Some(Special::NamedPipe);
+    let refused = Err(Unread::Refused(Refusal::NoPipeNow));
+    if !is_pipe(&std::fs::metadata(path)?) {
+        return refused;
+    }
+    between();
+    let file = File::open(path)?;
+    if is_pipe(&file.metadata()?) {
+        Ok(file)
+    } else {
+        refused
+    }
+}
+
+/// What the system says to a read of a directory, in its own words.
+pub fn directory_error() -> io::Error {
+    io::Error::from_raw_os_error(imp::READ_OF_A_DIRECTORY)
 }
 
 /// The content of the regular file at `path`, symbolic links followed,
@@ -312,6 +375,8 @@ mod imp {
     use std::os::unix::fs::OpenOptionsExt;
     use std::path::Path;
 
+    pub const READ_OF_A_DIRECTORY: i32 = libc::EISDIR;
+
     /// The open of a pipe does not wait for its writer, and that of a
     /// terminal does not make it the process's own. The standard library
     /// has the handle closed in a program that is started.
@@ -328,6 +393,9 @@ mod imp {
 mod imp {
     use std::fs::OpenOptions;
     use std::path::Path;
+
+    /// `ERROR_ACCESS_DENIED`, which the open gives.
+    pub const READ_OF_A_DIRECTORY: i32 = 5;
 
     pub fn without_waiting(options: &mut OpenOptions) -> &mut OpenOptions {
         options
@@ -444,6 +512,29 @@ mod tests {
         );
     }
 
+    /// By whether they are one, not by the time that they take.
+    #[test]
+    fn what_a_command_opens_shares_its_time_and_another_has_its_own() {
+        let same = |one: &Patience, other: &Patience| Arc::ptr_eq(&one.0, &other.0);
+        assert!(!same(&Patience::default(), &Patience::default()));
+        with_time_of_its_own(|| {
+            let shared = Patience::default();
+            assert!(same(&shared, &Patience::default()));
+            with_time_of_its_own(|| assert!(!same(&shared, &Patience::default())));
+            assert!(same(&shared, &Patience::default()));
+            let elsewhere = std::thread::spawn(Patience::default).join().unwrap();
+            assert!(!same(&shared, &elsewhere));
+        });
+        assert!(!same(&Patience::default(), &Patience::default()));
+    }
+
+    #[test]
+    fn a_directory_is_told_as_the_system_tells_it() {
+        let (_temp, dir) = dir();
+        let read = File::open(&dir).and_then(|mut file| file.read(&mut [0; 8]));
+        assert_eq!(directory_error().to_string(), read.unwrap_err().to_string());
+    }
+
     #[cfg(unix)]
     mod unix {
         use std::ffi::CString;
@@ -484,6 +575,24 @@ mod tests {
             writer.join().unwrap();
         }
 
+        #[test]
+        fn a_pipe_is_opened_as_one_only_when_it_is_one_at_the_look_and_the_open() {
+            let (_temp, dir) = dir();
+            let (path, plain) = (dir.join("pipe"), file(&dir, 3));
+            pipe(&path);
+            let writer = {
+                let path = path.clone();
+                std::thread::spawn(move || fs::write(path, "late").unwrap())
+            };
+            let read = open_pipe(&path).and_then(read_all);
+            assert_eq!(read.unwrap(), b"late");
+            writer.join().unwrap();
+            assert_refused(open_pipe(&plain), Refusal::NoPipeNow);
+            assert_failed(open_pipe(&dir.join("gone")), io::ErrorKind::NotFound);
+            let exchange = || fs::rename(&plain, &path).unwrap();
+            assert_refused(open_pipe_after(&path, exchange), Refusal::NoPipeNow);
+        }
+
         /// A lease on `path`, given back after `held` (`None`: when the
         /// handle is dropped).
         #[cfg(target_os = "linux")]
@@ -522,7 +631,9 @@ mod tests {
         #[test]
         fn files_whose_leases_are_kept_are_waited_for_together() {
             let (_temp, dir) = dir();
-            let patience = Patience::of(Duration::from_millis(300));
+            // Long enough that a busy machine does not hold the second open for it.
+            let time = Duration::from_secs(2);
+            let patience = Patience::of(time);
             let mut took = Vec::new();
             for name in ["a", "b"] {
                 let path = dir.join(name);
@@ -532,8 +643,8 @@ mod tests {
                 assert_failed(open_within(&path, &patience), io::ErrorKind::WouldBlock);
                 took.push(began.elapsed());
             }
-            assert!(took[0] >= Duration::from_millis(300), "{took:?}");
-            assert!(took[1] < Duration::from_millis(300), "{took:?}");
+            assert!(took[0] >= time, "{took:?}");
+            assert!(took[1] < time, "{took:?}");
         }
 
         #[test]

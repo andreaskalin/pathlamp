@@ -20,7 +20,7 @@ use pathlamp_model::{Location, Symbol};
 use pathlamp_platform::paths;
 use pathlamp_platform::regular::{self, Unread};
 use pathlamp_platform::sight::Sight;
-use pathlamp_text::{PosSpec, TextStore};
+use pathlamp_text::{Place, Pos, Sought, TextStore, places_alone};
 
 mod codegraph;
 mod tags;
@@ -287,29 +287,85 @@ fn read_by(
 /// or cannot be read, when the line is not in the file or lacks the
 /// name, and when its name or path holds a character [`flat`] would
 /// replace. A candidate's path is its file's, canonical. The files that
-/// the hints of a `tags` file have read share the limit of `tagged`. The
-/// same hint again, which a file can have hundreds of times for a line
-/// that is long to look through, gives nothing more.
+/// the hints of a `tags` file have read share the limit of `tagged`.
+///
+/// Of the hints for one place, which are those with the same canonical
+/// file, line, column and name, only the first is looked at, whether it
+/// gives a candidate or not: a file can name a place in hundreds of ways,
+/// and its line may be long to look through. For the same reason a line is
+/// gone through once for all the names that are looked for on it.
 pub(super) fn locate(
     open: &Open,
     texts: &mut Texts,
     mut tagged: Option<TaggedFiles>,
     hints: Vec<Hint>,
 ) -> Vec<Symbol> {
+    // The same hint again needs no look at its path either.
     let mut seen = HashSet::new();
-    hints
+    let mut asked = HashSet::new();
+    let looks: Vec<Look> = hints
         .into_iter()
         .filter(|hint| seen.insert(hint.clone()))
-        .filter_map(|hint| located(open, texts, tagged.as_mut(), hint))
+        .filter_map(|hint| look(open, texts, tagged.as_mut(), &mut asked, hint))
+        .collect();
+    let places = places_of(&looks);
+    looks
+        .into_iter()
+        .zip(places)
+        .filter_map(|(look, place)| Some(look.found_at(place?)))
         .collect()
 }
 
-fn located(
+/// Where a hint says that a name is: the canonical file, the line, the
+/// column and the name.
+type Asked = (String, usize, usize, String);
+
+/// A hint whose name is to be looked for on its line.
+struct Look {
+    hint: Hint,
+    /// Its file, canonical, and the text of that.
+    path: String,
+    text: TextStore,
+    stale: Option<bool>,
+}
+
+impl Look {
+    /// The column from which the name is looked for.
+    fn from(&self) -> usize {
+        self.hint.col.unwrap_or(1)
+    }
+
+    /// The symbol, whose name is at `place` of the line.
+    fn found_at(self, place: Place) -> Symbol {
+        let Look {
+            hint, path, text, ..
+        } = self;
+        let pos = Pos {
+            offset: text.line_starts()[hint.line - 1] + place.offset,
+            line: hint.line,
+            col: place.col,
+        };
+        Symbol {
+            name: hint.name,
+            kind: hint.kind,
+            role: hint.role,
+            location: Location::new(path, pos),
+            extent: None,
+            level: 1,
+            stale: self.stale,
+        }
+    }
+}
+
+/// What to look for `hint` in, unless it cannot be a candidate or what it
+/// asks for is one of `asked`, to which it is added.
+fn look(
     open: &Open,
     texts: &mut Texts,
     tagged: Option<&mut TaggedFiles>,
+    asked: &mut HashSet<Asked>,
     hint: Hint,
-) -> Option<Symbol> {
+) -> Option<Look> {
     if hint.name.is_empty() || flat(&hint.name) != hint.name || flat(&hint.path) != hint.path {
         return None;
     }
@@ -317,6 +373,10 @@ fn located(
     let file = texts.sight.canonical_under(&texts.root, &named)?;
     let path = file.to_str()?.to_owned();
     if flat(&path) != path {
+        return None;
+    }
+    let from = hint.col.unwrap_or(1);
+    if !asked.insert((path.clone(), hint.line, from, hint.name.clone())) {
         return None;
     }
     // Stale: the file changed after the index recorded the entry. An
@@ -329,29 +389,52 @@ fn located(
                 .ok(),
         )
         .map(|(indexed_at, changed)| changed > indexed_at);
-    let text = texts.get_within(open, &path, tagged)?;
-    let line = text.line_text(hint.line)?;
-    let start = text
-        .pos_to_offset(&PosSpec::at_line_col(hint.line, 1))
-        .ok()?;
-    let from = hint.col.unwrap_or(1);
-    let at = place_in(line, &hint.name, from)?;
-    let pos = text.offset_to_pos(start + at).ok()?;
-    Some(Symbol {
-        name: hint.name,
-        kind: hint.kind,
-        role: hint.role,
-        location: Location::new(path, pos),
-        extent: None,
-        level: 1,
+    let text = texts.get_within(open, &path, tagged)?.clone();
+    Some(Look {
+        hint,
+        path,
+        text,
         stale,
     })
 }
 
-/// Where `name` stands alone in `line`, in bytes: the first place at or
-/// after the column `from`, else the first of all. The line, which may be a
+/// Where the name of each of `looks` is on its line: none when the line
+/// is not in the file, or lacks the name.
+fn places_of(looks: &[Look]) -> Vec<Option<Place>> {
+    let mut lines: HashMap<(&str, usize), Vec<usize>> = HashMap::new();
+    for (number, look) in looks.iter().enumerate() {
+        let line = (look.path.as_str(), look.hint.line);
+        lines.entry(line).or_default().push(number);
+    }
+    let mut places = vec![None; looks.len()];
+    for ((_, line), numbers) in lines {
+        let Some(line) = looks[numbers[0]].text.line_text(line) else {
+            continue;
+        };
+        if let [number] = numbers[..] {
+            // Faster than the look for many names.
+            let look = &looks[number];
+            places[number] = place_in(line, &look.hint.name, look.from());
+            continue;
+        }
+        let sought: Vec<Sought<'_>> = numbers
+            .iter()
+            .map(|&number| Sought {
+                name: &looks[number].hint.name,
+                from: looks[number].from(),
+            })
+            .collect();
+        for (number, place) in numbers.into_iter().zip(places_alone(line, &sought)) {
+            places[number] = place;
+        }
+    }
+    places
+}
+
+/// Where `name` stands alone in `line`: the first place at or after the
+/// column `from`, else the first of all. The line, which may be a
 /// whole file, is gone through once.
-fn place_in(line: &str, name: &str, from: usize) -> Option<usize> {
+fn place_in(line: &str, name: &str, from: usize) -> Option<Place> {
     let mut first = None;
     // The last place, and its column.
     let (mut last, mut col) = (0, 1);
@@ -361,10 +444,11 @@ fn place_in(line: &str, name: &str, from: usize) -> Option<usize> {
         }
         col += line[last..at].chars().count();
         last = at;
+        let place = Place { offset: at, col };
         if col >= from {
-            return Some(at);
+            return Some(place);
         }
-        first.get_or_insert(at);
+        first.get_or_insert(place);
     }
     first
 }
@@ -390,7 +474,8 @@ mod tests {
     fn a_name_is_at_the_first_place_from_the_column_or_the_first_of_all() {
         let line = "éa ab é a(a)";
         for (from, place) in [(1, 10), (9, 10), (10, 12), (11, 12), (12, 10)] {
-            assert_eq!(place_in(line, "a", from), Some(place), "{from}");
+            let found = place_in(line, "a", from).map(|place| place.offset);
+            assert_eq!(found, Some(place), "{from}");
         }
         assert_eq!(place_in(line, "b", 1), None);
     }

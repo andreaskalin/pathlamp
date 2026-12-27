@@ -17,7 +17,8 @@ struct Drawn {
     /// What was laid out, for a failure's message.
     case: String,
     width: usize,
-    /// The cells of the containers' prefix before the rule.
+    /// The cells of the containers' prefix before the rule; those that have no
+    /// room are left out of it.
     prefix: usize,
     /// The rule itself, without the prefix.
     rule: String,
@@ -50,7 +51,6 @@ fn every_layout(md: &str) -> Vec<Drawn> {
                 let mut before = rules[0].clone();
                 let at = before.runs.iter().position(|r| r.class == "rule");
                 let after = before.runs.split_off(at.expect("a rule run"));
-                assert!(!before.runs.is_empty(), "{case}: no prefix");
                 assert!(
                     after.iter().all(|r| r.class == "rule"),
                     "{case}: something after the rule: {:?}",
@@ -131,20 +131,14 @@ fn a_rule_in_nested_quotes_stops_at_the_width() {
     fits_the_room("> > > ---\n");
 }
 
-/// Where the containers leave no cell, one glyph of the rule is drawn
-/// past the edge, as a paragraph or a code block there draws one
-/// character a line.
+/// The containers leave a rule the room they leave text: 8 cells, or half of the
+/// width if that is less.
 #[test]
-fn a_rule_with_no_room_left_is_one_glyph() {
+fn a_rule_has_room_however_narrow_the_window_is() {
     let mut wrong = Vec::new();
-    let mut seen = 0;
     for md in ["> > ---\n", "> > > ---\n", "- > ---\n"] {
         for d in every_layout(md) {
-            if d.width > d.prefix {
-                continue;
-            }
-            seen += 1;
-            if d.rule != d.dash.to_string() {
+            if d.prefix + 8.min(d.width / 2) > d.width {
                 wrong.push(format!(
                     "{}: prefix {}, rule {:?}",
                     d.case, d.prefix, d.rule
@@ -152,10 +146,9 @@ fn a_rule_with_no_room_left_is_one_glyph() {
             }
         }
     }
-    assert!(seen > 0, "no case without room");
     assert!(
         wrong.is_empty(),
-        "{} of {seen} wrong, the first:\n{}",
+        "{} wrong, the first:\n{}",
         wrong.len(),
         wrong[..wrong.len().min(6)].join("\n")
     );

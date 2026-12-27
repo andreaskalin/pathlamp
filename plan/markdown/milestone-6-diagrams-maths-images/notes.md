@@ -1,6 +1,6 @@
 # Notes of milestone 6: diagrams, mathematics and images
 
-## Where the work is (2026-12-27, 15:03 UTC)
+## Where the work is (2026-12-27, 15:56 UTC)
 
 Written so that a fresh session can go on from here.
 
@@ -14,7 +14,8 @@ merging into local `main` goes on. Andreas travels: demos are collected for him.
 picture-output (not called by the viewer yet), mermaid-diagrams,
 markdown-as-written, format-choice-kept, diagram-arrows, mermaid-copy,
 mermaid-source, markdown-source-colours, formulas-in-the-model,
-tex-colours. In release 5, by this session: parser-panic-ends-nothing, red-builds-what-it-runs.
+tex-colours, tex-colours-in-render. In release 5, by this session: parser-panic-ends-nothing,
+red-builds-what-it-runs, deep-line-costs-little.
 
 **Limits on the machine** (agreed with the orchestrating session): at most two agents that build at a time, each with
 `-j 6`, 6 test threads and one cargo command at a time; nothing heavy while anybody's full `ci` runs; no conclusion
@@ -29,23 +30,24 @@ two opus reviews ("join it"), all 73 hostile files end under 8 GB (3.9 GB at mos
 `ef158adb` do not compile alone, and `0337c3f0` has a failing test. Left alone there: a link definition, `---` and a
 table without empty lines between lose cells in 0.2.x, not in `main`.
 
-**In progress: deep-line-costs-little** (3 pts, release 5, done by this session; before any push of `main`),
-`../pathlamp-wt/deep-line`, tip `98028642`. At most 16 marks on a line whatever the indent, and 48 levels; the layout
-leaves text at least 8 columns. `red` 9 of 9; implemented, the diff read and approved; its implementer runs the last
-suites and measurements. Then `main` merged in, an opus review (its brief is written), mends, `ci`, merge.
+**Merged 2026-12-27, 15:55 UTC: deep-line-costs-little and tex-colours-in-render** (`76023a67`; `ci` 12,671 passed).
 
-**In progress: tex-colours-in-render** (1 pt), `../pathlamp-wt/tex-render`: `pathlamp render --color` gives formulas none
-of the colours of the viewer; found by the demo, after the merge of tex-colours. Since 15:00 an opus test writer, then
-a sonnet implementer.
+**In its second look: pictures-in-the-viewer** (5 pts), `../pathlamp-wt/pictures-view`, `738d773f` with `main` of 15:15 merged in.
+The three findings of the first review are mended, that diff is read. The reviewer (worktrees `pictures-review` and
+`pictures-main`, both built) has found no defect so far: the suites of pathlamp-term and -platform pass, the seven PTY test
+programs ten times; SIGTERM takes 0.01 s, SIGTSTP 0.25 s at most. The four bad runs of 120 are explained by a slow
+start, `main` does the same. Left for it, some 25 minutes with one or two busy CPUs, so not beside a `ci`: signals before,
+during and after `enter` (`starts.sh`), `p_moments.py` 300 times, the walks with and without pictures. Then: mends if any,
+`red` for `a96f2896`, `5ba01687`, `fd822813`, `main` merged in, `ci`, **stress** with a time limit (ask for the turn), merge.
+Filed: end-past-a-stuck-terminal (release 5), older than the pictures. On a non-blocking terminal the branch waits where
+`main` ended by itself and left the terminal in disorder: accepted.
 
-**Paused: pictures-in-the-viewer** (5 pts), `../pathlamp-wt/pictures-view`, tip `2b6fc4d0`. `red` 11 of 11, the
-opus review says merge, its three findings are mended and that diff is read: a signal from outside waits for
-one chunk of a picture (6.5 s before, 0.4 s now), a terminal left with `O_NONBLOCK` is waited for, a virtual
-client does not spin. Left: the suites of pathlamp-term and -platform; ten times the PTY tests (`pictures`,
-`lifecycle`, `suspend`, `cell_size_after_suspend`, `answers_at_the_end`, `alternate_screen`, `picture_output`);
-an opus look at the lock (`Wish`, `lock_to_send`), and at four of 120 random moments that failed at a load of
-200, the alternate screen never entered, a slow start being the likely and unproven cause; `red` for `a96f2896`,
-`5ba01687` and `fd822813`; `main` merged in, `ci`, **stress** with a time limit, merge.
+**In work: formula-svg** (4 pts), `../pathlamp-wt/formula-svg`: the contract is committed, an opus test writer works. It touches nothing
+that the pictures do, so it goes beside them. room-for-pictures begins when pictures-in-the-viewer is merged.
+
+**What waits for others:** `main` is pushed only after 0.2.1 is published, which waits for Andreas (through the
+orchestrating session), and with git-waits-on-a-pipe (the session of release 5, in review) in it. The report to
+comrak's author waits for the same.
 
 **No test may reach a real pane.** Claude's shells run in Andreas's zellij and have its variables. On
 2026-12-26 and 27 random walks of two reviews pressed `S`, the send key, and pasted test text into at least one
@@ -53,7 +55,7 @@ real pane. Every probe, test run, `ci`, `red` and `stress` is started without `Z
 `KITTY_*` (`env -u …`), and every brief says so. The story tests-reach-no-real-pane (the session of release 5)
 makes `xtask` do it.
 
-**Next, in order** (none waits for an answer), after those above: room-for-pictures, formula-svg, formula-bitmaps, mathematics (the first
+**Next, in order** (none waits for an answer), after those above: room-for-pictures, formula-bitmaps, mathematics (the first
 picture a reader sees; stress, and Andreas's look in kitty and zellij), formula-in-a-paragraph,
 inline-formulas, images-in-the-terminal, mermaid-as-pictures; then the mutants of the milestone. The other
 parts of 0.4 are core 6 (the technical debt), tui 10 and tui 13. Each story is adjusted against the code
@@ -84,6 +86,8 @@ What was decided is in each story. If 0.4 is to be shorter, formula-in-a-paragra
 * **One full build at a time over all sessions**, by message. None is started under
   120 GB free, 60 GB are kept; a build folder with the whole viewer is 55 to 60 GB, one of `red` up to 114: delete
   it when a worktree is idle.
+* A worktree gets the name of its story or join, and a script stops when making it fails: on 2026-12-27 a chain of commands
+  went on in another session's folder and merged into its branch.
 * `main` is merged in before the `ci`, never rebased. Two finished stories may share a
   branch and a `ci`.
 * pathlamp-core and pathlamp-tui are tested with both `-p` in one command.

@@ -16,11 +16,14 @@ so that Python and YAML are shown as they are.
 
 ## Acceptance criteria
 
-- [ ] A fence, an indented block of code and a `math` fence behind a byte order mark have the
+- [x] A fence, an indented block of code and a `math` fence behind a byte order mark have the
       indent they have without it, in the rendered view and with `render`.
-- [ ] What is copied from such a block is what is written, without the mark.
+- [x] What is copied from the code of such a block has its indent. (That the first line of a file is copied with the mark is
+      [first-line-copied-without-its-mark](first-line-copied-without-its-mark.md).)
 
 ## Execution notes
 
 * **Crates:** pathlamp-layout.
 * **Split roles** (P100). **Points:** 1. **Model:** sonnet, both.
+
+**Verified 2026-12-27:** 1 red commit proven (10 tests): fences, indented blocks, `math` and code in a list, in both views, in `render` and copied. Full `ci` of the five joined (10daff0e): passed, 12,811 tests.

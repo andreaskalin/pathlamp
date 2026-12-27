@@ -12,6 +12,8 @@ use pathlamp_core::Session;
 use pathlamp_core::jobs::handle_job;
 use pathlamp_core::wire::{encode, handle_line};
 use pathlamp_layout::Glyphs;
+use pathlamp_platform::signals::{Signal, before_an_end_by, is_ending, wait_for_an_end};
+use pathlamp_platform::spawn::end_listed;
 use pathlamp_rpc::lines::{Line, read_bounded_line, request_too_large_response};
 use pathlamp_term::{Background, ColorMode, GlyphSet, Overrides, lifecycle};
 use pathlamp_text::sanitise;
@@ -382,7 +384,28 @@ fn generate_file(kind: &str) -> ExitCode {
     exit_code(io::stdout().write_all(&text).map(|()| 0))
 }
 
+/// What is left to do when it is dropped, however pathlamp comes to its own
+/// end: ends the gits that still run, and lets a signal that came before
+/// end the process. A signal that ends it ends the gits too ([`run`],
+/// [`serve::run`], [`viewer::run`]).
+struct AtTheEnd;
+
+impl Drop for AtTheEnd {
+    fn drop(&mut self) {
+        end_listed();
+        wait_for_an_end();
+    }
+}
+
+/// The last work before a signal ends `run` or `serve`.
+pub fn before_a_signal_ends_us() {
+    #[cfg(debug_assertions)]
+    debug_hooks::slow_end();
+    end_listed();
+}
+
 fn main() -> ExitCode {
+    let _at_the_end = AtTheEnd;
     lifecycle::caught_panics(pathlamp_markdown::is_parsing);
     #[cfg(debug_assertions)]
     if let Some(code) = debug_hooks::run() {
@@ -659,6 +682,10 @@ pub fn tell_left_out(session: &mut Session) {
 }
 
 fn run(args: RunArgs) -> io::Result<i32> {
+    // Its caller sees it ended by the signal itself, as without this. When no
+    // thread can be started for it, the signals end it as ever.
+    let signals = [Signal::Int, Signal::Term, Signal::Hup];
+    let _ = before_an_end_by(&signals, before_a_signal_ends_us);
     if args.batch {
         if args.command.is_some() || args.json.is_some() || args.raw {
             return usage("--batch takes no command, parameters, --json or --raw");
@@ -841,6 +868,9 @@ fn batch() -> io::Result<i32> {
             }
             Line::Complete => {}
         }
+        if is_ending() {
+            return Ok(0);
+        }
         if line.iter().all(u8::is_ascii_whitespace) {
             continue;
         }
@@ -884,7 +914,9 @@ fn write_text(out: &mut impl Write, text: &str) -> io::Result<()> {
 ///   0; if it is `main` the main thread panics.
 ///
 /// With `PATHLAMP_DEBUG_PARSER_PANICS_ON` set the program runs as ever, but
-/// the markdown parser panics on each text that has its value in it.
+/// the markdown parser panics on each text that has its value in it. With
+/// `PATHLAMP_DEBUG_SLOW_END` set, the last work before a signal ends `run`
+/// or `serve` takes so many milliseconds longer.
 ///
 /// `--no-query` may come with either. The viewer (tui milestone 1)
 /// brings the real full-screen mode and may retire `--debug-hold`.
@@ -924,6 +956,14 @@ mod debug_hooks {
                 Some(parse_panic(then.to_str().unwrap_or_default()))
             }
             _ => None,
+        }
+    }
+
+    /// Waits as long as `PATHLAMP_DEBUG_SLOW_END` says.
+    pub fn slow_end() {
+        let slow = std::env::var("PATHLAMP_DEBUG_SLOW_END").ok();
+        if let Some(slow) = slow.and_then(|slow| slow.parse().ok()) {
+            std::thread::sleep(std::time::Duration::from_millis(slow));
         }
     }
 

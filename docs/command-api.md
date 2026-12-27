@@ -94,7 +94,7 @@ Error:
 | 1002 | Nothing to do: empty history, no match, no selection |
 | 1003 | Not permitted: outside the root, binary file, read-only |
 | 1004 | Unavailable: capability or tool missing |
-| 1005 | Cancelled or timed out |
+| 1005 | Cancelled or timed out. A git that gets no further is ended, and its job fails with `git.timeout` |
 | 1006 | No client attached (a view command in a session without a client) |
 | 1007 | Check failed: a lint or validation found problems; `data` lists them |
 

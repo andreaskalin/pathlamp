@@ -11,12 +11,19 @@
 //! space that stands for a line ending, are put together. Of any other, one
 //! with a tab, a control character or a mark after markup, nothing is said
 //! ([`size`] and [`lines`] give `None`): it is laid out to be measured.
+//!
+//! Most cells of a table are one text that is so and is in the source as it
+//! stands. When such a cell goes on one line it is drawn from its units here
+//! too ([`written`]), without a builder of its own.
 
+use crate::Run;
 use crate::builder::Builder;
-use crate::inline::{Shows, parts};
+use crate::inline::{Part, Shows, parts};
+use crate::map::{self, push_unit};
 use crate::wrap::is_space;
 use pathlamp_model::Span;
 use pathlamp_text::{LineUnit, WidthOptions, joins, line_units};
+use std::slice;
 
 /// The size of a cell on one line, a line ending in it a space.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -169,6 +176,70 @@ impl<'s> Lines<'s> {
     }
 }
 
+/// A cell that is empty or one text of one class, which is in the source as
+/// it stands and all shown as itself, on one line.
+pub(crate) struct Written<'s> {
+    /// Its text; `None` for an empty one.
+    part: Option<Part<'s>>,
+    /// Its display width.
+    pub width: usize,
+}
+
+/// The cell `spans` of the document text `text`, laid out with the options of
+/// `b`, if it is a [`Written`] one.
+pub(crate) fn written<'s>(b: &Builder<'_>, text: &str, spans: &'s [Span]) -> Option<Written<'s>> {
+    let mut all = 0;
+    let mut part = None;
+    parts(spans, b.joins_lines(), &mut |next| {
+        all += 1;
+        part = Some(next);
+    });
+    if all > 1 || part.as_ref().is_some_and(|part| !part.is_written(text)) {
+        return None;
+    }
+    let mut width = 0;
+    let mut one_line = true;
+    let whole = units(b, spans, &mut |unit| match unit {
+        Unit::Plain(run) => width += run.len(),
+        Unit::Grapheme(_, cells) => width += cells,
+        Unit::End => one_line = false,
+    });
+    (whole && one_line).then_some(Written { part, width })
+}
+
+impl Written<'_> {
+    /// Adds the cell to the `runs` and the `units` of a line, from column
+    /// `col` of it on: what its layout has, without the builder for it.
+    pub fn add_to(
+        &self,
+        b: &Builder<'_>,
+        col: usize,
+        runs: &mut Vec<Run>,
+        units: &mut Vec<map::Unit>,
+    ) {
+        let Some(part) = self.part.as_ref().filter(|part| !part.span.text.is_empty()) else {
+            return;
+        };
+        runs.push(Run {
+            text: part.span.text.clone(),
+            class: part.style.class.to_string(),
+            link: part.style.link.map(str::to_string),
+            style: None,
+        });
+        let (mut col, mut at) = (col, part.span.source.start.offset);
+        self::units(b, slice::from_ref(part.span), &mut |unit| {
+            let unit = match unit {
+                Unit::Plain(run) => map::Unit::stretch(col, at..at + run.len()),
+                Unit::Grapheme(g, width) => map::Unit::single(col, width, Some(at..at + g.len())),
+                Unit::End => return,
+            };
+            col += unit.width;
+            at = unit.source.as_ref().map_or(at, |source| source.end);
+            push_unit(units, unit);
+        });
+    }
+}
+
 /// What a cell is made of.
 enum Unit<'s> {
     /// A run of printable ASCII, a unit for each byte.
@@ -243,7 +314,7 @@ impl<'s> Units<'s, '_> {
 mod tests {
     use super::*;
     use crate::LayoutOptions;
-    use crate::table::{laid_out_size, wrap_cell};
+    use crate::table::{laid_out_size, render_cell, wrap_cell};
     use pathlamp_model::SpanKind;
     use pathlamp_text::{AmbiguousWidth, Pos, Range, TextStore};
     use proptest::prelude::*;
@@ -384,6 +455,76 @@ mod tests {
         assert_eq!(both_lines(&spans, 5, &LayoutOptions::default()), (None, 1));
     }
 
+    /// The runs and the units of a cell, and its width.
+    type Drawn = (Vec<Run>, Vec<map::Unit>, usize);
+
+    /// The cell `spans` of the document `source` from column 3 on, drawn as it
+    /// is written and as it is laid out.
+    fn both_drawn(source: &str, spans: &[Span], options: &LayoutOptions) -> (Option<Drawn>, Drawn) {
+        let store = TextStore::from_bytes(source.as_bytes());
+        let b = Builder::new(&store, options.clone(), 80);
+        let written = written(&b, source, spans).map(|cell| {
+            let (mut runs, mut units) = (Vec::new(), Vec::new());
+            cell.add_to(&b, 3, &mut runs, &mut units);
+            (runs, units, cell.width)
+        });
+        let mut laid_out = render_cell(&b, source, "b1", spans);
+        laid_out.units.iter_mut().for_each(|unit| unit.col += 3);
+        (written, (laid_out.runs, laid_out.units, laid_out.width))
+    }
+
+    /// The text `shown` of all of a source of `bytes` bytes.
+    fn shown_for(shown: &str, bytes: usize) -> Span {
+        let mut span = placed(text(shown), 0);
+        span.source.end.offset = bytes;
+        span
+    }
+
+    /// `span` for the source from offset `at` on, as long as its text.
+    fn placed(mut span: Span, at: usize) -> Span {
+        span.source.start.offset = at;
+        span.source.end.offset = at + span.text.len();
+        span
+    }
+
+    #[test]
+    fn a_text_as_it_is_in_the_source_is_drawn_as_it_is_laid_out() {
+        for cell in [
+            "some words",
+            "x",
+            "  spaced  ",
+            "två smörgåsar",
+            "日本\u{3000}語 a\u{308}b x\u{1100}yz",
+            "\u{200b}",
+        ] {
+            let source = format!("ab{cell}");
+            for kind in [SpanKind::Text, SpanKind::Link] {
+                let spans = [placed(span(kind, cell), 2)];
+                let (written, laid_out) = both_drawn(&source, &spans, &LayoutOptions::default());
+                assert_eq!(written, Some(laid_out), "{cell:?}");
+            }
+        }
+        let (written, laid_out) = both_drawn("", &[], &LayoutOptions::default());
+        assert_eq!(written, Some(laid_out));
+    }
+
+    #[test]
+    fn what_is_not_one_text_as_it_is_in_the_source_is_not_drawn_as_written() {
+        let hard = Span::line_break(NOWHERE, true);
+        for (source, spans) in [
+            ("a\tb", vec![placed(text("a\tb"), 0)]),
+            ("a\x1bb", vec![placed(text("a\x1bb"), 0)]),
+            ("a\nb", vec![placed(text("a\nb"), 0)]),
+            ("&amp;", vec![shown_for("&", 5)]),
+            ("\\*", vec![shown_for("*", 2)]),
+            ("ab", vec![placed(text("a"), 0), placed(text("b"), 1)]),
+            ("  ", vec![hard]),
+        ] {
+            let (written, _) = both_drawn(source, &spans, &LayoutOptions::default());
+            assert_eq!(written, None, "{source:?}");
+        }
+    }
+
     /// Text of which some joins what is before or after it, some is not
     /// shown as itself, and most neither.
     fn atoms() -> impl Strategy<Value = String> {
@@ -473,6 +614,16 @@ mod tests {
         ) {
             let (counted, laid_out) = both_lines(&spans, room, &options);
             prop_assert_eq!(counted.unwrap_or(laid_out), laid_out);
+        }
+
+        #[test]
+        fn a_cell_drawn_as_written_is_the_one_laid_out(
+            cell in atoms(),
+            options in any_options(),
+        ) {
+            let spans = [placed(text(&cell), 1)];
+            let (written, laid_out) = both_drawn(&format!("-{cell}"), &spans, &options);
+            prop_assert_eq!(written.as_ref().unwrap_or(&laid_out), &laid_out);
         }
     }
 }

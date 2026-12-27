@@ -9,7 +9,9 @@
 //! signals; not on Windows) is turned into a `session.close` command,
 //! like one received over the socket. Then the
 //! socket stops accepting, the responses still owed are written, the
-//! socket file is removed and the process exits 0.
+//! socket file is removed and the process exits 0. SIGHUP and SIGINT end
+//! the process themselves; only the gits that still run are ended before
+//! that.
 
 use std::io;
 use std::str::FromStr;
@@ -53,6 +55,10 @@ pub fn run(session_name: Option<String>, size: Size) -> io::Result<i32> {
         Ok(signals) => signals,
         Err(error) => return fail(&error),
     };
+    let ends = [Signal::Hup, Signal::Int];
+    if let Err(error) = signals::before_an_end_by(&ends, crate::before_a_signal_ends_us) {
+        return fail(&error);
+    }
     let caps = detect(&|_| None, &Overrides::default()).caps;
     let mut session = term_commands::loop_session();
     crate::tell_left_out(&mut session);
