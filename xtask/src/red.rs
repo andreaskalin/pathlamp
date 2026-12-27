@@ -21,7 +21,7 @@
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
 
-use crate::chosen::{Change, Choice, choose};
+use crate::chosen::{Change, Choice, Status, choose};
 use crate::tempguard::{self, PrivateTemp};
 use crate::workspace::{Package, packages_in, targets_in, touched_packages, workspace_metadata};
 
@@ -389,7 +389,11 @@ fn chosen_tests(root: &Path, checkout: &Path, sha: &str) -> Result<(Vec<Package>
     let changes: Vec<Change> = files
         .into_iter()
         .map(|file| Change {
-            deleted: checkout.join(&file).symlink_metadata().is_err(),
+            status: if checkout.join(&file).symlink_metadata().is_err() {
+                Status::Deleted
+            } else {
+                Status::Changed
+            },
             file,
         })
         .collect();

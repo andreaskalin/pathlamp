@@ -11,7 +11,15 @@ use crate::workspace::{Package, Target, owner};
 pub struct Change {
     /// Relative to the workspace root.
     pub file: String,
-    pub deleted: bool,
+    pub status: Status,
+}
+
+/// What a commit does to a file. A move is a deletion and an addition.
+#[derive(Clone, Copy, PartialEq)]
+pub enum Status {
+    Added,
+    Changed,
+    Deleted,
 }
 
 /// The test programs chosen.
@@ -77,7 +85,7 @@ pub fn choose(changes: &[Change], packages: &[Package], targets: &[Target]) -> C
         if away && (markdown || in_regressions(file)) {
             continue;
         }
-        if change.deleted
+        if change.status == Status::Deleted
             || (in_src || in_tests) && is_recorded(file)
             || !in_src && tests.is_empty()
         {
@@ -143,6 +151,29 @@ mod tests {
 
     /// The same, and whether `a`'s doc tests run.
     fn chosen(files: &[(&str, bool)]) -> (Vec<&'static str>, bool) {
+        let files: Vec<_> = files
+            .iter()
+            .map(|&(file, deleted)| {
+                let status = if deleted {
+                    Status::Deleted
+                } else {
+                    Status::Changed
+                };
+                (file, status)
+            })
+            .collect();
+        choice_of(&files)
+    }
+
+    /// The names of `a`'s targets that run when `added` are new and
+    /// `changed` change.
+    fn adding(added: &[&str], changed: &[&str]) -> Vec<&'static str> {
+        let added = added.iter().map(|&file| (file, Status::Added));
+        let changed = changed.iter().map(|&file| (file, Status::Changed));
+        choice_of(&added.chain(changed).collect::<Vec<_>>()).0
+    }
+
+    fn choice_of(files: &[(&str, Status)]) -> (Vec<&'static str>, bool) {
         let packages = [Package {
             name: "a".into(),
             dir: "crates/a".into(),
@@ -156,9 +187,9 @@ mod tests {
         });
         let changes: Vec<Change> = files
             .iter()
-            .map(|&(file, deleted)| Change {
+            .map(|&(file, status)| Change {
                 file: format!("crates/a/{file}"),
-                deleted,
+                status,
             })
             .collect();
         let choice = choose(&changes, &packages, &targets);
@@ -249,6 +280,17 @@ mod tests {
             ran_of(&[("README.md", false), ("tests/one.rs", false)]),
             ["one"]
         );
+    }
+
+    #[test]
+    fn an_added_helper_beside_a_test_chooses_nothing_of_its_own() {
+        for added in [
+            "tests/common/mod.rs",
+            "tests/data/new.txt",
+            "tests/snapshots/a.snap",
+        ] {
+            assert_eq!(adding(&[added], &["tests/one.rs"]), ["one"], "{added}");
+        }
     }
 
     #[test]
