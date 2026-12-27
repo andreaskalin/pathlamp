@@ -20,9 +20,13 @@ so that a file of the project's cannot hold my question, or leave a git behind.
     on a slow disk, since every read that ends is followed by work; one that waits for a pipe gets none. pathlamp-platform
     reads it for the program that was started (Linux: `/proc`; macOS: the system's call for it). Where the system does not
     tell, there is no such limit; Windows has no pipes in a directory.
-  * **A git that has a child running is not cut off:** the project names no program, so it is one of the reader's own (Git LFS, a
-    filter). The time counts from its end. The time on the processor is that of all threads of git, in nanoseconds
-    (`/proc/<pid>/task/*/schedstat`): the ticks of `stat` show nothing for a git that has worked for 2 ms.
+  * **While git has a child running the limit is 10 minutes** without time on the processor for git itself: the project names no program,
+    so it is one of the reader's own (Git LFS, a filter), which may take its time. When it ends, the 30 seconds count from there. Not
+    without end: a filter that stays running (`filter.<name>.process`, as Git LFS sets itself up) lives as long as git does, and a project
+    can ask for it by an attribute and have a pipe beside it.
+  * The time on the processor is that of all threads of git, in nanoseconds (`/proc/<pid>/task/*/schedstat`): the ticks of `stat` show
+    nothing for a git that has worked for 2 ms.
+  * `run` ends by the signal itself, as now (a shell shows 130), and a signal that was ignored from the start stays so (`nohup`).
   * The error is 1005, `git.timeout`: it says how long git was waited for, and that a file of the project may be a pipe. Beforehand
     nothing is looked for: git reads `.gitattributes` and `.gitignore` in every directory.
   * **The change marks** say nothing, as with their other errors, and do not ask about that work tree again until a git
