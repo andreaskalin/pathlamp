@@ -1615,9 +1615,12 @@ pub(super) fn open_document<'a>(open: &'a Open, path: &str) -> Option<&'a Docume
 }
 
 /// Like [`resolve`], but the path of a document that is open is that
-/// document, whatever became of its file, and a path that cannot be
+/// document (never the file `./-` for `-`), whatever became of its file, and a path that cannot be
 /// resolved stays as given.
 pub(super) fn resolve_lenient(open: &Open, path: &str) -> String {
+    if names_stdin(path) {
+        return STDIN.to_owned();
+    }
     [path.to_owned(), absolute(path)]
         .into_iter()
         .find(|own| open.get(own).is_some())

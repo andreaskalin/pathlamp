@@ -193,7 +193,7 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              `doc.close`, it is recorded as an entry of its own first. `-` \
              is standard input, opened as `doc.open` opens it: a position \
              beyond what has arrived is error -32602 \
-             `nav.invalid_position`. So is a pipe. The path of an open document that is \
+             `nav.invalid_position`. A pipe is opened so too. The path of an open document that is \
              no file (a results list, the help, what a git command made) \
              is that document, as to `doc.open`. Returns the location.",
         ),
