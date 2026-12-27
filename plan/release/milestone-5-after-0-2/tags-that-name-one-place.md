@@ -9,7 +9,7 @@ so that no `tags` file can hold the viewer.
 * **Found 2026-12-27** by the second look at tags-and-ignores-in-bounds; older and far worse before that story. 200 tags of
   one name that spell the same file differently (`one.c`, `./one.c`, `././one.c`) each go through the same long line: with
   8 MiB of `xhelper ` on it `sym.definition` took 3.9 s, with `éhelper ` 6.2 s, on the main loop.
-* **Proposed:** compare places by their canonical path, line and column (`locate`, pathlamp-core's providers), after
+* **Settled 2026-12-27:** compare places by their canonical path, line and column (`locate`, pathlamp-core's providers), after
   `canonical_under`, and go through a line once for each name.
 * Beside it: `costly_wildcards` in pathlamp-fs's `rules.rs` counts one star too few for `\**/`; harmless, mend it here.
 

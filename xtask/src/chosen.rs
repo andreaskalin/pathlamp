@@ -218,6 +218,7 @@ mod tests {
             name: name.into(),
             kind: kind.into(),
             src: format!("crates/a/{src}").into(),
+            tested: true,
         });
         let changes: Vec<Change> = files
             .iter()
@@ -386,6 +387,7 @@ mod tests {
             name: name.into(),
             kind: kind.into(),
             src: format!("crates/a/{src}").into(),
+            tested: true,
         });
         let changes = [
             ("crates/a/tests/show.rs", Status::Added),

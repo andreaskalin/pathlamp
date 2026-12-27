@@ -1,6 +1,6 @@
 # Notes of milestone 6: diagrams, mathematics and images
 
-## Where the work is (2026-12-27, 10:58 UTC)
+## Where the work is (2026-12-27, 15:03 UTC)
 
 Written so that a fresh session can go on from here.
 
@@ -13,41 +13,30 @@ merging into local `main` goes on. Andreas travels: demos are collected for him.
 **Done and on `main`:** drawing-study, diagram-text-crate, picture-capability,
 picture-output (not called by the viewer yet), mermaid-diagrams,
 markdown-as-written, format-choice-kept, diagram-arrows, mermaid-copy,
-mermaid-source, markdown-source-colours, formulas-in-the-model.
+mermaid-source, markdown-source-colours, formulas-in-the-model,
+tex-colours. In release 5, by this session: parser-panic-ends-nothing, red-builds-what-it-runs.
 
-**The order now** (agreed with the orchestrating session, since the machine was overloaded, 156 on 32 CPUs):
-the patch and parser-panic-ends-nothing first, then deep-line-costs-little, then tex-colours and
-pictures-in-the-viewer. At most two agents that build at a time, each with `-j 6`, 6 test threads and one
-cargo command at a time; no conclusion from a test of time under load.
+**Limits on the machine** (agreed with the orchestrating session): at most two agents that build at a time, each with
+`-j 6`, 6 test threads and one cargo command at a time; nothing heavy while anybody's full `ci` runs; no conclusion
+from a test of time under load; a paused worktree keeps no build folder. A red check needs no turn any more.
 
-**In progress for the patch 0.2.1:** branch `patch-021-markdown` in `../pathlamp-wt/patch-021`, from
-`release-0.2.1` (`f47b48d3`), which belongs to the orchestrating session. It goes before all else here. A table
-of very many missing cells: 94c044d9 and 57341b9b from `main`, and a limit of 500,000 missing cells for a
-document; the table past it is text, with a notice. At most 16 marks of containers on a line: with 32, files of
-1 MB ran out of 8 GB in 22 of 156 runs, with 16 in none. `622897a6` and `ef158adb` do not compile alone
-(`65488c8a` repairs them); neither is a red commit. `red` 13 of 13. The opus review says **not to be joined
-yet**: a table past the limit could lose cells, or become a heading without a notice, and a complete table with
-very many lines after it was text. Their red commit is `82588c96`; the implementer tests the mend. Then: the
-notice on a reload, true words in the changelog, a long random run (every word of the source is shown), the
-large measurements, a second look by the reviewer (`../pathlamp-wt/patch-review`, `-base`), `red` for new ones.
-Then the orchestrating session joins it, takes e4c0acec (CSV) itself and runs the `ci`. Accepted: a list
-indented by four columns stops at level 8, and nothing is lost. A link definition, `---` and a table without
-empty lines between lose cells in 0.2.x, not in `main`: left alone. Very short lines take 1 GB for 300 kB in
-0.2.x and 184 MB in `main`: the notice does not claim it.
+**Done for the patch 0.2.1:** branch `patch-021-markdown`, tip `4a557bd4`, given to the orchestrating session,
+which has joined it to `release-0.2.1` with six commits more of table-of-missing-cells, and runs the `ci`. The branch and `../pathlamp-wt/patch-021`
+stay until 0.2.1 is published, without a build folder. A document whose tables miss more than 500,000 cells is
+shown whole as its source, with a notice: a longer mend that kept the table as a paragraph lost cells once and
+was given up for less code. At most 16 marks on a line, two columns of indent counting as one. `red` 16 of 16,
+two opus reviews ("join it"), all 73 hostile files end under 8 GB (3.9 GB at most, for 1 MB). `622897a6` and
+`ef158adb` do not compile alone, and `0337c3f0` has a failing test. Left alone there: a link definition, `---` and a
+table without empty lines between lose cells in 0.2.x, not in `main`.
 
-**Waits for its `ci`: parser-panic-ends-nothing** (3 pts, release 5, done by this session),
-`../pathlamp-wt/parser-net`, `361e7bb2` with `main` merged in. Reviewed ("merge"), its four findings mended and
-that diff read, 6.8 million random texts against `main`, all suites passed. `red` 10 of 10, and the four new ones
-(`58478feb`, `0102d0f5`, `ed67506c`, `ff5c7231`) run in `../pathlamp-wt/patch-red`, a worktree to delete
-afterwards. The turn comes after the `ci` of the session of release 5. Left as they are: labels that differ only in
-their odd white space are two labels now. After it **deep-line-costs-little** (release 5). Both come before any
-push of `main`.
+**In progress: deep-line-costs-little** (3 pts, release 5, done by this session; before any push of `main`),
+`../pathlamp-wt/deep-line`, tip `98028642`. At most 16 marks on a line whatever the indent, and 48 levels; the layout
+leaves text at least 8 columns. `red` 9 of 9; implemented, the diff read and approved; its implementer runs the last
+suites and measurements. Then `main` merged in, an opus review (its brief is written), mends, `ci`, merge.
 
-**Paused: tex-colours** (3 pts), `../pathlamp-wt/tex-colours`, tip `12201324` and two unit tests not committed.
-Contract, tests (`red` 4 of 4), implemented, the suites of core and tui passed, the diff read. The implementer waits
-to be woken: the binary's tests, clippy, the budget test three times, the measurements on a calm machine. Then an
-opus review with random walks against `main` (the painting of all code changed), `red` for `c7ca7cde`, `main`
-merged in, `ci`. A paused worktree keeps no build folder.
+**In progress: tex-colours-in-render** (1 pt), `../pathlamp-wt/tex-render`: `pathlamp render --color` gives formulas none
+of the colours of the viewer; found by the demo, after the merge of tex-colours. Since 15:00 an opus test writer, then
+a sonnet implementer.
 
 **Paused: pictures-in-the-viewer** (5 pts), `../pathlamp-wt/pictures-view`, tip `2b6fc4d0`. `red` 11 of 11, the
 opus review says merge, its three findings are mended and that diff is read: a signal from outside waits for
@@ -101,6 +90,12 @@ What was decided is in each story. If 0.4 is to be shorter, formula-in-a-paragra
 * What reviews have taught: no merge while one runs; a mend of a wait, a lock or a place
   is reviewed again; the tests of one story can hold the old rule of another, which
   shows only when they are run together.
+* The local `ci` does not run the tests of the build without default features, GitHub's does: tests of symbols,
+  outline or callers are run once with `--no-default-features`, or begin with a look at `cfg!(feature = "tree-sitter")`.
+  The same will hold for the feature `pictures`.
+* A mend that is taken to a patch is taken with its whole story branch (`git log <merge>^1..<merge>^2`), or it
+  is said what is left out and why. Two commits of table-of-missing-cells went to 0.2.1 without the ones that let
+  a short row move sideways with its header; only the `ci` of the release found it.
 
 **Demos that wait for Andreas** (outside git, the orchestrating session has the list):
 larger arrows and the light theme; `=` and its memory; copying a diagram; a

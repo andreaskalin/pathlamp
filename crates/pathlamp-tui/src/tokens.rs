@@ -1,16 +1,17 @@
-//! Token colours: the code of the document shown, each token in its
-//! class's style from the theme.
+//! Token colours: the code of the document shown, and the TeX of its
+//! formulas, each token in its class's style from the theme.
 //!
 //! The core highlights as a job (`Session::highlight`) and publishes
 //! each chunk's token spans as `doc.progressed`. The client subscribes
 //! to the session's `doc.*` events inside the process, and after each
 //! dispatch [`refresh`] takes what has arrived and keeps the spans of
-//! the documents it holds; [`paint`] maps them to cells through the
+//! the documents it holds; [`Colours`] maps them to cells through the
 //! layout's position map, as search marks are, so only cells that show
-//! a token's bytes change: never a frame, a gutter or prose. A token's
-//! style replaces the code's own on its cells; the cursor line's
-//! overlay stays, and search marks, the selection and the column cursor
-//! are painted after it. Nothing waits for the job: a document is shown
+//! a token's bytes change: never a frame, a gutter or prose. The renderer
+//! draws each run in them: a token's style replaces the run's own on its
+//! cells, and in a link has the link's underline; the focus and the cursor
+//! line's overlay are over it, and hints, search marks, the selection and the
+//! column cursor are drawn after it. Nothing waits for the job: a document is shown
 //! at once without colour, and a chunk colours its rows at the next
 //! frame after it arrives, where the client's diff writes only the rows
 //! that changed.
@@ -19,8 +20,7 @@
 //! the same places in the file, so the spans held are good for both views,
 //! and one job is. It has the look of all else that is rendered too, off
 //! the markdown document ([`pathlamp_core::written_pieces`]): [`Colours`]
-//! has both for the source on the screen, and the renderer draws each run
-//! in them, before a hint is drawn on it.
+//! has both for the source on the screen.
 //!
 //! **Waking the loop.** A chunk is published on the job's worker
 //! thread, and the loop sleeps until an event comes. [`listen`] starts
@@ -56,13 +56,13 @@ use pathlamp_core::Session;
 use pathlamp_core::command::Event as Published;
 use pathlamp_core::runtime::Event;
 use pathlamp_core::written_pieces;
-use pathlamp_layout::{Cell, PositionMap};
+use pathlamp_layout::Cell;
 use pathlamp_theme::Style;
-use ratatui::buffer::{self, Buffer};
+use ratatui::buffer;
 use serde_json::Value;
 
 use crate::EventLoop;
-use crate::style::{cell_style, overlaid};
+use crate::style::cell_style;
 use crate::view::ViewState;
 
 /// How many documents' spans are kept: the ones shown most recently.
@@ -403,11 +403,11 @@ pub(crate) fn listen(event_loop: &mut EventLoop) {
     });
 }
 
-/// The token spans held of the document in the area, with the style of each
-/// class.
+/// The token spans held of the document in the area, with the styles of each
+/// class: of text, and of text in a link.
 struct Styled<'v> {
     held: &'v Held,
-    styles: Vec<Style>,
+    styles: Vec<[Style; 2]>,
 }
 
 impl<'v> Styled<'v> {
@@ -418,93 +418,73 @@ impl<'v> Styled<'v> {
             Some(held.path.as_str()) == area.path.as_deref()
                 && Some(held.revision) == area.revision()
         })?;
-        let classes = tokens.classes.iter();
+        let styles = |class: &String| [false, true].map(|link| view.theme.resolve_run(class, link));
         (!held.chunks.is_empty()).then(|| Styled {
             held,
-            styles: classes.map(|class| view.theme.resolve(class)).collect(),
+            styles: tokens.classes.iter().map(styles).collect(),
         })
     }
 
-    fn at(&self, offset: usize) -> Option<Style> {
-        Some(self.styles[self.held.class_at(offset)?])
+    fn at(&self, offset: usize, linked: bool) -> Option<Style> {
+        Some(self.styles[self.held.class_at(offset)?][usize::from(linked)])
     }
 }
 
-/// The colours of markdown shown as it is written, for the source on the
+/// The colours of the document in the area that are not of its runs: those of
+/// its tokens, and of markdown shown as it is written, for the source on the
 /// screen.
 pub(crate) struct Colours<'v> {
-    map: &'v PositionMap,
-    /// The pieces that are not plain, in the order of the text and apart.
+    view: &'v ViewState,
+    /// The pieces of markdown as it is written that are not plain, in the
+    /// order of the text and apart.
     pieces: Vec<(Range<usize>, Style)>,
     tokens: Option<Styled<'v>>,
 }
 
 impl<'v> Colours<'v> {
-    /// `None` where the area shows something else, and for a client that
-    /// draws no colours.
+    /// `None` where there are none.
     pub(crate) fn of(view: &'v ViewState) -> Option<Colours<'v>> {
-        let area = view.area();
-        if !area.written || !view.tokens.coloured {
-            return None;
-        }
-        let document = &area.other.as_ref()?.document;
-        let shown = crate::search_marks::area_source(view).into_iter();
-        let pieces = shown.flat_map(|source| written_pieces(document, source));
-        let styled = pieces.map(|piece| {
-            let style = view.theme.resolve_run(&piece.class, piece.linked);
-            (piece.bytes, style)
-        });
-        Some(Colours {
-            map: &area.layout.map,
-            pieces: styled.collect(),
-            tokens: Styled::of(view),
+        let tokens = Styled::of(view);
+        let pieces = written_styles(view);
+        (tokens.is_some() || !pieces.is_empty()).then_some(Colours {
+            view,
+            pieces,
+            tokens,
         })
     }
 
     /// The style of what the column `col` of the layout line `line` shows,
-    /// if it is not plain.
-    pub(crate) fn at(&self, line: usize, col: usize) -> Option<Style> {
-        let offset = self.map.to_source(Cell { line, col })?;
-        let token = self.tokens.as_ref().and_then(|tokens| tokens.at(offset));
-        token.or_else(|| {
-            let after = self.pieces.partition_point(|(at, _)| at.start <= offset);
-            let (at, style) = self.pieces.get(after.checked_sub(1)?)?;
-            (offset < at.end).then_some(*style)
-        })
+    /// which is in a link if it is `linked`; `None` if it is the run's.
+    pub(crate) fn at(&self, line: usize, col: usize, linked: bool) -> Option<Style> {
+        let area = self.view.area();
+        let offset = area.layout.map.to_source(Cell { line, col })?;
+        let token = self.tokens.as_ref();
+        if let Some(style) = token.and_then(|tokens| tokens.at(offset, linked)) {
+            // The code of a drawn diagram is not in its cells.
+            return (!area.is_drawn(line)).then_some(style);
+        }
+        let after = self.pieces.partition_point(|(at, _)| at.start <= offset);
+        let (at, style) = self.pieces.get(after.checked_sub(1)?)?;
+        (offset < at.end).then_some(*style)
     }
 }
 
-/// Colours the code of the document rows already in `buffer`: the
-/// document starts at column `left`, `rows` rows from row 0.
-pub(crate) fn paint(view: &ViewState, buffer: &mut Buffer, left: u16, rows: u16) {
+/// The pieces of markdown shown as it is written, with their styles. None
+/// where the area shows something else, and for a client that draws no
+/// colours.
+fn written_styles(view: &ViewState) -> Vec<(Range<usize>, Style)> {
     let area = view.area();
-    // Markdown as it is written is drawn in its colours.
-    if area.written {
-        return;
-    }
-    let Some(tokens) = Styled::of(view) else {
-        return;
+    let other = area.other.as_ref();
+    let Some(other) = other.filter(|_| area.written && view.tokens.coloured) else {
+        return Vec::new();
     };
-    let overlay = view.theme.resolve("cursor.line");
-    crate::search_marks::paint_source(
-        view,
-        buffer,
-        left,
-        rows,
-        |line, offset| {
-            let style = tokens.at(offset)?;
-            // The code of a drawn diagram is not in its cells.
-            if area.is_drawn(line) {
-                return None;
-            }
-            Some(if line == area.cursor {
-                overlaid(style, &overlay)
-            } else {
-                style
-            })
-        },
-        |cell, style| set_style(cell, &style),
-    );
+    let shown = crate::search_marks::area_source(view).into_iter();
+    let pieces = shown.flat_map(|source| written_pieces(&other.document, source));
+    let styled = pieces.map(|piece| {
+        let style = view.theme.resolve_run(&piece.class, piece.linked);
+        (piece.bytes, style)
+    });
+    styled.collect()
 }
 
 /// Draws `cell` in `style` and in nothing else.
@@ -521,6 +501,7 @@ mod tests {
 
     use super::*;
     use crate::Size;
+    use crate::style::overlaid;
     use crate::view::{render, text_lines};
 
     fn document(path: &str, lines: Range<usize>) -> Shown {

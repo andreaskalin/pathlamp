@@ -1347,3 +1347,480 @@ fn a_new_file_that_is_not_under_tests_runs_all_tests_beside_a_test() {
     ws.commit("red: a build script and a test");
     assert_ran("a new build script", ws.check_last(), &ALPHA_ALL);
 }
+
+// A check builds the test programs it runs, and beside them only what
+// one cargo command with their names builds (red-builds-what-it-runs).
+
+/// A package of [`Workspace::of`]: its name, what its manifest says
+/// beside that, and its files with their text.
+type Member<'a> = (&'a str, &'a str, &'a [(&'a str, &'a str)]);
+
+impl Workspace {
+    /// The marks of the test programs in the folder a check builds into.
+    /// A test program holds the names of its tests, wherever cargo puts
+    /// it; what `cargo check` writes and the binaries hold none.
+    fn built(&self) -> Vec<&'static str> {
+        self.built_in("build")
+    }
+
+    fn built_in(&self, folder: &str) -> Vec<&'static str> {
+        let mut programs = Vec::new();
+        let mut dirs = vec![self.0.path().join(folder)];
+        while let Some(dir) = dirs.pop() {
+            for entry in fs::read_dir(dir).into_iter().flatten() {
+                let path = entry.unwrap().path();
+                if path.is_dir() {
+                    dirs.push(path);
+                } else if path.extension().is_none_or(|e| e == "exe") {
+                    programs.push(fs::read(path).unwrap());
+                }
+            }
+        }
+        let mut marks: Vec<_> = EVERY_MARK
+            .into_iter()
+            .filter(|mark| {
+                let test = format!("{mark}_marks");
+                programs
+                    .iter()
+                    .any(|p| p.windows(test.len()).any(|part| part == test.as_bytes()))
+            })
+            .collect();
+        marks.sort();
+        marks
+    }
+
+    /// A workspace of `members`.
+    fn of(members: &[Member]) -> Self {
+        let tmp = tempfile::Builder::new()
+            .prefix("xtask-red-of-")
+            .tempdir()
+            .unwrap();
+        let ws = Workspace(tmp);
+        ws.git(&["init", "-q"]);
+        let names: Vec<_> = members
+            .iter()
+            .map(|(name, ..)| format!("\"crates/{name}\""))
+            .collect();
+        ws.write(
+            "Cargo.toml",
+            &format!(
+                "[workspace]\nmembers = [{}]\nresolver = \"3\"\n",
+                names.join(", ")
+            ),
+        );
+        ws.write(".gitignore", "target\nbuild\nran\n");
+        for (name, manifest, files) in members {
+            ws.write(
+                &format!("crates/{name}/Cargo.toml"),
+                &format!(
+                    "[package]\nname = \"{name}\"\nversion = \"0.1.0\"\nedition = \"2024\"\n\n{manifest}"
+                ),
+            );
+            for (file, text) in *files {
+                ws.write(&format!("crates/{name}/{file}"), text);
+            }
+        }
+        ws.commit("base");
+        ws
+    }
+
+    /// Commits `source` as the file `test` in a red commit, and checks it.
+    fn check_test(&self, test: &str, source: &str) -> Output {
+        self.write(test, source);
+        self.commit(&format!("red: {test}"));
+        self.red("HEAD~1..HEAD")
+    }
+}
+
+fn assert_red(out: &Output, test: &str) {
+    let report = text(out);
+    assert!(out.status.success(), "{report}");
+    assert!(report.contains("ok, failing tests:"), "{report}");
+    assert!(report.contains(&format!("    {test}\n")), "{report}");
+}
+
+/// The check says that the commit does not compile and shows cargo's
+/// line about `target`.
+fn assert_does_not_compile(out: &Output, target: &str) {
+    let report = text(out);
+    assert!(!out.status.success(), "{report}");
+    assert!(report.contains("FAILED: does not compile\n"), "{report}");
+    let line = format!("could not compile {target}");
+    assert!(report.contains(&line), "no `{line}` in\n{report}");
+    assert!(!report.contains(": ran "), "{report}");
+}
+
+#[test]
+fn a_target_that_is_not_chosen_and_does_not_compile_refuses_the_commit() {
+    const WRONG: &str = "fn main() {\n    let _: u32 = \"text\";\n}\n";
+    let wrong_test = "#[test]\nfn wrong() {\n    let _: u32 = \"text\";\n}\n";
+    for (file, source, target) in [
+        (
+            "crates/beta/tests/second_target.rs",
+            wrong_test,
+            "`beta` (test \"second_target\")",
+        ),
+        ("crates/beta/src/lib.rs", wrong_test, "`beta` (lib test)"),
+        (
+            "crates/beta/src/bin/program.rs",
+            WRONG,
+            "`beta` (bin \"program\"",
+        ),
+        (
+            "crates/beta/examples/shown.rs",
+            WRONG,
+            "`beta` (example \"shown\")",
+        ),
+        (
+            "crates/alpha/examples/shown.rs",
+            WRONG,
+            "`alpha` (example \"shown\")",
+        ),
+    ] {
+        let ws = Workspace::marked();
+        ws.write(file, source);
+        ws.commit("core: does not compile");
+        let (out, marks) = ws.check_change(&["crates/alpha/tests/first_target.rs"]);
+        assert_does_not_compile(&out, target);
+        assert!(marks.is_empty(), "{file} ran {marks:?}\n{}", text(&out));
+    }
+}
+
+#[test]
+fn a_commit_that_chooses_nothing_is_refused_before_anything_is_built() {
+    let ws = Workspace::marked();
+    let (out, marks) = ws.check_change(&["crates/alpha/README.md"]);
+    let report = text(&out);
+    assert!(!out.status.success(), "{report}");
+    assert!(
+        report.contains("changes no file that chooses a test"),
+        "{report}"
+    );
+    assert!(marks.is_empty(), "{marks:?}");
+    assert!(ws.built().is_empty(), "{:?}", ws.built());
+}
+
+#[test]
+fn allow_none_builds_nothing_and_goes_on_refusing_a_commit_that_is_not_red() {
+    let repo = Repo::new();
+    repo.commit("core: plain change", PASSING);
+    let out = repo.red(&["HEAD~1..HEAD", "--allow-none"]);
+    assert!(out.status.success(), "{}", text(&out));
+    assert!(text(&out).contains("no red: commit in"), "{}", text(&out));
+    assert!(!repo.0.path().join("build").exists());
+
+    repo.commit("red: passes", &format!("{PASSING}// changed\n"));
+    let out = repo.red(&["HEAD~1..HEAD", "--allow-none"]);
+    assert!(!out.status.success(), "{}", text(&out));
+    assert!(text(&out).contains("what was run passes"), "{}", text(&out));
+}
+
+/// The manifest says which targets cargo tests. Naming one on cargo's
+/// command line builds it whatever the manifest says.
+#[test]
+fn a_target_the_manifest_does_not_test_is_not_run() {
+    let ws = Workspace::of(&[(
+        "c",
+        "[[bin]]\nname = \"c\"\npath = \"src/main.rs\"\ntest = false\n",
+        &[("src/main.rs", NO_TESTS)],
+    )]);
+    let out = ws.check_test("crates/c/src/main.rs", C_MAIN);
+    let report = text(&out);
+    assert!(!out.status.success(), "{report}");
+    assert!(report.contains("no test program is built"), "{report}");
+    assert!(!report.contains("c_fails"), "{report}");
+}
+
+#[test]
+fn an_example_and_a_bench_that_the_manifest_tests_run_with_all_of_their_package() {
+    let ws = Workspace::of(&[(
+        "a",
+        "[[example]]\nname = \"shown\"\ntest = true\n\n[[bench]]\nname = \"timed\"\ntest = true\n",
+        &[
+            ("src/lib.rs", ADD),
+            (
+                "examples/shown.rs",
+                "fn main() {}\n\n#[test]\nfn example_fails() {\n    assert_eq!(1, 2);\n}\n",
+            ),
+            (
+                "benches/timed.rs",
+                "#[test]\nfn bench_fails() {\n    assert_eq!(1, 2);\n}\n",
+            ),
+        ],
+    )]);
+    ws.change(&["crates/a/Cargo.toml"]);
+    ws.commit("red: the manifest");
+    let out = ws.red("HEAD~1..HEAD");
+    assert_red(&out, "example_fails");
+    assert_red(&out, "bench_fails");
+}
+
+/// `a` has a feature that only the tests of `b` ask for, so it is on
+/// where cargo builds both together. `d` uses `a` and says nothing of it.
+fn with_a_feature_from_beside() -> Workspace {
+    Workspace::of(&[
+        (
+            "a",
+            "[features]\nextra = []\n",
+            &[(
+                "src/lib.rs",
+                "pub fn has_extra() -> bool {\n    cfg!(feature = \"extra\")\n}\n",
+            )],
+        ),
+        (
+            "b",
+            "[dev-dependencies]\na = { path = \"../a\", features = [\"extra\"] }\n",
+            &[("src/lib.rs", ADD)],
+        ),
+        (
+            "d",
+            "[dependencies]\na = { path = \"../a\" }\n",
+            &[(
+                "src/lib.rs",
+                "pub fn has_extra() -> bool {\n    a::has_extra()\n}\n",
+            )],
+        ),
+    ])
+}
+
+#[test]
+fn the_tests_of_a_package_have_the_features_that_another_package_asks_for() {
+    let ws = with_a_feature_from_beside();
+    let out = ws.check_test(
+        "crates/a/tests/own.rs",
+        "#![cfg(feature = \"extra\")]\n\n#[test]\nfn own_fails() {\n    assert!(!a::has_extra());\n}\n",
+    );
+    assert_red(&out, "own_fails");
+    let out = ws.check_test(
+        "crates/a/src/lib.rs",
+        "pub fn has_extra() -> bool {\n    cfg!(feature = \"extra\")\n}\n\n\
+         #[cfg(feature = \"extra\")]\n#[test]\nfn unit_fails() {\n    assert!(!has_extra());\n}\n",
+    );
+    assert_red(&out, "unit_fails");
+}
+
+#[test]
+fn a_dependency_of_the_tests_has_the_features_that_another_package_asks_for() {
+    let ws = with_a_feature_from_beside();
+    let source = |expected: &str| {
+        format!("#[test]\nfn uses_it() {{\n    assert!({expected}d::has_extra());\n}}\n")
+    };
+    let out = ws.check_test("crates/d/tests/uses.rs", &source("!"));
+    assert_red(&out, "uses_it");
+    // Without the feature this one would fail and be taken for red.
+    let out = ws.check_test("crates/d/tests/uses.rs", &source(""));
+    assert_refused_as_passing(&out, &["d uses (test)"], &[]);
+}
+
+/// The test of `a` that starts the program of `c`, of which cargo knows
+/// nothing, and expects it to print `two`. `build` comes before.
+fn starts_the_program(build: &str) -> String {
+    format!(
+        "use std::process::Command;\n\n#[test]\nfn the_program_says_two() {{\n    \
+         let target = std::path::Path::new(env!(\"CARGO_TARGET_TMPDIR\")).parent().unwrap();\n    \
+         {build}let name = format!(\"c{{}}\", std::env::consts::EXE_SUFFIX);\n    \
+         let out = Command::new(target.join(\"debug\").join(name)).output().unwrap();\n    \
+         assert_eq!(String::from_utf8_lossy(&out.stdout), \"two\");\n}}\n"
+    )
+}
+
+const BUILDS_IT: &str = "let built = Command::new(env!(\"CARGO\"))\
+    .args([\"build\", \"--offline\", \"-p\", \"c\", \"--target-dir\"]).arg(target).status();\n    \
+    assert!(built.unwrap().success());\n    ";
+
+/// `c` has an integration test, for which cargo builds its program too.
+#[test]
+fn a_test_that_starts_a_program_of_another_package_starts_that_of_its_own_commit() {
+    for build in ["", BUILDS_IT] {
+        let ws = Workspace::of(&[
+            ("a", "", &[("src/lib.rs", ADD)]),
+            (
+                "c",
+                "",
+                &[
+                    ("src/main.rs", "fn main() {\n    print!(\"one\");\n}\n"),
+                    ("tests/t.rs", A_PASSES),
+                ],
+            ),
+        ]);
+        let source = starts_the_program(build);
+        let out = ws.check_test("crates/a/tests/starts.rs", &source);
+        assert_red(&out, "the_program_says_two");
+        let output = fs::read_to_string(
+            ws.0.path()
+                .join("target/xtask-red-evidence")
+                .join(ws.git(&["rev-parse", "--short", "HEAD"]).trim())
+                .join("output.txt"),
+        )
+        .unwrap();
+        assert!(output.contains("left: \"one\""), "{output}");
+
+        // The program of the commit before still lies in the folder.
+        ws.write(
+            "crates/c/src/main.rs",
+            "fn main() {\n    print!(\"two\");\n}\n",
+        );
+        ws.commit("core: two");
+        let out = ws.check_test("crates/a/tests/starts.rs", &format!("{source}// changed\n"));
+        assert_refused_as_passing(&out, &["a starts (test)"], &[]);
+    }
+}
+
+#[test]
+fn a_test_program_of_an_earlier_commit_is_not_run() {
+    let ws = Workspace::marked();
+    ws.write(
+        "crates/alpha/tests/new_target.rs",
+        &ws.test("alpha_new", false),
+    );
+    ws.commit("red: a new target");
+    assert_ran("a new target", ws.check_last(), &["alpha_new"]);
+
+    // The same test passes now, and its failing program lies there.
+    ws.write(
+        "crates/alpha/tests/new_target.rs",
+        &ws.test("alpha_new", true),
+    );
+    ws.commit("red: the new target passes");
+    let (out, marks) = ws.check_last();
+    assert_eq!(marks, ["alpha_new"], "{}", text(&out));
+    assert_refused_as_passing(&out, &["alpha new_target (test)"], &[]);
+
+    // The test is gone, its programs are not.
+    assert!(ws.built().contains(&"alpha_new"));
+    fs::remove_file(ws.0.path().join("crates/alpha/tests/new_target.rs")).unwrap();
+    ws.commit("red: the new target is gone");
+    assert_ran("a target that is gone", ws.check_last(), &ALPHA_ALL);
+}
+
+#[test]
+fn the_test_step_goes_on_building_and_running_every_test_program() {
+    let ws = Workspace::marked();
+    // The step stops at the first package whose doc tests fail.
+    ws.library("alpha", true);
+    ws.library("beta", true);
+    let locked = Command::new(env!("CARGO"))
+        .args(["generate-lockfile", "--offline"])
+        .current_dir(ws.0.path())
+        .output()
+        .unwrap();
+    assert!(locked.status.success(), "{}", text(&locked));
+    let out = ws.run_xtask(&["test"]);
+    let mut all: Vec<_> = EVERY_MARK
+        .into_iter()
+        .filter(|m| *m != "alpha_new")
+        .collect();
+    all.sort();
+    let ran = |mark: &&str| ws.0.path().join("ran").join(mark).exists();
+    let marks: Vec<_> = EVERY_MARK.into_iter().filter(ran).collect();
+    assert_eq!(marks.len(), all.len(), "{marks:?}\n{}", text(&out));
+    all.retain(|mark| !mark.ends_with("_doc"));
+    assert_eq!(ws.built_in("target"), all);
+}
+
+/// [`Workspace::marked`], where the second test of `beta` has a name of
+/// its own, `of_beta`.
+fn with_a_name_of_its_own() -> Workspace {
+    let ws = Workspace::marked();
+    fs::remove_file(ws.0.path().join("crates/beta/tests/second_target.rs")).unwrap();
+    ws.write(
+        "crates/beta/tests/of_beta.rs",
+        &ws.test("beta_second", false),
+    );
+    ws.commit("core: beta has a test of a name of its own");
+    ws
+}
+
+/// All test programs of `chosen` are built, and beside them at most
+/// those of `beside`: cargo is given the names of targets and not of
+/// packages, so that it unites the features of the whole workspace.
+fn assert_built(ws: &Workspace, chosen: &[&str], beside: &[&str]) {
+    let built = ws.built();
+    for mark in chosen.iter().filter(|m| !m.ends_with("_doc")) {
+        assert!(built.contains(mark), "{mark} is not built: {built:?}");
+    }
+    for mark in &built {
+        assert!(
+            chosen.contains(mark) || beside.contains(mark),
+            "{mark} is built for {chosen:?}: {built:?}"
+        );
+    }
+}
+
+#[test]
+fn a_changed_integration_test_builds_the_tests_of_its_name_only() {
+    let ws = with_a_name_of_its_own();
+    ws.assert_runs(&["crates/alpha/tests/first_target.rs"], &["alpha_first"]);
+    assert_built(&ws, &["alpha_first"], &["beta_first"]);
+}
+
+#[test]
+fn a_changed_integration_test_of_a_name_of_its_own_is_the_one_program_built() {
+    let ws = with_a_name_of_its_own();
+    ws.assert_runs(&["crates/beta/tests/of_beta.rs"], &["beta_second"]);
+    assert_built(&ws, &["beta_second"], &[]);
+}
+
+#[test]
+fn a_file_under_src_builds_unit_test_programs_only() {
+    let ws = with_a_name_of_its_own();
+    ws.assert_runs(&["crates/alpha/src/lib.rs"], &ALPHA_UNIT_AND_DOC);
+    assert_built(&ws, &ALPHA_UNIT_AND_DOC, &["beta_lib_unit"]);
+}
+
+#[test]
+fn any_other_file_builds_no_test_of_another_name_than_those_of_its_package() {
+    let ws = with_a_name_of_its_own();
+    ws.assert_runs(&["crates/alpha/tests/common/mod.rs"], &ALPHA_ALL);
+    assert_built(&ws, &ALPHA_ALL, &["beta_lib_unit", "beta_first"]);
+}
+
+#[test]
+fn a_commit_in_two_packages_builds_what_each_package_chooses() {
+    let ws = with_a_name_of_its_own();
+    let chosen = ["alpha_renamed", "beta_second"];
+    ws.assert_runs(
+        &[
+            "crates/alpha/tests/odd_file.rs",
+            "crates/beta/tests/of_beta.rs",
+        ],
+        &chosen,
+    );
+    assert_built(&ws, &chosen, &[]);
+}
+
+#[test]
+fn a_commit_that_does_not_compile_is_refused_before_a_test_program_is_built() {
+    let ws = Workspace::marked();
+    // It is compiled after `beta`, and so after most test programs
+    // where they are built in the same step.
+    ws.write(
+        "crates/beta/examples/shown.rs",
+        "fn main() {\n    let _: String = beta::one();\n}\n",
+    );
+    ws.commit("core: does not compile");
+    let (out, marks) = ws.check_change(&["crates/alpha/tests/first_target.rs"]);
+    assert_does_not_compile(&out, "`beta` (example \"shown\")");
+    assert!(marks.is_empty(), "{marks:?}");
+    assert!(ws.built().is_empty(), "{:?}", ws.built());
+}
+
+#[test]
+fn a_doc_test_of_the_choice_that_does_not_compile_refuses_the_commit() {
+    let ws = Workspace::new();
+    let doc = |code: &str| format!("/// ```\n/// {code}\n/// ```\n{ADD}");
+    // Also beside a unit test that fails.
+    for beside in ["", A_FAILS] {
+        let out = ws.check_test(
+            "crates/a/src/lib.rs",
+            &format!("{}\n{beside}", doc("a::is_not_there();")),
+        );
+        let report = text(&out);
+        assert!(!out.status.success(), "{report}");
+        assert!(report.contains("FAILED: does not compile\n"), "{report}");
+        assert!(report.contains("is_not_there"), "{report}");
+    }
+    // One that compiles and fails is red.
+    let out = ws.check_test("crates/a/src/lib.rs", &doc("assert_eq!(a::add(1, 1), 3);"));
+    assert!(out.status.success(), "{}", text(&out));
+}

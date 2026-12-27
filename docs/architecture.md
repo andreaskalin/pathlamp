@@ -216,6 +216,9 @@ Document
   past either is text, and so is the rest of the line, shown as it is written.
   Layout leaves text at least 8 columns, or half of the width if that is less: what
   the outermost blocks would draw before it is left out where there is no room.
+- **TeX has its colours where it is shown as source.** The TeX of a formula has the
+  token classes of LaTeX, by the document's highlighting job, over `math.block`
+  and `math.inline`, which its marks keep.
 - **Which dollar signs are a formula's.** An opening one does not follow a letter
   or a digit, and a closing one is not followed by a letter, a digit, `{` or `(`,
   so prices and shell variables are none. A letter or a digit two cells wide does

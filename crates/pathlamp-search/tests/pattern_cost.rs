@@ -2,15 +2,21 @@
 //! a large text takes no more than about twice what compiling it and
 //! running it over the whole text takes, which is what the search did
 //! before. The reference is that, by the `regex` crate itself, so the
-//! bound holds on any machine and in any build.
+//! bound holds on any machine and in any build. Both are measured by the
+//! time of this thread on the CPU, which does all of the work, so that other
+//! programs do not count.
 
-use std::time::{Duration, Instant};
+#[path = "../../../test-support/thread_time.rs"]
+mod thread_time;
+
+use std::time::Duration;
 
 use pathlamp_search::{Mode, Query, find};
 use pathlamp_text::TextStore;
+use thread_time::thread_time;
 
 /// The most the search may cost, in halves of the reference: twice, and
-/// a half for the noise of a loaded machine.
+/// a half for the noise.
 const HALVES: u32 = 5;
 
 /// 100 000 lines, about 4 MB, a match on every thousandth.
@@ -30,9 +36,9 @@ fn text() -> TextStore {
 fn fastest(matches: usize, mut run: impl FnMut() -> usize) -> Duration {
     (0..3)
         .map(|_| {
-            let started = Instant::now();
-            assert_eq!(run(), matches);
-            started.elapsed()
+            let (found, took) = thread_time(&mut run);
+            assert_eq!(found, matches);
+            took
         })
         .min()
         .expect("three runs")

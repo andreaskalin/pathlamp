@@ -14,9 +14,31 @@ so that a file of the project's cannot hold my question, or leave a git behind.
   pathlamp was ended by SIGTERM, the waiting git stayed behind.
 * The settings that name a file for git to read (`core.excludesFile` and the like) are looked at already, and
   left out when they lead to a pipe or a device.
-* **To settle when it is adjusted:** how long the limit is, and what it counts. A blame of a large file, or a status of a
-  large work tree on a slow disk, may take minutes and must not be cut off; the questions that pathlamp asks first take
-  milliseconds. Whether to look for the pipes beforehand as well, for a better message.
+* **Settled 2026-12-27:**
+  * **The questions** (which repository, what is configured) end after 10 seconds. They take milliseconds.
+  * **Every other call** ends when git has got no time on the processor for 30 seconds. A git that is slow gets some, also
+    on a slow disk, since every read that ends is followed by work; one that waits for a pipe gets none. pathlamp-platform
+    reads it for the program that was started (Linux: `/proc`; macOS: the system's call for it). Where the system does not
+    tell, there is no such limit; Windows has no pipes in a directory.
+  * **While git has a child running the limit is 10 minutes** without time on the processor for git itself: the project names no program,
+    so it is one of the reader's own (Git LFS, a filter), which may take its time. When it ends, the 30 seconds count from there. Not
+    without end: a filter that stays running (`filter.<name>.process`, as Git LFS sets itself up) lives as long as git does, and a project
+    can ask for it by an attribute and have a pipe beside it.
+  * The time on the processor is that of all threads of git, in nanoseconds (`/proc/<pid>/task/*/schedstat`): the ticks of `stat` show
+    nothing for a git that has worked for 2 ms.
+  * `run` ends by the signal itself, as now (a shell shows 130), and a signal that was ignored from the start stays so (`nohup`).
+  * The error is 1005, `git.timeout`: it says how long git was waited for, and that a file of the project may be a pipe. Beforehand
+    nothing is looked for: git reads `.gitattributes` and `.gitignore` in every directory.
+  * **The change marks** say nothing, as with their other errors, and do not ask about that work tree again until a git
+    command of the reader's has succeeded there.
+  * **When pathlamp ends** by `q`, `session.close`, the end of a batch, SIGTERM, SIGHUP or, in `run`, SIGINT, in the viewer, `serve` and `run`, it ends the groups of the gits that still run,
+    without waiting for them, and starts no other. SIGKILL is not covered. The reader's own user commands are as before.
+  * The limits are given to the runner, so that the tests need not wait for them.
+
+* **Settled while it is implemented:** gits are ended with a termination signal to the group and a kill at once to git itself; a filter of the
+  reader's that ignores the request may stay. SIGINT in `serve` ends them as in `run`. Time in which pathlamp was stopped does not
+  count. On a Linux that does not tell the children of a process, the limit is the 10 minutes. On Windows only the questions
+  have a limit, and a git that runs is not ended with pathlamp.
 
 ## Acceptance criteria
 
