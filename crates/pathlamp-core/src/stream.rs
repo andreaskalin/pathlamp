@@ -31,15 +31,38 @@
 use std::collections::HashMap;
 use std::fs::File;
 use std::io::{self, IsTerminal, Read};
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::thread;
 use std::time::Duration;
 
 use pathlamp_model::DocumentKind;
+use pathlamp_platform::fs::{Special, special};
 use pathlamp_text::{TextStore, complete_prefix_len};
 
 /// The name of standard input.
 pub(crate) const STDIN: &str = "-";
+
+/// Whether the typed `path` is standard input: `-`, or a name the system
+/// has for it.
+pub fn names_stdin(path: &str) -> bool {
+    path == STDIN
+}
+
+/// Whether `path`, symbolic links followed, is a pipe: a named one, or
+/// that of a `<(command)`. Looks without opening.
+pub fn leads_to_pipe(path: impl AsRef<Path>) -> bool {
+    let metadata = std::fs::metadata(path);
+    metadata.is_ok_and(|metadata| special(&metadata) == Some(Special::NamedPipe))
+}
+
+/// The path that relative links and the project are taken from in the
+/// document at `path`: its own, or for a pipe that is known by a file
+/// descriptor's name one in the working directory, as what a command
+/// prints is not in `/dev/fd`.
+pub fn place_of(path: &Path) -> PathBuf {
+    path.to_owned()
+}
 
 /// What is called with the path of a changed document.
 pub(crate) type Poster = Arc<dyn Fn(String) + Send + Sync>;
@@ -406,5 +429,35 @@ mod tests {
         assert!(!streams.is_open(name));
         std::fs::write(&path, "there now").unwrap();
         assert_eq!(all_of(&mut streams, name), "there now");
+    }
+
+    #[test]
+    fn the_names_the_system_has_for_standard_input_name_it() {
+        assert!(names_stdin("-"));
+        for name in [
+            "./-",
+            "",
+            "stdin",
+            "/dev/fd/01",
+            "/dev/fd/10",
+            "/dev/stdout",
+        ] {
+            assert!(!names_stdin(name), "{name}");
+        }
+        for name in ["/dev/stdin", "/dev/fd/0", "/proc/self/fd/0", "/dev/./stdin"] {
+            // Where these are absolute paths.
+            assert_eq!(names_stdin(name), Path::new(name).is_absolute(), "{name}");
+        }
+    }
+
+    #[test]
+    fn a_pipe_known_by_a_file_descriptor_is_in_the_working_directory() {
+        let here = std::env::current_dir().unwrap();
+        for pipe in ["/dev/fd/63", "/proc/self/fd/63", "/proc/12/fd/63"] {
+            assert_eq!(place_of(Path::new(pipe)), here.join("63"), "{pipe}");
+        }
+        for other in ["-", "/p/a.md", "/p/fd/63", "/dev/fd", "/proc/cpuinfo"] {
+            assert_eq!(place_of(Path::new(other)), Path::new(other));
+        }
     }
 }

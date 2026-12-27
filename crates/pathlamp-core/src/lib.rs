@@ -46,5 +46,6 @@ pub use pathlamp_command as command;
 pub use pathlamp_fs::{Change, ChangeKind, Read, Stamp};
 pub use pathlamp_model::Document;
 pub use session::Session;
+pub use stream::{leads_to_pipe, names_stdin, place_of};
 pub use watch::{FileWatcher, WatcherFactory};
 pub use written::{as_written, relink};
