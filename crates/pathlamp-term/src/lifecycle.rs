@@ -86,6 +86,14 @@
 //! has the terminal any more. A signal that ends the process is received
 //! when it is continued, and is handled before that `SIGCONT` or after it.
 //!
+//! Sending pictures takes the lock again and again, and a mutex may give it
+//! to the same thread each time. So whoever else wants it says so first
+//! ([`wish`]), and sending stops after the chunk it is at and stands back,
+//! asleep, until every such thread has had the lock ([`lock_to_send`]):
+//! `SIGTERM`, `SIGTSTP` and `SIGCONT` wait for one chunk, not for a picture.
+//! Nobody stands back for a thread that only waits for something else, and
+//! whoever stands back holds nothing that such a thread may wait for.
+//!
 //! Locking is safe on the signal thread because it is an ordinary
 //! thread: the actual signal handler (in `pathlamp-platform`, through
 //! `signal-hook`; on Windows the console's control handler) only queues
@@ -96,7 +104,7 @@ use std::io::{self, Write};
 use std::ops::{Deref, DerefMut};
 use std::panic::{self, AssertUnwindSafe};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex, MutexGuard, Once, OnceLock, TryLockError, mpsc};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard, Once, OnceLock, TryLockError, mpsc};
 use std::thread::{self, ThreadId};
 use std::time::{Duration, Instant};
 
@@ -210,8 +218,10 @@ impl DerefMut for Locked {
     }
 }
 
-/// How many [`Wish`]es there are.
+/// How many [`Wish`]es there are, and that there is none any more. Locked
+/// only to count, never while waiting for another lock.
 static WISHES: Mutex<usize> = Mutex::new(0);
+static NO_WISHES: Condvar = Condvar::new();
 
 fn wishes() -> MutexGuard<'static, usize> {
     WISHES
@@ -219,7 +229,10 @@ fn wishes() -> MutexGuard<'static, usize> {
         .unwrap_or_else(|poisoned| poisoned.into_inner())
 }
 
-/// Says, while it lives, that its thread is to have the lock.
+/// Says, while it lives, that its thread is to have the lock before the
+/// next chunk of a picture is sent ([`lock_to_send`]). [`lock`] makes one;
+/// for one who takes the lock twice, one made before keeps the turn between
+/// the two.
 pub(crate) struct Wish(());
 
 pub(crate) fn wish() -> Wish {
@@ -229,12 +242,15 @@ pub(crate) fn wish() -> Wish {
 
 impl Drop for Wish {
     fn drop(&mut self) {
-        *wishes() -= 1;
+        let mut wishes = wishes();
+        *wishes -= 1;
+        if *wishes == 0 {
+            NO_WISHES.notify_all();
+        }
     }
 }
 
-/// Whether a thread waits for the lock, or is about to: for the tests of
-/// who gets it next.
+/// Whether a thread waits for the lock, or is about to.
 #[doc(hidden)]
 pub fn is_wished_for() -> bool {
     *wishes() > 0
@@ -243,12 +259,27 @@ pub fn is_wished_for() -> bool {
 /// The flag stays meaningful after a panic elsewhere, so a poisoned
 /// lock is used as it is.
 pub(crate) fn lock() -> Locked {
+    // Until it has the lock.
     let _wish = wish();
+    take_lock()
+}
+
+fn take_lock() -> Locked {
     Locked::new(
         STATE
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner()),
     )
+}
+
+/// The lock for a turn of sending pictures: once nobody else wants it.
+/// Whoever wants it after that waits for this one turn.
+pub(crate) fn lock_to_send() -> Locked {
+    let none = NO_WISHES
+        .wait_while(wishes(), |wishes| *wishes > 0)
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    drop(none);
+    take_lock()
 }
 
 /// [`lock`], if no thread holds it.

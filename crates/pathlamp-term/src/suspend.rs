@@ -220,6 +220,8 @@ pub(crate) fn on_tstp() {
     if signals::job_control() != JobControl::Available {
         return;
     }
+    // The lock is taken twice.
+    let wish = lifecycle::wish();
     let made = {
         let state = lifecycle::lock();
         if signals::stopped_since_tstp() {
@@ -234,6 +236,8 @@ pub(crate) fn on_tstp() {
     if !query::is_owed() {
         return stop_for_signal(made, input::drop_keys());
     }
+    // The wait is not for the lock.
+    drop(wish);
     if WAITING.swap(true, Ordering::SeqCst) {
         return;
     }
