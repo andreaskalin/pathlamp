@@ -45,10 +45,10 @@ pane, press Ctrl-Z and quit, and nothing is left on the screen.
 * [ ] [Markdown as written has its colours](milestone-6-diagrams-maths-images/markdown-source-colours.md) — 3 pts
 * [x] [pathlamp knows whether the terminal shows pictures](milestone-6-diagrams-maths-images/picture-capability.md) — 3 pts
 * [x] [The terminal crate sends, places and removes pictures](milestone-6-diagrams-maths-images/picture-output.md) — 5 pts
-* [ ] [Formulas are known as formulas](milestone-6-diagrams-maths-images/formulas-in-the-model.md) — 3 pts
+* [ ] [Formulas are known as formulas](milestone-6-diagrams-maths-images/formulas-in-the-model.md) — 5 pts
 * [ ] [Block formulas are drawn](milestone-6-diagrams-maths-images/mathematics.md) — 8 pts
 * [ ] [Formulas within a line are drawn](milestone-6-diagrams-maths-images/inline-formulas.md) — 5 pts
 * [ ] [Images are shown where the terminal can](milestone-6-diagrams-maths-images/images-in-the-terminal.md) — 5 pts
 * [ ] [Mermaid diagrams are drawn as pictures where the terminal can](milestone-6-diagrams-maths-images/mermaid-as-pictures.md) — 8 pts
 
-Total: 70 pts
+Total: 72 pts

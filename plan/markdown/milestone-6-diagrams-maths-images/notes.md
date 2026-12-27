@@ -35,6 +35,9 @@
   `../pathlamp-wt/source-review`, with `source-main` beside it. Then: mend what
   it finds, `red` (the seven of the tests, `84b8912d` to `c7bc287b`, and
   `b766d672`, `ac569686`, `45ac85c3`, `158333c9`), `ci`, merge, ticks, a demo.
+* **In progress: formulas-in-the-model**, `../pathlamp-wt/formulas`, from `main`:
+  adjusted (5 pts, was 3: a formula that our rule refuses must be read again as
+  text). Since 01:38 an opus test writer.
 * **How a story goes here:** briefs are kept outside git with the other
   working files; each names the exact cargo prefix, what is not allowed and
   what to report. The `red` helper takes one range: run it once for each commit
