@@ -4,7 +4,8 @@
 //!
 //! * The questions before a call, which repository and what is configured
 //!   there, end after `GitLimits::question`, whatever they do; every other
-//!   call when git has got no time on the processor for `GitLimits::idle`.
+//!   call when git has got no time on the processor for `GitLimits::idle`,
+//!   or while it has a child, for `GitLimits::helped`.
 //! * The error is 1005, `git.timeout`. Its message says for how many
 //!   seconds git was waited for, and that a file may be a pipe.
 //! * No git is left then.
@@ -112,4 +113,31 @@ fn a_git_that_waits_without_end_after_its_child_is_ended() {
         assert!(took >= least, "{script}: ended too early, after {took:?}");
         place.gits.assert_none_left(script);
     }
+}
+
+/// Git keeps a filter of this kind running until it ends itself, as that
+/// of Git LFS. The project says which files it is for, and so could have
+/// git wait for its pipe with a child.
+#[test]
+fn a_git_that_waits_for_a_pipe_while_a_filter_stays_running_is_ended() {
+    let mut session = session();
+    let place = Place::new("sta");
+    // It greets git as such a filter does, and offers nothing. Then it
+    // neither reads nor ends when git is gone.
+    let greeting = r"0016git-filter-server\n000eversion=2\n00000000";
+    let script = format!("printf '{greeting}'; exec sleep 60");
+    let filter = place.gits.program(place.repo.base(), "own-filter", &script);
+    use_a_filter(&place, &format!("process = {}", filter.display()));
+    pipe(&place.repo.root().join(".gitignore"));
+    open(&mut session, &place.file());
+    let job = start(&mut session, "git.status", json!({}));
+    place.gits.wait_for("own-filter");
+    let git = place.gits.wait_for("status");
+    let error = end_of(&mut session, &job).unwrap_err();
+    let error = error.unwrap_or_else(|| {
+        let there = place.gits.there();
+        panic!("not ended after {FOR_EVER:?}: {there:#?}, git {}", git.pid)
+    });
+    assert_timed_out(&error, LIMITS.helped);
+    place.gits.assert_none_left("neither git nor the filter");
 }
