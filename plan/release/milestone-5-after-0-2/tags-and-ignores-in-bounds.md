@@ -16,9 +16,10 @@ so that nothing in a project can hold pathlamp, take its memory or turn off the 
   2. **A tag that names a large file aborts pathlamp**, which reads the file whole to find the name on its line.
      **Settled:** at most `DEFAULT_MAX_FILE_SIZE` (8 MiB), as the symbol index has; a larger one is left out with the
      message. An open document answers from its own text, whatever its size.
-  3. **Ignore files within the limits of size cost too much.** 128 KiB of lines `*N[U+0080-U+10FFFF]*` ask for a table of
-     21 GB of address space the first time a name of the right kind is matched, which aborts pathlamp where the system
-     does not give it, and else cost 15 ms for each name; eight nested ones held `search.tree` for 12 to 29 s.
+  3. **Ignore files within the limits of size cost too much.** One file of 128 KiB with lines `*N[U+0080-U+10FFFF]*`
+     beside a hundred files with ordinary names makes the library ask for tables of 21 GB: pathlamp aborts where the
+     system does not give it, and took 41 GB of memory in a minute where it did. With other names it costs 15 ms for each;
+     eight nested ones held `search.tree` for 12 to 29 s.
      **Settled:** the limits on rules with wildcards below, and `ignored_ancestor` runs in the job of `search.tree`, not
      before it on the main loop.
   4. **All rules of an ignore file can be dropped silently:** one that is too much for the library as one set has none
@@ -49,6 +50,17 @@ so that nothing in a project can hold pathlamp, take its memory or turn off the 
   documented, with a test); a larger one, so also one of 50 MB, has never answered, without a message. A budget of
   4 MiB for each look-up would take the answer from those between 4 and 8 MiB. The tests keep what is today. Proposed:
   the budget of a look-up in an unsorted file is `UNSORTED_LIMIT`.
+* **To settle: many tags for one name.** Each file is at most 8 MiB, but a look-up reads the files of up to 200 tags and
+  keeps them all: 200 sparse files of 8 MiB, which a clone holds in some kilobytes, took 1.6 GB and 13 s on the main
+  loop in a debug build. There is no test for it. Proposed: a limit on the bytes of one look-up, such as 32 MiB, with
+  the message.
+* **To settle: `fs.list` with `ignore=true`** answers on the main loop and reads the ignore files there. With the limits
+  it costs up to 0.2 s for the rules and 2 ms for each name at the worst.
+* `hash_of_file` in `crates/pathlamp-fs/src/watch.rs`, the other place that reads without a limit, is for documents that
+  the reader opened. It can take all memory when such a file has grown or been exchanged since; the reload that
+  follows reads it whole as well. The hash needs no more than a block at a time.
+* A guard of project-files-looked-at-first said that none of 65,536 rules `*` holds. It is changed: they leave everything
+  out, with the message.
 * **For a patch release from v0.2.0:** 1, 2 and the job of 3 are in code that 0.2.0 has nearly as it is
   (`pathlamp-index/src/tags.rs`, `providers/mod.rs`, `search_tree.rs`). 3, 4 and 5 are in `rules.rs`, `ignored.rs` and
   `left_out.rs` of pathlamp-fs: `rules.rs` and `left_out.rs` come with project-files-looked-at-first, which has to be
