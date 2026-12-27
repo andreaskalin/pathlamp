@@ -102,24 +102,24 @@ Traps:
 
 ## Acceptance criteria
 
-- [ ] `doc.draw` of a fraction, roots, a matrix, aligned equations, sums, cases and `\ce` gives
+- [x] `doc.draw` of a fraction, roots, a matrix, aligned equations, sums, cases and `\ce` gives
       an SVG with no other elements than `svg`, `defs`, `path`, `g`, `use`, `rect`, `line` and
       `ellipse`, no reference but to a `#` id in it, and no address but SVG's namespace.
-- [ ] `\href`, `\url`, `\class`, `\htmlId` and `\htmlStyle` leave nothing of what they name in
+- [x] `\href`, `\url`, `\class`, `\htmlId` and `\htmlStyle` leave nothing of what they name in
       it, nor does a colour that is no name or number.
-- [ ] `invalid`: an unknown command, an open brace, a character the font lacks, a macro without
+- [x] `invalid`: an unknown command, an open brace, a character the font lacks, a macro without
       end, 65 levels, an empty formula, `\phantom{x}` alone, a width below zero, `<math`.
       `too_large`: over each of the three limits.
-- [ ] Hostile TeX has its answer within 1 second in a release build.
-- [ ] Property: no text of random TeX words makes `pathlamp-draw` panic; the panic above is
+- [x] Hostile TeX has its answer within 1 second in a release build.
+- [x] Property: no text of random TeX words makes `pathlamp-draw` panic; the panic above is
       `invalid`.
-- [ ] `width`, `height` and `depth` hold all the ink, also of a bold italic f at the end and of
+- [x] `width`, `height` and `depth` hold all the ink, also of a bold italic f at the end and of
       a `\cancel`.
-- [ ] `--acknowledgements` holds the STIX copyright notice, the whole OFL-1.1 and mathra's MIT
+- [x] `--acknowledgements` holds the STIX copyright notice, the whole OFL-1.1 and mathra's MIT
       licence with its copyright line; a test looks for them.
-- [ ] `cargo deny check` passes, the exception being for `mathra` by name.
-- [ ] A build with `--no-default-features` has no mathra, and says `unsupported`.
-- [ ] Diagrams have the results and errors they had.
+- [x] `cargo deny check` passes, the exception being for `mathra` by name.
+- [x] A build with `--no-default-features` has no mathra, and says `unsupported`.
+- [x] Diagrams have the results and errors they had.
 
 ## Execution notes
 
@@ -129,3 +129,15 @@ Traps:
 * **Points:** 6 (4 before the limits of mathra were known).
 * **Split roles** (P100).
 * **Model:** opus.
+
+## As built
+
+* `formula.rs` in pathlamp-draw alone names mathra: it reads, weighs the tree (`formula/load.rs`), lays out and writes the SVG. `formula/tex.rs` and `tex/` read
+  the author's TeX, expand the macros and write it anew, from the commands of `tex/list.rs`. A command that is wanted goes into that list, after a look in mathra's source at what it does with its arguments.
+* Limits: 4 kB of TeX, 200,000 tokens of macros, 20,000 characters written, 65 levels, 10,000 cells of all tables, a weight of 1.5 million, 10,000 parts, 1000 em.
+* The SVG of a formula is not kept in the core's store: formula-bitmaps keeps the bitmap.
+* Not drawn though people write it: a command defined anew by way of a copy of itself (`\let\old\vec`, then `\renewcommand{\vec}[1]{\old{#1}}`). In `eqnarray` large fractions in rows below each other touch.
+
+**Verified** 2026-12-27 by the orchestrator: all of the guard and each diff read; 17 of the 18 red commits proven by `red`, the other by hand, as its test overflows the stack and dies (it passes after the fix); full `ci` with `main`
+in it: 12,978 passed and one failed, which asked for `tree-sitter` to be the only default feature. The test was mended and run, as were the steps of `ci` after the tests, and the builds without the feature. Two opus reviews: the first turned the guard round, the second tried
+1.4 million texts and found no abort; its findings are mended. After them the implementer ran 1.2 million more: at most 0.53 s and 63 MB. Not tried: the SVG in a browser; Windows and macOS.
