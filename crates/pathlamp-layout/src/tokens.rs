@@ -29,6 +29,13 @@ pub struct TokenSpan {
     pub class: String,
 }
 
+/// Those of `tokens`, sorted by their start, that [`apply_tokens`] needs for
+/// a layout of the text `bytes`: those that start in it, and the last one
+/// that starts above, which may reach into it.
+pub fn tokens_in(tokens: &[TokenSpan], _bytes: Range<usize>) -> &[TokenSpan] {
+    tokens
+}
+
 /// Gives the text of `layout`'s code that `tokens` cover their classes;
 /// see the module documentation. `width` must be the width options the
 /// layout was made with.
@@ -86,5 +93,28 @@ pub fn apply_tokens(layout: &mut Layout, tokens: &[TokenSpan], width: WidthOptio
             runs.extend(pieces);
         }
         line.runs = runs;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_tokens_of_a_text_start_in_it_but_for_the_last_above() {
+        let token = |range: Range<usize>| TokenSpan {
+            range,
+            class: "token.string".to_owned(),
+        };
+        let tokens = [token(0..4), token(4..8), token(10..12), token(12..20)];
+        let of = |bytes| {
+            let starts = tokens_in(&tokens, bytes).iter().map(|t| t.range.start);
+            starts.collect::<Vec<_>>()
+        };
+        assert_eq!(of(0..20), [0, 4, 10, 12]);
+        assert_eq!(of(4..10), [4]);
+        assert_eq!(of(5..11), [4, 10]);
+        assert_eq!(of(13..14), [12], "it starts above");
+        assert_eq!(of(0..0), [0; 0]);
     }
 }

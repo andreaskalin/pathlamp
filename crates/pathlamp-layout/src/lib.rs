@@ -148,7 +148,7 @@ pub use pieces::{
 };
 pub use plain::{plain_lines, render_plain};
 pub use table::TALL_ROW;
-pub use tokens::{TokenSpan, apply_tokens};
+pub use tokens::{TokenSpan, apply_tokens, tokens_in};
 
 use builder::Builder;
 use pathlamp_model::{Block, BlockKind, Document, DocumentKind};
