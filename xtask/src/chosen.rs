@@ -310,6 +310,27 @@ mod tests {
     }
 
     #[test]
+    fn an_added_helper_is_judged_within_its_package() {
+        let packages = ["a", "b"].map(|name| Package {
+            name: name.into(),
+            dir: format!("crates/{name}").into(),
+            has_lib: true,
+        });
+        let changes = [
+            ("crates/a/tests/common/mod.rs", Status::Added),
+            ("crates/b/src/lib.rs", Status::Changed),
+        ]
+        .map(|(file, status)| Change {
+            file: file.into(),
+            status,
+        });
+        let choice = choose(&changes, &packages, &[]);
+        // What chooses in b uses no helper of a.
+        assert!(choice.runs("a", "one", "test"));
+        assert!(!choice.runs("b", "one", "test"));
+    }
+
+    #[test]
     fn a_choice_of_nothing_says_that_it_is_empty() {
         let none = choose(&[], &[], &[]);
         assert!(none.is_empty());
