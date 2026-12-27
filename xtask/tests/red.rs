@@ -1282,3 +1282,68 @@ fn an_added_helper_is_judged_within_its_package() {
         &expected,
     );
 }
+
+#[test]
+fn what_is_added_with_no_test_to_use_it_runs_all_tests_of_the_package() {
+    let ws = Workspace::marked();
+    ws.assert_runs_adding(&["crates/alpha/tests/new_common/mod.rs"], &[], &ALPHA_ALL);
+    ws.assert_runs_adding(
+        &[
+            "crates/alpha/tests/more_common/mod.rs",
+            "crates/alpha/tests/data/new.txt",
+            "crates/alpha/tests/snapshots/new.snap",
+        ],
+        &[],
+        &ALPHA_ALL,
+    );
+    // A file that chooses nothing is no user of it either.
+    ws.assert_runs_adding(
+        &["crates/alpha/tests/third_common/mod.rs"],
+        &["crates/alpha/README.md"],
+        &ALPHA_ALL,
+    );
+}
+
+#[test]
+fn a_helper_that_is_changed_moved_or_deleted_runs_all_tests_beside_a_test() {
+    let ws = Workspace::marked();
+    let test = "crates/alpha/tests/first_target.rs";
+    ws.assert_runs(&["crates/alpha/tests/common/mod.rs", test], &ALPHA_ALL);
+
+    // Moved: git has one file that is gone and one that is new.
+    let dir = ws.0.path().join("crates/alpha/tests");
+    fs::create_dir_all(dir.join("moved_common")).unwrap();
+    fs::rename(dir.join("common/mod.rs"), dir.join("moved_common/mod.rs")).unwrap();
+    ws.change(&[test]);
+    ws.commit("red: the helper moves");
+    assert_ran("a moved helper", ws.check_last(), &ALPHA_ALL);
+
+    fs::remove_file(dir.join("moved_common/mod.rs")).unwrap();
+    ws.change(&[test]);
+    ws.commit("red: the helper is gone");
+    assert_ran("a deleted helper", ws.check_last(), &ALPHA_ALL);
+}
+
+#[test]
+fn a_file_added_in_the_directory_of_a_tests_name_goes_on_running_that_test() {
+    let ws = Workspace::marked();
+    ws.assert_runs_adding(
+        &["crates/alpha/tests/first_target/more.rs"],
+        &[],
+        &["alpha_first"],
+    );
+    ws.assert_runs_adding(
+        &["crates/alpha/tests/dir_target/more.rs"],
+        &["crates/alpha/tests/first_target.rs"],
+        &["alpha_first", "alpha_dir_root", "alpha_dir_part"],
+    );
+}
+
+#[test]
+fn a_new_file_that_is_not_under_tests_runs_all_tests_beside_a_test() {
+    let ws = Workspace::marked();
+    ws.write("crates/alpha/build.rs", "fn main() {}\n");
+    ws.change(&["crates/alpha/tests/first_target.rs"]);
+    ws.commit("red: a build script and a test");
+    assert_ran("a new build script", ws.check_last(), &ALPHA_ALL);
+}
