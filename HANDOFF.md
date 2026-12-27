@@ -50,7 +50,7 @@ history, `main` merged in, `red` and full `ci`, merge, "Verified" paragraph, pus
   * A mutation test of pathlamp-term, stopped now, in `mutants`: `untracked/mutants-2026-12-27-term/run.sh`, 14 parts, `progress.txt`; make a file
     `stop` there before a `ci` or a series of `red`, wait for the part to end, and start it again after.
   * No report from an agent? See `git log` and `git status` in its worktree, and start a new one on the story file.
-* **Ready to do, release 5:** kept-lines-are-moved, interrupt-gives-the-terminal-back, document-shared-with-the-view, large-file-parsed-beside-the-loop (contracts to settle), code-spans-after-an-open-one;
+* **Ready to do, release 5:** kept-lines-are-moved, interrupt-gives-the-terminal-back, document-shared-with-the-view, large-file-parsed-beside-the-loop (contracts to settle);
   long-list-measured, two-letter-hint-cut,
   blank-past-column-65535 (probably mended by wrap-off-in-results: test it),
   code-span-places-crlf, back-to-the-row-in-a-changed-file,
@@ -58,6 +58,7 @@ history, `main` merged in, `red` and full `ci`, merge, "Verified" paragraph, pus
   heading-letter-over-reload, prompt-over-several-reloads, long-line-reload-cost, click-keeps-the-view,
   undrawn-match-in-a-tall-row, empty-list-asks-its-project, history-pane-current-line, command-line-history-kept, tmux-buffer-left-behind, tab-selects-what-is-seen,
   copy-ends-with-the-whole-pair, record-leftovers, page-down-in-a-large-markdown, switch-keeps-the-screen, prompt-over-a-record and filter-key-in-vi (last).
+* **Waits for comrak 1.5.0** (mended there): code-spans-after-an-open-one.
 * **Waiting for CI runs:** suite-fits-the-runners-disk (merged; the three Linux jobs); copy-advice-over-ssh and the macOS part of git-waits-on-a-pipe and git-child-keeps-the-output (merged; the job `macos`); long-line-budgets-on-runners (five in a row, from the first run on
   `main` after 2026-12-25); tags-hostile-on-runners (five in a row, from run 51637303209); daily-ci-only-after-a-change (one full run, one skipped); continued-without-a-stop (a look in zellij: Andreas);
   stdin-pipe-test-macos (one on an arm64 Mac).
