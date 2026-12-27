@@ -1205,8 +1205,10 @@ impl DocView {
     /// when given, and settles in `rows` rows.
     pub(crate) fn show_line(&mut self, line: usize, top_line: Option<usize>, rows: usize) {
         self.held = None;
+        // The top first: the window is placed for the screen from there.
+        let top = top_line.map(|top_line| self.locate_from(top_line));
         let index = self.locate_from(line);
-        let top = top_line.map_or(index, |top_line| self.locate_from(top_line));
+        let top = top.unwrap_or(index);
         if self.hscroll > 0 {
             self.hscroll = self.hscroll.min(self.max_hscroll());
         }
@@ -1227,8 +1229,9 @@ impl DocView {
             return self.show_line(line, top_line, rows);
         };
         self.held = None;
+        let top = top_line.map(|top_line| self.locate_from(top_line));
         let index = self.locate_holding(line, offset);
-        let top = top_line.map_or(index, |top_line| self.locate_from(top_line));
+        let top = top.unwrap_or(index);
         if self.hscroll > 0 {
             self.hscroll = self.hscroll.min(self.max_hscroll());
         }
@@ -3153,7 +3156,11 @@ fn render_body(view: &ViewState, size: Size) -> Screen {
         ..Style::default()
     });
     let mut labelled: Vec<String> = Vec::new();
-    let colours = crate::tokens::Colours::of(view);
+    // A record has rows of its own.
+    let colours = match &record {
+        Some(_) => None,
+        None => crate::tokens::Colours::of(view),
+    };
     crate::pane::draw(view, &mut screen.buffer, rows);
     // Draws the columns `cols` of `line` from column `x0` of `target` on,
     // to its right edge.
@@ -3216,7 +3223,7 @@ fn render_body(view: &ViewState, size: Size) -> Screen {
             if let Some(colours) = &colours {
                 for x in start..end {
                     let col = cols.start + usize::from(x - x0);
-                    if let Some(style) = colours.at(index, col) {
+                    if let Some(style) = colours.at(index, col, run.link.is_some()) {
                         crate::tokens::set_style(&mut target.buffer[(x, y)], &over(style));
                     }
                 }
@@ -3273,7 +3280,6 @@ fn render_body(view: &ViewState, size: Size) -> Screen {
         }
     }
     let buffer = &mut screen.buffer;
-    crate::tokens::paint(view, buffer, left, size.height.saturating_sub(1));
     crate::search_marks::paint(view, buffer, left, size.height.saturating_sub(1));
     crate::selection::paint(view, buffer, left, size.height.saturating_sub(1));
     crate::column::paint(view, buffer, left, size.height.saturating_sub(1));

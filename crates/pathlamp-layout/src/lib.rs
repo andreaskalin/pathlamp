@@ -83,6 +83,17 @@
 //! widths wraps its cells inside shrunk columns (`table.rs`). The glyph set is accepted for the
 //! stories that draw frames, bars and rules.
 //!
+//! # Room for the text
+//!
+//! What the blocks around a text draw before it (a quote's bar, an item's
+//! marker or indent, the box of a task) leaves it at least 8 columns, or half
+//! of the width, rounded down, if that is less. Where there is no room for all of it,
+//! that of the outermost blocks is left out, a whole bar or indent at a time and no
+//! more than it takes, on every row of a block alike. A task's box is always
+//! drawn. The `#` of a heading and the frame of code are within the columns.
+//! It is so in all that is laid out or measured, since the builder alone puts
+//! the prefixes before a line (see the `builder` module).
+//!
 //! # Incremental layout
 //!
 //! Layout is by top-level block: a top-level block's lines depend only on

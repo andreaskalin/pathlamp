@@ -109,26 +109,38 @@
 //! * comrak ends an unclosed fence at its last line that is not blank. In a
 //!   quote the empty `>` lines after that are lines of the code too.
 //!
-//! # Nesting cap
+//! # Limits of nesting
+//!
+//! At most 16 marks of a line (`>`, a list item's, `[^a]:`) open or go on with
+//! blocks, and at most 48 levels: a mark is one, and each two whole columns of
+//! indent before it are one. A thematic break is no marks, however long. The
+//! first mark past either limit is text, and so is the rest of its line, shown
+//! as it is written: it goes on with an open paragraph or starts one, with
+//! the inline markup that is in it. So the blocks around a text do not cost
+//! more than the text itself. The `limit` module sees to it before comrak reads
+//! the text: it is given another character in the place of a byte of such a
+//! mark, which is put back in what it reads. A text that has all of the
+//! characters that could stand there is one `code` block with all of it.
 //!
 //! The model is a recursive tree (ids, serialisation and drop all
 //! recurse), so pathological nesting must not reach it. Blocks nested
-//! deeper than [`MAX_DEPTH`] levels keep their own block but lose their
-//! children. The walk itself is iterative. comrak reads the markers of lists
-//! and footnotes past its own cap of 100 as text, so that only quotes can
-//! nest that deep.
+//! deeper than [`MAX_DEPTH`] levels would keep their own block but lose their
+//! children; 48 levels of a list, two blocks each, are below that. The walk
+//! itself is iterative.
 
 mod blocks;
 mod forced;
 mod formulas;
 mod inlines;
 mod labels;
+mod limit;
 mod links;
 mod net;
 mod outline;
 #[doc(hidden)]
 pub use forced::panic_on;
 mod reader;
+mod stand_ins;
 pub use inlines::MAX_SPAN_DEPTH;
 pub use net::is_parsing;
 pub use outline::{Heading, Slugger, outline};

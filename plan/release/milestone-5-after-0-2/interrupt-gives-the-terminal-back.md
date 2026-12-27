@@ -16,6 +16,8 @@ so that I need not type `reset` blindly.
   default action follows.
 * While a program runs in the foreground (`user_foreground`), pathlamp ignores both, on
   purpose (`signals::ignore_interrupts`): that stays as it is.
+* The gits that still run are ended as well (`end_listed`, git-waits-on-a-pipe): after SIGINT from outside the viewer leaves one behind, and
+  after Ctrl-\ (SIGQUIT) `run` does. Found by that story's review.
 * `pathlamp render` and other one-shot commands have no terminal to give back: they end as
   today.
 

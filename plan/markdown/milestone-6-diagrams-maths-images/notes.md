@@ -1,6 +1,6 @@
 # Notes of milestone 6: diagrams, mathematics and images
 
-## Where the work is (2026-12-27, 13:16 UTC)
+## Where the work is (2026-12-27, 15:56 UTC)
 
 Written so that a fresh session can go on from here.
 
@@ -13,12 +13,13 @@ merging into local `main` goes on. Andreas travels: demos are collected for him.
 **Done and on `main`:** drawing-study, diagram-text-crate, picture-capability,
 picture-output (not called by the viewer yet), mermaid-diagrams,
 markdown-as-written, format-choice-kept, diagram-arrows, mermaid-copy,
-mermaid-source, markdown-source-colours, formulas-in-the-model.
+mermaid-source, markdown-source-colours, formulas-in-the-model,
+tex-colours, tex-colours-in-render. In release 5, by this session: parser-panic-ends-nothing,
+red-builds-what-it-runs, deep-line-costs-little.
 
-**The order now** (agreed with the orchestrating session, since the machine was overloaded, 156 on 32 CPUs):
-the patch and parser-panic-ends-nothing first, then deep-line-costs-little, then tex-colours and
-pictures-in-the-viewer. At most two agents that build at a time, each with `-j 6`, 6 test threads and one
-cargo command at a time; no conclusion from a test of time under load.
+**Limits on the machine** (agreed with the orchestrating session): at most two agents that build at a time, each with
+`-j 6`, 6 test threads and one cargo command at a time; nothing heavy while anybody's full `ci` runs; no conclusion
+from a test of time under load; a paused worktree keeps no build folder. A red check needs no turn any more.
 
 **Done for the patch 0.2.1:** branch `patch-021-markdown`, tip `4a557bd4`, given to the orchestrating session,
 which has joined it to `release-0.2.1` with six commits more of table-of-missing-cells, and runs the `ci`. The branch and `../pathlamp-wt/patch-021`
@@ -29,33 +30,24 @@ two opus reviews ("join it"), all 73 hostile files end under 8 GB (3.9 GB at mos
 `ef158adb` do not compile alone, and `0337c3f0` has a failing test. Left alone there: a link definition, `---` and a
 table without empty lines between lose cells in 0.2.x, not in `main`.
 
-**Done: parser-panic-ends-nothing** (release 5), merged as `c22e4ca8`, 12,423 tests.
+**Merged 2026-12-27, 15:55 UTC: deep-line-costs-little and tex-colours-in-render** (`76023a67`; `ci` 12,671 passed).
 
-**In progress: deep-line-costs-little** (3 pts, release 5, done by this session; before any push of `main`),
-`../pathlamp-wt/deep-line`, tip `b852a909`. At most 16 marks on a line whatever the indent, and 48 levels (64 at
-first: a level of a list is two blocks, and text past 100 blocks is lost); the layout leaves text at least 8 columns.
-The tests are in: `red` of `4957a94a`, `34ac1aed`, `bebc0285` confirmed, of `79f7775e`, `7e577a31`, `c8b07771`,
-`6f212bed` running or queued in `../pathlamp-wt/deep-red` (a worktree to delete). Since 13:16 an opus implementer.
-Then the diff, an opus review with random texts, `main` merged in, `ci`, merge.
+**In its second look: pictures-in-the-viewer** (5 pts), `../pathlamp-wt/pictures-view`, `738d773f` with `main` of 15:15 merged in.
+The three findings of the first review are mended, that diff is read. The reviewer (worktrees `pictures-review` and
+`pictures-main`, both built) has found no defect so far: the suites of pathlamp-term and -platform pass, the seven PTY test
+programs ten times; SIGTERM takes 0.01 s, SIGTSTP 0.25 s at most. The four bad runs of 120 are explained by a slow
+start, `main` does the same. Left for it, some 25 minutes with one or two busy CPUs, so not beside a `ci`: signals before,
+during and after `enter` (`starts.sh`), `p_moments.py` 300 times, the walks with and without pictures. Then: mends if any,
+`red` for `a96f2896`, `5ba01687`, `fd822813`, `main` merged in, `ci`, **stress** with a time limit (ask for the turn), merge.
+Filed: end-past-a-stuck-terminal (release 5), older than the pictures. On a non-blocking terminal the branch waits where
+`main` ended by itself and left the terminal in disorder: accepted.
 
-**In progress: red-builds-what-it-runs** (2 pts, release 5, xtask only; right after the one above),
-`../pathlamp-wt/red-builds`: since 13:16 an opus test writer. A check of one red commit takes 45 to 60 GB today.
-Until it is done `red` is run with symbols stripped, starts at 155 GB free and stops under 100.
+**In work: formula-svg** (4 pts), `../pathlamp-wt/formula-svg`: the contract is committed, an opus test writer works. It touches nothing
+that the pictures do, so it goes beside them. room-for-pictures begins when pictures-in-the-viewer is merged.
 
-**In progress: tex-colours** (3 pts), `../pathlamp-wt/tex-colours`, `0574d6eb` with `main` merged in. `red` 5 of 5.
-The opus review says merge: without formulas no cell differs (200 random walks, 86,000 frames). One finding to
-mend before the merge: `planned` in `highlight.rs` closes a chunk of formulas at 100 of them or 500 lines and never by
-bytes, so 1 MB of long formulas holds the loop up to 220 ms and has its first colours after 1 s; a limit of 8 to 16
-kB of TeX, with a budget test on formulas of 300 B and 2 kB. Then `main` again and the `ci`.
-
-**Paused: pictures-in-the-viewer** (5 pts), `../pathlamp-wt/pictures-view`, tip `2b6fc4d0`. `red` 11 of 11, the
-opus review says merge, its three findings are mended and that diff is read: a signal from outside waits for
-one chunk of a picture (6.5 s before, 0.4 s now), a terminal left with `O_NONBLOCK` is waited for, a virtual
-client does not spin. Left: the suites of pathlamp-term and -platform; ten times the PTY tests (`pictures`,
-`lifecycle`, `suspend`, `cell_size_after_suspend`, `answers_at_the_end`, `alternate_screen`, `picture_output`);
-an opus look at the lock (`Wish`, `lock_to_send`), and at four of 120 random moments that failed at a load of
-200, the alternate screen never entered, a slow start being the likely and unproven cause; `red` for `a96f2896`,
-`5ba01687` and `fd822813`; `main` merged in, `ci`, **stress** with a time limit, merge.
+**What waits for others:** `main` is pushed only after 0.2.1 is published, which waits for Andreas (through the
+orchestrating session), and with git-waits-on-a-pipe (the session of release 5, in review) in it. The report to
+comrak's author waits for the same.
 
 **No test may reach a real pane.** Claude's shells run in Andreas's zellij and have its variables. On
 2026-12-26 and 27 random walks of two reviews pressed `S`, the send key, and pasted test text into at least one
@@ -63,7 +55,7 @@ real pane. Every probe, test run, `ci`, `red` and `stress` is started without `Z
 `KITTY_*` (`env -u …`), and every brief says so. The story tests-reach-no-real-pane (the session of release 5)
 makes `xtask` do it.
 
-**Next, in order** (none waits for an answer), after those above: room-for-pictures, formula-svg, formula-bitmaps, mathematics (the first
+**Next, in order** (none waits for an answer), after those above: room-for-pictures, formula-bitmaps, mathematics (the first
 picture a reader sees; stress, and Andreas's look in kitty and zellij), formula-in-a-paragraph,
 inline-formulas, images-in-the-terminal, mermaid-as-pictures; then the mutants of the milestone. The other
 parts of 0.4 are core 6 (the technical debt), tui 10 and tui 13. Each story is adjusted against the code
@@ -94,6 +86,8 @@ What was decided is in each story. If 0.4 is to be shorter, formula-in-a-paragra
 * **One full build at a time over all sessions**, by message. None is started under
   120 GB free, 60 GB are kept; a build folder with the whole viewer is 55 to 60 GB, one of `red` up to 114: delete
   it when a worktree is idle.
+* A worktree gets the name of its story or join, and a script stops when making it fails: on 2026-12-27 a chain of commands
+  went on in another session's folder and merged into its branch.
 * `main` is merged in before the `ci`, never rebased. Two finished stories may share a
   branch and a `ci`.
 * pathlamp-core and pathlamp-tui are tested with both `-p` in one command.

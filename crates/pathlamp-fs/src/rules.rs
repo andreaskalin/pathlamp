@@ -421,14 +421,29 @@ impl FileRules {
 
 /// How many wildcards of the rule `line` have the automaton that the crate
 /// makes keep more places than one for the rule: all after the first star,
-/// as in `*a???` and `*a*b*`. The two stars of `**/` are one.
+/// as in `*a???` and `*a*b*`. The two stars of `**/` are one, unless the
+/// first is escaped.
 fn costly_wildcards(line: &str) -> usize {
-    let line = line.replace("**/", "*/");
-    unescaped(&line)
-        .skip_while(|byte| *byte != b'*')
-        .skip(1)
-        .filter(|byte| matches!(byte, b'*' | b'?' | b'[' | b'{'))
-        .count()
+    let mut rest = line.as_bytes().iter();
+    let mut wildcards = 0;
+    let mut has_star = false;
+    while let Some(byte) = rest.next() {
+        match byte {
+            b'\\' => {
+                rest.next();
+            }
+            b'*' => {
+                if rest.as_slice().starts_with(b"*/") {
+                    rest.next();
+                }
+                wildcards += usize::from(has_star);
+                has_star = true;
+            }
+            b'?' | b'[' | b'{' => wildcards += usize::from(has_star),
+            _ => {}
+        }
+    }
+    wildcards
 }
 
 /// Whether the rule `line` has a wildcard that is not escaped.
@@ -613,6 +628,34 @@ mod tests {
             ("*.py[cod]", 1),
             ("*a?{b,[cd]}*", 4),
             ("*a***", 3),
+        ] {
+            assert_eq!(costly_wildcards(line), costly, "{line}");
+        }
+    }
+
+    /// Only two stars with nothing before them but a slash are one: a star
+    /// that is escaped is none, and the one after it is one.
+    #[test]
+    fn a_star_after_an_escaped_one_is_costly_before_a_slash_too() {
+        for (line, costly) in [
+            ("*a\\**/b", 1),
+            ("\\**/*", 1),
+            ("*\\**/", 1),
+            ("**/\\**/a", 1),
+            ("*a\\\\\\**/b", 1),
+            ("*\\**/\\**/", 2),
+        ] {
+            assert_eq!(costly_wildcards(line), costly, "{line}");
+        }
+    }
+
+    #[test]
+    fn guard_an_escaped_star_is_no_first_star_and_an_escaped_backslash_escapes_nothing() {
+        for (line, costly) in [
+            ("\\**/a", 0),
+            ("*a\\*/b", 0),
+            ("*a\\\\**/b", 1),
+            ("*a\\***/b", 1),
         ] {
             assert_eq!(costly_wildcards(line), costly, "{line}");
         }

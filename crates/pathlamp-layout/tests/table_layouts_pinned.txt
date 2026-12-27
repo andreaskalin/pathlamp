@@ -115,10 +115,10 @@
 114: shrunk, 5 lines of 70, 8f9815ed20894d93
 115: scrolled, 7 lines of 330, abced05762b17205
 116: natural, scrolled, 12 lines of 383, c11145f2134d1dd0
-117: scrolled, 14 lines of 247, d4d7b0cae44bc55b
+117: scrolled, 14 lines of 245, 2938539f88ce97bd
 118: shrunk, shrunk and tall, 25 lines of 147, 16734f0e0ed5c703
 119: scrolled, 5 lines of 304, c061412a66246264
-120: scrolled, 8 lines of 343, 1d53b4ccfd17eddf
+120: scrolled, 5 lines of 343, 8e940cceef2fab75
 121: scrolled, 5 lines of 374, 4aec646ca2a92fb8
 122: shrunk, 7 lines of 63, dc7deb82a1020b14
 123: shrunk, 6 lines of 189, f7f3c9facf012565
@@ -131,7 +131,7 @@
 130: scrolled, 7 lines of 13, 469732da5a430ecd
 131: capped, scrolled, scrolled for a tall row, 55 lines of 1484, 62a9756541970d54
 132: shrunk, 11 lines of 43, b324dd7e955307e0
-133: scrolled, 9 lines of 490, 8dd4d0cdc4d72a63
+133: scrolled, 9 lines of 486, 0f56fa6db53be395
 134: capped, scrolled, scrolled for a tall row, 95 lines of 581, d85c7122dc6e8dff
 135: natural, 3 lines of 149, f2b337f72751be7c
 136: natural, scrolled, 11 lines of 234, 18cfe85e6dca05fb
@@ -159,7 +159,7 @@
 158: scrolled, scrolled for a tall row, 3 lines of 396, 941c0602f995a2c1
 159: natural, 11 lines of 62, 77cc0b68a98ce88d
 160: capped, scrolled, 165 lines of 592, 0be08f1262095104
-161: scrolled, 14 lines of 494, 66cc7035966b49c4
+161: scrolled, 14 lines of 490, 6756930abfaa05c0
 162: shrunk, 6 lines of 67, 6e9275d13eb1e6bc
 163: scrolled, 3 lines of 144, 599afb4ddb16ccd3
 164: scrolled, 6 lines of 223, 430ae8dbe56ae269
@@ -185,7 +185,7 @@
 184: scrolled, 5 lines of 397, 1c395f64eb9fa086
 185: scrolled, 3 lines of 103, 715a8bfb66529d51
 186: scrolled, 4 lines of 537, 8d6b8ee1b59e1c2c
-187: capped, scrolled, 150 lines of 520, 3ef3053f2b86888a
+187: capped, scrolled, 150 lines of 520, a6ee4231ff766576
 188: scrolled, 6 lines of 91, 8b942adcf15b7a0b
 189: shrunk, shrunk and tall, 34 lines of 139, c0698743b95bbfaa
 190: scrolled, 6 lines of 553, c1adc851f223491c
@@ -198,7 +198,7 @@
 197: scrolled, 7 lines of 193, ba5c27262ff4b76c
 198: capped, scrolled, 103 lines of 751, bf927e9b86982a9e
 199: scrolled, 4 lines of 457, 7644b0142313fca7
-200: scrolled, 14 lines of 353, 5f23b9bb7eac25c9
+200: scrolled, 12 lines of 349, 6d9eef0f50fb58ac
 201: natural, 4 lines of 16, e3fc5ee046b08a17
 202: natural, scrolled, 10 lines of 216, c5d5db508917b037
 203: natural, 2 lines of 16, 2207ab6764f80da1
@@ -216,10 +216,10 @@
 215: capped, scrolled, 56 lines of 719, ed79dc6cb5327d14
 216: scrolled, 6 lines of 252, 9d1e494c80a709a2
 217: capped, scrolled, 87 lines of 1027, 7f2aac0bdc66996d
-218: scrolled, 9 lines of 209, 02718366e74676e8
+218: scrolled, 9 lines of 204, 68b7bee56eed1300
 219: scrolled, 5 lines of 199, efd0ad9b3e9d7d8b
-220: scrolled, 10 lines of 288, 66a5e4e11146aaf5
-221: scrolled, 23 lines of 737, 601b1805c92bdb86
+220: scrolled, 10 lines of 282, 1706e64707f68379
+221: scrolled, 23 lines of 735, d4bffb93b70b59cb
 222: shrunk, shrunk and tall, 14 lines of 65, 6935bf8a752c6386
 223: scrolled, 5 lines of 317, c012dcec859870e9
 224: shrunk, 7 lines of 50, ddc26c878a6dd95c
@@ -248,7 +248,7 @@
 247: natural, 3 lines of 129, 9c52b133ad935d9c
 248: shrunk, 8 lines of 63, ab3bd6a977aac1d5
 249: scrolled, 3 lines of 300, eb5dffd83291fc58
-250: scrolled, 6 lines of 187, 635fc052e223137f
+250: scrolled, 6 lines of 180, 4bcfbce90c7d247a
 251: shrunk, 13 lines of 90, ae983090fea2a716
 252: scrolled, 5 lines of 102, f8cd52f9c3790849
 253: scrolled, 3 lines of 43, 17246f23d794cd7d
@@ -270,7 +270,7 @@
 269: scrolled, 7 lines of 246, a66b147f382f017c
 270: scrolled, 4 lines of 446, d234bc20d60d5afc
 271: scrolled, 5 lines of 473, 223b91b02c301402
-272: scrolled, 9 lines of 186, b1208ddf80dad440
+272: scrolled, 9 lines of 184, d71ba947d91f8520
 273: scrolled, 3 lines of 66, 184d223c4ed8b5a4
 274: shrunk, 13 lines of 192, 09c1c7db589f4a5b
 275: shrunk, 7 lines of 138, a929aaeee83731c2
@@ -280,7 +280,7 @@
 279: scrolled, 4 lines of 117, c4e86da80236b683
 280: scrolled, 4 lines of 342, 8fa9f1dc1cc3c984
 281: scrolled, 5 lines of 166, a876f09dd9605d59
-282: scrolled, 5 lines of 446, be47f8f358977fca
+282: scrolled, 5 lines of 442, e6b7636162d1b052
 283: scrolled, scrolled for a tall row, 82 lines of 495, 3511538471291049
 284: scrolled, 7 lines of 10, 890b06eb9af23029
 285: scrolled, 5 lines of 274, 53505d1456849624
@@ -329,7 +329,7 @@
 328: scrolled, scrolled for a tall row, 5 lines of 719, d4c73aab0bc7dc08
 329: natural, 5 lines of 59, 7fbf8548d57bb953
 330: scrolled, scrolled for a tall row, 4 lines of 423, 226b507be66e9f60
-331: scrolled, 10 lines of 267, 73b3762b1d8a2617
+331: scrolled, 9 lines of 267, 4f649d037148848a
 332: scrolled, 5 lines of 354, 12e2b7ce549746b1
 333: shrunk, shrunk and tall, 31 lines of 88, 13ebc3af435bbaca
 334: shrunk, 10 lines of 173, 9bcb27daf1543469
@@ -339,7 +339,7 @@
 338: capped, scrolled, scrolled for a tall row, 168 lines of 818, 3bbc2a7047a4e22a
 339: natural, scrolled, 11 lines of 179, 9758c1988dd8afb3
 340: natural, scrolled, 14 lines of 226, a40dea77edc49080
-341: scrolled, 7 lines of 72, 499f9cc004034160
+341: scrolled, 7 lines of 64, 29f26d68b3c2f5d7
 342: scrolled, 7 lines of 659, 0410082f40df65d2
 343: scrolled, 3 lines of 319, 5b41a7f6333787a4
 344: scrolled, 4 lines of 244, ea4dad8157b42123
@@ -367,7 +367,7 @@
 366: scrolled, scrolled for a tall row, 54 lines of 1250, 3d861d1c4a210dc1
 367: shrunk, shrunk and tall, 125 lines of 28, 90d13c8392024ed9
 368: natural, 13 lines of 116, 07aabf211b3b3bfa
-369: scrolled, 13 lines of 152, a237872f61811978
+369: scrolled, 9 lines of 152, ad757ba6cd0c50cc
 370: capped, scrolled, 162 lines of 643, 54d38c40d66ac6bc
 371: scrolled, 4 lines of 342, 7a171dd2653a5bcc
 372: capped, scrolled, scrolled for a tall row, 73 lines of 675, c259f8425ab4737b

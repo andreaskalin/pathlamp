@@ -245,6 +245,130 @@ fn guard_ranges_of_numbers_of_any_size_are_answered() {
     assert_answered("{1..999999999}", &["1234567"], Some(7));
 }
 
+/// The longest path in the tests of numbers: near the longest that Linux
+/// opens.
+const LONG_PATH: usize = 4090;
+
+/// The path of a file below `dir`, of [`LONG_PATH`] bytes, with `unit` over
+/// and over in names as long as names are.
+fn long_path(dir: &Path, unit: &str) -> PathBuf {
+    let mut path = dir.to_str().unwrap().to_owned();
+    let mut units = unit.chars().cycle();
+    while path.len() < LONG_PATH {
+        let long = (LONG_PATH - path.len() - 1).min(250);
+        // Room for a slash and another name, or none is left.
+        let long = if LONG_PATH - path.len() - 1 == long + 1 {
+            long - 1
+        } else {
+            long
+        };
+        path.push('/');
+        path.extend(units.by_ref().take(long));
+    }
+    assert_eq!(path.len(), LONG_PATH);
+    path.into()
+}
+
+/// A range of numbers of 64 bits, with as many digits as there are and
+/// other ones each time, or a short one: a file has more of those.
+fn long_range(kind: usize, rng: &mut Rng) -> String {
+    let mut long = || 1_000_000_000_000_000_000 + rng.next() % 8_000_000_000_000_000_000;
+    match kind {
+        0 => format!("{{-{}..{}}}", long(), long()),
+        1 => format!("{{1..{}}}", long()),
+        2 => format!("{{{}..{}}}", long(), long()),
+        3 => format!("{{-{}..-{}}}", long(), long()),
+        4 => "{0..5555}".to_owned(),
+        _ => format!("{{-1..{}}}", long()),
+    }
+}
+
+/// A file as large as one may be of sections with as many of the ranges
+/// `kind` in each name as `most` lets in, each at every place of a path:
+/// as alternatives, or one after the other.
+fn file_of_ranges(kind: usize, alternatives: bool, most: usize, rng: &mut Rng) -> String {
+    let end = "[*]\ncharset = latin1\n";
+    let mut text = "root = true\n[*]\ntab_width = 5\n".to_owned();
+    loop {
+        let mut names = String::new();
+        for i in 0.. {
+            let range = long_range(kind, rng);
+            let next = match (alternatives, i) {
+                (true, 0) => range,
+                (true, _) => format!(",{range}"),
+                (false, _) => format!("**{range}"),
+            };
+            if i > 0 && names.len() + next.len() + 4 > most {
+                break;
+            }
+            names += &next;
+        }
+        if alternatives {
+            names = format!("**{{{names},}}");
+        }
+        let section = format!("[{names}]\ntab_width=7\n");
+        if text.len() + section.len() + end.len() > LARGEST_FILE {
+            return text + end;
+        }
+        text += &section;
+    }
+}
+
+/// Whatever number a range has and however long the path is, a file full of
+/// them has the time that its size gives it.
+#[track_caller]
+fn assert_ranges_answered(alternatives: bool, most: usize) {
+    let mut rng = Rng(7);
+    let tree = Tree::new();
+    let mut asked = Vec::new();
+    for kind in 0..6 {
+        let text = file_of_ranges(kind, alternatives, most, &mut rng);
+        let settings = tree.write(&format!("{kind}/.editorconfig"), &text);
+        for unit in [
+            "1",
+            "10",
+            "-1",
+            "9223372036854775807",
+            "-5000000000000000000",
+            "31415926535897932384626433832795028841971-",
+        ] {
+            let path = long_path(settings.parent().unwrap(), unit);
+            asked.push((kind, unit, text.len(), path));
+        }
+    }
+    let paths: Vec<PathBuf> = asked.iter().map(|(.., path)| path.clone()).collect();
+    let answers = child::look_up(&paths);
+    let slowest = answers
+        .iter()
+        .zip(&asked)
+        .max_by_key(|(answer, _)| answer.took);
+    let (answer, (kind, unit, ..)) = slowest.unwrap();
+    println!(
+        "the slowest: {:?} for ranges {kind} and {unit}",
+        answer.took
+    );
+    for (answer, (kind, unit, bytes, _)) in answers.iter().zip(&asked) {
+        assert!(answer.found.latin1, "read to the end");
+        assert!(matches!(answer.found.tab_width, Some(5 | 7)));
+        assert_cheap(answer, *bytes, &format!("ranges {kind} and {unit}"));
+    }
+}
+
+#[test]
+fn guard_long_ranges_as_alternatives_and_a_long_path_are_answered() {
+    assert_ranges_answered(true, LONGEST_NAME);
+}
+
+#[test]
+fn guard_long_ranges_one_after_the_other_and_a_long_path_are_answered() {
+    assert_ranges_answered(false, LONGEST_NAME);
+}
+
+#[test]
+fn guard_many_sections_with_a_long_range_and_a_long_path_are_answered() {
+    assert_ranges_answered(false, 0);
+}
+
 #[test]
 fn thousands_of_sections_are_answered() {
     let misses = near_misses();
@@ -458,19 +582,19 @@ fn random_hostile_files_are_answered_3() {
 /// The directories in [`nested`].
 const DEPTH: usize = 1500;
 
-/// Directories in one another, as long a path as Linux has, each with a
-/// link to the `.editorconfig` `text`.
+/// Directories in one another, as long a path as Linux has, each with the
+/// name `name` and a link to the `.editorconfig` `text`.
 struct Nested {
     tree: Tree,
     file: PathBuf,
 }
 
-fn nested(text: &str) -> Nested {
+fn nested(name: &str, text: &str) -> Nested {
     let tree = Tree::new();
     let shared = tree.write("shared", text);
     let mut dir = tree.root.clone();
     for _ in 0..DEPTH {
-        dir.push("d");
+        dir.push(name);
         std::fs::create_dir(&dir).unwrap();
         std::os::unix::fs::symlink(&shared, dir.join(".editorconfig")).unwrap();
     }
@@ -495,7 +619,13 @@ impl Drop for Nested {
 /// nearest gives.
 #[track_caller]
 fn assert_nested_answered(text: &str, width: u8) {
-    let nested = nested(text);
+    assert_answered_in("d", text, width);
+}
+
+/// [`assert_nested_answered`] in directories of the name `name`.
+#[track_caller]
+fn assert_answered_in(name: &str, text: &str, width: u8) {
+    let nested = nested(name, text);
     let answer = child::look_up(std::slice::from_ref(&nested.file))[0];
     let read = (text.len() * DEPTH).min(LARGEST_TOTAL);
     // A little for each directory, which is looked into.
@@ -530,6 +660,15 @@ fn guard_directories_with_a_small_file_each_are_answered() {
     let paths = format!("{}[**.rs]\ntab_width = 7\n", section("**/d/**/d/**x"));
     let paths = paths.repeat(LARGEST_TOTAL / DEPTH / paths.len());
     assert_nested_answered(&paths, 7);
+}
+
+/// Each file has the path below its own directory, which is full of numbers:
+/// what is found out about them once for each has to cost little too.
+#[test]
+fn guard_directories_with_a_few_ranges_each_are_answered() {
+    let text = section("*.rs") + &section("**{1..9223372036854775807}/{-20..5555}/**x");
+    assert!(text.len() * DEPTH <= LARGEST_TOTAL);
+    assert_answered_in("1", &text, 7);
 }
 
 #[test]

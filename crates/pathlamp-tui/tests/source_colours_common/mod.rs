@@ -343,14 +343,32 @@ pub fn assert_painted_over(
     pieces: &[(&str, &str)],
     reversed: &[Range<usize>],
 ) {
-    let places: Vec<(Range<usize>, &str)> = pieces
-        .iter()
-        .map(|&(needle, class)| (place_of(text, needle), class))
-        .collect();
+    assert_painted_at(v, theme, text, &places_of(text, pieces), reversed);
+}
+
+/// A place in a file and the class of what is there ([`look`]).
+pub type Place = (Range<usize>, String);
+
+/// The place of each of `pieces`, which `text` has once.
+#[track_caller]
+pub fn places_of(text: &str, pieces: &[(&str, &str)]) -> Vec<Place> {
+    let place = |&(needle, class): &(&str, &str)| (place_of(text, needle), class.to_owned());
+    pieces.iter().map(place).collect()
+}
+
+/// [`assert_painted_over`] of pieces that are told by their places.
+#[track_caller]
+pub fn assert_painted_at(
+    v: &mut Viewer,
+    theme: &str,
+    text: &str,
+    places: &[Place],
+    reversed: &[Range<usize>],
+) {
     let mut wrong = Vec::new();
     for drawn in v.cells() {
         let of = places.iter().rev().find(|(at, _)| at.contains(&drawn.at));
-        let class = of.map_or("plain", |&(_, class)| class);
+        let class = of.map_or("plain", |(_, class)| class.as_str());
         let mut expected = look(theme, class);
         if drawn.on_cursor {
             expected = on_cursor(expected);
@@ -399,6 +417,13 @@ pub fn assert_all_shown(v: &mut Viewer, text: &str) {
 /// ([`differences`]).
 #[track_caller]
 pub fn assert_colours(text: &str, pieces: &[(&str, &str)]) {
+    assert_colours_at(text, &places_of(text, pieces), |_, _| {});
+}
+
+/// [`assert_colours`] of pieces that are told by their places. In each theme
+/// `and` looks at the rendered view too.
+#[track_caller]
+pub fn assert_colours_at(text: &str, places: &[Place], mut and: impl FnMut(&mut Viewer, &str)) {
     let mut v = written(text, TALL);
     let mut rendered = viewer(text, TALL);
     for v in [&mut v, &mut rendered] {
@@ -410,7 +435,8 @@ pub fn assert_colours(text: &str, pieces: &[(&str, &str)]) {
     for theme in THEMES {
         v.theme(theme);
         rendered.theme(theme);
-        assert_painted(&mut v, theme, text, pieces);
+        assert_painted_at(&mut v, theme, text, places, &[]);
+        and(&mut rendered, theme);
         let (compared, differences) = differences(&mut rendered, &mut v);
         assert!(compared > 0, "the views have nothing in common");
         assert!(differences.is_empty(), "{theme}: {differences:#?}");
