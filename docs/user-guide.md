@@ -518,9 +518,9 @@ where a link goes, how a table is typed, and the source of a diagram. A
 search that leads into a diagram shows the source of that one by itself.
 
 It has the colours of the rendered view: a heading with its `#`, emphasis,
-inline code and links with their marks, front matter as a comment, and the
-code of a fence as in an editor. The mark of a list item, the `>` of a quote
-and the bars of a table are plain.
+inline code, formulas and links with their marks, front matter as a comment,
+and the code of a fence as in an editor. The mark of a list item, the `>` of
+a quote and the bars of a table are plain.
 
 It is the same document. The cursor stays on its line, and in the cursor
 mode on its character. Search, copying, headings, the contents pane, marks

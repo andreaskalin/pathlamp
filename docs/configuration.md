@@ -258,8 +258,9 @@ job starts again around the new place. Markdown shown as it is written
 (`=`) has the same colours in its fences, and the rest of it is drawn in
 the theme classes of the rendered view: `heading.1` to `heading.6`,
 `emphasis`, `strong`, `strike`, `code.inline`, `link`, `image`,
-`footnote.ref`, `rule`, `html.block` and `html.inline`; a fence line is
-`code.frame`, its language `code.lang` and its code `code.block`; front
+`footnote.ref`, `rule`, `html.block` and `html.inline`; a formula is
+`math.inline`, or `math.block` where it is a block of its own; a fence line
+is `code.frame`, its language `code.lang` and its code `code.block`; front
 matter is `token.comment`. The search marks, the selection,
 the column cursor and the focused link are drawn over the colours. The
 viewer keeps the colours of the eight documents shown most recently, so
