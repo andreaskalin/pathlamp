@@ -154,3 +154,19 @@ fn tokens_reach_code_that_has_no_frame() {
     let line = line_with(&all, "fn");
     assert_eq!(line[0], pair("fn", "token.keyword"), "{line:?}");
 }
+
+/// Guard: what is no formula and no code has no token's class, whatever the
+/// tokens are (markdown 6, tex-colours-in-render).
+#[test]
+fn prices_and_shell_variables_have_no_token_classes() {
+    let md = "# Of $5\n\nCosts $5 or $10, $HOME/bin:$PATH and `$x$`, \\$y\\$.\n\n\
+              - US$5\n\n| $5 | $HOME |\n|---|---|\n| [a $6](u) | $7 |\n";
+    let plain = lay(&doc(md));
+    let mut layout = plain.clone();
+    let everywhere = [TokenSpan {
+        range: 0..md.len(),
+        class: "token.number".to_owned(),
+    }];
+    apply_tokens(&mut layout, &everywhere, WidthOptions::default());
+    assert_eq!(layout, plain);
+}
