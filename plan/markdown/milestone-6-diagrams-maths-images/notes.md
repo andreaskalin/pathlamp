@@ -1,6 +1,6 @@
 # Notes of milestone 6: diagrams, mathematics and images
 
-## Where the work is (2026-12-27, 17:12 UTC)
+## Where the work is (2026-12-27, 17:50 UTC)
 
 Written so that a fresh session can go on from here.
 
@@ -32,21 +32,17 @@ table without empty lines between lose cells in 0.2.x, not in `main`.
 
 **Merged 2026-12-27, 15:55 UTC: deep-line-costs-little and tex-colours-in-render** (`76023a67`; `ci` 12,671 passed).
 
-**In its second look: pictures-in-the-viewer** (5 pts), `../pathlamp-wt/pictures-view`, `738d773f` with `main` of 15:15 merged in.
-The three findings of the first review are mended, that diff is read. The reviewer (worktrees `pictures-review` and
-`pictures-main`, both built) has found no defect so far: the suites of pathlamp-term and -platform pass, the seven PTY test
-programs ten times; SIGTERM takes 0.01 s, SIGTSTP 0.25 s at most. The four bad runs of 120 are explained by a slow
-start, `main` does the same. Signals before, during and after `enter`: none bad; `p_moments.py` 319 of 320, the one (after a burst of SIGTSTP and SIGCONT the viewer did
-not come back) is being explained. Left for it: the walks with and without pictures. `red` is done for the three mends too, 14 of 14 in all; `main` of 17:10 is merged in (`6ab857f8`).
-Then: mends if any, `ci`, **stress** with a time limit (ask for the turn), merge. Filed: end-past-a-stuck-terminal (release 5), older than the pictures. On a non-blocking terminal the branch waits where
-`main` ended by itself and left the terminal in disorder: accepted.
+**In its stress run: pictures-in-the-viewer** (5 pts), `../pathlamp-wt/pictures-view`, `85ceab59`, `main` of 17:39 merged in. Two reviews, the second
+says "merge" (some 500 runs with signals, 1,160 random walks; the one bad run was the probe's); `red` 14 of 14; full `ci` 12,876 passed. The stress run began at 17:50, pinned
+to CPU 0, two parts with limits of 40 and 100 minutes; everybody keeps off CPU 0 meanwhile. If it passes: merge with `--no-ff`, tick, rebuild the release binary, remove
+the worktree, tell the session of release 5 (search-shows-a-far-hit waits for it), begin room-for-pictures. Filed: end-past-a-stuck-terminal. On a non-blocking terminal the
+branch waits where `main` ended by itself and left the terminal in disorder: accepted.
 
-**In work: formula-svg** (4 pts), `../pathlamp-wt/formula-svg`. The acceptance tests are written and read (46 were red), an opus implementer works.
-The tests and the implementer found that mathra has no bounds: 28 bytes of `\chemfig` ask for 8 GB, macros and nested commands of `physics` grow
-without end. So the story on the branch has two more limits: the tree is weighed before the layout (`load.rs`), and only plain macros are read (`growth.rs`, a
-strict scan that refuses, no expander: a first version that followed TeX was given up). Left there: the fuzz run against that guard, the stack, the
-licences, all checks; then my reading, an opus review with fuzzing, `red`, `ci`. If the guard does not hold: draw in a process of its own with a limit on memory
-and time, which would hold against anything, and is a contract change. room-for-pictures begins when pictures-in-the-viewer is merged.
+**In work: formula-svg** (4 pts, now 6: the total of the milestone changes at its merge), `../pathlamp-wt/formula-svg`. Acceptance tests, the SVG's writer, `doc.draw`, the licences and
+the weighing of the tree (`load.rs`) are done and read. mathra has no bounds: 28 bytes of `\chemfig` ask for 8 GB. A guard that looked for what is dangerous (`growth.rs`)
+passed 370,000 random texts, and a review found seven likely ways round it by reading. So it is turned round: commands on a list only, macros expanded by pathlamp, and
+mathra gets a text that pathlamp has written (the story says how). The implementer builds that; then an opus review with fuzzing (the brief formula-svg-review), `red`, `ci`. If that does not hold either: draw in a process of its own
+with a limit on memory and time.
 
 **What waits for others:** `main` is pushed only after 0.2.1 is published, which waits for Andreas (through the
 orchestrating session), and has git-waits-on-a-pipe and deep-line-costs-little in it now. The report to
