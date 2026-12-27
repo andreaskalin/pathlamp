@@ -118,6 +118,12 @@ impl Opened {
         }
     }
 
+    /// Whether a search has led to a match since the view last looked. A
+    /// match opens its block once: the reader goes on from there.
+    pub(crate) fn is_led(&self, now: &SearchTrail) -> bool {
+        now.led != self.seen.led
+    }
+
     /// Closes every block for the last of `clears` runs of `search.clear`.
     fn clear_seen(&mut self, clears: u64) {
         self.seen.clears = clears;

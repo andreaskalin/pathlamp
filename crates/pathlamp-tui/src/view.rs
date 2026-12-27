@@ -2372,7 +2372,6 @@ pub fn follow(session: &mut Session) {
     let location = session.current_location();
     let mut line = location.map_or(1, |l| l.pos.line);
     let mut offset = location.map(|l| l.pos.offset);
-    let location_offset = offset;
     let top_line = location.and_then(|l| l.view.as_ref()).map(|v| v.top_line);
     let left_at = location.and_then(|l| l.view.as_ref()).map(|v| Rows {
         top_line: v.top_line,
@@ -2499,10 +2498,12 @@ pub fn follow(session: &mut Session) {
             c.kind != "directory" && view_state(session).active().id() != Some(c.id.as_str())
         })
         .map(|_| crate::format::start(session));
-    // What the searches have done, and where the last one led, if nothing has
-    // moved the location since. Where nothing is drawn nothing is opened.
+    // What the searches have done, and the match the last one led to, if the
+    // view has not seen that and nothing has moved the location since. Where
+    // nothing is drawn nothing is opened.
     let trail = session.search_trail();
-    let led = location_offset.filter(|_| trail.led == Some(moved_generation) && !written);
+    let new = view_state(session).area.opened.is_led(&trail);
+    let led = (new && trail.led == Some(moved_generation) && !written).then_some(trail.led_to);
     let led = led.filter(|_| crate::drawings::are_wanted(session));
     let mut looked = None;
     let view = view_state(session);
