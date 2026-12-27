@@ -1266,4 +1266,33 @@ mod tests {
             [(1..2, 2), (4..5, 1), (7..8, 1), (10..11, 1)]
         );
     }
+
+    /// What the highlighter is given of the one formula in `text`.
+    fn given(text: &str, threshold: usize) -> Vec<String> {
+        let document = markdown(text);
+        let units = units(&document, threshold);
+        let [unit] = &units[..] else {
+            panic!("{} units in {text:?}", units.len());
+        };
+        let text = document.text.text();
+        let mut lines: Vec<String> = unit.written(text).into_iter().map(Into::into).collect();
+        for (n, line) in unit.rewritten(text) {
+            lines[n] = line;
+        }
+        lines
+    }
+
+    #[test]
+    fn a_formula_whose_first_line_is_guarded_still_starts_with_its_sign() {
+        let text = "$$long + 1\nx_1$$\n";
+        assert_eq!(given(text, 8), ["$$long + 1", "x_1"]);
+        assert_eq!(given(text, 7), ["$$", "x_1"]);
+    }
+
+    /// Without the blank the command would be another.
+    #[test]
+    fn the_blanks_at_the_end_of_a_line_are_given_and_the_marks_are_not() {
+        assert_eq!(given("> a $x\\ \r\n> y$ b\r\n", 99), ["$x\\ ", "y"]);
+        assert_eq!(given("$`` `x` ``$", 99), ["$ `x` "]);
+    }
 }
