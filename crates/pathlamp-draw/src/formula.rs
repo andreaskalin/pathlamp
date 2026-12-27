@@ -5,14 +5,11 @@
 //! classes and styles in it.
 //!
 //! **What a formula may cost.** The library has no limits, cannot be stopped,
-//! and ends the program when it asks for more memory than there is. So the
-//! formula is weighed before each of its two halves: what the macros make of
-//! the TeX ([`growth`]) before that is read into a tree, and the tree
-//! ([`load`]) before it is laid out.
+//! and ends the program when it asks for more memory than there is. So it gets
+//! no text but one that is written here, of commands on a list ([`tex`]), and
+//! the tree it reads that into is weighed before it is laid out ([`load`]).
 
-mod growth;
 mod load;
-#[cfg(test)]
 mod tex;
 
 use std::collections::BTreeSet;
@@ -45,9 +42,9 @@ pub(crate) fn svg(tex: &str, block: bool) -> Result<FormulaSvg, NotDrawn> {
     if tex.trim_start().starts_with("<math") {
         return Err(NotDrawn::Invalid);
     }
-    growth::allowed(tex)?;
+    let tex = tex::written(tex)?;
     // The library panics on some wrong TeX.
-    catch_unwind(|| set(tex, block)).unwrap_or(Err(NotDrawn::Invalid))
+    catch_unwind(|| set(&tex, block)).unwrap_or(Err(NotDrawn::Invalid))
 }
 
 fn set(tex: &str, block: bool) -> Result<FormulaSvg, NotDrawn> {
