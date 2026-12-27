@@ -152,10 +152,16 @@ mod tests {
             ("a\n> [^\u{b}\u{a0}k\u{3000}]: b [^\u{b}\u{a0}k\u{3000}]", 6),
             // A reference may have blanks, and one is not in a definition.
             (
-                "[^k\u{a0}]: b\u{a0} [\u{a0}c] [^ \u{a0}k\u{a0} \n]\u{a0}",
+                "[^k\u{a0}]: b\u{a0} [\u{a0}c] [^ k\u{a0} \n]\u{a0} [^\u{a0}k]",
+                2,
+            ),
+            // The label of a reference has no bracket in it.
+            ("[^\u{a0}[^k]: [^\u{a0}[^k]", 1),
+            // White space of another kind, or of another number, and capitals.
+            (
+                "[^\u{a0}k l]: b\n[^\u{a0}Ka]: [^\u{2003}\u{a0}kA][^\u{a0}k]",
                 3,
             ),
-            ("[^\u{a0}[^k]: [^\u{a0}[^k]", 2),
         ] {
             let (read, stand_ins) = StandIns::read(md).expect(md);
             assert_eq!(read.len(), md.len(), "{md:?}");
@@ -167,6 +173,27 @@ mod tests {
                 assert!(written.is_whitespace() && !read.is_whitespace(), "{md:?}");
             }
             assert_eq!(stand_ins.put_back(read), md);
+        }
+    }
+
+    #[test]
+    fn a_definition_is_at_the_start_of_a_line_behind_marks_of_containers_and_others() {
+        for before in [
+            "",
+            "a\n",
+            "a\r",
+            "\u{feff}",
+            " > - + * 1. 23) \t",
+            "a\n>>[^b]:[^c]: ",
+        ] {
+            let md = format!("{before}[^\u{a0}k]: b");
+            assert!(StandIns::read(&md).is_some(), "{md:?}");
+        }
+        for before in [
+            "a", "a ", "`", "> a ", "| ", "\\", "[^b] ", "[^b c]: ", "[^",
+        ] {
+            let md = format!("{before}[^\u{a0}k]: b");
+            assert!(StandIns::read(&md).is_none(), "{md:?}");
         }
     }
 

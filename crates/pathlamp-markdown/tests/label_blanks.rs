@@ -56,3 +56,13 @@ fn a_reference_to_such_a_label_with_dollar_signs_is_one() {
         assert_eq!(links, vec![label; md.matches(label).count() - 1], "{md:?}");
     }
 }
+
+#[test]
+fn emphasis_does_not_end_after_white_space_beside_such_a_definition() {
+    for space in ['\u{a0}', '\u{2003}'] {
+        for md in ["[^_a]: b\n\n*[^_*]", "a [^_a]: b *[^_*]", "*[^_*]: b"] {
+            let md = md.replace('_', &space.to_string());
+            assert_eq!(sources(&md, SpanKind::Emphasis), [""; 0], "{md:?}");
+        }
+    }
+}
