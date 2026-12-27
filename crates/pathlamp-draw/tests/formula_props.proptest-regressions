@@ -14,3 +14,6 @@ cc ca5bfd1e558e168e95f7846c4873743d4e85c55f9c33bbc5d31cde346dcb9eea # shrinks to
 cc c51d2fa518e34d4aff70fde15e871a761a256bcbf7d47375cc75eb669def4812 # shrinks to tex = "\\begin{pmatrix}\\rule{1em}{1em}&b\\\\c&d\\end{pmatrix}", cut = Index(7747632510958011679), word = "-"
 cc ee0e065a494c4ff7be268eddaa5d1ad8e4abc0f9eea3be9f565ccaea3fd4ac2b # shrinks to tex = "\\frac\\limits\\vphantom^%", block = false
 cc c765ae80d87a714a19d6251d486cbc933a65f02574616a06d77cda938cab3626 # shrinks to tex = "\\begin{array}{c|c}\\hline\\end{array}%", block = false
+cc 978431bb913d532354bf17f514f95b032a58c1ed1ff21491c1a27a9833e15268 # shrinks to tex = "{\\def\\m{{\\def\\m{x}\\m+\\m}}\\m+\\m}", block = false
+cc d275ba6db3127f6b67735c0b30f66f863037220fc1aa54a00d9ac6d3c86270d2 # shrinks to tex = "{\\color{#123456}x}", block = false
+cc 58d6f7008d5415a0e9a2da9742a1eff48aa8e86100ae795f90efee18375ff35b # shrinks to tex = "\\def\\m{{\\color{#123456}x}}\\newcommand{\\k}[1]{(#1)+\\m}\\m+\\k{x}+\\k{\\k{x}}", block = false

@@ -159,8 +159,8 @@ const AROUND: [(&str, &str); 24] = [
     (r"\smash{", "}"),
 ];
 
-/// A formula that is right: formulas in formulas, beside each other, in a
-/// macro of their own or as its argument. `at` makes the macros' names differ.
+/// A formula that is right: formulas in formulas and beside each other, also
+/// in a plain macro and as its argument.
 fn right() -> impl Strategy<Value = String> {
     let leaf = prop::sample::select(vec![
         "x",
@@ -173,18 +173,22 @@ fn right() -> impl Strategy<Value = String> {
         "+",
         r"\rule{1em}{1em}",
     ]);
-    leaf.prop_map(str::to_owned)
+    let formula = leaf
+        .prop_map(str::to_owned)
         .prop_recursive(5, 24, 3, |inner| {
             let around = prop::sample::select(&AROUND[..]);
             prop_oneof![
                 4 => (around, inner.clone())
                     .prop_map(|((open, close), within)| format!("{open}{within}{close}")),
-                2 => prop::collection::vec(inner.clone(), 1..4).prop_map(|all| all.join(" ")),
-                1 => inner.clone().prop_map(|body| format!(r"{{\def\m{{{body}}}\m+\m}}")),
-                1 => inner
-                    .prop_map(|given| format!(r"{{\newcommand{{\k}}[1]{{(#1)}}\k{{{given}}}}}")),
+                2 => prop::collection::vec(inner, 1..4).prop_map(|all| all.join(" ")),
             ]
-        })
+        });
+    prop_oneof![
+        3 => formula.clone(),
+        1 => (formula.clone(), formula).prop_map(|(body, given)| {
+            format!(r"\def\m{{{body}}}\newcommand{{\k}}[1]{{(#1)+\m}}\m+\k{{{given}}}+\k{{\k{{x}}}}")
+        }),
+    ]
 }
 
 /// What holds of every answer.
