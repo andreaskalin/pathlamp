@@ -41,6 +41,12 @@ fn inline() -> impl Strategy<Value = String> {
         "*",
         "_",
         "snake_case",
+        "$x_1 *y*$",
+        " $a\nb$ ",
+        " $`c_1`$ ",
+        " $$d$$ ",
+        "$5",
+        " $HOME:$PATH ",
     ])
     .prop_map(str::to_owned);
     leaf.prop_recursive(4, 24, 5, |inner| {
@@ -74,7 +80,7 @@ fn block() -> impl Strategy<Value = String> {
         1 => (words(), any::<bool>())
             .prop_map(|(text, one)| format!("a{text}\n{}\n\n", if one { "===" } else { "---" })),
         2 => (
-            prop::sample::select(vec!["", "rust", "rust more", "nolang", "mermaid"]),
+            prop::sample::select(vec!["", "rust", "rust more", "nolang", "mermaid", "math", "math more"]),
             prop::sample::select(vec![("```", "```"), ("~~~~", "~~~~~"), ("  ```", " ```"), ("```", "")]),
         )
             .prop_map(|(lang, (open, close))| format!(
@@ -82,6 +88,7 @@ fn block() -> impl Strategy<Value = String> {
             )),
         1 => Just("para\n\n    indented *code*\n\n\t  more\n\n".to_owned()),
         1 => Just("***\n\n".to_owned()),
+        1 => Just("$$\nx_1 *y*\n\\\\ z\n$$\n\n".to_owned()),
         1 => Just("<div>\n  *raw* <b>\n</div>\n\n".to_owned()),
         1 => words().prop_map(|text| {
             format!("| a | {} |\n|---|:-:|\n| **b** | c |\n\n", text.replace('\n', " "))
@@ -161,6 +168,13 @@ fn soup() -> impl Strategy<Value = String> {
         "http://e.org",
         "[r]: u\n",
         "[r]",
+        "$",
+        "$",
+        "$$",
+        "$`",
+        "`$",
+        " $x$ ",
+        "math",
     ]);
     prop::collection::vec(atoms, 0..60).prop_map(|atoms| atoms.concat())
 }
