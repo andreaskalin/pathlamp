@@ -34,7 +34,7 @@ const DASHES: f64 = 1.25;
 const COMPOSED: f64 = 50.0;
 
 /// The kinds of node with a sign that is as high or as wide as what is in it.
-const STRETCHED: [&str; 9] = [
+const STRETCHED: [&str; 8] = [
     "accent",
     "arrow",
     "brace",
@@ -42,7 +42,6 @@ const STRETCHED: [&str; 9] = [
     "root",
     "stacked",
     "table",
-    "vdots-within",
     "vertical-arrow",
 ];
 
@@ -66,9 +65,9 @@ struct Load<'a> {
     /// The name read last, which the texts and numbers after it are of.
     name: &'a str,
     depth: f64,
-    /// The depths of the diagrams that this is within. The arrows of one are made
-    /// twice, to have the width of their column, and all in them.
-    diagrams: Vec<f64>,
+    /// The depths of the nodes around this one that make what is in them twice: a
+    /// diagram, for arrows as wide as their column, and `\vdotswithin`.
+    doubled: Vec<f64>,
     deepest: f64,
     nodes: f64,
     characters: f64,
@@ -89,7 +88,7 @@ struct Load<'a> {
 impl<'a> Load<'a> {
     /// How many times a node here is made.
     fn made(&self) -> f64 {
-        self.depth * 2.0_f64.powi(self.diagrams.len() as i32)
+        self.depth * 2.0_f64.powi(self.doubled.len() as i32)
     }
 
     /// Adds what `token` tells. An error as soon as it is known.
@@ -106,7 +105,7 @@ impl<'a> Load<'a> {
                 }
             }
             Token::Close => {
-                self.diagrams.pop_if(|depth| *depth == self.depth);
+                self.doubled.pop_if(|depth| *depth == self.depth);
                 self.depth -= 1.0;
             }
             Token::Name(name) => {
@@ -133,7 +132,7 @@ impl<'a> Load<'a> {
             // Its labels are TeX that only the layout reads.
             ("type", "chemistry") => return Err(NotDrawn::Invalid),
             ("type", kind) if STRETCHED.contains(&kind) => self.stretched += self.made(),
-            ("shape", "diagram") => self.diagrams.push(self.depth),
+            ("shape", "diagram") | ("type", "vdots-within") => self.doubled.push(self.depth),
             // The box round what is turned or circled is larger than it.
             ("type", "rotated") | ("shape", "circle" | "phase") => self.larger *= 1.5,
             ("line", "dashed") => self.dashed += 1.0,
