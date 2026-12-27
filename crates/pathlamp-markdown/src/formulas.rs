@@ -523,7 +523,7 @@ impl Text {
             let line = s[..start].rfind(['\n', '\r']).map_or(0, |at| at + 1);
             line + text_start(&s.as_bytes()[line..end], &containers(node)).1 == start
         };
-        let can_note = can_define || is_cell && s[start..end].starts_with("[^") && starts_line();
+        let can_note = can_define || is_cell && node.previous_sibling().is_none() && starts_line();
         let mut out = Text {
             text: String::with_capacity(end - start),
             leaf: Leaf::of(node),
