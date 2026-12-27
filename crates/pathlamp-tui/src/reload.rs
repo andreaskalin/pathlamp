@@ -152,8 +152,11 @@ pub(crate) fn parse_failed(session: &mut Session) {
     {
         return;
     }
+    let said = Some(PARSE_FAILED.to_owned());
     if now.is_some() {
-        view_of(session).set_message(Some(PARSE_FAILED.to_owned()));
+        view_of(session).set_message(said);
+    } else {
+        view_of(session).take_back(said);
     }
     view_of(session).reload.failed = now;
 }
