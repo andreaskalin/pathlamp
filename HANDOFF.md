@@ -12,15 +12,9 @@ far ahead of it: the journal of 12-26 has what. The branch `file-links` is old a
 **DO NOT PUSH ANYTHING until Andreas has published 0.2.1**: the plan and the mends describe security faults of the published 0.2.0.
 Andreas answered on 12-27: yes to a 0.2.1 with all the security mends and nothing else, and yes to a notice at the same time (GitHub
 and RustSec, draft in `untracked/security-2026-12-27/notice-draft.md`). Andreas publishes both. The stray test files are deleted.
-* **In local `main`, verified 12-27** (full `ci` at 74b758ec): git-runs-nothing-of-a-project, project-files-looked-at-first,
-  editorconfig-in-bounded-time, and with them batch-four (process-substitution-opens, red-and-a-new-helper-file).
-* **tags-and-ignores-in-bounds** (worktree `tags-bounded`): tests written, an implementer of the orchestrating session is at work.
-* **parser-panic-ends-nothing** (0.4 session; `main` only, 0.2.0 does not have the fault) and `patch-021-markdown`
-  (0.4 session, from `release-0.2.1`: tables 94c044d9 and 57341b9b, and a limit for lines of `>`).
-* **`release-0.2.1`** (worktree `release-021`, from `v0.2.0`): has the first eight commits and `CHANGELOG.md`. The orchestrating session
-  joins the rest: the git mend (24 commits, apply cleanly), the rest of the file mends (`regular.rs` with `Patience` by hand),
-  tags-and-ignores-in-bounds, `patch-021-markdown`, e4c0acec (CSV), 3b6f553d; then the version, `cargo xtask docs`, a last review, a full
-  `ci`, `publish-check`, and the exact steps for Andreas. Every probe and test gets a HOME and XDG folders of its own.
+* **`release-0.2.1`** (worktree `release-021`, from `v0.2.0`; the orchestrating session's, do not touch): ready, tested on GitHub's Linux, macOS and
+  Windows machines in the private repository `pathlamp-private-check`, and **waits for Andreas's word**. The same mends are in local `main`.
+* Every probe and test gets a HOME and XDG folders of its own.
 
 **The security stories stay with the orchestrating session** ("Pathlamp session orchestration"); the 0.3 session is back since 08:20
 UTC and has the rest of release 5. Last full `ci` of this session: 10daff0e, 12-27, 17:11 UTC.
