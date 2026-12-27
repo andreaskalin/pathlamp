@@ -1,5 +1,5 @@
-//! An ignore file that is there and may not be read is named as left
-//! out, with the reason: its rules do not hold. What does not exist, and
+//! An ignore file or an `.editorconfig` that is there and may not be read is named as left
+//! out, with the reason: what it says does not hold. What does not exist, and
 //! what cannot be known to, is as no file. Story
 //! tags-and-ignores-in-bounds.
 #![cfg(unix)]
@@ -78,6 +78,34 @@ fn an_ignore_file_that_may_not_be_read_is_named_with_the_reason() {
             assert!(said.contains("permission"), "{file}, {args:?}: {said}");
         }
     }
+}
+
+const RENDER: [&str; 2] = ["render", "a.rs"];
+
+#[test]
+fn an_editorconfig_that_may_not_be_read_is_named_with_the_reason() {
+    let project = project();
+    project.write("project/a.rs", "\tx\n");
+    project.write(".editorconfig", "[*]\ntab_width = 3\n");
+    project.write("project/.editorconfig", "[*]\ntab_width = 7\n");
+    let path = project.root.join(".editorconfig");
+    let _mode = Mode::of(path.clone(), 0o000);
+    if !permissions_hold(&path) {
+        return;
+    }
+    let ended = project.pathlamp(&RENDER, "");
+    // The width that the next file up gives.
+    assert_eq!(ended.stdout, "   x\n", "{}", ended.stderr);
+    ended.assert_names_once(&path);
+    let said = ended.stderr.to_lowercase();
+    assert!(said.contains("permission"), "{said}");
+}
+
+#[test]
+fn guard_an_editorconfig_that_does_not_exist_is_silent() {
+    let ended = project().pathlamp(&RENDER, "");
+    assert_eq!(ended.code, Some(0), "{}", ended.stderr);
+    assert_eq!(ended.stderr, "");
 }
 
 /// `args` answer and say nothing.
