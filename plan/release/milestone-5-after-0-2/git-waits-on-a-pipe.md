@@ -40,6 +40,10 @@ so that a file of the project's cannot hold my question, or leave a git behind.
   count. On a Linux that does not tell the children of a process, the limit is the 10 minutes. On Windows only the questions
   have a limit, and a git that runs is not ended with pathlamp.
 
+* **For the contract files, at the merge:** docs/command-api.md, at 1005: "A git that gets no further is ended, and its job fails with
+  `git.timeout`." docs/command-signatures.md, at `git.status`, `git.diff`, `git.blame` and `git.show`: "1005 `git.timeout` when git got no
+  further, for instance at a named pipe in the place of a file of the project."
+
 ## Acceptance criteria
 
 - [ ] With a pipe in each of the three places, `git.blame`, `git.diff`, `git.status`, `git.show` and the change marks end
