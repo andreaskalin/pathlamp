@@ -15,7 +15,7 @@
 
 use std::path::{MAIN_SEPARATOR, Path};
 
-use globset::GlobBuilder;
+use globset::{Glob, GlobBuilder};
 
 use super::Decision;
 
@@ -165,6 +165,9 @@ struct Rule {
     only_directories: bool,
 }
 
+/// What gives the regular expression of a pattern: [`Glob::regex`].
+pub(super) type RegexOf = fn(&Glob) -> &str;
+
 /// Rules of an ignore file, one after the other.
 #[derive(Default)]
 pub(super) struct Wildcards {
@@ -175,8 +178,10 @@ pub(super) struct Wildcards {
 
 impl Wildcards {
     /// Adds the rule `line`, which is not empty and no comment, when it is
-    /// a pattern, as `GitignoreBuilder::add_line` does.
-    pub(super) fn add_rule(&mut self, line: &str) {
+    /// a pattern, as `GitignoreBuilder::add_line` does. It is read from the
+    /// regular expression that `regex` gives of the pattern, and false is
+    /// that this has a form that is not known here: nothing is added then.
+    pub(super) fn add_rule(&mut self, line: &str, regex: RegexOf) -> bool {
         let mut line = if line.ends_with("\\ ") {
             line
         } else {
@@ -216,26 +221,37 @@ impl Wildcards {
             .allow_unclosed_class(true)
             .build()
         else {
-            return;
+            return true;
         };
-        let from = self.parts.len();
-        let _understood = self.read(glob.regex());
+        let (from, ranges) = (self.parts.len(), self.ranges.len());
+        if !self.read(regex(&glob)) {
+            self.parts.truncate(from);
+            self.ranges.truncate(ranges);
+            return false;
+        }
         self.rules.push(Rule {
             from,
             to: self.parts.len(),
             keep,
             only_directories,
         });
+        true
     }
 
     /// Adds the parts of `regex`, which `globset` has made of a pattern, and
     /// says whether all of it is of a form that is known here.
     fn read(&mut self, regex: &str) -> bool {
-        let regex = regex.strip_prefix("(?-u)^").unwrap_or(regex);
-        let mut rest = regex.strip_suffix('$').unwrap_or(regex);
+        let anchored = regex
+            .strip_prefix("(?-u)^")
+            .and_then(|regex| regex.strip_suffix('$'));
+        let Some(mut rest) = anchored else {
+            return false;
+        };
+        // How many groups are open.
+        let mut depth = 0;
         while !rest.is_empty() {
             // The longer of two forms that begin alike is the first.
-            const FORMS: [(&str, &[Part]); 9] = [
+            const FORMS: [(&str, &[Part]); 8] = [
                 ("(?:/?|.*/)", &[Part::Directories]),
                 ("(?:/|/.*/)", &[Part::Byte(b'/'), Part::Directories]),
                 ("(?:", &[Part::Open]),
@@ -244,40 +260,57 @@ impl Wildcards {
                 ("[^/]*", &[Part::Star]),
                 ("[^/]", &[Part::One]),
                 (".*", &[Part::All]),
-                ("[", &[]),
             ];
             let form = FORMS.iter().find(|(form, _)| rest.starts_with(form));
-            match form {
-                Some((form, [])) => rest = self.read_class(&rest[form.len()..]),
-                Some((form, parts)) => {
-                    self.parts.extend_from_slice(parts);
-                    rest = &rest[form.len()..];
+            if let Some((form, parts)) = form {
+                match parts[0] {
+                    Part::Open => depth += 1,
+                    Part::Or | Part::Close if depth == 0 => return false,
+                    Part::Close => depth -= 1,
+                    _ => {}
                 }
-                None => {
-                    let (byte, after) = literal(rest);
-                    self.parts.push(Part::Byte(byte));
-                    rest = after;
-                }
+                self.parts.extend_from_slice(parts);
+                rest = &rest[form.len()..];
+            } else if let Some(class) = rest.strip_prefix('[') {
+                let Some(after) = self.read_class(class) else {
+                    return false;
+                };
+                rest = after;
+            } else {
+                let Some((byte, after)) = literal(rest) else {
+                    return false;
+                };
+                self.parts.push(Part::Byte(byte));
+                rest = after;
             }
         }
-        true
+        depth == 0
     }
 
     /// Reads the class that `rest` is in, after its bracket, and gives
-    /// what comes after it.
-    fn read_class<'a>(&mut self, rest: &'a str) -> &'a str {
+    /// what comes after it; nothing when it is of no form that is known.
+    fn read_class<'a>(&mut self, rest: &'a str) -> Option<&'a str> {
         let from = self.ranges.len();
         let not = rest.starts_with('^');
         let mut rest = rest.strip_prefix('^').unwrap_or(rest);
-        while !rest.is_empty() && !rest.starts_with(']') {
-            let (first, after) = literal(rest);
-            let (last, after) = after.strip_prefix('-').map_or((first, after), literal);
+        let after = loop {
+            let (first, after) = literal(rest)?;
+            let (last, after) = match after.strip_prefix('-') {
+                Some(after) => literal(after)?,
+                None => (first, after),
+            };
+            if last < first {
+                return None;
+            }
             self.ranges.push((first, last));
+            if let Some(after) = after.strip_prefix(']') {
+                break after;
+            }
             rest = after;
-        }
+        };
         let to = self.ranges.len();
         self.parts.push(Part::Class { from, to, not });
-        rest.strip_prefix(']').unwrap_or(rest)
+        Some(after)
     }
 
     /// What the last rule for `name` says, if there is one.
@@ -373,21 +406,26 @@ fn unite(places: &mut [u64], more: &[u64]) {
     }
 }
 
-/// The byte that the regular expression `rest`, which is not empty,
-/// begins with, and what comes after it.
-fn literal(rest: &str) -> (u8, &str) {
-    if let Some((byte, after)) = rest
-        .strip_prefix("\\x")
-        .and_then(|hex| hex.split_at_checked(2))
-        .and_then(|(hex, after)| Some((u8::from_str_radix(hex, 16).ok()?, after)))
-    {
-        return (byte, after);
+/// What has a meaning of its own in a regular expression, so that
+/// `globset` writes it after a backslash.
+const META: &[u8] = b"\\.+*?()|[]{}^$#&-~";
+
+/// The byte that the regular expression `rest` begins with, and what comes
+/// after it; nothing when that is no byte in the way `globset` writes one.
+fn literal(rest: &str) -> Option<(u8, &str)> {
+    let byte = *rest.as_bytes().first()?;
+    if byte != b'\\' {
+        return (byte.is_ascii() && !META.contains(&byte)).then(|| (byte, &rest[1..]));
     }
-    let rest = rest.strip_prefix('\\').unwrap_or(rest);
-    // `globset` writes a byte that is not ASCII in the form above.
-    let mut chars = rest.chars();
-    let byte = chars.next().map_or(0, |c| c as u8);
-    (byte, chars.as_str())
+    let escaped = *rest.as_bytes().get(1)?;
+    if META.contains(&escaped) {
+        return Some((escaped, &rest[2..]));
+    }
+    // One that is not ASCII, by its number.
+    let (hex, after) = rest.strip_prefix("\\x")?.split_at_checked(2)?;
+    let is_hex = hex.bytes().all(|digit| digit.is_ascii_hexdigit());
+    let byte = u8::from_str_radix(hex, 16).ok().filter(|_| is_hex)?;
+    Some((byte, after))
 }
 
 #[cfg(test)]
@@ -416,7 +454,7 @@ mod tests {
         let mut rules = Wildcards::default();
         for line in lines {
             if !line.starts_with('#') && !line.trim_end().is_empty() {
-                rules.add_rule(line);
+                assert!(rules.add_rule(line, Glob::regex), "{line}");
             }
         }
         rules.decide(&Name::new(Path::new(path)), is_dir)
