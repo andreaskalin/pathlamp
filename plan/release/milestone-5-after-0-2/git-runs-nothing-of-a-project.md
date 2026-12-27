@@ -31,6 +31,18 @@ so that looking at code cannot run it.
     where a command takes them.
   * The reader's own user commands (`user.*`) that run git are theirs.
 
+* **Settled after the tests, 2026-12-27.** pathlamp starts git for `git.status`, `git.diff`, `git.blame`, `git.show` and the job
+  of the change marks, all by `run` in `commands/git.rs`; there is no `git.log`. **The marks run unasked**, at every open
+  and reload, once a git command has succeeded in that work tree.
+  * More settings of a repository can run a program than the list above has, and are covered: `remote.*.uploadpack`, an
+    `ext::` address, `core.gitProxy`, `core.askPass`, `filter.*.required`, and a submodule's own filter.
+  * **Nothing is fetched**, ever: an object that a partial clone misses is an error that says so (`GIT_NO_LAZY_FETCH`, an
+    empty `GIT_ALLOW_PROTOCOL`), also in the reader's own.
+  * **Submodules** are listed when they are at another commit (`--ignore-submodules=dirty`), not for changes inside them.
+  * Standing in a bare repository without GIT_DIR is standing in no repository.
+  * git's refusal of a repository that belongs to somebody else ("dubious ownership") goes on to hold. When the repository's
+    settings cannot be asked for, git is not run.
+
 ## Acceptance criteria
 
 - [ ] `git.blame`, `git.diff`, `git.status`, `git.log`, the change marks and every other command or job that starts git run
