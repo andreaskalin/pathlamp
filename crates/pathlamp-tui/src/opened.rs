@@ -90,6 +90,17 @@ mod tests {
             self.look(led)
         }
 
+        fn abort(&mut self) -> Vec<&str> {
+            self.trail.begun = None;
+            self.trail.aborts += 1;
+            self.look(None)
+        }
+
+        fn clear(&mut self) -> Vec<&str> {
+            self.trail.clears += 1;
+            self.look(None)
+        }
+
         fn accept(&mut self, led: Option<&str>) -> Vec<&str> {
             self.trail.begun = None;
             self.look(led)
@@ -110,5 +121,26 @@ mod tests {
         assert_eq!(searches.accept(Some("2")), ["1", "2"]);
         assert_eq!(searches.start(None), ["1", "2"]);
         assert_eq!(searches.update(None), ["1", "2"]);
+    }
+
+    const NONE: [&str; 0] = [];
+
+    /// The clear stands when the search is given up after it, also for what
+    /// an earlier search had opened.
+    #[test]
+    fn an_abort_gives_back_what_was_open_but_for_what_was_cleared_since() {
+        let mut searches = Searches::default();
+        searches.start(Some("1"));
+        searches.accept(Some("1"));
+        assert_eq!(searches.start(Some("2")), ["1", "2"]);
+        assert_eq!(searches.abort(), ["1"]);
+        assert_eq!(searches.step(Some("2")), ["1", "2"]);
+        assert_eq!(searches.start(Some("3")), ["1", "2", "3"]);
+        assert_eq!(searches.clear(), NONE);
+        assert_eq!(searches.step(Some("2")), ["2"]);
+        assert_eq!(searches.update(Some("3")), ["3"]);
+        assert_eq!(searches.abort(), NONE);
+        searches.step(Some("1"));
+        assert_eq!(searches.clear(), NONE);
     }
 }
