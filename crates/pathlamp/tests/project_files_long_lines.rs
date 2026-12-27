@@ -93,6 +93,10 @@ fn entries(project: &Project, command: &str, name: &str) -> usize {
 
 #[test]
 fn guard_the_callers_and_callees_of_a_name_are_listed() {
+    if !cfg!(feature = "tree-sitter") {
+        // No extents without the tree-sitter source: nothing to list.
+        return;
+    }
     let project = calling("caller", 100);
     assert!(entries(&project, "sym.callers", "helper") >= 200);
     assert!(entries(&project, "sym.callees", "caller") >= 200);
