@@ -514,7 +514,7 @@ tier-1 outline (P50). Nothing is downloaded automatically.
 
 | Concern | Choice | Licence |
 |---|---|---|
-| Language | Rust, edition 2024, stable toolchain pinned in `rust-toolchain.toml`, MSRV 1.88 | |
+| Language | Rust, edition 2024, stable toolchain pinned in `rust-toolchain.toml`, MSRV 1.90 | |
 | Terminal UI | ratatui 0.30, crossterm 0.29 | MIT |
 | Markdown | comrak | BSD-2-Clause |
 | Highlighting | syntect (`default-fancy`) + two-face | MIT; MIT OR Apache-2.0 |
