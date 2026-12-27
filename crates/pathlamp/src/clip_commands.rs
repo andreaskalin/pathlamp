@@ -405,6 +405,32 @@ mod tests {
         }
     }
 
+    /// The way out that a VTE terminal is told of on `os` with `vars` set.
+    fn advice(os: Os, vars: &[&str]) -> &'static str {
+        let vte = |name: &str| match name {
+            "TERM" => Some("xterm-256color".to_owned()),
+            "VTE_VERSION" => Some("8403".to_owned()),
+            _ => None,
+        };
+        let report = pathlamp_term::detect(&vte, &pathlamp_term::Overrides::default());
+        let set = |name: &str| vars.contains(&name).then(|| "x".to_owned());
+        no_osc52(&report, &platform::signals_with(os, &set))
+    }
+
+    const NATIVE: &str = "the terminal drops copies: set clipboard=native";
+    const SHIFT: &str = "the terminal drops copies: use Shift and the mouse";
+
+    #[test]
+    fn guard_the_advice_is_native_where_that_clipboard_is_the_readers() {
+        for os in [Os::MacOs, Os::Windows] {
+            assert_eq!(advice(os, &[]), NATIVE, "{os:?}");
+        }
+        assert_eq!(advice(Os::Unix, &["DISPLAY"]), NATIVE);
+        assert_eq!(advice(Os::Unix, &["SSH_TTY", "DISPLAY"]), NATIVE);
+        assert_eq!(advice(Os::Unix, &[]), SHIFT);
+        assert_eq!(advice(Os::Unix, &["SSH_TTY"]), SHIFT);
+    }
+
     #[test]
     fn a_named_mechanism_ignores_the_environment() {
         for ssh in [true, false] {
