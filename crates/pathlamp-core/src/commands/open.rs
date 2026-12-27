@@ -53,9 +53,9 @@ impl Written<'_> {
         matches!(self.origin, Some(Origin::Reader))
     }
 
-    /// [`Open::holds`].
+    /// Whether the session has what is at `path` ([`Open::held`]).
     pub(crate) fn holds(self, path: &str) -> bool {
-        self.open.holds(path)
+        self.open.held(path).is_some()
     }
 }
 
@@ -347,6 +347,7 @@ impl Open {
     /// are not its own ([`highlights`](Open::highlights)). A directory that
     /// was open did not enter the open set: no `doc.opened` for it.
     fn insert_listing(&mut self, mut document: Document, view: DirView) -> String {
+        self.let_go(&document.path);
         self.directories.insert(document.path.clone(), view);
         let open = self.documents.iter().position(|d| d.path == document.path);
         if let Some(index) = open {
@@ -1178,14 +1179,19 @@ impl Open {
     }
 
     /// Notes that the document `path` being opened is a file, and keeps
-    /// `read`, what was read of it, for the watch of it. What a pipe gave
-    /// that was there before is let go.
+    /// `read`, what was read of it, for the watch of it.
     pub(crate) fn note_file(&mut self, path: &str, read: Option<Read>) {
-        self.pipes.remove(path);
-        self.streams.forget(path);
+        self.let_go(path);
         if let Some(read) = read {
             self.reads.push((path.to_owned(), read));
         }
+    }
+
+    /// Lets go of the pipe that was at `path`, where something else is now,
+    /// and of what it gave.
+    fn let_go(&mut self, path: &str) {
+        self.pipes.remove(path);
+        self.streams.forget(path);
     }
 
     /// Notes that the document `path` being opened is read from a pipe
@@ -1196,10 +1202,19 @@ impl Open {
         }
     }
 
-    /// Whether the session has the document at `path` without a look at
-    /// the disk: it is open, or a stream that goes on while it is closed.
-    pub(crate) fn holds(&self, path: &str) -> bool {
-        self.get(path).is_some() || self.streams.is_open(path)
+    /// The path of the document the session has for the absolute `path`
+    /// without a new open of a file: `path` itself when that is open, else
+    /// that of the stream of the pipe at `path`, open or closed, or of one
+    /// that has left the disk.
+    pub(crate) fn held(&self, path: &str) -> Option<String> {
+        if self.get(path).is_some() {
+            return Some(path.to_owned());
+        }
+        if let Some(name) = self.streams.of_pipe(path) {
+            return Some(name.to_owned());
+        }
+        let left = self.streams.is_open(path) && !Path::new(path).exists();
+        left.then(|| path.to_owned())
     }
 
     /// Whether the document at `path`, open or closed, was read from a

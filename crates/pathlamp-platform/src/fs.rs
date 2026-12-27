@@ -32,22 +32,28 @@ pub struct Identity {
     born: Option<SystemTime>,
 }
 
-/// The identity of the file `metadata` describes. Always `None` on
-/// Windows.
-pub fn identity(_metadata: &Metadata) -> Option<Identity> {
-    None
+/// The identity of the file `metadata` describes; `None` where the system
+/// gives no inode. Always `None` on Windows.
+pub fn identity(metadata: &Metadata) -> Option<Identity> {
+    let (device, inode) = imp::device_and_inode(metadata)?;
+    Some(Identity {
+        device,
+        inode,
+        born: metadata.created().ok(),
+    })
 }
 
 /// What standard input is: its metadata, without a read of it. `None` on
 /// Windows, and when it is closed.
 pub fn stdin_metadata() -> Option<Metadata> {
-    None
+    imp::stdin_metadata()
 }
 
 #[cfg(unix)]
 mod imp {
-    use std::fs::Metadata;
-    use std::os::unix::fs::FileTypeExt;
+    use std::fs::{File, Metadata};
+    use std::os::fd::AsFd;
+    use std::os::unix::fs::{FileTypeExt, MetadataExt};
 
     use super::Special;
 
@@ -63,6 +69,15 @@ mod imp {
             None
         }
     }
+
+    pub fn device_and_inode(metadata: &Metadata) -> Option<(u64, u64)> {
+        (metadata.ino() != 0).then(|| (metadata.dev(), metadata.ino()))
+    }
+
+    pub fn stdin_metadata() -> Option<Metadata> {
+        let copy = std::io::stdin().as_fd().try_clone_to_owned().ok()?;
+        File::from(copy).metadata().ok()
+    }
 }
 
 #[cfg(windows)]
@@ -72,6 +87,14 @@ mod imp {
     use super::Special;
 
     pub fn special(_metadata: &Metadata) -> Option<Special> {
+        None
+    }
+
+    pub fn device_and_inode(_metadata: &Metadata) -> Option<(u64, u64)> {
+        None
+    }
+
+    pub fn stdin_metadata() -> Option<Metadata> {
         None
     }
 }

@@ -35,9 +35,9 @@ mod written;
 pub use commands::{
     ChangeSink, Edition, EditorEnv, FilledList, Handoff, Handover, KeyFeed, Opener, PairedSend,
     PaneJob, PaneRow, PaneSend, Ran, Register, RenameError, Renamer, SendEnv, SocketSlot,
-    TreeWatch, TreeWatcherFactory, filter_fault, held_history_entry, highlight_starting_in,
-    hold_history_entry, is_put_back, listed_panes, repeat_search, search_number, send_to_paired,
-    type_search, typed_fault,
+    TreeWatch, TreeWatcherFactory, check_untyped, filter_fault, held_history_entry,
+    highlight_starting_in, hold_history_entry, is_put_back, listed_panes, repeat_search,
+    search_number, send_to_paired, type_search, typed_fault,
 };
 pub use config_files::{ConfigIssue, ConfigLoad};
 pub use draw::is_diagram_of as is_diagram;

@@ -58,7 +58,7 @@ fn a_file_that_has_become_a_pipe_is_not_followed_but_one_typed_is() {
     let path = |name: &str| -> PathBuf { root.join(name) };
     ok(&mut session, "doc.open", json!({"path": path("a.md")}));
     ok(&mut session, "user.follow", json!({"state": "start"}));
-    let mut changed = |session: &mut Session, name: &str| {
+    let changed = |session: &mut Session, name: &str| {
         let kind = ChangeKind::Modified;
         let path = path(name);
         (sink.lock().unwrap().as_ref().unwrap())(vec![Change { path, kind }]);

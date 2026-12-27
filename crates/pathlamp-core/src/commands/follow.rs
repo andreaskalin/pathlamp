@@ -159,6 +159,10 @@ pub(super) fn act(registry: &mut Registry, published: &[Published]) {
     else {
         return;
     };
+    // One that has become a pipe is skipped, as one that cannot be opened.
+    if super::doc::check_untyped(registry, &last.path).is_err() {
+        return;
+    }
     let mut params = json!({"path": last.path});
     if let Some(line) = last.line {
         params["line"] = json!(line);
