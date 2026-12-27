@@ -155,6 +155,20 @@ pub fn discard_input() -> io::Result<()> {
     imp::discard_input()
 }
 
+/// The last thing before the end of a process whose terminal took nothing.
+/// A BSD, and so macOS, holds up the end of the terminal's last user until
+/// the terminal has taken what was written to it. Waits at most `patience`
+/// for that, and then throws away (`tcflush` with `TCOFLUSH`) what is left.
+///
+/// Only where this process leads its session, as when it was started directly
+/// in a new terminal: the end of any other is not held up by it, and what
+/// gives the terminal back is to stay there for the shell. Linux says of a
+/// pseudo-terminal that nothing is left, so there it returns at once, as on
+/// Windows.
+pub fn discard_untaken_output(patience: Duration) {
+    imp::discard_untaken_output(patience);
+}
+
 /// Waits at most `timeout` for `file` to have something to read, or to
 /// have reached its end or failed, so that a read would not block;
 /// `true` when it has. A thread that must stop reading on request
@@ -253,10 +267,12 @@ mod imp {
     use std::io::{self, IsTerminal, Read};
     use std::mem::MaybeUninit;
     use std::os::fd::{AsFd, AsRawFd};
-    use std::time::Duration;
+    use std::thread;
+    use std::time::{Duration, Instant};
 
     use super::Size;
     use crate::console::Output;
+    use crate::signals::{JobControl, job_control};
 
     pub const INPUT_DEVICE: &str = "/dev/tty";
 
@@ -415,6 +431,41 @@ mod imp {
         // SAFETY: tcflush has no memory-safety preconditions; the
         // descriptor is open for as long as `device` lives.
         check(unsafe { libc::tcflush(device.as_raw_fd(), libc::TCIFLUSH) })
+    }
+
+    pub fn discard_untaken_output(patience: Duration) {
+        if job_control() == JobControl::SessionLeader {
+            discard_untaken(&io::stdout(), patience);
+        }
+    }
+
+    /// Returns once `file` has taken everything, or it was thrown away. A
+    /// thread whose write that lets go on may write the rest of it, so this
+    /// looks again, but not for ever.
+    pub fn discard_untaken(file: &impl AsRawFd, patience: Duration) {
+        const PAUSE: Duration = Duration::from_millis(5);
+        let give_up = Instant::now() + patience;
+        while untaken(file) > 0 && Instant::now() < give_up {
+            thread::sleep(PAUSE);
+        }
+        for _ in 0..10 {
+            if untaken(file) == 0 {
+                break;
+            }
+            // SAFETY: tcflush has no memory-safety preconditions; the
+            // descriptor is open for as long as `file` lives.
+            unsafe { libc::tcflush(file.as_raw_fd(), libc::TCOFLUSH) };
+            thread::sleep(PAUSE);
+        }
+    }
+
+    /// How many bytes written to `file` it has not taken; 0 when it does not
+    /// say.
+    fn untaken(file: &impl AsRawFd) -> libc::c_int {
+        let mut bytes = 0;
+        // SAFETY: TIOCOUTQ writes one `c_int` through the pointer.
+        check(unsafe { libc::ioctl(file.as_raw_fd(), libc::TIOCOUTQ, &mut bytes) })
+            .map_or(0, |()| bytes)
     }
 
     fn check(result: libc::c_int) -> io::Result<()> {
@@ -787,6 +838,8 @@ mod imp {
         Ok(File::from(io::stdout().as_handle().try_clone_to_owned()?))
     }
 
+    pub fn discard_untaken_output(_patience: Duration) {}
+
     pub fn wait_for_output() -> io::Result<()> {
         Err(io::ErrorKind::WouldBlock.into())
     }
@@ -875,5 +928,26 @@ mod tests {
         reader.set_nonblocking(true).unwrap();
         while reader.read(&mut [0; 1000]).is_ok() {}
         assert!(imp::wait_writable(&writer, None).unwrap());
+    }
+
+    #[test]
+    fn what_nobody_takes_is_not_waited_for_for_ever() {
+        use std::io::{Read, Write};
+        use std::os::unix::net::UnixStream;
+        use std::time::Instant;
+
+        let (mut reader, mut writer) = UnixStream::pair().unwrap();
+        let took = |writer: &UnixStream| {
+            let start = Instant::now();
+            imp::discard_untaken(writer, Duration::from_millis(200));
+            start.elapsed()
+        };
+        writer.write_all(b"left").unwrap();
+        // Where a socket says how much is untaken, as a terminal does.
+        if cfg!(target_os = "linux") {
+            assert!(took(&writer) >= Duration::from_millis(200));
+        }
+        reader.read_exact(&mut [0; 4]).unwrap();
+        assert!(took(&writer) < Duration::from_millis(200));
     }
 }

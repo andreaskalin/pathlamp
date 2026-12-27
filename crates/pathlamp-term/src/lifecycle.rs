@@ -24,8 +24,9 @@
 //!   watcher) leaves the terminal as it is: the program survives it and
 //!   goes on drawing and reading keys;
 //! * `SIGTERM` and `SIGHUP` are received on a thread [`enter`] starts,
-//!   which restores the terminal and exits with 128 plus the signal's
-//!   number, as if the signal had ended the process. On Windows
+//!   which restores the terminal, runs the [`on_signal_exit`] cleanup and
+//!   exits with 128 plus the signal's number, as if the signal had ended
+//!   the process. On Windows
 //!   Ctrl-Break, a Ctrl-C sent by another program, a closed console, a
 //!   log-off and a shutdown come to the same thread as the signals they
 //!   stand for ([`signals::ConsoleEvent`]).
@@ -48,7 +49,9 @@
 //! Suspending (Ctrl-Z) gives the terminal back through the same
 //! restore routine and takes it over again through the same sequence
 //! as [`enter`]; see [`crate::suspend`]. The signal thread also receives
-//! `SIGTSTP` and `SIGCONT` for it. A process that is continued without a
+//! `SIGTSTP` and `SIGCONT` for it, and hands them to a second thread: that
+//! one waits for the terminal, and a signal that ends the process must be
+//! received meanwhile. A process that is continued without a
 //! suspend before gives the modes back and takes them again.
 //!
 //! # One writer at a time
@@ -62,31 +65,32 @@
 //! takes the terminal again or exits first with a status of its own.
 //!
 //! A frame that the terminal does not take holds the lock for as long as
-//! that lasts. On a Unix the end waits for it: what gives the terminal
-//! back would not be taken either. Windows gives a program whose console
-//! closes some seconds, so there the platform sets a limit
-//! ([`signals::END_LIMIT`]), after which the terminal is given back past
-//! the lock, by `force_back`. From then on nobody has the terminal: the
-//! rest of the frame, or of a take-over, is dropped, and what else asks for
-//! the terminal is told that it is not entered. When the lock is free before the process
-//! has ended, the terminal is given back once more, after whatever was
-//! written meanwhile.
+//! that lasts. The end waits for it with a limit ([`signals::END_LIMIT`]),
+//! after which the terminal is given back past the lock, by `force_back`. On
+//! a Unix the limit is for a terminal that takes nothing: it begins again
+//! whenever something is taken, so that a slow one gets everything whole.
+//! Windows gives a program whose console closes some seconds, so there it is
+//! for all of the wait. Once it is over nobody has the terminal: the rest of
+//! the frame, or of a take-over, is dropped, and what else asks for the
+//! terminal is told that it is not entered. When the lock is free before the
+//! process has ended, the terminal is given back once more, after whatever
+//! was written meanwhile.
 //!
 //! The thread that entered can panic while the lock is held. By itself, in
 //! the middle of a frame or of switching modes: then the hook gives the
 //! terminal back past its own lock at once. By another thread, such as the
-//! signal thread as it resumes: then the hook waits for the lock, a second
+//! one that resumes: then the hook waits for the lock, a second
 //! at most (`PANIC_LIMIT`), and gives the terminal back past it after that,
 //! as for a signal. Either way nobody has the terminal from then on
 //! (`PANICKED`), also if the panic is caught.
 //!
 //! A suspend holds the lock while the process is stopped. Nobody waits for
 //! it then, since every thread is stopped, but the time counts: the wait of
-//! the hook, or a limit of the end, may be over once the process is
-//! continued. The terminal was given back before the stop, so that nothing
-//! is left to be given back past the lock, and the resume finds that nobody
-//! has the terminal any more. A signal that ends the process is received
-//! when it is continued, and is handled before that `SIGCONT` or after it.
+//! the hook may be over once the process is continued. The terminal was given
+//! back before the stop, so that nothing is left to be given back past the
+//! lock, and the resume finds that nobody has the terminal any more. A signal
+//! that ends the process is received when it is continued; the resume does
+//! nothing after that (`IS_TO_END`).
 //!
 //! Sending pictures takes the lock again and again, and a mutex may give it
 //! to the same thread each time. So whoever else wants it says so first
@@ -106,7 +110,8 @@ use std::io::{self, Write};
 use std::ops::{Deref, DerefMut};
 use std::panic::{self, AssertUnwindSafe};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Condvar, Mutex, MutexGuard, Once, OnceLock, TryLockError, mpsc};
+use std::sync::mpsc::{self, Receiver, RecvTimeoutError};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard, Once, OnceLock, TryLockError};
 use std::thread::{self, ThreadId};
 use std::time::{Duration, Instant};
 
@@ -120,7 +125,7 @@ use crossterm::terminal::{
     Clear, ClearType, EndSynchronizedUpdate, EnterAlternateScreen, LeaveAlternateScreen,
 };
 use crossterm::{execute, queue};
-use pathlamp_platform::signals::{self, Signal};
+use pathlamp_platform::signals::{self, EndLimit, Signal};
 use pathlamp_platform::tty;
 
 use crate::frame::UntilTheEnd;
@@ -357,6 +362,15 @@ static ENDING: AtomicBool = AtomicBool::new(false);
 
 pub(crate) fn ending() -> bool {
     ENDING.load(Ordering::SeqCst)
+}
+
+/// Whether a signal that ends the process was received, set before the wait
+/// for the lock begins. From then on nobody stops the process, or takes the
+/// terminal for a `SIGCONT`.
+static IS_TO_END: AtomicBool = AtomicBool::new(false);
+
+pub(crate) fn is_to_end() -> bool {
+    IS_TO_END.load(Ordering::SeqCst)
 }
 
 /// Whether a panic of the thread that entered found the lock held, so that
@@ -651,16 +665,15 @@ fn give_back_screen(out: &mut impl Write, taken: Screen) -> io::Result<()> {
 }
 
 /// How long the end of the process waits for the lock and for the
-/// terminal to be given back, before [`force_back`]; for ever if `None`.
-static END_LIMIT: Mutex<Option<Duration>> = Mutex::new(signals::END_LIMIT);
+/// terminal to be given back, before [`force_back`].
+static END_LIMIT: Mutex<EndLimit> = Mutex::new(signals::END_LIMIT);
 
 /// Sets how long the end of the process waits before it forces the
 /// terminal back, which otherwise is the system's
-/// ([`signals::END_LIMIT`]): for the tests of the forced end on a system
-/// that has none.
+/// ([`signals::END_LIMIT`]): for the tests of the forced end.
 #[doc(hidden)]
-pub fn limit_end(limit: Option<Duration>) {
-    *END_LIMIT.lock().unwrap_or_else(|e| e.into_inner()) = limit;
+pub fn limit_end(time: Duration) {
+    END_LIMIT.lock().unwrap_or_else(|e| e.into_inner()).time = time;
 }
 
 /// How long the panic of the thread that entered waits for another thread
@@ -679,20 +692,51 @@ pub fn limit_panic(limit: Duration) {
 }
 
 /// How long the end waits for each thing that is written once the limit
-/// has run out. There are three, together with the limit well below the
-/// five seconds Windows gives a program whose console closes.
+/// has run out, and for the terminal to take that. There are four, together
+/// with the limit well below the five seconds Windows gives a program whose
+/// console closes.
 const FORCED_PATIENCE: Duration = Duration::from_millis(300);
 
-/// Runs `work`, which may block for ever, on a thread of its own, and
-/// waits for it at most `limit`. Whether it was done by then; without the
-/// thread it is not, at once.
-fn within(limit: Duration, work: impl FnOnce() + Send + 'static) -> bool {
+/// Runs `work`, which may block for ever, on a thread of its own, which
+/// says when it is done; an error when there is no thread for it.
+fn begin(work: impl FnOnce() + Send + 'static) -> io::Result<Receiver<()>> {
     let (done, wait) = mpsc::channel();
-    let _ = thread::Builder::new().spawn(move || {
+    thread::Builder::new().spawn(move || {
         work();
         let _ = done.send(());
-    });
-    wait.recv_timeout(limit).is_ok()
+    })?;
+    Ok(wait)
+}
+
+/// [`begin`]s `work` and waits for it at most `limit`. Whether it was done
+/// by then; without the thread it is not, at once.
+fn within(limit: Duration, work: impl FnOnce() + Send + 'static) -> bool {
+    begin(work).is_ok_and(|done| done.recv_timeout(limit).is_ok())
+}
+
+/// How often [`is_done_in`] looks whether the terminal has taken something.
+const LOOK: Duration = Duration::from_millis(50);
+
+/// Waits until it is `done`, or `limit` is over; whether it was done.
+fn is_done_in(limit: EndLimit, done: &Receiver<()>) -> bool {
+    let mut waited = Duration::ZERO;
+    let mut taken = output::times_taken();
+    while waited < limit.time {
+        let start = Instant::now();
+        match done.recv_timeout(LOOK.min(limit.time - waited)) {
+            Ok(()) => return true,
+            Err(RecvTimeoutError::Disconnected) => return false,
+            Err(RecvTimeoutError::Timeout) => {}
+        }
+        // Not all the time the process may have been stopped for.
+        waited += start.elapsed().min(2 * LOOK);
+        let now = output::times_taken();
+        if limit.begins_again && now != taken {
+            waited = Duration::ZERO;
+        }
+        taken = now;
+    }
+    false
 }
 
 /// Gives the terminal back past every lock that is held while it is
@@ -878,19 +922,31 @@ fn run_cleanups() {
     }
 }
 
-/// Installs the panic hook and starts the signal thread.
+/// Installs the panic hook and starts the signal thread, and the one that
+/// stops and resumes for it.
 fn guard() -> io::Result<()> {
     let listener = signals::listen(signals::OF_THE_TERMINAL)?;
-    std::thread::Builder::new()
+    let (stops, stopping) = mpsc::channel();
+    thread::Builder::new()
+        .name("pathlamp-term-stops".into())
+        .spawn(move || {
+            for signal in stopping {
+                if signal == Signal::Tstp {
+                    suspend::on_tstp();
+                } else {
+                    // Nobody to report a failure to; the next
+                    // SIGCONT or key tries again.
+                    let _ = suspend::resume();
+                }
+            }
+        })?;
+    thread::Builder::new()
         .name("pathlamp-term-signals".into())
         .spawn(move || {
             for signal in listener {
                 match signal {
-                    Signal::Tstp => suspend::on_tstp(),
-                    // Nobody to report a failure to; the next
-                    // SIGCONT or key tries again.
-                    Signal::Cont => {
-                        let _ = suspend::resume();
+                    Signal::Tstp | Signal::Cont => {
+                        let _ = stops.send(signal);
                     }
                     _ => end(signal),
                 }
@@ -940,18 +996,22 @@ fn no_more_restoring() -> Option<MutexGuard<'static, Option<Modes>>> {
 /// Ends the process for `signal`: gives the terminal back, runs the
 /// [`on_signal_exit`] cleanup and exits. Another thread may hold the lock
 /// for as long as the terminal takes nothing, and giving it back writes
-/// too. Where that may not last ([`END_LIMIT`]) it is done on a thread of
-/// its own, and past the lock when it has not happened in time.
+/// too. So it is done on a thread of its own, and past the lock when it has
+/// not happened in time ([`END_LIMIT`]).
 fn end(signal: Signal) -> ! {
+    IS_TO_END.store(true, Ordering::SeqCst);
     let limit = *END_LIMIT.lock().unwrap_or_else(|e| e.into_inner());
-    match limit {
-        None => restore_once_free(&ENDING),
-        Some(limit) => {
-            if !within(limit, || restore_once_free(&ENDING)) {
-                ENDING.store(true, Ordering::SeqCst);
-                force_back(FORCED_PATIENCE);
-            }
+    let given_back = match begin(|| restore_once_free(&ENDING)) {
+        Ok(done) => is_done_in(limit, &done),
+        Err(_) => {
+            // No thread could force anything back either.
+            restore_once_free(&ENDING);
+            true
         }
+    };
+    if !given_back {
+        ENDING.store(true, Ordering::SeqCst);
+        force_back(FORCED_PATIENCE);
     }
     if let Some(cleanup) = ON_SIGNAL_EXIT
         .lock()
@@ -962,6 +1022,9 @@ fn end(signal: Signal) -> ! {
         let _ = panic::catch_unwind(AssertUnwindSafe(cleanup));
     }
     let _whole = no_more_restoring();
+    if !given_back {
+        tty::discard_untaken_output(FORCED_PATIENCE);
+    }
     std::process::exit(signal.exit_status())
 }
 

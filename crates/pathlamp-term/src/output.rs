@@ -8,10 +8,26 @@
 //! would wait. [`Patient`] waits instead, for frames, pictures and what gives
 //! the terminal back alike, so that nobody else has to know. The flag stays as
 //! it is: it is not pathlamp's.
+//!
+//! The end by a signal waits for a terminal that is slow, but not for one that
+//! takes nothing ([`crate::lifecycle`]). So [`Patient`] counts what is taken
+//! ([`times_taken`]), and writes little at once: a blocking write returns only
+//! when all of it is taken.
 
 use std::io::{self, StdoutLock, Write};
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use pathlamp_platform::tty;
+
+/// The most that is written at once.
+const AT_ONCE: usize = 1024;
+
+static TIMES_TAKEN: AtomicU64 = AtomicU64::new(0);
+
+/// How many times the terminal has taken something so far, on any thread.
+pub(crate) fn times_taken() -> u64 {
+    TIMES_TAKEN.load(Ordering::SeqCst)
+}
 
 /// Standard output, locked.
 pub(crate) fn stdout() -> Patient<StdoutLock<'static>> {
@@ -39,7 +55,12 @@ impl<W: Write> Patient<W> {
         loop {
             match write(&mut self.out) {
                 Err(error) if error.kind() == io::ErrorKind::WouldBlock => (self.wait)()?,
-                written => return written,
+                written => {
+                    if written.is_ok() {
+                        TIMES_TAKEN.fetch_add(1, Ordering::SeqCst);
+                    }
+                    return written;
+                }
             }
         }
     }
@@ -47,7 +68,8 @@ impl<W: Write> Patient<W> {
 
 impl<W: Write> Write for Patient<W> {
     fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
-        self.until_taken(|out| out.write(bytes))
+        let some = &bytes[..bytes.len().min(AT_ONCE)];
+        self.until_taken(|out| out.write(some))
     }
 
     fn flush(&mut self) -> io::Result<()> {
@@ -113,6 +135,31 @@ mod tests {
         assert_eq!(out.out.taken, b"\x1b_Gq=2,m=0\x1b\\");
         // Four pieces and the flush, the first of which had room.
         assert_eq!(WAITED.get(), 4);
+    }
+
+    /// Takes whatever it is given, and remembers how much that was.
+    #[derive(Default)]
+    struct Wide(Vec<usize>);
+
+    impl Write for Wide {
+        fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+            self.0.push(bytes.len());
+            Ok(bytes.len())
+        }
+
+        fn flush(&mut self) -> io::Result<()> {
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn a_long_write_is_counted_as_it_goes_and_not_only_when_all_of_it_is_taken() {
+        let before = times_taken();
+        let mut out = Patient::new(Wide::default());
+        out.write_all(&[b'x'; 2500]).unwrap();
+        assert_eq!(out.out.0, [1024, 1024, 452]);
+        // At least: other tests write too.
+        assert!(times_taken() >= before + 3);
     }
 
     #[test]

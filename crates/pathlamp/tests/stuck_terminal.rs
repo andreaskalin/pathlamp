@@ -183,6 +183,23 @@ fn sigint_ends_a_viewer_whose_terminal_takes_nothing() {
     assert_ends_past_the_terminal(Signal::Int);
 }
 
+/// The viewer takes the terminal again for a SIGCONT, which waits for the
+/// terminal too.
+#[test]
+fn sigterm_ends_a_viewer_that_was_continued_while_its_terminal_takes_nothing() {
+    let sandbox = Sandbox::new();
+    let viewer = sandbox.viewer();
+    sandbox.hold_up(&viewer);
+    viewer.harness.signal(Signal::Cont).unwrap();
+    // Time to handle it, or it would come after the other.
+    std::thread::sleep(Duration::from_millis(300));
+    viewer.harness.signal(Signal::Term).unwrap();
+    let status = viewer.harness.wait_ended(LIMIT).unwrap();
+    assert_ended_for(Signal::Term, &status);
+    assert_eq!(viewer.harness.settings().unwrap(), viewer.before);
+    assert!(!sandbox.socket().exists(), "the socket file is left");
+}
+
 /// As before SIGQUIT gave the terminal back: whatever else it does, it ends
 /// such a viewer.
 #[test]
