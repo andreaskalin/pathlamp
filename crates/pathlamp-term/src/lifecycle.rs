@@ -924,41 +924,90 @@ fn run_cleanups() {
     }
 }
 
-/// How long a `SIGCONT` waits before the terminal is taken for it. A signal
-/// that came while the process was stopped is delivered at the same moment,
-/// maybe on another thread, and so may be received a little later. If it ends
-/// the process, nothing is to be written on the shell's screen.
-const AFTER_A_CONTINUE: Duration = Duration::from_millis(20);
+/// Which of `SIGTSTP` and `SIGCONT` were received and are still to be
+/// handled. Several of one are handled once, as the system delivers several
+/// that are pending: each `SIGTSTP` for itself could stop the process again,
+/// after a `SIGCONT` that came for all of them.
+struct Stops {
+    tstp: bool,
+    cont: bool,
+}
+
+static STOPS: Mutex<Stops> = Mutex::new(Stops {
+    tstp: false,
+    cont: false,
+});
+static NEW_STOPS: Condvar = Condvar::new();
+
+fn stops() -> MutexGuard<'static, Stops> {
+    STOPS
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+}
+
+/// How long `SIGTSTP` and `SIGCONT` wait before they are handled. A signal
+/// that came while the process was stopped is delivered at the same moment as
+/// the `SIGCONT`, maybe on another thread, and so may be received a little
+/// later. If it ends the process, nothing is to be written on the shell's
+/// screen, and the process is not to be stopped again, maybe for good.
+///
+/// 20 ms, because that is many times what a loaded machine takes to run
+/// another thread, and less than a reader notices after `fg`. A Ctrl-Z typed
+/// is a key and does not wait.
+const FOR_AN_END: Duration = Duration::from_millis(20);
+
+/// Waits [`FOR_AN_END`], in which the process runs: a stop meanwhile takes
+/// one piece of it only. Whether the process is to end.
+fn is_to_end_soon() -> bool {
+    const PIECE: Duration = Duration::from_millis(1);
+    let mut left = FOR_AN_END;
+    while !is_to_end() && !left.is_zero() {
+        thread::sleep(PIECE);
+        left -= PIECE;
+    }
+    is_to_end()
+}
+
+/// Handles [`STOPS`] until the process is to end, each after a wait of its
+/// own: the process may be stopped and continued while the one before is
+/// handled.
+fn stop_and_resume() {
+    loop {
+        let new = NEW_STOPS
+            .wait_while(stops(), |stops| !(stops.tstp || stops.cont))
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        drop(new);
+        if is_to_end_soon() {
+            return;
+        }
+        if std::mem::take(&mut stops().cont) {
+            // Nobody to report a failure to; the next SIGCONT or key
+            // tries again.
+            let _ = suspend::resume();
+        } else {
+            stops().tstp = false;
+            suspend::on_tstp();
+        }
+    }
+}
 
 /// Installs the panic hook and starts the signal thread, and the one that
 /// stops and resumes for it.
 fn guard() -> io::Result<()> {
     let listener = signals::listen(signals::OF_THE_TERMINAL)?;
-    let (stops, stopping) = mpsc::channel();
     thread::Builder::new()
         .name("pathlamp-term-stops".into())
-        .spawn(move || {
-            for signal in stopping {
-                if signal == Signal::Tstp {
-                    suspend::on_tstp();
-                } else {
-                    thread::sleep(AFTER_A_CONTINUE);
-                    // Nobody to report a failure to; the next
-                    // SIGCONT or key tries again.
-                    let _ = suspend::resume();
-                }
-            }
-        })?;
+        .spawn(stop_and_resume)?;
     thread::Builder::new()
         .name("pathlamp-term-signals".into())
         .spawn(move || {
             for signal in listener {
                 match signal {
-                    Signal::Tstp | Signal::Cont => {
-                        let _ = stops.send(signal);
-                    }
+                    Signal::Tstp => stops().tstp = true,
+                    Signal::Cont => stops().cont = true,
                     _ => end(signal),
                 }
+                NEW_STOPS.notify_one();
             }
         })?;
     install_panic_hook();
