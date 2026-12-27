@@ -50,12 +50,13 @@ history, `main` merged in, `red` and full `ci`, merge, "Verified" paragraph, pus
 * **Phases 1 to 4 (0.2) are closed.** Phase 5 (0.3) has release 4 (installing without cargo), release 5
   (after 0.2.0; **new findings go there**) and term 6 (platforms) open.
 * **In progress, worktrees in `../pathlamp-wt/`:**
-  * `git-waits` (git-waits-on-a-pipe): implemented and read; a review is at work, then `red` of the implementer's own, `main` merged in, `ci`, together with
-    the 0.4 session's deep-line-costs-little if both are ready. Two sentences for docs/command-api.md and command-signatures.md are in its story.
+  * `git-waits` (git-waits-on-a-pipe): head 3f1e255f, 11 red commits proven. The review found that `run` may exit 0 after a signal: red tests are uncommitted there,
+    the mend is `~/.claude/jobs/73a2bd37/tmp/git-waits-impl/mend.py`. Then the rest of the review, `red`, `ci`. Two sentences for docs/command-*.md are in the story.
+  * `rel5-lease` (leased-document-in-time, prefix-tags-on-one-line): tests written, uncommitted; to compile, see red and commit, then an implementer.
   * A mutation test of pathlamp-term, stopped now, in `mutants`: `untracked/mutants-2026-12-27-term/run.sh`, 14 parts, `progress.txt`; make a file
     `stop` there before a `ci` or a series of `red`, wait for the part to end, and start it again after.
   * No report from an agent? See `git log` and `git status` in its worktree, and start a new one on the story file.
-* **Ready to do, release 5:** before `main` is pushed: leased-document-in-time, prefix-tags-on-one-line; then wide-cell-beside-many-columns, search-shows-a-far-hit, kept-lines-are-moved, git-child-keeps-the-output, code-behind-a-byte-order-mark, interrupt-gives-the-terminal-back, document-shared-with-the-view, large-file-parsed-beside-the-loop (contracts to settle), code-spans-after-an-open-one;
+* **Ready to do, release 5:** wide-cell-beside-many-columns, search-shows-a-far-hit, kept-lines-are-moved, git-child-keeps-the-output, code-behind-a-byte-order-mark, interrupt-gives-the-terminal-back, document-shared-with-the-view, large-file-parsed-beside-the-loop (contracts to settle), code-spans-after-an-open-one;
   long-list-measured, two-letter-hint-cut,
   blank-past-column-65535 (probably mended by wrap-off-in-results: test it),
   code-span-places-crlf, back-to-the-row-in-a-changed-file,
