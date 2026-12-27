@@ -31,8 +31,12 @@ use serde_json::Value;
 
 const TIMEOUT: Duration = Duration::from_secs(20);
 
-/// The options every git call of pathlamp starts with, before `-C`.
-const GLOBAL: &str = "--no-pager -c core.quotePath=false -c core.fsmonitor=false -C ";
+/// Options every git call of pathlamp has before its subcommand.
+const GLOBAL: [&str; 3] = [
+    "--no-pager ",
+    "-c core.quotePath=false ",
+    "-c core.fsmonitor=false ",
+];
 
 /// A repository with `f.txt` committed and changed in the work tree,
 /// with beside it a home, a runtime directory, a directory in no
@@ -124,10 +128,18 @@ impl Sandbox {
     }
 
     /// The git calls so far, one a line; none when git never ran.
-    fn calls(&self) -> Vec<String> {
+    fn all_calls(&self) -> Vec<String> {
         fs::read_to_string(self.base().join("git.log"))
             .map(|log| log.lines().map(str::to_owned).collect())
             .unwrap_or_default()
+    }
+
+    /// The git calls so far that look at files. Others may come before
+    /// each: what the repository is, and what is configured there.
+    fn calls(&self) -> Vec<String> {
+        let mut calls = self.all_calls();
+        calls.retain(|call| call.contains(" status ") || call.contains(" diff "));
+        calls
     }
 
     /// The states of the `git.marks` jobs of `job.list`.
@@ -221,7 +233,11 @@ fn no_git_runs_until_the_reader_asks_then_the_marks_job_runs_status_and_a_plain_
     let _server = Server::start(&sandbox);
     read_the_file(&sandbox);
     assert_eq!(sandbox.marks_jobs(), Vec::<String>::new());
-    assert_eq!(sandbox.calls(), Vec::<String>::new(), "no git on opening");
+    assert_eq!(
+        sandbox.all_calls(),
+        Vec::<String>::new(),
+        "no git on opening"
+    );
 
     sandbox.ctl(&["git.status", "--wait"]);
     until("the git.marks job to finish", || {
@@ -237,14 +253,15 @@ fn no_git_runs_until_the_reader_asks_then_the_marks_job_runs_status_and_a_plain_
         "git.status's call, then the job's: {calls:#?}"
     );
     for call in &calls {
-        assert!(call.starts_with(GLOBAL), "{call}");
+        for option in GLOBAL {
+            assert!(call.contains(option), "{option}: {call}");
+        }
     }
     let subcommand = |call: &str| {
-        let rest = &call[GLOBAL.len()..];
-        // After the directory `-C` names, which has no space.
-        rest.split_once(' ')
-            .map(|(_, args)| args.to_owned())
-            .unwrap()
+        let at = [" status ", " diff "]
+            .iter()
+            .find_map(|name| call.find(name));
+        call[at.unwrap() + 1..].to_owned()
     };
     assert!(subcommand(&calls[0]).starts_with("status "), "{calls:#?}");
     assert!(subcommand(&calls[1]).starts_with("status "), "{calls:#?}");

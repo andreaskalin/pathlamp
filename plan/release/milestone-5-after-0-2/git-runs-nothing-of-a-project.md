@@ -17,10 +17,31 @@ so that looking at code cannot run it.
     a layout that the option lets through, pathlamp looks itself: git is started only for a repository that is
     found by a `.git` (a directory, or the file of a worktree or a submodule) at or above the file's directory,
     and git is held to that one. Otherwise the answer is that of a file in no repository.
-  * What a repository's own config, one that the reader made or `git clone` wrote, says goes on to hold: it is the
-    reader's. But nothing that shows text to the reader needs a program: `--no-ext-diff` and `--no-textconv`
+  * **A folder unpacked from an archive** can have an ordinary `.git/config` of its author's, and hooks. No option
+    of git tells it from the reader's own. So what a repository's own config (local, worktree, and what those
+    include) names as a program is overridden for the calls that pathlamp makes: `filter.*.clean`, `smudge` and
+    `process`, `diff.*.command` and `textconv`, `diff.external`, `core.fsmonitor`, `core.hooksPath` (the hooks in
+    `.git/hooks` with it), `core.pager`, `core.sshCommand`, `gpg.*`, `credential.*`. They are asked for by name first,
+    which runs nothing. What the reader's own global and system config names goes on to hold (Git LFS is
+    there). A filter that is only in the repository's config then does not run: a diff may show a pointer
+    file; the user guide says so.
+  * `GIT_*` variables of the environment are the reader's: GIT_DIR and GIT_WORK_TREE hold as now; those that name a
+    program (GIT_EXTERNAL_DIFF, GIT_PAGER, GIT_SSH_COMMAND …) are not passed on, since nothing here needs one.
+  * Nothing that shows text to the reader needs a program: `--no-ext-diff` and `--no-textconv`
     where a command takes them.
   * The reader's own user commands (`user.*`) that run git are theirs.
+
+* **Settled after the tests, 2026-12-27.** pathlamp starts git for `git.status`, `git.diff`, `git.blame`, `git.show` and the job
+  of the change marks, all by `run` in `commands/git.rs`; there is no `git.log`. **The marks run unasked**, at every open
+  and reload, once a git command has succeeded in that work tree.
+  * More settings of a repository can run a program than the list above has, and are covered: `remote.*.uploadpack`, an
+    `ext::` address, `core.gitProxy`, `core.askPass`, `filter.*.required`, and a submodule's own filter.
+  * **Nothing is fetched**, ever: an object that a partial clone misses is an error that says so (`GIT_NO_LAZY_FETCH`, an
+    empty `GIT_ALLOW_PROTOCOL`), also in the reader's own.
+  * **Submodules** are listed when they are at another commit (`--ignore-submodules=dirty`), not for changes inside them.
+  * Standing in a bare repository without GIT_DIR is standing in no repository.
+  * git's refusal of a repository that belongs to somebody else ("dubious ownership") goes on to hold. When the repository's
+    settings cannot be asked for, git is not run.
 
 ## Acceptance criteria
 

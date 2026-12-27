@@ -2,9 +2,10 @@
 //! opening it. The extension decides first; only an unrecognised
 //! extension makes the content count.
 
-use std::fs::File;
 use std::io::{self, Read};
 use std::path::Path;
+
+use pathlamp_platform::regular::{self, Patience, Unread};
 
 /// How many bytes of a file are sniffed for a NUL byte.
 const SNIFF_BLOCK: usize = 8192;
@@ -55,9 +56,20 @@ impl Class {
 
 /// Classifies the file at `path`. A known extension decides without the
 /// file being read; otherwise the first block is read and a NUL byte
-/// makes the file binary. Fails only when the file has to be read and
-/// cannot be.
+/// makes the file binary. Fails when the file has to be read and cannot
+/// be, and for a named pipe, a socket and a device, whatever the
+/// extension: the error says which it is, and it is not opened.
 pub fn classify(path: &Path) -> io::Result<Class> {
+    match regular::look(path) {
+        Err(special @ Unread::Refused(_)) => Err(special.into()),
+        // Without a file the extension may still decide.
+        Ok(()) | Err(Unread::Failed(_)) => classify_regular(path, &Patience::default()),
+    }
+}
+
+/// [`classify`] for a `path` that was just found to be a regular file,
+/// opened within `patience`.
+pub(crate) fn classify_regular(path: &Path, patience: &Patience) -> io::Result<Class> {
     if let Some(ext) = path.extension().and_then(|e| e.to_str()) {
         let ext = ext.to_ascii_lowercase();
         let ext = ext.as_str();
@@ -78,7 +90,7 @@ pub fn classify(path: &Path) -> io::Result<Class> {
         }
     }
     let mut block = Vec::with_capacity(SNIFF_BLOCK);
-    File::open(path)?
+    regular::open_within(path, patience)?
         .take(SNIFF_BLOCK as u64)
         .read_to_end(&mut block)?;
     Ok(if block.contains(&0) {

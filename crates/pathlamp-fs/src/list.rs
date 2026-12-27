@@ -9,6 +9,10 @@ use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
 use pathlamp_platform::paths;
+use pathlamp_platform::regular::Patience;
+
+use crate::rules::Filter;
+use crate::walk::unfiltered;
 
 /// What a directory entry is. A symbolic link is a `Symlink` whatever it
 /// points at.
@@ -99,13 +103,10 @@ pub fn list(dir: &Path, options: ListOptions) -> io::Result<Vec<Entry>> {
 fn ignored_filtered(dir: &Path) -> io::Result<Vec<PathBuf>> {
     // Fail like the plain listing does when the directory is unreadable.
     std::fs::read_dir(dir)?;
-    let walk = ignore::WalkBuilder::new(dir)
+    let filter = Filter::new(dir, true, false, None, &Patience::default());
+    let walk = unfiltered(dir)
         .max_depth(Some(1))
-        .hidden(false)
-        .git_global(false)
-        // With `true` a `.git` file is opened and its `gitdir:` followed,
-        // wherever the text of it leads, also to another server.
-        .require_git(false)
+        .filter_entry(move |entry| filter.keeps(entry))
         .build();
     Ok(walk
         .filter_map(Result::ok)

@@ -22,7 +22,9 @@
 //!
 //! A reload of a file that is gone fails (`1001`) and publishes nothing:
 //! the document stays and nothing is said, for it would flash on every
-//! atomic save the watcher's debounce did not cover. A reload of a
+//! atomic save the watcher's debounce did not cover. When the file has
+//! become a named pipe, a socket or a device, which is not read, the
+//! status line says so, once. A reload of a
 //! document that is not the one shown says nothing either, but the open
 //! history pane lists the lines its entries have now.
 
@@ -38,6 +40,9 @@ pub(crate) struct Reload {
     events: Option<Receiver<Published>>,
     /// The path and reason of the watch failure already told.
     told: Option<(String, String)>,
+    /// The path and refusal already told of a file that has become a
+    /// pipe, a socket or a device.
+    refused: Option<(String, String)>,
     /// Set while a command nobody waits for runs (the watcher's reload).
     automatic: bool,
 }
@@ -80,12 +85,29 @@ pub(crate) fn refresh(session: &mut Session) {
         return;
     };
     let Some(event) = events.iter().rfind(|event| event.data["path"] == path) else {
+        if automatic {
+            refused(session, path);
+        }
         return;
     };
-    if quiet(&event.data, automatic) {
+    view_of(session).reload.refused = None;
+    if quiet(&event.data, automatic) && !session.is_pipe(&path) {
         return;
     }
     view_of(session).set_message(Some(message(&event.data)));
+}
+
+/// Tells, once, that the file of the document shown, at `path`, has
+/// become a pipe, a socket or a device, for which its reload failed.
+fn refused(session: &mut Session, path: String) {
+    let now = session.file_refusal(&path).map(|why| (path, why));
+    if view_of(session).reload.refused == now {
+        return;
+    }
+    if let Some((_, why)) = &now {
+        view_of(session).set_message(Some(why.clone()));
+    }
+    view_of(session).reload.refused = now;
 }
 
 /// Tells, once, that the document shown is not watched for changes,
@@ -116,8 +138,8 @@ fn message(data: &serde_json::Value) -> String {
 }
 
 /// Whether a `doc.reloaded` event is not worth a word: the reload was
-/// automatic and no line differs. Standard input is not told apart, as
-/// its reloads never name a line.
+/// automatic and no line differs. Standard input is not told apart (nor is
+/// a pipe, by the caller), as its reloads never name a line.
 fn quiet(data: &serde_json::Value, automatic: bool) -> bool {
     automatic && data["path"] != "-" && data.get("line").is_none()
 }

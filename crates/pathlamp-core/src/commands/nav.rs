@@ -14,12 +14,13 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use super::doc::{
-    STDIN, load_noted, long_line_threshold, markdown_of, opens_by_name, parse_file, refuse_special,
-    special_file, stored_links, woven,
+    STDIN, load_noted, load_typed, long_line_threshold, markdown_of, opens_by_name, parse_file,
+    refuse_special, special_file, stored_links, woven,
 };
 use super::fs::{project_root, resolve_path, resolve_target, resolve_written};
 use super::open::{Open, Resolution, Written};
 use super::search::{Entry, flat, results_document};
+use crate::stream::leads_to_pipe;
 
 #[derive(Deserialize, JsonSchema)]
 struct GotoParams {
@@ -192,7 +193,7 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              `doc.close`, it is recorded as an entry of its own first. `-` \
              is standard input, opened as `doc.open` opens it: a position \
              beyond what has arrived is error -32602 \
-             `nav.invalid_position`. The path of an open document that is \
+             `nav.invalid_position`. A pipe is opened so too. The path of an open document that is \
              no file (a results list, the help, what a git command made) \
              is that document, as to `doc.open`. Returns the location.",
         ),
@@ -204,7 +205,7 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             } else {
                 resolve_path(open, &p.path).to_string_lossy().into_owned()
             };
-            let document = load_noted(open, threshold, &path)?;
+            let document = load_typed(open, threshold, &path)?;
             let pos = position(&document.text, p.offset, p.line, p.col)?.unwrap_or(START);
             Ok::<Location, Error>(open.jump(document, pos).clone())
         },
@@ -225,7 +226,7 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              (`nav.no_anchor` for the slug). A target that is a named pipe, \
              a socket or a device is not opened: error 1003 \
              `doc.unreadable`, saying which, unless the reader typed it, as \
-             the files on the command line. By what the target is: a \
+             the files on the command line, or it is open. By what the target is: a \
              directory is opened as a directory document (as `dir.enter` \
              does) and returns `kind` `directory` and the `location`; an \
              image (by extension) is not opened and returns `kind` `image`, \
@@ -416,7 +417,8 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
 /// never looked up, and a footnote's target is an id, not a path. A
 /// target on another server than the document is not looked at. A named
 /// pipe, a socket or a device cannot be followed, so it does not exist
-/// unless the reader named it, and it is not opened.
+/// unless the reader named it or the session has its document, and it is
+/// not opened.
 fn resolve_link(sight: &Sight, link: &Link, written: Written<'_>) -> Resolution {
     let document = written.document;
     // An implicit link was verified when it was made, but for what kind of
@@ -439,8 +441,11 @@ fn resolve_link(sight: &Sight, link: &Link, written: Written<'_>) -> Resolution 
         };
     }
     let here = in_document(&resolved, &document.path);
-    let refused =
-        !here && resolved.exists && !written.by_reader() && special_file(&resolved.path).is_some();
+    let refused = !here
+        && resolved.exists
+        && !written.by_reader()
+        && special_file(&resolved.path).is_some()
+        && !written.holds(&resolved.path.to_string_lossy());
     let exists = !refused
         && (implicit
             || (resolved.exists || here)
@@ -606,10 +611,12 @@ fn follow(
                 ..FollowResult::new("directory")
             });
         }
-        if !open.written(&current).by_reader() {
-            refuse_special(&resolved.path, &path)?;
-        }
-        match readable_file(open, threshold, &resolved.path, &path)? {
+        let read = if open.written(&current).by_reader() && leads_to_pipe(&resolved.path) {
+            load_typed(open, threshold, &path).map(|document| Readable::Document(document.into()))
+        } else {
+            readable_file(open, threshold, &resolved.path, &path)
+        };
+        match read? {
             Readable::Image { width, height } => {
                 return Ok(FollowResult {
                     path: Some(path),
@@ -727,15 +734,21 @@ pub(super) enum Readable {
     Document(Box<Document>),
 }
 
-/// The file at `file` (shown as `path`) ready to open: an image is
-/// reported, a binary file refused (error 1003 `fs.binary_file`), any
-/// other file loaded. Shared by `nav.follow` and `dir.enter`.
+/// The file at `file` (shown as `path`), which nobody typed now, ready to
+/// open: a named pipe, a socket and a device are refused without a look
+/// into them, unless the session has the document, an image is reported, a binary file refused (error 1003
+/// `fs.binary_file`), any other file loaded. Shared by `nav.follow`, the
+/// `dir.*` commands and `bookmark.jump`.
 pub(super) fn readable_file(
     open: &mut Open,
     threshold: usize,
     file: &std::path::Path,
     path: &str,
 ) -> Result<Readable, Error> {
+    if special_file(file).is_some() && open.held(path).is_some() {
+        return load_noted(open, threshold, path).map(|d| Readable::Document(Box::new(d)));
+    }
+    refuse_special(file, path)?;
     if pathlamp_fs::is_image(file) {
         let size = pathlamp_fs::image_size_of(file).ok().flatten();
         return Ok(Readable::Image {

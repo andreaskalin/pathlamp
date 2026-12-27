@@ -71,6 +71,7 @@ fn ci_on_clean_workspace_passes_and_names_every_sub_task() {
         "test",
         "temp-grep",
         "canonicalize-grep",
+        "opened-files",
         "deny",
         "no-c",
         "rust-version",
@@ -167,6 +168,26 @@ fn canonicalize_grep_alone_names_the_product_code_that_asks_the_standard_library
     assert!(stdout(&out).contains("xtask: canonicalize-grep"), "{out:?}");
     let errors = String::from_utf8_lossy(&out.stderr);
     assert!(errors.contains("crates/demo/src/lib.rs:2"), "{errors}");
+}
+
+#[test]
+fn opened_files_alone_names_the_place_that_opens_a_file_itself() {
+    let scratch = Scratch::new(CLEAN);
+    let source = scratch.0.path().join("crates/pathlamp-fs/src");
+    fs::create_dir_all(&source).unwrap();
+    fs::write(
+        source.join("lib.rs"),
+        "fn a() {\n    std::fs::read(\"a\").unwrap();\n}\n",
+    )
+    .unwrap();
+    let out = scratch.xtask(&["opened-files"]);
+    assert!(stdout(&out).contains("xtask: opened-files"), "{out:?}");
+    assert!(!out.status.success(), "{out:?}");
+    let errors = stderr(&out);
+    assert!(
+        errors.contains("crates/pathlamp-fs/src/lib.rs:2"),
+        "{errors}"
+    );
 }
 
 #[test]

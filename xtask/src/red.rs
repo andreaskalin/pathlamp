@@ -21,7 +21,7 @@
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
 
-use crate::chosen::{Change, Choice, choose};
+use crate::chosen::{Change, Choice, Status, choose};
 use crate::tempguard::{self, PrivateTemp};
 use crate::workspace::{Package, packages_in, targets_in, touched_packages, workspace_metadata};
 
@@ -377,22 +377,16 @@ fn check(root: &Path, sha: &str, temp: &Path) -> Verdict {
 /// the commit's files choose. `Err` says why there is nothing to run.
 fn chosen_tests(root: &Path, checkout: &Path, sha: &str) -> Result<(Vec<Package>, Choice), String> {
     let cannot = |why| format!("cannot tell which tests it changes: {why}");
-    let files = changed_files(root, sha).map_err(cannot)?;
+    let changes = changed_files(root, sha).map_err(cannot)?;
     let metadata = workspace_metadata(checkout).map_err(cannot)?;
     let dir = checkout
         .canonicalize()
         .unwrap_or_else(|_| checkout.to_path_buf());
     let packages = packages_in(&metadata, &dir);
+    let files: Vec<String> = changes.iter().map(|change| change.file.clone()).collect();
     if touched_packages(&files, &packages).is_empty() {
         return Err("changes no crate, so no test can fail: this is not a red step".into());
     }
-    let changes: Vec<Change> = files
-        .into_iter()
-        .map(|file| Change {
-            deleted: checkout.join(&file).symlink_metadata().is_err(),
-            file,
-        })
-        .collect();
     let choice = choose(&changes, &packages, &targets_in(&metadata, &dir));
     if choice.is_empty() {
         return Err(
@@ -442,14 +436,16 @@ fn keep_evidence(root: &Path, worktree: &Path, sha: &str, output: &str) -> Resul
     Ok(dir)
 }
 
-/// The files the commit changes, relative to the repository root.
-fn changed_files(root: &Path, sha: &str) -> Result<Vec<String>, String> {
+/// The files the commit changes, relative to the repository root. Without
+/// rename detection, so a move is a deletion and an addition.
+fn changed_files(root: &Path, sha: &str) -> Result<Vec<Change>, String> {
     let out = Command::new("git")
         .current_dir(root)
         .args([
             "diff-tree",
             "--no-commit-id",
-            "--name-only",
+            "--name-status",
+            "--no-renames",
             "-r",
             "--root",
             "-z",
@@ -460,10 +456,21 @@ fn changed_files(root: &Path, sha: &str) -> Result<Vec<String>, String> {
     if !out.status.success() {
         return Err(String::from_utf8_lossy(&out.stderr).trim().to_string());
     }
-    Ok(String::from_utf8_lossy(&out.stdout)
-        .split_terminator('\0')
-        .map(String::from)
-        .collect())
+    // With `-z`: the status and the path, each ended by NUL.
+    let text = String::from_utf8_lossy(&out.stdout);
+    let mut fields = text.split_terminator('\0');
+    let mut changes = Vec::new();
+    while let (Some(status), Some(file)) = (fields.next(), fields.next()) {
+        changes.push(Change {
+            file: file.to_string(),
+            status: match status {
+                "A" => Status::Added,
+                "D" => Status::Deleted,
+                _ => Status::Changed,
+            },
+        });
+    }
+    Ok(changes)
 }
 
 /// Names from the `test <name> ... FAILED` lines of libtest output.

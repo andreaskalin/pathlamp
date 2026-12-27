@@ -4,32 +4,61 @@
 //! [`start`] runs one [`GitCall`] as a job, [`start_calls`] as many as
 //! a command needs, one after the other on the same worker. Git is
 //! found on `PATH` only, as a user command's program is, and run as
-//! `git --no-pager -c core.quotePath=false -c core.fsmonitor=false -C
-//! <dir> <args>` with `GIT_OPTIONAL_LOCKS=0`, `GIT_TERMINAL_PROMPT=0`
-//! and `LC_ALL=C`, stdin closed, both streams captured up to
+//! `git --no-pager -c <setting>... -C <dir> <args>` ([`fixed_settings`],
+//! [`VARIABLES`]), stdin closed, both streams captured up to
 //! [`STREAM_LIMIT`], in a process group of its own that cancelling the
-//! job ends. Its stdout is turned into a document on the worker; a follow-up on the main thread opens
-//! it with [`Open::jump_derived`] and keeps the directory the call ran
-//! in beside the document's id, so that a git command run from that
-//! document runs there too. How git failed becomes an error of
-//! `docs/command-api.md` in [`failure`].
+//! job ends. Its stdout is turned into a document on the worker; a
+//! follow-up on the main thread opens it with [`Open::jump_derived`] and
+//! keeps the directory the call ran in beside the document's id, so that
+//! a git command run from that document runs there too. How git failed
+//! becomes an error of `docs/command-api.md` in [`failure`].
+//!
+//! **Git runs no program that the project names.** A project may be a
+//! clone of somebody's, or a folder unpacked with its `.git`.
+//! [`Runner::run`] is the one way to git, and before a call it asks git,
+//! in calls that run nothing:
+//!
+//! 1. *Which repository?* Once for a job ([`Runner::find_repository`]):
+//!    that of the nearest `.git` above the directory, its links followed.
+//!    Git itself also takes a directory for a repository that has the
+//!    files of a bare one, which any clone can bring. The question is put
+//!    without naming the repository, so that git refuses one of another
+//!    user; every later call names it (`GIT_DIR`, `GIT_WORK_TREE`). When
+//!    the reader's environment has `GIT_DIR`, that is the repository.
+//! 2. *What is configured there?* Before each call
+//!    ([`Runner::settings_put`]): what the repository sets and
+//!    `pathlamp_git::settings` does not know to be harmless is overridden
+//!    in numbered variables, which take any name, after the reader's own.
+//!
+//! A setting that names a pipe or a device for git to read is overridden
+//! too. That does not hold for a file named by `include`, which git reads
+//! to answer the second question, nor for the files git looks for in the
+//! work tree itself, such as `.gitattributes`, `.gitignore` and
+//! `.mailmap`: a pipe there makes git wait until the job is cancelled.
+//!
+//! When either cannot be answered, git is not run. What is configured
+//! could change between the question and the call: whoever can do that in
+//! those milliseconds already runs something here.
 //!
 //! The work tree of every call that succeeded joins [`AskedRoots`]: a
 //! repository the reader has asked git about in this session, the only
 //! ones whose files get change marks (`git_marks`, P90). It is kept in
 //! memory only.
 
+use std::cell::OnceCell;
 use std::collections::{HashMap, HashSet};
-use std::ffi::OsString;
+use std::ffi::{OsStr, OsString};
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use pathlamp_command::{Context, Error, RegisterError, Registry};
 use pathlamp_fs::project_root_of;
-use pathlamp_git::call::GitCall;
+use pathlamp_git::call::{GitCall, parse_repository, repository_call, settings_call};
+use pathlamp_git::settings::{overrides, parse_settings};
 use pathlamp_model::{Document, DocumentKind};
+use pathlamp_platform::os::current_os;
 use pathlamp_platform::paths;
 use pathlamp_platform::spawn::{self, Captured, Finished, Input, Output, RunSpec};
 use pathlamp_text::sanitise;
@@ -44,7 +73,6 @@ use super::git_show;
 use super::git_status;
 use super::open::Open;
 use crate::jobs::{Handle, Jobs, Worker, number};
-use crate::watch::has_file;
 
 /// The most bytes kept of each of git's streams; the rest is read and
 /// dropped, and the result says `truncated`.
@@ -57,8 +85,42 @@ const STDERR_KEPT: usize = 4 * 1024;
 /// cancellation flag again.
 const SLICE: Duration = Duration::from_millis(50);
 
+/// The same in the first [`SLICE`]: most calls take a few milliseconds,
+/// and a job makes several, which a long wait would each round up.
+const SHORT_SLICE: Duration = Duration::from_millis(1);
+
 /// How long git has to end after it is asked to, before it is made to.
 const KILL_GRACE: Duration = Duration::from_millis(500);
+
+/// Variables to set or remove in the environment of a call.
+type Variables = Vec<(OsString, Option<OsString>)>;
+
+/// The variables of every call. No call needs a program that a variable
+/// names, and none fetches: what a partial clone lacks is missing
+/// (`GIT_ALLOW_PROTOCOL` allows none; a git that knows the other one does
+/// not try). `GIT_CONFIG` would have `git config` list another file than
+/// those that hold.
+const VARIABLES: [(&str, Option<&str>); 15] = [
+    ("GIT_OPTIONAL_LOCKS", Some("0")),
+    ("GIT_TERMINAL_PROMPT", Some("0")),
+    ("LC_ALL", Some("C")),
+    ("GIT_NO_LAZY_FETCH", Some("1")),
+    ("GIT_ALLOW_PROTOCOL", Some("")),
+    ("GIT_CONFIG", None),
+    ("GIT_EXTERNAL_DIFF", None),
+    ("GIT_PAGER", None),
+    ("GIT_SSH_COMMAND", None),
+    ("GIT_SSH", None),
+    ("GIT_ASKPASS", None),
+    ("SSH_ASKPASS", None),
+    ("GIT_PROXY_COMMAND", None),
+    ("GIT_EDITOR", None),
+    ("GIT_SEQUENCE_EDITOR", None),
+];
+
+/// A setting that no git knows, given with the question what is
+/// configured: a git that lists it takes numbered variables.
+const HEARD: &str = "pathlamp.heard";
 
 /// The directory the call of each open git document ran in, by the
 /// document's id.
@@ -112,21 +174,20 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
 /// with, the directory its call ran in; for a file, the file's
 /// directory; for a directory, itself; else the working directory.
 pub(super) fn directory(context: &mut Context<'_, Open>) -> PathBuf {
-    let current = context
-        .state_mut()
-        .current()
-        .map(|document| (document.path.clone(), document.kind));
-    let git_dir = current.as_ref().and_then(|(path, _)| {
+    let open = context.state_mut();
+    let current = open.current().map(|document| {
+        let is_file = open.has_file(document);
+        (document.path.clone(), document.kind, is_file)
+    });
+    let git_dir = current.as_ref().and_then(|(path, ..)| {
         context
             .other_state::<GitDirs>()
             .and_then(|dirs| dirs.0.get(path).cloned())
     });
     let from_document = match current {
         Some(_) if git_dir.is_some() => git_dir,
-        Some((path, DocumentKind::Directory)) => Some(PathBuf::from(path)),
-        Some((path, kind)) if has_file(&path, kind) => {
-            Path::new(&path).parent().map(Path::to_path_buf)
-        }
+        Some((path, DocumentKind::Directory, _)) => Some(PathBuf::from(path)),
+        Some((path, _, true)) => Path::new(&path).parent().map(Path::to_path_buf),
         _ => None,
     };
     from_document
@@ -186,19 +247,218 @@ pub(super) struct Runner<'a> {
     command: &'a str,
     dir: &'a Path,
     worker: &'a Worker,
+    /// What [`Runner::find_repository`] found.
+    repository: OnceCell<Repository>,
 }
 
-impl Runner<'_> {
+/// The repository that the calls of a job are about.
+struct Repository {
+    /// The variables that name it; none when the reader's do.
+    variables: Variables,
+    /// The top of its work tree, where it is known.
+    work_tree: Option<PathBuf>,
+}
+
+impl<'a> Runner<'a> {
+    fn new(command: &'a str, dir: &'a Path, worker: &'a Worker) -> Runner<'a> {
+        Runner {
+            command,
+            dir,
+            worker,
+            repository: OnceCell::new(),
+        }
+    }
+
     /// Runs `call` until it ends, or until the job is cancelled; git's
-    /// stdout when it succeeded, else the error that ends the job.
+    /// stdout when it succeeded, else the error that ends the job. It
+    /// runs no program that the project names (see the module).
     pub(super) fn run(&self, call: &GitCall) -> Result<Captured, Error> {
-        let finished = run(call, self.dir, || self.worker.is_cancelled())
-            .map_err(|stopped| stopped.into_error(self.command))?;
+        let repository = match self.repository.get() {
+            Some(repository) => repository,
+            None => {
+                let found = self.find_repository()?;
+                self.repository.get_or_init(|| found)
+            }
+        };
+        let mut variables = self.settings_put(repository)?;
+        let mut call = call.clone();
+        // Git reads every file of this list, also those before an empty
+        // name; only the option takes them away.
+        let emptied = |(_, value): &(OsString, Option<OsString>)| {
+            value.as_deref() == Some(OsStr::new("blame.ignorerevsfile"))
+        };
+        if call.args.first().is_some_and(|name| name == "blame") && variables.iter().any(emptied) {
+            call.args.insert(1, "--no-ignore-revs-file".to_owned());
+        }
+        variables.extend_from_slice(&repository.variables);
+        self.succeed(&call, variables)
+    }
+
+    /// Runs `call` in the directory, with `variables`; an error when git
+    /// ends without success.
+    fn succeed(&self, call: &GitCall, variables: Variables) -> Result<Captured, Error> {
+        let finished = self.start(call, self.dir, variables)?;
         if finished.code != Some(0) {
             return Err(failure(&finished, self.dir));
         }
         Ok(finished.stdout)
     }
+
+    fn start(&self, call: &GitCall, dir: &Path, variables: Variables) -> Result<Finished, Error> {
+        run(call, dir, variables, || self.worker.is_cancelled())
+            .map_err(|stopped| stopped.into_error(self.command))
+    }
+
+    /// The repository that the reader's environment names, else that of
+    /// the nearest `.git` at or above the directory that git takes for
+    /// one and does not refuse.
+    fn find_repository(&self) -> Result<Repository, Error> {
+        let named = std::env::var_os("GIT_WORK_TREE").map(|named| self.dir.join(named));
+        if std::env::var_os("GIT_DIR").is_some() {
+            return Ok(Repository {
+                variables: Vec::new(),
+                work_tree: Some(named.unwrap_or_else(|| self.dir.to_path_buf())),
+            });
+        }
+        // Git goes up from the real directory.
+        let real = paths::canonicalize(self.dir).unwrap_or_else(|_| self.dir.to_path_buf());
+        for root in real.ancestors().filter(|dir| dir.join(".git").exists()) {
+            let unnamed = vec![("GIT_WORK_TREE".into(), None)];
+            let finished = self.start(&repository_call(), root, unnamed)?;
+            if finished.code != Some(0) {
+                // Not so for a `.git` file that names no repository.
+                if says(&finished, &["not a git repository (or any"]) {
+                    continue;
+                }
+                return Err(failure(&finished, self.dir));
+            }
+            let Some((found, git_dir)) =
+                parse_repository(&finished.stdout.bytes).and_then(|found| {
+                    let git_dir = paths::os_string(found.git_dir.to_vec())?;
+                    Some((found, PathBuf::from(git_dir)))
+                })
+            else {
+                continue;
+            };
+            // With a `.git` that is no repository git goes on: to the
+            // files of a bare one, if it is old, or to one further up.
+            let further_up = found.below_top && !git_dir.starts_with(root);
+            if further_up || root.starts_with(&git_dir) {
+                continue;
+            }
+            let mut variables = vec![("GIT_DIR".into(), Some(git_dir.into()))];
+            // Naming the repository makes the call's directory the top of
+            // the work tree, unless that is named too. Where the
+            // repository has none, or names another, git goes by that.
+            let top = found.in_work_tree && !found.below_top;
+            if named.is_none() && top {
+                variables.push(("GIT_WORK_TREE".into(), Some(root.into())));
+            }
+            return Ok(Repository {
+                variables,
+                work_tree: named.or_else(|| top.then(|| root.to_path_buf())),
+            });
+        }
+        // Without a git to start, that is the error.
+        program().map_err(|stopped| stopped.into_error(self.command))?;
+        Err(not_a_repository(
+            "not a git repository (or any of the parent directories): .git",
+            self.dir,
+        ))
+    }
+
+    /// Asks git what is configured in `repository`: the variables that
+    /// put the reader's values, or none, in the place of what the
+    /// repository sets and could run a program, or read what is no file.
+    fn settings_put(&self, repository: &Repository) -> Result<Variables, Error> {
+        let failed = |message: &str| Error::internal("git.failed", message);
+        let heard = (HEARD.into(), "true".into());
+        let mut variables = numbered(vec![heard]).unwrap_or_default();
+        variables.extend_from_slice(&repository.variables);
+        let listed = self.succeed(&settings_call(), variables)?;
+        let settings = parse_settings(&listed.bytes)
+            .filter(|_| !listed.truncated)
+            .ok_or_else(|| failed("not all that is configured here could be learnt from git"))?;
+        let put = overrides(&settings, |value| {
+            is_plain(value, repository.work_tree.as_deref())
+        });
+        if put.is_empty() {
+            return Ok(Vec::new());
+        }
+        let put: Option<Vec<(OsString, OsString)>> = put
+            .into_iter()
+            .map(|(key, value)| Some((paths::os_string(key)?, paths::os_string(value)?)))
+            .collect();
+        let put = put.ok_or_else(|| failed("a setting of this repository is not text"))?;
+        // Before the question of git's age: without a count to go on from,
+        // git was not given the setting that tells it.
+        let put = numbered(put).ok_or_else(|| {
+            failed(
+                "this repository's configuration could name a program, and pathlamp cannot \
+                 switch that off: GIT_CONFIG_COUNT in the environment is not a plain number",
+            )
+        })?;
+        let hears = |setting: &pathlamp_git::settings::Setting| {
+            setting.readers && setting.key == HEARD.as_bytes()
+        };
+        if !settings.iter().any(hears) {
+            return Err(failed(
+                "this repository's configuration could name a program, which only git 2.31 \
+                 or later can be told not to run",
+            ));
+        }
+        Ok(put)
+    }
+}
+
+/// `settings` as numbered variables, after those of the reader's
+/// environment. `None` when the reader's count is not a number to go on
+/// from; git takes some of those, such as one after a space.
+fn numbered(settings: Vec<(OsString, OsString)>) -> Option<Variables> {
+    let count = std::env::var_os("GIT_CONFIG_COUNT").unwrap_or_default();
+    let first = match count.to_str()? {
+        "" => 0,
+        text => text.parse::<usize>().ok()?,
+    };
+    let all = first.saturating_add(settings.len()).to_string();
+    let mut variables = vec![("GIT_CONFIG_COUNT".into(), Some(all.into()))];
+    for (number, (key, value)) in (first..).zip(settings) {
+        variables.push((format!("GIT_CONFIG_KEY_{number}").into(), Some(key)));
+        variables.push((format!("GIT_CONFIG_VALUE_{number}").into(), Some(value)));
+    }
+    Some(variables)
+}
+
+/// Whether git, which takes the name `value` from a setting as one in
+/// `work_tree`, finds a file there or nothing: not a pipe, a device or a
+/// directory, nor on Windows another server. Not when that cannot be
+/// told.
+fn is_plain(value: &[u8], work_tree: Option<&Path>) -> bool {
+    // The other forms that git gives a meaning of its own.
+    let named = if let Some(rest) = value.strip_prefix(b"~/") {
+        let rest = paths::os_string(rest.to_vec());
+        home_dir()
+            .zip(rest)
+            .map(|(home, rest)| home.join(rest).into_os_string())
+    } else if [b"~".as_slice(), b"%(", b":("]
+        .iter()
+        .any(|form| value.starts_with(form))
+    {
+        None
+    } else {
+        paths::os_string(value.to_vec())
+    };
+    let Some(named) = named.map(PathBuf::from) else {
+        return false;
+    };
+    let base = match work_tree {
+        Some(top) => top,
+        None if named.is_absolute() => Path::new(""),
+        None => return named.as_os_str().is_empty(),
+    };
+    !paths::other_server_on(current_os(), &named, base)
+        && (named.as_os_str().is_empty()
+            || std::fs::metadata(base.join(named)).map_or(true, |found| found.is_file()))
 }
 
 /// Starts a job of `command` whose `work` runs on the worker and makes
@@ -223,12 +483,7 @@ pub(super) fn start_calls(
     let handle = jobs.spawn(
         command,
         Box::new(move |worker| {
-            let git = Runner {
-                command: &name,
-                dir: &worker_dir,
-                worker,
-            };
-            let done = work(&git)?;
+            let done = work(&Runner::new(&name, &worker_dir, worker))?;
             let root = project_root_of(&worker_dir, &worker_dir);
             *left.lock().unwrap_or_else(|e| e.into_inner()) = Some((done, root));
             Ok(Value::Null)
@@ -263,13 +518,7 @@ pub(super) fn spawn_calls(
     let name = command.to_owned();
     jobs.spawn(
         command,
-        Box::new(move |worker| {
-            work(&Runner {
-                command: &name,
-                dir: &dir,
-                worker,
-            })
-        }),
+        Box::new(move |worker| work(&Runner::new(&name, &dir, worker))),
     )
 }
 
@@ -328,33 +577,52 @@ impl Stopped {
     }
 }
 
-/// Finds git and runs `call` in `dir` until it ends, or until
-/// `cancelled` says so, when git and all it started are ended.
-fn run(call: &GitCall, dir: &Path, cancelled: impl Fn() -> bool) -> Result<Finished, Stopped> {
+/// Git, looked up on `PATH`.
+fn program() -> Result<PathBuf, Stopped> {
     let path = std::env::var_os("PATH");
-    let program =
-        spawn::resolve("git", home_dir().as_deref(), path.as_deref()).ok_or(Stopped::Missing)?;
-    let mut args: Vec<String> = [
-        "--no-pager",
-        "-c",
-        "core.quotePath=false",
-        "-c",
-        "core.fsmonitor=false",
-        "-C",
+    spawn::resolve("git", home_dir().as_deref(), path.as_deref()).ok_or(Stopped::Missing)
+}
+
+/// The settings that every call of the git `program` gets on its command
+/// line, where they go before any other.
+fn fixed_settings(program: &Path) -> [String; 5] {
+    // Below a file there is nothing, on every system: no hook is found.
+    let no_hooks = std::path::absolute(program)
+        .unwrap_or_else(|_| program.to_path_buf())
+        .join("none");
+    [
+        "core.quotePath=false".to_owned(),
+        "core.fsmonitor=false".to_owned(),
+        format!("core.hooksPath={}", no_hooks.display()),
+        // Git from 2.38 on takes no directory for a bare repository that
+        // nobody named.
+        "safe.bareRepository=explicit".to_owned(),
+        // Another value has git start itself in the submodule.
+        "diff.submodule=short".to_owned(),
     ]
-    .into_iter()
-    .map(str::to_owned)
-    .collect();
-    args.push(dir.display().to_string());
+}
+
+/// Runs `call` in `dir`, with `variables` beside [`VARIABLES`], until it
+/// ends, or until `cancelled` says so, when git and all it started are
+/// ended.
+fn run(
+    call: &GitCall,
+    dir: &Path,
+    variables: Variables,
+    cancelled: impl Fn() -> bool,
+) -> Result<Finished, Stopped> {
+    let program = program()?;
+    let mut args = vec!["--no-pager".to_owned()];
+    for setting in fixed_settings(&program) {
+        args.extend(["-c".to_owned(), setting]);
+    }
+    args.extend(["-C".to_owned(), dir.display().to_string()]);
     args.extend(call.args.iter().cloned());
-    let env = [
-        ("GIT_OPTIONAL_LOCKS", "0"),
-        ("GIT_TERMINAL_PROMPT", "0"),
-        ("LC_ALL", "C"),
-    ]
-    .into_iter()
-    .map(|(name, value)| (OsString::from(name), Some(OsString::from(value))))
-    .collect();
+    let env = VARIABLES
+        .iter()
+        .map(|(name, value)| (name.into(), value.map(OsString::from)))
+        .chain(variables)
+        .collect();
     let mut running = spawn::run(RunSpec {
         program,
         args,
@@ -366,36 +634,57 @@ fn run(call: &GitCall, dir: &Path, cancelled: impl Fn() -> bool) -> Result<Finis
         own_group: true,
     })
     .map_err(Stopped::NotStarted)?;
+    let started = Instant::now();
     loop {
         if cancelled() {
             running.kill_group(KILL_GRACE).map_err(Stopped::Failed)?;
             return Err(Stopped::Cancelled);
         }
-        if running.wait_timeout(SLICE).map_err(Stopped::Failed)? {
+        let slice = if started.elapsed() < SLICE {
+            SHORT_SLICE
+        } else {
+            SLICE
+        };
+        if running.wait_timeout(slice).map_err(Stopped::Failed)? {
             break;
         }
     }
     running.wait().map_err(Stopped::Failed)
 }
 
+/// Whether git said one of `phrases` on stderr.
+fn says(finished: &Finished, phrases: &[&str]) -> bool {
+    let stderr = String::from_utf8_lossy(&finished.stderr.bytes);
+    phrases.iter().any(|phrase| stderr.contains(phrase))
+}
+
+fn not_a_repository(message: impl Into<String>, dir: &Path) -> Error {
+    Error::unavailable("git.unavailable", message)
+        .with_data("reason", "not_a_repository".into())
+        .with_data("path", dir.display().to_string().into())
+}
+
 /// The error for a git in `dir` that ended without success, from what it
 /// said on stderr, in the C locale.
 fn failure(finished: &Finished, dir: &Path) -> Error {
     let stderr = String::from_utf8_lossy(&finished.stderr.bytes);
-    let says = |phrases: &[&str]| phrases.iter().any(|phrase| stderr.contains(phrase));
     let first = stderr.lines().next().unwrap_or_default();
     let message = sanitise(first.trim()).into_owned();
-    if says(&["not a git repository"]) {
-        Error::unavailable("git.unavailable", message)
-            .with_data("reason", "not_a_repository".into())
-            .with_data("path", dir.display().to_string().into())
-    } else if says(&[
-        "no such path",
-        "does not exist in",
-        "exists on disk, but not in",
-    ]) {
+    if says(finished, &["not a git repository"]) {
+        not_a_repository(message, dir)
+    } else if says(
+        finished,
+        &[
+            "no such path",
+            "does not exist in",
+            "exists on disk, but not in",
+        ],
+    ) {
         Error::not_found("git.not_tracked", message)
-    } else if says(&["bad object", "unknown revision", "ambiguous argument"]) {
+    } else if says(
+        finished,
+        &["bad object", "unknown revision", "ambiguous argument"],
+    ) {
         Error::not_found("git.unknown_commit", message)
     } else {
         let kept = &finished.stderr.bytes[..finished.stderr.bytes.len().min(STDERR_KEPT)];
