@@ -6,7 +6,8 @@ What a user notices in each version of pathlamp, newest first.
 
 A security fix. All versions from 0.1.0 to 0.2.0 have the faults with git and with a project's settings files. If you
 open files of projects that others wrote, update, above all if you use `git.status`, `git.diff`, `git.blame` or
-`git.show` there. The mends were tried on Linux; what is said of git was not tried on Windows or macOS.
+`git.show` there. The mends were tried on Linux and macOS;
+on Windows the one of git was tried with an unpacked folder.
 
 * **Asking git about a file no longer runs a program that the project chose.** A project can name programs in a git
   configuration of its own: in the `.git` of a folder that was unpacked from an archive, in a submodule, or in a
