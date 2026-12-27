@@ -7,10 +7,11 @@
 //! `git --no-pager -c <setting>... -C <dir> <args>` ([`fixed_settings`],
 //! [`VARIABLES`]), stdin closed, both streams captured up to
 //! [`STREAM_LIMIT`], in a process group of its own that cancelling the
-//! job ends, and the end of pathlamp too ([`spawn::run_listed`]). Its stdout is turned into a document on the worker; a
-//! follow-up on the main thread opens it with [`Open::jump_derived`] and
-//! keeps the directory the call ran in beside the document's id, so that
-//! a git command run from that document runs there too. How git failed
+//! job ends, and the end of pathlamp too ([`spawn::run_listed`]). Its
+//! stdout is turned into a document on the worker; a follow-up on the
+//! main thread opens it with [`Open::jump_derived`] and keeps the
+//! directory the call ran in beside the document's id, so that a git
+//! command run from that document runs there too. How git failed
 //! becomes an error of `docs/command-api.md` in [`failure`].
 //!
 //! **Git runs no program that the project names.** A project may be a
@@ -321,8 +322,9 @@ impl<'a> Runner<'a> {
         }
     }
 
-    /// Runs `call` until it ends, until the job is cancelled, or until git
-    /// has been waited for long enough (see the module); git's stdout when it succeeded, else the error that ends the job. It
+    /// Runs `call` until it ends, until the job is cancelled, or until
+    /// git has been waited for long enough (see the module); git's
+    /// stdout when it succeeded, else the error that ends the job. It
     /// runs no program that the project names (see the module).
     pub(super) fn run(&self, call: &GitCall) -> Result<Captured, Error> {
         let repository = match self.repository.get() {
