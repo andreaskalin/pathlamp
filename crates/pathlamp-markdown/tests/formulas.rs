@@ -351,6 +351,10 @@ fn a_formula_can_end_with_a_prime_and_have_any_bracket_it_closes() {
         "f(\"a\")",
         "\\text{\"a\"}",
         "<a",
+        "\\{",
+        "\\alpha \\{",
+        "\\\"",
+        "x \\(",
     ] {
         for (open, close) in [("$", "$"), ("$$", "$$"), ("$`", "`$")] {
             let source = format!("{open}{tex}{close}");
