@@ -29,8 +29,9 @@ const LONG: usize = 2 << 20;
 const NAMES: usize = 200;
 
 /// All of them may take this many times the time of one that is asked for
-/// in the same way.
-const MOST: u32 = 3;
+/// in the same way. One pass for all names took up to 3.6 times as long on
+/// the lines that are not ASCII, a pass for each name 13 times and more.
+const MOST: u32 = 5;
 
 /// All of them may take this many times the time of one exact name.
 const MOST_OF_EXACT: u32 = 5;
