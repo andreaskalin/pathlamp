@@ -296,7 +296,7 @@ impl DocView {
 
     /// [`Self::show_left`] of a place the screen of which is not known.
     fn show_hinted(&mut self, line: usize, offset: usize, at: Rows, rows: usize) {
-        self.keep_hscroll_within();
+        self.hscroll = self.hscroll_within(self.hscroll);
         let top = self.top_of(at);
         let in_line = self.offset_in(line, Some(offset)).unwrap_or(0) > 0;
         let hinted = at.cursor_row.filter(|_| !in_line);
@@ -326,7 +326,7 @@ impl DocView {
         if (left.shape, left.height) != (self.shape(), rows) {
             return false;
         }
-        self.keep_hscroll_within();
+        self.hscroll = self.hscroll_within(self.hscroll);
         let top = self.top_of(left.rows);
         let cursor = match left.rows.cursor_row {
             Some(row) => self.row_on(top, row, line),
@@ -342,12 +342,6 @@ impl DocView {
         self.place(top, cursor);
         self.stand_at(offset, left.held.on_character);
         true
-    }
-
-    fn keep_hscroll_within(&mut self) {
-        if self.hscroll > 0 {
-            self.hscroll = self.hscroll.min(self.max_hscroll());
-        }
     }
 
     /// The layout line of the top that `at` says.

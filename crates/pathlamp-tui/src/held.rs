@@ -655,9 +655,7 @@ impl DocView {
             }
         };
         let cursor = self.row_in_drawing(cursor, held.drawn);
-        if self.hscroll > 0 {
-            self.hscroll = self.hscroll.min(self.max_hscroll());
-        }
+        self.hscroll = self.hscroll_within(self.hscroll);
         let top = cursor.saturating_sub(held.screen_row.min(rows.saturating_sub(1)));
         self.settle_at(top, cursor, rows);
         let placed = if held.shown == 0 { offset } else { start };

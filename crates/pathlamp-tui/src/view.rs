@@ -1211,9 +1211,7 @@ impl DocView {
     /// rows, after the layout or the screen changed: the view never shows
     /// past the end of the document.
     pub(crate) fn settle(&mut self, rows: usize) {
-        if self.hscroll > 0 {
-            self.hscroll = self.hscroll.min(self.max_hscroll());
-        }
+        self.hscroll = self.hscroll_within(self.hscroll);
         let (top, cursor) = (self.global_top(), self.global_cursor());
         self.settle_at(top, cursor, rows);
     }
@@ -1227,9 +1225,7 @@ impl DocView {
         let top = top_line.map(|top_line| self.locate_from(top_line));
         let index = self.locate_from(line);
         let top = top.unwrap_or(index);
-        if self.hscroll > 0 {
-            self.hscroll = self.hscroll.min(self.max_hscroll());
-        }
+        self.hscroll = self.hscroll_within(self.hscroll);
         self.settle_at(top, index, rows);
     }
 
@@ -1250,9 +1246,7 @@ impl DocView {
         let top = top_line.map(|top_line| self.locate_from(top_line));
         let index = self.locate_holding(line, offset);
         let top = top.unwrap_or(index);
-        if self.hscroll > 0 {
-            self.hscroll = self.hscroll.min(self.max_hscroll());
-        }
+        self.hscroll = self.hscroll_within(self.hscroll);
         self.settle_at(top, index, rows);
         self.placed = Some((self.global_cursor(), offset));
     }
@@ -2121,13 +2115,13 @@ impl ViewState {
             kept,
             left,
             ..
-        show_document!(shown, document, glyphs);
         }) = shown.put_aside(rows)
         else {
             return Ok(());
         };
         // The links are the same, by the same ids, so their URIs stay.
         shown.written = written;
+        show_document!(shown, document, glyphs);
         shown.take_drawings(drawings, drawn_for);
         let kept = kept.zip(shown.shown.as_deref());
         let kept = kept.map(|(kept, document)| {
@@ -2208,12 +2202,7 @@ impl ViewState {
     /// and whether its lines are laid out again for it.
     fn sideways(&mut self, target: usize) -> (usize, bool) {
         let shown = self.active_mut();
-        // Nothing to measure for the way back to 0.
-        let offset = if target == 0 {
-            0
-        } else {
-            target.min(shown.max_hscroll())
-        };
+        let offset = shown.hscroll_within(target);
         let again = shown.chops_at(offset) != shown.chops();
         (offset, again)
     }
@@ -3047,7 +3036,7 @@ pub(crate) fn reweave(session: &mut Session) {
     }
     shown.hscroll = 0;
     if hscroll > 0 {
-        shown.hscroll = hscroll.min(shown.max_hscroll());
+        shown.hscroll = shown.hscroll_within(hscroll);
     }
     view.reported = view.active().position();
     // The view held the last of the replaced document but this.
