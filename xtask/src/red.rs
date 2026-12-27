@@ -10,9 +10,14 @@
 //! process that is gone, and refuses only while that process runs. The
 //! steps of `ci` that build, and `stress`, do the same before they build.
 //!
-//! A check compiles the whole workspace and runs the test programs that
-//! the files of the commit belong to (see `chosen`), so that only the
-//! commit's own tests can make it red.
+//! A check runs the test programs that the files of the commit belong to
+//! (see `chosen`), so that only the commit's own tests can make it red.
+//! `cargo check` of all targets proves first that the whole workspace
+//! compiles. Then the plain programs are built, which a test may start,
+//! and in one `cargo test --no-run` the chosen targets by name: cargo
+//! unites the features as for the whole workspace, and what else it
+//! builds under those names is not run. A doc test of the choice that
+//! does not compile refuses the commit.
 //!
 //! When a red commit's tests fail, what the run printed and any
 //! `proptest-regressions` files it wrote are copied to
@@ -23,6 +28,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
 
 use crate::chosen::{Change, Choice, Status, choose};
+use crate::runner::DOC_TESTS;
 use crate::tempguard::{self, PrivateTemp};
 use crate::workspace::{
     Package, Target, packages_in, targets_in, touched_packages, workspace_metadata,
@@ -370,6 +376,14 @@ fn check(root: &Path, sha: &str, temp: &Path) -> Verdict {
     let died: Vec<&String> = finished.iter().filter_map(|f| f.died.as_ref()).collect();
     for line in &died {
         println!("xtask: red: {sha}: {line}");
+    }
+    // One that runs no program says nothing of the code.
+    if let Some(block) = finished
+        .iter()
+        .filter(|f| f.name == DOC_TESTS)
+        .find_map(|f| broken_doc_test(&f.output))
+    {
+        return Verdict::Bad(format!("does not compile\n{block}"));
     }
     if finished.iter().all(|f| f.success) {
         let mut names: Vec<&str> = finished.iter().map(|f| f.name.as_str()).collect();

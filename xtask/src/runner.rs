@@ -280,6 +280,9 @@ pub fn summary(finished: &[Finished]) -> Result<String, String> {
     Err(text)
 }
 
+/// The name of the job of the doc tests.
+pub const DOC_TESTS: &str = "doc tests";
+
 /// Builds every test executable with `build` (a `cargo test --no-run`
 /// with JSON messages), then runs them, each as [`exe_command`] makes it,
 /// and the doc tests (`doc`, none when `None`): the timing tests one at
@@ -307,7 +310,7 @@ pub fn test_workspace(
     if let Some(mut doc) = doc {
         prepare(&mut doc);
         parallel.push(Job {
-            name: "doc tests".into(),
+            name: DOC_TESTS.into(),
             command: doc,
             libtest: false,
         });
