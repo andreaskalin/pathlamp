@@ -111,7 +111,7 @@ const MARKED_TEX: [&str; 16] = [
 ];
 
 /// No formula, and nothing a formula could end with.
-const MONEY: [&str; 18] = [
+const MONEY: [&str; 19] = [
     "$5",
     "$1,000",
     "$3.50,",
@@ -126,6 +126,7 @@ const MONEY: [&str; 18] = [
     "\\$5",
     "&#36;x&#36;",
     "$*x*",
+    "kill $$",
     "${HOME}/bin:${PATH}",
     "$(id)-$(date)",
     "${A}",
@@ -157,7 +158,7 @@ const ORDINARY: [&str; 20] = [
 ];
 
 /// What is around a formula, before and after it.
-const AROUND: [(&str, &str); 12] = [
+const AROUND: [(&str, &str); 13] = [
     ("", ""),
     ("", ""),
     ("", ","),
@@ -170,6 +171,7 @@ const AROUND: [(&str, &str); 12] = [
     ("-", "."),
     ("变量", "是"),
     ("값", "는 *b*"),
+    ("か\u{3099}", "１"),
 ];
 
 #[derive(Debug, Clone)]

@@ -59,10 +59,23 @@ fn prices_and_variables_hold_no_formula() {
         "$$x$$(y)",
         "$`x`${y}",
         "$`x`$(y)",
+        // A letter with its mark, and a narrow one of a wide script.
+        "e\u{301}$x$",
+        "$x$e\u{301}",
+        "$$x$$e\u{301}",
+        "ｱ$x$",
+        "$x$ｱ",
         // Blanks within.
         "$ x$",
         "$x $",
         "$x\n$",
+        "a $$ x $$ b",
+        "a $$ x$$",
+        "$$x $$ b",
+        "$$ x $$.",
+        "kill $$ and $$",
+        "kill $$ $HOME $$",
+        "echo $$ >a.$$ ; rm a.$$",
         // One dollar sign, and none that is closed.
         "a $ b",
         "$$x$",
@@ -117,7 +130,8 @@ fn the_other_marks_of_latex_are_not_read() {
 }
 
 /// A dollar sign that a narrow letter, a digit, a brace or a parenthesis
-/// follows: whatever is around it, it closes no formula, so there is none.
+/// follows: whatever is around it, it closes no formula, so there is none. Or
+/// two with blanks round them, which are no marks within a line.
 fn money() -> impl Strategy<Value = String> {
     prop_oneof![
         "\\$[0-9]{1,3}(,000|\\.50)?",
@@ -132,6 +146,8 @@ fn money() -> impl Strategy<Value = String> {
         Just("${HOME}/bin:${PATH}".to_string()),
         Just("$(id)-$(date)".to_string()),
         Just("\"$(ls $DIR)\"".to_string()),
+        // The process number, with a blank on each side and a word before it.
+        Just("kill $$ ".to_string()),
     ]
 }
 
