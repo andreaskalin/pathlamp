@@ -93,6 +93,28 @@ fn a_letter_typed_after_a_switch_does_not_take_the_scroll_of_the_other_view() {
     }
 }
 
+/// Nor does Escape, from a search begun after the switch.
+#[test]
+fn escape_after_a_switch_does_not_go_to_the_scroll_of_the_other_view() {
+    let [_, json, ..] = deep();
+    for doc in [markdown(), json] {
+        for column in [false, true] {
+            let mut reader = doc.clone().open();
+            reader.ok("view.format", json!({ "enabled": true }));
+            reader.ok("view.column", json!({ "enabled": column }));
+            reader.scroll_to(20);
+            reader.type_in("/", "e");
+            reader.ok("view.format", json!({}));
+            reader.key("esc");
+            assert_eq!(reader.sideways(), 0, "{}, column {column}", doc.name);
+            let before = reader.shown();
+            reader.type_in("/", "end");
+            reader.key("esc");
+            assert_eq!(reader.shown(), before, "{}, column {column}", doc.name);
+        }
+    }
+}
+
 /// Data nested so deep that a row begins past the right edge, and the same as
 /// text.
 fn deep() -> [Doc; 5] {

@@ -822,20 +822,19 @@ impl DocView {
 
     /// Where the search that moved the location began, and the sideways
     /// scroll to show it with, when the view may have to be put back there:
-    /// when the search is `back` at it (`restored` is the sideways scroll its
-    /// location was kept with), and in the cursor mode for a match being
-    /// typed, which is gone to from there when the rows have changed since
-    /// ([`Self::counts`]).
+    /// when the search is `back` at it, and in the cursor mode for a match
+    /// being typed, which is gone to from there when the rows have changed
+    /// since ([`Self::counts`]). The scroll is the view's own: the one the
+    /// session has kept with the location may be of the other view.
     pub(crate) fn search_origin(
         &self,
         moved: Option<Searched>,
         back: bool,
-        restored: Option<usize>,
     ) -> Option<(Origin, usize)> {
         let moved = moved?;
         let origin = moved.origin?;
         if back {
-            return Some((origin, restored.unwrap_or(origin.place.hscroll())));
+            return Some((origin, origin.hscroll()));
         }
         self.column?;
         Some((origin, moved.typed_from(self)?))

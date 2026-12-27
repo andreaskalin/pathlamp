@@ -2736,7 +2736,7 @@ pub fn follow(session: &mut Session) {
                     } else {
                         typed_at.is_some() && shown.draws_text_at_cursor()
                     };
-                } else if let Some(origin) = shown.search_origin(moved, back, restored) {
+                } else if let Some(origin) = shown.search_origin(moved, back) {
                     began = Some(origin);
                 } else if shown.keep_for_search(moved).is_some() {
                     // A search in the cursor mode starts from the screen,
@@ -2764,7 +2764,7 @@ pub fn follow(session: &mut Session) {
                 shown.selection = None;
                 placed = shown.column.is_some() && !jumped;
             } else {
-                began = shown.search_origin(moved, back, restored);
+                began = shown.search_origin(moved, back);
                 kept = shown.keep_for_search(moved);
             }
             // A jump leaves the cursor mode, and its selection with it;
