@@ -17,7 +17,7 @@ use std::cmp::Reverse;
 use std::fmt::Write;
 use std::ops::Range;
 
-use pathlamp_layout::span_class;
+use pathlamp_layout::{CodeLine, code_line, span_class};
 use pathlamp_model::{Block, BlockKind, Document, DocumentKind, Link, Span, SpanKind};
 use pathlamp_text::{Pos, Range as Source, TextStore};
 
@@ -110,7 +110,7 @@ pub struct Piece<'d> {
 /// each of the innermost thing it is in.
 pub fn pieces(document: &Document, within: Range<usize>) -> Vec<Piece<'_>> {
     let mut finder = Finder {
-        text: document.text.text(),
+        text: &document.text,
         within,
         found: Vec::new(),
     };
@@ -155,7 +155,7 @@ impl<'d> Look<'d> {
 /// Finds the [`Piece`]s in `within`. What is before and after it is not
 /// looked at, but for some looks to find the place.
 struct Finder<'d> {
-    text: &'d str,
+    text: &'d TextStore,
     within: Range<usize>,
     found: Vec<Piece<'d>>,
 }
@@ -183,8 +183,9 @@ impl<'d> Finder<'d> {
     fn in_blocks(&mut self, blocks: &'d [Block]) {
         for block in on(blocks, self.within.clone(), |block| &block.source) {
             let bytes = bytes_of(&block.source);
-            match block.kind {
-                BlockKind::Heading { level } => self.in_heading(block, level),
+            match &block.kind {
+                BlockKind::Heading { level } => self.in_heading(block, *level),
+                BlockKind::Code { lang, .. } => self.in_code(block, lang.is_some()),
                 BlockKind::Rule => self.add(bytes, PLAIN.with("rule")),
                 BlockKind::Html => self.add(bytes, PLAIN.with("html.block")),
                 _ => self.in_spans(&block.spans, bytes, PLAIN),
@@ -197,7 +198,7 @@ impl<'d> Finder<'d> {
         let mut bytes = bytes_of(&block.source);
         // The block of an underlined one starts with the link definitions
         // right above it, which are not of the heading.
-        if !self.text[bytes.clone()].starts_with('#')
+        if !self.text.text()[bytes.clone()].starts_with('#')
             && let Some(first) = block.spans.first()
         {
             bytes.start = first.source.start.offset;
@@ -207,6 +208,40 @@ impl<'d> Finder<'d> {
             ..PLAIN
         };
         self.in_spans(&block.spans, bytes, look);
+    }
+
+    fn in_code(&mut self, block: &'d Block, has_lang: bool) {
+        let shown = bytes_of(&block.source);
+        let shown = shown.start.max(self.within.start)..shown.end.min(self.within.end);
+        let starts = self.text.line_starts();
+        let first = starts.partition_point(|&start| start <= shown.start);
+        for line in first..=self.text.line_count() {
+            let start = starts[line - 1];
+            if start >= shown.end {
+                break;
+            }
+            let end = start + self.text.line_text(line).map_or(0, str::len);
+            match code_line(self.text.text(), block, start..end) {
+                CodeLine::Open(fence) => self.add_fence(fence, has_lang),
+                CodeLine::Code(code) => self.add(code, PLAIN.with("code.block")),
+                CodeLine::Close(fence) => self.add(fence, PLAIN.with("code.frame")),
+            }
+        }
+    }
+
+    /// The line a fence starts with, the first word of which is the
+    /// language if it `has_lang`.
+    fn add_fence(&mut self, fence: Range<usize>, has_lang: bool) {
+        let frame = PLAIN.with("code.frame");
+        let written = &self.text.text()[fence.clone()];
+        let mark = written.chars().next().unwrap_or('`');
+        let words = written.trim_start_matches(mark).trim_start();
+        let start = fence.end - words.len();
+        let len = words.find(char::is_whitespace).unwrap_or(words.len());
+        let lang = start..start + if has_lang { len } else { 0 };
+        self.add(fence.start..lang.start, frame);
+        self.add(lang.clone(), PLAIN.with("code.lang"));
+        self.add(lang.end..fence.end, frame);
     }
 
     /// `spans`, which are all the spans in `bytes`, and what is around them
