@@ -39,7 +39,7 @@ comrak 1.4 panic, which ends the viewer. 0.2.0 (comrak 0.55) does not have that 
 (`../pathlamp-wt/v020` is the tag), and then writes the tests. **Nothing of it
 goes into the patch 0.2.1** (studied: 0.2.0 has no such panic). What 0.2.0 has instead, and
 `main` not: a small table with a wide header takes gigabytes (mended on `main` by
-table-of-missing-cells), and a line of 300 kB of `>` takes minutes (mended by comrak 1); the
+table-of-missing-cells), and a line of 300 kB of `>` is not read in 30 s (mended by comrak 1); the
 orchestrating session decides who patches these. No report to comrak's author before 0.2.1 is
 published and Andreas has said yes.
 
