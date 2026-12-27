@@ -1,5 +1,5 @@
-//! A document in which a table is shown as text, as too many of its cells are
-//! missing, says so in the message line when it opens.
+//! A document that is shown as its source, as its tables miss too many cells,
+//! says so in the message line.
 
 mod mouse_common;
 
@@ -9,7 +9,7 @@ use pathlamp_layout::Glyphs;
 use pathlamp_tui::{Client, EventLoop, Size, Viewing};
 use serde_json::json;
 
-const TOLD: &str = "a table is shown as it is written: too many of its cells are missing";
+const TOLD: &str = "shown as it is written: too many table cells are missing";
 
 /// The status line of a viewer that opened `name` with `text`.
 fn status(name: &str, text: &str) -> String {
@@ -40,7 +40,7 @@ fn wide_table(rows: usize) -> String {
 }
 
 #[test]
-fn a_table_shown_as_text_is_told_at_opening() {
+fn it_is_told_at_opening() {
     let last = status("wide.md", &wide_table(501));
     assert!(last.contains(TOLD), "{last}");
 }
@@ -51,18 +51,28 @@ fn nothing_is_told_when_every_table_is_one() {
     assert!(!last.contains("as it is written"), "{last}");
 }
 
-/// Such lines are code in a fence, and in a text file they are lines.
+/// Lines in a fence count as the rows of a table: what is code is not known
+/// without reading the whole as markdown.
 #[test]
-fn nothing_is_told_where_no_table_would_be() {
-    let fenced = format!("```\n{}```\n", wide_table(501));
-    for (name, text) in [("code.md", fenced), ("wide.txt", wide_table(501))] {
+fn a_table_in_a_fence_counts_too() {
+    let last = status("code.md", &format!("```\n{}```\n", wide_table(501)));
+    assert!(last.contains(TOLD), "{last}");
+}
+
+/// The lines of a text file are no table, and a markdown file is its source for
+/// another reason if it has every character that could stand for a mark.
+#[test]
+fn nothing_is_told_of_another_reason() {
+    let controls: String = (1..32u8).chain([127]).map(char::from).collect();
+    let marks = format!("{}a{{}}^$%;,?{controls}\n", ">".repeat(20));
+    for (name, text) in [("wide.txt", wide_table(501)), ("marks.md", marks)] {
         let last = status(name, &text);
         assert!(!last.contains("as it is written"), "{name}: {last}");
     }
 }
 
 #[test]
-fn a_table_that_a_reload_makes_text_is_told() {
+fn it_is_told_at_a_reload() {
     let (_tmp, path) = file("wide.md", &wide_table(100));
     let mut view = opened(&path);
     std::fs::write(&path, wide_table(501)).unwrap();
@@ -74,4 +84,22 @@ fn a_table_that_a_reload_makes_text_is_told() {
     let last = last_line(&mut view);
     assert!(last.contains("reloaded"), "{last}");
     assert!(!last.contains("as it is written"), "{last}");
+}
+
+#[test]
+fn it_is_told_on_going_back() {
+    let (tmp, path) = file("wide.md", &wide_table(501));
+    let other = tmp.path().join("other.md");
+    std::fs::write(&other, "other\n").unwrap();
+    let mut view = opened(&path);
+    let there = |view: &mut EventLoop| ok(view, "doc.open", json!({ "path": other }));
+    there(&mut view);
+    assert!(!last_line(&mut view).contains(TOLD));
+    ok(&mut view, "nav.back", json!({}));
+    let last = last_line(&mut view);
+    assert!(last.contains(TOLD), "{last}");
+    there(&mut view);
+    key(&mut view, "H");
+    let last = last_line(&mut view);
+    assert!(last.contains("wide.md") && last.contains(TOLD), "{last}");
 }

@@ -1,12 +1,12 @@
-//! `pathlamp render` of a file in which a table is shown as text says so in
-//! one line on standard error, and exits 0, as a black box.
+//! `pathlamp render` of a file that is shown as its source, as its tables miss
+//! too many cells, says so in one line on standard error, and exits 0, as a
+//! black box.
 
 mod common;
 
 use std::process::Output;
 
-const TOLD: &str =
-    "pathlamp: a table is shown as it is written: too many of its cells are missing\n";
+const TOLD: &str = "pathlamp: shown as it is written: too many table cells are missing\n";
 
 /// Renders a table of 1 000 columns with `rows` rows of one cell.
 fn render(rows: usize, color: &str) -> Output {
@@ -30,7 +30,7 @@ fn render(rows: usize, color: &str) -> Output {
 }
 
 #[test]
-fn a_table_shown_as_text_is_told_on_standard_error() {
+fn it_is_told_on_standard_error() {
     for color in ["never", "always"] {
         let output = render(501, color);
         assert_eq!(String::from_utf8_lossy(&output.stderr), TOLD, "{color}");

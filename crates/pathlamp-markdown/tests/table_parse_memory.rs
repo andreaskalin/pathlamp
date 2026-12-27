@@ -8,14 +8,14 @@
 //! most 500 000 cells for a document, all its tables together, which is about
 //! 85 MB; the bound here has room for that and as much again.
 //!
-//! What is above the limit may be shown as rows of text or as a table that
-//! ends early. Every word is still in the document.
+//! What is above the limit is shown as its source, in one block of code. Every
+//! word is still in the document.
 //!
 //! Counts only, no times: the bytes are those allocated on the test's own
 //! thread.
 
 use pathlamp_markdown::parse;
-use pathlamp_model::{Block, Document, Span};
+use pathlamp_model::{Block, BlockKind, Document, Span};
 use pathlamp_text::TextStore;
 use std::alloc::{GlobalAlloc, Layout, System};
 use std::cell::Cell;
@@ -71,9 +71,13 @@ fn text_of(spans: &[Span], out: &mut String) {
     }
 }
 
-/// The text of every block and every cell, with a blank after each.
-fn text_of_blocks(blocks: &[Block], out: &mut String) {
+/// The text of every block and every cell, with a blank after each, and the
+/// source of code in `md`.
+fn text_of_blocks(md: &str, blocks: &[Block], out: &mut String) {
     for block in blocks {
+        if matches!(block.kind, BlockKind::Code { .. }) {
+            out.push_str(&md[block.source.start.offset..block.source.end.offset]);
+        }
         for spans in [&block.spans]
             .into_iter()
             .chain(block.rows.iter().flatten())
@@ -81,7 +85,7 @@ fn text_of_blocks(blocks: &[Block], out: &mut String) {
             text_of(spans, out);
             out.push(' ');
         }
-        text_of_blocks(&block.children, out);
+        text_of_blocks(md, &block.children, out);
     }
 }
 
@@ -113,7 +117,7 @@ fn parse_within(md: &str) -> Document {
 fn assert_bounded(md: &str, tables: usize, columns: usize) {
     let doc = parse_within(md);
     let mut text = String::new();
-    text_of_blocks(&doc.blocks, &mut text);
+    text_of_blocks(md, &doc.blocks, &mut text);
     for i in (0..columns).step_by(columns / 50) {
         for word in [format!("h{i}."), format!("w{i}.")] {
             assert_eq!(times(&text, &word), tables, "{word}");

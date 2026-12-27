@@ -1,8 +1,8 @@
-//! A table that would take the cells a document's tables miss past 500 000 is
-//! text, as it is written; the tables after it are tables.
+//! A document whose tables miss more than 500 000 cells is shown as its
+//! source: one block of code.
 
 use pathlamp_markdown::parse;
-use pathlamp_model::{Block, BlockKind, Document, Span};
+use pathlamp_model::{BlockKind, Document};
 use pathlamp_text::TextStore;
 
 /// `columns` columns and `rows` body rows `|row`.
@@ -18,59 +18,56 @@ fn parsed(md: &str) -> Document {
     parse("t.md", TextStore::from_bytes(md.as_bytes()))
 }
 
-fn text(spans: &[Span]) -> String {
-    let own = |span: &Span| format!("{}{}", span.text, text(&span.children));
-    spans.iter().map(own).collect()
-}
-
-/// `block` is the text `md` in the source and shown as it is written.
+/// The only block of `doc` is code with `md` in it, but for empty lines at
+/// the end.
 #[track_caller]
-fn assert_as_written(doc: &Document, block: &Block, md: &str) {
-    assert_eq!(block.kind, BlockKind::Paragraph);
+fn assert_source(doc: &Document, md: &str) {
+    assert_eq!(doc.blocks.len(), 1);
+    let block = &doc.blocks[0];
+    let (lang, fence) = (None, None);
+    assert_eq!(block.kind, BlockKind::Code { lang, fence });
     let source = block.source.start.offset..block.source.end.offset;
     assert!(doc.text.text()[source] == *md.trim_end(), "another source");
-    assert!(text(&block.spans) == md.trim_end(), "another text");
 }
 
 #[test]
-fn a_table_past_the_limit_is_shown_as_it_is_written() {
+fn a_document_that_misses_too_many_cells_is_its_source() {
     // 999 cells are missing in each row: 500 499.
     let md = table(1_000, 501, "x");
-    let doc = parsed(&md);
-    assert_eq!(doc.blocks.len(), 1);
-    assert_as_written(&doc, &doc.blocks[0], &md);
+    for md in [
+        md.clone(),
+        format!("# head\n\n- a [link](u)\n\n{md}\n> end\n"),
+        md.replace('\n', "\r\n"),
+        format!("    indented\n{md}"),
+    ] {
+        assert_source(&parsed(&md), &md);
+    }
+}
+
+/// No table of these is past the limit by itself.
+#[test]
+fn the_cells_of_all_tables_count_together() {
+    let md = format!("{0}\n{0}\n|a|b|\n|-|-|\n|c|\n", table(1_000, 300, "x"));
+    assert_source(&parsed(&md), &md);
 }
 
 #[test]
-fn only_the_table_that_goes_past_the_limit_is_text() {
-    let (first, small) = (table(1_000, 300, "x"), "|a|b|\n|-|-|\n|c|\n");
-    let doc = parsed(&format!("{first}\n{first}\n{small}"));
-    let is_table = |block: &Block| matches!(block.kind, BlockKind::Table { .. });
-    let tables: Vec<bool> = doc.blocks.iter().map(is_table).collect();
-    assert_eq!(tables, [true, false, true]);
-    assert_as_written(&doc, &doc.blocks[1], &first);
+fn front_matter_and_a_byte_order_mark_are_not_in_it() {
+    let md = table(1_000, 501, "x");
+    let doc = parsed(&format!("---\na: b\n---\n{md}"));
+    assert_source(&doc, &md);
+    assert!(doc.front_matter.is_some());
+    let doc = parsed(&format!("\u{feff}{md}"));
+    assert_source(&doc, &md);
 }
 
-/// A row that looks like the row under a header is a row of the table, and
-/// does not hide how wide that is.
+/// Rows that look like something else are rows still.
 #[test]
-fn rows_of_dashes_count_as_rows() {
+fn rows_of_dashes_and_of_marks_past_the_limit_count() {
     let md = table(1_000, 501, "-");
-    let doc = parsed(&md);
-    assert_as_written(&doc, &doc.blocks[0], &md);
-}
-
-/// Neither do marks past those that open blocks, which are text of a row.
-#[test]
-fn rows_that_start_with_marks_past_the_limit_count_as_rows() {
+    assert_source(&parsed(&md), &md);
     let quotes = ">".repeat(16);
     let md = table(1_000, 501, "x").replace("|x", ">x");
     let quoted: String = md.lines().map(|l| format!("{quotes}{l}\n")).collect();
-    let doc = parsed(&quoted);
-    let mut block = &doc.blocks[0];
-    while matches!(block.kind, BlockKind::Quote) {
-        block = &block.children[0];
-    }
-    assert_eq!(block.kind, BlockKind::Paragraph);
-    assert!(text(&block.spans) == md.trim_end(), "another text");
+    assert_source(&parsed(&quoted), &quoted);
 }
