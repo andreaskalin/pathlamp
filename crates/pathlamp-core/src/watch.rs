@@ -146,19 +146,15 @@ impl Watch {
         self.failures.get(path).map(String::as_str)
     }
 
-    /// Makes the watched files those of `open`, the open set as
-    /// (path, kind): a file document that entered it is watched, one
-    /// that left it is not. Called after every command, so it holds
+    /// Makes the watched files `files`, the paths of the open documents
+    /// that are files: one that entered the open set is watched, one that
+    /// left it is not. Called after every command, so it holds
     /// however a document got in or out. Nothing without a poster. A
     /// file that cannot be watched is shown without live reload, and
     /// the reason is kept ([`failure`](Watch::failure)); every call
     /// tries again, for the watches may be free by then.
-    pub(crate) fn sync(&mut self, open: &[(String, DocumentKind)]) {
-        let files: HashSet<&str> = open
-            .iter()
-            .filter(|(path, kind)| has_file(path, *kind))
-            .map(|(path, _)| path.as_str())
-            .collect();
+    pub(crate) fn sync(&mut self, files: &[String]) {
+        let files: HashSet<&str> = files.iter().map(String::as_str).collect();
         self.failures
             .retain(|path, _| files.contains(path.as_str()));
         self.reads.retain(|path, _| files.contains(path.as_str()));
@@ -212,7 +208,8 @@ fn reason(error: &io::Error) -> String {
     error.to_string()
 }
 
-/// Whether a document of `kind` at `path` is a file on disk that
+/// Whether a document of `kind` at `path`, which is no pipe
+/// (`Open::has_file` knows those), is a file on disk that
 /// `doc.reload` can read again: not standard input, a directory, a list
 /// or the help, nor a document a git command made (`git:show:<id>`,
 /// `git:blame:<path>`, `git:diff:<path>`), whatever its kind.

@@ -54,7 +54,8 @@ pub fn run(session_name: Option<String>, size: Size) -> io::Result<i32> {
         Err(error) => return fail(&error),
     };
     let caps = detect(&|_| None, &Overrides::default()).caps;
-    let session = term_commands::loop_session();
+    let mut session = term_commands::loop_session();
+    crate::tell_left_out(&mut session);
     let bus = session.registry().bus().clone();
     let mut event_loop = EventLoop::new(session, Client::new_virtual(caps), size);
 

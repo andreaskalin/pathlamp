@@ -1,0 +1,319 @@
+//! The opened-files check of `ci`: a place in the product code of
+//! [`CRATES`] that opens a file, or has a library open one, goes through
+//! the helper that looks at the file first, which refuses what is no
+//! regular file and what is too large. Any other place is listed in
+//! [`EXCEPTIONS`] with its reason: a project that somebody cloned can
+//! have a link to `/dev/zero` where a file is expected.
+
+use std::path::{Path, PathBuf};
+
+use crate::product_code::{Line, files, has_word};
+
+/// The crates whose product code is looked at.
+pub const CRATES: [&str; 5] = [
+    "pathlamp-core",
+    "pathlamp-fs",
+    "pathlamp-git",
+    "pathlamp-index",
+    "pathlamp-search",
+];
+
+/// What opens a file: the standard library's functions, and those of the
+/// libraries that open files by themselves. `GitignoreBuilder::add` does
+/// too, see [`opens`].
+const OPENERS: [&str; 13] = [
+    "File::open",
+    "File::options",
+    "OpenOptions::new",
+    "fs::read",
+    "fs::read_to_string",
+    "ConfigFiles::open",
+    "ConfigFile::open",
+    "WalkBuilder::new",
+    "WalkBuilder::from_iter",
+    "Walk::new",
+    "WalkParallel::new",
+    "Gitignore::new",
+    "Gitignore::global",
+];
+
+/// A place that may open a file itself: the file, relative to the
+/// workspace root, its line without the white space around it, and the
+/// reason. One entry is for one line; the same line twice needs two.
+pub type Exception = (&'static str, &'static str, &'static str);
+
+pub const EXCEPTIONS: &[Exception] = &[
+    (
+        "crates/pathlamp-core/src/commands/doc.rs",
+        "std::fs::File::open(path)",
+        "a path the reader typed, which may be a pipe; a device and a socket are refused before, \
+         and `refuse_special` refuses a pipe that nobody typed",
+    ),
+    (
+        "crates/pathlamp-core/src/stream.rs",
+        "Ok(Box::new(File::open(name)?))",
+        "a pipe the reader typed, read as it arrives on a thread of its own",
+    ),
+    (
+        "crates/pathlamp-core/src/state.rs",
+        "fs::read(file(dir, kind, key))",
+        "pathlamp's own file in the reader's state directory, which no project can write",
+    ),
+    (
+        "crates/pathlamp-fs/src/walk.rs",
+        "let mut walker = ignore::WalkBuilder::new(root);",
+        "a walk with every filter of the crate off, which then opens directories only",
+    ),
+    (
+        "crates/pathlamp-index/src/cache.rs",
+        "let bytes = fs::read(file(cache, root)).ok()?;",
+        "pathlamp's own file in the reader's cache directory, which no project can write",
+    ),
+    (
+        "crates/pathlamp-search/src/history.rs",
+        "fs::read(file(dir, key))",
+        "pathlamp's own file in the reader's state directory, which no project can write",
+    ),
+];
+
+/// Checks the product code under `root` against [`EXCEPTIONS`]. `Err`
+/// names every offending file and line.
+pub fn check(root: &Path) -> Result<(), String> {
+    check_with(root, EXCEPTIONS)
+}
+
+/// [`check`] with the exceptions given.
+pub fn check_with(root: &Path, exceptions: &[Exception]) -> Result<(), String> {
+    let mut unused = exceptions.to_vec();
+    let mut problems = Vec::new();
+    for (file, lines) in files(root, |krate| CRATES.contains(&krate)) {
+        let builds_rules = lines.iter().any(|l| has_word(&l.code, "GitignoreBuilder"));
+        for Line { number, code } in lines.iter().filter(|l| opens(&l.code, builds_rules)) {
+            let listed = unused
+                .iter()
+                .position(|(of, line, _)| *of == file && line == code);
+            match listed {
+                Some(at) => {
+                    unused.remove(at);
+                }
+                None => problems.push(format!("{file}:{number}: {code}")),
+            }
+        }
+    }
+    let gone = unused
+        .iter()
+        // A workspace without the crate, as a test's, has no use for it.
+        .filter(|(file, ..)| {
+            let krate = file.split('/').take(2).collect::<PathBuf>();
+            root.join(krate).is_dir()
+        })
+        .map(|(file, line, _)| format!("{file}: an exception is for a line that is gone: {line}"));
+    problems.extend(gone);
+    let unexplained = exceptions
+        .iter()
+        .filter(|(_, _, reason)| reason.trim().is_empty())
+        .map(|(file, line, _)| format!("{file}: an exception has no reason: {line}"));
+    problems.extend(unexplained);
+    if problems.is_empty() {
+        return Ok(());
+    }
+    Err(format!(
+        "opened-files: a project can have a link to a device or a pipe where a file is \
+         expected; open it with `pathlamp_platform::regular`, or add the line to EXCEPTIONS in \
+         xtask/src/opened_files.rs with the reason why it may be opened:\n  {}",
+        problems.join("\n  ")
+    ))
+}
+
+/// Whether the line `code` opens a file, names a function that does, or
+/// imports one. In a file that `builds_rules` with a `GitignoreBuilder`
+/// every `add` counts, as the type of what it is called on is not seen.
+fn opens(code: &str, builds_rules: bool) -> bool {
+    OPENERS.iter().any(|name| has_word(code, name))
+        || imports_reader(code)
+        || (builds_rules && code.contains(".add("))
+}
+
+/// Whether `code` imports `read` or `read_to_string` in a group of
+/// `std::fs`, after which a call does not say where it is from.
+fn imports_reader(code: &str) -> bool {
+    code.starts_with("use ")
+        && code.split_once("fs::{").is_some_and(|(_, names)| {
+            let names = names.split_once('}').map_or(names, |(group, _)| group);
+            has_word(names, "read") || has_word(names, "read_to_string")
+        })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn tree(files: &[(&str, &str)]) -> tempfile::TempDir {
+        let root = tempfile::Builder::new()
+            .prefix("pathlamp-opened-files-")
+            .tempdir()
+            .unwrap();
+        for (path, text) in files {
+            let full = root.path().join(path);
+            std::fs::create_dir_all(full.parent().unwrap()).unwrap();
+            std::fs::write(full, text).unwrap();
+        }
+        root
+    }
+
+    const FILE: &str = "crates/pathlamp-fs/src/lib.rs";
+
+    fn check_text(text: &str) -> Result<(), String> {
+        check_with(tree(&[(FILE, text)]).path(), &[])
+    }
+
+    /// `line`, the second of a file, fails the check.
+    #[track_caller]
+    fn assert_found(line: &str) {
+        let error = check_text(&format!("fn a() {{}}\n{line}\n")).expect_err(line);
+        assert!(error.contains(&format!("{FILE}:2")), "{line}: {error}");
+    }
+
+    #[test]
+    fn a_file_opened_or_read_by_the_standard_library_is_found() {
+        for line in [
+            "let file = File::open(path)?;",
+            "let file = std::fs::File::open(path)?;",
+            "    File::open(path)?.take(8).read_to_end(&mut block)?;",
+            "let file = File::options().read(true).open(path)?;",
+            "let file = OpenOptions::new().read(true).open(path)?;",
+            "let bytes = std::fs::read(path).ok()?;",
+            "let bytes = fs::read(path).ok()?;",
+            "match fs::read_to_string(&path) {",
+        ] {
+            assert_found(line);
+        }
+    }
+
+    #[test]
+    fn the_function_handed_on_or_imported_is_found() {
+        for line in [
+            "let bytes = path.map(std::fs::read);",
+            "let files = paths.map(File::open);",
+            "use std::fs::{read, metadata};",
+            "use std::fs::read_to_string;",
+        ] {
+            assert_found(line);
+        }
+    }
+
+    /// The libraries that open files by themselves.
+    #[test]
+    fn a_library_that_opens_files_is_found() {
+        for line in [
+            "let files = ConfigFiles::open(path, None::<&Path>);",
+            "let file = ConfigFile::open(path);",
+            "let mut walker = ignore::WalkBuilder::new(root);",
+            "let mut walker = WalkBuilder::new(root);",
+            "let (rules, error) = Gitignore::new(path);",
+            "let (rules, error) = Gitignore::global();",
+        ] {
+            assert_found(line);
+        }
+        let error = check_text(
+            "fn a() {\n    let mut builder = GitignoreBuilder::new(dir);\n    \
+             builder.add(dir.join(\".gitignore\"));\n}\n",
+        )
+        .unwrap_err();
+        assert!(error.contains(&format!("{FILE}:3")), "{error}");
+    }
+
+    #[test]
+    fn every_place_in_each_of_the_crates_is_named_and_no_other_crate() {
+        let call = "fn a() {\n    fs::read(\"a\");\n    fs::read(\"b\");\n}\n";
+        let files: Vec<String> = CRATES
+            .iter()
+            .map(|name| format!("crates/{name}/src/deep/down.rs"))
+            .collect();
+        let mut all: Vec<(&str, &str)> = files.iter().map(|f| (f.as_str(), call)).collect();
+        all.push(("crates/pathlamp-platform/src/fs.rs", call));
+        all.push(("xtask/src/main.rs", call));
+        let error = check_with(tree(&all).path(), &[]).unwrap_err();
+        for file in &files {
+            for line in [2, 3] {
+                assert!(error.contains(&format!("{file}:{line}")), "{error}");
+            }
+        }
+        assert!(!error.contains("pathlamp-platform/src"), "{error}");
+        assert!(!error.contains("xtask/src/main.rs"), "{error}");
+    }
+
+    const LINE: &str = "let bytes = fs::read(path)?;";
+
+    #[test]
+    fn an_exception_is_for_one_line_of_one_file() {
+        let once = format!("fn a() {{\n    {LINE}\n}}\n");
+        let twice = format!("fn a() {{\n    {LINE}\n    {LINE}\n}}\n");
+        let list = [(FILE, LINE, "the reader typed the path")];
+        assert_eq!(check_with(tree(&[(FILE, &once)]).path(), &list), Ok(()));
+        let error = check_with(tree(&[(FILE, &twice)]).path(), &list).unwrap_err();
+        assert!(error.contains(&format!("{FILE}:3")), "{error}");
+        let both = [list[0], list[0]];
+        assert_eq!(check_with(tree(&[(FILE, &twice)]).path(), &both), Ok(()));
+        let other = "crates/pathlamp-core/src/lib.rs";
+        let root = tree(&[(FILE, &once), (other, &once)]);
+        let error = check_with(root.path(), &list).unwrap_err();
+        assert!(error.contains(&format!("{other}:2")), "{error}");
+        assert!(!error.contains(&format!("{FILE}:2")), "{error}");
+    }
+
+    #[test]
+    fn an_exception_for_a_line_that_is_gone_or_without_a_reason_fails() {
+        let gone = [(FILE, LINE, "the reader typed the path")];
+        let error = check_with(tree(&[(FILE, "fn a() {}\n")]).path(), &gone).unwrap_err();
+        assert!(error.contains(FILE) && error.contains(LINE), "{error}");
+        let text = format!("fn a() {{\n    {LINE}\n}}\n");
+        let unexplained = [(FILE, LINE, "")];
+        let error = check_with(tree(&[(FILE, &text)]).path(), &unexplained).unwrap_err();
+        assert!(error.contains(FILE), "{error}");
+    }
+
+    #[test]
+    fn what_opens_no_file_passes() {
+        let text = "//! As `std::fs::read(path)` does.\n\
+                    /// Not `File::open(path)`.\n\
+                    // fs::read(path)\n\
+                    use std::fs::{self, File, Metadata};\n\
+                    fn a(mut file: File, dir: &Path) {\n    \
+                        fs::read_dir(dir);\n    \
+                        fs::read_link(dir);\n    \
+                        fs::metadata(dir);\n    \
+                        file.read_to_string(&mut text);\n    \
+                        set.add(dir.join(\"a\"));\n\
+                    }\n";
+        assert_eq!(check_text(text), Ok(()));
+    }
+
+    #[test]
+    fn a_test_module_passes_and_the_code_after_it_does_not() {
+        let module = "#[cfg(test)]\nmod tests {\n    fn b() {\n        \
+                      fs::read(\"b\");\n    }\n}\n";
+        assert_eq!(check_text(module), Ok(()));
+        let root = tree(&[
+            (FILE, "#[cfg(test)]\nmod checks;\n"),
+            (
+                "crates/pathlamp-fs/src/checks.rs",
+                "fn a() { fs::read(\"a\"); }\n",
+            ),
+            (
+                "crates/pathlamp-fs/tests/a.rs",
+                "fn a() { fs::read(\"a\"); }\n",
+            ),
+        ]);
+        assert_eq!(check_with(root.path(), &[]), Ok(()));
+        let error = check_text(&format!("{module}fn c() {{ fs::read(\"c\"); }}\n")).unwrap_err();
+        assert!(error.contains(&format!("{FILE}:7")), "{error}");
+        assert!(!error.contains(&format!("{FILE}:4")), "{error}");
+    }
+
+    #[test]
+    fn the_workspace_passes_the_check() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
+        assert_eq!(check(root), Ok(()));
+    }
+}

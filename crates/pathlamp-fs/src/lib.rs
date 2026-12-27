@@ -10,8 +10,10 @@ mod classify;
 mod editorconfig;
 mod ignored;
 mod image;
+mod left_out;
 mod list;
 mod project_key;
+mod rules;
 mod tree_watch;
 mod walk;
 mod watch;
@@ -20,11 +22,11 @@ pub use classify::{Class, MARKDOWN_EXTENSIONS, classify};
 pub use editorconfig::{EditorConfig, editorconfig};
 pub use ignored::ignored_ancestor;
 pub use image::{HEADER_BYTES, image_size, image_size_of, is_image};
-
+pub use left_out::{LeftOut, Untold, leave_out};
 pub use list::{Entry, EntryError, Kind, ListOptions, SortKey, list, natural_cmp, sort, stat};
 pub use project_key::project_key;
 pub use tree_watch::{Change, ChangeKind, TreeWatcher};
-pub use walk::{FileTypes, WalkOptions, walk, walk_typed_while, walk_while};
+pub use walk::{FileTypes, WalkOptions, walk, walk_typed_while, walk_while, walk_within};
 pub use watch::{
     DEBOUNCE, RACY_MARGIN, Read, Stamp, Watcher, coalesce, hash_of, hashes_made_on_this_thread,
     is_racy, stamp_of,

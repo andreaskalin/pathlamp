@@ -25,7 +25,7 @@ use serde_json::{Map, Value};
 use super::doc::{current, not_a_file, read_file, resolve_gone};
 use super::git::{self, Built, Runner};
 use super::open::Open;
-use crate::watch::has_file;
+use crate::stream::{STDIN, leads_to_pipe};
 
 /// What the id of a `git.diff` document starts with.
 const PREFIX: &str = "git:diff:";
@@ -48,8 +48,8 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              once. With no `path` it diffs the current document's file; on \
              a diff document, that document's file again, which refreshes \
              it. The job runs `git status` in the file's directory, then \
-             `git diff --no-color --no-ext-diff --no-textconv -M HEAD` \
-             for the file (and a renamed file's old path, so that git \
+             `git diff --no-color --no-ext-diff --no-textconv \
+             --ignore-submodules=dirty -M HEAD` for the file (and a renamed file's old path, so that git \
              finds the rename), and opens the `diff` document \
              `git:diff:<absolute path>`, current afterwards and replacing \
              an earlier diff of the same file: one line block per line of \
@@ -59,12 +59,14 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              added lines, without the second call; a file deleted from \
              the work tree as one hunk of removed lines; a binary file as \
              git's one `Binary files ... differ` line; an unchanged file \
-             as the one line `no changes`. The result is the document's \
+             as the one line `no changes`. No program that the \
+             repository's own configuration names is run, and nothing is \
+             fetched. The result is the document's \
              info, with the absolute `old_path` of a renamed file; \
              `truncated` is true when git's output was cut at 64 MiB. No \
              document is published as opened. With no `path` and no \
              document, the error is 1001 `doc.no_current`; standard \
-             input, a directory or another generated document is 1003 \
+             input, a pipe, a directory or another generated document is 1003 \
              `doc.not_a_file`; a path that does not exist and that git \
              has no change for is 1001 `doc.not_found`; no git on PATH, \
              or a file in no repository, ends the job with 1004 \
@@ -75,20 +77,18 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
         |context: &mut Context<'_, Open>, p: DiffParams| {
             let path = match p.path {
                 Some(path) => {
-                    if path == "-" {
-                        return Err(not_a_file(&path));
-                    }
                     let path = resolve_gone(&path)?;
-                    if Path::new(&path).is_dir() {
+                    if path == STDIN || leads_to_pipe(&path) || Path::new(&path).is_dir() {
                         return Err(not_a_file(&path));
                     }
                     path
                 }
                 None => {
-                    let document = current(context.state_mut())?;
+                    let open = context.state_mut();
+                    let document = current(open)?;
                     match document.path.strip_prefix(PREFIX) {
                         Some(file) if document.kind == DocumentKind::Diff => file.to_owned(),
-                        _ if has_file(&document.path, document.kind) => document.path.clone(),
+                        _ if open.has_file(document) => document.path.clone(),
                         _ => return Err(not_a_file(&document.path)),
                     }
                 }

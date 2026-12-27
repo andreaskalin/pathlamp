@@ -728,7 +728,7 @@ const ALPHA_ALL: [&str; 8] = [
     "alpha_dir_part",
     "alpha_renamed",
 ];
-const EVERY_MARK: [&str; 12] = [
+const EVERY_MARK: [&str; 13] = [
     "alpha_lib_unit",
     "alpha_bin_unit",
     "alpha_doc",
@@ -737,6 +737,7 @@ const EVERY_MARK: [&str; 12] = [
     "alpha_dir_root",
     "alpha_dir_part",
     "alpha_renamed",
+    "alpha_new",
     "beta_lib_unit",
     "beta_doc",
     "beta_first",
@@ -907,19 +908,42 @@ impl Workspace {
     /// The commit that changes `files` is red, the tests run are those
     /// of `expected`, and the failing tests named are those.
     fn assert_runs(&self, files: &[&str], expected: &[&str]) {
-        let (out, marks) = self.check_change(files);
-        let report = text(&out);
-        let mut expected = expected.to_vec();
-        expected.sort();
-        assert_eq!(marks, expected, "run for {files:?}\n{report}");
-        assert!(out.status.success(), "{files:?}\n{report}");
-        for mark in EVERY_MARK.iter().filter(|m| !m.ends_with("_doc")) {
-            assert_eq!(
-                report.contains(&format!("{mark}_marks")),
-                expected.contains(mark),
-                "{mark} for {files:?}\n{report}"
-            );
+        let checked = self.check_change(files);
+        assert_ran(&format!("{files:?}"), checked, expected);
+    }
+
+    /// Writes the new files `added`, changes `changed`, and checks the
+    /// red commit of both as [`Workspace::assert_runs`] does.
+    fn assert_runs_adding(&self, added: &[&str], changed: &[&str], expected: &[&str]) {
+        for file in added {
+            assert!(!self.0.path().join(file).exists(), "{file} is there");
+            self.write(file, "// added\n");
         }
+        self.change(changed);
+        self.commit(&format!(
+            "red: adds {} and changes {}",
+            added.join(" "),
+            changed.join(" ")
+        ));
+        let what = format!("added {added:?}, changed {changed:?}");
+        assert_ran(&what, self.check_last(), expected);
+    }
+}
+
+/// The check of `what` found it red, the tests run are those of
+/// `expected`, and the failing tests named are those.
+fn assert_ran(what: &str, (out, marks): (Output, Vec<String>), expected: &[&str]) {
+    let report = text(&out);
+    let mut expected = expected.to_vec();
+    expected.sort();
+    assert_eq!(marks, expected, "run for {what}\n{report}");
+    assert!(out.status.success(), "{what}\n{report}");
+    for mark in EVERY_MARK.iter().filter(|m| !m.ends_with("_doc")) {
+        assert_eq!(
+            report.contains(&format!("{mark}_marks")),
+            expected.contains(mark),
+            "{mark} for {what}\n{report}"
+        );
     }
 }
 
@@ -1190,4 +1214,136 @@ mod a_program_that_dies {
         let line = line_saying(&report, "dies_beside", "signal 6 (SIGABRT)");
         assert!(line.contains("calls_abort"), "{line}");
     }
+}
+
+// A file that the commit adds can be used only by what the commit adds
+// or changes, which chooses for itself (red-and-a-new-helper-file).
+
+#[test]
+fn what_a_commit_adds_under_tests_beside_a_test_runs_that_test_only() {
+    let ws = Workspace::marked();
+    // A new test that brings its helper.
+    ws.write(
+        "crates/alpha/tests/new_target.rs",
+        &format!("mod new_common;\n\n{}", ws.test("alpha_new", false)),
+    );
+    ws.assert_runs_adding(
+        &["crates/alpha/tests/new_common/mod.rs"],
+        &[],
+        &["alpha_new"],
+    );
+    // A change to an existing test that brings a helper, a fixture, a
+    // snapshot.
+    for added in [
+        "crates/alpha/tests/more_common/mod.rs",
+        "crates/alpha/tests/data/new.txt",
+        "crates/alpha/tests/snapshots/new.snap",
+    ] {
+        ws.assert_runs_adding(
+            &[added],
+            &["crates/alpha/tests/first_target.rs"],
+            &["alpha_first"],
+        );
+    }
+}
+
+#[test]
+fn a_helper_added_beside_a_file_under_src_runs_the_unit_and_doc_tests() {
+    let ws = Workspace::marked();
+    ws.assert_runs_adding(
+        &["crates/alpha/tests/new_common/mod.rs"],
+        &["crates/alpha/src/lib.rs"],
+        &ALPHA_UNIT_AND_DOC,
+    );
+}
+
+#[test]
+fn an_added_helper_is_judged_within_its_package() {
+    let ws = Workspace::marked();
+    ws.write("crates/beta/tests/common/mod.rs", "// shared\n");
+    ws.commit("core: beta has a helper");
+    // alpha adds a helper and changes a test; beta changes its helper.
+    let mut expected = vec!["alpha_first"];
+    expected.extend(["beta_lib_unit", "beta_doc", "beta_first", "beta_second"]);
+    ws.assert_runs_adding(
+        &["crates/alpha/tests/new_common/mod.rs"],
+        &[
+            "crates/alpha/tests/first_target.rs",
+            "crates/beta/tests/common/mod.rs",
+        ],
+        &expected,
+    );
+    // A test of beta is no user of a helper that alpha adds.
+    let mut expected = ALPHA_ALL.to_vec();
+    expected.push("beta_first");
+    ws.assert_runs_adding(
+        &["crates/alpha/tests/more_common/mod.rs"],
+        &["crates/beta/tests/first_target.rs"],
+        &expected,
+    );
+}
+
+#[test]
+fn what_is_added_with_no_test_to_use_it_runs_all_tests_of_the_package() {
+    let ws = Workspace::marked();
+    ws.assert_runs_adding(&["crates/alpha/tests/new_common/mod.rs"], &[], &ALPHA_ALL);
+    ws.assert_runs_adding(
+        &[
+            "crates/alpha/tests/more_common/mod.rs",
+            "crates/alpha/tests/data/new.txt",
+            "crates/alpha/tests/snapshots/new.snap",
+        ],
+        &[],
+        &ALPHA_ALL,
+    );
+    // A file that chooses nothing is no user of it either.
+    ws.assert_runs_adding(
+        &["crates/alpha/tests/third_common/mod.rs"],
+        &["crates/alpha/README.md"],
+        &ALPHA_ALL,
+    );
+}
+
+#[test]
+fn a_helper_that_is_changed_moved_or_deleted_runs_all_tests_beside_a_test() {
+    let ws = Workspace::marked();
+    let test = "crates/alpha/tests/first_target.rs";
+    ws.assert_runs(&["crates/alpha/tests/common/mod.rs", test], &ALPHA_ALL);
+
+    // Moved: git has one file that is gone and one that is new.
+    let dir = ws.0.path().join("crates/alpha/tests");
+    fs::create_dir_all(dir.join("moved_common")).unwrap();
+    fs::rename(dir.join("common/mod.rs"), dir.join("moved_common/mod.rs")).unwrap();
+    ws.change(&[test]);
+    ws.commit("red: the helper moves");
+    assert_ran("a moved helper", ws.check_last(), &ALPHA_ALL);
+
+    fs::remove_file(dir.join("moved_common/mod.rs")).unwrap();
+    ws.change(&[test]);
+    ws.commit("red: the helper is gone");
+    assert_ran("a deleted helper", ws.check_last(), &ALPHA_ALL);
+}
+
+#[test]
+fn a_file_added_in_the_directory_of_a_tests_name_goes_on_running_that_test() {
+    let ws = Workspace::marked();
+    ws.assert_runs_adding(
+        &["crates/alpha/tests/first_target/more.rs"],
+        &[],
+        &["alpha_first"],
+    );
+    ws.assert_runs_adding(
+        &["crates/alpha/tests/dir_target/more.rs"],
+        &["crates/alpha/tests/first_target.rs"],
+        &["alpha_first", "alpha_dir_root", "alpha_dir_part"],
+    );
+}
+
+#[test]
+fn a_new_file_that_is_not_under_tests_runs_all_tests_beside_a_test() {
+    let ws = Workspace::marked();
+    ws.write("crates/alpha/build.rs", "fn main() {}\n");
+    ws.change(&["crates/alpha/tests/first_target.rs"]);
+    ws.commit("red: a build script and a test");
+    assert_ran("a new build script", ws.check_last(), &ALPHA_ALL);
 }

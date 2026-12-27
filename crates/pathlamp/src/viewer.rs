@@ -30,7 +30,7 @@
 //!    `search.start` with `search.accept` (a pattern), and a
 //!    pattern that does not compile is a usage error, also before the
 //!    terminal is touched.
-//!    With `-F` on standard input the decision is taken here too,
+//!    With `-F` on standard input or a pipe the decision is taken here too,
 //!    before the terminal is entered ([`print_pipe_if_it_fits`]).
 //! 3. The terminal is entered, with mouse reporting on unless the
 //!    capabilities have no mouse or the option `term.mouse` (`--mouse`)
@@ -215,7 +215,7 @@ pub fn run(
 
 /// Opens `path` (behind the `results:args` document of `list` when
 /// there are several files) and puts the view at `target`, then, on
-/// standard input, takes the `-F` decision. `None` when the viewer is
+/// standard input or one pipe, takes the `-F` decision. `None` when the viewer is
 /// to run; else the exit status: 1 for a file that cannot be opened,
 /// its error on stderr, 2 for a pattern that does not compile, and that
 /// of printing a pipe that fits.
@@ -241,7 +241,7 @@ fn open(
     {
         return Some(crate::usage_error(&message));
     }
-    if path == crate::opening::STDIN {
+    if list.is_empty() {
         return print_pipe_if_it_fits(event_loop, rows, color);
     }
     None
@@ -250,13 +250,15 @@ fn open(
 /// How often a stream held up by `-F` is read again.
 const PIPE_POLL: Duration = Duration::from_millis(100);
 
-/// `-F` on standard input (`term.quit_if_one_screen`): waits, with no
+/// `-F` on the current document when that is standard input or a pipe
+/// (`term.quit_if_one_screen`): waits, with no
 /// bound as `less` does, until the stream has ended or its rendering
 /// is a screen (`rows` lines) or more, reading what has arrived with
-/// `doc.reload path=-` every `PIPE_POLL`. A stream that ended with at
+/// `doc.reload` every `PIPE_POLL`. A stream that ended with at
 /// most `rows - 1` lines is printed as `pathlamp render` prints a file,
-/// from the document the session holds (standard input is not read
-/// again) and the exit status is 0; `None` when the option is off, or
+/// from the document the session holds (the stream is not read
+/// again) and the exit status is 0; `None` when the option is off, the
+/// document is no stream, or
 /// the rendering is a screen or more, or cannot be made: the viewer
 /// then runs on what the session holds, and the terminal was not
 /// touched.
@@ -272,15 +274,17 @@ fn print_pipe_if_it_fits(
     if wanted != json!(true) {
         return None;
     }
+    let path = session.dispatch("doc.info", Value::Null).ok()?["path"].clone();
+    let path = path.as_str()?;
     let width = usize::from(tty::size().ok()?.cols);
     let mut caps = term_commands::detected().caps;
     let glyphs = render::layout_glyphs(caps.glyphs);
     loop {
         // Asked before the reload, so that what ended it is in it.
         let complete =
-            session.dispatch("doc.info", json!({ "path": "-" })).ok()?["complete"] != json!(false);
+            session.dispatch("doc.info", json!({ "path": path })).ok()?["complete"].as_bool()?;
         session
-            .dispatch("doc.reload", json!({ "path": "-" }))
+            .dispatch("doc.reload", json!({ "path": path }))
             .ok()?;
         let lines = render::render_current(session, width, glyphs).ok()?;
         if lines.len() >= usize::from(rows) {
@@ -296,7 +300,7 @@ fn print_pipe_if_it_fits(
         None => render::render_current(session, width, glyphs),
         Some(depth) => {
             caps.color = depth;
-            render::render_file_styled(session, "-", width, glyphs, &caps)
+            render::render_file_styled(session, path, width, glyphs, &caps)
         }
     };
     Some(match rendered {
