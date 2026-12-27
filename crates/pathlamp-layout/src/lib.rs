@@ -379,11 +379,27 @@ impl From<Arc<pathlamp_draw::TextDrawing>> for Drawing {
     }
 }
 
-/// The size of a picture in cells, at least one each way.
+/// The size of a picture in cells, at least one each way. A room is laid out
+/// as rows of blanks, so it has a bound: 1,000 columns and 1,000 rows
+/// ([`PictureSize::bounded`]). Of a larger picture there is room for the
+/// first of its columns and rows, as many as the bound.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct PictureSize {
     pub cols: u16,
     pub rows: u16,
+}
+
+impl PictureSize {
+    /// The most columns, and the most rows, of a picture that has room.
+    const MOST: u16 = 1000;
+
+    /// The part of a picture of this size that the layout makes room for.
+    pub fn bounded(self) -> PictureSize {
+        PictureSize {
+            cols: self.cols.min(Self::MOST),
+            rows: self.rows.min(Self::MOST),
+        }
+    }
 }
 
 /// The finished drawings of a document, by what they are of.
