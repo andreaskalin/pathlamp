@@ -18,8 +18,9 @@ so that a small file cannot fill my memory.
   on so. Its cost is in the marks that are written on one line: 100 kB of `- ` take 598 MB, of `> - `
   1,011 MB, while a list that goes in by its indent has lines as long as it is deep. So there are two limits:
   * at most 16 marks on a line, whatever the indent;
-  * at most 64 levels for a line, its marks and one for each two columns of indent before them: below
-    `MAX_DEPTH`, past which text is lost today.
+  * at most 48 levels for a line, its marks and one for each two columns of indent before them. A level of
+    a list is two blocks, so these are at most 96: below `MAX_DEPTH`, past which text is lost today, and
+    below the 100 past which comrak takes no mark. (64 at first: the test writer found that it is too many.)
   The first mark past either is text, and all after it. The steps in which a line is read are in the head of
   the patch's `nesting_limit.rs` (branch `patch-021-markdown`); its step 4 is the one that changes. No
   notice.
@@ -42,16 +43,16 @@ Traps:
 
 - [ ] Both limits at the limit and one past it, for every kind of mark, alone and mixed, with tabs, in the
       first line, after a byte order mark and front matter, with LF, CRLF and CR.
-- [ ] A list 32 levels deep by four columns or tabs, and 64 by two, is as today.
+- [ ] A list 24 levels deep by four columns or tabs, and 48 by two, is as today.
 - [ ] Property: every word of the text is shown, and its place is right, whatever the marks before it.
 - [ ] Property: a document with no line past a limit is the document of today, formulas, labels and tables
       included.
-- [ ] `pathlamp render` of 100 kB of `> - `, `- `, `1. `, `>- 1. ` and of short lines at and past the limits takes
+- [ ] `pathlamp render` of 100 kB of `> - `, `- `, `1. `, `>- 1. ` and of short lines of two words at and past the limits takes
       less than 100 MB more than an ordinary file of that size, at widths 20, 30 and 80; time and memory
       grow with the text.
-- [ ] Layout: text in 16 and in 64 blocks has its 8 columns at widths 20, 30 and 80, and half at 10; code,
-      tables, formulas and drawings in them too. Documents of at most 6 levels are drawn as today from 20
-      columns up.
+- [ ] Layout: text in 16 and in 48 levels has its 8 columns at widths 20, 30 and 80, and half at 10; code,
+      tables, formulas and drawings in them too. Documents whose blocks draw at most 12 cells before the
+      text are drawn as today from 20 columns up.
 - [ ] Search, a click, copying and `=` find and take the right text in such a line.
 
 ## Execution notes
