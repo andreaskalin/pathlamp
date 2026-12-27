@@ -18,6 +18,7 @@ mod container;
 mod died;
 mod docs;
 mod fixtures;
+mod fmt;
 mod graph;
 mod hostile_home;
 mod licences;
@@ -1255,37 +1256,6 @@ mod tests {
         let metadata: serde_json::Value = serde_json::from_str(&workspace_metadata()).unwrap();
         let members = metadata["packages"].as_array().unwrap().len();
         assert_eq!(packages.len(), members);
-    }
-
-    /// rustfmt gets one path per target of the package. Windows allows
-    /// 32 767 characters on a command line; the longest root a runner
-    /// uses (`D:\a\pathlamp\pathlamp\`) and the quotes and spaces
-    /// are counted in. What is left up to the limit is for a deeper
-    /// checkout: about sixteen characters more in each path of the largest
-    /// package.
-    #[test]
-    fn no_fmt_run_nears_the_windows_command_line_limit() {
-        let metadata: serde_json::Value = serde_json::from_str(&workspace_metadata()).unwrap();
-        let root = metadata["workspace_root"].as_str().unwrap().to_string();
-        let wanted = fmt_packages(&workspace_metadata()).unwrap();
-        assert!(!wanted.is_empty());
-        for package in metadata["packages"].as_array().unwrap() {
-            let name = package["name"].as_str().unwrap();
-            if !wanted.iter().any(|w| w == name) {
-                continue;
-            }
-            let line: usize = package["targets"]
-                .as_array()
-                .unwrap()
-                .iter()
-                .map(|t| {
-                    let src = t["src_path"].as_str().unwrap();
-                    let relative = src.strip_prefix(&root).unwrap_or(src);
-                    "D:\\a\\pathlamp\\pathlamp\\".len() + relative.len() + 3
-                })
-                .sum();
-            assert!(line < 28_000, "{name}: {line} characters");
-        }
     }
 
     #[test]
