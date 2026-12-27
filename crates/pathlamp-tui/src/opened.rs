@@ -194,6 +194,8 @@ fn mark_of(blocks: &Blocks) -> u64 {
 /// The blocks of `document` with no blocks in them, in order, with their
 /// sources.
 fn leaves(document: &Document) -> Vec<(&BlockId, Range<usize>)> {
+    #[cfg(test)]
+    tests::LISTED.with(|listed| listed.set(listed.get() + 1));
     let mut found = Vec::new();
     let mut stack: Vec<_> = document.blocks.iter().rev().collect();
     while let Some(block) = stack.pop() {
@@ -442,6 +444,7 @@ pub(crate) fn clear(session: &mut Session) {
 
 #[cfg(test)]
 mod tests {
+    use std::cell::Cell;
     use std::sync::Arc;
     use std::sync::atomic::{AtomicUsize, Ordering};
 
@@ -550,6 +553,43 @@ mod tests {
             assert_eq!(searches.update(Some("3")), ["1", "3"], "{by_prompt}");
             assert_eq!(searches.abort(), ["1"], "{by_prompt}");
         }
+    }
+
+    thread_local! {
+        /// How many times [`leaves`] has listed the blocks of a document.
+        pub(super) static LISTED: Cell<usize> = const { Cell::new(0) };
+    }
+
+    /// However many blocks are open, of a large document too.
+    #[test]
+    fn a_reload_lists_the_blocks_of_each_text_once() {
+        let diagram = |n: usize| format!("```mermaid\nflowchart TD\n    a[Node{n}]\n```\n\n");
+        let text: String = (0..9).map(diagram).collect();
+        let parsed = |text: &str| {
+            let mut session = Session::with_extensions(&[crate::register]);
+            let dir = tempfile::tempdir().unwrap();
+            let path = dir.path().join("doc.md");
+            std::fs::write(&path, text).unwrap();
+            session.dispatch("doc.open", json!({"path": path})).unwrap();
+            session.current_document().unwrap().into_owned()
+        };
+        let (old, new) = (parsed(&text), parsed(&format!("above\n\n{text}")));
+        let ids = |document: &Document| -> Vec<BlockId> {
+            let of = leaves(document).into_iter();
+            of.filter(|(id, _)| pathlamp_core::is_diagram(document, id))
+                .map(|(id, _)| id.clone())
+                .collect()
+        };
+        let mut searches = Searches::default();
+        for id in ids(&old) {
+            searches.step(Some(&id));
+        }
+        searches.start(None);
+        let expected = ids(&new);
+        LISTED.set(0);
+        searches.opened.re_anchor(&old, &new);
+        assert_eq!(LISTED.get(), 2);
+        assert!(expected.iter().all(|id| searches.opened.has(id)));
     }
 
     /// Far down a document a search into a drawn block, the clear and the
