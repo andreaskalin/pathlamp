@@ -100,7 +100,7 @@ published moves on in the same way.
 * [ ] [A pipe in a project does not make git wait for ever](milestone-5-after-0-2/git-waits-on-a-pipe.md) — 3 pts (found 2026-12-27 by git-runs-nothing-of-a-project; older; after it; security; split roles)
 * [ ] [Git is asked in the directory itself, also when its name is not UTF-8](milestone-5-after-0-2/git-in-a-name-not-utf8.md) — 1 pts (found 2026-12-27 by the same work; older; split roles)
 * [ ] [The diff of a renamed file shows that file only](milestone-5-after-0-2/diff-of-a-renamed-file-only.md) — 2 pts (found 2026-12-27 by the same work; older; split roles)
-* [ ] [No markdown text can end pathlamp](milestone-5-after-0-2/parser-panic-ends-nothing.md) — 3 pts (found 2026-12-27 by the random texts of formulas-in-the-model; security; split roles)
+* [x] [No markdown text can end pathlamp](milestone-5-after-0-2/parser-panic-ends-nothing.md) — 3 pts (found 2026-12-27 by the random texts of formulas-in-the-model; security; split roles)
 * [ ] [A line of very many quote and list marks costs little and loses nothing](milestone-5-after-0-2/deep-line-costs-little.md) — 3 pts (found 2026-12-27 beside the patch 0.2.1; older; security; split roles)
 * [ ] [An interrupt from outside gives the terminal back](milestone-5-after-0-2/interrupt-gives-the-terminal-back.md) — 1 pts (found 2026-12-27 by the review of pictures-in-the-viewer; older; split roles)
 * [ ] [Tags that name one place in many ways are looked at once](milestone-5-after-0-2/tags-that-name-one-place.md) — 1 pts (found 2026-12-27 by the second look at tags-and-ignores-in-bounds; older; security, small; split roles)

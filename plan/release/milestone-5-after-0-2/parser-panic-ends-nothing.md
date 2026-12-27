@@ -49,18 +49,33 @@ so that one odd line does not close my viewer.
 
 ## Acceptance criteria
 
-- [ ] The example, with either character, alone, in a quote, a list and a table, is shown;
+- [x] The example, with either character, alone, in a quote, a list and a table, is shown;
       its text is on the screen, and nothing of a stand-in.
-- [ ] A viewer that shows a file which is changed to that text goes on, by the file
+- [x] A viewer that shows a file which is changed to that text goes on, by the file
       watcher and by `doc.reload`.
-- [ ] Property: random bytes and random pieces of markdown with these characters never
+- [x] Property: random bytes and random pieces of markdown with these characters never
       panic (some millions once, in release).
-- [ ] A parser that is made to panic on purpose in a test: the file is shown as text, the
+- [x] A parser that is made to panic on purpose in a test: the file is shown as text, the
       message says so, the viewer goes on, and nothing is printed at its end.
-- [ ] `is_beyond_the_parser` in the tests of formulas-in-the-model is gone.
+- [x] `is_beyond_the_parser` in the tests of formulas-in-the-model is gone.
 
 ## Execution notes
 
 * **Crates:** pathlamp-markdown, pathlamp-core, pathlamp-term (the message kept).
 * **Depends on:** formulas-in-the-model, for its tests only.
 * **Split roles** (P100). **Points:** 3. **Model:** opus.
+
+## As built
+
+* The net is `net.rs` in pathlamp-markdown, and what stands for the white space is in `labels.rs`: only in
+  the label of a definition that can be one, and in the references to it, and each character as long as what it
+  stands for. A text that has every unusual control character itself gets none, and the net has it.
+* Labels that differ only in their odd white space were one label and are two now.
+* A caught panic is not printed, so `parse_failed` is its only sign: the tests of random texts in
+  pathlamp-markdown, -core and -tui look at it, or the net would hide a fault of our own from them.
+* The cause in comrak: with `leave_footnote_definitions` a footnote that only refers to itself is walked
+  twice. A report is written, and waits until 0.2.1 is published (P125).
+
+**Verified** 2026-12-27 by the orchestrator: the diffs read; `xtask red` 14 of 14; an opus review (20 million
+random texts against `main`, "merge") found four small faults, all mended; 6.8 million texts more after that,
+and no parser that failed; the full `ci` at `6b552df9`, 12,423 tests.
