@@ -30,10 +30,13 @@
   orchestrator. A block stays open until `search.clear` or another document,
   also over a new search; while a search is in progress what only an earlier
   pattern opened is drawn again. Implemented
-  (`35fc8163`), read, `main` merged in. Since 01:27 an opus review in
-  `../pathlamp-wt/source-review`, with `source-main` beside it. Then: mend what
-  it finds, `red` (the seven of the tests, `84b8912d` to `c7bc287b`, and
-  `b766d672`, `ac569686`, `45ac85c3`, `158333c9`), `ci`, merge, ticks, a demo.
+  (`35fc8163`), read, `main` merged in; `red` 11 of 11. The opus review: 144,000
+  steps equal to `main` but for five defects, two of them to be mended before a
+  merge: a clear scrolled the text sideways in any file, and a reload opened the
+  diagram the cursor stood on, though no search had led there. Since 02:34 the
+  implementer mends them, each with a red test. Then: a short second review of
+  the mends with the same probes (kept outside git), `red` for the new ones, `ci`
+  with markdown-source-colours, merge, ticks, demos of both.
 * **In progress: formulas-in-the-model**, `../pathlamp-wt/formulas`, from `main`:
   adjusted (5 pts, was 3: a formula that our rule refuses must be read again as
   text). The contract (`9c9ae658`: "Which dollar signs are a formula's") and the
