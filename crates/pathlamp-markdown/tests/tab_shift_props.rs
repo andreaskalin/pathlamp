@@ -144,6 +144,7 @@ proptest! {
     #[test]
     fn spans_on_a_tab_indented_line_of_a_nested_list_hold_their_own_bytes(s in document()) {
         let doc = parse("t.md", TextStore::from_bytes(s.as_bytes()));
+        prop_assert!(!doc.parse_failed, "{:?}", s);
         let src = doc.text.text().to_string();
         check_blocks(&src, &doc.blocks, &s)?;
     }

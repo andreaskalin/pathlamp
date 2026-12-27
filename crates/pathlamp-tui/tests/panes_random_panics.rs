@@ -99,6 +99,8 @@ fn run(kind: usize, steps: &[Step]) {
     );
     for step in steps {
         play(&mut view, &path, step);
+        let info = ok(&mut view, "doc.info", json!({}));
+        assert!(info.get("parse_failed").is_none(), "{info}");
     }
 }
 

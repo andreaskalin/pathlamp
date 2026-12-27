@@ -9,7 +9,9 @@ use pathlamp_model::{AlertKind, Alignment, Block, BlockKind, Document, LinkKind,
 use pathlamp_text::TextStore;
 
 fn parse_str(s: &str) -> Document {
-    parse("t.md", TextStore::from_bytes(s.as_bytes()))
+    let doc = parse("t.md", TextStore::from_bytes(s.as_bytes()));
+    assert!(!doc.parse_failed, "{s:?}");
+    doc
 }
 
 fn fixture() -> Document {

@@ -29,6 +29,7 @@ fn check(doc: &Document) -> Result<(), TestCaseError> {
         }
         Ok(())
     }
+    prop_assert!(!doc.parse_failed, "{:?}", doc.text.text());
     let mut ids = Vec::new();
     go(doc, &doc.blocks, (0, doc.text.text().len()), &mut ids)?;
     let unique: std::collections::HashSet<_> = ids.iter().collect();
