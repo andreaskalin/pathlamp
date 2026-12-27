@@ -4,8 +4,9 @@ What a user notices in each version of pathlamp, newest first.
 
 ## 0.2.1 (not published yet)
 
-A security fix. If you open files of projects that others wrote, update, above all if you use `git.status`,
-`git.diff`, `git.blame` or `git.show` there.
+A security fix. All versions from 0.1.0 to 0.2.0 have the faults with git and with a project's settings files. If you
+open files of projects that others wrote, update, above all if you use `git.status`, `git.diff`, `git.blame` or
+`git.show` there. The mends were tried on Linux; what is said of git was not tried on Windows or macOS.
 
 * **Asking git about a file no longer runs a program that the project chose.** A project can name programs in a git
   configuration of its own: in the `.git` of a folder that was unpacked from an archive, in a submodule, or in a
@@ -20,9 +21,11 @@ A security fix. If you open files of projects that others wrote, update, above a
   * A submodule is listed when it is at another commit, and no longer for changes inside it.
   * A directory that has the files of a bare repository but no `.git` is no repository; name it in `GIT_DIR` to look
     into it.
-  * git 2.26 or later is needed, and 2.31 or later where there is something to switch off. Without an answer from git
-    about the configuration the command ends with an error (1000 `git.failed`).
-  * A project can still make git wait, with a pipe in the place of a file that git reads. Cancel the job then.
+  * The git commands need git 2.26 or later, and 2.31 or later where a project sets something that must be switched
+    off. With an older git, and when git does not answer what is configured, the command ends with an error
+    (1000 `git.failed`) and git does no more.
+  * A project can still make git wait, with a named pipe in the place of a file that git reads. Nothing is run then.
+    Cancel the job.
 * **A project's settings files can no longer use up the computer's memory or stop pathlamp.** pathlamp reads
   `.editorconfig`, `.gitignore`, `.ignore` and `.git/info/exclude` of a project without being asked. Each of them can
   be a link to a device without an end, a pipe, or very large, and pathlamp read whatever it was, to its end: it took
@@ -48,9 +51,16 @@ A security fix. If you open files of projects that others wrote, update, above a
   a pipe, a socket or a device, or may not be read. A sorted `tags` file may have any size, as before. One above 8 MiB
   that is not sorted never gave an answer, and now pathlamp says so.
 * `sym.callers` and `sym.callees` answer soon in a file with very many calls. The time grew with the square of them.
+* **A link to a named pipe no longer stops the viewer.** Following such a link in a document, Enter on a pipe in a
+  directory list, the step to the next file of a directory and `doc.links` with `check=true` waited for ever, and a
+  preview of a pipe never came. Now the answer is an error that says what it is
+  (1003 `doc.unreadable`), for a socket and a device too, and nothing is opened. `doc.links` with `check=true` says
+  `broken` of such a link, and the step to the next file of a directory passes over a pipe. A pipe whose path you type
+  is read as before.
 * A file that says it is empty and never ends, such as `/proc/self/pagemap`, is refused with an error.
 * `fs.classify` answers for a named pipe, a socket and a device with an error that says what it is
   (1003 `fs.unreadable`). It waited for ever on a pipe.
 * A configuration file of your own that is a pipe, a socket or a device is reported like other faults in the
   configuration, and is not opened. `/dev/null` is an empty one.
 * The symbol index leaves out files over 8 MiB, as a project search does.
+* Building pathlamp needs Rust 1.90. The documents said 1.88, with which the build failed.

@@ -367,9 +367,9 @@ shows a commit. They have no keys. Once you have asked, the changed
 lines of every file of that repository are marked beside the text.
 
 A project that somebody else wrote can name programs in its git
-configuration. pathlamp does not let git run them, so you can ask about
-any project. Programs that your own configuration names do run, such as
-Git LFS. A filter that only the project's configuration names is left
+configuration. pathlamp does not let git run them, so asking does not run
+them. A project can still make git wait; cancel the job then. Programs
+that your own configuration names do run, such as Git LFS. A filter that only the project's configuration names is left
 out. A diff may then show a short pointer in the place of a large file.
 A program that you run yourself, `git` too, is not covered.
 More is in `docs/configuration.md`, under "Git".
