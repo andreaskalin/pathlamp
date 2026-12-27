@@ -55,7 +55,8 @@ pub struct SearchTrail {
     /// How many `search.clear` there were.
     pub clears: u64,
     /// The generation of the last move to a match, by any `search.*`; `None`
-    /// before the first and after a `search.clear`.
+    /// before the first, after a `search.clear` and when a reload has taken
+    /// that match away.
     pub led: Option<u64>,
     /// Where that match starts in the text its document has now, wherever in
     /// it the reader has gone since. Without `led` it says nothing.
@@ -219,6 +220,7 @@ impl Open {
     /// A search has moved the location, last, to a match.
     pub(crate) fn led_to_match(&mut self) {
         self.trail.led = Some(self.moved);
+        self.trail.led_to = self.location().map_or(0, |location| location.pos.offset);
     }
 
     /// Moves the cursor to where the search in progress is, as if its pattern

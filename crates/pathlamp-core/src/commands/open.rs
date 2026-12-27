@@ -514,6 +514,14 @@ impl Open {
             .map(staged);
         let stage = located.as_ref().map(|(_, stage)| *stage);
         let location = located.map(|(location, _)| location);
+        // The last match is in the current document while nothing has moved
+        // the location since.
+        if location.is_some() && self.trail.led == Some(self.moved) {
+            match places.character(self.trail.led_to) {
+                Some(at) => self.trail.led_to = at,
+                None => self.trail.led = None,
+            }
+        }
         let live = self
             .search
             .take_if(|live| live.start.path == old.path)
