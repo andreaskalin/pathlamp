@@ -3,7 +3,8 @@
 pathlamp needs no configuration. Every option has a default, and a
 missing file is not an error. A broken file never stops pathlamp from
 starting: the problem is reported with file and line, and every other
-source still applies.
+source still applies. A configuration file is a regular file, or a link
+to one; `/dev/null` is an empty one.
 
 ## Where values come from
 
@@ -1009,8 +1010,40 @@ from them:
 
 Every other key (`indent_style`, `end_of_line`, ...) is for editors and
 is ignored: pathlamp never writes. An `.editorconfig` that cannot be
-read or parsed is skipped without a message. Standard input, directory
-listings, search results and the help have no `.editorconfig`.
+read or parsed is skipped without a message; one that is not a file to
+read is [left out](#a-projects-settings-files-that-are-left-out).
+A section whose name has more than 4,096 characters is for no file, and
+the other sections hold. A file whose absolute path is longer than 4,096
+bytes gets nothing from any `.editorconfig`.
+Standard input, directory listings, search results and the help have no
+`.editorconfig`.
+
+### A project's settings files that are left out
+
+A project that you cloned or unpacked can have anything under the name
+of a settings file, such as a link to a device that never ends. So they
+are read only when they are regular files, symbolic links followed, and
+not too large:
+
+* an `.editorconfig`: at most 128 KiB, and 256 KiB together for those
+  above one file. The first that makes them larger is left out, and the
+  ones farther up are not looked at;
+* a `.gitignore`, an `.ignore` and a `.git/info/exclude`: at most
+  128 KiB each, and 1 MiB together for one walk of the project;
+* a `tags` file: any size.
+
+Any other is left out: pathlamp goes on as if it were not there, and
+the other files hold. It says so once for each file, in the status line
+of the viewer and on standard error elsewhere; after ten files in a
+session it only says how many more there are:
+
+```text
+pathlamp: /home/you/clone/.gitignore is left out: it is a device
+```
+
+A directory of such a name, and a link to nothing, count as no file and
+are not mentioned. A line of an ignore file that is longer than 4,096
+bytes or opens more than 32 braces is no rule, and the other lines hold.
 
 ## Long lines
 
@@ -1267,8 +1300,9 @@ The index is cached as one JSON file per project under
 the project reads only the files whose modification time or size
 changed; `rebuild=true` reads them all. The files walked are the text
 files that `.gitignore` and `.ignore` do not exclude, hidden files left
-out. The cache is safe to delete at any time: deleting it costs the
-next index, nothing else. Nothing there is configuration.
+out, and so is a file over 8 MiB. The cache is safe to delete at any
+time: deleting it costs the next index, nothing else. Nothing there is
+configuration.
 
 ## Search history
 
@@ -2956,13 +2990,54 @@ each reload. Nothing of this is remembered after the session.
 opens a file; that is the trust of typing `git blame` yourself. Once
 you have asked in a repository, the change marks above run `git status`
 and `git diff` there for each file you open or reload, until the
-session ends; `git.marks = false` keeps git to what you ask for. The
-calls switch off what an option can: no pager, no `textconv` driver, no external diff, no signature
-program, and `core.fsmonitor=false`. A repository's own `filter`
-driver is not switched off, and git runs it when it blames or diffs a
-file with uncommitted changes, and `git.status` and `git.diff` run it
-for files whose stat changed. Do not blame, diff or list files in a
-repository you do not trust.
+session ends; `git.marks = false` keeps git to what you ask for.
+
+Looking at a project does not run it. A project you cloned or unpacked
+can name programs in its git configuration, and git would run them.
+pathlamp makes git leave them out:
+
+* pathlamp asks git first what the repository's own configuration sets:
+  `.git/config`, the work tree's, and the files they include. Settings
+  that are known to be harmless hold, such as `core.autocrlf` and
+  `diff.renames`. All others are switched off for the call.
+* So a `filter` that only the repository's configuration names does not
+  run. Git then compares the file as it is. A diff may show the whole
+  file as changed, or show a short pointer in the place of a large file.
+  If you trust the filter, put it in your own configuration
+  (`git config --global`).
+* What your own configuration names does run: `~/.gitconfig`, the
+  system's, and `GIT_CONFIG_COUNT`. Git LFS is usually there
+  (`git lfs install`). Such a program gets the project's files to read,
+  so it must be one that you trust with them.
+* If your own filter has only a `clean` program and the repository names
+  a `process` for the same filter, neither runs.
+* No hook, pager, external diff, `textconv`, signature program or
+  `core.fsmonitor` runs, not even your own.
+* Nothing is fetched. If a partial clone lacks an object, the command
+  ends with git's error.
+* A submodule is listed when it is at another commit. Changes inside it
+  are not looked for. Open a file in it and ask there.
+* A setting that names a file for git to read, such as
+  `core.excludesFile`, is left out when the file is a pipe or a device.
+  This does not hold for a file named by `include`.
+
+pathlamp uses the repository of the nearest `.git` at or above the
+file. A directory that merely has the files of a repository in it, with
+no `.git`, is not one. To look into a bare repository, name it in
+`GIT_DIR`. With `GIT_DIR` set, git uses that repository. pathlamp does
+not pass on variables that name a program for git, such as
+`GIT_EXTERNAL_DIFF`, `GIT_PAGER` and `GIT_SSH_COMMAND`.
+
+If git cannot say what is configured, pathlamp does not go on, and the
+error is 1000 `git.failed`. This needs git 2.26 or later. If there is
+something to switch off, it needs git 2.31 or later, and a
+`GIT_CONFIG_COUNT` of yours must be a plain number.
+
+What remains: git still reads the project's files. A project with a
+pipe in the place of a `.gitignore`, `.gitattributes` or `.mailmap`, or
+of a file that its configuration includes, can make git wait; cancel the
+job then. On Windows, files in `.git` may name a path on another server,
+which git would contact.
 
 ## Inspecting
 

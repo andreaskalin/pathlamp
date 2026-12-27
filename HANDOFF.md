@@ -15,14 +15,18 @@ passed at `b3a01290`, which is `main` but for `plan/`. The branch
 mends describe security faults of the published 0.2.0. No tag, no publishing, nothing posted. Asked through the orchestrating
 session: a 0.2.1 with the security mends alone? a notice with it (draft: `untracked/security-2026-12-27/notice-draft.md`)? may the
 stray files go (`untracked/stray-state-2026-12-27/`)? The faults and the work, first in the queue, tests first, reviewed again:
-* **git-runs-nothing-of-a-project** (worktree `git-safe`): asked for blame, diff or status, 0.2.0 runs a program that a project's git
-  settings name. A test writer is at work. Workaround for clones: `git config --global safe.bareRepository explicit`.
-* **project-files-looked-at-first** (worktree `project-files`): links to devices are mended and reviewed; what the review found (its
-  "Settled after the review") is with the test writer. `red` proven for the first twelve.
-* **editorconfig-in-bounded-time** (worktree `ec-bounded`, on top of the one above): a test writer is at work.
-* **`release-0.2.1`** (worktree `release-021`, from `v0.2.0`): has the first eight commits and `CHANGELOG.md`. To come: the mends above,
-  e4c0acec, 94c044d9 (by hand) and 57341b9b (tables that take all memory), 3b6f553d; the version, `cargo xtask docs`, a full `ci`,
-  `publish-check`; the exact steps for Andreas. Every probe and test gets a HOME and XDG folders of its own.
+* **In local `main`, verified 12-27** (full `ci` at 74b758ec): git-runs-nothing-of-a-project, project-files-looked-at-first,
+  editorconfig-in-bounded-time, and with them batch-four (process-substitution-opens, red-and-a-new-helper-file).
+* **tags-and-ignores-in-bounds** (worktree `tags-bounded`): tests written, an implementer of the orchestrating session is at work.
+* **parser-panic-ends-nothing** (0.4 session; `main` only, 0.2.0 does not have the fault) and `patch-021-markdown`
+  (0.4 session, from `release-0.2.1`: tables 94c044d9 and 57341b9b, and a limit for lines of `>`).
+* **`release-0.2.1`** (worktree `release-021`, from `v0.2.0`): has the first eight commits and `CHANGELOG.md`. The orchestrating session
+  joins the rest: the git mend (24 commits, apply cleanly), the rest of the file mends (`regular.rs` with `Patience` by hand),
+  tags-and-ignores-in-bounds, `patch-021-markdown`, e4c0acec (CSV), 3b6f553d; then the version, `cargo xtask docs`, a last review, a full
+  `ci`, `publish-check`, and the exact steps for Andreas. Every probe and test gets a HOME and XDG folders of its own.
+
+**The 0.3 session's context was full from 04:04 UTC on 12-27** and waits for Andreas to compact it; since then the orchestrating session
+has the security stories. Ask it before starting any of them. The rest of release 5 stands still until then.
 
 **Two sessions work here.** The other one has 0.4; its state is in
 `plan/markdown/milestone-6-diagrams-maths-images/notes.md` (its name may change: see `ListAgents`):
@@ -53,8 +57,6 @@ history, `main` merged in, `red` and full `ci`, merge, "Verified" paragraph, pus
     pathlamp-layout (only tests use it now); `red` (f533d299 22e25331 ea914937 bde079c3 cf6805b4 f7fbcb94 c1668719), `ci`, merge.
   * A mutation test of pathlamp-term runs in `mutants`: `untracked/mutants-2026-12-27-term/run.sh`, 14 parts, `progress.txt`; make a file
     `stop` there before a `ci` or a series of `red`, wait for the part to end, and start it again after.
-  * `batch` (branch batch-four): process-substitution-opens (reviewed, mended) and red-and-a-new-helper-file, both done, read, `red` proven.
-    `ci`, merge; it need not wait for the security stories.
   * No report from an agent? See `git log` and `git status` in its worktree, and start a new one on the story file.
 * **Ready to do, release 5:** large tables, in this order: plain-cell-costs-little, wide-cell-beside-many-columns, document-shared-with-the-view, large-file-parsed-beside-the-loop (contracts to settle), code-spans-after-an-open-one;
   long-list-measured, two-letter-hint-cut,

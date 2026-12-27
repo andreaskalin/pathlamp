@@ -31,7 +31,8 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             Stability::Unstable,
             "Lists the changed files of the work tree as a job: it returns \
              the job's handle at once. The job runs `git status \
-             --porcelain=v1 -z --untracked-files=all` in the directory of \
+             --porcelain=v1 -z --untracked-files=all \
+             --ignore-submodules=dirty` in the directory of \
              the current document's file (of a document a git command \
              made, the directory that command ran in; with no document, \
              the working directory), and opens the `results` document \
@@ -40,7 +41,11 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              status columns as git prints them and the path from the \
              repository's root (`R  old -> new` for a rename), linking to \
              the file's absolute path, but for a deleted file, whose line \
-             links nowhere; with no change, the one line `no changes`. The \
+             links nowhere; with no change, the one line `no changes`. A submodule is \
+             listed when it is at another commit, not for changes inside \
+             it. No program that the \
+             repository's own configuration names is run, and nothing is \
+             fetched. The \
              result is the document's info and `entries`, each with the \
              absolute `path`, `status` (`added`, `modified`, `deleted`, \
              `renamed`, `untracked` or `conflicted`), `old_path` for a \

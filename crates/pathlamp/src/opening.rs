@@ -38,7 +38,8 @@ pub struct Opening {
 
 /// Tells the positional arguments apart: at most one `+N` or `+/PATTERN`,
 /// before or after the one FILE. With no FILE and standard input not a
-/// terminal (`stdin_is_terminal` false) the FILE is `-`, standard input.
+/// terminal (`stdin_is_terminal` false) the FILE is `-`, standard input,
+/// which the names the system has for it (`/dev/stdin`) are too.
 ///
 /// # Errors
 ///
@@ -54,7 +55,10 @@ pub fn parse(args: &[String], stdin_is_terminal: bool) -> Result<Request, String
                 }
             }
             None => {
-                files.push(arg.clone());
+                files.push(match pathlamp_core::names_stdin(arg) {
+                    true => STDIN.to_owned(),
+                    false => arg.clone(),
+                });
             }
         }
     }

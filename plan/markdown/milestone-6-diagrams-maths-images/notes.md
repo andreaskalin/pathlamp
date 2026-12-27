@@ -26,20 +26,41 @@ Then: read the diff, `red` for the new red commits, `ci`, merge, ticks. Accepted
 `H$_2$O` and `2$\times$3` hold no formula, `$5 - 6$` does. Found beside it, in release 5:
 parser-panic-ends-nothing and code-spans-after-an-open-one, both faults of comrak 1.4.
 
-**In progress: pictures-in-the-viewer** (5 pts), `../pathlamp-wt/pictures-view`, from
-`main`: the contract and the tests are in (45 red in eight commits, `9ed641b2` to
-`8e26b275`); since 06:39 an opus implementer. Then: an opus review with random walks
-and a look at the give-back at the end, at Ctrl-Z and `fg`; a look in kitty and zellij
-under Xvfb by the orchestrator; `red`, `ci`, **stress**, merge.
+**In progress: pictures-in-the-viewer** (5 pts), `../pathlamp-wt/pictures-view`:
+implemented (`2ec92fd3`; 7,552 tests, the PTY tests twenty times), the loop's diff read,
+`main` merged in (`ef0fcdf4`). `lifecycle.rs` is not touched. Since 07:26 an opus review,
+with random walks against `main` and a look in kitty and zellij under Xvfb
+(`../pathlamp-wt/pictures-review` and `-main`). `red` for the eight of the tests runs in
+`../pathlamp-wt/two-red`; left: `b32dc6b6`, `c0a460b6`, `a5955c90`. Then: mends, `ci`,
+**stress** with a time limit, merge.
 
 **In progress beside them: parser-panic-ends-nothing** (3 pts, release 5, taken over by this
 session on 2026-12-27), `../pathlamp-wt/parser-net`, from `main`. A line of markdown makes
-comrak 1.4 panic, which ends the viewer. 0.2.0 (comrak 0.55) does not have that fault. Since
-06:47 an opus agent studies both versions with random texts and deep nesting
-(`../pathlamp-wt/v020` is the tag), and then writes the tests. The net and the mend of the
-cause are separate commits. **For the patch 0.2.1:** not decided yet; if the net is
-wanted there, its commits are listed here. No report to comrak's author before 0.2.1 is
+comrak 1.4 panic, which ends the viewer. 0.2.0 (comrak 0.55) does not have that fault. The
+contract, the study and the tests are in (34 red in five commits, `c4ee8cad` to `39033897`);
+since 07:18 an opus implementer. The net and the mend of the cause are separate commits.
+Then an opus review. `red` for it and for pictures-in-the-viewer runs since 07:18
+(`../pathlamp-wt/two-red`). **Nothing of it
+goes into the patch 0.2.1** (studied: 0.2.0 has no such panic). What 0.2.0 has instead, and
+`main` not: a small table with a wide header takes gigabytes (mended on `main` by
+table-of-missing-cells), and a line of 300 kB of `>` is not read in 30 s (mended by comrak 1); this
+session patches both. No report to comrak's author before 0.2.1 is
 published and Andreas has said yes.
+
+**In progress for the patch 0.2.1:** branch `patch-021-markdown` in `../pathlamp-wt/patch-021`, from
+`release-0.2.1` (`f47b48d3`), which itself belongs to the orchestrating session; it runs the `ci` of
+the patch. (1) The table that takes gigabytes: 94c044d9 (markdown) and 57341b9b (layout) are taken
+over from `main` with their red commits; e4c0acec, the same fault in CSV files, is left to the
+orchestrating session. And a limit of 500,000 missing cells for a
+document before the parser sees it, since comrak 0.55's own tree is what takes most. (2) A long
+line of `>`: at most 16 marks of containers on a line, the rest is text (real files have at most 6);
+the rule is at the head of `nesting_limit.rs`. The tests are in (13 commits, `d33705b5` to
+`b988465d`); since 07:36 an opus implementer. Then an opus review, `red`, and the orchestrating
+session takes the branch.
+Measured before the mends, 107 patterns to 4 MB and 28 nestings to 100,000 levels, 8 GB and 30 s at most:
+105 patterns end, the slowest in 10.3 s; the table of 50 kB is out of memory, `>` of 1 MB does not end;
+no nesting crashes. On `main` too a line of `> - ` takes much (1 GB for 100 kB): the story
+deep-line-costs-little in release 5 brings the limit there.
 
 **Next, in order** (dependencies allow it, and the first three wait for no answer): tex-colours,
 pictures-in-the-viewer (stress), room-for-pictures, formula-svg, formula-bitmaps, mathematics (the first

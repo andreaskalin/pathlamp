@@ -51,7 +51,6 @@ use super::search::{Entry, results_document};
 use super::user::{Flow, Inspect, is_declared, run_calls, run_calls_chained};
 use crate::config_files::{ConfigIssue, ConfigLoad};
 use crate::jobs::{Handle, Jobs, number};
-use crate::watch::has_file;
 
 mod pick;
 
@@ -1437,7 +1436,7 @@ fn document_values(registry: &mut Registry) -> (String, Option<String>) {
         return (String::new(), None);
     };
     let language = document.language.clone();
-    if !has_file(&document.path, document.kind) {
+    if !open.has_file(document) {
         return (String::new(), language);
     }
     let root = default_root(open);

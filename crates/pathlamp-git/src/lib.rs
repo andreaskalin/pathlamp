@@ -10,5 +10,6 @@ pub mod call;
 pub mod date;
 pub mod diff;
 pub mod marks;
+pub mod settings;
 pub mod show;
 pub mod status;

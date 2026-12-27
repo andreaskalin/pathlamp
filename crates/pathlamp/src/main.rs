@@ -553,14 +553,18 @@ fn file_list(files: &[String]) -> Vec<(String, String)> {
 /// on the main screen, as `pathlamp render` prints it, without entering
 /// the terminal, so the shell prompt follows without scrolling the first
 /// line away (the rule of `less -F`). `None` when the option is off,
-/// when `path` is a directory or standard input, or when the rendering
+/// when `path` is a directory, standard input or a pipe, which the viewer
+/// reads and decides on, or when the rendering
 /// does not fit or cannot be made: the viewer then runs and reports.
 fn print_if_it_fits(
     path: &str,
     glyphs: Option<GlyphSet>,
     color: ColorMode,
 ) -> Option<io::Result<i32>> {
-    if path == opening::STDIN || std::path::Path::new(path).is_dir() {
+    if path == opening::STDIN
+        || pathlamp_core::leads_to_pipe(path)
+        || std::path::Path::new(path).is_dir()
+    {
         return None;
     }
     let mut session = term_commands::session();
@@ -589,6 +593,7 @@ fn print_rendered(path: &str, width: usize, glyphs: Glyphs, color: ColorMode) ->
     let mut caps = term_commands::detected().caps;
     let (depth, _sequences) = render::output_depth(color, caps.color);
     let mut session = term_commands::session();
+    tell_left_out(&mut session);
     let rendered = match depth {
         None => render::render_file(&mut session, path, width, glyphs),
         Some(depth) => {
@@ -628,9 +633,19 @@ fn exit_code(result: io::Result<i32>) -> ExitCode {
     ExitCode::from(u8::try_from(code).unwrap_or(1))
 }
 
-/// The one line said on stderr for an error that ends pathlamp.
-fn error_line(error: &io::Error) -> String {
-    raw_line(&format!("pathlamp: {error}").replace(['\n', '\r'], " "))
+/// The one line said on stderr for `message`: an error that ends
+/// pathlamp, or a settings file left out.
+fn error_line(message: &impl std::fmt::Display) -> String {
+    raw_line(&format!("pathlamp: {message}").replace(['\n', '\r'], " "))
+}
+
+/// Has `session` say on stderr which of a project's settings files are
+/// left out: for a session without a screen of its own.
+pub fn tell_left_out(session: &mut Session) {
+    session.set_left_out_teller(|line| {
+        // With stderr closed there is nobody to tell.
+        let _ = write_text(&mut io::stderr(), &error_line(&line));
+    });
 }
 
 fn run(args: RunArgs) -> io::Result<i32> {
@@ -648,6 +663,7 @@ fn run(args: RunArgs) -> io::Result<i32> {
         Err(message) => return usage(&message),
     };
     let mut session = term_commands::session();
+    tell_left_out(&mut session);
     for issue in session.config_issues() {
         write_text(
             &mut io::stderr(),
@@ -800,6 +816,7 @@ fn raw_item(text: &str) -> String {
 
 fn batch() -> io::Result<i32> {
     let mut session = term_commands::session();
+    tell_left_out(&mut session);
     session.set_stdin_holds_requests();
     let mut stdin = io::stdin().lock();
     let mut stdout = io::stdout().lock();
