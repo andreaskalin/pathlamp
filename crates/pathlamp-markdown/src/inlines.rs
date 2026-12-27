@@ -40,6 +40,11 @@
 //!   a `link` leaf of class `footnote.ref` whose `text` is its raw source
 //!   and whose [`Link`] is of kind `footnote` with the footnote id as
 //!   target.
+//! * `math`: a container of class `math.inline` with an empty `text`, whose
+//!   `tex` is the formula without its marks, blanks included, and whose
+//!   `children` are what is written: a `text` for each line, one more for an
+//!   escaped bar in a table, and soft `break`s, which have the blanks at the
+//!   end of their line. In an alt text these leaves are the image's.
 //! * Any other inline node is a single literal `text` leaf whose `text`
 //!   is its raw source.
 //!
@@ -68,6 +73,7 @@
 //! so recursion in the model stays bounded and no text is lost.
 
 use crate::blocks::Ctx;
+use crate::formulas::{self, Formula};
 use crate::links;
 use comrak::Node;
 use comrak::nodes::NodeValue;
@@ -86,6 +92,7 @@ impl Ctx<'_> {
         // The last span came from a comrak `Text` node and may absorb the
         // next one.
         let mut mergeable = false;
+        let mut open = None;
         for node in parent.children() {
             let ast = node.data.borrow();
             let floor = out
@@ -93,6 +100,9 @@ impl Ctx<'_> {
                 .map_or(within.start.offset, |s| s.source.end.offset);
             let lo = floor.max(within.start.offset);
             let mut offsets = self.offsets(ast.sourcepos);
+            if is_in(open, offsets) {
+                continue;
+            }
             match &ast.value {
                 NodeValue::Text(_) => offsets.0 = self.include_escape(offsets.0, lo),
                 NodeValue::LineBreak => offsets.0 = self.include_spaces(offsets.0, lo),
@@ -102,15 +112,25 @@ impl Ctx<'_> {
             let span = match &ast.value {
                 NodeValue::Text(t) => {
                     let t = self.text_of(node, t);
-                    if let (true, Some(last)) = (mergeable, out.last_mut())
-                        && last.source.end.offset == range.start.offset
-                    {
-                        last.text.push_str(&t);
-                        last.source.end = range.end;
-                        continue;
-                    }
-                    mergeable = true;
-                    out.push(Span::new(SpanKind::Text, range, t));
+                    self.pieces(&t, range, &mut open, &mut |piece| {
+                        let (range, t) = match piece {
+                            Piece::Formula(range, formula) => {
+                                mergeable = false;
+                                out.push(self.formula(range, formula));
+                                return;
+                            }
+                            Piece::Text(range, t) => (range, t),
+                        };
+                        if let (true, Some(last)) = (mergeable, out.last_mut())
+                            && last.source.end.offset == range.start.offset
+                        {
+                            last.text.push_str(t);
+                            last.source.end = range.end;
+                            return;
+                        }
+                        mergeable = true;
+                        out.push(Span::new(SpanKind::Text, range, t));
+                    });
                     continue;
                 }
                 NodeValue::SoftBreak => Span::line_break(range, false),
@@ -177,6 +197,68 @@ impl Ctx<'_> {
         out
     }
 
+    /// The span of `formula`.
+    fn formula(&self, range: Range, formula: &Formula) -> Span {
+        let mut span = Span::new(SpanKind::Math, range, "")
+            .with_class("math.inline")
+            .with_children(formula.spans(self));
+        span.tex = Some(formula.tex.clone());
+        span
+    }
+
+    /// Calls `f` with the texts and the formulas in `text`, which is that of
+    /// a text node at `range`. `open` is the last formula, which can go on in
+    /// the nodes after that of its first line.
+    fn pieces<'f>(
+        &'f self,
+        text: &str,
+        range: Range,
+        open: &mut Option<&'f Formula>,
+        f: &mut dyn FnMut(Piece<'_>),
+    ) {
+        let mut text = text;
+        let place = |start: usize, end: usize| Range {
+            start: self.pos(start),
+            end: self.pos(end),
+        };
+        // The start is after what is before it: a formula that has ended here
+        // ends at it.
+        if let Some(formula) = open.take_if(|open| !open.is_on_one_line())
+            && formula.source.end == range.start.offset
+        {
+            text = text
+                .strip_prefix(&formula.first_and_last().1)
+                .unwrap_or(text);
+        }
+        let (mut from, end) = (range.start.offset, range.end.offset);
+        let first = self.formulas.partition_point(|f| f.source.start < from);
+        let formulas = self.formulas[first..].iter();
+        for formula in formulas.take_while(|f| f.source.start < end) {
+            let (image, _) = formula.first_and_last();
+            let before = &self.read[from..formula.source.start];
+            let at = if formula.is_on_one_line() {
+                Some(self.unescaped(&formulas::unescaped(before)).len())
+            } else {
+                text.strip_suffix(&image).map(str::len)
+            };
+            let is_image = |at: &usize| text.get(*at..).is_some_and(|t| t.starts_with(&image));
+            let Some(at) = at.filter(is_image) else {
+                continue;
+            };
+            let (start, after) = (formula.source.start, formula.source.end);
+            if at > 0 {
+                f(Piece::Text(place(from, start), &text[..at]));
+            }
+            f(Piece::Formula(place(start, after), formula));
+            *open = Some(formula);
+            text = &text[at + image.len()..];
+            from = after;
+        }
+        if !text.is_empty() {
+            f(Piece::Text(place(from, end.max(from)), text));
+        }
+    }
+
     /// comrak starts the text of an escaped punctuation character
     /// (`\*`) after the backslash. Move `start` back over it.
     fn include_escape(&self, start: usize, floor: usize) -> usize {
@@ -221,9 +303,26 @@ impl Ctx<'_> {
     /// inline HTML literally.
     fn plain_text(&self, node: Node<'_>) -> String {
         let mut out = String::new();
+        let mut open = None;
         for n in node.descendants().skip(1) {
-            match &n.data.borrow().value {
-                NodeValue::Text(t) => out.push_str(&self.text_of(n, t)),
+            let ast = n.data.borrow();
+            let offsets = self.offsets(ast.sourcepos);
+            if is_in(open, offsets) {
+                continue;
+            }
+            match &ast.value {
+                NodeValue::Text(t) => {
+                    let floor = open.map_or(0, |open: &Formula| open.source.end);
+                    let range = Range {
+                        start: self.pos(offsets.0.max(floor)),
+                        end: self.pos(offsets.1.max(floor)),
+                    };
+                    let text = self.text_of(n, t);
+                    self.pieces(&text, range, &mut open, &mut |piece| match piece {
+                        Piece::Text(_, text) => out.push_str(text),
+                        Piece::Formula(_, formula) => out.push_str(&formula.text()),
+                    });
+                }
                 NodeValue::Code(c) => out.push_str(&self.written(&c.literal)),
                 NodeValue::HtmlInline(h) => out.push_str(&self.written(h)),
                 NodeValue::SoftBreak | NodeValue::LineBreak => out.push('\n'),
@@ -246,6 +345,18 @@ impl Ctx<'_> {
             end: self.pos(b),
         }
     }
+}
+
+/// What [`Ctx::pieces`] finds, and where.
+enum Piece<'p> {
+    Text(Range, &'p str),
+    Formula(Range, &'p Formula),
+}
+
+/// Whether the node at `offsets` has nothing after the formula `open`, which
+/// started in a node before it.
+fn is_in(open: Option<&Formula>, offsets: (usize, usize)) -> bool {
+    open.is_some_and(|open| offsets.0 < open.source.end && offsets.1 <= open.source.end)
 }
 
 /// The leaves of `spans` that an alt text shows, without the containers

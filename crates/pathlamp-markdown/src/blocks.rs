@@ -9,6 +9,7 @@ use comrak::{Arena, Node};
 use pathlamp_model::{AlertKind, Alignment, Block, BlockKind, Span};
 use pathlamp_text::{Pos, PosSpec, Range, TextStore, WidthOptions, byte_order_mark_len, width_of};
 
+use crate::formulas::{self, Formula};
 use crate::{MAX_DEPTH, options};
 
 /// What [`blocks`] found: the block tree and the front matter range.
@@ -18,7 +19,7 @@ pub(crate) struct Parsed {
 }
 
 pub(crate) fn blocks(text: &TextStore) -> Parsed {
-    let ctx = Ctx::new(text);
+    let mut ctx = Ctx::new(text);
     let mut input = ctx.read.to_string();
     let front_matter = front_matter(&input).inspect(|matter| {
         // comrak would drop or shift positions after front matter, and
@@ -34,7 +35,16 @@ pub(crate) fn blocks(text: &TextStore) -> Parsed {
         input.replace_range(matter.clone(), &blank);
     });
     let arena = Arena::new();
-    let root = comrak::parse_document(&arena, &input, &options());
+    let mut root = comrak::parse_document(&arena, &input, &options());
+    if input.contains('$') {
+        ctx.formulas = formulas::find(&ctx, &input, root);
+    }
+    let drawn = Arena::new();
+    if !ctx.formulas.is_empty() {
+        input = formulas::draw(&input, &ctx.formulas);
+        root = comrak::parse_document(&drawn, &input, &options());
+        ctx.read = input.into();
+    }
     let whole = Range {
         start: text.offset_to_pos(0).expect("0 is a boundary"),
         end: text
@@ -119,6 +129,12 @@ fn is_container(node: Node<'_>) -> bool {
             | NodeValue::TaskItem(_)
             | NodeValue::FootnoteDefinition(_)
     )
+}
+
+/// `leaves`, what is written in a formula, as the spans of its block.
+fn in_math_block(leaves: Vec<Span>) -> Vec<Span> {
+    let classed = |leaf: Span| leaf.with_class("math.block");
+    leaves.into_iter().map(classed).collect()
 }
 
 fn is_definition(node: Node<'_>) -> bool {
@@ -243,6 +259,8 @@ pub(crate) struct Ctx<'t> {
     pub(crate) read: Cow<'t, str>,
     /// What stands for a `\\|` in `read` (see [`stand_in`]).
     pub(crate) paired: Option<char>,
+    /// The formulas within text, in order; `read` has their images.
+    pub(crate) formulas: Vec<Formula>,
     /// The last position given: the next is counted on from there.
     known: Cell<Pos>,
 }
@@ -261,6 +279,7 @@ impl<'t> Ctx<'t> {
             text,
             read,
             paired,
+            formulas: Vec::new(),
             known: Cell::new(Pos {
                 offset: 0,
                 line: 1,
@@ -396,12 +415,21 @@ impl<'t> Ctx<'t> {
             },
             NodeValue::CodeBlock(c) => {
                 let info = self.unescaped(&c.info);
-                let lang = info.split_whitespace().next().map(str::to_string);
-                BlockKind::Code {
-                    lang: if c.fenced { lang } else { None },
-                    fence: c
-                        .fenced
-                        .then(|| char::from(c.fence_char).to_string().repeat(c.fence_length)),
+                let lang = info.split_whitespace().next().filter(|_| c.fenced);
+                let fence = c
+                    .fenced
+                    .then(|| char::from(c.fence_char).to_string().repeat(c.fence_length));
+                if lang == Some("math") {
+                    let tex = c.literal.strip_suffix('\n').unwrap_or(&c.literal);
+                    BlockKind::Math {
+                        tex: self.written(tex),
+                        fence,
+                    }
+                } else {
+                    BlockKind::Code {
+                        lang: lang.map(str::to_string),
+                        fence,
+                    }
                 }
             }
             NodeValue::Table(t) => BlockKind::Table {
@@ -438,12 +466,32 @@ impl<'t> Ctx<'t> {
                 end: range.end,
             };
             block.spans = self.level(node, within, 0);
+            self.make_formula(&mut block);
+        }
+        if let BlockKind::Math { fence: Some(_), .. } = &block.kind {
+            let written = range.start.offset..range.end.offset;
+            block.spans = in_math_block(formulas::of_fence(self, node, written));
         }
         if let BlockKind::Table { widths, .. } = &mut block.kind {
             block.rows = self.rows(node, range.end.offset - range.start.offset);
             *widths = natural_widths(&block.rows, widths_len(node));
         }
         Some(block)
+    }
+
+    /// Make a formula of `block` if it is a paragraph of nothing but a `$$…$$`.
+    fn make_formula(&self, block: &mut Block) {
+        let [span] = &mut block.spans[..] else {
+            return;
+        };
+        let is_display = self.text.text()[span.source.start.offset..].starts_with("$$");
+        if block.kind != BlockKind::Paragraph || span.source != block.source || !is_display {
+            return;
+        }
+        if let Some(tex) = span.tex.take() {
+            block.spans = in_math_block(std::mem::take(&mut span.children));
+            block.kind = BlockKind::Math { tex, fence: None };
+        }
     }
 
     /// The rows of a table `node` of `bytes` bytes: header first, each cell

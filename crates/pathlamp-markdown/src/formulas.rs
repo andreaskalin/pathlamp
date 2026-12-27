@@ -1,0 +1,1063 @@
+//! Formulas: which dollar signs are theirs, and how the parser is kept out of
+//! them.
+//!
+//! The rule is in `docs/architecture.md`, "Which dollar signs are a
+//! formula's". comrak has formulas of its own, but another rule for them, and
+//! what it takes for one by that rule has lost the markdown in it. So comrak is
+//! not asked for formulas:
+//!
+//! 1. The text is parsed as it is. A text without a dollar sign is done here.
+//! 2. [`find`] reads the text of each paragraph, heading and table cell once,
+//!    from left to right, as the parser does: an escape, a code span, a tag,
+//!    an address and the target of a link are each passed over as one thing,
+//!    and so is a formula by our rule.
+//! 3. If there are any, the text is parsed again with an image of each
+//!    formula in its place ([`draw`]), of the same length, and in
+//!    [`crate::inlines`] a span is made of the formula where its image is.
+//!
+//! # The image
+//!
+//! The parser must find nothing in a formula, and must read what is around it
+//! as step 2 has. So of the characters of a formula,
+//!
+//! * the dollar signs at its ends stay: they are punctuation, which decides
+//!   what is emphasis beside them;
+//! * quotes, angle brackets, parentheses, blanks and backslashes stay, since
+//!   they can end, or keep from ending, a tag or the target of a link that
+//!   seemed to start before the formula;
+//! * bars, hyphens and colons stay, by which the parser knows a table;
+//! * all others are a control character that the text does not have.
+//!
+//! What stays means nothing by itself after a dollar sign or a control
+//! character. Both steps take time in proportion to the text.
+//!
+//! # What is not found
+//!
+//! * A link that is found by its own text, `[$x$]` with a `[$x$]: /url`
+//!   somewhere, and a footnote `[^$x$]`, keep their text as it is: the dollar
+//!   signs are the label's.
+//! * A formula with a backtick, in a line that starts with three: that line
+//!   would be a fence without it.
+//! * A text that has every control character has no formulas.
+
+use crate::blocks::Ctx;
+use crate::reader::{self, Unclosed, is_blank};
+use comrak::Node;
+use comrak::nodes::NodeValue;
+use pathlamp_model::{Span, SpanKind};
+use pathlamp_text::{WidthOptions, graphemes, width_of};
+use std::collections::HashSet;
+use std::ops::Range;
+
+/// A formula within text.
+#[derive(Debug)]
+pub(crate) struct Formula {
+    /// Its bytes, marks included.
+    pub(crate) source: Range<usize>,
+    /// What is between the marks.
+    pub(crate) tex: String,
+    /// What is written: the texts, and the line endings between them.
+    leaves: Vec<Leaf>,
+    /// The image of each line, by the bytes it stands for.
+    image: Vec<(Range<usize>, String)>,
+}
+
+#[derive(Debug)]
+struct Leaf {
+    source: Range<usize>,
+    /// `None` for a line ending.
+    text: Option<String>,
+}
+
+impl Formula {
+    /// What is written, as it is shown.
+    pub(crate) fn text(&self) -> String {
+        let text = |leaf: &Leaf| leaf.text.clone().unwrap_or_else(|| "\n".into());
+        self.leaves.iter().map(text).collect()
+    }
+
+    /// The spans of what is written.
+    pub(crate) fn spans(&self, ctx: &Ctx<'_>) -> Vec<Span> {
+        spans(ctx, &self.leaves)
+    }
+
+    /// What the parser reads of the first line of the image, and of the last:
+    /// the same for a formula on one line.
+    pub(crate) fn first_and_last(&self) -> (String, String) {
+        let read = |line: Option<&(Range<usize>, String)>| {
+            line.map_or_else(String::new, |(_, image)| unescaped(image))
+        };
+        (read(self.image.first()), read(self.image.last()))
+    }
+
+    pub(crate) fn is_on_one_line(&self) -> bool {
+        self.image.len() == 1
+    }
+}
+
+fn spans(ctx: &Ctx<'_>, leaves: &[Leaf]) -> Vec<Span> {
+    let span = |leaf: &Leaf| {
+        let range = pathlamp_text::Range {
+            start: ctx.pos(leaf.source.start),
+            end: ctx.pos(leaf.source.end),
+        };
+        match &leaf.text {
+            Some(text) => Span::new(SpanKind::Text, range, text),
+            None => Span::line_break(range, false),
+        }
+    };
+    leaves.iter().map(span).collect()
+}
+
+/// `s` with the image of each of `formulas`, which are in order.
+pub(crate) fn draw(s: &str, formulas: &[Formula]) -> String {
+    let mut out = String::with_capacity(s.len());
+    let mut at = 0;
+    for (source, image) in formulas.iter().flat_map(|formula| &formula.image) {
+        debug_assert_eq!(source.len(), image.len());
+        out.push_str(&s[at..source.start]);
+        out.push_str(image);
+        at = source.end;
+    }
+    out.push_str(&s[at..]);
+    out
+}
+
+/// `text` as the parser reads the escapes and entities in it.
+pub(crate) fn unescaped(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(at) = rest.find(['\\', '&']) {
+        out.push_str(&rest[..at]);
+        rest = &rest[at..];
+        let next = rest[1..].chars().next();
+        if rest.starts_with('&') {
+            let (shown, len) = entity(rest).unwrap_or_else(|| ("&".into(), 1));
+            out.push_str(&shown);
+            rest = &rest[len..];
+        } else if let Some(escaped) = next.filter(char::is_ascii_punctuation) {
+            out.push(escaped);
+            rest = &rest[2..];
+        } else {
+            out.push('\\');
+            rest = &rest[1..];
+        }
+    }
+    out + rest
+}
+
+/// What the entity shows that `text` starts with, and its length. The parser
+/// itself is asked: it alone knows all of them.
+fn entity(text: &str) -> Option<(String, usize)> {
+    let is_name = |b: u8| b.is_ascii_alphanumeric() || b == b'#';
+    // No name is as long as this.
+    let name = text[1..].bytes().take(40).take_while(|&b| is_name(b));
+    let end = 1 + name.count();
+    if text.as_bytes().get(end) != Some(&b';') {
+        return None;
+    }
+    let arena = comrak::Arena::new();
+    // Behind a letter, a blank that it shows is within the text.
+    let written = format!("a{}", &text[..=end]);
+    let root = comrak::parse_document(&arena, &written, &crate::options());
+    let node = root.first_child()?.first_child()?;
+    let NodeValue::Text(shown) = &node.data().value else {
+        return None;
+    };
+    Some((shown.strip_prefix('a')?.to_string(), end + 1))
+}
+
+/// A control character that `s` does not have.
+fn stand_in(s: &str) -> Option<char> {
+    // None of these is a blank to the parser.
+    let mut controls = (1..=8u8).chain(14..=31).chain([127]);
+    controls.find(|b| !s.as_bytes().contains(b)).map(char::from)
+}
+
+/// The formulas in the text of the blocks below `root`, in order. `s` is what
+/// the parser has read.
+pub(crate) fn find(ctx: &Ctx<'_>, s: &str, root: Node<'_>) -> Vec<Formula> {
+    let Some(stand_in) = stand_in(s) else {
+        return Vec::new();
+    };
+    let mut labels = None;
+    let mut out: Vec<Formula> = Vec::new();
+    for node in root.descendants() {
+        let Some(text) = Text::of(ctx, s, node) else {
+            continue;
+        };
+        let labels = labels.get_or_insert_with(|| Labels::below(root));
+        for found in Reader::new(&text.text, labels).formulas() {
+            let formula = text.formula(ctx, s, &found, stand_in);
+            // They are in order, unless the parser gives a wrong place.
+            if out
+                .last()
+                .is_none_or(|last| last.source.end <= formula.source.start)
+            {
+                out.push(formula);
+            }
+        }
+    }
+    out
+}
+
+/// What the containers of a block put before each of its lines.
+enum Container {
+    Quote,
+    /// A list item or a footnote, by the columns its lines are indented.
+    Indent(usize),
+}
+
+/// The containers of `node`, the outermost first.
+fn containers(node: Node<'_>) -> Vec<Container> {
+    let list = |node: Node<'_>| match &node.data().value {
+        NodeValue::Item(list) | NodeValue::List(list) => Some(list.marker_offset + list.padding),
+        _ => None,
+    };
+    let mut out: Vec<Container> = node
+        .ancestors()
+        .skip(1)
+        .filter_map(|node| match &node.data().value {
+            NodeValue::BlockQuote | NodeValue::Alert(_) => Some(Container::Quote),
+            NodeValue::Item(_) => list(node).map(Container::Indent),
+            // The marker of a task takes the place of the item's.
+            NodeValue::TaskItem(_) => node.parent().and_then(list).map(Container::Indent),
+            NodeValue::FootnoteDefinition(_) => Some(Container::Indent(4)),
+            _ => None,
+        })
+        .collect();
+    out.reverse();
+    out
+}
+
+/// Where the text of `line` starts after what `containers` put before it, and
+/// where it does without its indent. A line can lack the marks of a container,
+/// and then has none of those within it.
+fn text_start(line: &[u8], containers: &[Container]) -> (usize, usize) {
+    // The next blank and its column, and the column that is taken.
+    let (mut at, mut column, mut taken) = (0, 0, 0);
+    let indent = |at: usize, column: usize| {
+        let mut end = (at, column);
+        while let Some(b' ' | b'\t') = line.get(end.0) {
+            end.1 += if line[end.0] == b'\t' {
+                4 - end.1 % 4
+            } else {
+                1
+            };
+            end.0 += 1;
+        }
+        end
+    };
+    for container in containers {
+        let (text, text_column) = indent(at, column);
+        match container {
+            Container::Quote if text_column - taken < 4 && line.get(text) == Some(&b'>') => {
+                (at, column) = (text + 1, text_column + 1);
+                taken = column + usize::from(matches!(line.get(at), Some(b' ' | b'\t')));
+            }
+            Container::Indent(columns) if text_column - taken >= *columns => taken += columns,
+            _ => break,
+        }
+    }
+    let text = indent(at, column).0;
+    while column < taken && at < text {
+        column += if line[at] == b'\t' { 4 - column % 4 } else { 1 };
+        at += 1;
+    }
+    (at, text)
+}
+
+/// The lines of `s[range]`: where each starts, where it ends, and where the
+/// next one starts.
+fn lines(s: &str, range: Range<usize>) -> impl Iterator<Item = (usize, usize, usize)> {
+    let mut at = range.start;
+    std::iter::from_fn(move || {
+        let start = at;
+        if start >= range.end {
+            return None;
+        }
+        let rest = &s.as_bytes()[start..range.end];
+        let len = rest.iter().position(|b| b"\r\n".contains(b));
+        let end = start + len.unwrap_or(rest.len());
+        at = match s.as_bytes()[end..range.end] {
+            [b'\r', b'\n', ..] => end + 2,
+            [_, ..] => end + 1,
+            [] => end,
+        };
+        Some((start, end, at))
+    })
+}
+
+/// What is written in the block `node` at `source`, a fence, marks included.
+pub(crate) fn of_fence(ctx: &Ctx<'_>, node: Node<'_>, source: Range<usize>) -> Vec<Span> {
+    let s = ctx.text.text();
+    let containers = containers(node);
+    let mut leaves = Vec::new();
+    let mut break_from = None;
+    for (start, end, next) in lines(s, source.clone()) {
+        // The first line starts at the fence.
+        let start = match break_from {
+            Some(_) => start + text_start(&s.as_bytes()[start..end], &containers).0,
+            None => start,
+        };
+        if let Some(source) = break_from {
+            leaves.push(Leaf { source, text: None });
+        }
+        if start < end {
+            leaves.push(Leaf {
+                source: start..end,
+                text: Some(s[start..end].to_string()),
+            });
+        }
+        break_from = Some(end..next);
+    }
+    spans(ctx, &leaves)
+}
+
+/// The text of a block as the parser looks for spans in it: its lines without
+/// what is before them, and an escaped bar in a table as a bar.
+struct Text {
+    text: String,
+    /// Offsets in `text` and what they are in the file, where the difference
+    /// of the two is another than before.
+    places: Vec<(usize, usize)>,
+}
+
+impl Text {
+    /// The text of `node`, if it can have a formula in it.
+    fn of(ctx: &Ctx<'_>, s: &str, node: Node<'_>) -> Option<Text> {
+        let ast = node.data();
+        let is_cell = matches!(ast.value, NodeValue::TableCell);
+        let last = node.last_child()?;
+        let (mut start, mut end) = ctx.offsets(ast.sourcepos);
+        match &ast.value {
+            NodeValue::Paragraph | NodeValue::TableCell => {}
+            NodeValue::Heading(heading) => {
+                end = ctx.offsets(last.data().sourcepos).1;
+                if !heading.setext {
+                    start += usize::from(heading.level);
+                }
+            }
+            _ => return None,
+        }
+        let written = s.get(start..end)?;
+        // A formula has two dollar signs at least.
+        written.bytes().filter(|&b| b == b'$').nth(1)?;
+        start += written.len() - written.trim_start_matches(blank).len();
+        end -= written.len() - written.trim_end_matches(blank).len();
+
+        let has_bars = is_cell || is_above_table(node);
+        let mut out = Text {
+            text: String::with_capacity(end - start),
+            places: Vec::new(),
+        };
+        let mut around = None;
+        for (i, (from, to, _)) in lines(s, start..end).enumerate() {
+            let mut from = from;
+            if i > 0 {
+                out.text.push('\n');
+                let around = around.get_or_insert_with(|| containers(node));
+                from += text_start(&s.as_bytes()[from..to], around).1;
+            }
+            out.push(s, from..to, has_bars);
+        }
+        Some(out)
+    }
+
+    /// Adds the line `s[line]`.
+    fn push(&mut self, s: &str, line: Range<usize>, has_bars: bool) {
+        self.places.push((self.text.len(), line.start));
+        let mut from = line.start;
+        let mut at = from;
+        while has_bars && let Some(next) = s[at..line.end].find('\\') {
+            let backslash = at + next;
+            if s[backslash + 1..line.end].starts_with('|') {
+                self.text.push_str(&s[from..backslash]);
+                // The bar's place is that of the backslash.
+                self.places.push((self.text.len(), backslash));
+                self.text.push('|');
+                self.places.push((self.text.len(), backslash + 2));
+                from = backslash + 2;
+            }
+            let escaped = s[backslash + 1..line.end].chars().next();
+            at = backslash + 1 + escaped.map_or(0, char::len_utf8);
+        }
+        self.text.push_str(&s[from..line.end]);
+    }
+
+    /// Where the character at `at` is in the file.
+    fn place(&self, at: usize) -> usize {
+        let after = self.places.partition_point(|&(text, _)| text <= at);
+        let (text, source) = self.places[after - 1];
+        source + (at - text)
+    }
+
+    fn formula(&self, ctx: &Ctx<'_>, s: &str, found: &Found, stand_in: char) -> Formula {
+        let Found { all, tex } = found;
+        // Both ends are dollar signs.
+        let source = self.place(all.start)..self.place(all.end - 1) + 1;
+        let mut leaves: Vec<Leaf> = Vec::new();
+        let mut image = Vec::new();
+        let mut start = all.start;
+        for line in self.text[all.clone()].split('\n') {
+            let end = start + line.len();
+            // The blanks at the end of a line are the line ending's.
+            let is_last = end == all.end;
+            let shown = if is_last {
+                line
+            } else {
+                line.trim_end_matches(blank)
+            };
+            let from = self.place(start);
+            if start > all.start {
+                let before = leaves.last().map_or(from, |leaf| leaf.source.end);
+                let ending = lines(s, before..source.end).next();
+                leaves.push(Leaf {
+                    source: before..ending.map_or(from, |(_, _, next)| next),
+                    text: None,
+                });
+            }
+            let first = leaves.len();
+            self.leaves(ctx, start..start + shown.len(), &mut leaves);
+            let to = leaves[first..].last().map_or(from, |leaf| leaf.source.end);
+            image.push((
+                from..to,
+                self.image(start..start + shown.len(), all, stand_in),
+            ));
+            start = end + 1;
+        }
+        Formula {
+            source,
+            tex: ctx.written(&self.text[tex.clone()]),
+            leaves,
+            image,
+        }
+    }
+
+    /// The leaves of the text at `range`, which is on one line. A bar that is
+    /// escaped is one of its own.
+    fn leaves(&self, ctx: &Ctx<'_>, range: Range<usize>, out: &mut Vec<Leaf>) {
+        let first = self.places.partition_point(|&(at, _)| at <= range.start);
+        let cuts = self.places[first..].iter().map(|&(at, _)| at);
+        let mut from = range.start;
+        for to in cuts.take_while(|&at| at < range.end).chain([range.end]) {
+            if from < to {
+                let start = self.place(from);
+                let end = if self.is_escaped_bar(from) {
+                    start + 2
+                } else {
+                    start + (to - from)
+                };
+                out.push(Leaf {
+                    source: start..end,
+                    text: Some(ctx.written(&self.text[from..to])),
+                });
+            }
+            from = to;
+        }
+    }
+
+    /// Whether at `at` is a bar that has a backslash before it in the file.
+    fn is_escaped_bar(&self, at: usize) -> bool {
+        let of = |at| self.places.binary_search_by_key(&at, |&(text, _)| text);
+        let (Ok(bar), Ok(after)) = (of(at), of(at + 1)) else {
+            return false;
+        };
+        self.places[after].1 == self.places[bar].1 + 2
+    }
+
+    /// The image of the text at `range`, a line of the formula at `all`.
+    fn image(&self, range: Range<usize>, all: &Range<usize>, stand_in: char) -> String {
+        let stays = |c: char| "\"'<>()|-:\\ \t".contains(c);
+        let mut out = String::with_capacity(range.len());
+        let mut chars = self.text[range.clone()].char_indices().peekable();
+        while let Some((i, c)) = chars.next() {
+            let at = range.start + i;
+            let next = chars.peek().map(|&(_, next)| next);
+            // What means something with what is after it.
+            let is_mark = match c {
+                // Of an address, `<$-a@b.c>`.
+                '<' => {
+                    let mut unclosed = Unclosed::default();
+                    at + 2 == all.end && reader::angle(&self.text, at, &mut unclosed).is_some()
+                }
+                ':' => next == Some('/'),
+                '\\' => !next.is_some_and(stays),
+                _ => false,
+            };
+            if at == all.start || at + 1 == all.end {
+                out.push('$');
+            } else if c == '|' && self.is_escaped_bar(at) {
+                out.extend([stand_in; 2]);
+            } else if !stays(c) || is_mark {
+                out.extend(std::iter::repeat_n(stand_in, c.len_utf8()));
+            } else {
+                out.push(c);
+                if c == '\\' {
+                    // An escape: what is after it means nothing.
+                    out.extend(chars.next().map(|(_, next)| next));
+                }
+            }
+        }
+        out
+    }
+}
+
+/// Whether `c` is a blank that the parser takes off a line.
+fn blank(c: char) -> bool {
+    u8::try_from(c).is_ok_and(is_blank)
+}
+
+/// Whether `node` is a paragraph right above a table, which the parser has
+/// read as a part of it.
+fn is_above_table(node: Node<'_>) -> bool {
+    let ast = node.data();
+    matches!(ast.value, NodeValue::Paragraph)
+        && node.next_sibling().is_some_and(|next| {
+            let next = next.data();
+            matches!(next.value, NodeValue::Table(_))
+                && next.sourcepos.start.line == ast.sourcepos.end.line + 1
+        })
+}
+
+/// The labels that link definitions and footnotes have.
+struct Labels {
+    links: HashSet<String>,
+    footnotes: HashSet<String>,
+}
+
+impl Labels {
+    fn below(root: Node<'_>) -> Self {
+        let mut out = Labels {
+            links: HashSet::new(),
+            footnotes: HashSet::new(),
+        };
+        for node in root.descendants() {
+            match &node.data().value {
+                NodeValue::LinkReferenceDefinition(link) => {
+                    out.links.insert(folded(&link.label));
+                }
+                NodeValue::FootnoteDefinition(note) => {
+                    out.footnotes.insert(note.name.clone());
+                }
+                _ => {}
+            }
+        }
+        out
+    }
+
+    fn has_link(&self, label: &str) -> bool {
+        !self.links.is_empty() && self.links.contains(&folded(label))
+    }
+}
+
+/// `label` in the form that is the same for all that are one label.
+fn folded(label: &str) -> String {
+    let words: Vec<&str> = label.split_whitespace().collect();
+    // By way of the capitals, `ß` is `ss`.
+    words.join(" ").to_uppercase().to_lowercase()
+}
+
+/// Where a formula is in the text of its block, with its marks and without.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Found {
+    all: Range<usize>,
+    tex: Range<usize>,
+}
+
+/// A `[` or `![` that nothing has closed yet.
+#[derive(Clone, Copy)]
+struct Bracket {
+    /// Where the text after it starts.
+    text: usize,
+    is_image: bool,
+    /// Whether another one is after it.
+    has_after: bool,
+}
+
+/// The longest run of backticks that the parser takes for the mark of a code
+/// span.
+const MOST_TICKS: usize = 80;
+
+/// How many addresses that are none are asked for in one word.
+const MOST_ASKED: usize = 8;
+
+/// Reads the text of a block from left to right for its formulas.
+struct Reader<'t> {
+    text: &'t str,
+    bytes: &'t [u8],
+    labels: &'t Labels,
+    at: usize,
+    brackets: Vec<Bracket>,
+    /// How many of the brackets are around a link, and so can be none.
+    dead: usize,
+    unclosed: Unclosed,
+    /// Where the parser last saw each length of backticks, once it has looked
+    /// for some in vain.
+    ticks_seen: Option<Box<[usize; MOST_TICKS + 1]>>,
+    /// All runs of backticks: where each starts and the next as long.
+    ticks: Option<Vec<(usize, Option<usize>)>>,
+    /// The last closing marks found, for one dollar sign and for two.
+    closers: [Option<usize>; 2],
+    /// The end of the last word that was asked for an address in vain, and how
+    /// often.
+    asked: (usize, usize),
+    /// How far line endings were looked for, and the start of the line there.
+    line: (usize, usize),
+    found: Vec<Found>,
+}
+
+impl<'t> Reader<'t> {
+    fn new(text: &'t str, labels: &'t Labels) -> Self {
+        Reader {
+            text,
+            bytes: text.as_bytes(),
+            labels,
+            at: 0,
+            brackets: Vec::new(),
+            dead: 0,
+            unclosed: Unclosed::default(),
+            ticks_seen: None,
+            ticks: None,
+            closers: [Some(0); 2],
+            asked: (0, 0),
+            line: (0, 0),
+            found: Vec::new(),
+        }
+    }
+
+    fn formulas(mut self) -> Vec<Found> {
+        let last = self.text.rfind('$').unwrap_or(0);
+        // What is found can still be the label of a link that ends after it.
+        while self.at < last
+            || self.at < self.bytes.len() && !self.found.is_empty() && !self.brackets.is_empty()
+        {
+            match self.bytes[self.at] {
+                b'\\' => {
+                    let next = self.bytes.get(self.at + 1);
+                    self.at += 1 + usize::from(next.is_some_and(u8::is_ascii_punctuation));
+                }
+                b'`' => self.code(),
+                b'$' => self.dollars(),
+                b'<' => {
+                    let end = reader::angle(self.text, self.at, &mut self.unclosed);
+                    self.at = end.unwrap_or(self.at + 1);
+                }
+                b'[' => self.open_bracket(false),
+                b'!' if self.bytes.get(self.at + 1) == Some(&b'[')
+                    && self.bytes.get(self.at + 2) != Some(&b'^') =>
+                {
+                    self.at += 1;
+                    self.open_bracket(true);
+                }
+                b']' => self.close_bracket(),
+                b'w' | b':' => self.at = self.address().unwrap_or(self.at + 1),
+                _ => self.at += 1,
+            }
+        }
+        self.found
+    }
+
+    /// The length of the run of the byte at `at`.
+    fn run(&self, at: usize) -> usize {
+        let of = self.bytes[at];
+        self.bytes[at..].iter().take_while(|&&b| b == of).count()
+    }
+
+    fn code(&mut self) {
+        let ticks = self.run(self.at);
+        self.at += ticks;
+        if let Some(end) = self.code_end(ticks) {
+            self.at = end;
+        }
+    }
+
+    /// The end of the code span that `ticks` backticks before the place read
+    /// now open. Once the parser has looked for some that are not there, it
+    /// finds only those that it has seen after the place by then, and forgets
+    /// them: so does this.
+    fn code_end(&mut self, ticks: usize) -> Option<usize> {
+        if ticks > MOST_TICKS {
+            return None;
+        }
+        if let Some(seen) = &self.ticks_seen
+            && seen[ticks] <= self.at
+        {
+            return None;
+        }
+        let mut seen = self.ticks_seen.take();
+        let mut passed = Vec::new();
+        let mut at = self.at;
+        let end = loop {
+            let Some(next) = self.text[at..].find('`') else {
+                break None;
+            };
+            let start = at + next;
+            let len = self.run(start);
+            at = start + len;
+            if len <= MOST_TICKS {
+                match &mut seen {
+                    Some(seen) => seen[len] = start,
+                    None => passed.push((len, start)),
+                }
+            }
+            if len == ticks {
+                break Some(at);
+            }
+        };
+        if end.is_none() && seen.is_none() {
+            // What it has seen before is of no use to it: all of that is
+            // before the place.
+            let mut all = Box::new([0; MOST_TICKS + 1]);
+            for (len, start) in passed {
+                all[len] = start;
+            }
+            seen = Some(all);
+        }
+        self.ticks_seen = seen;
+        end
+    }
+
+    /// Where the backticks start that are as many as those at `at`, and the
+    /// next that are.
+    fn closing_ticks(&mut self, at: usize) -> Option<usize> {
+        if self.ticks.is_none() {
+            let mut next: [Option<usize>; MOST_TICKS + 1] = [None; MOST_TICKS + 1];
+            let mut runs = Vec::new();
+            let mut end = self.bytes.len();
+            while let Some(last) = self.text[..end].rfind('`') {
+                let start = self.text[..last].trim_end_matches('`').len();
+                let len = last + 1 - start;
+                if len <= MOST_TICKS {
+                    runs.push((start, next[len].replace(start)));
+                }
+                end = start;
+            }
+            runs.reverse();
+            self.ticks = Some(runs);
+        }
+        let runs = self.ticks.as_ref()?;
+        let run = runs.binary_search_by_key(&at, |&(start, _)| start).ok()?;
+        runs[run].1
+    }
+
+    /// Where the first `dollars` dollar signs start that are at `from` or after
+    /// it and not escaped.
+    fn closing_dollars(&mut self, from: usize, dollars: usize) -> Option<usize> {
+        // None after an earlier place is none after this one.
+        let last = self.closers[dollars - 1]?;
+        if last < from {
+            let is_closer = |at: usize| {
+                let before = &self.bytes[from..at];
+                let escapes = before.iter().rev().take_while(|&&b| b == b'\\').count();
+                escapes % 2 == 0 && (dollars == 1 || self.bytes.get(at + 1) == Some(&b'$'))
+            };
+            let mut at = from;
+            self.closers[dollars - 1] = loop {
+                let Some(next) = self.text[at..].find('$') else {
+                    break None;
+                };
+                if is_closer(at + next) {
+                    break Some(at + next);
+                }
+                at += next + 1;
+            };
+        }
+        self.closers[dollars - 1]
+    }
+
+    /// Reads the dollar signs at the place read now, and the formula if they
+    /// open one.
+    fn dollars(&mut self) {
+        let start = self.at;
+        let dollars = self.run(start);
+        let from = start + dollars;
+        self.at = from;
+        let in_code = dollars == 1 && self.bytes.get(from) == Some(&b'`');
+        let (tex, end) = if in_code {
+            let ticks = self.run(from);
+            let Some(close) = self.closing_ticks(from) else {
+                return;
+            };
+            if self.bytes.get(close + ticks) != Some(&b'$') {
+                return;
+            }
+            (from + ticks..close, close + ticks + 1)
+        } else if dollars <= 2 {
+            let Some(close) = self.closing_dollars(from, dollars) else {
+                return;
+            };
+            (from..close, close + dollars)
+        } else {
+            return;
+        };
+        let within = &self.text[tex.clone()];
+        let blank_ends =
+            within.starts_with(char::is_whitespace) || within.ends_with(char::is_whitespace);
+        let all = start..end;
+        if within.is_empty()
+            || blank_ends && !in_code && !(dollars == 2 && self.has_its_lines(&all))
+            || !self.is_alone(&all)
+            || (in_code || within.contains('`')) && self.is_after_fence(start)
+        {
+            return;
+        }
+        self.at = end;
+        self.found.push(Found { all, tex });
+    }
+
+    /// Whether `at` is in a line that starts with the marks of a fence.
+    fn is_after_fence(&mut self, at: usize) -> bool {
+        let (read, start) = self.line;
+        let ending = self.text[read..at].rfind('\n');
+        let start = ending.map_or(start, |ending| read + ending + 1);
+        self.line = (at, start);
+        self.text[start..].starts_with("```")
+    }
+
+    /// Whether what is at `marks` begins a line and ends one.
+    fn has_its_lines(&self, marks: &Range<usize>) -> bool {
+        let mut after = self.text[marks.end..].chars();
+        let next = after.find(|&c| c == '\n' || !c.is_whitespace());
+        (marks.start == 0 || self.bytes[marks.start - 1] == b'\n') && next.is_none_or(|c| c == '\n')
+    }
+
+    /// Whether what is right outside `marks` lets them be a formula's.
+    fn is_alone(&self, marks: &Range<usize>) -> bool {
+        let of_a_word = |grapheme: &str| {
+            grapheme.starts_with(char::is_alphanumeric)
+                && width_of(grapheme, WidthOptions::default()) < 2
+        };
+        !of_a_word(self.grapheme_before(marks.start)) && {
+            let after = graphemes(&self.text[marks.end..]).next();
+            !after.is_some_and(|c| of_a_word(c) || matches!(c, "{" | "("))
+        }
+    }
+
+    /// The grapheme that ends at `at`, or nothing at the start of the text.
+    fn grapheme_before(&self, at: usize) -> &'t str {
+        // Enough for the marks of any letter there is.
+        const WINDOW: usize = 64;
+        let before = &self.text[..at];
+        if at < 2 || before.as_bytes()[at - 2..].is_ascii() {
+            let last = before.chars().next_back().map_or(0, char::len_utf8);
+            return &before[at - last..];
+        }
+        let start = before.char_indices().rev().take(WINDOW).last();
+        let window = &before[start.map_or(0, |(start, _)| start)..];
+        graphemes(window).last().unwrap_or_default()
+    }
+
+    /// The end of the address without brackets that has its `www.` or `://` at
+    /// the place read now. In brackets the parser looks for none.
+    fn address(&mut self) -> Option<usize> {
+        let at = self.at;
+        let rest = &self.text[at..];
+        if !self.brackets.is_empty() {
+            return None;
+        }
+        let start = if rest.starts_with("www.") {
+            let is_before = |b: u8| is_blank(b) || b"*_~([".contains(&b);
+            (at == 0 || is_before(self.bytes[at - 1])).then_some(at)?
+        } else {
+            let host = rest.strip_prefix("://")?.chars().next()?;
+            if host.is_ascii_punctuation() || host.is_whitespace() {
+                return None;
+            }
+            let letters = self.bytes[..at].iter().rev();
+            // No scheme is as long as this.
+            let letters = letters.take(6).take_while(|b| b.is_ascii_alphabetic());
+            let start = at - letters.count();
+            let scheme = &self.text[start..at];
+            let schemes = ["http", "https", "ftp"];
+            let is_scheme = schemes.iter().any(|s| scheme.eq_ignore_ascii_case(s));
+            is_scheme.then_some(start)?
+        };
+        // It ends before a blank or a `<` at the latest.
+        let len = rest.bytes().position(|b| is_blank(b) || b == b'<');
+        let word = at + len.unwrap_or(rest.len());
+        let text = &self.text[start..word];
+        // Nothing is lost if it has nothing in it that is read here.
+        let is_read = |b: u8| b"$`[]\\".contains(&b);
+        if !text.bytes().any(is_read) || self.asked.0 == word && self.asked.1 == MOST_ASKED {
+            return None;
+        }
+        let end = address_end(text);
+        if end.is_none() {
+            let before = if self.asked.0 == word {
+                self.asked.1
+            } else {
+                0
+            };
+            self.asked = (word, before + 1);
+        }
+        Some(start + end?)
+    }
+
+    fn open_bracket(&mut self, is_image: bool) {
+        self.at += 1;
+        if let Some(last) = self.brackets.last_mut() {
+            last.has_after = true;
+        }
+        self.brackets.push(Bracket {
+            text: self.at,
+            is_image,
+            has_after: false,
+        });
+    }
+
+    fn close_bracket(&mut self) {
+        let end = self.at;
+        self.at += 1;
+        let Some(&bracket) = self.brackets.last() else {
+            return;
+        };
+        let is_dead = !bracket.is_image && self.brackets.len() <= self.dead;
+        self.brackets.pop();
+        self.dead = self.dead.min(self.brackets.len());
+        if is_dead {
+            return;
+        }
+        let after = self.at;
+        let target = (self.bytes.get(after) == Some(&b'('))
+            .then(|| reader::target(self.text, after))
+            .flatten();
+        let own = &self.text[bracket.text..end];
+        let label = reader::label(self.text, after);
+        let is_own = label.is_none_or(|(label, _)| label.is_empty()) && !bracket.has_after;
+        let link = target.or_else(|| {
+            let (label, end) = match label {
+                Some((_, end)) if is_own => (own, end),
+                Some(label) => label,
+                None if is_own => (own, after),
+                None => return None,
+            };
+            self.labels.has_link(label).then_some(end)
+        });
+        let names_note = || {
+            let name = own.strip_prefix('^').filter(|_| !bracket.has_after);
+            name.is_some_and(|name| self.labels.footnotes.contains(name))
+        };
+        if link.is_some() && target.is_none() && is_own || link.is_none() && names_note() {
+            // The dollar signs are those of a label.
+            while self
+                .found
+                .last()
+                .is_some_and(|found| found.all.start >= bracket.text)
+            {
+                self.found.pop();
+            }
+        }
+        if let Some(end) = link {
+            self.at = end;
+            if !bracket.is_image {
+                self.dead = self.brackets.len();
+            }
+        }
+    }
+}
+
+/// The length of the address that `text` starts with, by the parser itself: it
+/// alone knows which characters can be in one.
+fn address_end(text: &str) -> Option<usize> {
+    let arena = comrak::Arena::new();
+    let root = comrak::parse_document(&arena, text, &crate::options());
+    let first = root.first_child()?.first_child()?;
+    let ast = first.data();
+    matches!(ast.value, NodeValue::Link(_)).then_some(ast.sourcepos.end.column)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use comrak::Arena;
+    use pathlamp_model::Block;
+    use pathlamp_text::TextStore;
+    use proptest::prelude::*;
+
+    /// The sources of the formulas that are found in `md`.
+    fn found(md: &str) -> Vec<Range<usize>> {
+        let store = TextStore::from_bytes(md.as_bytes());
+        let ctx = Ctx::new(&store);
+        let arena = Arena::new();
+        let root = comrak::parse_document(&arena, &ctx.read, &crate::options());
+        let formulas = find(&ctx, &ctx.read, root);
+        formulas.into_iter().map(|f| f.source).collect()
+    }
+
+    /// The sources of the formulas in the document of `md`, and those of its
+    /// images, whose text has none.
+    fn shown(md: &str) -> (Vec<Range<usize>>, Vec<Range<usize>>) {
+        fn in_spans(spans: &[Span], out: &mut (Vec<Range<usize>>, Vec<Range<usize>>)) {
+            for span in spans {
+                let source = span.source.start.offset..span.source.end.offset;
+                match span.kind {
+                    SpanKind::Math => out.0.push(source),
+                    SpanKind::Image => out.1.push(source),
+                    _ => in_spans(&span.children, out),
+                }
+                let link = span.link.as_ref();
+                let title = link.and_then(|link| link.title.as_deref());
+                let texts = [
+                    Some(span.text.as_str()),
+                    link.map(|l| l.target.as_str()),
+                    title,
+                ];
+                for text in texts.into_iter().flatten() {
+                    let is_image = |c: char| c.is_control() && !c.is_whitespace();
+                    assert!(!text.contains(is_image), "{span:?}");
+                }
+            }
+        }
+        fn in_blocks(blocks: &[Block], out: &mut (Vec<Range<usize>>, Vec<Range<usize>>)) {
+            for block in blocks {
+                if matches!(
+                    block.kind,
+                    pathlamp_model::BlockKind::Math { fence: None, .. }
+                ) {
+                    out.0
+                        .push(block.source.start.offset..block.source.end.offset);
+                }
+                in_spans(&block.spans, out);
+                block
+                    .rows
+                    .iter()
+                    .flatten()
+                    .for_each(|cell| in_spans(cell, out));
+                in_blocks(&block.children, out);
+            }
+        }
+        let mut out = (Vec::new(), Vec::new());
+        let doc = crate::parse("t.md", TextStore::from_bytes(md.as_bytes()));
+        in_blocks(&doc.blocks, &mut out);
+        out
+    }
+
+    proptest! {
+        #![proptest_config(ProptestConfig::with_cases(4096))]
+
+        /// The parser finds what was found before it, whatever is around it: it
+        /// has read all that is before a formula as this module has.
+        #[test]
+        fn each_formula_found_is_in_the_document(
+            pieces in prop::collection::vec(prop::sample::select(&[
+                "$", "$", "$", "$", " $", "$ ", "$$", "$$", "$`", "`$", "a", "b ", " ", " ",
+                "`", "`", "``", "\\", "\\|", "[", "[", "]", "](", "](u ", "](<", ")", "(", ">)",
+                "![", "[^", "[r]", "[^n]", "\"", "\"", "'", "<b ", "<b t=\"", "\">", ">", "<",
+                "<!--", "-->", "<!X ", "<?", "?>", "<http:", "http://a.b/", "http://é", " www.a.b",
+                "@b.co", "&amp;", "*", "_", "**", "~~", "|", "\n", "\n", "\r\n", "\n\n", "\n> ",
+                "\n- ", "\n  ", "\n| h | i |\n|---|---|\n| ", " | ", "日", "e\u{301}", "\t", ".",
+                "\n--|--\n", "# ", "- [ ] ", "\n  > ", "\n- [x] > ", "\n    ", "  \n", "www.",
+                "\n[z]: ", "é", "\0", "&#36;", "\n\n[^m]: ", "\n===\n", "~~~",
+            ][..]), 0..32),
+        ) {
+            let md = format!("{}\n\n[r]: /r\n\n[^n]: n\n", pieces.concat());
+            let (shown, images) = shown(&md);
+            let is_shown = |f: &Range<usize>| {
+                !images.iter().any(|image| image.start <= f.start && f.end <= image.end)
+            };
+            let found: Vec<_> = found(&md).into_iter().filter(is_shown).collect();
+            prop_assert_eq!(shown, found, "{:?}", md);
+        }
+    }
+}
