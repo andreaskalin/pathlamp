@@ -7,6 +7,8 @@
 //! crate that names a drawing library, and no type of that library is
 //! part of what it offers, so the library can be replaced.
 
+#[cfg(feature = "pictures")]
+mod bitmap;
 mod forced;
 #[cfg(feature = "pictures")]
 mod formula;
@@ -175,6 +177,11 @@ pub fn formula_bitmap(
     look: PictureLook,
     cols: usize,
 ) -> Result<Bitmap, NotDrawn> {
-    let _ = (set, look, cols);
-    Err(NotDrawn::Unsupported)
+    #[cfg(feature = "pictures")]
+    return bitmap::png(set, look, cols);
+    #[cfg(not(feature = "pictures"))]
+    {
+        let _ = (set, look, cols);
+        Err(NotDrawn::Unsupported)
+    }
 }
