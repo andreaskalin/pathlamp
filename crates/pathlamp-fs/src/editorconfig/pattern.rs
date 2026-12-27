@@ -601,6 +601,37 @@ mod tests {
         is_for("{3..1}", &["2"], &["{3..1}", "4"]);
     }
 
+    /// The digits of a number are looked at many at a time, whatever word
+    /// of the places they are in.
+    #[test]
+    fn guard_long_numbers_are_compared_wherever_they_are() {
+        let high = 5_050_505_050_505_050_505;
+        let numbers = |limit: i64| {
+            let of_each_length = (0..19).map(|zeros| 7 * 10_i64.pow(zeros));
+            of_each_length.chain([limit - 1, limit, limit + 1, 2, 3, i64::MAX])
+        };
+        for long in 1..=19 {
+            let limit = high / 10_i64.pow(19 - long);
+            let from_low = Pattern::new(&format!("**x{{{limit}..{}}}y", i64::MAX));
+            let to_high = Pattern::new(&format!("**x{{3..{limit}}}y"));
+            let below = Pattern::new(&format!("**x{{-{limit}..-3}}y"));
+            for before in 40..70 {
+                let before = "0".repeat(before);
+                for number in numbers(limit) {
+                    let is_for = |pattern: &Pattern, sign: &str| {
+                        let name = format!("{before}x{sign}{number}y");
+                        pattern.is_for(&Name::new(Path::new(&name)))
+                    };
+                    let (up_to, from) = ((3..=limit).contains(&number), number >= limit);
+                    assert_eq!(is_for(&to_high, ""), up_to, "{limit} and {number}");
+                    assert_eq!(is_for(&below, "-"), up_to, "{limit} and -{number}");
+                    assert_eq!(is_for(&from_low, ""), from, "{limit} and {number}");
+                    assert!(!is_for(&from_low, "-"), "{limit} and -{number}");
+                }
+            }
+        }
+    }
+
     /// Whatever is before a name, and so wherever in a word its places
     /// are, a pattern is for it or not.
     #[test]
