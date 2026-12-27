@@ -316,3 +316,26 @@ fn numbered_settings_that_git_refuses_are_refused() {
     assert!(error.to_string().contains("GIT_CONFIG_COUNT"), "{error}");
     assert_eq!(sandbox.ran(), Vec::<String>::new());
 }
+
+/// Git takes a count with a space before it, and pathlamp has to put its
+/// own settings after the reader's. When it cannot read the count it
+/// says so: that git is too old would send the reader the wrong way.
+#[test]
+fn a_count_of_settings_that_only_git_can_read_is_named_in_the_error() {
+    let sandbox = Sandbox::new();
+    let env = [
+        ("GIT_CONFIG_COUNT", OsString::from(" 1")),
+        ("GIT_CONFIG_KEY_0", OsString::from("core.abbrev")),
+        ("GIT_CONFIG_VALUE_0", OsString::from("12")),
+    ];
+    let session = Session::start_with(&sandbox, &env);
+    let project = Project::new(&sandbox, "p", Form::Unpacked, &FILTER);
+    for ask in [Ask::Blame, Ask::Diff, Ask::Status] {
+        project.change();
+        let wrong = wrong_answer(&session, &project, ask, "README.md");
+        assert_eq!(sandbox.ran(), Vec::<String>::new(), "{ask:?}");
+        let wrong = wrong.expect("an error");
+        assert!(wrong.contains("GIT_CONFIG_COUNT"), "{ask:?}: {wrong}");
+        assert!(!wrong.contains("2.31"), "{ask:?}: {wrong}");
+    }
+}
