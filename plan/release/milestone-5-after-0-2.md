@@ -40,7 +40,7 @@ published moves on in the same way.
 * [x] [Asking git about a file runs nothing of the project's](milestone-5-after-0-2/git-runs-nothing-of-a-project.md) — 3 pts (found 2026-12-27 by the review of the story above; older, 0.2.0 has it; security: first of all; split roles)
 * [x] [An `.editorconfig` is matched in a time that its size bounds](milestone-5-after-0-2/editorconfig-in-bounded-time.md) — 3 pts (found 2026-12-27 by the same review; older, 0.2.0 has it; security; split roles)
 * [x] [`pathlamp <(command)` shows what the command prints](milestone-5-after-0-2/process-substitution-opens.md) — 5 pts (found 2026-12-26 by links-to-a-pipe; older; split roles)
-* [ ] [A `tags` file and the ignore files cost what they are worth](milestone-5-after-0-2/tags-and-ignores-in-bounds.md) — 5 pts (found 2026-12-27 by the review of the two before it; mostly older, 0.2.0 has it; security; after editorconfig-in-bounded-time; split roles)
+* [x] [A `tags` file and the ignore files cost what they are worth](milestone-5-after-0-2/tags-and-ignores-in-bounds.md) — 5 pts (found 2026-12-27 by the review of the two before it; mostly older, 0.2.0 has it; security; after editorconfig-in-bounded-time; split roles)
 * [ ] [A number range with very long numbers costs little](milestone-5-after-0-2/editorconfig-long-numbers.md) — 1 pts (found 2026-12-27 by the same review; security, small; split roles)
 * [ ] [A document that another program holds a lease on does not hold the viewer](milestone-5-after-0-2/leased-document-in-time.md) — 2 pts (found 2026-12-27 by the same review; older; split roles)
 * [ ] [A line that is not UTF-8 does not end an ignore file](milestone-5-after-0-2/ignore-line-not-utf8.md) — 1 pts (found 2026-12-27 by the same review; older; split roles)
