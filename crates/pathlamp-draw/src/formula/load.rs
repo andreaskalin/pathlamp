@@ -29,12 +29,11 @@ const BRACKETS: f64 = 400.0;
 /// The dashes of an em of a line.
 const DASHES: f64 = 1.25;
 
-/// The most parts of a symbol the font lacks, which is composed of lines, and of
-/// an arrow of a diagram.
+/// The most parts of a symbol the font lacks, which is composed of lines.
 const COMPOSED: f64 = 50.0;
 
 /// The kinds of node with a sign that is as high or as wide as what is in it.
-const STRETCHED: [&str; 8] = [
+const STRETCHED: [&str; 7] = [
     "accent",
     "arrow",
     "brace",
@@ -42,7 +41,6 @@ const STRETCHED: [&str; 8] = [
     "root",
     "stacked",
     "table",
-    "vertical-arrow",
 ];
 
 /// Whether the layout of `tree`, the JSON of a formula, may begin.
@@ -65,9 +63,6 @@ struct Load<'a> {
     /// The name read last, which the texts and numbers after it are of.
     name: &'a str,
     depth: f64,
-    /// The depths of the nodes around this one that make what is in them twice: a
-    /// diagram, for arrows as wide as their column, and `\vdotswithin`.
-    doubled: Vec<f64>,
     deepest: f64,
     nodes: f64,
     characters: f64,
@@ -75,10 +70,8 @@ struct Load<'a> {
     parts: f64,
     /// The nodes that are [`STRETCHED`], in the same way.
     stretched: f64,
-    /// The dashed lines, and the lines that are drawn in very short pieces, each
-    /// of which is looked for from the start of the line.
+    /// The dashed lines.
     dashed: f64,
-    curved: f64,
     /// The sum of all lengths, in em.
     lengths: f64,
     /// How many times larger a part may be drawn than it is.
@@ -86,11 +79,6 @@ struct Load<'a> {
 }
 
 impl<'a> Load<'a> {
-    /// How many times a node here is made.
-    fn made(&self) -> f64 {
-        self.depth * 2.0_f64.powi(self.doubled.len() as i32)
-    }
-
     /// Adds what `token` tells. An error as soon as it is known.
     fn add(&mut self, token: Token<'a>) -> Result<(), NotDrawn> {
         match token {
@@ -98,25 +86,11 @@ impl<'a> Load<'a> {
                 self.depth += 1.0;
                 self.deepest = self.deepest.max(self.depth);
                 self.nodes += 1.0;
-                self.parts += self.made();
-                // A size in parts of the box's own, which is not known.
-                if matches!(self.name, "width" | "height" | "depth") {
-                    self.larger = f64::INFINITY;
-                }
+                self.parts += self.depth;
             }
-            Token::Close => {
-                self.doubled.pop_if(|depth| *depth == self.depth);
-                self.depth -= 1.0;
-            }
-            Token::Name(name) => {
-                self.name = name;
-                match name {
-                    "from" => self.parts += COMPOSED * self.made(),
-                    "via" => self.curved += 1.0,
-                    _ => {}
-                }
-            }
-            Token::Text(text) => self.add_text(text)?,
+            Token::Close => self.depth -= 1.0,
+            Token::Name(name) => self.name = name,
+            Token::Text(text) => self.add_text(text),
             Token::Number(number) => self.add_number(number)?,
             Token::True if self.name == "dashed" => self.dashed += 1.0,
             Token::True => {}
@@ -127,32 +101,25 @@ impl<'a> Load<'a> {
         Ok(())
     }
 
-    fn add_text(&mut self, text: &str) -> Result<(), NotDrawn> {
+    fn add_text(&mut self, text: &str) {
         match (self.name, text) {
-            // Its labels are TeX that only the layout reads.
-            ("type", "chemistry") => return Err(NotDrawn::Invalid),
-            ("type", kind) if STRETCHED.contains(&kind) => self.stretched += self.made(),
-            ("shape", "diagram") | ("type", "vdots-within") => self.doubled.push(self.depth),
+            ("type", kind) if STRETCHED.contains(&kind) => self.stretched += self.depth,
             // The box round what is turned or circled is larger than it.
             ("type", "rotated") | ("shape", "circle" | "phase") => self.larger *= 1.5,
-            ("line", "dashed") => self.dashed += 1.0,
-            ("line", "dotted" | "squiggly") | ("side", "on") => self.curved += 1.0,
             ("name" | "value", text) => {
                 self.characters += text.len() as f64;
-                self.parts += self.made() * text.len() as f64;
+                self.parts += self.depth * text.len() as f64;
             }
             // The command of a sign that is composed.
-            (_, sign) if sign.starts_with('\\') => self.parts += COMPOSED * self.made(),
+            (_, sign) if sign.starts_with('\\') => self.parts += COMPOSED * self.depth,
             _ => {}
         }
-        Ok(())
     }
 
     fn add_number(&mut self, number: f64) -> Result<(), NotDrawn> {
         let number = number.abs();
         match self.name {
-            "em" | "width" | "height" | "depth" | "raise" | "thickness" | "padding" | "shift"
-            | "sag" => {
+            "em" | "width" | "height" | "raise" | "thickness" => {
                 if number > MAX_LENGTH {
                     return Err(NotDrawn::TooLarge);
                 }
@@ -174,12 +141,9 @@ impl<'a> Load<'a> {
 
     fn work(&self) -> f64 {
         let extent = self.extent();
-        // Nothing times an extent without end is nothing.
-        let pieces = |lines: f64, each: f64| if lines > 0.0 { lines * each } else { 0.0 };
         self.parts
-            + pieces(self.stretched, extent.min(BRACKETS))
-            + pieces(self.dashed * self.deepest, DASHES * extent)
-            + pieces(self.curved, 2.0 * extent * extent)
+            + self.stretched * extent.min(BRACKETS)
+            + self.dashed * self.deepest * DASHES * extent
     }
 }
 
