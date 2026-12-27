@@ -73,17 +73,6 @@ pub fn open(path: &Path) -> Result<File, Unread> {
     open_after(path, || ())
 }
 
-/// [`open`] for a caller that has just looked at `path` itself and found
-/// `looked`: the handle is looked at still.
-pub fn open_seen(path: &Path, looked: &Metadata) -> Result<File, Unread> {
-    is_regular(looked)?;
-    let file = imp::without_waiting(&mut OpenOptions::new())
-        .read(true)
-        .open(path)?;
-    is_regular(&file.metadata()?)?;
-    Ok(file)
-}
-
 /// The content of the regular file at `path`, symbolic links followed,
 /// when it has at most `most` bytes.
 pub fn read(path: &Path, most: u64) -> Result<Vec<u8>, Unread> {
@@ -95,18 +84,15 @@ pub fn look(path: &Path) -> Result<(), Unread> {
     is_regular(&std::fs::metadata(path)?)
 }
 
-/// Whether `path` leads to the device that is always empty (`/dev/null`),
-/// which people name to say that there is no file.
-pub fn is_null_device(path: &Path) -> bool {
-    imp::is_null_device(path)
-}
-
 /// [`open`], with `between` run after the first look.
 fn open_after(path: &Path, between: impl FnOnce()) -> Result<File, Unread> {
-    let looked = std::fs::metadata(path)?;
-    is_regular(&looked)?;
+    look(path)?;
     between();
-    open_seen(path, &looked)
+    let file = imp::without_waiting(&mut OpenOptions::new())
+        .read(true)
+        .open(path)?;
+    is_regular(&file.metadata()?)?;
+    Ok(file)
 }
 
 /// [`read`], with `between` run after the first look.
@@ -144,6 +130,23 @@ fn is_regular(metadata: &Metadata) -> Result<(), Unread> {
             None => Refusal::Other,
         }))
     }
+}
+
+/// [`open`] for a caller that has just looked at `path` itself and found
+/// `looked`: the handle is looked at still.
+pub fn open_seen(path: &Path, looked: &Metadata) -> Result<File, Unread> {
+    is_regular(looked)?;
+    let file = imp::without_waiting(&mut OpenOptions::new())
+        .read(true)
+        .open(path)?;
+    is_regular(&file.metadata()?)?;
+    Ok(file)
+}
+
+/// Whether `path` leads to the device that is always empty (`/dev/null`),
+/// which people name to say that there is no file.
+pub fn is_null_device(path: &Path) -> bool {
+    imp::is_null_device(path)
 }
 
 #[cfg(unix)]
