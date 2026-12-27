@@ -10,11 +10,13 @@
 //! * `counted`: how many rows are laid out, for a table and one of 8 times
 //!   the rows.
 //! * `far_down`: what a window far below the header shows and says of it.
+//! * `runs`: the column cursor over runs of records without text.
 
 mod counted;
 mod far_down;
 mod files;
 mod property;
+mod runs;
 
 use std::path::Path;
 use std::time::{Duration, Instant};

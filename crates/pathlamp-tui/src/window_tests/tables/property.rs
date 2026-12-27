@@ -317,7 +317,7 @@ fn alike(mut file: TableFile, opened: (Size, bool), steps: &[Step]) -> Result<()
 }
 
 /// `cases` cases, unless `PROPTEST_CASES` says otherwise.
-fn config(cases: u32) -> ProptestConfig {
+pub(super) fn config(cases: u32) -> ProptestConfig {
     let set = std::env::var("PROPTEST_CASES").ok();
     ProptestConfig {
         max_shrink_iters: 200,
