@@ -71,11 +71,37 @@ fn hostile() -> Vec<(&'static str, String)> {
                 "}".repeat(40)
             ),
         ),
+        // As many cells as a formula may have, within others.
         (
             "columns",
             format!(
-                r"\begin{{array}}{{*{{1000}}{{|c|}}}}{}\end{{array}}",
-                r"x\\".repeat(1_000)
+                r"{}\begin{{array}}{{*{{50}}{{|c|}}}}{}\end{{array}}{}",
+                r"\begin{cases}".repeat(25),
+                r"x\\".repeat(60),
+                r"\end{cases}".repeat(25)
+            ),
+        ),
+        // 2.2 s: each table by itself has few cells, but many lines.
+        (
+            "tables beside each other",
+            format!(
+                r"\def\p{{\begin{{array}}{{{}c}}{}\end{{array}}}}{}x{}{}",
+                "|".repeat(160),
+                r"\\".repeat(60),
+                r"\begin{pmatrix}".repeat(29),
+                r"\p".repeat(49),
+                r"\end{pmatrix}".repeat(29)
+            ),
+        ),
+        // 1.5 s: each is as high as the bracket.
+        (
+            "signs in the middle",
+            format!(
+                r"\def\p{{{}}}\def\q{{{}}}{}\left(\rule{{1em}}{{999em}}\q\right){}",
+                r"\middle|".repeat(20),
+                r"\p".repeat(115),
+                r"\begin{cases}".repeat(30),
+                r"\end{cases}".repeat(30)
             ),
         ),
         (
@@ -88,6 +114,7 @@ fn hostile() -> Vec<(&'static str, String)> {
 #[test]
 fn hostile_tex_is_answered_within_the_budget() {
     for (name, tex) in hostile() {
+        assert!(tex.len() <= MAX_TEX, "{name}: {} bytes", tex.len());
         let mut answer = None;
         let round = || {
             let (found, took) = thread_time::thread_time(|| formula_svg(&tex, true));

@@ -366,6 +366,21 @@ fn many_empty_cells_are_too_large() {
     assert_eq!(table(1_000, 1_000), Err(NotDrawn::TooLarge));
 }
 
+/// The lines between columns count too: each is drawn anew for each row.
+#[test]
+fn the_cells_of_all_tables_are_counted_together() {
+    let table = |lines: usize, rows: usize| {
+        let (lines, rows) = ("|".repeat(lines), r"\\".repeat(rows));
+        format!(r"\begin{{array}}{{{lines}c}}{rows}\end{{array}}")
+    };
+    let small = table(49, 19);
+    assert!(written(&small.repeat(10)).is_ok());
+    assert_eq!(written(&small.repeat(11)), Err(NotDrawn::TooLarge));
+    let nested = format!(r"\begin{{matrix}}{}\end{{matrix}}", small.repeat(10));
+    assert_eq!(written(&nested), Err(NotDrawn::TooLarge));
+    assert_eq!(written(&table(10_000, 0)), Err(NotDrawn::TooLarge));
+}
+
 #[test]
 fn chemistry_has_a_small_alphabet() {
     for tex in [

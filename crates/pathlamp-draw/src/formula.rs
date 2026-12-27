@@ -427,6 +427,18 @@ mod tests {
         assert_eq!(weighed(&(grown + r"\p\p\p\p\p")), Ok(()));
     }
 
+    /// It is as high as the brackets round it.
+    #[test]
+    fn a_sign_in_the_middle_weighs_as_a_bracket() {
+        let signs = |times: usize| {
+            let (open, close) = (r"\binom{".repeat(10), "}{x}".repeat(10));
+            let signs = r"\middle|".repeat(times);
+            format!(r"{open}\left(\rule{{1em}}{{999em}}{signs}\right){close}")
+        };
+        too_large(&signs(400));
+        assert_eq!(weighed(&signs(10)), Ok(()));
+    }
+
     #[test]
     fn a_length_over_the_longest_side_is_too_large() {
         for tex in [r"\rule{1em}{1001em}", r"\hspace{-10000000em}x"] {
