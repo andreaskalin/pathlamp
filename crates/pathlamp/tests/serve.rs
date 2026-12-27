@@ -164,6 +164,25 @@ fn a_headless_server_answers_rpc_ping_on_its_socket() {
     assert!(response.get("error").is_none(), "{response}");
 }
 
+/// Its status line is that of a screen nobody sees.
+#[test]
+fn a_settings_file_that_is_left_out_is_named_on_standard_error() {
+    let runtime = RuntimeDir::new();
+    let project = common::scratch("pl-srv-left-out-", "");
+    let settings = project.path().join(".editorconfig");
+    fs::write(&settings, vec![b'#'; (1 << 20) + 1]).unwrap();
+    let file = project.path().join("a.md");
+    fs::write(&file, "text\n").unwrap();
+    let server = Server::start(&runtime, "t1", "100x30");
+    let mut client = server.connect();
+    for _ in 0..2 {
+        client.result("doc.open", json!({ "path": file }));
+    }
+    let said = fs::read_to_string(runtime.0.path().join("t1.stderr")).unwrap();
+    let named = said.matches(settings.to_str().unwrap()).count();
+    assert_eq!(named, 1, "{said:?}");
+}
+
 #[test]
 fn sigterm_ends_the_server_with_status_0_and_removes_the_socket() {
     let runtime = RuntimeDir::new();
