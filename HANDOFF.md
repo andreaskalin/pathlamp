@@ -6,9 +6,9 @@ whole; it answers "status?".
 **Rules for this file.** Rewrite it at the end of every session, under 120 lines; never append.
 What a session did goes to `plan/journal.md`, one dated entry, newest first. Progress bars: `python3 plan/status.py`, never here.
 
-Updated 2026-12-26, night. **pathlamp 0.2.0 is on crates.io** (tag `v0.2.0`, `936a5e9e`). `main` is
+Updated 2026-12-27, night. **pathlamp 0.2.0 is on crates.io** (tag `v0.2.0`, `936a5e9e`). `main` is
 far ahead of it: the journal of 12-26 has what. The last full `ci`
-passed at `5278ce08`, which is `main` but for `plan/`. The branch
+passed at `b49e7230`, which is `main` but for `plan/`. The branch
 `file-links` is old and stays unmerged (windows-file-links waits for Andreas, P115).
 
 **Two sessions work here.** The other one has 0.4; its state is in
@@ -40,11 +40,9 @@ history, `main` merged in, `red` and full `ci`, merge, "Verified" paragraph, pus
 * **Phases 1 to 4 (0.2) are closed.** Phase 5 (0.3) has release 4 (installing without cargo), release 5
   (after 0.2.0; **new findings go there**) and term 6 (platforms) open.
 * **In progress, worktrees in `../pathlamp-wt/`:**
-  * `batch` (continued-without-a-stop, copy-refused-in-vte, table-measured-without-layout, and 0.4's fmt-in-parts): all done and
-    read; `red` proven but for 946a09c6 and 7c17a4d4; the `ci` runs. Then merge, tick, push, rebuild, the turn to the 0.4 session.
   * `further-rows` (further-rows-of-a-record): implemented and read, `main` merged in; an opus review is at work. Then
     `red` (55f26454 d427a483 e2f34858; the writer's are proven), `ci`, merge.
-  * `table-pieces` (table-rows-as-pieces, on top of `batch`): a test writer is at work.
+  * `table-pieces` (table-rows-as-pieces): a test writer is at work.
   * `pipes` (process-substitution-opens): an opus implementer is at work; then a review, `red`, `ci`.
   * No report from an agent? See `git log` and `git status` in its worktree, and start a new one on the story file.
 * **Ready to do, release 5:** large tables, in this order: large-tables-open,
@@ -57,7 +55,7 @@ history, `main` merged in, `red` and full `ci`, merge, "Verified" paragraph, pus
   undrawn-match-in-a-tall-row, empty-list-asks-its-project, history-pane-current-line, command-line-history-kept, tmux-buffer-left-behind, tab-selects-what-is-seen,
   copy-ends-with-the-whole-pair, record-leftovers, red-and-a-new-helper-file, page-down-in-a-large-markdown, switch-keeps-the-screen, prompt-over-a-record and filter-key-in-vi (last).
 * **Waiting for CI runs:** long-line-budgets-on-runners (five in a row, from the first run on
-  `main` after 2026-12-25); tags-hostile-on-runners (five in a row, from run 51637303209); daily-ci-only-after-a-change (one full run, one skipped);
+  `main` after 2026-12-25); tags-hostile-on-runners (five in a row, from run 51637303209); daily-ci-only-after-a-change (one full run, one skipped); continued-without-a-stop (a look in zellij: Andreas);
   stdin-pipe-test-macos (one on an arm64 Mac).
 * **For Andreas to try:** `untracked/demos-2026-12-26.md`, ten minutes. When it suits: codegraph on
   Windows (question 15 of code 3's notes).
