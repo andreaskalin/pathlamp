@@ -87,10 +87,10 @@ fn a_box_of_a_colour_that_nobody_knows_has_no_ground() {
     let letter = covered(&pixels(r"\text{x}", CELL, WIDE));
     for colour in UNKNOWN {
         let found = pixels(&format!(r"\colorbox{{{colour}}}{{x}}"), CELL, WIDE);
-        let ink = covered(&found);
+        let painted = covered(&found);
         assert!(
-            (ink / letter - 1.0).abs() < 0.05,
-            "{ink}, not {letter}: {colour}"
+            (painted / letter - 1.0).abs() < 0.05,
+            "{painted}, not {letter}: {colour}"
         );
         assert!(found.pixels.contains(&ink()), "{colour}");
     }
