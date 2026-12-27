@@ -193,10 +193,10 @@ fn padded(text: &str, size: usize) -> String {
 }
 
 #[test]
-fn a_file_just_over_1_mb_is_left_out_whole() {
+fn a_file_just_over_128_kib_is_left_out_whole() {
     let project = project();
     // The setting comes first: it does not hold either.
-    let text = settings(7) + &padded("", (1 << 20) + 1 - settings(7).len());
+    let text = settings(7) + &padded("", (128 << 10) + 1 - settings(7).len());
     project.write(FILES[0].0, &text);
     let (width, ended) = rendered(&project);
     assert_eq!(width, 5);
@@ -206,9 +206,9 @@ fn a_file_just_over_1_mb_is_left_out_whole() {
 // What stays as it is.
 
 #[test]
-fn guard_a_file_of_1_mb_is_read_to_its_end() {
+fn guard_a_file_of_128_kib_is_read_to_its_end() {
     let project = project();
-    project.write(FILES[0].0, &padded(&settings(7), 1_000_000));
+    project.write(FILES[0].0, &padded(&settings(7), 128 << 10));
     let (width, ended) = rendered(&project);
     assert_eq!((width, ended.stderr.as_str()), (7, ""));
 }

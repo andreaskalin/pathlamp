@@ -110,7 +110,7 @@ fn a_file_left_out_when_the_first_file_is_opened_is_named_until_the_next_key() {
     let (_temp, root) = project(&[".editorconfig"]);
     let mut viewer = viewer(&root);
     let message = format!(
-        ".editorconfig is left out: it is larger than 1048576 bytes ({})",
+        ".editorconfig is left out: it is larger than 131072 bytes ({})",
         root.display()
     );
     // The first frame, before the loop has turned.
