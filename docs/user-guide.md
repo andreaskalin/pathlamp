@@ -496,11 +496,14 @@ It is shown as it is written, in a colour of its own (the theme classes
 
 Prices and shell variables are left alone: `$5 and $10`, `$HOME/bin:$PATH`
 and `kill $$ and $$` have no formula. A dollar sign opens one only when no
-letter or digit is right before it, and closes one only when no letter, digit,
-`{` or `(` is right after it; Chinese, Japanese and Korean letters can stand
-on both sides. There is no blank just inside the dollar signs, but for `$$`
-that begin a line and end one. `\$` is always a dollar sign, and in code
-there are no formulas. `\(…\)` and `\[…\]` are not read.
+letter or digit is right before it, and closes one only when no letter,
+digit, `{` or `(` is right after it; Chinese, Japanese and Korean letters
+can stand on both sides. A sign in quotes or brackets, as in `"$@" or "$*"`
+and `($) and ($)`, is only a sign: a formula does not begin with `)`, `}` or
+a quote, nor end with `(`, `{` or `"` without a backslash. There is no blank
+just inside the dollar signs, but for `$$` that begin a line and end one.
+`\$` is always a dollar sign, and in code there are no formulas. `\(…\)` and
+`\[…\]` are not read.
 
 ## Markdown as it is written
 

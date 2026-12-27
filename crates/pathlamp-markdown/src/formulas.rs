@@ -809,6 +809,7 @@ impl<'t> Reader<'t> {
         let all = start..end;
         if within.is_empty()
             || blank_ends && !in_code && !(dollars == 2 && self.has_its_lines(&all))
+            || is_quoted(within)
             || !self.is_alone(&all)
             || (in_code || within.contains('`')) && self.is_after_fence(start)
         {
@@ -977,6 +978,21 @@ impl<'t> Reader<'t> {
             }
         }
     }
+}
+
+/// Whether `within`, the text between two marks, begins or ends as what is
+/// between two signs in quotes or brackets does: `"$@" or "$*"`, `($) and ($)`.
+fn is_quoted(within: &str) -> bool {
+    let mut before = within.chars();
+    let ends = match before.next_back() {
+        Some('(' | '{' | '"') => {
+            let escapes = before.rev().take_while(|&c| c == '\\').count();
+            escapes % 2 == 0
+        }
+        Some('\'') => before.next_back().is_some_and(char::is_whitespace),
+        _ => false,
+    };
+    ends || within.starts_with([')', '}', '"', '\''])
 }
 
 /// The length of the address that `text` starts with, by the parser itself: it
