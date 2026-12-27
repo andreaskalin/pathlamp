@@ -29,6 +29,14 @@ so that a formula can be drawn, and tested, without a terminal.
   by how deep they are); over the limit it is `too_large`, before `layout::compose_list`. It weighs what the macros became, however
   they are written. The number is chosen by measuring: hostile TeX within the second with room to spare, and no
   formula of 4 kB without macros refused that takes little time.
+* **Only plain macros are drawn** (2026-12-27, the orchestrator, after the implementation had begun). The reading is not bounded either: parts
+  that mathra reads on their own (`\substack`, `\text{$…$}`) escape its limit, and 500 bytes took 5 GB. To reckon every macro of TeX
+  beforehand is to write TeX again, and each odd one is a hole. So `\newcommand`, `\renewcommand`, `\providecommand`, `\def` and
+  `\DeclareMathOperator` are taken when they are plain: the name is a command written out and defined once, the body defines
+  nothing, uses only macros defined before it, and has each argument at most once. What such a formula grows to is a sum: its length, and for each use
+  of a macro the length of its body grown likewise; over a limit it is `too_large`. All other definitions (`\let`, `\edef`, environments, paired
+  delimiters), the commands of `physics` that fill a matrix (`\xmat`, `\dmat`, `\imat`, `\zmat` and their long names) and the structures of
+  `\chemfig` and `\schemestart`, whose labels are read in the layout, are `invalid`: the source is shown.
 * **Decided by the orchestrator, 2026-12-27:**
   * Hostile TeX is answered within 1 second, off the main loop, and not within 100 ms: that
     text took 145 ms in mathra alone, which cannot be stopped.
