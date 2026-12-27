@@ -21,7 +21,7 @@ pictures-in-the-viewer. At most two agents that build at a time, each with `-j 6
 cargo command at a time; no conclusion from a test of time under load.
 
 **Done for the patch 0.2.1:** branch `patch-021-markdown`, tip `4a557bd4`, given to the orchestrating session,
-which joins it to `release-0.2.1`, adds e4c0acec (CSV) and runs the `ci`. The branch and `../pathlamp-wt/patch-021`
+which has joined it to `release-0.2.1` with six commits more of table-of-missing-cells, and runs the `ci`. The branch and `../pathlamp-wt/patch-021`
 stay until 0.2.1 is published, without a build folder. A document whose tables miss more than 500,000 cells is
 shown whole as its source, with a notice: a longer mend that kept the table as a paragraph lost cells once and
 was given up for less code. At most 16 marks on a line, two columns of indent counting as one. `red` 16 of 16,
@@ -95,6 +95,9 @@ What was decided is in each story. If 0.4 is to be shorter, formula-in-a-paragra
 * What reviews have taught: no merge while one runs; a mend of a wait, a lock or a place
   is reviewed again; the tests of one story can hold the old rule of another, which
   shows only when they are run together.
+* A mend that is taken to a patch is taken with its whole story branch (`git log <merge>^1..<merge>^2`), or it
+  is said what is left out and why. Two commits of table-of-missing-cells went to 0.2.1 without the ones that let
+  a short row move sideways with its header; only the `ci` of the release found it.
 
 **Demos that wait for Andreas** (outside git, the orchestrating session has the list):
 larger arrows and the light theme; `=` and its memory; copying a diagram; a
