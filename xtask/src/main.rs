@@ -24,6 +24,7 @@ mod hostile_home;
 mod licences;
 mod mux;
 mod no_c;
+mod opened_files;
 mod publish;
 mod red;
 mod runner;
@@ -38,7 +39,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode, Stdio};
 use std::time::Duration;
 
-const USAGE: &str = "usage: xtask <fmt|clippy|windows-lint|mac-lint|test|temp-grep|canonicalize-grep|deny|no-c|rust-version|third-party|publish-metadata|scripts|docs|ci> \
+const USAGE: &str = "usage: xtask <fmt|clippy|windows-lint|mac-lint|test|temp-grep|canonicalize-grep|opened-files|deny|no-c|rust-version|third-party|publish-metadata|scripts|docs|ci> \
      [--target <triple>] [--features <name,...>] [--no-default-features] [--root <dir>] [--deny-checks <check,...>] \
      [--bin <pathlamp>] [--script-timeout <secs>] [--check (docs)] [--affected <range> (ci)]\n       \
      xtask stress [--runs <N>] [--packages <name,...>] [--features <name,...>] [--root <dir>]\n       \
@@ -65,7 +66,7 @@ const STRESS_PACKAGES: [&str; 7] = [
 ];
 
 /// Sub-tasks in the order `ci` runs them.
-const CI_ORDER: [&str; 14] = [
+const CI_ORDER: [&str; 15] = [
     "fmt",
     "clippy",
     "windows-lint",
@@ -73,6 +74,7 @@ const CI_ORDER: [&str; 14] = [
     "test",
     "temp-grep",
     "canonicalize-grep",
+    "opened-files",
     "deny",
     "no-c",
     "rust-version",
@@ -156,8 +158,8 @@ fn main() -> ExitCode {
             .ok_or_else(|| task.clone()),
         "mux-smoke" => mux::run(&options).then_some(()).ok_or_else(|| task.clone()),
         "fmt" | "clippy" | "windows-lint" | "mac-lint" | "test" | "temp-grep"
-        | "canonicalize-grep" | "deny" | "no-c" | "rust-version" | "third-party"
-        | "publish-metadata" | "scripts" | "docs" => run_named(&task, &options),
+        | "canonicalize-grep" | "opened-files" | "deny" | "no-c" | "rust-version"
+        | "third-party" | "publish-metadata" | "scripts" | "docs" => run_named(&task, &options),
         _ => {
             eprintln!("unknown sub-command `{task}`\n{USAGE}");
             return ExitCode::FAILURE;
@@ -335,6 +337,7 @@ fn run_named(name: &str, options: &Options) -> Result<(), String> {
         "test" => cargo(options, &["fetch", "--locked"], false) && test(options),
         "temp-grep" => temp_grep(options),
         "canonicalize-grep" => canonicalize_grep(options),
+        "opened-files" => opened_files(options),
         "deny" => deny(options),
         "no-c" => no_c(options),
         "rust-version" => rust_version(options),
@@ -636,6 +639,16 @@ fn temp_grep(options: &Options) -> bool {
 
 fn canonicalize_grep(options: &Options) -> bool {
     match canonicalize_grep::check(&options.root) {
+        Ok(()) => true,
+        Err(problems) => {
+            eprintln!("{problems}");
+            false
+        }
+    }
+}
+
+fn opened_files(options: &Options) -> bool {
+    match opened_files::check(&options.root) {
         Ok(()) => true,
         Err(problems) => {
             eprintln!("{problems}");
