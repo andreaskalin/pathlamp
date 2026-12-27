@@ -6,71 +6,67 @@ so that I can read it without translating the markup in my head.
 
 ## Refinement
 
-* Second in the order of wishes: one of Andreas's projects needs it. The
-  first story that puts a picture on the screen, so it builds what the
-  later ones use: room in the layout, and the client that fills it.
-* `pathlamp-draw` turns TeX into an SVG with `mathra` 1.12, strict mode,
-  and the SVG into a bitmap with `resvg`, without its text feature. Both
-  of resvg's ways to open other files are switched off.
-* A `$$…$$` right under a line of text, with no empty line between, is a `math`
-  span of that paragraph and not a block (formulas-in-the-model). It stands on
-  lines of its own, and is common: it is drawn here as a block is. A formula may
-  be empty (`$$ $$`): it shows as it is written.
-* Limits, since mathra has none on these: 4 kB of source, a bitmap no
-  larger than 4096 × 4096 pixels. The TeX size follows the cell height.
-* The formula is drawn in the theme's text colour on nothing, and drawn
-  again when the theme changes.
-* Layout is given the size in cells and reserves empty rows. Its result
-  says where each picture lies. A formula wider than the text is scaled
-  down to it, but not below half size: then the source is shown.
-* The client places what is inside the document area. It cuts a picture
-  at the edges of the area, at an open pane and round an overlay (prompt,
-  help, finder).
-* The cursor steps over a drawn block as one row; `=` shows the source.
-* **Where no picture can be shown, and in the source view, the TeX has
-  LaTeX's syntax colours** (Andreas, 2026-12-26).
-* **Licences** (P120). mathra 1.12.0 embeds a subset of STIX Two Math under
-  OFL-1.1. That licence allows a font to be bundled with software, on
-  these terms: its copyright notice and licence text come with every
-  copy, the font is not sold by itself, it stays under OFL, and a changed
-  one does not use the reserved name ("TM Math"; the subset has no name
-  in its name table). Read in the package 2026-12-26:
-  * The exception in `deny.toml` is for `mathra` by name, not for OFL.
-  * The font's licence lies in `fonts/`, not at the top of the package,
-    and the package has **no text of its own MIT or Apache licence**. Both
-    must be in `--acknowledgements`; the second is taken from its
-    repository.
-  * Its features `latin-modern` and `emoji` stay off: other fonts, with
-    licences of their own.
-* **Contract (the orchestrator, before dispatch):** pictures in the
-  layout options and result; `doc.draw … as=svg`; the cargo feature
-  `pictures`, on by default.
+* Second in the order of wishes: one of Andreas's projects needs it.
+* **Split on 2026-12-27** after a study: it was 8 points and is seven stories, 28 points. This one joins the
+  others: the view knows whether pictures work, the size of a cell and the colour, asks the core for formulas,
+  and shows them. **The first picture a reader sees.**
+* ⚠️ Andreas looks at it in his own kitty and zellij: the size and look of the letters, flicker while scrolling,
+  and whether the cell written again after 100 ms is needed (picture-output).
+* Which formulas: a `$$…$$` block and a `math` fence. A `$$…$$` within a paragraph is formula-in-a-paragraph, one within
+  a line inline-formulas. An empty formula shows as it is written.
+* **Decided by the orchestrator, 2026-12-27:**
+  * **The ink is the terminal's own text colour**, asked for with OSC 10. The themes give
+    `math.block` a named colour, `white` or `black`, and what that looks like the terminal decides. An RGB colour in a
+    theme is used as it is. With no answer: a light grey on a dark background, a dark one on a light.
+  * While a new picture is made, after another theme or font size, the room is **empty** if its size in cells
+    is the same, else the source is shown. Never an old picture in a wrong colour.
+  * **No new option:** `view.draw` is the switch. One for pictures belongs to images-in-the-terminal.
+* **Contract** (the orchestrator, before the tests):
+  * `docs/architecture.md`, Terminal: "Pictures are made for the size of a cell and for a colour. With another of either,
+    the old ones are not shown. The default foreground colour is asked for with the background (OSC 10): it is
+    a formula's ink where the theme gives none or a named colour; with no answer it is a grey that suits the
+    background."
+  * `view.draw`, its text in `pathlamp-config`: "Draw the diagrams of a markdown file as text, and its formulas as
+    pictures where the terminal can show them. …"
+
+Traps:
+
+* **The terminal's answers come after the first frame**, as a `view.redraw` (`Input::CapsChanged` in the viewer's
+  `input.rs`), which goes through `FrontEnd::resize` and there asks for drawings. But the client takes the new
+  capabilities, and the theme for a new background, only in `present`, after that. So the turn of the answer would ask as
+  if there were no pictures, and nothing asks again before a key. Take them first.
+* After a resize the frame comes before the new size of a cell. The engine leaves out a picture of the old size only
+  when it is not whole cells, so by luck it may show it: key them by cell size.
+* `Paced` in `drawings.rs`: drawings are taken and started once a turn.
+* A `Picture` is made once for a bitmap and kept, or each frame sends it again: the core gives a PNG, since it
+  does not know `pathlamp-term`; the viewer keeps the pictures made of them.
+* OSC 10 is there as a `Query` and in the report, but not in the standard batch: tests on the batch's bytes change.
+  Through zellij colour answers are not fenced by DA1, so it may come late.
 
 ## Acceptance criteria
 
-- [ ] `doc.draw as=svg` of a fraction, roots, a matrix, aligned equations,
-      sums, cases and `\ce` returns an SVG that holds no text element and
-      no reference to a file or address.
-- [ ] Wrong, unknown, endless and oversized TeX returns a reason within
-      100 ms and shows its source (property test: never a panic).
-- [ ] In a terminal with pictures the formula takes its rows and the bytes
-      place it there; without them the source is shown.
-- [ ] Scrolled half out at the top and at the bottom, beside an open pane
-      and under the prompt, no part of the picture is placed outside its
-      room (property test over scroll positions and overlays).
-- [ ] After a resize, a new cell size or a new theme the old picture is
-      gone and the new one has the right size and colour.
-- [ ] `--acknowledgements` holds the STIX copyright notice, the whole OFL-1.1
-      and mathra's own licence with its copyright line; a test looks for
-      them.
-- [ ] A formula that is not drawn has LaTeX's syntax colours.
-- [ ] The build with `--no-default-features` has no picture crate.
+- [ ] In a terminal with pictures a formula takes its rows and the bytes place it there. Without them, in tmux, with
+      `view.draw` false and with `--no-default-features` its source is shown, and no formula is drawn in vain.
+- [ ] The first frame does not wait: it has the source, and the formulas come after the terminal has answered, without a
+      key, the text at the top of the screen in its place (PTY).
+- [ ] Property, over scroll positions, panes, prompt, finder and help: no part of a picture is placed outside its room.
+- [ ] After a resize, a new cell size, a new theme, and Ctrl-Z with `fg`, the old picture is gone and the new one has the
+      right size and colour (PTY).
+- [ ] A reload while a formula is on its way never shows the old one in the new text.
+- [ ] Of three formulas on the screen, two of them the same, two pictures are sent.
+- [ ] A document of 200 formulas shows its first frame as soon as one without (a budget test); scrolling sends only
+      those that came on the screen.
+- [ ] The help, a list of results and another document, and back: each shows its own pictures only.
+- [ ] The user guide says where formulas are drawn, and what `=` and `view.draw` do.
 
 ## Execution notes
 
-* **Crates:** pathlamp-draw, pathlamp-layout, pathlamp-core,
-  pathlamp-tui, pathlamp (the feature).
-* **Depends on:** picture-output, formulas-in-the-model, mermaid-source.
-* **Commands:** `doc.draw` (adds `as=svg`).
-* **Split roles** (P100).
+* **Crates:** pathlamp-tui, pathlamp-term (the question), pathlamp-core, pathlamp-config.
+* **Depends on:** pictures-in-the-viewer, room-for-pictures, formula-bitmaps.
+* **Commands:** none new.
+* **Points:** 4.
+* **Split roles** (P100). **Stress.** An opus review with random walks. Before the merge a look in kitty and zellij under
+  Xvfb: size, sharpness and colour in both themes; half out at both ends; prompt, finder and pane over it; selection;
+  a new font size; Ctrl-Z; quit.
+* **Demo** for Andreas: a page of formulas, one with 200, some in lists and quotes.
 * **Model:** opus.

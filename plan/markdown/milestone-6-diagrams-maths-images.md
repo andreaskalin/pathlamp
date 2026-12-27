@@ -29,8 +29,10 @@ pane, press Ctrl-Z and quit, and nothing is left on the screen.
 * Fonts and young libraries are allowed on the terms of P120.
 * ⚠️ Andreas: the first publish of `pathlamp-draw` is by hand, before the
   first release that has it (diagram-text-crate).
-* ⚠️ In picture-output Andreas looks at the result in his real chain: the
-  study saw only a kitty without a real screen.
+* ⚠️ In mathematics Andreas looks at the first picture in his real chain: the
+  studies saw only a kitty without a real screen.
+* ⚠️ formula-svg waits for Andreas: may a library whose author has stopped
+  (`ttf-parser`, inside mathra) be excepted in `cargo deny`?
 
 ## Stories
 
@@ -46,9 +48,15 @@ pane, press Ctrl-Z and quit, and nothing is left on the screen.
 * [x] [pathlamp knows whether the terminal shows pictures](milestone-6-diagrams-maths-images/picture-capability.md) — 3 pts
 * [x] [The terminal crate sends, places and removes pictures](milestone-6-diagrams-maths-images/picture-output.md) — 5 pts
 * [ ] [Formulas are known as formulas](milestone-6-diagrams-maths-images/formulas-in-the-model.md) — 5 pts
-* [ ] [Block formulas are drawn](milestone-6-diagrams-maths-images/mathematics.md) — 8 pts
+* [ ] [TeX has its colours](milestone-6-diagrams-maths-images/tex-colours.md) — 3 pts
+* [ ] [The viewer can put a picture on the screen](milestone-6-diagrams-maths-images/pictures-in-the-viewer.md) — 5 pts
+* [ ] [A picture has its room in the document](milestone-6-diagrams-maths-images/room-for-pictures.md) — 5 pts
+* [ ] [A formula becomes an SVG](milestone-6-diagrams-maths-images/formula-svg.md) — 4 pts
+* [ ] [Formulas become bitmaps, off the main loop](milestone-6-diagrams-maths-images/formula-bitmaps.md) — 4 pts
+* [ ] [Block formulas are drawn](milestone-6-diagrams-maths-images/mathematics.md) — 4 pts
+* [ ] [A formula on lines of its own in a paragraph is drawn](milestone-6-diagrams-maths-images/formula-in-a-paragraph.md) — 3 pts
 * [ ] [Formulas within a line are drawn](milestone-6-diagrams-maths-images/inline-formulas.md) — 5 pts
 * [ ] [Images are shown where the terminal can](milestone-6-diagrams-maths-images/images-in-the-terminal.md) — 5 pts
 * [ ] [Mermaid diagrams are drawn as pictures where the terminal can](milestone-6-diagrams-maths-images/mermaid-as-pictures.md) — 8 pts
 
-Total: 72 pts
+Total: 92 pts
