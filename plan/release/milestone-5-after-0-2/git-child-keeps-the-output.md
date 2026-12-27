@@ -18,11 +18,15 @@ so that something it started cannot hold my question.
 
 ## Acceptance criteria
 
-- [ ] A job whose git has ended can be cancelled while something else has its output open.
-- [ ] It ends by itself within some seconds, with what git wrote.
-- [ ] A user command that starts a program and leaves it behind on purpose is as before.
+- [x] A job whose git has ended can be cancelled while something else has its output open.
+- [x] It ends by itself within some seconds, with what git wrote.
+- [x] A user command that starts a program and leaves it behind on purpose is as before.
 
 ## Execution notes
 
 * **Crates:** pathlamp-platform, pathlamp-core. **Split roles** (P100). After git-waits-on-a-pipe.
 * **Points:** 1. **Model:** opus.
+
+**Verified 2026-12-27:** 1 red commit proven (3 tests), and an opus review: 240 git jobs in one viewer, 50 MB of output, ends and stops within the two seconds. git's exit status is asked for last, so the number
+of its group is no other's as long as something may be signalled. When pathlamp ends within the two seconds, a program that ignores the request stays; Windows ends none. On macOS `waitid` with `WNOWAIT` is
+new and has only been compiled: the job `macos` tells. Full `ci` of the five joined (dff70d5a): passed, 13,034 tests.

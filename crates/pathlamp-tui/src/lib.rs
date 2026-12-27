@@ -21,6 +21,8 @@
 //!   how the place was found.
 //! * `user_output`: tells in the status line what a finished user command
 //!   or hook said.
+//! * `failed_jobs`: tells in the status line why a job that the reader
+//!   started has failed.
 //! * `marks`: the change marks in the gutter of a file's view, from the
 //!   core's `git.marks` jobs.
 //! * `link`: link focus, `view.goto target=link` and `view.follow`.
@@ -74,6 +76,7 @@ mod dir_pane;
 mod drawings;
 mod entries;
 mod external;
+mod failed_jobs;
 mod following;
 mod format;
 pub mod front_end;

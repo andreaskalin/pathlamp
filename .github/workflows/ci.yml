@@ -39,9 +39,11 @@ defaults:
 
 env:
   # The shared runners of the earlier CI ran out of disk (pipelines 9
-  # and 10): no incremental caches, and line tables only in test binaries.
+  # and 10), and GitHub's did on 2026-12-27 with 1,112 test programs: no
+  # incremental caches, and no debug information or symbols in them.
   CARGO_INCREMENTAL: "0"
-  CARGO_PROFILE_DEV_DEBUG: "line-tables-only"
+  CARGO_PROFILE_DEV_DEBUG: "0"
+  CARGO_PROFILE_TEST_STRIP: "symbols"
 
 # A job that hangs is ended after 75 minutes, the one on an Intel Mac after
 # 120; the slowest of the others took 29 on 2026-12-20. `publish` has no such limit: crates.io may make the first one
@@ -105,7 +107,18 @@ jobs:
     container:
       image: rust:1
       options: --init
+      # What the runner has installed and no job here uses takes the room that
+      # the test programs need: the first step empties it.
+      volumes:
+        - /usr/local/lib/android:/runner/android
+        - /usr/share/dotnet:/runner/dotnet
+        - /usr/share/swift:/runner/swift
+        - /usr/local/.ghcup:/runner/ghcup
+        - /opt/hostedtoolcache:/runner/toolcache
     steps:
+      - run: |
+          if [ -d /runner ]; then find /runner -mindepth 2 -delete; fi
+          df -h .
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -123,6 +136,7 @@ jobs:
       - run: cargo xtask ci
       # The smoke the Windows job runs, here against the binary `ci` built.
       - run: cargo xtask smoke
+      - run: df -h .
 
   # The same checks as linux-glibc, on the static musl target, so every
   # push builds the grammars (a default feature) on musl: their build
@@ -135,7 +149,18 @@ jobs:
     container:
       image: rust:1
       options: --init
+      # What the runner has installed and no job here uses takes the room that
+      # the test programs need: the first step empties it.
+      volumes:
+        - /usr/local/lib/android:/runner/android
+        - /usr/share/dotnet:/runner/dotnet
+        - /usr/share/swift:/runner/swift
+        - /usr/local/.ghcup:/runner/ghcup
+        - /opt/hostedtoolcache:/runner/toolcache
     steps:
+      - run: |
+          if [ -d /runner ]; then find /runner -mindepth 2 -delete; fi
+          df -h .
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -149,6 +174,7 @@ jobs:
       - run: apt-get update -qq && apt-get install -y -qq musl-tools
       - run: cargo install --locked cargo-deny
       - run: cargo xtask ci --target x86_64-unknown-linux-musl
+      - run: df -h .
 
   # The suite without default features: no tree-sitter, and no C in the
   # build (the no-C check of `ci` reads that graph in every job).
@@ -160,7 +186,18 @@ jobs:
     container:
       image: rust:1
       options: --init
+      # What the runner has installed and no job here uses takes the room that
+      # the test programs need: the first step empties it.
+      volumes:
+        - /usr/local/lib/android:/runner/android
+        - /usr/share/dotnet:/runner/dotnet
+        - /usr/share/swift:/runner/swift
+        - /usr/local/.ghcup:/runner/ghcup
+        - /opt/hostedtoolcache:/runner/toolcache
     steps:
+      - run: |
+          if [ -d /runner ]; then find /runner -mindepth 2 -delete; fi
+          df -h .
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -173,6 +210,7 @@ jobs:
       - run: apt-get update -qq && apt-get install -y -qq jq
       - run: cargo install --locked cargo-deny
       - run: cargo xtask ci --no-default-features
+      - run: df -h .
 
   publish-check:
     needs: gate
@@ -288,6 +326,7 @@ jobs:
       - run: command -v jq || { sudo apt-get update -qq && sudo apt-get install -y -qq jq; }
       - run: cargo install --locked cargo-deny
       - run: cargo xtask ci
+      - run: df -h .
 
   # The Mac a publish waits for. GitHub had almost no arm64 Mac to give from
   # 2026-12-22 on, and an Intel one each time (P112). It is slow: 63 to 70

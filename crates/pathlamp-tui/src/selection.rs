@@ -72,7 +72,9 @@
 //! that text sanitised, as `doc.text` returns it for the range
 //! ([`range_text`]): the offsets are the source's, and a control or bidi
 //! character in the range comes back as its visible replacement, since a
-//! selection's text is pasted into shells and editors.
+//! selection's text is pasted into shells and editors. The byte order
+//! mark a file starts with is no part of its text, wherever it goes
+//! ([`DocView::file_mark_len`]); a selection of nothing else is none.
 
 use std::cell::OnceCell;
 use std::ops::Range;
@@ -82,6 +84,7 @@ use pathlamp_core::command::{
     CommandSpec, Context, Empty, Error, Layer, NoParams, RegisterError, Registry, Stability,
 };
 use pathlamp_layout::{Cell, Layout};
+use pathlamp_text::byte_order_mark_len;
 use ratatui::buffer::Buffer;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -692,13 +695,26 @@ impl DocView {
         self.selection.as_ref().map(|selection| selection.mode)
     }
 
+    /// How many bytes at the start of `range` are the file's byte order
+    /// mark, which is left out of the text that is copied: 0 for a range
+    /// that starts further in, where a U+FEFF is text.
+    pub(crate) fn file_mark_len(&self, range: &Range<usize>) -> usize {
+        match &self.text {
+            Some(source) if range.start == 0 => byte_order_mark_len(source.text()).min(range.end),
+            _ => 0,
+        }
+    }
+
     /// The source range selected, if there is a selection. One by rows
-    /// that covers nothing, because all its rows are spacers, is none.
+    /// that covers nothing, because all its rows are spacers, is none, as
+    /// is one of the file's byte order mark alone.
     pub(crate) fn selected(&self) -> Option<Range<usize>> {
         let selection = self.selection.as_ref()?;
         let source = self.text.as_ref()?;
         let range = self.range_of(source, selection, self.free(selection));
-        (selection.mode == Mode::Char || !range.is_empty()).then_some(range)
+        let mark_alone = !range.is_empty() && self.file_mark_len(&range) == range.len();
+        let nothing = mark_alone || (selection.mode == Mode::Line && range.is_empty());
+        (!nothing).then_some(range)
     }
 
     /// The source range between the ends of the selection: what `sel.set`
@@ -865,7 +881,8 @@ pub(crate) enum Shown {
 }
 
 /// The sanitised text of the source `range` of a shown document: what
-/// `doc.text` returns for it. The session's current document is asked
+/// `doc.text` returns for it, without the file's byte order mark
+/// ([`DocView::file_mark_len`]). The session's current document is asked
 /// for by no path, so that the text is the one the view was laid out
 /// from; the area's document while the directory pane shows the current
 /// one is asked for by its path.
@@ -876,8 +893,13 @@ pub(crate) fn range_text(
 ) -> Result<String, Error> {
     let view = context.state_mut();
     let current = matches!(shown, Shown::Active) || std::ptr::eq(view.active(), view.area());
+    let of = match shown {
+        Shown::Area => view.area(),
+        Shown::Active => view.active(),
+    };
+    let start = range.start + of.file_mark_len(range);
     let mut params = json!({
-        "range": { "start": { "offset": range.start }, "end": { "offset": range.end } },
+        "range": { "start": { "offset": start }, "end": { "offset": range.end } },
     });
     if !current {
         params["path"] = json!(view.area().path.clone().ok_or_else(no_document)?);
@@ -1066,12 +1088,14 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              text of the range (gutters, line numbers and frames are not \
              part of it), sanitised as `doc.text` returns it for that \
              range: the offsets are the source's, a control or bidi \
-             character is its visible replacement; in the record view the \
+             character is its visible replacement, and the byte order mark \
+             a file starts with is left out; in the record view the \
              values' parts, one per line, as `sel.start` says. A selection \
              that has any of the source of a block shown as a drawing \
              (`view.draw`) has the block's whole source, fences included, \
              and by lines the whole lines it is on. Error 1002 \
-             (sel.none) without a selection.",
+             (sel.none) without a selection, or with one of that mark \
+             alone.",
         ),
         |context: &mut Context<'_, ViewState>, _: NoParams| {
             let area = shown(context.state_mut())?;
