@@ -365,6 +365,11 @@ impl Terminal {
         if payload.len() > 4096 {
             self.fault(format!("a chunk of {} bytes: {control}", payload.len()));
         }
+        if keys.get("a") == Some(&"q") && self.transfer.is_none() {
+            // The question whether pictures are shown, which shows none and
+            // is to be answered.
+            return;
+        }
         let goes_on = keys.keys().all(|key| ["m", "q"].contains(key));
         match (self.transfer.take(), goes_on) {
             (Some(transfer), true) => return self.chunk(transfer, &control, &keys, payload),
