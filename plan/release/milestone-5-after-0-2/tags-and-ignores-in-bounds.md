@@ -55,7 +55,7 @@ so that nothing in a project can hold pathlamp, take its memory or turn off the 
   loop in a debug build. There is no test for it. Proposed: a limit on the bytes of one look-up, such as 32 MiB, with
   the message.
 * **To settle: `fs.list` with `ignore=true`** answers on the main loop and reads the ignore files there. With the limits
-  it costs up to 0.2 s for the rules and 2 ms for each name at the worst.
+  it costs up to 0.5 s for the rules and mostly under 2 ms for each name, in a release build.
 * `hash_of_file` in `crates/pathlamp-fs/src/watch.rs`, the other place that reads without a limit, is for documents that
   the reader opened. It can take all memory when such a file has grown or been exchanged since; the reload that
   follows reads it whole as well. The hash needs no more than a block at a time.
