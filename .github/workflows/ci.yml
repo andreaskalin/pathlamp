@@ -136,6 +136,7 @@ jobs:
       - run: cargo xtask ci
       # The smoke the Windows job runs, here against the binary `ci` built.
       - run: cargo xtask smoke
+      - run: df -h .
 
   # The same checks as linux-glibc, on the static musl target, so every
   # push builds the grammars (a default feature) on musl: their build
@@ -173,6 +174,7 @@ jobs:
       - run: apt-get update -qq && apt-get install -y -qq musl-tools
       - run: cargo install --locked cargo-deny
       - run: cargo xtask ci --target x86_64-unknown-linux-musl
+      - run: df -h .
 
   # The suite without default features: no tree-sitter, and no C in the
   # build (the no-C check of `ci` reads that graph in every job).
@@ -208,6 +210,7 @@ jobs:
       - run: apt-get update -qq && apt-get install -y -qq jq
       - run: cargo install --locked cargo-deny
       - run: cargo xtask ci --no-default-features
+      - run: df -h .
 
   publish-check:
     needs: gate
@@ -323,6 +326,7 @@ jobs:
       - run: command -v jq || { sudo apt-get update -qq && sudo apt-get install -y -qq jq; }
       - run: cargo install --locked cargo-deny
       - run: cargo xtask ci
+      - run: df -h .
 
   # The Mac a publish waits for. GitHub had almost no arm64 Mac to give from
   # 2026-12-22 on, and an Intel one each time (P112). It is slow: 63 to 70
