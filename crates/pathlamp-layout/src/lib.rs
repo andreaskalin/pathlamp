@@ -143,7 +143,7 @@ pub use parts::layout_in_parts;
 /// A run's [`Run::style`], the model's span style.
 pub use pathlamp_model::SpanStyle;
 pub use pieces::{
-    PIECE_BYTES, Piece, Pieces, heights_pieces, layout_pieces, measure_laid_out, pieces,
+    FirstRow, PIECE_BYTES, Piece, Pieces, heights_pieces, layout_pieces, measure_laid_out, pieces,
     pieces_with_tables,
 };
 pub use plain::{plain_lines, render_plain};
