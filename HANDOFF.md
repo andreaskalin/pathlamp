@@ -52,10 +52,12 @@ history, `main` merged in, `red` and full `ci`, merge, "Verified" paragraph, pus
 * **In progress, worktrees in `../pathlamp-wt/`:**
   * `search-far-hit` (search-shows-a-far-hit): tests written, some never compiled; the test writer compiles, sees red and commits. All
     questions are settled in the story. Its prototype (`~/.claude/jobs/73a2bd37/tmp/far-hit/prototype.patch`) is throwaway. Then `red`, an implementer, an opus review.
+  * `runner-disk` (suite-fits-the-runners-disk): built, xtask's tests pass; goes into the next full `ci`, then waits for a run on GitHub.
+  * `wide-cell` (wide-cell-beside-many-columns): a test writer measures first whether the story is still worth it.
   * A mutation test of pathlamp-term, stopped now, in `mutants`: `untracked/mutants-2026-12-27-term/run.sh`, 14 parts, `progress.txt`; make a file
     `stop` there before a `ci` or a series of `red`, wait for the part to end, and start it again after.
   * No report from an agent? See `git log` and `git status` in its worktree, and start a new one on the story file.
-* **Ready to do, release 5:** suite-fits-the-runners-disk (Linux red in CI; the orchestrating session sends numbers; with the first push), wide-cell-beside-many-columns, kept-lines-are-moved, git-child-keeps-the-output (settled), first-line-copied-without-its-mark, failed-git-job-says-so, interrupt-gives-the-terminal-back, document-shared-with-the-view, large-file-parsed-beside-the-loop (contracts to settle), code-spans-after-an-open-one;
+* **Ready to do, release 5:** kept-lines-are-moved, git-child-keeps-the-output (settled), first-line-copied-without-its-mark, failed-git-job-says-so, interrupt-gives-the-terminal-back, document-shared-with-the-view, large-file-parsed-beside-the-loop (contracts to settle), code-spans-after-an-open-one;
   long-list-measured, two-letter-hint-cut,
   blank-past-column-65535 (probably mended by wrap-off-in-results: test it),
   code-span-places-crlf, back-to-the-row-in-a-changed-file,
