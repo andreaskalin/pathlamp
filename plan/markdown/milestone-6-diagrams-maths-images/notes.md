@@ -36,9 +36,11 @@ under Xvfb by the orchestrator; `red`, `ci`, **stress**, merge.
 session on 2026-12-27), `../pathlamp-wt/parser-net`, from `main`. A line of markdown makes
 comrak 1.4 panic, which ends the viewer. 0.2.0 (comrak 0.55) does not have that fault. Since
 06:47 an opus agent studies both versions with random texts and deep nesting
-(`../pathlamp-wt/v020` is the tag), and then writes the tests. The net and the mend of the
-cause are separate commits. **For the patch 0.2.1:** not decided yet; if the net is
-wanted there, its commits are listed here. No report to comrak's author before 0.2.1 is
+(`../pathlamp-wt/v020` is the tag), and then writes the tests. **Nothing of it
+goes into the patch 0.2.1** (studied: 0.2.0 has no such panic). What 0.2.0 has instead, and
+`main` not: a small table with a wide header takes gigabytes (mended on `main` by
+table-of-missing-cells), and a line of 300 kB of `>` takes minutes (mended by comrak 1); the
+orchestrating session decides who patches these. No report to comrak's author before 0.2.1 is
 published and Andreas has said yes.
 
 **Next, in order** (dependencies allow it, and the first three wait for no answer): tex-colours,
