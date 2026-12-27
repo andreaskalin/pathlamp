@@ -50,3 +50,17 @@ fn a_fraction_in_eqnarray_is_as_large_as_in_a_formula() {
         format!(r"\begin{{eqnarray}}{fraction}&=&{fraction}\\&=&{fraction}\end{{eqnarray}}");
     near(wide(rules(&table)), alone);
 }
+
+#[test]
+fn a_length_after_a_row_moves_the_next_one_down() {
+    let apart = |length: &str| {
+        let rule = r"\rule{1em}{1em}";
+        let found = rules(&format!(
+            r"\begin{{matrix}}{rule}\\{length}{rule}\end{{matrix}}"
+        ));
+        found[1].bottom - found[0].bottom
+    };
+    near(apart(""), 1.36);
+    near(apart("[1em]"), 2.36);
+    near(apart("[-1em]"), 1.36);
+}

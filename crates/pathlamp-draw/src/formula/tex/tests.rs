@@ -49,7 +49,7 @@ pub(in crate::formula) fn samples(argument: Argument) -> impl Iterator<Item = St
     let environments = list::environments().map(move |(name, kind)| {
         let given = match kind {
             Environment::Pairs => "{1}",
-            Environment::Columns => "{|c@{=}:}",
+            Environment::Columns => "{|c@{=}:*{2}{c|}}",
             Environment::Matrix => "[r]",
             _ => "",
         };
@@ -73,7 +73,15 @@ pub(in crate::formula) fn samples_within() -> impl Iterator<Item = String> {
     let macros = list::MACROS
         .iter()
         .map(|(name, count, _)| format!(r"\{name}{}", "{x}".repeat(*count)));
+    let others = [
+        r"\begin{matrix}x\\[1em]x\end{matrix}",
+        r"x+\dots+x, \dots, x",
+        r"\let\a\frac\a{x}{x}",
+        r"\global\def\a{x}\gdef\b#1{#1}\b\a",
+        r"\require{cancel}\cancel{x}",
+    ];
     signs
+        .chain(others.map(str::to_owned))
         .chain(accents)
         .chain(chemistry)
         .chain(bonds)
@@ -273,7 +281,7 @@ fn an_environment_has_its_cells_and_its_end() {
     for (tex, right) in [
         (
             r"\begin{matrix}a&b\\[2pt]c&d\end{matrix}",
-            r"\begin{matrix}a& b\\ c& d\end{matrix}",
+            r"\begin{matrix}a& b\mathclose{\rule[-0.56em]{0em}{0.56em}}\\ c& d\end{matrix}",
         ),
         (
             r"\begin{array}[t]{ c | c @{\,} r }\hline a\cline{1-2}\end{array}",
@@ -323,7 +331,6 @@ fn an_environment_has_its_cells_and_its_end() {
             r"\begin{matrix}a",
             r"\begin{matrix}{a&b}\end{matrix}",
             r"\begin{matrix}\left(a&b\right)\end{matrix}",
-            r"\begin{array}{*{3}{c}}a\end{array}",
             r"\begin{array}{p{1em}}a\end{array}",
             r"\begin{array}a\end{array}",
             r"\begin{array}{c}\cline{1-9999999999}\end{array}",
@@ -335,6 +342,88 @@ fn an_environment_has_its_cells_and_its_end() {
             r"\end{matrix}",
         ],
     );
+}
+
+#[test]
+fn columns_that_are_repeated_are_written_out() {
+    let table = |columns: &str, rows: usize| {
+        let rows = r"\\".repeat(rows - 1);
+        written(&format!(r"\begin{{array}}{{{columns}}}{rows}\end{{array}}"))
+    };
+    for (columns, right) in [
+        ("*{3}{c}", "ccc"),
+        ("|*{2}{c|} r", "|c|c|r"),
+        ("*2{ l @{\\,} }", "l@{\\, }l@{\\, }"),
+        ("*{1}{c}*{ 2 }{r}", "crr"),
+        ("*{4}{}c", "c"),
+    ] {
+        let right = format!(r"\begin{{array}}{{{right}}}\end{{array}}");
+        assert_eq!(table(columns, 1), Ok(right), "{columns}");
+    }
+    for columns in [
+        "*{0}{c}",
+        "*{51}{c}",
+        "*{9999999999}{c}",
+        "*{x}{c}",
+        "*{}{c}",
+        "*{2}c",
+        "*{2}",
+        "*{2}{x}",
+        "*{2}{*{2}{c}}",
+    ] {
+        assert_eq!(table(columns, 1), Err(NotDrawn::Invalid), "{columns}");
+    }
+    // They count as if they were written.
+    assert!(table("*{50}{|c|}", 66).is_ok());
+    assert_eq!(table("*{50}{|c|}", 67), Err(NotDrawn::TooLarge));
+    let long = format!("*{{50}}{{{}}}", "c".repeat(1_000));
+    assert_eq!(table(&long, 1), Err(NotDrawn::TooLarge));
+}
+
+/// As in LaTeX: the row has a depth of its own, and the length below that.
+#[test]
+fn a_length_after_a_row_is_a_strut_in_it() {
+    for (tex, right) in [
+        (
+            r"a\\[1em]b",
+            r"a\mathclose{\rule[-1.36em]{0em}{1.36em}}\\ b",
+        ),
+        (
+            r"a\\*[10pt] b",
+            r"a\mathclose{\rule[-1.36em]{0em}{1.36em}}\\ b",
+        ),
+        (r"a\\[0em]b", r"a\\ b"),
+        (r"a\\[-1em]b", r"a\\ b"),
+        (
+            r"\renewcommand{\arraystretch}{2}a\\[1em]b",
+            r"\renewcommand{\arraystretch}{2}a\mathclose{\rule[-1.72em]{0em}{1.72em}}\\ b",
+        ),
+    ] {
+        is_written(tex, right);
+    }
+    all_are(NotDrawn::TooLarge, &[r"a\\[1000em]b", r"a\\[-1001em]b"]);
+}
+
+/// As amsmath has it.
+#[test]
+fn dots_before_an_operator_or_a_relation_are_in_the_middle() {
+    for (tex, right) in [
+        (r"a + \dots + b", r"a + \cdots + b"),
+        (r"1, \dots, n", r"1, \ldots , n"),
+        (r"a \dots", r"a \ldots "),
+        (r"a = \dots = b", r"a = \cdots = b"),
+        (r"a < \dots < b", r"a \lt \cdots \lt b"),
+        (r"a \times \dots \times b", r"a \times \cdots \times b"),
+        (r"a \to \dots \to b", r"a \to \cdots \to b"),
+        (r"\dots \not= b", r"\cdots \not = b"),
+        (r"\def\p{ +}\dots\p b", r"\cdots + b"),
+        // One that is left out is not passed over.
+        (r"\dots\nobreak + b", r"\ldots + b"),
+        (r"{\dots}+b", r"{\ldots }+b"),
+        (r"\text{a \dots + b}", r"\text{a \dots{} + b}"),
+    ] {
+        is_written(tex, right);
+    }
 }
 
 /// Each row has it anew.
@@ -594,6 +683,20 @@ fn macros_as_people_write_them_are_put_in() {
         (r"\newcommand{\sq}[1]{#1 #1}\sq{\sq{x}}", "x x x x"),
         (r"\def\m{{\color{#123456}x}}\m", r"{\color{#123456}x}"),
         (r"\def\a{}x\a\a", "x"),
+        (r"\gdef\a{x}\global\def\b#1{#1y}\a\b\a", "xxy"),
+        (r"\let\eps\varepsilon \eps > 0", r"\varepsilon \gt 0"),
+        (r"\let\phi=\varphi\phi", r"\varphi "),
+        // It takes what the command takes.
+        (r"\let \f = \frac x^\f12", r"x^{\frac{1}{2}}"),
+        (r"\let\h\ce\h{H2O}", r"\ce{H2O}"),
+        (r"\let\t\text\t{a $x$}", r"\text{a \ensuremath{x}}"),
+        (r"\let\l\left\l(x\right)", r"\left(x\right)"),
+        (r"\let\o\{\o x", r"\lbrace x"),
+        (r"\newcommand{\p}[2][x]{(#1,#2)}\let\q\p\q[y]{z}", "(y,z)"),
+        (
+            r"\require{mhchem} \require{cancel}\cancel{x}",
+            r"\cancel{x}",
+        ),
     ] {
         is_written(tex, right);
     }
@@ -623,9 +726,22 @@ fn a_definition_that_is_more_than_an_abbreviation_is_invalid() {
             r"\def\a",
             r"\def\a#",
             // The other definitions.
-            r"\let\a\b x",
             r"\edef\a{x}\a",
-            r"\gdef\a{x}\a",
+            // Of no command, or without end.
+            r"\let\a x",
+            r"\let\a==",
+            r"\let\a{\b}",
+            r"\let{\a}\alpha",
+            r"\let\a",
+            r"\let\a\def",
+            r"\let\a\nosuch \a",
+            r"\let\a\a x",
+            r"\let\a\b\let\b\a x",
+            r"\let\old\vec\renewcommand{\vec}[1]{\old{#1}}\vec{x}",
+            r"\let\a\beta\let\a\gamma \a",
+            r"{\let\a\beta}",
+            r"\global x",
+            r"\global\newcommand{\a}{x}",
             r"\newenvironment{e}{x}{y}\begin{e}\end{e}",
             r"\DeclarePairedDelimiter{\abs}{|}{|}\abs{x}",
             r"\renewcommand{\arraystretch}{x}",
@@ -760,6 +876,14 @@ fn words() -> impl Strategy<Value = String> {
         r"\def\a{x}",
         r"\newcommand{\b}[1]{#1+#1}",
         r"\b",
+        r"\let\e\frac",
+        r"\let\e=\b",
+        r"\e",
+        r"\gdef\g#1{#1}",
+        r"\g",
+        "{c*{3}{c|}}",
+        r"\dots",
+        "+",
         "é",
     ];
     let word = prop_oneof![
@@ -794,6 +918,9 @@ fn right() -> impl Strategy<Value = String> {
         r"\url{a_b}",
         r"\relax",
         r"\not=",
+        r"\dots",
+        "+",
+        r"\require{x}",
     ]);
     leaf.prop_map(str::to_owned)
         .prop_recursive(4, 24, 3, |inner| {
@@ -808,6 +935,8 @@ fn right() -> impl Strategy<Value = String> {
                 (r"\begin{aligned}", r"\\[1em]\end{aligned}"),
                 (r"\begin{matrix}a&", r"\\\end{matrix}"),
                 (r"\begin{array}{c}\hdashline", r"\end{array}"),
+                (r"\begin{array}{|*{2}{c|}}a&", r"\\[2pt]&b\end{array}"),
+                (r"\begin{eqnarray}a&", r"&b\\[1em]&\end{eqnarray}"),
                 (r"\textcolor{blue}{", "}"),
                 (r"\operatorname{", "}"),
                 (r"\fbox{a$", "$}"),
