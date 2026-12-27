@@ -22,6 +22,33 @@ so that a formula can be drawn, and tested, without a terminal.
   before an SVG is written, 10 000 parts and 1000 em a side. The source alone is not enough:
   macros may add 200 000 characters. 2.2 kB of them gave 198 000 parts, which cost another
   second and 287 MB to draw.
+* **A fourth limit, on the tree** (2026-12-27, found by the tests). 1 kB of macros that grow to high brackets took
+  mathra 1.2 to 1.8 s, and within 30 `\binom` or `cases` 10 to 12 s and 0.5 GB: the count of the boxes comes too late.
+  The time goes to the layout, not to the reading, whose growth mathra limits itself. So the two are called
+  apart: `input::latex::read_with` gives the tree; its weight is each node times its depth (`Node::to_json`, the objects
+  by how deep they are); over the limit it is `too_large`, before `layout::compose_list`. It weighs what the macros became, however
+  they are written. The number is chosen by measuring: hostile TeX within the second with room to spare, and no
+  formula of 4 kB without macros refused that takes little time.
+* **mathra gets only what pathlamp has written** (2026-12-27, the orchestrator, after the first review). The reading is not bounded either: parts
+  that mathra reads on their own (`\substack`, `\text{$…$}`) escape its limit, and 500 bytes took 5 GB. A scan for what is dangerous was
+  built first, and a review found seven likely ways round it by reading alone (a comment that parts a command, `\xm%` and `at`; names the library itself writes,
+  defined anew; commands that repeat and were in no table). So it is turned round, in one module of `pathlamp-draw` that does not name mathra:
+  * The TeX is read into commands, signs and groups of our own: comments go, as TeX does it.
+  * **Macros are expanded by pathlamp.** Plain ones: `\newcommand`, `\renewcommand`, `\providecommand`, `\def` with `#1#2…`,
+    `\DeclareMathOperator`; no definition within a definition or an argument, and none after it is used. No other definition is known. What comes out is
+    counted while it is written: over the limit it is `too_large`, and one that comes back to itself `invalid`.
+  * **Only commands and environments on a list are let through**, those of ordinary mathematics that KaTeX and the MathJax of GitHub know, and `\ce`. Each on the
+    list is there because the library reads its arguments a bounded number of times. All others are `invalid`: `physics`, `siunitx`, `tikzcd`, `\chemfig`.
+    A command that repeats an argument, if it is wanted at all, may not hold another that does.
+  * The depth of groups and environments is bounded on what comes out, `\ce` within `\ce` is refused, and so is a repeat count in a column specification.
+  * The library is given a text written anew from these pieces, in one form for each, never the author's. A blank parts a command from a letter after it.
+* **After the second review** (2026-12-27: no abort and no joined command in 1.4 million texts, but two texts over the second):
+  * The bound on cells is for all tables of a formula together, and counts the lines between columns. A `\middle` weighs as a bracket does.
+  * Also drawn, as many write them: `*{n}{…}` in a column specification, written out by pathlamp, n at most 50 and none within another; `\let` of one name to a
+    command or macro; `\gdef` and `\global\def`, as `\def`; `\require{…}`, left out; the length in `\\[1em]`, as a strut; `\dots` before an operator or a
+    relation, in the middle as amsmath has it. The columns of `eqnarray` stand right, centre, left.
+  * Not drawn, and its source shown: `\mathchoice`, `\DeclarePairedDelimiter`, `\pmatrix{…\cr…}`, `\ref`, `$…$` in `\ce`, and what is refused above. `alignat` has a gap between its
+    pairs that TeX has not, and in `x'_i` the index stands after the prime: the library's own way.
 * **Decided by the orchestrator, 2026-12-27:**
   * Hostile TeX is answered within 1 second, off the main loop, and not within 100 ms: that
     text took 145 ms in mathra alone, which cannot be stopped.
@@ -75,30 +102,42 @@ Traps:
 
 ## Acceptance criteria
 
-- [ ] `doc.draw` of a fraction, roots, a matrix, aligned equations, sums, cases and `\ce` gives
+- [x] `doc.draw` of a fraction, roots, a matrix, aligned equations, sums, cases and `\ce` gives
       an SVG with no other elements than `svg`, `defs`, `path`, `g`, `use`, `rect`, `line` and
       `ellipse`, no reference but to a `#` id in it, and no address but SVG's namespace.
-- [ ] `\href`, `\url`, `\class`, `\htmlId` and `\htmlStyle` leave nothing of what they name in
+- [x] `\href`, `\url`, `\class`, `\htmlId` and `\htmlStyle` leave nothing of what they name in
       it, nor does a colour that is no name or number.
-- [ ] `invalid`: an unknown command, an open brace, a character the font lacks, a macro without
+- [x] `invalid`: an unknown command, an open brace, a character the font lacks, a macro without
       end, 65 levels, an empty formula, `\phantom{x}` alone, a width below zero, `<math`.
       `too_large`: over each of the three limits.
-- [ ] Hostile TeX has its answer within 1 second in a release build.
-- [ ] Property: no text of random TeX words makes `pathlamp-draw` panic; the panic above is
+- [x] Hostile TeX has its answer within 1 second in a release build.
+- [x] Property: no text of random TeX words makes `pathlamp-draw` panic; the panic above is
       `invalid`.
-- [ ] `width`, `height` and `depth` hold all the ink, also of a bold italic f at the end and of
+- [x] `width`, `height` and `depth` hold all the ink, also of a bold italic f at the end and of
       a `\cancel`.
-- [ ] `--acknowledgements` holds the STIX copyright notice, the whole OFL-1.1 and mathra's MIT
+- [x] `--acknowledgements` holds the STIX copyright notice, the whole OFL-1.1 and mathra's MIT
       licence with its copyright line; a test looks for them.
-- [ ] `cargo deny check` passes, the exception being for `mathra` by name.
-- [ ] A build with `--no-default-features` has no mathra, and says `unsupported`.
-- [ ] Diagrams have the results and errors they had.
+- [x] `cargo deny check` passes, the exception being for `mathra` by name.
+- [x] A build with `--no-default-features` has no mathra, and says `unsupported`.
+- [x] Diagrams have the results and errors they had.
 
 ## Execution notes
 
 * **Crates:** pathlamp-draw, pathlamp-core, pathlamp (the feature, the licences), xtask.
 * **Depends on:** formulas-in-the-model; Andreas's answer on `ttf-parser`.
 * **Commands:** `doc.draw` (`as=svg`).
-* **Points:** 4.
+* **Points:** 6 (4 before the limits of mathra were known).
 * **Split roles** (P100).
 * **Model:** opus.
+
+## As built
+
+* `formula.rs` in pathlamp-draw alone names mathra: it reads, weighs the tree (`formula/load.rs`), lays out and writes the SVG. `formula/tex.rs` and `tex/` read
+  the author's TeX, expand the macros and write it anew, from the commands of `tex/list.rs`. A command that is wanted goes into that list, after a look in mathra's source at what it does with its arguments.
+* Limits: 4 kB of TeX, 200,000 tokens of macros, 20,000 characters written, 65 levels, 10,000 cells of all tables, a weight of 1.5 million, 10,000 parts, 1000 em.
+* The SVG of a formula is not kept in the core's store: formula-bitmaps keeps the bitmap.
+* Not drawn though people write it: a command defined anew by way of a copy of itself (`\let\old\vec`, then `\renewcommand{\vec}[1]{\old{#1}}`). In `eqnarray` large fractions in rows below each other touch.
+
+**Verified** 2026-12-27 by the orchestrator: all of the guard and each diff read; 17 of the 18 red commits proven by `red`, the other by hand, as its test overflows the stack and dies (it passes after the fix); full `ci` with `main`
+in it: 12,978 passed and one failed, which asked for `tree-sitter` to be the only default feature. The test was mended and run, as were the steps of `ci` after the tests, and the builds without the feature. Two opus reviews: the first turned the guard round, the second tried
+1.4 million texts and found no abort; its findings are mended. After them the implementer ran 1.2 million more: at most 0.53 s and 63 MB. Not tried: the SVG in a browser; Windows and macOS.

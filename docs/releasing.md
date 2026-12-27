@@ -234,9 +234,10 @@ pathlamp` into a temporary root and checks that `pathlamp --version`
 prints `pathlamp <workspace version>` (with `--path`, a commit may follow
 it). The install builds the default
 features, tree-sitter among them, so the machine needs a C compiler;
-`--no-default-features` (a build without tree-sitter and without C) is
-not what `cargo install pathlamp` gives. Then tag the published commit
-and push the tag: `git tag v0.1.0 && git push origin v0.1.0`.
+`--no-default-features` (a build without tree-sitter, without C and
+without formulas) is not what `cargo install pathlamp` gives. Then tag
+the published commit and push the tag:
+`git tag v0.1.0 && git push origin v0.1.0`.
 
 ### 6. ⚠️ Revoke the token, set up trusted publishing
 

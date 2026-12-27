@@ -90,3 +90,41 @@ fn does_not_name_the_registry_path_of_this_machine() {
     let text = acknowledgements();
     assert!(!text.contains(".cargo/registry"));
 }
+
+/// The words of `text`: how its lines are broken does not matter.
+fn words(text: &str) -> String {
+    text.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+/// The font within mathra is in every copy of the program, so its copyright
+/// notice and its whole licence are too (P120). `tests/licences` has the file
+/// as mathra's package has it, in `fonts/`.
+#[test]
+fn includes_the_notice_and_the_whole_licence_of_the_stix_font() {
+    let text = words(&acknowledgements());
+    let file = include_str!("licences/OFL-STIXTwoMath.txt");
+    let notice = file.lines().next().unwrap();
+    assert!(
+        notice.contains("The STIX Fonts Project Authors"),
+        "{notice}"
+    );
+    assert!(
+        notice.contains("Reserved Font Name \"TM Math\""),
+        "{notice}"
+    );
+    assert!(text.contains(&words(notice)), "no: {notice}");
+    let start = file.find("SIL OPEN FONT LICENSE Version 1.1").unwrap();
+    let licence = words(&file[start..]);
+    assert!(licence.ends_with("OTHER DEALINGS IN THE FONT SOFTWARE."));
+    assert!(text.contains(&licence), "the OFL is not there whole");
+}
+
+/// mathra's package has no licence text: this is `LICENSE-MIT` of its
+/// repository, at the commit the package was made from.
+#[test]
+fn includes_mathras_licence_with_its_copyright_line() {
+    let text = words(&acknowledgements());
+    let licence = include_str!("licences/mathra-LICENSE-MIT.txt");
+    assert!(licence.contains("Copyright (c) 2026 Matheus Mota"));
+    assert!(text.contains(&words(licence)), "not there whole: {licence}");
+}

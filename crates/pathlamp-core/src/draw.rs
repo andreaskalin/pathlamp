@@ -29,12 +29,17 @@
 //! and cancels its jobs; a reload does so to the texts that are gone. A
 //! text keeps the answers of the last [`KEPT`] sizes it was asked for at,
 //! as many for each of its blocks.
+//!
+//! **Formulas are not in the store.** `doc.draw` of a `math` block has a job
+//! of its own ([`start_formula`]) and its answer is not kept: it takes a
+//! millisecond or so, does not depend on a width, and no client asks for it.
+//! So a formula is never taken for a diagram with the same text.
 
 use std::collections::{BTreeMap, HashMap};
 use std::sync::{Arc, OnceLock};
 
 use pathlamp_command::Registry;
-use pathlamp_draw::{Glyphs, NotDrawn, Role, TextDrawing, mermaid_text};
+use pathlamp_draw::{Glyphs, NotDrawn, Role, TextDrawing, formula_svg, mermaid_text};
 use pathlamp_layout::{
     self as layout, BlockId, LayoutOptions, PictureSize, code_lines, code_rooms,
 };
@@ -629,6 +634,35 @@ fn spawn(
     }
 }
 
+/// Starts the job of the command `doc.draw` for `block`, a formula, that
+/// tells its SVG.
+pub(crate) fn start_formula(registry: &mut Registry, block: &Block, tex: &str) -> Option<Handle> {
+    let (block, tex) = (block.id.clone(), tex.to_owned());
+    // On the job's thread: a hostile formula takes much of the stack.
+    let work: Work = Box::new(move |_| {
+        Ok(match formula_svg(&tex, true) {
+            Ok(set) => json!({
+                "block": block,
+                "svg": set.svg,
+                "width": set.width,
+                "height": set.height,
+                "depth": set.depth,
+            }),
+            Err(why) => told_why(&block, &why),
+        })
+    });
+    let jobs = registry.state_mut::<Jobs>()?;
+    Some(jobs.spawn(COMMAND, work))
+}
+
+/// Starts the job of the command `doc.draw` for `block`, asked for as what
+/// it cannot be.
+pub(crate) fn start_unsupported(registry: &mut Registry, block: &Block) -> Option<Handle> {
+    let told = told_why(&block.id, &NotDrawn::Unsupported);
+    let jobs = registry.state_mut::<Jobs>()?;
+    Some(jobs.spawn(COMMAND, Box::new(move |_| Ok(told))))
+}
+
 /// What a client that lays out with `glyphs` has its diagrams drawn with.
 /// Box drawing characters are of ambiguous width, and a drawing is only
 /// whole while each takes one cell; and the arrowheads are not among the
@@ -704,24 +738,27 @@ fn source_of(document: &Document, block: &Block) -> String {
         .collect()
 }
 
+/// The result of a job when `block` is not drawn: the reason.
+fn told_why(block: &str, why: &NotDrawn) -> Value {
+    let (reason, needs) = match why {
+        NotDrawn::Unsupported => ("unsupported", None),
+        NotDrawn::Invalid => ("invalid", None),
+        NotDrawn::TooLarge => ("too_large", None),
+        NotDrawn::TooNarrow { needs } => ("too_narrow", Some(needs)),
+    };
+    let mut told = json!({"block": block, "reason": reason});
+    if let Some(needs) = needs {
+        told["needs"] = json!(needs);
+    }
+    told
+}
+
 /// The result of a job: the rows of the drawing, or the reason why there
 /// are none.
 fn told(block: &str, answer: &Answer) -> Value {
     let drawing = match answer {
         Ok(drawing) => drawing,
-        Err(why) => {
-            let (reason, needs) = match why {
-                NotDrawn::Unsupported => ("unsupported", None),
-                NotDrawn::Invalid => ("invalid", None),
-                NotDrawn::TooLarge => ("too_large", None),
-                NotDrawn::TooNarrow { needs } => ("too_narrow", Some(needs)),
-            };
-            let mut told = json!({"block": block, "reason": reason});
-            if let Some(needs) = needs {
-                told["needs"] = json!(needs);
-            }
-            return told;
-        }
+        Err(why) => return told_why(block, why),
     };
     let role = |role| match role {
         Role::Node => "node",

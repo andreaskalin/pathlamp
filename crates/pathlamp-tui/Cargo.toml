@@ -27,6 +27,11 @@ serde_json.workspace = true
 tui-input.workspace = true
 unicode-segmentation.workspace = true
 
+[features]
+# What draws formulas (pathlamp-draw's feature). Off by default in this
+# library; the binary crate `pathlamp` enables it by default.
+pictures = ["pathlamp-core/pictures"]
+
 [dev-dependencies]
 pathlamp-draw.workspace = true
 pathlamp-index.workspace = true
