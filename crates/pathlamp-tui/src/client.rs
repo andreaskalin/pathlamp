@@ -493,3 +493,76 @@ fn runs(cells: Vec<(u16, u16, &Cell)>, screen: &Screen, linked: bool) -> Vec<Run
 fn cell_width(cell: &Cell) -> u16 {
     cell.cell_width().max(1)
 }
+
+#[cfg(test)]
+mod tests {
+    use pathlamp_term::pictures::{Part, Picture, Placement};
+    use pathlamp_term::{CellSize, Images, Overrides, detect};
+    use ratatui::layout::Rect;
+
+    use super::*;
+
+    /// A client of a terminal with cells of 10 by 20 pixels.
+    fn client() -> Client {
+        let mut caps = detect(&|_| None, &Overrides::default()).caps;
+        caps.images = Images::Kitty;
+        caps.cell_size = Some(CellSize {
+            width: 10,
+            height: 20,
+        });
+        Client::new_virtual(caps)
+    }
+
+    /// A blank screen with a picture of 40 by 40 pixels, two cells by two of
+    /// it at the top left.
+    fn screen() -> Screen {
+        let mut screen = Screen::empty(Rect::new(0, 0, 8, 4));
+        screen.show_picture(Placement {
+            picture: Picture::new(vec![7; 100], 40, 40),
+            x: 0,
+            y: 0,
+            part: Part {
+                x: 0,
+                y: 0,
+                cols: 2,
+                rows: 2,
+            },
+        });
+        screen
+    }
+
+    fn last(client: &Client) -> String {
+        String::from_utf8(client.redraws().last().unwrap().bytes.clone()).unwrap()
+    }
+
+    /// The font has changed, and nothing else: the same cells of the picture
+    /// are other pixels of it.
+    #[test]
+    fn the_same_pictures_in_cells_of_another_size_are_placed_anew() {
+        let mut client = client();
+        let screen = screen();
+        client.present(screen.clone(), true).unwrap();
+        client.send().unwrap();
+        client.caps.cell_size = Some(CellSize {
+            width: 20,
+            height: 20,
+        });
+        client.present(screen, false).unwrap();
+        assert_eq!(client.redraw_count(), 2);
+        assert!(last(&client).contains("w=40,h=40,c=2,r=2"));
+    }
+
+    /// The terminal has answered after the first frame.
+    #[test]
+    fn a_picture_shown_before_the_cell_size_was_known_comes_once_it_is() {
+        let mut client = client();
+        let cell_size = client.caps.cell_size.take();
+        let screen = screen();
+        client.present(screen.clone(), true).unwrap();
+        assert_eq!(client.send().unwrap(), Next::Idle);
+        client.caps.cell_size = cell_size;
+        client.present(screen, false).unwrap();
+        client.send().unwrap();
+        assert!(client.redraws().last().unwrap().sent.starts_with(b"\x1b_G"));
+    }
+}
