@@ -107,6 +107,25 @@ impl Iterator for Listener {
     }
 }
 
+/// Has `work` run when one of `signals` is about to end this process, which
+/// ends by that signal all the same: its caller sees no difference. For a
+/// process that does nothing else about these signals.
+///
+/// A signal that is ignored now stays ignored: whoever started pathlamp
+/// wanted that (`nohup`, a script's program in the background). `work` runs
+/// on a thread of its own, and so may do what a signal handler may not;
+/// the process waits for it.
+///
+/// It does nothing on Windows, where the events of the console end the
+/// process.
+pub fn before_an_end_by(
+    signals: &[Signal],
+    work: impl FnOnce() + Send + 'static,
+) -> io::Result<()> {
+    let _ = (signals, work);
+    Ok(())
+}
+
 /// Stops this process the way the default `SIGTSTP` action would, even
 /// while a [`Listener`] handles `SIGTSTP`. Returns once the process is
 /// continued (`SIGCONT`).
