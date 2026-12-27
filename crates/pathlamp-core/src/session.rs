@@ -293,6 +293,15 @@ impl Session {
         commands::contexts_mut(&mut self.registry);
     }
 
+    /// The document that `doc.parse` returns for the file `path` or `-`, as it
+    /// is and not through JSON, for a caller that shows it once: nothing is
+    /// opened. The errors are those of `doc.parse`. Not part of the command
+    /// API.
+    #[doc(hidden)]
+    pub fn parse(&self, path: &str) -> Result<Document, Error> {
+        Err(Error::not_found("doc.not_found", path))
+    }
+
     /// The current document, as `doc.open` holds it; `None` when no
     /// document is open. What a client shows: it never reads the file
     /// again.
@@ -1088,6 +1097,38 @@ mod tests {
         }
         let (id, revision) = ("results:list", pathlamp_model::INITIAL_REVISION);
         Document::new(id, DocumentKind::Results, id, revision, text, blocks)
+    }
+
+    #[test]
+    fn a_file_is_parsed_as_doc_parse_does_and_not_opened() {
+        let temp = tempfile::tempdir().unwrap();
+        let written = |name: &str, text: &str| {
+            let path = temp.path().join(name);
+            std::fs::write(&path, text).unwrap();
+            path.to_string_lossy().into_owned()
+        };
+        written(".editorconfig", "[*.rs]\nindent_size = 3\ntab_width = 3\n");
+        let paths = [
+            written("a.csv", "a,b\n1,\"2\n3\"\n"),
+            written("a.md", "# head\n\n[a](b) *c*\n"),
+            written("a.rs", "fn long_enough_to_be_guarded() {}\n"),
+            temp.path().join("none.md").to_string_lossy().into_owned(),
+            temp.path().to_string_lossy().into_owned(),
+        ];
+        let mut session = Session::new();
+        let threshold = json!({"name": "source.long_line_threshold", "value": 20});
+        session.dispatch("config.set", threshold).unwrap();
+        for path in &paths {
+            let parsed = session.parse(path);
+            assert!(session.current_plain().is_none());
+            match session.dispatch("doc.parse", json!({ "path": path })) {
+                Ok(mut result) => {
+                    let document = result["document"].take();
+                    assert_eq!(parsed.unwrap(), serde_json::from_value(document).unwrap());
+                }
+                Err(error) => assert_eq!(parsed.unwrap_err().to_string(), error.to_string()),
+            }
+        }
     }
 
     fn unchecked(session: &mut Session) -> Vec<bool> {
