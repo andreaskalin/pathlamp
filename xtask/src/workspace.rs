@@ -47,7 +47,7 @@ pub fn targets_in(metadata: &str, root: &Path) -> Vec<Target> {
                         .strip_prefix(root)
                         .ok()?
                         .to_path_buf(),
-                    tested: true,
+                    tested: target["test"] != false,
                 })
             };
             targets.extend(read());
