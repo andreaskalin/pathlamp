@@ -129,6 +129,7 @@ mod outline;
 #[doc(hidden)]
 pub use forced::panic_on;
 mod reader;
+mod stand_ins;
 pub use inlines::MAX_SPAN_DEPTH;
 pub use net::is_parsing;
 pub use outline::{Heading, Slugger, outline};

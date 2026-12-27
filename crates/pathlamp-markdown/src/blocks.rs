@@ -10,8 +10,8 @@ use pathlamp_model::{AlertKind, Alignment, Block, BlockKind, Span};
 use pathlamp_text::{Pos, PosSpec, Range, TextStore, WidthOptions, byte_order_mark_len, width_of};
 
 use crate::formulas::{self, Formulas, Leaves};
-use crate::labels::StandIns;
-use crate::{MAX_DEPTH, options};
+use crate::stand_ins::StandIns;
+use crate::{MAX_DEPTH, labels, options};
 
 /// What [`blocks`] found: the block tree and the front matter range.
 pub(crate) struct Parsed {
@@ -295,7 +295,7 @@ impl<'t> Ctx<'t> {
             read = read.replace('\0', " ").into();
         }
         let mut stand_ins = StandIns::default();
-        if let Some(labelled) = StandIns::read(&read) {
+        if let Some(labelled) = labels::read(&read) {
             (read, stand_ins) = (labelled.0.into(), labelled.1);
         }
         let paired = stand_in(&read);
