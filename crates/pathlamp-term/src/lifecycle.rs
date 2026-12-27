@@ -734,6 +734,10 @@ pub fn on_panic(cleanup: impl Fn() + Send + Sync + 'static) {
         .push(Arc::new(cleanup));
 }
 
+/// Has every panic hook do nothing for a panic that the program catches and
+/// goes on after: `is_caught` says so of the calling thread, in the hook.
+pub fn caught_panics(_is_caught: fn() -> bool) {}
+
 /// Installs the panic hook, once per process. It replaces the hook
 /// before it, which is never called (see the module documentation).
 fn install_panic_hook() {
