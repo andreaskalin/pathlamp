@@ -46,3 +46,32 @@ pub(crate) fn room(b: &Builder<'_>) -> usize {
     let width = b.width().saturating_sub(b.context_width());
     width.saturating_sub(EDGES).max(1)
 }
+
+#[cfg(test)]
+mod tests {
+    use crate::{Drawing, Glyphs, LayoutOptions, PictureSize, layout, line_width};
+    use pathlamp_markdown::parse;
+    use pathlamp_text::TextStore;
+
+    /// The columns and the rows of the room of a picture of `cols` by `rows`
+    /// cells.
+    fn room(cols: u16, rows: u16) -> (usize, usize) {
+        let document = parse("t.md", TextStore::from_bytes(b"$$x$$\n"));
+        let mut options = LayoutOptions::default();
+        let picture = Drawing::Picture(PictureSize { cols, rows });
+        options.drawings.insert("b1".into(), picture);
+        let lines = layout(&document, 40, &options, Glyphs::Unicode).lines;
+        let widths = lines.iter().map(|line| line_width(line, &options));
+        (widths.max().unwrap_or(0), lines.len())
+    }
+
+    #[test]
+    fn a_picture_larger_than_the_bound_has_a_room_of_the_bound() {
+        assert_eq!(room(999, 1000), (1001, 1000));
+        assert_eq!(room(1000, 999), (1002, 999));
+        for more in [1001, u16::MAX - 1, u16::MAX] {
+            assert_eq!(room(more, 2), (1002, 2), "{more} columns");
+            assert_eq!(room(3, more), (5, 1000), "{more} rows");
+        }
+    }
+}
