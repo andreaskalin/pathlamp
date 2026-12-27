@@ -20,11 +20,10 @@
 * **`main` is not pushed** by anyone until the session of release 5 says so
   (2026-12-27, 01:13). Its mutation test stops within some seven
   minutes when the build turn is asked for.
-* **In progress: markdown-source-colours** (colours in the view that `=` shows),
-  branch of that name in `../pathlamp-wt/source-colours`, from `main`. The
-  contract (`f108f3ac`) and the tests are in (46 red, 3 guards, `f2f0dac0` to
-  `7827966b`), read by the orchestrator. Since 01:20 an opus implementer. The
-  first line of an alert stays plain; a tag within a line is `html.inline`.
+* **In progress: markdown-source-colours** (colours in the view that `=` shows):
+  implemented (`ce68f326`), read, and merged into the branch mermaid-source
+  (`b59cc4ff`), so that one `ci` covers both. Since 02:30 `red` for its 13
+  (in `../pathlamp-wt/sc-red`).
 * **In progress: mermaid-source** (a search opens the drawing its match is in),
   `../pathlamp-wt/mermaid-source`, on top of mermaid-copy. The contract and the
   tests are in (42 red, 5 guards, `5c827497` to `c7bc287b`), read by the
