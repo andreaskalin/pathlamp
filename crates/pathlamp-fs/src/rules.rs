@@ -124,11 +124,6 @@ struct Rules {
 /// The files with rules, by name as in [`FILES`], each the nearest last.
 type Stacks = [Vec<FileRules>; FILES.len()];
 
-/// How many rules with wildcards `stacks` have.
-fn wildcards_of(stacks: &Stacks) -> usize {
-    stacks.iter().flatten().map(FileRules::wildcards).sum()
-}
-
 impl Rules {
     fn of(root: &Path, mut files: SettingsFiles) -> Rules {
         let mut above = Stacks::default();
@@ -140,7 +135,7 @@ impl Rules {
             let mut dirs: Vec<&Path> = real_root.ancestors().skip(1).collect();
             dirs.reverse();
             for dir in dirs {
-                read_into(&mut above, dir, &mut files, 0);
+                read_into(&mut above, dir, &mut files, InForce::default());
             }
         }
         Rules {
@@ -199,20 +194,24 @@ impl Rules {
             && let Some(dir) = self.next.take()
         {
             self.entered.push(self.within.each_ref().map(Vec::len));
-            let above = wildcards_of(&self.above);
+            let above = InForce::of(self.above.iter().flatten());
             read_into(&mut self.within, &dir, &mut self.files, above);
         }
     }
 }
 
 /// Adds the rules of the ignore files in `dir` to `stacks`, beside which
-/// `others` rules with wildcards are in force.
-fn read_into(stacks: &mut Stacks, dir: &Path, files: &mut SettingsFiles, others: usize) {
+/// there are `others` in force.
+fn read_into(stacks: &mut Stacks, dir: &Path, files: &mut SettingsFiles, others: InForce) {
     for (at, file) in FILES.iter().enumerate() {
         let mut path = dir.to_path_buf();
         path.extend(*file);
         if let Some(text) = files.read(&path) {
-            let in_force = others + wildcards_of(stacks);
+            let within = InForce::of(stacks.iter().flatten());
+            let in_force = InForce {
+                wildcards: others.wildcards + within.wildcards,
+                costly: others.costly + within.costly,
+            };
             let rules = FileRules::of(&path, dir, &text, in_force);
             stacks[at].extend(rules);
         }
@@ -229,17 +228,15 @@ const MOST_IN_FORCE: usize = 4000;
 /// How many rules with wildcards the crate may match for us. They become
 /// one automaton for each file, which grows as names are matched; with few
 /// of them it stays small and is the faster way, and an ordinary project
-/// has no more. They have these many bytes, wildcards that cost much
-/// ([`costly_wildcards`]), and rules in force with them.
+/// has no more. Those of a file have these many bytes.
 const FEW: usize = 400;
 const FEW_BYTES: usize = 8 << 10;
-const FEW_COSTLY: usize = 100;
-const FEW_IN_FORCE: usize = 1000;
 
-/// The same for each of more files, when this many rules are in force:
-/// that one file may cost much is no matter, and that hundreds do is.
-const FEW_COSTLY_OF_MANY: usize = 8;
-const ONE_FILES_WORTH: usize = 100;
+/// With the other files in force at a place, the most rules with
+/// wildcards, and the most wildcards that cost much
+/// ([`costly_wildcards`]), of all that the crate matches.
+const FEW_IN_FORCE: usize = 1000;
+const FEW_COSTLY: usize = 100;
 
 /// The plain rules in a row that the crate looks up faster than they are
 /// matched one by one with those beside them.
@@ -250,6 +247,24 @@ const TOO_MANY_OF_A_FILE: &str =
 const TOO_MANY_IN_FORCE: &str = "has rules with wildcards after the 4000 that hold at one place";
 const COSTLY_LINE: &str = "has a line that is too long or has too many braces";
 
+/// What the files in force at a place have, for which there is a limit.
+#[derive(Debug, Clone, Copy, Default)]
+pub(crate) struct InForce {
+    /// Rules with wildcards.
+    wildcards: usize,
+    /// Wildcards that cost much, of the rules that the crate matches.
+    costly: usize,
+}
+
+impl InForce {
+    pub(crate) fn of<'a>(files: impl Iterator<Item = &'a FileRules>) -> InForce {
+        files.fold(InForce::default(), |sum, file| InForce {
+            wildcards: sum.wildcards + file.has.wildcards,
+            costly: sum.costly + file.has.costly,
+        })
+    }
+}
+
 /// The rules of one ignore file.
 pub(crate) struct FileRules {
     dir: PathBuf,
@@ -257,8 +272,7 @@ pub(crate) struct FileRules {
     /// run with a rule for a name has the last rule for it, which is the
     /// one that decides.
     runs: Vec<Run>,
-    /// How many of the rules have a wildcard.
-    wildcards: usize,
+    has: InForce,
 }
 
 enum Run {
@@ -271,13 +285,13 @@ enum Run {
 
 impl FileRules {
     /// The rules in the `text` of the ignore file at `path`, for what is
-    /// below `dir`, where `in_force` rules with wildcards are in force
+    /// below `dir`, where others are `in_force`
     /// already; none when there are no rules. As `GitignoreBuilder::add`
     /// has it, a byte order mark at the start is none of them, a line that
     /// is no pattern is passed over, and the text ends before a line that
     /// is not UTF-8. A rule that would cost too much is passed over too,
     /// and the file is noted as left out in part.
-    pub(crate) fn of(path: &Path, dir: &Path, text: &[u8], in_force: usize) -> Option<FileRules> {
+    pub(crate) fn of(path: &Path, dir: &Path, text: &[u8], in_force: InForce) -> Option<FileRules> {
         let mut left_out = None;
         // Those that hold, and whether each has a wildcard.
         let mut lines: Vec<(String, bool)> = Vec::new();
@@ -299,7 +313,7 @@ impl FileRules {
                     left_out = Some(TOO_MANY_OF_A_FILE);
                     continue;
                 }
-                if in_force + wildcards >= MOST_IN_FORCE {
+                if in_force.wildcards + wildcards >= MOST_IN_FORCE {
                     left_out = Some(TOO_MANY_IN_FORCE);
                     continue;
                 }
@@ -309,19 +323,17 @@ impl FileRules {
             }
             lines.push((line, has_wildcard));
         }
-        let few_costly = if in_force <= ONE_FILES_WORTH {
-            FEW_COSTLY
-        } else {
-            FEW_COSTLY_OF_MANY
-        };
         let few = wildcards <= FEW
             && bytes <= FEW_BYTES
-            && costly <= few_costly
-            && in_force + wildcards <= FEW_IN_FORCE;
+            && in_force.costly + costly <= FEW_COSTLY
+            && in_force.wildcards + wildcards <= FEW_IN_FORCE;
         let mut rules = FileRules {
             dir: dir.to_path_buf(),
             runs: Vec::new(),
-            wildcards,
+            has: InForce {
+                wildcards,
+                costly: if few { costly } else { 0 },
+            },
         };
         for run in lines.chunk_by(|(_, one), (_, other)| few || one == other) {
             let matched = !few && (run[0].1 || run.len() < WORTH_A_LOOK_UP);
@@ -362,11 +374,6 @@ impl FileRules {
         }
     }
 
-    /// How many of the rules have a wildcard.
-    pub(crate) fn wildcards(&self) -> usize {
-        self.wildcards
-    }
-
     /// What the last rule for `path` says, if there is one.
     pub(crate) fn decide(&self, path: &Path, is_dir: bool) -> Option<Decision> {
         let mut name = None;
@@ -386,12 +393,14 @@ impl FileRules {
 }
 
 /// How many wildcards of the rule `line` have the automaton that the crate
-/// makes keep more than one place: those after a star but stars, as in
-/// `*a???`.
+/// makes keep more places than one for the rule: all after the first star,
+/// as in `*a???` and `*a*b*`. The two stars of `**/` are one.
 fn costly_wildcards(line: &str) -> usize {
-    unescaped(line)
+    let line = line.replace("**/", "*/");
+    unescaped(&line)
         .skip_while(|byte| *byte != b'*')
-        .filter(|byte| matches!(byte, b'?' | b'[' | b'{'))
+        .skip(1)
+        .filter(|byte| matches!(byte, b'*' | b'?' | b'[' | b'{'))
         .count()
 }
 
@@ -513,7 +522,17 @@ mod tests {
         decides(line, "/r/a.md") == Some(Decision::LeaveOut)
     }
 
-    fn rules(text: &str, in_force: usize) -> Option<FileRules> {
+    fn rules(text: &str, wildcards: usize) -> Option<FileRules> {
+        rules_beside(
+            text,
+            InForce {
+                wildcards,
+                costly: 0,
+            },
+        )
+    }
+
+    fn rules_beside(text: &str, in_force: InForce) -> Option<FileRules> {
         let dir = Path::new("/r");
         FileRules::of(&dir.join(".gitignore"), dir, text.as_bytes(), in_force)
     }
@@ -541,7 +560,7 @@ mod tests {
             let runs = rules(text, in_force).unwrap().runs;
             !runs.iter().any(|run| matches!(run, Run::Wildcards(_)))
         };
-        let short = |count: usize| "plain\n*a*\n".repeat(count);
+        let short = |count: usize| "plain\n*a\n".repeat(count);
         assert!(by_crate(&short(400), 600));
         assert!(!by_crate(&short(400), 601));
         assert!(!by_crate(&short(401), 0));
@@ -551,9 +570,43 @@ mod tests {
         assert!(!by_crate(&long.repeat(5), 0));
         assert!(by_crate(&format!("*a{}\n", "?".repeat(100)), 0));
         assert!(!by_crate(&format!("*a{}\n", "?".repeat(101)), 0));
-        assert!(!by_crate(&format!("*a{}\n", "?".repeat(9)), 101));
-        assert!(by_crate("*a.[ch]\n*.py[cod]\n", 101));
         assert!(by_crate(&format!("{}*\n", "?".repeat(101)), 0));
+    }
+
+    #[test]
+    fn a_wildcard_after_the_first_star_is_costly() {
+        for (line, costly) in [
+            ("*.rs", 0),
+            ("a?[bc]*", 0),
+            ("**/a", 0),
+            ("a/**/b", 0),
+            ("*a\\*", 0),
+            ("*a*", 1),
+            ("**/a/*.tmp", 1),
+            ("*.py[cod]", 1),
+            ("*a?{b,[cd]}*", 4),
+            ("*a***", 3),
+        ] {
+            assert_eq!(costly_wildcards(line), costly, "{line}");
+        }
+    }
+
+    /// Whatever file they are in: 100 wildcards that cost much, of all
+    /// that the crate matches at a place.
+    #[test]
+    fn the_crate_has_few_costly_wildcards_of_all_files_in_force() {
+        let beside = |text: &str, costly| {
+            let in_force = InForce {
+                wildcards: 100,
+                costly,
+            };
+            let file = rules_beside(text, in_force).unwrap();
+            let by_crate = !file.runs.iter().any(|run| matches!(run, Run::Wildcards(_)));
+            (by_crate, InForce::of([&file, &file].into_iter()).costly)
+        };
+        assert_eq!(beside("*a*b*\n", 98), (true, 4));
+        assert_eq!(beside("*a*b*\n", 99), (false, 0));
+        assert_eq!(beside("*a\n", 100), (true, 0));
     }
 
     /// Of many rules, plain ones in a long row are looked up, and the last
@@ -578,10 +631,10 @@ mod tests {
     #[test]
     fn rules_with_wildcards_hold_up_to_4000_with_those_in_force_before() {
         let text = "*a*\nplain\n*b*\n";
-        assert_eq!(rules(text, 3998).unwrap().wildcards(), 2);
-        assert_eq!(rules(text, 3999).unwrap().wildcards(), 1);
+        assert_eq!(rules(text, 3998).unwrap().has.wildcards, 2);
+        assert_eq!(rules(text, 3999).unwrap().has.wildcards, 1);
         let last = rules(text, 4000).unwrap();
-        assert_eq!(last.wildcards(), 0);
+        assert_eq!(last.has.wildcards, 0);
         let plain = last.decide(Path::new("/r/plain"), false);
         assert_eq!(plain, Some(Decision::LeaveOut));
         assert!(rules("*a*\n", 4000).is_none());
@@ -594,7 +647,7 @@ mod tests {
             let dir = pathlamp_platform::paths::canonicalize(temp.path()).unwrap();
             let path = dir.join(".gitignore");
             let mut untold = Untold::new();
-            FileRules::of(&path, &dir, text.as_bytes(), 0);
+            FileRules::of(&path, &dir, text.as_bytes(), InForce::default());
             let told = untold.take();
             told.iter().any(|file| file.path == path)
         };

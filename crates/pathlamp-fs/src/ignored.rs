@@ -7,7 +7,7 @@ use pathlamp_platform::paths;
 use pathlamp_platform::regular::Patience;
 
 use crate::left_out::SettingsFiles;
-use crate::rules::{Decision, FileRules};
+use crate::rules::{Decision, FileRules, InForce};
 
 /// The outermost directory below `root` that the ignore rules (the
 /// `.gitignore` and `.ignore` files from `root` down, and what hides
@@ -46,7 +46,7 @@ fn read_into(rules: &mut Vec<FileRules>, dir: &Path, root: bool, files: &mut Set
         .chain([dir.join(".gitignore"), dir.join(".ignore")])
     {
         if let Some(text) = files.read(&file) {
-            let in_force = rules.iter().map(FileRules::wildcards).sum();
+            let in_force = InForce::of(rules.iter());
             rules.extend(FileRules::of(&file, dir, &text, in_force));
         }
     }
