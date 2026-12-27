@@ -21,6 +21,10 @@
 //! ([`crate::view::follow`]) or has another width
 //! ([`DocView::lay_out`]) has none until it has asked again.
 //!
+//! A search that leads into a block has it shown as its source until it is
+//! cleared ([`crate::opened`]): the drawing is kept, and left out of the
+//! layout options. [`DocView::is_a_drawing`] says how a block is shown now.
+//!
 //! The rows of a drawing all lead to the whole code of the block, and no
 //! cell of them is a character of it. So what is painted by source
 //! offset, the colours of the code and the matches of a search, is not
@@ -31,6 +35,7 @@ use std::ops::Range;
 
 use pathlamp_core::{Document, Session};
 use pathlamp_layout::{BlockId, Drawings};
+use serde_json::json;
 
 use crate::column::block_at;
 use crate::mouse::markup_only;
@@ -110,6 +115,26 @@ pub(crate) fn known(session: &mut Session, document: &Document, marked: bool) ->
     let (glyphs, measured) = (view.glyphs, view.area().options.width);
     let drawings = session.known_drawings(document, width, measured, glyphs);
     (drawings, width)
+}
+
+/// Whether drawings are to be shown at all (`view.draw`).
+pub(crate) fn are_wanted(session: &mut Session) -> bool {
+    let set = session.dispatch("config.get", json!({ "name": "view.draw" }));
+    set.is_ok_and(|on| on != false)
+}
+
+/// The block at `at` in `document`, the one the area shows when `None`, if it
+/// is one that is drawn, or will be.
+pub(crate) fn drawable_at(
+    session: &mut Session,
+    document: Option<&Document>,
+    at: usize,
+) -> Option<BlockId> {
+    let shown = view_state(session).area().document_shown();
+    let document = document.or(shown.as_deref())?;
+    let (id, _) = block_at(document, at)?;
+    let drawn = pathlamp_core::is_diagram(document, id) && !session.cannot_be_drawn(document, id);
+    drawn.then(|| id.to_owned())
 }
 
 impl ViewState {

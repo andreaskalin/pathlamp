@@ -450,7 +450,10 @@ fn nearest(area: &DocView, (index, col): (usize, usize), right: bool) -> ((usize
     } else {
         leftwards().or_else(rightwards)
     };
-    found.unwrap_or(((index, 0), line.source.start.offset))
+    found.unwrap_or_else(|| {
+        let start = area.line_source(index).map_or(0, |shown| shown.bytes.start);
+        ((index, 0), start)
+    })
 }
 
 /// The entry the pane `name` lists on row `row` of its body (0 is the
@@ -490,7 +493,7 @@ fn doc_cell(view: &ViewState, x: usize, row: usize) -> Option<DocCell> {
         .and_then(|x| layout_col(area, line, x, avail));
     Some(DocCell {
         line: index,
-        source_line: line.source.start.line,
+        source_line: area.line_source(index)?.line,
         offset: col
             .filter(|_| !markup_only(line))
             .and_then(|col| area.layout.map.to_source(Cell { line: index, col })),

@@ -336,6 +336,40 @@ fn fence_of(block: &Block) -> Option<&str> {
     }
 }
 
+/// What a line of a code block is, with its byte range: without its line
+/// ending and without the prefix of the block's containers.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum CodeLine {
+    /// The fence the block starts with and what is after it.
+    Open(std::ops::Range<usize>),
+    /// A line of the code, one of [`code_lines`].
+    Code(std::ops::Range<usize>),
+    /// The fence the block ends with.
+    Close(std::ops::Range<usize>),
+}
+
+/// What `line`, the byte range of a line of the document `text` without its
+/// line ending, is in the code block `block`, which is on it. The other
+/// lines of the block are not looked at.
+pub fn code_line(text: &str, block: &Block, line: std::ops::Range<usize>) -> CodeLine {
+    let fence = fence_of(block);
+    let (start, end) = (block.source.start.offset, block.source.end.offset);
+    let to = line.end.min(end);
+    if line.start <= start {
+        let first = start..to;
+        return match fence {
+            Some(_) => CodeLine::Open(first),
+            None => CodeLine::Code(first),
+        };
+    }
+    let from = strip(text, &container_prefix(text, start), line.start, to);
+    if to == end && fence.is_some_and(|fence| closes(&text[from..to], fence)) {
+        CodeLine::Close(from..to)
+    } else {
+        CodeLine::Code(from..to)
+    }
+}
+
 /// The opening fence, the closing fence and the code lines of `block`,
 /// container prefix taken off every line after the first.
 fn fenced_lines(
@@ -468,7 +502,8 @@ fn closes(line: &str, fence: &str) -> bool {
         return false;
     };
     let line = line.trim_start_matches(' ').trim_end_matches([' ', '\t']);
-    line.chars().count() >= fence.chars().count() && line.chars().all(|x| x == c)
+    // A line of code is known by its first character, however long it is.
+    line.chars().all(|x| x == c) && line.chars().count() >= fence.chars().count()
 }
 
 /// `s` as cells: sanitised, tabs expanded and widths measured by the

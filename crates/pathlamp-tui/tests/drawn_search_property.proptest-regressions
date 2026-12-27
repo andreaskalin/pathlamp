@@ -1,0 +1,9 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc 0b38178e086ed08199aff9e66b6530884b0cd01bd3a1253c5cce3817d8c0f2b2 # shrinks to parts = [Paragraph(2), Paragraph(0)], height = 10, steps = [Start(2, false), Next]
+cc 3ff31231ef34b7db59799eb5c7bca9382a105a2022fe421652672b80e54e6571 # shrinks to parts = [Paragraph(0), Paragraph(0)], height = 10, steps = [Reload, Typed(0, 0, false)]
+cc 8555ff8f397cb6d0ef3513972ed4911037902da916eba0bb89c1c717c4032223 # shrinks to parts = [Paragraph(1), Diagram(1, "", "")], height = 10, steps = [Written, Typed(0, 0, true)]

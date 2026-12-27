@@ -231,6 +231,22 @@ impl Drawings {
         running.next().map(|r| r.job.job.as_str())
     }
 
+    /// Whether it is known that the block `id` of `document` cannot be drawn,
+    /// however wide.
+    pub(crate) fn cannot_be_drawn(&self, document: &Document, id: &str) -> bool {
+        let known = self.of.get(&document.path);
+        known.is_some_and(|known| {
+            let block = known.blocks.iter().find(|(of, _)| of == id);
+            let mut answers = block
+                .into_iter()
+                .flat_map(|(_, at)| &known.texts[*at].answers);
+            known.revision == document.revision
+                && answers.any(|(_, answer)| {
+                    matches!(answer, Err(NotDrawn::Invalid | NotDrawn::Unsupported))
+                })
+        })
+    }
+
     /// Whether a drawing for the client of `document` waits for a thread to
     /// end, maybe of a job that is cancelled and so can not be waited for.
     pub(crate) fn puts_off(&self, document: &Document) -> bool {

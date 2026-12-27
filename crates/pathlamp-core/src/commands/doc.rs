@@ -1718,7 +1718,7 @@ pub(super) fn long_line_threshold<S: 'static>(context: &mut Context<'_, S>) -> u
 /// The document of `path` for a command that only reads it: a file as
 /// [`parse_file`] parses it, or standard input for `-`, see [`stdin`]; no
 /// `.editorconfig` applies to that.
-pub(super) fn parse(open: &Open, path: &str, threshold: usize) -> Result<Document, Error> {
+pub(crate) fn parse(open: &Open, path: &str, threshold: usize) -> Result<Document, Error> {
     if path != STDIN {
         return parse_file(path, threshold);
     }

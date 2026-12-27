@@ -336,8 +336,10 @@ fn is_caught_up(session: &mut Session) -> bool {
         return false;
     }
     let pending = session.pending_keys();
+    let clears = session.search_trail().clears;
     let view = view_of(session);
     view.caught_up == Some(seen)
+        && !view.area().opened.is_cleared(clears)
         && view.shown == Some(generation)
         && view.pending == pending
         && crate::following::is_known(view, following)
@@ -365,6 +367,7 @@ fn catch_up(session: &mut Session, coloured: Option<bool>) {
     // Before anything is taken: what comes meanwhile is seen next time.
     let seen = Seen::now(session);
     view_of(session).caught_up = Some(seen);
+    crate::opened::clear(session);
     crate::closed::refresh(session);
     crate::indexing::reask(session);
     crate::help::fit(session);

@@ -56,20 +56,20 @@ Traps:
 
 ## Acceptance criteria
 
-- [ ] Each row of the table above has its class in the source view, in both
+- [x] Each row of the table above has its class in the source view, in both
       themes, seen in the painted cells; nested ones combined as when rendered.
-- [ ] Property: for any markdown text, a character that both views draw has the
+- [x] Property: for any markdown text, a character that both views draw has the
       same foreground and modifiers in both, but for the first line of an alert,
       the cells of a table and a drawn diagram.
-- [ ] The fences have the colours of their tokens in both views, also after
+- [x] The fences have the colours of their tokens in both views, also after
       switches while the colouring job is under way, a reload and new implicit
       links; one job colours them, a switch starts no other.
-- [ ] No symbols are extracted for the source view, and no `sym.upgraded` is
+- [x] No symbols are extracted for the source view, and no `sym.upgraded` is
       published for it.
-- [ ] A search match, the selection, the cursor's line and the link chosen look as
+- [x] A search match, the selection, the cursor's line and the link chosen look as
       in a source file, over these colours.
-- [ ] With no colours in the terminal nothing is asked for and nothing painted.
-- [ ] A budget test: painting a screen of the source view far down a file of 10 MB
+- [x] With no colours in the terminal nothing is asked for and nothing painted.
+- [x] A budget test: painting a screen of the source view far down a file of 10 MB
       costs what it costs at its top.
 
 ## Execution notes
@@ -78,3 +78,16 @@ Traps:
 * **Depends on:** markdown-as-written.
 * **Split roles** (P100).
 * **Model:** opus.
+
+## As built
+
+* `written_pieces` in the core gives the pieces of a range of the file with their classes,
+  by the rule the layout uses when it renders (`span_class`); the viewer draws each run
+  in them, and the tokens of the fences over them. No job, and no walk over the document.
+* In emphasis, a link or a heading that runs over several quoted lines the `>` of the
+  later lines has the look of the span.
+
+**Verified** 2026-12-27 by the orchestrator: the diff read; `xtask red` 13 of 13; looked at
+in the second review of mermaid-source: text and places are those of a viewer without
+colours in 620 random walks, and a frame costs the same at the top and far down 9 MB; the
+full `ci` at `8b0634ab`. Whether the colours are good, in both themes, is Andreas's to say.

@@ -1,67 +1,90 @@
 # Notes of milestone 6: diagrams, mathematics and images
 
-## Where the work is (2026-12-27, 00:51)
+## Where the work is (2026-12-27, 05:45)
 
-* **Three sessions work at the same time.** One orchestrates pathlamp and
-  collects questions for Andreas ("Pathlamp session orchestration"). One runs the bug queue of 0.3
-  (release 5, term 6) and owns `HANDOFF.md`, `plan/journal.md` and the
-  pushes to GitHub. The other, this one, does 0.4. They agree by message:
-  **one full build at a time** (`xtask ci`, `red`), none with less than
-  120 GB free, and whoever edits `plan/README.md` says so first.
-* **Done:** drawing-study, diagram-text-crate (the crate `pathlamp-draw`),
-  picture-capability, picture-output (not called by the viewer yet),
-  mermaid-diagrams; and since 23:40, merged together as `0efed90e` after one
-  full `ci`: markdown-as-written (`=`), format-choice-kept and diagram-arrows.
-  Their reviews left two stories in release 5: switch-keeps-the-screen and
-  page-down-in-a-large-markdown. Since 2026-12-27 also mermaid-copy.
-* **Full builds day and night** for the next few days (Andreas, 2026-12-26: he
-  is travelling); still one at a time. Nothing is published, tagged or
-  released. No waiting for a demo: they are collected for him.
-* **`main` is not pushed** by anyone until the session of release 5 says so
-  (2026-12-27, 01:13). Its mutation test stops within some seven
-  minutes when the build turn is asked for.
-* **In progress: markdown-source-colours** (colours in the view that `=` shows),
-  branch of that name in `../pathlamp-wt/source-colours`, from `main`. The
-  contract (`f108f3ac`) and the tests are in (46 red, 3 guards, `f2f0dac0` to
-  `7827966b`), read by the orchestrator. Since 01:20 an opus implementer. The
-  first line of an alert stays plain; a tag within a line is `html.inline`.
-* **In progress: mermaid-source** (a search opens the drawing its match is in),
-  `../pathlamp-wt/mermaid-source`, on top of mermaid-copy. The contract and the
-  tests are in (42 red, 5 guards, `5c827497` to `c7bc287b`), read by the
-  orchestrator. A block stays open until `search.clear` or another document,
-  also over a new search; while a search is in progress what only an earlier
-  pattern opened is drawn again. Implemented
-  (`35fc8163`), read, `main` merged in. Since 01:27 an opus review in
-  `../pathlamp-wt/source-review`, with `source-main` beside it. Then: mend what
-  it finds, `red` (the seven of the tests, `84b8912d` to `c7bc287b`, and
-  `b766d672`, `ac569686`, `45ac85c3`, `158333c9`), `ci`, merge, ticks, a demo.
-* **In progress: formulas-in-the-model**, `../pathlamp-wt/formulas`, from `main`:
-  adjusted (5 pts, was 3: a formula that our rule refuses must be read again as
-  text). Since 01:38 an opus test writer.
-* **How a story goes here:** briefs are kept outside git with the other
-  working files; each names the exact cargo prefix, what is not allowed and
-  what to report. The `red` helper takes one range: run it once for each commit
-  (`c^..c`) when `main` is merged into the branch.
-* **One at a time over both sessions** (agreed 2026-12-26, 19:45): a full
-  `ci` or a series of red checks, never two beside each other. At a load of
-  100 on 30 CPUs timing tests fail and each check takes five times as long.
-  A turn is asked for by message, and handed on by message.
-* **The mermaid demo is approved** (Andreas, 2026-12-26) in the dark theme. Two
-  demos wait for him: the larger arrows with the light theme, and `=`.
-* **Stress, soak and mutants are allowed while Andreas is away** (2026-12-26),
-  with a time limit, one heavy job at a time over both sessions. The mutants of
-  this milestone's code are due when the milestone ends.
-* **What the reviews of today taught:** no merge while a review runs
-  (picture-capability brought four defects to `main`); a mend of a wait or a
-  lock is reviewed once more; pathlamp-core and pathlamp-tui are tested with
-  both `-p` in one command, or tests are missed (`tree-sitter`).
-* **Disk:** a red run over the viewer took 170 GB in the usual way, and 47
-  GB for seven commits without debug information and incremental builds
-  (`CARGO_PROFILE_DEV_DEBUG=0 CARGO_PROFILE_TEST_DEBUG=0
-  CARGO_INCREMENTAL=0`).
-* **Next stories, in order:** mermaid-source,
-  markdown-source-colours, then the pictures and formulas. The other parts of
-  0.4 are core 6 (the technical debt, not later than 0.4), tui 10 and tui 13.
+Written so that a fresh session can go on from here.
+
+**Who.** Three sessions: "Pathlamp session orchestration" (questions for Andreas,
+gives out the build turn for now), the one of release 5 (`HANDOFF.md`, the
+journal, security mends; stopped since 04:04, its context is full), and this one,
+0.4. **Nobody pushes `main` or a branch** until the orchestrating session says so;
+merging into local `main` goes on. Andreas travels: demos are collected for him.
+
+**Done and on `main`:** drawing-study, diagram-text-crate, picture-capability,
+picture-output (not called by the viewer yet), mermaid-diagrams,
+markdown-as-written, format-choice-kept, diagram-arrows, mermaid-copy,
+mermaid-source, markdown-source-colours.
+
+**In progress: formulas-in-the-model** (5 pts), branch of that name in
+`../pathlamp-wt/formulas`. Implemented, reviewed twice with 70 million random texts:
+no text is lost now; the tests are exact (`c3a94aa0`, 61 million texts); `red` 18 of 18 up to
+`a1393140`. Since 06:45 the implementer mends the second review's findings (a table
+row of very many cells that start with `[^` takes quadratic time; the safety net gives up
+more formulas than it must for two kinds of row), merges `main` (conflict in the layout's
+`code.rs`: `code_line` uses `fence_of`) and gives formulas their classes in the source view.
+Then: read the diff, `red` for the new red commits, `ci`, merge, ticks. Accepted:
+`H$_2$O` and `2$\times$3` hold no formula, `$5 - 6$` does. Found beside it, in release 5:
+parser-panic-ends-nothing and code-spans-after-an-open-one, both faults of comrak 1.4.
+
+**In progress: pictures-in-the-viewer** (5 pts), `../pathlamp-wt/pictures-view`, from
+`main`: the contract and the tests are in (45 red in eight commits, `9ed641b2` to
+`8e26b275`); since 06:39 an opus implementer. Then: an opus review with random walks
+and a look at the give-back at the end, at Ctrl-Z and `fg`; a look in kitty and zellij
+under Xvfb by the orchestrator; `red`, `ci`, **stress**, merge.
+
+**In progress beside them: parser-panic-ends-nothing** (3 pts, release 5, taken over by this
+session on 2026-12-27), `../pathlamp-wt/parser-net`, from `main`. A line of markdown makes
+comrak 1.4 panic, which ends the viewer. 0.2.0 (comrak 0.55) does not have that fault. Since
+06:47 an opus agent studies both versions with random texts and deep nesting
+(`../pathlamp-wt/v020` is the tag), and then writes the tests. The net and the mend of the
+cause are separate commits. **For the patch 0.2.1:** not decided yet; if the net is
+wanted there, its commits are listed here. No report to comrak's author before 0.2.1 is
+published and Andreas has said yes.
+
+**Next, in order** (dependencies allow it, and the first three wait for no answer): tex-colours,
+pictures-in-the-viewer (stress), room-for-pictures, formula-svg, formula-bitmaps, mathematics (the first
+picture a reader sees; stress, and Andreas's look in kitty and zellij), formula-in-a-paragraph,
+inline-formulas, images-in-the-terminal, mermaid-as-pictures; then the mutants of the milestone. The other
+parts of 0.4 are core 6 (the technical debt), tui 10 and tui 13. Each story is adjusted against the code
+before it is given out; the last three once mathematics is done.
+
+**Mathematics was split** (2026-12-27) after a study with programs that were run: 8 points became seven
+stories, 28 points. What was hidden in it is what every picture needs: the main loop that sends (it wakes for
+events and the key timeout only) and a room in the layout whose rows are blank (the viewer knows a
+drawing by its characters' classes). The study also showed that mathra's own SVG holds the TeX as text, that
+it can panic and that hostile TeX can take it 145 ms; and that a formula on reversed cells cannot be seen.
+What was decided is in each story. If 0.4 is to be shorter, formula-in-a-paragraph can be left out.
+
+**How a story goes here:**
+* Contract by the orchestrator on the story's branch, then a brief for an opus test
+  writer, who makes `red:` commits; the orchestrator reads them; an opus
+  implementer, who may not change them; the orchestrator reads the diff; an opus
+  review with random walks or fuzzing for anything that changes the viewer's
+  state or parses; mends with red tests; a second look; `red`; `ci`; merge.
+* Briefs and probes are kept outside git. Each brief has the exact cargo prefix, what
+  is not allowed (`ci`, `red`, contracts, pushing, sudo), the disk limit, and that every
+  commit compiles with all its test modules.
+* Every probe, demo and viewer started by hand has its own `HOME`, `XDG_STATE_HOME`,
+  `XDG_CACHE_HOME` and `XDG_CONFIG_HOME`. No git blame, diff or status in folders with
+  hostile test files.
+* `red`: one commit at a time (`c^..c`) from a detached worktree at `main`; it runs only
+  the test programs the commit changed, one to five minutes each. A `ci` takes some 15
+  minutes with its build.
+* **One full build at a time over all sessions**, by message. None is started under
+  120 GB free, 60 GB are kept; a build folder with the whole viewer is 55 to 60 GB: delete
+  it when a worktree is idle.
+* `main` is merged in before the `ci`, never rebased. Two finished stories may share a
+  branch and a `ci`.
+* pathlamp-core and pathlamp-tui are tested with both `-p` in one command.
+* What reviews have taught: no merge while one runs; a mend of a wait, a lock or a place
+  is reviewed again; the tests of one story can hold the old rule of another, which
+  shows only when they are run together.
+
+**Demos that wait for Andreas** (outside git, the orchestrating session has the list):
+larger arrows and the light theme; `=` and its memory; copying a diagram; a
+search into a diagram, with the colours of `=`.
+
+**Stress, soak and mutants** are allowed while Andreas is away, one heavy job at a time.
 
 ## Decided by Andreas
 
@@ -75,7 +98,11 @@ open on purpose.
 * The first publish of `pathlamp-draw` by hand, before the first release
   that has it (`docs/releasing.md`). A patch of 0.2 before that is cut from
   the tag `v0.2.0`.
-* In picture-output: a look at pictures in his own kitty and zellij.
+* In mathematics: a look at pictures in his own kitty and zellij.
+* Before formula-svg: may `ttf-parser`, which mathra reads its built-in font with and whose author has
+  stopped (RUSTSEC-2026-0192), be excepted in `cargo deny`? Recommended: yes, as `bincode` was (P34).
+* May the panic in mathra (formula-svg) be reported to its author, publicly, from Andreas's account?
+  Recommended: yes. Nothing waits for it.
 
 ## Kept from the study
 

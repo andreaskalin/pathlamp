@@ -15,6 +15,13 @@
 //! frame after it arrives, where the client's diff writes only the rows
 //! that changed.
 //!
+//! **Markdown as it is written** ([`crate::written`]) has the same code at
+//! the same places in the file, so the spans held are good for both views,
+//! and one job is. It has the look of all else that is rendered too, off
+//! the markdown document ([`pathlamp_core::written_pieces`]): [`Colours`]
+//! has both for the source on the screen, and the renderer draws each run
+//! in them, before a hint is drawn on it.
+//!
 //! **Waking the loop.** A chunk is published on the job's worker
 //! thread, and the loop sleeps until an event comes. [`listen`] starts
 //! a thread that posts the loop an event for every chunk; the loop
@@ -48,7 +55,10 @@ use std::thread;
 use pathlamp_core::Session;
 use pathlamp_core::command::Event as Published;
 use pathlamp_core::runtime::Event;
-use ratatui::buffer::Buffer;
+use pathlamp_core::written_pieces;
+use pathlamp_layout::{Cell, PositionMap};
+use pathlamp_theme::Style;
+use ratatui::buffer::{self, Buffer};
 use serde_json::Value;
 
 use crate::EventLoop;
@@ -77,6 +87,8 @@ pub(crate) struct Tokens {
     held: Vec<Held>,
     /// The token classes seen; a span names its class by its place here.
     classes: Vec<String>,
+    /// Whether the client draws colours, as it said last.
+    coloured: bool,
 }
 
 /// One document's spans.
@@ -307,13 +319,9 @@ impl Held {
 
 /// The document the area shows and the source lines on screen; `None`
 /// without a client, or while the area shows no document of the
-/// session's: also while it shows markdown as it is written, which has
-/// not the colours of the code that is rendered.
+/// session's.
 fn shown(view: &ViewState) -> Option<Shown> {
     let area = view.area();
-    if area.written {
-        return None;
-    }
     let path = area.path.clone()?;
     let revision = area.revision()?;
     let rows = view.doc_rows().ok()?;
@@ -359,6 +367,7 @@ pub(crate) fn refresh(session: &mut Session, coloured: bool) {
     for event in &arrived {
         view.tokens.take(&event.name, &event.data);
     }
+    view.tokens.coloured = coloured;
     if !coloured {
         return;
     }
@@ -394,28 +403,88 @@ pub(crate) fn listen(event_loop: &mut EventLoop) {
     });
 }
 
+/// The token spans held of the document in the area, with the style of each
+/// class.
+struct Styled<'v> {
+    held: &'v Held,
+    styles: Vec<Style>,
+}
+
+impl<'v> Styled<'v> {
+    /// `None` while there are none.
+    fn of(view: &'v ViewState) -> Option<Styled<'v>> {
+        let (tokens, area) = (&view.tokens, view.area());
+        let held = tokens.held.iter().find(|held| {
+            Some(held.path.as_str()) == area.path.as_deref()
+                && Some(held.revision) == area.revision()
+        })?;
+        let classes = tokens.classes.iter();
+        (!held.chunks.is_empty()).then(|| Styled {
+            held,
+            styles: classes.map(|class| view.theme.resolve(class)).collect(),
+        })
+    }
+
+    fn at(&self, offset: usize) -> Option<Style> {
+        Some(self.styles[self.held.class_at(offset)?])
+    }
+}
+
+/// The colours of markdown shown as it is written, for the source on the
+/// screen.
+pub(crate) struct Colours<'v> {
+    map: &'v PositionMap,
+    /// The pieces that are not plain, in the order of the text and apart.
+    pieces: Vec<(Range<usize>, Style)>,
+    tokens: Option<Styled<'v>>,
+}
+
+impl<'v> Colours<'v> {
+    /// `None` where the area shows something else, and for a client that
+    /// draws no colours.
+    pub(crate) fn of(view: &'v ViewState) -> Option<Colours<'v>> {
+        let area = view.area();
+        if !area.written || !view.tokens.coloured {
+            return None;
+        }
+        let document = &area.other.as_ref()?.document;
+        let shown = crate::search_marks::area_source(view).into_iter();
+        let pieces = shown.flat_map(|source| written_pieces(document, source));
+        let styled = pieces.map(|piece| {
+            let style = view.theme.resolve_run(&piece.class, piece.linked);
+            (piece.bytes, style)
+        });
+        Some(Colours {
+            map: &area.layout.map,
+            pieces: styled.collect(),
+            tokens: Styled::of(view),
+        })
+    }
+
+    /// The style of what the column `col` of the layout line `line` shows,
+    /// if it is not plain.
+    pub(crate) fn at(&self, line: usize, col: usize) -> Option<Style> {
+        let offset = self.map.to_source(Cell { line, col })?;
+        let token = self.tokens.as_ref().and_then(|tokens| tokens.at(offset));
+        token.or_else(|| {
+            let after = self.pieces.partition_point(|(at, _)| at.start <= offset);
+            let (at, style) = self.pieces.get(after.checked_sub(1)?)?;
+            (offset < at.end).then_some(*style)
+        })
+    }
+}
+
 /// Colours the code of the document rows already in `buffer`: the
 /// document starts at column `left`, `rows` rows from row 0.
 pub(crate) fn paint(view: &ViewState, buffer: &mut Buffer, left: u16, rows: u16) {
     let area = view.area();
-    // The spans held are of the code of the rendered view.
+    // Markdown as it is written is drawn in its colours.
     if area.written {
         return;
     }
-    let tokens = &view.tokens;
-    let Some(held) = tokens.held.iter().find(|held| {
-        Some(held.path.as_str()) == area.path.as_deref() && Some(held.revision) == area.revision()
-    }) else {
+    let Some(tokens) = Styled::of(view) else {
         return;
     };
-    if held.chunks.is_empty() {
-        return;
-    }
-    let styles: Vec<_> = tokens
-        .classes
-        .iter()
-        .map(|class| view.theme.resolve(class))
-        .collect();
     let overlay = view.theme.resolve("cursor.line");
     crate::search_marks::paint_source(
         view,
@@ -423,7 +492,7 @@ pub(crate) fn paint(view: &ViewState, buffer: &mut Buffer, left: u16, rows: u16)
         left,
         rows,
         |line, offset| {
-            let style = styles[held.class_at(offset)?];
+            let style = tokens.at(offset)?;
             // The code of a drawn diagram is not in its cells.
             if area.is_drawn(line) {
                 return None;
@@ -434,17 +503,19 @@ pub(crate) fn paint(view: &ViewState, buffer: &mut Buffer, left: u16, rows: u16)
                 style
             })
         },
-        |cell, style| {
-            let style = cell_style(&style);
-            cell.fg = style.fg.unwrap_or_default();
-            cell.modifier = style.add_modifier;
-        },
+        |cell, style| set_style(cell, &style),
     );
+}
+
+/// Draws `cell` in `style` and in nothing else.
+pub(crate) fn set_style(cell: &mut buffer::Cell, style: &Style) {
+    let style = cell_style(style);
+    cell.fg = style.fg.unwrap_or_default();
+    cell.modifier = style.add_modifier;
 }
 
 #[cfg(test)]
 mod tests {
-    use pathlamp_layout::Cell;
     use proptest::prelude::*;
     use serde_json::json;
 

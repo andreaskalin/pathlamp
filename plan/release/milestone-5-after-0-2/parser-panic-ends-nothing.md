@@ -1,0 +1,58 @@
+# No markdown text can end pathlamp
+
+As a reader of files that others wrote
+I want every file to be shown, whatever is in it
+so that one odd line does not close my viewer.
+
+## Refinement
+
+* Found on 2026-12-27 by the random texts of formulas-in-the-model; the program built
+  from `main` that day has it. 0.2.0, with comrak 0.55, does not (tried with a program built
+  from its tag); whether other texts end it is looked into first.
+* A footnote whose label is a form feed or a vertical tab (`[^\x0c]:[^\x0c]`, eight bytes)
+  makes comrak 1.4 panic (`number_footnote_references`: the label of the reference is
+  not among the definitions, probably since the two are trimmed by different rules).
+  `pathlamp render` ends with 101, and so does the viewer, also when the file it shows
+  is changed to that while it runs: the reader's session is gone.
+* Two mends, both wanted:
+  * the cause: these two characters are nothing to markdown. They can be stand-ins
+    while the parser reads, as other characters are already (`read` in the `blocks`
+    module);
+  * a net: a panic in the parser is caught, and the text is shown as a plain text
+    document, with a message. The one reason to know of it is a text nobody has tried.
+    The restore routine keeps a panic's message for the end of the program: a caught one
+    is not kept (formula-bitmaps in markdown 6 needs the same for a drawing library).
+* A report to comrak is written under Andreas's name, so he decides about that.
+
+## Settled (2026-12-27)
+
+* **The net is in `pathlamp_markdown`**, where every caller has it: opening, a reload, `render`,
+  `serve`, search, the index, previews, `nav.goto` to a heading. `parse` catches a panic of the
+  parser and gives a document of the kind `text`, a line block to a line, with `parse_failed`.
+* **Contract** (the orchestrator, before the tests): `doc.open`, `doc.parse` and `doc.info` have
+  `parse_failed: true` for such a document, absent for any other. The viewer's message line says
+  `shown as text: the markdown parser failed on this file`. `pathlamp render` prints the text, says the
+  same on standard error and ends with 0. A reload that can be parsed again shows it rendered.
+* **The panic's message is not printed or kept:** the crate says whether this thread is parsing
+  (`is_parsing`), and the hooks of the program ask it.
+* A net for panics catches neither a stack overflow nor time without end: deep nesting and time are
+  measured for both versions of comrak, and get limits of their own if they need them (`MAX_DEPTH`
+  is there).
+
+## Acceptance criteria
+
+- [ ] The example, with either character, alone, in a quote, a list and a table, is shown;
+      its text is on the screen, and nothing of a stand-in.
+- [ ] A viewer that shows a file which is changed to that text goes on, by the file
+      watcher and by `doc.reload`.
+- [ ] Property: random bytes and random pieces of markdown with these characters never
+      panic (some millions once, in release).
+- [ ] A parser that is made to panic on purpose in a test: the file is shown as text, the
+      message says so, the viewer goes on, and nothing is printed at its end.
+- [ ] `is_beyond_the_parser` in the tests of formulas-in-the-model is gone.
+
+## Execution notes
+
+* **Crates:** pathlamp-markdown, pathlamp-core, pathlamp-term (the message kept).
+* **Depends on:** formulas-in-the-model, for its tests only.
+* **Split roles** (P100). **Points:** 3. **Model:** opus.

@@ -39,6 +39,30 @@ pub(crate) enum Patience {
     Drawing,
 }
 
+/// What the searches have done, in counts that a client compares with those
+/// it saw last. Not part of the command API.
+#[doc(hidden)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct SearchTrail {
+    /// Which of the searches begun is in progress, one begun over another
+    /// told from that; `None` without a search.
+    pub begun: Option<u64>,
+    /// How often the pattern of a search in progress has become another, or
+    /// was as if typed again in the text of a reload.
+    pub patterns: u64,
+    /// How many searches were given up, their place given back.
+    pub aborts: u64,
+    /// How many `search.clear` there were.
+    pub clears: u64,
+    /// The generation of the last move to a match, by any `search.*`; `None`
+    /// before the first, after a `search.clear` and when a reload has taken
+    /// that match away.
+    pub led: Option<u64>,
+    /// Where that match starts in the text its document has now, wherever in
+    /// it the reader has gone since. Without `led` it says nothing.
+    pub led_to: usize,
+}
+
 /// The kind of the error of a command that was put back; it reaches no
 /// client.
 const PUT_BACK: &str = "search.put_back";
@@ -162,6 +186,9 @@ impl Open {
             None => stale.then(|| live.session.query().clone()),
         };
         if let Some(query) = of {
+            if query != *live.session.query() {
+                self.trail.patterns += 1;
+            }
             live.session = Session::new(query, live.session.direction(), found.current);
         }
         if !typed {
@@ -173,6 +200,48 @@ impl Open {
         }
         let location = live.location();
         self.follow_search(location);
+    }
+
+    /// What the searches have done.
+    pub(crate) fn search_trail(&self) -> SearchTrail {
+        let begun = self.trail.begun.filter(|_| self.search.is_some());
+        SearchTrail {
+            begun,
+            ..self.trail
+        }
+    }
+
+    /// `search`, which begins, is the one in progress.
+    pub(crate) fn begin_search(&mut self, search: LiveSearch) {
+        self.trail.begun = Some(self.trail.begun.unwrap_or(0) + 1);
+        self.set_search(search);
+    }
+
+    /// A search has moved the location, last, to a match.
+    pub(crate) fn led_to_match(&mut self) {
+        self.trail.led = Some(self.moved);
+        self.trail.led_to = self.location().map_or(0, |location| location.pos.offset);
+    }
+
+    /// Moves the cursor to where the search in progress is, as if its pattern
+    /// had been typed again; nothing when that is not known.
+    pub(crate) fn show_search(&mut self) {
+        if let Some(location) = self.search_location() {
+            self.trail.patterns += 1;
+            self.follow_search(location);
+        }
+    }
+
+    /// A search was given up, and the location is where it began.
+    pub(crate) fn gave_up_search(&mut self) {
+        self.trail.aborts += 1;
+    }
+
+    /// `search.clear`.
+    pub(crate) fn clear_search(&mut self) {
+        self.trail.clears += 1;
+        self.trail.led = None;
+        self.highlight(false);
     }
 
     /// Moves the cursor to `location`, where the search in progress is, for
