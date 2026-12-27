@@ -200,6 +200,10 @@ fn the_viewer_says_what_an_open_file_has_become_and_goes_on() {
         harness.send_keys("typed").unwrap();
         shows(":typed");
         harness.send_keys("\x1b").unwrap();
+        // The key that follows would else be read with the escape, as Alt-q.
+        harness
+            .wait_for(|screen| !screen.contains(":typed"), LIMIT)
+            .unwrap_or_else(|error| panic!("{now:?}: the prompt stayed: {error}"));
         place.write("again", "# Head\n\na file again\n");
         fs::rename(place.path("again"), &path).unwrap();
         shows("a file again");
