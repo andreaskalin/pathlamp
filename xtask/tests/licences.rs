@@ -120,14 +120,13 @@ fn deny_rejects_mpl_unless_the_crate_is_a_named_exception() {
 
     let path = scratch.0.path().join("deny.toml");
     let policy = fs::read_to_string(&path).unwrap();
-    let excepted = policy.replace(
-        "exceptions = []",
-        "exceptions = [{ allow = [\"MPL-2.0\"], crate = \"mpl-fixture\" }]",
+    // Beside the exceptions there are.
+    let excepted = policy.replacen(
+        "exceptions = [",
+        "exceptions = [\n{ allow = [\"MPL-2.0\"], crate = \"mpl-fixture\" },",
+        1,
     );
-    assert_ne!(
-        policy, excepted,
-        "real deny.toml must contain `exceptions = []`"
-    );
+    assert_ne!(policy, excepted, "real deny.toml must have `exceptions = [`");
     fs::write(&path, excepted).unwrap();
     let out = scratch.xtask(&["deny", DENY_CHECKS[0], DENY_CHECKS[1]]);
     assert!(out.status.success(), "{}", all_output(&out));
