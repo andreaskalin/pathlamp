@@ -1328,13 +1328,15 @@ impl DocView {
 
     /// The rows of the formatted document that `range` touches, as the
     /// view shows them and sanitised as `doc.text` sanitises text
-    /// (`format.copy = shown`); `None` while the document is not shown
-    /// formatted.
+    /// (`format.copy = shown`), without the file's byte order mark; `None`
+    /// while the document is not shown formatted.
     pub(crate) fn formatted_text(&self, range: &std::ops::Range<usize>) -> Option<String> {
         let plan = self.options.format.as_ref()?;
         let text = self.text.as_ref()?.text();
         let rows = pathlamp_data::shown(text, plan, range.clone());
-        Some(pathlamp_text::sanitise(&rows).into_owned())
+        let mark = &text[..self.file_mark_len(range)];
+        let rows = rows.strip_prefix(mark).unwrap_or(&rows);
+        Some(pathlamp_text::sanitise(rows).into_owned())
     }
 
     /// Where the cursor is for the outline: its source line and the
