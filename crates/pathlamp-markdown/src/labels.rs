@@ -8,6 +8,9 @@
 //! characters for such white space, each as long as what it stands for, and
 //! they are put back in what it reads.
 
+use std::collections::HashSet;
+use std::ops::RangeInclusive;
+
 /// What stands for the white space at the edges of the labels.
 #[derive(Default)]
 pub(crate) struct StandIns(Vec<(char, char)>);
@@ -15,13 +18,111 @@ pub(crate) struct StandIns(Vec<(char, char)>);
 impl StandIns {
     /// `text` as comrak can read it, byte for byte, and what stands in it for
     /// what; `None` if no footnote's definition has such a label.
-    pub(crate) fn read(_text: &str) -> Option<(String, StandIns)> {
-        None
+    ///
+    /// Without such a definition no reference goes wrong either. With one,
+    /// the labels of the references get the stand-ins too, so that they
+    /// refer to it as before.
+    pub(crate) fn read(text: &str) -> Option<(String, StandIns)> {
+        if !is_defined(text) {
+            return None;
+        }
+        let mut stand_ins = StandIns::default();
+        let mut free = Free::default();
+        let mut read = String::with_capacity(text.len());
+        for part in text.split_inclusive(']') {
+            let last = part.rfind(OPEN).filter(|_| part.ends_with(']'));
+            let Some(last) = last else {
+                read.push_str(part);
+                continue;
+            };
+            let label = last + OPEN.len();
+            let after = label + part[label..part.len() - 1].trim_end().len();
+            let mut leads = false;
+            for (at, c) in part.char_indices() {
+                leads = part[..at].ends_with(OPEN) || leads && c.is_whitespace();
+                read.push(if is_odd(c) && (leads || at >= after) {
+                    stand_ins.of(c, &mut free)?
+                } else {
+                    c
+                });
+            }
+        }
+        Some((read, stand_ins))
+    }
+
+    /// What stands for `space`.
+    fn of(&mut self, space: char, free: &mut Free) -> Option<char> {
+        if let Some((stand_in, _)) = self.0.iter().find(|(_, written)| *written == space) {
+            return Some(*stand_in);
+        }
+        let stand_in = free.next(space.len_utf8())?;
+        self.0.push((stand_in, space));
+        Some(stand_in)
     }
 
     /// Puts back in `text` what is written.
     pub(crate) fn put_back(&self, text: String) -> String {
-        text
+        if self.0.is_empty() {
+            return text;
+        }
+        let written = |c| self.0.iter().find(|(stand_in, _)| *stand_in == c);
+        text.chars()
+            .map(|c| written(c).map_or(c, |(_, space)| *space))
+            .collect()
+    }
+}
+
+const OPEN: &str = "[^";
+
+/// White space that comrak makes a blank of but does not cut off.
+fn is_odd(c: char) -> bool {
+    c.is_whitespace() && !BLANKS.contains(&c)
+}
+
+/// The white space that no label of a definition has.
+const BLANKS: [char; 4] = [' ', '\t', '\n', '\r'];
+
+/// Whether `text` may have a definition whose label has odd white space at an
+/// edge.
+fn is_defined(text: &str) -> bool {
+    if !text.contains(OPEN) {
+        return false;
+    }
+    let mut parts = text.split(']').peekable();
+    while let Some(part) = parts.next() {
+        if !parts.peek().is_some_and(|next| next.starts_with(':')) {
+            continue;
+        }
+        let word = part.rsplit(BLANKS).next().unwrap_or(part);
+        let mut labels = word.split(OPEN).skip(1).peekable();
+        if labels.peek().is_some() && word.ends_with(is_odd)
+            || labels.any(|label| label.starts_with(is_odd))
+        {
+            return true;
+        }
+    }
+    false
+}
+
+/// The characters that can be stand-ins, by their length: neither white
+/// space nor punctuation, and of no use in a text.
+const UNUSUAL: [&[RangeInclusive<char>]; 3] = [
+    &['\u{1}'..='\u{8}', '\u{e}'..='\u{1f}'],
+    &['\u{80}'..='\u{84}', '\u{86}'..='\u{9f}'],
+    &['\u{e000}'..='\u{f8ff}'],
+];
+
+/// The unusual characters that can still be taken.
+#[derive(Default)]
+struct Free {
+    taken: HashSet<char>,
+}
+
+impl Free {
+    /// One of `len` bytes, taken now.
+    fn next(&mut self, len: usize) -> Option<char> {
+        let mut unusual = UNUSUAL.get(len - 1)?.iter().cloned().flatten();
+        unusual.find(|&c| self.taken.insert(c))
     }
 }
 
