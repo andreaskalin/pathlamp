@@ -850,7 +850,14 @@ fn write_text(out: &mut impl Write, text: &str) -> io::Result<()> {
 ///
 /// * `--debug-hold` enters the terminal, shows one line, waits for `q`,
 ///   leaves and exits 0;
-/// * `--debug-panic` enters the terminal and panics.
+/// * `--debug-panic` enters the terminal and panics;
+/// * `--debug-parse-panic THEN` enters the terminal and parses a text that
+///   the markdown parser panics on, on the main thread and on another; if
+///   THEN is `worker` a thread panics after that, and it leaves and exits
+///   0; if it is `main` the main thread panics.
+///
+/// With `PATHLAMP_DEBUG_PARSER_PANICS_ON` set the program runs as ever, but
+/// the markdown parser panics on each text that has its value in it.
 ///
 /// `--no-query` may come with either. The viewer (tui milestone 1)
 /// brings the real full-screen mode and may retire `--debug-hold`.
@@ -859,10 +866,14 @@ mod debug_hooks {
     use std::process::ExitCode;
 
     use pathlamp_term::{lifecycle, mouse};
+    use pathlamp_text::TextStore;
 
     /// Runs the hook the arguments name, or returns `None` when they
     /// name none.
     pub fn run() -> Option<ExitCode> {
+        if let Ok(mark) = std::env::var("PATHLAMP_DEBUG_PARSER_PANICS_ON") {
+            pathlamp_markdown::panic_on(&mark);
+        }
         // `args_os`: an argument that is not UTF-8 is clap's to report.
         let args: Vec<_> = std::env::args_os()
             .skip(1)
@@ -882,7 +893,35 @@ mod debug_hooks {
                 }
                 panic!("forced by --debug-panic");
             }
+            [flag, then] if flag == "--debug-parse-panic" => {
+                Some(parse_panic(then.to_str().unwrap_or_default()))
+            }
             _ => None,
+        }
+    }
+
+    /// A panic of the parser, then a real one of the thread `then`.
+    fn parse_panic(then: &str) -> ExitCode {
+        const MARK: &str = "a mark of --debug-parse-panic";
+        allow_mouse();
+        pathlamp_markdown::panic_on(MARK);
+        if let Err(error) = lifecycle::enter() {
+            eprintln!("pathlamp: {error}");
+            return ExitCode::FAILURE;
+        }
+        let parse = || pathlamp_markdown::parse("a.md", TextStore::from_bytes(MARK.as_bytes()));
+        parse();
+        let _ = std::thread::spawn(parse).join();
+        match then {
+            "worker" => {
+                let worker = std::thread::spawn(|| panic!("a worker panics for real"));
+                let _ = worker.join();
+            }
+            _ => panic!("the main thread panics for real"),
+        }
+        match lifecycle::leave() {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(_) => ExitCode::FAILURE,
         }
     }
 

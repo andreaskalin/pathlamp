@@ -33,6 +33,7 @@ pub(crate) fn blocks(text: &TextStore) -> Parsed {
             .collect();
         input.replace_range(matter.clone(), &blank);
     });
+    crate::forced::check(text.text());
     let arena = Arena::new();
     let root = comrak::parse_document(&arena, &input, &options());
     let whole = Range {
