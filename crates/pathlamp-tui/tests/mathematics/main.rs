@@ -16,3 +16,6 @@ mod png_pixels;
 #[path = "../../../../test-support/picture_terminal/mod.rs"]
 mod terminal;
 mod viewer;
+
+#[cfg(feature = "pictures")]
+mod shown;
