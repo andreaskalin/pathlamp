@@ -369,6 +369,12 @@ their text, so you do not lose your place if lines are added above.
 The status line says `reloaded`. A file that is deleted stays on the
 screen as it was. A document from standard input cannot be reloaded.
 
+When another program, such as a file server, holds a lease on a file,
+pathlamp waits at most two seconds for it to be given back. If it is not,
+the file does not open; if it was open already, it stays as it was, and the
+status line says why. It is read again when it changes the next time, or
+when you reload it.
+
 ## Asking git
 
 `:` opens the prompt, and four commands there ask git: `git.status`

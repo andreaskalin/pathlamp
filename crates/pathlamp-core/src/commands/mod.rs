@@ -12,7 +12,7 @@ mod config;
 mod dir;
 mod doc;
 pub use doc::check_untyped;
-pub(crate) use doc::{diff_file_path, file_refusal};
+pub(crate) use doc::{diff_file_path, file_refusal, leased_refusal};
 mod editor;
 mod events;
 mod follow;

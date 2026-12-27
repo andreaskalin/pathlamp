@@ -1185,7 +1185,11 @@ the stage was `heading` or `line`: the text of the place was not found
 and the cursor may have moved. It says only `reloaded` for `exact` and
 `text`. A
 file that was deleted stays shown as it was, with no message, and is
-reloaded when it is created again. `pathlamp run` has no loop and watches nothing.
+reloaded when it is created again. A file on which another program holds a
+lease that it does not give back within two seconds stays shown as it was
+too, and the status line says so. The two seconds are for all that one
+command opens, its settings files included; each reload has its own.
+`pathlamp run` has no loop and watches nothing.
 
 ## Rule files
 
