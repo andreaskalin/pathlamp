@@ -189,7 +189,8 @@ impl<'d> Finder<'d> {
             let bytes = bytes_of(&block.source);
             match &block.kind {
                 BlockKind::Heading { level } => self.in_heading(block, *level),
-                BlockKind::Code { lang, .. } => self.in_code(block, lang.is_some()),
+                BlockKind::Code { lang, .. } => self.in_code(block, lang.is_some(), "code.block"),
+                BlockKind::Math { fence: Some(_), .. } => self.in_code(block, true, "math.block"),
                 BlockKind::Rule => self.add(bytes, PLAIN.with("rule")),
                 BlockKind::Html => self.add(bytes, PLAIN.with("html.block")),
                 BlockKind::Table { .. } => self.in_table(block),
@@ -233,11 +234,12 @@ impl<'d> Finder<'d> {
         })
     }
 
-    fn in_code(&mut self, block: &'d Block, has_lang: bool) {
+    /// A block of code, or of a formula in a fence, whose lines are of `class`.
+    fn in_code(&mut self, block: &'d Block, has_lang: bool, class: &'d str) {
         for (_, line) in self.lines_on(block) {
             match code_line(self.text.text(), block, line) {
                 CodeLine::Open(fence) => self.add_fence(fence, has_lang),
-                CodeLine::Code(code) => self.add(code, PLAIN.with("code.block")),
+                CodeLine::Code(code) => self.add(code, PLAIN.with(class)),
                 CodeLine::Close(fence) => self.add(fence, PLAIN.with("code.frame")),
             }
         }

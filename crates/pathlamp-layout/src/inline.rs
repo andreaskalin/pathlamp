@@ -7,7 +7,7 @@
 //!
 //! * `image` in an image, whatever is in its alt text;
 //! * otherwise its own `class` if it has one (`code.inline`, `html.inline`,
-//!   `footnote.ref`, `token.*`), passed through unchanged;
+//!   `footnote.ref`, `math.block`, `token.*`), passed through unchanged;
 //! * otherwise, for a `code` or `link` leaf, `code.inline` or `link`;
 //! * otherwise the class of the innermost enclosing container: the
 //!   container's own `class` if set, else `emphasis`, `strong`, `strike`
@@ -144,7 +144,10 @@ fn walk<'s>(spans: &'s [Span], joins_lines: bool, style: Style<'s>, f: &mut dyn 
             f(Part {
                 span,
                 shows: if joined { Shows::Space } else { Shows::Break },
-                style: Style { link, ..style },
+                style: Style {
+                    class: span.class.as_deref().unwrap_or(style.class),
+                    link,
+                },
             });
             continue;
         }

@@ -180,10 +180,11 @@ Document
         kind: heading(level) | paragraph | list(ordered, start, tight)
             | item(task?) | quote | alert(kind) | code(lang, fence)
             | table(alignments, widths) | rule | image | html | footnote(label) | line
-     Span  { kind, source: Range, text, class?, style?, link?, children }
+            | math(tex, fence?)
+     Span  { kind, source: Range, text, class?, style?, link?, tex?, children }
         style: { fg?, bg?, bold, dim, italic, underline, strike, reverse }   (only from input that carried colour, P58)
         kind: text | emphasis | strong | strike | code | link | image
-            | break | token
+            | break | token | math
      Link  { id, target, title, kind }
         kind: explicit | reference | autolink | footnote | anchor
             | implicit-path | implicit-symbol
@@ -201,6 +202,26 @@ Document
   neither print nor keep the message.
 - **Every block and link has a stable id** within a revision. Ids are
   index paths (`b3.1.2`, `l17`), so they are reproducible.
+- **A formula is `math`.** The span kind `math`, class `math.inline`, is a
+  formula within text: `$…$`, `` $`…`$ ``, or a `$$…$$` with something beside it.
+  The block kind `math`, class `math.block`, is a `$$…$$` alone in its paragraph,
+  or a `math` fence, which has its `fence`. Both carry the formula in `tex`,
+  without its marks. What is written, the marks included, is in leaf spans
+  (`text`, `break`), the span's `children` or the block's `spans`: nothing within
+  a formula is markdown. Layout shows a formula that is not drawn as it is
+  written.
+- **Which dollar signs are a formula's.** An opening one does not follow a letter
+  or a digit, and a closing one is not followed by a letter, a digit, `{` or `(`,
+  so prices and shell variables are none. A letter or a digit two cells wide does
+  not count, since Chinese, Japanese and Korean set no space there. What stands
+  beside a sign is a whole grapheme, a letter with its marks. What is within a
+  formula does not begin with `)`, `}`, `"` or `'`, nor end with `(`, `{` or `"`
+  that no backslash escapes, or with a `'` after a blank: a sign in quotes or
+  brackets is meant as a sign (`"$@" or "$*"`, `($) and ($)`). A
+  `$…$` has no blank or line end just inside its signs. A `$$…$$` has one only when
+  it begins a line and ends one, or fills its heading or table cell: `kill $$ and
+  $$` is none. What fails this is ordinary text, as is any formula in code, and as
+  is what cannot be read as a formula without a loss of text round it.
 - **Spans nest.** `emphasis`, `strong`, `strike`, `link` and `image` are
   containers: their `children` hold the spans inside them and their
   own `text` is empty. An image's children are its alt text as leaf spans

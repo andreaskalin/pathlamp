@@ -15,41 +15,54 @@ picture-output (not called by the viewer yet), mermaid-diagrams,
 markdown-as-written, format-choice-kept, diagram-arrows, mermaid-copy,
 mermaid-source, markdown-source-colours.
 
-**In progress: formulas-in-the-model** (5 pts), branch of that name in
-`../pathlamp-wt/formulas`. Implemented, reviewed twice with 70 million random texts:
-no text is lost now; the tests are exact (`c3a94aa0`, 61 million texts); `red` 18 of 18 up to
-`a1393140`. Since 06:45 the implementer mends the second review's findings (a table
-row of very many cells that start with `[^` takes quadratic time; the safety net gives up
-more formulas than it must for two kinds of row), merges `main` (conflict in the layout's
-`code.rs`: `code_line` uses `fence_of`) and gives formulas their classes in the source view.
-Then: read the diff, `red` for the new red commits, `ci`, merge, ticks. Accepted:
-`H$_2$O` and `2$\times$3` hold no formula, `$5 - 6$` does. Found beside it, in release 5:
-parser-panic-ends-nothing and code-spans-after-an-open-one, both faults of comrak 1.4.
+**Waits for its `ci`: formulas-in-the-model** (5 pts), branch of that name in
+`../pathlamp-wt/formulas`. All findings of two reviews are mended, `red` 21 of 21, `main`
+merged in; the `ci` runs at `45e1eaa7` since 07:48. Then: merge with `--no-ff`, tick the story
+with "As built" and "Verified", a demo, the binary, the turn. For the story file: the rule is
+in `docs/architecture.md`; the text is parsed again with an image of each formula in its
+place, and a net reads a paragraph as text where that would lose any; a table row that
+starts with `[^` or a fence's marks holds no formula with a bracket or a backtick;
+`H$_2$O` and `2$\times$3` hold none, `$5 - 6$` does. Fuzzed with more than 170 million texts.
+Found beside it, in release 5: parser-panic-ends-nothing, code-spans-after-an-open-one.
 
-**In progress: pictures-in-the-viewer** (5 pts), `../pathlamp-wt/pictures-view`, from
-`main`: the contract and the tests are in (45 red in eight commits, `9ed641b2` to
-`8e26b275`); since 06:39 an opus implementer. Then: an opus review with random walks
-and a look at the give-back at the end, at Ctrl-Z and `fg`; a look in kitty and zellij
-under Xvfb by the orchestrator; `red`, `ci`, **stress**, merge.
+**In progress: tex-colours** (3 pts), `../pathlamp-wt/tex-colours`, on top of
+formulas-in-the-model: the contract is in; since 07:48 an opus test writer.
+
+**In progress: pictures-in-the-viewer** (5 pts), `../pathlamp-wt/pictures-view`:
+implemented (`2ec92fd3`; 7,552 tests, the PTY tests twenty times), the loop's diff read,
+`main` merged in (`ef0fcdf4`). `lifecycle.rs` is not touched. Since 07:26 an opus review,
+with random walks against `main` and a look in kitty and zellij under Xvfb
+(`../pathlamp-wt/pictures-review` and `-main`). `red` for the eight of the tests runs in
+`../pathlamp-wt/two-red`; left: `b32dc6b6`, `c0a460b6`, `a5955c90`. Then: mends, `ci`,
+**stress** with a time limit, merge.
 
 **In progress beside them: parser-panic-ends-nothing** (3 pts, release 5, taken over by this
 session on 2026-12-27), `../pathlamp-wt/parser-net`, from `main`. A line of markdown makes
-comrak 1.4 panic, which ends the viewer. 0.2.0 (comrak 0.55) does not have that fault. Since
-06:47 an opus agent studies both versions with random texts and deep nesting
-(`../pathlamp-wt/v020` is the tag), and then writes the tests. **Nothing of it
+comrak 1.4 panic, which ends the viewer. 0.2.0 (comrak 0.55) does not have that fault. The
+contract, the study and the tests are in (34 red in five commits, `c4ee8cad` to `39033897`);
+since 07:18 an opus implementer. The net and the mend of the cause are separate commits.
+Then an opus review. `red` for it and for pictures-in-the-viewer runs since 07:18
+(`../pathlamp-wt/two-red`). **Nothing of it
 goes into the patch 0.2.1** (studied: 0.2.0 has no such panic). What 0.2.0 has instead, and
 `main` not: a small table with a wide header takes gigabytes (mended on `main` by
 table-of-missing-cells), and a line of 300 kB of `>` is not read in 30 s (mended by comrak 1); this
 session patches both. No report to comrak's author before 0.2.1 is
-published and Andreas has said yes.
+published, `main` is mended and Andreas has read the text (P125).
 
 **In progress for the patch 0.2.1:** branch `patch-021-markdown` in `../pathlamp-wt/patch-021`, from
 `release-0.2.1` (`f47b48d3`), which itself belongs to the orchestrating session; it runs the `ci` of
 the patch. (1) The table that takes gigabytes: 94c044d9 (markdown) and 57341b9b (layout) are taken
 over from `main` with their red commits; e4c0acec, the same fault in CSV files, is left to the
-orchestrating session. (2) A long line of `>`: a limit of our own, chosen from measurements, not
-comrak 1. Since 07:00 an opus agent measures and writes the tests; another mends; an opus
-review; then the 107 patterns and the deep nesting once more, with the numbers written here.
+orchestrating session. And a limit of 500,000 missing cells for a
+document before the parser sees it, since comrak 0.55's own tree is what takes most. (2) A long
+line of `>`: at most 16 marks of containers on a line, the rest is text (real files have at most 6);
+the rule is at the head of `nesting_limit.rs`. The tests are in (13 commits, `d33705b5` to
+`b988465d`); since 07:36 an opus implementer. Then an opus review, `red`, and the orchestrating
+session takes the branch.
+Measured before the mends, 107 patterns to 4 MB and 28 nestings to 100,000 levels, 8 GB and 30 s at most:
+105 patterns end, the slowest in 10.3 s; the table of 50 kB is out of memory, `>` of 1 MB does not end;
+no nesting crashes. On `main` too a line of `> - ` takes much (1 GB for 100 kB): the story
+deep-line-costs-little in release 5 brings the limit there.
 
 **Next, in order** (dependencies allow it, and the first three wait for no answer): tex-colours,
 pictures-in-the-viewer (stress), room-for-pictures, formula-svg, formula-bitmaps, mathematics (the first
@@ -109,10 +122,12 @@ open on purpose.
   that has it (`docs/releasing.md`). A patch of 0.2 before that is cut from
   the tag `v0.2.0`.
 * In mathematics: a look at pictures in his own kitty and zellij.
-* Before formula-svg: may `ttf-parser`, which mathra reads its built-in font with and whose author has
-  stopped (RUSTSEC-2026-0192), be excepted in `cargo deny`? Recommended: yes, as `bincode` was (P34).
-* May the panic in mathra (formula-svg) be reported to its author, publicly, from Andreas's account?
-  Recommended: yes. Nothing waits for it.
+
+Answered on 2026-12-27: `ttf-parser` may be excepted, so formula-svg waits for nothing (P124).
+Faults in mathra and comrak are reported from Andreas's account, but he reads each text first, and
+the orchestrating session puts them forward; this session writes the texts and sends nothing (P125).
+The one to mathra's author suggests `skrifa`. Nothing about a fault that 0.2.x or `main` still has
+before 0.2.1 is published and `main` is mended.
 
 ## Kept from the study
 

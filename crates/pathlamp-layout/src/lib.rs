@@ -607,7 +607,10 @@ fn top_level(id: &str) -> &str {
 /// Lay out one block, at any depth, into the builder: the dispatch.
 pub(crate) fn lay_out_block(b: &mut Builder<'_>, text: &str, block: &Block) {
     match block.kind {
-        BlockKind::Paragraph => paragraph::lay_out(b, text, block),
+        // A formula that is not drawn is shown as it is written.
+        BlockKind::Paragraph | BlockKind::Math { fence: None, .. } => {
+            paragraph::lay_out(b, text, block)
+        }
         // Each arm below is replaced by its own story's module.
         BlockKind::Heading { .. } => heading::lay_out(b, text, block),
         BlockKind::List { .. } => list::lay_out(b, text, block),
@@ -615,7 +618,7 @@ pub(crate) fn lay_out_block(b: &mut Builder<'_>, text: &str, block: &Block) {
         // item outside one.
         BlockKind::Item { .. } => fallback::lay_out(b, text, block),
         BlockKind::Quote | BlockKind::Alert { .. } => quote::lay_out(b, text, block),
-        BlockKind::Code { .. } => code::lay_out(b, text, block),
+        BlockKind::Code { .. } | BlockKind::Math { .. } => code::lay_out(b, text, block),
         BlockKind::Table { .. } => table::lay_out(b, text, block),
         BlockKind::Rule => heading::lay_out_rule(b, block),
         BlockKind::Image => fallback::lay_out(b, text, block),
