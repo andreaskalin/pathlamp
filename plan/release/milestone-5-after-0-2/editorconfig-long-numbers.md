@@ -9,8 +9,8 @@ so that opening a file stays within a frame.
 * **Found 2026-12-27** by the review of editorconfig-in-bounded-time; new with it. Security, small: a section name with ranges
   `{N..M}` whose numbers are very long, and a file whose path has 4,090 bytes, take 78 to 230 ms for one look-up, on the
   main loop. It is bounded, but above the frame that the story promised.
-* **To settle by measuring:** a number with more digits than an `i64` has is either no number, or is compared by its
-  length first.
+* **Settled 2026-12-27:** what matches does not change: the numbers of a range are 64 bits wide already, and a name's digits
+  are compared by their number first. Only the cost goes down: by looking less often, not by another limit.
 
 ## Acceptance criteria
 
