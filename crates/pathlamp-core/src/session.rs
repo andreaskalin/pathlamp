@@ -19,7 +19,7 @@ use pathlamp_text::WidthOptions;
 
 use crate::commands::{
     self, Closed, Edition, FilledList, KeyFeed, Open, Patience, Previews, Providers, Ran, Register,
-    SocketInfo, SocketSlot,
+    SearchTrail, SocketInfo, SocketSlot,
 };
 use crate::config_files::{ConfigIssue, ConfigLoad};
 use crate::data_outline::DataOutlines;
@@ -438,6 +438,14 @@ impl Session {
         Drawings::of_view(&mut self.registry, document, width, measured, glyphs, None).0
     }
 
+    /// Whether it is known that the block `id` of `document` cannot be drawn,
+    /// however wide a client is. Not part of the command API.
+    #[doc(hidden)]
+    pub fn cannot_be_drawn(&self, document: &Document, id: &str) -> bool {
+        let slot = self.registry.state::<Drawings>();
+        slot.is_some_and(|slot| slot.cannot_be_drawn(document, id))
+    }
+
     /// Has the main loop turn once more, as the end of a job does: for a
     /// client that left something for after its frame. Not part of the
     /// command API.
@@ -556,15 +564,20 @@ impl Session {
         self.open().search_returned()
     }
 
+    /// What the searches have done: a client that shows something for as long
+    /// as a search does sees with it what has changed. Not part of the
+    /// command API.
+    #[doc(hidden)]
+    pub fn search_trail(&self) -> SearchTrail {
+        self.open().search_trail()
+    }
+
     /// Puts the location at [`Session::search_location`], as a key typed
     /// into the search would; nothing when there is none. Not part of the
     /// command API.
     #[doc(hidden)]
     pub fn show_search(&mut self) {
-        let Some(location) = self.search_location() else {
-            return;
-        };
-        self.open_mut().follow_search(location);
+        self.open_mut().show_search();
     }
 
     fn open(&self) -> &Open {

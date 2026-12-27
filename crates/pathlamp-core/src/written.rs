@@ -11,11 +11,16 @@
 //! `nav.follow` looks up. All of what is written of it is the link, its
 //! brackets and its target too; of a link in another (an image) the inner
 //! one has its text. One over several lines is a span on each.
+//!
+//! What it looks like is not in it: [`pieces`] finds, in the markdown
+//! document, what a part of the text is when it is rendered.
 
+use std::borrow::Cow;
 use std::cmp::Reverse;
 use std::fmt::Write;
 use std::ops::Range;
 
+use pathlamp_layout::{CodeLine, code_line, span_class};
 use pathlamp_model::{Block, BlockKind, Document, DocumentKind, Link, Span, SpanKind};
 use pathlamp_text::{Pos, Range as Source, TextStore};
 
@@ -90,6 +95,241 @@ fn lines(text: &TextStore) -> Vec<Block> {
         block
     };
     starts.map(line).collect()
+}
+
+/// A piece of a markdown text that is not plain: its bytes, and what a run
+/// of it is when it is rendered.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Piece<'d> {
+    pub bytes: Range<usize>,
+    /// The theme class, `text` for plain text in a link.
+    pub class: Cow<'d, str>,
+    /// Whether it is in a link.
+    pub linked: bool,
+}
+
+/// The pieces of the text of `document`, a markdown document, that are not
+/// plain and are in `within`, cut to it: in the order of the text and apart,
+/// each of the innermost thing it is in.
+pub fn pieces(document: &Document, within: Range<usize>) -> Vec<Piece<'_>> {
+    let mut finder = Finder {
+        text: &document.text,
+        within,
+        found: Vec::new(),
+    };
+    if let Some(matter) = &document.front_matter {
+        finder.add(bytes_of(matter), PLAIN.with("token.comment"));
+    }
+    finder.in_blocks(&document.blocks);
+    finder.found
+}
+
+/// What text in a span is.
+#[derive(Clone, Copy)]
+struct Look<'d> {
+    class: &'d str,
+    linked: bool,
+    /// The level of the heading it is in.
+    heading: Option<u8>,
+}
+
+const PLAIN: Look<'static> = Look {
+    class: "text",
+    linked: false,
+    heading: None,
+};
+
+impl<'d> Look<'d> {
+    fn with(self, class: &'d str) -> Look<'d> {
+        Look { class, ..self }
+    }
+
+    /// The class it has when rendered: in a heading all are under that of
+    /// the heading.
+    fn theme_class(self) -> Cow<'d, str> {
+        match (self.heading, self.class) {
+            (None, class) => Cow::from(class),
+            (Some(level), "text") => Cow::from(format!("heading.{level}")),
+            (Some(level), class) => Cow::from(format!("heading.{level}.{class}")),
+        }
+    }
+}
+
+/// Finds the [`Piece`]s in `within`. What is before and after it is not
+/// looked at, but for some looks to find the place.
+struct Finder<'d> {
+    text: &'d TextStore,
+    within: Range<usize>,
+    found: Vec<Piece<'d>>,
+}
+
+impl<'d> Finder<'d> {
+    fn add(&mut self, bytes: Range<usize>, look: Look<'d>) {
+        let bytes = bytes.start.max(self.within.start)..bytes.end.min(self.within.end);
+        let class = look.theme_class();
+        if bytes.is_empty() || (class == "text" && !look.linked) {
+            return;
+        }
+        if let Some(last) = self.found.last_mut()
+            && (last.bytes.end, &last.class, last.linked) == (bytes.start, &class, look.linked)
+        {
+            last.bytes.end = bytes.end;
+            return;
+        }
+        self.found.push(Piece {
+            bytes,
+            class,
+            linked: look.linked,
+        });
+    }
+
+    fn in_blocks(&mut self, blocks: &'d [Block]) {
+        for block in on(blocks, self.within.clone(), |block| &block.source) {
+            let bytes = bytes_of(&block.source);
+            match &block.kind {
+                BlockKind::Heading { level } => self.in_heading(block, *level),
+                BlockKind::Code { lang, .. } => self.in_code(block, lang.is_some()),
+                BlockKind::Rule => self.add(bytes, PLAIN.with("rule")),
+                BlockKind::Html => self.add(bytes, PLAIN.with("html.block")),
+                BlockKind::Table { .. } => self.in_table(block),
+                _ => self.in_spans(&block.spans, bytes, PLAIN),
+            }
+            self.in_blocks(&block.children);
+        }
+    }
+
+    fn in_heading(&mut self, block: &'d Block, level: u8) {
+        let mut bytes = bytes_of(&block.source);
+        // The block of an underlined one starts with the link definitions
+        // right above it, which are not of the heading.
+        if !self.text.text()[bytes.clone()].starts_with('#')
+            && let Some(first) = block.spans.first()
+        {
+            bytes.start = first.source.start.offset;
+        }
+        let look = Look {
+            heading: Some(level.clamp(1, 6)),
+            ..PLAIN
+        };
+        self.in_spans(&block.spans, bytes, look);
+    }
+
+    /// The lines of `block` that have something in `within`, each with its
+    /// bytes.
+    fn lines_on(&self, block: &Block) -> impl Iterator<Item = (usize, Range<usize>)> + use<'d> {
+        let bytes = bytes_of(&block.source);
+        let (from, to) = (
+            bytes.start.max(self.within.start),
+            bytes.end.min(self.within.end),
+        );
+        let text = self.text;
+        let starts = text.line_starts();
+        let first = starts.partition_point(|&start| start <= from);
+        let last = starts.partition_point(|&start| start < to);
+        (first..=last).filter_map(move |line| {
+            let start = starts[line - 1];
+            Some((line, start..start + text.line_text(line)?.len()))
+        })
+    }
+
+    fn in_code(&mut self, block: &'d Block, has_lang: bool) {
+        for (_, line) in self.lines_on(block) {
+            match code_line(self.text.text(), block, line) {
+                CodeLine::Open(fence) => self.add_fence(fence, has_lang),
+                CodeLine::Code(code) => self.add(code, PLAIN.with("code.block")),
+                CodeLine::Close(fence) => self.add(fence, PLAIN.with("code.frame")),
+            }
+        }
+    }
+
+    /// A row is a line, and the second line has none: it is the divider. So
+    /// the row of a line is known without a look at the others, which may
+    /// have nothing in them that has a place.
+    fn in_table(&mut self, block: &'d Block) {
+        for (line, bytes) in self.lines_on(block) {
+            let row = match line - block.source.start.line {
+                0 => 0,
+                1 => continue,
+                line => line - 1,
+            };
+            let Some(cells) = block.rows.get(row) else {
+                return;
+            };
+            // What is over is not written: the row is filled up.
+            let cells = &cells[..cells.len().min(bytes.len())];
+            for cell in &cells[first_cell(cells, self.within.start)..] {
+                let Some(first) = cell.first() else {
+                    continue;
+                };
+                if first.source.start.offset >= self.within.end {
+                    break;
+                }
+                self.in_spans(cell, self.within.clone(), PLAIN);
+            }
+        }
+    }
+
+    /// The line a fence starts with, the first word of which is the
+    /// language if it `has_lang`.
+    fn add_fence(&mut self, fence: Range<usize>, has_lang: bool) {
+        let frame = PLAIN.with("code.frame");
+        let written = &self.text.text()[fence.clone()];
+        let mark = written.chars().next().unwrap_or('`');
+        let words = written.trim_start_matches(mark).trim_start();
+        let start = fence.end - words.len();
+        let len = words.find(char::is_whitespace).unwrap_or(words.len());
+        let lang = start..start + if has_lang { len } else { 0 };
+        self.add(fence.start..lang.start, frame);
+        self.add(lang.clone(), PLAIN.with("code.lang"));
+        self.add(lang.end..fence.end, frame);
+    }
+
+    /// `spans`, which are all the spans in `bytes`, and what is around them
+    /// there, which is of `look`.
+    fn in_spans(&mut self, spans: &'d [Span], bytes: Range<usize>, look: Look<'d>) {
+        let mut at = bytes.start.max(self.within.start);
+        for span in on(spans, self.within.clone(), |span| &span.source) {
+            let source = bytes_of(&span.source);
+            self.add(at..source.start, look);
+            at = source.end;
+            let inner = Look {
+                class: span_class(span, look.class),
+                linked: look.linked || span.link.is_some(),
+                ..look
+            };
+            self.in_spans(&span.children, source, inner);
+        }
+        self.add(at..bytes.end, look);
+    }
+}
+
+fn bytes_of(source: &Source) -> Range<usize> {
+    source.start.offset..source.end.offset
+}
+
+/// The first of `cells`, the cells of a row, that may have something from
+/// `at` on. An empty one has no place, so it is asked of the next that has.
+fn first_cell(cells: &[Vec<Span>], at: usize) -> usize {
+    let (mut from, mut to) = (0, cells.len());
+    while from < to {
+        let middle = from + (to - from) / 2;
+        let ends = |cell: &Vec<Span>| Some(cell.last()?.source.end.offset);
+        let next = (middle..to).find_map(|index| Some((index, ends(&cells[index])?)));
+        match next {
+            Some((index, end)) if end <= at => from = index + 1,
+            _ => to = middle,
+        }
+    }
+    from
+}
+
+/// Those of `items`, each written in its `source` and in the order of the
+/// text, that have something in `within`.
+fn on<T>(items: &[T], within: Range<usize>, source: fn(&T) -> &Source) -> impl Iterator<Item = &T> {
+    let first = items.partition_point(|item| source(item).end.offset <= within.start);
+    items[first..]
+        .iter()
+        .take_while(move |item| source(item).start.offset < within.end)
 }
 
 /// The links of `document`, each with the bytes it is written in, by where
@@ -260,6 +500,128 @@ mod tests {
             assert!(known.contains(&link), "{link:?} is not of the document");
         }
     }
+    /// The pieces of `text` in `within`: what is written, and the class,
+    /// `+link` after it in a link.
+    fn pieces_in(text: &str, within: Range<usize>) -> Vec<(String, String)> {
+        let document = markdown(text);
+        let piece = |piece: Piece<'_>| {
+            let link = if piece.linked { "+link" } else { "" };
+            let class = format!("{}{link}", piece.class);
+            (text[piece.bytes].to_owned(), class)
+        };
+        pieces(&document, within).into_iter().map(piece).collect()
+    }
+
+    #[track_caller]
+    fn assert_pieces(text: &str, expected: &[(&str, &str)]) {
+        let found = pieces_in(text, 0..text.len());
+        let found: Vec<_> = found.iter().map(|(t, c)| (&t[..], &c[..])).collect();
+        assert_eq!(found, expected);
+    }
+
+    #[test]
+    fn a_span_is_a_piece_with_its_marks_around_what_is_in_it() {
+        assert_pieces(
+            "a *b **c** `d`* e [f *g*](h) ![i *j*](k)",
+            &[
+                ("*b ", "emphasis"),
+                ("**c**", "strong"),
+                (" ", "emphasis"),
+                ("`d`", "code.inline"),
+                ("*", "emphasis"),
+                ("[f ", "link+link"),
+                ("*g*", "emphasis+link"),
+                ("](h)", "link+link"),
+                ("![i *j*](k)", "image+link"),
+            ],
+        );
+    }
+    #[test]
+    fn a_heading_a_rule_html_and_front_matter_are_pieces_whole() {
+        assert_pieces(
+            "---\nt: 1\n---\n## a *b* [c](d) ##\n\n> [r]: u\n> e\n> ===\n>\n> ---\n\n<p>\n*x*\n",
+            &[
+                ("---\nt: 1\n---", "token.comment"),
+                ("## a ", "heading.2"),
+                ("*b*", "heading.2.emphasis"),
+                (" ", "heading.2"),
+                ("[c](d)", "heading.2.link+link"),
+                (" ##", "heading.2"),
+                ("e\n> ===", "heading.1"),
+                ("---", "rule"),
+                ("<p>\n*x*", "html.block"),
+            ],
+        );
+    }
+    #[test]
+    fn a_line_of_a_fence_is_a_piece_without_the_prefix() {
+        assert_pieces(
+            "> ~~~  rust x\n> a\n>\n> b\n> ~~~~\n\n    c\n\n```\nd",
+            &[
+                ("~~~  ", "code.frame"),
+                ("rust", "code.lang"),
+                (" x", "code.frame"),
+                ("a", "code.block"),
+                ("b", "code.block"),
+                ("~~~~", "code.frame"),
+                ("c", "code.block"),
+                ("```", "code.frame"),
+                ("d", "code.block"),
+            ],
+        );
+    }
+    #[test]
+    fn what_is_in_the_cells_of_a_table_is_a_piece() {
+        assert_pieces(
+            "| *a* | | b |\n|---|---|---|\n| | | |\n| | **c** | [d](e) `f` |\n| g |\n| *h* |\n",
+            &[
+                ("*a*", "emphasis"),
+                ("**c**", "strong"),
+                ("[d](e)", "link+link"),
+                ("`f`", "code.inline"),
+                ("*h*", "emphasis"),
+            ],
+        );
+    }
+
+    /// What is asked of a part is what the whole has there, wherever it is
+    /// cut.
+    #[track_caller]
+    fn assert_parts_are_of_the_whole(text: &str, step: usize) {
+        let document = markdown(text);
+        let whole = pieces(&document, 0..text.len());
+        let ends = || (0..=text.len() + 1).step_by(step);
+        for within in ends().flat_map(|from| ends().map(move |to| from..to)) {
+            let mut cut = whole.clone();
+            for Piece { bytes, .. } in &mut cut {
+                *bytes = bytes.start.max(within.start)..bytes.end.min(within.end);
+            }
+            cut.retain(|piece| !piece.bytes.is_empty());
+            assert_eq!(pieces(&document, within.clone()), cut, "{within:?}");
+        }
+    }
+
+    #[test]
+    fn a_part_of_a_table_with_empty_cells_has_its_pieces() {
+        let text = "> | | *a* | | | *b* c *d* | |\n> |-|-|-|-|-|-|\n> | | | | | | |\n\
+                    > | *e* |\n> |\n> | | | | | | *f* |\n>\n> *g*\n";
+        assert!(!pieces_in(text, 0..text.len()).is_empty());
+        assert_parts_are_of_the_whole(text, 1);
+    }
+
+    proptest! {
+        #[test]
+        fn a_part_of_a_text_has_the_pieces_the_whole_has_there(
+            atoms in prop::collection::vec(prop::sample::select(vec![
+                "a", " ", "*", "**", "`", "[a", "](b)", "![", "<b>", "\u{e9}", "| ", "|\n", "|-|-|\n",
+                "\n", "\n", "\n\n", "\r\n", "> ", "- ", "# ", "===\n", "---\n", "```", "~~~rust x\n",
+                "    ", "[^n]", "[^n]: ", "[r]: u\n", "[r]", "<p>\n",
+            ]), 0..40),
+        ) {
+            assert_parts_are_of_the_whole(&atoms.concat(), 3);
+        }
+    }
+
     proptest! {
         /// The lines are those of a text file of the same text, whatever
         /// ends them.

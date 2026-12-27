@@ -117,6 +117,9 @@ too.
   line for you to correct.
 * A line of more than 1 KiB is searched for as text, since it is most
   likely something you pasted.
+* A match in a diagram that is shown as a drawing has the text of that
+  diagram shown in its place, with the match marked. It is drawn again when
+  you clear the search with `esc`, or give it up.
 * A search never holds up the keys. A slow one, a hard pattern in a very
   long line, goes on beside what you type, and the match shown before stays
   until the new one is found. After `enter`, `n` or `N` the status line says
@@ -487,7 +490,13 @@ A markdown file opens rendered: a link shows its text and not its target,
 a table is drawn, front matter and link definitions are not shown. The
 key `=` (`view.format`) shows the file as it is written, one source line to
 a line, and rendered again when you press it a second time. So you see
-where a link goes, how a table is typed, and the source of a diagram.
+where a link goes, how a table is typed, and the source of a diagram. A
+search that leads into a diagram shows the source of that one by itself.
+
+It has the colours of the rendered view: a heading with its `#`, emphasis,
+inline code and links with their marks, front matter as a comment, and the
+code of a fence as in an editor. The mark of a list item, the `>` of a quote
+and the bars of a table are plain.
 
 It is the same document. The cursor stays on its line, and in the cursor
 mode on its character. Search, copying, headings, the contents pane, marks

@@ -21,8 +21,8 @@ use crate::watch::has_file;
 
 mod searching;
 
-pub use searching::is_put_back;
 pub(crate) use searching::{Patience, with_patience};
+pub use searching::{SearchTrail, is_put_back};
 
 /// What a link resolver says about a link's target.
 pub(crate) struct Resolution {
@@ -204,6 +204,8 @@ pub(crate) struct Open {
     /// began, and the generation at which it did
     /// ([`search_returned`](Open::search_returned)).
     returned: Option<(u64, u64)>,
+    /// What the searches have done ([`search_trail`](Open::search_trail)).
+    trail: SearchTrail,
     /// How many searches have been numbered ([`LiveSearch::number`]).
     numbered: u64,
     /// The last accepted search of each document, by path: a search
@@ -512,6 +514,14 @@ impl Open {
             .map(staged);
         let stage = located.as_ref().map(|(_, stage)| *stage);
         let location = located.map(|(location, _)| location);
+        // The last match is in the current document while nothing has moved
+        // the location since.
+        if location.is_some() && self.trail.led == Some(self.moved) {
+            match places.character(self.trail.led_to) {
+                Some(at) => self.trail.led_to = at,
+                None => self.trail.led = None,
+            }
+        }
         let live = self
             .search
             .take_if(|live| live.start.path == old.path)
@@ -582,8 +592,11 @@ impl Open {
         self.show_kept(kept, location);
         self.searched_at = self.moved;
         let live = self.search.as_ref();
-        if let Some(live) = live.filter(|live| live.session.current().is_none()) {
-            self.returned = Some((live.number, self.moved));
+        match live {
+            Some(live) if live.session.current().is_none() => {
+                self.returned = Some((live.number, self.moved));
+            }
+            _ => self.led_to_match(),
         }
     }
 
