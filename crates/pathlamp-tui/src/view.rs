@@ -1829,7 +1829,7 @@ impl ViewState {
     }
 
     /// Clears `message` from the status line; another one stays.
-    fn take_back(&mut self, message: Option<String>) {
+    pub(crate) fn take_back(&mut self, message: Option<String>) {
         if self.message == message.as_deref().map(crate::status::clean) {
             self.message = None;
         }

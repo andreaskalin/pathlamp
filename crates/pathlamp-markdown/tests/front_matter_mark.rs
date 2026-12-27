@@ -8,7 +8,9 @@ use pathlamp_text::{Range, TextStore};
 const MARK: &str = "\u{feff}";
 
 fn parse_str(s: &str) -> Document {
-    parse("t.md", TextStore::from_bytes(s.as_bytes()))
+    let doc = parse("t.md", TextStore::from_bytes(s.as_bytes()));
+    assert!(!doc.parse_failed, "{s:?}");
+    doc
 }
 
 /// The bytes, lines and columns of `range`, the bytes counted from `from`.

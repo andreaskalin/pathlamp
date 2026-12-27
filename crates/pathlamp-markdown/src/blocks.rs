@@ -10,6 +10,7 @@ use pathlamp_model::{AlertKind, Alignment, Block, BlockKind, Span};
 use pathlamp_text::{Pos, PosSpec, Range, TextStore, WidthOptions, byte_order_mark_len, width_of};
 
 use crate::formulas::{self, Formulas, Leaves};
+use crate::labels::StandIns;
 use crate::{MAX_DEPTH, options};
 
 /// What [`blocks`] found: the block tree and the front matter range.
@@ -34,6 +35,7 @@ pub(crate) fn blocks(text: &TextStore) -> Parsed {
             .collect();
         input.replace_range(matter.clone(), &blank);
     });
+    crate::forced::check(text.text());
     let parsed = |ctx: &Ctx<'_>, blocks| Parsed {
         blocks,
         front_matter: front_matter.clone().map(|matter| Range {
@@ -273,11 +275,13 @@ fn stand_for_pairs(s: &str, paired: char) -> String {
 
 pub(crate) struct Ctx<'t> {
     pub(crate) text: &'t TextStore,
-    /// The text as comrak reads it, byte for byte: a NUL is a space, and a
-    /// `\\|` is `paired`.
+    /// The text as comrak reads it, byte for byte: a NUL is a space, a
+    /// `\\|` is `paired`, and some labels have `stand_ins`.
     pub(crate) read: Cow<'t, str>,
     /// What stands for a `\\|` in `read` (see [`stand_in`]).
     pub(crate) paired: Option<char>,
+    /// What stands for white space in the labels of footnotes in `read`.
+    pub(crate) stand_ins: StandIns,
     /// The formulas within text, in order; `read` has their images.
     pub(crate) formulas: Formulas,
     /// The last position given: the next is counted on from there.
@@ -290,6 +294,10 @@ impl<'t> Ctx<'t> {
         if read.contains('\0') {
             read = read.replace('\0', " ").into();
         }
+        let mut stand_ins = StandIns::default();
+        if let Some(labelled) = StandIns::read(&read) {
+            (read, stand_ins) = (labelled.0.into(), labelled.1);
+        }
         let paired = stand_in(&read);
         if let Some(paired) = paired {
             read = stand_for_pairs(&read, paired).into();
@@ -298,6 +306,7 @@ impl<'t> Ctx<'t> {
             text,
             read,
             paired,
+            stand_ins,
             formulas: Formulas::default(),
             known: Cell::new(Pos {
                 offset: 0,
@@ -318,10 +327,10 @@ impl<'t> Ctx<'t> {
     }
 
     fn put_back(&self, text: &str, pair: &str) -> String {
-        match self.paired {
+        self.stand_ins.put_back(match self.paired {
             Some(paired) => text.replace(paired, pair),
             None => text.to_string(),
-        }
+        })
     }
 
     /// Make a task of `item` if its text starts with the marker of a task after

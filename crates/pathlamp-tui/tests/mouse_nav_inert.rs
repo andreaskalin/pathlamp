@@ -265,6 +265,8 @@ proptest! {
             }
             let rendered = screen(&mut view);
             prop_assert!(!rendered.is_empty());
+            let info = ok(&mut view, "doc.info", json!({}));
+            prop_assert!(info.get("parse_failed").is_none(), "{info}");
             let lines = ok(&mut view, "doc.text", json!({}))["text"]
                 .as_str()
                 .unwrap()

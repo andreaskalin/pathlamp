@@ -58,6 +58,14 @@ pub fn layout_glyphs(set: GlyphSet) -> Glyphs {
     }
 }
 
+/// What a document is rendered to.
+pub struct Rendered {
+    pub lines: Vec<String>,
+    /// The document is markdown the parser failed on, and the lines are its
+    /// text.
+    pub parse_failed: bool,
+}
+
 /// The plain-text lines of the file or directory at `path`, laid out
 /// at `width` columns: a file is parsed as by `doc.parse` (so kind
 /// detection is the core's), a directory listed by `dir.open`; then
@@ -73,7 +81,7 @@ pub fn render_file(
     path: &str,
     width: usize,
     glyphs: Glyphs,
-) -> Result<Vec<String>, Error> {
+) -> Result<Rendered, Error> {
     if path != opening::STDIN && Path::new(path).is_dir() {
         session.dispatch("dir.open", json!({ "path": path }))?;
         return render_current(session, width, glyphs);
@@ -81,7 +89,10 @@ pub fn render_file(
     let document = session.parse(path)?;
     let mut options = layout_options(session, document.tab_width)?;
     options.drawings = session.all_drawings(&document, width, options.width, glyphs);
-    Ok(render_plain(&document, width, &options, glyphs))
+    Ok(Rendered {
+        lines: render_plain(&document, width, &options, glyphs),
+        parse_failed: document.parse_failed,
+    })
 }
 
 /// The plain-text lines of the current document, laid out as
@@ -92,10 +103,13 @@ pub fn render_current(
     session: &mut Session,
     width: usize,
     glyphs: Glyphs,
-) -> Result<Vec<String>, Error> {
+) -> Result<Rendered, Error> {
     let options = current_options(session, width, glyphs)?;
     let document = current(session)?;
-    Ok(render_plain(&document, width, &options, glyphs))
+    Ok(Rendered {
+        lines: render_plain(&document, width, &options, glyphs),
+        parse_failed: document.parse_failed,
+    })
 }
 
 /// The lines of the file or directory at `path` as [`render_file`]
@@ -115,7 +129,7 @@ pub fn render_file_styled(
     width: usize,
     glyphs: Glyphs,
     caps: &Caps,
-) -> Result<Vec<String>, Error> {
+) -> Result<Rendered, Error> {
     session.dispatch("doc.open", json!({ "path": path }))?;
     let tokens = highlighted(session)?;
     let options = current_options(session, width, glyphs)?;
@@ -139,7 +153,10 @@ pub fn render_file_styled(
         let styled = part.lines.iter();
         lines.extend(styled.map(|line| styled_line(line, &theme, &uris, caps)));
     });
-    Ok(lines)
+    Ok(Rendered {
+        lines,
+        parse_failed: document.parse_failed,
+    })
 }
 
 /// `line` in the styles of `theme` as text for a terminal of `caps`, its

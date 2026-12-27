@@ -127,6 +127,7 @@ pub use hints::DEFAULT_ALPHABET;
 pub use indexing::before_job_lookup;
 pub use pathlamp_core::runtime::Turn;
 pub use prompt::{PromptKind, PromptState};
+pub use reload::PARSE_FAILED;
 pub use screen::Screen;
 pub use style::with_span_style;
 pub use view::{Size, ViewState, register};

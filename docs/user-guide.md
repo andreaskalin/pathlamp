@@ -540,6 +540,11 @@ a line, and rendered again when you press it a second time. So you see
 where a link goes, how a table is typed, and the source of a diagram. A
 search that leads into a diagram shows the source of that one by itself.
 
+Should the part of pathlamp that reads markdown ever fail on a file, you see
+its text as it is written, and the status line says `shown as text: the
+markdown parser failed on this file`. `pathlamp render` prints the text and
+says the same on standard error. That is a fault of pathlamp, not of the file.
+
 It has the colours of the rendered view: a heading with its `#`, emphasis,
 inline code, formulas and links with their marks, front matter as a comment,
 and the code of a fence as in an editor. The mark of a list item, the `>` of

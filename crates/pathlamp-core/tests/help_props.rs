@@ -153,6 +153,7 @@ proptest! {
 
         let text = document(names[first], columns, &order, &groups, &described);
         let parsed = parse("help:keys", TextStore::from_bytes(text.as_bytes()));
+        prop_assert!(!parsed.parse_failed, "{text:?}");
         let lines = parsed.text.line_count();
         let slugs: Vec<String> = outline(&parsed).into_iter().map(|h| h.slug).collect();
 

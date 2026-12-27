@@ -30,6 +30,7 @@ unicode-segmentation.workspace = true
 [dev-dependencies]
 pathlamp-draw.workspace = true
 pathlamp-index.workspace = true
+pathlamp-markdown.workspace = true
 pathlamp-model.workspace = true
 insta.workspace = true
 proptest.workspace = true

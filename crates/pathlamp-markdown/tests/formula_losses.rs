@@ -583,6 +583,9 @@ fn check(md: &[u8]) -> Result<Document, String> {
     let parsed = parse("t.md", TextStore::from_bytes(md));
     let md = parsed.text.text().to_string();
     let before = before(&md);
+    if parsed.parse_failed || before.parse_failed {
+        return Err(format!("{md:?}: the parser failed"));
+    }
     let faults = faults(&parsed);
     if !faults.is_empty() {
         return Err(format!("{md:?}: {faults:#?}"));
@@ -602,17 +605,6 @@ fn check(md: &[u8]) -> Result<Document, String> {
         return Err(format!("{md:?}: texts at {:?}, were {:?}", now.1, then.1));
     }
     Ok(parsed)
-}
-
-/// Whether comrak 1.4 panics at `md` whatever the dollar signs in it are: it
-/// does at some footnotes with a vertical tab or a form feed in their label,
-/// `[^\u{c}]:[^\u{c}]` for one. That is a fault, but not one of formulas, and
-/// what is random here must not run into it by chance.
-fn is_beyond_the_parser(md: &[u8]) -> bool {
-    let md = String::from_utf8_lossy(md);
-    md.contains("[^")
-        && md.contains(['\u{b}', '\u{c}'])
-        && std::panic::catch_unwind(|| before(&md)).is_err()
 }
 
 #[track_caller]
@@ -905,6 +897,23 @@ fn bytes() -> impl Strategy<Value = Vec<u8>> {
     prop::collection::vec(byte, 0..40)
 }
 
+/// The label's white space and the formulas each have characters that stand
+/// for them while the parser reads.
+#[test]
+fn a_formula_beside_a_label_with_odd_white_space_is_a_formula() {
+    for space in ['\u{b}', '\u{c}', '\u{a0}', '\u{3000}'] {
+        let md = format!("[^{space}k]: $a{space}b$ and [^{space}k]\n\n$c$ [^{space}k]\n");
+        let doc = kept(&md);
+        let shown: String = doc.blocks.iter().map(|b| shown(&b.spans)).collect();
+        assert!(shown.contains("$c$"), "{shown:?}");
+        let blocks = format!("{:?}", doc.blocks);
+        for tex in [format!("a{space}b"), "c".to_string()] {
+            let tex = format!("tex: Some({tex:?})");
+            assert!(blocks.contains(&tex), "{tex} in {blocks}");
+        }
+    }
+}
+
 proptest! {
     #![proptest_config(ProptestConfig::with_cases(4096))]
 
@@ -913,14 +922,12 @@ proptest! {
         pieces in prop::collection::vec(piece(), 0..24),
     ) {
         let md = pieces.concat();
-        prop_assume!(!is_beyond_the_parser(md.as_bytes()));
         let checked = check(md.as_bytes());
         prop_assert!(checked.is_ok(), "{}", checked.unwrap_err());
     }
 
     #[test]
     fn nothing_is_lost_and_nothing_gets_in_whatever_the_bytes(bytes in bytes()) {
-        prop_assume!(!is_beyond_the_parser(&bytes));
         let checked = check(&bytes);
         prop_assert!(checked.is_ok(), "{}", checked.unwrap_err());
     }

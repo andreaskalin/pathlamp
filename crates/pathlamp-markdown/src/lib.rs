@@ -98,6 +98,10 @@
 //! * comrak ends a cell at the pipe of a `\\|`, and what is then a cell too
 //!   many is not shown. It is given one other character of three bytes for a
 //!   `\\|`, which is put back in what it reads.
+//! * comrak panics on a footnote that refers to itself if its label starts or
+//!   ends with white space other than a blank, a tab or a line end. It is
+//!   given other characters of the same length for that white space, which
+//!   are put back in what it reads (see the `labels` module).
 //! * comrak takes the link reference definitions at the start of a paragraph
 //!   or a setext heading out of it. It is asked to leave them in the tree, and
 //!   the block starts at the first of them; its spans start after the last. It
@@ -115,12 +119,18 @@
 //! nest that deep.
 
 mod blocks;
+mod forced;
 mod formulas;
 mod inlines;
+mod labels;
 mod links;
+mod net;
 mod outline;
+#[doc(hidden)]
+pub use forced::panic_on;
 mod reader;
 pub use inlines::MAX_SPAN_DEPTH;
+pub use net::is_parsing;
 pub use outline::{Heading, Slugger, outline};
 
 use comrak::Options;
@@ -135,8 +145,18 @@ pub const MAX_DEPTH: usize = 100;
 /// Parse markdown into a document of kind `markdown`. Block and link ids
 /// are assigned by [`Document::new`]. The store's decoded text is parsed,
 /// so invalid UTF-8 has already become U+FFFD.
+///
+/// A panic of the parser goes no further: the text is a document of kind
+/// `text` then, a line block to a line, with `parse_failed`.
 pub fn parse(path: impl Into<String>, text: TextStore) -> Document {
     let path = path.into();
+    net::caught(|| markdown(path.clone(), text.clone())).unwrap_or_else(|| Document {
+        parse_failed: true,
+        ..Document::from_text(path, text)
+    })
+}
+
+fn markdown(path: String, text: TextStore) -> Document {
     let parsed = blocks::blocks(&text);
     let doc = Document::new(
         path.clone(),

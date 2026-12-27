@@ -119,6 +119,8 @@ proptest! {
                 }
             }
             prop_assert!(!screen(&mut view).is_empty());
+            let info = ok(&mut view, "doc.info", json!({}));
+            prop_assert!(info.get("parse_failed").is_none(), "{info}");
             let sanitised = text(&mut view);
             let lines = sanitised.lines().count() as u64;
             let line = cursor(&mut view);
