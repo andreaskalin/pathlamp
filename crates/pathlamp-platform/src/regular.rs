@@ -161,6 +161,30 @@ pub fn read_within(path: &Path, most: u64, patience: &Patience) -> Result<Vec<u8
     read_after(path, most, patience, || ())
 }
 
+/// Gives the content of the regular file at `path`, symbolic links
+/// followed, to `take` block after block, whatever its size; but it must
+/// have an end ([`Refusal::Endless`]). For a caller that keeps none of it.
+pub fn read_in_blocks(path: &Path, mut take: impl FnMut(&[u8])) -> Result<(), Unread> {
+    let mut file = open(path)?;
+    let says_its_size = file.metadata()?.len() > 0;
+    let mut block = vec![0; BLOCK];
+    let mut length = 0;
+    loop {
+        match file.read(&mut block) {
+            Ok(0) => return Ok(()),
+            Ok(read) => {
+                length += read as u64;
+                take(&block[..read]);
+            }
+            Err(error) if error.kind() == io::ErrorKind::Interrupted => {}
+            Err(error) => return Err(error.into()),
+        }
+        if !says_its_size && length > ENDLESS {
+            return Err(Unread::Refused(Refusal::Endless));
+        }
+    }
+}
+
 /// All that `file` has, which may be a pipe; a regular file must have an
 /// end ([`Refusal::Endless`]).
 pub fn read_all(file: File) -> Result<Vec<u8>, Unread> {
