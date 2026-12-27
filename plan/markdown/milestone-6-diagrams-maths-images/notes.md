@@ -100,6 +100,9 @@ What was decided is in each story. If 0.4 is to be shorter, formula-in-a-paragra
 * What reviews have taught: no merge while one runs; a mend of a wait, a lock or a place
   is reviewed again; the tests of one story can hold the old rule of another, which
   shows only when they are run together.
+* The local `ci` does not run the tests of the build without default features, GitHub's does: tests of symbols,
+  outline or callers are run once with `--no-default-features`, or begin with a look at `cfg!(feature = "tree-sitter")`.
+  The same will hold for the feature `pictures`.
 * A mend that is taken to a patch is taken with its whole story branch (`git log <merge>^1..<merge>^2`), or it
   is said what is left out and why. Two commits of table-of-missing-cells went to 0.2.1 without the ones that let
   a short row move sideways with its header; only the `ci` of the release found it.
