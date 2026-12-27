@@ -111,6 +111,14 @@
 //! character in it, control characters too, leaves nothing to tell comrak so
 //! with: if it has such a line, it is one block of `code`.
 //!
+//! # Limit on the cells that tables miss
+//!
+//! Every short row of a table is filled up, so a table takes the product of
+//! its columns and rows. A table that would take the cells missing in the
+//! document past 500 000 is a paragraph instead, its text as it is written,
+//! and [`has_table_as_text`] says that there is one. Cells that are written
+//! do not count, so a complete table of any size is a table.
+//!
 //! # Nesting cap
 //!
 //! The model is a recursive tree (ids, serialisation and drop all
@@ -128,6 +136,7 @@ mod outline;
 mod places;
 mod prefix;
 pub use inlines::MAX_SPAN_DEPTH;
+pub use limit::has_table_as_text;
 pub use outline::{Heading, Slugger, outline};
 
 use comrak::Options;

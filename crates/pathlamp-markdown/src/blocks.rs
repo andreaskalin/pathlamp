@@ -334,14 +334,9 @@ struct EscapedPipe {
 
 impl<'t> Ctx<'t> {
     pub(crate) fn new(text: &'t TextStore) -> Self {
-        let read = if text.text().contains('\0') {
-            text.text().replace('\0', " ").into()
-        } else {
-            text.text().into()
-        };
         Ctx {
             text,
-            read,
+            read: limit::readable(text.text()),
             stand_ins: None,
             known: Cell::new(Pos {
                 offset: 0,

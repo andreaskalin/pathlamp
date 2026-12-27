@@ -1,8 +1,11 @@
 //! What comrak is not given as markup, because a small text of it takes very
-//! much memory or time: the marks of a line past [`MARKS`] of them.
+//! much memory or time: the marks of a line past [`MARKS`] of them, and tables
+//! whose rows miss more than [`MISSING_CELLS`] cells.
 //!
 //! comrak looks at all the `>` ahead again at each `>` of a line, and every
-//! later line walks through all the blocks that are open.
+//! later line walks through all the blocks that are open. It fills every row
+//! of a table up to the columns of the header, at about 170 bytes a cell; its
+//! own limit on that never counts in 0.55.
 //!
 //! [`find`] looks at the text once, before comrak does, and gives the places
 //! at which one byte has to be something else for this. That byte gets a
@@ -12,7 +15,8 @@
 //! blocks are read from the source by their places, where nothing is changed.
 
 use crate::prefix::Walk;
-use pathlamp_model::Span;
+use pathlamp_model::{Block, BlockKind, Document, Span};
+use std::borrow::Cow;
 
 /// The marks of a line (`>`, `-`, `1.`, `[^a]:`) that open or go on with a
 /// block; two columns of indent count as one. The first mark past them is
@@ -20,16 +24,106 @@ use pathlamp_model::Span;
 /// block around a line, so this bounds what a line takes there too.
 const MARKS: usize = 16;
 
-/// The places in a text of the bytes that need a stand-in.
+/// The most cells that the tables of a document may miss, all of them
+/// together: how many more there would be if every row had as many as its
+/// header. Only cells that are not written count, so a complete table never
+/// comes near this, however large it is. It is the limit comrak has in later
+/// versions, about 85 MB of its tree. A table that would go past it is text.
+const MISSING_CELLS: usize = 500_000;
+
+/// What is found in a text.
 #[derive(Debug, Default)]
 pub(crate) struct Found {
+    /// The places of the bytes that need a stand-in.
     pub(crate) places: Vec<usize>,
+    /// Those of them that are in the row under the header of a table which
+    /// is text for it, unless the lines are code or HTML.
+    tables: Vec<usize>,
+}
+
+/// Lines without an empty one between them. All rows of a table are in one
+/// such run. Where in it a table ends is not looked for: every line after a
+/// delimiter row counts as a row, of the widest table so far.
+#[derive(Debug, Default)]
+struct Run {
+    columns: usize,
+    missing: usize,
+    /// The first byte of each line that can be the delimiter row of a table
+    /// with more than one column.
+    delimiters: Vec<usize>,
+    /// The first of them that is under a line of as many cells.
+    table: Option<usize>,
+    /// The cells of the line before.
+    above: usize,
+}
+
+impl Run {
+    /// Adds `row`, a line without its marks, which starts at `start`.
+    fn push(&mut self, row: &str, start: usize) {
+        let cells = cells(row);
+        if cells > 1
+            && let Some(first) = delimiter(row)
+        {
+            let place = start + first;
+            self.delimiters.push(place);
+            if self.above == cells {
+                self.table.get_or_insert(place);
+            }
+            self.columns = self.columns.max(cells);
+        }
+        let missing = self.columns.saturating_sub(cells);
+        self.missing = self.missing.saturating_add(missing);
+        self.above = cells;
+    }
+}
+
+impl Found {
+    /// Ends `run` in a document that misses `missing` cells before it, and
+    /// gives how many it misses with it.
+    fn end(&mut self, run: Run, missing: usize) -> usize {
+        let with = missing.saturating_add(run.missing);
+        if with <= MISSING_CELLS {
+            return with;
+        }
+        self.places.extend(run.delimiters);
+        self.tables.extend(run.table);
+        missing
+    }
+}
+
+/// Whether a table of `doc`, a markdown document, is shown as text because
+/// too many of its cells are missing.
+pub fn has_table_as_text(doc: &Document) -> bool {
+    let read = readable(doc.text.text());
+    let from = doc.front_matter.map_or(0, |matter| matter.end.offset);
+    let tables = find(&read, from).tables;
+    !tables.is_empty() && has_paragraph_at(&doc.blocks, &tables)
+}
+
+/// Whether one of `places` is in a paragraph in `blocks`.
+fn has_paragraph_at(blocks: &[Block], places: &[usize]) -> bool {
+    blocks.iter().any(|block| {
+        let source = block.source.start.offset..block.source.end.offset;
+        block.kind == BlockKind::Paragraph && places.iter().any(|at| source.contains(at))
+            || has_paragraph_at(&block.children, places)
+    })
+}
+
+/// `text` without NUL, which comrak would make longer: a space is in its
+/// place.
+pub(crate) fn readable(text: &str) -> Cow<'_, str> {
+    if text.contains('\0') {
+        text.replace('\0', " ").into()
+    } else {
+        text.into()
+    }
 }
 
 /// What has to be hidden from comrak in `text`, from the byte `from` on, the
 /// end of the front matter.
 pub(crate) fn find(text: &str, from: usize) -> Found {
     let mut found = Found::default();
+    let (mut run, mut missing) = (Run::default(), 0);
     let mut start = from;
     while start < text.len() {
         let rest = &text[start..];
@@ -38,11 +132,44 @@ pub(crate) fn find(text: &str, from: usize) -> Found {
         if is_past {
             found.places.push(start + end);
         }
+        // Only blanks behind the marks: this ends a table.
+        if end == line.len() {
+            missing = found.end(std::mem::take(&mut run), missing);
+        } else {
+            run.push(&line[end..], start + end);
+        }
         let ending = &rest[line.len()..];
         start += line.len() + if ending.starts_with("\r\n") { 2 } else { 1 };
     }
+    found.end(run, missing);
     found
 }
+
+/// How many cells `row` has if it is a row of a table. Where a backslash is
+/// before a pipe it can be one more.
+fn cells(row: &str) -> usize {
+    let row = row.trim_end_matches(TABLE_BLANKS);
+    let row = row.strip_prefix('|').unwrap_or(row);
+    let bytes = row.as_bytes();
+    let between = |&(at, &byte): &(usize, &u8)| {
+        byte == b'|' && at + 1 < bytes.len() && (at == 0 || bytes[at - 1] != b'\\')
+    };
+    1 + bytes.iter().enumerate().filter(between).count()
+}
+
+/// The first byte of `row` that is no blank, if it is made of the characters
+/// of the row under a table's header.
+fn delimiter(row: &str) -> Option<usize> {
+    let marks = ['|', '-', ':'];
+    let is_one = row.contains('-')
+        && row
+            .chars()
+            .all(|c| marks.contains(&c) || TABLE_BLANKS.contains(&c));
+    row.find(marks).filter(|_| is_one)
+}
+
+/// What comrak takes for blanks in a row of a table.
+const TABLE_BLANKS: [char; 4] = [' ', '\t', '\x0b', '\x0c'];
 
 /// Where the marks at the start of `line` end, behind the blanks after them,
 /// and whether that is at the first mark past the limit.
@@ -242,7 +369,6 @@ fn bytes_shown(text: &str) -> [bool; 256] {
 mod tests {
     use super::*;
     use crate::parse;
-    use pathlamp_model::{Block, BlockKind, Document};
     use pathlamp_text::TextStore;
 
     fn parsed(md: &str) -> Document {
