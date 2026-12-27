@@ -50,12 +50,13 @@ history, `main` merged in, `red` and full `ci`, merge, "Verified" paragraph, pus
 * **Phases 1 to 4 (0.2) are closed.** Phase 5 (0.3) has release 4 (installing without cargo), release 5
   (after 0.2.0; **new findings go there**) and term 6 (platforms) open.
 * **In progress, worktrees in `../pathlamp-wt/`:**
-  * `large-tables` (large-tables-open): implemented; the review found no difference, but `w`, `b`, `e`, `l` over long runs of empty records
-    are slow: tests for it are being written. Then mend, take the old `pieces` out of pathlamp-layout (only tests use it), `red`, `ci`, merge.
+  * `large-tables` (large-tables-open): the slow `w`, `b`, `e`, `l` are mended (to f921b8f3, read). Uncommitted there: the old `pieces` of pathlamp-layout is
+    taken out. Left: whole pathlamp-layout and pathlamp-tui, `red` of all red commits since `main`, `ci`, merge. No build while the other two `ci` run.
+  * `no-real-pane` (tests-reach-no-real-pane): red tests 2ee155c7 and f55dd76b, an implementer is at work.
   * A mutation test of pathlamp-term, stopped now, in `mutants`: `untracked/mutants-2026-12-27-term/run.sh`, 14 parts, `progress.txt`; make a file
     `stop` there before a `ci` or a series of `red`, wait for the part to end, and start it again after.
   * No report from an agent? See `git log` and `git status` in its worktree, and start a new one on the story file.
-* **Ready to do, release 5:** tests-reach-no-real-pane (until then: every test run and probe without `ZELLIJ*`, `TMUX*`, `KITTY_*`); large tables, in this order: plain-cell-costs-little, wide-cell-beside-many-columns, document-shared-with-the-view, large-file-parsed-beside-the-loop (contracts to settle), code-spans-after-an-open-one;
+* **Ready to do, release 5:** large tables, in this order: plain-cell-costs-little, wide-cell-beside-many-columns, document-shared-with-the-view, large-file-parsed-beside-the-loop (contracts to settle), code-spans-after-an-open-one;
   long-list-measured, two-letter-hint-cut,
   blank-past-column-65535 (probably mended by wrap-off-in-results: test it),
   code-span-places-crlf, back-to-the-row-in-a-changed-file,
@@ -99,15 +100,14 @@ history, `main` merged in, `red` and full `ci`, merge, "Verified" paragraph, pus
 * `python3 untracked/tools/prune.py <worktree>` deletes superseded test programs
   (20 to 50 GB each time): between a red check and the suite, never during a stress run
   (12-25).
-* Agents never run `cargo xtask ci`, `red`, `stress` or `cargo mutants`;
-  the orchestrator runs them, the full suite before a push.
+* Agents never run `cargo xtask ci`, `red`, `stress` or `cargo mutants`; the orchestrator does, the full suite before a push.
 * Split roles for every story with behaviour (P100). The orchestrator may
   fix a test's premise or hygiene, noted in the story. Agents sometimes delete tracked `.proptest-regressions` files and
   put them back: check `git status` before merging.
-* Merge `main` into a story branch, never rebase; explicit paths. After
-  editing `ci.yml`, run `cargo test -p xtask --test workflow`.
+* Merge `main` into a story branch, never rebase; explicit paths. After editing `ci.yml`: `cargo test -p xtask --test workflow`.
 * Pushing: `git push origin main` over ssh (`github-private`); the key has
   no passphrase now. `gh auth status` (only `andreaskalin`) before every `gh` call.
+* Until tests-reach-no-real-pane is merged: every test run without `ZELLIJ*`, `TMUX*`, `KITTY_*` (the walks press `S`).
 * Kill by PID only; never SIGSTOP a background job's top process.
 * Andreas travels (from 12-26, some days): `red`, `ci`, stress, soak and mutants may run day and night
   until they are back, one at a time over both sessions, with a time limit. They cannot press keys here: do not wait for a demo.

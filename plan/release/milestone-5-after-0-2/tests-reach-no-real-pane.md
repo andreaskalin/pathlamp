@@ -19,6 +19,16 @@ so that nothing a test wrote is read as my words, by a shell or by an agent.
   look whether that holds, and make it so if not.
 * `docs/execution-guide.md` says it for probes: an environment without these names, or a tmux server of its own.
 
+* **Found by the test writer, 2026-12-27:** it is not only the probes. The random walks in `keys_feed_sequence.rs` have `S` among their keys
+  and started a stand-in `tmux` in an ordinary run; the keys `v v S enter` paste into the pane listed first. The viewers of the tests read the
+  environment of the process (`SendEnv` in pathlamp-core).
+* **Settled after the tests:**
+  * `SendEnv` is empty by default; the program installs the lookup of the real environment where it makes its session
+    (`term_commands.rs`). So a session that a test or another program makes reaches no pane unless it says so.
+  * `bench` and `smoke` of xtask take the names away as well.
+  * That each test starts the program by a shared helper is a check of the sources in the tests of the crate pathlamp; running all test
+    programs against stand-ins each time costs too much. An explicit `tool=zellij` in a test still needs a fake.
+
 ## Acceptance criteria
 
 - [ ] A run that `xtask` starts with these names set does not hand them on (test for each kind of run).
@@ -28,5 +38,5 @@ so that nothing a test wrote is read as my words, by a shell or by an agent.
 
 ## Execution notes
 
-* **Crates:** xtask, tests of pathlamp and pathlamp-tui. **Split roles** (P100).
-* **Points:** 2. **Model:** opus (writer), sonnet (implementer).
+* **Crates:** xtask, pathlamp-core (`SendEnv`), pathlamp (where it is installed), tests of pathlamp and pathlamp-tui. **Split roles** (P100).
+* **Points:** 2. **Model:** opus (writer), opus (implementer).
