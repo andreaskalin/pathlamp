@@ -217,6 +217,10 @@ pub(crate) fn add_text(builder: &mut GitignoreBuilder, text: &[u8]) {
 mod tests {
     use std::fs;
 
+    use ignore::gitignore::GitignoreBuilder;
+    use pathlamp_platform::regular::Refusal;
+
+    use super::add_text;
     use crate::{ListOptions, Untold, WalkOptions, list, walk};
 
     /// The ignore files too large to be read that `find` came to, by
@@ -260,5 +264,62 @@ mod tests {
         };
         let walked = come_to(|root| assert_eq!(walk(root, ignored).len(), 2));
         assert_eq!(walked, [""; 0]);
+    }
+
+    /// The ignore files of a walk have 1 MiB together: eight at the
+    /// limit fill it, and what comes then is left out, and said to be.
+    #[test]
+    fn the_ignore_files_of_one_walk_are_read_until_they_fill_1_mib() {
+        let temp = tempfile::Builder::new()
+            .prefix("pathlamp-rules-")
+            .tempdir()
+            .unwrap();
+        let root = pathlamp_platform::paths::canonicalize(temp.path()).unwrap();
+        let mut rules = "ignored.md\n".to_owned();
+        rules.push_str(&"#".repeat((128 << 10) - rules.len()));
+        for n in 0..10 {
+            let dir = root.join(format!("d{n}"));
+            fs::create_dir(&dir).unwrap();
+            fs::write(dir.join("ignored.md"), "a\n").unwrap();
+            fs::write(dir.join(".gitignore"), &rules).unwrap();
+        }
+        // Each walk has as much.
+        for _ in 0..2 {
+            let mut untold = Untold::new();
+            let found = walk(&root, WalkOptions::default());
+            let dirs = ["d8", "d9"].map(|dir| root.join(dir));
+            assert_eq!(found, dirs.each_ref().map(|dir| dir.join("ignored.md")));
+            let told: Vec<_> = untold
+                .take()
+                .into_iter()
+                .filter(|file| file.path.starts_with(&root))
+                .collect();
+            let paths: Vec<_> = told.iter().map(|file| file.path.clone()).collect();
+            assert_eq!(paths, dirs.map(|dir| dir.join(".gitignore")));
+            assert_eq!(told[0].why, Refusal::NoRoomIn(1 << 20));
+        }
+    }
+
+    /// Whether `line` in an ignore file leaves `a.md` out.
+    fn holds(line: &str) -> bool {
+        let mut builder = GitignoreBuilder::new("/r");
+        add_text(&mut builder, line.as_bytes());
+        let rules = builder.build().unwrap();
+        rules.matched("/r/a.md", false).is_ignore()
+    }
+
+    #[test]
+    fn a_line_that_is_too_long_or_has_too_many_braces_is_no_rule() {
+        let long = |bytes: usize| format!("{{a.md,{}}}\r\n", "z".repeat(bytes - 7));
+        assert!(holds(&long(4096)));
+        assert!(!holds(&long(4097)));
+        let nested =
+            |count: usize| format!("{{a.md,{}{}", "{z,".repeat(count - 1), "}".repeat(count));
+        assert!(holds(&nested(32)));
+        assert!(!holds(&nested(33)));
+        // Escaped ones open nothing, but after an escaped backslash.
+        assert!(holds(&format!("{{a.md,{}}}", "\\{".repeat(100))));
+        assert!(!holds(&format!("{{a.md,{}}}", "\\\\{z}".repeat(100))));
+        assert!(!holds(&format!("{}\n", "{a,".repeat(16_000))));
     }
 }
