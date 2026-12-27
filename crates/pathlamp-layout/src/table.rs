@@ -667,7 +667,8 @@ pub(crate) fn lay_out_record(b: &mut Builder<'_>, text: &str, block: &Block, row
     let (Some(values), Some(headers)) = (block.rows.get(row), block.rows.first()) else {
         return;
     };
-    let columns = block.rows.iter().map(Vec::len).max().unwrap_or(0);
+    // The parsers give the header a cell for each column.
+    let columns = headers.len();
     if columns == 0 {
         return;
     }
