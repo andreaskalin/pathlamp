@@ -117,7 +117,13 @@ fn spans(ctx: &Ctx<'_>, leaves: &[Leaf]) -> Vec<Span> {
 pub(crate) fn draw(s: &str, formulas: &[Formula]) -> String {
     let mut out = String::with_capacity(s.len());
     let mut at = 0;
-    for (source, image) in formulas.iter().flat_map(|formula| &formula.image) {
+    let images = formulas.iter().enumerate().flat_map(|(i, formula)| {
+        let is_wrong = wrong::is_wrong(i, &formula.tex);
+        formula.image.iter().map(move |image| (image, is_wrong))
+    });
+    for ((source, image), is_wrong) in images {
+        let wrong = is_wrong.then(|| wrong::image(image));
+        let image = wrong.as_ref().unwrap_or(image);
         debug_assert_eq!(source.len(), image.len());
         out.push_str(&s[at..source.start]);
         out.push_str(image);
@@ -125,6 +131,32 @@ pub(crate) fn draw(s: &str, formulas: &[Formula]) -> String {
     }
     out.push_str(&s[at..]);
     out
+}
+
+/// Images that a test wants to be wrong, to see that nothing is lost by them.
+mod wrong {
+    #[cfg(test)]
+    thread_local! {
+        /// Which are: by its number among the formulas that are drawn, and its
+        /// TeX.
+        pub(super) static WHICH: std::cell::Cell<fn(usize, &str) -> bool> =
+            const { std::cell::Cell::new(|_, _| false) };
+    }
+
+    #[cfg(test)]
+    pub(super) fn is_wrong(number: usize, tex: &str) -> bool {
+        WHICH.get()(number, tex)
+    }
+
+    #[cfg(not(test))]
+    pub(super) fn is_wrong(_: usize, _: &str) -> bool {
+        false
+    }
+
+    /// `image` without its dollar signs, by which it is known.
+    pub(super) fn image(image: &str) -> String {
+        image.replace('$', "%")
+    }
 }
 
 /// `text` as the parser reads the escapes and entities in it.
@@ -1129,6 +1161,69 @@ mod tests {
         let doc = crate::parse("t.md", TextStore::from_bytes(md.as_bytes()));
         in_blocks(&doc.blocks, &mut out);
         out
+    }
+
+    /// The document of `md` with the images wrong that `which` tells.
+    fn with_wrong(md: &str, which: fn(usize, &str) -> bool) -> pathlamp_model::Document {
+        wrong::WHICH.set(which);
+        let doc = crate::parse("t.md", TextStore::from_bytes(md.as_bytes()));
+        wrong::WHICH.set(|_, _| false);
+        doc
+    }
+
+    /// All text of `blocks`, and the TeX of the formulas.
+    fn text_and_tex(blocks: &[Block]) -> (String, Vec<String>) {
+        fn in_spans(spans: &[Span], out: &mut (String, Vec<String>)) {
+            for span in spans {
+                out.0.push_str(&span.text);
+                out.1.extend(span.tex.clone());
+                in_spans(&span.children, out);
+            }
+        }
+        fn in_blocks(blocks: &[Block], out: &mut (String, Vec<String>)) {
+            for block in blocks {
+                in_spans(&block.spans, out);
+                block
+                    .rows
+                    .iter()
+                    .flatten()
+                    .for_each(|cell| in_spans(cell, out));
+                in_blocks(&block.children, out);
+            }
+        }
+        let mut out = (String::new(), Vec::new());
+        in_blocks(blocks, &mut out);
+        out
+    }
+
+    const PLACES: &str = "a $x_1$ $lost$ b\n\n# $y$\n\n| $lost$ $v$ | $w$ |\n|---|---|\n\n- $z$\n";
+    const ALL: &str = "a $x_1$ $lost$ b$y$$lost$ $v$$w$$z$";
+
+    #[test]
+    fn where_a_formula_is_lost_its_text_is_read_without_formulas() {
+        let doc = with_wrong(PLACES, |_, tex| tex == "lost");
+        let (text, tex) = text_and_tex(&doc.blocks);
+        assert_eq!(text, ALL);
+        assert_eq!(tex, ["y", "w", "z"]);
+    }
+
+    #[test]
+    fn where_formulas_are_lost_again_the_whole_text_is_read_without_them() {
+        let doc = with_wrong(PLACES, |number, _| number == 0);
+        let (text, tex) = text_and_tex(&doc.blocks);
+        assert_eq!(text, ALL);
+        assert_eq!(tex, [""; 0]);
+    }
+
+    /// The character that stands for others is none that an entity shows.
+    #[test]
+    fn a_control_character_written_as_an_entity_loses_no_formula() {
+        let entities: String = (1..32).map(|c| format!("&#{c};&#x{c:X};")).collect();
+        let doc = crate::parse(
+            "t.md",
+            TextStore::from_bytes(format!("a{entities} $x$").as_bytes()),
+        );
+        assert_eq!(text_and_tex(&doc.blocks).1, ["x"]);
     }
 
     proptest! {
