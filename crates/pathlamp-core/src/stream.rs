@@ -29,6 +29,7 @@
 //! [`Session::set_stdin_holds_requests`]: crate::Session::set_stdin_holds_requests
 
 use std::collections::HashMap;
+use std::fs::File;
 use std::io::{self, IsTerminal, Read};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::thread;
@@ -232,8 +233,11 @@ impl Streams {
 }
 
 /// What the stream `name` reads: opening a pipe waits for its writer.
-fn source(_name: &str) -> io::Result<Box<dyn Read>> {
-    Ok(Box::new(io::stdin()))
+fn source(name: &str) -> io::Result<Box<dyn Read>> {
+    if name == STDIN {
+        return Ok(Box::new(io::stdin()));
+    }
+    Ok(Box::new(File::open(name)?))
 }
 
 /// The reader thread: opens the stream `name` and reads to its end,
