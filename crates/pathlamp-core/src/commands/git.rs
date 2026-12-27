@@ -184,15 +184,18 @@ impl AskedRoots {
     }
 
     pub(super) fn contains(&self, root: &Path) -> bool {
-        self.0
-            .iter()
-            .any(|asked| paths::below(root, asked).is_some_and(|rest| rest.as_os_str().is_empty()))
+        self.0.iter().any(|asked| same_root(root, asked))
     }
 
     /// Whether `path` is in or under one of the roots.
     pub(super) fn covers(&self, path: &Path) -> bool {
         self.0.iter().any(|root| paths::below(path, root).is_some())
     }
+}
+
+/// Whether `one` and `other` are the same work-tree root.
+pub(super) fn same_root(one: &Path, other: &Path) -> bool {
+    paths::below(one, other).is_some_and(|rest| rest.as_os_str().is_empty())
 }
 
 /// What a call's output became: the document, and the fields the
@@ -527,8 +530,9 @@ fn is_plain(value: &[u8], work_tree: Option<&Path>) -> bool {
 /// Starts a job of `command` whose `work` runs on the worker and makes
 /// the document from as many git calls in `dir` as it needs, each
 /// through the [`Runner`] it is given, in order. The job's follow-up
-/// opens the document as [`start`] says, and adds the work tree of `dir`
-/// to [`AskedRoots`]. An error from `work`, or from a call it makes,
+/// opens the document as [`start`] says, adds the work tree of `dir` to
+/// [`AskedRoots`] and has its change marks asked for again
+/// ([`git_marks::wake`]). An error from `work`, or from a call it makes,
 /// ends the job with that error, opens nothing and adds nothing.
 pub(super) fn start_calls(
     context: &mut Context<'_, Open>,
@@ -562,6 +566,7 @@ pub(super) fn start_calls(
             Box::new(move |registry, _| {
                 let taken = built.lock().unwrap_or_else(|e| e.into_inner()).take();
                 taken.map_or(Value::Null, |(done, root)| {
+                    git_marks::wake(registry, &root);
                     if let Some(roots) = registry.state_mut::<AskedRoots>() {
                         roots.0.insert(root);
                     }
