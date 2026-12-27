@@ -107,7 +107,18 @@ jobs:
     container:
       image: rust:1
       options: --init
+      # What the runner has installed and no job here uses takes the room that
+      # the test programs need: the first step empties it.
+      volumes:
+        - /usr/local/lib/android:/runner/android
+        - /usr/share/dotnet:/runner/dotnet
+        - /usr/share/swift:/runner/swift
+        - /usr/local/.ghcup:/runner/ghcup
+        - /opt/hostedtoolcache:/runner/toolcache
     steps:
+      - run: |
+          if [ -d /runner ]; then find /runner -mindepth 2 -delete; fi
+          df -h .
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -137,7 +148,18 @@ jobs:
     container:
       image: rust:1
       options: --init
+      # What the runner has installed and no job here uses takes the room that
+      # the test programs need: the first step empties it.
+      volumes:
+        - /usr/local/lib/android:/runner/android
+        - /usr/share/dotnet:/runner/dotnet
+        - /usr/share/swift:/runner/swift
+        - /usr/local/.ghcup:/runner/ghcup
+        - /opt/hostedtoolcache:/runner/toolcache
     steps:
+      - run: |
+          if [ -d /runner ]; then find /runner -mindepth 2 -delete; fi
+          df -h .
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -162,7 +184,18 @@ jobs:
     container:
       image: rust:1
       options: --init
+      # What the runner has installed and no job here uses takes the room that
+      # the test programs need: the first step empties it.
+      volumes:
+        - /usr/local/lib/android:/runner/android
+        - /usr/share/dotnet:/runner/dotnet
+        - /usr/share/swift:/runner/swift
+        - /usr/local/.ghcup:/runner/ghcup
+        - /opt/hostedtoolcache:/runner/toolcache
     steps:
+      - run: |
+          if [ -d /runner ]; then find /runner -mindepth 2 -delete; fi
+          df -h .
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
