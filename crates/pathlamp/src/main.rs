@@ -553,14 +553,18 @@ fn file_list(files: &[String]) -> Vec<(String, String)> {
 /// on the main screen, as `pathlamp render` prints it, without entering
 /// the terminal, so the shell prompt follows without scrolling the first
 /// line away (the rule of `less -F`). `None` when the option is off,
-/// when `path` is a directory or standard input, or when the rendering
+/// when `path` is a directory, standard input or a pipe, which the viewer
+/// reads and decides on, or when the rendering
 /// does not fit or cannot be made: the viewer then runs and reports.
 fn print_if_it_fits(
     path: &str,
     glyphs: Option<GlyphSet>,
     color: ColorMode,
 ) -> Option<io::Result<i32>> {
-    if path == opening::STDIN || std::path::Path::new(path).is_dir() {
+    if path == opening::STDIN
+        || pathlamp_core::leads_to_pipe(path)
+        || std::path::Path::new(path).is_dir()
+    {
         return None;
     }
     let mut session = term_commands::session();

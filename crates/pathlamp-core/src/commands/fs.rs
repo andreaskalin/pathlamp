@@ -12,6 +12,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use super::open::{Open, Origin, Written};
+use crate::stream::{STDIN, names_stdin, place_of};
 
 /// The environment variable that names the project root when the
 /// document is in no git work tree.
@@ -53,7 +54,7 @@ struct ResolveResult {
 
 /// The project root of the document at `path`, as `fs.resolve` defines it.
 pub(super) fn project_root(path: &Path) -> std::path::PathBuf {
-    pathlamp_fs::project_root_of(path, &fallback_root())
+    pathlamp_fs::project_root_of(&place_of(path), &fallback_root())
 }
 
 /// The project root of the current document, else of the working
@@ -84,7 +85,12 @@ pub(crate) fn fallback_root() -> std::path::PathBuf {
 /// the root when `from` is in no git work tree. It is looked at in
 /// `sight`, and on another server only when the reader asks.
 pub(super) fn resolve_target(sight: &Sight, ask: Ask, target: &str, from: &Path) -> Resolved {
-    pathlamp_fs::resolve_in(sight, ask, target, from, &fallback_root())
+    // A place in the document itself has the document's path.
+    let place = match target.starts_with('#') {
+        true => from.to_owned(),
+        false => place_of(from),
+    };
+    pathlamp_fs::resolve_in(sight, ask, target, &place, &fallback_root())
 }
 
 /// [`resolve_target`] of a target from where it is `written`: only the
@@ -109,13 +115,13 @@ pub(crate) fn home_dir() -> Option<PathBuf> {
 /// The directory that relative paths typed at a prompt are taken in:
 /// the directory of the current file, or, for a directory document, the
 /// directory itself. `None` when no file is open (nothing, or standard
-/// input).
+/// input, or the pipe of a `<(command)`).
 pub(crate) fn document_base(open: &Open) -> Option<PathBuf> {
     let document = open.current()?;
-    if document.path == "-" {
+    let path = PathBuf::from(&document.path);
+    if document.path == STDIN || place_of(&path) != path {
         return None;
     }
-    let path = PathBuf::from(&document.path);
     if document.kind == pathlamp_model::DocumentKind::Directory {
         Some(path)
     } else {
@@ -131,14 +137,14 @@ pub(crate) fn document_base(open: &Open) -> Option<PathBuf> {
 /// document, so that an error names a sensible path. With no document
 /// open the order is the root (`PATHLAMP_ROOT`, else the working
 /// directory), then the working directory, and a path that exists
-/// nowhere stays as typed, in the form of [`paths::typed`]. `-` (standard
-/// input) stays as typed.
+/// nowhere stays as typed, in the form of [`paths::typed`]. Standard input,
+/// by any of its names, is `-`.
 ///
 /// Public to the crate so that every command that takes a typed path
 /// (`nav.goto`, bookmarks) resolves it the same way.
 pub(crate) fn resolve_path(open: &Open, typed: &str) -> PathBuf {
-    if typed == "-" {
-        return PathBuf::from(typed);
+    if names_stdin(typed) {
+        return PathBuf::from(STDIN);
     }
     if typed == "~" || typed.starts_with("~/") {
         return match home_dir() {

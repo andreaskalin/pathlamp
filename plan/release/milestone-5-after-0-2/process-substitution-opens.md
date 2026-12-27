@@ -26,6 +26,26 @@ so that two outputs can be opened side by side in one viewer, as in `less`.
 * **Also here:** a file that is replaced by a pipe while it is open: `nav.back`, `nav.jump`, `doc.reload` and the
   watcher read the path again and wait. They say what it is, as links-to-a-pipe does.
 
+* **Settled after the tests, 2026-12-27:**
+  * A command that only reads a path gives 1001 `doc.not_open` for a pipe that is not open, in a session that
+    streams, as for `-`. `-F` treats a pipe as standard input. In `pathlamp run --batch` `/dev/stdin` is `-`, and
+    a named pipe is opened again when it is asked for again.
+  * `mark.jump` and `bookmark.jump` to a file that has become a pipe are refused as `nav.back` is.
+  * On the command line `/dev/stdin` beside other files is the usage error that `-` is there.
+  * The path is made absolute and nothing in it is followed: `/dev/fd/63`, though `/dev/fd` is a link on Linux.
+  * Relative links in a named pipe go from its directory, as in a file; in one under `/dev/fd` or `/proc` from the
+    working directory, as in `-`.
+  * The kind of a name that says something is that of a file so named, `p.unknownext` being text; a name without an
+    extension says nothing, so there the first text decides.
+  * `git.diff`, `git.blame`, the editor, `user.open_with` and `dir.sibling` do with a pipe what they do with `-`.
+
+* **Settled after the review, 2026-12-27:** a pipe is known by device, inode and time of creation as well: by another
+  path (a link, `..`) it is the same document under its first name, and any path to standard input's own pipe
+  is `-`. Another pipe under the name of one that has ended is read anew. When the path becomes a file or a
+  directory the stream is let go of, its thread ends at its next read and the pipe is closed. The moves
+  that nobody typed (the next match, the file finder, leaving the directory pane, `user.follow`) ask
+  `check_untyped` first; the directory pane then stays, with the message.
+
 ## Acceptance criteria
 
 - [ ] `pathlamp <(command)`, two of them, and a named pipe with and without an extension open in the

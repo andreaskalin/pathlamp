@@ -759,7 +759,7 @@ impl DocView {
         if !named.iter().any(|name| kind == *name) {
             return None;
         }
-        let path = std::path::absolute(&document.path).ok();
+        let path = std::path::absolute(pathlamp_core::place_of(Path::new(&document.path))).ok();
         let directory = path.and_then(|path| path.parent().map(Path::to_path_buf));
         let host = pathlamp_term::hyperlink::hostname();
         pathlamp_term::hyperlink::candidate(&link.target, &directory.unwrap_or_default(), host)

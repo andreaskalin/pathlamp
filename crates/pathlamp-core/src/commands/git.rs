@@ -44,7 +44,6 @@ use super::git_show;
 use super::git_status;
 use super::open::Open;
 use crate::jobs::{Handle, Jobs, Worker, number};
-use crate::watch::has_file;
 
 /// The most bytes kept of each of git's streams; the rest is read and
 /// dropped, and the result says `truncated`.
@@ -112,21 +111,20 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
 /// with, the directory its call ran in; for a file, the file's
 /// directory; for a directory, itself; else the working directory.
 pub(super) fn directory(context: &mut Context<'_, Open>) -> PathBuf {
-    let current = context
-        .state_mut()
-        .current()
-        .map(|document| (document.path.clone(), document.kind));
-    let git_dir = current.as_ref().and_then(|(path, _)| {
+    let open = context.state_mut();
+    let current = open.current().map(|document| {
+        let is_file = open.has_file(document);
+        (document.path.clone(), document.kind, is_file)
+    });
+    let git_dir = current.as_ref().and_then(|(path, ..)| {
         context
             .other_state::<GitDirs>()
             .and_then(|dirs| dirs.0.get(path).cloned())
     });
     let from_document = match current {
         Some(_) if git_dir.is_some() => git_dir,
-        Some((path, DocumentKind::Directory)) => Some(PathBuf::from(path)),
-        Some((path, kind)) if has_file(&path, kind) => {
-            Path::new(&path).parent().map(Path::to_path_buf)
-        }
+        Some((path, DocumentKind::Directory, _)) => Some(PathBuf::from(path)),
+        Some((path, _, true)) => Path::new(&path).parent().map(Path::to_path_buf),
         _ => None,
     };
     from_document
