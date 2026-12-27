@@ -49,8 +49,8 @@ history, `main` merged in, `red` and full `ci`, merge, "Verified" paragraph, pus
     ea914937 and its own), `ci`.
   * A mutation test of pathlamp-term runs in `mutants`: `untracked/mutants-2026-12-27-term/run.sh`, 14 parts, `progress.txt`; make a file
     `stop` there before a `ci` or a series of `red`, wait for the part to end, and start it again after.
-  * `pipes` (process-substitution-opens): **done**, reviewed, mended and read. Left: `red` (b5daf330 48c07dda f58c98b8 6fb07733 c5606ea6
-    483ff33c 97a499e9 3c6204c0 190aa458 ff9793cc 46988df6 ba71f9c9), `ci` (with the security story), merge; `main` is merged in (3d4c6710).
+  * `pipes` (process-substitution-opens): **done**, reviewed, mended and read, `main` merged in (3d4c6710). Left: `red` (ff9793cc
+    46988df6 ba71f9c9; nine others are proven), `ci` (with the security story), merge.
   * `red-helper` (red-and-a-new-helper-file): **done** and read; left: `red` (397fc65c bb6db0e2 d16c5625 d2aac536 89187166), a `ci` with others, merge.
   * No report from an agent? See `git log` and `git status` in its worktree, and start a new one on the story file.
 * **Ready to do, release 5:** **project-files-looked-at-first** (security, see above; on top of `pipes`; worktree `project-files`, an
