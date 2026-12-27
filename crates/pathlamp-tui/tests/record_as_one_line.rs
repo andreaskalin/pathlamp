@@ -14,19 +14,99 @@ fn character(view: &mut pathlamp_tui::EventLoop) -> usize {
     number(&ok(view, "view.cursor", json!({}))["offset"])
 }
 
-/// As in a record of a single line, where the row is of the match's line.
+/// Turns the column cursor on: it moves neither the cursor's row nor the
+/// screen. What it is on.
+#[track_caller]
+fn column_on(view: &mut pathlamp_tui::EventLoop) -> usize {
+    let before = (index(view), top_row(view));
+    ok(view, "view.column", json!({"enabled": true}));
+    assert_eq!((index(view), top_row(view)), before);
+    character(view)
+}
+
+/// Whether the match's row is of the same source line or not.
 #[test]
-fn the_column_cursor_begins_on_a_match_in_another_line_of_the_record() {
+fn the_column_cursor_leaves_a_match_on_another_row_of_the_record() {
     let several = "k,wide\na,\"rowanberry elm oak oak\nyew ashes\nelm\"\nz,last\n";
     let single = several
         .replacen("oak\n", "oak ", 1)
         .replacen("ashes\n", "ashes ", 1);
-    for text in [several, &single] {
-        let (mut view, _dir) = wrapped("t.csv", text);
+    let field = single.lines().nth(1).unwrap()[2..].trim_matches('"');
+    let markdown = format!("| k | wide |\n|--|--|\n| a | {field} |\n| z | last |\n");
+    for (name, text) in [("t.csv", several), ("t.csv", &single), ("t.md", &markdown)] {
+        let (mut view, _dir) = wrapped(name, text);
         ok(&mut view, "search.start", json!({"pattern": "berry"}));
         down_to(&mut view, "yew");
-        ok(&mut view, "view.column", json!({"enabled": true}));
-        assert_eq!(character(&mut view), text.find("berry").unwrap(), "{text}");
+        assert_eq!(column_on(&mut view), text.find("yew").unwrap(), "{text}");
+    }
+}
+
+/// `name` and `text` of the two fields, `left00` to `left29` beside `right00`
+/// to `right29`, in a CSV file and in a markdown table.
+fn two_fields(count: usize) -> [(&'static str, String); 2] {
+    let field = |word: &str| {
+        let words: Vec<String> = (0..count).map(|i| format!("{word}{i:02}")).collect();
+        words.join(" ")
+    };
+    let (left, right) = (field("left"), field("right"));
+    let csv = format!("k,wide\n\"{left}\",\"{right}\"\nx,y\n");
+    let markdown = format!("| k | wide |\n|--|--|\n| {left} | {right} |\n| x | y |\n");
+    [("t.csv", csv), ("t.md", markdown)]
+}
+
+/// Of two long fields beside each other the text from the first row on the
+/// screen to the last is also rows of the right one above it, and of the left
+/// one below.
+#[test]
+fn the_column_cursor_leaves_a_match_above_or_below_the_screen() {
+    for (name, text) in two_fields(30) {
+        let (mut view, _dir) = selecting(&text, name, 24, HEIGHT);
+        ok(&mut view, "view.wrap", json!({"enabled": true}));
+        ok(&mut view, "search.start", json!({"pattern": "right02"}));
+        for _ in 0..14 {
+            key(&mut view, "j");
+        }
+        assert!(top_row(&mut view) > 5, "the match is above the screen");
+        column_on(&mut view);
+    }
+    for (name, text) in two_fields(90) {
+        let text = text
+            .replace("left70", "oakoak")
+            .replace("right05", "oakoak5");
+        let (mut view, _dir) = selecting(&text, name, 24, HEIGHT);
+        ok(&mut view, "view.wrap", json!({"enabled": true}));
+        ok(&mut view, "search.start", json!({"pattern": "oakoak"}));
+        ok(&mut view, "view.goto", json!({"target": "top"}));
+        press(&mut view, "j j j");
+        column_on(&mut view);
+    }
+}
+
+/// The match of the search is one the reader has left.
+#[test]
+fn the_column_cursor_begins_on_the_first_match_of_the_row() {
+    for (name, text) in [
+        ("t.csv", text()),
+        ("one-line.csv", one_line()),
+        ("t.md", markdown()),
+    ] {
+        let (mut view, _dir) = wrapped(name, &text);
+        ok(&mut view, "search.start", json!({"pattern": "aaaa"}));
+        for _ in 0..8 {
+            key(&mut view, "j");
+            let words = cursor_words(&mut view);
+            let start = text.replace('\n', " ").find(&words).unwrap();
+            let wanted = start + words.find("aaaa").unwrap_or(0);
+            assert_eq!(column_on(&mut view), wanted, "{name}: {words}");
+            ok(&mut view, "view.column", json!({"enabled": false}));
+        }
+    }
+    // In the right one of two fields, on the row of the left one's text.
+    for (name, text) in two_fields(30) {
+        let (mut view, _dir) = selecting(&text, name, 24, HEIGHT);
+        ok(&mut view, "view.wrap", json!({"enabled": true}));
+        ok(&mut view, "search.start", json!({"pattern": "right04"}));
+        assert_eq!(column_on(&mut view), text.find("right04").unwrap());
     }
 }
 
