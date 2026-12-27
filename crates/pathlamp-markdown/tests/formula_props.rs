@@ -15,7 +15,7 @@ mod written;
 use std::ops::Range;
 
 use formulas::{Found, change_texts, doc, found, without_formulas};
-use pathlamp_text::{WidthOptions, width_of};
+use pathlamp_text::{WidthOptions, graphemes, width_of};
 use proptest::prelude::*;
 use written::{Form, documents, restored};
 
@@ -85,8 +85,37 @@ proptest! {
 fn piece() -> impl Strategy<Value = &'static str> {
     prop::sample::select(
         &[
-            "$", "$", "$", "$", "$", "$$", "$$", "a", "b", "1", "é", " ", " ", "`", "`", "``",
-            "\\", "-", "(", ")", "{", "日", "값", "😀", "\nz", "\r\nz",
+            "$",
+            "$",
+            "$",
+            "$",
+            "$",
+            "$$",
+            "$$",
+            "a",
+            "b",
+            "1",
+            "é",
+            " ",
+            " ",
+            "`",
+            "`",
+            "``",
+            "\\",
+            "-",
+            "(",
+            ")",
+            "{",
+            "日",
+            "１",
+            "ｱ",
+            "e\u{301}",
+            "か\u{3099}",
+            "\u{1100}\u{1161}\u{11b9}",
+            "값",
+            "😀",
+            "\nz",
+            "\r\nz",
         ][..],
     )
 }
@@ -99,23 +128,23 @@ fn piece() -> impl Strategy<Value = &'static str> {
 /// Read from the left: a backslash escapes the mark after it. Backticks are
 /// code up to the next as many. A dollar sign with backticks after it is a
 /// formula if one ends that code. Else one or two dollar signs are one with
-/// the first after them that are as many and not escaped; with one on each
-/// side there is no blank within the marks. More are no mark at all. In no
-/// form is a letter or a digit right outside the marks, unless it is two cells
-/// wide, nor a `{` or a `(` right after them. What is no mark is text, and
+/// the first after them that are as many and not escaped, with no blank within
+/// the marks: this paragraph is never two dollar signs alone. More are no mark
+/// at all. In no form is a letter or a digit right outside the marks, unless
+/// it is two cells wide with its marks, nor a `{` or a `(` right after them. What is no mark is text, and
 /// reading goes on after it.
 fn formulas_of(md: &str) -> (Vec<(Range<usize>, String)>, usize) {
     let run = |at: usize, of: char| md[at..].len() - md[at..].trim_start_matches(of).len();
     let blank = |c: Option<char>| c.is_none_or(char::is_whitespace);
-    let of_a_word = |c: char| {
-        let cells = width_of(c.encode_utf8(&mut [0; 4]), WidthOptions::default());
-        c.is_alphanumeric() && cells < 2
+    let of_a_word = |grapheme: &str| {
+        let cells = width_of(grapheme, WidthOptions::default());
+        grapheme.starts_with(char::is_alphanumeric) && cells < 2
     };
     let alone = |marks: Range<usize>| {
-        let before = md[..marks.start].chars().next_back();
-        let after = md[marks.end..].chars().next();
+        let before = graphemes(&md[..marks.start]).last();
+        let after = graphemes(&md[marks.end..]).next();
         !before.is_some_and(of_a_word)
-            && !after.is_some_and(|c| of_a_word(c) || matches!(c, '{' | '('))
+            && !after.is_some_and(|c| of_a_word(c) || matches!(c, "{" | "("))
     };
     // The end of the code whose text starts at `from`.
     let code_end = |from: usize, ticks: usize| {
@@ -163,7 +192,8 @@ fn formulas_of(md: &str) -> (Vec<(Range<usize>, String)>, usize) {
                 let dollars = run(at, '$');
                 at += dollars;
                 let ticks = run(at, '`');
-                let (from, end, marks) = if dollars == 1 && ticks > 0 {
+                let in_code = dollars == 1 && ticks > 0;
+                let (from, end, marks) = if in_code {
                     let end = code_end(at + ticks, ticks).filter(|&end| md[end..].starts_with('$'));
                     (at + ticks, end.map(|end| end + 1), ticks + 1)
                 } else if dollars <= 2 {
@@ -174,8 +204,7 @@ fn formulas_of(md: &str) -> (Vec<(Range<usize>, String)>, usize) {
                 let Some(end) = end else { continue };
                 let within = &md[from..end - marks];
                 let blank_ends = blank(within.chars().next()) || blank(within.chars().next_back());
-                let one = dollars == 1 && ticks == 0;
-                if within.is_empty() || one && blank_ends || !alone(start..end) {
+                if within.is_empty() || !in_code && blank_ends || !alone(start..end) {
                     continue;
                 }
                 out.push((start..end, one_blank(within)));
