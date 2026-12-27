@@ -468,3 +468,43 @@ fn the_colour_of_the_text_is_asked_for_with_the_background_and_nowhere_else() {
         assert_eq!(count(&output, FOREGROUND), times, "{what}");
     }
 }
+
+/// A terminal that answers no question about pictures, or says no, and one
+/// that says yes where the option is off or the build has no pictures.
+#[test]
+fn without_pictures_the_formulas_stay_their_source() {
+    const NO_PICTURES: &[u8] = b"\x1b[6;20;10t\x1b[?62;22c";
+    const NO_CELL_SIZE: &[u8] = b"\x1b_Gi=31;OK\x1b\\\x1b[?62;22c";
+    let tmux = (
+        "TMUX".to_owned(),
+        "/nonexistent/tmux-1/default,1,0".to_owned(),
+    );
+    let mut cases = vec![
+        ("no graphics", NO_PICTURES, "", vec![]),
+        ("no cell size", NO_CELL_SIZE, "", vec![]),
+        ("tmux", PICTURES, "", vec![tmux]),
+        ("view.draw", PICTURES, "[view]\ndraw = false\n", vec![]),
+    ];
+    if cfg!(not(feature = "pictures")) {
+        cases.push(("a build without pictures", PICTURES, "", vec![]));
+    }
+    for (what, answers, config, env) in cases {
+        let fixture = Fixture::new(TEXT);
+        std::fs::write(fixture.0.path().join("config.toml"), config).unwrap();
+        let harness = fixture.start_with("--query-timeout 60000", env);
+        let replies = [INK_REPLY, answers, LIGHT].concat();
+        harness.send_raw(&replies).unwrap();
+        // All of it is read: the theme for a light background is shown.
+        harness
+            .wait_for_output(|output| count(output, b"\x1b[2J") >= 2, TIMEOUT)
+            .unwrap();
+        // A key more, and its frame, by when a picture would have been begun.
+        harness.send_keys("=").unwrap();
+        harness.send_keys("=").unwrap();
+        harness.send_keys("G").unwrap();
+        harness
+            .wait_for(|screen| screen.rows()[23].ends_with("100%"), TIMEOUT)
+            .unwrap_or_else(|error| panic!("{what}: {error}"));
+        assert_source(&harness);
+    }
+}
