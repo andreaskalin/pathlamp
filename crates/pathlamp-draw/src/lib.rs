@@ -1,4 +1,5 @@
-//! Drawings: the source of a mermaid diagram into rows of text.
+//! Drawings: the source of a mermaid diagram into rows of text, and the TeX
+//! of a formula into an SVG.
 //!
 //! This is a pure crate that performs no I/O. It knows nothing of the
 //! document model or of colours: a row is a list of [`Run`]s, and a run
@@ -6,12 +7,17 @@
 //! crate that names a drawing library, and no type of that library is
 //! part of what it offers, so the library can be replaced.
 
+mod formula;
 mod mermaid;
 mod stand_in;
 
 /// The longest source that is read, in bytes. A longer one is
 /// [`NotDrawn::TooLarge`] before the drawing library sees it.
 pub const MAX_SOURCE: usize = 64 * 1024;
+
+/// The longest TeX that is read, in bytes. A longer one is
+/// [`NotDrawn::TooLarge`] before the library that sets it sees it.
+pub const MAX_TEX: usize = 4 * 1024;
 
 /// The characters a diagram is drawn with.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -55,7 +61,20 @@ pub struct TextDrawing {
     pub width: usize,
 }
 
-/// Why a diagram was not drawn.
+/// A formula as an SVG of outlines, with its size in em.
+#[derive(Debug, Clone, PartialEq)]
+pub struct FormulaSvg {
+    /// The SVG: outlines in `currentColor`, but for the colours the formula
+    /// itself names, with no text, script or reference to anything outside.
+    pub svg: String,
+    pub width: f64,
+    /// From the top to the bottom, [`depth`](Self::depth) included.
+    pub height: f64,
+    /// The part of the height that is below the baseline.
+    pub depth: f64,
+}
+
+/// Why a diagram or a formula was not drawn.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum NotDrawn {
     /// A kind of diagram that is not drawn as text.
@@ -81,4 +100,13 @@ pub fn mermaid_text(source: &str, width: usize, glyphs: Glyphs) -> Result<TextDr
         return Err(NotDrawn::TooLarge);
     }
     mermaid::Diagram::new(source, glyphs).fitted(width)
+}
+
+/// Sets the formula `tex`, displayed (`block`) or as within a line of text.
+///
+/// Without the feature `pictures` every formula is
+/// [`NotDrawn::Unsupported`]. A hostile one can take longer than a frame
+/// and much of the stack, so a client calls this in a job.
+pub fn formula_svg(tex: &str, block: bool) -> Result<FormulaSvg, NotDrawn> {
+    formula::svg(tex, block)
 }

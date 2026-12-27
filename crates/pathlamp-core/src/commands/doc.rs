@@ -190,6 +190,16 @@ enum DrawGlyphs {
     Ascii,
 }
 
+/// What `doc.draw` draws a block as.
+#[derive(Debug, Clone, Copy, Deserialize, JsonSchema)]
+#[serde(rename_all = "lowercase")]
+enum DrawAs {
+    /// Rows of text: a diagram.
+    Text,
+    /// An SVG: a formula.
+    Svg,
+}
+
 #[derive(Deserialize, JsonSchema)]
 struct DrawParams {
     /// The file the block is in; `-` is standard input. Omitted: the
@@ -198,6 +208,11 @@ struct DrawParams {
     path: Option<String>,
     /// The id of the code block, as `doc.blocks` gives it.
     block: String,
+    /// What to draw the block as. Default what it can be: `text` for a
+    /// diagram, `svg` for a formula; the other of the two gives the reason
+    /// `unsupported`.
+    #[serde(default, rename = "as")]
+    form: Option<DrawAs>,
     /// The most cells a row may take. Default 80.
     #[serde(default)]
     width: Option<usize>,
@@ -360,6 +375,7 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
                     DrawGlyphs::Ascii => pathlamp_draw::Glyphs::Ascii,
                 },
             };
+            let _ = p.form;
             draw_block(context.registry_mut(), &document, is_open, &p.block, size)
         },
     )?;

@@ -13,5 +13,10 @@ exclude = ["/tests", "/proptest-regressions"]
 pathlamp-text.workspace = true
 vt-mermaid.workspace = true
 
+[features]
+# Formulas as SVGs. Off by default in this library, so a user of the crate
+# opts in; the binary crate `pathlamp` enables it by default.
+pictures = []
+
 [dev-dependencies]
 proptest.workspace = true

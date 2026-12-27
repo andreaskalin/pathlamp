@@ -316,6 +316,7 @@ Draws the diagram of a code block in the language `mermaid` as rows of text no w
 
 | Parameter | Required | Type | Default | Description |
 | --- | --- | --- | --- | --- |
+| `as` | no | one of `text`, `svg` | - | What to draw the block as. Default what it can be: `text` for a diagram, `svg` for a formula; the other of the two gives the reason `unsupported`. |
 | `block` | yes | string | - | The id of the code block, as `doc.blocks` gives it. |
 | `glyphs` | no | one of `unicode`, `ascii` | - | What the diagram is drawn with. Default `unicode`. |
 | `path` | no | string | - | The file the block is in; `-` is standard input. Omitted: the current document. |

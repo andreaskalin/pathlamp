@@ -34,6 +34,9 @@ serde_json.workspace = true
 unicode-segmentation.workspace = true
 
 [features]
+# What draws formulas (pathlamp-draw's feature). Off by default in this
+# library, as `tree-sitter` is.
+pictures = ["pathlamp-draw/pictures"]
 # The tree-sitter symbol source (pathlamp-index's feature). Off by
 # default in this library, so a user of the crate opts in; the binary
 # crate `pathlamp` enables it by default.
