@@ -486,6 +486,21 @@ mod tests {
         assert!(hash_of_file(Path::new("/proc/self/status")).is_some());
     }
 
+    /// Whatever the blocks are that the file is read in.
+    #[test]
+    fn guard_the_hash_of_a_file_is_that_of_its_bytes() {
+        let temp = tempfile::Builder::new()
+            .prefix("pathlamp-watch-hash-")
+            .tempdir()
+            .unwrap();
+        let path = temp.path().join("a");
+        for size in [0, 1, 7, 65_535, 65_536, 65_537, 200_003] {
+            let bytes: Vec<u8> = (0..size).map(|n| (n % 251) as u8).collect();
+            std::fs::write(&path, &bytes).unwrap();
+            assert_eq!(hash_of_file(&path), Some(hash_of(&bytes)), "{size}");
+        }
+    }
+
     fn stamp(secs: u64, len: u64) -> Stamp {
         Stamp {
             modified: std::time::UNIX_EPOCH + Duration::from_secs(secs),
