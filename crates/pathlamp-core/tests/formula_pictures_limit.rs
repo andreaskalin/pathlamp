@@ -173,14 +173,12 @@ fn what_another_width_had_gives_way() {
     let one = |n: usize| format!("$$\n\\rule{{50em}}{{1em}} {n}\n$$\n\n");
     let text: String = (10..20).map(one).collect();
     let mut client = limited(&text, usize::MAX, &[]);
-    client.finish();
-    let all: usize = beside_the_screen(&client);
-    let limit = all * 3 / 2;
-    let mut client = Client::of(&text, Some(SMALL));
-    client.session.limit_pictures(limit);
-    for width in [80, 75, 80, 70] {
+    finish(&mut client);
+    let limit = beside_the_screen(&client) * 3 / 2;
+    let mut client = limited(&text, limit, &[]);
+    for width in [80, 75, 80, 70, 80] {
         client.width = width;
-        client.finish();
+        finish(&mut client);
         assert_eq!(there(&client).len(), 10, "{width}");
         client.assert_right();
     }

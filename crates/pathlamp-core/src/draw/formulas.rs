@@ -11,9 +11,17 @@
 //! ends when it has taken [`LONGEST`]; what it did not come to is missing
 //! still, and is in the next.
 //!
+//! **A limit in bytes.** A short formula can be a large picture. Beside those
+//! on the screen the pictures of a document have a limit; over it, those go
+//! first that no room shows now, then those farthest from the screen. Once
+//! one that a room shows has gone, nothing is drawn beforehand any more. Only
+//! the bitmap goes: the size stays known, so that nothing in the text moves,
+//! and it is made again on the screen. Another ink drops all bitmaps so.
+//!
 //! The jobs are the client's own and tell nothing: nobody waits for one.
 
 use std::collections::{BTreeMap, HashMap, HashSet};
+use std::ops::Range;
 use std::sync::{Arc, OnceLock};
 use std::time::{Duration, Instant};
 
@@ -31,6 +39,10 @@ const LONGEST: Duration = Duration::from_millis(50);
 /// document is not laid out for every few of them.
 const LEAST: usize = 25;
 
+/// How long it goes on however few it has drawn: a large one can take a tenth
+/// of a second.
+const LONGEST_OF_FEW: Duration = Duration::from_millis(500);
+
 /// How many it is given at the most. The others can be on the screen before
 /// it ends, and then they do not wait for it.
 const MOST: usize = 100;
@@ -46,10 +58,39 @@ enum Made {
 
 type Answer = Result<Made, NotDrawn>;
 
+/// The rooms that a picture is for.
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Rooms {
+    /// Every one that holds it.
+    All,
+    /// Those of so many columns.
+    Of(usize),
+}
+
+/// A picture that was made.
+struct Picture {
+    rooms: Rooms,
+    size: PictureSize,
+    /// `None` when it was dropped.
+    bitmap: Option<Arc<Bitmap>>,
+}
+
+impl Picture {
+    fn is_for(&self, cols: usize) -> bool {
+        match self.rooms {
+            Rooms::All => usize::from(self.size.cols) <= cols,
+            Rooms::Of(room) => room == cols,
+        }
+    }
+
+    fn bytes(&self) -> usize {
+        self.bitmap.as_ref().map_or(0, |bitmap| bitmap.png.len())
+    }
+}
+
 /// What is known of a formula in a room.
-#[derive(Debug, PartialEq)]
 enum Known<'a> {
-    Picture(&'a Arc<Bitmap>),
+    Picture(&'a Picture),
     /// It has no picture there, and stays its source.
     Source,
     Nothing,
@@ -60,14 +101,18 @@ struct Text {
     tex: Arc<str>,
     /// How many blocks have it.
     blocks: usize,
-    whole: Option<Arc<Bitmap>>,
-    /// Those made smaller and the columns they are for, the last made at the
-    /// end.
-    smaller: Vec<(usize, Arc<Bitmap>)>,
+    /// The last made at the end.
+    pictures: Vec<Picture>,
+    /// The columns of the rooms the client looked at last: the pictures for
+    /// them are not pushed out by those for others.
+    looked_for: Vec<usize>,
     /// The least columns it fits, once it was too wide for its room.
     needs: usize,
     /// Whether it cannot be drawn, in any room.
     never: bool,
+    /// Whether the job that had it failed or was cancelled: it is not started
+    /// again before a reload.
+    given_up: bool,
     /// Whether a job has it.
     under_way: bool,
 }
@@ -77,21 +122,27 @@ impl Text {
         Text {
             tex,
             blocks: 0,
-            whole: None,
-            smaller: Vec::new(),
+            pictures: Vec::new(),
+            looked_for: Vec::new(),
             needs: 0,
             never: false,
+            given_up: false,
             under_way: false,
         }
     }
 
+    /// The place in `pictures` of the one for a room of `cols` columns.
+    fn place(&self, cols: usize) -> Option<usize> {
+        self.pictures.iter().position(|p| p.is_for(cols))
+    }
+
     fn known(&self, cols: usize) -> Known<'_> {
-        let fits = |whole: &&Arc<Bitmap>| usize::from(whole.cols) <= cols;
-        let whole = self.whole.as_ref().filter(fits);
-        let smaller = || self.smaller.iter().find(|(of, _)| *of == cols);
-        match whole.or_else(|| smaller().map(|(_, bitmap)| bitmap)) {
-            Some(bitmap) => Known::Picture(bitmap),
-            None if self.never || cols < self.needs => Known::Source,
+        if self.never {
+            return Known::Source;
+        }
+        match self.place(cols) {
+            Some(at) => Known::Picture(&self.pictures[at]),
+            None if self.given_up || cols < self.needs => Known::Source,
             None => Known::Nothing,
         }
     }
@@ -99,17 +150,43 @@ impl Text {
     /// Keeps the answer for a room of `cols` columns. Of those made smaller
     /// two are kept for each block, for two widths of the client.
     fn keep(&mut self, cols: usize, answer: &Answer) {
-        match answer {
-            Ok(Made::Whole(bitmap)) => self.whole = Some(Arc::clone(bitmap)),
-            Ok(Made::Smaller(bitmap)) => {
-                self.smaller.push((cols, Arc::clone(bitmap)));
-                if self.smaller.len() > 2 * self.blocks {
-                    self.smaller.remove(0);
-                }
+        let (rooms, bitmap) = match answer {
+            Ok(Made::Whole(bitmap)) => (Rooms::All, bitmap),
+            Ok(Made::Smaller(bitmap)) => (Rooms::Of(cols), bitmap),
+            Err(NotDrawn::TooNarrow { needs }) => {
+                self.needs = *needs;
+                return;
             }
-            Err(NotDrawn::TooNarrow { needs }) => self.needs = *needs,
-            Err(_) => self.never = true,
+            Err(_) => {
+                self.never = true;
+                return;
+            }
+        };
+        self.pictures.retain(|p| p.rooms != rooms);
+        self.pictures.push(Picture {
+            rooms,
+            size: PictureSize {
+                cols: bitmap.cols,
+                rows: bitmap.rows,
+            },
+            bitmap: Some(Arc::clone(bitmap)),
+        });
+        while self.smaller().count() > 2 * self.blocks {
+            let unseen = |(_, cols): &(usize, usize)| !self.looked_for.contains(cols);
+            let oldest = self.smaller().find(unseen).or(self.smaller().next());
+            let Some((at, _)) = oldest else { return };
+            self.pictures.remove(at);
         }
+    }
+
+    /// The pictures made smaller: the place of each and the columns of its
+    /// room.
+    fn smaller(&self) -> impl Iterator<Item = (usize, usize)> {
+        let pictures = self.pictures.iter().enumerate();
+        pictures.filter_map(|(at, picture)| match picture.rooms {
+            Rooms::Of(cols) => Some((at, cols)),
+            Rooms::All => None,
+        })
     }
 }
 
@@ -130,7 +207,8 @@ impl Batch {
     fn draw(&self, is_cancelled: impl Fn() -> bool) {
         let begun = Instant::now();
         for (n, ((tex, cols), made)) in self.wanted.iter().zip(&self.made).enumerate() {
-            let long = !self.on_screen && n >= LEAST && begun.elapsed() >= LONGEST;
+            let longest = if n < LEAST { LONGEST_OF_FEW } else { LONGEST };
+            let long = !self.on_screen && begun.elapsed() >= longest;
             if long || is_cancelled() {
                 return;
             }
@@ -159,10 +237,10 @@ struct Running {
     places: Vec<Option<usize>>,
 }
 
-/// A formula that is to be drawn: its block, the place of its TeX, and the
-/// columns of its room.
+/// A formula that is to be drawn: its place among the formulas, that of its
+/// TeX, and the columns of its room.
 pub(super) struct Missing {
-    block: BlockId,
+    nth: usize,
     at: usize,
     cols: usize,
 }
@@ -174,6 +252,33 @@ pub(super) struct Formulas {
     blocks: Vec<(BlockId, usize)>,
     texts: Vec<Text>,
     running: Vec<Running>,
+    /// Whether a picture that a room showed was dropped for the limit.
+    is_full: bool,
+}
+
+/// The formulas that are on the screen, by their place in the document.
+pub(super) struct Screen {
+    on: HashSet<usize>,
+    /// From the first block on the screen to the last.
+    range: Range<usize>,
+}
+
+impl Screen {
+    /// How far the formula `nth` is from the screen; 0 when it is on it.
+    fn distance(&self, nth: usize) -> usize {
+        if self.on.contains(&nth) {
+            return 0;
+        }
+        let before = self.range.start.saturating_sub(nth);
+        let after = (nth + 1).saturating_sub(self.range.end);
+        before.max(after).max(1)
+    }
+}
+
+/// The path of the block `id`, by which blocks are in document order.
+fn path(id: &str) -> Vec<usize> {
+    let steps = id.trim_start_matches('b').split('.');
+    steps.map(|step| step.parse().unwrap_or(0)).collect()
 }
 
 impl Formulas {
@@ -200,8 +305,9 @@ impl Formulas {
     }
 
     /// Takes over what `before` knows of each TeX that is here too, with the
-    /// jobs that draw one. Returns the numbers of the other jobs.
-    pub(super) fn take_over(&mut self, before: Formulas) -> Vec<u64> {
+    /// jobs that draw one; `limit` is that of [`Formulas::drop_over`]. Returns
+    /// the numbers of the other jobs.
+    pub(super) fn take_over(&mut self, before: Formulas, limit: usize) -> Vec<u64> {
         let texts = self.texts.iter().enumerate();
         let places: HashMap<Arc<str>, usize> = texts
             .map(|(at, text)| (Arc::clone(&text.tex), at))
@@ -209,10 +315,16 @@ impl Formulas {
         let moved = before.texts.into_iter().map(|known| {
             let at = *places.get(&known.tex)?;
             let blocks = self.texts[at].blocks;
-            self.texts[at] = Text { blocks, ..known };
+            self.texts[at] = Text {
+                blocks,
+                given_up: false,
+                ..known
+            };
             Some(at)
         });
         let moved: Vec<Option<usize>> = moved.collect();
+        // With much of it gone there is room again.
+        self.is_full = before.is_full && self.bytes() > limit / 2;
         let mut gone = Vec::new();
         for mut running in before.running {
             for place in &mut running.places {
@@ -227,8 +339,22 @@ impl Formulas {
         gone
     }
 
-    /// Forgets every bitmap. Returns the numbers of the jobs that were making
-    /// more.
+    /// Drops every bitmap, for another ink; the sizes stay. Returns the numbers
+    /// of the jobs that were making more.
+    pub(super) fn drop_bitmaps(&mut self) -> Vec<u64> {
+        for text in &mut self.texts {
+            text.under_way = false;
+            text.given_up = false;
+            for picture in &mut text.pictures {
+                picture.bitmap = None;
+            }
+        }
+        self.is_full = false;
+        self.running.drain(..).map(|r| r.number).collect()
+    }
+
+    /// Forgets every picture, for another cell or none. Returns the numbers of
+    /// the jobs that were making more.
     pub(super) fn forget(&mut self) -> Vec<u64> {
         for text in &mut self.texts {
             *text = Text {
@@ -236,7 +362,74 @@ impl Formulas {
                 ..Text::new(Arc::clone(&text.tex))
             };
         }
-        self.running.drain(..).map(|r| r.number).collect()
+        self.drop_bitmaps()
+    }
+
+    /// The bytes of all pictures.
+    fn bytes(&self) -> usize {
+        let pictures = self.texts.iter().flat_map(|text| &text.pictures);
+        pictures.map(Picture::bytes).sum()
+    }
+
+    /// Where the blocks `on_screen` are among the formulas.
+    pub(super) fn screen(&self, on_screen: &[BlockId]) -> Screen {
+        let place = |wanted: &[usize]| {
+            let block = |(id, _): &(BlockId, usize)| path(id).as_slice().cmp(wanted);
+            self.blocks.binary_search_by(block)
+        };
+        let paths: Vec<Vec<usize>> = on_screen.iter().map(|id| path(id)).collect();
+        let first = paths.iter().min().map(|path| place(path));
+        let last = paths.iter().max().map(|path| place(path));
+        Screen {
+            on: paths.iter().filter_map(|path| place(path).ok()).collect(),
+            range: Range {
+                start: first.map_or(0, |at| at.unwrap_or_else(|next| next)),
+                end: last.map_or(0, |at| at.map_or_else(|next| next, |at| at + 1)),
+            },
+        }
+    }
+
+    /// Drops the bitmaps over `limit`, in bytes, which those shown on the
+    /// `screen` do not count for.
+    pub(super) fn drop_over(
+        &mut self,
+        limit: usize,
+        rooms: &BTreeMap<BlockId, usize>,
+        screen: &Screen,
+    ) {
+        if self.bytes() <= limit {
+            return;
+        }
+        // Of each picture that a room shows, by its text and its place there.
+        let mut distances: HashMap<(usize, usize), usize> = HashMap::new();
+        for (nth, (id, text)) in self.blocks.iter().enumerate() {
+            let shown = rooms
+                .get(id)
+                .and_then(|cols| self.texts[*text].place(*cols));
+            if let Some(at) = shown {
+                let distance = distances.entry((*text, at)).or_insert(usize::MAX);
+                *distance = screen.distance(nth).min(*distance);
+            }
+        }
+        let texts = self.texts.iter().enumerate();
+        let pictures = texts.flat_map(|(text, of)| {
+            let pictures = of.pictures.iter().enumerate();
+            pictures.map(move |(at, picture)| ((text, at), picture.bytes()))
+        });
+        let beside = pictures.map(|(place, bytes)| (distances.get(&place), place, bytes));
+        let mut beside: Vec<_> = beside
+            .filter(|(distance, _, bytes)| *distance != Some(&0) && *bytes > 0)
+            .collect();
+        let mut kept: usize = beside.iter().map(|(.., bytes)| bytes).sum();
+        // Those that no room shows are at the end, as the first to go.
+        beside.sort_by_key(|(distance, ..)| distance.map_or(usize::MAX, |d| *d));
+        while kept > limit
+            && let Some((distance, (text, at), bytes)) = beside.pop()
+        {
+            self.texts[text].pictures[at].bitmap = None;
+            self.is_full |= distance.is_some();
+            kept -= bytes;
+        }
     }
 
     /// The numbers of the jobs under way.
@@ -264,7 +457,7 @@ impl Formulas {
                 text.under_way = false;
                 match made.get() {
                     Some(answer) => text.keep(*cols, answer),
-                    None => text.never |= given_up,
+                    None => text.given_up |= given_up,
                 }
             }
         }
@@ -272,32 +465,33 @@ impl Formulas {
     }
 
     /// Adds to `drawn` the size of each formula that has a picture in its room
-    /// among `rooms`. Returns those that nothing is known of, in document
-    /// order.
+    /// among `rooms`. Returns those that are to be drawn, in document order.
     pub(super) fn look(
-        &self,
+        &mut self,
         rooms: &BTreeMap<BlockId, usize>,
         drawn: &mut layout::Drawings,
     ) -> Vec<Missing> {
+        for text in &mut self.texts {
+            text.looked_for.clear();
+        }
         let mut missing = Vec::new();
-        for (id, at) in &self.blocks {
+        for (nth, (id, at)) in self.blocks.iter().enumerate() {
             let Some(&cols) = rooms.get(id) else {
                 continue;
             };
-            match self.texts[*at].known(cols) {
-                Known::Picture(bitmap) => {
-                    let size = PictureSize {
-                        cols: bitmap.cols,
-                        rows: bitmap.rows,
-                    };
-                    drawn.insert(id.clone().into(), layout::Drawing::Picture(size));
+            let text = &mut self.texts[*at];
+            text.looked_for.push(cols);
+            let is_there = match text.known(cols) {
+                Known::Picture(picture) => {
+                    let size = layout::Drawing::Picture(picture.size);
+                    drawn.insert(id.clone().into(), size);
+                    picture.bitmap.is_some()
                 }
-                Known::Source => {}
-                Known::Nothing => missing.push(Missing {
-                    block: id.clone(),
-                    at: *at,
-                    cols,
-                }),
+                Known::Source => true,
+                Known::Nothing => false,
+            };
+            if !is_there && !text.given_up {
+                missing.push(Missing { nth, at: *at, cols });
             }
         }
         missing
@@ -307,45 +501,51 @@ impl Formulas {
     pub(super) fn bitmap(&self, rooms: &BTreeMap<BlockId, usize>, id: &str) -> Option<Arc<Bitmap>> {
         let (_, at) = self.blocks.iter().find(|(of, _)| of == id)?;
         match self.texts[*at].known(*rooms.get(id)?) {
-            Known::Picture(bitmap) => Some(Arc::clone(bitmap)),
+            Known::Picture(picture) => picture.bitmap.clone(),
             Known::Source | Known::Nothing => None,
         }
     }
 
-    /// Whether it is known that the block `id` cannot be drawn in any room.
+    /// Whether it is known that the block `id` cannot be drawn in any room, or
+    /// is not drawn before a reload.
     pub(super) fn cannot_be_drawn(&self, id: &str) -> bool {
         let block = self.blocks.iter().find(|(of, _)| of == id);
-        block.is_some_and(|(_, at)| self.texts[*at].never)
+        block.is_some_and(|(_, at)| {
+            let text = &self.texts[*at];
+            text.never || (text.given_up && text.pictures.is_empty())
+        })
     }
 
-    /// Starts the job of those `missing` that are `on_screen`. Whether there
-    /// are any.
+    /// Starts the job of those `missing` that are on the `screen`. Whether
+    /// there are any.
     pub(super) fn begin_on_screen(
         &mut self,
         missing: &[Missing],
-        on_screen: &[BlockId],
+        screen: &Screen,
         look: PictureLook,
         begin: &Begin,
         jobs: &mut Jobs,
     ) -> bool {
-        let on_screen: HashSet<&BlockId> = on_screen.iter().collect();
-        let first = missing.iter().filter(|m| on_screen.contains(&m.block));
+        let first = missing.iter().filter(|m| screen.on.contains(&m.nth));
         let taken = self.take(first, usize::MAX);
         self.begin(taken, true, look, begin, jobs)
     }
 
-    /// Starts a job of the first of those `missing`, unless there is one of
-    /// that kind. Whether it did.
+    /// Starts a job of those `missing` that are nearest to the `screen`, unless
+    /// there is one of that kind or the pictures are at their limit. Whether it
+    /// did.
     pub(super) fn begin_others(
         &mut self,
-        missing: &[Missing],
+        mut missing: Vec<Missing>,
+        screen: &Screen,
         look: PictureLook,
         begin: &Begin,
         jobs: &mut Jobs,
     ) -> bool {
-        if self.running.iter().any(|running| !running.batch.on_screen) {
+        if self.is_full || self.running.iter().any(|r| !r.batch.on_screen) {
             return false;
         }
+        missing.sort_by_key(|m| screen.distance(m.nth));
         let taken = self.take(missing.iter(), MOST);
         self.begin(taken, false, look, begin, jobs)
     }
@@ -445,15 +645,23 @@ mod tests {
         }
     }
 
+    /// The bitmap that is known for a room, if one is.
+    fn picture(text: &Text, cols: usize) -> Option<Arc<Bitmap>> {
+        match text.known(cols) {
+            Known::Picture(picture) => picture.bitmap.clone(),
+            Known::Source | Known::Nothing => None,
+        }
+    }
+
     #[test]
     fn a_whole_formula_is_known_in_every_room_that_holds_it() {
         let (mut text, whole) = (text(1), bitmap(20));
-        assert_eq!(text.known(20), Known::Nothing);
+        assert!(matches!(text.known(20), Known::Nothing));
         text.keep(30, &Ok(Made::Whole(Arc::clone(&whole))));
         for cols in [20, 30, usize::MAX] {
-            assert_eq!(text.known(cols), Known::Picture(&whole), "{cols}");
+            assert_eq!(picture(&text, cols), Some(Arc::clone(&whole)), "{cols}");
         }
-        assert_eq!(text.known(19), Known::Nothing);
+        assert!(matches!(text.known(19), Known::Nothing));
     }
 
     #[test]
@@ -461,21 +669,52 @@ mod tests {
         let (mut text, smaller) = (text(1), bitmap(15));
         text.keep(15, &Ok(Made::Smaller(Arc::clone(&smaller))));
         text.keep(3, &Err(NotDrawn::TooNarrow { needs: 10 }));
-        assert_eq!(text.known(15), Known::Picture(&smaller));
+        assert_eq!(picture(&text, 15), Some(smaller));
         for cols in [10, 14, 16] {
-            assert_eq!(text.known(cols), Known::Nothing, "{cols}");
+            assert!(matches!(text.known(cols), Known::Nothing), "{cols}");
         }
-        assert_eq!(text.known(9), Known::Source);
+        assert!(matches!(text.known(9), Known::Source));
     }
 
+    /// Those looked for last are not among the ones that go.
     #[test]
     fn of_the_smaller_ones_two_are_kept_for_each_block() {
         let mut text = text(2);
-        for cols in 10..=14 {
+        text.looked_for = vec![10, 12];
+        text.keep(50, &Ok(Made::Whole(bitmap(50))));
+        for cols in 10..=15 {
             text.keep(usize::from(cols), &Ok(Made::Smaller(bitmap(cols))));
         }
-        let kept: Vec<_> = text.smaller.iter().map(|(cols, _)| *cols).collect();
-        assert_eq!(kept, [11, 12, 13, 14]);
+        let kept: Vec<_> = text.smaller().map(|(_, cols)| cols).collect();
+        assert_eq!(kept, [10, 12, 14, 15]);
+        assert!(picture(&text, 50).is_some(), "the whole one is not counted");
+        // A reload has left it one block.
+        text.blocks = 1;
+        text.looked_for = vec![12];
+        text.keep(16, &Ok(Made::Smaller(bitmap(16))));
+        let kept: Vec<_> = text.smaller().map(|(_, cols)| cols).collect();
+        assert_eq!(kept, [12, 16]);
+    }
+
+    #[test]
+    fn the_distance_from_the_screen_is_counted_in_formulas() {
+        let formulas = Formulas::of(
+            ["b2", "b3.1", "b3.10", "b9", "b10", "b12"]
+                .map(|id| (id.to_owned(), "x"))
+                .to_vec(),
+        );
+        for (on_screen, right) in [
+            (vec![], [1, 2, 3, 4, 5, 6]),
+            (vec!["b1"], [1, 2, 3, 4, 5, 6]),
+            (vec!["b3.2"], [2, 1, 1, 2, 3, 4]),
+            (vec!["b4", "b9", "b10", "b11"], [3, 2, 1, 0, 0, 1]),
+            (vec!["b13"], [6, 5, 4, 3, 2, 1]),
+        ] {
+            let ids: Vec<BlockId> = on_screen.iter().map(|id| id.to_string()).collect();
+            let screen = formulas.screen(&ids);
+            let found: Vec<_> = (0..6).map(|nth| screen.distance(nth)).collect();
+            assert_eq!(found, right, "{on_screen:?}");
+        }
     }
 
     fn batch(count: usize, on_screen: bool) -> Batch {
@@ -563,7 +802,7 @@ mod tests {
         }
         before.texts[0].under_way = true;
         let mut now = formulas(&["c", "a", "a"]);
-        assert_eq!(now.take_over(before), [2], "nothing of it is there");
+        assert_eq!(now.take_over(before, 0), [2], "nothing of it is there");
         assert_eq!(now.jobs().collect::<Vec<_>>(), [1]);
         assert_eq!(now.running[0].places, [Some(1), None]);
         assert!(now.texts[1].under_way && !now.texts[0].under_way);
@@ -593,7 +832,7 @@ mod tests {
             formulas.texts.iter_mut().for_each(|t| t.under_way = true);
             assert!(!formulas.settle(|_| Some(State::Running)));
             assert!(formulas.settle(|_| Some(state)));
-            assert_eq!(formulas.texts[0].known(80), Known::Picture(&whole));
+            assert_eq!(picture(&formulas.texts[0], 80), Some(whole));
             assert_eq!(formulas.cannot_be_drawn("b1"), given_up, "{state:?}");
             assert!(formulas.texts.iter().all(|t| !t.under_way));
             assert!(!formulas.settle(|_| Some(state)), "told once");
