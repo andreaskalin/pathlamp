@@ -1040,6 +1040,7 @@ name = "pathlamp-fs"
 version = "0.2.0"
 dependencies = [
  "ec4rs",
+ "globset",
  "ignore",
  "notify",
  "pathlamp-platform",
