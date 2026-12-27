@@ -43,8 +43,10 @@
 //! in the options ([`LayoutOptions::format`]) such a line is laid out as the plan's
 //! rows, so its height is counted from them instead: each row's cells
 //! (indent, pieces, the space after a key's colon) over the room its
-//! indent leaves (see the `format` module). Every other block is laid
-//! out by the block builder, as the layout does, and only its lines'
+//! indent leaves (see the `format` module). A table is measured by its
+//! columns, from the text of its cells, and lines are counted only in
+//! cells wider than their column (see the `table` module); one in a list or
+//! a quote is a part of that block. Every other block is laid out by the block builder, as the layout does, and only its lines'
 //! counts and widths are kept: the runs, the units and the position map
 //! are dropped with the builder.
 
@@ -54,8 +56,8 @@ use std::ops::Range;
 use crate::builder::{collect, shown};
 use crate::wrap::HardRows;
 use crate::{
-    BlockId, Glyphs, LayoutOptions, Line, PIECE_BYTES, build_block, fallback, format, line_width,
-    pieces,
+    BlockId, Glyphs, LayoutOptions, Line, PIECE_BYTES, block_builder, build_block, fallback,
+    format, line_width, pieces, spacing, table,
 };
 use pathlamp_model::{BlockKind, Document};
 use pathlamp_text::{LineUnit, graphemes, is_printable_ascii, line_units, row_width, width_of};
@@ -177,6 +179,14 @@ pub(crate) fn measure(
             Some(cells) => plain_measure(std::iter::once(cells), width, options),
             None => chopped_measure(entry, options),
         };
+    } else if matches!(block.kind, BlockKind::Table { .. }) {
+        let b = block_builder(document, index, width, options, glyphs);
+        if let Some(mut measured) = table::measure(&b, document.text.text(), block) {
+            let above = spacing::blank_lines_above(&block.kind, index);
+            measured.height += above;
+            measured.first_text = measured.first_text.map(|line| above + line);
+            return measured;
+        }
     }
     let b = build_block(document, index, width, options, glyphs);
     summarise(&b.lines, options)
