@@ -340,6 +340,25 @@ mod tests {
     }
 
     #[test]
+    fn an_added_snapshot_under_src_is_as_a_helper() {
+        let snapshot = "src/snapshots/a__b.snap";
+        assert_eq!(adding(&[snapshot], &["src/lib.rs"]), ["a", "tool"]);
+        assert_eq!(adding(&[snapshot], &[]), ALL);
+    }
+
+    #[test]
+    fn an_added_regressions_file_or_snapshot_elsewhere_chooses_all() {
+        for added in [
+            "src/lib.proptest-regressions",
+            "src/proptest-regressions/lib.txt",
+            "tests/one.proptest-regressions",
+            "snapshots/screen.snap",
+        ] {
+            assert_eq!(adding(&[added], &["tests/one.rs"]), ALL, "{added}");
+        }
+    }
+
+    #[test]
     fn a_choice_of_nothing_says_that_it_is_empty() {
         let none = choose(&[], &[], &[]);
         assert!(none.is_empty());
