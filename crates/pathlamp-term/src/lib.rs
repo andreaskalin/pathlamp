@@ -18,6 +18,7 @@ pub mod hyperlink;
 pub mod input;
 pub mod lifecycle;
 pub mod mouse;
+mod output;
 mod panics;
 pub mod pictures;
 pub mod query;

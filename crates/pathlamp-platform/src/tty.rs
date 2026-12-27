@@ -75,6 +75,14 @@ pub fn unlocked_output() -> io::Result<File> {
 #[cfg(windows)]
 pub(crate) use imp::give_back_output;
 
+/// Waits until standard output takes more, after it said that it would
+/// block ([`io::ErrorKind::WouldBlock`]): another program may have left the
+/// terminal non-blocking. It may return too early, as when a signal comes.
+/// A Windows console never says so; there this is that error again.
+pub fn wait_for_output() -> io::Result<()> {
+    imp::wait_for_output()
+}
+
 /// The title of the Windows console, in UTF-16; `None` on a Unix, whose
 /// terminals keep theirs on a stack of their own, and without a console.
 pub fn console_title() -> Option<Vec<u16>> {
@@ -250,6 +258,16 @@ mod imp {
 
     pub fn unlocked_output() -> io::Result<File> {
         Ok(File::from(io::stdout().as_fd().try_clone_to_owned()?))
+    }
+
+    pub fn wait_for_output() -> io::Result<()> {
+        Ok(())
+    }
+
+    /// Whether `file` takes more, waited for at most `timeout`, or for as
+    /// long as it takes without one.
+    pub fn wait_writable(_file: &impl AsRawFd, _timeout: Option<Duration>) -> io::Result<bool> {
+        Ok(true)
     }
 
     pub fn vt_console() -> bool {
@@ -722,6 +740,10 @@ mod imp {
         Ok(File::from(io::stdout().as_handle().try_clone_to_owned()?))
     }
 
+    pub fn wait_for_output() -> io::Result<()> {
+        Err(io::ErrorKind::WouldBlock.into())
+    }
+
     pub fn vt_console() -> bool {
         open(OUTPUT_DEVICE).and_then(Sequences::take).is_ok()
     }
@@ -789,5 +811,22 @@ mod tests {
     #[test]
     fn keys_come_from_the_controlling_terminal_device_not_standard_input() {
         assert_eq!(input_device(), Path::new("/dev/tty"));
+    }
+
+    #[test]
+    fn a_full_output_is_waited_for_until_somebody_reads_it() {
+        use std::io::{Read, Write};
+        use std::os::unix::net::UnixStream;
+
+        let (mut reader, mut writer) = UnixStream::pair().unwrap();
+        writer.set_nonblocking(true).unwrap();
+        let takes_more =
+            |writer: &UnixStream| imp::wait_writable(writer, Some(Duration::ZERO)).unwrap();
+        assert!(takes_more(&writer));
+        while writer.write(&[0; 1000]).is_ok() {}
+        assert!(!takes_more(&writer));
+        reader.set_nonblocking(true).unwrap();
+        while reader.read(&mut [0; 1000]).is_ok() {}
+        assert!(imp::wait_writable(&writer, None).unwrap());
     }
 }

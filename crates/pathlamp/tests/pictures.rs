@@ -16,6 +16,8 @@ mod terminal;
 
 use std::cell::RefCell;
 use std::fmt::Write;
+use std::os::fd::AsFd;
+use std::os::unix::net::UnixStream;
 use std::path::Path;
 use std::time::Duration;
 
@@ -377,4 +379,46 @@ fn a_program_in_the_foreground_finds_nothing_of_a_picture_which_comes_back_after
         });
         assert_eq!(after.faults(), [] as [&str; 0]);
     }
+}
+
+/// Set for the process that [`leave_the_terminal_non_blocking`] is to do
+/// something in.
+const NON_BLOCKING: &str = "PATHLAMP_TEST_NON_BLOCKING";
+
+/// Not a test but a program for the ones below: what another program does
+/// that sets `O_NONBLOCK` on the terminal and ends without taking it back.
+#[test]
+fn leave_the_terminal_non_blocking() {
+    if std::env::var_os(NON_BLOCKING).is_some() {
+        let terminal = std::io::stdout().as_fd().try_clone_to_owned().unwrap();
+        // The one way of the standard library, which works on any file.
+        UnixStream::from(terminal).set_nonblocking(true).unwrap();
+    }
+}
+
+impl Fixture {
+    /// [`Fixture::start`], on a terminal that another program has left
+    /// non-blocking.
+    fn start_non_blocking(&self) -> Harness {
+        let line = format!(
+            "{NON_BLOCKING}=1 '{}' --exact leave_the_terminal_non_blocking && exec {}",
+            std::env::current_exe().unwrap().display(),
+            self.line()
+        );
+        let harness = spawn(&["-c", &line]);
+        answer(&harness);
+        harness
+    }
+}
+
+/// The picture is far more than the terminal takes at once.
+#[test]
+fn a_picture_comes_whole_on_a_terminal_that_was_left_non_blocking() {
+    let fixture = Fixture::new(LARGE);
+    let harness = fixture.start_non_blocking();
+    let (terminal, _) = wait_until(&harness, |terminal| fixture.is_shown(terminal));
+    assert_eq!(terminal.faults(), [] as [&str; 0]);
+    assert_eq!(terminal.transfers(), 1);
+    harness.send_keys("q").unwrap();
+    nothing_is_left(&ended(&harness, 0), true);
 }
