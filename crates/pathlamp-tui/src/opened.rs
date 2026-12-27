@@ -281,14 +281,6 @@ impl DocView {
         }
     }
 
-    /// The block at `at` in `document`, the one shown when `None`, if it is
-    /// one that is drawn.
-    pub(crate) fn drawable_at(&self, document: Option<&Document>, at: usize) -> Option<BlockId> {
-        let document = document.or(self.shown.as_deref())?;
-        let (id, _) = block_at(document, at)?;
-        pathlamp_core::is_diagram(document, id).then(|| id.to_owned())
-    }
-
     /// The first row of the block that the cursor's row is of.
     fn block_row(&self) -> Option<usize> {
         let block = &self.layout.lines.get(self.cursor)?.block;

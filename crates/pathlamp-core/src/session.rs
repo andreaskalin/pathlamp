@@ -438,6 +438,14 @@ impl Session {
         Drawings::of_view(&mut self.registry, document, width, measured, glyphs, None).0
     }
 
+    /// Whether it is known that the block `id` of `document` cannot be drawn,
+    /// however wide a client is. Not part of the command API.
+    #[doc(hidden)]
+    pub fn cannot_be_drawn(&self, document: &Document, id: &str) -> bool {
+        let slot = self.registry.state::<Drawings>();
+        slot.is_some_and(|slot| slot.cannot_be_drawn(document, id))
+    }
+
     /// Has the main loop turn once more, as the end of a job does: for a
     /// client that left something for after its frame. Not part of the
     /// command API.

@@ -123,6 +123,20 @@ pub(crate) fn are_wanted(session: &mut Session) -> bool {
     set.is_ok_and(|on| on != false)
 }
 
+/// The block at `at` in `document`, the one the area shows when `None`, if it
+/// is one that is drawn, or will be.
+pub(crate) fn drawable_at(
+    session: &mut Session,
+    document: Option<&Document>,
+    at: usize,
+) -> Option<BlockId> {
+    let shown = view_state(session).area().document_shown();
+    let document = document.or(shown.as_deref())?;
+    let (id, _) = block_at(document, at)?;
+    let drawn = pathlamp_core::is_diagram(document, id) && !session.cannot_be_drawn(document, id);
+    drawn.then(|| id.to_owned())
+}
+
 impl ViewState {
     /// The blocks with a row on the screen.
     fn blocks_on_screen(&self) -> Vec<BlockId> {

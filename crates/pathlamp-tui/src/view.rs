@@ -2514,6 +2514,7 @@ pub fn follow(session: &mut Session) {
     let new = view_state(session).area.opened.is_led(&trail);
     let led = (new && trail.led == Some(moved_generation) && !written).then_some(trail.led_to);
     let led = led.filter(|_| crate::drawings::are_wanted(session));
+    let led = led.and_then(|at| crate::drawings::drawable_at(session, document.as_ref(), at));
     let mut looked = None;
     let view = view_state(session);
     let in_area = !view.dir_shown();
@@ -2661,7 +2662,6 @@ pub fn follow(session: &mut Session) {
                 } else if let Some(new) = document.as_ref().filter(|_| revised) {
                     shown.reopen_in(new);
                 }
-                let led = led.and_then(|at| shown.drawable_at(document.as_ref(), at));
                 let stood = (still && led.is_some()).then(|| shown.stood());
                 looked = Some((shown.opened.advance(trail, led), stood));
             }
