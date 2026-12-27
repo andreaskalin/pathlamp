@@ -29,14 +29,25 @@ A security fix. If you open files of projects that others wrote, update, above a
   memory until the system stopped it, or waited for ever, as soon as a file beside it was opened or the project was
   searched. This fault leaked nothing and ran nothing. Now such a file is read only when it is a regular file of at
   most 128 KiB, with a limit for several together (`docs/configuration.md`). One that is left out is named in the
-  status line of the viewer, and on standard error elsewhere. The same message comes for a `tags` file that is a
-  pipe, a socket or a device.
+  status line of the viewer, and on standard error elsewhere; so is one that is there and cannot be read, for want of
+  permission or because another program keeps it to itself.
 * **An `.editorconfig` with patterns made to be slow no longer stops pathlamp.** A small file could hold it for ever,
   take hundreds of megabytes or make it crash. pathlamp now matches the patterns itself, in a time that the size of
   the file bounds. Sections now hold that were passed over by mistake, such as `[src/*/x.rs]`, `[?/x]`, `[!a]` and
   `[part-{1..3}]`, and `[\]` is for no file instead of every file.
-* A line of an ignore file that is longer than 4,096 bytes or opens more than 32 braces is passed over. Many
-  thousands of braces made pathlamp crash.
+* **An ignore file with rules made to be costly no longer stops a search or takes the memory.** One file of 128 KiB
+  could take many gigabytes, and one rule too many made all rules of its file count for nothing, without a word. Now
+  the first 2,000 rules with a wildcard (`*`, `?`, `[` or `{`) of a file hold, and the first 4,000 that are in force
+  in one directory. Rules without a wildcard hold in any number. A line that is longer than 4,096 bytes or opens more
+  than 32 braces is no rule; many thousands of braces made pathlamp crash. When a part of a file is left out, pathlamp
+  says so, as it does for a whole file.
+* **A `tags` file can no longer stop pathlamp or take the memory.** A line without an end held it, a tag that named a
+  huge file had that file read whole, and a name very many times on one line took minutes. Now a question reads at
+  most 8 MiB of the `tags` file, source files of at most 8 MiB each (2 MiB to look for a pattern), and at most 32 MiB
+  of them together. What is above gives no answer from `tags`, and is said to be left out; so is a `tags` file that is
+  a pipe, a socket or a device, or may not be read. A sorted `tags` file may have any size, as before. One above 8 MiB
+  that is not sorted never gave an answer, and now pathlamp says so.
+* `sym.callers` and `sym.callees` answer soon in a file with very many calls. The time grew with the square of them.
 * A file that says it is empty and never ends, such as `/proc/self/pagemap`, is refused with an error.
 * `fs.classify` answers for a named pipe, a socket and a device with an error that says what it is
   (1003 `fs.unreadable`). It waited for ever on a pipe.
