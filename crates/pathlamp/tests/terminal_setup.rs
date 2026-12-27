@@ -146,3 +146,16 @@ fn what_the_research_marks_unverified_is_marked_in_the_guide() {
         "{tmux}"
     );
 }
+
+#[test]
+fn the_vte_section_says_that_a_copy_by_osc_52_is_refused_and_what_to_do() {
+    let vte = section(
+        &guide(),
+        "## Ptyxis, GNOME Terminal and other VTE terminals",
+    );
+    assert!(vte.contains("refuse"), "{vte}");
+    assert!(vte.contains("Shift"), "{vte}");
+    assert!(vte.contains("clipboard=native"), "{vte}");
+    assert!(!vte.contains("reports a copy"), "{vte}");
+    assert!(!vte.contains("osc52: false (default)"), "{vte}");
+}

@@ -117,7 +117,7 @@ the source `query`. Inside tmux, screen or zellij neither counts.
 
 **What works, from VTE 0.52 (2018) on:** italics, strikethrough, curly
 underline and hyperlinks (OSC 8), with nothing to set. An older VTE is
-treated as a plain xterm. To see which one you have, run
+treated as a plain xterm, except for copying by OSC 52 (below). To see which one you have, run
 `echo $VTE_VERSION` on your own machine: `8403` is 0.84.3. Written by
 hand in Ptyxis with VTE 0.84.3, italics, struck text and a hyperlink (it
 gets a dotted underline) were seen to work; the rest of this section is
@@ -132,9 +132,21 @@ program, so install `wl-copy` (Wayland), or `xclip` or `xsel` (X11).
 
 **Copying over ssh does not reach your clipboard.** Such a copy goes by
 OSC 52, and VTE reads that sequence and does nothing with it (0.84.3;
-VTE issue 2495 asks for it). It does not tell pathlamp so either:
-pathlamp sends the text and reports a copy, and your clipboard stays as
-it was. `pathlamp caps` shows `osc52: false (default)`. Do this instead:
+VTE issue 2495 asks for it). So where pathlamp knows the terminal is
+VTE, it refuses the copy, sends nothing and tells you. `pathlamp caps`
+then shows `osc52: false (env)`, and `pathlamp ctl term.caps` the source
+`query` where the reply told. A later VTE that lists OSC 52 among what
+it can do gets the copy.
+So does a terminal started from a VTE one, which inherits `VTE_VERSION`,
+once its reply names it as something else.
+
+With the policy `osc52+native` the native program still copies.
+
+If there is a display, the message says to set `clipboard=native`: use
+`--set clipboard=native`, or `clipboard = "native"` in the
+configuration file. With `ssh -X` that is the clipboard of your own
+machine; on the desktop of a remote machine it is that machine's.
+Without a display, do this instead:
 
 * Hold `Shift` and drag over the text, then copy with the terminal's own
   menu or key. This takes what is on the screen, line numbers and frames

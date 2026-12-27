@@ -23,7 +23,7 @@ use pathlamp_platform::clipboard::{
     self as platform, CommandError, Mechanism, NativeError, Signals,
 };
 use pathlamp_term::clipboard::{self, ClipError, Copied};
-use pathlamp_term::{Source, lifecycle};
+use pathlamp_term::{CapsReport, Source, lifecycle};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
@@ -158,10 +158,11 @@ pub fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              (`ESC ] 52 ; c ; <base64> ESC \\`) to the terminal, and with no \
              terminal entered, as in a headless session or under `pathlamp \
              run`, is refused with 1006 (term.no_terminal); on a terminal \
-             the environment says has no OSC 52 (`term.caps` reports `osc52` \
-             false from `env`: TERM linux, ansi, vt100 and the like, or \
-             dumb) it is refused with 1004 (clip.osc52_unsupported) and \
-             nothing is written. `native` is \
+             known to have no OSC 52 (`term.caps` reports `osc52` false \
+             from `env` or `query`: TERM linux, ansi, vt100 and the like, \
+             dumb, or a VTE terminal such as GNOME Terminal) it is refused \
+             with 1004 (clip.osc52_unsupported) and nothing is written. \
+             `native` is \
              refused with 1004 (clip.native_unavailable) until a native \
              backend is built in. `command:<cmd>` runs the command with the \
              text on its standard input and returns once it is started, not \
@@ -285,24 +286,37 @@ fn copy(
 }
 
 /// The OSC 52 leg: refused with 1003 above the cap, 1006 with no
-/// terminal, and 1004 `clip.osc52_unsupported` on a terminal the
-/// environment says lacks OSC 52 (`term.caps` reports `osc52: false`
-/// from `env`: the console class and `dumb`). A `false` that is only the
-/// default (an xterm, tmux) still sends: OSC 52 may work there with
+/// terminal, and 1004 `clip.osc52_unsupported` on a terminal known to
+/// lack OSC 52 (`term.caps` reports `osc52: false` from `env` or
+/// `query`: the console class, `dumb` and VTE). A `false` that is only
+/// the default (an xterm, tmux) still sends: OSC 52 may work there with
 /// configuration.
 fn osc52(text: &str, truncate: bool) -> Result<Copied, Error> {
     clipboard::fit(text, truncate).map_err(clip_error)?;
     if lifecycle::entered() {
         let report = term_commands::caps();
-        if !report.caps.osc52 && report.sources.osc52 == Source::Env {
+        let known = matches!(report.sources.osc52, Source::Env | Source::Query);
+        if !report.caps.osc52 && known {
             return Err(Error::unavailable(
                 "clip.osc52_unsupported",
-                "this terminal does not take OSC 52 (TERM says so); use the policy \
-                 `native` or `command:<cmd>`",
+                no_osc52(&report, signals()),
             ));
         }
     }
     clipboard::copy(text, truncate).map_err(clip_error)
+}
+
+/// Why a terminal known to lack OSC 52 gets no copy, and a way out.
+/// VTE's words fit what an 80-column status line has beside a long path.
+fn no_osc52(report: &CapsReport, signals: &Signals) -> &'static str {
+    if !report.vte_drops_osc52() {
+        "this terminal does not take OSC 52 (TERM says so); use the policy \
+         `native` or `command:<cmd>`"
+    } else if platform::native_possible(signals) {
+        "the terminal drops copies: set clipboard=native"
+    } else {
+        "the terminal drops copies: use Shift and the mouse"
+    }
 }
 
 /// The outcome of a copy that went both ways, from what each leg gave:
