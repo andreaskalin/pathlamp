@@ -224,3 +224,51 @@ fn guard_escaped_wildcards_and_comments_are_not_counted() {
     project.write("project/.gitignore", &rules);
     all_hold(&project, &["kept.rs"]);
 }
+
+// Which rules hold.
+
+/// More rules than the library makes one set of.
+fn too_many() -> String {
+    lines(12_000, |n| format!("*x{n}*"))
+}
+
+/// `rule` before the many, among them and after them.
+fn with_rule(rule: &str) -> [String; 3] {
+    let many = too_many();
+    let middle = many.len() / 2 + many[many.len() / 2..].find('\n').unwrap() + 1;
+    let (before, after) = many.split_at(middle);
+    [
+        format!("{rule}\n{many}"),
+        format!("{before}{rule}\n{after}"),
+        format!("{many}{rule}\n"),
+    ]
+}
+
+#[test]
+fn a_plain_rule_holds_whatever_else_its_file_has() {
+    for file in IGNORE_FILES {
+        for text in with_rule("secret.md") {
+            let project = project(&["secret.md", "kept.md"]);
+            project.write(&format!("project/{file}"), &text);
+            for (found, ended) in [
+                finder(&project),
+                searched(&project, LIMIT),
+                listed(&project, ""),
+            ] {
+                assert_eq!(found, ["kept.md"], "{file}");
+                ended.assert_names_once(&project.root.join(file));
+            }
+        }
+    }
+}
+
+/// The last rule that is for a name decides, whichever set it is in.
+#[test]
+fn an_exception_holds_over_a_rule_far_before_it() {
+    let project = project(&["other.md", "kept.md", "ax7y.rs", "a.rs"]);
+    let text = format!("*.md\n{}!kept.md\n", too_many());
+    project.write("project/.gitignore", &text);
+    let (found, ended) = finder(&project);
+    assert_eq!(found, ["a.rs", "kept.md"]);
+    ended.assert_names_once(&project.root.join(".gitignore"));
+}
