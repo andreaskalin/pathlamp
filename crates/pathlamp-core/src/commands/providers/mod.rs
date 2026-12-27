@@ -10,7 +10,7 @@
 //! bidi character is no candidate at all, so nothing a provider says
 //! reaches a result unless [`flat`] would leave it as it is.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -287,15 +287,19 @@ fn read_by(
 /// or cannot be read, when the line is not in the file or lacks the
 /// name, and when its name or path holds a character [`flat`] would
 /// replace. A candidate's path is its file's, canonical. The files that
-/// the hints of a `tags` file have read share the limit of `tagged`.
+/// the hints of a `tags` file have read share the limit of `tagged`. The
+/// same hint again, which a file can have hundreds of times for a line
+/// that is long to look through, gives nothing more.
 pub(super) fn locate(
     open: &Open,
     texts: &mut Texts,
     mut tagged: Option<TaggedFiles>,
     hints: Vec<Hint>,
 ) -> Vec<Symbol> {
+    let mut seen = HashSet::new();
     hints
         .into_iter()
+        .filter(|hint| seen.insert(hint.clone()))
         .filter_map(|hint| located(open, texts, tagged.as_mut(), hint))
         .collect()
 }
@@ -331,16 +335,7 @@ fn located(
         .pos_to_offset(&PosSpec::at_line_col(hint.line, 1))
         .ok()?;
     let from = hint.col.unwrap_or(1);
-    let places: Vec<(usize, usize)> = line
-        .match_indices(hint.name.as_str())
-        .map(|(at, _)| at)
-        .filter(|&at| stands_alone(line, at, &hint.name))
-        .map(|at| (at, line[..at].chars().count() + 1))
-        .collect();
-    let (at, _) = places
-        .iter()
-        .find(|(_, col)| *col >= from)
-        .or_else(|| places.first())?;
+    let at = place_in(line, &hint.name, from)?;
     let pos = text.offset_to_pos(start + at).ok()?;
     Some(Symbol {
         name: hint.name,
@@ -353,6 +348,27 @@ fn located(
     })
 }
 
+/// Where `name` stands alone in `line`, in bytes: the first place at or
+/// after the column `from`, else the first of all. The line, which may be a
+/// whole file, is gone through once.
+fn place_in(line: &str, name: &str, from: usize) -> Option<usize> {
+    let mut first = None;
+    // The last place, and its column.
+    let (mut last, mut col) = (0, 1);
+    for (at, _) in line.match_indices(name) {
+        if !stands_alone(line, at, name) {
+            continue;
+        }
+        col += line[last..at].chars().count();
+        last = at;
+        if col >= from {
+            return Some(at);
+        }
+        first.get_or_insert(at);
+    }
+    first
+}
+
 /// Whether `name`, at byte `at` of `line`, is not part of a longer
 /// identifier: where it starts or ends with a letter, a digit or `_`,
 /// the character beside it is none of them.
@@ -363,4 +379,30 @@ fn stands_alone(line: &str, at: usize, name: &str) -> bool {
     let starts = name.chars().next().is_some_and(part);
     let ends = name.chars().next_back().is_some_and(part);
     !(starts && before.is_some_and(part)) && !(ends && after.is_some_and(part))
+}
+
+#[cfg(all(test, target_os = "linux"))]
+mod tests {
+    use super::*;
+
+    /// The column of the index is in characters, and the place in bytes.
+    #[test]
+    fn a_name_is_at_the_first_place_from_the_column_or_the_first_of_all() {
+        let line = "éa ab é a(a)";
+        for (from, place) in [(1, 10), (9, 10), (10, 12), (11, 12), (12, 10)] {
+            assert_eq!(place_in(line, "a", from), Some(place), "{from}");
+        }
+        assert_eq!(place_in(line, "b", 1), None);
+    }
+
+    /// An index may name any file of the project, and this one says it
+    /// has no bytes and gives them without end.
+    #[test]
+    fn guard_a_file_without_an_end_has_no_text() {
+        let root = paths::canonicalize("/proc/self").unwrap();
+        let sight = Sight::default();
+        assert!(read_under(&sight, &root, &root.join("pagemap")).is_none());
+        let small = read_under(&sight, &root, &root.join("status")).unwrap();
+        assert!(small.text().starts_with("Name:"));
+    }
 }
