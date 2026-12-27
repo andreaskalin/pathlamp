@@ -16,19 +16,18 @@ markdown-as-written, format-choice-kept, diagram-arrows, mermaid-copy,
 mermaid-source, markdown-source-colours.
 
 **In progress: formulas-in-the-model** (5 pts), branch of that name in
-`../pathlamp-wt/formulas`. Implemented, reviewed with 27 million random texts, sent
-back for five ways of losing text, mended with a safety net (`d703c461`). Now: the
-test writer takes two false alarms out of `formula_losses.rs`; the reviewer looks
-again (`../pathlamp-wt/formulas-review`, `-main`). Then: `main` merged in, where
-* `code_line` (markdown-source-colours) and `fence_of` (this story) meet in the
-  layout's `code.rs`: a conflict, and `code_line` must use `fence_of`;
-* the source view needs the classes `math.inline` and `math.block`
-  (`written_pieces` in the core's `written.rs`), with a red test: the generator
-  of `source_colours_property.rs` has no dollar sign;
+`../pathlamp-wt/formulas`. Implemented, reviewed twice with 70 million random texts:
+no text is lost now (`d703c461`). Left: (1) the test writer takes two false alarms out of
+`formula_losses.rs` (since 05:44, uncommitted in that worktree); (2) then the
+implementer mends the second review's findings: a table row of very many cells that
+start with `[^` takes quadratic time, and the safety net gives up more formulas than it
+must for two kinds of row; merges `main` (conflict in the layout's `code.rs`: `code_line`
+uses `fence_of`); gives formulas their classes in the source view. Its brief is written.
+Then `red` for all its red commits, `ci`, merge, ticks. Accepted: `H$_2$O` and
+`2$\times$3` hold no formula, `$5 - 6$` does.
 
-then `red` for all its red commits (`git log --grep='^red:' 9c9ae658^..`, those of
-`49aeea1c..HEAD`), `ci`, merge, ticks. Accepted: `H$_2$O` and `2$\times$3` hold no
-formula, `$5 - 6$` does.
+**In progress: pictures-in-the-viewer** (5 pts), `../pathlamp-wt/pictures-view`, from
+`main`: the contract is in; since 06:10 an opus test writer. Stress is due with it.
 
 **Next, in order** (dependencies allow it, and the first three wait for no answer): tex-colours,
 pictures-in-the-viewer (stress), room-for-pictures, formula-svg, formula-bitmaps, mathematics (the first
