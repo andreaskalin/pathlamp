@@ -1005,7 +1005,8 @@ is ignored: pathlamp never writes. An `.editorconfig` that cannot be
 read or parsed is skipped without a message; one that is not a file to
 read is [left out](#a-projects-settings-files-that-are-left-out).
 A section whose name has more than 4,096 characters is for no file, and
-the other sections hold.
+the other sections hold. A file whose absolute path is longer than 4,096
+bytes gets nothing from any `.editorconfig`.
 Standard input, directory listings, search results and the help have no
 `.editorconfig`.
 
