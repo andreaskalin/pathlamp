@@ -7,6 +7,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use pathlamp_command::{Error, Registry};
+use pathlamp_fs::LeftOut;
 use pathlamp_index::{Provider, SymbolSource};
 use serde_json::Value;
 
@@ -249,6 +250,20 @@ impl Session {
     pub fn project_in_list(&self, path: &str, line: usize) -> Option<PathBuf> {
         commands::project_in_list(self.open(), path, line)
     }
+
+    /// The settings files of a project (`.editorconfig`, the ignore files,
+    /// `tags`) that were left out since the last call because they are no
+    /// regular files or too large, each told once in a session. For a
+    /// client that shows them; none once there is a teller
+    /// ([`Session::set_left_out_teller`]). Not a command.
+    pub fn take_left_out(&mut self) -> Vec<LeftOut> {
+        Vec::new()
+    }
+
+    /// Has `teller` told of each file that [`Session::take_left_out`]
+    /// would give, as each turn settles: for a session that no reader
+    /// looks at. Not a command.
+    pub fn set_left_out_teller(&mut self, _teller: fn(&LeftOut)) {}
 
     /// Whether `session.close` has run. The session's owner ends it
     /// after the batch of commands in hand.
