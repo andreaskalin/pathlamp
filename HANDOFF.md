@@ -45,17 +45,17 @@ history, `main` merged in, `red` and full `ci`, merge, "Verified" paragraph, pus
 * **Phases 1 to 4 (0.2) are closed.** Phase 5 (0.3) has release 4 (installing without cargo), release 5
   (after 0.2.0; **new findings go there**) and term 6 (platforms) open.
 * **In progress, worktrees in `../pathlamp-wt/`:**
-  * `further-rows` (further-rows-of-a-record): reviewed; three findings are being mended (the new red commits need `red`). Then
-    `ci`, merge. `red` is proven, three of them by hand: `39431836` before them left a unit test module that does not compile (say so in the story).
-  * `table-pieces` (table-rows-as-pieces): **done**, read; left: `red` (its 8 commits), a `ci` with the others, merge.
+  * `batch` (branch batch-three): further-rows-of-a-record (reviewed, mended) and table-rows-as-pieces, both done and read. Left: `red`
+    (85eed8d4 94e63773 857f8e62 40d86ee1 3789ae53 27850a7d 3aa94f7a 3914c6cb 74874e62 fdea8d35; three of further-rows, 55f26454 d427a483
+    e2f34858, are proven by hand, for `39431836` before them left a unit test module that does not compile), `ci`, merge.
+  * `large-tables` (large-tables-open, on top of `batch`): a test writer is at work.
   * A mutation test of pathlamp-term runs in `mutants`: `untracked/mutants-2026-12-27-term/run.sh`, 14 parts, `progress.txt`; make a file
     `stop` there before a `ci` or a series of `red`, wait for the part to end, and start it again after.
   * `pipes` (process-substitution-opens): reviewed; four findings are being mended. Then `red`
     (b5daf330 48c07dda f58c98b8 6fb07733 c5606ea6 483ff33c 97a499e9 3c6204c0), `ci`, merge.
   * No report from an agent? See `git log` and `git status` in its worktree, and start a new one on the story file.
 * **Ready to do, release 5:** **project-files-looked-at-first** (security, see above; on top of `pipes`; worktree `project-files`, a
-  test writer is at work); large tables, in this order: large-tables-open,
-  plain-cell-costs-little, wide-cell-beside-many-columns, large-file-parsed-beside-the-loop (a contract to settle);
+  test writer is at work); large tables, in this order: plain-cell-costs-little, wide-cell-beside-many-columns, large-file-parsed-beside-the-loop (a contract to settle);
   long-list-measured, two-letter-hint-cut,
   blank-past-column-65535 (probably mended by wrap-off-in-results: test it),
   code-span-places-crlf, back-to-the-row-in-a-changed-file,
