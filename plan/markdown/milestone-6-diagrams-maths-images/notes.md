@@ -42,6 +42,9 @@ during and after `enter` (`starts.sh`), `p_moments.py` 300 times, the walks with
 Filed: end-past-a-stuck-terminal (release 5), older than the pictures. On a non-blocking terminal the branch waits where
 `main` ended by itself and left the terminal in disorder: accepted.
 
+**In work: formula-svg** (4 pts), `../pathlamp-wt/formula-svg`: the contract is committed, an opus test writer works. It touches nothing
+that the pictures do, so it goes beside them. room-for-pictures begins when pictures-in-the-viewer is merged.
+
 **What waits for others:** `main` is pushed only after 0.2.1 is published, which waits for Andreas (through the
 orchestrating session), and with git-waits-on-a-pipe (the session of release 5, in review) in it. The report to
 comrak's author waits for the same.
@@ -52,7 +55,7 @@ real pane. Every probe, test run, `ci`, `red` and `stress` is started without `Z
 `KITTY_*` (`env -u …`), and every brief says so. The story tests-reach-no-real-pane (the session of release 5)
 makes `xtask` do it.
 
-**Next, in order** (none waits for an answer), after those above: room-for-pictures, formula-svg, formula-bitmaps, mathematics (the first
+**Next, in order** (none waits for an answer), after those above: room-for-pictures, formula-bitmaps, mathematics (the first
 picture a reader sees; stress, and Andreas's look in kitty and zellij), formula-in-a-paragraph,
 inline-formulas, images-in-the-terminal, mermaid-as-pictures; then the mutants of the milestone. The other
 parts of 0.4 are core 6 (the technical debt), tui 10 and tui 13. Each story is adjusted against the code
