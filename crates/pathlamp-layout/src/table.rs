@@ -118,9 +118,9 @@
 //! too tall and to cap the columns. [`lay_out_row`] draws one row by the
 //! plan. A cell that fits its column and is one text as it is in the source
 //! is drawn from that ([`cell::written`]), any other from the lines a builder
-//! of its own gives. The height pass uses the first two and draws nothing. Both are kept
-//! as a [`Planned`] for a table that is cut into pieces (see the `pieces`
-//! module), whose rows are laid out some at a time.
+//! of its own gives. The height pass uses the first two and draws nothing.
+//! Both are kept as a [`Planned`] for a table that is cut into pieces (see the
+//! `pieces` module), whose rows are laid out some at a time.
 //!
 //! # Record view
 //!
