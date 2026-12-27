@@ -17,17 +17,29 @@ mermaid-source, markdown-source-colours.
 
 **In progress: formulas-in-the-model** (5 pts), branch of that name in
 `../pathlamp-wt/formulas`. Implemented, reviewed twice with 70 million random texts:
-no text is lost now (`d703c461`). Left: (1) the test writer takes two false alarms out of
-`formula_losses.rs` (since 05:44, uncommitted in that worktree); (2) then the
-implementer mends the second review's findings: a table row of very many cells that
-start with `[^` takes quadratic time, and the safety net gives up more formulas than it
-must for two kinds of row; merges `main` (conflict in the layout's `code.rs`: `code_line`
-uses `fence_of`); gives formulas their classes in the source view. Its brief is written.
-Then `red` for all its red commits, `ci`, merge, ticks. Accepted: `H$_2$O` and
-`2$\times$3` hold no formula, `$5 - 6$` does.
+no text is lost now; the tests are exact (`c3a94aa0`, 61 million texts); `red` 18 of 18 up to
+`a1393140`. Since 06:45 the implementer mends the second review's findings (a table
+row of very many cells that start with `[^` takes quadratic time; the safety net gives up
+more formulas than it must for two kinds of row), merges `main` (conflict in the layout's
+`code.rs`: `code_line` uses `fence_of`) and gives formulas their classes in the source view.
+Then: read the diff, `red` for the new red commits, `ci`, merge, ticks. Accepted:
+`H$_2$O` and `2$\times$3` hold no formula, `$5 - 6$` does. Found beside it, in release 5:
+parser-panic-ends-nothing and code-spans-after-an-open-one, both faults of comrak 1.4.
 
 **In progress: pictures-in-the-viewer** (5 pts), `../pathlamp-wt/pictures-view`, from
-`main`: the contract is in; since 06:10 an opus test writer. Stress is due with it.
+`main`: the contract and the tests are in (45 red in eight commits, `9ed641b2` to
+`8e26b275`); since 06:39 an opus implementer. Then: an opus review with random walks
+and a look at the give-back at the end, at Ctrl-Z and `fg`; a look in kitty and zellij
+under Xvfb by the orchestrator; `red`, `ci`, **stress**, merge.
+
+**In progress beside them: parser-panic-ends-nothing** (3 pts, release 5, taken over by this
+session on 2026-12-27), `../pathlamp-wt/parser-net`, from `main`. A line of markdown makes
+comrak 1.4 panic, which ends the viewer. 0.2.0 (comrak 0.55) does not have that fault. Since
+06:47 an opus agent studies both versions with random texts and deep nesting
+(`../pathlamp-wt/v020` is the tag), and then writes the tests. The net and the mend of the
+cause are separate commits. **For the patch 0.2.1:** not decided yet; if the net is
+wanted there, its commits are listed here. No report to comrak's author before 0.2.1 is
+published and Andreas has said yes.
 
 **Next, in order** (dependencies allow it, and the first three wait for no answer): tex-colours,
 pictures-in-the-viewer (stress), room-for-pictures, formula-svg, formula-bitmaps, mathematics (the first
