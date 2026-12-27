@@ -49,7 +49,8 @@ fn table(rows: &[bool], csv: bool) -> String {
 }
 
 /// The line that is found for `line` of `whole`, a view of the whole document,
-/// by a look at one line after the other.
+/// by a look at one line after the other. The blank line above a table is of
+/// its first row too, for one that comes from below.
 fn looked_at(whole: &DocView, rows: &[bool], line: usize, forward: bool) -> usize {
     let without_text = |at: usize| {
         let row = whole.layout.lines.get(at).and_then(|line| line.row);
@@ -58,6 +59,11 @@ fn looked_at(whole: &DocView, rows: &[bool], line: usize, forward: bool) -> usiz
     if !without_text(line) {
         return line;
     }
+    let block = &whole.layout.lines[line].block;
+    let blank_above = |at: usize| {
+        let above = whole.layout.lines.get(at);
+        !forward && above.is_some_and(|above| above.row.is_none() && above.block == *block)
+    };
     let mut at = line;
     loop {
         let next = if forward {
@@ -65,7 +71,7 @@ fn looked_at(whole: &DocView, rows: &[bool], line: usize, forward: bool) -> usiz
         } else {
             at.checked_sub(1)
         };
-        match next.filter(|&next| without_text(next)) {
+        match next.filter(|&next| without_text(next) || blank_above(next)) {
             Some(next) => at = next,
             None => return at,
         }
@@ -124,4 +130,9 @@ fn assert_as_looked_at(forward: bool) {
 #[test]
 fn a_run_below_is_gone_over_to_its_last_line() {
     assert_as_looked_at(true);
+}
+
+#[test]
+fn a_run_above_is_gone_over_to_its_first_line() {
+    assert_as_looked_at(false);
 }
