@@ -792,11 +792,11 @@ fn outline_of_idea_review_lists_headings_with_levels_in_order() {
 fn in_a_new_session(program: &Path) -> Command {
     let path = std::env::var_os("PATH").unwrap_or_default();
     if std::env::split_paths(&path).any(|dir| dir.join("setsid").is_file()) {
-        let mut command = Command::new("setsid");
+        let mut command = common::command("setsid");
         command.arg(program);
         return command;
     }
-    let mut command = Command::new("perl");
+    let mut command = common::command("perl");
     command
         .args(["-MPOSIX", "-e", "POSIX::setsid(); exec @ARGV"])
         .arg(program);

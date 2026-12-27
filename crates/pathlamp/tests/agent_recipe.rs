@@ -160,10 +160,6 @@ impl Scratch {
             .env("PATHLAMP_CONFIG", self.config_file())
             .env_remove("PATHLAMP_SOCKET")
             .env_remove("PATHLAMP_SESSION")
-            .env_remove("TMUX")
-            .env_remove("ZELLIJ")
-            .env_remove("ZELLIJ_SESSION_NAME")
-            .env_remove("ZELLIJ_PANE_ID")
             .current_dir(self.path("work"));
         command
     }

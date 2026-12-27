@@ -194,12 +194,6 @@ impl Scratch {
             .env_remove("PATHLAMP_SOCKET")
             .env_remove("PATHLAMP_SESSION")
             .env_remove("PATHLAMP_ROOT")
-            .env_remove("TMUX")
-            .env_remove("TMUX_PANE")
-            .env_remove("ZELLIJ")
-            .env_remove("ZELLIJ_SESSION_NAME")
-            .env_remove("ZELLIJ_PANE_ID")
-            .env_remove("KITTY_LISTEN_ON")
             .current_dir(self.path("work"));
         command
     }
