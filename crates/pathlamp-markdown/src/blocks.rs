@@ -9,7 +9,7 @@ use comrak::{Arena, Node};
 use pathlamp_model::{AlertKind, Alignment, Block, BlockKind, Span};
 use pathlamp_text::{Pos, PosSpec, Range, TextStore, WidthOptions, byte_order_mark_len, width_of};
 
-use crate::formulas::{self, Formula};
+use crate::formulas::{self, Formulas, Leaves};
 use crate::{MAX_DEPTH, options};
 
 /// What [`blocks`] found: the block tree and the front matter range.
@@ -34,22 +34,47 @@ pub(crate) fn blocks(text: &TextStore) -> Parsed {
             .collect();
         input.replace_range(matter.clone(), &blank);
     });
+    let parsed = |ctx: &Ctx<'_>, blocks| Parsed {
+        blocks,
+        front_matter: front_matter.clone().map(|matter| Range {
+            start: ctx.pos(matter.start),
+            end: ctx.pos(matter.end),
+        }),
+    };
     let arena = Arena::new();
-    let mut root = comrak::parse_document(&arena, &input, &options());
+    let root = comrak::parse_document(&arena, &input, &options());
     if input.contains('$') {
-        ctx.formulas = formulas::find(&ctx, &input, root);
+        ctx.formulas = Formulas::find(&ctx, &input, root);
     }
-    let drawn = Arena::new();
-    if !ctx.formulas.is_empty() {
-        input = formulas::draw(&input, &ctx.formulas);
-        root = comrak::parse_document(&drawn, &input, &options());
-        ctx.read = input.into();
+    let read = ctx.read.clone();
+    for _ in 0..MOST_DRAWN {
+        if ctx.formulas.all.is_empty() {
+            break;
+        }
+        let drawn = formulas::draw(&input, &ctx.formulas.all);
+        let arena = Arena::new();
+        let root = comrak::parse_document(&arena, &drawn, &options());
+        ctx.read = drawn.into();
+        let leaves = Leaves::below(root);
+        let blocks = tree(&ctx, root);
+        if !ctx.formulas.drop_lost(&leaves, &blocks) {
+            return parsed(&ctx, blocks);
+        }
     }
+    ctx.formulas = Formulas::default();
+    ctx.read = read;
+    let blocks = tree(&ctx, root);
+    parsed(&ctx, blocks)
+}
+
+/// How often a text is parsed with its formulas drawn, until none is lost.
+const MOST_DRAWN: usize = 2;
+
+/// The blocks below `root`.
+fn tree(ctx: &Ctx<'_>, root: Node<'_>) -> Vec<Block> {
     let whole = Range {
-        start: text.offset_to_pos(0).expect("0 is a boundary"),
-        end: text
-            .offset_to_pos(text.text().len())
-            .expect("end is a boundary"),
+        start: ctx.pos(0),
+        end: ctx.pos(ctx.text.text().len()),
     };
 
     let mut top: Vec<Block> = Vec::new();
@@ -78,13 +103,7 @@ pub(crate) fn blocks(text: &TextStore) -> Parsed {
             break;
         }
     }
-    Parsed {
-        blocks: top,
-        front_matter: front_matter.map(|matter| Range {
-            start: ctx.pos(matter.start),
-            end: ctx.pos(matter.end),
-        }),
-    }
+    top
 }
 
 /// The front matter of `s`: a first line of exactly `---`, after a byte
@@ -260,7 +279,7 @@ pub(crate) struct Ctx<'t> {
     /// What stands for a `\\|` in `read` (see [`stand_in`]).
     pub(crate) paired: Option<char>,
     /// The formulas within text, in order; `read` has their images.
-    pub(crate) formulas: Vec<Formula>,
+    pub(crate) formulas: Formulas,
     /// The last position given: the next is counted on from there.
     known: Cell<Pos>,
 }
@@ -279,7 +298,7 @@ impl<'t> Ctx<'t> {
             text,
             read,
             paired,
-            formulas: Vec::new(),
+            formulas: Formulas::default(),
             known: Cell::new(Pos {
                 offset: 0,
                 line: 1,

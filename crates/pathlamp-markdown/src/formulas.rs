@@ -7,10 +7,10 @@
 //! not asked for formulas:
 //!
 //! 1. The text is parsed as it is. A text without a dollar sign is done here.
-//! 2. [`find`] reads the text of each paragraph, heading and table cell once,
-//!    from left to right, as the parser does: an escape, a code span, a tag,
-//!    an address and the target of a link are each passed over as one thing,
-//!    and so is a formula by our rule.
+//! 2. [`Formulas::find`] reads the text of each paragraph, heading and table
+//!    cell once, from left to right, as the parser does: an escape, a code span,
+//!    a tag, an address and the target of a link are each passed over as one
+//!    thing, and so is a formula by our rule.
 //! 3. If there are any, the text is parsed again with an image of each
 //!    formula in its place ([`draw`]), of the same length, and in
 //!    [`crate::inlines`] a span is made of the formula where its image is.
@@ -31,6 +31,10 @@
 //! What stays means nothing by itself after a dollar sign or a control
 //! character. Both steps take time in proportion to the text.
 //!
+//! If a formula is not found in the document then, once and at its place, or if
+//! that character is left anywhere, the formulas around that place are given up
+//! and step 3 is done again, once ([`Formulas::drop_lost`]); then all are.
+//!
 //! # What is not found
 //!
 //! * A link that is found by its own text, `[$x$]` with a `[$x$]: /url`
@@ -47,10 +51,12 @@
 use crate::blocks::Ctx;
 use crate::reader::{self, Unclosed, is_blank};
 use comrak::Node;
-use comrak::nodes::NodeValue;
-use pathlamp_model::{Span, SpanKind};
+use comrak::nodes::{NodeValue, Sourcepos};
+use pathlamp_model::{Block, BlockKind, Span, SpanKind};
 use pathlamp_text::{WidthOptions, graphemes, width_of};
+use std::cell::Cell;
 use std::collections::HashSet;
+use std::mem::{Discriminant, discriminant};
 use std::ops::Range;
 
 /// A formula within text.
@@ -61,13 +67,32 @@ pub(crate) struct Formula {
     /// What is between the marks.
     pub(crate) tex: String,
     /// What is written: the texts, and the line endings between them.
-    leaves: Vec<Leaf>,
+    leaves: Vec<Written>,
     /// The image of each line, by the bytes it stands for.
     image: Vec<(Range<usize>, String)>,
+    /// The paragraph, heading or cell that it is in.
+    leaf: Leaf,
+    /// How many times it is in the document.
+    made: Cell<usize>,
 }
 
+/// A paragraph, heading or table cell, by what it is and where: the kind, and
+/// its first and last line and column.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+struct Leaf(Discriminant<NodeValue>, [usize; 4]);
+
+impl Leaf {
+    fn of(node: Node<'_>) -> Leaf {
+        let ast = node.data();
+        let Sourcepos { start, end } = ast.sourcepos;
+        let place = [start.line, start.column, end.line, end.column];
+        Leaf(discriminant(&ast.value), place)
+    }
+}
+
+/// A piece of what is written in a formula.
 #[derive(Debug)]
-struct Leaf {
+struct Written {
     source: Range<usize>,
     /// `None` for a line ending.
     text: Option<String>,
@@ -76,7 +101,7 @@ struct Leaf {
 impl Formula {
     /// What is written, as it is shown.
     pub(crate) fn text(&self) -> String {
-        let text = |leaf: &Leaf| leaf.text.clone().unwrap_or_else(|| "\n".into());
+        let text = |leaf: &Written| leaf.text.clone().unwrap_or_else(|| "\n".into());
         self.leaves.iter().map(text).collect()
     }
 
@@ -94,13 +119,18 @@ impl Formula {
         (read(self.image.first()), read(self.image.last()))
     }
 
+    /// Counts that it is made a span or text of the document.
+    pub(crate) fn count(&self) {
+        self.made.set(self.made.get() + 1);
+    }
+
     pub(crate) fn is_on_one_line(&self) -> bool {
         self.image.len() == 1
     }
 }
 
-fn spans(ctx: &Ctx<'_>, leaves: &[Leaf]) -> Vec<Span> {
-    let span = |leaf: &Leaf| {
+fn spans(ctx: &Ctx<'_>, leaves: &[Written]) -> Vec<Span> {
+    let span = |leaf: &Written| {
         let range = pathlamp_text::Range {
             start: ctx.pos(leaf.source.start),
             end: ctx.pos(leaf.source.end),
@@ -203,38 +233,137 @@ fn entity(text: &str) -> Option<(String, usize)> {
     Some((shown.strip_prefix('a')?.to_string(), end + 1))
 }
 
-/// A control character that `s` does not have.
+/// A control character that `s` does not have, and no entity in it shows.
 fn stand_in(s: &str) -> Option<char> {
+    let entity = |(at, _): (usize, &str)| {
+        let number = &s[at + 2..];
+        let (digits, radix) = match number.strip_prefix(['x', 'X']) {
+            Some(digits) => (digits, 16),
+            None => (number, 10),
+        };
+        let end = digits.find(|c: char| !c.is_digit(radix))?;
+        u32::from_str_radix(&digits[..end], radix).ok()
+    };
+    let shown: HashSet<u32> = s.match_indices("&#").filter_map(entity).collect();
     // None of these is a blank to the parser.
     let mut controls = (1..=8u8).chain(14..=31).chain([127]);
-    controls.find(|b| !s.as_bytes().contains(b)).map(char::from)
+    controls
+        .find(|b| !s.as_bytes().contains(b) && !shown.contains(&u32::from(*b)))
+        .map(char::from)
 }
 
-/// The formulas in the text of the blocks below `root`, in order. `s` is what
-/// the parser has read.
-pub(crate) fn find(ctx: &Ctx<'_>, s: &str, root: Node<'_>) -> Vec<Formula> {
-    let Some(stand_in) = stand_in(s) else {
-        return Vec::new();
-    };
-    let mut labels = None;
-    let mut out: Vec<Formula> = Vec::new();
-    for node in root.descendants() {
-        let Some(text) = Text::of(ctx, s, node) else {
-            continue;
+/// The formulas of a text and how they are drawn.
+#[derive(Debug, Default)]
+pub(crate) struct Formulas {
+    /// In order.
+    pub(crate) all: Vec<Formula>,
+    /// What stands for the characters in them.
+    stand_in: char,
+}
+
+impl Formulas {
+    /// The formulas in the text of the blocks below `root`. `s` is what the
+    /// parser has read.
+    pub(crate) fn find(ctx: &Ctx<'_>, s: &str, root: Node<'_>) -> Formulas {
+        let mut out = Formulas::default();
+        let Some(stand_in) = stand_in(s) else {
+            return out;
         };
-        let labels = labels.get_or_insert_with(|| Labels::below(root));
-        for found in text.formulas(labels) {
-            let formula = text.formula(ctx, s, &found, stand_in);
-            // They are in order, unless the parser gives a wrong place.
-            if out
-                .last()
-                .is_none_or(|last| last.source.end <= formula.source.start)
-            {
-                out.push(formula);
+        out.stand_in = stand_in;
+        let mut labels = None;
+        for node in root.descendants() {
+            let Some(text) = Text::of(ctx, s, node) else {
+                continue;
+            };
+            let labels = labels.get_or_insert_with(|| Labels::below(root));
+            for found in text.formulas(labels) {
+                let formula = text.formula(ctx, s, &found, stand_in);
+                // They are in order, unless the parser gives a wrong place.
+                let last = out.all.last().map_or(0, |last| last.source.end);
+                if last <= formula.source.start {
+                    out.all.push(formula);
+                }
             }
         }
+        out
     }
-    out
+
+    /// Takes out the formulas of each paragraph, heading and cell where one is
+    /// not once in `blocks`, or something of an image is; `leaves` are those of
+    /// the text that `blocks` was made of. All, if it is not known where what is
+    /// of an image comes from. Says whether there were any.
+    ///
+    /// No text is known where there are: each cause that was found is mended.
+    /// This is for the one that was not, so that it costs a formula and no text.
+    pub(crate) fn drop_lost(&mut self, leaves: &Leaves, blocks: &[Block]) -> bool {
+        let mut left = Vec::new();
+        left_in_blocks(blocks, self.stand_in, &mut left);
+        let mut lost: HashSet<Leaf> = HashSet::new();
+        let mut is_known = true;
+        for place in left {
+            let first = self.all.partition_point(|f| f.source.end <= place.start);
+            let after = self.all.partition_point(|f| f.source.start < place.end);
+            let there = self.all.get(first..after).unwrap_or_default();
+            is_known &= !there.is_empty();
+            lost.extend(there.iter().map(|formula| formula.leaf));
+        }
+        let is_lost = |f: &&Formula| f.made.get() != 1 || !leaves.0.contains(&f.leaf);
+        lost.extend(self.all.iter().filter(is_lost).map(|formula| formula.leaf));
+        self.all.retain(|f| is_known && !lost.contains(&f.leaf));
+        self.all.iter().for_each(|formula| formula.made.set(0));
+        !lost.is_empty() || !is_known
+    }
+}
+
+/// The paragraphs, headings and cells of a parsed text.
+pub(crate) struct Leaves(HashSet<Leaf>);
+
+impl Leaves {
+    pub(crate) fn below(root: Node<'_>) -> Leaves {
+        let is_leaf = |node: &Node<'_>| {
+            matches!(
+                node.data().value,
+                NodeValue::Paragraph | NodeValue::Heading(_) | NodeValue::TableCell
+            )
+        };
+        Leaves(root.descendants().filter(is_leaf).map(Leaf::of).collect())
+    }
+}
+
+/// Adds the places in `blocks` where `stand_in` is in something.
+fn left_in_blocks(blocks: &[Block], stand_in: char, out: &mut Vec<Range<usize>>) {
+    for block in blocks {
+        let text = match &block.kind {
+            BlockKind::Code { lang, .. } => lang.as_deref(),
+            BlockKind::Footnote { label } => Some(label.as_str()),
+            BlockKind::Math { tex, .. } => Some(tex.as_str()),
+            _ => None,
+        };
+        if text.is_some_and(|text| text.contains(stand_in)) {
+            out.push(block.source.start.offset..block.source.end.offset);
+        }
+        left_in_spans(&block.spans, stand_in, out);
+        for cell in block.rows.iter().flatten() {
+            left_in_spans(cell, stand_in, out);
+        }
+        left_in_blocks(&block.children, stand_in, out);
+    }
+}
+
+fn left_in_spans(spans: &[Span], stand_in: char, out: &mut Vec<Range<usize>>) {
+    for span in spans {
+        let link = span.link.as_ref();
+        let texts = [
+            Some(&span.text),
+            span.tex.as_ref(),
+            link.map(|link| &link.target),
+            link.and_then(|link| link.title.as_ref()),
+        ];
+        if texts.into_iter().flatten().any(|t| t.contains(stand_in)) {
+            out.push(span.source.start.offset..span.source.end.offset);
+        }
+        left_in_spans(&span.children, stand_in, out);
+    }
 }
 
 /// What the containers of a block put before each of its lines.
@@ -337,10 +466,10 @@ pub(crate) fn of_fence(ctx: &Ctx<'_>, node: Node<'_>, source: Range<usize>) -> V
             None => start,
         };
         if let Some(source) = break_from {
-            leaves.push(Leaf { source, text: None });
+            leaves.push(Written { source, text: None });
         }
         if start < end {
-            leaves.push(Leaf {
+            leaves.push(Written {
                 source: start..end,
                 text: Some(s[start..end].to_string()),
             });
@@ -354,6 +483,7 @@ pub(crate) fn of_fence(ctx: &Ctx<'_>, node: Node<'_>, source: Range<usize>) -> V
 /// what is before them, and an escaped bar in a table as a bar.
 struct Text {
     text: String,
+    leaf: Leaf,
     /// Whether link definitions can be in it.
     can_define: bool,
     /// Offsets in `text` and what they are in the file, where the difference
@@ -391,6 +521,7 @@ impl Text {
         };
         let mut out = Text {
             text: String::with_capacity(end - start),
+            leaf: Leaf::of(node),
             can_define,
             places: Vec::new(),
         };
@@ -454,7 +585,7 @@ impl Text {
         let Found { all, tex } = found;
         // Both ends are dollar signs.
         let source = self.place(all.start)..self.place(all.end - 1) + 1;
-        let mut leaves: Vec<Leaf> = Vec::new();
+        let mut leaves: Vec<Written> = Vec::new();
         let mut image = Vec::new();
         let mut start = all.start;
         for line in self.text[all.clone()].split('\n') {
@@ -470,7 +601,7 @@ impl Text {
             if start > all.start {
                 let before = leaves.last().map_or(from, |leaf| leaf.source.end);
                 let ending = lines(s, before..source.end).next();
-                leaves.push(Leaf {
+                leaves.push(Written {
                     source: before..ending.map_or(from, |(_, _, next)| next),
                     text: None,
                 });
@@ -489,12 +620,14 @@ impl Text {
             tex: ctx.written(&self.text[tex.clone()]),
             leaves,
             image,
+            leaf: self.leaf,
+            made: Cell::new(0),
         }
     }
 
     /// The leaves of the text at `range`, which is on one line. A bar that is
     /// escaped is one of its own.
-    fn leaves(&self, ctx: &Ctx<'_>, range: Range<usize>, out: &mut Vec<Leaf>) {
+    fn leaves(&self, ctx: &Ctx<'_>, range: Range<usize>, out: &mut Vec<Written>) {
         let first = self.places.partition_point(|&(at, _)| at <= range.start);
         let cuts = self.places[first..].iter().map(|&(at, _)| at);
         let mut from = range.start;
@@ -506,7 +639,7 @@ impl Text {
                 } else {
                     start + (to - from)
                 };
-                out.push(Leaf {
+                out.push(Written {
                     source: start..end,
                     text: Some(ctx.written(&self.text[from..to])),
                 });
@@ -1101,7 +1234,6 @@ fn address_end(text: &str) -> Option<usize> {
 mod tests {
     use super::*;
     use comrak::Arena;
-    use pathlamp_model::Block;
     use pathlamp_text::TextStore;
     use proptest::prelude::*;
 
@@ -1111,8 +1243,8 @@ mod tests {
         let ctx = Ctx::new(&store);
         let arena = Arena::new();
         let root = comrak::parse_document(&arena, &ctx.read, &crate::options());
-        let formulas = find(&ctx, &ctx.read, root);
-        formulas.into_iter().map(|f| f.source).collect()
+        let formulas = Formulas::find(&ctx, &ctx.read, root);
+        formulas.all.into_iter().map(|f| f.source).collect()
     }
 
     /// The sources of the formulas in the document of `md`, and those of its
@@ -1141,10 +1273,7 @@ mod tests {
         }
         fn in_blocks(blocks: &[Block], out: &mut (Vec<Range<usize>>, Vec<Range<usize>>)) {
             for block in blocks {
-                if matches!(
-                    block.kind,
-                    pathlamp_model::BlockKind::Math { fence: None, .. }
-                ) {
+                if matches!(block.kind, BlockKind::Math { fence: None, .. }) {
                     out.0
                         .push(block.source.start.offset..block.source.end.offset);
                 }
@@ -1213,6 +1342,27 @@ mod tests {
         let (text, tex) = text_and_tex(&doc.blocks);
         assert_eq!(text, ALL);
         assert_eq!(tex, [""; 0]);
+    }
+
+    #[test]
+    fn what_is_left_of_an_image_is_found_wherever_it_is() {
+        for (md, place) in [
+            ("a *b\u{1}*", "b\u{1}"),
+            ("# a\u{1}", "a\u{1}"),
+            ("| a |\n|---|\n| b\u{1} |", "b\u{1}"),
+            ("- a\u{1}", "a\u{1}"),
+            ("b [a](<u\u{1}>)", "[a](<u\u{1}>)"),
+            ("[a](u \"\u{1}\")", "[a](u \"\u{1}\")"),
+            ("```a\u{1}\n```", "```a\u{1}\n```"),
+            ("[^\u{1}]: b", "[^\u{1}]: b"),
+            ("$$x\u{1}$$", "$$x\u{1}$$"),
+        ] {
+            let doc = crate::parse("t.md", TextStore::from_bytes(md.as_bytes()));
+            let mut left = Vec::new();
+            left_in_blocks(&doc.blocks, '\u{1}', &mut left);
+            let first = left.first().map_or("", |place| &md[place.clone()]);
+            assert_eq!(first, place, "{md:?}");
+        }
     }
 
     /// The character that stands for others is none that an entity shows.

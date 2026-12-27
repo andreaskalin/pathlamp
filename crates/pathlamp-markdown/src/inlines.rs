@@ -147,7 +147,7 @@ impl Ctx<'_> {
                         _ => SpanKind::Strike,
                     };
                     if depth >= MAX_SPAN_DEPTH {
-                        Span::new(SpanKind::Text, range, self.plain_text(node))
+                        Span::new(SpanKind::Text, range, self.plain_text(node, true))
                     } else {
                         Span::new(kind, range, "").with_children(self.level(node, range, depth + 1))
                     }
@@ -160,7 +160,7 @@ impl Ctx<'_> {
                         links::link(raw, &self.written(&l.url), "")
                     };
                     if depth >= MAX_SPAN_DEPTH {
-                        Span::new(SpanKind::Text, range, self.plain_text(node))
+                        Span::new(SpanKind::Text, range, self.plain_text(node, true))
                     } else {
                         Span::new(SpanKind::Link, range, "")
                             .with_children(self.level(node, range, depth + 1))
@@ -168,7 +168,8 @@ impl Ctx<'_> {
                     }
                 }
                 NodeValue::Image(l) => {
-                    let alt = self.plain_text(node);
+                    // Its formulas are counted once, in the children.
+                    let alt = self.plain_text(node, depth >= MAX_SPAN_DEPTH);
                     let link = links::image(&self.unescaped(&l.url), &alt);
                     let children = if depth < MAX_SPAN_DEPTH {
                         leaves(self.level(node, range, depth + 1))
@@ -199,6 +200,7 @@ impl Ctx<'_> {
 
     /// The span of `formula`.
     fn formula(&self, range: Range, formula: &Formula) -> Span {
+        formula.count();
         let mut span = Span::new(SpanKind::Math, range, "")
             .with_class("math.inline")
             .with_children(formula.spans(self));
@@ -231,8 +233,8 @@ impl Ctx<'_> {
                 .unwrap_or(text);
         }
         let (mut from, end) = (range.start.offset, range.end.offset);
-        let first = self.formulas.partition_point(|f| f.source.start < from);
-        let formulas = self.formulas[first..].iter();
+        let first = self.formulas.all.partition_point(|f| f.source.start < from);
+        let formulas = self.formulas.all[first..].iter();
         for formula in formulas.take_while(|f| f.source.start < end) {
             let (image, _) = formula.first_and_last();
             let before = &self.read[from..formula.source.start];
@@ -301,7 +303,8 @@ impl Ctx<'_> {
 
     /// The plain text below `node`: text and code literals, breaks as `"\n"`,
     /// inline HTML literally.
-    fn plain_text(&self, node: Node<'_>) -> String {
+    /// `counts` says whether the formulas in it are counted.
+    fn plain_text(&self, node: Node<'_>, counts: bool) -> String {
         let mut out = String::new();
         let mut open = None;
         // Where the leaves so far end.
@@ -323,7 +326,12 @@ impl Ctx<'_> {
                     let text = self.text_of(n, t);
                     self.pieces(&text, range, &mut open, &mut |piece| match piece {
                         Piece::Text(_, text) => out.push_str(text),
-                        Piece::Formula(_, formula) => out.push_str(&formula.text()),
+                        Piece::Formula(_, formula) => {
+                            if counts {
+                                formula.count();
+                            }
+                            out.push_str(&formula.text());
+                        }
                     });
                 }
                 NodeValue::Code(c) => out.push_str(&self.written(&c.literal)),
