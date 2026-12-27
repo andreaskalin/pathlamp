@@ -1,0 +1,16 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc ed116782f4f2848a4845e6a3f665deed1f3d7c5772e4fe3f4d7b786bfd2c9aa1 # shrinks to tex = "x", block = false
+cc a54384006e8a897f1a1439ba116df71f758f57fe51aaade8f0a4f7e0731882fe # shrinks to tex = "", block = false
+cc cff698cccc2008b5e3d499c4eeb55509d61e1bc990de3a830229491198bbc89c # shrinks to tex = "x", cut = Index(0), word = "x"
+cc a3fcfc7a15fef58771cbe167a05125a44db0ad3d11b6ad5003b466150a08d6aa # shrinks to tex = "A", block = false
+cc 405accbb0a820de651faba65005336f19b931b5b15183d22395429f4f383a438 # shrinks to tex = "{\\frac{\\bm{f}}{b}}", cut = Index(6148914691236517206), word = "x"
+cc 11fed54c8dc59e95c445c046070a47eefa52f8c0cd21afef9c633dc7c3939963 # shrinks to tex = "\\frac\\text{", block = false
+cc ca5bfd1e558e168e95f7846c4873743d4e85c55f9c33bbc5d31cde346dcb9eea # shrinks to tex = "\\mathbf{\\textcolor{red}{x}}", cut = Index(12297829382473034411), word = "#1"
+cc c51d2fa518e34d4aff70fde15e871a761a256bcbf7d47375cc75eb669def4812 # shrinks to tex = "\\begin{pmatrix}\\rule{1em}{1em}&b\\\\c&d\\end{pmatrix}", cut = Index(7747632510958011679), word = "-"
+cc ee0e065a494c4ff7be268eddaa5d1ad8e4abc0f9eea3be9f565ccaea3fd4ac2b # shrinks to tex = "\\frac\\limits\\vphantom^%", block = false
+cc c765ae80d87a714a19d6251d486cbc933a65f02574616a06d77cda938cab3626 # shrinks to tex = "\\begin{array}{c|c}\\hline\\end{array}%", block = false
