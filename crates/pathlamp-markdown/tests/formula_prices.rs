@@ -28,12 +28,20 @@ fn prices_and_variables_hold_no_formula() {
         "$HOME/bin:$PATH",
         "$FOO and $BAR",
         "echo $A$B",
+        "${HOME}/bin:${PATH}",
+        "$(id)-$(date)",
+        "cp $SRC ${DST}",
+        "echo \"$(ls $DIR)\"",
+        // Each dollar sign follows a digit: none of them opens.
+        "5$ to 6$",
+        "5$, 6$ or 7$",
         "$A$B$C$D",
         "\\$x\\$",
         "\\$x$",
         "$x\\$",
         "&#36;x&#36;",
-        // Letters and digits right before and right after.
+        // Letters and digits right before and right after, and what a shell
+        // has after a dollar sign.
         "a$x$",
         "1$x$",
         "é$x$",
@@ -45,6 +53,12 @@ fn prices_and_variables_hold_no_formula() {
         "$$x$$1",
         "a$`x`$",
         "$`x`$a",
+        "$x${y}",
+        "$x$(y)",
+        "$$x$${y}",
+        "$$x$$(y)",
+        "$`x`${y}",
+        "$`x`$(y)",
         // Blanks within.
         "$ x$",
         "$x $",
@@ -102,8 +116,8 @@ fn the_other_marks_of_latex_are_not_read() {
     }
 }
 
-/// A dollar sign that a letter or a digit follows: whatever is around it, it
-/// closes no formula, so there is none.
+/// A dollar sign that a narrow letter, a digit, a brace or a parenthesis
+/// follows: whatever is around it, it closes no formula, so there is none.
 fn money() -> impl Strategy<Value = String> {
     prop_oneof![
         "\\$[0-9]{1,3}(,000|\\.50)?",
@@ -113,7 +127,25 @@ fn money() -> impl Strategy<Value = String> {
         Just("$HOME/bin:$PATH".to_string()),
         Just("\\$5".to_string()),
         Just("$é".to_string()),
-        Just("$日".to_string()),
+        "\\$\\{[A-Z]{1,4}\\}",
+        "\\$\\([a-z]{1,2}\\)",
+        Just("${HOME}/bin:${PATH}".to_string()),
+        Just("$(id)-$(date)".to_string()),
+        Just("\"$(ls $DIR)\"".to_string()),
+    ]
+}
+
+/// A dollar sign that follows a digit: it opens no formula, so there is none
+/// unless another one opens it.
+fn money_after() -> impl Strategy<Value = String> {
+    "[0-9]{1,3}\\$"
+}
+
+/// Ordinary markdown with one of the two in it.
+fn pieces() -> impl Strategy<Value = Vec<String>> {
+    prop_oneof![
+        2 => prop::collection::vec(prop_oneof![1 => money(), 2 => markdown()], 0..30),
+        1 => prop::collection::vec(prop_oneof![1 => money_after(), 2 => markdown()], 0..30),
     ]
 }
 
@@ -194,7 +226,7 @@ proptest! {
 
     #[test]
     fn prices_in_any_markdown_leave_the_document_as_it_was(
-        pieces in prop::collection::vec(prop_oneof![1 => money(), 2 => markdown()], 0..30),
+        pieces in pieces(),
         crlf in any::<bool>(),
     ) {
         let mut md = pieces.concat();

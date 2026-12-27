@@ -17,8 +17,9 @@
 //
 // Where a formula may stand is the rule's own: a dollar sign that opens one
 // takes the first dollar sign after it that is not escaped, and that is no
-// closing one after a space or before a letter or a digit. So a price is
-// written before anything but `$` and a letter or a digit, or a space and `$`.
+// closing one after a space or before a narrow letter, a digit, `{` or `(`.
+// So each formula here has a space before it, or starts with such a letter or
+// digit: no price before it can take its dollar sign.
 
 #![allow(dead_code)]
 
@@ -110,7 +111,7 @@ const MARKED_TEX: [&str; 16] = [
 ];
 
 /// No formula, and nothing a formula could end with.
-const MONEY: [&str; 14] = [
+const MONEY: [&str; 18] = [
     "$5",
     "$1,000",
     "$3.50,",
@@ -125,6 +126,10 @@ const MONEY: [&str; 14] = [
     "\\$5",
     "&#36;x&#36;",
     "$*x*",
+    "${HOME}/bin:${PATH}",
+    "$(id)-$(date)",
+    "${A}",
+    "\"$(ls $HOME)\"",
 ];
 
 /// Ordinary markdown, some of it with dollar signs that are none of ours.
@@ -152,7 +157,7 @@ const ORDINARY: [&str; 20] = [
 ];
 
 /// What is around a formula, before and after it.
-const AROUND: [(&str, &str); 10] = [
+const AROUND: [(&str, &str); 12] = [
     ("", ""),
     ("", ""),
     ("", ","),
@@ -163,6 +168,8 @@ const AROUND: [(&str, &str); 10] = [
     ("[", "](u)"),
     ("*b **", "** c*"),
     ("-", "."),
+    ("变量", "是"),
+    ("값", "는 *b*"),
 ];
 
 #[derive(Debug, Clone)]
