@@ -204,8 +204,10 @@ Document
   (`text`, `break`), the span's `children` or the block's `spans`: nothing within a
   formula is markdown. An opening dollar sign does not follow a letter or a digit, and a
   closing one is not followed by a letter, a digit, `{` or `(`, so that prices and
-  shell variables are none; a letter two cells wide does not count, since Chinese,
-  Japanese and Korean set no space there. What fails that is ordinary text, as is
+  shell variables are none; a letter or a digit two cells wide does not count,
+  since Chinese, Japanese and Korean set no space there. What stands beside a sign
+  is a whole grapheme, a letter with its marks. A `$$…$$` with something beside it
+  has no blank after its opening sign nor before its closing one (`kill $$ and $$`). What fails that is ordinary text, as is
   any formula in code. Layout shows a formula that is not drawn as it is written.
 - **Spans nest.** `emphasis`, `strong`, `strike`, `link` and `image` are
   containers: their `children` hold the spans inside them and their
