@@ -1,6 +1,6 @@
 # Notes of milestone 6: diagrams, mathematics and images
 
-## Where the work is (2026-12-27, 08:31 UTC)
+## Where the work is (2026-12-27, 09:36 UTC)
 
 Written so that a fresh session can go on from here.
 
@@ -15,34 +15,40 @@ picture-output (not called by the viewer yet), mermaid-diagrams,
 markdown-as-written, format-choice-kept, diagram-arrows, mermaid-copy,
 mermaid-source, markdown-source-colours, formulas-in-the-model.
 
-**In progress: tex-colours** (3 pts), `../pathlamp-wt/tex-colours`. The contract and the tests are in
-(four red commits, `4fb1e48d` to `7f02fc22`; their `red` runs in `../pathlamp-wt/tex-red`, a worktree
-to delete afterwards); since 08:23 an opus implementer. Settled: the highlighter gets the formula's own
-opening sign before the TeX, since LaTeX's syntax reads it as text otherwise. Then the diff, an opus
-review, `main` merged in, `ci`.
+**The order now** (agreed with the orchestrating session, since the machine was overloaded, 156 on 32 CPUs):
+the patch and parser-panic-ends-nothing first, then deep-line-costs-little, then tex-colours and
+pictures-in-the-viewer. At most two agents that build at a time, each with `-j 6`, 6 test threads and one
+cargo command at a time; no conclusion from a test of time under load.
 
-**In progress: pictures-in-the-viewer** (5 pts), `../pathlamp-wt/pictures-view`. `red` 11 of 11. The opus
-review says merge and found no change in a viewer without pictures; kitty and zellij were looked at. It
-found three faults in sending, which an opus agent mends since 08:08, each with a red test: a signal from
-outside waits up to 8 s while a large picture is sent to a slow terminal; a terminal left with
-`O_NONBLOCK` ends the viewer; a virtual client with a picture spins. Then: the diff, a second look at the
-first mend (a lock), `red` for the new ones, `main` merged in, `ci`, **stress** with a time limit, merge.
+**In progress for the patch 0.2.1:** branch `patch-021-markdown` in `../pathlamp-wt/patch-021`, tip
+`2c2a56c1`, from `release-0.2.1` (`f47b48d3`), which belongs to the orchestrating session. Implemented, the
+diff read. A table of very many missing cells: 94c044d9 and 57341b9b from `main`, and a limit of 500,000
+missing cells for a document; the table past it is text, with a notice. At most 16 marks of containers on a
+line: with 32, files of 1 MB ran out of 8 GB in 22 of 156 runs, with 16 in none. `622897a6` and `ef158adb`
+do not compile alone (`65488c8a` repairs them); neither is a red commit. Since 09:34 the `red` of its twelve
+commits (`../pathlamp-wt/patch-red`) and an opus review (`../pathlamp-wt/patch-review`, `-base`). Then the
+orchestrating session joins it, takes e4c0acec (CSV) itself and runs the `ci`. 300 kB of very short lines take
+1 GB in 0.2.x and 184 MB in `main`: no story, and the notice does not claim it.
 
 **In progress: parser-panic-ends-nothing** (3 pts, release 5, done by this session),
-`../pathlamp-wt/parser-net`, at `1814c000` with `main` merged in, formulas-in-the-model included.
-Implemented, the diff read, `red` 10 of 10, 60 million random texts without a failure; since 08:26 an
-opus review (`../pathlamp-wt/parser-review` and `-main`). Then mends, `ci`, merge. After it
-**deep-line-costs-little** (release 5). Both come before any push of `main`.
+`../pathlamp-wt/parser-net`, at `1814c000` with `main` merged in. `red` 10 of 10. The opus review says merge;
+since 09:25 its implementer mends four findings: formulas and emphasis read a stand-in as a letter; the older
+"never panics" tests must look at `parse_failed`; the message is lost behind an open prompt; it stays after
+`ctl nav.back`. Then `red` for the new ones, `ci`, merge. After it **deep-line-costs-little** (release 5).
+Both come before any push of `main`.
 
-**In progress for the patch 0.2.1:** branch `patch-021-markdown` in `../pathlamp-wt/patch-021`, from
-`release-0.2.1` (`f47b48d3`), which itself belongs to the orchestrating session; that session runs the
-`ci` of the patch. (1) A small table with a wide header takes gigabytes: 94c044d9 (markdown) and 57341b9b
-(layout) are taken over from `main`; e4c0acec, the same in CSV files, is left to that session. And a limit
-of 500,000 missing cells for a document before the parser sees it, since comrak 0.55's own tree takes most.
-(2) A long line of `>`: a limit on the marks of containers on a line, 32 if time and memory allow, else 16;
-the rest is text. The new fact is not in `doc.info`. The tests are in (13 commits, `d33705b5` to
-`b988465d`); since 07:36 an opus implementer. Then an opus review, `red`, and that session takes the branch.
-0.2.0 has no panic in its parser, so the net is not needed there.
+**Paused: tex-colours** (3 pts), `../pathlamp-wt/tex-colours`. Contract, tests (`red` 4 of 4) and an opus
+implementer who waits to be woken. The highlighter gets the formula's own opening sign before the TeX. Then
+the diff, an opus review, `main` merged in, `ci`.
+
+**Paused: pictures-in-the-viewer** (5 pts), `../pathlamp-wt/pictures-view`, tip `2b6fc4d0`. `red` 11 of 11, the
+opus review says merge, its three findings are mended and that diff is read: a signal from outside waits for
+one chunk of a picture (6.5 s before, 0.4 s now), a terminal left with `O_NONBLOCK` is waited for, a virtual
+client does not spin. Left: the suites of pathlamp-term and -platform; ten times the PTY tests (`pictures`,
+`lifecycle`, `suspend`, `cell_size_after_suspend`, `answers_at_the_end`, `alternate_screen`, `picture_output`);
+an opus look at the lock (`Wish`, `lock_to_send`), and at four of 120 random moments that failed at a load of
+200, the alternate screen never entered, a slow start being the likely and unproven cause; `red` for `a96f2896`,
+`5ba01687` and `fd822813`; `main` merged in, `ci`, **stress** with a time limit, merge.
 
 **No test may reach a real pane.** Claude's shells run in Andreas's zellij and have its variables. On
 2026-12-26 and 27 random walks of two reviews pressed `S`, the send key, and pasted test text into at least one
