@@ -1672,7 +1672,14 @@ impl ViewState {
         self.pictures = Some(std::sync::Arc::new(of));
     }
 
-    /// The rooms of the document in the document area.
+    /// The picture there is of the drawing `id` of the document in the
+    /// document area.
+    pub(crate) fn picture_of(&self, id: &pathlamp_layout::DrawnId) -> Option<Picture> {
+        self.pictures.as_ref()?(&*self.area.document_shown()?, id)
+    }
+
+    /// The rooms the document in the document area was given
+    /// ([`ViewState::set_rooms`]).
     #[doc(hidden)]
     pub fn rooms(&self) -> &[Room] {
         let (of, rooms) = &self.rooms;
@@ -3233,8 +3240,11 @@ fn render_body(view: &ViewState, size: Size) -> Screen {
     };
     crate::pane::draw(view, &mut screen.buffer, rows);
     let text = Rect::new(left, 0, size.width.saturating_sub(left), rows);
-    let shown_rooms = if record.is_none() { view.rooms() } else { &[] };
-    let rooms = Rooms::new(shown_rooms, text);
+    let shown_rooms = match &record {
+        Some(_) => Vec::new(),
+        None => view.rooms_on_screen(rows, text.width.into()),
+    };
+    let rooms = Rooms::new(&shown_rooms, text);
     for y in 0..rows {
         rooms.mark(&mut screen.buffer, (0, 0), y, 0..size.width);
     }
