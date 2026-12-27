@@ -168,28 +168,34 @@ impl DocView {
 
 impl ViewState {
     /// Scrolls the active view, of `rows` rows, sideways to `hit`, which it
-    /// has gone to, if it is not seen. Whether it did.
-    pub(crate) fn bring_into_view(&mut self, hit: Hit, rows: usize) -> bool {
+    /// has gone to, if it is not seen.
+    pub(crate) fn bring_into_view(&mut self, hit: Hit, rows: usize) {
         // The directory pane fits each name in its row.
         if self.dir_shown() {
-            return false;
+            return;
         }
-        let shown = self.active();
-        let scroll = shown.hscroll;
-        let columns = shown.columns_of_hit(hit, rows);
-        let to = columns.map_or(scroll, |columns| columns.scroll_to(scroll));
-        if to == scroll {
-            return false;
-        }
-        let chopped = shown.chops();
-        self.scroll_sideways(to);
-        let shown = self.active_mut();
-        // A search leaves the place that was held.
-        shown.held = None;
-        if shown.chops() != chopped {
+        // Lines that are chopped for the scroll, or wrap again at the left
+        // edge, have the hit in other columns: it is looked for there once
+        // more.
+        for _ in 0..2 {
+            let shown = self.active();
+            let Some(columns) = shown.columns_of_hit(hit, rows) else {
+                return;
+            };
+            let (scroll, chopped) = (shown.hscroll, shown.chops());
+            let to = columns.scroll_to(scroll);
+            if to == scroll {
+                return;
+            }
+            self.scroll_sideways(to);
+            let shown = self.active_mut();
+            // A search leaves the place that was held.
+            shown.held = None;
+            if shown.chops() == chopped {
+                return;
+            }
             shown.reveal_row_of(hit, rows);
         }
-        true
     }
 }
 
