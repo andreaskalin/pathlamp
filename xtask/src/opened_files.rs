@@ -202,6 +202,93 @@ mod tests {
         }
     }
 
+    #[test]
+    fn what_opens_a_file_in_another_way_is_found() {
+        for line in [
+            "let file = OpenOptions::default().read(true).open(path)?;",
+            "let file = File::open_buffered(path)?;",
+            "std::fs::copy(from, to)?;",
+            "fs::copy(from, to)?;",
+        ] {
+            assert_found(line);
+        }
+    }
+
+    /// Whoever imports it, and however far it is seen.
+    #[test]
+    fn a_reader_imported_with_a_visibility_is_found() {
+        for line in [
+            "pub use std::fs::{read, metadata};",
+            "pub(crate) use std::fs::{read};",
+            "pub(super) use std::fs::{metadata, read_to_string};",
+            "pub(in crate::a) use std::fs::{read};",
+            "use std::{fs::{copy, metadata}, io};",
+        ] {
+            assert_found(line);
+        }
+    }
+
+    /// `text`, a file of its own, fails the check, which names the file.
+    #[track_caller]
+    fn assert_file_found(text: &str) {
+        let error = check_text(text).expect_err(text);
+        assert!(error.contains(&format!("{FILE}:")), "{text}: {error}");
+    }
+
+    #[test]
+    fn a_reader_in_a_list_over_several_lines_is_found() {
+        for text in [
+            "use std::fs::{\n    metadata,\n    read,\n};\n",
+            "use std::{\n    fs::{File, read_to_string},\n    io,\n};\n",
+            "pub(crate) use std::{\n    fs::{\n        metadata,\n        copy,\n    },\n    io,\n};\n",
+        ] {
+            assert_file_found(text);
+        }
+    }
+
+    /// After such an import a call does not say what it calls, so the
+    /// import is what is found, or the call: one of them.
+    #[test]
+    fn what_opens_files_under_another_name_is_found() {
+        for (import, call) in [
+            ("use std::fs as files;", "files::read(path)"),
+            ("use std::fs::{self as files};", "files::read(path)"),
+            ("use std::{fs as files, io};", "files::read(path)"),
+            ("use std::fs::File as Opened;", "Opened::open(path)"),
+            (
+                "use std::fs::{File as Opened, Metadata};",
+                "Opened::open(path)",
+            ),
+            (
+                "use std::fs::OpenOptions as How;",
+                "How::new().read(true).open(path)",
+            ),
+            ("use std::fs::read as bytes_of;", "bytes_of(path)"),
+        ] {
+            assert_file_found(&format!("{import}\nfn a() {{\n    {call};\n}}\n"));
+        }
+        assert_file_found(
+            "use std::fs::{\n    File as Opened,\n    Metadata,\n};\nfn a() {\n    Opened::open(path);\n}\n",
+        );
+    }
+
+    /// The helper asked for as much as there is: a file has no limit then.
+    #[test]
+    fn the_helper_without_a_limit_is_found() {
+        for line in [
+            "let bytes = regular::read(path, u64::MAX).ok()?;",
+            "let bytes = regular::read(&dir.join(name), u64::MAX)?;",
+            "let bytes = regular::read_within(path, u64::MAX, &patience)?;",
+            "let bytes = pathlamp_platform::regular::read(path, u64::MAX)?;",
+            "let bytes = regular::read(path, std::u64::MAX)?;",
+        ] {
+            assert_found(line);
+        }
+        assert_file_found(
+            "fn a() {\n    let bytes = regular::read(\n        &dir.join(name),\n        u64::MAX,\n    )?;\n}\n",
+        );
+    }
+
     /// The libraries that open files by themselves.
     #[test]
     fn a_library_that_opens_files_is_found() {
@@ -285,6 +372,21 @@ mod tests {
                         fs::metadata(dir);\n    \
                         file.read_to_string(&mut text);\n    \
                         set.add(dir.join(\"a\"));\n\
+                    }\n";
+        assert_eq!(check_text(text), Ok(()));
+    }
+
+    #[test]
+    fn guard_imports_and_limits_that_open_no_file_pass() {
+        let text = "use std::fs::{\n    self,\n    File,\n    Metadata,\n};\n\
+                    pub(crate) use std::fs::{DirEntry, Metadata as Known};\n\
+                    use std::io::{\n    self,\n    Read as _,\n    copy,\n};\n\
+                    use crate::list::{\n    read,\n    copy,\n};\n\
+                    fn a(path: &Path) {\n    \
+                        let bytes = regular::read(path, LARGEST)?;\n    \
+                        let none = u64::MAX;\n    \
+                        let options = Options::default();\n    \
+                        io::copy(&mut from, &mut to)?;\n\
                     }\n";
         assert_eq!(check_text(text), Ok(()));
     }
