@@ -533,6 +533,11 @@ fn changed_files(root: &Path, sha: &str) -> Result<Vec<Change>, String> {
     Ok(changes)
 }
 
+/// What the doc tests printed about the first one that does not compile.
+fn broken_doc_test(_output: &str) -> Option<&str> {
+    None
+}
+
 /// Names from the `test <name> ... FAILED` lines of libtest output.
 fn failed_tests(stdout: &str) -> Vec<String> {
     stdout
@@ -582,5 +587,15 @@ mod tests {
             target_args(&targets).join(" "),
             "--bench timed --bin tool --example shown --lib --test one"
         );
+    }
+
+    #[test]
+    fn the_block_of_a_doc_test_that_does_not_compile_is_picked_out() {
+        let failed = "---- a.rs - b (line 6) stdout ----\nTest executable failed.\n\n";
+        let broken = "---- a.rs - a (line 1) stdout ----\nerror[E0425]: no\n\
+                      Couldn't compile the test.";
+        let output = format!("failures:\n\n{failed}{broken}\n\nfailures:\n");
+        assert_eq!(broken_doc_test(&output), Some(broken));
+        assert_eq!(broken_doc_test(failed), None);
     }
 }
