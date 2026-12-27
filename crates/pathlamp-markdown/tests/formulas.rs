@@ -76,7 +76,6 @@ fn one_dollar_sign_on_each_side_is_a_span() {
 fn two_dollar_signs_with_something_beside_them_are_a_span() {
     span("a $$x^2$$", "$$x^2$$", "x^2");
     span("$$x^2$$.", "$$x^2$$", "x^2");
-    span("a $$ x $$ b", "$$ x $$", "x");
 }
 
 #[test]
@@ -311,6 +310,31 @@ fn a_letter_two_cells_wide_can_stand_right_beside_a_formula() {
     span("$x$日", "$x$", "x");
     // No price by the rule: outside the two dollar signs stands nothing.
     span("$日 and 5$", "$日 and 5$", "日 and 5");
+}
+
+/// What stands beside a dollar sign is a whole grapheme, a letter with its
+/// marks, and a digit counts as a letter does.
+#[test]
+fn a_wide_letter_in_parts_and_a_wide_digit_can_stand_beside_a_formula() {
+    let korean = "\u{1100}\u{1161}\u{11b9}";
+    let kana = "か\u{3099}";
+    for beside in [korean, kana, "１"] {
+        assert_eq!(width_of(beside, WidthOptions::default()), 2);
+        for source in ["$x$", "$$x$$", "$`x`$"] {
+            span(&format!("a {beside}{source} b"), source, "x");
+            span(&format!("a {source}{beside} b"), source, "x");
+        }
+    }
+}
+
+/// Within a line two dollar signs are also a shell's process number.
+#[test]
+fn a_display_formula_has_blanks_at_its_ends_only_alone_in_its_paragraph() {
+    span("a $$x$$ b", "$$x$$", "x");
+    span("kill $$ and $$x + y$$", "$$x + y$$", "x + y");
+    block("$$ x $$", "$$ x $$", "x");
+    block("a\n\n$$ x +\ny $$\n\nb", "$$ x +\ny $$", "x +\ny");
+    block("> $$\n> x\n> $$", "$$\n> x\n> $$", "x");
 }
 
 /// A brace or a parenthesis only keeps the dollar sign before it from closing.
