@@ -40,7 +40,7 @@ pane, press Ctrl-Z and quit, and nothing is left on the screen.
 * [x] [The arrows of a diagram look like arrows](milestone-6-diagrams-maths-images/diagram-arrows.md) — 2 pts (Andreas, 2026-12-26)
 * [x] [Markdown can be seen as it is written](milestone-6-diagrams-maths-images/markdown-as-written.md) — 7 pts (Andreas, 2026-12-26)
 * [x] [A data file stays as it was shown when I come back](milestone-6-diagrams-maths-images/format-choice-kept.md) — 2 pts (Andreas, 2026-12-26)
-* [ ] [Copying a drawing copies its source](milestone-6-diagrams-maths-images/mermaid-copy.md) — 3 pts
+* [x] [Copying a drawing copies its source](milestone-6-diagrams-maths-images/mermaid-copy.md) — 3 pts
 * [ ] [Drawing a block hides nothing from search](milestone-6-diagrams-maths-images/mermaid-source.md) — 5 pts
 * [ ] [Markdown as written has its colours](milestone-6-diagrams-maths-images/markdown-source-colours.md) — 3 pts
 * [x] [pathlamp knows whether the terminal shows pictures](milestone-6-diagrams-maths-images/picture-capability.md) — 3 pts
