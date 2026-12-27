@@ -325,9 +325,9 @@ impl Options {
         options.register(
             "view.draw",
             true,
-            "Draw the diagram of a `mermaid` code block in a markdown file as \
-             text, in the block's frame. The source is shown until the \
-             drawing is ready, and for a diagram that cannot be drawn. false \
+            "Draw the diagrams of a markdown file as text, and its formulas as \
+             pictures where the terminal can show them. The source is shown \
+             until a drawing is ready, and for what cannot be drawn. false \
              always shows the source and starts no drawing.",
         );
         options.register(
