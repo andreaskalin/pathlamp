@@ -20,12 +20,15 @@ so that a file of the project's cannot hold my question, or leave a git behind.
     on a slow disk, since every read that ends is followed by work; one that waits for a pipe gets none. pathlamp-platform
     reads it for the program that was started (Linux: `/proc`; macOS: the system's call for it). Where the system does not
     tell, there is no such limit; Windows has no pipes in a directory.
+  * **A git that has a child running is not cut off:** the project names no program, so it is one of the reader's own (Git LFS, a
+    filter). The time counts from its end. The time on the processor is that of all threads of git, in nanoseconds
+    (`/proc/<pid>/task/*/schedstat`): the ticks of `stat` show nothing for a git that has worked for 2 ms.
   * The error is 1005, `git.timeout`: it says how long git was waited for, and that a file of the project may be a pipe. Beforehand
     nothing is looked for: git reads `.gitattributes` and `.gitignore` in every directory.
   * **The change marks** say nothing, as with their other errors, and do not ask about that work tree again until a git
     command of the reader's has succeeded there.
-  * **When pathlamp ends** by `q`, SIGTERM or SIGHUP, in the viewer, `serve` and `run`, it ends the groups of the gits that still run,
-    without waiting for them. SIGKILL is not covered. The reader's own user commands are as before.
+  * **When pathlamp ends** by `q`, `session.close`, the end of a batch, SIGTERM, SIGHUP or, in `run`, SIGINT, in the viewer, `serve` and `run`, it ends the groups of the gits that still run,
+    without waiting for them, and starts no other. SIGKILL is not covered. The reader's own user commands are as before.
   * The limits are given to the runner, so that the tests need not wait for them.
 
 ## Acceptance criteria
