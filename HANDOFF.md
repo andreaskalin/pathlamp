@@ -49,7 +49,8 @@ history, `main` merged in, `red` and full `ci`, merge, "Verified" paragraph, pus
   * A mutation test of pathlamp-term runs in `mutants`: `untracked/mutants-2026-12-27-term/run.sh`, 14 parts, `progress.txt`; make a file
     `stop` there before a `ci` or a series of `red`, wait for the part to end, and start it again after.
   * `pipes` (process-substitution-opens): **done**, reviewed, mended and read. Left: `red` (b5daf330 48c07dda f58c98b8 6fb07733 c5606ea6
-    483ff33c 97a499e9 3c6204c0 190aa458 ff9793cc 46988df6 ba71f9c9), `main` merged in, `ci` (with the security story), merge.
+    483ff33c 97a499e9 3c6204c0 190aa458 ff9793cc 46988df6 ba71f9c9), `ci` (with the security story), merge; `main` is merged in (3d4c6710).
+  * `red-helper` (red-and-a-new-helper-file): a test writer is at work.
   * No report from an agent? See `git log` and `git status` in its worktree, and start a new one on the story file.
 * **Ready to do, release 5:** **project-files-looked-at-first** (security, see above; on top of `pipes`; worktree `project-files`, an
   opus implementer is at work; what a 0.2.1 takes are its first commits, in pathlamp-platform and pathlamp-fs); large tables, in this order: plain-cell-costs-little, wide-cell-beside-many-columns, large-file-parsed-beside-the-loop (a contract to settle);
@@ -59,7 +60,7 @@ history, `main` merged in, `red` and full `ci`, merge, "Verified" paragraph, pus
   lower-screen-keeps-cursor, blank-last-line-after-reload,
   heading-letter-over-reload, prompt-over-several-reloads, long-line-reload-cost, click-keeps-the-view,
   undrawn-match-in-a-tall-row, empty-list-asks-its-project, history-pane-current-line, command-line-history-kept, tmux-buffer-left-behind, tab-selects-what-is-seen,
-  copy-ends-with-the-whole-pair, record-leftovers, red-and-a-new-helper-file, page-down-in-a-large-markdown, switch-keeps-the-screen, prompt-over-a-record and filter-key-in-vi (last).
+  copy-ends-with-the-whole-pair, record-leftovers, page-down-in-a-large-markdown, switch-keeps-the-screen, prompt-over-a-record and filter-key-in-vi (last).
 * **Waiting for CI runs:** long-line-budgets-on-runners (five in a row, from the first run on
   `main` after 2026-12-25); tags-hostile-on-runners (five in a row, from run 51637303209); daily-ci-only-after-a-change (one full run, one skipped); continued-without-a-stop (a look in zellij: Andreas);
   stdin-pipe-test-macos (one on an arm64 Mac).
