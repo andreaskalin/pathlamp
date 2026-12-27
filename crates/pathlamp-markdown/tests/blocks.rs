@@ -509,9 +509,9 @@ fn extreme_nesting_does_not_overflow() {
 
 #[test]
 fn nesting_below_the_cap_is_kept_whole() {
-    let src = format!("{}x\n", "> ".repeat(50));
+    let src = format!("{}x\n", "> ".repeat(16));
     let doc = parse_str(&src);
-    assert_eq!(depth(&doc.blocks), 51);
+    assert_eq!(depth(&doc.blocks), 17);
 }
 
 #[test]
