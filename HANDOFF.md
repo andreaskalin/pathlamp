@@ -11,10 +11,18 @@ far ahead of it: the journal of 12-26 has what. The last full `ci`
 passed at `b3a01290`, which is `main` but for `plan/`. The branch
 `file-links` is old and stays unmerged (windows-file-links waits for Andreas, P115).
 
-**DO NOT PUSH ANYTHING (from 2026-12-27, 01:10) until Andreas has answered**, neither `main` nor a 0.2.1 branch: a security
-fault of the published 0.2.0 (story project-files-looked-at-first) is described in the plan and in its mend. Asked through
-the orchestrating session: a 0.2.1 from the tag with only that mend? To prepare for it, all local: the mend on `main`, a branch
-`release-0.2.1` from `v0.2.0`, a full `ci` on it, and the exact steps for Andreas to publish. No tag, no publishing.
+**DO NOT PUSH ANYTHING (from 2026-12-27, 01:10) until Andreas has answered**, neither `main` nor a 0.2.1 branch: the plan and the
+mends describe security faults of the published 0.2.0. No tag, no publishing, nothing posted. Asked through the orchestrating
+session: a 0.2.1 with the security mends alone? a notice with it (draft: `untracked/security-2026-12-27/notice-draft.md`)? may the
+stray files go (`untracked/stray-state-2026-12-27/`)? The faults and the work, first in the queue, tests first, reviewed again:
+* **git-runs-nothing-of-a-project** (worktree `git-safe`): asked for blame, diff or status, 0.2.0 runs a program that a project's git
+  settings name. A test writer is at work. Workaround for clones: `git config --global safe.bareRepository explicit`.
+* **project-files-looked-at-first** (worktree `project-files`): links to devices are mended and reviewed; what the review found (its
+  "Settled after the review") is with the test writer. `red` proven for the first twelve.
+* **editorconfig-in-bounded-time** (worktree `ec-bounded`, on top of the one above): a test writer is at work.
+* **`release-0.2.1`** (worktree `release-021`, from `v0.2.0`): has the first eight commits and `CHANGELOG.md`. To come: the mends above,
+  e4c0acec, 94c044d9 (by hand) and 57341b9b (tables that take all memory), 3b6f553d; the version, `cargo xtask docs`, a full `ci`,
+  `publish-check`; the exact steps for Andreas. Every probe and test gets a HOME and XDG folders of its own.
 
 **Two sessions work here.** The other one has 0.4; its state is in
 `plan/markdown/milestone-6-diagrams-maths-images/notes.md` (its name may change: see `ListAgents`):
@@ -26,12 +34,8 @@ is pushed from here; who edits `plan/README.md` says so.
 
 **Release notes start with the next release** (Andreas, 2026-12-26): `CHANGELOG.md` and a GitHub release,
 steps 2 and 6 of "A normal release" in `docs/releasing.md`. **Before a release from `main` Andreas publishes
-`pathlamp-draw` by hand**, a new crate; a patch before that is cut from the tag. It may get a section for 0.2.0 too: a viewer on Windows; `E` opens the
-editor (P117); `/` takes a regular expression, and `/^$` finds empty lines; bookmarks and search
-history of 0.1.x on Windows are not found again; a configuration under `HOME\.config` there moves to
-`%APPDATA%\pathlamp`; more file types are refused by `user.open_with` there, and a link or a short
-name to one; links to files are no longer the terminal's there (P115); the fault in 0.1.0 that
-windows-open-runs-nothing mended.
+`pathlamp-draw` by hand**, a new crate; a patch before that is cut from the tag. What a section
+for 0.2.0 may say is in `plan/release/milestone-5-after-0-2/notes.md`.
 
 **Windows and Macs:** tests that need them come from temporary branches on GitHub with one small
 workflow: `untracked/tools/ci-probe` (probe2.sh pushes, probe-wait2.sh reads; `example-*.yml`,
@@ -45,16 +49,14 @@ history, `main` merged in, `red` and full `ci`, merge, "Verified" paragraph, pus
 * **Phases 1 to 4 (0.2) are closed.** Phase 5 (0.3) has release 4 (installing without cargo), release 5
   (after 0.2.0; **new findings go there**) and term 6 (platforms) open.
 * **In progress, worktrees in `../pathlamp-wt/`:**
-  * `large-tables` (large-tables-open): an opus implementer is at work; then an opus review (it changes the view), `red` (f533d299 22e25331
-    ea914937 and its own), `ci`.
+  * `large-tables` (large-tables-open): implemented and read, `main` merged in; an opus review is at work. Then mend; take the old `pieces` out of
+    pathlamp-layout (only tests use it now); `red` (f533d299 22e25331 ea914937 bde079c3 cf6805b4 f7fbcb94 c1668719), `ci`, merge.
   * A mutation test of pathlamp-term runs in `mutants`: `untracked/mutants-2026-12-27-term/run.sh`, 14 parts, `progress.txt`; make a file
     `stop` there before a `ci` or a series of `red`, wait for the part to end, and start it again after.
-  * `pipes` (process-substitution-opens): **done**, reviewed, mended and read, `main` merged in (3d4c6710). Left: `red` (ff9793cc
-    46988df6 ba71f9c9; nine others are proven), `ci` (with the security story), merge.
-  * `red-helper` (red-and-a-new-helper-file): **done** and read; left: `red` (397fc65c bb6db0e2 d16c5625 d2aac536 89187166), a `ci` with others, merge.
+  * `batch` (branch batch-four): process-substitution-opens (reviewed, mended) and red-and-a-new-helper-file, both done, read, `red` proven.
+    `ci`, merge; it need not wait for the security stories.
   * No report from an agent? See `git log` and `git status` in its worktree, and start a new one on the story file.
-* **Ready to do, release 5:** **project-files-looked-at-first** (security, see above; on top of `pipes`; worktree `project-files`, an
-  opus implementer is at work; what a 0.2.1 takes are its first commits, in pathlamp-platform and pathlamp-fs); large tables, in this order: plain-cell-costs-little, wide-cell-beside-many-columns, document-shared-with-the-view, large-file-parsed-beside-the-loop (contracts to settle), code-spans-after-an-open-one;
+* **Ready to do, release 5:** large tables, in this order: plain-cell-costs-little, wide-cell-beside-many-columns, document-shared-with-the-view, large-file-parsed-beside-the-loop (contracts to settle), code-spans-after-an-open-one;
   long-list-measured, two-letter-hint-cut,
   blank-past-column-65535 (probably mended by wrap-off-in-results: test it),
   code-span-places-crlf, back-to-the-row-in-a-changed-file,
