@@ -546,7 +546,7 @@ impl Session {
     /// command API.
     #[doc(hidden)]
     pub fn search_trail(&self) -> SearchTrail {
-        SearchTrail::default()
+        self.open().search_trail()
     }
 
     /// Puts the location at [`Session::search_location`], as a key typed

@@ -29,12 +29,13 @@ fn after(session: &mut Session, method: &str, params: Value) -> (SearchTrail, bo
 
 #[test]
 fn every_move_to_a_match_is_told_from_any_other_move() {
-    let (mut session, _dir) = session();
+    let (mut session, dir) = session();
     let session = &mut session;
+    let there = json!({"path": dir.path().join("a.txt"), "line": 2});
     assert_eq!(session.search_trail().led, None);
     let is_led = [
         ("search.start", json!({"pattern": "two"}), true),
-        ("nav.goto", json!({"line": 2}), false),
+        ("nav.goto", there, false),
         ("search.update", json!({"pattern": "one"}), true),
         ("search.update", json!({"pattern": "nowhere"}), false),
         ("search.update", json!({"pattern": "two"}), true),

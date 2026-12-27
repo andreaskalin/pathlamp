@@ -181,6 +181,9 @@ impl Open {
             None => stale.then(|| live.session.query().clone()),
         };
         if let Some(query) = of {
+            if query != *live.session.query() {
+                self.trail.patterns += 1;
+            }
             live.session = Session::new(query, live.session.direction(), found.current);
         }
         if !typed {
@@ -192,6 +195,38 @@ impl Open {
         }
         let location = live.location();
         self.follow_search(location);
+    }
+
+    /// What the searches have done.
+    pub(crate) fn search_trail(&self) -> SearchTrail {
+        let begun = self.trail.begun.filter(|_| self.search.is_some());
+        SearchTrail {
+            begun,
+            ..self.trail
+        }
+    }
+
+    /// `search`, which begins, is the one in progress.
+    pub(crate) fn begin_search(&mut self, search: LiveSearch) {
+        self.trail.begun = Some(self.trail.begun.unwrap_or(0) + 1);
+        self.set_search(search);
+    }
+
+    /// A search has moved the location, last, to a match.
+    pub(crate) fn led_to_match(&mut self) {
+        self.trail.led = Some(self.moved);
+    }
+
+    /// A search was given up, and the location is where it began.
+    pub(crate) fn gave_up_search(&mut self) {
+        self.trail.aborts += 1;
+    }
+
+    /// `search.clear`.
+    pub(crate) fn clear_search(&mut self) {
+        self.trail.clears += 1;
+        self.trail.led = None;
+        self.highlight(false);
     }
 
     /// Moves the cursor to `location`, where the search in progress is, for
