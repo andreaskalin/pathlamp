@@ -131,17 +131,17 @@ impl Unit {
         }
     }
 
-    /// Whether the unit is one cell from one byte of source, so that it
-    /// can be part of a linear stretch.
+    /// Whether the unit is a cell for each byte of source, so that it is a
+    /// linear stretch or can be part of one.
     fn is_linear(&self) -> bool {
-        self.width == 1 && self.source.as_ref().is_some_and(|s| s.len() == 1)
+        self.linear || self.width == 1 && self.source.as_ref().is_some_and(|s| s.len() == 1)
     }
 
     /// Whether `next`, the unit after this one on its line, continues it
     /// as a linear stretch: both map linearly and `next` starts where
     /// this one ends, in cells and in source.
     fn continued_by(&self, next: &Unit) -> bool {
-        (self.linear || self.is_linear())
+        self.is_linear()
             && next.is_linear()
             && self.col + self.width == next.col
             && self.source.as_ref().map(|s| s.end) == next.source.as_ref().map(|s| s.start)
@@ -154,7 +154,7 @@ pub(crate) fn push_unit(units: &mut Vec<Unit>, unit: Unit) {
     if let Some(last) = units.last_mut()
         && last.continued_by(&unit)
     {
-        last.width += 1;
+        last.width += unit.width;
         if let (Some(source), Some(next)) = (last.source.as_mut(), unit.source) {
             source.end = next.end;
         }
