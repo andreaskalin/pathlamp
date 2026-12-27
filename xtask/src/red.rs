@@ -23,7 +23,7 @@ use std::process::{Command, ExitCode};
 
 use crate::chosen::{Change, Choice, Status, choose};
 use crate::tempguard::{self, PrivateTemp};
-use crate::workspace::{Package, packages_in, targets_in, touched_packages, workspace_metadata};
+use crate::workspace::{Package, Target, packages_in, targets_in, touched_packages, workspace_metadata};
 
 const USAGE: &str = "usage: xtask red <range> [--allow-none] [--root <dir>]";
 
@@ -397,6 +397,11 @@ fn chosen_tests(root: &Path, checkout: &Path, sha: &str) -> Result<(Vec<Package>
     Ok((packages, choice))
 }
 
+/// The options of `cargo test` that name `targets`, each once.
+fn target_args(_targets: &[Target]) -> Vec<String> {
+    Vec::new()
+}
+
 /// The cargo command for one step of a check, run in `dir`.
 fn cargo_command(dir: &Path, target: &Path, args: &[&str]) -> Command {
     let mut command = Command::new(crate::cargo_program());
@@ -498,5 +503,29 @@ mod tests {
             .find(|(k, _)| *k == "CARGO_INCREMENTAL")
             .and_then(|(_, v)| v);
         assert_eq!(value, Some(std::ffi::OsStr::new("0")));
+    }
+
+    #[test]
+    fn cargo_is_given_the_name_of_each_target_once() {
+        let targets = [
+            ("a", "a", "lib"),
+            ("b", "b", "proc-macro"),
+            ("a", "one", "test"),
+            ("b", "one", "test"),
+            ("a", "tool", "bin"),
+            ("a", "shown", "example"),
+            ("a", "timed", "bench"),
+        ]
+        .map(|(package, name, kind)| Target {
+            package: package.into(),
+            name: name.into(),
+            kind: kind.into(),
+            src: PathBuf::new(),
+            tested: true,
+        });
+        assert_eq!(
+            target_args(&targets).join(" "),
+            "--bench timed --bin tool --example shown --lib --test one"
+        );
     }
 }
