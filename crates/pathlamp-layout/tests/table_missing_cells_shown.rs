@@ -34,11 +34,12 @@ fn inside(md: &str, first: &str, other: &str) -> String {
 
 #[track_caller]
 fn assert_all_shown(md: &str) {
-    // Joined without what the quote or the list puts before each line, so
-    // that a word cut where a line wraps is still found.
+    // Joined without what the quote or the list puts before each line and the
+    // frame of code around it, as a document with such a table is shown as its
+    // source, so that a word cut where a line wraps is still found.
     let shown: String = texts(&lay(&doc(md)))
         .iter()
-        .map(|line| line.trim_start_matches([' ', '│']))
+        .map(|line| line.trim_matches([' ', '│']))
         .collect();
     let words = (0..N)
         .flat_map(|i| [format!("h{i}."), format!("w{i}.")])
