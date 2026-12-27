@@ -50,6 +50,12 @@ so that nobody can take my computer's memory with a link.
     tried again for up to two seconds, and then the file counts as not to be opened, with an error where one is given.
   * **The message:** at most ten files by name in a session, then one line that says how many more.
 
+* **Settled after the second tests, 2026-12-27:** the ignore files that one walk reads are at most 1 MiB together; what
+  comes after that is left out with the message (20 directories with a file at the limit took 9 to 13 s in a debug
+  build). A walk waits at most two seconds for all leases together. The 16 MiB of a file that says it has no size
+  hold for regular files only: a pipe has the size 0 too. `/proc` files may refuse a read whose length is not
+  a multiple of eight: what is read to see whether there is more is asked for in whole blocks.
+
 ## Acceptance criteria
 
 - [ ] Opening a file, the file finder, a search in the project, a directory list, the outline and the symbols of a
