@@ -21,8 +21,9 @@
 //! **Formulas** are read as LaTeX, each by itself: one that is not finished
 //! changes nothing after it. The highlighter is given the dollar signs before
 //! the TeX, `$$` for a `math` fence, and the signs have no span. Formulas with
-//! no code between them are published together, up to [`FORMULAS_IN_CHUNK`], so
-//! that a document of thousands has not as many events.
+//! no code between them are published together, up to [`FORMULAS_IN_CHUNK`] and
+//! [`TEX_IN_CHUNK`], so that a document of thousands has not as many events, and
+//! none holds the main loop.
 //!
 //! **Where the highlighter lives.** Loading the syntax set costs a
 //! millisecond or two, so it is loaded once per session, not per job:
@@ -764,13 +765,17 @@ struct Planned {
 }
 
 /// The chunks of `units`, in their order. One of code is lines of one unit,
-/// and formulas with no code between them are together in one.
+/// and formulas with no code between them are together in one, within the
+/// bounds on their number, their lines and their bytes.
 fn planned(units: &[Unit]) -> Vec<Planned> {
     let mut chunks: Vec<Planned> = Vec::new();
     // Whether the last chunk is of formulas.
     let mut of_formulas = false;
+    // The bytes of the last chunk.
+    let mut bytes = 0;
     for (i, unit) in units.iter().enumerate() {
         for lines in chunk_lines(unit.lines.len(), CHECKPOINT_INTERVAL) {
+            let own: usize = unit.lines[lines.clone()].iter().map(Range::len).sum();
             let first = unit.doc_lines[lines.start] + 1;
             let end = unit.doc_lines[lines.end - 1] + 2;
             match chunks.last_mut() {
@@ -778,15 +783,20 @@ fn planned(units: &[Unit]) -> Vec<Planned> {
                     if of_formulas
                         && unit.tex.is_some()
                         && last.parts.len() < FORMULAS_IN_CHUNK
-                        && end <= last.doc.start + CHECKPOINT_INTERVAL =>
+                        && end <= last.doc.start + CHECKPOINT_INTERVAL
+                        && bytes + own <= TEX_IN_CHUNK =>
                 {
+                    bytes += own;
                     last.doc.end = end;
                     last.parts.push((i, lines));
                 }
-                _ => chunks.push(Planned {
-                    doc: first..end,
-                    parts: vec![(i, lines)],
-                }),
+                _ => {
+                    bytes = own;
+                    chunks.push(Planned {
+                        doc: first..end,
+                        parts: vec![(i, lines)],
+                    });
+                }
             }
             of_formulas = unit.tex.is_some();
         }
