@@ -1292,6 +1292,26 @@ mod tests {
         out
     }
 
+    /// None is found that would have to be given up.
+    #[test]
+    fn a_bracket_in_a_formula_ends_no_label() {
+        for (md, formulas) in [
+            ("[$[$]: c", 0),
+            ("[^$]$]: x", 0),
+            ("[^[$]$]: x", 0),
+            ("a\n[^[$]$$]: $y$", 1),
+            ("[^`$]$`$]$]: x", 1),
+            ("a [$[$]: c", 1),
+            ("[$[$] c", 1),
+            ("[a [$[$]: c", 1),
+            ("| [$[$]: c |\n|---|", 1),
+        ] {
+            let found = found(md);
+            assert_eq!(found, shown(md).0, "{md:?}");
+            assert_eq!(found.len(), formulas, "{md:?}");
+        }
+    }
+
     /// The document of `md` with the images wrong that `which` tells.
     fn with_wrong(md: &str, which: fn(usize, &str) -> bool) -> pathlamp_model::Document {
         wrong::WHICH.set(which);
