@@ -373,8 +373,9 @@ pub(crate) struct DocView {
     /// `view.goto` steps between. (Not `source`: that turns on the
     /// line-number gutter, which would number the diff's own lines.)
     pub(crate) diff: bool,
-    /// Whether the document may have lines that wrap or are chopped
-    /// ([`DocView::chops`]).
+    /// Whether the document may have `line` blocks, the only ones that wrap or
+    /// are chopped as `wrap_lines` says ([`DocView::chops`]): a table file and
+    /// rendered markdown have none. `written` is set before the document is.
     pub(crate) has_lines: bool,
     /// Whether the document is a delimited file, whose blank lines are no
     /// records.
@@ -1097,11 +1098,10 @@ impl DocView {
     }
 
     /// [`Self::chops`] when the view is scrolled sideways to `hscroll`. A
-    /// document without such lines, a table file or rendered markdown, is laid
-    /// out alike in either case, so a sideways scroll does not lay it out
-    /// again.
+    /// document without such lines is laid out alike whatever is said, so it
+    /// is never of another shape for it, nor laid out again.
     pub(crate) fn chops_at(&self, hscroll: usize) -> bool {
-        !self.options.wrap_lines || (hscroll > 0 && self.has_lines)
+        self.has_lines && (!self.options.wrap_lines || hscroll > 0)
     }
 
     /// What the option `view.wrap` says, the wrapping a document starts
@@ -2121,12 +2121,12 @@ impl ViewState {
             kept,
             left,
             ..
+        show_document!(shown, document, glyphs);
         }) = shown.put_aside(rows)
         else {
             return Ok(());
         };
         // The links are the same, by the same ids, so their URIs stay.
-        show_document!(shown, document, glyphs);
         shown.written = written;
         shown.take_drawings(drawings, drawn_for);
         let kept = kept.zip(shown.shown.as_deref());
