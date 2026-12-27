@@ -118,23 +118,43 @@ macro_rules! show_document {
         let whole = std::sync::Arc::clone(&document);
         #[cfg(test)]
         let probe = $view.probe.clone();
+        #[cfg(test)]
+        let source_probe = $view.source_probe.clone();
         $view.document = Some(Box::new(move |width, options: &LayoutOptions| {
             let laid_out = layout(&whole, width, options, glyphs);
             #[cfg(test)]
             if let Some(probe) = &probe {
                 probe(0..whole.blocks.len());
             }
+            #[cfg(test)]
+            if let Some(probe) = &source_probe {
+                probe(0..whole.text.text().len());
+            }
             laid_out
         }));
         let windowed = std::sync::Arc::clone(&document);
         #[cfg(test)]
         let probe = $view.probe.clone();
+        #[cfg(test)]
+        let source_probe = $view.source_probe.clone();
         $view.window_layout = Some(Box::new(
             move |pieces: &pathlamp_layout::Pieces,
                   width,
                   options: &LayoutOptions,
                   range: std::ops::Range<usize>,
                   previous: Option<(&Layout, std::ops::Range<usize>)>| {
+                #[cfg(test)]
+                if let Some(probe) = &source_probe {
+                    let kept = previous.as_ref().map_or(0..0, |(_, kept)| kept.clone());
+                    let ends = |run: std::ops::Range<usize>| {
+                        let first = pieces.piece(&windowed, run.start)?;
+                        let last = pieces.piece(&windowed, run.end - 1)?;
+                        Some(first.bytes.start..last.bytes.end)
+                    };
+                    crate::window::fresh(range.clone(), kept)
+                        .filter_map(ends)
+                        .for_each(|bytes| probe(bytes));
+                }
                 #[cfg(test)]
                 if let Some(probe) = &probe {
                     let kept = previous.as_ref().map_or(0..0, |(_, kept)| kept.clone());
@@ -438,6 +458,10 @@ pub(crate) struct DocView {
     /// Told of every run of blocks laid out ([`Probe`]); for tests.
     #[cfg(test)]
     pub(crate) probe: Option<Probe>,
+    /// Told of the source of every run of pieces laid out ([`Probe`]), in
+    /// bytes, from the next time a document is shown on; for tests.
+    #[cfg(test)]
+    pub(crate) source_probe: Option<Probe>,
     /// Told of every run of blocks the height pass measures, from the
     /// next time a document is shown on ([`Probe`]); for tests.
     #[cfg(test)]

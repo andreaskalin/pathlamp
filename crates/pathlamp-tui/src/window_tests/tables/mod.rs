@@ -7,8 +7,11 @@
 //! say is compared after each step.
 //!
 //! * `property`: random tables ([`TableFile`]) under random steps.
+//! * `counted`: how many rows are laid out, for a table and one of 8 times
+//!   the rows.
 //! * `far_down`: what a window far below the header shows and says of it.
 
+mod counted;
 mod far_down;
 mod files;
 mod property;
@@ -160,6 +163,17 @@ impl Viewer {
     /// The rows of the screen.
     fn rows(&mut self) -> Vec<String> {
         super::rows(&mut self.view)
+    }
+
+    /// The table rows that the area's layout holds a line of.
+    fn rows_held(&mut self) -> usize {
+        let lines = &self.view.view_mut().area().layout.lines;
+        let mut rows: Vec<_> = lines
+            .iter()
+            .filter_map(|line| Some((&line.block, line.row?)))
+            .collect();
+        rows.dedup();
+        rows.len()
     }
 }
 
