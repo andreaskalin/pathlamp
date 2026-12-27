@@ -21,6 +21,10 @@ so that a small file cannot fill my memory.
   * at most 48 levels for a line, its marks and one for each two columns of indent before them. A level of
     a list is two blocks, so these are at most 96: below `MAX_DEPTH`, past which text is lost today, and
     below the 100 past which comrak takes no mark. (64 at first: the test writer found that it is too many.)
+  How the numbers were chosen: 16 was measured for the patch (with 32, files of 1 MB ran out of 8 GB at 40 to 80
+  columns, with 16 none did). 48 is reckoned, not measured: the most levels that stay under the 100 blocks. Real files
+  are far below both: 1,883 markdown files of crates have at most 6 marks on a line, and at most 8 columns of indent
+  before one.
   The first mark past either is text, and all after it. The steps in which a line is read are in the head of
   the patch's `nesting_limit.rs` (branch `patch-021-markdown`); its step 4 is the one that changes. No
   notice.
