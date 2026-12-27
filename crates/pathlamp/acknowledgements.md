@@ -424,6 +424,10 @@ SOFTWARE.
 Apache-2.0) ship no licence file either and have no NOTICE file; the
 Apache-2.0 text is in the notices.
 
+`ec4rs` is a dependency of the tests alone, which compare what
+pathlamp-fs reads in an `.editorconfig` with it; no program that is
+built has it.
+
 ## Ported code
 
 Code copied or adapted from other projects, with its licence and origin.
