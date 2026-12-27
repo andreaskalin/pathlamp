@@ -11,12 +11,14 @@
 //!   the rows.
 //! * `far_down`: what a window far below the header shows and says of it.
 //! * `runs`: the column cursor over runs of records without text.
+//! * `runs_counted`: how many pieces are laid out to cross one.
 
 mod counted;
 mod far_down;
 mod files;
 mod property;
 mod runs;
+mod runs_counted;
 
 use std::path::Path;
 use std::time::{Duration, Instant};
