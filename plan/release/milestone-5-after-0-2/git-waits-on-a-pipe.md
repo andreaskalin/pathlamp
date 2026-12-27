@@ -35,6 +35,11 @@ so that a file of the project's cannot hold my question, or leave a git behind.
     without waiting for them, and starts no other. SIGKILL is not covered. The reader's own user commands are as before.
   * The limits are given to the runner, so that the tests need not wait for them.
 
+* **Settled while it is implemented:** gits are ended with a termination signal to the group and a kill at once to git itself; a filter of the
+  reader's that ignores the request may stay. SIGINT in `serve` ends them as in `run`. Time in which pathlamp was stopped does not
+  count. On a Linux that does not tell the children of a process, the limit is the 10 minutes. On Windows only the questions
+  have a limit, and a git that runs is not ended with pathlamp.
+
 ## Acceptance criteria
 
 - [ ] With a pipe in each of the three places, `git.blame`, `git.diff`, `git.status`, `git.show` and the change marks end
