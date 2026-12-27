@@ -7,8 +7,8 @@
 //! read either.
 
 use std::fmt;
-use std::fs::File;
-use std::io;
+use std::fs::{File, Metadata, OpenOptions};
+use std::io::{self, Read};
 use std::path::Path;
 
 /// Why a file that is there is not read.
@@ -78,13 +78,85 @@ pub fn read(path: &Path, most: u64) -> Result<Vec<u8>, Unread> {
 }
 
 /// [`open`], with `between` run after the first look.
-fn open_after(_path: &Path, _between: impl FnOnce()) -> Result<File, Unread> {
-    Err(io::Error::from(io::ErrorKind::Unsupported).into())
+fn open_after(path: &Path, between: impl FnOnce()) -> Result<File, Unread> {
+    look(&std::fs::metadata(path)?)?;
+    between();
+    let file = imp::without_waiting(&mut OpenOptions::new())
+        .read(true)
+        .open(path)?;
+    look(&file.metadata()?)?;
+    Ok(file)
 }
 
 /// [`read`], with `between` run after the first look.
-fn read_after(_path: &Path, _most: u64, _between: impl FnOnce()) -> Result<Vec<u8>, Unread> {
-    Err(io::Error::from(io::ErrorKind::Unsupported).into())
+fn read_after(path: &Path, most: u64, between: impl FnOnce()) -> Result<Vec<u8>, Unread> {
+    let file = open_after(path, between)?;
+    let too_large = Unread::Refused(Refusal::LargerThan(most));
+    let size = file.metadata()?.len();
+    if size > most {
+        return Err(too_large);
+    }
+    // The size may be wrong by now, or never have been right.
+    let mut bytes = Vec::with_capacity(usize::try_from(size).unwrap_or(0));
+    file.take(most.saturating_add(1)).read_to_end(&mut bytes)?;
+    if bytes.len() as u64 > most {
+        return Err(too_large);
+    }
+    Ok(bytes)
+}
+
+/// Whether `metadata` is that of a file to read.
+fn look(metadata: &Metadata) -> Result<(), Unread> {
+    if metadata.is_file() {
+        Ok(())
+    } else if metadata.is_dir() {
+        Err(io::Error::from(io::ErrorKind::IsADirectory).into())
+    } else {
+        Err(Unread::Refused(imp::what(metadata)))
+    }
+}
+
+#[cfg(unix)]
+mod imp {
+    use std::fs::{Metadata, OpenOptions};
+    use std::os::unix::fs::{FileTypeExt, OpenOptionsExt};
+
+    use super::Refusal;
+
+    /// The open of a pipe does not wait for its writer, and that of a
+    /// terminal does not make it the process's own. The standard library
+    /// has the handle closed in a program that is started.
+    pub fn without_waiting(options: &mut OpenOptions) -> &mut OpenOptions {
+        options.custom_flags(libc::O_NONBLOCK | libc::O_NOCTTY)
+    }
+
+    pub fn what(metadata: &Metadata) -> Refusal {
+        let kind = metadata.file_type();
+        if kind.is_fifo() {
+            Refusal::NamedPipe
+        } else if kind.is_socket() {
+            Refusal::Socket
+        } else if kind.is_char_device() || kind.is_block_device() {
+            Refusal::Device
+        } else {
+            Refusal::Other
+        }
+    }
+}
+
+#[cfg(windows)]
+mod imp {
+    use std::fs::{Metadata, OpenOptions};
+
+    use super::Refusal;
+
+    pub fn without_waiting(options: &mut OpenOptions) -> &mut OpenOptions {
+        options
+    }
+
+    pub fn what(_metadata: &Metadata) -> Refusal {
+        Refusal::Other
+    }
 }
 
 #[cfg(test)]
