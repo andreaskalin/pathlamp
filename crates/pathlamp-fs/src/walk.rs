@@ -96,7 +96,7 @@ pub fn walk_typed_while(
 
 /// Like [`walk_typed_while`], for a caller that opens the files itself:
 /// the walk's own opens and the caller's share `patience`.
-pub fn walk_within(
+pub(crate) fn walk_within(
     root: &Path,
     options: WalkOptions,
     types: Option<&FileTypes>,
