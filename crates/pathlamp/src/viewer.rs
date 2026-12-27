@@ -296,7 +296,7 @@ fn print_pipe_if_it_fits(
         None => render::render_current(session, width, glyphs),
         Some(depth) => {
             caps.color = depth;
-            render::render_file_styled(session, "-", width, glyphs, &caps)
+            render::render_file_styled(session, "-", width, glyphs, &caps).map(|made| made.lines)
         }
     };
     Some(match rendered {

@@ -23,7 +23,7 @@ use std::path::Path;
 use crate::opening;
 
 use pathlamp_command::Error;
-use pathlamp_core::Session;
+use pathlamp_core::{Session, table_notice};
 use pathlamp_layout::{
     Glyphs, Layout, LayoutOptions, Line, Run, TokenSpan, apply_tokens, layout, render_plain,
 };
@@ -47,6 +47,13 @@ pub fn layout_glyphs(set: GlyphSet) -> Glyphs {
     }
 }
 
+/// A file or directory laid out.
+pub struct Rendered {
+    pub lines: Vec<String>,
+    /// What there is to say of it that is not in the lines.
+    pub notice: Option<&'static str>,
+}
+
 /// The plain-text lines of the file or directory at `path`, laid out
 /// at `width` columns: a file is parsed by `doc.parse` (so kind
 /// detection is the core's), a directory listed by `dir.open`; then
@@ -62,7 +69,7 @@ pub fn render_file(
     path: &str,
     width: usize,
     glyphs: Glyphs,
-) -> Result<Vec<String>, Error> {
+) -> Result<Rendered, Error> {
     #[derive(Deserialize)]
     struct Parsed {
         document: Document,
@@ -75,7 +82,10 @@ pub fn render_file(
     let Parsed { document } =
         serde_json::from_value(result).expect("doc.parse and dir.open return a document");
     let options = layout_options(session, &document)?;
-    Ok(render_plain(&document, width, &options, glyphs))
+    Ok(Rendered {
+        lines: render_plain(&document, width, &options, glyphs),
+        notice: table_notice(&document),
+    })
 }
 
 /// The plain-text lines of the current document, laid out as
@@ -112,7 +122,7 @@ pub fn render_file_styled(
     width: usize,
     glyphs: Glyphs,
     caps: &Caps,
-) -> Result<Vec<String>, Error> {
+) -> Result<Rendered, Error> {
     session.dispatch("doc.open", json!({ "path": path }))?;
     let events = session
         .registry()
@@ -145,7 +155,7 @@ pub fn render_file_styled(
     } else {
         HashMap::new()
     };
-    Ok(laid_out
+    let lines = laid_out
         .lines
         .iter()
         .map(|line| {
@@ -163,7 +173,11 @@ pub fn render_file_styled(
                 .collect();
             sgr::line_linked(&runs, caps)
         })
-        .collect())
+        .collect();
+    Ok(Rendered {
+        lines,
+        notice: table_notice(&document),
+    })
 }
 
 /// Makes the text of a highlighted source document's lines code, which

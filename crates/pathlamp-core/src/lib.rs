@@ -37,3 +37,11 @@ pub use pathlamp_fs::{Change, ChangeKind, Read, Stamp};
 pub use pathlamp_model::Document;
 pub use session::Session;
 pub use watch::{FileWatcher, WatcherFactory};
+
+/// What the viewer and `pathlamp render` say of `document`, if a table of it
+/// is shown as text: `None` for one that is shown as its reader expects.
+pub fn table_notice(document: &Document) -> Option<&'static str> {
+    let has_one = document.kind == pathlamp_model::DocumentKind::Markdown
+        && pathlamp_markdown::has_table_as_text(document);
+    has_one.then_some("a table is shown as it is written: too many of its cells are missing")
+}
