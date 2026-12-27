@@ -42,7 +42,7 @@
   adjusted (5 pts, was 3: a formula that our rule refuses must be read again as
   text). The contract (`9c9ae658`: "Which dollar signs are a formula's") and the
   tests are in, 38 red, `f92fa517` to `6f650c71`. Implemented
-  (`b9d25b54`), its 7,398 tests of the crates touched pass; read. Since 03:38 an
+  (`b9d25b54`), its 8,398 tests of the crates touched pass; read. Since 03:38 an
   opus review with fuzzing (`../pathlamp-wt/formulas-review` and `-main`). Then:
   merge onto mermaid-source's branch or `main`, where `code_line` in the layout's
   `code.rs` meets `fence_of`, and the colours of the source view get `math.inline`
