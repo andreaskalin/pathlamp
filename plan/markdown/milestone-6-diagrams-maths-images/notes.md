@@ -51,9 +51,16 @@ published and Andreas has said yes.
 `release-0.2.1` (`f47b48d3`), which itself belongs to the orchestrating session; it runs the `ci` of
 the patch. (1) The table that takes gigabytes: 94c044d9 (markdown) and 57341b9b (layout) are taken
 over from `main` with their red commits; e4c0acec, the same fault in CSV files, is left to the
-orchestrating session. (2) A long line of `>`: a limit of our own, chosen from measurements, not
-comrak 1. Since 07:00 an opus agent measures and writes the tests; another mends; an opus
-review; then the 107 patterns and the deep nesting once more, with the numbers written here.
+orchestrating session. And a limit of 500,000 missing cells for a
+document before the parser sees it, since comrak 0.55's own tree is what takes most. (2) A long
+line of `>`: at most 16 marks of containers on a line, the rest is text (real files have at most 6);
+the rule is at the head of `nesting_limit.rs`. The tests are in (13 commits, `d33705b5` to
+`b988465d`); since 07:36 an opus implementer. Then an opus review, `red`, and the orchestrating
+session takes the branch.
+Measured before the mends, 107 patterns to 4 MB and 28 nestings to 100,000 levels, 8 GB and 30 s at most:
+105 patterns end, the slowest in 10.3 s; the table of 50 kB is out of memory, `>` of 1 MB does not end;
+no nesting crashes. On `main` too a line of `> - ` takes much (1 GB for 100 kB): the story
+deep-line-costs-little in release 5 brings the limit there.
 
 **Next, in order** (dependencies allow it, and the first three wait for no answer): tex-colours,
 pictures-in-the-viewer (stress), room-for-pictures, formula-svg, formula-bitmaps, mathematics (the first
