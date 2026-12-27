@@ -3,7 +3,8 @@
 pathlamp needs no configuration. Every option has a default, and a
 missing file is not an error. A broken file never stops pathlamp from
 starting: the problem is reported with file and line, and every other
-source still applies.
+source still applies. A configuration file is a regular file, or a link
+to one; `/dev/null` is an empty one.
 
 ## Where values come from
 
@@ -1001,8 +1002,28 @@ from them:
 
 Every other key (`indent_style`, `end_of_line`, ...) is for editors and
 is ignored: pathlamp never writes. An `.editorconfig` that cannot be
-read or parsed is skipped without a message. Standard input, directory
-listings, search results and the help have no `.editorconfig`.
+read or parsed is skipped without a message; one that is not a file to
+read is [left out](#a-projects-settings-files-that-are-left-out).
+Standard input, directory listings, search results and the help have no
+`.editorconfig`.
+
+### A project's settings files that are left out
+
+A project that you cloned or unpacked can have anything under the name
+of a settings file, such as a link to a device that never ends. So an
+`.editorconfig`, a `.gitignore`, an `.ignore` and a `.git/info/exclude`
+are read only when they are regular files of at most 1 MiB, symbolic
+links followed, and a `tags` file when it is a regular file. Any other
+is left out: pathlamp goes on as if it were not there, and the other
+files hold. It says so once for each file, in the status line of the
+viewer and on standard error elsewhere:
+
+```text
+pathlamp: /home/you/clone/.gitignore is left out: it is a device
+```
+
+A directory of such a name, and a link to nothing, count as no file and
+are not mentioned.
 
 ## Long lines
 
@@ -1259,8 +1280,9 @@ The index is cached as one JSON file per project under
 the project reads only the files whose modification time or size
 changed; `rebuild=true` reads them all. The files walked are the text
 files that `.gitignore` and `.ignore` do not exclude, hidden files left
-out. The cache is safe to delete at any time: deleting it costs the
-next index, nothing else. Nothing there is configuration.
+out, and so is a file over 8 MiB. The cache is safe to delete at any
+time: deleting it costs the next index, nothing else. Nothing there is
+configuration.
 
 ## Search history
 
