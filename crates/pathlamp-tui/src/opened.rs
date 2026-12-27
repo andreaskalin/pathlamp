@@ -37,7 +37,17 @@ impl Opened {
     /// Takes in what the searches have done since the view last looked: they
     /// have led to the block `led`, last.
     pub(crate) fn advance(&mut self, now: SearchTrail, led: Option<BlockId>) {
-        self.seen = now;
+        let was = std::mem::replace(&mut self.seen, now);
+        if now.begun != was.begun && now.begun.is_some() {
+            self.before = Some(self.blocks.clone());
+        } else if let Some(before) = &self.before
+            && now.patterns != was.patterns
+        {
+            self.blocks.clone_from(before);
+        }
+        if now.begun.is_none() {
+            self.before = None;
+        }
         if let Some(id) = led {
             self.blocks.entry(id.clone()).or_insert(id);
         }
