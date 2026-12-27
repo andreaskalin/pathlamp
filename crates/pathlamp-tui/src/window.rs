@@ -199,6 +199,10 @@ impl DocView {
     /// Whether the view lays out the whole document: it has no rows to
     /// lay out a window for (see the module documentation).
     pub(crate) fn wants_wide(&self) -> bool {
+        #[cfg(test)]
+        if self.whole {
+            return true;
+        }
         self.rows.is_none()
     }
 

@@ -431,6 +431,10 @@ pub(crate) struct DocView {
     /// How often a document was made as it is written; for tests.
     #[cfg(test)]
     pub(crate) made: usize,
+    /// Whether the view lays out the whole document though it has rows
+    /// ([`DocView::wants_wide`]); for tests that compare a window with it.
+    #[cfg(test)]
+    pub(crate) whole: bool,
     /// Told of every run of blocks laid out ([`Probe`]); for tests.
     #[cfg(test)]
     pub(crate) probe: Option<Probe>,
