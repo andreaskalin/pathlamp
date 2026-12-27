@@ -15,7 +15,7 @@ use serde_json::Map;
 use super::doc::{current, not_a_file, read_file, resolve};
 use super::git::{self, Built};
 use super::open::Open;
-use crate::watch::has_file;
+use crate::stream::{STDIN, leads_to_pipe};
 
 #[derive(Deserialize, JsonSchema)]
 struct BlameParams {
@@ -41,7 +41,7 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              shows `00000000 Not Committed Yet`. The result is the \
              document's info. No `doc.opened` is published for it. With no \
              `path` and no document, the error is 1001 `doc.no_current`; \
-             standard input, a directory or a generated document is 1003 \
+             standard input, a pipe, a directory or a generated document is 1003 \
              `doc.not_a_file`; a file git does not track ends the job with \
              1001 `git.not_tracked`; no git on PATH, or a file in no \
              repository, with 1004 `git.unavailable` (`reason` `missing` \
@@ -51,18 +51,16 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
         |context: &mut Context<'_, Open>, p: BlameParams| {
             let path = match p.path {
                 Some(path) => {
-                    if path == "-" {
-                        return Err(not_a_file(&path));
-                    }
                     let path = resolve(&path)?;
-                    if Path::new(&path).is_dir() {
+                    if path == STDIN || leads_to_pipe(&path) || Path::new(&path).is_dir() {
                         return Err(not_a_file(&path));
                     }
                     path
                 }
                 None => {
-                    let document = current(context.state_mut())?;
-                    if !has_file(&document.path, document.kind) {
+                    let open = context.state_mut();
+                    let document = current(open)?;
+                    if !open.has_file(document) {
                         return Err(not_a_file(&document.path));
                     }
                     document.path.clone()

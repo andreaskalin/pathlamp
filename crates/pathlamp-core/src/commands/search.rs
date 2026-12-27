@@ -673,12 +673,13 @@ fn resolve_ranges(
 fn filter_lines(open: &mut Open, p: FilterParams) -> Result<Filtered, Error> {
     let (path, text) = match &p.path {
         Some(given) => {
-            let path = doc::resolve(given)?;
-            let text = match open.get(&path) {
-                Some(document) => document.text.clone(),
-                None => doc::read(open, &path)?,
-            };
-            (path, text)
+            if let Some(document) = doc::open_document(open, given) {
+                (document.path.clone(), document.text.clone())
+            } else {
+                let path = doc::resolve(given)?;
+                let text = doc::read(open, &path)?;
+                (path, text)
+            }
         }
         None => {
             let document = open

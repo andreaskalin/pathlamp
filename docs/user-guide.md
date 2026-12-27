@@ -42,6 +42,7 @@ pathlamp +120 main.rs           # a file, at line 120
 pathlamp +/TODO main.rs         # a file, at the first match of TODO
 pathlamp main.rs:120            # a file, at line 120
 git log | pathlamp              # standard input
+pathlamp <(git show HEAD:a.md)  # what a command prints
 ```
 
 With several files, the list of them is the document behind the first
@@ -49,6 +50,12 @@ one: `H` shows it, `tab` goes to a name and `enter` opens that file.
 `+G` opens a file at its last line. A file name that starts with a plus
 is written `./+name`. A document that comes from standard input cannot
 be reloaded.
+
+In `bash` and `zsh`, `pathlamp <(command)` shows what the command prints,
+and `pathlamp <(command) <(other)` opens the output of two commands in one
+viewer. A named pipe can be opened by its name too. The text
+is shown as it arrives, and keys work meanwhile. A pipe is read once, so
+like standard input it cannot be reloaded, and it takes no bookmark.
 
 When the output is not a terminal, for example in a pipe, pathlamp
 prints the file as text and exits, like `cat`: `pathlamp README.md | head`

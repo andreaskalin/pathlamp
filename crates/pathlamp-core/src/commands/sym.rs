@@ -42,7 +42,9 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
-use super::doc::{current, load_noted, long_line_threshold, parse, read, resolve_lenient};
+use super::doc::{
+    current, load_noted, long_line_threshold, open_document, parse, read, resolve_lenient,
+};
 use super::fs::{canonical_root, default_root, resolve_written};
 use super::nav::{START, position};
 use super::open::Open;
@@ -106,7 +108,7 @@ pub(super) fn asked(context: &mut Context<'_, Open>, path: Option<&str>) -> Resu
     let open = context.state_mut();
     let named = match path {
         None => Some(current(open)?),
-        Some(path) => open.get(path).or_else(|| open.get(&resolve_lenient(path))),
+        Some(path) => open_document(open, path),
     };
     if let Some(document) = named
         && let Some(kind) = data_kind(document)
@@ -737,7 +739,7 @@ struct Named {
 /// are those of `nav.goto`, and 1001 `doc.no_current` with neither a
 /// `name`, a `path` nor a current document.
 fn named(open: &Open, p: &NameParams, last_indexed: Option<&Path>) -> Result<Named, Error> {
-    let file = p.path.as_deref().map(resolve_lenient);
+    let file = p.path.as_deref().map(|path| resolve_lenient(open, path));
     let root = match &file {
         Some(file) => canonical_root(Path::new(file)),
         None => root_here(open, p.line, last_indexed),

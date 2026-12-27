@@ -40,7 +40,7 @@ use super::open::Open;
 use super::search::{Entry, results_document};
 use crate::config_files::ConfigLoad;
 use crate::jobs::Jobs;
-use crate::watch::{Watch, has_file};
+use crate::watch::Watch;
 
 const NAME: &str = "user.changes";
 
@@ -481,10 +481,10 @@ fn decide(registry: &mut Registry, pending: &Pending, path: &str) -> Verdict {
     if pending.change.kind == ChangeKind::Removed {
         return Verdict::Publish(None);
     }
-    let open_file = registry
-        .state::<Open>()
-        .and_then(|open| open.get(path))
-        .is_some_and(|document| has_file(path, document.kind));
+    let open_file = registry.state::<Open>().is_some_and(|open| {
+        open.get(path)
+            .is_some_and(|document| open.has_file(document))
+    });
     if !open_file {
         return Verdict::Publish(Some(1));
     }

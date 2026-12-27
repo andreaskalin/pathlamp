@@ -33,8 +33,8 @@
 
 use std::sync::mpsc::Receiver;
 
-use pathlamp_core::Session;
 use pathlamp_core::command::{Context, Error, Event as Published, RegisterError, Registry};
+use pathlamp_core::{Session, check_untyped};
 use serde_json::{Value, json};
 
 use crate::view::ViewState;
@@ -130,6 +130,7 @@ pub(crate) fn step(context: &mut Context<'_, ViewState>, steps: i64) -> Result<V
     };
     let target = (*target).to_owned();
     let (path, line, col) = place(&target).expect("a match's target");
+    check_untyped(context.registry_mut(), &path)?;
     let location = context.dispatch(
         "nav.goto",
         json!({ "path": path, "line": line, "col": col }),

@@ -148,8 +148,8 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             Layer::Session,
             Stability::Unstable,
             "Jumps to the mark `name`, as `nav.goto` does: opens its \
-             document if it is not open (standard input as `doc.open` \
-             opens it), moves to its position and records \
+             document if it is not open (standard input or a pipe as \
+             `doc.open` opens it), moves to its position and records \
              the jump in the history. In a file that changed while it was \
              closed that is the mark's line and column, or the start of the \
              line when it no longer has the column, the last line when the \

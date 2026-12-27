@@ -47,7 +47,7 @@ use super::user::{declared_by, run_composed, run_rule};
 use super::user_output;
 use crate::config_files::ConfigLoad;
 use crate::jobs::{Handle, Jobs};
-use crate::watch::has_file;
+use crate::stream::STDIN;
 
 const NAME: &str = "user.open_with";
 
@@ -356,7 +356,7 @@ fn target(registry: &Registry, typed: Option<&str>) -> Result<String, Error> {
         // Absolute, so that no program takes a name such as `-x.pdf` for
         // an option; a path left as typed is taken in the root.
         let resolved = resolve_path(open, typed);
-        let resolved = if resolved.is_absolute() || typed == "-" {
+        let resolved = if resolved.is_absolute() || resolved == Path::new(STDIN) {
             resolved
         } else {
             paths::join(&fallback_root(), &resolved.to_string_lossy())
@@ -364,7 +364,7 @@ fn target(registry: &Registry, typed: Option<&str>) -> Result<String, Error> {
         return Ok(resolved.to_string_lossy().into_owned());
     }
     let document = super::doc::current(open)?;
-    if !has_file(&document.path, document.kind) {
+    if !open.has_file(document) {
         return Err(super::doc::not_a_file(&document.path));
     }
     Ok(document.path.clone())
