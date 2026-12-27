@@ -117,6 +117,7 @@ pub fn decode(raw: &str) -> String {
                     "quot" => Some('"'),
                     "copy" => Some('\u{a9}'),
                     "#35" => Some('#'),
+                    "#36" => Some('$'),
                     "#x1F600" => Some('\u{1F600}'),
                     _ => None,
                 };
