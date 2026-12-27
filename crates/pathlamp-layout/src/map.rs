@@ -121,6 +121,16 @@ impl Unit {
         }
     }
 
+    /// The unit of printable ASCII shown as itself from column `col` on, a
+    /// cell for each byte of its source, which is not empty.
+    pub fn stretch(col: usize, source: Range<usize>) -> Self {
+        let width = source.len();
+        Unit {
+            linear: width > 1,
+            ..Unit::single(col, width, Some(source))
+        }
+    }
+
     /// Whether the unit is one cell from one byte of source, so that it
     /// can be part of a linear stretch.
     fn is_linear(&self) -> bool {
@@ -410,5 +420,28 @@ mod tests {
         assert_eq!((above(3), below(3)), (vec![0], vec![4, 5]));
         assert_eq!((above(5), below(5)), (vec![4, 0], vec![]));
         assert_eq!((above(9), below(9)), (vec![5, 4, 0], vec![]));
+    }
+
+    /// A stretch added whole gives the units that its graphemes do, whatever
+    /// is before and after it.
+    #[test]
+    fn a_stretch_is_the_units_of_its_graphemes() {
+        let around = |stretch: &[Unit]| {
+            let mut units = Vec::new();
+            let before = Unit::single(0, 2, Some(3..6));
+            let one = Unit::single(2, 1, Some(6..7));
+            let after = Unit::single(6, 1, Some(10..11));
+            let apart = Unit::stretch(7, 20..22);
+            let all = [before, one].into_iter().chain(stretch.iter().cloned());
+            for unit in all.chain([after, apart]) {
+                push_unit(&mut units, unit);
+            }
+            units
+        };
+        let graphemes = [0, 1, 2].map(|i| Unit::single(3 + i, 1, Some(7 + i..8 + i)));
+        let whole = around(&[Unit::stretch(3, 7..10)]);
+        assert_eq!(whole, around(&graphemes));
+        assert_eq!(whole.len(), 3, "{whole:?}");
+        assert_eq!(Unit::stretch(3, 7..8), graphemes[0]);
     }
 }
