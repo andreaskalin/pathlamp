@@ -210,6 +210,12 @@ Document
   (`text`, `break`), the span's `children` or the block's `spans`: nothing within
   a formula is markdown. Layout shows a formula that is not drawn as it is
   written.
+- **Nesting has a limit on a line, and no text is lost by it.** At most 16 marks of a
+  line (`>`, a list item's, `[^a]:`) open or go on with blocks, and at most 64
+  levels, where two columns of indent before a mark count as one. The first mark
+  past either is text, and so is the rest of the line, shown as it is written.
+  Layout leaves text at least 8 columns, or half of the width if that is less: what
+  the outermost blocks would draw before it is left out where there is no room.
 - **Which dollar signs are a formula's.** An opening one does not follow a letter
   or a digit, and a closing one is not followed by a letter, a digit, `{` or `(`,
   so prices and shell variables are none. A letter or a digit two cells wide does
