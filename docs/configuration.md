@@ -2853,7 +2853,8 @@ not pass on variables that name a program for git, such as
 
 If git cannot say what is configured, pathlamp does not go on, and the
 error is 1000 `git.failed`. This needs git 2.26 or later. If there is
-something to switch off, it needs git 2.31 or later.
+something to switch off, it needs git 2.31 or later, and a
+`GIT_CONFIG_COUNT` of yours must be a plain number.
 
 What remains: git still reads the project's files. A project with a
 pipe in the place of a `.gitignore` can make git wait; cancel the job
