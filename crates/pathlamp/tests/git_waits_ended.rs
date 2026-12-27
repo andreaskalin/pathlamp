@@ -267,3 +267,25 @@ fn run_leaves_no_git_when_its_batch_is_over() {
     assert_eq!(run.wait().code(), Some(0));
     sandbox.gits.assert_none_left("`run --batch`");
 }
+
+/// What the reader's own command started goes on, as before.
+#[test]
+fn a_command_of_the_readers_outlives_the_server() {
+    let sandbox = Sandbox::new();
+    let program = sandbox
+        .gits
+        .waiting_program(&sandbox.path("bin"), "of_the_readers");
+    let config = sandbox.path("config.toml");
+    let text = format!("[commands.stay]\nrun = \"{}\"\n", program.display());
+    fs::write(&config, text).unwrap();
+    let mut command = sandbox.pathlamp(&SERVE);
+    let mut server = Running::start(command.env("PATHLAMP_CONFIG", &config));
+    sandbox.wait_for_session();
+    sandbox.ctl(&["user.stay"]);
+    let started = sandbox.gits.wait_for("of_the_readers");
+    server.signal(Signal::Term);
+    server.wait();
+    // Time for what would end it to do so.
+    std::thread::sleep(Duration::from_millis(500));
+    assert!(started.is_there(), "it was ended with the server");
+}
