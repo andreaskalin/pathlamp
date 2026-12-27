@@ -106,7 +106,8 @@
 //! # Limit on the marks of a line
 //!
 //! At most 16 marks of a line (`>`, `-`, `1.`, `[^a]:`; two columns of indent
-//! count as one) open or go on with blocks. The next mark is text, and so is
+//! count as one, so a list indented by four has eight levels) open or go on
+//! with blocks. The next mark is text, and so is
 //! what follows it on the line. A text that has very nearly every ASCII
 //! character in it, control characters too, leaves nothing to tell comrak so
 //! with: if it has such a line, it is one block of `code`.
@@ -115,9 +116,10 @@
 //!
 //! Every short row of a table is filled up, so a table takes the product of
 //! its columns and rows. A table that would take the cells missing in the
-//! document past 500 000 is a paragraph instead, its text as it is written,
-//! and [`has_table_as_text`] says that there is one. Cells that are written
-//! do not count, so a complete table of any size is a table.
+//! document past 500 000 is a paragraph instead: its lines as they are
+//! written, with nothing in them read as markup and a hard break after each.
+//! [`has_table_as_text`] says that there is one. Cells that are written do not
+//! count, so a complete table of any size is a table.
 //!
 //! # Nesting cap
 //!
