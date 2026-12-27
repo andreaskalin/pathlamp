@@ -13,11 +13,10 @@
 //! a git command run from that document runs there too. How git failed
 //! becomes an error of `docs/command-api.md` in [`failure`].
 //!
-//! **Git runs no program that the project names**, and reads no pipe or
-//! device that its configuration names. A project may be a clone of
-//! somebody's, or a folder unpacked with its `.git`. [`Runner::run`] is
-//! the one way to git, and before a call it asks git, in calls that run
-//! nothing:
+//! **Git runs no program that the project names.** A project may be a
+//! clone of somebody's, or a folder unpacked with its `.git`.
+//! [`Runner::run`] is the one way to git, and before a call it asks git,
+//! in calls that run nothing:
 //!
 //! 1. *Which repository?* Once for a job ([`Runner::find_repository`]):
 //!    that of the nearest `.git` above the directory, its links followed.
@@ -30,6 +29,12 @@
 //!    ([`Runner::settings_put`]): what the repository sets and
 //!    `pathlamp_git::settings` does not know to be harmless is overridden
 //!    in numbered variables, which take any name, after the reader's own.
+//!
+//! A setting that names a pipe or a device for git to read is overridden
+//! too. That does not hold for a file named by `include`, which git reads
+//! to answer the second question, nor for the files git looks for in the
+//! work tree itself, such as `.gitattributes`, `.gitignore` and
+//! `.mailmap`: a pipe there makes git wait until the job is cancelled.
 //!
 //! When either cannot be answered, git is not run. What is configured
 //! could change between the question and the call: whoever can do that in
