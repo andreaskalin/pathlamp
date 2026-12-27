@@ -11,7 +11,8 @@ use std::fs::{self, Permissions};
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 
-use project_files_common::Project;
+use project_files_common::{Behind, Project};
+use serde_json::json;
 
 const COMMANDS: [&[&str]; 4] = [
     &["run", "--wait", "search.tree", "pattern=main"],
@@ -147,5 +148,39 @@ fn guard_a_git_file_is_silent() {
     project.write("project/.git", "gitdir: /nowhere\n");
     for args in COMMANDS {
         silent(&project, args);
+    }
+}
+
+fn definition(project: &Project) -> String {
+    let ask = ("sym.definition", json!({"name": "main"}));
+    let (_, ended) = project.batch(&[ask.clone(), ask]);
+    ended.stderr
+}
+
+#[test]
+fn a_tags_file_that_may_not_be_read_is_named_with_the_reason() {
+    let project = project();
+    project.write("project/tags", "main\ta.rs\t1;\"\tf\n");
+    let path = project.root.join("tags");
+    let _mode = Mode::of(path.clone(), 0o000);
+    if !permissions_hold(&path) {
+        return;
+    }
+    let said = definition(&project);
+    let named: Vec<&str> = said
+        .lines()
+        .filter(|line| line.contains(path.to_str().unwrap()))
+        .collect();
+    assert_eq!(named.len(), 1, "{said:?}");
+    assert!(named[0].to_lowercase().contains("permission"), "{said}");
+}
+
+#[test]
+fn guard_a_tags_file_that_is_none_is_silent() {
+    assert_eq!(definition(&project()), "");
+    for &behind in Behind::NOTHING {
+        let mut project = project();
+        project.put("project/tags", behind);
+        assert_eq!(definition(&project), "", "{behind:?}");
     }
 }
