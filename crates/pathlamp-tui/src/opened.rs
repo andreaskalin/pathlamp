@@ -118,6 +118,12 @@ impl Opened {
         }
     }
 
+    /// Closes every block for the last of `clears` runs of `search.clear`.
+    fn clear_seen(&mut self, clears: u64) {
+        self.seen.clears = clears;
+        self.close_all();
+    }
+
     /// Another document is shown: none of its blocks is open.
     pub(crate) fn forget(&mut self) {
         self.close_all();
@@ -404,6 +410,12 @@ pub(crate) fn clear(session: &mut Session) {
     if !view.area().opened.is_cleared(clears) {
         return;
     }
+    let area = view.area_mut();
+    if area.options.drawings == area.drawings {
+        // Nothing is drawn again: the view is not touched.
+        area.opened.clear_seen(clears);
+        return;
+    }
     let position = view.active().position();
     let told = view.reported == position;
     let drawn = view.area().row_when_drawn();
@@ -412,12 +424,8 @@ pub(crate) fn clear(session: &mut Session) {
     if let Some(place) = area.as_mut().filter(|_| drawn.is_some()) {
         place.held.drawn = drawn;
     }
-    let opened = &mut view.area_mut().opened;
-    opened.seen.clears = clears;
-    opened.close_all();
-    if !view.lay_out_opened() {
-        return;
-    }
+    view.area_mut().opened.clear_seen(clears);
+    view.lay_out_opened();
     view.show_again([area, None]);
     view.area_mut().focus = focus;
     if told && !view.dir_shown() {
