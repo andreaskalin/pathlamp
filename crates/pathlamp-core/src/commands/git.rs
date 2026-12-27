@@ -46,6 +46,10 @@
 //! how far git has got, only the questions have a limit. The error is 1005,
 //! `git.timeout`.
 //!
+//! What git started may keep its output open after its end. That is read for
+//! [`OUTPUT_AFTER_END`] more and then taken as it is; what has it open
+//! still is ended, unless it has left git's process group.
+//!
 //! When either cannot be answered, git is not run. What is configured
 //! could change between the question and the call: whoever can do that in
 //! those milliseconds already runs something here.
@@ -103,6 +107,10 @@ const SHORT_SLICE: Duration = Duration::from_millis(1);
 
 /// How long git has to end after it is asked to, before it is made to.
 const KILL_GRACE: Duration = Duration::from_millis(500);
+
+/// How long git's output is read after git has ended, when something that
+/// git started has it open still.
+const OUTPUT_AFTER_END: Duration = Duration::from_secs(2);
 
 /// How long the calls of git may wait. A slot of the session, so that a
 /// test need not wait for the limits of the product
@@ -692,7 +700,8 @@ fn fixed_settings(program: &Path) -> [String; 5] {
 
 /// Runs `call` in `dir`, with `variables` beside [`VARIABLES`], until it
 /// ends, or until `cancelled` says so or `patience` runs out, when git and
-/// all it started are ended.
+/// all it started are ended. Its output is read to the end, but not for
+/// longer than [`OUTPUT_AFTER_END`] once git has ended.
 fn run(
     call: &GitCall,
     dir: &Path,
@@ -761,7 +770,24 @@ fn run(
             break;
         }
     }
-    running.wait().map_err(Stopped::Failed)
+    // In slices, so that the time in which pathlamp was stopped does not
+    // count.
+    let mut left = OUTPUT_AFTER_END;
+    while !running.output_closed(SLICE) {
+        left = left.saturating_sub(SLICE);
+        let cancelled = cancelled();
+        if cancelled || left.is_zero() {
+            running.end_left(KILL_GRACE);
+        }
+        if cancelled {
+            running.finish().map_err(Stopped::Failed)?;
+            return Err(Stopped::Cancelled);
+        }
+        if left.is_zero() {
+            break;
+        }
+    }
+    running.finish().map_err(Stopped::Failed)
 }
 
 /// Whether git said one of `phrases` on stderr.

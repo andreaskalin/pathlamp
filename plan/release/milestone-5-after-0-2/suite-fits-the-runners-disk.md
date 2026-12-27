@@ -13,13 +13,20 @@ so that a red job means a fault and not a full disk.
 * **Settled 2026-12-27:** no debug information in the workflow (`CARGO_PROFILE_DEV_DEBUG: "0"`), and the test programs are stripped of
   symbols (`CARGO_PROFILE_TEST_STRIP: "symbols"`), as local runs do. No test is left out. The cost is a backtrace without line
   numbers; the place of a panic is still told. The same change is tried first for 0.2.1: take over what is found enough there.
+* **Measured 2026-12-27** on a private runner with the branch of 0.2.1 (1,039 test programs): those two settings alone ran full. With the
+  runner's preinstalled tools deleted first (Android, .NET, Swift, ghcup, the tool cache, mounted into the container by `volumes`) `linux-glibc` passed: 42 GB free after the first step,
+  19 at the end, a target folder of 22 GB, in 67 minutes on 2 cores. `main` has some 230 programs more, about 5 GB by proportion. Both are taken over.
+  `cargo xtask ci-container` runs the same steps on a developer's machine and mounts none of it (a test holds that).
+* **The second way, when that is full again:** build and run the suite in parts, and delete each part's programs before the next.
 
 ## Acceptance criteria
 
 - [ ] The three Linux jobs of a full run on `main` pass without filling the disk.
-- [ ] The free disk after the tests is written in the log of each Linux job, so that the next shortage is seen before it comes.
+- [x] The free disk after the tests is written in the log of each Linux job, so that the next shortage is seen before it comes.
 
 ## Execution notes
 
 * **Files:** `.github/workflows/ci.yml`; its test is `cargo test -p xtask --test workflow`. No red commit (`--allow-none`).
 * Waits for pushing to be allowed. **Points:** 1. **Model:** sonnet.
+
+**As built 2026-12-27:** merged on `main`, not pushed. To be ticked when the three jobs have passed there.

@@ -102,11 +102,18 @@
 //! * The cap is the widest column's width, halved until the padding is
 //!   within the bound. It is never less than [`FLOOR_CAP`], nor so narrow
 //!   that a row does not fill the layout width: a wide cell between short
-//!   ones is wrapped at a screenful, not in a thin column. The further
-//!   lines of a wrapped row count as padding too, with [`EMPTY_CELL`] more
-//!   for each cell, so that a wide cell beside very many columns is not
-//!   wrapped into more than it saves: where no cap is within the bound, it
-//!   is the one with the least padding.
+//!   ones is wrapped at a screenful, not in a thin column.
+//! * The further lines of a wrapped row count as padding too, about as many
+//!   cells as they take bytes, so that a wide cell beside very many columns
+//!   is not wrapped into more than it saves. A narrower cap saves padding in
+//!   every row and costs further lines: where no halving is within the bound,
+//!   the width at which the two are equal is tried as well, and the cap is
+//!   the one of all these with the least padding.
+//! * In the further lines, more than [`SEPARATE_CELLS`] empty cells side by
+//!   side are one run of class `table.border`, their blanks and bars, all but
+//!   the last of them. That one is drawn as ever, so a row always ends with
+//!   its padding, and the rule under the header, which ends with its dashes,
+//!   can be told from the header's lines.
 //!
 //! # Measure, plan, rows
 //!
@@ -264,10 +271,23 @@ const FLOOR_CAP: usize = 20;
 /// scrolls has before its columns are capped.
 const PADDING_PER_BYTE: usize = 32;
 
-/// How many cells of padding an empty cell in a further line of a row counts
-/// for: its runs and their classes take about as many bytes, whatever its
-/// width.
+/// How many cells of padding an empty cell with runs of its own in a further
+/// line of a row counts for beside its width: its runs and their classes take
+/// about as many bytes.
 const EMPTY_CELL: usize = 256;
+
+/// The most empty cells side by side in a further line of a row that are drawn
+/// each with runs of its own, as in any other line. One run would be less from
+/// two cells on; but a few for each line cost little, and only very many
+/// columns need it. A table of up to five columns has none that are joined.
+const SEPARATE_CELLS: usize = 4;
+
+/// How many cells of padding a joined empty cell of a further line counts for
+/// beside its width: the bytes of the two blanks around it and of its bar.
+/// Counted as [`EMPTY_CELL`] they gave a cap that is too wide: the layout of a
+/// file of 256 kB, three quarters of it one cell before 16,000 columns, held
+/// 531 bytes for each of the file's, and now 218.
+const JOINED_CELL: usize = "  │".len();
 
 /// The tallest a wrapped row may get before the table scrolls instead:
 /// a row of more than this many lines is too tall to read.
@@ -377,24 +397,45 @@ impl Measure {
 
     /// The cells that are not text in the lines of a table with its columns
     /// capped at `cap`, without those around every cell of a row's first
-    /// line; an empty cell of its further lines counts for [`EMPTY_CELL`]
-    /// more. `rows` has the cells of each row and the width of the widest that
-    /// may be above the cap; none are needed at the width of the widest cell.
-    fn padding(&self, rows: &[(usize, usize)], cap: usize) -> usize {
-        let mut cells = 0;
+    /// line. Each cell of its further lines counts for more than its width,
+    /// the first [`SEPARATE_CELLS`] of a line for [`EMPTY_CELL`], as if they
+    /// were not joined, and the others for [`JOINED_CELL`]. `rows` has the
+    /// cells of each row and the width of the widest that may be above the cap;
+    /// none are needed at the width of the widest cell.
+    fn padding(&self, rows: &[(usize, usize)], cap: usize) -> Padding {
+        let mut first = 0;
         // What a further line takes, by the number of its row's cells.
         let mut further = vec![0];
         let mut line = 0;
-        for column in &self.columns {
+        for (c, column) in self.columns.iter().enumerate() {
             let width = column.most.width.min(cap);
-            cells += width * column.cells;
-            line += width + EMPTY_CELL;
+            first += width * column.cells;
+            let runs = c < SEPARATE_CELLS;
+            line += width + if runs { EMPTY_CELL } else { JOINED_CELL };
             further.push(line);
         }
-        for &(columns, widest) in rows {
-            cells += widest.saturating_sub(1) / cap.max(1) * further[columns];
+        let lines = rows
+            .iter()
+            .map(|&(columns, widest)| widest.saturating_sub(1) / cap.max(1) * further[columns]);
+        Padding {
+            first,
+            further: lines.sum(),
         }
-        cells.saturating_sub(self.text)
+    }
+}
+
+/// The cells of a table's lines, see [`Measure::padding`].
+struct Padding {
+    /// Those of the first line of every row: the more the wider the columns.
+    first: usize,
+    /// What the further lines count for: the less the wider the columns.
+    further: usize,
+}
+
+impl Padding {
+    /// The cells that are not the text of the table measured as `measure`.
+    fn cells(&self, measure: &Measure) -> usize {
+        (self.first + self.further).saturating_sub(measure.text)
     }
 }
 
@@ -678,18 +719,38 @@ fn lay_out_row(
         .collect();
     let (start, end) = cells_source(row, at);
     let height = cells.iter().map(Cell::height).max().unwrap_or(1);
+    let scrolls = plan.table.stage == TableStage::Scroll;
     for k in 0..height {
+        let joins = scrolls && k > 0;
+        let apart = if joins {
+            // One cell with text, between as many empty ones as are not joined.
+            cells.len().min(2 * SEPARATE_CELLS + 1)
+        } else {
+            cells.len()
+        };
         // The padding on both sides of each cell, the cell and a bar.
-        let mut line = Row::with_room(options, 4 * cells.len());
-        for (c, cell) in cells.iter_mut().enumerate() {
-            if c > 0 {
-                line.text(g.bar, "table.border");
+        let mut line = Row::with_room(options, 4 * apart);
+        let mut c = 0;
+        while c < cells.len() {
+            if joins {
+                let empty = cells[c..].iter().take_while(|cell| cell.height() <= k);
+                let empty = empty.count();
+                if empty > SEPARATE_CELLS {
+                    // The last one is drawn as ever: a row ends with its padding.
+                    line.empty_cells(&plan.widths[c..c + empty - 1], g.bar);
+                    c += empty - 1;
+                }
             }
+            let cell = &mut cells[c];
             let align = alignments.get(c).copied().unwrap_or(Alignment::None);
             let (left, right) = padding(align, plan.widths[c].saturating_sub(cell.width(k)));
             line.blank(1 + left);
             cell.draw(b, k, &mut line);
             line.blank(1 + right);
+            c += 1;
+            if c < cells.len() {
+                line.text(g.bar, "table.border");
+            }
         }
         let from = if k == 0 { start } else { end };
         b.table_line(id, i, line.runs, line.units, from, end);
@@ -795,22 +856,13 @@ fn scroll_cap(
     let widths = || measure.columns.iter().map(|column| column.most.width);
     let most = PADDING_PER_BYTE * (block.source.end.offset - block.source.start.offset);
     let widest = widths().max().unwrap_or(0);
-    let mut best = (measure.padding(&[], widest), widest);
-    if best.0 <= most {
+    if measure.padding(&[], widest).cells(measure) <= most {
         return widest;
     }
     let fills =
         |cap: usize| chrome + widths().map(|width| width.min(cap)).sum::<usize>() >= available;
     // The narrowest cap at which a row fills the layout width.
-    let (mut least, mut enough) = (FLOOR_CAP, widest);
-    while least < enough {
-        let middle = least.midpoint(enough);
-        if fills(middle) {
-            enough = middle;
-        } else {
-            least = middle + 1;
-        }
-    }
+    let least = partition_point(FLOOR_CAP..widest, |cap| !fills(cap));
     if widest <= least {
         return widest;
     }
@@ -828,12 +880,50 @@ fn scroll_cap(
         .iter()
         .map(|row| (row.len(), widest_in(row)))
         .collect();
-    let mut cap = widest;
-    while cap > least && best.0 > most {
-        cap = (cap / 2).max(least);
-        best = best.min((measure.padding(&rows, cap), cap));
+    least_padded(measure, &rows, least..widest, most)
+}
+
+/// The width in `caps` to cap the columns of a table at: the end of `caps`
+/// halved until the padding is at most `most`. If it never is, the one with
+/// the least padding of these and of the width where the first lines of the
+/// rows, which take more the wider the columns are, and their further lines,
+/// which take less, are equal.
+fn least_padded(
+    measure: &Measure,
+    rows: &[(usize, usize)],
+    caps: Range<usize>,
+    most: usize,
+) -> usize {
+    let padded = |cap| (measure.padding(rows, cap).cells(measure), cap);
+    let mut cap = caps.end;
+    let mut best = padded(cap);
+    while cap > caps.start && best.0 > most {
+        cap = (cap / 2).max(caps.start);
+        best = best.min(padded(cap));
+    }
+    if best.0 > most {
+        let balanced = partition_point(caps, |cap| {
+            let padding = measure.padding(rows, cap);
+            padding.first < padding.further
+        });
+        best = best.min(padded(balanced));
     }
     best.1
+}
+
+/// The first of `among` that `before` does not hold for, its end if it holds
+/// for all: it holds up to some number and for none after.
+fn partition_point(among: Range<usize>, before: impl Fn(usize) -> bool) -> usize {
+    let Range { mut start, mut end } = among;
+    while start < end {
+        let middle = start.midpoint(end);
+        if before(middle) {
+            start = middle + 1;
+        } else {
+            end = middle;
+        }
+    }
+    start
 }
 
 /// Column widths that share `room` in proportion to the `natural`
@@ -1020,6 +1110,19 @@ impl Row {
         self.unmapped(" ".repeat(cells), cells, "text");
     }
 
+    /// Cells without text in columns of `widths`, a `bar` after each, as one
+    /// run.
+    fn empty_cells(&mut self, widths: &[usize], bar: &str) {
+        let blanks: usize = widths.iter().map(|width| width + 2).sum();
+        let mut text = String::with_capacity(blanks + widths.len() * bar.len());
+        for width in widths {
+            text.extend(std::iter::repeat_n(' ', width + 2));
+            text.push_str(bar);
+        }
+        let cells = blanks + widths.len() * width_of(bar, self.width);
+        self.unmapped(text, cells, "table.border");
+    }
+
     /// Text that is not from the source and is `width` cells wide.
     fn unmapped(&mut self, text: String, width: usize, class: &str) {
         if width == 0 {
@@ -1048,7 +1151,9 @@ impl Row {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use pathlamp_text::AmbiguousWidth;
+    use crate::{Layout, LayoutOptions, layout};
+    use pathlamp_markdown::parse;
+    use pathlamp_text::{AmbiguousWidth, TextStore};
 
     fn wide() -> WidthOptions {
         WidthOptions {
@@ -1065,5 +1170,95 @@ mod tests {
     fn a_narrow_glyph_fills_every_cell() {
         assert_eq!(fill("─", 3, WidthOptions::default()), "───");
         assert_eq!(fill("-", 3, wide()), "---");
+    }
+
+    /// A table that is capped: a cell of 600 words before `names` cells `n`,
+    /// over 250 rows.
+    fn capped(names: usize) -> Layout {
+        let cells = "word ".repeat(600) + &"|n".repeat(names);
+        let marks = "-|".repeat(names + 1);
+        let text = format!("|{cells}|\n|{marks}\n{}", "|x|\n".repeat(250));
+        let document = parse("t.md", TextStore::from_bytes(text.as_bytes()));
+        let laid = layout(&document, 80, &LayoutOptions::default(), Glyphs::Unicode);
+        assert!(laid.tables[0].frozen.unwrap().header_lines > 3);
+        laid
+    }
+
+    /// The classes of the runs of the header's second line after its words.
+    fn beside_the_words(laid: &Layout) -> Vec<&str> {
+        let runs = laid.lines[1].runs.iter();
+        let mut classes = runs.map(|run| run.class.as_str());
+        // The padding before the words, and they.
+        assert_eq!([classes.next(), classes.next()], [Some("text"); 2]);
+        classes.collect()
+    }
+
+    #[test]
+    fn many_empty_cells_of_a_further_line_are_a_run_and_the_last_is_drawn_as_ever() {
+        let laid = capped(SEPARATE_CELLS + 1);
+        let border = "table.border";
+        // Of the words' cell the padding and the bar, then the joined cells,
+        // and the last one's padding on both sides.
+        let want = ["text", border, border, "text", "text"];
+        assert_eq!(beside_the_words(&laid), want);
+        let run = &laid.lines[1].runs[4];
+        assert_eq!(run.text, "   │".repeat(SEPARATE_CELLS));
+    }
+
+    /// A header of a cell `wide` cells wide before `names` of one, over
+    /// `records` rows of one cell as wide.
+    fn measured(wide: usize, names: usize, records: usize) -> (Measure, Vec<(usize, usize)>) {
+        let column = |width, cells| Column {
+            most: Size {
+                width,
+                word: 1,
+                breaks: false,
+            },
+            cells,
+        };
+        let mut columns = vec![column(wide, 1 + records)];
+        columns.extend(vec![column(1, 1); names]);
+        let text = wide + names + records;
+        let mut rows = vec![(1 + names, wide)];
+        rows.extend(vec![(1, 1); records]);
+        (Measure { columns, text }, rows)
+    }
+
+    #[test]
+    fn a_joined_cell_of_a_further_line_counts_for_the_bytes_of_its_blanks_and_bar() {
+        // Nine further lines of 100 cells, the first of 100 columns.
+        let (measure, rows) = measured(1000, 99, 0);
+        let separate = SEPARATE_CELLS * EMPTY_CELL;
+        let joined = (100 - SEPARATE_CELLS) * "  │".len();
+        let line = 100 + 99 + separate + joined;
+        assert_eq!(measure.padding(&rows, 100).further, 9 * line);
+    }
+
+    #[test]
+    fn where_no_halving_is_within_the_bound_the_cap_has_the_least_padding() {
+        for (wide, names, records) in [
+            (48_000, 4_000, 4_000),
+            (96_000, 8_000, 8_000),
+            (24_000, 12_000, 8_000),
+            (50_000, 3, 9_000),
+        ] {
+            let (measure, rows) = measured(wide, names, records);
+            let cap = least_padded(&measure, &rows, FLOOR_CAP..wide, 0);
+            let padding = |cap| measure.padding(&rows, cap).cells(&measure);
+            let least = (FLOOR_CAP..wide).step_by(7).map(padding).min().unwrap();
+            let got = padding(cap);
+            assert!(
+                100 * got <= 102 * least,
+                "{wide}, {names}, {records}: {got}, {least}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_few_empty_cells_of_a_further_line_have_runs_of_their_own() {
+        let laid = capped(SEPARATE_CELLS);
+        let cell = ["table.border", "text", "text"];
+        let want = [&["text"][..], &cell.repeat(SEPARATE_CELLS)].concat();
+        assert_eq!(beside_the_words(&laid), want);
     }
 }

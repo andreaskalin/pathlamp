@@ -1328,13 +1328,15 @@ impl DocView {
 
     /// The rows of the formatted document that `range` touches, as the
     /// view shows them and sanitised as `doc.text` sanitises text
-    /// (`format.copy = shown`); `None` while the document is not shown
-    /// formatted.
+    /// (`format.copy = shown`), without the file's byte order mark; `None`
+    /// while the document is not shown formatted.
     pub(crate) fn formatted_text(&self, range: &std::ops::Range<usize>) -> Option<String> {
         let plan = self.options.format.as_ref()?;
         let text = self.text.as_ref()?.text();
         let rows = pathlamp_data::shown(text, plan, range.clone());
-        Some(pathlamp_text::sanitise(&rows).into_owned())
+        let mark = &text[..self.file_mark_len(range)];
+        let rows = rows.strip_prefix(mark).unwrap_or(&rows);
+        Some(pathlamp_text::sanitise(rows).into_owned())
     }
 
     /// Where the cursor is for the outline: its source line and the
@@ -1536,6 +1538,8 @@ pub struct ViewState {
     pub(crate) closed: crate::closed::Closed,
     /// What finished user commands and hooks said ([`crate::user_output`]).
     pub(crate) user_output: crate::user_output::UserOutput,
+    /// The jobs that the reader started ([`crate::failed_jobs`]).
+    pub(crate) failed_jobs: crate::failed_jobs::FailedJobs,
     /// The settings files left out that the status line has not named
     /// yet ([`crate::left_out`]).
     pub(crate) left_out: Vec<pathlamp_core::LeftOut>,
@@ -1623,6 +1627,7 @@ impl Default for ViewState {
             reload: crate::reload::Reload::default(),
             closed: crate::closed::Closed::default(),
             user_output: crate::user_output::UserOutput::default(),
+            failed_jobs: crate::failed_jobs::FailedJobs::default(),
             left_out: Vec::new(),
             left_out_named: 0,
             change_marks: crate::marks::Marks::default(),

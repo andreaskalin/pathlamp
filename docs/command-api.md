@@ -227,6 +227,11 @@ Work that can take longer than a frame returns at once:
   timeout_ms=5000`.
 - `pathlamp run` and `pathlamp ctl` accept `--wait`, which waits for the
   job and prints its final result. This is what scripts normally want.
+- In the viewer, a job that the reader started, by a key or at the prompt,
+  and that ends with an error shows the message of the error, as a command
+  that fails at once does. One that was cancelled shows nothing.
+- Once a git that a job runs has ended, its output is read for at most two
+  seconds more when something that git started still has it open.
 
 ## Extension
 
