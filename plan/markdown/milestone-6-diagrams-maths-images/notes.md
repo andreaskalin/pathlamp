@@ -34,7 +34,7 @@ table without empty lines between lose cells in 0.2.x, not in `main`.
 **In progress: deep-line-costs-little** (3 pts, release 5, done by this session; before any push of `main`),
 `../pathlamp-wt/deep-line`. The contract is in (`43ac14d9`): 16 marks on a line whatever the indent, and 64
 levels; the patch's own rule would stop a list indented by tabs at level 8, and `main` shows 24 today. And the
-layout leaves text at least 8 columns. Since 12:00 an opus test writer, who builds little while the `ci` of the
+layout leaves text at least 8 columns. Since 11:53 an opus test writer, who builds little while the `ci` of the
 release runs. Then an opus implementer, the diff, an opus review with random texts, `red`, `ci`, merge.
 
 **Paused: tex-colours** (3 pts), `../pathlamp-wt/tex-colours`, tip `12201324` and two unit tests not committed.
