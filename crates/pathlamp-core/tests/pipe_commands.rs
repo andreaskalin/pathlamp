@@ -101,7 +101,8 @@ fn a_hit_in_a_pipe_leads_to_its_line_also_when_it_was_closed() {
     let mut session = streaming();
     open(&mut session, &path);
     let filter = json!({"path": path, "pattern": "words"});
-    let hits = ok(&mut session, "search.filter_lines", filter);
+    ok(&mut session, "search.filter_lines", filter);
+    let hits = ok(&mut session, "doc.info", json!({}));
     let links = json!({"path": hits["path"], "check": true});
     let links = ok(&mut session, "doc.links", links);
     assert_eq!(links["links"][0]["broken"], false, "{links}");

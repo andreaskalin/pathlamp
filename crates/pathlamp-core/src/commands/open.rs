@@ -44,12 +44,18 @@ pub(crate) struct Written<'a> {
     pub(crate) document: &'a Document,
     /// Whose words a generated document's targets are, when known.
     pub(crate) origin: Option<&'a Origin>,
+    open: &'a Open,
 }
 
 impl Written<'_> {
     /// Whether the reader typed the targets written here.
     pub(crate) fn by_reader(self) -> bool {
         matches!(self.origin, Some(Origin::Reader))
+    }
+
+    /// [`Open::holds`].
+    pub(crate) fn holds(self, path: &str) -> bool {
+        self.open.holds(path)
     }
 }
 
@@ -399,6 +405,7 @@ impl Open {
         Written {
             document,
             origin: self.origins.get(&document.path),
+            open: self,
         }
     }
 
@@ -1187,6 +1194,12 @@ impl Open {
         if path != STDIN {
             self.pipes.insert(path.to_owned());
         }
+    }
+
+    /// Whether the session has the document at `path` without a look at
+    /// the disk: it is open, or a stream that goes on while it is closed.
+    pub(crate) fn holds(&self, path: &str) -> bool {
+        self.get(path).is_some() || self.streams.is_open(path)
     }
 
     /// Whether the document at `path`, open or closed, was read from a

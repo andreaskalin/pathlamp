@@ -417,7 +417,8 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
 /// never looked up, and a footnote's target is an id, not a path. A
 /// target on another server than the document is not looked at. A named
 /// pipe, a socket or a device cannot be followed, so it does not exist
-/// unless the reader named it, and it is not opened.
+/// unless the reader named it or the session has its document, and it is
+/// not opened.
 fn resolve_link(sight: &Sight, link: &Link, written: Written<'_>) -> Resolution {
     let document = written.document;
     // An implicit link was verified when it was made, but for what kind of
@@ -440,8 +441,11 @@ fn resolve_link(sight: &Sight, link: &Link, written: Written<'_>) -> Resolution 
         };
     }
     let here = in_document(&resolved, &document.path);
-    let refused =
-        !here && resolved.exists && !written.by_reader() && special_file(&resolved.path).is_some();
+    let refused = !here
+        && resolved.exists
+        && !written.by_reader()
+        && special_file(&resolved.path).is_some()
+        && !written.holds(&resolved.path.to_string_lossy());
     let exists = !refused
         && (implicit
             || (resolved.exists || here)
@@ -732,7 +736,7 @@ pub(super) enum Readable {
 
 /// The file at `file` (shown as `path`), which nobody typed now, ready to
 /// open: a named pipe, a socket and a device are refused without a look
-/// into them, an image is reported, a binary file refused (error 1003
+/// into them, unless the session has the document, an image is reported, a binary file refused (error 1003
 /// `fs.binary_file`), any other file loaded. Shared by `nav.follow`, the
 /// `dir.*` commands and `bookmark.jump`.
 pub(super) fn readable_file(
@@ -741,6 +745,9 @@ pub(super) fn readable_file(
     file: &std::path::Path,
     path: &str,
 ) -> Result<Readable, Error> {
+    if special_file(file).is_some() && open.holds(path) {
+        return load_noted(open, threshold, path).map(|d| Readable::Document(Box::new(d)));
+    }
     refuse_special(file, path)?;
     if pathlamp_fs::is_image(file) {
         let size = pathlamp_fs::image_size_of(file).ok().flatten();
