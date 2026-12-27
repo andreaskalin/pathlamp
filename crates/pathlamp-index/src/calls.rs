@@ -2,6 +2,9 @@
 //! definitions of a file. Pure: the symbols of one file are given as a
 //! slice, in any order.
 
+use std::cmp::Reverse;
+use std::collections::BinaryHeap;
+
 use pathlamp_model::{Symbol, SymbolKind, SymbolRole};
 
 /// One call site, and the definition it is in.
@@ -26,16 +29,19 @@ fn holds(symbol: &Symbol, offset: usize) -> bool {
         .is_some_and(|extent| extent.start.offset <= offset && offset < extent.end.offset)
 }
 
+/// Whether `symbol` is the definition of a function or a method.
+fn is_function(symbol: &Symbol) -> bool {
+    symbol.role == SymbolRole::Definition
+        && matches!(symbol.kind, SymbolKind::Function | SymbolKind::Method)
+}
+
 /// The innermost function or method of `symbols` whose extent holds
-/// `offset`.
+/// `offset`: the shortest, and of those the first. For many offsets in one
+/// file [`callers_in`] goes through the symbols once.
 pub fn enclosing(symbols: &[Symbol], offset: usize) -> Option<&Symbol> {
     symbols
         .iter()
-        .filter(|symbol| {
-            symbol.role == SymbolRole::Definition
-                && matches!(symbol.kind, SymbolKind::Function | SymbolKind::Method)
-                && holds(symbol, offset)
-        })
+        .filter(|symbol| is_function(symbol) && holds(symbol, offset))
         .min_by_key(|symbol| {
             symbol
                 .extent
@@ -47,17 +53,46 @@ pub fn enclosing(symbols: &[Symbol], offset: usize) -> Option<&Symbol> {
 /// source order: each reference called `name` that is a call and has
 /// a function or method around it.
 pub fn callers_in(symbols: &[Symbol], name: &str) -> Vec<Call> {
-    let mut calls: Vec<Call> = symbols
+    let mut sites: Vec<&Symbol> = symbols
         .iter()
         .filter(|symbol| is_call(symbol) && symbol.name == name)
-        .filter_map(|site| {
-            enclosing(symbols, site.location.pos.offset).map(|within| Call {
-                site: site.clone(),
-                within: within.clone(),
-            })
+        .collect();
+    sites.sort_by_key(|site| site.location.pos.offset);
+    // The start, end and place of each function, by its start.
+    let mut functions: Vec<(usize, usize, usize)> = symbols
+        .iter()
+        .enumerate()
+        .filter(|(_, symbol)| is_function(symbol))
+        .filter_map(|(n, symbol)| {
+            let extent = symbol.extent?;
+            let (start, end) = (extent.start.offset, extent.end.offset);
+            (start < end).then_some((start, end, n))
         })
         .collect();
-    calls.sort_by_key(|call| call.site.location.pos.offset);
+    functions.sort_unstable();
+    let mut functions = functions.into_iter().peekable();
+    // Those that begin before the site, the innermost on top. One that has
+    // ended holds no later site either, so it goes for good.
+    let mut begun = BinaryHeap::new();
+    let mut calls = Vec::new();
+    for site in sites {
+        let offset = site.location.pos.offset;
+        while let Some((start, end, n)) = functions.next_if(|(start, ..)| *start <= offset) {
+            begun.push(Reverse((end - start, n, end)));
+        }
+        while begun
+            .peek()
+            .is_some_and(|Reverse((.., end))| *end <= offset)
+        {
+            begun.pop();
+        }
+        if let Some(Reverse((_, n, _))) = begun.peek() {
+            calls.push(Call {
+                site: site.clone(),
+                within: symbols[*n].clone(),
+            });
+        }
+    }
     calls
 }
 
@@ -72,14 +107,18 @@ pub fn callees_in(symbols: &[Symbol], name: &str) -> Vec<Call> {
         })
         .collect();
     definitions.sort_by_key(|symbol| symbol.location.pos.offset);
+    let mut sites: Vec<&Symbol> = symbols.iter().filter(|symbol| is_call(symbol)).collect();
+    sites.sort_by_key(|symbol| symbol.location.pos.offset);
     let mut found = Vec::new();
     for within in definitions {
-        let mut sites: Vec<&Symbol> = symbols
+        let Some(extent) = within.extent else {
+            continue;
+        };
+        let from = sites.partition_point(|site| site.location.pos.offset < extent.start.offset);
+        let inside = sites[from..]
             .iter()
-            .filter(|symbol| is_call(symbol) && holds(within, symbol.location.pos.offset))
-            .collect();
-        sites.sort_by_key(|symbol| symbol.location.pos.offset);
-        found.extend(sites.into_iter().map(|site| Call {
+            .take_while(|site| site.location.pos.offset < extent.end.offset);
+        found.extend(inside.map(|&site| Call {
             site: site.clone(),
             within: within.clone(),
         }));
