@@ -17,14 +17,14 @@ mermaid-source, markdown-source-colours.
 
 **In progress: formulas-in-the-model** (5 pts), branch of that name in
 `../pathlamp-wt/formulas`. Implemented, reviewed twice with 70 million random texts:
-no text is lost now (`d703c461`). Left: (1) the test writer takes two false alarms out of
-`formula_losses.rs` (since 05:44, uncommitted in that worktree); (2) then the
-implementer mends the second review's findings: a table row of very many cells that
-start with `[^` takes quadratic time, and the safety net gives up more formulas than it
-must for two kinds of row; merges `main` (conflict in the layout's `code.rs`: `code_line`
-uses `fence_of`); gives formulas their classes in the source view. Its brief is written.
-Then `red` for all its red commits, `ci`, merge, ticks. Accepted: `H$_2$O` and
-`2$\times$3` hold no formula, `$5 - 6$` does.
+no text is lost now; the tests are exact (`c3a94aa0`, 61 million texts); `red` 18 of 18 up to
+`a1393140`. Since 06:45 the implementer mends the second review's findings (a table
+row of very many cells that start with `[^` takes quadratic time; the safety net gives up
+more formulas than it must for two kinds of row), merges `main` (conflict in the layout's
+`code.rs`: `code_line` uses `fence_of`) and gives formulas their classes in the source view.
+Then: read the diff, `red` for the new red commits, `ci`, merge, ticks. Accepted:
+`H$_2$O` and `2$\times$3` hold no formula, `$5 - 6$` does. Found beside it, in release 5:
+parser-panic-ends-nothing and code-spans-after-an-open-one, both faults of comrak 1.4.
 
 **In progress: pictures-in-the-viewer** (5 pts), `../pathlamp-wt/pictures-view`, from
 `main`: the contract and the tests are in (45 red in eight commits, `9ed641b2` to
