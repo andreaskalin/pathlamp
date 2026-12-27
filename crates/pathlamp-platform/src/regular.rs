@@ -15,7 +15,7 @@ use std::time::{Duration, Instant};
 
 use crate::fs::{Special, special};
 
-/// Why a file that is there is not read.
+/// Why a file that is there is not read, or not all of what it says holds.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Refusal {
     /// A FIFO: opening it waits for a writer.
@@ -34,6 +34,15 @@ pub enum Refusal {
     /// A regular file that says it has no bytes, and gives more than
     /// anything of that kind should (`/proc/self/pagemap`).
     Endless,
+    /// One of which more bytes than this would have to be read to find
+    /// anything in it.
+    TakesMoreThan(u64),
+    /// The system does not let it be read, for this reason: no
+    /// permission, or a lease that another process keeps (`WouldBlock`).
+    Unreadable(io::ErrorKind),
+    /// It was read, and a part of it does not hold: what its reader says
+    /// of it, to go after "it".
+    InPart(&'static str),
 }
 
 impl fmt::Display for Refusal {
@@ -49,6 +58,14 @@ impl fmt::Display for Refusal {
                 "comes after others that fill the {most} bytes there are for all"
             ),
             Refusal::Endless => f.write_str("has no end that pathlamp can see"),
+            Refusal::TakesMoreThan(most) => {
+                write!(f, "takes more than {most} bytes read to be searched")
+            }
+            Refusal::Unreadable(io::ErrorKind::WouldBlock) => {
+                f.write_str("is leased by another program, which does not give it back")
+            }
+            Refusal::Unreadable(kind) => write!(f, "cannot be read: {kind}"),
+            Refusal::InPart(what) => f.write_str(what),
         }
     }
 }
@@ -144,10 +161,43 @@ pub fn read_within(path: &Path, most: u64, patience: &Patience) -> Result<Vec<u8
     read_after(path, most, patience, || ())
 }
 
+/// Gives the content of the regular file at `path`, symbolic links
+/// followed, to `take` block after block, whatever its size; but it must
+/// have an end ([`Refusal::Endless`]). For a caller that keeps none of it.
+pub fn read_in_blocks(path: &Path, mut take: impl FnMut(&[u8])) -> Result<(), Unread> {
+    let mut file = open(path)?;
+    let says_its_size = file.metadata()?.len() > 0;
+    let mut block = vec![0; BLOCK];
+    let mut length = 0;
+    loop {
+        match file.read(&mut block) {
+            Ok(0) => return Ok(()),
+            Ok(read) => {
+                length += read as u64;
+                take(&block[..read]);
+            }
+            Err(error) if error.kind() == io::ErrorKind::Interrupted => {}
+            Err(error) => return Err(error.into()),
+        }
+        if !says_its_size && length > ENDLESS {
+            return Err(Unread::Refused(Refusal::Endless));
+        }
+    }
+}
+
 /// All that `file` has, which may be a pipe; a regular file must have an
 /// end ([`Refusal::Endless`]).
 pub fn read_all(file: File) -> Result<Vec<u8>, Unread> {
     read_to(file, u64::MAX)
+}
+
+/// Why the file at `path`, whose read ended with `error`, is not read when
+/// it is a regular file; nothing for what is not there, or what is no
+/// file, or in a directory that cannot be looked into.
+pub fn unreadable(path: &Path, error: &io::Error) -> Option<Refusal> {
+    // Most names that are tried are not there: that costs no look.
+    let gone = error.kind() == io::ErrorKind::NotFound;
+    (!gone && look(path).is_ok()).then(|| Refusal::Unreadable(error.kind()))
 }
 
 /// Whether [`open`] would open the file at `path`, without opening it.
@@ -368,6 +418,19 @@ mod tests {
         assert_failed(read(&dir, 10), io::ErrorKind::IsADirectory);
         assert_failed(open(&dir), io::ErrorKind::IsADirectory);
         assert_failed(read(&dir.join("gone"), 10), io::ErrorKind::NotFound);
+    }
+
+    #[test]
+    fn only_a_regular_file_that_is_there_is_unreadable() {
+        let (_temp, dir) = dir();
+        let denied = io::Error::from(io::ErrorKind::PermissionDenied);
+        let gone = io::Error::from(io::ErrorKind::NotFound);
+        let path = file(&dir, 1);
+        let why = unreadable(&path, &denied).unwrap();
+        assert_eq!(why.to_string(), "cannot be read: permission denied");
+        assert_eq!(unreadable(&path, &gone), None);
+        assert_eq!(unreadable(&dir.join("gone"), &denied), None);
+        assert_eq!(unreadable(&dir, &denied), None);
     }
 
     #[test]

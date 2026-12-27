@@ -56,9 +56,9 @@ fn message(files: &[LeftOut]) -> Option<String> {
     let file = files.first()?;
     let name = file.path.file_name().unwrap_or_default().to_string_lossy();
     let dir = file.path.parent().unwrap_or(&file.path).display();
-    let why = file.why;
+    let (how, why) = (file.how(), file.why);
     Some(match files.len() {
-        1 => format!("{name} is left out: it {why} ({dir})"),
+        1 => format!("{name} {how}: it {why} ({dir})"),
         count => format!("{count} files are left out, one is {name}: it {why} ({dir})"),
     })
 }

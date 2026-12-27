@@ -10,14 +10,16 @@
 //! bidi character is no candidate at all, so nothing a provider says
 //! reaches a result unless [`flat`] would leave it as it is.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use pathlamp_index::{Answer, Hint, Provider, Query};
+use pathlamp_config::DEFAULT_MAX_FILE_SIZE;
+use pathlamp_index::{Answer, Hint, Provider, Query, TaggedFiles};
 use pathlamp_model::{Location, Symbol};
+use pathlamp_platform::paths;
+use pathlamp_platform::regular::{self, Unread};
 use pathlamp_platform::sight::Sight;
-use pathlamp_platform::{paths, regular};
 use pathlamp_text::{PosSpec, TextStore};
 
 mod codegraph;
@@ -58,6 +60,15 @@ pub(super) enum Said {
     Later,
 }
 
+/// A provider that was asked, and what it said.
+pub(super) struct Reply {
+    pub(super) provider: Arc<dyn Provider>,
+    pub(super) said: Said,
+    /// Of a `tags` file, the files read for the answer: they and those
+    /// that are read to locate its hints have a limit together.
+    pub(super) tagged: Option<TaggedFiles>,
+}
+
 /// What a later job's providers said.
 #[derive(Default)]
 pub(super) struct Ran {
@@ -85,26 +96,33 @@ impl Providers {
         root: &Path,
         query: &Query,
         now: bool,
-    ) -> Vec<(Arc<dyn Provider>, Said)> {
-        let tags = self.tags.of(root, sight);
-        let codegraph = codegraph::of(root);
-        self.added
-            .iter()
-            .chain(&tags)
-            .chain(&codegraph)
-            .map(|provider| {
-                let said = match provider.answer(query) {
-                    Answer::Found(hints) => Said::Found(hints, 0),
-                    Answer::None => Said::Found(Vec::new(), 0),
-                    Answer::Later if now => {
-                        let (hints, unlisted) = provider.later_counted(query).unwrap_or_default();
-                        Said::Found(hints, unlisted)
-                    }
-                    Answer::Later => Said::Later,
-                };
-                (Arc::clone(provider), said)
-            })
-            .collect()
+    ) -> Vec<Reply> {
+        let ask = |provider: Arc<dyn Provider>| {
+            let said = match provider.answer(query) {
+                Answer::Found(hints) => Said::Found(hints, 0),
+                Answer::None => Said::Found(Vec::new(), 0),
+                Answer::Later if now => {
+                    let (hints, unlisted) = provider.later_counted(query).unwrap_or_default();
+                    Said::Found(hints, unlisted)
+                }
+                Answer::Later => Said::Later,
+            };
+            Reply {
+                provider,
+                said,
+                tagged: None,
+            }
+        };
+        let mut replies: Vec<Reply> = self.added.iter().cloned().map(ask).collect();
+        if let Some(tags) = self.tags.of(root, sight) {
+            let answer = ask(Arc::clone(&tags) as Arc<dyn Provider>);
+            replies.push(Reply {
+                tagged: Some(tags.take_read()),
+                ..answer
+            });
+        }
+        replies.extend(codegraph::of(root).map(ask));
+        replies
     }
 
     /// The kept answer to `query` in the project at `root`, once: any
@@ -204,27 +222,61 @@ impl Texts {
     /// The text of the file at `path`: an open document is its own
     /// text; any other file must be under the root and is read once.
     pub(super) fn get(&mut self, open: &Open, path: &str) -> Option<&TextStore> {
-        let (root, sight) = (&self.root, &self.sight);
-        self.read
-            .entry(path.to_owned())
-            .or_insert_with(|| {
-                open.get(path)
-                    .map(|document| document.text.clone())
-                    .or_else(|| read_under(sight, root, Path::new(path)))
-            })
-            .as_ref()
+        self.get_within(open, path, None)
+    }
+
+    /// [`Texts::get`] for a hint of a `tags` file, whose files have a
+    /// limit together, `tagged`. One that has no room may still be read
+    /// for something else.
+    fn get_within(
+        &mut self,
+        open: &Open,
+        path: &str,
+        tagged: Option<&mut TaggedFiles>,
+    ) -> Option<&TextStore> {
+        if !self.read.contains_key(path) {
+            let (sight, root, file) = (&self.sight, &self.root, Path::new(path));
+            let text = match (open.get(path), tagged) {
+                (Some(document), _) => Some(document.text.clone()),
+                (None, None) => read_under(sight, root, file),
+                (None, Some(tagged)) => Some(read_by(sight, root, file, |file| {
+                    tagged.read(file, DEFAULT_MAX_FILE_SIZE)
+                })?),
+            };
+            self.read.insert(path.to_owned(), text);
+        }
+        self.read.get(path)?.as_ref()
     }
 }
 
 /// The text of the file at `path`, decoded as the index decodes it,
 /// when the file is under the canonical `root` with every symbolic
 /// link and `..` on the way followed: a link out of the project is
-/// not read. `None` for any other path, for what is no regular file
-/// and for a file that cannot be read.
+/// not read. `None` for any other path, for a file that cannot be read,
+/// and for one that is no regular file or too large, which is said to be
+/// left out.
 fn read_under(sight: &Sight, root: &Path, path: &Path) -> Option<TextStore> {
+    read_by(sight, root, path, |file| {
+        regular::read(file, DEFAULT_MAX_FILE_SIZE)
+    })
+}
+
+/// [`read_under`] with what reads the file.
+fn read_by(
+    sight: &Sight,
+    root: &Path,
+    path: &Path,
+    read: impl FnOnce(&Path) -> Result<Vec<u8>, Unread>,
+) -> Option<TextStore> {
     let file = sight.canonical_under(root, path)?;
-    let bytes = regular::read(&file, u64::MAX).ok()?;
-    Some(TextStore::from_bytes(&bytes))
+    match read(&file) {
+        Ok(bytes) => Some(TextStore::from_bytes(&bytes)),
+        Err(Unread::Refused(why)) => {
+            pathlamp_fs::leave_out(&file, why);
+            None
+        }
+        Err(Unread::Failed(_)) => None,
+    }
 }
 
 /// The symbols `hints` point at, in the project whose texts `texts`
@@ -234,15 +286,30 @@ fn read_under(sight: &Sight, root: &Path, path: &Path) -> Option<TextStore> {
 /// identifier. A hint is dropped when its file is outside the project
 /// or cannot be read, when the line is not in the file or lacks the
 /// name, and when its name or path holds a character [`flat`] would
-/// replace. A candidate's path is its file's, canonical.
-pub(super) fn locate(open: &Open, texts: &mut Texts, hints: Vec<Hint>) -> Vec<Symbol> {
+/// replace. A candidate's path is its file's, canonical. The files that
+/// the hints of a `tags` file have read share the limit of `tagged`. The
+/// same hint again, which a file can have hundreds of times for a line
+/// that is long to look through, gives nothing more.
+pub(super) fn locate(
+    open: &Open,
+    texts: &mut Texts,
+    mut tagged: Option<TaggedFiles>,
+    hints: Vec<Hint>,
+) -> Vec<Symbol> {
+    let mut seen = HashSet::new();
     hints
         .into_iter()
-        .filter_map(|hint| located(open, texts, hint))
+        .filter(|hint| seen.insert(hint.clone()))
+        .filter_map(|hint| located(open, texts, tagged.as_mut(), hint))
         .collect()
 }
 
-fn located(open: &Open, texts: &mut Texts, hint: Hint) -> Option<Symbol> {
+fn located(
+    open: &Open,
+    texts: &mut Texts,
+    tagged: Option<&mut TaggedFiles>,
+    hint: Hint,
+) -> Option<Symbol> {
     if hint.name.is_empty() || flat(&hint.name) != hint.name || flat(&hint.path) != hint.path {
         return None;
     }
@@ -262,22 +329,13 @@ fn located(open: &Open, texts: &mut Texts, hint: Hint) -> Option<Symbol> {
                 .ok(),
         )
         .map(|(indexed_at, changed)| changed > indexed_at);
-    let text = texts.get(open, &path)?;
+    let text = texts.get_within(open, &path, tagged)?;
     let line = text.line_text(hint.line)?;
     let start = text
         .pos_to_offset(&PosSpec::at_line_col(hint.line, 1))
         .ok()?;
     let from = hint.col.unwrap_or(1);
-    let places: Vec<(usize, usize)> = line
-        .match_indices(hint.name.as_str())
-        .map(|(at, _)| at)
-        .filter(|&at| stands_alone(line, at, &hint.name))
-        .map(|at| (at, line[..at].chars().count() + 1))
-        .collect();
-    let (at, _) = places
-        .iter()
-        .find(|(_, col)| *col >= from)
-        .or_else(|| places.first())?;
+    let at = place_in(line, &hint.name, from)?;
     let pos = text.offset_to_pos(start + at).ok()?;
     Some(Symbol {
         name: hint.name,
@@ -288,6 +346,27 @@ fn located(open: &Open, texts: &mut Texts, hint: Hint) -> Option<Symbol> {
         level: 1,
         stale,
     })
+}
+
+/// Where `name` stands alone in `line`, in bytes: the first place at or
+/// after the column `from`, else the first of all. The line, which may be a
+/// whole file, is gone through once.
+fn place_in(line: &str, name: &str, from: usize) -> Option<usize> {
+    let mut first = None;
+    // The last place, and its column.
+    let (mut last, mut col) = (0, 1);
+    for (at, _) in line.match_indices(name) {
+        if !stands_alone(line, at, name) {
+            continue;
+        }
+        col += line[last..at].chars().count();
+        last = at;
+        if col >= from {
+            return Some(at);
+        }
+        first.get_or_insert(at);
+    }
+    first
 }
 
 /// Whether `name`, at byte `at` of `line`, is not part of a longer
@@ -305,6 +384,16 @@ fn stands_alone(line: &str, at: usize, name: &str) -> bool {
 #[cfg(all(test, target_os = "linux"))]
 mod tests {
     use super::*;
+
+    /// The column of the index is in characters, and the place in bytes.
+    #[test]
+    fn a_name_is_at_the_first_place_from_the_column_or_the_first_of_all() {
+        let line = "éa ab é a(a)";
+        for (from, place) in [(1, 10), (9, 10), (10, 12), (11, 12), (12, 10)] {
+            assert_eq!(place_in(line, "a", from), Some(place), "{from}");
+        }
+        assert_eq!(place_in(line, "b", 1), None);
+    }
 
     /// An index may name any file of the project, and this one says it
     /// has no bytes and gives them without end.

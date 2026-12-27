@@ -1,0 +1,24 @@
+# A number range with very long numbers costs little
+
+As a reader of a repository I have just cloned
+I want an `.editorconfig` with absurd number ranges to cost next to nothing
+so that opening a file stays within a frame.
+
+## Refinement
+
+* **Found 2026-12-27** by the review of editorconfig-in-bounded-time; new with it. Security, small: a section name with ranges
+  `{N..M}` whose numbers are very long, and a file whose path has 4,090 bytes, take 78 to 230 ms for one look-up, on the
+  main loop. It is bounded, but above the frame that the story promised.
+* **To settle by measuring:** a number with more digits than an `i64` has is either no number, or is compared by its
+  length first.
+
+## Acceptance criteria
+
+- [ ] An `.editorconfig` at the limits, full of ranges with long numbers, is looked up for a path of 4,090 bytes within the
+      budget that the other hostile files have in the tests of editorconfig-in-bounded-time.
+- [ ] Ranges with ordinary numbers, negative ones and ones the wrong way round match as before.
+
+## Execution notes
+
+* **Crates:** pathlamp-fs. **Split roles** (P100). After editorconfig-in-bounded-time.
+* **Points:** 1. **Model:** opus.

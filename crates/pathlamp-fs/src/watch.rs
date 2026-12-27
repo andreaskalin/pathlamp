@@ -8,6 +8,7 @@
 //! once.
 
 use std::collections::{HashMap, HashSet};
+use std::hash::{DefaultHasher, Hasher};
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{self, RecvTimeoutError, Sender};
@@ -96,10 +97,9 @@ pub fn hashes_made_on_this_thread() -> u64 {
 /// A hash of `bytes`, to tell whether a file's content is what was read.
 /// Stable within a process, which is all that is needed.
 pub fn hash_of(bytes: &[u8]) -> u64 {
-    use std::hash::{Hash, Hasher};
     HASHES_MADE.with(|made| made.set(made.get() + 1));
-    let mut hasher = std::collections::hash_map::DefaultHasher::new();
-    bytes.hash(&mut hasher);
+    let mut hasher = DefaultHasher::new();
+    hasher.write(bytes);
     hasher.finish()
 }
 
@@ -258,10 +258,12 @@ fn spend(recorded: &Mutex<Recorded>, path: &Path, began: Instant) {
 
 /// The hash of the content of the file at `path`, or `None` if it cannot
 /// be read, or is a pipe, a socket or a device by now: opening one may
-/// hold the thread for ever.
+/// hold the thread for ever. It is [`hash_of`] the content, which is read
+/// block by block: a watched file may have any size.
 pub(crate) fn hash_of_file(path: &Path) -> Option<u64> {
-    let bytes = regular::read(path, u64::MAX).ok()?;
-    Some(hash_of(&bytes))
+    let mut hasher = DefaultHasher::new();
+    regular::read_in_blocks(path, |block| hasher.write(block)).ok()?;
+    Some(hasher.finish())
 }
 
 /// The stamp of the file at `path`, or `None` if it cannot be read.
@@ -484,6 +486,21 @@ mod tests {
     fn guard_a_file_without_an_end_has_no_hash() {
         assert_eq!(hash_of_file(Path::new("/proc/self/pagemap")), None);
         assert!(hash_of_file(Path::new("/proc/self/status")).is_some());
+    }
+
+    /// Whatever the blocks are that the file is read in.
+    #[test]
+    fn guard_the_hash_of_a_file_is_that_of_its_bytes() {
+        let temp = tempfile::Builder::new()
+            .prefix("pathlamp-watch-hash-")
+            .tempdir()
+            .unwrap();
+        let path = temp.path().join("a");
+        for size in [0, 1, 7, 65_535, 65_536, 65_537, 200_003] {
+            let bytes: Vec<u8> = (0..size).map(|n| (n % 251) as u8).collect();
+            std::fs::write(&path, &bytes).unwrap();
+            assert_eq!(hash_of_file(&path), Some(hash_of(&bytes)), "{size}");
+        }
     }
 
     fn stamp(secs: u64, len: u64) -> Stamp {

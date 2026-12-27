@@ -1,13 +1,14 @@
 //! The opened-files check of `ci`: a place in the product code of
 //! [`CRATES`] that opens a file, or has a library open one, goes through
 //! the helper that looks at the file first, which refuses what is no
-//! regular file and what is too large. Any other place is listed in
+//! regular file and what is too large, and gives it a limit. Any other
+//! place is listed in
 //! [`EXCEPTIONS`] with its reason: a project that somebody cloned can
 //! have a link to `/dev/zero` where a file is expected.
 
 use std::path::{Path, PathBuf};
 
-use crate::product_code::{Line, files, has_word};
+use crate::product_code::{Line, files, has_word, word_at};
 
 /// The crates whose product code is looked at.
 pub const CRATES: [&str; 5] = [
@@ -21,12 +22,15 @@ pub const CRATES: [&str; 5] = [
 /// What opens a file: the standard library's functions, and those of the
 /// libraries that open files by themselves. `GitignoreBuilder::add` does
 /// too, see [`opens`].
-const OPENERS: [&str; 13] = [
+const OPENERS: [&str; 16] = [
     "File::open",
+    "File::open_buffered",
     "File::options",
     "OpenOptions::new",
+    "OpenOptions::default",
     "fs::read",
     "fs::read_to_string",
+    "fs::copy",
     "ConfigFiles::open",
     "ConfigFile::open",
     "WalkBuilder::new",
@@ -88,7 +92,12 @@ pub fn check_with(root: &Path, exceptions: &[Exception]) -> Result<(), String> {
     let mut problems = Vec::new();
     for (file, lines) in files(root, |krate| CRATES.contains(&krate)) {
         let builds_rules = lines.iter().any(|l| has_word(&l.code, "GitignoreBuilder"));
-        for Line { number, code } in lines.iter().filter(|l| opens(&l.code, builds_rules)) {
+        let found = (0..lines.len()).filter(|&at| {
+            opens(&lines[at].code, builds_rules)
+                || imports_opener(&lines[at..])
+                || reads_without_limit(&lines[at..])
+        });
+        for Line { number, code } in found.map(|at| &lines[at]) {
             let listed = unused
                 .iter()
                 .position(|(of, line, _)| *of == file && line == code);
@@ -119,29 +128,113 @@ pub fn check_with(root: &Path, exceptions: &[Exception]) -> Result<(), String> {
     }
     Err(format!(
         "opened-files: a project can have a link to a device or a pipe where a file is \
-         expected; open it with `pathlamp_platform::regular`, or add the line to EXCEPTIONS in \
+         expected; open it with `pathlamp_platform::regular` and a limit, or add the line to EXCEPTIONS in \
          xtask/src/opened_files.rs with the reason why it may be opened:\n  {}",
         problems.join("\n  ")
     ))
 }
 
-/// Whether the line `code` opens a file, names a function that does, or
-/// imports one. In a file that `builds_rules` with a `GitignoreBuilder`
-/// every `add` counts, as the type of what it is called on is not seen.
+/// Whether the line `code` opens a file, or names a function that does. In
+/// a file that `builds_rules` with a `GitignoreBuilder` every `add`
+/// counts, as the type of what it is called on is not seen.
 fn opens(code: &str, builds_rules: bool) -> bool {
-    OPENERS.iter().any(|name| has_word(code, name))
-        || imports_reader(code)
-        || (builds_rules && code.contains(".add("))
+    OPENERS.iter().any(|name| has_word(code, name)) || (builds_rules && code.contains(".add("))
 }
 
-/// Whether `code` imports `read` or `read_to_string` in a group of
-/// `std::fs`, after which a call does not say where it is from.
-fn imports_reader(code: &str) -> bool {
-    code.starts_with("use ")
-        && code.split_once("fs::{").is_some_and(|(_, names)| {
-            let names = names.split_once('}').map_or(names, |(group, _)| group);
-            has_word(names, "read") || has_word(names, "read_to_string")
+/// Whether an import begins at the first of `lines` after which a file can
+/// be opened and [`opens`] does not see it: of a function of `fs` by its
+/// own name, or of the module or a type of [`OPENERS`] by another.
+fn imports_opener(lines: &[Line]) -> bool {
+    let code = lines[0].code.as_str();
+    let code = match code.strip_prefix("pub") {
+        Some(rest) if rest.starts_with('(') => rest.split_once(") ").map_or("", |(_, rest)| rest),
+        Some(rest) => rest.trim_start(),
+        None => code,
+    };
+    let Some(first) = code.strip_prefix("use ") else {
+        return false;
+    };
+    let mut tree = first.to_owned();
+    for line in &lines[1..] {
+        if tree.contains(';') {
+            break;
+        }
+        tree.push(' ');
+        tree.push_str(&line.code);
+    }
+    let mut names = Vec::new();
+    imported("", tree.split(';').next().unwrap_or_default(), &mut names);
+    names.iter().any(|name| {
+        let (path, alias) = match name.split_once(" as ") {
+            Some((path, alias)) => (path, Some(alias)),
+            None => (name.as_str(), None),
+        };
+        let path = path.strip_suffix("::self").unwrap_or(path);
+        let (module, last) = path.rsplit_once("::").unwrap_or(("", path));
+        let of_fs = module == "fs" || module.ends_with("::fs");
+        let is_opener = |opener: &&str| opener.starts_with(&format!("{last}::"));
+        (of_fs && (last == "*" || OPENERS.contains(&format!("fs::{last}").as_str())))
+            || alias
+                .is_some_and(|alias| alias != "_" && alias != last && OPENERS.iter().any(is_opener))
+    })
+}
+
+/// Adds what the `tree` of an import names to `names`, each with the path
+/// before it, which is `before` for the tree.
+fn imported(before: &str, tree: &str, names: &mut Vec<String>) {
+    let tree = tree.trim();
+    let Some((path, group)) = tree.split_once('{') else {
+        if !tree.is_empty() {
+            names.push(format!("{before}{tree}"));
+        }
+        return;
+    };
+    let before = format!("{before}{path}");
+    let group = group.trim_end().strip_suffix('}').unwrap_or(group);
+    let (mut depth, mut start) = (0, 0);
+    for (at, c) in group.char_indices() {
+        match c {
+            '{' => depth += 1,
+            '}' => depth -= 1,
+            ',' if depth == 0 => {
+                imported(&before, &group[start..at], names);
+                start = at + 1;
+            }
+            _ => {}
+        }
+    }
+    imported(&before, &group[start..], names);
+}
+
+/// Whether the first of `lines` has a call of the helper, `read` or
+/// `read_within`, that gives as much as there is for the limit, on that
+/// line or the ones after it.
+fn reads_without_limit(lines: &[Line]) -> bool {
+    let code = &lines[0].code;
+    ["read", "read_within"].iter().any(|name| {
+        word_at(code, name).any(|at| {
+            let after = &code[at + name.len()..];
+            after.starts_with('(') && has_word(&arguments(after, &lines[1..]), "u64::MAX")
         })
+    })
+}
+
+/// The arguments of a call, from its parenthesis in `code` to the one that
+/// closes it, there or on the lines after it.
+fn arguments(code: &str, lines: &[Line]) -> String {
+    let mut arguments = String::new();
+    let mut depth = 0;
+    for code in std::iter::once(code).chain(lines.iter().map(|line| line.code.as_str())) {
+        for c in code.chars() {
+            depth += i32::from(c == '(') - i32::from(c == ')');
+            arguments.push(c);
+            if depth == 0 {
+                return arguments;
+            }
+        }
+        arguments.push(' ');
+    }
+    arguments
 }
 
 #[cfg(test)]
@@ -200,6 +293,93 @@ mod tests {
         ] {
             assert_found(line);
         }
+    }
+
+    #[test]
+    fn what_opens_a_file_in_another_way_is_found() {
+        for line in [
+            "let file = OpenOptions::default().read(true).open(path)?;",
+            "let file = File::open_buffered(path)?;",
+            "std::fs::copy(from, to)?;",
+            "fs::copy(from, to)?;",
+        ] {
+            assert_found(line);
+        }
+    }
+
+    /// Whoever imports it, and however far it is seen.
+    #[test]
+    fn a_reader_imported_with_a_visibility_is_found() {
+        for line in [
+            "pub use std::fs::{read, metadata};",
+            "pub(crate) use std::fs::{read};",
+            "pub(super) use std::fs::{metadata, read_to_string};",
+            "pub(in crate::a) use std::fs::{read};",
+            "use std::{fs::{copy, metadata}, io};",
+        ] {
+            assert_found(line);
+        }
+    }
+
+    /// `text`, a file of its own, fails the check, which names the file.
+    #[track_caller]
+    fn assert_file_found(text: &str) {
+        let error = check_text(text).expect_err(text);
+        assert!(error.contains(&format!("{FILE}:")), "{text}: {error}");
+    }
+
+    #[test]
+    fn a_reader_in_a_list_over_several_lines_is_found() {
+        for text in [
+            "use std::fs::{\n    metadata,\n    read,\n};\n",
+            "use std::{\n    fs::{File, read_to_string},\n    io,\n};\n",
+            "pub(crate) use std::{\n    fs::{\n        metadata,\n        copy,\n    },\n    io,\n};\n",
+        ] {
+            assert_file_found(text);
+        }
+    }
+
+    /// After such an import a call does not say what it calls, so the
+    /// import is what is found, or the call: one of them.
+    #[test]
+    fn what_opens_files_under_another_name_is_found() {
+        for (import, call) in [
+            ("use std::fs as files;", "files::read(path)"),
+            ("use std::fs::{self as files};", "files::read(path)"),
+            ("use std::{fs as files, io};", "files::read(path)"),
+            ("use std::fs::File as Opened;", "Opened::open(path)"),
+            (
+                "use std::fs::{File as Opened, Metadata};",
+                "Opened::open(path)",
+            ),
+            (
+                "use std::fs::OpenOptions as How;",
+                "How::new().read(true).open(path)",
+            ),
+            ("use std::fs::read as bytes_of;", "bytes_of(path)"),
+        ] {
+            assert_file_found(&format!("{import}\nfn a() {{\n    {call};\n}}\n"));
+        }
+        assert_file_found(
+            "use std::fs::{\n    File as Opened,\n    Metadata,\n};\nfn a() {\n    Opened::open(path);\n}\n",
+        );
+    }
+
+    /// The helper asked for as much as there is: a file has no limit then.
+    #[test]
+    fn the_helper_without_a_limit_is_found() {
+        for line in [
+            "let bytes = regular::read(path, u64::MAX).ok()?;",
+            "let bytes = regular::read(&dir.join(name), u64::MAX)?;",
+            "let bytes = regular::read_within(path, u64::MAX, &patience)?;",
+            "let bytes = pathlamp_platform::regular::read(path, u64::MAX)?;",
+            "let bytes = regular::read(path, std::u64::MAX)?;",
+        ] {
+            assert_found(line);
+        }
+        assert_file_found(
+            "fn a() {\n    let bytes = regular::read(\n        &dir.join(name),\n        u64::MAX,\n    )?;\n}\n",
+        );
     }
 
     /// The libraries that open files by themselves.
@@ -285,6 +465,21 @@ mod tests {
                         fs::metadata(dir);\n    \
                         file.read_to_string(&mut text);\n    \
                         set.add(dir.join(\"a\"));\n\
+                    }\n";
+        assert_eq!(check_text(text), Ok(()));
+    }
+
+    #[test]
+    fn guard_imports_and_limits_that_open_no_file_pass() {
+        let text = "use std::fs::{\n    self,\n    File,\n    Metadata,\n};\n\
+                    pub(crate) use std::fs::{DirEntry, Metadata as Known};\n\
+                    use std::io::{\n    self,\n    Read as _,\n    copy,\n};\n\
+                    use crate::list::{\n    read,\n    copy,\n};\n\
+                    fn a(path: &Path) {\n    \
+                        let bytes = regular::read(path, LARGEST)?;\n    \
+                        let none = u64::MAX;\n    \
+                        let options = Options::default();\n    \
+                        io::copy(&mut from, &mut to)?;\n\
                     }\n";
         assert_eq!(check_text(text), Ok(()));
     }
