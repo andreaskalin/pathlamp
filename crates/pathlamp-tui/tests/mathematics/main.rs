@@ -1,0 +1,18 @@
+//! The formulas of a markdown document as pictures in the viewer (markdown 6,
+//! mathematics): on a terminal that shows pictures each is where its source
+//! was, in the ink and the cells there are now; on any other nothing changes.
+//!
+//! What is on the terminal's screen says the model of one that the tests of
+//! `pathlamp-term` have too ([`terminal`]), and what belongs there the
+//! library that draws a formula, asked once more ([`viewer::right`]).
+
+#[path = "../pictures/common.rs"]
+mod common;
+#[path = "../no_watch/mod.rs"]
+mod no_watch;
+mod none;
+#[path = "../../../../test-support/png_pixels.rs"]
+mod png_pixels;
+#[path = "../../../../test-support/picture_terminal/mod.rs"]
+mod terminal;
+mod viewer;
