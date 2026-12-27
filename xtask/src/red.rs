@@ -534,8 +534,12 @@ fn changed_files(root: &Path, sha: &str) -> Result<Vec<Change>, String> {
 }
 
 /// What the doc tests printed about the first one that does not compile.
-fn broken_doc_test(_output: &str) -> Option<&str> {
-    None
+fn broken_doc_test(output: &str) -> Option<&str> {
+    // What rustdoc says of it, at the end of the test's block.
+    const SAID: &str = "Couldn't compile the test.";
+    let end = output.find(SAID)?;
+    let start = output[..end].rfind("\n---- ").map_or(0, |at| at + 1);
+    Some(&output[start..end + SAID.len()])
 }
 
 /// Names from the `test <name> ... FAILED` lines of libtest output.
