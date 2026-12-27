@@ -44,7 +44,7 @@ use crossterm::terminal::{BeginSynchronizedUpdate, Clear, ClearType, EndSynchron
 use pathlamp_theme::Style;
 
 use crate::pictures::{Engine, Painted, Placement};
-use crate::{Caps, CellSize, Images, degrade, hyperlink, lifecycle, query, sgr};
+use crate::{Caps, degrade, hyperlink, lifecycle, query, sgr};
 
 /// A frame being drawn; see the module documentation.
 pub struct Frame<'w> {
@@ -181,9 +181,7 @@ pub fn draw_with_pictures<W: Write>(
     now: Instant,
     paint: impl FnOnce(&mut Frame<'_>) -> io::Result<()>,
 ) -> io::Result<()> {
-    let shows_pictures = caps.images == Images::Kitty;
-    let cell = caps.cell_size.filter(|_| shows_pictures);
-    let cell = cell.and_then(CellSize::checked);
+    let cell = caps.picture_cell();
     let drawn = pictures.recover(out).and_then(|()| {
         draw_then(out, caps, paint, |painted| {
             pictures.frame(painted, cell, now)

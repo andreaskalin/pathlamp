@@ -57,6 +57,7 @@
 //!   the same way, and the status line says it was cut.
 //! * A present renders the view once and hands it to the client, which
 //!   writes only what changed, or everything after a resume or resize.
+//! * Between two frames the client sends the pictures of the last one.
 //!
 //! [`EventLoop`] and [`Event`] are the core's loop and events with the
 //! view's client and size.
@@ -64,10 +65,11 @@
 use std::io;
 
 use pathlamp_core::command::Error;
-use pathlamp_core::runtime::{self, FrontEnd, Mouse, Runtime};
+use pathlamp_core::runtime::{self, Again, FrontEnd, Mouse, Runtime};
 use pathlamp_core::{Ran, Session};
 use pathlamp_keymap::Key;
 use pathlamp_layout::Glyphs;
+use pathlamp_term::pictures::Next;
 use pathlamp_term::suspend;
 use serde_json::{Value, json};
 
@@ -258,6 +260,14 @@ impl FrontEnd for Client {
         Client::present(self, screen, full)?;
         crate::prompt::drawn(session, size.height, size.width);
         Ok(())
+    }
+
+    fn between_frames(&mut self) -> io::Result<Again> {
+        Ok(match self.send()? {
+            Next::Now => Again::Now,
+            Next::At(at) => Again::At(at),
+            Next::Idle => Again::Idle,
+        })
     }
 }
 

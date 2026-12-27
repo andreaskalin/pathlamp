@@ -14,6 +14,12 @@
 //! `pathlamp-term`'s. A client whose terminal has no hyperlinks
 //! (`caps.osc8`) groups cells by style alone and writes no link.
 //!
+//! Each frame has the whole list of the pictures its screen shows
+//! ([`Frame::pictures`](pathlamp_term::frame::Frame::pictures)), and is
+//! written when only that has changed. The pictures themselves are sent
+//! between the frames ([`Client::send`]). A client whose terminal shows no
+//! pictures draws as if there were none.
+//!
 //! The two kinds of client share all of that and differ only in where
 //! the bytes go:
 //!
@@ -23,7 +29,8 @@
 //!   full redraw;
 //! * the virtual client ([`Client::new_virtual`]) draws into memory and
 //!   records every redraw as a [`Redraw`], which is what makes the loop
-//!   testable without a terminal, and what headless mode shows.
+//!   testable without a terminal, and what headless mode shows. It has a
+//!   picture engine of its own, which goes by the client's clock.
 
 use std::collections::BTreeSet;
 use std::io;
@@ -33,6 +40,7 @@ use std::time::{Duration, Instant};
 
 use pathlamp_term::frame::{self, Frame};
 use pathlamp_term::mouse::{self, Reporting};
+use pathlamp_term::pictures::{self, Next};
 use pathlamp_term::{Background, Caps, ColorDepth, degrade, title};
 use pathlamp_theme::Style as ThemeStyle;
 use ratatui::buffer::{Buffer, Cell, CellDiffOption, CellWidth};
@@ -97,6 +105,8 @@ struct Record {
     kept: Vec<Redraw>,
     made: usize,
     titles: Vec<String>,
+    /// What a terminal would have of the pictures.
+    pictures: pictures::Engine,
 }
 
 impl Record {
@@ -319,13 +329,16 @@ impl Client {
     /// it is also one when nothing was shown before or the size changed.
     /// A frame without changes writes nothing.
     pub fn present(&mut self, next: impl Into<Screen>, full: bool) -> io::Result<()> {
-        let next = next.into();
+        let mut next = next.into();
         if matches!(self.output, Output::Terminal) {
             // Replies to queries upgrade the capabilities while the
             // client runs; a reply that does asks for a full redraw.
             if let Some(caps) = pathlamp_term::query::caps() {
                 self.caps = caps;
             }
+        }
+        if self.caps.picture_cell().is_none() {
+            next.drop_pictures();
         }
         // Without hyperlinks in the terminal no run is a link's: cells
         // are grouped by style alone, as a buffer's are.
@@ -334,11 +347,13 @@ impl Client {
             .shown
             .take()
             .filter(|shown| shown.buffer.area == next.buffer.area);
+        let had = shown.as_ref().map_or(&[][..], Screen::pictures);
+        let same_pictures = had == next.pictures();
         let (full, runs) = match shown {
             Some(shown) if !full => (false, runs(changed(&shown, &next), &next, linked)),
             _ => (true, runs(all_cells(&next.buffer), &next, linked)),
         };
-        if runs.is_empty() {
+        if runs.is_empty() && same_pictures {
             self.shown = Some(next);
             return Ok(());
         }
@@ -349,13 +364,22 @@ impl Client {
             runs.iter().try_for_each(|run| match &run.link {
                 Some(uri) => frame.put_link(run.x, run.y, &run.text, &run.style, uri),
                 None => frame.put(run.x, run.y, &run.text, &run.style),
-            })
+            })?;
+            // Every frame has to say which it shows.
+            frame.pictures(next.pictures())
         };
         let drawn = match &mut self.output {
             Output::Terminal => frame::draw_terminal(&self.caps, paint)?,
             Output::Virtual(record) => {
                 let mut bytes = Vec::new();
-                frame::draw(&mut bytes, &self.caps, paint)?;
+                let now = self.virtual_clock.now();
+                frame::draw_with_pictures(
+                    &mut bytes,
+                    &self.caps,
+                    &mut record.pictures,
+                    now,
+                    paint,
+                )?;
                 record.push(Redraw {
                     full,
                     lines: runs.iter().map(|run| run.y).collect(),
@@ -367,6 +391,22 @@ impl Client {
         };
         self.shown = drawn.then_some(next);
         Ok(())
+    }
+
+    /// Sends some of the pictures that the terminal lacks, and says when it
+    /// wants to go on ([`pathlamp_term::pictures`]). What the virtual
+    /// client sends belongs to its last redraw.
+    pub(crate) fn send(&mut self) -> io::Result<Next> {
+        match &mut self.output {
+            Output::Terminal => pictures::send(),
+            Output::Virtual(record) => match record.kept.last_mut() {
+                Some(redraw) => {
+                    let now = || self.virtual_clock.now();
+                    record.pictures.send(&mut redraw.sent, &now)
+                }
+                None => Ok(Next::Idle),
+            },
+        }
     }
 }
 

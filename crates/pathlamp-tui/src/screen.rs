@@ -58,6 +58,11 @@ impl Screen {
         &self.pictures
     }
 
+    /// Shows no picture any more.
+    pub(crate) fn drop_pictures(&mut self) {
+        self.pictures.clear();
+    }
+
     /// The URI of the link the cell at column `x` of row `y` belongs
     /// to; `None` when it belongs to none, or is outside the screen.
     pub fn link_at(&self, x: u16, y: u16) -> Option<&str> {
