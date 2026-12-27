@@ -68,7 +68,8 @@ struct Load<'a> {
     characters: f64,
     /// The nodes and characters, each by how deep it is.
     parts: f64,
-    /// The nodes that are [`STRETCHED`], in the same way.
+    /// The nodes that are [`STRETCHED`], in the same way, and the signs in the
+    /// middle of a bracket as a half of one.
     stretched: f64,
     /// The dashed lines.
     dashed: f64,
@@ -110,6 +111,7 @@ impl<'a> Load<'a> {
                 self.characters += text.len() as f64;
                 self.parts += self.depth * text.len() as f64;
             }
+            ("middles", _) => self.stretched += self.depth / 2.0,
             // The command of a sign that is composed.
             (_, sign) if sign.starts_with('\\') => self.parts += COMPOSED * self.depth,
             _ => {}

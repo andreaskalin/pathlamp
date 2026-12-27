@@ -37,8 +37,8 @@ const MAX_DEPTH: usize = 65;
 /// How deep the groups of a formula of chemistry may be in each other.
 const MAX_CHEMISTRY: usize = 4;
 
-/// The most cells of a table, the empty ones at the ends of its rows included,
-/// and what is between its columns in each row.
+/// The most cells of all tables, the empty ones at the ends of their rows
+/// included, and what is between their columns in each row.
 const MAX_CELLS: usize = 10_000;
 
 type Read<T = ()> = Result<T, NotDrawn>;
@@ -50,6 +50,7 @@ pub(super) fn written(tex: &str) -> Read<String> {
         out: String::new(),
         depth: 0,
         optional: None,
+        cells: 0,
     };
     if let Some(stretch) = &writer.input.defined.stretch {
         writer.out = format!(r"\renewcommand{{\arraystretch}}{{{stretch}}}");
@@ -112,6 +113,8 @@ struct Writer<'a> {
     /// The length of `out` where a bracket would be read as an option of what
     /// is written last.
     optional: Option<usize>,
+    /// The cells of the tables that are written.
+    cells: usize,
 }
 
 impl<'a> Writer<'a> {
@@ -530,8 +533,17 @@ impl<'a> Writer<'a> {
     fn cells(&mut self, end: Stop, mut widest: usize) -> Read {
         let (mut rows, mut cells) = (1, 1);
         loop {
-            match self.formula(None)? {
-                stop if stop == end => return Ok(()),
+            let stop = self.formula(None)?;
+            // Those of the tables within this one are in `self.cells` by now.
+            let all = self.cells + rows * widest;
+            if all > MAX_CELLS {
+                return Err(NotDrawn::TooLarge);
+            }
+            match stop {
+                stop if stop == end => {
+                    self.cells = all;
+                    return Ok(());
+                }
                 Stop::Cell => {
                     cells += 1;
                     widest = widest.max(cells);
@@ -554,9 +566,6 @@ impl<'a> Writer<'a> {
                     self.put(&format!(r"\cline{{{columns}}}"));
                 }
                 _ => return Err(NotDrawn::Invalid),
-            }
-            if rows * widest > MAX_CELLS {
-                return Err(NotDrawn::TooLarge);
             }
         }
     }
