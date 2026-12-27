@@ -963,6 +963,7 @@ dependencies = [
  "clap_complete",
  "clap_mangen",
  "insta",
+ "libc",
  "pathlamp-command",
  "pathlamp-config",
  "pathlamp-core",

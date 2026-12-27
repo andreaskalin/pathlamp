@@ -24,6 +24,7 @@
 //!
 //! An open pane without focus shows the last listing it showed.
 
+use pathlamp_core::check_untyped;
 use pathlamp_core::command::{Context, Error};
 use pathlamp_layout::Glyphs;
 use pathlamp_text::{WidthOptions, cut_middle};
@@ -92,6 +93,7 @@ pub(crate) fn leave(context: &mut Context<'_, ViewState>) -> Result<(), Error> {
 /// it. With fewer lines it is the last, where the history has the place left
 /// now.
 fn go_back(context: &mut Context<'_, ViewState>, path: &str, way: &Return) -> Result<(), Error> {
+    check_untyped(context.registry_mut(), path)?;
     let line = way.told.line;
     let there = context.dispatch("nav.goto", json!({ "path": path, "line": line }));
     if there.is_ok() {

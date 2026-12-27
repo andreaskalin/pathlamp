@@ -7,6 +7,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use pathlamp_command::{Error, Registry};
+use pathlamp_fs::{LeftOut, Untold};
 use pathlamp_index::{Provider, SymbolSource};
 use serde_json::Value;
 
@@ -19,7 +20,7 @@ use pathlamp_text::WidthOptions;
 
 use crate::commands::{
     self, Closed, Edition, FilledList, KeyFeed, Open, Patience, Previews, Providers, Ran, Register,
-    SocketInfo, SocketSlot,
+    SearchTrail, SocketInfo, SocketSlot,
 };
 use crate::config_files::{ConfigIssue, ConfigLoad};
 use crate::data_outline::DataOutlines;
@@ -46,6 +47,20 @@ struct BetweenCommands {
     /// How many calls of [`between_commands`] are in progress.
     depth: usize,
 }
+
+/// The state slot of the settings files that were left out.
+struct LeftOutFiles {
+    untold: Untold,
+    /// See [`Session::set_left_out_teller`].
+    teller: Option<fn(&str)>,
+    /// How many the teller has heard of by name.
+    named: usize,
+    /// How many there are besides that it has not heard of.
+    more: usize,
+}
+
+/// The most files left out that a session tells of by name.
+const MOST_LEFT_OUT_NAMED: usize = 10;
 
 /// How deep [`between_commands`] may be in itself: the turn that settles
 /// between two lines of a program may run the lines of another. A program
@@ -121,6 +136,14 @@ impl Session {
                 depth: 0,
             })
             .expect("one between-commands slot");
+        registry
+            .insert_state(LeftOutFiles {
+                untold: Untold::new(),
+                teller: None,
+                named: 0,
+                more: 0,
+            })
+            .expect("one slot of the files left out");
         Session { registry }
     }
 
@@ -248,6 +271,60 @@ impl Session {
     #[doc(hidden)]
     pub fn project_in_list(&self, path: &str, line: usize) -> Option<PathBuf> {
         commands::project_in_list(self.open(), path, line)
+    }
+
+    /// The settings files of a project (`.editorconfig`, the ignore files,
+    /// `tags`) that were left out since the last call because they are no
+    /// regular files or too large, each told once in a session. For a
+    /// client that shows them; none once there is a teller
+    /// ([`Session::set_left_out_teller`]). Not a command.
+    pub fn take_left_out(&mut self) -> Vec<LeftOut> {
+        self.left_out().untold.take()
+    }
+
+    /// Has `teller` given a line for each file that
+    /// [`Session::take_left_out`] would give, as each turn settles, up to
+    /// ten in the session; then a line that says how many more there are,
+    /// once no job is walking a project. For a session that no reader
+    /// looks at. Not a command.
+    pub fn set_left_out_teller(&mut self, teller: fn(&str)) {
+        self.left_out().teller = Some(teller);
+    }
+
+    fn left_out(&mut self) -> &mut LeftOutFiles {
+        self.registry
+            .state_mut::<LeftOutFiles>()
+            .expect("the slot of the files left out is inserted at construction")
+    }
+
+    fn tell_left_out(&mut self) {
+        let files = self.left_out();
+        let Some(teller) = files.teller else {
+            return;
+        };
+        for file in files.untold.take() {
+            if files.named < MOST_LEFT_OUT_NAMED {
+                files.named += 1;
+                teller(&file.to_string());
+            } else {
+                files.more += 1;
+            }
+        }
+        if files.more == 0 || self.is_walking() {
+            return;
+        }
+        teller(&match std::mem::take(&mut self.left_out().more) {
+            1 => "1 more file is left out".to_owned(),
+            more => format!("{more} more files are left out"),
+        });
+    }
+
+    /// Whether a job that walks a project is running.
+    fn is_walking(&self) -> bool {
+        let walks = ["search.files", "search.tree", "sym.index"];
+        self.jobs_as_known().iter().any(|(_, command, state)| {
+            *state == State::Running && walks.contains(&command.as_str())
+        })
     }
 
     /// Whether `session.close` has run. The session's owner ends it
@@ -438,6 +515,14 @@ impl Session {
         Drawings::of_view(&mut self.registry, document, width, measured, glyphs, None).0
     }
 
+    /// Whether it is known that the block `id` of `document` cannot be drawn,
+    /// however wide a client is. Not part of the command API.
+    #[doc(hidden)]
+    pub fn cannot_be_drawn(&self, document: &Document, id: &str) -> bool {
+        let slot = self.registry.state::<Drawings>();
+        slot.is_some_and(|slot| slot.cannot_be_drawn(document, id))
+    }
+
     /// Has the main loop turn once more, as the end of a job does: for a
     /// client that left something for after its frame. Not part of the
     /// command API.
@@ -556,15 +641,20 @@ impl Session {
         self.open().search_returned()
     }
 
+    /// What the searches have done: a client that shows something for as long
+    /// as a search does sees with it what has changed. Not part of the
+    /// command API.
+    #[doc(hidden)]
+    pub fn search_trail(&self) -> SearchTrail {
+        self.open().search_trail()
+    }
+
     /// Puts the location at [`Session::search_location`], as a key typed
     /// into the search would; nothing when there is none. Not part of the
     /// command API.
     #[doc(hidden)]
     pub fn show_search(&mut self) {
-        let Some(location) = self.search_location() else {
-            return;
-        };
-        self.open_mut().follow_search(location);
+        self.open_mut().show_search();
     }
 
     fn open(&self) -> &Open {
@@ -623,7 +713,8 @@ impl Session {
             .state_mut::<Open>()
             .expect("the open documents are inserted at registration");
         open.set_watching(true);
-        open.stream_mut().set_poster(std::sync::Arc::clone(&poster));
+        open.streams_mut()
+            .set_poster(std::sync::Arc::clone(&poster));
         self.registry
             .state_mut::<Watch>()
             .expect("the watch slot is inserted at registration")
@@ -639,7 +730,7 @@ impl Session {
         self.registry
             .state_mut::<Open>()
             .expect("the open documents are inserted at registration")
-            .stream_mut()
+            .streams_mut()
             .set_holds_requests();
     }
 
@@ -670,6 +761,23 @@ impl Session {
         self.registry.state::<Watch>()?.failure(path)
     }
 
+    /// Whether the open document at `path` is a pipe that is read as it
+    /// arrives, as standard input is.
+    pub fn is_pipe(&self, path: &str) -> bool {
+        self.open().is_pipe(path)
+    }
+
+    /// Why the file of the open document at `path` cannot be read again,
+    /// when it has become a named pipe, a socket or a device; `None` for
+    /// any other, and for a document that is no file. Not part of the
+    /// command API.
+    #[doc(hidden)]
+    pub fn file_refusal(&self, path: &str) -> Option<String> {
+        let open = self.open();
+        let document = open.get(path).filter(|document| open.has_file(document))?;
+        commands::file_refusal(&document.path)
+    }
+
     /// The after-steps that end a turn, whatever started it: the
     /// follow-ups of the jobs whose results are in run, the change
     /// feed publishes the changes its watcher queued, the documents
@@ -678,7 +786,8 @@ impl Session {
     /// asked for (`git.marks`). Then the watch follows the open
     /// documents: always with `always_sync`, otherwise only when a
     /// follow-up ran or the feed published (job collection that finished
-    /// nothing changed no document).
+    /// nothing changed no document). Last, the teller hears of the
+    /// settings files left out.
     fn settle(&mut self, always_sync: bool) {
         let followed = jobs::follow_up(&mut self.registry);
         let drained = commands::drain_changes(&mut self.registry);
@@ -690,6 +799,7 @@ impl Session {
         if always_sync || followed || drained {
             self.sync_watch();
         }
+        self.tell_left_out();
     }
 
     /// Records the files that became current (`nav.visited`), and makes
@@ -701,14 +811,15 @@ impl Session {
         if !self.registry.state::<Watch>().is_some_and(Watch::is_active) {
             return;
         }
-        let open: Vec<(String, DocumentKind)> = self
-            .open()
+        let open = self.open();
+        let files: Vec<String> = open
             .documents()
             .iter()
-            .map(|d| (d.path.clone(), d.kind))
+            .filter(|document| open.has_file(document))
+            .map(|document| document.path.clone())
             .collect();
         if let Some(watch) = self.registry.state_mut::<Watch>() {
-            watch.sync(&open);
+            watch.sync(&files);
         }
     }
 

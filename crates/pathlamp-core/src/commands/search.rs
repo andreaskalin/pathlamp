@@ -282,7 +282,7 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              started. Nothing to clear is not an error.",
         ),
         |open: &mut Open, _: NoParams| {
-            open.highlight(false);
+            open.clear_search();
             Ok(Cleared {})
         },
     )?;
@@ -379,7 +379,7 @@ fn start(open: &mut Open, p: StartParams) -> Result<Found, Error> {
         stale: false,
     };
     let location = live.location();
-    open.set_search(live);
+    open.begin_search(live);
     open.move_to_search(location);
     is_at(open)
 }
@@ -477,7 +477,9 @@ fn accept(open: &mut Open) -> Result<Location, Error> {
     let destination = Location::new(live.start.path.clone(), found.start);
     let (start, kept) = open.accepted(live);
     open.show_kept(kept, start);
-    Ok(open.jump_in_open(destination).clone())
+    let location = open.jump_in_open(destination).clone();
+    open.led_to_match();
+    Ok(location)
 }
 
 fn step_match(open: &mut Open, direction: Direction, count: usize) -> Result<Stepped, Error> {
@@ -488,6 +490,7 @@ fn step_match(open: &mut Open, direction: Direction, count: usize) -> Result<Ste
     let path = open.current().expect("it has the match").path.clone();
     let location = Location::new(path, found);
     open.move_cursor(location.clone());
+    open.led_to_match();
     open.highlight(true);
     Ok(Stepped { location, wrapped })
 }
@@ -566,6 +569,7 @@ pub fn repeat_search(
     let path = open.current().expect("it has the match").path.clone();
     open.repeated(direction);
     open.jump_in_open(Location::new(path, found));
+    open.led_to_match();
     Ok(())
 }
 
@@ -673,12 +677,13 @@ fn resolve_ranges(
 fn filter_lines(open: &mut Open, p: FilterParams) -> Result<Filtered, Error> {
     let (path, text) = match &p.path {
         Some(given) => {
-            let path = doc::resolve(given)?;
-            let text = match open.get(&path) {
-                Some(document) => document.text.clone(),
-                None => doc::read(open, &path)?,
-            };
-            (path, text)
+            if let Some(document) = doc::open_document(open, given) {
+                (document.path.clone(), document.text.clone())
+            } else {
+                let path = doc::resolve(given)?;
+                let text = doc::read(open, &path)?;
+                (path, text)
+            }
         }
         None => {
             let document = open
@@ -781,6 +786,7 @@ fn restore(open: &mut Open, live: LiveSearch) -> Option<u64> {
     current.then(|| {
         let number = live.number;
         open.return_from(live);
+        open.gave_up_search();
         number
     })
 }

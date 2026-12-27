@@ -1,0 +1,9 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc 3b945a320d8575b71ef9fd2821b9792d38211d0a0555b6cbc287d7c3f86aedfa # shrinks to front = false, blocks = ["- ~~~~``a`b``~~~~\n\n", "one\n\n"], crlf = false, size = Size { width: 16, height: 8 }, theme = "dark", line = 49, wrap = false
+cc 30ee0a7bd60c942d41a13441d7cf8dd6e801e9102d2a8a322590b01e03dfe305 # shrinks to front = false, blocks = ["- > [!NOTE]\n  > one\n\n"], crlf = false, size = Size { width: 16, height: 9 }, theme = "dark", line = 1, wrap = false
+cc 9d38f895145d9b644a373a127b50e177b70dd194af3e8205b8a2479a10cf04bf # shrinks to text = "**\\\n*<b>", size = Size { width: 16, height: 8 }, theme = "dark", line = 6

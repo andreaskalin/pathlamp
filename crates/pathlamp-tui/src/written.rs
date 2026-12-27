@@ -40,7 +40,7 @@ pub(crate) struct Other {
     pub(crate) document: Arc<Document>,
     /// Whether the links of the session's have changed since it was made.
     pub(crate) stale: bool,
-    /// The drawings it was shown with, and the width they are for.
+    /// The drawings there are of it, and the width they are for.
     pub(crate) drawings: Drawings,
     pub(crate) drawn_for: usize,
     /// What was measured of it, for the same width and options.

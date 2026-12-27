@@ -42,6 +42,7 @@ pathlamp +120 main.rs           # a file, at line 120
 pathlamp +/TODO main.rs         # a file, at the first match of TODO
 pathlamp main.rs:120            # a file, at line 120
 git log | pathlamp              # standard input
+pathlamp <(git show HEAD:a.md)  # what a command prints
 ```
 
 With several files, the list of them is the document behind the first
@@ -49,6 +50,12 @@ one: `H` shows it, `tab` goes to a name and `enter` opens that file.
 `+G` opens a file at its last line. A file name that starts with a plus
 is written `./+name`. A document that comes from standard input cannot
 be reloaded.
+
+In `bash` and `zsh`, `pathlamp <(command)` shows what the command prints,
+and `pathlamp <(command) <(other)` opens the output of two commands in one
+viewer. A named pipe can be opened by its name too. The text
+is shown as it arrives, and keys work meanwhile. A pipe is read once, so
+like standard input it cannot be reloaded, and it takes no bookmark.
 
 When the output is not a terminal, for example in a pipe, pathlamp
 prints the file as text and exits, like `cat`: `pathlamp README.md | head`
@@ -117,6 +124,9 @@ too.
   line for you to correct.
 * A line of more than 1 KiB is searched for as text, since it is most
   likely something you pasted.
+* A match in a diagram that is shown as a drawing has the text of that
+  diagram shown in its place, with the match marked. It is drawn again when
+  you clear the search with `esc`, or give it up.
 * A search never holds up the keys. A slow one, a hard pattern in a very
   long line, goes on beside what you type, and the match shown before stays
   until the new one is found. After `enter`, `n` or `N` the status line says
@@ -359,6 +369,22 @@ their text, so you do not lose your place if lines are added above.
 The status line says `reloaded`. A file that is deleted stays on the
 screen as it was. A document from standard input cannot be reloaded.
 
+## Asking git
+
+`:` opens the prompt, and four commands there ask git: `git.status`
+lists the changed files, `git.diff` shows what changed in this file,
+`git.blame` shows who last changed each line, and `git.show` with an id
+shows a commit. They have no keys. Once you have asked, the changed
+lines of every file of that repository are marked beside the text.
+
+A project that somebody else wrote can name programs in its git
+configuration. pathlamp does not let git run them, so you can ask about
+any project. Programs that your own configuration names do run, such as
+Git LFS. A filter that only the project's configuration names is left
+out. A diff may then show a short pointer in the place of a large file.
+A program that you run yourself, `git` too, is not covered.
+More is in `docs/configuration.md`, under "Git".
+
 ## Copying
 
 Copying has two steps: choose the text, then copy it. `v` starts the
@@ -481,13 +507,43 @@ Known limits:
 - XML entities are not resolved and no DTD is read: `&amp;` is shown
   as written.
 
+## Formulas in markdown
+
+A formula in TeX is known as one in a markdown file, wherever text can be:
+
+- `$x^2$` and `` $`x^2`$ `` within text;
+- `$$x^2$$`, which is a formula of its own when it is alone in its
+  paragraph, and can then go over many lines;
+- a fenced block in the language `math`.
+
+It is shown as it is written, in a colour of its own (the theme classes
+`math.inline` and `math.block`), and nothing in it is read as markdown:
+`$a_1 + b_1$` has no emphasis. A script finds its TeX in `doc.blocks`.
+
+Prices and shell variables are left alone: `$5 and $10`, `$HOME/bin:$PATH`
+and `kill $$ and $$` have no formula. A dollar sign opens one only when no
+letter or digit is right before it, and closes one only when no letter,
+digit, `{` or `(` is right after it; Chinese, Japanese and Korean letters
+can stand on both sides. A sign in quotes or brackets, as in `"$@" or "$*"`
+and `($) and ($)`, is only a sign: a formula does not begin with `)`, `}` or
+a quote, nor end with `(`, `{` or `"` without a backslash. There is no blank
+just inside the dollar signs, but for `$$` that begin a line and end one.
+`\$` is always a dollar sign, and in code there are no formulas. `\(…\)` and
+`\[…\]` are not read.
+
 ## Markdown as it is written
 
 A markdown file opens rendered: a link shows its text and not its target,
 a table is drawn, front matter and link definitions are not shown. The
 key `=` (`view.format`) shows the file as it is written, one source line to
 a line, and rendered again when you press it a second time. So you see
-where a link goes, how a table is typed, and the source of a diagram.
+where a link goes, how a table is typed, and the source of a diagram. A
+search that leads into a diagram shows the source of that one by itself.
+
+It has the colours of the rendered view: a heading with its `#`, emphasis,
+inline code, formulas and links with their marks, front matter as a comment,
+and the code of a fence as in an editor. The mark of a list item, the `>` of
+a quote and the bars of a table are plain.
 
 It is the same document. The cursor stays on its line, and in the cursor
 mode on its character. Search, copying, headings, the contents pane, marks

@@ -46,7 +46,8 @@
 //!   refused opens the list of panes ([`crate::send`]).
 //! * A reload of the document shown is told in the status line
 //!   ([`crate::reload`]), and so is how a project search goes
-//!   ([`crate::results`]).
+//!   ([`crate::results`]), and which settings files of the project were
+//!   left out ([`crate::left_out`]).
 //! * A mouse gesture is answered by [`crate::mouse`]: a click or a
 //!   wheel tick dispatches the commands it stands for at its cells,
 //!   and reports them as a key's.
@@ -336,8 +337,10 @@ fn is_caught_up(session: &mut Session) -> bool {
         return false;
     }
     let pending = session.pending_keys();
+    let clears = session.search_trail().clears;
     let view = view_of(session);
     view.caught_up == Some(seen)
+        && !view.area().opened.is_cleared(clears)
         && view.shown == Some(generation)
         && view.pending == pending
         && crate::following::is_known(view, following)
@@ -365,6 +368,7 @@ fn catch_up(session: &mut Session, coloured: Option<bool>) {
     // Before anything is taken: what comes meanwhile is seen next time.
     let seen = Seen::now(session);
     view_of(session).caught_up = Some(seen);
+    crate::opened::clear(session);
     crate::closed::refresh(session);
     crate::indexing::reask(session);
     crate::help::fit(session);
@@ -389,6 +393,8 @@ fn catch_up(session: &mut Session, coloured: Option<bool>) {
     crate::results::refresh(session);
     crate::prompt::refresh(session);
     crate::send::refresh(session);
+    // After whatever tells how far a walk is.
+    crate::left_out::refresh(session);
     // Before the session is told: the end of the cursor mode with the place.
     crate::column::leave_unfocused(session);
     tell_place(session);
@@ -573,6 +579,7 @@ impl Viewing for EventLoop {
         crate::reload::subscribe(self.session_mut());
         crate::closed::subscribe(self.session_mut());
         crate::reload::unwatched(self.session_mut());
+        crate::left_out::refresh(self.session_mut());
         crate::implicit::refresh(self.session_mut());
         crate::drawings::refresh(self.session_mut());
         let coloured = self.front_end().coloured();

@@ -36,7 +36,9 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              document `git:show:<id>`, current afterwards and replacing one \
              of the same id: one line block per line, the commit's header \
              lines classed `diff.meta`, its message `diff.context`, and each \
-             file's diff classed as `git.diff`'s. The result is the document's info and \
+             file's diff classed as `git.diff`'s. No program that the \
+             repository's own configuration names is run, and nothing is \
+             fetched. The result is the document's info and \
              `parents`, the commit's parent ids, empty for a root commit or \
              an object that is no commit; `truncated` is true when git's \
              output was cut at 64 MiB. An `id` starting with `-` is -32602 \

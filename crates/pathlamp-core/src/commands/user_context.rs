@@ -16,7 +16,6 @@ use serde_json::json;
 use super::fs::default_root;
 use super::open::Open;
 use super::session::SocketSlot;
-use crate::watch::has_file;
 
 /// The environment changes and the standard input of one run.
 pub(super) struct Prepared {
@@ -35,7 +34,7 @@ pub(super) fn prepare(registry: &mut Registry, stdin: Option<Stdin>) -> Prepared
         Some(open) => {
             let document = open.current();
             let file = document
-                .filter(|document| has_file(&document.path, document.kind))
+                .filter(|document| open.has_file(document))
                 .map(|document| document.path.clone());
             let language = document.and_then(|document| document.language.clone());
             let position = open

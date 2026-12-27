@@ -27,7 +27,6 @@
 //! `[commands.open_with]` replaces it.
 
 use std::collections::BTreeMap;
-use std::fs::File;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -36,8 +35,8 @@ use pathlamp_command::{CommandSpec, Context, Error, Layer, RegisterError, Regist
 use pathlamp_ext::open_with::{is_extension, parse};
 use pathlamp_ext::{Declaration, Mode};
 use pathlamp_platform::os::{Os, current_os};
-use pathlamp_platform::paths;
 use pathlamp_platform::spawn::{Captured, Finished, opener, runs_as_program, shell_open};
+use pathlamp_platform::{paths, regular};
 use schemars::JsonSchema;
 use serde::Deserialize;
 
@@ -47,7 +46,7 @@ use super::user::{declared_by, run_composed, run_rule};
 use super::user_output;
 use crate::config_files::ConfigLoad;
 use crate::jobs::{Handle, Jobs};
-use crate::watch::has_file;
+use crate::stream::STDIN;
 
 const NAME: &str = "user.open_with";
 
@@ -356,7 +355,7 @@ fn target(registry: &Registry, typed: Option<&str>) -> Result<String, Error> {
         // Absolute, so that no program takes a name such as `-x.pdf` for
         // an option; a path left as typed is taken in the root.
         let resolved = resolve_path(open, typed);
-        let resolved = if resolved.is_absolute() || typed == "-" {
+        let resolved = if resolved.is_absolute() || resolved == Path::new(STDIN) {
             resolved
         } else {
             paths::join(&fallback_root(), &resolved.to_string_lossy())
@@ -364,7 +363,7 @@ fn target(registry: &Registry, typed: Option<&str>) -> Result<String, Error> {
         return Ok(resolved.to_string_lossy().into_owned());
     }
     let document = super::doc::current(open)?;
-    if !has_file(&document.path, document.kind) {
+    if !open.has_file(document) {
         return Err(super::doc::not_a_file(&document.path));
     }
     Ok(document.path.clone())
@@ -385,7 +384,9 @@ fn readable(path: &str) -> Result<(), Error> {
         let other = io::Error::other("it is not a regular file or a directory");
         return Err(unreadable(path, &other));
     }
-    File::open(path).map(drop).map_err(|e| unreadable(path, &e))
+    regular::open(Path::new(path))
+        .map(drop)
+        .map_err(|e| unreadable(path, &e.into()))
 }
 
 fn unreadable(path: &str, e: &io::Error) -> Error {

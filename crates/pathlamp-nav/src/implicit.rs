@@ -4,7 +4,7 @@
 //!
 //! [`candidates`] reads the leaf `text` and `code` spans of the parse
 //! (paragraphs, headings, items, quotes, table cells; never inside a
-//! `link` or an `image`, and a code block has no spans). A `text` span
+//! `link`, an `image` or a formula, and a code block has no spans). A `text` span
 //! is split on whitespace; the punctuation around a token is stripped;
 //! what is left is a candidate when it is not an external URL and has a
 //! `/`, or a final `.` followed by one to eight letters or digits (the

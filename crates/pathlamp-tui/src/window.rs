@@ -194,6 +194,63 @@ pub(crate) struct Kept {
     same: bool,
 }
 
+impl Kept {
+    /// This height pass, of `document`, for a layout with `drawings` in place
+    /// of those it was measured with.
+    pub(crate) fn but_drawings(
+        self,
+        document: &pathlamp_core::Document,
+        drawings: &pathlamp_layout::Drawings,
+    ) -> Kept {
+        let others = drawn_otherwise(&self.options.drawings, drawings);
+        if others.is_empty() {
+            return self;
+        }
+        let changed = |block: usize| others.contains(document.blocks[block].id.as_str());
+        let changed = changed_pieces(document, &self.pieces, &self.measure, changed);
+        Kept {
+            options: LayoutOptions {
+                drawings: drawings.clone(),
+                ..self.options
+            },
+            changed,
+            ..self
+        }
+    }
+}
+
+/// The top-level blocks with another drawing in `now` than in `had`, or with
+/// one in them.
+fn drawn_otherwise<'a>(
+    had: &'a pathlamp_layout::Drawings,
+    now: &'a pathlamp_layout::Drawings,
+) -> HashSet<&'a str> {
+    let ids = had.keys().chain(now.keys());
+    ids.filter(|id| had.get(*id) != now.get(*id))
+        .filter_map(|id| id.split('.').next())
+        .collect()
+}
+
+/// The pieces that `measure` has of the blocks of `document` that are
+/// `changed`, in order.
+fn changed_pieces(
+    document: &pathlamp_core::Document,
+    pieces: &Pieces,
+    measure: &Measure,
+    changed: impl Fn(usize) -> bool,
+) -> Vec<usize> {
+    let measured = measure.heights.len();
+    let blocks = measured
+        .checked_sub(1)
+        .and_then(|last| pieces.piece(document, last))
+        .map_or(0, |piece| piece.block + 1);
+    (0..blocks)
+        .filter(|&block| changed(block))
+        .flat_map(|block| pieces.of_block(block))
+        .filter(|&piece| piece < measured)
+        .collect()
+}
+
 #[cfg(test)]
 impl Measure {
     /// The heights of the pieces measured, and the global layout line
@@ -577,12 +634,7 @@ impl DocView {
     /// view that lays out no window.
     pub(crate) fn kept_but_drawings(&self, drawings: &pathlamp_layout::Drawings) -> Option<Kept> {
         let shown = self.shown.as_deref().filter(|_| self.windowed)?;
-        let had = &self.options.drawings;
-        let ids = had.keys().chain(drawings.keys());
-        let others: HashSet<&str> = ids
-            .filter(|id| had.get(*id) != drawings.get(*id))
-            .filter_map(|id| id.split('.').next())
-            .collect();
+        let others = drawn_otherwise(&self.options.drawings, drawings);
         let options = LayoutOptions {
             drawings: drawings.clone(),
             ..self.layout_options()
@@ -617,22 +669,12 @@ impl DocView {
         options: LayoutOptions,
         changed: impl Fn(usize) -> bool,
     ) -> Kept {
-        let measured = self.measure.heights.len();
-        let blocks = measured
-            .checked_sub(1)
-            .and_then(|last| self.pieces.piece(document, last))
-            .map_or(0, |piece| piece.block + 1);
-        let changed = (0..blocks)
-            .filter(|&block| changed(block))
-            .flat_map(|block| self.pieces.of_block(block))
-            .filter(|&piece| piece < measured)
-            .collect();
         Kept {
             width: self.text_width,
             options,
             pieces: self.pieces.clone(),
             measure: self.measure.clone(),
-            changed,
+            changed: changed_pieces(document, &self.pieces, &self.measure, changed),
             window: self.window.clone(),
             same: false,
         }

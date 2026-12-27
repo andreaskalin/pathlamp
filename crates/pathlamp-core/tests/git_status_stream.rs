@@ -9,30 +9,28 @@
 mod git_support;
 
 use std::fs;
-use std::os::unix::fs::PermissionsExt;
 use std::time::Duration;
 
-use git_support::fresh_dir;
+use git_support::{Repo, stub_git};
 use pathlamp_core::Session;
 use serde_json::json;
 
 #[test]
 fn output_cut_at_the_limit_is_listed_as_far_as_it_goes_and_says_truncated() {
-    let (_dir, bin) = fresh_dir("status-stream-stub");
-    let git = bin.join("git");
+    let repo = Repo::new("status-stream-stub");
+    let bin = repo.base().join("bin");
+    fs::create_dir(&bin).unwrap();
     // Records of 1004 bytes: `?? ` and a 1000-character name, then NUL.
-    fs::write(
-        &git,
-        "#!/bin/sh\n\
-         printf '## main\\0'\n\
+    stub_git(
+        &bin,
+        "printf '## main\\0'\n\
          name=$(/usr/bin/head -c 1000 /dev/zero | /usr/bin/tr '\\0' a)\n\
          /usr/bin/yes \"?? $name\" | /usr/bin/tr '\\n' '\\0' | /usr/bin/head -c 70000000\n",
-    )
-    .unwrap();
-    fs::set_permissions(&git, fs::Permissions::from_mode(0o755)).unwrap();
+    );
     // SAFETY: the only test of this binary; no other thread reads `PATH`
     // while it is set, git is found through it afterwards.
     unsafe { std::env::set_var("PATH", &bin) };
+    std::env::set_current_dir(repo.root()).unwrap();
 
     let mut session = Session::new();
     let handle = session.dispatch("git.status", json!({})).unwrap();

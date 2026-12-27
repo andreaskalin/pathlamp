@@ -35,6 +35,7 @@ use std::time::{Instant, SystemTime};
 
 use notify::{EventKind, RecommendedWatcher, RecursiveMode};
 use pathlamp_platform::paths;
+use pathlamp_platform::regular::Patience;
 
 use crate::walk::{WalkOptions, builder, is_listed_file};
 use crate::watch::{DEBOUNCE, into_io, locked};
@@ -296,7 +297,8 @@ impl Tree {
         keep_going: &dyn Fn() -> bool,
     ) -> Vec<PathBuf> {
         let mut found = Vec::new();
-        for entry in builder(dir, WalkOptions::default()).build() {
+        let patience = Patience::default();
+        for entry in builder(dir, WalkOptions::default(), &patience).build() {
             if !keep_going() {
                 break;
             }
@@ -325,7 +327,7 @@ impl Tree {
                     break;
                 }
                 self.dirs.insert(path);
-            } else if file_type.is_file() && is_listed_file(&path) {
+            } else if file_type.is_file() && is_listed_file(&path, &patience) {
                 let stamp = Stamp::of(entry.metadata().ok());
                 if self.known.insert(path.clone(), stamp).is_none() {
                     found.push(path);
@@ -554,7 +556,8 @@ impl Listing {
             files: HashMap::new(),
             dirs: HashSet::new(),
         };
-        let entries = builder(dir, WalkOptions::default())
+        let patience = Patience::default();
+        let entries = builder(dir, WalkOptions::default(), &patience)
             .max_depth(Some(1))
             .build()
             .filter_map(Result::ok)
@@ -566,7 +569,7 @@ impl Listing {
             let path = entry.path().to_path_buf();
             if file_type.is_dir() {
                 listing.dirs.insert(path);
-            } else if file_type.is_file() && is_listed_file(&path) {
+            } else if file_type.is_file() && is_listed_file(&path, &patience) {
                 listing.files.insert(path, Stamp::of(entry.metadata().ok()));
             }
         }

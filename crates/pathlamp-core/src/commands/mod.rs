@@ -11,7 +11,8 @@ mod changes;
 mod config;
 mod dir;
 mod doc;
-pub(crate) use doc::diff_file_path;
+pub use doc::check_untyped;
+pub(crate) use doc::{diff_file_path, file_refusal};
 mod editor;
 mod events;
 mod follow;
@@ -77,7 +78,7 @@ pub(crate) use keys::{
 pub(crate) use nav::{heading_trail, jump_list, see_with};
 pub use open::Edition;
 pub(crate) use open::{Open, Patience, with_patience};
-pub use open::{held_history_entry, hold_history_entry, is_put_back, search_number};
+pub use open::{SearchTrail, held_history_entry, hold_history_entry, is_put_back, search_number};
 pub use open_with::Opener;
 pub(crate) use open_with::apply as apply_open_with;
 pub(crate) use preview::Previews;

@@ -1184,3 +1184,16 @@ mod with_tree_sitter {
             .collect()
     }
 }
+
+/// The size above which `search.tree` leaves a file out by default.
+#[test]
+fn a_file_over_8_mib_is_left_out_of_the_index() {
+    let scratch = Scratch::new("large");
+    let root = project(&scratch);
+    let mut text = "fn in_a_large_file() {}\n".to_owned();
+    text.push_str(&format!("// {}\n", "x".repeat(96)).repeat(8 * 1024 * 1024 / 100 + 1));
+    assert!(text.len() > 8 * 1024 * 1024);
+    fs::write(root.join("large.rs"), text).unwrap();
+    let mut session = scratch.session();
+    assert_eq!(index_root(&mut session, &root)["symbols"], PROJECT_SYMBOLS);
+}

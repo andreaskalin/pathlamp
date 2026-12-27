@@ -79,15 +79,31 @@ fn reversed(event_loop: &mut EventLoop) -> Vec<usize> {
     .collect()
 }
 
+/// The search is at the match over it, so the block stays drawn.
 #[test]
 fn a_match_in_the_code_of_a_drawing_marks_none_of_its_cells() {
     let (_tmp, mut event_loop) = drawn(TEXT, SIZE);
     ok(
         &mut event_loop,
         "search.start",
-        json!({"pattern": "flowchart"}),
+        json!({"pattern": "before|flowchart", "mode": "regex"}),
     );
-    assert_eq!(reversed(&mut event_loop), [14], "the match under it");
+    let marked = reversed(&mut event_loop);
+    assert_eq!(marked, [0, 14], "the matches over it and under it");
+}
+
+/// It is its source whatever a search does, and a search in it goes by the
+/// rules of one in any code block.
+#[test]
+fn a_block_that_cannot_be_drawn_is_not_opened() {
+    let bad = TEXT.replace("a[Alpha] --> b[Beta]", "]] Beta [[");
+    for (text, opens) in [(bad.as_str(), false), (TEXT, true)] {
+        let (_tmp, mut event_loop) = drawn(text, SIZE);
+        ok(&mut event_loop, "search.start", json!({"pattern": "Beta"}));
+        let area = event_loop.view_mut().area();
+        let block = &area.layout.lines[area.cursor].block;
+        assert_eq!(area.opened.has(block), opens, "{text}");
+    }
 }
 
 /// No highlighter knows the language today; one that did would colour
@@ -126,15 +142,6 @@ fn the_column_cursor_is_on_one_row_of_a_drawing() {
 /// first row.
 #[test]
 fn a_jump_into_the_code_lands_on_the_first_row_of_its_drawing() {
-    for pattern in ["flowchart", "Beta"] {
-        let (_tmp, mut event_loop) = drawn(TEXT, SIZE);
-        ok(&mut event_loop, "search.start", json!({"pattern": pattern}));
-        assert_eq!(
-            event_loop.view_mut().area().global_cursor(),
-            ROWS.start,
-            "{pattern}"
-        );
-    }
     for (line, col) in [(4, 1), (4, 6), (5, 7)] {
         let (_tmp, mut event_loop) = drawn(TEXT, SIZE);
         ok(

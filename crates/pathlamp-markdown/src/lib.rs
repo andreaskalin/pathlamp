@@ -3,7 +3,7 @@
 //! [`parse`] turns markdown text into a [`Document`] of kind `markdown`
 //! whose blocks are the typed, source-ranged structure of the file:
 //! `heading`, `paragraph`, `list`, `item`, `quote`, `alert`, `code`,
-//! `table`, `rule`, `html` and `footnote`. Paragraphs and headings carry
+//! `table`, `rule`, `html`, `footnote` and `math`. Paragraphs and headings carry
 //! inline spans (see the `inlines` module docs for their rules), and the
 //! cells of a table carry theirs in `rows`. [`outline`] lists a document's
 //! headings with GitHub-style slugs. This crate is pure: it does no I/O.
@@ -37,6 +37,7 @@
 //!   slice of the store at this range; the parser never interprets it.
 //! * `table`: from the header row's first pipe or cell to the end of the
 //!   last row. `footnote`: from `[^` to the end of its last content.
+//! * `math`: from its first dollar sign to its last, or, in a fence, as `code`.
 //!
 //! # GitHub-flavoured extras
 //!
@@ -66,6 +67,11 @@
 //!   but not of its children.
 //! * `footnote`: `label` is the definition's label as comrak normalises
 //!   it, and the `target` of the footnote-reference links to it.
+//! * `math`: a paragraph that is one `$$…$$`, or a fence of the language
+//!   `math`. Its `spans` are what is written, `text` and `break` leaves of the
+//!   class `math.block`, without what containers put before the lines. A `$$…$$`
+//!   right under link definitions is a span in their paragraph. The `formulas`
+//!   module says how formulas are found.
 //! * Front matter: a first line of exactly `---` up to the next line of
 //!   exactly `---` is [`Document::front_matter`], delimiters included
 //!   (empty allowed), and is not a block. It starts after a byte order mark.
@@ -109,9 +115,11 @@
 //! nest that deep.
 
 mod blocks;
+mod formulas;
 mod inlines;
 mod links;
 mod outline;
+mod reader;
 pub use inlines::MAX_SPAN_DEPTH;
 pub use outline::{Heading, Slugger, outline};
 

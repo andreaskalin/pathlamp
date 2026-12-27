@@ -9,26 +9,22 @@
 mod git_support;
 
 use std::fs;
-use std::os::unix::fs::PermissionsExt;
 use std::time::Duration;
 
-use git_support::fresh_dir;
+use git_support::{Repo, stub_git};
 use pathlamp_core::Session;
 use serde_json::json;
 
 #[test]
 fn two_mebibytes_of_stdout_are_kept_whole() {
-    let (_dir, bin) = fresh_dir("stream-stub");
-    let git = bin.join("git");
-    fs::write(
-        &git,
-        "#!/bin/sh\n/usr/bin/yes abcdefghi | /usr/bin/head -c 2097152\n",
-    )
-    .unwrap();
-    fs::set_permissions(&git, fs::Permissions::from_mode(0o755)).unwrap();
+    let repo = Repo::new("stream-stub");
+    let bin = repo.base().join("bin");
+    fs::create_dir(&bin).unwrap();
+    stub_git(&bin, "/usr/bin/yes abcdefghi | /usr/bin/head -c 2097152\n");
     // SAFETY: the only test of this binary; no other thread reads `PATH`
     // while it is set, git is found through it afterwards.
     unsafe { std::env::set_var("PATH", &bin) };
+    std::env::set_current_dir(repo.root()).unwrap();
 
     let mut session = Session::new();
     let handle = session.dispatch("git.show", json!({"id": "HEAD"})).unwrap();

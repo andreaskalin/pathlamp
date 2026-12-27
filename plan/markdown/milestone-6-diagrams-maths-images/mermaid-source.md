@@ -40,21 +40,21 @@ Traps:
 
 ## Acceptance criteria
 
-- [ ] `search.start`, `update`, `next`, `prev` and `accept` to a match in a
+- [x] `search.start`, `update`, `next`, `prev` and `accept` to a match in a
       drawn block show the block as its source in its frame, with the match
       marked and the cursor on its line.
-- [ ] It stays so while the search goes on elsewhere; `search.clear` draws
+- [x] It stays so while the search goes on elsewhere; `search.clear` draws
       it again at once, with no new drawing job. `search.abort` gives the
       screen from before the search.
-- [ ] The row the block begins on does not move when it was on the screen
+- [x] The row the block begins on does not move when it was on the screen
       and the match fits below it. At `search.clear` the cursor keeps its
       text and its row.
-- [ ] The next and previous match are right forwards and backwards over a
+- [x] The next and previous match are right forwards and backwards over a
       drawn block, with the cursor mode on and off.
-- [ ] A resize, a drawing that comes and a reload leave the opened block as
+- [x] A resize, a drawing that comes and a reload leave the opened block as
       source; a reload that changes the ids never opens another.
-- [ ] A drawn block that is not opened has no cell marked.
-- [ ] Property: random search, scroll, resize, clear and `=` never panic,
+- [x] A drawn block that is not opened has no cell marked.
+- [x] Property: random search, scroll, resize, clear and `=` never panic,
       and after `search.clear` no block is left as source.
 
 ## Execution notes
@@ -65,3 +65,20 @@ Traps:
 * **Depends on:** mermaid-diagrams, markdown-as-written, mermaid-copy.
 * **Split roles** (P100). An opus review before the merge.
 * **Model:** opus.
+
+## As built
+
+* The core tells the client what the searches have done (`Session::search_trail`): the
+  search in progress, the patterns, aborts and clears counted, and the last match
+  led to with its place. `opened.rs` in pathlamp-tui makes the set of open blocks from
+  that alone. A block is open by being left out of the layout's drawings; the drawing
+  is kept, so a clear needs no job.
+* Which blocks can be opened is `is_diagram` of the core: the stories that draw formulas
+  and pictures widen that one function.
+* Known and small: a diagram with an error, mended in the file while a search is on a
+  match in it, is drawn over the match; `n` opens it.
+
+**Verified** 2026-12-27 by the orchestrator: the diff read; `xtask red` 17 of 17; an opus
+review of 144,000 random steps against `main` found five defects (a clear scrolled the
+text sideways in any file; a reload opened the diagram the cursor stood on), all
+mended; the second, 72,000 steps, says merge; the full `ci` at `8b0634ab`.

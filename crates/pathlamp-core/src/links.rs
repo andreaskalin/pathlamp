@@ -42,6 +42,7 @@ use pathlamp_platform::sight::Sight;
 use serde_json::json;
 
 use crate::jobs::{Done, Handle, Jobs, Work, Worker, number};
+use crate::stream::place_of;
 
 /// The command a detection job reports.
 const COMMAND: &str = "doc.implicit_links";
@@ -495,7 +496,7 @@ fn verify_paths(
     sight: &Sight,
     cancelled: &impl Fn() -> bool,
 ) -> Vec<Found> {
-    let from = Path::new(&document.path);
+    let from = &place_of(Path::new(&document.path));
     let mut project = Project {
         root: pathlamp_fs::project_root_of(from, root),
         files: None,

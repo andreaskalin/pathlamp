@@ -1,6 +1,12 @@
 //! Which test programs `xtask red` runs for a commit: those that the
 //! files it changes belong to. A pure function of the files and of the
 //! packages and targets of `cargo metadata`.
+//!
+//! A file that the commit adds can be used only by what it adds or
+//! changes. So an added file under `tests/` that is no target, is in no
+//! test's directory and is no regressions file, and an added snapshot
+//! under `src/`, choose nothing of their own when another file of the
+//! package chooses; with no such file they choose all its tests.
 
 use std::collections::BTreeSet;
 use std::path::Path;
@@ -11,7 +17,15 @@ use crate::workspace::{Package, Target, owner};
 pub struct Change {
     /// Relative to the workspace root.
     pub file: String,
-    pub deleted: bool,
+    pub status: Status,
+}
+
+/// What a commit does to a file. A move is a deletion and an addition.
+#[derive(Clone, Copy, PartialEq)]
+pub enum Status {
+    Added,
+    Changed,
+    Deleted,
 }
 
 /// The test programs chosen.
@@ -29,6 +43,11 @@ impl Choice {
     /// Whether no test program is chosen.
     pub fn is_empty(&self) -> bool {
         self.all.is_empty() && self.units.is_empty() && self.tests.is_empty()
+    }
+
+    /// Whether some test program of `package` is chosen.
+    fn any(&self, package: &str) -> bool {
+        self.docs(package) || self.tests.iter().any(|(of, _)| of == package)
     }
 
     /// Whether the doc tests of `package` run.
@@ -60,6 +79,8 @@ fn is_unit(kind: &str) -> bool {
 
 pub fn choose(changes: &[Change], packages: &[Package], targets: &[Target]) -> Choice {
     let mut choice = Choice::default();
+    // The packages of the helpers passed over.
+    let mut passed = BTreeSet::new();
     for change in changes {
         let Some(package) = owner(&change.file, packages) else {
             continue;
@@ -77,7 +98,15 @@ pub fn choose(changes: &[Change], packages: &[Package], targets: &[Target]) -> C
         if away && (markdown || in_regressions(file)) {
             continue;
         }
-        if change.deleted
+        if change.status == Status::Added
+            && tests.is_empty()
+            && (in_tests && !is_regressions(file) || in_src && is_snapshot(file))
+            && !targets.iter().any(|target| target.src == file)
+        {
+            passed.insert(package.name.clone());
+            continue;
+        }
+        if change.status == Status::Deleted
             || (in_src || in_tests) && is_recorded(file)
             || !in_src && tests.is_empty()
         {
@@ -86,6 +115,13 @@ pub fn choose(changes: &[Change], packages: &[Package], targets: &[Target]) -> C
             choice.units.insert(package.name.clone());
         }
         choice.tests.extend(tests);
+    }
+    // With no other file of its package choosing, a helper may be in use
+    // by any test of it.
+    for package in passed {
+        if !choice.any(&package) {
+            choice.all.insert(package);
+        }
     }
     choice
 }
@@ -109,11 +145,17 @@ fn belongs(file: &Path, target: &Target) -> bool {
 /// Whether `file` is a regressions file or a snapshot: what some test
 /// reads, which its place does not say.
 fn is_recorded(file: &Path) -> bool {
+    is_regressions(file) || is_snapshot(file)
+}
+
+fn is_snapshot(file: &Path) -> bool {
     let name = file.file_name().unwrap_or_default().to_string_lossy();
-    name.ends_with(".proptest-regressions")
-        || name.ends_with(".snap")
-        || name.ends_with(".snap.new")
-        || in_regressions(file)
+    name.ends_with(".snap") || name.ends_with(".snap.new")
+}
+
+fn is_regressions(file: &Path) -> bool {
+    let name = file.file_name().unwrap_or_default().to_string_lossy();
+    name.ends_with(".proptest-regressions") || in_regressions(file)
 }
 
 fn in_regressions(file: &Path) -> bool {
@@ -143,6 +185,29 @@ mod tests {
 
     /// The same, and whether `a`'s doc tests run.
     fn chosen(files: &[(&str, bool)]) -> (Vec<&'static str>, bool) {
+        let files: Vec<_> = files
+            .iter()
+            .map(|&(file, deleted)| {
+                let status = if deleted {
+                    Status::Deleted
+                } else {
+                    Status::Changed
+                };
+                (file, status)
+            })
+            .collect();
+        choice_of(&files)
+    }
+
+    /// The names of `a`'s targets that run when `added` are new and
+    /// `changed` change.
+    fn adding(added: &[&str], changed: &[&str]) -> Vec<&'static str> {
+        let added = added.iter().map(|&file| (file, Status::Added));
+        let changed = changed.iter().map(|&file| (file, Status::Changed));
+        choice_of(&added.chain(changed).collect::<Vec<_>>()).0
+    }
+
+    fn choice_of(files: &[(&str, Status)]) -> (Vec<&'static str>, bool) {
         let packages = [Package {
             name: "a".into(),
             dir: "crates/a".into(),
@@ -156,9 +221,9 @@ mod tests {
         });
         let changes: Vec<Change> = files
             .iter()
-            .map(|&(file, deleted)| Change {
+            .map(|&(file, status)| Change {
                 file: format!("crates/a/{file}"),
-                deleted,
+                status,
             })
             .collect();
         let choice = choose(&changes, &packages, &targets);
@@ -249,6 +314,89 @@ mod tests {
             ran_of(&[("README.md", false), ("tests/one.rs", false)]),
             ["one"]
         );
+    }
+
+    #[test]
+    fn an_added_helper_beside_a_test_chooses_nothing_of_its_own() {
+        for added in [
+            "tests/common/mod.rs",
+            "tests/data/new.txt",
+            "tests/snapshots/a.snap",
+        ] {
+            assert_eq!(adding(&[added], &["tests/one.rs"]), ["one"], "{added}");
+        }
+    }
+
+    #[test]
+    fn an_added_helper_alone_chooses_all() {
+        assert_eq!(adding(&["tests/common/mod.rs"], &[]), ALL);
+        // A file that chooses nothing is no user of it.
+        assert_eq!(adding(&["tests/common/mod.rs"], &["README.md"]), ALL);
+    }
+
+    #[test]
+    fn an_added_helper_is_judged_within_its_package() {
+        let packages = ["a", "b"].map(|name| Package {
+            name: name.into(),
+            dir: format!("crates/{name}").into(),
+            has_lib: true,
+        });
+        let changes = [
+            ("crates/a/tests/common/mod.rs", Status::Added),
+            ("crates/b/src/lib.rs", Status::Changed),
+        ]
+        .map(|(file, status)| Change {
+            file: file.into(),
+            status,
+        });
+        let choice = choose(&changes, &packages, &[]);
+        // What chooses in b uses no helper of a.
+        assert!(choice.runs("a", "one", "test"));
+        assert!(!choice.runs("b", "one", "test"));
+    }
+
+    #[test]
+    fn an_added_snapshot_under_src_is_as_a_helper() {
+        let snapshot = "src/snapshots/a__b.snap";
+        assert_eq!(adding(&[snapshot], &["src/lib.rs"]), ["a", "tool"]);
+        assert_eq!(adding(&[snapshot], &[]), ALL);
+    }
+
+    #[test]
+    fn an_added_regressions_file_or_snapshot_elsewhere_chooses_all() {
+        for added in [
+            "src/lib.proptest-regressions",
+            "src/proptest-regressions/lib.txt",
+            "tests/one.proptest-regressions",
+            "snapshots/screen.snap",
+        ] {
+            assert_eq!(adding(&[added], &["tests/one.rs"]), ALL, "{added}");
+        }
+    }
+
+    #[test]
+    fn an_added_root_file_of_another_target_under_tests_chooses_all() {
+        let packages = [Package {
+            name: "a".into(),
+            dir: "crates/a".into(),
+            has_lib: true,
+        }];
+        let targets = [("show", "example", "tests/show.rs")].map(|(name, kind, src)| Target {
+            package: "a".into(),
+            name: name.into(),
+            kind: kind.into(),
+            src: format!("crates/a/{src}").into(),
+        });
+        let changes = [
+            ("crates/a/tests/show.rs", Status::Added),
+            ("crates/a/src/lib.rs", Status::Changed),
+        ]
+        .map(|(file, status)| Change {
+            file: file.into(),
+            status,
+        });
+        let choice = choose(&changes, &packages, &targets);
+        assert!(choice.runs("a", "one", "test"));
     }
 
     #[test]

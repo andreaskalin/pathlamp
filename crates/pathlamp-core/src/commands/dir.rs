@@ -17,7 +17,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 
-use super::doc::{long_line_threshold, refuse_special, special_file};
+use super::doc::{long_line_threshold, special_file};
 use super::nav::{Readable, START, readable_file};
 use super::open::{DirView, Filter, FilterMode, Open};
 
@@ -393,7 +393,6 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             let location = if entry.is_dir_like {
                 go(open, &target, None)?
             } else {
-                refuse_special(Path::new(&target), &target)?;
                 match readable_file(open, threshold, Path::new(&target), &target)? {
                     Readable::Image { width, height } => {
                         return Err(image_refusal(&target, width, height));
@@ -513,8 +512,8 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              error 1002, `data.kind` `dir.no_sibling`. A jump: the file left \
              is pushed onto the history like `nav.goto`; the neighbour \
              opens as `nav.follow` opens a file, at its start. The current \
-             document is not a file on disk (a directory, results, help or \
-             stdin document): error 1003, `dir.not_a_file`. No document: \
+             document is not a file on disk (a directory, results, help, \
+             stdin or pipe document): error 1003, `dir.not_a_file`. No document: \
              error 1001, `nav.no_document`; the current file no longer \
              listed: error 1001, `dir.no_entry`. Returns the new \
              `location`.",
@@ -758,7 +757,8 @@ fn sibling(open: &mut Open, threshold: usize, way: Way) -> Result<Location, Erro
             | DocumentKind::Help
             | DocumentKind::Blame
             | DocumentKind::Diff
-    ) {
+    ) || open.is_pipe(&document.path)
+    {
         return Err(not_a_file());
     }
     let (Some(parent), Some(name)) = (

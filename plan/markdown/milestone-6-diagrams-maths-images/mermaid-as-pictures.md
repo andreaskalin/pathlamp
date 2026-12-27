@@ -6,6 +6,8 @@ so that large diagrams are easier to read and look as their author meant.
 
 ## Refinement
 
+* **To be adjusted after mathematics**, against what it and the stories split from it have
+  built (2026-12-27). The points are from before the split.
 * Andreas, 2026-10-27: graphic rendering is wanted in the end. Last here,
   since the text drawing already serves; the first to move to a later
   release if 0.4 grows too long.
@@ -17,6 +19,11 @@ so that large diagrams are easier to read and look as their author meant.
   mode, gives it the source, and kills it after 2 seconds. On a Unix the
   child has 512 MB of memory at most; on Windows the time limit only.
   Source over 50 kB and SVG over 8 MB are refused.
+* `resvg` is there after formula-bitmaps, with both of its ways to open other files
+  switched off; new are its text feature and the font. `doc.draw as=svg` is there after
+  formula-svg, and says `unsupported` for a diagram until this story.
+* The picture has the room of room-for-pictures: no frame, the cursor moves over it row by
+  row, and the selection and the cursor are shown at its two edge columns.
 * Order of falling back: picture, text drawing, source.
 * The option `draw.mermaid` (`auto`, `text`, `source`; default `auto`).
   `=` shows the source, as for the text drawing.
