@@ -6,6 +6,10 @@
 
 mod client;
 mod common;
+#[path = "../no_watch/mod.rs"]
+mod no_watch;
 mod plain;
+mod rooms;
 #[path = "../../../../test-support/picture_terminal/mod.rs"]
 mod terminal;
+mod viewer;
