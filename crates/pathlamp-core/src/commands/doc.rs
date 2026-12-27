@@ -19,7 +19,7 @@ use serde_json::json;
 
 use pathlamp_nav::{Found, Heading};
 use pathlamp_platform::fs::{Special, special};
-use pathlamp_platform::paths;
+use pathlamp_platform::{paths, regular};
 
 use super::changes::Changes;
 use super::fallback_root;
@@ -1694,14 +1694,14 @@ fn read_bytes(path: &str) -> Result<Vec<u8>, Error> {
     std::fs::read(path).map_err(|e| io_error(path, &e))
 }
 
-/// Reads at most `cap` bytes of the file `path` and decodes them as
+/// Reads at most `cap` bytes of the regular file `path` and decodes them as
 /// [`read_as_declared`] does, and says whether the file has more. A
 /// prefix cut short ends at its last line ending; with none, at the
 /// cap.
 pub(super) fn read_prefix(path: &str, cap: usize) -> Result<(TextStore, Option<u8>, bool), Error> {
-    refuse_device(path)?;
     let mut bytes = Vec::new();
-    std::fs::File::open(path)
+    regular::open(Path::new(path))
+        .map_err(io::Error::from)
         .and_then(|file| {
             io::Read::read_to_end(&mut io::Read::take(file, cap as u64 + 1), &mut bytes)
         })

@@ -16,8 +16,8 @@ use std::sync::Arc;
 
 use pathlamp_index::{Answer, Hint, Provider, Query};
 use pathlamp_model::{Location, Symbol};
-use pathlamp_platform::paths;
 use pathlamp_platform::sight::Sight;
+use pathlamp_platform::{paths, regular};
 use pathlamp_text::{PosSpec, TextStore};
 
 mod codegraph;
@@ -223,10 +223,7 @@ impl Texts {
 /// and for a file that cannot be read.
 fn read_under(sight: &Sight, root: &Path, path: &Path) -> Option<TextStore> {
     let file = sight.canonical_under(root, path)?;
-    if !file.metadata().ok()?.is_file() {
-        return None;
-    }
-    let bytes = std::fs::read(file).ok()?;
+    let bytes = regular::read(&file, u64::MAX).ok()?;
     Some(TextStore::from_bytes(&bytes))
 }
 

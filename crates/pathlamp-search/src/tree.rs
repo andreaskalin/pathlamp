@@ -13,6 +13,7 @@ use std::io::{self, BufRead};
 use std::path::{Path, PathBuf};
 
 use pathlamp_fs::{FileTypes, WalkOptions, walk_typed_while};
+use pathlamp_platform::regular;
 use pathlamp_text::TextStore;
 
 use crate::{MatchedLine, Matcher};
@@ -72,7 +73,7 @@ pub fn search(
 /// Searches the files `paths` lists, in that order, as [`search`]
 /// searches those it walks: up to `cap` matching lines, `keep_going`
 /// asked before each file, and a file that cannot be read left out.
-/// Nothing is checked about the files: the caller chose them.
+/// The caller chose the files; what is no regular file is not opened.
 pub fn search_list(
     paths: &[PathBuf],
     matcher: &Matcher,
@@ -185,13 +186,9 @@ fn stream_lines(
 /// whole file when a match may span lines.
 fn match_file(path: &Path, matcher: &Matcher, room: usize) -> io::Result<(Vec<MatchedLine>, bool)> {
     if matcher.is_line_bound() {
-        return stream_lines(
-            io::BufReader::new(std::fs::File::open(path)?),
-            matcher,
-            room,
-        );
+        return stream_lines(io::BufReader::new(regular::open(path)?), matcher, room);
     }
-    let bytes = std::fs::read(path)?;
+    let bytes = regular::read(path, u64::MAX)?;
     let mut lines = matcher.lines(&TextStore::from_bytes(&bytes));
     let beyond = lines.len() > room;
     lines.truncate(room);

@@ -27,7 +27,6 @@
 //! `[commands.open_with]` replaces it.
 
 use std::collections::BTreeMap;
-use std::fs::File;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -36,8 +35,8 @@ use pathlamp_command::{CommandSpec, Context, Error, Layer, RegisterError, Regist
 use pathlamp_ext::open_with::{is_extension, parse};
 use pathlamp_ext::{Declaration, Mode};
 use pathlamp_platform::os::{Os, current_os};
-use pathlamp_platform::paths;
 use pathlamp_platform::spawn::{Captured, Finished, opener, runs_as_program, shell_open};
+use pathlamp_platform::{paths, regular};
 use schemars::JsonSchema;
 use serde::Deserialize;
 
@@ -385,7 +384,9 @@ fn readable(path: &str) -> Result<(), Error> {
         let other = io::Error::other("it is not a regular file or a directory");
         return Err(unreadable(path, &other));
     }
-    File::open(path).map(drop).map_err(|e| unreadable(path, &e))
+    regular::open(Path::new(path))
+        .map(drop)
+        .map_err(|e| unreadable(path, &e.into()))
 }
 
 fn unreadable(path: &str, e: &io::Error) -> Error {
