@@ -46,7 +46,10 @@ pub(crate) const STDIN: &str = "-";
 /// Whether the typed `path` is standard input: `-`, or a name the system
 /// has for it.
 pub fn names_stdin(path: &str) -> bool {
+    const NAMES: [&str; 3] = ["/dev/stdin", "/dev/fd/0", "/proc/self/fd/0"];
     path == STDIN
+        || std::path::absolute(path)
+            .is_ok_and(|path| NAMES.iter().any(|name| path.as_os_str() == *name))
 }
 
 /// Whether `path`, symbolic links followed, is a pipe: a named one, or
@@ -61,7 +64,13 @@ pub fn leads_to_pipe(path: impl AsRef<Path>) -> bool {
 /// descriptor's name one in the working directory, as what a command
 /// prints is not in `/dev/fd`.
 pub fn place_of(path: &Path) -> PathBuf {
-    path.to_owned()
+    let of_descriptor = path.parent().is_some_and(|dir| {
+        dir == Path::new("/dev/fd") || (dir.starts_with("/proc") && dir.ends_with("fd"))
+    });
+    match (path.file_name(), std::env::current_dir()) {
+        (Some(name), Ok(here)) if of_descriptor => here.join(name),
+        _ => path.to_owned(),
+    }
 }
 
 /// What is called with the path of a changed document.
