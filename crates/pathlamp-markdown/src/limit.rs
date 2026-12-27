@@ -11,8 +11,8 @@
 //! at which one byte has to be something else for this. That byte gets a
 //! stand-in ([`StandIns`]), a byte that means nothing in markdown and that the
 //! text does not have, so all lengths and places stay as they are, and what
-//! comrak makes of it is turned back in the spans. Code, HTML and tags of
-//! blocks are read from the source by their places, where nothing is changed.
+//! comrak makes of it is turned back in the spans. Code and HTML are read from
+//! the source by their places, and nothing is changed there.
 
 use crate::prefix::Walk;
 use pathlamp_model::{Block, BlockKind, Document, Span};
@@ -100,11 +100,12 @@ pub fn has_table_as_text(doc: &Document) -> bool {
     !tables.is_empty() && has_paragraph_at(&doc.blocks, &tables)
 }
 
-/// Whether one of `places` is in a paragraph in `blocks`.
+/// Whether one of `places`, in their order, is in a paragraph in `blocks`.
 fn has_paragraph_at(blocks: &[Block], places: &[usize]) -> bool {
     blocks.iter().any(|block| {
-        let source = block.source.start.offset..block.source.end.offset;
-        block.kind == BlockKind::Paragraph && places.iter().any(|at| source.contains(at))
+        let next = places.partition_point(|&at| at < block.source.start.offset);
+        let is_in = |&at: &usize| at < block.source.end.offset;
+        block.kind == BlockKind::Paragraph && places.get(next).is_some_and(is_in)
             || has_paragraph_at(&block.children, places)
     })
 }
