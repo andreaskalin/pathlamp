@@ -22,10 +22,12 @@ so that a writer may put them where they belong.
 
 ## Acceptance criteria
 
-- [ ] A commit that adds a test and a helper runs that test; one that changes a helper runs all; one that adds only a
+- [x] A commit that adds a test and a helper runs that test; one that changes a helper runs all; one that adds only a
       helper runs all.
 
 ## Execution notes
 
 * **Crates:** xtask. **Split roles** (P100).
 * **Points:** 1. **Model:** sonnet (writer), sonnet (implementer).
+
+**Verified 2026-12-27** by the orchestrating session: The red commits were proven by the 0.3 session. Full `ci` of the joined branch at 74b758ec: 12,144 tests passed, none failed.

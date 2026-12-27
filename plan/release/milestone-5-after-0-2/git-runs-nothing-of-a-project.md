@@ -45,14 +45,16 @@ so that looking at code cannot run it.
 
 ## Acceptance criteria
 
-- [ ] `git.blame`, `git.diff`, `git.status`, `git.log`, the change marks and every other command or job that starts git run
+- [x] `git.blame`, `git.diff`, `git.status`, `git.log`, the change marks and every other command or job that starts git run
       no program named by a bare repository inside a clone, whichever of the settings above names it, with the
       file at its root or below; also with a git that does not know `safe.bareRepository`.
-- [ ] A worktree, a submodule, a repository whose `.git` is a file or a link of the reader's, a file in a directory below,
+- [x] A worktree, a submodule, a repository whose `.git` is a file or a link of the reader's, a file in a directory below,
       and a bare repository that the reader names by `GIT_DIR` answer as they do now, or the story says why not.
-- [ ] A test fails when a new call of git does not go through the one runner.
+- [x] A test fails when a new call of git does not go through the one runner.
 
 ## Execution notes
 
 * **Crates:** pathlamp-core, pathlamp-git. **Split roles** (P100).
 * **Points:** 3. **Model:** opus.
+
+**Verified 2026-12-27** by the orchestrating session: 8 red commits proven. An independent opus review found one way through, the inside of a submodule in the diff call; it is mended, with six layouts as tests. Full `ci` of the joined branch at 74b758ec: 12,144 tests passed, none failed. Not tried: Windows, macOS, a really old git. Left as stories: git-waits-on-a-pipe, git-in-a-name-not-utf8, diff-of-a-renamed-file-only.
