@@ -201,14 +201,17 @@ Document
   The block kind `math`, class `math.block`, is a `$$…$$` alone in its paragraph,
   or a `math` fence, which has its `fence`. Both carry the formula in `tex`,
   without its marks. What is written, the marks included, is in leaf spans
-  (`text`, `break`), the span's `children` or the block's `spans`: nothing within a
-  formula is markdown. An opening dollar sign does not follow a letter or a digit, and a
-  closing one is not followed by a letter, a digit, `{` or `(`, so that prices and
-  shell variables are none; a letter or a digit two cells wide does not count,
-  since Chinese, Japanese and Korean set no space there. What stands beside a sign
-  is a whole grapheme, a letter with its marks. A `$$…$$` with something beside it
-  has no blank after its opening sign nor before its closing one (`kill $$ and $$`). What fails that is ordinary text, as is
-  any formula in code. Layout shows a formula that is not drawn as it is written.
+  (`text`, `break`), the span's `children` or the block's `spans`: nothing within
+  a formula is markdown. Layout shows a formula that is not drawn as it is
+  written.
+- **Which dollar signs are a formula's.** An opening one does not follow a letter
+  or a digit, and a closing one is not followed by a letter, a digit, `{` or `(`,
+  so prices and shell variables are none. A letter or a digit two cells wide does
+  not count, since Chinese, Japanese and Korean set no space there. What stands
+  beside a sign is a whole grapheme, a letter with its marks. A `$$…$$` has a blank
+  or a line end just inside its signs only when it begins a line and ends one, or
+  fills its heading or table cell: `kill $$ and $$` is none. What fails this is
+  ordinary text, as is any formula in code.
 - **Spans nest.** `emphasis`, `strong`, `strike`, `link` and `image` are
   containers: their `children` hold the spans inside them and their
   own `text` is empty. An image's children are its alt text as leaf spans
