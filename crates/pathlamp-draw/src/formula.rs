@@ -326,3 +326,163 @@ fn named(color: &Option<String>) -> Option<&str> {
     let plain = !name.is_empty() && name.bytes().all(|b| b.is_ascii_alphanumeric());
     plain.then_some(color)
 }
+
+/// What a formula would cost, by its tree alone: none of these is laid out.
+/// Each was seen to take seconds, gigabytes or the whole program.
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Whether the layout of `tex`, which is right, may begin.
+    fn weighed(tex: &str) -> Result<(), NotDrawn> {
+        let tree = latex::read_with(tex, Locale::default(), &mut Registry::default(), true);
+        let tree = tree.unwrap_or_else(|wrong| panic!("{wrong}: {tex}"));
+        load::allowed(&tree.to_json())
+    }
+
+    #[track_caller]
+    fn too_large(tex: &str) {
+        let shown: String = tex.chars().take(80).collect();
+        assert_eq!(weighed(tex), Err(NotDrawn::TooLarge), "{shown}");
+    }
+
+    /// `part` some 20 000 times by macros, within `levels` of `open` and
+    /// `close`.
+    fn grown(part: &str, open: &str, close: &str, levels: usize) -> String {
+        format!(
+            r"\def\p{{{}}}\def\q{{{}}}{}{}{}",
+            part.repeat(20),
+            r"\p".repeat(30),
+            open.repeat(levels),
+            r"\q".repeat(30),
+            close.repeat(levels),
+        )
+    }
+
+    #[test]
+    fn a_formula_that_grows_by_macros_is_weighed_by_what_it_became() {
+        too_large(&grown("x_1", r"\binom{", "}{x}", 30));
+        too_large(&grown(r"\bigcurlyvee ", r"\sqrt{", "}", 3));
+        // Text is one node, whatever its length.
+        let text = format!(
+            r"\def\p#1{{#1#1#1#1}}\p{{\p{{\p{{\p{{\text{{{}}}}}}}}}}}",
+            "x".repeat(500)
+        );
+        too_large(&format!(
+            "{}{text}{}",
+            r"\binom{".repeat(20),
+            "}{x}".repeat(20)
+        ));
+    }
+
+    /// A bracket is as many pieces as its content is high.
+    #[test]
+    fn high_brackets_weigh_more_than_low_ones() {
+        let high = r"\left(\rule{1em}{999em}\right)";
+        let some = format!(r"\def\p{{{}}}{}", high.repeat(20), r"\p".repeat(200));
+        too_large(&some);
+        let low = r"\left(\rule{1em}{1em}\right)".repeat(100);
+        assert_eq!(weighed(&low), Ok(()));
+    }
+
+    #[test]
+    fn a_length_over_the_longest_side_is_too_large() {
+        for tex in [
+            r"\rule{1em}{1001em}",
+            r"\hspace{-10000000em}x",
+            r"\raisebox{100000em}{x}",
+            r"\genfrac(){2000em}{}{a}{b}",
+        ] {
+            too_large(tex);
+        }
+        assert_eq!(weighed(r"\rule{1em}{999em} 123456789"), Ok(()));
+    }
+
+    /// One dash for each em or less: the number of them is not in the tree.
+    #[test]
+    fn dashes_weigh_as_many_as_the_formula_is_long() {
+        let high = r"\rule{1em}{999em}";
+        for tex in [
+            format!(
+                r"{}\begin{{array}}{{{}}}{high}\end{{array}}{}",
+                r"\binom{".repeat(20),
+                ":c".repeat(50),
+                "}{x}".repeat(20)
+            ),
+            format!(
+                r"\begin{{array}}{{c}}{}\end{{array}}",
+                r"\hdashline\rule{999em}{1em}\\".repeat(40)
+            ),
+            // Longer than its lengths, by what makes it larger.
+            format!(
+                r"\begin{{array}}{{c}}\hdashline{}\rule{{999em}}{{1em}}{}\end{{array}}",
+                r"\scalebox{20}{$".repeat(5),
+                "$}".repeat(5)
+            ),
+            r"\begin{array}{:c}\resizebox{!}{9em}{$\rule{1em}{0.00001em}$}\end{array}".into(),
+            r"\begin{array}{:c}\raisebox{0em}[9\height]{$x$}\end{array}".into(),
+        ] {
+            too_large(&tex);
+        }
+        let rows = r"a & b \\ \hdashline ".repeat(20);
+        let ordinary = format!(r"\left[\begin{{array}}{{c:c}}{rows}c & d\end{{array}}\right]");
+        assert_eq!(weighed(&ordinary), Ok(()));
+    }
+
+    /// A line that is broken round a label, or is no straight one, takes time
+    /// by the square of its length.
+    #[test]
+    fn long_arrows_that_are_not_plain_are_too_large() {
+        for (line, label) in [("squiggly", ""), ("dotted", ""), ("", " description")] {
+            let arrow = format!(r#"a\arrow[r,{line},"\rule{{99em}}{{1em}}"{label}]&"#);
+            let long = format!(r"\begin{{tikzcd}}{}b\end{{tikzcd}}", arrow.repeat(20));
+            too_large(&long.replace(",,", ","));
+        }
+        let ordinary = r#"\begin{tikzcd}
+            A \arrow[r, "f"] \arrow[d, dashed, "g" description] & B \arrow[d, squiggly, "h"] \\
+            C \arrow[r, dotted, "k"'] \arrow[ru, bend left, "l" description] & D
+        \end{tikzcd}"#;
+        assert_eq!(weighed(ordinary), Ok(()));
+    }
+
+    #[test]
+    fn a_grid_of_empty_cells_weighs_what_its_cells_do() {
+        let (across, down) = ("&".repeat(1500), r"\\".repeat(1200));
+        too_large(&format!(r"\begin{{tikzcd}}a{across}{down}b\end{{tikzcd}}"));
+    }
+
+    /// Their labels are read in the layout: what they hold is not in the tree.
+    #[test]
+    fn structures_of_chemistry_are_not_drawn_and_formulas_of_it_are() {
+        for tex in [
+            r"\chemfig{A-B}",
+            r"\schemestart A\arrow{->}B\schemestop",
+            r"\frac{1}{\chemfig{A<:[:30,10000000]B}}",
+        ] {
+            assert_eq!(weighed(tex), Err(NotDrawn::Invalid), "{tex}");
+        }
+        assert_eq!(weighed(r"\ce{2H2 + O2 ->[\Delta] 2H2O}"), Ok(()));
+        assert_eq!(weighed(r"\text{chemistry}"), Ok(()));
+    }
+
+    /// 300 nodes for 13 characters, and so by macros a gigabyte.
+    #[test]
+    fn dots_over_many_columns_are_not_repeated() {
+        for tex in [
+            r"\def\p{\hdotsfor{50}}\p\p",
+            r"\newcommand{\p}[1]{\dotsfor{#1}}\p{50}",
+            r"\xmat*{\hdotsfor[2]{50}}{60}{60}",
+            r"\frac{\hdotsfor{3}}{\hdotsfor {12}}",
+        ] {
+            assert!(load::has_dots_that_grow(tex), "{tex}");
+        }
+        for tex in [
+            r"\begin{matrix}a&b\\\hdotsfor{50}\end{matrix}",
+            r"\left\{\begin{matrix}a&b\\\hdotsfor{12}\end{matrix}\right.",
+            r"\det{\begin{matrix}a&b\\\hdotsfor[2]{3}\end{matrix}}",
+            "x",
+        ] {
+            assert!(!load::has_dots_that_grow(tex), "{tex}");
+        }
+    }
+}
