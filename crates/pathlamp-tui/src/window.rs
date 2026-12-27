@@ -462,24 +462,26 @@ impl DocView {
     /// one piece.
     pub(crate) fn has_text_of_row(&self, part: &Range<usize>) -> bool {
         let last = self.last_from(part.end - 1);
-        let rows_from = |piece| self.pieces.first_row(piece);
-        let first = rows_from(last);
-        let found = || {
-            let piece = self.piece(last)?;
-            let rows = &self.shown.as_deref()?.blocks.get(piece.block)?.rows;
-            let end = rows_from(last + 1).map_or(rows.len(), |next| next.row);
-            let end = if end == 0 { rows.len() } else { end };
-            let mut rows = rows[first.map_or(0, |first| first.row)..end].iter().rev();
-            rows.find_map(|row| {
-                let mut spans = row.iter().flatten();
-                let start = spans.next()?.source;
-                let end = spans.next_back().map_or(start.end, |last| last.source.end);
-                (start.start.offset < part.end).then_some(end.offset)
-            })
-            // No row of the piece does: it starts where the last above ends.
-            .or(first?.text.and(Some(piece.bytes.start)))
+        let piece = self.piece(last);
+        let blocks = self.shown.as_deref().map(|document| &document.blocks);
+        let Some((piece, blocks)) = piece.zip(blocks) else {
+            return false;
         };
-        found().is_some_and(|end| end > part.start)
+        let rows = &blocks[piece.block].rows;
+        let first = self.pieces.first_row(last);
+        // The first row of the next piece, which may be of another table.
+        let next = self.pieces.first_row(last + 1).map(|next| next.row);
+        let end = next.filter(|&row| row > 0).unwrap_or(rows.len());
+        let mut own = rows[first.map_or(0, |first| first.row)..end].iter().rev();
+        let ends = own.find_map(|row| {
+            let mut spans = row.iter().flatten();
+            let start = spans.next()?.source;
+            let end = spans.next_back().map_or(start.end, |last| last.source.end);
+            (start.start.offset < part.end).then_some(end.offset)
+        });
+        // Without one the piece starts where the last text above it ends.
+        let above = || first?.text.and(Some(piece.bytes.start));
+        ends.or_else(above).is_some_and(|end| end > part.start)
     }
 
     /// The display column that the text of the nearest record with any begins
