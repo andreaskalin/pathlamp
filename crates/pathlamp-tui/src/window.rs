@@ -437,6 +437,40 @@ impl DocView {
             .text
     }
 
+    /// The source of the top-level table that offset `at` is in; `None`
+    /// anywhere else.
+    pub(crate) fn table_at(&self, at: usize) -> Option<Range<usize>> {
+        let block = self.piece(self.last_from(at))?.block;
+        let table = self.shown.as_deref()?.blocks.get(block)?;
+        let source = table.source.start.offset..table.source.end.offset;
+        (!table.rows.is_empty() && source.contains(&at)).then_some(source)
+    }
+
+    /// Whether `part`, which is not empty and in a top-level table, has some
+    /// text of a row in it. The last row that starts in it is looked for, in
+    /// one piece.
+    pub(crate) fn has_text_of_row(&self, part: &Range<usize>) -> bool {
+        let last = self.last_from(part.end - 1);
+        let rows_from = |piece| self.pieces.first_row(piece);
+        let first = rows_from(last);
+        let found = || {
+            let piece = self.piece(last)?;
+            let rows = &self.shown.as_deref()?.blocks.get(piece.block)?.rows;
+            let end = rows_from(last + 1).map_or(rows.len(), |next| next.row);
+            let end = if end == 0 { rows.len() } else { end };
+            let mut rows = rows[first.map_or(0, |first| first.row)..end].iter().rev();
+            rows.find_map(|row| {
+                let mut spans = row.iter().flatten();
+                let start = spans.next()?.source;
+                let end = spans.next_back().map_or(start.end, |last| last.source.end);
+                (start.start.offset < part.end).then_some(end.offset)
+            })
+            // No row of the piece does: it starts where the last above ends.
+            .or(first?.text.and(Some(piece.bytes.start)))
+        };
+        found().is_some_and(|end| end > part.start)
+    }
+
     /// The display column that the text of the nearest record with any begins
     /// in, above the window or else below it, for line `index` of a record
     /// without text that has none above it in the window; `None` for any other
