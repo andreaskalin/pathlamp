@@ -101,9 +101,11 @@ fn assert_as_looked_at(forward: bool) {
         // Beside every row with text, the seams and the ends; and some more.
         let near = |line: usize| {
             let around = line.saturating_sub(3)..=line + 3;
-            line % 41 == 0
+            line.is_multiple_of(41)
                 || around.into_iter().any(|at| {
-                    row(at).is_none_or(|row| rows[row] || row % 128 == 0 || row + 1 == rows.len())
+                    row(at).is_none_or(|row| {
+                        rows[row] || row.is_multiple_of(128) || row + 1 == rows.len()
+                    })
                 })
         };
         for line in (0..whole.layout.lines.len()).filter(|&line| near(line)) {
