@@ -12,9 +12,9 @@ so that opening a file cannot stop the viewer.
   `[\x02-\U0010ffff]` in one header take 457 MB, and nested braces overflow the stack and abort pathlamp with the
   terminal taken over. All on the main loop, when a file is opened.
 * **Settled:** pathlamp reads the file itself, which is simple (sections, `key = value`, comments, `root`), and matches
-  the patterns with an automaton, which does not go back: the crate `regex` is in the build already. `ec4rs` goes.
-  A header is at most 4,096 characters, as the specification has it; a pattern too large for the automaton's
-  limit matches nothing. A file is at most 128 KiB, those of one lookup together at most 256 KiB: what is above
+  the patterns without going back. `ec4rs` goes.
+  A header is at most 4,096 characters, as the specification has it; one that is longer matches nothing.
+  A file is at most 128 KiB, those of one lookup together at most 256 KiB: what is above
   is left out with the message there is. The whole of a lookup stays below a frame.
 * What is read is what was: the properties that pathlamp uses, by the EditorConfig specification.
 
