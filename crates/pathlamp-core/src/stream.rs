@@ -34,6 +34,7 @@
 //! [`Session::set_stdin_holds_requests`]: crate::Session::set_stdin_holds_requests
 
 use std::collections::HashMap;
+use std::fs::File;
 use std::io::{self, IsTerminal, Read};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
@@ -42,7 +43,6 @@ use std::time::Duration;
 
 use pathlamp_model::DocumentKind;
 use pathlamp_platform::fs::{Identity, Special, identity, special, stdin_metadata};
-use pathlamp_platform::regular;
 use pathlamp_text::{TextStore, complete_prefix_len};
 
 /// The name of standard input.
@@ -335,7 +335,7 @@ fn source(name: &str) -> io::Result<Box<dyn Read>> {
     if name == STDIN {
         return Ok(Box::new(io::stdin()));
     }
-    Ok(Box::new(regular::open_pipe(Path::new(name))?))
+    Ok(Box::new(File::open(name)?))
 }
 
 /// The reader thread: opens the stream `name` and reads to its end,
