@@ -1280,6 +1280,9 @@ pub struct ViewState {
     pub(crate) closed: crate::closed::Closed,
     /// What finished user commands and hooks said ([`crate::user_output`]).
     pub(crate) user_output: crate::user_output::UserOutput,
+    /// The settings files left out that the status line has not named
+    /// yet ([`crate::left_out`]).
+    pub(crate) left_out: Vec<pathlamp_core::LeftOut>,
     /// The change marks of the files shown ([`crate::marks`]).
     pub(crate) change_marks: crate::marks::Marks,
 }
@@ -1340,6 +1343,7 @@ impl Default for ViewState {
             reload: crate::reload::Reload::default(),
             closed: crate::closed::Closed::default(),
             user_output: crate::user_output::UserOutput::default(),
+            left_out: Vec::new(),
             change_marks: crate::marks::Marks::default(),
         }
     }
