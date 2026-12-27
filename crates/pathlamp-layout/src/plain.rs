@@ -3,7 +3,7 @@
 
 use pathlamp_model::Document;
 
-use crate::{Glyphs, Layout, LayoutOptions, layout};
+use crate::{Glyphs, Layout, LayoutOptions, layout_in_parts};
 
 /// The text of each line of `layout`: its runs concatenated, with
 /// trailing whitespace removed. The runs are sanitised, so so is this.
@@ -19,14 +19,19 @@ pub fn plain_lines(layout: &Layout) -> Vec<String> {
 }
 
 /// Lays `document` out at `width` columns and returns its plain lines:
-/// [`layout`] followed by [`plain_lines`].
+/// those of its [`layout`](crate::layout), which is made and dropped in
+/// parts.
 pub fn render_plain(
     document: &Document,
     width: usize,
     options: &LayoutOptions,
     glyphs: Glyphs,
 ) -> Vec<String> {
-    plain_lines(&layout(document, width, options, glyphs))
+    let mut lines = Vec::new();
+    layout_in_parts(document, width, options, glyphs, |part, _| {
+        lines.extend(plain_lines(&part));
+    });
+    lines
 }
 
 #[cfg(test)]

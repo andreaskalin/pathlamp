@@ -11,10 +11,14 @@ so that I see it where it is.
   (`crates/pathlamp-tui/src/marks.rs`). Settled: on the row that shows the start of the changed line, as each
   line of a text has its own; the place is asked of `line_source.rs`.
 
+* **Also here:** `view.record_step count=0` moves the cursor, from record 1000 to 1002 at the top of the screen: it
+  falls through to a scroll by lines. Settled: it does nothing.
+
 ## Acceptance criteria
 
 - [ ] A changed, an added and a deleted line in a quoted field mark the rows that show them, also after a wrap and a
       resize; going to the next change goes there.
+- [ ] `view.record_step count=0` leaves the cursor and the screen.
 
 ## Execution notes
 

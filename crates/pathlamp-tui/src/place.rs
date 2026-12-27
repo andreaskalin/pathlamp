@@ -236,8 +236,13 @@ impl DocView {
     /// The place shown, on source line `line`, and its screen of `rows`
     /// rows, to be left.
     pub(crate) fn leaves(&mut self, line: usize, rows: usize) -> Option<LeftOn> {
-        let row = self.layout.lines.get(self.cursor)?;
-        let end = self.offset_in(line, Some(row.source.end.offset))?;
+        // Of two long cells beside each other the row has a piece of each: the
+        // text it starts with ends where the next row starts.
+        let row = self.line_source(self.cursor)?.bytes;
+        let next = self.line_source(self.cursor + 1);
+        let next = next.filter(|next| next.bytes.start > row.start);
+        let end = next.map_or(row.end, |next| row.end.min(next.bytes.start));
+        let end = self.offset_in(line, Some(end))?;
         Some(LeftOn {
             end,
             rows: self.position()?.rows,

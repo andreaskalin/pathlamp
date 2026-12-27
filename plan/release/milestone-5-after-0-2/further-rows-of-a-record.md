@@ -26,14 +26,38 @@ so that a long record is read like any other text.
   pieces of large-tables-open rest on it. All users of a line's `source.start.line` in pathlamp-tui are
   looked at, and use it.
 
+* **Settled after the tests, 2026-12-26:**
+  * Going to line 20 of a record says 20, also where the row that shows its start began with line 19, as vim. In
+    a joined markdown paragraph it says what it says now.
+  * A click without the column cursor goes to the source line under it: where that line starts a row above,
+    either row is right, and the screen does not scroll. On a further row of a record of one source line it goes
+    to the record's first row, as in a long wrapped line.
+  * `V` pressed straight after a search starts at the row's first character, as its description says and as in
+    any text; `v`, `view.column` and `v` then `V` start on the match.
+  * `n` and a mark go by the line where the row starts in the middle of one, as in paragraphs.
+  * A record whose cells are all empty has no place in the document: its line is counted from its place among
+    the empty records after the last one with text.
+  * More users than the five were wrong, and are in: resize, reload, wrap off and on, sideways scroll and back,
+    the record view, what `view.scroll` and `view.goto` answer, `V` over two long fields side by side.
+
+* **Settled after the review, 2026-12-27:** in a table row the column cursor begins on the match the session is at,
+  when the cursor's own row draws it; else on the first match drawn on that row; else on the row's
+  first character. It never moves the reader to another row, as `v` in vim. The same for records of one source line
+  and of several, and for markdown tables. `=` keeps the place on the screen in a wrapped table row too.
+  A click on a row near the top of the screen, whose source line starts above, may scroll by the margin.
+
 ## Acceptance criteria
 
-- [ ] The five above, each by a command test with the example, and by a click through the mouse.
-- [ ] A record written over several source lines and the same with spaces for its breaks behave alike under
+- [x] The five above, each by a command test with the example, and by a click through the mouse.
+- [x] A record written over several source lines and the same with spaces for its breaks behave alike under
       random motions, searches, clicks, marks and copies (property).
-- [ ] Markdown, source files and CSV files without breaks behave as before.
+- [x] Markdown, source files and CSV files without breaks behave as before.
 
 ## Execution notes
 
 * **Crates:** pathlamp-tui. **Split roles** (P100). After csv-breaks-and-quotes, before large-tables-open.
 * **Points:** 5. **Model:** opus.
+
+**As built:** `crates/pathlamp-tui/src/line_source.rs` answers what a layout line shows of the source, and everything that asked the line itself asks there.
+
+**Verified 2026-12-27:** The red commits proven, three of them by hand (55f26454 d427a483 e2f34858: `xtask red` refuses them, for 39431836 before them left a unit test module that does not compile). Opus review against `main`: some 20,000 random steps without a difference outside of table rows; two regressions in where `v` begins and an older fault of `=` mended. The reader's keys cost at most 0.35 ms in 100,000 records. Full `ci` of both at b3a01290: passed at the first try, 1,161 test programs.

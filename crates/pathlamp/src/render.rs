@@ -2,8 +2,8 @@
 //! is no terminal to draw on; plain, or in colour with `--color`.
 //!
 //! **Colour and highlighting.** The coloured rendering opens the file in
-//! the session (`doc.open`), starts its lazy highlighting
-//! (`Session::highlight`) and, being a transient core with nothing else
+//! the session (`doc.open`), starts its lazy highlighting unless it is a
+//! delimited file (`Session::highlight`) and, being a transient core with nothing else
 //! to do, waits for the job to finish before it lays anything out. The
 //! token spans arrive as `doc.progressed` events, collected from a
 //! subscription made before the job starts; layout puts their classes
@@ -15,11 +15,18 @@
 //! waited for, plain and in colour. There is no scrolling on paper: one
 //! wider than the width is printed whole, in a frame as wide as it needs.
 //!
+//! **In parts.** The lines are made from one part of the layout at a time
+//! ([`layout_in_parts`]), which is then dropped: the layout of a large
+//! table takes many times the memory of its document. In colour each part
+//! gets its own tokens only. The document is the session's, or parsed for
+//! the caller; it is not copied, but for the drawings of a markdown one.
+//!
 //! **Hyperlinks.** In the coloured rendering a link's runs are
 //! hyperlinks (OSC 8) when `caps.osc8` is set. This module only names a
 //! candidate URI for each link ([`link_uris`]); whether it may be a
 //! hyperlink, its encoding and the escape sequence are `pathlamp-term`'s.
 
+use std::borrow::Cow;
 use std::collections::HashMap;
 use std::io::{self, IsTerminal};
 use std::path::Path;
@@ -29,14 +36,14 @@ use crate::opening;
 use pathlamp_command::Error;
 use pathlamp_core::Session;
 use pathlamp_layout::{
-    Glyphs, Layout, LayoutOptions, Line, Run, TokenSpan, apply_tokens, layout, render_plain,
+    Glyphs, Layout, LayoutOptions, Line, Run, TokenSpan, apply_tokens, layout_in_parts,
+    render_plain, tokens_in,
 };
 use pathlamp_model::{Document, DocumentKind, LinkKind};
 use pathlamp_platform::tty::{self, OutputSequences};
 use pathlamp_term::{Background, Caps, ColorDepth, ColorMode, GlyphSet, hyperlink, sgr};
 use pathlamp_theme::Theme;
 use pathlamp_tui::with_span_style;
-use serde::Deserialize;
 use serde_json::{Value, json};
 
 /// The width used when neither `--width`, `COLUMNS` nor a terminal says.
@@ -52,7 +59,7 @@ pub fn layout_glyphs(set: GlyphSet) -> Glyphs {
 }
 
 /// The plain-text lines of the file or directory at `path`, laid out
-/// at `width` columns: a file is parsed by `doc.parse` (so kind
+/// at `width` columns: a file is parsed as by `doc.parse` (so kind
 /// detection is the core's), a directory listed by `dir.open`; then
 /// laid out, with the session's `view.join_lines` and the tab width of
 /// [`layout_options`], and flattened. The lines carry no colour or
@@ -67,18 +74,13 @@ pub fn render_file(
     width: usize,
     glyphs: Glyphs,
 ) -> Result<Vec<String>, Error> {
-    #[derive(Deserialize)]
-    struct Parsed {
-        document: Document,
+    if path != opening::STDIN && Path::new(path).is_dir() {
+        session.dispatch("dir.open", json!({ "path": path }))?;
+        return render_current(session, width, glyphs);
     }
-    let result = if path != opening::STDIN && std::path::Path::new(path).is_dir() {
-        session.dispatch("dir.open", json!({ "path": path }))?
-    } else {
-        session.dispatch("doc.parse", json!({ "path": path }))?
-    };
-    let Parsed { document } =
-        serde_json::from_value(result).expect("doc.parse and dir.open return a document");
-    let options = layout_options(session, &document, width, glyphs)?;
+    let document = session.parse(path)?;
+    let mut options = layout_options(session, document.tab_width)?;
+    options.drawings = session.all_drawings(&document, width, options.width, glyphs);
     Ok(render_plain(&document, width, &options, glyphs))
 }
 
@@ -91,11 +93,8 @@ pub fn render_current(
     width: usize,
     glyphs: Glyphs,
 ) -> Result<Vec<String>, Error> {
-    let document = session
-        .current_document()
-        .ok_or_else(|| Error::internal("doc.no_current", "no document is open"))?
-        .into_owned();
-    let options = layout_options(session, &document, width, glyphs)?;
+    let options = current_options(session, width, glyphs)?;
+    let document = current(session)?;
     Ok(render_plain(&document, width, &options, glyphs))
 }
 
@@ -118,27 +117,9 @@ pub fn render_file_styled(
     caps: &Caps,
 ) -> Result<Vec<String>, Error> {
     session.dispatch("doc.open", json!({ "path": path }))?;
-    let events = session
-        .registry()
-        .bus()
-        .subscribe_in_process("doc.progressed");
-    let job = session.highlight(None, None)?.job;
-    session.wait_job(&job, None)?;
-    let document = session
-        .current_document()
-        .expect("doc.open makes the document current")
-        .into_owned();
-    let tokens: Vec<TokenSpan> = events
-        .try_iter()
-        .filter(|event| event.data["progress"]["path"] == document.path.as_str())
-        .flat_map(|event| tokens(&event.data["progress"]["tokens"]))
-        .collect();
-    let options = layout_options(session, &document, width, glyphs)?;
-    let mut laid_out = layout(&document, width, &options, glyphs);
-    if document.kind == DocumentKind::Source && !tokens.is_empty() {
-        code_runs(&mut laid_out);
-    }
-    apply_tokens(&mut laid_out, &tokens, options.width);
+    let tokens = highlighted(session)?;
+    let options = current_options(session, width, glyphs)?;
+    let document = current(session)?;
     let theme = Theme::builtin(match caps.background {
         Background::Dark => "dark",
         Background::Light => "light",
@@ -149,25 +130,57 @@ pub fn render_file_styled(
     } else {
         HashMap::new()
     };
-    Ok(laid_out
-        .lines
-        .iter()
-        .map(|line| {
-            let runs: Vec<_> = trimmed(line)
-                .into_iter()
-                .map(|(text, run)| {
-                    let link = run.link.as_deref();
-                    let uri = link.and_then(|id| uris.get(id)).map(String::as_str);
-                    let mut style = theme.resolve_run(&run.class, link.is_some());
-                    if let Some(span) = &run.style {
-                        style = with_span_style(style, span);
-                    }
-                    (text, style, uri)
-                })
-                .collect();
-            sgr::line_linked(&runs, caps)
+    let mut lines = Vec::new();
+    layout_in_parts(&document, width, &options, glyphs, |mut part, bytes| {
+        if document.kind == DocumentKind::Source && !tokens.is_empty() {
+            code_runs(&mut part);
+        }
+        apply_tokens(&mut part, tokens_in(&tokens, bytes), options.width);
+        let styled = part.lines.iter();
+        lines.extend(styled.map(|line| styled_line(line, &theme, &uris, caps)));
+    });
+    Ok(lines)
+}
+
+/// `line` in the styles of `theme` as text for a terminal of `caps`, its
+/// links to the `uris` of their ids.
+fn styled_line(line: &Line, theme: &Theme, uris: &HashMap<&str, String>, caps: &Caps) -> String {
+    let runs: Vec<_> = trimmed(line)
+        .into_iter()
+        .map(|(text, run)| {
+            let link = run.link.as_deref();
+            let uri = link.and_then(|id| uris.get(id)).map(String::as_str);
+            let mut style = theme.resolve_run(&run.class, link.is_some());
+            if let Some(span) = &run.style {
+                style = with_span_style(style, span);
+            }
+            (text, style, uri)
         })
-        .collect())
+        .collect();
+    sgr::line_linked(&runs, caps)
+}
+
+/// The token spans of the current document's code, highlighted now, sorted by
+/// their start.
+fn highlighted(session: &mut Session) -> Result<Vec<TokenSpan>, Error> {
+    let (path, kind) = current(session).map(|document| (document.path.clone(), document.kind))?;
+    // A delimited file has no code, and the job would copy the document.
+    if kind == DocumentKind::Table {
+        return Ok(Vec::new());
+    }
+    let events = session
+        .registry()
+        .bus()
+        .subscribe_in_process("doc.progressed");
+    let job = session.highlight(None, None)?.job;
+    session.wait_job(&job, None)?;
+    let mut tokens: Vec<TokenSpan> = events
+        .try_iter()
+        .filter(|event| event.data["progress"]["path"] == path.as_str())
+        .flat_map(|event| tokens(&event.data["progress"]["tokens"]))
+        .collect();
+    tokens.sort_by_key(|token| token.range.start);
+    Ok(tokens)
 }
 
 /// Makes the text of a highlighted source document's lines code, which
@@ -247,21 +260,43 @@ fn trimmed(line: &Line) -> Vec<(&str, &Run)> {
     runs
 }
 
-/// The layout options the session's configuration asks for, for
-/// `document`: its own tab width when its `.editorconfig` gave it one,
-/// else the option `tabs.width`; and the drawings of its diagrams at
-/// `width` with `glyphs`, waited for (none while `view.draw` is false).
-fn layout_options(
+/// The current document, borrowed from the session but where links that were
+/// found are woven into it.
+fn current(session: &Session) -> Result<Cow<'_, Document>, Error> {
+    session
+        .current_document()
+        .ok_or_else(|| Error::internal("doc.no_current", "no document is open"))
+}
+
+/// The options that the current document is laid out with at `width` with
+/// `glyphs`: [`layout_options`], and the drawings of its diagrams, waited
+/// for (none while `view.draw` is false).
+fn current_options(
     session: &mut Session,
-    document: &Document,
     width: usize,
     glyphs: Glyphs,
 ) -> Result<LayoutOptions, Error> {
+    let document = current(session)?;
+    let tab_width = document.tab_width;
+    // Drawing needs the session: a document that may have diagrams is
+    // copied for as long as it takes.
+    let copy = (document.kind == DocumentKind::Markdown).then(|| document.into_owned());
+    let mut options = layout_options(session, tab_width)?;
+    if let Some(document) = copy {
+        options.drawings = session.all_drawings(&document, width, options.width, glyphs);
+    }
+    Ok(options)
+}
+
+/// The layout options the session's configuration asks for, for a document
+/// of `tab_width`, which its `.editorconfig` may give it; else it is the
+/// option `tabs.width`.
+fn layout_options(session: &mut Session, tab_width: Option<u8>) -> Result<LayoutOptions, Error> {
     let join_lines = session
         .dispatch("config.get", json!({ "name": "view.join_lines" }))?
         .as_bool()
         .expect("view.join_lines is a boolean option");
-    let tab_width = match document.tab_width {
+    let tab_width = match tab_width {
         Some(width) => usize::from(width),
         None => session
             .dispatch("config.get", json!({ "name": "tabs.width" }))?
@@ -269,14 +304,10 @@ fn layout_options(
             .and_then(|width| usize::try_from(width).ok())
             .expect("tabs.width is an integer option"),
     };
-    let options = LayoutOptions {
+    Ok(LayoutOptions {
         join_lines,
         tab_width,
         ..LayoutOptions::default()
-    };
-    Ok(LayoutOptions {
-        drawings: session.all_drawings(document, width, options.width, glyphs),
-        ..options
     })
 }
 

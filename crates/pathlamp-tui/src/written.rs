@@ -102,7 +102,7 @@ impl DocView {
     /// Where the reader is, to be found by [`DocView::show_switched`];
     /// `None` without a layout.
     pub(crate) fn before_switch(&self) -> Option<Before> {
-        let top = self.layout.lines.get(self.top)?.source.start;
+        let top = self.line_source(self.top)?;
         Some(Before {
             cursor: Text {
                 line: self.current_line(),
@@ -111,7 +111,7 @@ impl DocView {
             column: self.column_place().map(|place| (place.line, place.col)),
             top: Text {
                 line: top.line,
-                at: top.offset,
+                at: top.bytes.start,
             },
             very_top: self.global_top() == 0,
         })
@@ -119,7 +119,7 @@ impl DocView {
 
     /// Where in the text the top row and the cursor's row begin.
     fn begins(&self) -> Option<(usize, usize)> {
-        let start = |row: usize| Some(self.layout.lines.get(row)?.source.start.offset);
+        let start = |row: usize| Some(self.line_source(row)?.bytes.start);
         Some((start(self.top)?, start(self.cursor)?))
     }
 
