@@ -20,4 +20,6 @@ mod viewer;
 #[cfg(feature = "pictures")]
 mod ink;
 #[cfg(feature = "pictures")]
+mod sending;
+#[cfg(feature = "pictures")]
 mod shown;
