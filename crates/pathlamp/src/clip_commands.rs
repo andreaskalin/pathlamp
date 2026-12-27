@@ -432,6 +432,13 @@ mod tests {
     }
 
     #[test]
+    fn over_ssh_the_clipboard_of_a_mac_or_windows_is_not_advised() {
+        for os in [Os::MacOs, Os::Windows] {
+            assert_eq!(advice(os, &["SSH_CONNECTION"]), SHIFT, "{os:?}");
+        }
+    }
+
+    #[test]
     fn a_named_mechanism_ignores_the_environment() {
         for ssh in [true, false] {
             let s = signals(ssh);

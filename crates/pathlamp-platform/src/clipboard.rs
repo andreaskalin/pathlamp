@@ -60,6 +60,12 @@ pub fn native_possible(signals: &Signals) -> bool {
     signals.os != Os::Unix || set(&signals.display) || set(&signals.wayland_display)
 }
 
+/// Whether what a native clipboard program writes reaches the reader's
+/// own clipboard.
+pub fn native_reaches_reader(signals: &Signals) -> bool {
+    native_possible(signals)
+}
+
 /// The mechanism `auto` uses for `signals`, in two steps.
 ///
 /// Outside a multiplexer: a session is remote when ssh says so
