@@ -23,7 +23,7 @@ fn hostile() -> [(&'static str, String); 4] {
     let nested = |count: usize| "{a,".repeat(count) + &"}".repeat(count);
     [
         ("alternatives", "{a,aa}".repeat(30)),
-        ("the longest name", "{a,aa}".repeat(170)),
+        ("the longest name", "{a,aa}".repeat(682)),
         ("wide classes", "[\u{2}-\u{10ffff}]".repeat(200)),
         ("nested braces", nested(30_000)),
     ]

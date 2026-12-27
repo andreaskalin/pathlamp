@@ -1,6 +1,6 @@
-//! How much of the `.editorconfig` files is read: 128 KiB of one, 1 MiB
-//! of those of one look-up together, and sections with names of up to
-//! 1,024 characters.
+//! How much of the `.editorconfig` files is read: 128 KiB of one,
+//! 256 KiB of those of one look-up together, and sections with names of up
+//! to 4,096 characters.
 
 mod editorconfig_common;
 
@@ -11,7 +11,7 @@ use pathlamp_fs::{LeftOut, Untold};
 
 const LARGEST_FILE: usize = 128 << 10;
 /// So many files at the limit are as much as is read of all of them.
-const FULL_FILES: usize = 8;
+const FULL_FILES: usize = 2;
 
 /// `text` made `size` bytes long by a comment after it.
 fn padded(text: &str, size: usize) -> String {
@@ -79,16 +79,16 @@ fn chain(tree: &Tree, sizes: &[usize]) -> (String, Vec<PathBuf>) {
 }
 
 /// What the farthest file, above so many that are at the limit but for
-/// the last, may have for 1 MiB in all.
+/// the last, may have for 256 KiB in all.
 const SMALL: usize = 100;
 
 #[test]
-fn guard_files_of_1_mib_together_are_all_read() {
+fn guard_files_of_256_kib_together_are_all_read() {
     let mut last = [LARGEST_FILE; FULL_FILES + 1];
     last[FULL_FILES - 1] -= SMALL;
     last[FULL_FILES] = SMALL;
     for sizes in [&[LARGEST_FILE; FULL_FILES][..], &last] {
-        assert_eq!(sizes.iter().sum::<usize>(), 1 << 20);
+        assert_eq!(sizes.iter().sum::<usize>(), 256 << 10);
         let tree = Tree::new();
         let (name, _) = chain(&tree, sizes);
         let mut untold = Untold::new();
@@ -98,14 +98,16 @@ fn guard_files_of_1_mib_together_are_all_read() {
 }
 
 #[test]
-fn the_file_that_makes_them_more_than_1_mib_is_left_out_with_a_message() {
+fn only_the_first_file_that_makes_them_more_than_256_kib_is_named() {
     let mut one_more = [LARGEST_FILE; FULL_FILES + 1];
     one_more[FULL_FILES - 1] -= SMALL;
     one_more[FULL_FILES] = SMALL + 1;
-    for sizes in [one_more, [LARGEST_FILE; FULL_FILES + 1]] {
+    // Farther ones are not read either, and not named.
+    let many = [LARGEST_FILE; FULL_FILES + 4];
+    for sizes in [&one_more[..], &many[..=FULL_FILES], &many] {
         let tree = Tree::new();
         // The files that are nearer still hold.
-        let (name, settings) = chain(&tree, &sizes);
+        let (name, settings) = chain(&tree, sizes);
         let near = padded("[*]\ncharset = latin1\n", LARGEST_FILE);
         std::fs::write(&settings[0], near).unwrap();
         let mut untold = Untold::new();
@@ -146,19 +148,19 @@ fn widths(pattern: &str, name: &str) -> (Option<u8>, bool) {
 /// The section alone is passed over: not the file, and what it says is
 /// not given to the section before it.
 #[test]
-fn a_section_with_a_name_of_more_than_1024_characters_is_for_nothing() {
+fn a_section_with_a_name_of_more_than_4096_characters_is_for_nothing() {
     let stars = |count: usize| "*".repeat(count - 1) + "s";
-    assert_eq!(widths(&stars(1025), "a.rs"), (Some(3), true));
-    let wide = "é".repeat(1019) + ",*.rs}";
+    assert_eq!(widths(&stars(4097), "a.rs"), (Some(3), true));
+    let wide = "é".repeat(4090) + ",*.rs}";
     assert_eq!(widths(&format!("{{{wide}"), "a.rs"), (Some(3), true));
 }
 
 /// Characters are counted, not bytes, and without the brackets.
 #[test]
-fn guard_a_section_with_a_name_of_1024_characters_is_read() {
-    let ascii = "x".repeat(1017) + ",*.rs}";
-    assert_eq!(ascii.len() + 1, 1024);
+fn guard_a_section_with_a_name_of_4096_characters_is_read() {
+    let ascii = "x".repeat(4089) + ",*.rs}";
+    assert_eq!(ascii.len() + 1, 4096);
     assert_eq!(widths(&format!("{{{ascii}"), "a.rs"), (Some(7), true));
-    let wide = "é".repeat(1017) + ",*.rs}";
+    let wide = "é".repeat(4089) + ",*.rs}";
     assert_eq!(widths(&format!("{{{wide}"), "a.rs"), (Some(7), true));
 }
