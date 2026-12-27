@@ -1,0 +1,199 @@
+//! What the commands do in a session that streams with a named pipe the
+//! reader has typed: with a hit in it, beside it on the disk, and when it
+//! has left the disk (story process-substitution-opens; the pipe itself
+//! is tested over the socket, in `pathlamp`'s `typed_pipes_*`).
+//!
+//! The pipes are held open for writing by the test, so an open of one
+//! waits for nobody.
+#![cfg(unix)]
+
+use std::fs::{self, File, OpenOptions, Permissions};
+use std::io::Write;
+use std::os::unix::fs::PermissionsExt;
+use std::path::PathBuf;
+use std::process::Command;
+use std::time::{Duration, Instant};
+
+use pathlamp_command::Error;
+use pathlamp_core::Session;
+use serde_json::{Value, json};
+
+const TEXT: &str = "# Head\n\nfirst words\n\n[beside](a.md) [own](#head)\n";
+
+struct Place {
+    root: PathBuf,
+    _temp: tempfile::TempDir,
+}
+
+impl Place {
+    /// A directory with the files `a.md` and `z.md`.
+    fn new() -> Place {
+        let temp = tempfile::Builder::new()
+            .prefix("pl-pipes-")
+            .tempdir()
+            .unwrap();
+        let root = fs::canonicalize(temp.path()).unwrap();
+        for name in ["a.md", "z.md"] {
+            fs::write(root.join(name), "# File\n").unwrap();
+        }
+        Place { root, _temp: temp }
+    }
+
+    fn path(&self, name: &str) -> String {
+        self.root.join(name).to_str().unwrap().to_owned()
+    }
+
+    /// The named pipe `name` with [`TEXT`] in it, and its writer.
+    fn pipe(&self, name: &str) -> (String, File) {
+        let path = self.path(name);
+        let made = Command::new("mkfifo").arg(&path).status().unwrap();
+        assert!(made.success());
+        let mut writer = OpenOptions::new()
+            .read(true)
+            .write(true)
+            .open(&path)
+            .unwrap();
+        writer.write_all(TEXT.as_bytes()).unwrap();
+        (path, writer)
+    }
+}
+
+/// A session that streams, whose posts nobody hears.
+fn streaming() -> Session {
+    let mut session = Session::new();
+    session.set_change_poster(|_| {});
+    session
+}
+
+#[track_caller]
+fn ok(session: &mut Session, method: &str, params: Value) -> Value {
+    let asked = format!("{method} {params}");
+    let result = session.dispatch(method, params);
+    result.unwrap_or_else(|error| panic!("{asked}: {error:?}"))
+}
+
+#[track_caller]
+fn refused(session: &mut Session, method: &str, params: Value) -> Error {
+    let asked = format!("{method} {params}");
+    match session.dispatch(method, params) {
+        Ok(result) => panic!("{asked} was not refused: {result}"),
+        Err(error) => error,
+    }
+}
+
+/// Opens the pipe `path` and takes what arrives until all of [`TEXT`]
+/// has.
+#[track_caller]
+fn open(session: &mut Session, path: &str) {
+    ok(session, "doc.open", json!({ "path": path }));
+    let give_up = Instant::now() + Duration::from_secs(20);
+    while ok(session, "doc.text", json!({ "path": path }))["text"] != TEXT {
+        assert!(Instant::now() < give_up, "{path} never came");
+        std::thread::sleep(Duration::from_millis(10));
+        ok(session, "doc.reload", json!({ "path": path }));
+    }
+}
+
+#[test]
+fn a_hit_in_a_pipe_leads_to_its_line_also_when_it_was_closed() {
+    let place = Place::new();
+    let (path, _writer) = place.pipe("p.md");
+    let mut session = streaming();
+    open(&mut session, &path);
+    let filter = json!({"path": path, "pattern": "words"});
+    let hits = ok(&mut session, "search.filter_lines", filter);
+    let links = json!({"path": hits["path"], "check": true});
+    let links = ok(&mut session, "doc.links", links);
+    assert_eq!(links["links"][0]["broken"], false, "{links}");
+    let follow = json!({"link": links["links"][0]["id"]});
+    for close in [false, true] {
+        if close {
+            ok(&mut session, "doc.close", json!({ "path": path }));
+        }
+        ok(&mut session, "doc.open", json!({"path": hits["path"]}));
+        let followed = ok(&mut session, "nav.follow", follow.clone());
+        assert_eq!(followed["location"]["path"], *path, "{followed}");
+        assert_eq!(followed["location"]["pos"]["line"], 3, "{followed}");
+    }
+}
+
+#[test]
+fn a_link_in_a_named_pipe_leads_from_its_directory_or_into_itself() {
+    let place = Place::new();
+    let (path, _writer) = place.pipe("p.md");
+    let mut session = streaming();
+    open(&mut session, &path);
+    let links = ok(&mut session, "doc.links", json!({"check": true}));
+    assert_eq!(links["links"][0]["broken"], false, "{links}");
+    assert_eq!(links["links"][1]["broken"], false, "{links}");
+    let followed = ok(&mut session, "nav.follow", json!({"link": "l2"}));
+    assert_eq!(followed["location"]["path"], *path, "{followed}");
+    let followed = ok(&mut session, "nav.follow", json!({"link": "l1"}));
+    assert_eq!(followed["location"]["path"], place.path("a.md"));
+}
+
+#[test]
+fn what_needs_a_file_is_refused_for_a_pipe_as_for_standard_input() {
+    let place = Place::new();
+    let (path, _writer) = place.pipe("p.md");
+    let mut session = streaming();
+    // Typed, and not opened for it.
+    for method in ["git.diff", "git.blame"] {
+        let error = refused(&mut session, method, json!({ "path": path }));
+        assert_eq!(error.kind(), "doc.not_a_file", "{method}");
+    }
+    open(&mut session, &path);
+    for method in ["git.diff", "git.blame", "user.open_with"] {
+        let error = refused(&mut session, method, json!({}));
+        assert_eq!(error.kind(), "doc.not_a_file", "{method}");
+    }
+    let next = json!({"direction": "next"});
+    let error = refused(&mut session, "dir.sibling", next);
+    assert_eq!(error.kind(), "dir.not_a_file");
+}
+
+/// What has arrived is the session's.
+#[test]
+fn a_pipe_that_has_left_the_disk_is_opened_again_with_what_arrived() {
+    let place = Place::new();
+    let (path, _writer) = place.pipe("p.md");
+    let mut session = streaming();
+    open(&mut session, &path);
+    fs::remove_file(&path).unwrap();
+    ok(&mut session, "doc.close", json!({ "path": path }));
+    ok(&mut session, "doc.open", json!({ "path": path }));
+    let text = ok(&mut session, "doc.text", json!({}));
+    assert_eq!(text["text"], TEXT);
+}
+
+#[test]
+fn a_file_in_the_place_of_a_closed_pipe_is_that_file() {
+    let place = Place::new();
+    let (path, _writer) = place.pipe("p.md");
+    let mut session = streaming();
+    open(&mut session, &path);
+    ok(&mut session, "doc.close", json!({ "path": path }));
+    fs::rename(place.path("a.md"), &path).unwrap();
+    ok(&mut session, "doc.open", json!({ "path": path }));
+    let text = ok(&mut session, "doc.text", json!({}));
+    assert_eq!(text["text"], "# File\n");
+    let info = ok(&mut session, "doc.info", json!({}));
+    assert!(info.get("complete").is_none(), "{info}");
+    let reloaded = ok(&mut session, "doc.reload", json!({}));
+    assert_eq!(reloaded["revision"], 2, "{reloaded}");
+}
+
+#[test]
+fn a_pipe_that_may_not_be_read_is_an_error_and_not_an_empty_document() {
+    let place = Place::new();
+    let (path, _writer) = place.pipe("p.md");
+    fs::set_permissions(&path, Permissions::from_mode(0o200)).unwrap();
+    if File::open(&path).is_ok() {
+        return; // The superuser may read it.
+    }
+    let mut session = streaming();
+    let error = refused(&mut session, "doc.open", json!({ "path": path }));
+    assert_eq!(error.kind(), "doc.unreadable");
+    let list = ok(&mut session, "doc.list", json!({}));
+    assert_eq!(list["documents"], json!([]));
+}
