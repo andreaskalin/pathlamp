@@ -1489,6 +1489,52 @@ mod tests {
         assert_eq!(text_and_tex(&doc.blocks).1, ["x"]);
     }
 
+    /// The innermost of the last blocks of `md`.
+    fn innermost(md: &str) -> Block {
+        let doc = crate::parse("t.md", TextStore::from_bytes(md.as_bytes()));
+        let mut blocks = doc.blocks;
+        loop {
+            let last = blocks.pop().expect("a block");
+            if last.children.is_empty() {
+                return last;
+            }
+            blocks = last.children;
+        }
+    }
+
+    /// The second line has as many marks as there are quotes, but more indent
+    /// between them, so that it is past the limit of levels at the ninth: that
+    /// and the tenth are of the formula, and none is a quote's.
+    #[test]
+    fn a_mark_past_the_limit_is_in_the_formula_also_where_a_quote_is_open() {
+        let list: String = (0..17)
+            .map(|i| format!("{}- a\n\n", "    ".repeat(i)))
+            .collect();
+        let start = " ".repeat(66);
+        let first = format!("{list}{start}{}a $b\n", "> ".repeat(15));
+        let md = format!("{first}{start}{}c$ d\n", ">   ".repeat(10));
+        let block = innermost(&md);
+        let spans: Vec<_> = block.spans.iter().map(|span| span.kind).collect();
+        assert_eq!(spans, [SpanKind::Text, SpanKind::Math, SpanKind::Text]);
+        let tex = block.spans[1].tex.as_deref();
+        assert_eq!(tex, Some("b\n>   >   c"));
+    }
+
+    /// The dollar signs in the label of a link are the label's.
+    #[test]
+    fn a_mark_past_the_limit_can_be_in_the_label_of_a_link() {
+        let deep = ">".repeat(16);
+        let label = format!("[$x$ c\n{deep}> d]");
+        let md = format!("{deep}{label}: /u\n{deep}\n{deep}{label}\n");
+        let [link] = &innermost(&md).spans[..] else {
+            panic!("other spans than a link");
+        };
+        assert_eq!(
+            link.link.as_ref().map(|link| link.target.as_str()),
+            Some("/u")
+        );
+    }
+
     proptest! {
         #![proptest_config(ProptestConfig::with_cases(4096))]
 

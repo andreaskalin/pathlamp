@@ -722,6 +722,29 @@ mod tests {
         assert_eq!(body, [["*c*"], ["d"]]);
     }
 
+    /// Nothing is left to stand for a mark.
+    #[test]
+    fn a_text_with_every_stand_in_is_one_block_of_code_with_all_of_it() {
+        let is_other = |b: &u8| !b.is_ascii_alphanumeric() && !b"\n\r".contains(b);
+        let all: String = (1..=127).filter(is_other).map(char::from).collect();
+        for start in ["", "\u{feff}", "---\nt: v\n---\n"] {
+            let code = format!("{}a{all}b\n\n# c", ">".repeat(17));
+            let md = format!("{start}{code}\n\n");
+            let parsed = blocks(&TextStore::from_bytes(md.as_bytes()));
+            let [block] = &parsed.blocks[..] else {
+                panic!("{} blocks", parsed.blocks.len());
+            };
+            let kind = BlockKind::Code {
+                lang: None,
+                fence: None,
+            };
+            assert_eq!(block.kind, kind);
+            let source = block.source.start.offset..block.source.end.offset;
+            assert_eq!(md[source], code);
+            assert_eq!(parsed.front_matter.is_some(), start.starts_with('-'));
+        }
+    }
+
     /// The character boundary at or before `at`, taken into the text.
     fn boundary(s: &str, at: usize) -> usize {
         (0..=at % (s.len() + 1))
