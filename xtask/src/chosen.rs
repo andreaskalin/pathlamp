@@ -39,6 +39,11 @@ impl Choice {
         self.all.is_empty() && self.units.is_empty() && self.tests.is_empty()
     }
 
+    /// Whether some test program of `package` is chosen.
+    fn any(&self, package: &str) -> bool {
+        self.docs(package) || self.tests.iter().any(|(of, _)| of == package)
+    }
+
     /// Whether the doc tests of `package` run.
     pub fn docs(&self, package: &str) -> bool {
         self.all.contains(package) || self.units.contains(package)
@@ -101,8 +106,12 @@ pub fn choose(changes: &[Change], packages: &[Package], targets: &[Target]) -> C
         }
         choice.tests.extend(tests);
     }
-    if choice.is_empty() {
-        choice.all.extend(passed);
+    // With no other file of its package choosing, a helper may be in use
+    // by any test of it.
+    for package in passed {
+        if !choice.any(&package) {
+            choice.all.insert(package);
+        }
     }
     choice
 }
