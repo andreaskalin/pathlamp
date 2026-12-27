@@ -407,7 +407,7 @@ Symbol { name, kind, role, location, extent?, level, stale? }
 ```
 layout(document, width, options, glyphs) -> Layout
 Layout { lines: [Line], map: PositionMap }
-Line   { runs: [Run { text, class, style?, link? }], source: Range, block: BlockId }
+Line   { runs: [Run { text, class, style?, link? }], source: Range, block: BlockId, picture? }
 ```
 
 - A `line` block of a source or text document is laid out as the rows
@@ -415,8 +415,17 @@ Line   { runs: [Run { text, class, style?, link? }], source: Range, block: Block
   (`LayoutOptions::format`, made by `pathlamp-data`): one value to a
   row, indented by depth, each row mapping to the part of the line it
   shows; a row never spans two source lines (code 6).
-- A `code` block with an entry in `LayoutOptions::drawings` (by block id,
-  made by `pathlamp-draw`) is laid out as the rows of the drawing in the
+- `LayoutOptions::drawings` has by `DrawnId` (a block, and for a formula
+  within a paragraph the place of its span in the block) a drawing: `Text`,
+  the rows of a diagram, or `Picture`, a size in cells and nothing else.
+- A block with a picture is laid out as a room: as many rows as the picture
+  has, with no frame and no fence, and one blank column at each side. Each such
+  `Line` has `picture`: whose it is, the column the picture begins at, and which
+  of its rows this is. The room's source is the whole block with its marks.
+  Layout knows no pixels, bitmap or colour, so a picture that only looks
+  different is no new layout.
+- A `code` block with rows of text in `LayoutOptions::drawings` (made by
+  `pathlamp-draw`) is laid out as the rows of the drawing in the
   block's own frame; every row's source is the whole code of the block.
   Layout never draws: without an entry the block is laid out as its
   source. A drawing depends on the width, so the client asks for it again
@@ -506,6 +515,10 @@ All terminal knowledge lives in `pathlamp-term`.
   seen; what is drawn over a room (a prompt, a finder, a message) is cut out of
   the picture, and no overlay knows of pictures. The virtual client has an engine
   of its own, so what a terminal would be sent can be tested.
+- A drawn formula, as a drawn diagram, is selected and copied whole as its
+  source, and shown as its source while a search has it open and by `=`. The
+  selection and the cursor are shown at the room's two edge columns, not under
+  the picture, whose ink would not be seen there.
 - A client with something to send between frames does it in
   `FrontEnd::between_frames`, called after each turn and after the first frame.
   It writes for a few milliseconds at most and says when it wants to be called
