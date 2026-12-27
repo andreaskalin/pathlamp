@@ -1,91 +1,81 @@
 # Notes of milestone 6: diagrams, mathematics and images
 
-## Where the work is (2026-12-27, 00:51)
+## Where the work is (2026-12-27, 05:45)
 
-* **Three sessions work at the same time.** One orchestrates pathlamp and
-  collects questions for Andreas ("Pathlamp session orchestration"). One runs the bug queue of 0.3
-  (release 5, term 6) and owns `HANDOFF.md`, `plan/journal.md` and the
-  pushes to GitHub. The other, this one, does 0.4. They agree by message:
-  **one full build at a time** (`xtask ci`, `red`), none with less than
-  120 GB free, and whoever edits `plan/README.md` says so first.
-* **Done:** drawing-study, diagram-text-crate (the crate `pathlamp-draw`),
-  picture-capability, picture-output (not called by the viewer yet),
-  mermaid-diagrams; and since 23:40, merged together as `0efed90e` after one
-  full `ci`: markdown-as-written (`=`), format-choice-kept and diagram-arrows.
-  Their reviews left two stories in release 5: switch-keeps-the-screen and
-  page-down-in-a-large-markdown. Since 2026-12-27 also mermaid-copy.
-* **Full builds day and night** for the next few days (Andreas, 2026-12-26: he
-  is travelling); still one at a time. Nothing is published, tagged or
-  released. No waiting for a demo: they are collected for him.
-* **`main` is not pushed** by anyone until the session of release 5 says so
-  (2026-12-27, 01:13). Its mutation test stops within some seven
-  minutes when the build turn is asked for.
-* **In progress: markdown-source-colours** (colours in the view that `=` shows):
-  implemented (`ce68f326`), read, and merged into the branch mermaid-source
-  (`b59cc4ff`), so that one `ci` covers both. Since 02:30 `red` for its 13:
-  all proven.
-* **In progress: mermaid-source** (a search opens the drawing its match is in),
-  `../pathlamp-wt/mermaid-source`, on top of mermaid-copy. The contract and the
-  tests are in (42 red, 5 guards, `5c827497` to `c7bc287b`), read by the
-  orchestrator. A block stays open until `search.clear` or another document,
-  also over a new search; while a search is in progress what only an earlier
-  pattern opened is drawn again. Implemented
-  (`35fc8163`), read, `main` merged in; `red` 11 of 11. The opus review: 144,000
-  steps equal to `main` but for five defects, two of them to be mended before a
-  merge: a clear scrolled the text sideways in any file, and a reload opened the
-  diagram the cursor stood on, though no search had led there. All are
-  mended (`ac6e03ef`), each with a red test (`925edbf8`, `99bd0c3e`, `84d8177e`,
-  `89c88641`, `3b5051be`, `90d08adb`), and read. The second review
-  says merge; `red` 17 of 17. Waits for the build turn: `ci` at `b7140952` or
-  later for both stories, merge, ticks; the demos are written. Known and small: a
-  diagram with an error, mended in the file while a search is on a match in it,
-  is drawn over the match; `n` opens it.
-* **In progress: formulas-in-the-model**, `../pathlamp-wt/formulas`, from `main`:
-  adjusted (5 pts, was 3: a formula that our rule refuses must be read again as
-  text). The contract (`9c9ae658`: "Which dollar signs are a formula's") and the
-  tests are in, 38 red, `f92fa517` to `6f650c71`. Implemented
-  (`b9d25b54`), its 8,398 tests of the crates touched pass; read. The opus review (27 million texts) found five ways in which text is lost or
-  replaced, and signs in quotes or brackets taken for formulas: no merge before
-  they are mended. The contract is more exact; since 04:16 the test writer extends the
-  tests, then the implementer mends, with a safety net: what the second parse
-  cannot give back whole is read as text. Accepted: `H$_2$O` and `2$\times$3` hold
-  no formula. The review once more, short. Then:
-  merge onto mermaid-source's branch or `main`, where `code_line` in the layout's
-  `code.rs` meets `fence_of`, and the colours of the source view get `math.inline`
-  and `math.block`, with a test (the generator of source_colours_property has no
-  dollar sign); `red` (`f92fa517`, `577d5490`, `7c0d6395`, `87217677`, `77d47824`,
-  `dd370eef`, `a132c5c7`, `4b5400f0`, `812d6996`, `6f650c71`, `f1435139`, `3ed67458`).
-  For the mathematics story: a formula can be empty, and a `$$…$$`
-  under a line of text without an empty line between is a span, though it stands
-  on lines of its own and should be drawn as a block.
-* **Every probe, demo and viewer started by hand has its own `HOME`,
-  `XDG_STATE_HOME`, `XDG_CACHE_HOME` and `XDG_CONFIG_HOME`** (2026-12-27): it
-  must not write in Andreas's own folders. In each brief from now on. No git blame,
-  diff or status is asked for in folders with hostile test files.
-* **How a story goes here:** briefs are kept outside git with the other
-  working files; each names the exact cargo prefix, what is not allowed and
-  what to report. The `red` helper takes one range: run it once for each commit
-  (`c^..c`) when `main` is merged into the branch.
-* **One at a time over both sessions** (agreed 2026-12-26, 19:45): a full
-  `ci` or a series of red checks, never two beside each other. At a load of
-  100 on 30 CPUs timing tests fail and each check takes five times as long.
-  A turn is asked for by message, and handed on by message.
-* **The mermaid demo is approved** (Andreas, 2026-12-26) in the dark theme. Two
-  demos wait for him: the larger arrows with the light theme, and `=`.
-* **Stress, soak and mutants are allowed while Andreas is away** (2026-12-26),
-  with a time limit, one heavy job at a time over both sessions. The mutants of
-  this milestone's code are due when the milestone ends.
-* **What the reviews of today taught:** no merge while a review runs
-  (picture-capability brought four defects to `main`); a mend of a wait or a
-  lock is reviewed once more; pathlamp-core and pathlamp-tui are tested with
-  both `-p` in one command, or tests are missed (`tree-sitter`).
-* **Disk:** a red run over the viewer took 170 GB in the usual way, and 47
-  GB for seven commits without debug information and incremental builds
-  (`CARGO_PROFILE_DEV_DEBUG=0 CARGO_PROFILE_TEST_DEBUG=0
-  CARGO_INCREMENTAL=0`).
-* **Next stories, in order:** mermaid-source,
-  markdown-source-colours, then the pictures and formulas. The other parts of
-  0.4 are core 6 (the technical debt, not later than 0.4), tui 10 and tui 13.
+Written so that a fresh session can go on from here.
+
+**Who.** Three sessions: "Pathlamp session orchestration" (questions for Andreas,
+gives out the build turn for now), the one of release 5 (`HANDOFF.md`, the
+journal, security mends; stopped since 04:04, its context is full), and this one,
+0.4. **Nobody pushes `main` or a branch** until the orchestrating session says so;
+merging into local `main` goes on. Andreas travels: demos are collected for him.
+
+**Done and on `main`:** drawing-study, diagram-text-crate, picture-capability,
+picture-output (not called by the viewer yet), mermaid-diagrams,
+markdown-as-written, format-choice-kept, diagram-arrows, mermaid-copy.
+
+**Waits for its `ci`:** mermaid-source (a search opens the drawing its match is in)
+and markdown-source-colours (colours in the view of `=`), both on the branch
+`mermaid-source` in `../pathlamp-wt/mermaid-source`. Read, two opus reviews
+("merge"), `red` 17 of 17 and 13 of 13. The `ci` runs at `8b0634ab` since 05:45.
+Then: merge with `--no-ff`, tick both story files with a "Verified" paragraph, the
+milestone file, `python3 plan/check.py .`, rebuild `target/release/pathlamp`
+(Andreas's shell function runs it), try the demo, hand on the turn, tell the
+orchestrating session. For the story file of mermaid-source, known and small: a
+diagram with an error that is mended in the file while a search is on a match in it
+is drawn over the match; `n` opens it.
+
+**In progress: formulas-in-the-model** (5 pts), branch of that name in
+`../pathlamp-wt/formulas`. Implemented, reviewed with 27 million random texts, sent
+back for five ways of losing text, mended with a safety net (`d703c461`). Now: the
+test writer takes two false alarms out of `formula_losses.rs`; the reviewer looks
+again (`../pathlamp-wt/formulas-review`, `-main`). Then: `main` merged in, where
+* `code_line` (markdown-source-colours) and `fence_of` (this story) meet in the
+  layout's `code.rs`: a conflict, and `code_line` must use `fence_of`;
+* the source view needs the classes `math.inline` and `math.block`
+  (`written_pieces` in the core's `written.rs`), with a red test: the generator
+  of `source_colours_property.rs` has no dollar sign;
+
+then `red` for all its red commits (`git log --grep='^red:' 9c9ae658^..`, those of
+`49aeea1c..HEAD`), `ci`, merge, ticks. Accepted: `H$_2$O` and `2$\times$3` hold no
+formula, `$5 - 6$` does.
+
+**Next, in order:** mathematics (8 pts: the first picture in the viewer; stress is
+due with it, and Andreas's look in kitty and zellij), inline-formulas,
+images-in-the-terminal, mermaid-as-pictures; then the mutants of the milestone.
+The other parts of 0.4 are core 6 (the technical debt), tui 10 and tui 13. Each
+story is adjusted against the code before it is given out.
+
+**How a story goes here:**
+* Contract by the orchestrator on the story's branch, then a brief for an opus test
+  writer, who makes `red:` commits; the orchestrator reads them; an opus
+  implementer, who may not change them; the orchestrator reads the diff; an opus
+  review with random walks or fuzzing for anything that changes the viewer's
+  state or parses; mends with red tests; a second look; `red`; `ci`; merge.
+* Briefs and probes are kept outside git. Each brief has the exact cargo prefix, what
+  is not allowed (`ci`, `red`, contracts, pushing, sudo), the disk limit, and that every
+  commit compiles with all its test modules.
+* Every probe, demo and viewer started by hand has its own `HOME`, `XDG_STATE_HOME`,
+  `XDG_CACHE_HOME` and `XDG_CONFIG_HOME`. No git blame, diff or status in folders with
+  hostile test files.
+* `red`: one commit at a time (`c^..c`) from a detached worktree at `main`; it runs only
+  the test programs the commit changed, one to five minutes each. A `ci` takes some 15
+  minutes with its build.
+* **One full build at a time over all sessions**, by message. None is started under
+  120 GB free, 60 GB are kept; a build folder with the whole viewer is 55 to 60 GB: delete
+  it when a worktree is idle.
+* `main` is merged in before the `ci`, never rebased. Two finished stories may share a
+  branch and a `ci`.
+* pathlamp-core and pathlamp-tui are tested with both `-p` in one command.
+* What reviews have taught: no merge while one runs; a mend of a wait, a lock or a place
+  is reviewed again; the tests of one story can hold the old rule of another, which
+  shows only when they are run together.
+
+**Demos that wait for Andreas** (outside git, the orchestrating session has the list):
+larger arrows and the light theme; `=` and its memory; copying a diagram; and, after
+the merge above, a search into a diagram with the colours of `=`.
+
+**Stress, soak and mutants** are allowed while Andreas is away, one heavy job at a time.
 
 ## Decided by Andreas
 
