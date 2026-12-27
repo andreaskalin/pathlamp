@@ -1,0 +1,290 @@
+## Algebra
+a^2 + b^2 = c^2
+x = \frac{-b \pm \sqrt{b^2 - 4ac}}{2a}
+(a + b)^n = \sum_{k=0}^{n} \binom{n}{k} a^{n-k} b^k
+x^n - y^n = (x - y) \sum_{k=0}^{n-1} x^{n-1-k} y^k
+\sqrt[3]{x} \cdot \sqrt[n]{x^m} = x^{\frac13 + \frac mn}
+\log_b(xy) = \log_b x + \log_b y
+\left( \frac{a}{b} \right)^{-1} = \frac{b}{a}, \quad a, b \ne 0
+|x| = \begin{cases} x & \text{if } x \ge 0 \\ -x & \text{otherwise} \end{cases}
+\frac{1}{1 + \frac{1}{1 + \frac{1}{x}}}
+a_0 + \cfrac{1}{a_1 + \cfrac{1}{a_2 + \cfrac{1}{a_3 + \cdots}}}
+\begin{aligned} 2x + 3y &= 7 \\ x - y &= 1 \end{aligned}
+\begin{align} f(x) &= (x+1)^2 \\ &= x^2 + 2x + 1 \end{align}
+\begin{align*} a &= b & c &= d \\ e &= f & g &= h \end{align*}
+\begin{alignat}{2} 10&x + 3&y &= 2 \\ 3&x + 13&y &= 4 \end{alignat}
+x \mapsto x^{-1} \pmod{p}
+a \equiv b \pmod n \iff n \mid (a - b)
+\gcd(a, b) = \gcd(b, a \bmod b)
+\lceil x \rceil - \lfloor x \rfloor \in \{0, 1\}
+1{,}000 + 2,500.75 = 3{,}500.75
+\sum_{\substack{1 \le i \le n \\ i \ne j}} a_{ij}
+## Analysis
+\lim_{x \to 0} \frac{\sin x}{x} = 1
+f'(x) = \lim_{h \to 0} \frac{f(x+h) - f(x)}{h}
+\int_a^b f(x)\,dx = F(b) - F(a)
+\int_{-\infty}^{\infty} e^{-x^2} \, \mathrm{d}x = \sqrt{\pi}
+\iint_D f(x, y) \,dA = \int_a^b\!\!\int_c^d f \,dy\,dx
+\oint_{\partial S} \mathbf{F} \cdot d\mathbf{r} = \iint_S (\nabla \times \mathbf{F}) \cdot d\mathbf{S}
+e^x = \sum_{n=0}^\infty \frac{x^n}{n!}
+f(x) = \sum_{n=0}^\infty \frac{f^{(n)}(a)}{n!} (x-a)^n
+\frac{\partial^2 u}{\partial t^2} = c^2 \nabla^2 u
+\left. \frac{dy}{dx} \right|_{x=0} = 1
+\forall \varepsilon > 0 \; \exists \delta > 0 : |x - a| < \delta \implies |f(x) - f(a)| < \varepsilon
+\Gamma(z) = \int_0^\infty t^{z-1} e^{-t}\,dt
+\zeta(s) = \prod_{p \text{ prime}} \frac{1}{1 - p^{-s}}
+\limsup_{n \to \infty} x_n \ge \liminf_{n \to \infty} x_n
+\hat f(\xi) = \int_{\mathbb{R}} f(x) e^{-2\pi i x \xi}\,dx
+\dot{x} = Ax + Bu, \qquad \ddot{\theta} = -\frac{g}{\ell} \sin\theta
+\iiint_V (\nabla \cdot \vec{F})\,dV
+f \colon X \to Y, \quad x \mapsto f(x)
+O(n \log n) \subset o(n^2)
+\frac{d}{dx}\left[ \int_0^x f(t)\,dt \right] = f(x)
+## Linear algebra
+\begin{pmatrix} a & b \\ c & d \end{pmatrix}
+\begin{bmatrix} 1 & 0 & 0 \\ 0 & 1 & 0 \\ 0 & 0 & 1 \end{bmatrix}
+\begin{vmatrix} a & b \\ c & d \end{vmatrix} = ad - bc
+A = \begin{pmatrix} a_{11} & \cdots & a_{1n} \\ \vdots & \ddots & \vdots \\ a_{m1} & \cdots & a_{mn} \end{pmatrix}
+\left[ \begin{array}{cc|c} 1 & 2 & 3 \\ 4 & 5 & 6 \end{array} \right]
+\det(A - \lambda I) = 0
+A^{\mathsf{T}} A \mathbf{x} = A^\top \mathbf{b}
+\langle u, v \rangle = \sum_i \overline{u_i} v_i
+\lVert x \rVert_2 = \sqrt{x_1^2 + \dots + x_n^2}
+\|x + y\| \le \|x\| + \|y\|
+A = U \Sigma V^*
+\operatorname{rank}(A) + \operatorname{nullity}(A) = n
+\bigl( \begin{smallmatrix} a & b \\ c & d \end{smallmatrix} \bigr)
+\mathbf{v} = \underbrace{v_1 \mathbf{e}_1 + \cdots + v_n \mathbf{e}_n}_{n \text{ terms}}
+\boldsymbol{\beta} = (X^T X)^{-1} X^T \boldsymbol{y}
+\operatorname{tr}(AB) = \operatorname{tr}(BA)
+\begin{Bmatrix} x \\ y \end{Bmatrix}, \begin{Vmatrix} x \\ y \end{Vmatrix}
+\begin{array}{|c|c|} \hline p & \neg p \\ \hline 0 & 1 \\ 1 & 0 \\ \hline \end{array}
+\mathrm{span}\{v_1, \ldots, v_k\} = V
+x^\intercal M x > 0 \quad \forall x \ne 0
+## Probability and statistics
+P(A \mid B) = \frac{P(B \mid A)\, P(A)}{P(B)}
+\mathbb{E}[X] = \sum_x x \Pr(X = x)
+\operatorname{Var}(X) = \mathbb{E}[X^2] - (\mathbb{E}[X])^2
+f(x) = \frac{1}{\sigma\sqrt{2\pi}} \exp\left( -\frac{(x-\mu)^2}{2\sigma^2} \right)
+X \sim \mathcal{N}(\mu, \sigma^2)
+\bar{x} = \frac{1}{n} \sum_{i=1}^n x_i
+\hat{\theta} = \argmax_\theta \mathcal{L}(\theta; x)
+P\left( \bigcup_{i} A_i \right) \le \sum_i P(A_i)
+\sqrt{n}(\bar{X}_n - \mu) \xrightarrow{d} \mathcal{N}(0, \sigma^2)
+\chi^2 = \sum_{i=1}^{k} \frac{(O_i - E_i)^2}{E_i}
+{n \choose k} = \frac{n!}{k!(n-k)!}
+X \perp\!\!\!\perp Y \mid Z
+## Machine learning
+\sigma(z) = \frac{1}{1 + e^{-z}}
+\text{softmax}(z)_i = \frac{e^{z_i}}{\sum_{j} e^{z_j}}
+\text{Attention}(Q, K, V) = \text{softmax}\left( \frac{QK^T}{\sqrt{d_k}} \right) V
+\theta_{t+1} = \theta_t - \eta \nabla_\theta J(\theta_t)
+\mathcal{L} = -\sum_{i} y_i \log \hat{y}_i
+D_{\mathrm{KL}}(P \,\|\, Q) = \int p(x) \log \frac{p(x)}{q(x)} \, dx
+\min_G \max_D V(D, G)
+\mathbf{h}_t = \tanh(W_{hh} \mathbf{h}_{t-1} + W_{xh} \mathbf{x}_t)
+\operatorname*{arg\,min}_{w \in \mathbb{R}^d} \; \lVert Xw - y \rVert^2 + \lambda \lVert w \rVert_1
+\frac{\partial L}{\partial w} = \frac{\partial L}{\partial a} \cdot \frac{\partial a}{\partial w}
+## Physics
+E = mc^2
+\mathbf{F} = m\mathbf{a}
+i\hbar \frac{\partial}{\partial t} \Psi = \hat{H} \Psi
+\nabla \cdot \mathbf{E} = \frac{\rho}{\varepsilon_0}
+\begin{aligned} \nabla \times \mathbf{E} &= -\frac{\partial \mathbf{B}}{\partial t} \\[4pt] \nabla \times \mathbf{B} &= \mu_0 \mathbf{J} \end{aligned}
+G_{\mu\nu} + \Lambda g_{\mu\nu} = \frac{8\pi G}{c^4} T_{\mu\nu}
+\Delta x \, \Delta p \ge \frac{\hbar}{2}
+\langle \psi | \hat{A} | \psi \rangle
+\bra{\phi} \hat{O} \ket{\psi} = \braket{\phi | O | \psi}
+v = 3.0 \times 10^8 \text{ m/s}
+F = G \frac{m_1 m_2}{r^2}
+T^{\mu}{}_{\nu}
+S = \int L(q, \dot q, t) \, dt
+90^\circ = \frac{\pi}{2} \text{ rad}
+\oiint \vec E \cdot d\vec A = \frac{Q}{\epsilon_0}
+## Logic, sets and computing
+A \cup (B \cap C) = (A \cup B) \cap (A \cup C)
+\neg (p \land q) \iff \neg p \lor \neg q
+\{ x \in \mathbb{Z} \mid x > 0 \}
+\left\{ x \,\middle|\, x^2 < 2 \right\}
+A \setminus B = A \cap B^{\complement}
+\emptyset \subseteq A \subsetneq B \not\subset C
+\mathbb{N} \subset \mathbb{Z} \subset \mathbb{Q} \subset \mathbb{R} \subset \mathbb{C}
+\Gamma \vdash e : \tau
+\frac{\Gamma \vdash f : A \to B \qquad \Gamma \vdash x : A}{\Gamma \vdash f\,x : B}
+\exists! x \, P(x)
+T(n) = 2T(n/2) + \Theta(n)
+\underbrace{\overbrace{a + b}^{x} + c}_{y}
+2^{\aleph_0} = \mathfrak{c}
+x \overset{\text{def}}{=} y, \quad A \stackrel{f}{\to} B
+A \xrightarrow[\text{below}]{\text{above}} B \hookrightarrow C
+p \Rightarrow q \Leftarrow r \Leftrightarrow s
+\texttt{hash(x)} \oplus \texttt{0xFF}
+\text{cost} = 100\% \times \$5 \; \& \; \#1
+a \coloneqq b
+\overline{A B} + \overline{\overline{C}}
+## Chemistry
+\ce{2H2 + O2 -> 2H2O}
+\ce{H2SO4 <=> 2H+ + SO4^2-}
+\ce{CO2 + C -> 2CO}
+\ce{^{227}_{90}Th+}
+\ce{CuSO4.5H2O}
+\ce{A ->[H2O][\Delta] B}
+\ce{Zn^2+ <=>[+ 2OH-][+ 2H+] Zn(OH)2 v}
+K_a = \frac{[\ce{H+}][\ce{A-}]}{[\ce{HA}]}
+## Colours, boxes and marks
+\color{blue} E = mc^2
+\textcolor{red}{x} + \textcolor{#1f77b4}{y} = z
+\boxed{x = 42}
+\cancel{x} + \frac{\cancel{2}a}{\cancel{2}b}
+\colorbox{yellow}{$x + y$}
+E = mc^2 \tag{1}
+\begin{equation} a = b \label{eq:one} \end{equation}
+\overrightarrow{AB} + \widehat{ABC} + \widetilde{x} + \vec{v}
+\phantom{-}1 + \rule{2em}{0.4pt}
+## With macros
+\newcommand{\R}{\mathbb{R}} f \colon \R^n \to \R
+\newcommand{\norm}[1]{\left\lVert #1 \right\rVert} \norm{x + y} \le \norm{x} + \norm{y}
+\newcommand{\dd}[2]{\frac{\partial #1}{\partial #2}} \dd{f}{x} + \dd{f}{y}
+\newcommand{\E}[1][X]{\mathbb{E}\left[#1\right]} \E + \E[Y^2]
+\DeclareMathOperator{\sgn}{sgn} \sgn(x) = \frac{x}{|x|}
+\DeclareMathOperator*{\esssup}{ess\,sup} \esssup_{x \in X} f(x)
+\def\half{\frac12} \half + \half = 1
+\def\v#1{\mathbf{#1}} \v{a} \times \v{b} = -\v b \times \v a
+\renewcommand{\vec}[1]{\boldsymbol{#1}} \vec{x} \cdot \vec{y}
+\newcommand{\set}[1]{\{#1\}} \newcommand{\N}{\mathbb{N}} \set{n \in \N : \set{n} \ne \emptyset}
+\newcommand{\abs}[1]{\lvert #1 \rvert} \abs{\abs{x} - \abs{y}} \le \abs{x - y} % the reverse inequality
+\providecommand{\ip}[2]{\langle #1, #2 \rangle} \ip{u}{v}^2 \le \ip{u}{u} \cdot \ip{v}{v}
+\newcommand{\water}{\ce{H2O}} \water + \text{\water}
+\renewcommand{\arraystretch}{1.4} \begin{array}{l@{\;=\;}r} a & 1 \\ b & 2 \end{array}
+\def\bs{\boldsymbol} \bs{\alpha} + \bs x
+\newcommand{\pd}[3][]{\frac{\partial^{#1} #2}{\partial #3^{#1}}} \pd{f}{x} + \pd[2]{f}{y}
+\newcommand\Prob[2]{\operatorname{P}\!\left( #1 \,\middle|\, #2 \right)} \Prob{A}{B}
+\newcommand{\tp}{^{\mathsf{T}}} A\tp A = I
+## Other ways to write
+\left( \sum_{k=1}^n a_k b_k \right)^2 \leq \left( \sum_{k=1}^n a_k^2 \right) \left( \sum_{k=1}^n b_k^2 \right)
+\displaystyle \int_{-\infty}^{\infty} \hat{f}(\xi)\,e^{2 \pi i \xi x} \,d\xi
+\lim\limits_{n\to\infty}\left(1+\frac{1}{n}\right)^n = e
+f''(x) + 2f'(x)^2 = 0
+\begin{aligned} \nabla \times \vec{\mathbf{B}} -\, \frac1c\, \frac{\partial\vec{\mathbf{E}}}{\partial t} & = \frac{4\pi}{c}\vec{\mathbf{j}} \\ \nabla \cdot \vec{\mathbf{E}} & = 4 \pi \rho \\ \nabla \times \vec{\mathbf{E}}\, +\, \frac1c\, \frac{\partial\vec{\mathbf{B}}}{\partial t} & = \vec{\mathbf{0}} \\ \nabla \cdot \vec{\mathbf{B}} & = 0 \end{aligned}
+\mathbf{V}_1 \times \mathbf{V}_2 = \begin{vmatrix} \mathbf{i} & \mathbf{j} & \mathbf{k} \\ \frac{\partial X}{\partial u} & \frac{\partial Y}{\partial u} & 0 \\ \frac{\partial X}{\partial v} & \frac{\partial Y}{\partial v} & 0 \end{vmatrix}
+\frac{1}{\Bigl(\sqrt{\phi \sqrt{5}}-\phi\Bigr) e^{\frac25 \pi}} = 1+\frac{e^{-2\pi}} {1+\frac{e^{-4\pi}} {1+\frac{e^{-6\pi}} {1+\frac{e^{-8\pi}} {1+\cdots} } } }
+\begin{equation*} x = 1 \end{equation*}
+\begin{gather} a = b \\ c = d \end{gather}
+\begin{split} a &= b \\ &= c \end{split}
+\begin{eqnarray} y &=& x^4 + 4 \\ &=& (x^2+2)^2 -4x^2 \end{eqnarray}
+\begin{array}{c|lcr} n & \text{Left} & \text{Center} & \text{Right} \\ \hline 1 & 0.24 & 1 & 125 \\ 2 & -1 & 189 & -8 \end{array}
+\begin{array}{ccc} a & = & b \\[2pt] c & = & d \\[1em] \end{array}
+\vert x \vert \quad \lVert x \rVert \quad \| x \| \quad \lfloor x \rfloor \quad \lceil x \rceil \quad \langle x, y \rangle
+\hat{\theta}_{\text{MLE}} = \underset{\theta}{\operatorname{arg\,max}} \; \mathcal{L}(\theta)
+\theta^* = \arg\min_{\theta} \mathcal{L}(\theta)
+D_{\mathrm{KL}}(P \parallel Q) = \sum_{x} P(x) \log \left( \frac{P(x)}{Q(x)} \right)
+\dbinom{n}{k} + \tbinom{n}{k}
+\Theta(n \lg n)
+x \in A \iff x \notin A^c
+p \rightarrow q, p \leftrightarrow q
+A \xrightarrow{f} B \xleftarrow[g]{} C
+\ddot{x} + \omega^2 x = 0
+\bar\psi (i \gamma^\mu \partial_\mu - m) \psi
+\fbox{text}
+\overline{AB} \underline{x} \widehat{ABC} \widetilde{xyz}
+\overrightarrow{AB} \parallel \overleftarrow{CD}
+\angle ABC = 90^\circ
+45°
+\triangle ABC \cong \triangle DEF
+\sin^2\theta + \cos^2\theta = 1
+\tan^{-1} x
+\ln\left(\frac{a}{b}\right)
+\frac12 + \tfrac{3}{4} + \dfrac{5}{6}
+x'_i + x_i'
+a \cdot b \times c \div d \ast e \star f
+a \lt b \gt c \le d \ge e \ne f \approx g \sim h \simeq i
+a \ll b \gg c \propto d
+\pm \mp \infty \partial \nabla \ell \hbar \Re \Im \aleph
+\begin{array}{l} x = 1 \\ y = 2 \end{array}
+\left\{\begin{aligned} \dot{x} &= \sigma(y-x) \\ \dot{y} &= \rho x - y - xz \\ \dot{z} &= -\beta z + xy \end{aligned}\right.
+\begin{dcases} \frac{1}{2} & x \\ 0 & y \end{dcases}
+\bigcup_{i=1}^n A_i \quad \bigcap_{i \in I} B_i \quad \bigoplus_{n} V_n
+\Big( \bigg( \Bigg( \big( x \big) \Bigg) \bigg) \Big)
+x = y \tag*{(*)}
+\let\eps\varepsilon \eps > 0
+\gdef\foo{x} \foo
+\global\def\foo{x} \foo
+\require{cancel} \cancel{x}
+\cancelto{0}{x}
+\bcancel{5} \xcancel{ABC} \sout{abc}
+\text{a } \textbf{bold} \textit{italic} \texttt{code\_x}
+9.81\ \mathrm{m/s^2}
+\mathtt{foo\_bar}
+\mathsf{NP} \neq \mathsf{P}
+\mathscr{F} \mathfrak{g} \mathcal{H} \mathbb{1} \mathbf{1} \mathbb{H}
+\bm{x} = \boldsymbol{\alpha}
+\pmb{x}
+{\bf x} + {\rm d}x + {\it y} + {\cal L}
+\bold{x}
+\Bbb R
+\mathop{\mathrm{argmax}}_x
+\varlimsup \varliminf \varinjlim \varprojlim
+\sup_{x\in A} f(x) \inf_{y} g(y)
+\ker f \dim V \hom(A,B) \deg p
+A^{-1} A^T A^\top A^\dagger A^* A^{\prime}
+\therefore x = 1 \because y = 2
+\blacksquare \square \Box \checkmark
+\hookrightarrow \twoheadrightarrow \rightarrowtail \rightleftharpoons \leftrightarrow \Longleftrightarrow \nearrow
+\not= \not\in \not\subset \nsubseteq \nexists
+\phantom{x} y \hphantom{x} z \vphantom{\int} w
+a\!b\,c\:d\;e\ f\quad g\qquad h ~ i
+a\hspace{1cm}b \hskip 1em c \kern 3pt d \mkern-3mu e
+\displaystyle\sum_{i=0}^n \textstyle\sum_{i=0}^n
+\genfrac{(}{)}{0pt}{}{n}{k}
+{a \over b} + {n \atop k} + {n \brack k}
+\sideset{_1^2}{_3^4}\prod
+\prescript{14}{2}{\mathbf{C}}
+\tilde{x} \acute{a} \grave{a} \check{a} \breve{a} \mathring{a} \vec{v} \dddot{x}
+\imath \jmath \hat{\imath}
+\overbracket{abc} \underbracket{abc}_{x}
+\overgroup{ab} \undergroup{ab}
+\smash{x} \mathrlap{x} \mathclap{abc} \mathllap{y}
+\llap{=}x \rlap{x}y
+\raisebox{0.25em}{x}
+\url{https://katex.org/}
+\class{foo}{x} \cssId{bar}{y} \style{color:red}{z}
+\htmlClass{foo}{x} \htmlId{bar}{x}
+\begin{matrix} 0 & 1 \\ 1 & 0 \end{matrix}
+\begin{bmatrix}1 & 2 \cr 3 & 4\end{bmatrix}
+\begin{array}{c:c:c} a & b & c \\ \hline d & e & f \\ \hdashline g & h & i \end{array}
+\begin{array}{*{3}{c}} a & b & c \end{array}
+\begin{align} a &= b \nonumber \\ c &= d \tag{3} \end{align}
+\begin{multline} a + b + c \\ + d + e \end{multline}
+\begin{gathered} a \\ b \end{gathered}
+\begin{rcases} a \\ b \end{rcases} \Rightarrow c
+\begin{matrix*}[r] -1 & 2 \\ 3 & -4 \end{matrix*}
+\lvert x \rvert \lbrace x \rbrace \lbrack x \rbrack
+a \mid b \nmid c \perp d \vdash e \models f \top \bot
+\oplus \otimes \odot \ominus \wedge \vee
+\leqslant \geqslant \lesssim \gtrsim \preceq \succeq \prec \asymp
+\coloneqq := \triangleq \doteq \equiv \cong
+\clubsuit \diamondsuit \heartsuit \spadesuit \flat \natural \sharp
+\mathbin{\|} \mathrel{:=} \mathop{x} \mathord{+} \mathopen{(} \mathclose{)}
+]0,1[
+\Large x \small y \normalsize z
+\varnothing \complement \wp \mho
+\intop_0^1
+\text{Größe} = \text{größer}
+\text{“quoted” – dash — em … it’s}
+\text{naïve café \'e \"o}
+α + β ≤ γ
+a − b × c · d
+x² + y²
+\mathrm{ä}
+\ulcorner x \urcorner
+\dag \ddag \dagger
+\begin{subarray}{l} a \\ b \end{subarray}
+\xlongequal{def} \xRightarrow{x} \xleftrightarrow{y} \xmapsto{f}
+\ce{H2SO4 (aq) + 2NaOH (aq)}
+\ce{R-C#N} \ce{CH2=CH2}
+\ce{CuSO4 . 5H2O} \ce{CuSO4*5H2O}
+\ce{1/2 O2} \ce{(NH4)2S} \ce{Y^99+}
+\ce{CO2 (g)}, \ce{CH4 ^}
+\mbox{if } x
+\bigstar \star \ast \bullet \circ \cdot
+x_1 + x_2 + \dots + x_n = 1, 2, \dots, n

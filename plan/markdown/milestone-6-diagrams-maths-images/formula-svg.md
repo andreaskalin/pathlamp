@@ -22,6 +22,33 @@ so that a formula can be drawn, and tested, without a terminal.
   before an SVG is written, 10 000 parts and 1000 em a side. The source alone is not enough:
   macros may add 200 000 characters. 2.2 kB of them gave 198 000 parts, which cost another
   second and 287 MB to draw.
+* **A fourth limit, on the tree** (2026-12-27, found by the tests). 1 kB of macros that grow to high brackets took
+  mathra 1.2 to 1.8 s, and within 30 `\binom` or `cases` 10 to 12 s and 0.5 GB: the count of the boxes comes too late.
+  The time goes to the layout, not to the reading, whose growth mathra limits itself. So the two are called
+  apart: `input::latex::read_with` gives the tree; its weight is each node times its depth (`Node::to_json`, the objects
+  by how deep they are); over the limit it is `too_large`, before `layout::compose_list`. It weighs what the macros became, however
+  they are written. The number is chosen by measuring: hostile TeX within the second with room to spare, and no
+  formula of 4 kB without macros refused that takes little time.
+* **mathra gets only what pathlamp has written** (2026-12-27, the orchestrator, after the first review). The reading is not bounded either: parts
+  that mathra reads on their own (`\substack`, `\text{$…$}`) escape its limit, and 500 bytes took 5 GB. A scan for what is dangerous was
+  built first, and a review found seven likely ways round it by reading alone (a comment that parts a command, `\xm%` and `at`; names the library itself writes,
+  defined anew; commands that repeat and were in no table). So it is turned round, in one module of `pathlamp-draw` that does not name mathra:
+  * The TeX is read into commands, signs and groups of our own: comments go, as TeX does it.
+  * **Macros are expanded by pathlamp.** Plain ones: `\newcommand`, `\renewcommand`, `\providecommand`, `\def` with `#1#2…`,
+    `\DeclareMathOperator`; no definition within a definition or an argument, and none after it is used. No other definition is known. What comes out is
+    counted while it is written: over the limit it is `too_large`, and one that comes back to itself `invalid`.
+  * **Only commands and environments on a list are let through**, those of ordinary mathematics that KaTeX and the MathJax of GitHub know, and `\ce`. Each on the
+    list is there because the library reads its arguments a bounded number of times. All others are `invalid`: `physics`, `siunitx`, `tikzcd`, `\chemfig`.
+    A command that repeats an argument, if it is wanted at all, may not hold another that does.
+  * The depth of groups and environments is bounded on what comes out, `\ce` within `\ce` is refused, and so is a repeat count in a column specification.
+  * The library is given a text written anew from these pieces, in one form for each, never the author's. A blank parts a command from a letter after it.
+* **After the second review** (2026-12-27: no abort and no joined command in 1.4 million texts, but two texts over the second):
+  * The bound on cells is for all tables of a formula together, and counts the lines between columns. A `\middle` weighs as a bracket does.
+  * Also drawn, as many write them: `*{n}{…}` in a column specification, written out by pathlamp, n at most 50 and none within another; `\let` of one name to a
+    command or macro; `\gdef` and `\global\def`, as `\def`; `\require{…}`, left out; the length in `\\[1em]`, as a strut; `\dots` before an operator or a
+    relation, in the middle as amsmath has it. The columns of `eqnarray` stand right, centre, left.
+  * Not drawn, and its source shown: `\mathchoice`, `\DeclarePairedDelimiter`, `\pmatrix{…\cr…}`, `\ref`, `$…$` in `\ce`, and what is refused above. `alignat` has a gap between its
+    pairs that TeX has not, and in `x'_i` the index stands after the prime: the library's own way.
 * **Decided by the orchestrator, 2026-12-27:**
   * Hostile TeX is answered within 1 second, off the main loop, and not within 100 ms: that
     text took 145 ms in mathra alone, which cannot be stopped.
@@ -99,6 +126,6 @@ Traps:
 * **Crates:** pathlamp-draw, pathlamp-core, pathlamp (the feature, the licences), xtask.
 * **Depends on:** formulas-in-the-model; Andreas's answer on `ttf-parser`.
 * **Commands:** `doc.draw` (`as=svg`).
-* **Points:** 4.
+* **Points:** 6 (4 before the limits of mathra were known).
 * **Split roles** (P100).
 * **Model:** opus.
