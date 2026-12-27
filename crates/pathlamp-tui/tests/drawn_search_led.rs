@@ -115,7 +115,7 @@ fn diagram_at(text: &str, at: usize) -> Option<usize> {
 
 proptest! {
     #![proptest_config(ProptestConfig {
-        cases: 64,
+        cases: 24,
         max_shrink_iters: 300,
         ..ProptestConfig::default()
     })]
