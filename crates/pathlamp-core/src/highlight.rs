@@ -1,6 +1,6 @@
 //! Lazy highlighting of an open document's code, as a job
-//! (`docs/command-api.md`, Jobs): the fenced code blocks of a markdown
-//! document, the whole of a `source` document in its language.
+//! (`docs/command-api.md`, Jobs): the fenced code blocks and the formulas of a
+//! markdown document, the whole of a `source` document in its language.
 //! [`start`] returns the job's handle at once; the worker highlights
 //! each block's code a chunk of
 //! [`CHECKPOINT_INTERVAL`] lines at a time, the chunks nearest the
@@ -17,6 +17,12 @@
 //! are byte offsets in its text. The job's result says how many code
 //! lines were highlighted. Its command, as `job.status` reports it, is
 //! `doc.highlight`, so it finishes with `doc.finished` too.
+//!
+//! **Formulas** are read as LaTeX, each by itself: one that is not finished
+//! changes nothing after it. The highlighter is given the dollar signs before
+//! the TeX, `$$` for a `math` fence, and the signs have no span. Formulas with
+//! no code between them are published together, up to [`FORMULAS_IN_CHUNK`], so
+//! that a document of thousands has not as many events.
 //!
 //! **Where the highlighter lives.** Loading the syntax set costs a
 //! millisecond or two, so it is loaded once per session, not per job:
@@ -527,23 +533,22 @@ impl Unit {
         };
         let mut out = Vec::new();
         for (n, line) in self.lines.iter().enumerate() {
-            let bars = if self.guarded[n] {
-                &[]
+            let end = if self.guarded[n] {
+                line.start
             } else {
-                tex.bars_on(line)
+                line.end
             };
+            let bars = tex.bars_on(&(line.start..end));
             if n > 0 && bars.is_empty() {
                 continue;
             }
             let mut given = if n == 0 { tex.sign } else { "" }.to_owned();
-            if !self.guarded[n] {
-                let mut from = line.start;
-                for &bar in bars {
-                    given.push_str(&text[from..bar]);
-                    from = bar + 1;
-                }
-                given.push_str(&text[from..line.end]);
+            let mut from = line.start;
+            for &bar in bars {
+                given.push_str(&text[from..bar]);
+                from = bar + 1;
             }
+            given.push_str(&text[from..end]);
             out.push((n, given));
         }
         out
@@ -713,21 +718,8 @@ where
         .iter()
         .map(|u| Checkpointed::new(u.language))
         .collect();
-    // Every chunk: its unit, its code lines, its 1-based document lines.
-    let chunks: Vec<(usize, Range<usize>, Range<usize>)> = units
-        .iter()
-        .enumerate()
-        .flat_map(|(i, unit)| {
-            chunk_lines(unit.lines.len(), CHECKPOINT_INTERVAL)
-                .into_iter()
-                .map(move |lines| {
-                    let first = unit.doc_lines[lines.start] + 1;
-                    let last = unit.doc_lines[lines.end - 1] + 1;
-                    (i, lines, first..last + 1)
-                })
-        })
-        .collect();
-    let spans: Vec<Range<usize>> = chunks.iter().map(|(_, _, d)| d.clone()).collect();
+    let chunks = planned(&units);
+    let spans: Vec<Range<usize>> = chunks.iter().map(|chunk| chunk.doc.clone()).collect();
     let rewritten: Vec<Vec<(usize, String)>> = units.iter().map(|u| u.rewritten(text)).collect();
     let code: Vec<Vec<&str>> = units
         .iter()
@@ -742,18 +734,60 @@ where
         .collect();
     let mut highlighted = 0;
     for at in viewport_order(&spans, viewport.as_ref()) {
-        let (i, lines, doc) = &chunks[at];
-        publish(Chunk {
-            doc: doc.clone(),
-            parts: vec![Part {
+        let chunk = &chunks[at];
+        let mut part = |(i, lines): &(usize, Range<usize>)| {
+            highlighted += lines.len();
+            Part {
                 unit: &units[*i],
                 lines: lines.clone(),
                 highlighted: caches[*i].highlight_lines(highlighter, &code[*i], lines.clone()),
-            }],
+            }
+        };
+        publish(Chunk {
+            doc: chunk.doc.clone(),
+            parts: chunk.parts.iter().map(&mut part).collect(),
         })?;
-        highlighted += lines.len();
     }
     Ok(highlighted)
+}
+
+/// A [`Chunk`] that is to be highlighted.
+struct Planned {
+    /// Its 1-based document lines, the end excluded.
+    doc: Range<usize>,
+    /// The units in it by their place, each with its lines of the unit.
+    parts: Vec<(usize, Range<usize>)>,
+}
+
+/// The chunks of `units`, in their order. One of code is lines of one unit,
+/// and formulas with no code between them are together in one.
+fn planned(units: &[Unit]) -> Vec<Planned> {
+    let mut chunks: Vec<Planned> = Vec::new();
+    // Whether the last chunk is of formulas.
+    let mut of_formulas = false;
+    for (i, unit) in units.iter().enumerate() {
+        for lines in chunk_lines(unit.lines.len(), CHECKPOINT_INTERVAL) {
+            let first = unit.doc_lines[lines.start] + 1;
+            let end = unit.doc_lines[lines.end - 1] + 2;
+            match chunks.last_mut() {
+                Some(last)
+                    if of_formulas
+                        && unit.tex.is_some()
+                        && last.parts.len() < FORMULAS_IN_CHUNK
+                        && end <= last.doc.start + CHECKPOINT_INTERVAL =>
+                {
+                    last.doc.end = end;
+                    last.parts.push((i, lines));
+                }
+                _ => chunks.push(Planned {
+                    doc: first..end,
+                    parts: vec![(i, lines)],
+                }),
+            }
+            of_formulas = unit.tex.is_some();
+        }
+    }
+    chunks
 }
 
 /// What `document` has to highlight: the whole of a `source` document
@@ -842,31 +876,24 @@ impl Finder<'_> {
         let mut lines = Vec::new();
         let mut doc_lines = Vec::new();
         let mut bars = Vec::new();
-        let mut line = first.source.start.offset..first.source.start.offset;
-        let mut is_new = true;
-        for leaf in written {
-            let (start, end) = (leaf.source.start, leaf.source.end.offset);
-            if is_new {
-                line = start.offset..start.offset;
-                doc_lines.push(start.line - 1);
-            }
-            is_new = leaf.kind == SpanKind::Break;
-            if is_new {
-                // The blanks at the end of the line are the break's.
-                let blanks = text[start.offset..end].trim_end_matches(['\r', '\n']);
-                line.end = start.offset + blanks.len();
-                lines.push(line.clone());
-                continue;
-            }
-            if leaf.text == "|" && end - start.offset == 2 {
-                bars.push(start.offset);
-            }
-            line.end = end;
+        for on_line in written.split_inclusive(|leaf| leaf.kind == SpanKind::Break) {
+            let (start, end) = (
+                on_line[0].source.start,
+                on_line[on_line.len() - 1].source.end,
+            );
+            // The blanks at the end of the line are the break's.
+            let line = text[start.offset..end.offset].trim_end_matches(['\r', '\n']);
+            lines.push(start.offset..start.offset + line.len());
+            doc_lines.push(start.line - 1);
+            let is_bar = |leaf: &&Span| leaf.text == "|" && bytes_of(leaf).len() == 2;
+            bars.extend(
+                on_line
+                    .iter()
+                    .filter(is_bar)
+                    .map(|leaf| bytes_of(leaf).start),
+            );
         }
-        if !is_new {
-            lines.push(line);
-        }
-        let (sign, marks) = marks(&text[first.source.start.offset..], tex);
+        let (sign, marks) = marks(&text[bytes_of(first).start..], tex);
         if let Some(line) = lines.first_mut() {
             line.start = (line.start + marks).min(line.end);
         }
@@ -894,6 +921,10 @@ impl Finder<'_> {
             doc_lines,
         });
     }
+}
+
+fn bytes_of(span: &Span) -> Range<usize> {
+    span.source.start.offset..span.source.end.offset
 }
 
 /// The dollar signs of the formula `tex`, with which `written` starts, and how
