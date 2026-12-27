@@ -15,10 +15,12 @@ so that no `tags` file can hold the viewer.
 
 ## Acceptance criteria
 
-- [ ] The case above is answered in the time that one tag takes, and the candidates are the same as before.
-- [ ] Two tags that are different places in one file are still two candidates.
+- [x] The case above is answered in the time that one tag takes, and the candidates are the same as before.
+- [x] Two tags that are different places in one file are still two candidates.
 
 ## Execution notes
 
 * **Crates:** pathlamp-core, pathlamp-fs. **Split roles** (P100).
 * **Points:** 1. **Model:** opus.
+
+**Verified 2026-12-27:** 2 red commits proven. 200 tags for a line of 2 MiB: 4 s and now 0.05 (debug build); also without tree-sitter. Full `ci` of the three joined (cd346a08): passed, 12,546 tests.

@@ -21,6 +21,7 @@ use pathlamp_model::{
 use pathlamp_text::{AmbiguousWidth, Range, TextStore};
 use proptest::prelude::*;
 use std::collections::BTreeSet;
+use std::fmt::Write;
 
 /// Where the choices of a table come from.
 pub struct Dice(Box<dyn FnMut() -> u16>);
@@ -488,8 +489,7 @@ impl Maker {
                 } else {
                     text.push_str(value);
                 }
-                let shown = value.replace("\r\n", " ").replace(['\n', '\r'], " ");
-                places.push((start..text.len(), shown));
+                places.push((start..text.len(), shown_value(value)));
             }
             text.push('\n');
             if self.long && self.dice.once_in(8) {
@@ -498,45 +498,14 @@ impl Maker {
             }
             fields.push(places);
         }
-        let store = TextStore::from_bytes(text.as_bytes());
-        assert_eq!(store.text(), text);
-        let pos = |offset| store.offset_to_pos(offset).unwrap();
-        let range = |place: &std::ops::Range<usize>| Range {
-            start: pos(place.start),
-            end: pos(place.end),
-        };
         let columns = rows.iter().map(Vec::len).max().unwrap_or(0);
         // Short records are filled up, or in a file that misses very many
         // fields left as they are.
         let filled = !self.dice.once_in(2);
-        let cells = fields
-            .iter()
-            .enumerate()
-            .map(|(i, places)| {
-                let mut row: Vec<Vec<Span>> = places
-                    .iter()
-                    .map(|(place, shown)| match shown.as_str() {
-                        "" => Vec::new(),
-                        shown => vec![Span::new(SpanKind::Text, range(place), shown)],
-                    })
-                    .collect();
-                if filled || i == 0 {
-                    row.resize(columns, Vec::new());
-                } else if row.len() < columns {
-                    self.kinds.insert("row not filled up");
-                }
-                row
-            })
-            .collect();
-        let end = text.trim_end_matches('\n').len();
-        let kind = BlockKind::Table {
-            alignments: vec![Alignment::None; columns],
-            widths: vec![0; columns],
-        };
-        let mut block = Block::new(kind, range(&(0..end)));
-        block.rows = cells;
-        let kind = DocumentKind::Table;
-        Document::new("t.csv", kind, "t.csv", INITIAL_REVISION, store, vec![block])
+        if !filled && rows[1..].iter().any(|row| row.len() < columns) {
+            self.kinds.insert("row not filled up");
+        }
+        delimited_document(&text, &fields, filled)
     }
 
     fn case(mut self) -> Case {
@@ -580,6 +549,78 @@ impl Maker {
             kinds: self.kinds,
         }
     }
+}
+
+/// The delimited file `text` as a document: `fields` has the place and the
+/// value of each field of each record. Short records are filled up if `filled`.
+fn delimited_document(
+    text: &str,
+    fields: &[Vec<(std::ops::Range<usize>, String)>],
+    filled: bool,
+) -> Document {
+    let store = TextStore::from_bytes(text.as_bytes());
+    assert_eq!(store.text(), text);
+    let pos = |offset| store.offset_to_pos(offset).unwrap();
+    let range = |place: &std::ops::Range<usize>| Range {
+        start: pos(place.start),
+        end: pos(place.end),
+    };
+    let columns = fields.iter().map(Vec::len).max().unwrap_or(0);
+    let cells = fields
+        .iter()
+        .enumerate()
+        .map(|(i, places)| {
+            let mut row: Vec<Vec<Span>> = places
+                .iter()
+                .map(|(place, shown)| match shown.as_str() {
+                    "" => Vec::new(),
+                    shown => vec![Span::new(SpanKind::Text, range(place), shown)],
+                })
+                .collect();
+            if filled || i == 0 {
+                row.resize(columns, Vec::new());
+            }
+            row
+        })
+        .collect();
+    let end = text.trim_end_matches('\n').len();
+    let kind = BlockKind::Table {
+        alignments: vec![Alignment::None; columns],
+        widths: vec![0; columns],
+    };
+    let mut block = Block::new(kind, range(&(0..end)));
+    block.rows = cells;
+    let kind = DocumentKind::Table;
+    Document::new("t.csv", kind, "t.csv", INITIAL_REVISION, store, vec![block])
+}
+
+/// A delimited file with the values `rows`, quoted where they have to be.
+pub fn delimited_file(rows: &[Vec<String>]) -> Document {
+    let mut text = String::new();
+    let mut fields = Vec::new();
+    for row in rows {
+        let mut places = Vec::new();
+        for (c, value) in row.iter().enumerate() {
+            if c > 0 {
+                text.push(',');
+            }
+            let start = text.len();
+            if value.contains(['"', ',', '\n', '\r']) {
+                text.push_str(&format!("\"{}\"", value.replace('"', "\"\"")));
+            } else {
+                text.push_str(value);
+            }
+            places.push((start..text.len(), shown_value(value)));
+        }
+        text.push('\n');
+        fields.push(places);
+    }
+    delimited_document(&text, &fields, true)
+}
+
+/// The value of a field as a cell has it: line breaks are spaces.
+fn shown_value(value: &str) -> String {
+    value.replace("\r\n", " ").replace(['\n', '\r'], " ")
 }
 
 /// Makes the paragraphs of `document` that are longer than a piece source
@@ -677,4 +718,49 @@ pub fn tallest_row(laid: &Layout, id: &str) -> usize {
         *header -= 1;
     }
     heights.into_values().max().unwrap_or(0)
+}
+
+/// FNV-1a: the same on every platform and with every compiler.
+struct Digest(u64);
+
+impl Write for Digest {
+    fn write_str(&mut self, s: &str) -> std::fmt::Result {
+        for byte in s.bytes() {
+            self.0 = (self.0 ^ u64::from(byte)).wrapping_mul(0x0100_0000_01b3);
+        }
+        Ok(())
+    }
+}
+
+/// All that `laid` says, by way of its public parts.
+pub fn digest(case: &Case, laid: &Layout) -> u64 {
+    let mut out = Digest(0xcbf2_9ce4_8422_2325);
+    let mut all = || -> std::fmt::Result {
+        for (i, line) in laid.lines.iter().enumerate() {
+            let source = line.source.start.offset..line.source.end.offset;
+            write!(out, "{source:?} {} {:?}:", line.block, line.row)?;
+            for run in &line.runs {
+                write!(out, "{:?} {} {:?},", run.text, run.class, run.link)?;
+            }
+            for unit in laid.map.units(i) {
+                write!(out, "{} {} {},", unit.col, unit.width, unit.offset)?;
+            }
+        }
+        for offset in 0..=case.document.text.text().len() {
+            let cell = laid.map.to_cell(offset).map(|cell| (cell.line, cell.col));
+            write!(out, "{cell:?}")?;
+        }
+        for table in &laid.tables {
+            let frozen = table.frozen;
+            let frozen = frozen.map(|f| (f.header_lines, f.first_column_width));
+            write!(
+                out,
+                "{} {:?} {} {frozen:?}",
+                table.block, table.stage, table.width
+            )?;
+        }
+        Ok(())
+    };
+    all().unwrap();
+    out.0
 }

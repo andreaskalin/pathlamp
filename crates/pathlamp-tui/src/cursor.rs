@@ -90,7 +90,7 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
                     }
                     None => {
                         let top = shown.global_top();
-                        let cursor = shown.locate(line);
+                        let cursor = shown.locate_revealed(line);
                         shown.place_at_start_of(line);
                         let margin = view.effective_margin(rows);
                         let shown = view.active_mut();
