@@ -133,6 +133,13 @@ A `path` of `-` is standard input to every command that takes it, whatever
 the working directory holds; a file or directory of that name is `./-`.
 `bookmark.set` refuses it with 1003 `doc.not_a_file`. A link's target is not
 such a path (release 2, file-named-dash).
+`/dev/stdin`, `/dev/fd/0` and `/proc/self/fd/0` are `-` too.
+A path that somebody typed and that leads to a pipe (a named one, or
+`/dev/fd/N`, as a shell gives it for `<(command)`) is read as `-` is: in a
+session with a change poster it is streamed by a reader thread that opens it
+once, `doc.info` has `complete`, and `doc.reload` takes what has arrived; it is
+no file. Its path is the one typed, made absolute. A session without one reads
+it to its end, once (release 5, process-substitution-opens).
 The one exception is a hit in standard input, a link `-:LINE[:COL]` of a
 `results` document: `nav.follow` goes to that line of `-` (release 2,
 follow-hit-in-stdin).
