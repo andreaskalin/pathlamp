@@ -16,6 +16,9 @@ use crate::which::{find_in_dirs, first_executable, program_names};
 /// How often [`Running::wait_timeout`] looks.
 const POLL: Duration = Duration::from_millis(5);
 
+/// How long [`Running::wait`] waits at a time for a program on the list.
+const LISTED_SLICE: Duration = Duration::from_secs(1);
+
 /// Why [`start`], [`run`] or [`run_listed`] did not start the program.
 #[derive(Debug)]
 pub enum StartError {
@@ -477,6 +480,8 @@ pub struct Finished {
 pub struct Running {
     child: std::process::Child,
     group: Option<u32>,
+    /// The list it is on ([`run_listed`]).
+    list: Option<&'static Listed>,
     stdin: Option<JoinHandle<()>>,
     stdout: Option<JoinHandle<Captured>>,
     stderr: Option<JoinHandle<Captured>>,
@@ -493,12 +498,25 @@ impl Running {
         self.group
     }
 
+    /// Whether it has ended; the result is kept for
+    /// [`wait`](Running::wait).
+    fn has_ended(&mut self) -> io::Result<bool> {
+        let Some(list) = self.list else {
+            return Ok(self.child.try_wait()?.is_some());
+        };
+        let ended = list.has_ended(&mut self.child, self.group)?;
+        if ended {
+            self.list = None;
+        }
+        Ok(ended)
+    }
+
     /// Waits at most `limit` for it to end; `true` when it has. The
     /// result is kept for [`wait`](Running::wait).
     pub fn wait_timeout(&mut self, limit: Duration) -> io::Result<bool> {
         let deadline = Instant::now() + limit;
         loop {
-            if self.child.try_wait()?.is_some() {
+            if self.has_ended()? {
                 return Ok(true);
             }
             let left = deadline.saturating_duration_since(Instant::now());
@@ -544,12 +562,10 @@ impl Running {
         // ended by itself first. A refusal asks whether the leader has
         // ended (and reaps it), which is what `EPERM` turns on.
         let send = |running: &mut Self, signal| match send_to_group(group, signal) {
-            Err(error) if !group_already_gone(&error, running.child.try_wait()?.is_some()) => {
-                Err(io::Error::new(
-                    error.kind(),
-                    format!("could not end the program (process {pid}): {error}"),
-                ))
-            }
+            Err(error) if !group_already_gone(&error, running.has_ended()?) => Err(io::Error::new(
+                error.kind(),
+                format!("could not end the program (process {pid}): {error}"),
+            )),
             _ => Ok(()),
         };
         send(self, Signal::Term)?;
@@ -573,7 +589,7 @@ impl Running {
         #[cfg(unix)]
         {
             use crate::signals::{Signal, send};
-            if self.child.try_wait()?.is_some() {
+            if self.has_ended()? {
                 return Ok(());
             }
             // Asked while it has not been reaped: the pid is still its own.
@@ -604,6 +620,8 @@ impl Running {
 
     /// Waits for it to end and for its streams to close.
     pub fn wait(mut self) -> io::Result<Finished> {
+        // By way of the list, which it is taken off then.
+        while self.list.is_some() && !self.wait_timeout(LISTED_SLICE)? {}
         let status = self.child.wait()?;
         let joined = |handle: Option<JoinHandle<Captured>>| {
             handle
@@ -723,6 +741,7 @@ pub fn run(spec: RunSpec) -> Result<Running, StartError> {
     Ok(Running {
         child,
         group,
+        list: None,
         stdin,
         stdout,
         stderr,
@@ -742,8 +761,12 @@ pub fn run_listed(spec: RunSpec) -> Result<Running, StartError> {
     run_listed_in(&LISTED, spec)
 }
 
-fn run_listed_in(_list: &'static Listed, spec: RunSpec) -> Result<Running, StartError> {
-    run(spec)
+fn run_listed_in(list: &'static Listed, spec: RunSpec) -> Result<Running, StartError> {
+    let mut running = list
+        .start(|| run(spec), Running::group)
+        .unwrap_or(Err(StartError::Ending))?;
+    running.list = Some(list);
+    Ok(running)
 }
 
 /// Ends the programs started by [`run_listed`] that still run, for the end
