@@ -60,6 +60,7 @@ fn a_formula_in_a_fence_is_painted_as_code_in_one_is() {
             ("x_1 + *y*", "math.block"),
             ("~~~ math", "code.frame"),
             ("math\n> z_2", "code.lang"),
+            ("> z_2", "plain"),
             ("z_2", "math.block"),
             ("w\n", "math.block"),
             ("~~~~", "code.frame"),
