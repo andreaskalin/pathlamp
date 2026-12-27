@@ -27,6 +27,8 @@
 
 use std::collections::BTreeSet;
 use std::io;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
 use pathlamp_term::frame::{self, Frame};
@@ -48,6 +50,42 @@ pub struct Redraw {
     pub lines: BTreeSet<u16>,
     /// The bytes a terminal would have been sent.
     pub bytes: Vec<u8>,
+    /// The bytes it would have been sent after them and before the next
+    /// redraw, by [`FrontEnd::between_frames`](pathlamp_core::runtime::FrontEnd::between_frames).
+    pub sent: Vec<u8>,
+}
+
+/// What a virtual client takes for the time: it stands still until it is
+/// moved on. A clone is the same clock.
+#[derive(Debug, Clone)]
+pub struct VirtualClock {
+    started: Instant,
+    /// In nanoseconds.
+    passed: Arc<AtomicU64>,
+}
+
+impl VirtualClock {
+    fn new() -> VirtualClock {
+        VirtualClock {
+            started: Instant::now(),
+            passed: Arc::default(),
+        }
+    }
+
+    /// Moves the clock on by `by`.
+    pub fn advance(&self, by: Duration) {
+        let by = u64::try_from(by.as_nanos()).unwrap_or(u64::MAX);
+        self.passed.fetch_add(by, Ordering::Relaxed);
+    }
+
+    /// What time it is.
+    pub fn now(&self) -> Instant {
+        self.started + self.passed()
+    }
+
+    fn passed(&self) -> Duration {
+        Duration::from_nanos(self.passed.load(Ordering::Relaxed))
+    }
 }
 
 /// How many of its most recent redraws the virtual client keeps.
@@ -103,7 +141,7 @@ pub struct Client {
     virtual_mouse: bool,
     /// What the virtual client's clock says: it stands still until
     /// [`Client::advance_clock`].
-    virtual_time: Duration,
+    virtual_clock: VirtualClock,
     /// When the client was made: the terminal client's clock counts
     /// from here.
     started: Instant,
@@ -121,7 +159,7 @@ impl Client {
             output: Output::Terminal,
             shown: None,
             virtual_mouse: true,
-            virtual_time: Duration::ZERO,
+            virtual_clock: VirtualClock::new(),
             started: Instant::now(),
             last_click: None,
         }
@@ -135,7 +173,7 @@ impl Client {
             output: Output::Virtual(Record::default()),
             shown: None,
             virtual_mouse: true,
-            virtual_time: Duration::ZERO,
+            virtual_clock: VirtualClock::new(),
             started: Instant::now(),
             last_click: None,
         }
@@ -151,7 +189,12 @@ impl Client {
     /// Moves the virtual client's clock on by `by`. The terminal
     /// client's clock is the real one.
     pub fn advance_clock(&mut self, by: Duration) {
-        self.virtual_time += by;
+        self.virtual_clock.advance(by);
+    }
+
+    /// The clock [`Client::advance_clock`] moves on.
+    pub fn virtual_clock(&self) -> VirtualClock {
+        self.virtual_clock.clone()
     }
 
     /// The client's clock: time since it was made for the terminal
@@ -160,7 +203,7 @@ impl Client {
     pub(crate) fn now(&self) -> Duration {
         match self.output {
             Output::Terminal => self.started.elapsed(),
-            Output::Virtual(_) => self.virtual_time,
+            Output::Virtual(_) => self.virtual_clock.passed(),
         }
     }
 
@@ -317,6 +360,7 @@ impl Client {
                     full,
                     lines: runs.iter().map(|run| run.y).collect(),
                     bytes,
+                    sent: Vec::new(),
                 });
                 true
             }

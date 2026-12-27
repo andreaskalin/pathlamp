@@ -195,6 +195,8 @@ pub fn run(
     if let Some(message) = message {
         event_loop.view_mut().set_message(Some(message));
     }
+    #[cfg(debug_assertions)]
+    debug_picture(&mut event_loop);
     lifecycle::enter()?;
     let shown = show(event_loop, size);
     suspend::set_redraw(None);
@@ -211,6 +213,40 @@ pub fn run(
         );
     }
     shown.and(left).and(discarded).map(|()| 0)
+}
+
+/// Test builds: puts the picture that `PATHLAMP_DEBUG_PICTURE` names in the
+/// document, `COLSxROWS+X+Y:WIDTHxHEIGHT:PATH`, its size in cells, its place
+/// in the document area, its size in pixels and a PNG.
+#[cfg(debug_assertions)]
+fn debug_picture(event_loop: &mut EventLoop) {
+    let Ok(told) = std::env::var("PATHLAMP_DEBUG_PICTURE") else {
+        return;
+    };
+    let read = || {
+        let (room, rest) = told.split_once(':')?;
+        let (pixels, path) = rest.split_once(':')?;
+        let room: Vec<u16> = numbers(room)?;
+        let pixels: Vec<u32> = numbers(pixels)?;
+        let ([cols, rows, x, y], [width, height]) = (&room[..], &pixels[..]) else {
+            return None;
+        };
+        let png = std::fs::read(path).ok()?;
+        Some(pathlamp_tui::Room {
+            picture: pathlamp_term::pictures::Picture::new(png, *width, *height),
+            x: i32::from(*x),
+            y: i32::from(*y),
+            cols: *cols,
+            rows: *rows,
+        })
+    };
+    let room = read().expect("PATHLAMP_DEBUG_PICTURE is COLSxROWS+X+Y:WIDTHxHEIGHT:PATH");
+    event_loop.view_mut().set_rooms(vec![room]);
+}
+
+#[cfg(debug_assertions)]
+fn numbers<T: std::str::FromStr>(text: &str) -> Option<Vec<T>> {
+    text.split(['x', '+']).map(|n| n.parse().ok()).collect()
 }
 
 /// Opens `path` (behind the `results:args` document of `list` when

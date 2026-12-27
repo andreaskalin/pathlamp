@@ -10,6 +10,7 @@
 //! a hyperlink and writes it. A URI here is a candidate only, and is
 //! never written by this crate.
 
+use pathlamp_term::pictures::Placement;
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
 
@@ -24,6 +25,8 @@ pub struct Screen {
     links: Vec<usize>,
     /// The URIs of the links on the screen, each once.
     uris: Vec<String>,
+    /// The parts of pictures that are seen.
+    pictures: Vec<Placement>,
 }
 
 impl Screen {
@@ -43,6 +46,16 @@ impl Screen {
         for column in x..x.saturating_add(width) {
             self.set(column, y, link);
         }
+    }
+
+    /// Shows a part of a picture. The cells it covers are to be blank.
+    pub fn show_picture(&mut self, placement: Placement) {
+        self.pictures.push(placement);
+    }
+
+    /// The parts of pictures that are seen, none over another.
+    pub fn pictures(&self) -> &[Placement] {
+        &self.pictures
     }
 
     /// The URI of the link the cell at column `x` of row `y` belongs
@@ -76,12 +89,13 @@ impl Screen {
 }
 
 impl From<Buffer> for Screen {
-    /// `buffer` as a screen without links.
+    /// `buffer` as a screen without links and pictures.
     fn from(buffer: Buffer) -> Screen {
         Screen {
             links: vec![0; buffer.content.len()],
             buffer,
             uris: Vec::new(),
+            pictures: Vec::new(),
         }
     }
 }

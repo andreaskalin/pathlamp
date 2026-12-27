@@ -155,6 +155,39 @@ pub trait FrontEnd {
     /// Shows the session. `full` asks for a full redraw: nothing on the
     /// client's screen may be assumed.
     fn present(&mut self, session: &mut Session, full: bool) -> io::Result<()>;
+
+    /// Writes some of what is to be sent between two frames, for a few
+    /// milliseconds at most, and says when it wants to be called again. It
+    /// is called after the first frame and after each turn, and is no turn
+    /// itself. The default has nothing to send.
+    fn between_frames(&mut self) -> io::Result<Again> {
+        Ok(Again::Idle)
+    }
+}
+
+/// When a front end wants [`FrontEnd::between_frames`] called again. The
+/// loop does not sleep past it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Again {
+    /// More waits to be sent; what has happened meanwhile goes first.
+    Now,
+    /// There is something to write then, and nothing before.
+    At(Instant),
+    /// Nothing, until another frame is drawn.
+    Idle,
+}
+
+/// The time a loop goes by, in place of the real one: for the tests of when
+/// it wakes up, which then wait for nothing.
+#[doc(hidden)]
+pub trait Clock {
+    /// What time it is.
+    fn now(&self) -> Instant;
+
+    /// No event is there, and the loop would sleep until `until`, or for
+    /// ever without one. Before this returns that time is made to come, or
+    /// an event is sent to the loop; else it is called once more.
+    fn sleep(&mut self, until: Option<Instant>);
 }
 
 /// Everything the loop reacts to. `S` is the front end's size.
@@ -273,6 +306,8 @@ pub struct Runtime<F: FrontEnd> {
     key_deadline: Option<Instant>,
     /// The keys, pastes and gestures behind a key whose command waits.
     behind: VecDeque<Event<F::Size>>,
+    /// `None` for the real time.
+    clock: Option<Box<dyn Clock + Send>>,
 }
 
 /// Whether `key` ends what waits: Escape or `ctrl-c`.
@@ -315,7 +350,20 @@ impl<F: FrontEnd> Runtime<F> {
             events,
             key_deadline: None,
             behind: VecDeque::new(),
+            clock: None,
         }
+    }
+
+    /// Goes by `clock` from now on.
+    #[doc(hidden)]
+    pub fn set_clock(&mut self, clock: impl Clock + Send + 'static) {
+        self.clock = Some(Box::new(clock));
+    }
+
+    fn now(&self) -> Instant {
+        self.clock
+            .as_ref()
+            .map_or_else(Instant::now, |clock| clock.now())
     }
 
     /// A sender for another thread to deliver events with. Sending fails
@@ -389,6 +437,17 @@ impl<F: FrontEnd> Runtime<F> {
 
     /// The next event, or `None` when the key timeout elapsed first.
     fn next_event(&mut self) -> Option<Event<F::Size>> {
+        if let Some(clock) = &mut self.clock {
+            loop {
+                if let Ok(event) = self.events.try_recv() {
+                    return Some(event);
+                }
+                if self.key_deadline.is_some_and(|due| due <= clock.now()) {
+                    return None;
+                }
+                clock.sleep(self.key_deadline);
+            }
+        }
         let Some(deadline) = self.key_deadline else {
             return Some(self.events.recv().expect("the loop holds a sender"));
         };
@@ -492,7 +551,7 @@ impl<F: FrontEnd> Runtime<F> {
 
     /// The session was fed a key, or ran what waited.
     fn fed(&mut self, fed: KeyFeed, batch: &mut Batch) {
-        self.key_deadline = fed.pending_timeout.map(|timeout| Instant::now() + timeout);
+        self.key_deadline = fed.pending_timeout.map(|timeout| self.now() + timeout);
         self.front_end.keys_ran(&mut self.session, &fed.dispatched);
         self.dispatched(batch);
     }

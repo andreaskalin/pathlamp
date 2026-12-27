@@ -119,7 +119,7 @@ mod yank;
 #[cfg(test)]
 mod window_tests;
 
-pub use client::{Client, REDRAW_RECORD_BOUND, Redraw};
+pub use client::{Client, REDRAW_RECORD_BOUND, Redraw, VirtualClock};
 pub use front_end::{Event, EventLoop, Viewing};
 pub use hints::DEFAULT_ALPHABET;
 #[doc(hidden)]
@@ -128,4 +128,4 @@ pub use pathlamp_core::runtime::Turn;
 pub use prompt::{PromptKind, PromptState};
 pub use screen::Screen;
 pub use style::with_span_style;
-pub use view::{Size, ViewState, register};
+pub use view::{Room, Size, ViewState, register};

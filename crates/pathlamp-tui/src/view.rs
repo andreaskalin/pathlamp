@@ -52,6 +52,7 @@ use pathlamp_layout::{BlockMode, Glyphs, Layout, LayoutOptions, Line, Run, Table
 use pathlamp_platform::paths;
 use pathlamp_term::Background;
 use pathlamp_term::mouse::Reporting;
+use pathlamp_term::pictures::Picture;
 use pathlamp_theme::{Style, Theme};
 use ratatui::buffer::{Buffer, CellWidth};
 use ratatui::layout::Rect;
@@ -1484,6 +1485,23 @@ pub struct ViewState {
     pub(crate) choices: crate::format::Choices,
     /// What this turn has done for drawings ([`crate::drawings`]).
     pub(crate) paced: crate::drawings::Paced,
+    /// The rooms of a document, by its id, for the tests: no document has
+    /// pictures of its own yet.
+    rooms: (Option<String>, Vec<Room>),
+}
+
+/// Where a picture stands in the document area: a room of `cols` by `rows`
+/// cells, as many as the picture has. Column 0 is that of the first
+/// character of the text, right of the panes and the gutter, and row 0 the
+/// one under the breadcrumbs; a room may begin before either and end past
+/// the area, as one that is scrolled half out.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Room {
+    pub picture: Picture,
+    pub x: i32,
+    pub y: i32,
+    pub cols: u16,
+    pub rows: u16,
 }
 
 /// How many lines a cursor keeps from the edges of the viewport unless
@@ -1546,6 +1564,7 @@ impl Default for ViewState {
             change_marks: crate::marks::Marks::default(),
             choices: crate::format::Choices::default(),
             paced: crate::drawings::Paced::default(),
+            rooms: (None, Vec::new()),
         }
     }
 }
@@ -1554,6 +1573,27 @@ impl ViewState {
     /// The attached client's size, or `None` when there is no client.
     pub fn size(&self) -> Option<Size> {
         self.size
+    }
+
+    /// Gives the document in the document area `rooms`, in the place of
+    /// those it had. They stand where its text stands, in the place of the
+    /// text in their cells; what is drawn over the text, as the label of a
+    /// hint, is drawn over them. None overlaps another. Another document
+    /// shown there does not have them.
+    #[doc(hidden)]
+    pub fn set_rooms(&mut self, rooms: Vec<Room>) {
+        self.rooms = (self.area.id().map(str::to_owned), rooms);
+    }
+
+    /// The rooms of the document in the document area.
+    #[doc(hidden)]
+    pub fn rooms(&self) -> &[Room] {
+        let (of, rooms) = &self.rooms;
+        if of.as_deref() == self.area.id() {
+            rooms
+        } else {
+            &[]
+        }
     }
 
     /// The view that shows the session's current document, which the
