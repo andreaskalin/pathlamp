@@ -85,16 +85,19 @@ fn lay_out_item(b: &mut Builder<'_>, text: &str, item: &Block, marker: String, t
         text: marker,
         class: "list.marker".to_string(),
     };
-    let text_first = item
-        .children
-        .first()
-        .is_some_and(|c| c.kind == BlockKind::Paragraph);
+    let text_first = item.children.first().is_some_and(|c| {
+        matches!(
+            c.kind,
+            BlockKind::Paragraph | BlockKind::Math { fence: None, .. }
+        )
+    });
     // A frame, a table or a quote is as wide on every row: all of it is
     // indented past the checkbox, not only the first.
     let boxed_first = item.children.first().is_some_and(|c| {
         matches!(
             c.kind,
             BlockKind::Code { .. }
+                | BlockKind::Math { fence: Some(_), .. }
                 | BlockKind::Table { .. }
                 | BlockKind::Quote
                 | BlockKind::Alert { .. }
