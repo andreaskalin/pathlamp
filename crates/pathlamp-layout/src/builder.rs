@@ -54,7 +54,9 @@
 
 use crate::map::{Unit, push_unit};
 use crate::wrap::{Item, hard_wrap_items, wrap_items};
-use crate::{BlockId, CodeLayout, Glyphs, LayoutOptions, Line, Run, TableLayout};
+use crate::{
+    BlockId, CodeLayout, DrawnId, Glyphs, LayoutOptions, Line, PictureRow, Run, TableLayout,
+};
 use pathlamp_model::SpanStyle;
 use pathlamp_text::{
     Pos, Range, TextStore, grapheme_width, graphemes, joins, next_tab_stop, sanitise, width_of,
@@ -327,8 +329,8 @@ pub(crate) struct Builder<'a> {
     pub units: Vec<Vec<Unit>>,
     pub tables: Vec<TableLayout>,
     pub code_blocks: Vec<CodeLayout>,
-    /// The cells every code block laid out has for a drawing between its
-    /// borders ([`crate::code_rooms`]).
+    /// The cells every code block and formula laid out has for a drawing
+    /// ([`crate::code_rooms`]).
     pub code_rooms: Vec<(BlockId, usize)>,
     open: Option<Open>,
     /// The classes and links of the items collected.
@@ -385,9 +387,21 @@ impl<'a> Builder<'a> {
         self.options.block_modes.get(id).copied()
     }
 
-    /// The drawing the options give the code block `id`, if any.
+    /// The rows of the drawing the options give the code block `id`, if any.
     pub fn drawing(&self, id: &str) -> Option<std::sync::Arc<pathlamp_draw::TextDrawing>> {
-        self.options.drawings.get(id).cloned()
+        match self.options.drawings.get(&id.into())? {
+            crate::Drawing::Text(rows) => Some(std::sync::Arc::clone(rows)),
+            crate::Drawing::Picture(_) => None,
+        }
+    }
+
+    /// The size of the room of the picture the options give the block `id`,
+    /// if any.
+    pub fn picture(&self, id: &str) -> Option<crate::PictureSize> {
+        match self.options.drawings.get(&id.into())? {
+            crate::Drawing::Picture(size) => Some(size.bounded()),
+            crate::Drawing::Text(_) => None,
+        }
     }
 
     /// Whether the lines of a source or text document are wrapped
@@ -816,6 +830,7 @@ impl<'a> Builder<'a> {
             source: self.range(start, end.max(start)),
             block: block.to_string(),
             row: None,
+            picture: None,
         });
         self.units.push(all_units);
     }
@@ -833,6 +848,26 @@ impl<'a> Builder<'a> {
         self.line(block, runs, units, start, end);
         if let Some(line) = self.lines.last_mut() {
             line.row = Some(row);
+        }
+    }
+
+    /// Like [`Builder::line`], for row `row` of the room of the picture `of`:
+    /// `blanks` is all of it, its first cell the blank one before the
+    /// picture.
+    pub fn picture_line(
+        &mut self,
+        of: &DrawnId,
+        row: usize,
+        blanks: Run,
+        unit: Unit,
+        (start, end): (usize, usize),
+    ) {
+        self.line(&of.block, vec![blanks], vec![unit], start, end);
+        let first = self.units.last().and_then(|units| units.last());
+        let col = first.map_or(0, |unit| unit.col) + 1;
+        if let Some(line) = self.lines.last_mut() {
+            let of = of.clone();
+            line.picture = Some(PictureRow { of, col, row });
         }
     }
 
@@ -900,6 +935,7 @@ impl<'a> Builder<'a> {
             source: self.range(start, end.max(start)),
             block: block.to_string(),
             row: None,
+            picture: None,
         });
         self.units.push(units);
     }

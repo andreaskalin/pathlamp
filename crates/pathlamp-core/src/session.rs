@@ -474,10 +474,10 @@ impl Session {
         Formats::make_current(&mut self.registry)
     }
 
-    /// The drawings there are of the diagrams of `document`, for a client
-    /// that lays it out at `width` columns with `glyphs`, its text
-    /// `measured` so, and hands them to the layout
-    /// (`LayoutOptions::drawings`). Those that are missing are started as
+    /// The drawings there are of the diagrams and the formulas of
+    /// `document`, for a client that lays it out at `width` columns with
+    /// `glyphs`, its text `measured` so, and hands them to the layout
+    /// (`LayoutOptions::drawings`). Diagrams that are missing are started as
     /// jobs (`doc.draw`), the blocks `on_screen` first; a client asks
     /// again when a job has ended. With them whether one had come since it
     /// asked last, or was started now. None while `view.draw` is false.
@@ -517,7 +517,8 @@ impl Session {
     }
 
     /// Whether it is known that the block `id` of `document` cannot be drawn,
-    /// however wide a client is. Not part of the command API.
+    /// however wide a client is; so it is with a formula that has no
+    /// picture. Not part of the command API.
     #[doc(hidden)]
     pub fn cannot_be_drawn(&self, document: &Document, id: &str) -> bool {
         let slot = self.registry.state::<Drawings>();
@@ -908,6 +909,22 @@ impl Session {
             .state_mut::<Drawings>()
             .expect("the drawing slot is inserted at registration")
             .hold(hook);
+    }
+
+    /// Has the client be one that shows pictures, and gives each formula
+    /// that is a block, by its TeX, the size of its picture, where `of` has
+    /// one: [`drawings`](Session::drawings) has it from the next time it is
+    /// asked. For a test, until the core draws formulas itself; without it
+    /// no formula is drawn. Not part of the command API.
+    #[doc(hidden)]
+    pub fn set_pictures(
+        &mut self,
+        of: impl Fn(&str) -> Option<pathlamp_layout::PictureSize> + Send + Sync + 'static,
+    ) {
+        self.registry
+            .state_mut::<Drawings>()
+            .expect("the drawing slot is inserted at registration")
+            .set_pictures(of);
     }
 
     /// Sets a hook that is called on the worker before each search runs,

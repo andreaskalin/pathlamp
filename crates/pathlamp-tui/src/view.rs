@@ -1554,7 +1554,14 @@ pub struct ViewState {
     /// The rooms of a document, by its id, for the tests: no document has
     /// pictures of its own yet.
     rooms: (Option<String>, Vec<Room>),
+    /// The pictures of the formulas, for the tests: none is drawn yet.
+    pictures: Option<Pictures>,
 }
+
+/// The picture there is of a formula of a document.
+type Pictures = std::sync::Arc<
+    dyn Fn(&pathlamp_core::Document, &pathlamp_layout::DrawnId) -> Option<Picture> + Send + Sync,
+>;
 
 /// Where a picture stands in the document area: a room of `cols` by `rows`
 /// cells, as many as the picture has. Column 0 is that of the first
@@ -1634,6 +1641,7 @@ impl Default for ViewState {
             choices: crate::format::Choices::default(),
             paced: crate::drawings::Paced::default(),
             rooms: (None, Vec::new()),
+            pictures: None,
         }
     }
 }
@@ -1654,7 +1662,29 @@ impl ViewState {
         self.rooms = (self.area.id().map(str::to_owned), rooms);
     }
 
-    /// The rooms of the document in the document area.
+    /// Gives each formula of a document the picture that stands in its room,
+    /// where `of` has one, the same each time it is asked. The size of the
+    /// room is the session's to say (`Session::set_pictures`); the room of a
+    /// formula without a picture is empty.
+    #[doc(hidden)]
+    pub fn set_pictures(
+        &mut self,
+        of: impl Fn(&pathlamp_core::Document, &pathlamp_layout::DrawnId) -> Option<Picture>
+        + Send
+        + Sync
+        + 'static,
+    ) {
+        self.pictures = Some(std::sync::Arc::new(of));
+    }
+
+    /// The picture there is of the drawing `id` of the document in the
+    /// document area.
+    pub(crate) fn picture_of(&self, id: &pathlamp_layout::DrawnId) -> Option<Picture> {
+        self.pictures.as_ref()?(&*self.area.document_shown()?, id)
+    }
+
+    /// The rooms the document in the document area was given
+    /// ([`ViewState::set_rooms`]).
     #[doc(hidden)]
     pub fn rooms(&self) -> &[Room] {
         let (of, rooms) = &self.rooms;
@@ -2290,7 +2320,7 @@ impl ViewState {
         let area = &self.area;
         let ids = had.keys().chain(area.drawings.keys());
         if ids
-            .filter(|id| area.opened.has(id))
+            .filter(|id| area.opened.has(&id.block))
             .any(|id| had.get(id) != area.drawings.get(id))
         {
             self.forget_origin_rows();
@@ -3215,8 +3245,11 @@ fn render_body(view: &ViewState, size: Size) -> Screen {
     };
     crate::pane::draw(view, &mut screen.buffer, rows);
     let text = Rect::new(left, 0, size.width.saturating_sub(left), rows);
-    let shown_rooms = if record.is_none() { view.rooms() } else { &[] };
-    let rooms = Rooms::new(shown_rooms, text);
+    let shown_rooms = match &record {
+        Some(_) => Vec::new(),
+        None => view.rooms_on_screen(rows, text.width.into()),
+    };
+    let rooms = Rooms::new(&shown_rooms, text);
     for y in 0..rows {
         rooms.mark(&mut screen.buffer, (0, 0), y, 0..size.width);
     }

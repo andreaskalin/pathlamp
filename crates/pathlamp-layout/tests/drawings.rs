@@ -58,7 +58,9 @@ fn drawing(rows: &[&str]) -> Arc<TextDrawing> {
 fn with(drawings: &[(&str, &Arc<TextDrawing>)]) -> LayoutOptions {
     let mut options = LayoutOptions::default();
     for (id, drawing) in drawings {
-        options.drawings.insert((*id).into(), Arc::clone(drawing));
+        options
+            .drawings
+            .insert((*id).into(), Arc::clone(drawing).into());
     }
     options
 }
@@ -326,7 +328,7 @@ proptest! {
                 2 => &wide,
                 _ => &small(),
             };
-            options.drawings.insert(id.clone(), Arc::clone(drawing));
+            options.drawings.insert(id.clone().into(), Arc::clone(drawing).into());
             drawn += drawing.rows.len();
         }
         let l = lay(&d, width, &options);

@@ -51,7 +51,7 @@ pane, press Ctrl-Z and quit, and nothing is left on the screen.
 * [x] [TeX has its colours](milestone-6-diagrams-maths-images/tex-colours.md) — 3 pts
 * [x] [TeX has its colours in `render` too](milestone-6-diagrams-maths-images/tex-colours-in-render.md) — 1 pts
 * [x] [The viewer can put a picture on the screen](milestone-6-diagrams-maths-images/pictures-in-the-viewer.md) — 5 pts
-* [ ] [A picture has its room in the document](milestone-6-diagrams-maths-images/room-for-pictures.md) — 5 pts
+* [x] [A picture has its room in the document](milestone-6-diagrams-maths-images/room-for-pictures.md) — 5 pts
 * [x] [A formula becomes an SVG](milestone-6-diagrams-maths-images/formula-svg.md) — 6 pts
 * [ ] [Formulas become bitmaps, off the main loop](milestone-6-diagrams-maths-images/formula-bitmaps.md) — 4 pts
 * [ ] [Block formulas are drawn](milestone-6-diagrams-maths-images/mathematics.md) — 4 pts

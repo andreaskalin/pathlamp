@@ -41,7 +41,7 @@ pub use commands::{
     typed_fault,
 };
 pub use config_files::{ConfigIssue, ConfigLoad};
-pub use draw::is_diagram_of as is_diagram;
+pub use draw::{Drawable, drawable};
 pub use format::{Format, Formats};
 pub use pathlamp_command as command;
 pub use pathlamp_fs::{Change, ChangeKind, LeftOut, Read, Stamp};

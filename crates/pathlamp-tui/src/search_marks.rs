@@ -150,7 +150,8 @@ pub(crate) fn paint(view: &ViewState, buffer: &mut Buffer, left: u16, rows: u16)
 /// source for which `wanted` holds, where the document starts at column
 /// `left` of `buffer`, `rows` rows from row 0. The cells are the ones on
 /// screen: a line scrolled sideways keeps its frozen cells in place and
-/// a cell scrolled out is not visited.
+/// a cell scrolled out is not visited, and neither is one of a picture
+/// ([`crate::rooms`]).
 pub(crate) fn paint_cells(
     view: &ViewState,
     buffer: &mut Buffer,
@@ -195,6 +196,7 @@ pub(crate) fn paint_source<T>(
             };
             if let Some(found) = found(index, offset)
                 && let Some(target) = buffer.cell_mut((x, y))
+                && !crate::rooms::is_marked(target)
             {
                 apply(target, found);
             }

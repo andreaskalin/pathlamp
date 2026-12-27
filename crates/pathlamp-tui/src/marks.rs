@@ -305,6 +305,7 @@ mod tests {
             },
             block: String::new(),
             row: None,
+            picture: None,
         }
     }
 

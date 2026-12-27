@@ -1,6 +1,6 @@
 # Notes of milestone 6: diagrams, mathematics and images
 
-## Where the work is (2026-12-27, 21:41 UTC)
+## Where the work is (2026-12-27, 22:54 UTC)
 
 Written so that a fresh session can go on from here.
 
@@ -42,10 +42,12 @@ while `some avg60` in /proc/pressure/memory is 5 or more. It belongs in every br
 **Merged 2026-12-27, 21:09 UTC: formula-svg** (`ci` 12,978 passed). The guard is an allowlist and held in two fuzz runs. If it ever fails: draw in a process of its own with limits on memory and time (a contract change).
 Fuzz programs: `untracked/tools/formula-fuzz`.
 
-**In review: room-for-pictures**, `../pathlamp-wt/room-for-pictures` (main of 21:35 UTC in it): code read, `red` 6 of 6, the wide test run 3,306 passed; an opus review with random walks runs (brief room-for-pictures-review). Then mends, full `ci`, merge, tick. No stress run: it
-changes no loop and no thread.
+**Merged 2026-12-27, 22:48 UTC: room-for-pictures** (`ci` 13,096 passed). The review's probes: `untracked/review-probes-rooms`.
 
-**In work: formula-bitmaps**, `../pathlamp-wt/formula-bitmaps`, on top of room-for-pictures: the contract is written, the test writer at work (brief formula-bitmaps-tests). Merge room-for-pictures' mends into it. Then mathematics.
+**In review: formula-bitmaps**, `../pathlamp-wt/formula-bitmaps`: built, its code read, `red` 10 of 10; an opus review runs (brief formula-bitmaps-review). From its reading, to be mended: a colour name that neither mathra nor `usvg` knows
+(`NavyBlue`) is painted black, so it gets the ink instead; a made-smaller picture that is on the screen may be dropped; `job.cancel` gives up formulas for good. Then `main` merged in, full `ci`, a stress run (jobs and threads), merge.
+
+**In work: mathematics**, `../pathlamp-wt/mathematics`, on top of formula-bitmaps: the contract is written, the test writer at work (brief mathematics-tests). Merge formula-bitmaps' mends into it.
 
 **What waits for others:** `main` is pushed only after 0.2.1 is published, which waits for Andreas (through the
 orchestrating session), and has git-waits-on-a-pipe and deep-line-costs-little in it now. The report to
