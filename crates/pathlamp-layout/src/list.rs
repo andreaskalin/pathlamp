@@ -21,10 +21,9 @@
 //! * A marker is one unit of class `list.marker`, its trailing space
 //!   included. A task item adds a checkbox after it, of class
 //!   `list.task.done` or `list.task.todo`: `☑`/`☐` under `Unicode`,
-//!   `[x]`/`[ ]` otherwise. A wrapped first paragraph lines up under its
-//!   text, after the checkbox; other blocks of the item line up under
-//!   the marker's end. A code block, table, quote or alert that is the
-//!   item's first block starts past the checkbox on all its rows.
+//!   `[x]`/`[ ]` otherwise. A paragraph, code block, table, quote or alert
+//!   that is the item's first block starts past the checkbox on all its
+//!   rows; other blocks of the item line up under the marker's end.
 //! * Indentation is a `prefix` unit. Markers and indentation map to no
 //!   source offset.
 //!
@@ -35,7 +34,7 @@
 //! one place that decides, to be swapped for the shared spacing rules.
 
 use crate::builder::{Builder, Prefix};
-use crate::{Glyphs, lay_out_block, paragraph, spacing};
+use crate::{Glyphs, lay_out_block, spacing};
 use pathlamp_model::{Block, BlockKind};
 use pathlamp_text::width_of;
 
@@ -85,19 +84,13 @@ fn lay_out_item(b: &mut Builder<'_>, text: &str, item: &Block, marker: String, t
         text: marker,
         class: "list.marker".to_string(),
     };
-    let text_first = item.children.first().is_some_and(|c| {
-        matches!(
-            c.kind,
-            BlockKind::Paragraph | BlockKind::Math { fence: None, .. }
-        )
-    });
-    // A frame, a table or a quote is as wide on every row: all of it is
-    // indented past the checkbox, not only the first.
+    // These have all of their rows past the checkbox, not only the first.
     let boxed_first = item.children.first().is_some_and(|c| {
         matches!(
             c.kind,
-            BlockKind::Code { .. }
-                | BlockKind::Math { fence: Some(_), .. }
+            BlockKind::Paragraph
+                | BlockKind::Code { .. }
+                | BlockKind::Math { .. }
                 | BlockKind::Table { .. }
                 | BlockKind::Quote
                 | BlockKind::Alert { .. }
@@ -105,7 +98,7 @@ fn lay_out_item(b: &mut Builder<'_>, text: &str, item: &Block, marker: String, t
     });
     // Else the checkbox goes in the lead with the marker.
     match &checkbox {
-        Some(c) if !text_first && !boxed_first => b.set_lead(vec![marker, c.clone()]),
+        Some(c) if !boxed_first => b.set_lead(vec![marker, c.clone()]),
         _ => b.set_lead(vec![marker]),
     }
     for (j, child) in item.children.iter().enumerate() {
@@ -113,19 +106,14 @@ fn lay_out_item(b: &mut Builder<'_>, text: &str, item: &Block, marker: String, t
             blank(b, tight, &item.id, &item.children[j - 1], child);
         }
         match (&checkbox, j) {
-            (Some(c), 0) if text_first => {
-                let indent = Prefix {
-                    text: " ".repeat(width_of(&c.text, options)),
-                    class: "prefix".to_string(),
-                };
-                paragraph::lay_out_prefixed(b, text, child, std::slice::from_ref(c), &[indent]);
-            }
             (Some(c), 0) if boxed_first => {
                 b.push_context(Prefix {
                     text: " ".repeat(width_of(&c.text, options)),
                     class: "prefix".to_string(),
                 });
                 b.set_lead(vec![c.clone()]);
+                // It says more than a marker or a bar.
+                b.keep_innermost();
                 lay_out_block(b, text, child);
                 b.flush_lead(&item.id, item.source.start.offset);
                 b.pop_context();

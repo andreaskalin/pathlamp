@@ -8,70 +8,44 @@
 //! characters for such white space, each as long as what it stands for, and
 //! they are put back in what it reads.
 
+use crate::stand_ins::{Free, StandIns};
 use std::collections::HashSet;
 use std::ops::{Range, RangeInclusive};
 
-/// What stands for the white space at the edges of the labels.
-#[derive(Default)]
-pub(crate) struct StandIns(Vec<(char, char)>);
-
-impl StandIns {
-    /// `text` as comrak can read it, byte for byte, and what stands in it for
-    /// what; `None` if no footnote's definition has such a label.
-    ///
-    /// Without such a definition no reference goes wrong either. The
-    /// references to one get the stand-ins too, so that they refer to it as
-    /// before. All other white space stays, since it is white space to
-    /// emphasis.
-    pub(crate) fn read(text: &str) -> Option<(String, StandIns)> {
-        if !text.contains(OPEN) {
-            return None;
-        }
-        let mut labels = odd_definitions(text);
-        if labels.is_empty() {
-            return None;
-        }
-        let names: HashSet<String> = labels.iter().map(|l| name(&text[l.clone()])).collect();
-        labels.extend(references(text).filter(|l| names.contains(&name(&text[l.clone()]))));
-        let mut odd: Vec<usize> = labels
-            .into_iter()
-            .flat_map(|label| odd_edges(text, label))
-            .collect();
-        odd.sort_unstable();
-        odd.dedup();
-
-        let mut stand_ins = StandIns::default();
-        let mut free = Free::beside(text);
-        let mut read = String::with_capacity(text.len());
-        for at in odd {
-            read.push_str(&text[read.len()..at]);
-            let space = text[at..].chars().next()?;
-            read.push(stand_ins.of(space, &mut free)?);
-        }
-        read.push_str(&text[read.len()..]);
-        Some((read, stand_ins))
+/// `text` as comrak can read it, byte for byte, and what stands in it for
+/// what; `None` if no footnote's definition has such a label.
+///
+/// Without such a definition no reference goes wrong either. The
+/// references to one get the stand-ins too, so that they refer to it as
+/// before. All other white space stays, since it is white space to
+/// emphasis.
+pub(crate) fn read(text: &str) -> Option<(String, StandIns)> {
+    if !text.contains(OPEN) {
+        return None;
     }
-
-    /// What stands for `space`.
-    fn of(&mut self, space: char, free: &mut Free) -> Option<char> {
-        if let Some((stand_in, _)) = self.0.iter().find(|(_, written)| *written == space) {
-            return Some(*stand_in);
-        }
-        let stand_in = free.next(space.len_utf8())?;
-        self.0.push((stand_in, space));
-        Some(stand_in)
+    let mut labels = odd_definitions(text);
+    if labels.is_empty() {
+        return None;
     }
+    let names: HashSet<String> = labels.iter().map(|l| name(&text[l.clone()])).collect();
+    labels.extend(references(text).filter(|l| names.contains(&name(&text[l.clone()]))));
+    let mut odd: Vec<usize> = labels
+        .into_iter()
+        .flat_map(|label| odd_edges(text, label))
+        .collect();
+    odd.sort_unstable();
+    odd.dedup();
 
-    /// Puts back in `text` what is written.
-    pub(crate) fn put_back(&self, text: String) -> String {
-        if self.0.is_empty() {
-            return text;
-        }
-        let written = |c| self.0.iter().find(|(stand_in, _)| *stand_in == c);
-        text.chars()
-            .map(|c| written(c).map_or(c, |(_, space)| *space))
-            .collect()
+    let mut stand_ins = StandIns::default();
+    let mut free = Free::beside(text);
+    let mut read = String::with_capacity(text.len());
+    for at in odd {
+        read.push_str(&text[read.len()..at]);
+        let space = text[at..].chars().next()?;
+        read.push(stand_ins.of(space, unusual(space.len_utf8())?, &mut free)?);
     }
+    read.push_str(&text[read.len()..]);
+    Some((read, stand_ins))
 }
 
 const OPEN: &str = "[^";
@@ -160,33 +134,10 @@ const UNUSUAL: [RangeInclusive<char>; 3] = [
     '\u{e000}'..='\u{f8ff}',
 ];
 
-/// The unusual characters that can still be taken.
-struct Free {
-    taken: HashSet<char>,
-}
-
-impl Free {
-    /// Those that `text` does not have, not as an entity either.
-    fn beside(text: &str) -> Free {
-        let entities = text.split("&#").skip(1).filter_map(|entity| {
-            let (digits, radix) = match entity.strip_prefix(['x', 'X']) {
-                Some(digits) => (digits, 16),
-                None => (entity, 10),
-            };
-            let end = digits.find(|c: char| !c.is_digit(radix));
-            let code = u32::from_str_radix(&digits[..end.unwrap_or(digits.len())], radix);
-            code.ok().and_then(char::from_u32)
-        });
-        Free {
-            taken: text.chars().chain(entities).collect(),
-        }
-    }
-
-    /// One of `len` bytes, taken now.
-    fn next(&mut self, len: usize) -> Option<char> {
-        let mut unusual = UNUSUAL.get(len - 1)?.clone();
-        unusual.find(|&c| !c.is_whitespace() && self.taken.insert(c))
-    }
+/// Those of `len` bytes.
+fn unusual(len: usize) -> Option<impl Iterator<Item = char>> {
+    let unusual = UNUSUAL.get(len - 1)?.clone();
+    Some(unusual.filter(|c| !c.is_whitespace()))
 }
 
 #[cfg(test)]
@@ -211,7 +162,7 @@ mod tests {
                 3,
             ),
         ] {
-            let (read, stand_ins) = StandIns::read(md).expect(md);
+            let (read, stand_ins) = read(md).expect(md);
             assert_eq!(read.len(), md.len(), "{md:?}");
             let other = read.char_indices().zip(md.char_indices());
             let other: Vec<_> = other.filter(|(read, written)| read != written).collect();
@@ -235,20 +186,20 @@ mod tests {
             "a\n>>[^b]:[^c]: ",
         ] {
             let md = format!("{before}[^\u{a0}k]: b");
-            assert!(StandIns::read(&md).is_some(), "{md:?}");
+            assert!(read(&md).is_some(), "{md:?}");
         }
         for before in [
             "a", "a ", "`", "> a ", "| ", "\\", "[^b] ", "[^b c]: ", "[^", "*", "1.", "> -",
         ] {
             let md = format!("{before}[^\u{a0}k]: b");
-            assert!(StandIns::read(&md).is_none(), "{md:?}");
+            assert!(read(&md).is_none(), "{md:?}");
         }
     }
 
     #[test]
     fn a_stand_in_is_not_in_the_text_not_as_an_entity_either() {
         let md = "\u{1}&#2;&#x0003;&#X4;&#0005;&#x6 &#x;&#99999999999;\n[^\u{c}\u{a0}]:\u{80}&#129;\u{7}";
-        let (read, stand_ins) = StandIns::read(md).unwrap();
+        let (read, stand_ins) = read(md).unwrap();
         assert!(read.contains("[^\u{8}\u{82}]:"), "{read:?}");
         assert_eq!(stand_ins.put_back(read), md);
     }
@@ -257,6 +208,6 @@ mod tests {
     #[test]
     fn a_text_with_every_unusual_character_is_left_as_it_is() {
         let all: String = UNUSUAL[0].clone().collect();
-        assert!(StandIns::read(&format!("{all}[^\u{c}]:")).is_none());
+        assert!(read(&format!("{all}[^\u{c}]:")).is_none());
     }
 }

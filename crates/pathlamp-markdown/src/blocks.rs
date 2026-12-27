@@ -10,8 +10,8 @@ use pathlamp_model::{AlertKind, Alignment, Block, BlockKind, Span};
 use pathlamp_text::{Pos, PosSpec, Range, TextStore, WidthOptions, byte_order_mark_len, width_of};
 
 use crate::formulas::{self, Formulas, Leaves};
-use crate::labels::StandIns;
-use crate::{MAX_DEPTH, options};
+use crate::stand_ins::StandIns;
+use crate::{MAX_DEPTH, labels, limit, options};
 
 /// What [`blocks`] found: the block tree and the front matter range.
 pub(crate) struct Parsed {
@@ -43,6 +43,16 @@ pub(crate) fn blocks(text: &TextStore) -> Parsed {
             end: ctx.pos(matter.end),
         }),
     };
+    let from = front_matter.as_ref().map_or(0, |matter| matter.end);
+    let marks = limit::past(&input, from);
+    if !marks.is_empty() {
+        if limit::hide(&input, &marks, &mut ctx.stand_ins).is_none() {
+            let blocks = vec![ctx.as_code(from)];
+            return parsed(&ctx, blocks);
+        }
+        ctx.stand_ins.put_in(&mut input, &marks);
+        ctx.stand_ins.put_in(ctx.read.to_mut(), &marks);
+    }
     let arena = Arena::new();
     let root = comrak::parse_document(&arena, &input, &options());
     if input.contains('$') {
@@ -53,7 +63,8 @@ pub(crate) fn blocks(text: &TextStore) -> Parsed {
         if ctx.formulas.all.is_empty() {
             break;
         }
-        let drawn = formulas::draw(&input, &ctx.formulas.all);
+        let mut drawn = formulas::draw(&input, &ctx.formulas.all);
+        ctx.stand_ins.put_in(&mut drawn, &marks);
         let arena = Arena::new();
         let root = comrak::parse_document(&arena, &drawn, &options());
         ctx.read = drawn.into();
@@ -276,11 +287,12 @@ fn stand_for_pairs(s: &str, paired: char) -> String {
 pub(crate) struct Ctx<'t> {
     pub(crate) text: &'t TextStore,
     /// The text as comrak reads it, byte for byte: a NUL is a space, a
-    /// `\\|` is `paired`, and some labels have `stand_ins`.
+    /// `\\|` is `paired`, and some labels and marks have `stand_ins`.
     pub(crate) read: Cow<'t, str>,
     /// What stands for a `\\|` in `read` (see [`stand_in`]).
     pub(crate) paired: Option<char>,
-    /// What stands for white space in the labels of footnotes in `read`.
+    /// What stands in `read` for white space in the labels of footnotes, and
+    /// for the marks past a limit.
     pub(crate) stand_ins: StandIns,
     /// The formulas within text, in order; `read` has their images.
     pub(crate) formulas: Formulas,
@@ -295,7 +307,7 @@ impl<'t> Ctx<'t> {
             read = read.replace('\0', " ").into();
         }
         let mut stand_ins = StandIns::default();
-        if let Some(labelled) = StandIns::read(&read) {
+        if let Some(labelled) = labels::read(&read) {
             (read, stand_ins) = (labelled.0.into(), labelled.1);
         }
         let paired = stand_in(&read);
@@ -314,6 +326,25 @@ impl<'t> Ctx<'t> {
                 col: 1,
             }),
         }
+    }
+
+    /// The text from the byte `from` on as one block of code, which has all that
+    /// is written: for one that comrak cannot be given, as it has every
+    /// character that could stand for a mark.
+    fn as_code(&self, from: usize) -> Block {
+        let text = self.text.text();
+        let from = from.max(byte_order_mark_len(text));
+        let written = &text[from..];
+        let start = from + written.len() - written.trim_start_matches(['\n', '\r']).len();
+        let source = Range {
+            start: self.pos(start),
+            end: self.pos(text.trim_end().len()),
+        };
+        let kind = BlockKind::Code {
+            lang: None,
+            fence: None,
+        };
+        Block::new(kind, source)
     }
 
     /// `text`, which comrak has read the escapes in, with what a `\\|` is.
@@ -712,6 +743,29 @@ mod tests {
         assert_eq!(header, [vec!["h ", "*b*"], vec!["i"]]);
         let body: Vec<_> = table.rows[1].iter().map(sources).collect();
         assert_eq!(body, [["*c*"], ["d"]]);
+    }
+
+    /// Nothing is left to stand for a mark.
+    #[test]
+    fn a_text_with_every_stand_in_is_one_block_of_code_with_all_of_it() {
+        let is_other = |b: &u8| !b.is_ascii_alphanumeric() && !b"\n\r".contains(b);
+        let all: String = (1..=127).filter(is_other).map(char::from).collect();
+        for start in ["", "\u{feff}", "---\nt: v\n---\n"] {
+            let code = format!("{}a{all}b\n\n# c", ">".repeat(17));
+            let md = format!("{start}{code}\n\n");
+            let parsed = blocks(&TextStore::from_bytes(md.as_bytes()));
+            let [block] = &parsed.blocks[..] else {
+                panic!("{} blocks", parsed.blocks.len());
+            };
+            let kind = BlockKind::Code {
+                lang: None,
+                fence: None,
+            };
+            assert_eq!(block.kind, kind);
+            let source = block.source.start.offset..block.source.end.offset;
+            assert_eq!(md[source], code);
+            assert_eq!(parsed.front_matter.is_some(), start.starts_with('-'));
+        }
     }
 
     /// The character boundary at or before `at`, taken into the text.

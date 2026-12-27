@@ -264,15 +264,15 @@ pub(crate) struct Formulas {
 
 impl Formulas {
     /// The formulas in the text of the blocks below `root`. `s` is what the
-    /// parser has read. It is read here without the stand-ins of labels, which
-    /// are as long as what they stand for.
+    /// parser has read. It is read here without the stand-ins of labels and
+    /// marks, which are as long as what they stand for.
     pub(crate) fn find(ctx: &Ctx<'_>, s: &str, root: Node<'_>) -> Formulas {
         let mut out = Formulas::default();
         let Some(stand_in) = stand_in(s) else {
             return out;
         };
         out.stand_in = stand_in;
-        // White space in a label is what it is to a formula.
+        // White space in a label and a mark are what they are to a formula.
         let s = &ctx.stand_ins.put_back(s.to_string());
         let mut labels = None;
         for node in root.descendants() {
@@ -540,7 +540,8 @@ impl Text {
             if i > 0 {
                 out.text.push('\n');
                 let around = around.get_or_insert_with(|| containers(node));
-                from += text_start(&s.as_bytes()[from..to], around).1;
+                // A mark that is hidden from the parser is none of theirs.
+                from += text_start(&ctx.read.as_bytes()[from..to], around).1;
             }
             out.push(s, from..to, has_bars);
         }
@@ -805,7 +806,8 @@ impl Labels {
         for node in root.descendants() {
             match &node.data().value {
                 NodeValue::LinkReferenceDefinition(link) => {
-                    out.links.insert(folded(&link.label));
+                    let label = ctx.stand_ins.put_back(link.label.to_string());
+                    out.links.insert(folded(&label));
                 }
                 NodeValue::FootnoteDefinition(note) => {
                     let name = ctx.stand_ins.put_back(note.name.clone());
@@ -1487,6 +1489,52 @@ mod tests {
             TextStore::from_bytes(format!("a{entities} $x$").as_bytes()),
         );
         assert_eq!(text_and_tex(&doc.blocks).1, ["x"]);
+    }
+
+    /// The innermost of the last blocks of `md`.
+    fn innermost(md: &str) -> Block {
+        let doc = crate::parse("t.md", TextStore::from_bytes(md.as_bytes()));
+        let mut blocks = doc.blocks;
+        loop {
+            let last = blocks.pop().expect("a block");
+            if last.children.is_empty() {
+                return last;
+            }
+            blocks = last.children;
+        }
+    }
+
+    /// The second line has as many marks as there are quotes, but more indent
+    /// between them, so that it is past the limit of levels at the ninth: that
+    /// and the tenth are of the formula, and none is a quote's.
+    #[test]
+    fn a_mark_past_the_limit_is_in_the_formula_also_where_a_quote_is_open() {
+        let list: String = (0..17)
+            .map(|i| format!("{}- a\n\n", "    ".repeat(i)))
+            .collect();
+        let start = " ".repeat(66);
+        let first = format!("{list}{start}{}a $b\n", "> ".repeat(15));
+        let md = format!("{first}{start}{}c$ d\n", ">   ".repeat(10));
+        let block = innermost(&md);
+        let spans: Vec<_> = block.spans.iter().map(|span| span.kind).collect();
+        assert_eq!(spans, [SpanKind::Text, SpanKind::Math, SpanKind::Text]);
+        let tex = block.spans[1].tex.as_deref();
+        assert_eq!(tex, Some("b\n>   >   c"));
+    }
+
+    /// The dollar signs in the label of a link are the label's.
+    #[test]
+    fn a_mark_past_the_limit_can_be_in_the_label_of_a_link() {
+        let deep = ">".repeat(16);
+        let label = format!("[$x$ c\n{deep}> d]");
+        let md = format!("{deep}{label}: /u\n{deep}\n{deep}{label}\n");
+        let [link] = &innermost(&md).spans[..] else {
+            panic!("other spans than a link");
+        };
+        assert_eq!(
+            link.link.as_ref().map(|link| link.target.as_str()),
+            Some("/u")
+        );
     }
 
     proptest! {
