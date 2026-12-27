@@ -6,7 +6,7 @@ use std::collections::BTreeSet;
 use pathlamp_tui::Size;
 use serde_json::json;
 
-use crate::viewer::{SMALL, Setup, TOLD, Viewer, look, many, right, whole};
+use crate::viewer::{SMALL, Setup, TOLD, Viewer, look, many, numbered, right, whole};
 
 /// Has the height of a screen that shows some formulas of many.
 const LOW: Size = Size {
@@ -99,4 +99,32 @@ fn a_turn_asks_for_the_bitmaps_on_the_screen_only() {
         // Twice in a turn is still none for what is not seen.
         assert!(asked <= 3 * (shown + 1), "{asked} for {shown}, {method}");
     }
+}
+
+/// The session does not keep every bitmap, but the size of every room. The
+/// job whose end brings the bitmaps here changes no size: it is of a formula
+/// that cannot be drawn, far from the screen.
+#[test]
+fn a_room_without_a_bitmap_is_empty_and_has_its_picture_when_there_is_news() {
+    let mut viewer = Viewer::drawn(&many(30), Setup::default());
+    viewer.gate.shut();
+    viewer.reload(&format!("{}$$\n\\nosuch\n$$\n", many(30)));
+    assert!(viewer.is_drawing(), "the premise");
+    viewer.view.session_mut().withhold_bitmaps(true);
+    // One that was not on the screen yet.
+    let line = 14 * 6 + 1;
+    viewer.run("view.goto", json!({"target": "line", "value": line}));
+    let rows = viewer.rows();
+    assert_eq!(rows[1], "Above15.", "the premise");
+    assert_eq!(viewer.shown(), []);
+    assert!(!viewer.has_source("frac"), "{rows:#?}");
+    let bitmap = right(&numbered(15), look(SMALL, TOLD));
+    let next = 3 + usize::from(bitmap.rows) + 1;
+    assert_eq!(rows[next], "Above16.", "the room is as large: {rows:#?}");
+    viewer.view.session_mut().withhold_bitmaps(false);
+    viewer.gate.open();
+    viewer.turn_until(|viewer| !viewer.shown().is_empty());
+    let shown = viewer.shown();
+    assert!(shown.contains(&whole(&bitmap, 1, 3)), "{shown:?}");
+    assert_eq!(viewer.rows(), rows, "nothing moved");
 }
