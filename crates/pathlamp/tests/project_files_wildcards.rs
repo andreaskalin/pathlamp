@@ -98,8 +98,9 @@ fn a_file_of_ranges_does_not_take_the_memory() {
         project.write(&name, "fn main() {}\n");
     }
     project.write("project/.gitignore", &ranges());
-    let (found, ended) = finder(&project);
-    assert_eq!(found.len(), 200);
+    let args = ["run", "--wait", "search.files", "pattern=", "limit=1000"];
+    let ended = project.pathlamp(&args, "");
+    assert_eq!(paths_in(&ended.result()["matches"]).len(), 200);
     ended.assert_names_once(&project.root.join(".gitignore"));
 }
 
