@@ -9,7 +9,9 @@
 //! signals; not on Windows) is turned into a `session.close` command,
 //! like one received over the socket. Then the
 //! socket stops accepting, the responses still owed are written, the
-//! socket file is removed and the process exits 0.
+//! socket file is removed and the process exits 0. SIGHUP and SIGINT end
+//! the process themselves; only the gits that still run are ended before
+//! that.
 
 use std::io;
 use std::str::FromStr;
@@ -21,6 +23,7 @@ use pathlamp_core::runtime::Event as LoopEvent;
 use pathlamp_core::{RenameError, Renamer, Session};
 use pathlamp_platform::dirs;
 use pathlamp_platform::signals::{self, Signal};
+use pathlamp_platform::spawn::end_listed;
 use pathlamp_rpc::{Error as SocketError, Handle, Server, Sink, default_name, socket_path};
 use pathlamp_term::{Overrides, detect};
 use pathlamp_tui::{Client, EventLoop, Size};
@@ -53,6 +56,9 @@ pub fn run(session_name: Option<String>, size: Size) -> io::Result<i32> {
         Ok(signals) => signals,
         Err(error) => return fail(&error),
     };
+    if let Err(error) = signals::before_an_end_by(&[Signal::Hup, Signal::Int], end_listed) {
+        return fail(&error);
+    }
     let caps = detect(&|_| None, &Overrides::default()).caps;
     let mut session = term_commands::loop_session();
     crate::tell_left_out(&mut session);

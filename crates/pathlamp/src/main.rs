@@ -12,6 +12,8 @@ use pathlamp_core::Session;
 use pathlamp_core::jobs::handle_job;
 use pathlamp_core::wire::{encode, handle_line};
 use pathlamp_layout::Glyphs;
+use pathlamp_platform::signals::{Signal, before_an_end_by};
+use pathlamp_platform::spawn::end_listed;
 use pathlamp_rpc::lines::{Line, read_bounded_line, request_too_large_response};
 use pathlamp_term::{Background, ColorMode, GlyphSet, Overrides, lifecycle};
 use pathlamp_text::sanitise;
@@ -382,7 +384,19 @@ fn generate_file(kind: &str) -> ExitCode {
     exit_code(io::stdout().write_all(&text).map(|()| 0))
 }
 
+/// Ends the gits that still run when it is dropped, however pathlamp comes
+/// to its end; a signal that ends it does the same ([`run`],
+/// [`serve::run`], [`viewer::run`]).
+struct EndGits;
+
+impl Drop for EndGits {
+    fn drop(&mut self) {
+        end_listed();
+    }
+}
+
 fn main() -> ExitCode {
+    let _end_gits = EndGits;
     lifecycle::caught_panics(pathlamp_markdown::is_parsing);
     #[cfg(debug_assertions)]
     if let Some(code) = debug_hooks::run() {
@@ -659,6 +673,8 @@ pub fn tell_left_out(session: &mut Session) {
 }
 
 fn run(args: RunArgs) -> io::Result<i32> {
+    // Its caller sees it ended by the signal itself, as without this.
+    before_an_end_by(&[Signal::Int, Signal::Term, Signal::Hup], end_listed)?;
     if args.batch {
         if args.command.is_some() || args.json.is_some() || args.raw {
             return usage("--batch takes no command, parameters, --json or --raw");
