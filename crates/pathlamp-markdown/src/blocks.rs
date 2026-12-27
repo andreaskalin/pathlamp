@@ -229,21 +229,6 @@ fn widths_len(node: Node<'_>) -> usize {
     }
 }
 
-/// The unwrapped display width of the widest cell per column.
-fn natural_widths(rows: &[Vec<Vec<Span>>], columns: usize) -> Vec<usize> {
-    let mut widths = vec![0; columns];
-    for row in rows {
-        for (w, cell) in widths.iter_mut().zip(row) {
-            *w = (*w).max(width_of(&plain_text(cell), WidthOptions::default()));
-        }
-    }
-    widths
-}
-
-fn plain_text(spans: &[Span]) -> String {
-    spans
-        .iter()
-        .map(|s| {
 /// The most cells without text at the ends of a table's rows, for each byte
 /// of the table, that its rows are filled up with. A header of very many
 /// columns over very many rows `|x` is a small file that misses their
@@ -261,6 +246,21 @@ fn written_cells(node: Node<'_>) -> usize {
         .map_or(1, |(i, _)| i + 1)
 }
 
+/// The unwrapped display width of the widest cell per column.
+fn natural_widths(rows: &[Vec<Vec<Span>>], columns: usize) -> Vec<usize> {
+    let mut widths = vec![0; columns];
+    for row in rows {
+        for (w, cell) in widths.iter_mut().zip(row) {
+            *w = (*w).max(width_of(&plain_text(cell), WidthOptions::default()));
+        }
+    }
+    widths
+}
+
+fn plain_text(spans: &[Span]) -> String {
+    spans
+        .iter()
+        .map(|s| {
             if s.children.is_empty() {
                 s.text.clone()
             } else {
@@ -492,6 +492,7 @@ impl<'t> Ctx<'t> {
             .map(|(node, cells)| {
                 let row = self.row(node, table, &around);
                 node.children()
+                    .take(cells)
                     .enumerate()
                     .map(|(i, cell)| self.cell(cell, &row, i))
                     .collect()
@@ -531,7 +532,6 @@ impl<'t> Ctx<'t> {
             return Vec::new();
         };
         let within = Range {
-                    .take(cells)
             start: self.pos(start),
             end: self.pos(row.cells.get(i + 1).map_or(row.end, |next| next.start)),
         };
