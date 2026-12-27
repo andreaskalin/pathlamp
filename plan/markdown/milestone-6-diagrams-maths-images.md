@@ -52,7 +52,7 @@ pane, press Ctrl-Z and quit, and nothing is left on the screen.
 * [x] [TeX has its colours in `render` too](milestone-6-diagrams-maths-images/tex-colours-in-render.md) — 1 pts
 * [x] [The viewer can put a picture on the screen](milestone-6-diagrams-maths-images/pictures-in-the-viewer.md) — 5 pts
 * [ ] [A picture has its room in the document](milestone-6-diagrams-maths-images/room-for-pictures.md) — 5 pts
-* [ ] [A formula becomes an SVG](milestone-6-diagrams-maths-images/formula-svg.md) — 4 pts
+* [ ] [A formula becomes an SVG](milestone-6-diagrams-maths-images/formula-svg.md) — 6 pts
 * [ ] [Formulas become bitmaps, off the main loop](milestone-6-diagrams-maths-images/formula-bitmaps.md) — 4 pts
 * [ ] [Block formulas are drawn](milestone-6-diagrams-maths-images/mathematics.md) — 4 pts
 * [ ] [A formula on lines of its own in a paragraph is drawn](milestone-6-diagrams-maths-images/formula-in-a-paragraph.md) — 3 pts
@@ -60,4 +60,4 @@ pane, press Ctrl-Z and quit, and nothing is left on the screen.
 * [ ] [Images are shown where the terminal can](milestone-6-diagrams-maths-images/images-in-the-terminal.md) — 5 pts
 * [ ] [Mermaid diagrams are drawn as pictures where the terminal can](milestone-6-diagrams-maths-images/mermaid-as-pictures.md) — 8 pts
 
-Total: 93 pts
+Total: 95 pts
