@@ -99,7 +99,7 @@ fn markup(s: &[u8], unclosed: &mut Unclosed) -> Option<usize> {
             None
         };
     }
-    let name = 1 + run(&s[1..], |b| b.is_ascii_alphabetic());
+    let name = 1 + run(&s[1..], |b| b.is_ascii_uppercase());
     if name == 1 || blanks(&s[name..]) == 0 {
         return None;
     }
@@ -323,6 +323,7 @@ mod tests {
             ("a<!-- > -->c", Some(11)),
             ("a<?x > ?>c", Some(9)),
             ("a<!X y>c", Some(7)),
+            ("a<!x y>c", None),
             ("a<![CDATA[>]]>c", Some(14)),
             ("a<b c", None),
             ("a< b>", None),
@@ -372,7 +373,7 @@ mod tests {
         fn an_angle_bracket_is_read_as_comrak_reads_it(
             pieces in prop::collection::vec(prop::sample::select(&[
                 "b", "B1", " ", " ", "\t", "/", ">", ">", "=", "\"", "'", "!", "!--", "--",
-                "-", "?", "[CDATA[", "]", "]]>", "-->", "?>", "http:", "x@y", ".z", "é",
+                "-", "?", "[CDATA[", "[cData[", "]", "]]>", "-->", "?>", "http:", "x@y", ".z", "é",
                 "$", "_", ":", "\\", "<", "`",
             ][..]), 0..10),
         ) {
