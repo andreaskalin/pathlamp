@@ -113,6 +113,10 @@ fn a_file_left_out_when_the_first_file_is_opened_is_named_until_the_next_key() {
         ".editorconfig is left out: it is larger than 1048576 bytes ({})",
         root.display()
     );
+    // The first frame, before the loop has turned.
+    let session = viewer.view.session_mut();
+    let frame = session.dispatch("view.render", json!({})).unwrap();
+    assert!(frame.to_string().contains(&message), "{frame}");
     viewer.assert_says(&message);
     viewer
         .view
