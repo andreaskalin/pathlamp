@@ -45,6 +45,10 @@
   implementer. For the mathematics story: a formula can be empty, and a `$$…$$`
   under a line of text without an empty line between is a span, though it stands
   on lines of its own and should be drawn as a block.
+* **Every probe, demo and viewer started by hand has its own `HOME`,
+  `XDG_STATE_HOME`, `XDG_CACHE_HOME` and `XDG_CONFIG_HOME`** (2026-12-27): it
+  must not write in Andreas's own folders. In each brief from now on. No git blame,
+  diff or status is asked for in folders with hostile test files.
 * **How a story goes here:** briefs are kept outside git with the other
   working files; each names the exact cargo prefix, what is not allowed and
   what to report. The `red` helper takes one range: run it once for each commit
