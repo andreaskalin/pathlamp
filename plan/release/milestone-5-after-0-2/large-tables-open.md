@@ -46,6 +46,15 @@ so that the viewer does not stand still and take gigabytes.
   * `docs/architecture.md` has the cut between rows; the orchestrator changes its sentence on the viewer.
 * If the adjustment finds more than 5 points: the record view first and alone, tables kept whole in it.
 
+* **Settled after the tests, 2026-12-27:**
+  * The 32 bytes for a row are counted from the attaching of a client to the drawn frame. The copy of the document
+    that the view takes (`current_document().into_owned()` in `view::follow`) is a story of its own:
+    document-shared-with-the-view. So the first drawing is held to half the time of the reading in a release
+    build and to all of it in a debug build, which is what `ci` runs.
+  * A run of records without text, longer than a piece: several pieces start at one offset, so the piece of a line,
+    a step or the column cursor is told by the row and not by the offset.
+  * Tables are cut between their rows, so a window never begins inside a wrapped record.
+
 ## Acceptance criteria
 
 - [ ] A viewer with a window and one with the whole document answer alike over random tables and motions:
