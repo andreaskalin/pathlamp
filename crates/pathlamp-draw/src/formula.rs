@@ -627,6 +627,14 @@ mod tests {
         assert_eq!(weighed(&apart), Ok(()));
     }
 
+    /// `\vdotswithin` is as wide as what is in it, which is made once for that.
+    #[test]
+    fn dots_within_each_other_weigh_twice_as_much_each() {
+        let nested = |levels| format!("{}x{}", r"\vdotswithin{".repeat(levels), "}".repeat(levels));
+        too_large(&nested(25));
+        assert_eq!(weighed(&nested(3)), Ok(()));
+    }
+
     /// 4 kB as they are written, without macros or great lengths.
     #[test]
     fn a_long_ordinary_formula_is_drawn() {
