@@ -34,9 +34,11 @@ under Xvfb by the orchestrator; `red`, `ci`, **stress**, merge.
 
 **In progress beside them: parser-panic-ends-nothing** (3 pts, release 5, taken over by this
 session on 2026-12-27), `../pathlamp-wt/parser-net`, from `main`. A line of markdown makes
-comrak 1.4 panic, which ends the viewer. 0.2.0 (comrak 0.55) does not have that fault. Since
-06:47 an opus agent studies both versions with random texts and deep nesting
-(`../pathlamp-wt/v020` is the tag), and then writes the tests. **Nothing of it
+comrak 1.4 panic, which ends the viewer. 0.2.0 (comrak 0.55) does not have that fault. The
+contract, the study and the tests are in (34 red in five commits, `c4ee8cad` to `39033897`);
+since 07:18 an opus implementer. The net and the mend of the cause are separate commits.
+Then an opus review. `red` for it and for pictures-in-the-viewer runs since 07:18
+(`../pathlamp-wt/two-red`). **Nothing of it
 goes into the patch 0.2.1** (studied: 0.2.0 has no such panic). What 0.2.0 has instead, and
 `main` not: a small table with a wide header takes gigabytes (mended on `main` by
 table-of-missing-cells), and a line of 300 kB of `>` is not read in 30 s (mended by comrak 1); this
