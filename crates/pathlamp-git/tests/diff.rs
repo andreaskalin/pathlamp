@@ -660,8 +660,9 @@ fn a_new_file_without_a_final_newline_has_git_s_no_newline_line() {
     );
 }
 
-// The call: `diff --no-color --no-ext-diff --no-textconv -M HEAD --`
-// and the path, or the old and the new path of a rename.
+// The call: `diff --no-color --no-ext-diff --no-textconv
+// --ignore-submodules=dirty -M HEAD --` and the path, or the old and the
+// new path of a rename.
 
 #[test]
 fn diff_call_diffs_head_against_the_work_tree_for_the_one_path() {
@@ -672,6 +673,7 @@ fn diff_call_diffs_head_against_the_work_tree_for_the_one_path() {
             "--no-color",
             "--no-ext-diff",
             "--no-textconv",
+            "--ignore-submodules=dirty",
             "-M",
             "HEAD",
             "--",
@@ -689,6 +691,7 @@ fn diff_call_of_a_rename_names_the_old_path_then_the_new() {
             "--no-color",
             "--no-ext-diff",
             "--no-textconv",
+            "--ignore-submodules=dirty",
             "-M",
             "HEAD",
             "--",
