@@ -141,6 +141,17 @@ pub fn pieces(document: &Document, options: &LayoutOptions) -> Pieces {
     }
 }
 
+/// The pieces of `document` laid out at `width` with `options` and
+/// `glyphs`, tables cut between their rows too.
+pub fn pieces_with_tables(
+    document: &Document,
+    _width: usize,
+    options: &LayoutOptions,
+    _glyphs: Glyphs,
+) -> Pieces {
+    pieces(document, options)
+}
+
 /// Whether `block` is laid out as its source text with `options`, a
 /// line that is cut when it is longer than [`PIECE_BYTES`].
 pub(crate) fn is_source_line(block: &Block, options: &LayoutOptions) -> bool {

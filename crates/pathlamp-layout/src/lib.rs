@@ -140,6 +140,7 @@ pub use map::{Cell, LineUnit, PositionMap};
 pub use pathlamp_model::SpanStyle;
 pub use pieces::{
     PIECE_BYTES, Piece, Pieces, heights_pieces, layout_pieces, measure_laid_out, pieces,
+    pieces_with_tables,
 };
 pub use plain::{plain_lines, render_plain};
 pub use table::TALL_ROW;
