@@ -29,14 +29,19 @@ so that a formula can be drawn, and tested, without a terminal.
   by how deep they are); over the limit it is `too_large`, before `layout::compose_list`. It weighs what the macros became, however
   they are written. The number is chosen by measuring: hostile TeX within the second with room to spare, and no
   formula of 4 kB without macros refused that takes little time.
-* **Only plain macros are drawn** (2026-12-27, the orchestrator, after the implementation had begun). The reading is not bounded either: parts
-  that mathra reads on their own (`\substack`, `\text{$…$}`) escape its limit, and 500 bytes took 5 GB. To reckon every macro of TeX
-  beforehand is to write TeX again, and each odd one is a hole. So `\newcommand`, `\renewcommand`, `\providecommand`, `\def` and
-  `\DeclareMathOperator` are taken when they are plain: the name is a command written out and defined once, the body defines
-  nothing, uses only macros defined before it, and has each argument at most once. What such a formula grows to is a sum: its length, and for each use
-  of a macro the length of its body grown likewise; over a limit it is `too_large`. All other definitions (`\let`, `\edef`, environments, paired
-  delimiters), the commands of `physics` that fill a matrix (`\xmat`, `\dmat`, `\imat`, `\zmat` and their long names) and the structures of
-  `\chemfig` and `\schemestart`, whose labels are read in the layout, are `invalid`: the source is shown.
+* **mathra gets only what pathlamp has written** (2026-12-27, the orchestrator, after the first review). The reading is not bounded either: parts
+  that mathra reads on their own (`\substack`, `\text{$…$}`) escape its limit, and 500 bytes took 5 GB. A scan for what is dangerous was
+  built first, and a review found seven likely ways round it by reading alone (a comment that parts a command, `\xm%` and `at`; names the library itself writes,
+  defined anew; commands that repeat and were in no table). So it is turned round, in one module of `pathlamp-draw` that does not name mathra:
+  * The TeX is read into commands, signs and groups of our own: comments go, as TeX does it.
+  * **Macros are expanded by pathlamp.** Plain ones: `\newcommand`, `\renewcommand`, `\providecommand`, `\def` with `#1#2…`,
+    `\DeclareMathOperator`; no definition within a definition or an argument, and none after it is used. No other definition is known. What comes out is
+    counted while it is written: over the limit it is `too_large`, and one that comes back to itself `invalid`.
+  * **Only commands and environments on a list are let through**, those of ordinary mathematics that KaTeX and the MathJax of GitHub know, and `\ce`. Each on the
+    list is there because the library reads its arguments a bounded number of times. All others are `invalid`: `physics`, `siunitx`, `tikzcd`, `\chemfig`.
+    A command that repeats an argument, if it is wanted at all, may not hold another that does.
+  * The depth of groups and environments is bounded on what comes out, `\ce` within `\ce` is refused, and so is a repeat count in a column specification.
+  * The library is given a text written anew from these pieces, in one form for each, never the author's. A blank parts a command from a letter after it.
 * **Decided by the orchestrator, 2026-12-27:**
   * Hostile TeX is answered within 1 second, off the main loop, and not within 100 ms: that
     text took 145 ms in mathra alone, which cannot be stopped.
@@ -114,6 +119,6 @@ Traps:
 * **Crates:** pathlamp-draw, pathlamp-core, pathlamp (the feature, the licences), xtask.
 * **Depends on:** formulas-in-the-model; Andreas's answer on `ttf-parser`.
 * **Commands:** `doc.draw` (`as=svg`).
-* **Points:** 4.
+* **Points:** 6 (4 before the limits of mathra were known).
 * **Split roles** (P100).
 * **Model:** opus.
