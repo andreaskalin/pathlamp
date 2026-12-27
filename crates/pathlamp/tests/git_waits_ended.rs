@@ -1,0 +1,269 @@
+//! When pathlamp ends while git waits, it leaves no git behind
+//! (git-waits-on-a-pipe): the real binary, in a repository with a named
+//! pipe in the place of `.gitattributes` that nobody writes to, asked for
+//! `git.status` and ended in each of its ways, long before a limit of
+//! git's could be what ends git.
+//!
+//! The ways: the key `q`, SIGTERM and SIGHUP in the viewer; the command
+//! `session.close` and both signals in `serve --headless`; both signals in
+//! `run --wait`, and the end of what `run --batch` is given.
+//!
+//! The git is the one that writes itself down (`git_waits_support`); it is
+//! looked for by its process id and the time it started.
+
+#![cfg(unix)]
+
+mod common;
+#[path = "../../pathlamp-core/tests/git_support/mod.rs"]
+mod git_support;
+#[path = "../../pathlamp-core/tests/git_waits_support/mod.rs"]
+mod git_waits_support;
+
+use std::fs;
+use std::io::Write;
+use std::path::PathBuf;
+use std::process::{Child, Command, ExitStatus, Stdio};
+use std::time::{Duration, Instant};
+
+use git_support::{Repo, clear_git_variables};
+use git_waits_support::{Gits, SOON, pipe, put_git_in};
+use pathlamp_platform::ipc::Stream;
+use pathlamp_platform::signals::{Signal, send};
+use pathlamp_ptytest::{Harness, Options, Size};
+
+const TIMEOUT: Duration = Duration::from_secs(20);
+
+/// A repository with `f.txt` and the pipe, and beside it a home, a runtime
+/// directory and a `bin` with the `git` that writes itself down.
+struct Sandbox {
+    // Dropped first: it ends what still runs in the repository.
+    gits: Gits,
+    repo: Repo,
+}
+
+impl Sandbox {
+    fn new() -> Sandbox {
+        let mut repo = Repo::new("end");
+        common::assert_fits(repo.base(), "/run/pathlamp/t1.sock");
+        repo.write("f.txt", b"one\ntwo\n");
+        repo.commit("Add f");
+        pipe(&repo.root().join(".gitattributes"));
+        for sub in ["home", "run", "bin"] {
+            fs::create_dir(repo.base().join(sub)).unwrap();
+        }
+        put_git_in(&repo.base().join("bin"));
+        let gits = Gits::new(repo.base());
+        Sandbox { gits, repo }
+    }
+
+    fn path(&self, name: &str) -> PathBuf {
+        self.repo.base().join(name)
+    }
+
+    /// What is set for pathlamp beside the environment of the tests.
+    fn environment(&self) -> Vec<(String, String)> {
+        let path = std::env::var("PATH").unwrap();
+        let text = |name: &str| self.path(name).display().to_string();
+        [
+            ("PATH", format!("{}:{path}", text("bin"))),
+            ("XDG_RUNTIME_DIR", text("run")),
+            ("GIT_CONFIG_NOSYSTEM", "1".to_owned()),
+        ]
+        .map(|(name, value)| (name.to_owned(), value))
+        .into()
+    }
+
+    /// `pathlamp ARGS` in the work tree, with nothing on its streams.
+    fn pathlamp(&self, args: &[&str]) -> Command {
+        let mut command = common::pathlamp();
+        clear_git_variables(&mut command);
+        command
+            .args(args)
+            .current_dir(self.repo.root())
+            .envs(self.environment())
+            .env("HOME", self.path("home"))
+            .env_remove("PATHLAMP_ROOT")
+            .env_remove("PATHLAMP_SOCKET")
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null());
+        command
+    }
+
+    /// `pathlamp ctl --session t1 ARGS`, which must succeed.
+    fn ctl(&self, args: &[&str]) {
+        let mut all = vec!["ctl", "--session", "t1"];
+        all.extend(args);
+        let output = self.pathlamp(&all).stderr(Stdio::piped()).output().unwrap();
+        assert!(
+            output.status.success(),
+            "{args:?}: {}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+    }
+
+    /// Waits until the session `t1` takes connections.
+    fn wait_for_session(&self) {
+        let socket = self.path("run/pathlamp/t1.sock");
+        let give_up = Instant::now() + TIMEOUT;
+        while Stream::connect(&socket).is_err() {
+            assert!(Instant::now() < give_up, "no session");
+            std::thread::sleep(Duration::from_millis(5));
+        }
+    }
+}
+
+/// A program that is ended when the test is over.
+struct Running(Child);
+
+impl Drop for Running {
+    fn drop(&mut self) {
+        let _ = self.0.kill();
+        let _ = self.0.wait();
+    }
+}
+
+impl Running {
+    fn start(command: &mut Command) -> Running {
+        Running(command.spawn().unwrap())
+    }
+
+    fn signal(&self, signal: Signal) {
+        send(self.0.id(), signal).unwrap();
+    }
+
+    /// Waits until it has ended.
+    #[track_caller]
+    fn wait(&mut self) -> ExitStatus {
+        let give_up = Instant::now() + SOON;
+        loop {
+            if let Some(status) = self.0.try_wait().unwrap() {
+                return status;
+            }
+            assert!(Instant::now() < give_up, "pathlamp has not ended");
+            std::thread::sleep(Duration::from_millis(5));
+        }
+    }
+}
+
+/// Views `f.txt`, asks for `git.status`, does `end` to the viewer while git
+/// waits, and looks that both are gone.
+#[track_caller]
+fn assert_viewer_leaves_none(what: &str, end: impl FnOnce(&Harness)) {
+    let sandbox = Sandbox::new();
+    let options = Options {
+        env: sandbox.environment(),
+        ..Options::default()
+    };
+    let file = sandbox.repo.path("f.txt");
+    let viewer = Harness::spawn(
+        env!("CARGO_BIN_EXE_pathlamp"),
+        &["--session", "t1", &file],
+        Size { cols: 80, rows: 24 },
+        options,
+    )
+    .unwrap();
+    viewer
+        .wait_for(|screen| screen.contains("two"), TIMEOUT)
+        .unwrap();
+    sandbox.ctl(&["git.status"]);
+    let git = sandbox.gits.wait_for("status");
+    end(&viewer);
+    viewer.wait_exit(SOON).unwrap();
+    sandbox
+        .gits
+        .assert_none_left(&format!("the viewer, {what}, git was {}", git.pid));
+}
+
+#[test]
+fn the_viewer_leaves_no_git_after_q() {
+    assert_viewer_leaves_none("q", |viewer| viewer.send_keys("q").unwrap());
+}
+
+#[test]
+fn the_viewer_leaves_no_git_after_sigterm() {
+    assert_viewer_leaves_none("SIGTERM", |viewer| viewer.signal(Signal::Term).unwrap());
+}
+
+#[test]
+fn the_viewer_leaves_no_git_after_sighup() {
+    assert_viewer_leaves_none("SIGHUP", |viewer| viewer.signal(Signal::Hup).unwrap());
+}
+
+const SERVE: [&str; 6] = ["serve", "--headless", "--session", "t1", "--size", "100x24"];
+
+/// The same for `serve --headless`.
+#[track_caller]
+fn assert_server_leaves_none(what: &str, end: impl FnOnce(&Sandbox, &Running)) {
+    let sandbox = Sandbox::new();
+    let mut server = Running::start(&mut sandbox.pathlamp(&SERVE));
+    sandbox.wait_for_session();
+    sandbox.ctl(&["git.status"]);
+    sandbox.gits.wait_for("status");
+    end(&sandbox, &server);
+    server.wait();
+    sandbox
+        .gits
+        .assert_none_left(&format!("the server, {what}"));
+}
+
+#[test]
+fn the_server_leaves_no_git_after_session_close() {
+    assert_server_leaves_none("session.close", |sandbox, _| {
+        sandbox.ctl(&["session.close"]);
+    });
+}
+
+#[test]
+fn the_server_leaves_no_git_after_sigterm() {
+    assert_server_leaves_none("SIGTERM", |_, server| server.signal(Signal::Term));
+}
+
+#[test]
+fn the_server_leaves_no_git_after_sighup() {
+    assert_server_leaves_none("SIGHUP", |_, server| server.signal(Signal::Hup));
+}
+
+/// The same for `run --wait`, which a caller sees ended by the signal: as
+/// the signal itself does it, or with the status that a shell gives that.
+#[track_caller]
+fn assert_run_leaves_none(signal: Signal) {
+    use std::os::unix::process::ExitStatusExt;
+
+    let sandbox = Sandbox::new();
+    let mut run = Running::start(&mut sandbox.pathlamp(&["run", "git.status", "--wait"]));
+    sandbox.gits.wait_for("status");
+    run.signal(signal);
+    let status = run.wait();
+    let told = status.code().or(status.signal().map(|number| 128 + number));
+    assert_eq!(told, Some(signal.exit_status()), "{status:?}");
+    sandbox
+        .gits
+        .assert_none_left(&format!("`run --wait`, {signal:?}"));
+}
+
+#[test]
+fn run_leaves_no_git_after_sigterm() {
+    assert_run_leaves_none(Signal::Term);
+}
+
+#[test]
+fn run_leaves_no_git_after_sighup() {
+    assert_run_leaves_none(Signal::Hup);
+}
+
+/// `run --batch` ends by itself when there is nothing more to read, also
+/// while a job runs.
+#[test]
+fn run_leaves_no_git_when_its_batch_is_over() {
+    let sandbox = Sandbox::new();
+    let mut command = sandbox.pathlamp(&["run", "--batch"]);
+    let mut run = Running::start(command.stdin(Stdio::piped()));
+    let mut requests = run.0.stdin.take().unwrap();
+    let request = r#"{"jsonrpc":"2.0","id":1,"method":"git.status","params":{}}"#;
+    writeln!(requests, "{request}").unwrap();
+    sandbox.gits.wait_for("status");
+    drop(requests);
+    assert_eq!(run.wait().code(), Some(0));
+    sandbox.gits.assert_none_left("`run --batch`");
+}
