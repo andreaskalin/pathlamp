@@ -514,6 +514,58 @@ mod tests {
             ],
         );
     }
+    #[test]
+    fn what_is_in_the_cells_of_a_table_is_a_piece() {
+        assert_pieces(
+            "| *a* | | b |\n|---|---|---|\n| | | |\n| | **c** | [d](e) `f` |\n| g |\n| *h* |\n",
+            &[
+                ("*a*", "emphasis"),
+                ("**c**", "strong"),
+                ("[d](e)", "link+link"),
+                ("`f`", "code.inline"),
+                ("*h*", "emphasis"),
+            ],
+        );
+    }
+
+    /// What is asked of a part is what the whole has there, wherever it is
+    /// cut.
+    #[track_caller]
+    fn assert_parts_are_of_the_whole(text: &str, step: usize) {
+        let document = markdown(text);
+        let whole = pieces(&document, 0..text.len());
+        let ends = || (0..=text.len() + 1).step_by(step);
+        for within in ends().flat_map(|from| ends().map(move |to| from..to)) {
+            let mut cut = whole.clone();
+            for Piece { bytes, .. } in &mut cut {
+                *bytes = bytes.start.max(within.start)..bytes.end.min(within.end);
+            }
+            cut.retain(|piece| !piece.bytes.is_empty());
+            assert_eq!(pieces(&document, within.clone()), cut, "{within:?}");
+        }
+    }
+
+    #[test]
+    fn a_part_of_a_table_with_empty_cells_has_its_pieces() {
+        let text = "> | | *a* | | | *b* c *d* | |\n> |-|-|-|-|-|-|\n> | | | | | | |\n\
+                    > | *e* |\n> |\n> | | | | | | *f* |\n>\n> *g*\n";
+        assert!(!pieces_in(text, 0..text.len()).is_empty());
+        assert_parts_are_of_the_whole(text, 1);
+    }
+
+    proptest! {
+        #[test]
+        fn a_part_of_a_text_has_the_pieces_the_whole_has_there(
+            atoms in prop::collection::vec(prop::sample::select(vec![
+                "a", " ", "*", "**", "`", "[a", "](b)", "![", "<b>", "\u{e9}", "| ", "|\n", "|-|-|\n",
+                "\n", "\n", "\n\n", "\r\n", "> ", "- ", "# ", "===\n", "---\n", "```", "~~~rust x\n",
+                "    ", "[^n]", "[^n]: ", "[r]: u\n", "[r]", "<p>\n",
+            ]), 0..40),
+        ) {
+            assert_parts_are_of_the_whole(&atoms.concat(), 3);
+        }
+    }
+
     proptest! {
         /// The lines are those of a text file of the same text, whatever
         /// ends them.
