@@ -1388,6 +1388,14 @@ mod tests {
     }
 
     #[test]
+    fn bench_hands_on_no_name_of_a_pane() {
+        crate::hostile_home::assert_leaves_the_pane(
+            "tests::bench_hands_on_no_name_of_a_pane",
+            || bench_command(&BENCH_STEPS[1], &options()),
+        );
+    }
+
+    #[test]
     fn size_adds_the_features_to_each_build() {
         let options = with_features(&["other"]);
         for defaults in [false, true] {

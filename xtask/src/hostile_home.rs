@@ -149,6 +149,41 @@ pub(crate) fn finish_in_turn() {
     finish();
 }
 
+/// Runs the test `name` of this program again, in a process that has
+/// names of a pane set, and fails when a command that `command` makes
+/// there would hand one of them on.
+#[cfg(test)]
+pub(crate) fn assert_leaves_the_pane(name: &str, command: impl FnOnce() -> Command) {
+    const NAMES: [&str; 6] = [
+        "ZELLIJ",
+        "ZELLIJ_OF_THE_FUTURE",
+        "TMUX",
+        "TMUX_OF_THE_FUTURE",
+        "KITTY_LISTEN_ON",
+        "KITTY_OF_THE_FUTURE",
+    ];
+    const INSIDE: &str = "XTASK_TEST_FROM_A_PANE";
+    if std::env::var_os(INSIDE).is_some() {
+        let command = command();
+        let removed = |name: &str| command.get_envs().any(|(n, v)| n == name && v.is_none());
+        let kept: Vec<_> = NAMES.into_iter().filter(|name| !removed(name)).collect();
+        assert_eq!(kept, Vec::<&str>::new());
+        return;
+    }
+    let output = Command::new(std::env::current_exe().unwrap())
+        .args([name, "--exact", "--nocapture"])
+        .env(INSIDE, "1")
+        .envs(NAMES.map(|name| (name, "/nonexistent/no-such-pane")))
+        .output()
+        .unwrap();
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    assert!(
+        output.status.success() && stdout.contains("1 passed"),
+        "{name}, in its own process:\n{stdout}\n{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

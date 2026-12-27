@@ -309,6 +309,14 @@ mod tests {
     }
 
     #[test]
+    fn the_program_gets_no_name_of_a_pane() {
+        crate::hostile_home::assert_leaves_the_pane(
+            "smoke::tests::the_program_gets_no_name_of_a_pane",
+            || pathlamp(Path::new("pathlamp"), Path::new("."), Path::new(".")),
+        );
+    }
+
+    #[test]
     fn everywhere_it_renders_the_readme_outlines_it_and_prints_the_capabilities() {
         let all = steps(false);
         let args: Vec<_> = all.iter().map(|s| s.args).collect();
