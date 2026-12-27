@@ -17,6 +17,12 @@
 * **Full builds day and night** for the next few days (Andreas, 2026-12-26: he
   is travelling); still one at a time. Nothing is published, tagged or
   released. No waiting for a demo: they are collected for him.
+* **`main` is not pushed** by anyone until the session of release 5 says so
+  (2026-12-27, 01:13). Its mutation test stops within some seven
+  minutes when the build turn is asked for.
+* **In progress: markdown-source-colours** (colours in the view that `=` shows),
+  branch of that name in `../pathlamp-wt/source-colours`, from `main`. The
+  contract is in (`f108f3ac`); an opus test writer makes the `red:` commits.
 * **In progress: mermaid-source** (a search opens the drawing its match is in),
   `../pathlamp-wt/mermaid-source`, on top of mermaid-copy. The contract and the
   tests are in (42 red, 5 guards, `5c827497` to `c7bc287b`), read by the
@@ -24,8 +30,6 @@
   also over a new search; while a search is in progress what only an earlier
   pattern opened is drawn again. Since 00:13 an opus implementer. Then an opus
   review.
-* **Next is adjusted:** markdown-source-colours, colours from the parsed
-  document and no job; its contract needs one sentence in the architecture.
 * **How a story goes here:** briefs are kept outside git with the other
   working files; each names the exact cargo prefix, what is not allowed and
   what to report. The `red` helper takes one range: run it once for each commit
