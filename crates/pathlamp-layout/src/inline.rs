@@ -264,10 +264,11 @@ fn code_shown(source: &str, rendered: &str) -> Range<usize> {
     let (ticks, rest) = source.split_at(content);
     match rest.strip_suffix(ticks) {
         Some(shown) => {
-            let stripped = usize::from(is_stripped(shown, rendered));
+            let is_stripped = is_stripped(shown, rendered);
+            let stripped = blank(shown).filter(|_| is_stripped).unwrap_or(0);
             // Without a blank at its end the last line is a hidden prefix.
             let blank_end = shown.ends_with(is_blank);
-            let end = content + shown.len() - usize::from(blank_end).min(stripped);
+            let end = content + shown.len() - usize::from(blank_end && is_stripped);
             content + stripped..end
         }
         // The parser's range can end too early, before a table.
@@ -278,11 +279,10 @@ fn code_shown(source: &str, rendered: &str) -> Range<usize> {
 
 /// Whether the parser strips a blank from each end of `content`, a code
 /// span's source between the backticks, rendered as `rendered`: both have
-/// one and something else is between them. A CRLF at the start is none, as
-/// it still has its CR then.
+/// one and something else is between them.
 fn is_stripped(content: &str, rendered: &str) -> bool {
     // Two blanks and what is between them.
-    if content.len() < 3 || blank(content) != Some(1) || rendered.bytes().all(|b| b == b' ') {
+    if content.len() < 3 || blank(content).is_none() || rendered.bytes().all(|b| b == b' ') {
         return false;
     }
     let Some(last) = content.chars().last().filter(|&c| !is_blank(c)) else {
@@ -683,10 +683,7 @@ mod tests {
             assert_eq!(aligned("b", source, true), [("b", "b")], "{source:?}");
         }
         // The blank of the indent is not the one shown.
-        assert_eq!(
-            aligned(" b", "`\r\n\t b `", true),
-            [(" ", " "), ("b", "b")]
-        );
+        assert_eq!(aligned(" b", "`\r\n\t b `", true), [(" ", " "), ("b", "b")]);
     }
 
     #[test]
