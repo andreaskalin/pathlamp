@@ -7,7 +7,9 @@
 mod job_gate_common;
 
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::Instant;
 
 pub use job_gate_common::{Gate, ok, rows, session, settle};
 use pathlamp_core::Session;
@@ -126,4 +128,113 @@ pub fn status(view: &mut EventLoop) -> String {
 pub fn release(view: &mut EventLoop, gate: &Gate) {
     gate.open();
     settle(view, "doc.format");
+}
+
+/// What the formatting jobs of a viewer do: while `broken`, each worker
+/// waits at `fail` and panics; else it waits at `gate`. Both gates are
+/// open until a test closes them.
+#[derive(Clone, Default)]
+pub struct Workers {
+    pub broken: Arc<AtomicBool>,
+    pub fail: Gate,
+    pub gate: Gate,
+}
+
+/// A viewer on `path` whose formatting jobs do as `workers` says.
+pub fn working(path: &Path, workers: &Workers, auto: bool) -> EventLoop {
+    let mut session = configured(auto);
+    let broken = Arc::clone(&workers.broken);
+    let (fail, wait) = (workers.fail.hook(), workers.gate.hook());
+    session.hold_formatting(move || {
+        if broken.load(Ordering::SeqCst) {
+            fail();
+            panic!("the test fails this job");
+        }
+        wait();
+    });
+    open(session, path, WIDE, Glyphs::Unicode)
+}
+
+/// The formatting jobs started so far, by id; the table keeps the ended
+/// ones.
+pub fn formatting_jobs(view: &mut EventLoop) -> Vec<String> {
+    let jobs = ok(view, "job.list", json!({}));
+    jobs["jobs"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|job| job["command"] == "doc.format")
+        .map(|job| job["job"].as_str().unwrap().to_owned())
+        .collect()
+}
+
+/// Turns the loop until `job` runs no more. One that the table has let
+/// go for newer ones has ended too.
+pub fn until_ended(view: &mut EventLoop, job: &str) {
+    let started = Instant::now();
+    let runs = |found: &Value| found["job"] == job && found["state"] == "running";
+    while ok(view, "job.list", json!({}))["jobs"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(runs)
+    {
+        assert!(started.elapsed().as_secs() < 60, "{job} never ended");
+        std::thread::yield_now();
+    }
+}
+
+/// Keys, commands and draws, many of each.
+pub fn turn_often(view: &mut EventLoop) {
+    for _ in 0..20 {
+        key(view, "j");
+        key(view, "k");
+        ok(view, "view.info", json!({}));
+        rows(view);
+        view.draw().unwrap();
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum End {
+    Cancel,
+    Fail,
+}
+
+/// The first job of `view`, running and held by `workers`, is ended as
+/// `end` says. A job started after it succeeds.
+pub fn end_first(view: &mut EventLoop, workers: &Workers, end: End) {
+    let job = formatting_jobs(view).remove(0);
+    match end {
+        End::Cancel => {
+            ok(view, "job.cancel", json!({"job": job}));
+            workers.gate.open();
+        }
+        End::Fail => {
+            workers.fail.open();
+            until_ended(view, &job);
+            workers.broken.store(false, Ordering::SeqCst);
+            workers.gate.open();
+        }
+    }
+}
+
+/// A viewer on `path` whose formatting job, asked by `format.auto` or by
+/// the key `=`, was running and then ended as `end` says.
+pub fn ended(path: &Path, auto: bool, end: End) -> EventLoop {
+    let workers = Workers::default();
+    match end {
+        End::Cancel => workers.gate.close(),
+        End::Fail => {
+            workers.broken.store(true, Ordering::SeqCst);
+            workers.fail.close();
+        }
+    }
+    let mut view = working(path, &workers, auto);
+    if !auto {
+        key(&mut view, "=");
+    }
+    assert_eq!(formatting_jobs(&mut view).len(), 1);
+    end_first(&mut view, &workers, end);
+    view
 }
