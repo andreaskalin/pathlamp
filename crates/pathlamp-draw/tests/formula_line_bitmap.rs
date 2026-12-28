@@ -90,7 +90,8 @@ fn a_formula_in_a_line_is_one_row_of_the_fewest_cells_that_hold_it() {
         for tex in all() {
             let set = set_in_line(tex);
             let found = pixels_in_line(tex, cell);
-            let right = set.width * em(cell.1) * stands(&set, cell.1).scale;
+            let shape = outline(tex);
+            let right = (shape.right - shape.left) * em(cell.1) * stands(&set, cell.1).scale;
             let fewest = |length: f64| (length / f64::from(cell.0)).ceil().max(1.0);
             let (least, most) = (fewest(right * 0.985 - 1.0), fewest(right * 1.015 + 1.0));
             let cells = (found.width / usize::from(cell.0)) as f64;
