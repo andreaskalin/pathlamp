@@ -130,8 +130,12 @@ pub(crate) fn paint(view: &ViewState, buffer: &mut Buffer, left: u16, rows: u16)
     let area = view.area();
     // A match in a diagram's code is in no cell of its drawing.
     // Its frame stands for the fences, which are not to be seen either.
-    let is_drawn = |index: usize| area.is_of_a_drawing(&area.layout.lines[index]);
-    let found = |index, offset| (marked(&view.marks, offset) && !is_drawn(index)).then_some(());
+    // One in the source of a picture within a line is in none of its cells.
+    let is_drawn = |index: usize, offset| {
+        area.is_of_a_drawing(&area.layout.lines[index]) || area.is_in_a_picture(index, offset)
+    };
+    let found =
+        |index, offset| (marked(&view.marks, offset) && !is_drawn(index, offset)).then_some(());
     paint_source(view, buffer, left, rows, found, |cell, ()| {
         cell.modifier.insert(Modifier::REVERSED);
     });
@@ -151,7 +155,7 @@ pub(crate) fn paint(view: &ViewState, buffer: &mut Buffer, left: u16, rows: u16)
 /// `left` of `buffer`, `rows` rows from row 0. The cells are the ones on
 /// screen: a line scrolled sideways keeps its frozen cells in place and
 /// a cell scrolled out is not visited, and neither is one of a picture
-/// ([`crate::rooms`]).
+/// ([`crate::rooms`]). One of a picture within a line is underlined instead.
 pub(crate) fn paint_cells(
     view: &ViewState,
     buffer: &mut Buffer,
@@ -198,7 +202,11 @@ pub(crate) fn paint_source<T>(
                 && let Some(target) = buffer.cell_mut((x, y))
                 && !crate::rooms::is_marked(target)
             {
-                apply(target, found);
+                if crate::rooms::is_in_line(target) {
+                    target.modifier.insert(Modifier::UNDERLINED);
+                } else {
+                    apply(target, found);
+                }
             }
         }
     }

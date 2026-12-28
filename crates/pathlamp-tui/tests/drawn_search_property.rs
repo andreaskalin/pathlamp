@@ -1,7 +1,7 @@
-//! Any search among drawn diagrams and pictures of formulas, blocks and in
-//! paragraphs, with any motion, resize, reload and switch of the view between
-//! its steps (markdown 6, mermaid-source, room-for-pictures and
-//! formula-in-a-paragraph). Which of them are shown as their source follows from the commands alone, and what they
+//! Any search among drawn diagrams and pictures of formulas, blocks, in
+//! paragraphs and within lines, with any motion, resize, reload and switch of
+//! the view between its steps (markdown 6, mermaid-source, room-for-pictures,
+//! formula-in-a-paragraph and room-in-a-line). Which of them are shown as their source follows from the commands alone, and what they
 //! answer: the model here knows nothing of the view. After a clear there is
 //! none.
 //!
@@ -54,6 +54,10 @@ enum Part {
         (&'static str, &'static str),
         (&'static str, &'static str),
     ),
+    /// A text with two formulas within its lines, the word of each and the
+    /// columns of its picture; the word of the text; whether it is a table; and
+    /// what its first line and the others begin with.
+    Within([(usize, u16); 2], usize, bool, (&'static str, &'static str)),
 }
 
 impl Part {
@@ -63,6 +67,7 @@ impl Part {
             Part::Paragraph(_) => 0,
             Part::Diagram(..) | Part::Formula(..) => 1,
             Part::Among(_, (_, second), ..) => 1 + usize::from(second.is_some()),
+            Part::Within(..) => 2,
         }
     }
 }
@@ -82,6 +87,11 @@ fn pictures_of(parts: &[Part]) -> Pictures {
             Part::Among(_, (first, second), ..) => {
                 for (at, (word, size)) in [first].into_iter().chain(second).enumerate() {
                     pictures.put(&tex_of(n + at, word), size);
+                }
+            }
+            Part::Within(formulas, ..) => {
+                for (at, (word, cols)) in formulas.into_iter().enumerate() {
+                    pictures.put(&in_line(&tex_of(n + at, word)), (cols, 1));
                 }
             }
             Part::Paragraph(_) | Part::Diagram(..) => {}
@@ -127,6 +137,17 @@ fn text_of(parts: &[Part]) -> String {
             }
             prefixed(&lines, first, others)
         }
+        Part::Within([(one, _), (two, _)], word, is_table, (first, others)) => {
+            let word = WORDS[word];
+            let (one, two) = (tex_of(diagrams, one), tex_of(diagrams + 1, two));
+            diagrams += 2;
+            let lines = if is_table {
+                format!("| ${one}$ | {word} |\n|---|---|\n| b | an {word} (${two}$) |\n")
+            } else {
+                format!("the {word} of ${one}$ and\n*a ${two}$* {word}\n")
+            };
+            prefixed(&lines, first, others)
+        }
     });
     texts.collect::<Vec<_>>().join("\n")
 }
@@ -138,11 +159,13 @@ fn blocks(text: &str) -> Vec<Range<usize>> {
     while let Some(at) = text[rest..]
         .find("```")
         .into_iter()
-        .chain(text[rest..].find("$$"))
+        .chain(text[rest..].find('$'))
         .min()
     {
         let start = rest + at;
-        let marks = &text[start..start + if text[start..].starts_with('$') { 2 } else { 3 }];
+        let marks = ["```", "$$", "$"].into_iter();
+        let marks = marks.filter(|marks| text[start..].starts_with(marks));
+        let marks = marks.max_by_key(|marks| marks.len()).unwrap();
         let inside = start + marks.len();
         let end = inside + text[inside..].find(marks).unwrap() + marks.len();
         found.push(start..end);
@@ -251,7 +274,7 @@ fn shown(view: &mut EventLoop, text: &str, n: usize) -> As {
     }
     let picture = pictures_on(view)
         .iter()
-        .any(|picture| picture.tex.starts_with(&name));
+        .any(|picture| picture.tex.trim_start_matches('$').starts_with(&name));
     let source = body(view).iter().any(|row| row.contains(&name));
     match (source, picture) {
         (true, false) => As::Source,
@@ -510,9 +533,19 @@ fn parts() -> impl Strategy<Value = Vec<Part>> {
     );
     let among = among
         .prop_map(|(texts, formulas, within, marks)| Part::Among(texts, formulas, within, marks));
+    let formula_within = || (0..3usize, 1..20u16);
+    let within = (
+        [formula_within(), formula_within()],
+        0..3usize,
+        any::<bool>(),
+        prop::sample::select(vec![("", ""), ("- ", "  "), ("> ", "> ")]),
+    );
+    let within = within.prop_map(|(formulas, word, is_table, around)| {
+        Part::Within(formulas, word, is_table, around)
+    });
     let paragraph = (0..3usize).prop_map(Part::Paragraph);
     prop::collection::vec(
-        prop_oneof![3 => paragraph, 1 => diagram, 1 => formula, 2 => among],
+        prop_oneof![3 => paragraph, 1 => diagram, 1 => formula, 2 => among, 2 => within],
         2..12,
     )
 }

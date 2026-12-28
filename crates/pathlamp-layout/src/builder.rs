@@ -52,17 +52,20 @@
 //! [`Builder::set_hanging`] breaks hard behind prefixes, as a formatted
 //! row's continuation lines hang at its indent.
 
+use crate::formula::{Fitting, Pictures};
 use crate::map::{Unit, push_unit};
 use crate::wrap::{Item, hard_wrap_items, wrap_items};
 use crate::{
-    BlockId, CodeLayout, DrawnId, Glyphs, LayoutOptions, Line, PictureRow, Run, TableLayout,
+    BlockId, CodeLayout, DrawnId, Glyphs, InlinePicture, LayoutOptions, Line, PictureRow, Run,
+    TableLayout,
 };
-use pathlamp_model::SpanStyle;
+use pathlamp_model::{Block, SpanStyle};
 use pathlamp_text::{
     Pos, Range, TextStore, grapheme_width, graphemes, joins, next_tab_stop, sanitise, width_of,
 };
 use std::borrow::Cow;
 use std::collections::HashMap;
+use std::sync::Arc;
 
 /// The columns that text has however many containers it is in, in a window
 /// twice as wide or wider.
@@ -306,7 +309,13 @@ struct Open {
 /// Collects the lines of one or more blocks and their units.
 pub(crate) struct Builder<'a> {
     text: &'a TextStore,
-    options: LayoutOptions,
+    /// Shared with the builders of the cells of a table.
+    options: Arc<LayoutOptions>,
+    /// The pictures within the lines of the block being laid out.
+    pictures: Arc<Pictures>,
+    /// The columns a picture within a line has at the most, whatever room the
+    /// line has.
+    widest_picture: usize,
     width: usize,
     wrapping: Option<Wrapping>,
     /// Whether a logical line with no wrapping set is broken hard at
@@ -346,9 +355,15 @@ pub(crate) struct Builder<'a> {
 impl<'a> Builder<'a> {
     /// A builder that wraps at `width` where wrapping is set.
     pub fn new(text: &'a TextStore, options: LayoutOptions, width: usize) -> Self {
+        Builder::sharing(text, Arc::new(options), width)
+    }
+
+    fn sharing(text: &'a TextStore, options: Arc<LayoutOptions>, width: usize) -> Self {
         Builder {
             text,
             options,
+            pictures: Arc::default(),
+            widest_picture: usize::MAX,
             width,
             wrapping: None,
             hard_wrap: false,
@@ -376,7 +391,9 @@ impl<'a> Builder<'a> {
     /// from an empty line: the renderer draws each style run on its own,
     /// so a cell does not join the padding before it.
     pub fn scratch(&self, width: usize) -> Builder<'a> {
-        let mut b = Builder::new(self.text, self.options.clone(), width);
+        let mut b = Builder::sharing(self.text, Arc::clone(&self.options), width);
+        b.pictures = Arc::clone(&self.pictures);
+        b.widest_picture = self.widest_picture;
         b.glyphs = self.glyphs;
         b.delimited = self.delimited;
         b
@@ -401,6 +418,60 @@ impl<'a> Builder<'a> {
             crate::Drawing::Picture(size) => Some(size.bounded()),
             crate::Drawing::Text(_) => None,
         }
+    }
+
+    /// Has the pictures within the lines of `block`, which is laid out next,
+    /// be those the options give. The ones there were are returned.
+    pub fn enter(&mut self, block: &Block) -> Arc<Pictures> {
+        let drawings = &self.options.drawings;
+        if drawings.is_empty() {
+            // None then, and none now.
+            return Arc::clone(&self.pictures);
+        }
+        let pictures = Pictures::of(block, drawings);
+        self.set_pictures(Arc::new(pictures))
+    }
+
+    /// Goes back to the pictures there were before a block was entered.
+    pub fn set_pictures(&mut self, pictures: Arc<Pictures>) -> Arc<Pictures> {
+        std::mem::replace(&mut self.pictures, pictures)
+    }
+
+    /// Lays a picture within a line that has more than `cols` columns out as
+    /// its source from now on.
+    pub fn set_widest_picture(&mut self, cols: usize) {
+        self.widest_picture = cols;
+    }
+
+    /// The pictures that stand for formulas in a cell of a table, which is as
+    /// wide as they ask for.
+    pub fn pictures(&self) -> Fitting {
+        Fitting {
+            pictures: Arc::clone(&self.pictures),
+            most: self.widest_picture,
+        }
+    }
+
+    /// The pictures that stand for formulas in the line that is open: those no
+    /// wider than all of a line behind its prefix.
+    pub fn pictures_that_fit(&self) -> Fitting {
+        let mut fitting = self.pictures();
+        if !self.pictures.is_empty() {
+            fitting.most = fitting.most.min(self.line_room());
+        }
+        fitting
+    }
+
+    fn line_room(&self) -> usize {
+        let own = match &self.wrapping {
+            Some(wrapping) if wrapping.breaking != Breaking::Never => {
+                let [first, next] = [&wrapping.first, &wrapping.next].map(|p| self.prefix_width(p));
+                first.max(next)
+            }
+            None if self.hard_wrap => 0,
+            _ => return usize::MAX,
+        };
+        self.width.saturating_sub(self.context_width() + own)
     }
 
     /// Whether the options give any drawing.
@@ -774,8 +845,38 @@ impl<'a> Builder<'a> {
             mapped,
             measure: self.options.width,
             new_cluster: unit.new_cluster,
+            picture: false,
         });
         open.col += unit.width;
+    }
+
+    /// Add the place of a picture `cols` columns wide, for the formula at
+    /// `source`: one unit, that joins nothing beside it.
+    pub fn push_picture(
+        &mut self,
+        cols: usize,
+        source: std::ops::Range<usize>,
+        class: &str,
+        link: Option<&str>,
+    ) {
+        let class = self.names.id(class);
+        let link = link.map(|link| self.names.id(link));
+        let open = self.open.as_mut().expect("a line is open");
+        open.last.clear();
+        open.items.push(Item {
+            text: " ".repeat(cols),
+            width: cols,
+            alone: cols,
+            source,
+            class,
+            link,
+            style: None,
+            mapped: true,
+            measure: self.options.width,
+            new_cluster: true,
+            picture: true,
+        });
+        open.col += cols;
     }
 
     /// The graphemes of `s` as `push` would add them to a new line, with
@@ -812,7 +913,8 @@ impl<'a> Builder<'a> {
 
     /// Add a finished physical line: the context prefixes, then `runs`
     /// with their `units` (columns counted from the end of the prefix),
-    /// whose source runs from `start` to `end`.
+    /// whose source runs from `start` to `end`. The width of the prefix is
+    /// returned.
     pub fn line(
         &mut self,
         block: &str,
@@ -820,7 +922,7 @@ impl<'a> Builder<'a> {
         units: Vec<Unit>,
         start: usize,
         end: usize,
-    ) {
+    ) -> usize {
         debug_assert!(self.open.is_none(), "a line is open");
         let prefix = self.context_prefixes(true);
         let (mut all_runs, mut all_units, offset) = self.prefix_parts(&prefix);
@@ -835,8 +937,21 @@ impl<'a> Builder<'a> {
             block: block.to_string(),
             row: None,
             picture: None,
+            inline: Box::default(),
         });
         self.units.push(all_units);
+        offset
+    }
+
+    /// Gives the last line the pictures `inline`, whose columns are counted
+    /// from column `from` of it.
+    pub fn place_pictures(&mut self, mut inline: Vec<InlinePicture>, from: usize) {
+        for picture in &mut inline {
+            picture.col += from;
+        }
+        if let Some(line) = self.lines.last_mut() {
+            line.inline = inline.into_boxed_slice();
+        }
     }
 
     /// Like [`Builder::line`], for a line of row `row` of a table.
@@ -848,11 +963,12 @@ impl<'a> Builder<'a> {
         units: Vec<Unit>,
         start: usize,
         end: usize,
-    ) {
-        self.line(block, runs, units, start, end);
+    ) -> usize {
+        let from = self.line(block, runs, units, start, end);
         if let Some(line) = self.lines.last_mut() {
             line.row = Some(row);
         }
+        from
     }
 
     /// Like [`Builder::line`], for row `row` of the room of the picture `of`:
@@ -911,13 +1027,23 @@ impl<'a> Builder<'a> {
         let (mut runs, mut units, mut col) = self.prefix_parts(prefix);
         // The class, link and style of the last text run, by id.
         let mut last = None;
+        let mut inline = Vec::new();
         for item in items {
+            if item.picture {
+                // A run of its own.
+                last = None;
+                inline.push(InlinePicture {
+                    of: self.pictures.id_at(block, item.source.start),
+                    col,
+                    width: item.width,
+                });
+            }
             match runs.last_mut() {
                 Some(run) if last == Some((item.class, item.link, item.style)) => {
                     run.text.push_str(&item.text)
                 }
                 _ => {
-                    last = Some((item.class, item.link, item.style));
+                    last = (!item.picture).then_some((item.class, item.link, item.style));
                     runs.push(Run {
                         text: item.text,
                         class: self.names.name(item.class).to_string(),
@@ -940,6 +1066,7 @@ impl<'a> Builder<'a> {
             block: block.to_string(),
             row: None,
             picture: None,
+            inline: inline.into_boxed_slice(),
         });
         self.units.push(units);
     }
