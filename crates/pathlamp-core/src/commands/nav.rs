@@ -545,7 +545,7 @@ pub(crate) fn heading_trail(open: &Open) -> Vec<TrailHeading> {
     trail
 }
 
-/// The name to look up when the link `id` of `current`, the document, is
+/// The name to look up when the link `id` of the document `current` is
 /// an `implicit-symbol` link: the last segment of its target, which is
 /// `sym:` and the identifier as written.
 fn symbol_named(current: &Document, id: &str) -> Option<String> {
