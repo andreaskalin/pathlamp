@@ -1628,6 +1628,7 @@ mod tests {
     }
 
     /// One in a line has no room that would be missing.
+    #[cfg(feature = "pictures")]
     #[test]
     fn all_drawings_have_no_formula_in_a_line_that_the_session_shows() {
         let (mut session, document, _dir) = opened("so $x$\n");

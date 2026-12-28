@@ -21,6 +21,7 @@ pub mod gate;
 use std::collections::BTreeMap;
 use std::ops::Range;
 use std::path::PathBuf;
+use std::sync::Arc;
 use std::sync::mpsc::Receiver;
 use std::time::{Duration, Instant};
 
@@ -207,9 +208,9 @@ impl Viewer {
     }
 
     /// The markdown document the session has, with the links found.
-    pub fn document(&mut self) -> Document {
+    pub fn document(&mut self) -> Arc<Document> {
         let session = self.view.session_mut();
-        session.current_document().unwrap().into_owned()
+        session.current_document().unwrap()
     }
 
     /// The style each cell of the screen was last painted in.

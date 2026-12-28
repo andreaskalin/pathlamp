@@ -1,6 +1,5 @@
 //! The session: the registry and every command in it.
 
-use std::borrow::Cow;
 use std::ops::Range;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -15,7 +14,7 @@ use serde_json::Value;
 use pathlamp_keymap::Key;
 
 use pathlamp_layout::{BlockId, DrawnId, Glyphs};
-use pathlamp_model::{Document, DocumentKind, Location};
+use pathlamp_model::{Document, Location};
 use pathlamp_platform::regular::with_time_of_its_own;
 use pathlamp_platform::sight::Sight;
 use pathlamp_text::WidthOptions;
@@ -31,7 +30,7 @@ use crate::format::{Format, Formats};
 use crate::highlight;
 use crate::index::Indexing;
 use crate::jobs::{self, Handle, Jobs, State};
-use crate::links::Links;
+use crate::links::{self, Links};
 use crate::state::StateDir;
 use crate::watch::Watch;
 
@@ -377,7 +376,7 @@ impl Session {
     /// opened. The errors are those of `doc.parse`. Not part of the command
     /// API.
     #[doc(hidden)]
-    pub fn parse(&self, path: &str) -> Result<Document, Error> {
+    pub fn parse(&self, path: &str) -> Result<Arc<Document>, Error> {
         let threshold = self
             .registry
             .state::<ConfigLoad>()
@@ -393,62 +392,46 @@ impl Session {
     ///
     /// A markdown document comes with the implicit links found so far
     /// (`doc.links`) woven in, unless the option `nav.implicit_links`
-    /// is off; the document as `doc.open` holds it is borrowed when
-    /// there are none.
-    pub fn current_document(&self) -> Option<Cow<'_, Document>> {
-        let document = self.open().current()?;
-        let found = self
-            .weaves(document)
-            .then(|| self.links()?.of(&document.path, document.revision))
-            .flatten()
-            .filter(|found| !found.is_empty());
-        Some(match found {
-            Some(found) => {
-                let mut document = document.clone();
-                pathlamp_nav::weave(&mut document, &found);
-                Cow::Owned(document)
-            }
-            None => Cow::Borrowed(document),
-        })
+    /// is off: the one the detection job wove, or, in a session without
+    /// a loop, one made for this call. When there are none it is the
+    /// document that `doc.open` holds. Either is shared, not copied, and
+    /// stays as it is after a reload, which puts another in its place.
+    pub fn current_document(&self) -> Option<Arc<Document>> {
+        links::current(&self.registry)
     }
 
     /// The current document with its implicit links woven in, as the
-    /// detection job wove them, shared: what [`current_document`] gives,
-    /// without a copy. `None` unless the session holds such a document
+    /// detection job wove them: what [`current_document`] gives then.
+    /// `None` unless the session holds such a document
     /// for the current revision (no loop, no links found, the option
     /// `nav.implicit_links` off).
     ///
     /// [`current_document`]: Session::current_document
     pub fn current_woven(&self) -> Option<Arc<Document>> {
         let document = self.open().current()?;
-        if !self.weaves(document) {
+        if !links::shown_in(&self.registry, document) {
             return None;
         }
-        self.links()?.woven(&document.path, document.revision)
-    }
-
-    /// Whether the implicit links found are woven into `document`: a
-    /// markdown document, unless the option `nav.implicit_links` is off.
-    fn weaves(&self, document: &Document) -> bool {
-        let enabled = self
-            .registry
-            .state::<ConfigLoad>()
-            .is_none_or(ConfigLoad::implicit_links);
-        enabled && document.kind == DocumentKind::Markdown
-    }
-
-    fn links(&self) -> Option<&Links> {
-        self.registry.state::<Links>()
+        let links = self.registry.state::<Links>()?;
+        links.woven(&document.path, document.revision)
     }
 
     /// The current document as `doc.open` holds it, borrowed, without
     /// the implicit links [`current_document`] weaves in; `None` when no
     /// document is open. For what reads only its id, path, revision or
-    /// kind: weaving copies the whole document.
+    /// kind.
     ///
     /// [`current_document`]: Session::current_document
     pub fn current_plain(&self) -> Option<&Document> {
-        self.open().current()
+        self.open().current().map(|document| &**document)
+    }
+
+    /// Whether `doc.outline` may have headings for the document at `path`:
+    /// false for an open one that is known to have none, so that a client
+    /// need not ask. Not part of the command API.
+    #[doc(hidden)]
+    pub fn may_have_outline(&self, path: &str) -> bool {
+        commands::may_have_outline(self.open(), path)
     }
 
     /// The edition of the current document, for a client that keeps
@@ -1351,7 +1334,7 @@ mod tests {
     use std::path::{Path, PathBuf};
     use std::sync::Arc;
 
-    use pathlamp_model::{Link, LinkKind, Span, SpanKind};
+    use pathlamp_model::{DocumentKind, Link, LinkKind, Span, SpanKind};
     use pathlamp_platform::os::Os;
     use pathlamp_platform::sight::Look;
     use serde_json::json;

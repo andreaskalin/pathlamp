@@ -19,9 +19,11 @@ so that the text I read does not move away.
   off.
 * **Settled 2026-12-28, after the tests** (contract, the orchestrator):
   * `view.cursor` takes `index`: the layout line, from 0, as its result gives it. It becomes the current line, and nothing scrolls when it is on the screen; else as far as `line` does. With `line` or `col` beside it: an
-    error of the parameters. A click without the column cursor sends it, on every row, also at the edge of the screen where the scroll margin moved the view, and in the directory pane.
+    error of the parameters (-32602 `view.cursor_params`). A click without the column cursor sends it, on every row, also at the edge of the screen where the scroll margin moved the view, and in the directory pane.
   * The top after a resize with another cap could not be made to fail, at many widths, depths and row counts: the text of the cursor's row stays where it is, in a table as in a paragraph. Mended since by another
     story, or seen wrongly; the guard `tall_row_resize_guards.rs` holds it.
+  * **Review 2026-12-28** (opus; 126,000 random clicks): none scrolls with the column cursor off. With it on, a click on a row without a character (the rule of a table, a blank row) goes to the nearest one, and scrolls when that is off
+    the screen; older. Settled: then the row clicked becomes current and nothing scrolls. One case of the directory pane is a story of its own, pane-click-keeps-its-listing.
 
 ## Acceptance criteria
 

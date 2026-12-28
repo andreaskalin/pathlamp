@@ -88,7 +88,8 @@ pub enum Reading {
     /// Not at all, as a stopped multiplexer or a dead connection does: once
     /// the system's buffer is full, a write of the child's does not return.
     Nothing,
-    /// At most `bytes` at a time, with `pause` after each time.
+    /// `bytes`, then a `pause`, and so on, however few of them the system
+    /// gives at a time (macOS: about a hundred).
     Slowly { bytes: usize, pause: Duration },
 }
 
@@ -642,9 +643,12 @@ fn pty_size(size: Size) -> PtySize {
 /// closes, waking every waiter after each read.
 fn read_until_closed(mut reader: Box<dyn Read + Send>, output: &Output, pace: &Pace) {
     let mut buffer = [0; READ_SIZE];
+    // Since the last pause.
+    let mut taken = 0;
     loop {
         let (most, pause) = pace.next();
-        let read = match reader.read(&mut buffer[..most]) {
+        let rest = most.saturating_sub(taken).max(1);
+        let read = match reader.read(&mut buffer[..rest]) {
             Err(error) if error.kind() == io::ErrorKind::Interrupted => continue,
             read => read,
         };
@@ -656,6 +660,7 @@ fn read_until_closed(mut reader: Box<dyn Read + Send>, output: &Output, pace: &P
                 } = &mut *state;
                 parser.process(&screen::give_replacement_a_column(pending, &buffer[..n]));
                 state.bytes.extend_from_slice(&buffer[..n]);
+                taken += n;
             }
             // End of file, or EIO once the child's side is closed.
             _ => state.closed = true,
@@ -665,7 +670,10 @@ fn read_until_closed(mut reader: Box<dyn Read + Send>, output: &Output, pace: &P
             return;
         }
         drop(state);
-        std::thread::sleep(pause);
+        if taken >= most {
+            taken = 0;
+            std::thread::sleep(pause);
+        }
     }
 }
 
@@ -711,5 +719,46 @@ mod tests {
     #[test]
     fn an_open_that_always_fails_gives_its_last_error_after_the_bound() {
         assert_eq!(open_failing(u32::MAX, 5), (Err(5), 5, 4));
+    }
+
+    /// Gives a little at each read, as macOS does of a terminal, whatever is
+    /// asked for.
+    struct Little {
+        left: usize,
+    }
+
+    impl Read for Little {
+        fn read(&mut self, buffer: &mut [u8]) -> io::Result<usize> {
+            let given = self.left.min(buffer.len()).min(100);
+            buffer[..given].fill(b'x');
+            self.left -= given;
+            Ok(given)
+        }
+    }
+
+    #[test]
+    fn a_slow_terminal_takes_its_bytes_before_each_pause_however_few_a_read_gives() {
+        let size = Size { cols: 80, rows: 24 };
+        let output = Output {
+            state: Mutex::new(State {
+                parser: vt100::Parser::new(size.rows, size.cols, 0),
+                pending: Vec::new(),
+                bytes: Vec::new(),
+                closed: false,
+            }),
+            changed: Condvar::new(),
+        };
+        let pause = Duration::from_millis(20);
+        let pace = Pace {
+            reading: Mutex::new(Reading::Slowly { bytes: 2000, pause }),
+            changed: Condvar::new(),
+        };
+        let started = Instant::now();
+        read_until_closed(Box::new(Little { left: 20_000 }), &output, &pace);
+        let took = started.elapsed();
+        assert_eq!(output.lock().bytes.len(), 20_000);
+        // 10 pauses, where one after each read would be 200.
+        assert!(took >= 10 * pause, "{took:?}");
+        assert!(took < 100 * pause, "{took:?}");
     }
 }

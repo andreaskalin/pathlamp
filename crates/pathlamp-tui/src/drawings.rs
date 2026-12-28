@@ -208,6 +208,18 @@ impl DocView {
         line.is_some_and(|line| self.is_of_a_drawing(line) && !markup_only(line))
     }
 
+    /// The source of what layout line `index` is a row of a drawing of, and no
+    /// more: the first row of a formula's room may have what is written before
+    /// the formula as well. `None` for any other row.
+    pub(crate) fn drawn_source(&self, index: usize) -> Option<Range<usize>> {
+        let line = self.layout.lines.get(index)?;
+        if line.picture.is_some() {
+            return self.layout.map.sources(index, 0..usize::MAX).next();
+        }
+        let source = line.source.start.offset..line.source.end.offset;
+        self.is_drawn(index).then_some(source)
+    }
+
     /// Whether `line` is of a drawing, its frame included.
     pub(crate) fn is_of_a_drawing(&self, line: &Line) -> bool {
         line.picture.is_some() || self.is_a_drawing(&line.block.as_str().into())

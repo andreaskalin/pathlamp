@@ -24,14 +24,27 @@ so that it opens sooner and leaves room for other programs.
 * The view's own copy of the text (`selection::Source`) is counted and named; it goes too if it can be a reference into the document's text without a change of what a selection is over.
   If not, say so: then the first criterion counts the document, not its text.
 * After room-in-a-line and inline-formulas (markdown 6), which change `view.rs`.
+* **Settled 2026-12-28, after the tests:**
+  * A document in which a job found links is there twice in the session itself: as it was opened, and as the job wove it. That stays; the view adds none. "Once" is so meant.
+  * A copy of a document shares its text already (`TextStore`), so what counts is its blocks. The view's `selection::Source` is a twentieth of that at most and may stay.
+  * What reads an open document includes `sym.outline`, `nav.goto`, `nav.back` and `mark.jump`: none of them copies it.
+  * Which kinds have an outline is not told by the kind alone: a document of kind `text` may be data by what it holds, and then has one. The core answers that, in one place that `doc.outline` uses too.
+  * The highlighting job is not started for a document that has nothing to highlight, if that is a small change; else it takes the `Arc` as well.
+  * Seen, a story of its own: links-after-a-reload-while-looked-for.
+* **Review 2026-12-28** (opus; 1,850 twin walks, 90,000 steps, against the state before): one regression, mended. A file without an extension that is markdown, has a link found in it, and is text or source after a reload: `nav.follow`
+  took the link of the old text. Otherwise equal; a table of 60,000 rows opens in 100 ms and not 327, and the memory is half. Memory does not grow over 720 reloads.
 
 ## Acceptance criteria
 
-- [ ] Opening, a reload and a switch back to a document hold it once, by a count of the bytes in use.
-- [ ] The first drawing of a table of 100,000 rows takes at most a quarter of the time of `doc.open`, release build.
-- [ ] Links woven in, highlighting and drawings behave as before.
+- [x] Opening, a reload and a switch back to a document hold it once (as settled below the refinement), by a count of the bytes in use.
+- [x] The first drawing of a table of 100,000 rows takes at most a quarter of the time of `doc.open`, release build.
+- [x] Links woven in, highlighting and drawings behave as before.
 
 ## Execution notes
 
 * **Crates:** pathlamp-core, pathlamp-tui. **Split roles** (P100). After large-tables-open.
 * **Points:** 3. **Model:** opus.
+
+**Verified 2026-12-28:** 9 red tests proven, and 5 more of the implementer's. The session holds `Arc<Document>`s and everything that reads one shares it. What the view adds went from 1.06 to 1.14 copies to 0.06 to 0.14, with
+jobs from 2 to 3 copies to 0.13 at most. The first drawing of 100,000 rows takes 0.07 to 0.13 of the time of `doc.open` (release build). The stored links are woven only into the document that is open (`links::current`), after the regression that the
+review found. Full `ci` joined with the mends of github-run-is-green (361b22c5): passed, 13,796 tests.

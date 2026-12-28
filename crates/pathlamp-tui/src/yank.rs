@@ -112,10 +112,12 @@ fn resolve(context: &mut Context<'_, ViewState>, target: Target) -> Result<Resol
                 };
                 return Ok(Resolved { text, lines: true });
             }
-            let range = view
-                .cursor_source_line()
-                .and_then(|line| source.line_text(line))
-                .ok_or_else(no_document)?;
+            // The first row of a drawing may begin on a line before its own.
+            let range = view.drawn_source(view.cursor).or_else(|| {
+                let line = view.cursor_source_line()?;
+                source.line_text(line)
+            });
+            let range = range.ok_or_else(no_document)?;
             // A formula that goes on in another line is no reason to copy that.
             let line = range.clone();
             let range = view.with_drawings(range, |drawing, in_line| {

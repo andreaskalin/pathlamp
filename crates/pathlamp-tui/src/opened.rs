@@ -627,7 +627,7 @@ mod tests {
             let path = dir.path().join("doc.md");
             std::fs::write(&path, text).unwrap();
             session.dispatch("doc.open", json!({"path": path})).unwrap();
-            session.current_document().unwrap().into_owned()
+            session.current_document().unwrap()
         };
         let (old, new) = (parsed(&text), parsed(&format!("above\n\n{text}")));
         let ids = |document: &Document| -> Vec<DrawnId> {

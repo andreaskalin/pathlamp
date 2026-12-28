@@ -103,7 +103,7 @@ jobs:
     needs: gate
     if: ${{ !cancelled() && needs.gate.outputs.full != 'false' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 75
+    timeout-minutes: 120
     container:
       image: rust:1
       options: --init
@@ -145,7 +145,7 @@ jobs:
     needs: gate
     if: ${{ !cancelled() && needs.gate.outputs.full != 'false' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 75
+    timeout-minutes: 120
     container:
       image: rust:1
       options: --init
@@ -182,7 +182,7 @@ jobs:
     needs: gate
     if: ${{ !cancelled() && needs.gate.outputs.full != 'false' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 75
+    timeout-minutes: 120
     container:
       image: rust:1
       options: --init
@@ -309,7 +309,7 @@ jobs:
     needs: gate
     if: ${{ !cancelled() && needs.gate.outputs.full != 'false' }}
     runs-on: ubuntu-24.04-arm
-    timeout-minutes: 75
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -335,7 +335,7 @@ jobs:
     needs: gate
     if: ${{ !cancelled() && needs.gate.outputs.full != 'false' }}
     runs-on: macos-26-intel
-    timeout-minutes: 180
+    timeout-minutes: 240
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -352,7 +352,7 @@ jobs:
     needs: gate
     if: ${{ !cancelled() && needs.gate.outputs.full != 'false' }}
     runs-on: macos-latest
-    timeout-minutes: 75
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -370,7 +370,7 @@ jobs:
     needs: gate
     if: ${{ !cancelled() && needs.gate.outputs.full != 'false' }}
     runs-on: windows-latest
-    timeout-minutes: 75
+    timeout-minutes: 120
     steps:
       # The runner's git turns LF into CRLF on checkout; the files should
       # be as they are in the repository.

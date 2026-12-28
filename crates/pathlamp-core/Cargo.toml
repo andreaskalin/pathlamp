@@ -29,7 +29,7 @@ pathlamp-search.workspace = true
 pathlamp-source.workspace = true
 pathlamp-text.workspace = true
 schemars.workspace = true
-serde.workspace = true
+serde = { workspace = true, features = ["rc"] }
 serde_json.workspace = true
 unicode-segmentation.workspace = true
 

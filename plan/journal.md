@@ -12,6 +12,10 @@ were open then and are done now: the plan's checkboxes and
 
 ## Sessions
 
+**2026-12-28, afternoon. One document where there were two to four.** document-shared-with-the-view is merged: a table of 60,000 rows opens in 100 ms and not 327. All tests were green when random walks against the old version
+found that a link could lead to the wrong file. GitHub's run failed in four jobs, and all but one of the causes lay in the tests: a harness that was slower on a Mac, a needle found in a temporary directory's random name, a git that looks
+again only by chance.
+
 **2026-12-28, noon. `main` is on GitHub again, and `tab` goes only where you see it.** Andreas said yes to the push after the notice named the fault that 0.2.2 keeps. one-row-for-a-blank-line and tab-selects-what-is-seen are merged. The first run on GitHub in days found at
 once what no machine here could: a test that musl cannot link.
 
