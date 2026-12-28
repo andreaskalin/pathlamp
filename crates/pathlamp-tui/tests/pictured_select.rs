@@ -14,8 +14,8 @@ use draw_common::{mouse_common, *};
 use drawn_copy_common::*;
 use mouse_select_common::{copied, copy_on_select, drag, motion, release, sel_range, set};
 use pathlamp_theme::Style as ThemeStyle;
-use pathlamp_tui::mouse::MULTI_CLICK_INTERVAL;
 use pathlamp_tui::EventLoop;
+use pathlamp_tui::mouse::MULTI_CLICK_INTERVAL;
 use serde_json::json;
 
 const TEX: &str = "x^2 = y";

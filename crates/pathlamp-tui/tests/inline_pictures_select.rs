@@ -14,8 +14,8 @@ use drawn_copy_common::{pictured, put, whole_lines};
 use inline_common::*;
 use mouse_select_common::{copied, motion, release, sel_range};
 use pathlamp_theme::Underline;
-use pathlamp_tui::mouse::MULTI_CLICK_INTERVAL;
 use pathlamp_tui::EventLoop;
+use pathlamp_tui::mouse::MULTI_CLICK_INTERVAL;
 use serde_json::{Value, json};
 
 const PICTURES: [(&str, u16); 4] = [("x", 4), ("y+1", 1), ("z", 7), ("u", 3)];
