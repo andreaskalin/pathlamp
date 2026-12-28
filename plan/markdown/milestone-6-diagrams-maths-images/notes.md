@@ -53,9 +53,10 @@ Fuzz programs: `untracked/tools/formula-fuzz`.
 **Merged 2026-12-28, 09:09 UTC: inline-formulas** (`ci` 13,715 passed; five stress rounds). The review's probes and a page of mathematics: `untracked/review-probes-inline`.
 Asked of Andreas in the demo (`untracked/demos-pictures-2026-12-28.md`, section 6): raised formulas, tiny limits of sums, a lone `x` made up to 5 % smaller to save a cell, the underline of a selected one, an underline for one in a link.
 
-**In work, 2026-12-28, 10:30 UTC:** two stories whose acceptance tests are written and read, each with an implementer at work:
-* many-formulas-stop-nothing (`../pathlamp-wt/many-formulas`; its three red commits `1b253c08 dcc6458b 6f00a7dd` are being proven). Needs a stress run before the merge. Measured and split in four (probes and trial patches: `untracked/study-many-formulas`).
-* text-beside-a-formula-has-its-row (`../pathlamp-wt/text-beside`, branch `text-beside-formula`; five red commits proven).
+**Merged 2026-12-28, 12:00 UTC: text-beside-a-formula-has-its-row** (`ci` 13,773 passed; no stress run needed). The review's probes: `untracked/review-probes-beside`.
+
+**In work, 2026-12-28, 10:30 UTC:** one story:
+* many-formulas-stop-nothing (`../pathlamp-wt/many-formulas`; red proven, implemented, its diff read, in review). Needs a stress run before the merge. Measured and split in four (probes and trial patches: `untracked/study-many-formulas`).
 
 After them: long-paragraph-few-layouts, screen-full-of-pictures, formula-under-a-box-in-a-quote, images-in-the-terminal, mermaid-as-pictures.
 
