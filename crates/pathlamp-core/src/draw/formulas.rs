@@ -575,6 +575,26 @@ impl Formulas {
         missing
     }
 
+    /// Adds to `drawn` the size of each formula of `now` that has a picture here,
+    /// for its room among `rooms` if it has one, as [`look`](Formulas::look)
+    /// finds it. Nothing is noted of that it was asked.
+    pub(super) fn add_known(
+        &self,
+        now: &Formulas,
+        rooms: &BTreeMap<BlockId, usize>,
+        drawn: &mut layout::Drawings,
+    ) {
+        let texts: HashMap<&What, &Text> = self.texts.iter().map(|t| (&t.what, t)).collect();
+        for (id, at) in &now.places {
+            let Some(text) = texts.get(&now.texts[*at].what) else {
+                continue;
+            };
+            if let Some(Known::Picture(picture)) = text.cols(rooms, id).map(|c| text.known(c)) {
+                drawn.insert(id.clone(), layout::Drawing::Picture(picture.size));
+            }
+        }
+    }
+
     /// The bitmap of `id`, for its room among `rooms` if it has one, if it is
     /// there.
     pub(super) fn bitmap(

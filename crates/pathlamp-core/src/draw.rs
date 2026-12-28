@@ -187,6 +187,20 @@ pub(crate) struct Drawings {
     bitmaps_asked: Cell<usize>,
     /// Whether none is given ([`Drawings::withhold_bitmaps`]).
     bitmaps_withheld: bool,
+    /// How often the drawings of a document were made.
+    made: usize,
+    /// How the client asked last.
+    asked: Option<Asked>,
+}
+
+/// How a client lays a document out that it asks the drawings of.
+#[derive(Debug, Clone, Copy)]
+struct Asked {
+    width: usize,
+    measured: WidthOptions,
+    glyphs: layout::Glyphs,
+    /// Whether it wants no pictures.
+    text_only: bool,
 }
 
 impl Drawings {
@@ -218,18 +232,68 @@ impl Drawings {
             let came = on_screen.is_some() && drawings.settle(jobs);
             let text_only = matches!(wanted, Wanted::StartedText);
             let look = drawings.formulas_look().filter(|_| !text_only);
+            let asked = Asked {
+                width,
+                measured,
+                glyphs,
+                text_only,
+            };
+            drawings.asked = Some(asked);
+            drawings.made += 1;
             let diagrams = drawings.diagrams(document, jobs);
-            diagrams.measure(document, width, measured, glyphs, look.is_some());
+            diagrams.measure(document, asked, look.is_some());
             let (mut drawn, missing) = diagrams.look();
             let begun = on_screen.is_some_and(|on_screen| {
                 drawings.begin_missing(document, missing, on_screen, look, jobs)
             });
             if !text_only {
-                drawings.add_given(document, &mut drawn);
+                let known = drawings.of.get(&document.path);
+                let known = known.expect("the diagrams were found out above");
+                drawings.add_given(&known.formulas, &mut drawn);
             }
             (drawn, came || begun)
         })
         .unwrap_or_default()
+    }
+
+    /// How often the drawings of a document were made, by going through its
+    /// diagrams and formulas.
+    pub(crate) fn made(&self) -> usize {
+        self.made
+    }
+
+    /// The drawings known of `document` for a client that asks as the last one
+    /// did, found in the document as it is now and in the answers there are,
+    /// and in nothing else that is kept.
+    pub(crate) fn anew(&self, document: &Document) -> layout::Drawings {
+        let mut drawn = layout::Drawings::new();
+        let known = self.of.get(&document.path);
+        let (Some(asked), Some(known)) = (self.asked, known) else {
+            return drawn;
+        };
+        if document.kind != DocumentKind::Markdown {
+            return drawn;
+        }
+        let now = Diagrams::of(document);
+        let formulas = self.formulas_look().is_some() && !asked.text_only;
+        let rooms = now.rooms(document, asked, formulas);
+        let glyphs = drawn_with(asked.glyphs, asked.measured);
+        let texts: HashMap<&str, &Text> = known.texts.iter().map(|t| (&*t.source, t)).collect();
+        for (id, at) in &now.blocks {
+            let text = texts.get(&*now.texts[*at].source);
+            let size = rooms.get(id).map(|&width| Size { width, glyphs });
+            let drawing = text.zip(size).and_then(|(text, size)| text.known(size));
+            if let Some(drawing) = drawing {
+                drawn.insert(id.clone().into(), drawing.into());
+            }
+        }
+        if formulas {
+            known.formulas.add_known(&now.formulas, &rooms, &mut drawn);
+        }
+        if !asked.text_only {
+            self.add_given(&now.formulas, &mut drawn);
+        }
+        drawn
     }
 
     /// Whether a client shows drawings: `view.draw`.
@@ -358,17 +422,13 @@ impl Drawings {
         self.bitmaps_asked.get()
     }
 
-    /// Has `drawn` the pictures that a test gives the formulas of `document`,
-    /// whose diagrams have been found.
-    fn add_given(&self, document: &Document, drawn: &mut layout::Drawings) {
-        let Some(known) = self.of.get(&document.path) else {
-            return;
-        };
+    /// Has `drawn` the pictures that a test gives the `formulas` of a document.
+    fn add_given(&self, formulas: &Formulas, drawn: &mut layout::Drawings) {
         for place in [Place::Room, Place::InLine] {
             let Some(given) = self.given(place) else {
                 continue;
             };
-            for (id, tex) in known.formulas.those(place) {
+            for (id, tex) in formulas.those(place) {
                 if let Some(size) = given(tex) {
                     drawn.insert(id.clone(), layout::Drawing::Picture(size));
                 }
@@ -663,14 +723,13 @@ impl Diagrams {
 
     /// Finds the room of every diagram in a layout, and with `formulas` that of
     /// every formula that has one, unless it is known.
-    fn measure(
-        &mut self,
-        document: &Document,
-        width: usize,
-        measured: WidthOptions,
-        glyphs: layout::Glyphs,
-        formulas: bool,
-    ) {
+    fn measure(&mut self, document: &Document, asked: Asked, formulas: bool) {
+        let Asked {
+            width,
+            measured,
+            glyphs,
+            ..
+        } = asked;
         let known = self.rooms.as_ref().is_some_and(|rooms| {
             let same = rooms.width == width && rooms.glyphs == glyphs && rooms.measured == measured;
             // A document with nothing to draw has nothing at any width.
@@ -679,9 +738,21 @@ impl Diagrams {
         if known {
             return;
         }
+        self.rooms = Some(Rooms {
+            formulas,
+            width,
+            glyphs,
+            measured,
+            cells: self.rooms(document, asked, formulas),
+        });
+    }
+
+    /// The cells that every diagram has in a layout as it was `asked` for, and
+    /// with `formulas` every formula that has a room.
+    fn rooms(&self, document: &Document, asked: Asked, formulas: bool) -> BTreeMap<BlockId, usize> {
         // What else a layout is made with changes no frame.
         let options = LayoutOptions {
-            width: measured,
+            width: asked.measured,
             ..LayoutOptions::default()
         };
         let mut ids: Vec<BlockId> = self.blocks.iter().map(|(id, _)| id.clone()).collect();
@@ -691,13 +762,7 @@ impl Diagrams {
             // The formulas of a paragraph have one room.
             ids.dedup();
         }
-        self.rooms = Some(Rooms {
-            formulas,
-            width,
-            glyphs,
-            measured,
-            cells: code_rooms(document, &ids, width, &options, glyphs),
-        });
+        code_rooms(document, &ids, asked.width, &options, asked.glyphs)
     }
 
     /// The drawings that fit the rooms measured, with the formulas if theirs
@@ -786,6 +851,18 @@ impl Text {
         };
         self.looked_for.push(needs);
         self.answer(needs).map(Result::ok).ok_or(needs)
+    }
+
+    /// The drawing that a frame with room for `size` shows, if it is known, as
+    /// [`shown`](Text::shown) finds it. Nothing is noted of that it was asked.
+    fn known(&self, size: Size) -> Option<Arc<TextDrawing>> {
+        let at = |size: Size| self.answers.iter().find(|(of, _)| *of == size);
+        let (_, mut answer) = at(size)?.clone();
+        if let Err(NotDrawn::TooNarrow { needs }) = answer {
+            let width = needs;
+            answer = at(Size { width, ..size })?.1.clone();
+        }
+        answer.ok()
     }
 }
 
@@ -1326,7 +1403,11 @@ mod tests {
                 ask(&mut session, &document, 40)
             };
             assert!(drawn.remove(&"b1".into()).is_some(), "the diagram");
-            assert_eq!(drawn, expected.clone().into(), "{known}");
+            assert_eq!(
+                drawn,
+                layout::Drawings::from_iter(expected.clone()),
+                "{known}"
+            );
         }
         assert_eq!(states(&mut session), ["done"], "no job of theirs");
         let off = json!({"name": "view.draw", "value": false});

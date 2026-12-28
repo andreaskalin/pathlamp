@@ -237,7 +237,7 @@ fn all_that_is_on_the_screen_comes_in_one_job() {
     assert!(client.ask().0.is_empty());
     client.wait();
     client.ask();
-    let known: Vec<_> = client.known().into_keys().collect();
+    let known: Vec<_> = client.known().keys().cloned().collect();
     let mut expected = vec![
         at(&client, "b226", "$p$"),
         at(&client, "b226", "$q$"),
@@ -265,7 +265,7 @@ fn of_a_long_text_those_on_the_screen_are_drawn_first() {
     assert_eq!(client.running(), THREADS, "the last thread draws them");
     client.wait();
     ask_at(&mut client, &screen);
-    let known: Vec<_> = client.known().into_keys().collect();
+    let known: Vec<_> = client.known().keys().cloned().collect();
     assert_eq!(known, screen);
 }
 
@@ -296,7 +296,7 @@ fn one_that_the_library_panics_on_leaves_the_others_and_is_not_tried_again() {
     let mut client = Client::of(text, Some(LARGE));
     client.finish();
     let failed = at(&client, "b1", "$b");
-    let known: Vec<_> = client.known().into_keys().collect();
+    let known: Vec<_> = client.known().keys().cloned().collect();
     let drawn = [
         at(&client, "b1", "$a$"),
         at(&client, "b1", "$c$"),
