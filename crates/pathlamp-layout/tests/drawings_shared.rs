@@ -30,6 +30,32 @@ fn share(a: &Drawings, b: &Drawings) -> bool {
 }
 
 #[test]
+fn a_clone_is_the_same_and_has_copied_no_drawing() {
+    let drawings = some(100);
+    let clone = drawings.clone();
+    assert!(drawings.is_same(&drawings));
+    assert!(clone.is_same(&drawings) && drawings.is_same(&clone));
+    assert!(share(&drawings, &clone));
+    let of_the_clone = clone.clone();
+    drop(clone);
+    assert!(of_the_clone.is_same(&drawings));
+    assert_eq!(of_the_clone, drawings);
+}
+
+/// What is read of it makes no other one of it.
+#[test]
+fn one_that_is_read_stays_the_same() {
+    let drawings = some(10);
+    let clone = drawings.clone();
+    assert_eq!(clone.get(&id(3)), Some(&sized(3)));
+    assert_eq!(clone.iter().count(), 10);
+    assert_eq!((&clone).into_iter().count(), 10);
+    assert_eq!(clone.range(id(4)..).count(), 6);
+    assert!(clone.contains_key(&id(9)) && !clone.is_empty());
+    assert!(clone.is_same(&drawings));
+}
+
+#[test]
 fn equal_ones_that_were_made_apart_are_equal_and_not_the_same() {
     let (one, other) = (some(10), some(10));
     assert_eq!(one, other);
