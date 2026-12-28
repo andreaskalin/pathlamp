@@ -1359,7 +1359,7 @@ mod tests {
         },
     };
 
-    /// Blocks at any depth and formulas in paragraphs, those with a byte in the
+    /// Blocks at any depth and formulas in a text, those with a byte in the
     /// range alone; and each is a drawable by its id.
     #[test]
     fn what_may_be_drawn_is_found_by_where_it_is() {
@@ -1375,6 +1375,7 @@ mod tests {
         };
         let all = [
             ("b1", place("$$x$$")),
+            ("b1", place("$$n$$")),
             ("b2.1", place("```mermaid\n> graph\n> ```")),
             ("b2.2", place("$$y$$")),
             ("b3", place("$$z$$")),
@@ -1387,8 +1388,7 @@ mod tests {
             }
             assert_eq!(sources(one.1.end..one.1.end + 1), []);
         }
-        assert_eq!(sources(place("graph\n> ```\n>\n> c\n> $")), all[1..3]);
-        assert_eq!(sources(place("$$n$$")), []);
+        assert_eq!(sources(place("graph\n> ```\n>\n> c\n> $")), all[2..4]);
         for (id, _) in drawables(&document, 0..usize::MAX) {
             let diagram = id.block == "b2.1";
             let kind = if diagram {
@@ -1404,6 +1404,32 @@ mod tests {
             assert_eq!(drawable(&document, beside), None);
         }
         assert_eq!(drawable(&document, "b1"), None, "the paragraph");
+    }
+
+    /// In a paragraph, other markup, a heading and the cells of a table; and it
+    /// can be drawn only while it has a picture.
+    #[test]
+    fn a_formula_within_a_line_may_be_drawn_as_well() {
+        let text = "so $x$ *in $y$*\n\n# [$x$](u)\n\n| a | $y$ |\n|---|---|\n| $z$ | b |\n";
+        let (mut session, document, _dir) = opened(text);
+        let found = drawables(&document, 0..usize::MAX);
+        let written: Vec<&str> = found.iter().map(|(_, at)| &text[at.clone()]).collect();
+        assert_eq!(written, ["$x$", "$y$", "$x$", "$y$", "$z$"]);
+        for (id, _) in &found {
+            let kind = drawable(&document, id.clone());
+            assert_eq!(kind, Some(Drawable::Formula), "{id:?}");
+        }
+        let cannot = |session: &Session| -> Vec<bool> {
+            let ids = found.iter().map(|(id, _)| id.clone());
+            ids.map(|id| session.cannot_be_drawn(&document, id))
+                .collect()
+        };
+        assert_eq!(cannot(&session), [true; 5]);
+        session.set_pictures_in_lines(|tex| {
+            let size = PictureSize { cols: 3, rows: 1 };
+            (tex != "z").then_some(size)
+        });
+        assert_eq!(cannot(&session), [false, false, false, false, true]);
     }
 
     /// Where the rooms of `document` are: another place when they are measured
