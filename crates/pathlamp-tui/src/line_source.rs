@@ -622,17 +622,23 @@ mod tests {
     }
 
     #[test]
-    fn what_draws_nothing_is_of_the_text_before_it_or_opens_the_next() {
+    fn what_draws_nothing_is_of_the_text_before_it_or_leads_to_the_next() {
         for (text, parts) in [
-            ("lnk<](zurl) >next", "](zurl) []"),
+            // Blanks where a line was wrapped are of the next text, but not
+            // the markup before them.
+            ("one<  >two", "[]  "),
+            ("lnk<](zurl) >next", "](zurl)[] "),
+            ("lnk<](a b) >next", "](a b)[] "),
             ("a< **>b", " []**"),
             ("a<** [>b", "** []["),
             ("a<**>b", "[]**"),
-            // A cell ends with its bar.
+            // A cell ends with its bar, and has the blanks before that.
             ("a<) | **>b", ") |[ ]**"),
+            ("a<  | >b", "  |[] "),
             ("a< | | **>b", " |[ | ]**"),
-            ("a<](x\\|y) | >b", "](x\\|y) |[ ]"),
-            ("a\\<|y >b", "|y []"),
+            ("a< | | >b", " |[ |] "),
+            ("a<](x\\|y) | >b", "](x\\|y) |[] "),
+            ("a\\<|y >b", "|y[] "),
         ] {
             assert_eq!(of_neither(text, false, true), parts, "{text}");
         }
@@ -640,6 +646,7 @@ mod tests {
         assert_eq!(of_neither("a<](zurl) |>", false, false), "](zurl) |[]");
         assert_eq!(of_neither("a<** | |>", false, false), "** |[ |]");
         assert_eq!(of_neither("a<`>", false, false), "`[]");
+        assert_eq!(of_neither("a<  >", false, false), "  []");
     }
 
     #[test]
@@ -649,7 +656,8 @@ mod tests {
             ("a<,,>b", ",[,]"),
             ("a<\t\t>b", "\t[\t]"),
             // Blanks where a field was wrapped, and a bar is a character.
-            ("a< \n>b", " \n[]"),
+            ("a< \n>b", "[] \n"),
+            ("a<\" , >b", "\" ,[] "),
             ("a<|>b", "[]|"),
         ] {
             assert_eq!(of_neither(text, true, true), parts, "{text:?}");
