@@ -309,27 +309,28 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             Stability::Unstable,
             "Lists the whole history, the oldest entry first, the current \
              entry included: `entries`, each with its `index` and \
-             `location`, and `index`, the entry the session is at. When a \
+             `location`, and `index`, the entry the session is at. The \
+             `pos` of that entry is where the cursor is now; all else is as \
+             it was recorded when the entry was made or last left. When a \
              file that changed while it was closed is opened again, its \
              entries are kept within its text: a line past the end becomes \
              the last line. An entry in a directory stays as it was \
              recorded, also when a filter or a collapsed folder leaves the \
-             listing without that line.",
+             listing without that line, the current one until the cursor \
+             is moved.",
         ),
         |open: &mut Open, _: NoParams| {
             let history = open.history();
-            Ok::<HistoryList, Error>(HistoryList {
-                entries: history
-                    .entries()
-                    .iter()
-                    .enumerate()
-                    .map(|(index, location)| HistoryEntry {
-                        index,
-                        location: location.clone(),
-                    })
-                    .collect(),
-                index: history.index().unwrap_or(0),
-            })
+            let entry = |(index, location): (usize, &Location)| HistoryEntry {
+                index,
+                location: location.clone(),
+            };
+            let mut entries: Vec<_> = history.entries().iter().enumerate().map(entry).collect();
+            let index = history.index().unwrap_or(0);
+            if let Some((entry, pos)) = entries.get_mut(index).zip(open.current_entry_pos()) {
+                entry.location.pos = pos;
+            }
+            Ok::<HistoryList, Error>(HistoryList { entries, index })
         },
     )?;
     registry.register_with_context(
