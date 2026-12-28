@@ -190,7 +190,7 @@ pub(crate) struct Written<'s> {
 pub(crate) fn written<'s>(b: &Builder<'_>, text: &str, spans: &'s [Span]) -> Option<Written<'s>> {
     let mut all = 0;
     let mut part = None;
-    parts(spans, b.joins_lines(), &mut |next| {
+    parts(spans, b.joins_lines(), &b.pictures(), &mut |next| {
         all += 1;
         part = Some(next);
     });
@@ -259,9 +259,11 @@ fn units<'s>(b: &Builder<'_>, spans: &'s [Span], f: &mut dyn FnMut(Unit<'s>)) ->
         whole: true,
         f,
     };
-    parts(spans, b.joins_lines(), &mut |part| match part.shows {
+    parts(spans, b.joins_lines(), &b.pictures(), &mut |part| match part.shows {
         Shows::Text => units.text(&part.span.text, b.width_options()),
         Shows::Space => units.unit(Unit::Plain(" "), true),
+        // Its cell is laid out to be measured.
+        Shows::Picture(_) => units.whole = false,
         Shows::Break => units.unit(Unit::End, true),
     });
     units.whole

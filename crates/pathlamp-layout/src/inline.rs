@@ -22,6 +22,11 @@
 //! lines around it; with [`LayoutOptions::join_lines`] off, and always in
 //! an image, it ends the line as a hard one does.
 //!
+//! A formula with a picture one row high is one unit of its line, as wide as
+//! the picture and blank, in a run of its own of its class and link. In a
+//! line that is wrapped, a picture wider than all of it is left out, and the
+//! formula is its source.
+//!
 //! [`LayoutOptions::join_lines`]: crate::LayoutOptions::join_lines
 //!
 //! # Aligning rendered text with its source
@@ -70,6 +75,7 @@
 
 use crate::builder::Builder;
 use crate::field;
+use crate::formula::Fitting;
 use pathlamp_model::{Span, SpanKind};
 use pathlamp_text::graphemes;
 use std::ops::Range;
@@ -86,13 +92,15 @@ pub(crate) struct Style<'s> {
 /// is the document text the spans' ranges index.
 pub(crate) fn spans(b: &mut Builder<'_>, text: &str, spans: &[Span]) {
     let joins_lines = b.joins_lines();
-    parts(spans, joins_lines, &mut |part| {
+    let fitting = b.pictures_that_fit();
+    parts(spans, joins_lines, &fitting, &mut |part| {
         let Part { span: s, style, .. } = part;
         let is_written = part.is_written(text);
         let source = s.source.start.offset..s.source.end.offset;
         match part.shows {
             Shows::Space => b.push(" ", source, style.class, style.link),
             Shows::Break => b.break_line(source.start, source.end),
+            Shows::Picture(cols) => b.push_picture(cols, source, style.class, style.link),
             Shows::Text => {
                 let aligned = if is_written {
                     as_written(&s.text, source.start)
@@ -109,7 +117,7 @@ pub(crate) fn spans(b: &mut Builder<'_>, text: &str, spans: &[Span]) {
     });
 }
 
-/// A span without spans in it, and what a line has of it.
+/// A span without spans in it, or a formula with a picture, and what a line has of it.
 pub(crate) struct Part<'s> {
     pub span: &'s Span,
     pub shows: Shows,
@@ -133,19 +141,33 @@ pub(crate) enum Shows {
     Space,
     /// The end of the line.
     Break,
+    /// The place of a picture, so many cells.
+    Picture(usize),
 }
 
 /// Calls `f` with the parts of `spans` in order, `joins_lines` saying
-/// whether a soft break is a space (see the module docs).
-pub(crate) fn parts<'s>(spans: &'s [Span], joins_lines: bool, f: &mut dyn FnMut(Part<'s>)) {
+/// whether a soft break is a space (see the module docs), and `pictures`
+/// which formulas are pictures.
+pub(crate) fn parts<'s>(
+    spans: &'s [Span],
+    joins_lines: bool,
+    pictures: &Fitting,
+    f: &mut dyn FnMut(Part<'s>),
+) {
     let style = Style {
         class: "text",
         link: None,
     };
-    walk(spans, joins_lines, style, f);
+    walk(spans, joins_lines, pictures, style, f);
 }
 
-fn walk<'s>(spans: &'s [Span], joins_lines: bool, style: Style<'s>, f: &mut dyn FnMut(Part<'s>)) {
+fn walk<'s>(
+    spans: &'s [Span],
+    joins_lines: bool,
+    pictures: &Fitting,
+    style: Style<'s>,
+    f: &mut dyn FnMut(Part<'s>),
+) {
     for span in spans {
         let link = span.link.as_ref().map(|l| l.id.as_str()).or(style.link);
         let in_image = style.class == IMAGE;
@@ -163,14 +185,20 @@ fn walk<'s>(spans: &'s [Span], joins_lines: bool, style: Style<'s>, f: &mut dyn 
         }
         let class = span_class(span, style.class);
         let style = Style { class, link };
-        if span.children.is_empty() {
+        if let Some(cols) = pictures.cells_of(span) {
+            f(Part {
+                span,
+                shows: Shows::Picture(cols),
+                style,
+            });
+        } else if span.children.is_empty() {
             f(Part {
                 span,
                 shows: Shows::Text,
                 style,
             });
         } else {
-            walk(&span.children, joins_lines, style, f);
+            walk(&span.children, joins_lines, pictures, style, f);
         }
     }
 }

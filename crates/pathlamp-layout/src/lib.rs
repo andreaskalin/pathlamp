@@ -150,7 +150,7 @@ mod tokens;
 mod wrap;
 
 pub use code::{CodeLine, code_line, code_lines};
-pub use formula::formulas_in_paragraph;
+pub use formula::{Formula, formulas_in, formulas_in_paragraph};
 pub use heights::{BlockHeight, Heights, heights, heights_blocks};
 pub use inline::span_class;
 pub use map::{Cell, LineUnit, PositionMap};
@@ -475,8 +475,11 @@ pub struct LayoutOptions {
     /// is laid out as the picture's room: as many rows as it has, blank and
     /// without a frame, each with a [`Line::picture`]; and so is a formula
     /// on lines of its own in a paragraph ([`formulas_in_paragraph`]),
-    /// between the rows of the text round it. A block or formula without an
-    /// entry is laid out as its source; layout never draws. Part of what
+    /// between the rows of the text round it. Any other formula within text
+    /// ([`formulas_in`]) with a picture one row high has it within its line
+    /// ([`Line::inline`]); one of another height is not used, and outside a
+    /// table one wider than a whole line neither. A block or formula without
+    /// an entry is laid out as its source; layout never draws. Part of what
     /// makes a layout reusable.
     pub drawings: Drawings,
 }
@@ -601,6 +604,7 @@ pub(crate) fn block_builder<'a>(
     let mut b = Builder::new(&document.text, options, width);
     b.set_glyphs(glyphs);
     b.set_delimited(document.kind == DocumentKind::Table);
+    b.enter(block);
     b
 }
 
@@ -708,6 +712,7 @@ pub fn layout_record(
     if let Some(block) = find(&document.blocks, block_id)
         && matches!(block.kind, BlockKind::Table { .. })
     {
+        b.enter(block);
         table::lay_out_record(&mut b, document.text.text(), block, row);
     }
     Layout {
@@ -742,6 +747,12 @@ pub(crate) fn lay_out_block(b: &mut Builder<'_>, text: &str, block: &Block) {
     if let Some(size) = b.picture(&block.id.as_str().into()) {
         return picture::lay_out(b, block, size);
     }
+    let around = b.enter(block);
+    lay_out_kind(b, text, block);
+    b.set_pictures(around);
+}
+
+fn lay_out_kind(b: &mut Builder<'_>, text: &str, block: &Block) {
     match block.kind {
         // A formula without a picture is shown as it is written.
         BlockKind::Paragraph | BlockKind::Math { fence: None, .. } => {
