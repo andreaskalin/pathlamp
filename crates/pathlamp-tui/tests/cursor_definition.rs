@@ -203,16 +203,24 @@ fn go_to_definition(view: &mut EventLoop) -> String {
     rows.last().unwrap().as_str().unwrap().to_owned()
 }
 
+/// Nothing holds the index back here. Where it was finished before the
+/// keys came, the answer is complete and rightly says so: then another
+/// project is asked, a few times.
 #[test]
 fn a_definition_followed_before_the_project_is_indexed_says_there_may_be_more() {
-    let (mut view, _tmp) = viewing_wide();
-    cursor_on(&mut view, 4, 7);
-    let status = go_to_definition(&mut view);
-    assert_eq!(session_cursor(&mut view).0, 1);
-    assert!(
-        status.contains("not indexed yet: there may be more definitions"),
-        "{status}"
-    );
+    let mut said = Vec::new();
+    for _ in 0..5 {
+        let (mut view, _tmp) = viewing_wide();
+        cursor_on(&mut view, 4, 7);
+        let status = go_to_definition(&mut view);
+        assert_eq!(session_cursor(&mut view).0, 1);
+        if status.contains("not indexed yet: there may be more definitions") {
+            return;
+        }
+        assert!(status.contains("indexed: no other definition"), "{status}");
+        said.push(status);
+    }
+    panic!("the index was always finished first: {said:?}");
 }
 
 #[test]
