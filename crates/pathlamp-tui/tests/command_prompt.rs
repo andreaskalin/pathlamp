@@ -478,3 +478,51 @@ fn alt_x_opens_the_prompt_in_the_emacs_profile() {
     key(&mut view, "alt-x");
     assert_eq!(last_row(&mut view), ":");
 }
+
+/// Runs `line` at the `:` prompt.
+fn run_at_colon(view: &mut EventLoop, line: &str) {
+    ok(view, "prompt.open", json!({"kind": "command"}));
+    insert(view, line);
+    ok(view, "prompt.accept", json!({}));
+}
+
+/// The line that Up gives in the prompt that is open now.
+fn up(view: &mut EventLoop) -> String {
+    let line = ok(view, "prompt.edit", json!({"action": "history"}));
+    line["text"].as_str().unwrap().to_owned()
+}
+
+#[test]
+fn a_line_that_opens_the_colon_prompt_again_is_in_its_history() {
+    let (mut view, _tmp) = viewing();
+    run_at_colon(&mut view, "view.info");
+    run_at_colon(&mut view, "prompt.open kind=command");
+    assert_eq!(up(&mut view), "prompt.open kind=command");
+    assert_eq!(up(&mut view), "view.info");
+}
+
+#[test]
+fn a_refused_line_is_in_no_history() {
+    // Not parsed, no such command, and prompts that do not open.
+    for line in [
+        "view.info count=\"",
+        "no.such",
+        "prompt.open kind=find",
+        "prompt.open kind=search path=x",
+    ] {
+        let (mut view, _tmp) = viewing();
+        run_at_colon(&mut view, "view.info");
+        ok(&mut view, "prompt.open", json!({"kind": "command"}));
+        insert(&mut view, line);
+        assert!(
+            dispatch(&mut view, "prompt.accept", json!({})).is_err(),
+            "{line}"
+        );
+        // In the prompt left open, Up goes past the line refused.
+        assert_eq!(up(&mut view), "view.info", "{line}");
+        ok(&mut view, "prompt.abort", json!({}));
+        ok(&mut view, "prompt.open", json!({"kind": "command"}));
+        assert_eq!(up(&mut view), "view.info", "{line}");
+        assert_eq!(up(&mut view), "view.info", "{line}: the only one");
+    }
+}
