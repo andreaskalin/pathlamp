@@ -66,7 +66,7 @@ Its worktree `../pathlamp-wt/many-formulas` stays for one untracked file, see th
 **To begin with:**
 * image-without-a-picture: the brief for its test writer is written, `untracked/briefs/image-text-tests.md`; make the worktree `../pathlamp-wt/image-text` and branch `image-text` from `main`. Beside it which-image-may-open, whose rule is decided (P126); its brief is to be written.
 * Then image-bitmap, images-in-the-core, images-in-the-terminal, changed-image-drawn-again; and search-in-a-selection-below-a-definition (its seed: `untracked/seeds`).
-* The demo (`untracked/demos-pictures-2026-12-28.md`): add a long paragraph and a screen full of formulas, and look at both and at the sections before in kitty and in zellij.
+* The demo (`untracked/demos-pictures-2026-12-28.md`) has section 8 on both stories, tried in kitty and zellij. Sections 5 and 7 have not been tried in zellij. The script: `untracked/milestone-6-scripts/demo-speed.sh`.
 * Scripts: `untracked/milestone-6-scripts` (`red.sh`, `pl-orch-ci.sh`, `stress.sh`; the README there says how).
 
 **Questions for Andreas**, with the default taken; nothing waits for them:

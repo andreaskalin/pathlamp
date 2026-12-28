@@ -39,4 +39,4 @@ so that a table of symbols is as easy to walk through as a page of text.
 
 **Verified** 2026-12-28 by the orchestrator: each diff read; `red` proven for both red commits; `ci` on both stories and one of release 5 together at 269ea3a58: 14,071 passed, 0 failed; three stress rounds on one CPU, 415 tests a round, passed (formula-speed, merged as 4cea5b6f).
 An opus review said "merge": old and new driven alike over 21,000 random runs, a write failing at each byte, and 1.18 million random screens, without a difference.
-Looked at in kitty by the implementer: the same as before pixel for pixel. Not looked at in zellij.
+Looked at in kitty by the implementer: the same as before pixel for pixel. After the merge the orchestrator looked at 1,300 formulas on a screen, and at a paragraph of 1,500, in kitty and in zellij: right in both, and nothing is left after `q`.
