@@ -1,0 +1,26 @@
+# A search accepted while selecting marks the same below a link definition
+
+As a reader who selects from a search
+I want the same text marked wherever the paragraph begins
+so that I copy what I see marked.
+
+## Refinement
+
+* Found 2026-12-28 by the implementer of screen-full-of-pictures, with 300 cases of `a_definition_right_above_a_formula_changes_nothing_that_is_seen`
+  (`pictured_paragraph_twins`), which has 24 in the suite. It is older than that story.
+* The steps: `search.start` with the regex `x`, `V`, `search.accept`. In a paragraph that begins with a formula, one viewer marks `x` alone and the other, with `[a]: b` right above the formula, the whole line.
+* To find out first: which of the two is right. `V` selects whole lines, so the whole line should be; whether it takes a formula at all; and whether `V` is typed into the search or taken as a key.
+
+## Acceptance criteria
+
+- [ ] The steps mark the same with and without a definition above the formula, and the marks are those that `V` gives in ordinary text.
+- [ ] The property holds with 5,000 cases, and the case found is a test by name.
+
+## Execution notes
+
+* **Crates:** pathlamp-tui; perhaps pathlamp-core.
+* **Depends on:** nothing.
+* **Commands:** none new.
+* **Points:** 1.
+* **Split roles** (P100).
+* **Model:** opus.
