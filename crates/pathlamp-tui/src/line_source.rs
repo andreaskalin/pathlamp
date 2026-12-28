@@ -236,6 +236,21 @@ impl Lines<'_> {
             })
     }
 
+    /// Whether source line `line` is blank and line `index` the row of
+    /// another. A record with the line in a field is a row of it; one that
+    /// starts or ends beside it, and the rule under the header, are not.
+    pub(crate) fn is_beside_blank(&self, index: usize, line: usize) -> bool {
+        let text = self.source.line_text(line);
+        if text.is_none_or(|text| !self.source.text()[text].trim().is_empty()) {
+            return false;
+        }
+        let Some(row) = table_row_lines(self.layout, index) else {
+            return !self.shows_line(index, line);
+        };
+        let record = &self.layout.lines[row.start].source;
+        !self.is_of_record(index) || !(record.start.line..=record.end.line).contains(&line)
+    }
+
     /// Whether line `index` is of a table row, and not the rule under the
     /// header.
     pub(crate) fn is_of_record(&self, index: usize) -> bool {
@@ -309,7 +324,8 @@ impl Lines<'_> {
     /// the line, but in a table row the one that draws the character there. An
     /// offset that draws nothing is on the line with the row's next text, or on
     /// its last. Of the rows of a drawing, which all show the same source, it
-    /// is the first. `None` when the line found ends before `line`.
+    /// is the first. `None` when the line found ends before `line`, or `line`
+    /// is blank and has no row.
     pub(crate) fn showing(&self, line: usize, offset: usize) -> Option<usize> {
         let starts = |l: &Line| l.source.start.offset <= offset && l.source.start.line <= line;
         let mut held = self.layout.lines.iter().rposition(starts)?;
@@ -322,7 +338,7 @@ impl Lines<'_> {
             held = after.saturating_sub(1).max(table.start);
         }
         let ends = self.layout.lines[held].source.end.line;
-        if ends.max(self.start(held)) < line {
+        if ends.max(self.start(held)) < line || self.is_beside_blank(held, line) {
             return None;
         }
         if let Some(rows) = drawing_rows(self.layout, held) {
