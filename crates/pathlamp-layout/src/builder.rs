@@ -341,6 +341,9 @@ pub(crate) struct Builder<'a> {
     /// The cells every code block and formula laid out has for a drawing
     /// ([`crate::code_rooms`]).
     pub code_rooms: Vec<(BlockId, usize)>,
+    /// Whether [`Builder::code_rooms`] is all that is wanted: the text of a
+    /// paragraph, which has no part in them, is left out.
+    pub only_rooms: bool,
     open: Option<Open>,
     /// The classes and links of the items collected.
     names: Names,
@@ -378,6 +381,7 @@ impl<'a> Builder<'a> {
             tables: Vec::new(),
             code_blocks: Vec::new(),
             code_rooms: Vec::new(),
+            only_rooms: false,
             open: None,
             names: Names::default(),
             styles: Styles::default(),
