@@ -343,3 +343,23 @@ fn a_name_asked_in_a_list_made_for_another_project_is_looked_up_there() {
     let found = places(&mut session, &other, "sym.definition", &result);
     assert_eq!(found, ["other.rs:3"]);
 }
+
+/// A list of the matching lines of a file says that it is of the file's
+/// directory, which is no project.
+#[test]
+fn the_project_in_a_list_of_the_matching_lines_of_a_file_is_that_of_the_file() {
+    let scratch = Scratch::new("list-filter");
+    let (mut session, root) = projects(&scratch);
+    call(
+        &mut session,
+        "search.filter_lines",
+        json!({"pattern": "zzz"}),
+    );
+    index_root(&mut session, &scratch.other_root());
+    let list = current(&mut session);
+
+    assert_eq!(session.project_in_list(&list, 1), Some(root.clone()));
+    let result = answer(&mut session, "sym.definition", json!({"name": "helper"}));
+    let found = places(&mut session, &root, "sym.definition", &result);
+    assert_eq!(found, [in_the_first("sym.definition")]);
+}
