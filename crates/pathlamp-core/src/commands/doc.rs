@@ -2436,7 +2436,7 @@ mod tests {
         );
 
         gate.lock().unwrap().take();
-        let mut turn = |session: &mut crate::Session| {
+        let turn = |session: &mut crate::Session| {
             woken
                 .recv_timeout(std::time::Duration::from_secs(20))
                 .unwrap();
