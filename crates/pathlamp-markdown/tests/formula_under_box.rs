@@ -152,6 +152,35 @@ fn a_formula_with_its_marks_on_lines_of_their_own_is_one_under_a_box_in_no_quote
     assert_under(&WITHOUT_A_MARK, THREE_LINES);
 }
 
+#[test]
+fn a_formula_with_its_marks_on_lines_of_their_own_is_one_under_a_box_in_a_quote() {
+    assert_under(&IN_A_QUOTE, THREE_LINES);
+}
+
+/// What begins its line is known in a quote too: `$$` with blanks within, a
+/// label with a formula in it and the marks of a fence.
+#[test]
+fn a_line_under_a_box_begins_behind_the_marks_of_its_quote() {
+    for (body, formulas) in [
+        ("$$ x $$", 1),
+        ("$$ x $$\nc", 1),
+        ("$$ x $$ c", 0),
+        ("$$\nx\n$$\n$$\ny\n$$", 2),
+        ("[^[$]$]: $y$", 1),
+        ("[$[$]: c $y$", 1),
+        ("``` $x`y$ $z$", 1),
+    ] {
+        for place in IN_NO_QUOTE.into_iter().chain(WITHOUT_A_MARK) {
+            let (md, starts) = under(place, body, "\n");
+            assert_eq!(places(&md, &starts).len(), formulas, "{md:?}: the premise");
+        }
+        for place in IN_A_QUOTE {
+            let (md, starts) = under(place, body, "\n");
+            assert_eq!(places(&md, &starts).len(), formulas, "{md:?}");
+        }
+    }
+}
+
 /// Each formula of `md`: the line of `starts` it starts in and the byte there,
 /// the same for its end, and its TeX.
 fn places(md: &str, starts: &[usize]) -> Vec<([(usize, usize); 2], String)> {
@@ -228,6 +257,20 @@ proptest! {
             prop_assert_eq!(&places(&md, &starts), &alone, "{:?}", md);
         }
         for place in IN_NO_QUOTE.into_iter().chain(WITHOUT_A_MARK) {
+            let (md, starts) = under(place, &body, end);
+            prop_assert_eq!(&places(&md, &starts), &alone, "{:?}", md);
+        }
+    }
+
+    #[test]
+    fn a_text_under_a_box_in_a_quote_has_the_formulas_it_has_alone(
+        body in body(),
+        crlf in any::<bool>(),
+    ) {
+        let end = if crlf { "\r\n" } else { "\n" };
+        let (md, starts) = beside(("", ""), &body, end);
+        let alone = places(&md, &starts);
+        for place in IN_A_QUOTE {
             let (md, starts) = under(place, &body, end);
             prop_assert_eq!(&places(&md, &starts), &alone, "{:?}", md);
         }
