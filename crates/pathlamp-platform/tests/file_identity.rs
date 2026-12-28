@@ -4,7 +4,7 @@
 
 use std::fs::{self, File, OpenOptions, Permissions};
 use std::io::Write;
-use std::os::unix::fs::{PermissionsExt, symlink};
+use std::os::unix::fs::{MetadataExt, PermissionsExt, symlink};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::Duration;
@@ -54,6 +54,35 @@ fn a_pipe_has_one_identity_by_every_path_that_leads_to_it() {
         assert_eq!(identity_at(path(name)), pipe, "{name}");
     }
     assert_ne!(identity_at(path("other")), pipe);
+}
+
+/// A file system may give the inode of a removed file to the next one
+/// made, and does so here as soon as it is the lowest that is free: what
+/// got another is kept beside it, so that the old one is reached.
+#[test]
+fn a_new_pipe_with_the_inode_of_the_old_one_has_another_identity() {
+    let tmp = place();
+    let path = tmp.path().join("p");
+    mkfifo(&path);
+    let inode = fs::metadata(&path).unwrap().ino();
+    let old = identity_at(&path);
+    assert!(old.is_some());
+    a_moment();
+    fs::remove_file(&path).unwrap();
+    for spare in 0..100 {
+        mkfifo(&path);
+        if fs::metadata(&path).unwrap().ino() == inode {
+            assert_ne!(identity_at(&path), old, "inode {inode} again");
+            return;
+        }
+        fs::rename(&path, tmp.path().join(format!("spare-{spare}"))).unwrap();
+    }
+    // Past the harness, which holds back what a test that passes prints.
+    writeln!(
+        std::io::stderr(),
+        "could not look: inode {inode} was never given again"
+    )
+    .unwrap();
 }
 
 #[test]
