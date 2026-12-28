@@ -123,7 +123,7 @@ fn one_that_cannot_be_drawn_is_known_and_the_others_of_its_line_are_drawn() {
 /// What is a row in a line may be more in a block, and the other way round.
 #[test]
 fn that_one_cannot_be_drawn_in_a_line_says_nothing_of_the_same_in_a_block() {
-    let text = "so $\\frac{a}{b}$\n\n$$\\frac{a}{b}$$\n\nabove\n$$\\frac{a}{b}$$\n";
+    let text = "so $\\frac{a}{b}$ and $x$\n\n$$\\frac{a}{b}$$\n\nabove\n$$\\frac{a}{b}$$\n";
     let mut client = Client::of(text, Some(SMALL));
     client.finish();
     assert!(cannot(&client, &at(&client, "b1", "$\\frac")));
@@ -131,7 +131,8 @@ fn that_one_cannot_be_drawn_in_a_line_says_nothing_of_the_same_in_a_block() {
     let third = at(&client, "b3", "$$\\frac");
     let block = client.bitmap("b2").expect("the block is drawn");
     assert!(Arc::ptr_eq(&block, &bitmap(&client, &third).unwrap()));
-    assert_eq!(client.known().len(), 2);
+    assert!(bitmap(&client, &at(&client, "b1", "$x$")).is_some());
+    assert_eq!(client.known().len(), 3);
 }
 
 // ---- One picture ----
@@ -261,6 +262,7 @@ fn of_a_long_text_those_on_the_screen_are_drawn_first() {
     let screen = [("b1", "$x_{298}$"), ("b1", "$x_{300}$"), ("b2", "$y_{2}$")];
     let screen = screen.map(|(block, source)| at(&client, block, source));
     assert!(ask_at(&mut client, &screen).0.is_empty());
+    assert_eq!(client.running(), THREADS, "the last thread draws them");
     client.wait();
     ask_at(&mut client, &screen);
     let known: Vec<_> = client.known().into_keys().collect();
