@@ -6,6 +6,8 @@
 //! here from its text, keeping nothing: runs of printable ASCII from their
 //! bytes, other graphemes one by one, across spans of any style.
 //!
+//! The place of a picture is as many cells of a word.
+//!
 //! That holds for a cell whose graphemes are all shown as themselves and
 //! where none joins the one before it when the texts of its spans, and the
 //! space that stands for a line ending, are put together. Of any other, one
@@ -35,6 +37,9 @@ pub(crate) struct Size {
     pub word: usize,
     /// Whether it has a line ending: wrapped, it starts a new line there.
     pub breaks: bool,
+    /// The columns of its widest picture, which its column never is
+    /// narrower than.
+    pub picture: usize,
 }
 
 /// The size of the cell `spans`, laid out with the options of `b`.
@@ -52,6 +57,12 @@ pub(crate) fn size(b: &Builder<'_>, spans: &[Span]) -> Option<Size> {
         Unit::Grapheme(g, width) => {
             size.width += width;
             word = if is_space(g) { 0 } else { word + width };
+            size.word = size.word.max(word);
+        }
+        Unit::Picture(cols) => {
+            size.width += cols;
+            size.picture = size.picture.max(cols);
+            word += cols;
             size.word = size.word.max(word);
         }
         Unit::End => {
@@ -80,6 +91,8 @@ pub(crate) fn lines(b: &Builder<'_>, spans: &[Span], room: usize) -> Option<usiz
         Unit::Plain(run) => lines.plain(run),
         Unit::Grapheme(g, width) if is_space(g) => lines.space(g, width),
         Unit::Grapheme(g, width) => lines.grapheme(g, width),
+        // Nothing joins it.
+        Unit::Picture(cols) => lines.grapheme("", cols),
         Unit::End => lines.end(),
     });
     (whole && !lines.joined).then_some(lines.done + 1)
@@ -198,13 +211,13 @@ pub(crate) fn written<'s>(b: &Builder<'_>, text: &str, spans: &'s [Span]) -> Opt
         return None;
     }
     let mut width = 0;
-    let mut one_line = true;
+    let mut is_text = true;
     let whole = units(b, spans, &mut |unit| match unit {
         Unit::Plain(run) => width += run.len(),
         Unit::Grapheme(_, cells) => width += cells,
-        Unit::End => one_line = false,
+        Unit::Picture(_) | Unit::End => is_text = false,
     });
-    (whole && one_line).then_some(Written { part, width })
+    (whole && is_text).then_some(Written { part, width })
 }
 
 impl Written<'_> {
@@ -231,7 +244,7 @@ impl Written<'_> {
             let unit = match unit {
                 Unit::Plain(run) => map::Unit::stretch(col, at..at + run.len()),
                 Unit::Grapheme(g, width) => map::Unit::single(col, width, Some(at..at + g.len())),
-                Unit::End => return,
+                Unit::Picture(_) | Unit::End => return,
             };
             col += unit.width;
             at = unit.source.as_ref().map_or(at, |source| source.end);
@@ -246,6 +259,8 @@ enum Unit<'s> {
     Plain(&'s str),
     /// Another grapheme shown as itself, and its width.
     Grapheme(&'s str, usize),
+    /// The place of a picture, and its columns.
+    Picture(usize),
     /// A line ending.
     End,
 }
@@ -259,13 +274,17 @@ fn units<'s>(b: &Builder<'_>, spans: &'s [Span], f: &mut dyn FnMut(Unit<'s>)) ->
         whole: true,
         f,
     };
-    parts(spans, b.joins_lines(), &b.pictures(), &mut |part| match part.shows {
-        Shows::Text => units.text(&part.span.text, b.width_options()),
-        Shows::Space => units.unit(Unit::Plain(" "), true),
-        // Its cell is laid out to be measured.
-        Shows::Picture(_) => units.whole = false,
-        Shows::Break => units.unit(Unit::End, true),
-    });
+    parts(
+        spans,
+        b.joins_lines(),
+        &b.pictures(),
+        &mut |part| match part.shows {
+            Shows::Text => units.text(&part.span.text, b.width_options()),
+            Shows::Picture(cols) => units.unit(Unit::Picture(cols), false),
+            Shows::Space => units.unit(Unit::Plain(" "), true),
+            Shows::Break => units.unit(Unit::End, true),
+        },
+    );
     units.whole
 }
 
@@ -302,6 +321,7 @@ impl<'s> Units<'s, '_> {
         let (first, last) = match unit {
             Unit::Plain(run) => (run, &run[run.len() - 1..]),
             Unit::Grapheme(g, _) => (g, g),
+            Unit::Picture(_) => ("", ""),
             Unit::End => (" ", " "),
         };
         self.whole &= !(seam && joins(self.last, first));
@@ -351,6 +371,7 @@ mod tests {
             width,
             word,
             breaks,
+            picture: 0,
         };
         let (counted, laid_out) = sizes(spans, &LayoutOptions::default());
         assert_eq!(laid_out, expected, "laid out");

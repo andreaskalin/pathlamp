@@ -57,6 +57,9 @@
 //!   shrunk. Each column's floor holds on its own, so a short column
 //!   never collapses beside a sibling with a long unbreakable word
 //!   (glow issue 941).
+//! * A picture within a cell's text is a part of a word that is never
+//!   broken: no floor is below the widest picture of its column, and no cap
+//!   either (see the next stage).
 //! * The room the separators leave is shared out in proportion to the
 //!   natural widths. A column whose share is below its floor gets its
 //!   floor, and the rest is shared again among the others; the cells
@@ -155,8 +158,8 @@ use crate::cell::{self, Size, Written};
 use crate::map::Unit;
 use crate::wrap::is_space;
 use crate::{
-    BlockHeight, BlockMode, FirstRow, FrozenRegion, Glyphs, PIECE_BYTES, Run, TableLayout,
-    TableStage, fallback, inline,
+    BlockHeight, BlockMode, FirstRow, FrozenRegion, Glyphs, InlinePicture, PIECE_BYTES, Run,
+    TableLayout, TableStage, fallback, inline,
 };
 use pathlamp_model::{Alignment, Block, BlockKind, Span};
 use pathlamp_text::{WidthOptions, width_of};
@@ -168,6 +171,8 @@ pub(crate) struct Rendered {
     pub runs: Vec<Run>,
     pub units: Vec<Unit>,
     pub width: usize,
+    /// The pictures in it, in column order.
+    pub inline: Vec<InlinePicture>,
 }
 
 /// A cell of a row, laid out in its column.
@@ -372,6 +377,14 @@ struct Column {
     cells: usize,
 }
 
+impl Column {
+    /// Its width when the columns are capped at `cap`: it holds its widest
+    /// picture all the same.
+    fn capped(&self, cap: usize) -> usize {
+        self.most.width.min(cap).max(self.most.picture)
+    }
+}
+
 impl Measure {
     /// Counts the table `block` in one pass over its cells, keeping nothing
     /// for a cell or a row. No columns if it has none.
@@ -388,6 +401,7 @@ impl Measure {
                 most.width = most.width.max(size.width);
                 most.word = most.word.max(size.word);
                 most.breaks |= size.breaks;
+                most.picture = most.picture.max(size.picture);
                 column.cells += 1;
                 measure.text += size.width;
             }
@@ -408,7 +422,7 @@ impl Measure {
         let mut further = vec![0];
         let mut line = 0;
         for (c, column) in self.columns.iter().enumerate() {
-            let width = column.most.width.min(cap);
+            let width = column.capped(cap);
             first += width * column.cells;
             let runs = c < SEPARATE_CELLS;
             line += width + if runs { EMPTY_CELL } else { JOINED_CELL };
@@ -484,9 +498,7 @@ impl Plan {
         }
         if plan.table.stage == TableStage::Scroll {
             let cap = scroll_cap(b, text, block, measure, chrome, available);
-            for width in &mut plan.widths {
-                *width = cap.min(*width);
-            }
+            plan.widths = columns.iter().map(|column| column.capped(cap)).collect();
             let wrapping = plan.wrapping(columns);
             let header = block
                 .rows
@@ -521,7 +533,7 @@ impl Plan {
         }
         let floors: Vec<usize> = columns
             .iter()
-            .map(|Column { most, .. }| most.width.min(most.word.clamp(FLOOR, FLOOR_CAP)))
+            .map(|column| column.capped(column.most.word.clamp(FLOOR, FLOOR_CAP)))
             .collect();
         if let Some(widths) = shrink(&self.widths, &floors, room) {
             self.table.stage = TableStage::ShrinkWrap;
@@ -753,7 +765,8 @@ fn lay_out_row(
             }
         }
         let from = if k == 0 { start } else { end };
-        b.table_line(id, i, line.runs, line.units, from, end);
+        let prefix = b.table_line(id, i, line.runs, line.units, from, end);
+        b.place_pictures(line.inline, prefix);
     }
     if i == 0 {
         let next = block
@@ -793,23 +806,27 @@ pub(crate) fn lay_out_record(b: &mut Builder<'_>, text: &str, block: &Block, row
     if columns == 0 {
         return;
     }
-    let labels: Vec<Rendered> = (0..columns)
-        .map(|c| render_cell(b, text, &block.id, cell(headers, c)))
-        .collect();
     let g = glyph(b.glyphs());
     let bar = width_of(g.bar, b.width_options());
-    let widest = labels.iter().map(|l| l.width).max().unwrap_or(0);
     let mut most = b.width() / 2;
     if bar > 1 {
         // Half the width may leave a wide bar no room: leave the value a
         // cell after the bar and its spaces.
         most = most.min(b.width().saturating_sub(bar + 3));
     }
-    let label_width = widest.clamp(1, most.max(1));
+    let most = most.max(1);
+    // One that is wider than a label can be is its source, whose width counts.
+    b.set_widest_picture(most);
+    let labels: Vec<Rendered> = (0..columns)
+        .map(|c| render_cell(b, text, &block.id, cell(headers, c)))
+        .collect();
+    let widest = labels.iter().map(|l| l.width).max().unwrap_or(0);
+    let label_width = widest.clamp(1, most);
     let id = block.id.as_str();
     let mut labels: Vec<Vec<Rendered>> = (0..columns)
         .map(|c| wrap_cell(b, text, id, cell(headers, c), label_width))
         .collect();
+    b.set_widest_picture(usize::MAX);
     // A grapheme wider than the column overflows its line: the column is
     // as wide as the widest line.
     let widest = labels.iter().flatten().map(|l| l.width).max().unwrap_or(0);
@@ -834,7 +851,8 @@ pub(crate) fn lay_out_record(b: &mut Builder<'_>, text: &str, block: &Block, row
             line.blank(1);
             line.cell(taken(&mut value, k));
             let from = if k == 0 { start } else { end };
-            b.line(id, line.runs, line.units, from, end);
+            let prefix = b.line(id, line.runs, line.units, from, end);
+            b.place_pictures(line.inline, prefix);
         }
     }
 }
@@ -853,14 +871,15 @@ fn scroll_cap(
     chrome: usize,
     available: usize,
 ) -> usize {
-    let widths = || measure.columns.iter().map(|column| column.most.width);
+    let columns = || measure.columns.iter();
     let most = PADDING_PER_BYTE * (block.source.end.offset - block.source.start.offset);
-    let widest = widths().max().unwrap_or(0);
+    let widest = columns().map(|column| column.most.width).max().unwrap_or(0);
     if measure.padding(&[], widest).cells(measure) <= most {
         return widest;
     }
-    let fills =
-        |cap: usize| chrome + widths().map(|width| width.min(cap)).sum::<usize>() >= available;
+    let fills = |cap: usize| {
+        chrome + columns().map(|column| column.capped(cap)).sum::<usize>() >= available
+    };
     // The narrowest cap at which a row fills the layout width.
     let least = partition_point(FLOOR_CAP..widest, |cap| !fills(cap));
     if widest <= least {
@@ -971,14 +990,33 @@ fn shrink(natural: &[usize], floors: &[usize], room: usize) -> Option<Vec<usize>
     }
 }
 
-/// The display width of the longest word of a rendered cell.
+/// The display width of the longest word of a rendered cell, a picture being
+/// a part of one.
 fn longest_word(b: &Builder<'_>, cell: &Rendered) -> usize {
-    let text: String = cell.runs.iter().map(|r| r.text.as_str()).collect();
+    let measure = b.scratch(0);
     let (mut longest, mut word) = (0, 0);
-    for (g, width) in b.scratch(0).cells(&text) {
-        word = if is_space(&g) { 0 } else { word + width };
-        longest = longest.max(word);
+    let mut read = |text: &str| {
+        for (g, width) in measure.cells(text) {
+            word = if is_space(&g) { 0 } else { word + width };
+            longest = longest.max(word);
+        }
+    };
+    let mut pictures = cell.inline.iter().peekable();
+    let (mut text, mut col) = (String::new(), 0);
+    for run in &cell.runs {
+        // The run at the column of a picture is its blanks, but for one
+        // before it without width.
+        let blanks = run.text.len();
+        if let Some(picture) = pictures.next_if(|p| (p.col, p.width) == (col, blanks)) {
+            read(&std::mem::take(&mut text));
+            // As many letters.
+            read(&"x".repeat(picture.width));
+        } else {
+            text.push_str(&run.text);
+        }
+        col += width_of(&run.text, b.width_options());
     }
+    read(&text);
     longest
 }
 
@@ -1024,6 +1062,7 @@ fn joined(b: &Builder<'_>, lines: Vec<Rendered>) -> Rendered {
         width: row.col,
         runs: row.runs,
         units: row.units,
+        inline: row.inline,
     }
 }
 
@@ -1036,6 +1075,7 @@ pub(crate) fn laid_out_size(b: &Builder<'_>, text: &str, id: &str, spans: &[Span
         width: cell.width,
         word: longest_word(b, &cell),
         breaks,
+        picture: cell.inline.iter().map(|p| p.width).max().unwrap_or(0),
     }
 }
 
@@ -1073,6 +1113,7 @@ fn cell_lines(mut sb: Builder<'_>, text: &str, id: &str, spans: &[Span]) -> Vec<
             width: units.last().map_or(0, |u| u.col + u.width),
             runs: line.runs,
             units,
+            inline: line.inline.into_vec(),
         })
         .collect()
 }
@@ -1082,6 +1123,7 @@ struct Row {
     width: WidthOptions,
     runs: Vec<Run>,
     units: Vec<Unit>,
+    inline: Vec<InlinePicture>,
     col: usize,
 }
 
@@ -1096,6 +1138,7 @@ impl Row {
             width,
             runs: Vec::with_capacity(runs),
             units: Vec::with_capacity(runs),
+            inline: Vec::new(),
             col: 0,
         }
     }
@@ -1140,6 +1183,11 @@ impl Row {
 
     fn cell(&mut self, cell: Rendered) {
         self.runs.extend(cell.runs);
+        self.inline
+            .extend(cell.inline.into_iter().map(|p| InlinePicture {
+                col: p.col + self.col,
+                ..p
+            }));
         self.units.extend(cell.units.into_iter().map(|u| Unit {
             col: u.col + self.col,
             ..u
@@ -1213,6 +1261,7 @@ mod tests {
                 width,
                 word: 1,
                 breaks: false,
+                picture: 0,
             },
             cells,
         };
