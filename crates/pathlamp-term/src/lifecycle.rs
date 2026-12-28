@@ -971,6 +971,10 @@ fn is_to_end_soon() -> bool {
 /// Handles [`STOPS`] until the process is to end, each after a wait of its
 /// own: the process may be stopped and continued while the one before is
 /// handled.
+///
+/// `SIGTSTP` first, unless a `SIGCONT` came after it, which
+/// [`suspend::on_tstp`] knows. A `SIGCONT` that came before it, or continued
+/// the process since, is what the terminal is taken for afterwards.
 fn stop_and_resume() {
     loop {
         let new = NEW_STOPS
@@ -980,13 +984,19 @@ fn stop_and_resume() {
         if is_to_end_soon() {
             return;
         }
-        if std::mem::take(&mut stops().cont) {
+        // Not in the condition, where the lock would last for all of it.
+        let tstp = std::mem::take(&mut stops().tstp);
+        if tstp {
+            suspend::on_tstp();
+            if is_to_end_soon() {
+                return;
+            }
+        }
+        let cont = std::mem::take(&mut stops().cont);
+        if cont {
             // Nobody to report a failure to; the next SIGCONT or key
             // tries again.
             let _ = suspend::resume();
-        } else {
-            stops().tstp = false;
-            suspend::on_tstp();
         }
     }
 }

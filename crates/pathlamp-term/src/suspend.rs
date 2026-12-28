@@ -48,7 +48,8 @@
 //! received discards it, `SIGTSTP` too, although that is handled and the
 //! process runs. So a `SIGTSTP` that was received after the stop, and finds
 //! the process suspended, stops it once more, for the shell to continue it
-//! again.
+//! again. The other way round a `SIGCONT` takes back a `SIGTSTP` that came
+//! before it and has not stopped the process yet: that one does nothing.
 //!
 //! # The answers that are on their way
 //!
@@ -216,6 +217,9 @@ fn let_answers_come() {
 /// discarded the `SIGCONT` for this signal before it was received, so that
 /// nobody would take the terminal again. If it was not discarded, it is
 /// handled once the process is continued again.
+///
+/// One that a `SIGCONT` followed is ignored, and the terminal stays as it is:
+/// whoever sent that would not continue the process again.
 pub(crate) fn on_tstp() {
     if signals::job_control() != JobControl::Available {
         return;
@@ -224,7 +228,10 @@ pub(crate) fn on_tstp() {
     let wish = lifecycle::wish();
     let made = {
         let state = lifecycle::lock();
-        if lifecycle::is_to_end() || signals::stopped_since_tstp() {
+        if lifecycle::is_to_end()
+            || signals::stopped_since_tstp()
+            || signals::continued_since_tstp()
+        {
             return;
         }
         if state.suspended {
@@ -259,17 +266,19 @@ pub(crate) fn on_tstp() {
 static WAITING: AtomicBool = AtomicBool::new(false);
 
 /// Gives the terminal back and stops, unless there was a suspend since the
-/// request was `made`.
+/// request was `made`, or a `SIGCONT` since the last `SIGTSTP`. One that comes
+/// while the terminal is given back still prevents the stop, and has the
+/// terminal taken again once it is handled.
 fn stop_for_signal(made: u64, keys: input::Dropping) {
     let mut state = lifecycle::lock();
-    if state.suspends != made {
+    if state.suspends != made || signals::continued_since_tstp() {
         return;
     }
     // Stopping matters more than a failed write: stop regardless.
     let _ = give_back(&mut state);
     drop(keys);
     // Not stopped in the middle of the end.
-    if !lifecycle::is_to_end() {
+    if !lifecycle::is_to_end() && !signals::continued_since_tstp() {
         let _ = stop(&state);
     }
 }

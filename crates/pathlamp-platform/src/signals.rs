@@ -205,6 +205,17 @@ pub fn stopped_since_tstp() -> bool {
     imp::stopped_since_tstp()
 }
 
+/// Whether a [`Listener`]'s signal handler has received a `SIGCONT` after the
+/// last `SIGTSTP`. Then that `SIGTSTP` is to stop nothing any more: the system
+/// itself discards a stop that waits when a `SIGCONT` comes. The listener does
+/// not tell, since it hands on those that wait by their numbers.
+///
+/// Of two that are sent at the same moment the system may run the handlers on
+/// two threads at once, and then either may count as the last.
+pub fn continued_since_tstp() -> bool {
+    imp::continued_since_tstp()
+}
+
 /// Whether a job-control shell can take the terminal back if this
 /// process stops, and continue it later.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -501,21 +512,52 @@ mod imp {
         STOPS_AT_TSTP.load(Ordering::SeqCst) != STOPS.load(Ordering::SeqCst)
     }
 
-    /// Has every `SIGTSTP` noted in [`STOPS_AT_TSTP`], from the first call on.
-    fn note_tstp() -> io::Result<()> {
+    /// How many times `SIGCONT` was received.
+    static CONTS: AtomicU64 = AtomicU64::new(0);
+
+    /// What [`CONTS`] was when the last `SIGTSTP` was received.
+    static CONTS_AT_TSTP: AtomicU64 = AtomicU64::new(0);
+
+    pub fn continued_since_tstp() -> bool {
+        CONTS_AT_TSTP.load(Ordering::SeqCst) != CONTS.load(Ordering::SeqCst)
+    }
+
+    /// Has every `SIGTSTP` noted in [`STOPS_AT_TSTP`] and [`CONTS_AT_TSTP`],
+    /// and every `SIGCONT` in [`CONTS`], from the first call on.
+    fn note_stops_and_conts() -> io::Result<()> {
         static NOTED: Mutex<bool> = Mutex::new(false);
         let mut noted = NOTED.lock().unwrap_or_else(|e| e.into_inner());
         if !*noted {
-            let note = || {
+            let tstp = || {
                 // The most: two threads may be in the handler at once.
                 STOPS_AT_TSTP.fetch_max(STOPS.load(Ordering::SeqCst), Ordering::SeqCst);
+                CONTS_AT_TSTP.fetch_max(CONTS.load(Ordering::SeqCst), Ordering::SeqCst);
             };
-            // SAFETY: the action only uses atomics, which is safe in a
+            let cont = || {
+                CONTS.fetch_add(1, Ordering::SeqCst);
+            };
+            // SAFETY: the actions only use atomics, which is safe in a
             // signal handler.
-            unsafe { signal_hook::low_level::register(SIGTSTP, note) }?;
+            unsafe {
+                signal_hook::low_level::register(SIGTSTP, tstp)?;
+                signal_hook::low_level::register(SIGCONT, cont)?;
+            }
+            // Or the second of two that come together interrupts the handler
+            // of the first before that has noted anything.
+            hold_back(SIGCONT, SIGTSTP)?;
+            hold_back(SIGTSTP, SIGCONT)?;
             *noted = true;
         }
         Ok(())
+    }
+
+    /// Has `signal` wait while a thread is in the handler of `during`.
+    fn hold_back(signal: libc::c_int, during: libc::c_int) -> io::Result<()> {
+        let mut action = action_of(during)?;
+        // SAFETY: the set is the initialised one of that action.
+        unsafe { libc::sigaddset(&mut action.sa_mask, signal) };
+        let mut unused = action;
+        sigaction(during, &action, &mut unused)
     }
 
     pub fn stop_process_group() -> io::Result<()> {
@@ -573,9 +615,9 @@ mod imp {
 
     pub fn listen(signals: &[Signal]) -> io::Result<Listener> {
         if signals.contains(&Signal::Tstp) {
-            // First, so that it is noted before the listener hears of it:
+            // First, so that they are noted before the listener hears of them:
             // the actions of a signal run in the order they were registered.
-            note_tstp()?;
+            note_stops_and_conts()?;
         }
         let mut heard = Vec::new();
         for &signal in signals {
@@ -966,6 +1008,10 @@ mod imp {
     }
 
     pub fn stopped_since_tstp() -> bool {
+        false
+    }
+
+    pub fn continued_since_tstp() -> bool {
         false
     }
 
