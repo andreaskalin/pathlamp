@@ -89,5 +89,5 @@ Traps:
 * The program is 1.7 MB larger. A usual formula takes under a millisecond.
 
 **Verified** 2026-12-28 by the orchestrator: each diff read; `red` proven for all red commits but `e1126bd4`, whose test does not compile (`5fc356ab` after it mends the test and is red); full `ci` with `main` in it: 13,244 passed;
-ten rounds, pinned to one CPU, of the tests it touches. An opus review with 2,000 random walks and 6,784 texts found no wrong picture; its findings (memory without a limit, unknown colours black, a picture on the screen dropped) are mended with red tests, after which the
+ten rounds, pinned to one CPU, of the tests it touches (the unit tests of core and tui first ran without the feature `pictures`, so without those of the formulas; ten rounds of them with it, after the merge, passed). An opus review with 2,000 random walks and 6,784 texts found no wrong picture; its findings (memory without a limit, unknown colours black, a picture on the screen dropped) are mended with red tests, after which the
 implementer ran its walks again, 760 of them, and the document that took 239 MB takes 33.5 MB.
