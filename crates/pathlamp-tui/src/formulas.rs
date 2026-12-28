@@ -512,6 +512,36 @@ mod kept {
         assert!(viewer.has_source());
     }
 
+    /// The terminal answers after the turn has asked for drawings and before
+    /// the frame: that frame shows no picture made for what was before.
+    #[test]
+    fn an_answer_just_before_a_frame_leaves_no_picture_of_another_ink() {
+        let mut viewer = Viewer::new(&many(3));
+        let before = viewer.shown();
+        assert!(!before.is_empty());
+        let client = viewer.view.front_end_mut();
+        client.set_virtual_terminal(caps(17), Some(Rgb { r: 1, g: 2, b: 3 }));
+        viewer.view.draw().unwrap();
+        assert_eq!(viewer.shown(), []);
+        viewer.run("view.redraw", json!({}));
+        viewer.settle();
+        let after = viewer.shown();
+        assert_eq!(after.len(), before.len());
+        assert!(after.iter().all(|picture| !before.contains(picture)));
+    }
+
+    /// The two formulas, which are as large, change places, so there are rooms
+    /// for them at once; the session does not have the pictures.
+    #[test]
+    fn a_new_text_does_not_get_the_pictures_of_the_one_before() {
+        let mut viewer = Viewer::new("$$\na\n$$\n\n$$\nc\n$$\n");
+        assert_eq!(viewer.shown().len(), 2);
+        viewer.view.session_mut().withhold_bitmaps(true);
+        viewer.reload("$$\nc\n$$\n\n$$\na\n$$\n");
+        assert_eq!(viewer.empty_rooms(), 2);
+        assert_eq!(viewer.shown(), []);
+    }
+
     #[test]
     fn no_more_is_kept_than_the_screen_and_one_each_way() {
         let mut viewer = Viewer::new(&many(60));
