@@ -277,8 +277,34 @@ fn an_entry_of_one_row_that_comes_or_goes_above_the_entry_clicked_leaves_it() {
 }
 
 #[test]
+fn an_entry_of_several_rows_that_comes_or_goes_above_the_entry_clicked_leaves_it() {
+    every_row(&between_of_several_rows(), true, "f13");
+}
+
+#[test]
 fn an_entry_that_comes_or_goes_below_the_entry_clicked_leaves_it() {
     every_row(&below(), true, "f13");
+}
+
+#[test]
+fn entries_that_come_and_go_at_once_leave_the_entry_clicked() {
+    every_row(&several(), true, "f13");
+}
+
+#[test]
+fn a_pane_that_begins_on_a_later_row_of_a_name_keeps_the_entry_clicked() {
+    let first = rows_of(&long("f13", 4))[1].clone();
+    let mut changes = above_of_one_row();
+    changes.extend(above_of_several_rows());
+    changes.push(change("one row added between", &["f13z".into()], &[]));
+    changes.push(change("three rows added between", &[long("f13z", 8)], &[]));
+    changes.push(change("one row removed between", &[], &[name(14)]));
+    changes.push(change(
+        "the name the pane begins in removed",
+        &[],
+        &[long("f13", 4)],
+    ));
+    every_row(&changes, true, &first);
 }
 
 #[test]
