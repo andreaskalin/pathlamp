@@ -15,7 +15,7 @@ use inline_common::*;
 use mouse_select_common::{copied, motion, release, sel_range};
 use pathlamp_theme::Underline;
 use pathlamp_tui::mouse::MULTI_CLICK_INTERVAL;
-use pathlamp_tui::{EventLoop, Viewing};
+use pathlamp_tui::EventLoop;
 use serde_json::{Value, json};
 
 const PICTURES: [(&str, u16); 4] = [("x", 4), ("y+1", 1), ("z", 7), ("u", 3)];

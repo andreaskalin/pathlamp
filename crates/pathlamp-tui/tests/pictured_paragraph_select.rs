@@ -12,7 +12,6 @@ use std::ops::Range;
 use draw_common::{mouse_common, *};
 use drawn_copy_common::*;
 use mouse_select_common::{copied, motion, release, sel_range, set};
-use pathlamp_tui::Viewing;
 use pathlamp_tui::mouse::MULTI_CLICK_INTERVAL;
 use serde_json::json;
 

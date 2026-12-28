@@ -11,7 +11,7 @@ mod mouse_select_common;
 use draw_common::{mouse_common, *};
 use drawn_copy_common::pictured;
 use inline_common::*;
-use pathlamp_tui::{EventLoop, Viewing};
+use pathlamp_tui::EventLoop;
 use serde_json::json;
 
 const PICTURES: [(&str, u16); 4] = [("x", 4), ("y+1", 1), ("z", 7), ("\\frac{a}{b}", 2)];

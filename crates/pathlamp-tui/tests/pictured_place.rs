@@ -8,7 +8,7 @@ mod drawn_search_common;
 
 use draw_common::*;
 use drawn_search_common::*;
-use pathlamp_tui::{EventLoop, Size, Viewing};
+use pathlamp_tui::{EventLoop, Size};
 use serde_json::json;
 
 const TEX: &str = "Alpha + Beta";

@@ -9,7 +9,7 @@ mod mouse_select_common;
 
 use draw_common::{mouse_common, *};
 use drawn_copy_common::*;
-use pathlamp_tui::{EventLoop, Viewing};
+use pathlamp_tui::EventLoop;
 use serde_json::{Value, json};
 
 const TEX: &str = "x^2";
