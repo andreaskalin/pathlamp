@@ -8,8 +8,8 @@ so that opening a text tells nobody anything and reads nothing I did not mean.
 
 * Split from images-in-the-terminal on 2026-12-28, when it was checked against the code: 5 points had become 24.
 * **What is new:** a link is opened when the reader follows it, an image when the document is opened. The rule for links takes absolute paths, `..` and symlinks, and an automounter may contact the host in `/net/host/x.png`.
-* **The rule (the orchestrator, 2026-12-28; asked of Andreas):** the root is the nearest directory above the document with a `.git`, else the document's own. If the document is below the working directory, that is the root instead when it is not `/` nor the home directory and no `.git` was found.
-* The path as written has to be under the root before anything is looked at. Then links are followed one step at a time, and a step that leaves the root refuses the file. Regular files only, read with a limit, by what pathlamp-platform has.
+* **The rule (P126; Andreas, 2026-12-28):** the root is the nearest directory above the document with a `.git`, else the document's own. If the document is below the working directory, that is the root instead when it is not `/` nor the home directory and no `.git` was found.
+* The path as written has to be under the root before anything is looked at. Then links are followed one step at a time, and a step that leaves the root refuses the file, also when a later one comes back. Regular files only, read with a limit, by what pathlamp-platform has.
 * `/x.png` is looked for under the root only. A `?query` is taken off when there is no file with the name as written. `file:` and addresses on the network are refused. Windows: a path on a server, a device name and a stream are refused.
 * It runs on a worker, never in the loop.
 * The size: WebP is added to what pathlamp-fs reads from a header, and the turn that EXIF gives a photograph counts, so its sides are not swapped. `nav.follow` and `dir.preview` have the same sizes from it.

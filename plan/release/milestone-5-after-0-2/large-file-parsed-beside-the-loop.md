@@ -15,14 +15,28 @@ so that I can go back at once.
 * **To settle when it is adjusted:** whether the text is shown first here too, as source, and exchanged; what
   `doc.open` returns to a script (the contract gives the document; perhaps a job above some size, or the
   answer waits while the loop goes on); a reload, which parses again.
-* **Proposed 2026-12-28, waits for Andreas** (a contract): in the viewer the text is shown first and exchanged when it is parsed, as a large JSON file is; for a script `doc.open` answers when the document is ready, as now, while the loop goes on;
-  a reload keeps the old document on the screen until the new one is parsed.
+* **Decided 2026-12-28** (P128 in `docs/decisions.md`; Andreas, through the orchestrating session): the viewer shows the text first and exchanges it when it is parsed, as a large JSON file is; for a script `doc.open` answers when the document is
+  ready, as now, while the loop goes on; a reload keeps the old document on the screen until the new one is parsed; and the status line says so.
+* **Settled with it (orchestrator):**
+  * The word is `reading…` (with the ellipsis of the glyph set), at the place of `indexing…` in `crates/pathlamp-tui/src/status.rs`: it goes first when there is no room and never costs a message. A document of data whose plan is being made says `formatting…` there; it says nothing today.
+  * It goes away when the document is exchanged, closed or left for another. When the parsing fails (the job ends without a document), the text stays as plain text, or the old document at a reload; the word goes, and the message line tells it as for any failed job.
+    The same text is not tried again before the next reload or open.
+  * The file is read on the loop as today; only the parsing goes to a job, for a file over a size at which it takes some frames (a constant, some 256 kB; measure).
+* **Design 2026-12-28 (orchestrator).** Both halves exist already for something else:
+  * A stream (`-`, a pipe) is a document that is opened before it is whole and exchanged by `replace` (`crates/pathlamp-core/src/commands/doc.rs`), one revision higher each time; place, selection, marks, history and search go over as at a reload, and `complete` in its info is false until it has ended. A large file is
+    treated so: `doc.open` in a session with a loop reads the bytes, opens them as a document of plain text with `complete: false` and the id of a job, `doc.read`; when the job is collected, `replace` gives the parsed document, revision 2, with `doc.reloaded`.
+  * `job.wait` waits on the connection's thread (`crates/pathlamp-rpc/src/wait.rs`; P19, P20). A script's `doc.open`, `doc.reload` and `nav.goto path=` are answered there: when the result has `complete: false` and a job, the thread waits for the job and then asks for the info again. So the loop goes on and the script sees no change.
+  * A session without a loop (`run`) parses at once, as today. A session with a loop that is asked by a command within it (a key, a user command) gets the first result.
+* **Split 2026-12-28:** this story is the opening in the core and the viewer. Beside it: formatting-word-on-the-status-line (first, by itself), large-file-answers-a-script and large-file-read-again.
 
 ## Acceptance criteria
 
-- [ ] While a file of 10 MB is opened or read again, a key is answered within a frame or some frames, by a
-      budget test with a number set at the adjustment.
-- [ ] A script that opens a file and asks for its blocks gets what it gets now.
+- [ ] While a file of 10 MB is opened, in a viewer, a key is answered within some frames, by a budget test with a number set at the adjustment; the first screen shows its text.
+- [ ] When it is parsed the view has the parsed document at the same place in the text, with the selection, the marks, the history and a search in progress as after a reload; random steps in between end as with a document parsed at once (a property test).
+- [ ] While it lasts the status line says `reading…`; the word goes away with the exchange, without a key, and never costs a message or the pending keys a column (80 columns, and a narrow window).
+- [ ] When the parsing fails the reader keeps the plain text, the word is gone and the message line says that it failed; it is not tried again before the next open or reload.
+- [ ] Closed or left while it is parsed: the job of a closed document is cancelled; one of a document that is not current any more is finished and taken over.
+- [ ] `run`, and a file under the size, are as today.
 
 ## Execution notes
 

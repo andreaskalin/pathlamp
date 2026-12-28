@@ -66,8 +66,8 @@ Its worktree `../pathlamp-wt/many-formulas` stays for one untracked file, see th
 **Questions for Andreas**, with the default taken; nothing waits for them:
 * May the untracked file `crates/pathlamp-tui/tests/zz_many.rs` in `../pathlamp-wt/many-formulas` be deleted, and the worktree with it? It is a measuring program of an agent; a safety check refused that agent's `rm`. Default: it stays.
 * The questions in the demo (`untracked/demos-pictures-2026-12-28.md`, section 6). Defaults: raised formulas yes, tiny limits of sums kept, a lone `x` up to 5 % smaller yes, the underline of a selected one is good enough, an underline for a formula in a link yes. None is built yet.
-* **Images** grew from 5 points to 24 when the story was checked against the code (2026-12-28), six stories now. Is an image outside the document's project shown? Default: no, it stays a link (which-image-may-open has the rule). Are images shown without asking? Default: yes, with the option `view.images`.
-* **Mermaid diagrams as pictures**: in 0.4 or later? It is some 13 points, a bundled font and a child process, some 5 MB in the binary, and the text drawing serves today. Default: it stays last and is not begun.
+
+**Answered by Andreas 2026-12-28** (told by the orchestrating session): images as by default (P126), six stories, go ahead; mermaid diagrams as pictures are not in 0.4 (P127) and stand in `plan/backlog.md`.
 
 **Stress of core and tui**: leave out the unit tests of tui as a whole (`--lib`): on one CPU they take more than six minutes a round. A name filter (`--lib draw`) takes a second or two.
 
