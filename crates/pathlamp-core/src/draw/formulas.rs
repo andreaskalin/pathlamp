@@ -333,6 +333,30 @@ impl Screen {
     }
 }
 
+/// Those `missing`, which are in document order, that are above the `screen`,
+/// from the first on it to the last, and below it.
+fn around<'a>(missing: &'a [Missing], screen: &Screen) -> [&'a [Missing]; 3] {
+    let before = |end: usize| missing.partition_point(|m| m.nth < end);
+    let (from, to) = (before(screen.range.start), before(screen.range.end));
+    [&missing[..from], &missing[from..to], &missing[to..]]
+}
+
+/// Those `missing`, which are in document order, from the `screen` outwards. No
+/// more of them are gone through than are taken.
+fn nearest<'a>(missing: &'a [Missing], screen: &Screen) -> impl Iterator<Item = &'a Missing> {
+    let [above, there, below] = around(missing, screen);
+    let mut above = above.iter().rev().peekable();
+    let mut below = below.iter().peekable();
+    let beside = std::iter::from_fn(move || {
+        let far = |m: Option<&&Missing>| m.map_or(usize::MAX, |m| screen.distance(m.nth));
+        if far(below.peek()) < far(above.peek()) {
+            return below.next();
+        }
+        above.next().or_else(|| below.next())
+    });
+    there.iter().chain(beside)
+}
+
 /// How `a` and `b` follow each other in the document.
 fn order(a: &DrawnId, b: &DrawnId) -> Ordering {
     fn path(id: &DrawnId) -> impl Iterator<Item = usize> {
@@ -437,7 +461,7 @@ impl Formulas {
     }
 
     /// The bytes of all pictures.
-    fn bytes(&self) -> usize {
+    pub(super) fn bytes(&self) -> usize {
         let pictures = self.texts.iter().flat_map(|text| &text.pictures);
         pictures.map(Picture::bytes).sum()
     }
@@ -466,17 +490,38 @@ impl Formulas {
         }
     }
 
+    /// Whether the pictures, which are so many `bytes`, are over `limit`
+    /// without those shown on the `screen`. It costs what is on the screen.
+    pub(super) fn is_over(
+        &self,
+        limit: usize,
+        bytes: usize,
+        rooms: &BTreeMap<BlockId, usize>,
+        screen: &Screen,
+    ) -> bool {
+        if bytes <= limit {
+            return false;
+        }
+        let shown = screen.on.iter().filter_map(|nth| {
+            let (id, text) = &self.places[*nth];
+            let of = &self.texts[*text];
+            Some((*text, of.place(of.cols(rooms, id)?)?))
+        });
+        // The same formula twice is one picture.
+        let shown: HashSet<(usize, usize)> = shown.collect();
+        let shown = shown.iter();
+        let shown = shown.map(|(text, at)| self.texts[*text].pictures[*at].bytes());
+        bytes - shown.sum::<usize>() > limit
+    }
+
     /// Drops the bitmaps over `limit`, in bytes, which those shown on the
-    /// `screen` do not count for.
+    /// `screen` do not count for. It goes through all formulas.
     pub(super) fn drop_over(
         &mut self,
         limit: usize,
         rooms: &BTreeMap<BlockId, usize>,
         screen: &Screen,
     ) {
-        if self.bytes() <= limit {
-            return;
-        }
         // Of each picture that is shown, by its text and its place there.
         let mut distances: HashMap<(usize, usize), usize> = HashMap::new();
         for (nth, (id, text)) in self.places.iter().enumerate() {
@@ -618,8 +663,8 @@ impl Formulas {
         })
     }
 
-    /// Starts the job of those `missing` that are on the `screen`. Whether
-    /// there are any.
+    /// Starts the job of those `missing`, which are in document order, that are
+    /// on the `screen`. Whether there are any.
     pub(super) fn begin_on_screen(
         &mut self,
         missing: &[Missing],
@@ -628,7 +673,8 @@ impl Formulas {
         begin: &Begin,
         jobs: &mut Jobs,
     ) -> bool {
-        let first = missing.iter().filter(|m| screen.on.contains(&m.nth));
+        let [_, there, _] = around(missing, screen);
+        let first = there.iter().filter(|m| screen.on.contains(&m.nth));
         let taken = self.take(first, usize::MAX);
         self.begin(taken, true, look, begin, jobs)
     }
@@ -638,7 +684,7 @@ impl Formulas {
     /// did.
     pub(super) fn begin_others(
         &mut self,
-        mut missing: Vec<Missing>,
+        missing: &[Missing],
         screen: &Screen,
         look: PictureLook,
         begin: &Begin,
@@ -647,8 +693,7 @@ impl Formulas {
         if self.is_full || self.running.iter().any(|r| !r.batch.on_screen) {
             return false;
         }
-        missing.sort_by_key(|m| screen.distance(m.nth));
-        let taken = self.take(missing.iter(), MOST);
+        let taken = self.take(nearest(missing, screen), MOST);
         self.begin(taken, false, look, begin, jobs)
     }
 
@@ -662,9 +707,12 @@ impl Formulas {
         let mut taken = Vec::new();
         for Missing { at, cols, .. } in missing {
             let under_way = &mut self.texts[*at].under_way;
-            if taken.len() < most && !*under_way {
+            if !*under_way {
                 *under_way = true;
                 taken.push((*at, *cols));
+                if taken.len() == most {
+                    break;
+                }
             }
         }
         taken
@@ -824,6 +872,69 @@ mod tests {
             let screen = formulas.screen(&ids);
             let found: Vec<_> = (0..6).map(|nth| screen.distance(nth)).collect();
             assert_eq!(found, right, "{on_screen:?}");
+        }
+    }
+
+    /// The formulas not on the screen are begun in this order.
+    #[test]
+    fn what_is_missing_is_taken_from_the_screen_outwards() {
+        let formulas = formulas(&["x"; 9]);
+        let missing = |those: &[usize]| -> Vec<Missing> {
+            let those = those.iter();
+            those
+                .map(|&nth| Missing {
+                    nth,
+                    at: 0,
+                    cols: 9,
+                })
+                .collect()
+        };
+        for (on_screen, all, right) in [
+            (vec!["b3", "b4"], vec![], vec![]),
+            (
+                vec!["b3", "b4"],
+                (0..9).collect(),
+                vec![3, 4, 2, 5, 1, 6, 0, 7, 8],
+            ),
+            (vec!["b3", "b5"], vec![0, 1, 4, 8], vec![4, 1, 0, 8]),
+            (vec!["b8"], vec![0, 1, 7], vec![7, 1, 0]),
+            (vec!["b0"], vec![1, 7, 8], vec![1, 7, 8]),
+            (vec![], vec![0, 5], vec![0, 5]),
+        ] {
+            let ids: Vec<DrawnId> = on_screen.iter().map(|id| (*id).into()).collect();
+            let (screen, missing) = (formulas.screen(&ids), missing(&all));
+            let found: Vec<usize> = nearest(&missing, &screen).map(|m| m.nth).collect();
+            assert_eq!(found, right, "{on_screen:?} of {all:?}");
+        }
+    }
+
+    /// What is on the screen does not count, and the same formula twice is one
+    /// picture.
+    #[test]
+    fn the_pictures_are_over_their_limit_without_those_on_the_screen() {
+        let mut formulas = formulas(&["a", "b", "a", "c"]);
+        for (text, bytes) in formulas.texts.iter_mut().zip([100, 10, 1]) {
+            let bitmap = Bitmap {
+                png: vec![0; bytes],
+                cols: 3,
+                rows: 1,
+            };
+            text.keep(9, &Ok(Made::Whole(Arc::new(bitmap))));
+        }
+        assert_eq!(formulas.bytes(), 111, "the premise");
+        let rooms = (0..4).map(|n| (format!("b{n}"), 9)).collect();
+        for (on_screen, beside) in [
+            (vec![], 111),
+            (vec!["b0"], 11),
+            (vec!["b0", "b1", "b2"], 1),
+            (vec!["b0", "b1", "b2", "b3"], 0),
+            (vec!["b3"], 110),
+        ] {
+            let ids: Vec<DrawnId> = on_screen.iter().map(|id| (*id).into()).collect();
+            let screen = formulas.screen(&ids);
+            let is_over = |limit| formulas.is_over(limit, 111, &rooms, &screen);
+            assert!(!is_over(beside), "{on_screen:?}");
+            assert!(beside == 0 || is_over(beside - 1), "{on_screen:?}");
         }
     }
 
