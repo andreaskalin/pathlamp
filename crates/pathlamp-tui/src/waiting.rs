@@ -50,7 +50,8 @@ pub(crate) struct Waiting {
     /// Those of the open blocks, as the layout has them.
     open: BTreeSet<DrawnId>,
     /// Whether a top-level block of the document has more than [`FEW`] formulas,
-    /// for those that were asked about.
+    /// for those that were asked about. Another text begins with none
+    /// ([`DocView::take_drawings`]).
     long: HashMap<BlockId, bool>,
     /// Whether the text was laid out for another width, for which no drawing is
     /// known yet: those that are known next are laid out.
@@ -204,8 +205,6 @@ impl DocView {
     /// Has all that wait laid out, before all of the text is.
     pub(crate) fn bring_all(&mut self) {
         self.bring_for_text(|_| true);
-        // The text may be another.
-        self.waiting.long.clear();
     }
 
     /// Has those laid out that wait in the top-level blocks that `new`, the
