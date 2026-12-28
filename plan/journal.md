@@ -12,6 +12,11 @@ were open then and are done now: the plan's checkboxes and
 
 ## Sessions
 
+**2026-12-28, just after midnight. A hit far to the right is shown.** Merged: **search-shows-a-far-hit** (`n`, a search, also while it is typed, and a jump from the results of
+a project search scroll sideways to the hit; Escape gives the view back), after two rounds of review. The two signal stories
+are built and in review; their implementer found that its own first version left stopped processes, and three test files failed one time in ten because git
+did not always read the pipe they wait at: both mended.
+
 **2026-12-27, night. A job that fails says why.** Merged together: **failed-git-job-says-so** (the message line tells it, for every job that the reader started),
 **git-child-keeps-the-output** (a program that git left behind holds its job for two seconds at most), **wide-cell-beside-many-columns** (a quarter to a sixth of the memory),
 **first-line-copied-without-its-mark**, and the workflow of **suite-fits-the-runners-disk**, which waits for a run on GitHub. The review of search-shows-a-far-hit, by random walks

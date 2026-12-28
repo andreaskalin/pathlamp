@@ -534,7 +534,10 @@ impl Open {
         // the location since.
         if location.is_some() && self.trail.led == Some(self.moved) {
             match places.character(self.trail.led_to) {
-                Some(at) => self.trail.led_to = at,
+                Some(at) => {
+                    let length = self.trail.led_end - self.trail.led_to;
+                    (self.trail.led_to, self.trail.led_end) = (at, at + length);
+                }
                 None => self.trail.led = None,
             }
         }
@@ -607,12 +610,12 @@ impl Open {
         let kept = began.map_or(&location, |live| &live.kept).clone();
         self.show_kept(kept, location);
         self.searched_at = self.moved;
-        let live = self.search.as_ref();
-        match live {
-            Some(live) if live.session.current().is_none() => {
-                self.returned = Some((live.number, self.moved));
-            }
-            _ => self.led_to_match(),
+        let Some(live) = self.search.as_ref() else {
+            return;
+        };
+        match live.session.current() {
+            Some(found) => self.led_to_match(found.end.offset),
+            None => self.returned = Some((live.number, self.moved)),
         }
     }
 

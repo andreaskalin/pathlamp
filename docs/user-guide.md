@@ -127,6 +127,11 @@ too.
 * A match in a diagram that is shown as a drawing has the text of that
   diagram shown in its place, with the match marked. It is drawn again when
   you clear the search with `esc`, or give it up.
+* A match that is off the screen to the side, in a wide table or in lines
+  that are not wrapped, is scrolled to, also while you type. One that is on
+  the screen moves nothing sideways, and `esc` in the prompt gives the view
+  back as it was. A jump from the results of a project search scrolls to its
+  match in the same way.
 * A search never holds up the keys. A slow one, a hard pattern in a very
   long line, goes on beside what you type, and the match shown before stays
   until the new one is found. After `enter`, `n` or `N` the status line says

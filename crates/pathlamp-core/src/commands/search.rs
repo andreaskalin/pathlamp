@@ -478,7 +478,7 @@ fn accept(open: &mut Open) -> Result<Location, Error> {
     let (start, kept) = open.accepted(live);
     open.show_kept(kept, start);
     let location = open.jump_in_open(destination).clone();
-    open.led_to_match();
+    open.led_to_match(found.end.offset);
     Ok(location)
 }
 
@@ -488,9 +488,9 @@ fn step_match(open: &mut Open, direction: Direction, count: usize) -> Result<Ste
     let question = step_question(place, open.last_query(), None, direction, count)?;
     let (found, wrapped) = reached(open.step_to(question)?)?;
     let path = open.current().expect("it has the match").path.clone();
-    let location = Location::new(path, found);
+    let location = Location::new(path, found.start);
     open.move_cursor(location.clone());
-    open.led_to_match();
+    open.led_to_match(found.end.offset);
     open.highlight(true);
     Ok(Stepped { location, wrapped })
 }
@@ -521,13 +521,12 @@ fn step_question(
     })
 }
 
-/// Where the match reached starts, and whether it was reached by wrapping
-/// around.
-fn reached(answer: Result<Option<Reached>, PatternError>) -> Result<(Pos, bool), Error> {
+/// The match reached, and whether it was reached by wrapping around.
+fn reached(answer: Result<Option<Reached>, PatternError>) -> Result<(Range, bool), Error> {
     let reached = answer
         .map_err(invalid_pattern)?
         .ok_or_else(|| Error::nothing_to_do("search.no_match", "the pattern has no match"))?;
-    Ok((reached.range.start, reached.wrapped))
+    Ok((reached.range, reached.wrapped))
 }
 
 /// Gives up the search in progress, as `search.abort` does, and repeats the
@@ -568,8 +567,8 @@ pub fn repeat_search(
     let (found, _) = answer?;
     let path = open.current().expect("it has the match").path.clone();
     open.repeated(direction);
-    open.jump_in_open(Location::new(path, found));
-    open.led_to_match();
+    open.jump_in_open(Location::new(path, found.start));
+    open.led_to_match(found.end.offset);
     Ok(())
 }
 

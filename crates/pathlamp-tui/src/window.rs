@@ -107,7 +107,7 @@ use pathlamp_layout::{
 use crate::column::places_in;
 use crate::line_source::{Lines, partition_point, record_without_text};
 use crate::motion::{block_starts, heading_starts, stepped};
-use crate::view::DocView;
+use crate::view::{DocView, is_wider};
 
 /// Lays out a window of pieces of a piece table at a width in columns,
 /// reusing the pieces of a previous window (its layout and its pieces).
@@ -1534,12 +1534,36 @@ impl DocView {
         widest.saturating_sub(self.width.saturating_sub(self.gutter))
     }
 
+    /// The sideways scroll `target`, or as far as the lines reach. Measuring
+    /// every line of a large document takes many frames, so it is not done
+    /// when a line near the screen reaches as far.
+    pub(crate) fn hscroll_within(&mut self, target: usize) -> usize {
+        if target == 0 || (self.reach.is_none() && self.reaches_sideways(target)) {
+            return target;
+        }
+        target.min(self.max_hscroll())
+    }
+
+    /// Whether a line laid out now is known to reach a sideways scroll of
+    /// `target`, so that [`Self::max_hscroll`] is no less.
+    fn reaches_sideways(&self, target: usize) -> bool {
+        // Lines that wrap say nothing of how wide they are chopped.
+        if self.has_lines && !self.chops() {
+            return false;
+        }
+        let columns = target
+            .saturating_sub(1)
+            .saturating_add(self.width.saturating_sub(self.gutter));
+        let mut lines = self.layout.lines.iter();
+        lines.any(|line| is_wider(line, columns))
+    }
+
     /// The widest line of the document with the lines chopped, in cells
-    /// as the layout counts them, from the layout when it is chopped,
-    /// else from a layout of the whole document, or the height pass
+    /// as the layout counts them, from the layout when it is chopped or
+    /// has no such lines, else from a layout of the whole document, or the height pass
     /// when the view lays out windows.
     fn widest_chopped(&mut self, options: &LayoutOptions) -> usize {
-        if !self.chops() {
+        if self.has_lines && !self.chops() {
             match (&self.document, &self.measurer) {
                 (Some(document), _) if !self.windowed => document(self.text_width, options)
                     .lines
