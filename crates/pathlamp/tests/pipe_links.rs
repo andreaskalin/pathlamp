@@ -557,7 +557,8 @@ fn guard_a_substitution_is_rendered() {
 /// The viewer on a pipe the reader names, with `others` after it on the
 /// command line, until it shows what was written to the pipe. Several
 /// files are behind a list, and the first is opened by following its
-/// entry (`nav.follow`): the reader named it.
+/// entry (`nav.follow`): the reader named it. A change of the pipe after
+/// that does not hold the viewer: `q` ends it.
 fn viewer_shows_a_named_pipe(others: &[&str]) {
     let project = Project::new();
     project.write("other.txt", "other\n");
@@ -573,6 +574,7 @@ fn viewer_shows_a_named_pipe(others: &[&str]) {
             .spawn()
             .unwrap(),
     );
+    let touched_pipe = pipe.clone();
     let mut arguments = vec!["--no-socket".to_owned(), pipe];
     arguments.extend(others.iter().map(|name| project.path(name)));
     let arguments: Vec<&str> = arguments.iter().map(String::as_str).collect();
@@ -586,8 +588,41 @@ fn viewer_shows_a_named_pipe(others: &[&str]) {
     harness
         .wait_for(|screen| screen.contains("From the pipe"), LIMIT)
         .unwrap();
+    // What the watcher sees as a change, and the time it takes to say so.
+    let touched = Command::new("touch").arg(&touched_pipe).status().unwrap();
+    assert!(touched.success());
+    std::thread::sleep(NOTICE);
     harness.send_keys("q").unwrap();
     assert_eq!(harness.wait_exit(LIMIT).unwrap().exit_code(), 0);
+}
+
+/// The file watcher asks for a reload when a pipe changes, and reading it
+/// is a change; its writer is gone by then.
+#[test]
+fn a_reload_of_a_pipe_is_refused_and_leaves_the_document() {
+    let project = Project::new();
+    let pipe = project.path("typed.md");
+    let made = Command::new("mkfifo").arg(&pipe).status().unwrap();
+    assert!(made.success());
+    let _writer = Killed(
+        common::command("/bin/sh")
+            .args(["-c", "printf 'From the pipe\\n' > \"$1\"", "sh", &pipe])
+            .stdin(Stdio::null())
+            .spawn()
+            .unwrap(),
+    );
+    let answers = project.batch(&[
+        ("doc.open", json!({ "path": pipe })),
+        ("doc.reload", json!({ "path": pipe })),
+        ("doc.text", json!({})),
+    ]);
+    assert!(answers[0].get("result").is_some(), "{}", answers[0]);
+    assert_refused(&answers[1], "named pipe");
+    assert!(
+        answers[2].to_string().contains("From the pipe"),
+        "{}",
+        answers[2]
+    );
 }
 
 #[test]
