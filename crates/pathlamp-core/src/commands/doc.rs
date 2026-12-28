@@ -15,7 +15,7 @@ use pathlamp_fs::Read;
 use pathlamp_model::{Block, BlockKind, Document, DocumentKind, Link, LinkKind, Span, SymbolKind};
 use pathlamp_text::{Pos, Range, RangeSpec, TextStore, byte_order_mark_len, sanitise};
 use schemars::JsonSchema;
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Serialize, Serializer};
 use serde_json::json;
 
 use pathlamp_nav::{Found, Heading};
@@ -48,7 +48,7 @@ struct ParseParams {
 
 #[derive(Serialize, JsonSchema)]
 struct ParseResult {
-    document: Document,
+    document: Arc<Document>,
 }
 
 #[derive(Deserialize, JsonSchema)]
@@ -119,7 +119,14 @@ struct ListResult {
 #[derive(Serialize, JsonSchema)]
 struct BlocksResult {
     /// The document's top-level blocks, as in `doc.parse`.
-    blocks: Vec<Block>,
+    #[serde(serialize_with = "blocks_of")]
+    #[schemars(with = "Vec<Block>")]
+    blocks: Arc<Document>,
+}
+
+/// Writes the blocks of `document` in its place, without a copy of them.
+fn blocks_of<S: Serializer>(document: &Document, serializer: S) -> Result<S::Ok, S::Error> {
+    document.blocks.serialize(serializer)
 }
 
 #[derive(Deserialize, JsonSchema)]
@@ -325,17 +332,12 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             let threshold = long_line_threshold(context);
             let blocks = match p.path {
                 Some(path) => match open_document(context.state_mut(), &path) {
-                    Some(open_already) => open_already.blocks.clone(),
-                    None => parse(context.state_mut(), &path, threshold)?.blocks,
+                    Some(open_already) => Arc::clone(open_already),
+                    None => parse(context.state_mut(), &path, threshold)?,
                 },
                 None => {
-                    let found = stored_links(context);
-                    let document = current(context.state_mut())?;
-                    if found.is_empty() {
-                        document.blocks.clone()
-                    } else {
-                        woven(document.clone(), &found).blocks
-                    }
+                    let document = Arc::clone(current(context.state_mut())?);
+                    with_stored_links(context, document)
                 }
             };
             Ok(BlocksResult { blocks })
@@ -377,7 +379,7 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             let is_open = found.is_some();
             let document = match (found, &p.path) {
                 (None, Some(path)) => parse(open, path, threshold)?,
-                (found, _) => found.expect("the current document").clone(),
+                (found, _) => Arc::clone(found.expect("the current document")),
             };
             let size = draw::Size {
                 width: p.width.unwrap_or(DEFAULT_DRAW_WIDTH),
@@ -488,9 +490,7 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             let document = match asked(context, p.path.as_deref())? {
                 Asked::Source(outline) => return Ok(definitions_as_headings(outline)),
                 Asked::Data(data) => return data_headings(context, data),
-                Asked::Other(Some(document)) if document.kind == DocumentKind::Markdown => {
-                    *document
-                }
+                Asked::Other(Some(document)) if document.kind == DocumentKind::Markdown => document,
                 Asked::Other(Some(document)) if document.kind == DocumentKind::Diff => {
                     return Ok(diff_headings(&document));
                 }
@@ -498,7 +498,7 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
                     return Ok(no_headings());
                 }
                 Asked::Other(Some(document)) => {
-                    pathlamp_markdown::parse(&document.path, document.text)
+                    pathlamp_markdown::parse(&document.path, document.text.clone()).into()
                 }
                 Asked::Other(None) => {
                     let current = current(context.state_mut())?;
@@ -744,7 +744,7 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
         ),
         |open: &mut Open, _: NoParams| {
             Ok(ListResult {
-                documents: open.documents().iter().map(DocInfo::of).collect(),
+                documents: open.documents().iter().map(|d| DocInfo::of(d)).collect(),
             })
         },
     )?;
@@ -849,9 +849,9 @@ fn replace(
 /// session with a change poster the first chunk of a new stream, or
 /// everything an open stream has, and an error when no stream can be
 /// started; in any other, read to its end here.
-fn load_stream(open: &mut Open, threshold: usize, name: &str) -> Result<Document, Error> {
+fn load_stream(open: &mut Open, threshold: usize, name: &str) -> Result<Arc<Document>, Error> {
     let document = match open.streams_mut().open(name) {
-        Some(Ok(taken)) => stream_parse(open, name, taken, threshold),
+        Some(Ok(taken)) => stream_parse(open, name, taken, threshold).into(),
         Some(Err(e)) if name == STDIN => return Err(stdin_unreadable(&e)),
         Some(Err(e)) => return Err(io_error(name, &e)),
         None if name == STDIN && open.stdin_taken() => return Err(stdin_taken()),
@@ -939,9 +939,9 @@ pub(super) fn opens_by_name(open: &Open, path: &str) -> bool {
 /// The document the typed `path` names, as `doc.open` keys it, for a
 /// command that does not open it: the open one, else read from disk (or
 /// standard input for `-`) and parsed. The errors are those of [`read`].
-pub(super) fn load(open: &Open, threshold: usize, path: &str) -> Result<Document, Error> {
+pub(super) fn load(open: &Open, threshold: usize, path: &str) -> Result<Arc<Document>, Error> {
     if let Some(open_already) = open_document(open, path) {
-        return Ok(open_already.clone());
+        return Ok(Arc::clone(open_already));
     }
     let key = resolve(path)?;
     if key == STDIN && open.stdin_taken() {
@@ -954,9 +954,13 @@ pub(super) fn load(open: &Open, threshold: usize, path: &str) -> Result<Document
 /// come from their stream, started if it was not, in a session that
 /// streams them, also when the pipe has left the disk since, or is typed by
 /// another name than the first time.
-pub(super) fn load_typed(open: &mut Open, threshold: usize, path: &str) -> Result<Document, Error> {
+pub(super) fn load_typed(
+    open: &mut Open,
+    threshold: usize,
+    path: &str,
+) -> Result<Arc<Document>, Error> {
     if let Some(open_already) = open_document(open, path) {
-        return Ok(open_already.clone());
+        return Ok(Arc::clone(open_already));
     }
     // `-` is no path: the file `./-` has no part in it.
     if !names_stdin(path)
@@ -977,9 +981,13 @@ pub(super) fn load_typed(open: &mut Open, threshold: usize, path: &str) -> Resul
 /// to. So a named pipe, a socket and a device are refused
 /// ([`refuse_special`]), but for a pipe that was opened by its name
 /// before.
-pub(super) fn load_noted(open: &mut Open, threshold: usize, path: &str) -> Result<Document, Error> {
+pub(super) fn load_noted(
+    open: &mut Open,
+    threshold: usize,
+    path: &str,
+) -> Result<Arc<Document>, Error> {
     if let Some(open_already) = open.get(path) {
-        return Ok(open_already.clone());
+        return Ok(Arc::clone(open_already));
     }
     if path == STDIN {
         return load_stream(open, threshold, path);
@@ -994,7 +1002,7 @@ pub(super) fn load_noted(open: &mut Open, threshold: usize, path: &str) -> Resul
     refuse_special(Path::new(path), path)?;
     let key = canonical(path)?;
     match open.get(&key) {
-        Some(existing) => Ok(existing.clone()),
+        Some(existing) => Ok(Arc::clone(existing)),
         None => load_file(open, threshold, &key),
     }
 }
@@ -1017,11 +1025,11 @@ pub fn check_untyped(registry: &Registry, path: &str) -> Result<(), Error> {
 
 /// The file at `key` read and parsed. What was read of it is kept in
 /// `open` for the watch of it, which compares with that.
-fn load_file(open: &mut Open, threshold: usize, key: &str) -> Result<Document, Error> {
+fn load_file(open: &mut Open, threshold: usize, key: &str) -> Result<Arc<Document>, Error> {
     let (document, read) = parse_stamped(key, threshold, open.is_watching())
         .map_err(|unread| unread_error(key, unread))?;
     open.note_file(key, read);
-    Ok(document)
+    Ok(document.into())
 }
 
 /// Whether a document of `kind` has no headings: plain text, a table
@@ -1420,7 +1428,7 @@ fn definitions_as_headings(outline: Outline) -> OutlineResult {
 }
 
 /// The current document, or `1001 doc.no_current`.
-pub(super) fn current(open: &Open) -> Result<&Document, Error> {
+pub(super) fn current(open: &Open) -> Result<&Arc<Document>, Error> {
     open.current()
         .ok_or_else(|| Error::not_found("doc.no_current", "no document is open"))
 }
@@ -1449,9 +1457,9 @@ fn not_open(path: &str) -> Error {
 /// So is a markdown document, which is held parsed already, without its
 /// implicit links: parsing 3.5 MiB again took half a second in a debug
 /// build.
-pub(super) fn markdown_of(open: &Open, path: Option<&str>) -> Result<Document, Error> {
+pub(super) fn markdown_of(open: &Open, path: Option<&str>) -> Result<Arc<Document>, Error> {
     match path {
-        Some(path) => read_markdown(open, path),
+        Some(path) => read_markdown(open, path).map(Arc::new),
         None => {
             let document = current(open)?;
             if matches!(
@@ -1462,20 +1470,12 @@ pub(super) fn markdown_of(open: &Open, path: Option<&str>) -> Result<Document, E
                     | DocumentKind::Blame
                     | DocumentKind::Diff
             ) {
-                return Ok(document.clone());
+                return Ok(Arc::clone(document));
             }
-            Ok(pathlamp_markdown::parse(
-                &document.path,
-                document.text.clone(),
-            ))
+            let parsed = pathlamp_markdown::parse(&document.path, document.text.clone());
+            Ok(parsed.into())
         }
     }
-}
-
-/// `document` with the `found` implicit links woven in.
-pub(super) fn woven(mut document: Document, found: &[Found]) -> Document {
-    pathlamp_nav::weave(&mut document, found);
-    document
 }
 
 fn links_of<'a>(context: &'a mut Context<'_, Open>) -> &'a mut Links {
@@ -1515,6 +1515,18 @@ pub(super) fn stored_links(context: &mut Context<'_, Open>) -> Vec<Found> {
     links_of(context).of(&path, revision).unwrap_or_default()
 }
 
+/// `document`, the current one, with the links in it that
+/// [`stored_links`] gives woven in.
+pub(super) fn with_stored_links(
+    context: &mut Context<'_, Open>,
+    document: Arc<Document>,
+) -> Arc<Document> {
+    if document.kind != DocumentKind::Markdown || !implicit_links_on(context) {
+        return document;
+    }
+    links_of(context).weave(document)
+}
+
 /// The document `doc.links` lists, as [`markdown_of`] gives it with
 /// the implicit links woven in, and whether they are all there. A
 /// `path` is read and its links found here, in the calling thread. The
@@ -1524,7 +1536,7 @@ pub(super) fn stored_links(context: &mut Context<'_, Open>) -> Vec<Found> {
 fn with_implicit_links(
     context: &mut Context<'_, Open>,
     path: Option<&str>,
-) -> Result<(Document, bool), Error> {
+) -> Result<(Arc<Document>, bool), Error> {
     let enabled = implicit_links_on(context);
     let Some(path) = path else {
         return current_with_implicit_links(context, enabled);
@@ -1533,7 +1545,7 @@ fn with_implicit_links(
     if let Some(open_already) =
         open_document(context.state_mut(), path).filter(|d| d.kind == DocumentKind::Results)
     {
-        return Ok((open_already.clone(), true));
+        return Ok((Arc::clone(open_already), true));
     }
     let document = markdown_of(context.state_mut(), Some(path))?;
     if !enabled {
@@ -1546,13 +1558,13 @@ fn with_implicit_links(
         &known,
         context.state_mut().sight(),
     );
-    Ok((woven(document, &found), true))
+    Ok((links::woven(document, &found), true))
 }
 
 fn current_with_implicit_links(
     context: &mut Context<'_, Open>,
     enabled: bool,
-) -> Result<(Document, bool), Error> {
+) -> Result<(Arc<Document>, bool), Error> {
     let open = context.state_mut();
     let document = markdown_of(open, None)?;
     let key = open
@@ -1564,24 +1576,20 @@ fn current_with_implicit_links(
     };
     let known = super::sym::known(context, &path);
     let stored = links_of(context).entry(&path, revision);
-    if let Some((found, with)) = &stored
+    if let Some((_, with)) = &stored
         && known
             .index
             .as_ref()
             .is_none_or(|index| with.as_ref().is_some_and(|with| Arc::ptr_eq(with, index)))
     {
-        return Ok((woven(document, found), true));
+        return Ok((links_of(context).weave(document), true));
     }
     if jobs_of(context).has_loop() {
         // What was found stands until the job that looks again at the
         // identifiers is collected.
         let paths = stored.as_ref().map(|(found, _)| paths_of(found));
         start_detection(context, &path, revision, known, paths);
-        let shown = match stored {
-            Some((found, _)) => woven(document, &found),
-            None => document,
-        };
-        return Ok((shown, false));
+        return Ok((links_of(context).weave(document), false));
     }
     let found = links::extract(
         &document,
@@ -1589,8 +1597,8 @@ fn current_with_implicit_links(
         &known,
         context.state_mut().sight(),
     );
-    links_of(context).store(&path, revision, found.clone(), known.index);
-    Ok((woven(document, &found), true))
+    links_of(context).store(&path, revision, found, known.index);
+    Ok((links_of(context).weave(document), true))
 }
 
 /// The links of `found` that name a file: what a job that only looks
@@ -1689,7 +1697,7 @@ pub(super) fn resolve_gone(path: &str) -> Result<String, Error> {
 }
 
 /// The open document a path or an id names, if there is one.
-pub(super) fn open_document<'a>(open: &'a Open, path: &str) -> Option<&'a Document> {
+pub(super) fn open_document<'a>(open: &'a Open, path: &str) -> Option<&'a Arc<Document>> {
     open.get(&resolve_lenient(open, path))
 }
 
@@ -1712,7 +1720,7 @@ pub(super) fn resolve_lenient(open: &Open, path: &str) -> String {
 enum Source<'a> {
     /// The open document of standard input or a pipe, in a session that
     /// streams them.
-    Open(&'a Document),
+    Open(&'a Arc<Document>),
     /// Standard input read to its end, in a session that does not.
     Input(TextStore),
     /// A named pipe, to be read to its end as a file is.
@@ -1925,12 +1933,12 @@ pub(super) fn long_line_threshold<S: 'static>(context: &mut Context<'_, S>) -> u
 /// The document of the typed `path` for a command that only reads it, see
 /// [`source`]: a file as [`parse_file`] parses it; no `.editorconfig`
 /// applies to standard input.
-pub(crate) fn parse(open: &Open, path: &str, threshold: usize) -> Result<Document, Error> {
+pub(crate) fn parse(open: &Open, path: &str, threshold: usize) -> Result<Arc<Document>, Error> {
     Ok(match source(open, path)? {
-        Source::Open(document) => document.clone(),
-        Source::Input(text) => parse_text(STDIN, text, threshold),
-        Source::Pipe => parse_decoded(path, read_pipe(path)?, threshold),
-        Source::File => parse_file(path, threshold)?,
+        Source::Open(document) => Arc::clone(document),
+        Source::Input(text) => parse_text(STDIN, text, threshold).into(),
+        Source::Pipe => parse_decoded(path, read_pipe(path)?, threshold).into(),
+        Source::File => parse_file(path, threshold)?.into(),
     })
 }
 
@@ -2328,7 +2336,7 @@ mod tests {
                 .collect()
         };
         let new_revision = |session: &mut crate::Session| {
-            let mut document = session.current_document().unwrap().into_owned();
+            let mut document = Document::clone(&session.current_document().unwrap());
             document.revision += 1;
             session
                 .state_mut::<Open>()

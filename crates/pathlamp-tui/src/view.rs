@@ -2616,7 +2616,7 @@ pub fn follow(session: &mut Session) {
     // shows and with its change marks (a search as it is typed, `n`, a
     // mark): the layout and its height pass stay, and only the place
     // changes, after what a layout ends. Laying a long document out
-    // anew (and copying it to do so) at such a move cost each key typed
+    // anew at such a move cost each key typed
     // into `/` most of a second.
     let still = stands
         || current.as_ref().is_some_and(|c| {
@@ -2630,7 +2630,7 @@ pub fn follow(session: &mut Session) {
     let document = if still {
         None
     } else {
-        session.current_document().map(std::borrow::Cow::into_owned)
+        session.current_document()
     };
     // Back from the help the place was put aside.
     let mut again = None;
@@ -2682,7 +2682,7 @@ pub fn follow(session: &mut Session) {
     let new = view_state(session).area.opened.is_led(&trail);
     let led = (new && trail.led == Some(moved_generation) && !written).then_some(trail.led_to);
     let led = led.filter(|_| crate::drawings::are_wanted(session));
-    let led = led.and_then(|at| crate::drawings::drawable_at(session, document.as_ref(), at));
+    let led = led.and_then(|at| crate::drawings::drawable_at(session, document.as_deref(), at));
     let mut looked = None;
     let view = view_state(session);
     let in_area = !view.dir_shown();
@@ -2835,7 +2835,7 @@ pub fn follow(session: &mut Session) {
             }
             match document {
                 Some(document) => {
-                    let document = shown.take_document(std::sync::Arc::new(document), written);
+                    let document = shown.take_document(document, written);
                     show_document!(shown, document, glyphs);
                     shown.take_drawings(drawings, drawn_for);
                     shown.restart();
@@ -3081,25 +3081,16 @@ pub(crate) fn reweave(session: &mut Session) {
     };
     // The same document with the same links woven in lays out the same:
     // laying out a large document again took seconds in a debug build.
-    // The one the detection job wove is shown as it is: copying it took
-    // 3.5 ms of the turn in a release build.
-    let document = match session.current_woven() {
-        Some(woven) => {
-            if old.as_deref() == Some(&*woven) {
-                return;
-            }
-            woven
-        }
-        None => {
-            let Some(current) = session.current_document() else {
-                return;
-            };
-            if old.as_deref() == Some(&*current) {
-                return;
-            }
-            std::sync::Arc::new(current.into_owned())
-        }
+    // Mostly it is the very one, which costs no look into it.
+    let Some(document) = session.current_document() else {
+        return;
     };
+    let is_shown = |old: &std::sync::Arc<pathlamp_core::Document>| {
+        std::sync::Arc::ptr_eq(old, &document) || *old == document
+    };
+    if old.as_ref().is_some_and(is_shown) {
+        return;
+    }
     let view = view_state(session);
     let glyphs = view.glyphs;
     let rows = view.active_rows().ok();

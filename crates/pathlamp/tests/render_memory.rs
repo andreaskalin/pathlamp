@@ -94,7 +94,7 @@ fn document_bytes(path: &Path) -> isize {
         .dispatch("doc.open", json!({ "path": path }))
         .unwrap();
     let before = in_use();
-    let document = session.current_document().unwrap().into_owned();
+    let document = (*session.current_document().unwrap()).clone();
     let bytes = in_use() - before;
     assert_eq!(document.blocks[0].rows.len(), RECORDS + 1);
     bytes

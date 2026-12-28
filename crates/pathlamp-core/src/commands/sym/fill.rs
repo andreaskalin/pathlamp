@@ -21,6 +21,7 @@
 
 use std::collections::HashMap;
 use std::path::Path;
+use std::sync::Arc;
 
 use pathlamp_command::{Error, Registry};
 use pathlamp_index::Query;
@@ -125,7 +126,7 @@ fn again(
     registry: &mut Registry,
     question: &mut Question,
     unheard: Later<'_>,
-) -> Result<(Document, bool), Error> {
+) -> Result<(Arc<Document>, bool), Error> {
     let Question { named, query, .. } = &*question;
     let later = question.heard.as_ref().map_or(unheard, Later::Ran);
     let (document, complete, source, heard) = match (calls::direction_of(query), query) {
@@ -162,7 +163,7 @@ pub(super) fn upgrade(
     registry: &mut Registry,
     path: &str,
     said: Hints,
-    document: Option<Document>,
+    document: Option<Arc<Document>>,
     source: &str,
 ) {
     let question = slot::<Unfinished>(registry).0.remove(path);

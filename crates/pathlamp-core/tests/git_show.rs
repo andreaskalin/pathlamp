@@ -515,7 +515,7 @@ fn a_raw_esc_in_the_diff_is_drawn_in_caret_form() {
     let fixture = Fixture::new("esc-render");
     let mut session = session_in(&fixture);
     shown(&mut session, &fixture.escape);
-    let document = session.current_document().unwrap().into_owned();
+    let document = session.current_document().unwrap();
     assert_eq!(document.path, format!("git:show:{}", fixture.escape));
     // The document keeps git's bytes, as a file's document does; it is
     // drawn and given out sanitised.
@@ -559,7 +559,7 @@ fn doc_text_gives_the_caret_form_and_its_json_has_no_esc_byte() {
 /// Each line of the current document: its text and its spans as (text,
 /// class).
 fn classed_lines(session: &Session) -> Vec<(String, Vec<(String, String)>)> {
-    let document = session.current_document().unwrap().into_owned();
+    let document = session.current_document().unwrap();
     assert_eq!(document.kind, pathlamp_model::DocumentKind::Diff);
     let text = document.text.text();
     document

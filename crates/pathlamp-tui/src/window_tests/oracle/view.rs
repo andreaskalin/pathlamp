@@ -1170,7 +1170,9 @@ pub fn follow(session: &mut Session) {
     }
     let moved = crate::window_tests::oracle::search_mode::classify(session);
     let back = crate::window_tests::oracle::search_mode::back(session, moved);
-    let document = session.current_document().map(std::borrow::Cow::into_owned);
+    let document = session
+        .current_document()
+        .map(|document| (*document).clone());
     let location = session.current_location();
     let line = location.map_or(1, |l| l.pos.line);
     let offset = location.map(|l| l.pos.offset);
@@ -1269,7 +1271,10 @@ pub fn follow(session: &mut Session) {
 ///
 /// When `session` was built without [`register`].
 pub(crate) fn reweave(session: &mut Session) {
-    let Some(document) = session.current_document().map(std::borrow::Cow::into_owned) else {
+    let Some(document) = session
+        .current_document()
+        .map(|document| (*document).clone())
+    else {
         return;
     };
     let view = view_state(session);

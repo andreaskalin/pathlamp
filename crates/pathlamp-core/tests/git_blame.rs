@@ -273,7 +273,7 @@ fn the_blame_document_s_tokens_are_the_file_s_moved_onto_each_line_s_code() {
     blamed(&mut session, json!({ "path": file }));
     highlight_current(&mut session);
     let of_blame = tokens_of(&events, &blame_id(&file));
-    let document = session.current_document().unwrap().into_owned();
+    let document = session.current_document().unwrap();
     assert_eq!(document.path, blame_id(&file));
 
     // Each of the file's tokens, moved from its line's start in the file
@@ -336,7 +336,7 @@ fn a_blame_line_is_laid_out_in_the_gutter_classes_and_its_code_in_text() {
     let file = fixture.repo.path("src/main.rs");
     let mut session = Session::new();
     blamed(&mut session, json!({ "path": file }));
-    let document = session.current_document().unwrap().into_owned();
+    let document = session.current_document().unwrap();
     let laid = layout(&document, 200, &LayoutOptions::default(), Glyphs::Unicode);
     let alice = BlameFixture::short(&fixture.alice);
     let owned = |pairs: &[(&str, &str)]| -> Vec<(String, String)> {
@@ -462,7 +462,7 @@ fn render_plain_of_a_blame_shows_an_esc_in_the_author_in_caret_form() {
     let file = fixture.repo.path("escape.txt");
     let mut session = Session::new();
     blamed(&mut session, json!({ "path": file }));
-    let document = session.current_document().unwrap().into_owned();
+    let document = session.current_document().unwrap();
     assert_eq!(document.path, blame_id(&file));
     let lines = render_plain(&document, 120, &LayoutOptions::default(), Glyphs::Unicode);
     let escape = BlameFixture::short(&fixture.escape);

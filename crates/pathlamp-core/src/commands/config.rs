@@ -178,7 +178,7 @@ fn renew_rules(ctx: &mut Context<'_, ConfigLoad>) {
             jobs.cancel(*job);
         }
     }
-    let documents: Vec<Document> = ctx
+    let documents: Vec<Arc<Document>> = ctx
         .other_state::<Open>()
         .map(|open| {
             open.documents()

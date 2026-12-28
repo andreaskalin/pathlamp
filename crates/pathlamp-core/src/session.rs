@@ -1,6 +1,5 @@
 //! The session: the registry and every command in it.
 
-use std::borrow::Cow;
 use std::ops::Range;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -377,7 +376,7 @@ impl Session {
     /// opened. The errors are those of `doc.parse`. Not part of the command
     /// API.
     #[doc(hidden)]
-    pub fn parse(&self, path: &str) -> Result<Document, Error> {
+    pub fn parse(&self, path: &str) -> Result<Arc<Document>, Error> {
         let threshold = self
             .registry
             .state::<ConfigLoad>()
@@ -393,28 +392,22 @@ impl Session {
     ///
     /// A markdown document comes with the implicit links found so far
     /// (`doc.links`) woven in, unless the option `nav.implicit_links`
-    /// is off; the document as `doc.open` holds it is borrowed when
-    /// there are none.
-    pub fn current_document(&self) -> Option<Cow<'_, Document>> {
-        let document = self.open().current()?;
-        let found = self
-            .weaves(document)
-            .then(|| self.links()?.of(&document.path, document.revision))
-            .flatten()
-            .filter(|found| !found.is_empty());
-        Some(match found {
-            Some(found) => {
-                let mut document = document.clone();
-                pathlamp_nav::weave(&mut document, &found);
-                Cow::Owned(document)
-            }
-            None => Cow::Borrowed(document),
+    /// is off: the one the detection job wove, or, in a session without
+    /// a loop, one made for this call. When there are none it is the
+    /// document that `doc.open` holds. Either is shared, not copied, and
+    /// stays as it is after a reload, which puts another in its place.
+    pub fn current_document(&self) -> Option<Arc<Document>> {
+        let document = Arc::clone(self.open().current()?);
+        let links = self.links().filter(|_| self.weaves(&document));
+        Some(match links {
+            Some(links) => links.weave(document),
+            None => document,
         })
     }
 
     /// The current document with its implicit links woven in, as the
-    /// detection job wove them, shared: what [`current_document`] gives,
-    /// without a copy. `None` unless the session holds such a document
+    /// detection job wove them: what [`current_document`] gives then.
+    /// `None` unless the session holds such a document
     /// for the current revision (no loop, no links found, the option
     /// `nav.implicit_links` off).
     ///
@@ -444,11 +437,11 @@ impl Session {
     /// The current document as `doc.open` holds it, borrowed, without
     /// the implicit links [`current_document`] weaves in; `None` when no
     /// document is open. For what reads only its id, path, revision or
-    /// kind: weaving copies the whole document.
+    /// kind.
     ///
     /// [`current_document`]: Session::current_document
     pub fn current_plain(&self) -> Option<&Document> {
-        self.open().current()
+        self.open().current().map(|document| &**document)
     }
 
     /// The edition of the current document, for a client that keeps

@@ -26,10 +26,10 @@
 //! candidate URI for each link ([`link_uris`]); whether it may be a
 //! hyperlink, its encoding and the escape sequence are `pathlamp-term`'s.
 
-use std::borrow::Cow;
 use std::collections::HashMap;
 use std::io::{self, IsTerminal};
 use std::path::Path;
+use std::sync::Arc;
 
 use crate::opening;
 
@@ -277,9 +277,9 @@ fn trimmed(line: &Line) -> Vec<(&str, &Run)> {
     runs
 }
 
-/// The current document, borrowed from the session but where links that were
-/// found are woven into it.
-fn current(session: &Session) -> Result<Cow<'_, Document>, Error> {
+/// The current document, shared with the session, with the links that were
+/// found woven in.
+fn current(session: &Session) -> Result<Arc<Document>, Error> {
     session
         .current_document()
         .ok_or_else(|| Error::internal("doc.no_current", "no document is open"))
@@ -294,12 +294,8 @@ fn current_options(
     glyphs: Glyphs,
 ) -> Result<LayoutOptions, Error> {
     let document = current(session)?;
-    let tab_width = document.tab_width;
-    // Drawing needs the session: a document that may have diagrams is
-    // copied for as long as it takes.
-    let copy = (document.kind == DocumentKind::Markdown).then(|| document.into_owned());
-    let mut options = layout_options(session, tab_width)?;
-    if let Some(document) = copy {
+    let mut options = layout_options(session, document.tab_width)?;
+    if document.kind == DocumentKind::Markdown {
         options.drawings = session.all_drawings(&document, width, options.width, glyphs);
     }
     Ok(options)

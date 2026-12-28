@@ -155,7 +155,7 @@ fn the_first_sideways_scroll_takes_a_tenth_of_laying_the_table_out() {
         session
             .dispatch("doc.open", json!({ "path": path }))
             .unwrap();
-        let document = session.current_document().unwrap().into_owned();
+        let document = session.current_document().unwrap();
         let (width, options) = (usize::from(SIZE.width), LayoutOptions::default());
         let round = || {
             let (whole, laying) =

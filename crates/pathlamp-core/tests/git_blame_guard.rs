@@ -49,7 +49,7 @@ fn a_line_of_exactly_the_threshold_is_highlighted_and_a_longer_one_is_not() {
         .map(|t| t["start"].as_u64().unwrap() as usize)
         .collect();
 
-    let document = session.current_document().unwrap().into_owned();
+    let document = session.current_document().unwrap();
     assert_eq!(document.path, id);
     let code_start = |line: usize| {
         document.blocks[line]

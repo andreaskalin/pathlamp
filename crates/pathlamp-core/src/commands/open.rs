@@ -5,6 +5,7 @@
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use pathlamp_command::{Error, Registry};
 use pathlamp_fs::{Read, SortKey};
@@ -176,8 +177,10 @@ pub(crate) struct Open {
     link_resolver: Option<LinkResolver>,
     /// What looks at the paths written in a document or an index.
     sight: Sight,
-    /// In the order of last opening, so the last is the most recent.
-    documents: Vec<Document>,
+    /// In the order of last opening, so the last is the most recent. Each is
+    /// shared with whoever reads it, a view or a job, and never changed: a
+    /// new revision is another document in its place.
+    documents: Vec<Arc<Document>>,
     /// The number of the opening of each open document, by path
     /// ([`edition`](Open::edition)), and how many there have been.
     openings: HashMap<String, u64>,
@@ -319,7 +322,7 @@ impl Open {
     /// Opens a directory document as [`open`](Open::open) does, but a
     /// directory already open is replaced by the fresh listing and its
     /// view state by `view`: opening takes a new snapshot.
-    pub(crate) fn open_directory(&mut self, document: Document, view: DirView) -> &Document {
+    pub(crate) fn open_directory(&mut self, document: Document, view: DirView) -> &Arc<Document> {
         if self.current.as_deref() == Some(document.path.as_str()) {
             let path = self.insert_listing(document, view);
             self.make_current(Some(path));
@@ -358,7 +361,7 @@ impl Open {
         if let Some(index) = open {
             document.revision = self.documents.remove(index).revision + 1;
         }
-        let path = self.insert(document);
+        let path = self.insert(Arc::new(document));
         if open.is_some() {
             self.entered.retain(|entered| *entered != path);
         }
@@ -368,7 +371,8 @@ impl Open {
     /// A jump to the derived document `document` at its first line,
     /// replacing an open document of the same path: a derived view is
     /// built afresh each time.
-    pub(crate) fn jump_derived(&mut self, document: Document) -> &Location {
+    pub(crate) fn jump_derived(&mut self, document: impl Into<Arc<Document>>) -> &Location {
+        let document = document.into();
         self.documents.retain(|d| d.path != document.path);
         self.openings.remove(&document.path);
         self.origins.remove(&document.path);
@@ -378,17 +382,21 @@ impl Open {
 
     /// [`jump_derived`](Open::jump_derived) to a document made for the
     /// project, or a directory of it, at `project`.
-    pub(crate) fn jump_derived_for(&mut self, document: Document, project: &Path) -> &Location {
-        self.jump_from(document, Origin::Project(project.to_owned()))
+    pub(crate) fn jump_derived_for(
+        &mut self,
+        document: impl Into<Arc<Document>>,
+        project: &Path,
+    ) -> &Location {
+        self.jump_from(document.into(), Origin::Project(project.to_owned()))
     }
 
     /// [`jump_derived`](Open::jump_derived) to a list of files that the
     /// reader named.
     pub(crate) fn jump_named(&mut self, document: Document) -> &Location {
-        self.jump_from(document, Origin::Reader)
+        self.jump_from(document.into(), Origin::Reader)
     }
 
-    fn jump_from(&mut self, document: Document, origin: Origin) -> &Location {
+    fn jump_from(&mut self, document: Arc<Document>, origin: Origin) -> &Location {
         let path = document.path.clone();
         self.jump_derived(document);
         self.origins.insert(path, origin);
@@ -435,7 +443,7 @@ impl Open {
             view: view_in(&document, location.view),
             ..location
         });
-        self.documents[index] = document;
+        self.documents[index] = Arc::new(document);
         // `document` may have the revision of the one it replaces.
         self.highlights = None;
         if let Some(location) = location {
@@ -453,16 +461,17 @@ impl Open {
     /// `document` stays on that line, or the last. The matches highlighted
     /// in the list are those in `document` then. Nothing when no such list
     /// is open, or when it is the same already.
-    pub(crate) fn refill(&mut self, mut document: Document) {
+    pub(crate) fn refill(&mut self, document: impl Into<Arc<Document>>) {
+        let mut document = Arc::unwrap_or_clone(document.into());
         let Some(index) = self.documents.iter().position(|d| d.path == document.path) else {
             return;
         };
         document.revision = self.documents[index].revision;
-        if self.documents[index] == document {
+        if *self.documents[index] == document {
             return;
         }
         document.revision += 1;
-        let old = std::mem::replace(&mut self.documents[index], document);
+        let old = std::mem::replace(&mut self.documents[index], Arc::new(document));
         let new = &self.documents[index];
         let entries = Entries::of(new);
         let brought = |location: &Location| match entries.line_of(&old, location.pos.line) {
@@ -509,13 +518,13 @@ impl Open {
         mut document: Document,
         old_headings: &[Heading],
         new_headings: &[Heading],
-    ) -> Option<(&Document, Option<Stage>)> {
+    ) -> Option<(&Arc<Document>, Option<Stage>)> {
         let index = self
             .documents
             .iter()
             .position(|d| d.path == document.path)?;
         document.revision = self.documents[index].revision + 1;
-        let old = std::mem::replace(&mut self.documents[index], document);
+        let old = std::mem::replace(&mut self.documents[index], Arc::new(document));
         let new = &self.documents[index];
         self.leased.remove(&new.path);
         let places = pathlamp_nav::ReAnchor::new(&old.text, &new.text, old_headings, new_headings);
@@ -677,7 +686,7 @@ impl Open {
             pathlamp_nav::line_start(&document, line),
         );
         self.directories.insert(document.path.clone(), view);
-        self.documents[index] = document;
+        self.documents[index] = Arc::new(document);
         if moves {
             self.brought_from
                 .take_if(|kept| same_line_and_col(kept, &location));
@@ -691,7 +700,8 @@ impl Open {
     /// [`jump`](Open::jump), unless it is the current document, which
     /// adds no history entry. Opening an open path keeps the document it
     /// has, and counts as the most recent opening.
-    pub(crate) fn open(&mut self, document: Document) -> &Document {
+    pub(crate) fn open(&mut self, document: impl Into<Arc<Document>>) -> &Arc<Document> {
+        let document = document.into();
         if self.current.as_deref() == Some(document.path.as_str()) {
             let path = self.insert(document);
             self.make_current(Some(path));
@@ -707,7 +717,8 @@ impl Open {
     /// `'` mark. Raises the generation. The location left is in the
     /// history before `document` is added, which brings it within
     /// `document` when that replaces the one left.
-    pub(crate) fn jump(&mut self, document: Document, pos: Pos) -> &Location {
+    pub(crate) fn jump(&mut self, document: impl Into<Arc<Document>>, pos: Pos) -> &Location {
+        let document = document.into();
         let destination = Location::new(document.path.clone(), pos);
         self.leave_for(&destination);
         self.insert(document);
@@ -971,9 +982,13 @@ impl Open {
     /// of the old path become `document`'s, see
     /// [`arrive`](Open::arrive). `None`, changing nothing, when there is
     /// no such entry. Raises the generation.
-    pub(crate) fn step(&mut self, delta: i64, document: Document) -> Option<&Location> {
+    pub(crate) fn step(
+        &mut self,
+        delta: i64,
+        document: impl Into<Arc<Document>>,
+    ) -> Option<&Location> {
         let entry = self.history.step(self.leaving(), delta)?.clone();
-        Some(self.arrive(&entry.path, document))
+        Some(self.arrive(&entry.path, document.into()))
     }
 
     /// The whole history: the entries, the oldest first, and the index of
@@ -985,9 +1000,13 @@ impl Open {
     /// Like [`step`](Open::step), but to the absolute history `index`.
     /// `None`, changing nothing, when there is no such entry. Raises the
     /// generation.
-    pub(crate) fn jump_to(&mut self, index: usize, document: Document) -> Option<&Location> {
+    pub(crate) fn jump_to(
+        &mut self,
+        index: usize,
+        document: impl Into<Arc<Document>>,
+    ) -> Option<&Location> {
         let entry = self.history.jump_to(self.leaving(), index)?.clone();
-        Some(self.arrive(&entry.path, document))
+        Some(self.arrive(&entry.path, document.into()))
     }
 
     /// Makes the entry the history is at now, which has `path`, the
@@ -996,7 +1015,7 @@ impl Open {
     /// `document`'s, each at the start of its line, or the last line
     /// `document` has, with the top line of its view kept within
     /// `document` too and no anchor, which is text of the old file.
-    fn arrive(&mut self, path: &str, document: Document) -> &Location {
+    fn arrive(&mut self, path: &str, document: Arc<Document>) -> &Location {
         if path != document.path {
             self.history.map_path(path, |entry| Location {
                 path: document.path.clone(),
@@ -1101,7 +1120,7 @@ impl Open {
     /// entries and the marks in a document that is added are brought within
     /// it (not in a directory, see [`keeps_places`]), and the search in
     /// progress in it is made again: it may have changed since it was closed.
-    fn insert(&mut self, document: Document) -> String {
+    fn insert(&mut self, document: Arc<Document>) -> String {
         let path = document.path.clone();
         self.stdin_taken |= path == STDIN;
         if !self.bring_last(&path) {
@@ -1332,15 +1351,15 @@ impl Open {
         true
     }
 
-    pub(crate) fn get(&self, path: &str) -> Option<&Document> {
+    pub(crate) fn get(&self, path: &str) -> Option<&Arc<Document>> {
         self.documents.iter().find(|d| d.path == path)
     }
 
-    pub(crate) fn documents(&self) -> &[Document] {
+    pub(crate) fn documents(&self) -> &[Arc<Document>] {
         &self.documents
     }
 
-    pub(crate) fn current(&self) -> Option<&Document> {
+    pub(crate) fn current(&self) -> Option<&Arc<Document>> {
         self.get(self.current.as_deref()?)
     }
 
@@ -2205,7 +2224,7 @@ mod tests {
             }
 
             let next = long.clone();
-            [thread_time(|| open.insert(next)).1]
+            [thread_time(|| open.insert(next.into())).1]
         };
         let fastest = in_turns(1, fill, |&[took]| took < LONG_LINES_BUDGET);
         let (Ok([took]) | Err([took])) = fastest;
@@ -2270,7 +2289,7 @@ mod tests {
         let mut opened = Open::default();
         let round = || {
             let took = timed(marked, |(mut open, long)| {
-                open.insert(long);
+                open.insert(long.into());
                 opened = open;
             });
             [took, walk(&long)]
