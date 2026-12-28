@@ -540,7 +540,7 @@ All terminal knowledge lives in `pathlamp-term`.
   selection and the cursor are shown at the room's two edge columns, not under
   the picture, whose ink would not be seen there.
 - A picture within a line has no edge columns: where the selection or the cursor
-  covers it, its cells are underlined.
+  covers it, or it is in the link that has the focus, its cells are underlined.
 - Pictures are made for the size of a cell and for a colour, both the
   client's to tell the session; with another of either the old ones are not
   shown. The default foreground colour is asked for with the background
