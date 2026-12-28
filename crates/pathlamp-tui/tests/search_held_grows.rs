@@ -159,8 +159,10 @@ fn a_line_being_typed_goes_on_over_every_reload() {
     view.key("/");
     view.type_keys("beta");
     view.settle();
+    let held = view.gate().arrived();
     view.close();
     view.reload(&grown(1));
+    view.gate().wait_arrived(held + 1);
     let asked = view.gate().arrived();
     view.reload(&grown(2));
     view.reload(&grown(4));
