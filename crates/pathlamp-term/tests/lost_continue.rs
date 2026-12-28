@@ -128,6 +128,79 @@ fn a_suspended_process_ends_with_its_shell_however_often_it_was_stopped() {
     }
 }
 
+/// The fixture in a job of its own that a shell could continue, but nobody
+/// does: the shell has become a program that waits. It is not told of its
+/// place in the background, in which it goes on to use the terminal.
+fn left_alone() -> (Harness, u32) {
+    let script = "trap '' TTOU TTIN; set -m; \"$0\" pid enter hold leave & exec sleep 100";
+    let fixture = env!("CARGO_BIN_EXE_pathlamp-term-fixture");
+    let options = Options {
+        no_query: false,
+        ..Options::default()
+    };
+    let arguments = ["-c", script, fixture];
+    let harness = Harness::spawn(Path::new("/bin/sh"), &arguments, SIZE, options).unwrap();
+    harness.wait_for(|s| s.contains(HOLDING), TIMEOUT).unwrap();
+    let output = String::from_utf8_lossy(&harness.output()).into_owned();
+    let (_, pid) = output.split_once("pid ").unwrap();
+    let pid = pid.split('\r').next().unwrap().parse().unwrap();
+    (harness, pid)
+}
+
+/// Ends the process `pid` when the test is over, whatever becomes of that.
+struct Ended(u32);
+
+impl Drop for Ended {
+    fn drop(&mut self) {
+        if !state_of(self.0).is_empty() {
+            let _ = signals::send(self.0, Signal::Kill);
+        }
+    }
+}
+
+/// Longer than the viewer waits before it handles either signal, and than it
+/// takes to do so.
+const SETTLED: Duration = Duration::from_millis(400);
+
+/// The last one sent decides, as the system has it for a program that does
+/// nothing about them, however soon it comes after the other.
+#[test]
+fn a_sigcont_soon_after_a_sigtstp_leaves_the_process_running_with_the_terminal() {
+    for gap in [200, 5_000, 15_000, 25_000].map(Duration::from_micros) {
+        for round in 1..=3 {
+            let (harness, pid) = left_alone();
+            let _ended = Ended(pid);
+            signals::send(pid, Signal::Tstp).unwrap();
+            std::thread::sleep(gap);
+            signals::send(pid, Signal::Cont).unwrap();
+            std::thread::sleep(SETTLED);
+            let state = state_of(pid);
+            assert!(!state.starts_with('T'), "{gap:?}, {round}: it is stopped");
+            assert_eq!(harness.modes().unwrap(), ENTERED, "{gap:?}, {round}");
+            let screen = harness.screen();
+            assert!(screen.contains(HOLDING), "{gap:?}, {round}\n{screen}");
+
+            signals::send(pid, Signal::Term).unwrap();
+            assert!(comes_true(|| state_of(pid).is_empty()), "{gap:?}, {round}");
+            assert!(!harness.modes().unwrap().raw);
+        }
+    }
+}
+
+#[test]
+fn guard_a_sigtstp_soon_after_a_sigcont_stops_the_process() {
+    for gap in [200, 5_000, 25_000].map(Duration::from_micros) {
+        let (_harness, pid) = left_alone();
+        let _ended = Ended(pid);
+        signals::send(pid, Signal::Cont).unwrap();
+        std::thread::sleep(gap);
+        signals::send(pid, Signal::Tstp).unwrap();
+        assert!(comes_true(|| state_of(pid).starts_with('T')), "{gap:?}");
+        std::thread::sleep(SETTLED);
+        assert!(state_of(pid).starts_with('T'), "{gap:?}: it goes on");
+    }
+}
+
 /// It has the terminal, or it is stopped and the shell has it. Which of the
 /// two is a matter of when the last `SIGTSTP` came; a process that runs and
 /// waits for a `SIGCONT` that it was sent already is neither, for good.

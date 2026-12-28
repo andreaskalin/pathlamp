@@ -214,6 +214,46 @@ fn guard_sigquit_ends_a_viewer_whose_terminal_takes_nothing() {
 
 const LEAVE: &[u8] = b"\x1b[?1049l";
 
+/// A serial line of 9600 baud, 960 bytes in a second.
+const AS_A_SERIAL_LINE: Reading = Reading::Slowly {
+    bytes: 96,
+    pause: Duration::from_millis(100),
+};
+
+/// It counts as one that takes something. That the end still waits after
+/// more than its limit is enough to see: then the terminal is fast again.
+#[test]
+fn sigterm_waits_for_a_frame_that_a_serial_line_takes() {
+    let sandbox = Sandbox::new();
+    let viewer = sandbox.viewer();
+    viewer.harness.read(AS_A_SERIAL_LINE);
+    let before = viewer.harness.output().len();
+    viewer.harness.send_keys("G").unwrap();
+    let begun = |output: &[u8]| output.len() > before + 500;
+    viewer.harness.wait_for_output(begun, TIMEOUT).unwrap();
+    viewer.harness.signal(Signal::Term).unwrap();
+    std::thread::sleep(LIMIT + Duration::from_millis(500));
+    viewer.harness.read(Reading::All);
+    let status = viewer.harness.wait_exit(TIMEOUT).unwrap();
+    assert_ended_for(Signal::Term, &status);
+    viewer.assert_given_back();
+    assert_shows_the_end(&viewer);
+}
+
+/// The frame came to its end: the last line was on the screen that the
+/// viewer left.
+#[track_caller]
+fn assert_shows_the_end(viewer: &Viewer) {
+    let output = viewer.harness.output();
+    let left = output.windows(LEAVE.len()).position(|part| part == LEAVE);
+    let mut terminal = vt100::Parser::new(LARGE.rows, LARGE.cols, 0);
+    terminal.process(&output[..left.unwrap()]);
+    let screen = terminal.screen().contents();
+    let text = wide_text(LINES);
+    let last = text.lines().last().unwrap().trim_end();
+    assert!(screen.contains(last), "the frame was cut off");
+}
+
 /// 20 kB in a second.
 const SLOWLY: Reading = Reading::Slowly {
     bytes: 2048,
@@ -242,16 +282,7 @@ fn assert_a_slow_terminal_gets_everything(signal: Signal) {
 
     assert_ended_for(signal, &status);
     viewer.assert_given_back();
-    // The frame came to its end: the last line was on the screen that the
-    // viewer left.
-    let output = viewer.harness.output();
-    let left = output.windows(LEAVE.len()).position(|part| part == LEAVE);
-    let mut terminal = vt100::Parser::new(LARGE.rows, LARGE.cols, 0);
-    terminal.process(&output[..left.unwrap()]);
-    let screen = terminal.screen().contents();
-    let text = wide_text(LINES);
-    let last = text.lines().last().unwrap().trim_end();
-    assert!(screen.contains(last), "the frame was cut off");
+    assert_shows_the_end(&viewer);
     assert!(took > LIMIT, "too fast to say anything: {took:?}");
     assert!(!sandbox.socket().exists(), "the socket file is left");
     sandbox.gits.assert_none_left("the viewer");
