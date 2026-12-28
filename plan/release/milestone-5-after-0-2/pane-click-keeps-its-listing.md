@@ -16,11 +16,15 @@ so that the second click hits what I look at.
 
 ## Acceptance criteria
 
-- [ ] With the listing as the document and in the pane at another place, a click on any row of the pane does not scroll the pane; the entry clicked is selected.
-- [ ] The same with a file of the directory as the document, and the document does not move.
-- [ ] `pane.focus` without a click goes where it goes today.
+- [x] With the listing as the document and in the pane at another place, a click on any row of the pane does not scroll the pane; the entry clicked is selected.
+- [x] The same with a file of the directory as the document, and the document does not move.
+- [x] `pane.focus` without a click goes where it goes today.
 
 ## Execution notes
 
 * **Crates:** pathlamp-tui. **Split roles** (P100). After click-keeps-the-view.
 * **Points:** 1. **Model:** sonnet, both.
+
+## Verified
+
+Merged 2026-12-28 (1fb949497). Red proven: a69077ef (2 tests), b59a8681 (3), e605faae (6). Random clicks: 60,000 by the implementer, some 29,000 by an opus review that held each against `pane.focus` with `view.cursor`: none scrolls the pane while its listing is the same. A name of several rows that came since is click-in-a-changed-listing-with-wrapped-names. A click on an entry that is gone from the disk only gives the focus. Full `ci`: 13,976 passed, 0 failed.

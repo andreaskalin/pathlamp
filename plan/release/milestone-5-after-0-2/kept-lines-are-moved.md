@@ -24,10 +24,14 @@ so that scrolling is even.
 
 ## Acceptance criteria
 
-- [ ] When the window slides, a line that it keeps makes no allocation of its own (counted; the tables of the position map as a whole are not a line's).
-- [ ] A slide of the window in a table of 250 columns takes at most half the time it takes now (`layout_pieces` and the drop of the old layout; best of several, measured in a release build).
+- [x] When the window slides, a line that it keeps makes no allocation of its own (counted; the tables of the position map as a whole are not a line's).
+- [x] A slide of the window in a table of 250 columns takes at most half the time it takes now (`layout_pieces` and the drop of the old layout; best of several, measured in a release build).
 
 ## Execution notes
 
 * **Crates:** pathlamp-layout, pathlamp-tui. **Split roles** (P100). After plain-cell-costs-little.
 * **Points:** 2. **Model:** opus.
+
+## Verified
+
+Merged 2026-12-28 (1fb949497). Red proven: c6bd9e1a (10 tests). Release build, best slide with the drop of the old layout: 250 columns 2.7 ms and not 8.1 (33 %), 100 columns 2.7 and not 6.9 (40 %); the machine was loaded, so the medians (44 and 49 %) say less. What is left is the laying out of the new rows. Full `ci`: 13,976 passed, 0 failed.
