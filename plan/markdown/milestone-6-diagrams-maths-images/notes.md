@@ -48,8 +48,7 @@ Fuzz programs: `untracked/tools/formula-fuzz`.
 
 **Merged 2026-12-28, 02:15 UTC: mathematics** (`ci` 13,306 passed; ten stress rounds). The review's probes: `untracked/review-probes-mathematics`; a demo waits for Andreas.
 
-**Reviewed: formula-in-a-paragraph**, `../pathlamp-wt/formula-paragraph`: the opus review says merge (no wrong text, selection or search; its probes: `untracked/review-probes-paragraph`). Tests it found missing are being added;
-then `main` in, `ci`, merge. The slowness it measured with thousands of formulas is a new story, many-formulas-stop-nothing.
+**Merged 2026-12-28, 04:12 UTC: formula-in-a-paragraph** (`ci` 13,411 passed; five stress rounds). The review's probes: `untracked/review-probes-paragraph`. The slowness it measured with thousands of formulas is a new story, many-formulas-stop-nothing.
 
 **In work: room-in-a-line**, `../pathlamp-wt/room-line`, branched from formula-in-a-paragraph: contract and tests written, `red` running on its 9 red commits, then the implementer (brief room-in-a-line-impl). The writer's trial is in
 `/var/tmp/pl-line-writer-private`, not for the implementer. **After it:** inline-formulas, many-formulas-stop-nothing.
