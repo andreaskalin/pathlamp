@@ -405,10 +405,30 @@ mod kept {
             text.contains("frac")
         }
 
+        /// How many formulas on the screen have a room and no picture.
+        fn empty_rooms(&mut self) -> usize {
+            render_screen(self.view.view_mut(), SIZE);
+            let view = self.view.view_mut();
+            let mut rooms = view.rooms_near();
+            rooms.retain(|room| room.is_seen && view.picture_of(&room.id).is_none());
+            rooms.len()
+        }
+
+        /// The first row of the document area.
+        fn top_row(&mut self) -> String {
+            let area = self.view.view_mut().area();
+            let runs = area.layout.lines[area.top].runs.iter();
+            runs.map(|run| run.text.as_str()).collect()
+        }
+
         /// The document becomes `text` while the directory pane has the
         /// focus, so the old text stays.
         fn reload_beside_a_pane(&mut self, text: &str) {
             self.run("pane.focus", json!({"name": "dir"}));
+            self.reload(text);
+        }
+
+        fn reload(&mut self, text: &str) {
             std::fs::write(&self.path, text).unwrap();
             let path = self.path.clone();
             self.run("doc.reload", json!({"path": path}));
@@ -450,6 +470,39 @@ mod kept {
         client.set_virtual_terminal(caps(20), None);
         viewer.run("view.redraw", json!({}));
         assert_eq!(viewer.shown(), []);
+        assert!(viewer.has_source());
+    }
+
+    /// The window is made higher: there is no picture of the formulas that
+    /// were far below, and none will come. The text on the screen stays.
+    #[test]
+    fn the_old_text_beside_a_pane_has_no_empty_room_in_a_higher_window() {
+        let mut viewer = Viewer::new(&many(30));
+        viewer.run("view.goto", json!({"target": "line", "value": 61}));
+        viewer.run("pane.toggle", json!({"name": "dir"}));
+        viewer.settle();
+        let (top, shown) = (viewer.top_row(), viewer.shown());
+        assert!(!shown.is_empty());
+        viewer.reload_beside_a_pane("gone\n");
+        assert_eq!((viewer.top_row(), viewer.shown()), (top.clone(), shown));
+        viewer.run("view.resize", json!({"width": 80, "height": 50}));
+        viewer.settle();
+        assert_eq!(viewer.empty_rooms(), 0);
+        assert!(viewer.has_source());
+        assert_eq!(viewer.top_row(), top);
+    }
+
+    /// The text is another one before a picture of it was on the screen.
+    #[test]
+    fn the_old_text_beside_a_pane_shows_its_source_if_no_picture_came() {
+        let mut viewer = Viewer::new("nothing\n");
+        viewer.run("pane.toggle", json!({"name": "dir"}));
+        viewer.run("pane.focus", json!({"name": "document"}));
+        viewer.view.session_mut().withhold_bitmaps(true);
+        viewer.reload(&many(3));
+        assert!(viewer.empty_rooms() > 0, "the premise");
+        viewer.reload_beside_a_pane("gone\n");
+        assert_eq!(viewer.empty_rooms(), 0);
         assert!(viewer.has_source());
     }
 
