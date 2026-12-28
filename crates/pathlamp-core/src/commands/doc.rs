@@ -533,7 +533,8 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              for standard input), and publishes `doc.reloaded` with the \
              path, the new revision, the stage and the line. A file that \
              cannot be read leaves the document as it was and reports the \
-             error of `doc.open`. `-`, and a directory, results or help \
+             error of `doc.open`; so does a named pipe, which is read once: \
+             1003 `doc.unreadable`. `-`, and a directory, results or help \
              document, have no file: 1003 `doc.not_a_file`. `-` is standard \
              input: while a stream of it is open (`doc.open` of `-` in a \
              session that reads it as it arrives) this takes what has \
@@ -559,6 +560,8 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
                 if !watch::has_file(&path, kind) {
                     return Err(not_a_file(&path));
                 }
+                // Its writer is gone: opening it again waits for another.
+                refuse_special(Path::new(&path), &path)?;
                 let watched = context
                     .other_state::<Watch>()
                     .is_some_and(|w| w.is_active());
