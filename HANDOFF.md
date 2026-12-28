@@ -53,7 +53,8 @@ history, `main` merged in, `red` and full `ci`, merge, "Verified" paragraph, pus
   * A mutation test of pathlamp-term, stopped now, in `mutants`: `untracked/mutants-2026-12-27-term/run.sh`, 14 parts, `progress.txt`; make a file
     `stop` there before a `ci` or a series of `red`, wait for the part to end, and start it again after.
   * No report from an agent? See `git log` and `git status` in its worktree, and start a new one on the story file.
-* **Ready to do, release 5:** long-list-measured,
+* **Ready to do, release 5:** large-file-parsed-beside-the-loop (decided, P128; design first, then split),
+  long-list-measured,
   blank-past-column-65535 (probably mended by wrap-off-in-results: test it),
   back-to-the-row-in-a-changed-file,
   lower-screen-keeps-cursor,
@@ -65,9 +66,7 @@ history, `main` merged in, `red` and full `ci`, merge, "Verified" paragraph, pus
   stdin-pipe-test-macos (one on an arm64 Mac).
 * **For Andreas to try:** `untracked/demos-2026-12-26.md`, ten minutes. When it suits: codegraph on
   Windows (question 15 of code 3's notes).
-* **Questions for Andreas** (they said 12-28: go on without them; nothing waits but the story named):
-  1. large-file-parsed-beside-the-loop: what a large file shows and answers while it is read. Proposed: the viewer shows the plain text at once and exchanges it when it is
-     parsed, as for a large JSON file; a script's `doc.open` answers when the document is ready, as now, so scripts see no change.
+* **Questions for Andreas:** none open. Answered 12-28: P128, a large file is shown as plain text while it is parsed, with `reading…` on the status line.
 * **Waiting for Andreas ("later"):** release 5's record-view-scroll and the try in Ptyxis; all of
   release 4 (release-builds, release-pipeline, packages, user-guide-install); term 6's windows-file-links.
 
@@ -116,5 +115,5 @@ history, `main` merged in, `red` and full `ci`, merge, "Verified" paragraph, pus
 
 * Plan: `plan/README.md`, track READMEs, `python3 plan/status.py`,
   `python3 plan/check.py .`, each milestone's `notes.md`. Decisions:
-  `docs/decisions.md` (next P126). History: `plan/journal.md`. Method:
+  `docs/decisions.md` (next P129). History: `plan/journal.md`. Method:
   `docs/execution-guide.md`.
