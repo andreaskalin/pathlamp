@@ -11,6 +11,7 @@ so that I do not get the text of the old one.
   has no such time under musl ("creation time is not available on this platform currently"; under glibc it has). There device and inode are all that is left, and a new pipe that got the old one's inode is taken for the old one. It passes when the inode is another.
 * **Settled (orchestrator):** on Linux the platform crate asks `statx` itself (`libc`, a dependency already), for a path (links followed) and for standard input's descriptor, and takes device, inode and time of birth from that one answer. Without an answer,
   what `Metadata` gives, as now. The functions of the platform crate may take a path in place of `Metadata`; it has no stable interface. No new dependency.
+* **Built 2026-12-28 otherwise than settled, taken:** `libc` declares `statx` for musl only behind an unstable switch, so the platform crate makes the system call itself, with the kernel's structure of 256 bytes (held against `linux/stat.h`, and by a guard against `Metadata`).
 * Whatever has no time of birth (some file systems) stays as today.
 
 ## Acceptance criteria
