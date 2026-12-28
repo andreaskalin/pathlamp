@@ -712,4 +712,45 @@ mod tests {
     fn an_open_that_always_fails_gives_its_last_error_after_the_bound() {
         assert_eq!(open_failing(u32::MAX, 5), (Err(5), 5, 4));
     }
+
+    /// Gives a little at each read, as macOS does of a terminal, whatever is
+    /// asked for.
+    struct Little {
+        left: usize,
+    }
+
+    impl Read for Little {
+        fn read(&mut self, buffer: &mut [u8]) -> io::Result<usize> {
+            let given = self.left.min(buffer.len()).min(100);
+            buffer[..given].fill(b'x');
+            self.left -= given;
+            Ok(given)
+        }
+    }
+
+    #[test]
+    fn a_slow_terminal_takes_its_bytes_before_each_pause_however_few_a_read_gives() {
+        let size = Size { cols: 80, rows: 24 };
+        let output = Output {
+            state: Mutex::new(State {
+                parser: vt100::Parser::new(size.rows, size.cols, 0),
+                pending: Vec::new(),
+                bytes: Vec::new(),
+                closed: false,
+            }),
+            changed: Condvar::new(),
+        };
+        let pause = Duration::from_millis(20);
+        let pace = Pace {
+            reading: Mutex::new(Reading::Slowly { bytes: 2000, pause }),
+            changed: Condvar::new(),
+        };
+        let started = Instant::now();
+        read_until_closed(Box::new(Little { left: 20_000 }), &output, &pace);
+        let took = started.elapsed();
+        assert_eq!(output.lock().bytes.len(), 20_000);
+        // 10 pauses, where one after each read would be 200.
+        assert!(took >= 10 * pause, "{took:?}");
+        assert!(took < 100 * pause, "{took:?}");
+    }
 }
