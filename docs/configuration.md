@@ -955,7 +955,11 @@ source and draws nothing.
 
 A formula is drawn in the terminal's own colour of text, which pathlamp asks
 it for, also with `NO_COLOR`. A terminal that does not tell that colour gets a
-light grey on a dark background and a dark grey on a light one.
+light grey on a dark background and a dark grey on a light one. If your theme
+gives the class `math.block` a colour in RGB, `fg = "#40a0ff"`, formulas are
+drawn in that instead, but not with `NO_COLOR` or `--color never`. A colour
+from the terminal's palette, by name or as `"indexed:208"`, is for the source
+alone.
 
 ## The window title
 
