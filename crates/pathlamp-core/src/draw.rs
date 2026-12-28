@@ -388,9 +388,9 @@ impl Drawings {
         if let Some((tex, place)) = tex_of(document, id) {
             if place == Place::InLine {
                 // None is made for these. One that is not one row high has no
-                // place in a line.
+                // place in a line, but may be with cells of another size.
                 let given = self.pictures_in_lines.as_ref().and_then(|given| given(tex));
-                return given.is_none_or(|size| size.rows != 1);
+                return given.is_none();
             }
             return match &self.pictures {
                 Some(given) => given(tex).is_none(),
