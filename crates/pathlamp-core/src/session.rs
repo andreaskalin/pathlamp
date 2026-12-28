@@ -592,6 +592,14 @@ impl Session {
         self.open().location()
     }
 
+    /// The line of the entry of `nav.history` the session is at, without a
+    /// copy of the list; `None` while the history is empty. Not part of the
+    /// command API.
+    #[doc(hidden)]
+    pub fn current_history_line(&self) -> Option<usize> {
+        self.open().current_entry_pos().map(|pos| pos.line)
+    }
+
     /// The texts of the headings enclosing the cursor, outermost first:
     /// the `heading_trail` of `nav.breadcrumbs`, without looking its path
     /// up in the file system. Not part of the command API.
@@ -1019,6 +1027,15 @@ impl Session {
     #[doc(hidden)]
     pub fn hold_search(&mut self, hook: impl Fn() + Send + Sync + 'static) {
         self.open_mut().searcher_mut().hold(hook);
+    }
+
+    /// Sets a hook that every `search.tree` job's worker calls, on its
+    /// own thread, after each time it has reported matches. A test holds
+    /// a job with it: its progress is there and it has not ended. Not
+    /// part of the command API.
+    #[doc(hidden)]
+    pub fn hold_tree_search(&mut self, hook: impl Fn() + Send + Sync + 'static) {
+        commands::hold_tree_search(&mut self.registry, hook);
     }
 
     /// Sets how long a turn waits for the search worker; `None`, which a

@@ -1039,6 +1039,18 @@ impl Open {
         self.brought_from.as_ref().or(self.location()).cloned()
     }
 
+    /// Where the history entry the session is at has the cursor: where it
+    /// is now. As recorded in the entry when the reader has not moved the
+    /// cursor since it was brought from another place
+    /// ([`show_kept`](Open::show_kept)), and when the session is in another
+    /// file, as after the entry's was closed.
+    pub(crate) fn current_entry_pos(&self) -> Option<Pos> {
+        let recorded = self.history.current()?;
+        let here = self.location().filter(|_| self.brought_from.is_none());
+        let here = here.filter(|here| here.path == recorded.path);
+        Some(here.unwrap_or(recorded).pos)
+    }
+
     /// What the client reports (`nav.update`): sets the cursor and the
     /// parts of the view it is given, keeping the rest. No history entry
     /// and no new generation. Nothing to do with no current location.

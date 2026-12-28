@@ -496,6 +496,35 @@ fn history_follows_back_and_keeps_the_entries_ahead() {
 }
 
 #[test]
+fn history_gives_the_current_entry_where_the_cursor_is() {
+    let mut session = Session::new();
+    goto(&mut session, A, 1);
+    goto(&mut session, B, 2);
+    call(&mut session, "nav.update", json!({"line": 3, "col": 1}));
+    let entries = [(0, A, 1), (1, B, 3)].map(|(index, name, line)| (index, fixture(name), line));
+    assert_eq!(stack(&history(&mut session)), entries);
+    assert_eq!(
+        history(&mut session)["entries"][1]["location"]["pos"],
+        session_location(&mut session)["pos"]
+    );
+    call(&mut session, "nav.back", json!({}));
+    assert_eq!(stack(&history(&mut session)), entries);
+}
+
+/// A search that is typed moves the cursor, and given up puts it back.
+#[test]
+fn history_gives_the_current_entry_where_a_search_being_typed_is() {
+    let mut session = Session::new();
+    goto(&mut session, B, 50);
+    call(&mut session, "search.start", json!({"pattern": "markless"}));
+    let (_, line) = place(&session_location(&mut session));
+    assert_ne!(line, 50);
+    assert_eq!(stack(&history(&mut session)), [(0, fixture(B), line)]);
+    call(&mut session, "search.abort", json!({}));
+    assert_eq!(stack(&history(&mut session)), [(0, fixture(B), 50)]);
+}
+
+#[test]
 fn history_is_empty_with_nothing_open() {
     let mut session = Session::new();
     let history = history(&mut session);
