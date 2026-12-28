@@ -29,7 +29,14 @@ pub(crate) fn lay_out(b: &mut Builder<'_>, block: &Block, size: PictureSize) {
         _ => "text",
     };
     let start = block.source.start.offset;
-    rows(b, &block.id.as_str().into(), block.source, start, class, size);
+    rows(
+        b,
+        &block.id.as_str().into(),
+        block.source,
+        start,
+        class,
+        size,
+    );
 }
 
 /// Lays the formula `of` in a paragraph, whose source is `source`, out as the
