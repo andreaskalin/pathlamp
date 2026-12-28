@@ -17,6 +17,13 @@ so that a formula looks the same whether or not its author left an empty line.
   own may have a picture too: the paragraph's text ends above the room and begins again below it. The
   room's source is the formula's, not the paragraph's." And `search.clear` in `docs/command-signatures.md`: what a
   search shows as source is a block or such a formula.
+* **Decided by the orchestrator, 2026-12-28** (the code of mathematics is there):
+  * No blank row between the text and the room: the author wrote them as one paragraph, and the picture has air of its own. For Andreas's look.
+  * "Begins its line and ends one" is asked of the source: only blanks and the marks of the containers (`>`, the indent of an item) stand before it, and only blanks after it. A `$$…$$` that begins its
+    line and is followed by a comma or a full stop is not on lines of its own: it keeps its source, and is inline-formulas.
+  * `Y` on such a formula copies the lines of the file it is on.
+  * A formula within a link, emphasis or a heading keeps its source.
+  * The core finds these spans by the document model and the source, in one place that layout and core share, so that none is drawn that has no room.
 
 Traps:
 
