@@ -1,6 +1,7 @@
 //! What the file system says about a file that `std` leaves to the platform.
 
 use std::fs::Metadata;
+use std::path::Path;
 use std::time::SystemTime;
 
 /// A file that is neither a regular file nor a directory.
@@ -41,6 +42,18 @@ pub fn identity(metadata: &Metadata) -> Option<Identity> {
         inode,
         born: metadata.created().ok(),
     })
+}
+
+/// The identity of the file `path` leads to, links followed; `None` when
+/// there is none, and where [`identity`] gives none.
+pub fn identity_at(path: impl AsRef<Path>) -> Option<Identity> {
+    identity(&std::fs::metadata(path).ok()?)
+}
+
+/// The identity of what standard input is, without a read of it; `None`
+/// where [`stdin_metadata`] or [`identity`] gives none.
+pub fn stdin_identity() -> Option<Identity> {
+    identity(&stdin_metadata()?)
 }
 
 /// What standard input is: its metadata, without a read of it. `None` on
