@@ -400,7 +400,7 @@ fn back_after_a_save(
     (view, tmp)
 }
 
-/// The lines of the ninth paragraph and of the last, each made blank.
+/// The lines of the fifth paragraph and of the last, each made blank.
 const MADE_BLANK: [(&str, usize); 2] = [("word5\n", 9), ("word9\n", 17)];
 
 #[test]
