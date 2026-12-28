@@ -101,7 +101,9 @@ thread_local! {
     pub(crate) static LAID_OUT: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
 }
 
-/// Lays `spans` of `block` out, whose source is `source`.
+/// Lays `spans` of `block` out, whose source is `source`. Where only the rooms
+/// are wanted it is a row without the text, which takes what is to be put before
+/// the first row alone: what comes after has the prefixes it always has.
 fn rows(
     b: &mut Builder<'_>,
     text: &str,
@@ -109,10 +111,12 @@ fn rows(
     spans: &[Span],
     source: std::ops::Range<usize>,
 ) {
-    #[cfg(test)]
-    LAID_OUT.set(LAID_OUT.get() + 1);
     b.begin(&block.id, source.start);
-    inline::spans(b, text, spans);
+    if !b.only_rooms {
+        #[cfg(test)]
+        LAID_OUT.set(LAID_OUT.get() + 1);
+        inline::spans(b, text, spans);
+    }
     b.end(source.end);
 }
 
