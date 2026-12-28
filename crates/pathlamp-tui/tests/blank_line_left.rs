@@ -48,6 +48,19 @@ fn blank_at_the_end() -> [(&'static str, String); 4] {
     ]
 }
 
+/// Markdown that ends in blank lines, with its number of lines and the
+/// line of its last text.
+fn markdown_blank_at_the_end() -> [(&'static str, String, usize, usize); 5] {
+    let one = paragraphs(5);
+    [
+        ("one blank line", one.clone(), 10, 9),
+        ("three blank lines", format!("{one}\n\n"), 12, 9),
+        ("no final newline", format!("{one} "), 11, 9),
+        ("CRLF", crlf(&one), 10, 9),
+        ("lines joined", format!("{}\n", lines(9)), 10, 9),
+    ]
+}
+
 fn path_of(view: &mut EventLoop) -> String {
     ok(view, "doc.info", json!({}))["path"]
         .as_str()
@@ -201,6 +214,73 @@ fn a_blank_line_in_the_middle_is_on_its_row() {
     }
 }
 
+#[test]
+fn goto_a_blank_last_line_of_markdown_is_on_the_last_row() {
+    for (case, text, line, text_line) in markdown_blank_at_the_end() {
+        on_the_row_of("doc.md", &text, line, text_line, Way::Goto, case);
+    }
+}
+
+#[test]
+fn back_to_a_blank_last_line_of_markdown_is_on_the_last_row() {
+    for (case, text, line, text_line) in markdown_blank_at_the_end() {
+        on_the_row_of("doc.md", &text, line, text_line, Way::Back, case);
+    }
+}
+
+#[test]
+fn a_reload_on_a_blank_last_line_of_markdown_is_on_the_last_row() {
+    for (case, text, line, text_line) in markdown_blank_at_the_end() {
+        on_the_row_of("doc.md", &text, line, text_line, Way::Reload, case);
+    }
+}
+
+/// The line of the last row of each of [`blank_at_the_end`] as a CSV
+/// table, where the line of one space has a row.
+const LAST_ROW: [usize; 4] = [9, 7, 10, 9];
+
+#[test]
+fn a_blank_last_line_of_csv_is_on_the_last_row() {
+    for ((case, text), last) in blank_at_the_end().into_iter().zip(LAST_ROW) {
+        for way in [Way::Goto, Way::Back, Way::Reload] {
+            on_the_row_of("doc.csv", &text, 10, last, way, case);
+        }
+    }
+}
+
+#[test]
+fn a_shorter_csv_file_leaves_the_cursor_on_its_last_row() {
+    for ((case, new), last_line) in blank_at_the_end().into_iter().zip(LAST_ROW) {
+        for screen in SCREENS {
+            let last = row_of(&new, "doc.csv", screen, last_line);
+            for mode in [false, true] {
+                let what = format!("{case} {screen:?} mode {mode}");
+                let (mut view, _tmp) = saved_as(&lines(30), &new, "doc.csv", screen, mode, 21);
+                assert_eq!(one_line_shown(&mut view, &what).1, last, "{what}");
+            }
+        }
+    }
+}
+
+/// The lines 3 to 6 are blank; the text after them is on line 7.
+#[test]
+fn a_run_of_blank_lines_in_markdown_gives_the_row_after_it() {
+    let text = "alpha\n\nbravo\n\n\n\ncharlie\n";
+    // One of the blank lines has a row, the rest do not.
+    for way in [Way::Goto, Way::Back, Way::Reload] {
+        for line in 5..=6 {
+            on_the_row_of("doc.md", text, line, 7, way, "run");
+        }
+    }
+}
+
+#[test]
+fn blank_lines_before_the_first_text_of_markdown_give_its_row() {
+    for way in [Way::Goto, Way::Back, Way::Reload] {
+        on_the_row_of("doc.md", "\n\n\nalpha\n", 3, 4, way, "leading");
+    }
+}
+
 /// The table has the lines 3 to 5 blank, and line 6 below them.
 #[test]
 fn a_run_of_blank_lines_in_csv_gives_the_row_after_it() {
@@ -255,6 +335,20 @@ fn a_shorter_file_leaves_the_cursor_at_its_blank_end() {
 }
 
 #[test]
+fn a_shorter_markdown_file_leaves_the_cursor_on_its_last_row() {
+    for (case, new, _, text_line) in markdown_blank_at_the_end() {
+        for screen in SCREENS {
+            let last = row_of(&new, "doc.md", screen, text_line);
+            for mode in [false, true] {
+                let what = format!("{case} {screen:?} mode {mode}");
+                let (mut view, _tmp) = saved_as(&paragraphs(15), &new, "doc.md", screen, mode, 21);
+                assert_eq!(one_line_shown(&mut view, &what).1, last, "{what}");
+            }
+        }
+    }
+}
+
+#[test]
 fn a_line_that_became_blank_keeps_the_cursor_on_its_row() {
     let old = paragraphs(15);
     let new = old.replace("word5\n", "\n");
@@ -264,6 +358,22 @@ fn a_line_that_became_blank_keeps_the_cursor_on_its_row() {
                 let what = format!("{name} {screen:?} mode {mode}");
                 let (mut view, _tmp) = saved_as(&old, &new, name, screen, mode, 9);
                 assert_eq!(one_line_shown(&mut view, &what).0, 9, "{what}");
+            }
+        }
+    }
+}
+
+#[test]
+fn a_line_that_became_blank_without_a_row_gives_the_row_after_it() {
+    let old = paragraphs(15);
+    let new = old.replace("word5\n", "\n");
+    for name in ["doc.md", "doc.csv"] {
+        for screen in SCREENS {
+            let after = row_of(&new, name, screen, 11);
+            for mode in [false, true] {
+                let what = format!("{name} {screen:?} mode {mode}");
+                let (mut view, _tmp) = saved_as(&old, &new, name, screen, mode, 9);
+                assert_eq!(one_line_shown(&mut view, &what).1, after, "{what}");
             }
         }
     }
@@ -304,6 +414,25 @@ fn back_to_a_line_that_became_blank_is_on_its_row() {
                     let what = format!("{name} line {line} {screen:?} mode {mode}");
                     let (mut view, _tmp) = back_after_a_save(&old, &new, name, screen, mode, line);
                     assert_eq!(one_line_shown(&mut view, &what).0, line, "{what}");
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn back_to_a_line_that_became_blank_without_a_row_is_on_a_row_beside_it() {
+    let old = paragraphs(9);
+    // The text after the line, or else the last there is.
+    for ((word, line), shown) in MADE_BLANK.into_iter().zip([11, 15]) {
+        let new = old.replace(word, "\n");
+        for name in ["doc.md", "doc.csv"] {
+            for screen in SCREENS {
+                let row = row_of(&new, name, screen, shown);
+                for mode in [false, true] {
+                    let what = format!("{name} line {line} {screen:?} mode {mode}");
+                    let (mut view, _tmp) = back_after_a_save(&old, &new, name, screen, mode, line);
+                    assert_eq!(one_line_shown(&mut view, &what).1, row, "{what}");
                 }
             }
         }
@@ -368,5 +497,12 @@ proptest! {
         old in text(), new in text(), at: prop::sample::Index, small: bool, mode: bool,
     ) {
         jumped_and_reloaded("doc.txt", &old, &new, at, small, mode);
+    }
+
+    #[test]
+    fn any_markdown_file_has_one_line_after_a_jump_and_a_reload(
+        old in text(), new in text(), at: prop::sample::Index, small: bool, mode: bool,
+    ) {
+        jumped_and_reloaded("doc.md", &old, &new, at, small, mode);
     }
 }
