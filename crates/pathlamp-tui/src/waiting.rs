@@ -472,6 +472,14 @@ mod tests {
             .collect()
     }
 
+    /// The lines of the text at the top of the screen and at the cursor, and
+    /// whether that is on a character.
+    fn place_of(session: &mut Session) -> (usize, Option<usize>, bool) {
+        let area = view_state(session).area();
+        let top = area.layout.lines[area.top].source.start.line;
+        (top, area.cursor_source_line(), area.column.is_some())
+    }
+
     /// How many are laid out, and how many wait.
     fn count(session: &mut Session) -> (usize, usize) {
         let area = view_state(session).area();
@@ -597,6 +605,47 @@ mod tests {
         }
     }
 
+    /// The formula that is left is drawn again, and all that wait above it in its
+    /// block come with it.
+    #[test]
+    fn a_search_that_goes_on_in_another_block_keeps_the_screen() {
+        let text = format!(
+            "{}\n{}\ntail\n\n{}",
+            lines(0..400),
+            lines(400..404),
+            "w\n\n".repeat(40)
+        );
+        let ends = ["search.accept", "search.abort"];
+        let ways = ["x_{402}", "tail", "none", "x_{399}"].map(|to| ends.map(|end| (to, end)));
+        for (to, end) in ways.into_iter().flatten() {
+            for column in [false, true] {
+                let places = [false, true].map(|waits| {
+                    let mut session = shown(&text);
+                    let place = json!({"target": "line", "value": 399});
+                    run(&mut session, "view.goto", place);
+                    run(&mut session, "view.column", json!({ "enabled": column }));
+                    let known = pictures(&mut session, |n| n >= 290);
+                    view_state(&mut session).show_drawings(known, waits);
+                    let find = json!({"pattern": "x_{398}", "mode": "plain"});
+                    run(&mut session, "search.start", find);
+                    let known = pictures(&mut session, |n| !(100..290).contains(&n));
+                    view_state(&mut session).show_drawings(known.clone(), waits);
+                    let many = if waits { 100 } else { 0 };
+                    assert_eq!(count(&mut session).1, many, "the premise");
+                    let mut places = vec![place_of(&mut session)];
+                    run(&mut session, "search.update", json!({ "pattern": to }));
+                    places.push(place_of(&mut session));
+                    view_state(&mut session).show_drawings(known, waits);
+                    places.push(place_of(&mut session));
+                    run(&mut session, end, json!({}));
+                    places.push(place_of(&mut session));
+                    places
+                });
+                assert_eq!(places[1], places[0], "{to} {end} {column}");
+            }
+        }
+    }
+
     /// And those of no other block, whose rows stay.
     #[test]
     fn those_come_whose_block_has_other_links() {
@@ -691,8 +740,7 @@ mod tests {
                     let known = pictures(session, |n| have.contains(&n));
                     view_state(session).show_drawings(known, waits);
                     count(session);
-                    let area = view_state(session).area();
-                    let top = area.layout.lines[area.top].source.start.line; places.push((top, area.cursor_source_line(), area.column.is_some()));
+                    places.push(place_of(session));
                 }
                 prop_assert_eq!(&places[0], &places[1], "after {:?}", step);
             }
