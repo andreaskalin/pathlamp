@@ -118,3 +118,38 @@ fn a_hidden_quote_marker_before_the_backticks_is_not_the_one_shown() {
         assert_eq!(code_places(md), written(md, &offsets), "{md:?}");
     }
 }
+
+/// `md` with a CRLF for each of its LFs, and where its offsets `lf` are
+/// there: further by the CRs before them.
+fn over_crlf(md: &str, lf: &[usize]) -> (String, Vec<usize>) {
+    let offsets = lf
+        .iter()
+        .map(|&at| at + md[..at].matches('\n').count())
+        .collect();
+    (md.replace('\n', "\r\n"), offsets)
+}
+
+#[test]
+fn the_places_of_quote_markers_over_lines_that_end_in_crlf() {
+    // The example of the story code-span-places-crlf.
+    let md = "- > x`\r\n      > `\r\n";
+    assert_eq!(code_places(md), written(md, &[14]));
+
+    // The documents of the tests above that are right over CRLF already.
+    for (md, lf) in [
+        ("- x` a\n      >`\n", vec![5, 13]),
+        ("- [ ] x` 日\n      >`\n", vec![9, 19]),
+        ("> - x` a\n>       >`\n", vec![7, 17]),
+        ("> [!NOTE]\n> - x` a\n>       >`\n", vec![17, 27]),
+        ("[^1]\n\n[^1]: x` a\n        >`\n", vec![15, 25]),
+        ("x` a\n\t>`\n", vec![3, 6]),
+        ("- x`\n      > `\n", vec![11]),
+        ("- x`\n      \t>`\n", vec![12]),
+        ("> x` a>\n>`\n", vec![5, 6]),
+        ("> x`  a >\n> `\n", vec![6, 8]),
+        ("- > x`a\n  > `\n", vec![6]),
+    ] {
+        let (md, offsets) = over_crlf(md, &lf);
+        assert_eq!(code_places(&md), written(&md, &offsets), "{md:?}");
+    }
+}

@@ -250,6 +250,14 @@ fn joining(join: bool) -> LayoutOptions {
     }
 }
 
+/// `md` as it is, and with all its lines ending in CRLF.
+fn both_endings(md: &str) -> [String; 2] {
+    [
+        md.to_string(),
+        md.replace("\r\n", "\n").replace('\n', "\r\n"),
+    ]
+}
+
 fn strip_space(s: &str) -> String {
     s.chars().filter(|c| !c.is_whitespace()).collect()
 }
@@ -607,28 +615,32 @@ proptest! {
 
     #[test]
     fn paragraphs_lay_out_exactly(md in paragraphish(), w in any_width(), mask in prop::collection::vec(any::<bool>(), 1..4)) {
-        let d = doc(&md);
-        let l = lay(&d, w);
-        runs_concatenate_to_plain_text(&d, &l, w, true)?;
-        runs_are_sanitised(&l)?;
-        cells_round_trip(&d, &l, true)?;
-        every_offset_maps_to_a_cell(&d, &l)?;
-        letters_round_trip(&md, &d, &l)?;
-        prop_assert_eq!(&lay(&d, w), &l, "deterministic");
-        incremental_agrees(&d, &l, &mask, w, Glyphs::Unicode)?;
+        for md in both_endings(&md) {
+            let d = doc(&md);
+            let l = lay(&d, w);
+            runs_concatenate_to_plain_text(&d, &l, w, true)?;
+            runs_are_sanitised(&l)?;
+            cells_round_trip(&d, &l, true)?;
+            every_offset_maps_to_a_cell(&d, &l)?;
+            letters_round_trip(&md, &d, &l)?;
+            prop_assert_eq!(&lay(&d, w), &l, "deterministic");
+            incremental_agrees(&d, &l, &mask, w, Glyphs::Unicode)?;
+        }
     }
 
     #[test]
     fn lists_lay_out_exactly(md in listish(), w in any_width(), glyphs in prop::sample::select(vec![Glyphs::Unicode, Glyphs::Basic, Glyphs::Ascii]), mask in prop::collection::vec(any::<bool>(), 1..4)) {
-        let d = doc(&md);
-        let l = layout(&d, w, &LayoutOptions::default(), glyphs);
-        runs_concatenate_to_plain_text(&d, &l, w, true)?;
-        runs_are_sanitised(&l)?;
-        cells_round_trip(&d, &l, true)?;
-        every_offset_maps_to_a_cell(&d, &l)?;
-        letters_round_trip(&md, &d, &l)?;
-        prop_assert_eq!(&layout(&d, w, &LayoutOptions::default(), glyphs), &l, "deterministic");
-        incremental_agrees(&d, &l, &mask, w, glyphs)?;
+        for md in both_endings(&md) {
+            let d = doc(&md);
+            let l = layout(&d, w, &LayoutOptions::default(), glyphs);
+            runs_concatenate_to_plain_text(&d, &l, w, true)?;
+            runs_are_sanitised(&l)?;
+            cells_round_trip(&d, &l, true)?;
+            every_offset_maps_to_a_cell(&d, &l)?;
+            letters_round_trip(&md, &d, &l)?;
+            prop_assert_eq!(&layout(&d, w, &LayoutOptions::default(), glyphs), &l, "deterministic");
+            incremental_agrees(&d, &l, &mask, w, glyphs)?;
+        }
     }
 
     #[test]
@@ -648,26 +660,30 @@ proptest! {
 
     #[test]
     fn soft_breaks_join_as_spaces_or_keep_their_line_endings(md in paragraphish(), w in any_width(), join in any::<bool>()) {
-        let d = doc(&md);
-        let l = layout(&d, w, &joining(join), Glyphs::Unicode);
-        runs_concatenate_to_plain_text(&d, &l, w, join)?;
-        soft_breaks_are_spaces(&d, &l, join)?;
-        runs_are_sanitised(&l)?;
-        cells_round_trip(&d, &l, true)?;
-        every_offset_maps_to_a_cell(&d, &l)?;
-        letters_round_trip(&md, &d, &l)?;
+        for md in both_endings(&md) {
+            let d = doc(&md);
+            let l = layout(&d, w, &joining(join), Glyphs::Unicode);
+            runs_concatenate_to_plain_text(&d, &l, w, join)?;
+            soft_breaks_are_spaces(&d, &l, join)?;
+            runs_are_sanitised(&l)?;
+            cells_round_trip(&d, &l, true)?;
+            every_offset_maps_to_a_cell(&d, &l)?;
+            letters_round_trip(&md, &d, &l)?;
+        }
     }
 
     #[test]
     fn anything_lays_out_validly(md in nasty(), w in any_width(), mask in prop::collection::vec(any::<bool>(), 1..4)) {
-        let d = doc(&md);
-        let l = lay(&d, w);
-        runs_concatenate_to_plain_text(&d, &l, w, true)?;
-        runs_are_sanitised(&l)?;
-        cells_round_trip(&d, &l, false)?;
-        every_offset_maps_to_a_cell(&d, &l)?;
-        prop_assert_eq!(&lay(&d, w), &l, "deterministic");
-        incremental_agrees(&d, &l, &mask, w, Glyphs::Unicode)?;
+        for md in both_endings(&md) {
+            let d = doc(&md);
+            let l = lay(&d, w);
+            runs_concatenate_to_plain_text(&d, &l, w, true)?;
+            runs_are_sanitised(&l)?;
+            cells_round_trip(&d, &l, false)?;
+            every_offset_maps_to_a_cell(&d, &l)?;
+            prop_assert_eq!(&lay(&d, w), &l, "deterministic");
+            incremental_agrees(&d, &l, &mask, w, Glyphs::Unicode)?;
+        }
     }
 }
 
