@@ -1,6 +1,6 @@
-//! A click in the directory pane does not scroll it when its listing is the
-//! document too: the pane has not the focus, the two are scrolled to
-//! different places, and the rows of the pane stay under the pointer.
+//! A click in the directory pane never scrolls it, whatever the document is:
+//! the pane has not the focus and is scrolled elsewhere than the document's
+//! place in the listing, and its rows stay under the pointer.
 
 mod mouse_common;
 mod pane_click_listing_common;
@@ -8,37 +8,6 @@ mod pane_click_listing_common;
 use pane_click_listing_common::*;
 use pathlamp_tui::EventLoop;
 use serde_json::json;
-
-/// How the focus leaves the pane so that the document shows its listing.
-#[derive(Debug, Clone, Copy)]
-enum Left {
-    /// The pane is closed, and opened again without the focus.
-    Closed,
-    /// The focus moves to the table of contents.
-    Contents,
-}
-
-/// A viewer with the listing in the pane `pane` lines down, its cursor on
-/// entry `on`, and the same listing as the document, not yet moved.
-fn both(dir: &tempfile::TempDir, margin: usize, left: Left, pane: u64, on: u64) -> EventLoop {
-    let mut view = on_directory(dir, margin);
-    ok(&mut view, "pane.toggle", json!({"name": "dir"}));
-    place(&mut view, pane, on);
-    match left {
-        Left::Closed => {
-            ok(&mut view, "pane.close", json!({"name": "dir"}));
-            ok(
-                &mut view,
-                "pane.open",
-                json!({"name": "dir", "focus": false}),
-            );
-        }
-        Left::Contents => {
-            ok(&mut view, "pane.open", json!({"name": "toc"}));
-        }
-    }
-    view
-}
 
 /// Clicks the pane's `row`th row and says what went wrong: the pane's rows
 /// must stay, and the cursor be on the entry clicked.
@@ -106,5 +75,118 @@ fn a_click_on_any_row_leaves_the_pane_wherever_the_document_is() {
             }
         }
     }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+#[test]
+fn a_click_on_any_row_leaves_the_pane_and_the_file_that_is_the_document() {
+    let dir = listed();
+    let mut failures = Vec::new();
+    for margin in [0, 2] {
+        // The file's entry below the pane's rows, among them and above them.
+        for pane in [0, 10, 20] {
+            for row in 0..ROWS {
+                let mut view = beside_file(&dir, margin, pane, pane + 4);
+                assert_eq!(listing(&mut view), listing_from(pane));
+                let shown = document(&mut view);
+
+                let done = clicked(&mut view, row).and_then(|()| {
+                    let now = (top(&mut view), document(&mut view));
+                    if now.0 != pane {
+                        return Err(format!("row {row}: the pane's top is {}", now.0));
+                    }
+                    if now.1 != shown {
+                        return Err(format!("row {row}: the document shows {:?}", now.1[0]));
+                    }
+                    ok(&mut view, "pane.focus", json!({"name": "document"}));
+                    let at = (top(&mut view), cursor(&mut view));
+                    if at != (20, 25) {
+                        return Err(format!("row {row}: the document is at {at:?}"));
+                    }
+                    Ok(())
+                });
+                if let Err(why) = done {
+                    failures.push(format!("margin {margin}, pane {pane} down, {why}"));
+                    break;
+                }
+            }
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+#[test]
+fn a_second_click_on_the_same_row_is_on_the_same_entry() {
+    let dir = listed();
+    let beside = beside_file(&dir, 2, 10, 14);
+    let mut same = both(&dir, 2, Left::Closed, 10, 14);
+    place(&mut same, 20, 26);
+    let mut failures = Vec::new();
+    for (what, mut view) in [("a file", beside), ("the listing", same)] {
+        let entry = listing(&mut view)[0].clone();
+        for nth in ["first", "second"] {
+            click(&mut view, COL, FIRST);
+            let on = name(cursor(&mut view) - 1);
+            if on != entry {
+                failures.push(format!("{what}, {nth} click: on {on}, not {entry}"));
+            }
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+/// Entries wider than the pane, listed before the files.
+fn wide() -> tempfile::TempDir {
+    let dir = listed();
+    for index in 0..3 {
+        let long = format!("e{index}{}", "a".repeat(80));
+        std::fs::write(dir.path().join(long), "x\n").unwrap();
+    }
+    dir
+}
+
+/// The pane's sideways scroll, which it keeps to itself: its rows do not show
+/// it, so it is asked for once the click has focused the pane.
+fn kept_sideways(view: &mut EventLoop, what: &str) -> Result<(), String> {
+    let rows = listing(view);
+    click(view, COL, FIRST + 4);
+    let offset = info(view)["hscroll"].clone();
+    if offset != 12 || listing(view) != rows {
+        return Err(format!(
+            "{what}: sideways {offset}, first row {}",
+            listing(view)[0]
+        ));
+    }
+    Ok(())
+}
+
+#[test]
+fn a_click_keeps_the_sideways_scroll_of_the_pane() {
+    let dir = wide();
+    let sideways = json!({"offset": 12});
+    let mut failures = Vec::new();
+
+    let mut view = beside_file(&dir, 2, 0, 4);
+    ok(&mut view, "pane.focus", json!({"name": "dir"}));
+    place(&mut view, 0, 4);
+    assert_eq!(
+        ok(&mut view, "view.hscroll", sideways.clone())["offset"],
+        12
+    );
+    ok(&mut view, "pane.focus", json!({"name": "document"}));
+    failures.extend(kept_sideways(&mut view, "a file").err());
+
+    let mut view = on_directory(&dir, 2);
+    ok(&mut view, "pane.toggle", json!({"name": "dir"}));
+    assert_eq!(ok(&mut view, "view.hscroll", sideways)["offset"], 12);
+    ok(&mut view, "pane.close", json!({"name": "dir"}));
+    ok(
+        &mut view,
+        "pane.open",
+        json!({"name": "dir", "focus": false}),
+    );
+    ok(&mut view, "view.hscroll", json!({"offset": 0}));
+    failures.extend(kept_sideways(&mut view, "the listing").err());
+
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
