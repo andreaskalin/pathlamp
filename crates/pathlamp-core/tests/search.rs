@@ -144,17 +144,16 @@ fn an_invalid_update_keeps_the_last_valid_match_and_says_so() {
 #[test]
 fn update_does_not_push_history() {
     let mut session = at(50, 40, 0);
-    let before = call(&mut session, "nav.history", json!({}));
+    let mut before = call(&mut session, "nav.history", json!({}));
     call(&mut session, "search.start", json!({"pattern": "m"}));
-    call(
+    let updated = call(
         &mut session,
         "search.update",
         json!({"pattern": "markless"}),
     );
-    assert_eq!(
-        call(&mut session, "nav.history", json!({}))["entries"],
-        before["entries"]
-    );
+    // The current entry has the cursor, which is on the match.
+    before["entries"][0]["location"]["pos"] = updated["location"]["pos"].clone();
+    assert_eq!(call(&mut session, "nav.history", json!({})), before);
 }
 
 #[test]
