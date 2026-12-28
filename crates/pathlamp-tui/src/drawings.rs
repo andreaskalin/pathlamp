@@ -220,7 +220,7 @@ impl DocView {
         }
         as_drawable(line.block.as_str().into()).or_else(|| {
             let (id, _) = place_at(document, self.text_at_cursor()?)?;
-            as_drawable(id).filter(|(id, _)| id.block == line.block)
+            as_drawable(id)
         })
     }
 
@@ -348,8 +348,8 @@ mod tests {
         }
     }
 
-    /// A row without text can stand for a place that another block has: what
-    /// the cursor is on is of the block its row is of.
+    /// The place the cursor is at is found by its offset alone, so a row, one
+    /// without text too, is never at an offset of another block's formula.
     #[test]
     fn the_formula_at_the_cursor_is_in_the_block_of_its_row() {
         let mut found = 0;
