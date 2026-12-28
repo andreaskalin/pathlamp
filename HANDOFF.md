@@ -46,7 +46,7 @@ history, `main` merged in, `red` and full `ci`, merge, "Verified" paragraph, pus
 * **In progress, worktrees in `../pathlamp-wt/`:**
   * Merged 12-28 (1fb949497, `ci` 13,976 passed) and pushed: new-pipe-known-under-musl, kept-lines-are-moved, pane-click-keeps-its-listing. All merges of 12-28 are reviewed.
   * `kept-lines` (branch `rel5-formatting-word` at e6cadf99a, formatting-word-on-the-status-line): built, read, all red proven; in the full `ci` of the 0.4 session (with formula-speed) since 17:48 UTC. If `main` does not have it, it still needs a `ci`.
-  * `wrapped-listing` (branch `rel5-wrapped-listing`, click-in-a-changed-listing-with-wrapped-names): tests written and approved; next `xtask red` of 528e51cf7, then an implementer (opus), a short review with random clicks (`untracked/tools/orchestrator/probes/pane-review`), `ci`.
+  * `wrapped-listing` (branch `rel5-wrapped-listing`, click-in-a-changed-listing-with-wrapped-names): tests written, approved and proven red (528e51cf7); next an implementer (opus), a short review with random clicks (`untracked/tools/orchestrator/probes/pane-review`), `ci`.
   * github-run-is-green: 52295386138 (051338d8) ended with linux-musl (new-pipe-known-under-musl) and, on both Macs, two tests: one mended in `rel5-musl-pipe`; open is
     the command that stands still after `q` (its test tells more in the next run). 52301517915 the same two, and once on its Intel Mac
     `sighup_ends_a_viewer_whose_terminal_takes_nothing` (over 8 s; its test tells more now too). A new run after the next push.
