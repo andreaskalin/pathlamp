@@ -44,7 +44,7 @@ history, `main` merged in, `red` and full `ci`, merge, "Verified" paragraph, pus
   (after 0.2.0; **new findings go there**) and term 6 (platforms) open.
 * **In progress, worktrees in `../pathlamp-wt/`:**
   * `rel5-batch7` (click-keeps-the-view, undrawn-match-in-a-tall-row): implemented; the opus review with random walks. Then main, `ci` (with `musl-links`), merge.
-  * `links-reload` (branch `rel5-links-reload`, links-after-a-reload-while-looked-for): the test writer. Then a red check and an opus implementer.
+  * `links-reload` (branch `rel5-links-reload`, links-after-a-reload-while-looked-for): tests written; the implementer (opus). Then `ci`.
   * github-run-is-green: its mends are on `main`. The new run is 52295386138 (12:35 UTC, the Intel Mac takes three hours); open is
     the command that goes on after `q` on both Macs (its test now says more): read it in the next run.
   * A mutation test of pathlamp-term, stopped now, in `mutants`: `untracked/mutants-2026-12-27-term/run.sh`, 14 parts, `progress.txt`; make a file
