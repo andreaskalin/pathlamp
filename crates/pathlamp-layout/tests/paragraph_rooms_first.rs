@@ -13,6 +13,7 @@ use common::{block, cells, doc, text};
 use pathlamp_layout::{Cell, Glyphs, Layout, LayoutOptions, Line, layout};
 use pathlamp_model::Document;
 use picture_common::{sized, standing};
+use proptest::prelude::*;
 
 /// The size of the picture `n` of a paragraph.
 const SIZES: [(u16, u16); 2] = [(5, 3), (4, 1)];
@@ -255,5 +256,95 @@ fn a_box_under_a_definition_is_beside_the_picture_and_both_are_on_its_row() {
                 assert_with_it(&lead, place, (shown, "  "));
             }
         }
+    }
+}
+
+/// The text a paragraph of the property is written of: lines with a row to
+/// see, and formulas.
+const PIECES: [&str; 6] = [
+    "words",
+    "*more* `of` it",
+    "日本語",
+    "$$x$$",
+    "$$\nx\n$$",
+    "$$x\n+y$$",
+];
+
+/// Whether `gap`, source that no row has, is no more than the end of a line
+/// with what the next one begins with.
+fn is_a_line_end(gap: &str) -> bool {
+    gap.matches('\n').count() == 1 && gap.trim_matches([' ', '\t', '\r', '\n', '>']).is_empty()
+}
+
+proptest! {
+    #![proptest_config(ProptestConfig::with_cases(512))]
+
+    /// Definitions, a box, both or neither before any text and formulas, some of
+    /// them drawn: nothing of the paragraph is on no row but line ends beside
+    /// a drawn formula, never the first; a formula that is drawn first has the
+    /// first row, with all that is before it there without pictures; and no
+    /// room has a row of blanks above or under it.
+    #[test]
+    fn all_of_a_paragraph_but_the_line_ends_beside_its_rooms_is_on_a_row(
+        place in 0..PLACES.len(),
+        definitions in prop::collection::vec(0..DEFINITIONS.len(), 0..3),
+        boxed in prop::option::of(0..BOXES.len()),
+        pieces in prop::collection::vec((0..PIECES.len(), any::<bool>()), 1..5),
+        width in 16usize..90,
+        join_lines in any::<bool>(),
+        crlf in any::<bool>(),
+    ) {
+        let (above, _, written, _) = PLACES[place];
+        let boxed = boxed.filter(|_| items().any(|item| item.2 == written));
+        let lead = definitions.iter().map(|n| DEFINITIONS[*n]);
+        let lead = lead.chain(boxed.map(|n| BOXES[n].0));
+        let lines: Vec<&str> = lead.chain(pieces.iter().map(|(n, _)| PIECES[*n])).collect();
+        let mut md = format!("{above}{}", inside(&lines.join("\n"), written));
+        if crlf {
+            md = md.replace('\n', "\r\n");
+        }
+        let d = doc(&md);
+        let formulas = standing(&d);
+        let drawn: Vec<bool> = pieces.iter().filter(|(n, _)| *n > 2).map(|(_, on)| *on).collect();
+        prop_assume!(formulas.len() == drawn.len() && drawn.contains(&true));
+        let which: Vec<usize> = (0..drawn.len()).filter(|n| drawn[*n]).collect();
+        let l = lay(&d, width, join_lines, &which);
+        let plain = lay(&d, width, join_lines, &[]);
+        let (id, _) = &formulas[0];
+        let of = &block(&d.blocks, &id.block).unwrap().source;
+        let own = |l: &Layout| -> Vec<(usize, Line)> {
+            let lines = l.lines.iter().cloned().enumerate();
+            lines.filter(|(_, line)| line.block == id.block).collect()
+        };
+        let what = format!("{width}, joined {join_lines}, drawn {which:?}: {md:?}");
+
+        let mut end = of.start.offset;
+        for (at, (_, line)) in own(&l).into_iter().enumerate() {
+            let (from, to) = (source(&line).start, source(&line).end);
+            if from > end {
+                let beside = |n: &usize| formulas[*n].1.start == from || formulas[*n].1.end == end;
+                // Lines that are not joined end between any two rows.
+                let is_beside = !join_lines || which.iter().any(beside);
+                prop_assert!(is_beside && is_a_line_end(&md[end..from]), "{end}..{from}, {what}");
+                prop_assert!(at > 0, "above the first row, {what}");
+            }
+            end = end.max(to);
+        }
+        prop_assert_eq!(end, of.end.offset, "{}", what);
+
+        let ((n, first), (as_text, plain_first)) = (own(&l).remove(0), own(&plain).remove(0));
+        prop_assert_eq!(source(&first).start, source(&plain_first).start, "{}", what);
+        prop_assert_eq!(before(&first, &l, n), before(&plain_first, &plain, as_text), "{}", what);
+        let is_first = pieces[0].0 > 2 && drawn[0];
+        prop_assert_eq!(first.picture.is_some(), is_first, "{}", what);
+        // The box is alone over text on a line of its own.
+        let alone = boxed.is_some() && !join_lines && !is_first;
+        for (at, (n, _)) in own(&l).into_iter().enumerate() {
+            let shows = l.map.units(n).next().is_some();
+            prop_assert!(shows || at == 0 && alone, "row {n} is blank, {what}");
+        }
+        let rooms = own(&l).into_iter().filter(|(_, line)| line.picture.is_some());
+        let high: u16 = which.iter().map(|n| SIZES[n % SIZES.len()].1).sum();
+        prop_assert_eq!(rooms.count(), usize::from(high), "{}", what);
     }
 }
