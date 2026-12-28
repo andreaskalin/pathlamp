@@ -768,26 +768,30 @@ fn document_click(run: &mut Gesture<'_>, col: u16, row: u16) {
     let Hit::Document(Some(cell)) = hit(run.view(), col, row) else {
         return;
     };
-    if run.view().area().column.is_some() {
-        let (line, col) = cursor_target(run.view(), (col, row), &cell);
-        run.run("view.cursor", json!({ "line": line, "col": col }));
+    let view = run.view();
+    let area = view.area();
+    let drawing = drawing_rows(&area.layout, cell.line);
+    // All rows of a drawing show the same: a click is on the first that is on
+    // the screen.
+    let first = drawing.map_or(cell.line, |rows| rows.start);
+    let index = area.base + first.max(area.top);
+    if area.column.is_some() {
+        // Its place is on the very first, which may be above the screen.
+        let place = if first < area.top {
+            json!({ "index": index })
+        } else {
+            let (line, col) = cursor_target(view, (col, row), &cell);
+            json!({ "line": line, "col": col })
+        };
+        run.run("view.cursor", place);
         return;
     }
-    let index = row_clicked(run.view().area(), cell.line);
     match cell.link {
         Some(link) => follow(run, link, index),
         None => {
             run.run("view.cursor", json!({ "index": index }));
         }
     }
-}
-
-/// The layout line, counted in the whole document, that a click on line
-/// `line` makes current: itself, but of a drawing, whose rows all show the
-/// same, the first that is on the screen.
-fn row_clicked(area: &DocView, line: usize) -> usize {
-    let drawing = drawing_rows(&area.layout, line);
-    area.base + drawing.map_or(line, |rows| rows.start.max(area.top))
 }
 
 /// Where a click on `cell` (`col`, `row`) puts the column cursor: the
