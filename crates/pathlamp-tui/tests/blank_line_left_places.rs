@@ -183,9 +183,17 @@ fn the_row_after_a_wrapped_line_that_became_blank_is_the_first() {
 
 #[test]
 fn a_reload_while_a_search_is_typed_ends_on_one_line() {
-    for typed in ["nothing", "word2"] {
+    for (typed, mode) in [
+        ("nothing", false),
+        ("word2", false),
+        ("nothing", true),
+        ("word2", true),
+    ] {
         let (mut view, _tmp) = viewer(&paragraphs(15), "doc.md");
         goto(&mut view, 21);
+        if mode {
+            column_on(&mut view);
+        }
         ok(&mut view, "prompt.open", json!({ "kind": "search" }));
         ok(
             &mut view,
@@ -194,7 +202,7 @@ fn a_reload_while_a_search_is_typed_ends_on_one_line() {
         );
         reload(&mut view, &paragraphs(5));
         ok(&mut view, "prompt.abort", json!({}));
-        assert_eq!(line(&mut view), 9, "{typed}");
+        assert_eq!(line(&mut view), 9, "{typed} mode {mode}");
     }
 }
 
