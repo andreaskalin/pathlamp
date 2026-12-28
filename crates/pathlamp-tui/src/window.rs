@@ -2111,4 +2111,37 @@ mod tests {
         assert_eq!(offsets[0], offsets[1], "window, whole: {offsets:?}");
         assert_eq!(offsets[0], json!(80 - 40));
     }
+
+    /// The text of the row that `locate_from` gives for source line `line`
+    /// of `text`, laid out in a window.
+    fn row_from(name: &str, text: &str, line: usize) -> String {
+        let (_dir, path) = file(name, text);
+        let size = Size {
+            width: 40,
+            height: 12,
+        };
+        let mut session = shown_at(&path, size, false);
+        let area = view(&mut session).area_mut();
+        let row = area.locate_from(line) - area.base;
+        let runs = area.layout.lines[row].runs.iter();
+        runs.map(|run| run.text.as_str()).collect()
+    }
+
+    /// Far below the first window too: that no row held is after the line
+    /// says nothing of the rest of the document.
+    #[test]
+    fn a_line_with_no_row_after_it_gives_the_last_row() {
+        let text = format!("{}\n\n", paragraphs("Paragraph 1."));
+        assert_eq!(row_from("doc.md", &text, 161), "Paragraph 80.");
+        assert_eq!(row_from("doc.md", &text, 1000), "Paragraph 80.");
+        assert_eq!(row_from("doc.txt", "one\ntwo\n\n", 4), "");
+    }
+
+    /// The rule under a header has no text.
+    #[test]
+    fn a_line_below_a_table_of_a_header_gives_the_header() {
+        assert_eq!(row_from("doc.csv", "a,b\n\n\n", 3).trim_end(), " a │ b");
+        let markdown = "|a|b|\n|-|-|\n\n\n";
+        assert_eq!(row_from("doc.md", markdown, 4).trim_end(), " a │ b");
+    }
 }
