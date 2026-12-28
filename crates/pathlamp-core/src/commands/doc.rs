@@ -494,7 +494,7 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
                 Asked::Other(Some(document)) if document.kind == DocumentKind::Diff => {
                     return Ok(diff_headings(&document));
                 }
-                Asked::Other(Some(document)) if has_no_outline(document.kind) => {
+                Asked::Other(Some(document)) if has_no_outline(&document) => {
                     return Ok(no_headings());
                 }
                 Asked::Other(Some(document)) => {
@@ -505,7 +505,7 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
                     if current.kind == DocumentKind::Diff {
                         return Ok(diff_headings(current));
                     }
-                    if has_no_outline(current.kind) {
+                    if has_no_outline(current) {
                         return Ok(no_headings());
                     }
                     markdown_of(context.state_mut(), None)?
@@ -1035,18 +1035,18 @@ fn load_file(open: &mut Open, threshold: usize, key: &str) -> Result<Arc<Documen
 /// Whether the document at `path` may have headings, as far as is known
 /// without looking for them: any that is not open may.
 pub(crate) fn may_have_outline(open: &Open, path: &str) -> bool {
-    let _ = (open, path);
-    true
+    open_document(open, path).is_none_or(|document| !has_no_outline(document))
 }
 
-/// Whether a document of `kind` has no headings: plain text, a table
-/// and a results document are not parsed as markdown to look for them
-/// (P62).
-fn has_no_outline(kind: DocumentKind) -> bool {
-    matches!(
-        kind,
+/// Whether `document` has no headings: plain text, a table, a blame and a
+/// results document are not parsed as markdown to look for them (P62). Data
+/// has its keys or elements, also in a document of kind `text`.
+fn has_no_outline(document: &Document) -> bool {
+    let kind_has_none = matches!(
+        document.kind,
         DocumentKind::Text | DocumentKind::Table | DocumentKind::Blame | DocumentKind::Results
-    )
+    );
+    kind_has_none && data_kind(document).is_none()
 }
 
 /// A `diff` document's outline: its `@@` lines are headings, level 1
