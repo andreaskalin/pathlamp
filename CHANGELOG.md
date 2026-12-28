@@ -2,6 +2,12 @@
 
 What a user notices in each version of pathlamp, newest first.
 
+## 0.2.2 (not published yet)
+
+* **A named pipe that you open by its path no longer stops the viewer.** pathlamp took its own reading of the pipe for a
+  change of the file, read it again and waited for another writer, and no key ended the viewer. This was so in all
+  versions before. Now a pipe is read once, and `doc.reload` of it is an error (1003 `doc.unreadable`).
+
 ## 0.2.1 (2026-12-27)
 
 A security fix. All versions from 0.1.0 to 0.2.0 have the faults with git and with a project's settings files. If you
