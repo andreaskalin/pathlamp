@@ -20,7 +20,8 @@ so that it does not fail on a slow machine for no fault of the program.
 
 ## Acceptance criteria
 
-- [ ] The test passes however long the thread that asks is held up before it types (shown once with a pause of a second there).
+- [ ] The test passes however long the thread that asks is held up between starting the index, which `g d` itself does, and looking at the message line (shown once with a pause
+      right after the job is spawned; a pause before typing changes nothing, 2026-12-28).
 - [ ] So do the siblings that were found; they are named here.
 
 ## Execution notes

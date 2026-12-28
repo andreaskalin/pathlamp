@@ -18,6 +18,9 @@ so that I copy what I point at.
 * **2026-12-28, before it is built:** `joined.rs` is gone since a4f64f30: places in paragraphs of many lines are comrak's own (1.4). `is_stripped` and its
   sentence about a CRLF are still there. So the counts above are of an older parser: the test writer runs the example and the search with CRLF again
   first, and the story follows what is wrong today. Nothing wrong any more: the properties get CRLF, and the story is done with that (`--allow-none`).
+* **Measured 2026-12-28:** of 400,528 small documents (all of up to five parts) LF is wrong in none, CRLF has other places in 255; of 1.3 million random ones in 2,302.
+  Always a `>` that a code span shows, when the span begins with a line ending: it maps to a blank before it, or to a hidden marker of an earlier line. The example above is right
+  today, its sibling under two quotes is not: `"> > x`\r\n>       > `\r\n"` gives 8 for 16.
 
 ## Acceptance criteria
 
