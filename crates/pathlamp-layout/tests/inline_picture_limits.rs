@@ -12,7 +12,9 @@ use std::cell::Cell;
 
 use common::{doc, texts, width};
 use inline_common::{Case, within_lines};
-use pathlamp_layout::{Glyphs, LayoutOptions, layout, layout_record, pieces_with_tables};
+use pathlamp_layout::{
+    Glyphs, LayoutOptions, heights_pieces, layout, layout_pieces, layout_record, pieces_with_tables,
+};
 use picture_common::sized;
 
 /// A global allocator that counts the bytes each thread asks for.
@@ -123,4 +125,45 @@ fn many_pictures_in_a_table_cost_as_much_each_as_a_few() {
     };
     let (few, many) = (bytes(100), bytes(800));
     assert!(many < 12 * few, "{few} for 100 rows, {many} for 800");
+}
+
+/// Asked at every turn, and of the pieces on the screen: neither may go by the
+/// pictures of all the table.
+#[test]
+fn a_piece_costs_no_more_for_the_pictures_of_the_others() {
+    let bytes = |rows: usize| {
+        let md = format!(
+            "| a | b |\n|---|---|\n{}",
+            "| so $x$ | $y$ |\n".repeat(rows)
+        );
+        let case = Case::all(&md, &vec![3; 2 * rows]);
+        let options = case.with(&LayoutOptions::default());
+        let (d, glyphs) = (&case.document, Glyphs::Unicode);
+        let pieces = pieces_with_tables(d, 40, &options, glyphs);
+        let asked = |f: &mut dyn FnMut()| {
+            let before = BYTES.with(Cell::get);
+            f();
+            BYTES.with(Cell::get) - before
+        };
+        [
+            asked(&mut || assert!(pieces.are_for(40, &options, glyphs))),
+            asked(&mut || {
+                let l = layout_pieces(d, &pieces, 40, &options, glyphs, 1..2, None);
+                assert_eq!(l.lines[0].inline.len(), 2);
+            }),
+            asked(&mut || {
+                heights_pieces(d, &pieces, 40, &options, glyphs, 1..2);
+            }),
+        ]
+    };
+    let (few, many) = (bytes(800), bytes(6400));
+    for (what, (few, many)) in ["are_for", "layout", "heights"]
+        .iter()
+        .zip(few.into_iter().zip(many))
+    {
+        assert!(
+            many <= few + few / 2,
+            "{what}: {few} for 800 rows, {many} for 6,400"
+        );
+    }
 }
