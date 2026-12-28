@@ -441,44 +441,60 @@ impl DocView {
             self.column = Some(self.row_start());
             return;
         }
-        let Some(source) = &self.text else {
+        let Some((_, target)) = self.character(line, col) else {
             self.column = Some(0);
             return;
         };
-        let span = source.line_text(line).unwrap_or(0..0);
-        let target = source.text()[span.clone()]
-            .char_indices()
-            .nth(col.saturating_sub(1))
-            .map_or(span.end, |(at, _)| span.start + at);
         if !self.holds_offset(target) {
             self.hold_offset(target);
         }
         // The line's first row, or the window's when it starts inside
         // the line.
-        let first = first.saturating_sub(self.base);
-        let Some(source) = &self.text else {
-            return;
-        };
-        let text = source.text();
+        if let Some((row, offset)) = self.nearest_place(first.saturating_sub(self.base), line, col)
+        {
+            self.cursor = row.unwrap_or(self.cursor);
+            self.column = Some(offset);
+        }
+    }
+
+    /// The source of line `line`, and where its character `col` is or, past its
+    /// end, that. `None` without a document.
+    fn character(&self, line: usize, col: usize) -> Option<(Range<usize>, usize)> {
+        let source = self.text.as_ref()?;
+        let span = source.line_text(line).unwrap_or(0..0);
+        let target = source.text()[span.clone()]
+            .char_indices()
+            .nth(col.saturating_sub(1))
+            .map_or(span.end, |(at, _)| span.start + at);
+        Some((span, target))
+    }
+
+    /// The place nearest to character `col` of source line `line`, whose first
+    /// row is `first`: its row and its offset. Without a place it is the start
+    /// of the line, and the row that shows it, if that is of a table.
+    fn nearest_place(
+        &self,
+        first: usize,
+        line: usize,
+        col: usize,
+    ) -> Option<(Option<usize>, usize)> {
+        let text = self.text.as_ref()?.text();
+        let (span, target) = self.character(line, col)?;
         // The layout lines that show the source line follow one another. In a
         // table row it is the one that shows the character.
-        let shown = self.lines().and_then(|l| l.shown_in_row(first, target));
+        let shown = self.lines()?.named_in_row(first, target, &span);
         let rows = shown.map(|at| at..at + 1).unwrap_or_else(|| {
             let lines = &self.layout.lines;
             let after = |&index: &usize| lines[index].source.start.line > line;
             first..(first..lines.len()).find(after).unwrap_or(lines.len())
         });
-        // For a line that draws nothing.
-        if let Some(at) = shown {
-            self.cursor = at;
-        }
         // Of a drawing, whose rows all show the same, the first.
         let rows = rows.filter(|&index| index == first || !self.is_drawn(index));
         // A character inside a unit is the unit: its start is what the
         // character's cell shows, where markup shows what follows it.
         let map = &self.layout.map;
-        let shown = map.to_cell(target).and_then(|cell| map.to_source(cell));
-        let target = shown.map_or(target, |shown| shown.min(target));
+        let start = map.to_cell(target).and_then(|cell| map.to_source(cell));
+        let target = start.map_or(target, |start| start.min(target));
         let (mut before, mut on, mut after) = (None, None, None);
         for index in rows {
             for unit in self.places(index).filter(|u| span.contains(&u.offset)) {
@@ -495,10 +511,7 @@ impl DocView {
             (Some(b), Some(a)) if chars(b.0, target) < chars(target, a.0) => Some(b),
             (b, a) => a.or(b),
         });
-        self.column = Some(nearest.map_or(span.start, |(offset, _)| offset));
-        if let Some((_, index)) = nearest {
-            self.cursor = index;
-        }
+        Some(nearest.map_or((shown, span.start), |(offset, index)| (Some(index), offset)))
     }
 }
 

@@ -50,6 +50,7 @@ const LONG_GAP: usize = 4096;
 #[derive(Debug, Clone)]
 pub(crate) struct LongGap {
     gap: Range<usize>,
+    delimited: bool,
     followed: bool,
     of_none: Range<usize>,
 }
@@ -206,6 +207,26 @@ impl Lines<'_> {
         Some(of.or_else(last).unwrap_or(&parts[0]).1)
     }
 
+    /// The line of [`Self::shown_in_row`] for a place that is named by its
+    /// source line, whose text is `span`. What ends a line in a field is of the
+    /// text on the next one: there it is the line of the text before it.
+    pub(crate) fn named_in_row(
+        &self,
+        index: usize,
+        offset: usize,
+        span: &Range<usize>,
+    ) -> Option<usize> {
+        let shown = self.shown_in_row(index, offset)?;
+        let map = &self.layout.map;
+        let next = map.to_cell(offset)?;
+        let of_next_line = next.line == shown && map.to_source(next)? >= span.end;
+        let before = map.last_drawn(offset).filter(|(_, text)| {
+            // Of the row, which the source line is in.
+            of_next_line && span.contains(&text.start)
+        });
+        Some(before.map_or(shown, |(line, _)| line))
+    }
+
     /// What draws nothing around source `offset` of the table row on the lines
     /// `row`, which `record` is the text of: from the text before it to the
     /// text after it, in three parts ([`shares`]), each with the line it is of.
@@ -232,27 +253,27 @@ impl Lines<'_> {
     /// [`shares`] of `gap`. An address can be a megabyte long, so that of a long
     /// gap is kept: a place in it is asked for more than once at a key.
     fn shares(&self, gap: Range<usize>, followed: bool) -> Range<usize> {
-        let read = |gap: Range<usize>| {
-            let delimited = self.view.delimited;
-            shares(self.source.text(), gap, delimited, followed)
-        };
+        let delimited = self.view.delimited;
+        let read = |gap| shares(self.source.text(), gap, delimited, followed);
         if gap.len() < LONG_GAP {
             return read(gap);
         }
         let mut kept = self.source.gap.borrow_mut();
+        let asked = (&gap, delimited, followed);
         let last = kept.take();
-        let known = last.filter(|last| last.gap == gap && last.followed == followed);
+        let known = last.filter(|last| (&last.gap, last.delimited, last.followed) == asked);
         let long = known.unwrap_or_else(|| LongGap {
             of_none: read(gap.clone()),
             gap,
+            delimited,
             followed,
         });
         kept.insert(long).of_none.clone()
     }
 
     /// The source lines that the table row that starts on line `first` is on,
-    /// to the end of their text, and the empty ones above them, which have no
-    /// row of their own.
+    /// to the end of their text, and in a delimited file the empty ones above
+    /// them, which have no row of their own.
     fn record_text(&self, first: usize) -> Option<Range<usize>> {
         let row = &self.layout.lines[first].source;
         let (start, end) = if row.start.offset == row.end.offset {
@@ -261,13 +282,17 @@ impl Lines<'_> {
         } else {
             (row.start.line, row.end.line)
         };
+        let end = self.source.line_text(end)?.end;
         let start = self.source.line_text(start)?.start;
+        if !self.view.delimited {
+            return Some(start..end);
+        }
         let above = self.source.text()[..start].trim_end_matches(['\r', '\n']);
         let start = match above.len() {
             0 => 0,
             above => self.source.line_end(self.source.line_at(above))?,
         };
-        Some(start..self.source.line_text(end)?.end)
+        Some(start..end)
     }
 
     /// The source that is on line `index` of a table row ([`Self::holds`]), in
@@ -513,9 +538,9 @@ thread_local! {
 /// what is of neither. Before it is what is of the text before the gap: the
 /// markup that ends it, and all else up to the end of its cell, the bar or the
 /// comma there included. After it is what is of the text after the gap, if one
-/// of the row is `followed`: the blanks before it, where a line was wrapped, or
-/// the markup that opens it, with no blank between. What is of neither is in a
-/// cell before its text, or in one without.
+/// of the row is `followed`: the markup that opens it, with no blank between,
+/// and the blanks before that, where a line was wrapped. What is of neither is
+/// in a cell before its text, or in one without.
 fn shares(text: &str, gap: Range<usize>, delimited: bool, followed: bool) -> Range<usize> {
     let hidden = &text[gap.clone()];
     #[cfg(test)]
@@ -527,14 +552,10 @@ fn shares(text: &str, gap: Range<usize>, delimited: bool, followed: bool) -> Ran
     let past = |(at, c): (usize, char)| at + c.len_utf8();
     let after = if followed {
         let blank = |c: char| c.is_whitespace() && !(delimited && c == '\t');
-        match hidden.trim_end_matches(blank).len() {
-            trimmed if trimmed < hidden.len() => trimmed,
-            _ => {
-                let mut opens = hidden.char_indices().rev();
-                let apart = opens.find(|&(at, c)| c.is_whitespace() || ends_cell(at, c));
-                apart.map_or(0, past)
-            }
-        }
+        let mut opens = hidden.char_indices().rev();
+        let apart = opens.find(|&(at, c)| c.is_whitespace() || ends_cell(at, c));
+        let opening = apart.map_or(0, past);
+        hidden[..opening].trim_end_matches(blank).len()
     } else {
         hidden.len()
     };
