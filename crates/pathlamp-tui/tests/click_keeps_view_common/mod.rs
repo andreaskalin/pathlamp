@@ -252,29 +252,33 @@ pub fn clicked() -> impl Strategy<Value = Clicked> {
         1 => Just("é".to_string()),
         1 => "[a-z]{20,30}",
     ];
-    // Words enough that the line is taller than any screen here and than the
-    // scroll into it.
-    let words = prop::collection::vec(word, 300..450);
     (
         0..3_usize,
-        words,
         (24..60_u16, 6..16_u16),
         5..12_u64,
         any::<prop::sample::Index>(),
         any::<prop::sample::Index>(),
         any::<bool>(),
     )
-        .prop_map(|(kind, words, size, down, row, col, numbers)| {
+        .prop_flat_map(move |(kind, size, down, row, col, numbers)| {
             let rows = usize::from(size.1 - 2);
-            Clicked {
+            let (row, col) = (row.index(rows), col.index(usize::from(size.0)));
+            // Words enough that the line is taller than the scroll into it
+            // and the screen below that: a word takes two cells at least,
+            // its blank among them, and a row holds the width and the blank
+            // it is wrapped at at most.
+            let lines = usize::try_from(down).unwrap() + rows + 3;
+            let least = lines * usize::from(size.0 + 1) / 2 + 1;
+            let words = prop::collection::vec(word.clone(), least..least + 50);
+            words.prop_map(move |words| Clicked {
                 kind,
                 words,
                 size,
                 down,
-                row: 2 + u16::try_from(row.index(rows)).unwrap(),
-                col: 1 + u16::try_from(col.index(usize::from(size.0))).unwrap(),
+                row: 2 + u16::try_from(row).unwrap(),
+                col: 1 + u16::try_from(col).unwrap(),
                 numbers,
-            }
+            })
         })
 }
 
@@ -289,7 +293,15 @@ pub fn property_config() -> ProptestConfig {
 
 impl Clicked {
     pub fn check(&self, column: bool) -> Result<(), TestCaseError> {
-        let words = self.words.join(" ");
+        // A table wraps only when its longest word fits the column it is in:
+        // there the words are cut to what a screen of this width has for it.
+        let longest = match self.kind {
+            2 => usize::from(self.size.0) - 10,
+            _ => usize::MAX,
+        };
+        let cut = |word: &String| word.chars().take(longest).collect::<String>();
+        let words: Vec<String> = self.words.iter().map(cut).collect();
+        let words = words.join(" ");
         let (name, text, line) = match self.kind {
             0 => ("long.txt", format!("first\n{words}\nlast\n"), 2),
             1 => ("paragraph.md", format!("first\n\n{words}\n\nlast\n"), 3),
