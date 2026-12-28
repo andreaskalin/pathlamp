@@ -19,12 +19,15 @@ so that I know what Enter will follow.
 
 ## Acceptance criteria
 
-- [ ] In a table wider than the screen, and in a chopped line, `tab` and `shift-tab` select each link in
+- [x] In a table wider than the screen, and in a chopped line, `tab` and `shift-tab` select each link in
       turn, and each is drawn as selected when it is.
-- [ ] Links that are on the screen are selected without a scroll, as now.
-- [ ] In the frozen first column of a table no scroll is made.
+- [x] Links that are on the screen are selected without a scroll, as now.
+- [x] In the frozen first column of a table no scroll is made.
 
 ## Execution notes
 
 * **Crates:** pathlamp-tui. **Split roles** (P100). After less-follows-links.
 * **Points:** 2. **Model:** sonnet (writer), opus (implementer).
+
+**Verified 2026-12-28:** 12 red tests proven, one of them a property. The view scrolls by the rule for search hits (`Columns::scroll_to`), so the link is shown whole where it fits. Two tests of `less_links_drawn.rs` used `tab` to select a link beside the screen; they
+scroll back first now, and assert the same. **Accepted, by reading only:** with a record open, `tab` may scroll the table behind it. Full `ci` of the two joined (12d750c5): passed, 13,752 tests.
