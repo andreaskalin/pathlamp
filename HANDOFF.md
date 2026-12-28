@@ -44,8 +44,8 @@ history, `main` merged in, `red` and full `ci`, merge, "Verified" paragraph, pus
   (after 0.2.0; **new findings go there**) and term 6 (platforms) open.
 * **In progress, worktrees in `../pathlamp-wt/`:**
   * `musl-pipe` (branch `rel5-musl-pipe`, new-pipe-known-under-musl): implemented and read; full `ci` with `rel5-pane-click`, then merge and push `main`. It also holds two mends of tests for the Macs (74cf3b9a).
-  * `pane-click` (branch `rel5-pane-click`, pane-click-keeps-its-listing, made wider): tests written; the implementer (opus). Random clicks, then `ci` with `rel5-musl-pipe`.
-  * `kept-lines` (branch `rel5-kept-lines`, kept-lines-are-moved): measured; tests written; the implementer (opus). Red check of c6bd9e1a9 to do.
+  * `pane-click` (branch `rel5-pane-click`, pane-click-keeps-its-listing, made wider): built (c3b568511), red proven; the implementer still tests. Then an opus review (it goes through the history), `ci` with `rel5-musl-pipe`.
+  * `kept-lines` (branch `rel5-kept-lines`, kept-lines-are-moved): built (f99d35d09), red proven; the implementer still measures.
   * Merged 12-28 (1273c877, `ci` 13,931 passed) and not pushed yet: click-keeps-the-view, undrawn-match-in-a-tall-row, links-after-a-reload-while-looked-for, outline-after-a-reload-while-parsed.
     The last two go to the daily opus review.
   * github-run-is-green: 52295386138 (051338d8) ended with linux-musl (new-pipe-known-under-musl) and, on both Macs, two tests: one mended in `rel5-musl-pipe`; open is
