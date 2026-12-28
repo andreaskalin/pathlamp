@@ -12,7 +12,7 @@ use proptest::prelude::*;
 const TIMEOUT: Duration = Duration::from_millis(1000);
 
 /// The queries that have nothing to do with pictures, without DA1.
-const OTHERS: &str = "\x1b[>c\x1b[>0q\x1b[?u\x1b[?2026$p\x1b]11;?\x1b\\";
+const OTHERS: &str = "\x1b[>c\x1b[>0q\x1b[?u\x1b[?2026$p\x1b]11;?\x1b\\\x1b]10;?\x1b\\";
 const DA1: &str = "\x1b[c";
 const CELL_SIZE: &str = "\x1b[16t";
 
@@ -186,7 +186,7 @@ fn the_batch_asks_about_pictures_and_the_cell_size_before_da1() {
     assert_eq!(
         without_pictures(asked),
         [OTHERS, DA1].concat(),
-        "what was asked before is asked still"
+        "and the rest as without pictures"
     );
 }
 
@@ -263,16 +263,32 @@ fn both_replies_before_da1_in_either_order_show_pictures() {
 
 #[test]
 fn an_answered_batch_is_over_and_a_batch_without_the_two_replies_is_too() {
-    const BACKGROUND: &str = "\x1b]11;rgb:1e1e/1e1e/2e2e\x1b\\";
+    const COLOURS: &str = "\x1b]11;rgb:1e1e/1e1e/2e2e\x1b\\\x1b]10;rgb:cdcd/d6d6/f4f4\x1b\\";
     let mut terminal = Terminal::with_pictures();
     assert_eq!(terminal.report().query.state, QueryState::Pending);
-    terminal.reply(&[BACKGROUND]);
+    terminal.reply(&[COLOURS]);
     assert_eq!(terminal.report().query.state, QueryState::Answered);
     // DA1 is the fence for them: nobody waits for them after it.
     let mut terminal = Terminal::xterm();
-    terminal.reply(&[DA1_REPLY, BACKGROUND]);
+    terminal.reply(&[DA1_REPLY, COLOURS]);
     assert_eq!(terminal.report().query.state, QueryState::Answered);
     assert_eq!(terminal.engine.deadline(terminal.now), None);
+}
+
+/// The pictures are in it, so whoever draws them has to hear of it. Without
+/// any nothing is drawn otherwise for it, and a change has all drawn anew.
+#[test]
+fn the_colour_of_the_text_is_a_change_where_there_are_pictures_and_only_there() {
+    const TEXT: &str = "\x1b]10;rgb:cdcd/d6d6/f4f4\x1b\\";
+    let mut terminal = Terminal::with_pictures();
+    assert!(terminal.reply(&[TEXT]));
+    assert!(!terminal.reply(&[TEXT]), "it was asked for once");
+    let mut terminal = Terminal::xterm();
+    assert!(!terminal.reply(&[TEXT]));
+    let ok = terminal.ok();
+    assert!(terminal.reply(&[&ok, SIZE_REPLY, DA1_REPLY]));
+    let told = terminal.report().query.foreground;
+    assert!(told.is_some(), "known when the pictures are");
 }
 
 #[test]

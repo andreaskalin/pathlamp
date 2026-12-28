@@ -539,10 +539,38 @@ A formula in TeX is known as one in a markdown file, wherever text can be:
   paragraph, and can then go over many lines;
 - a fenced block in the language `math`.
 
-It is shown as it is written, in a colour of its own (the theme classes
-`math.inline` and `math.block`), and its commands, numbers and operators in
-those of LaTeX code (`token.*`). Nothing in it is read as markdown:
-`$a_1 + b_1$` has no emphasis. A script finds its TeX in `doc.blocks`.
+A formula of its own, in a paragraph or a fenced block, is drawn as
+mathematics in a terminal that can show pictures: one with kitty's graphics
+protocol, such as kitty itself, and zellij 0.45 inside it. Its source is on
+the screen first, and the picture takes its place when it is ready, a moment
+later. The picture is made for the size of your letters, and again when you
+change the font size, and it has the colour of your text.
+
+You see the source, as it is written, where there is no picture:
+
+- in tmux, GNU screen and a terminal without that protocol;
+- of a formula within a line of text;
+- of one with a command that is not known or an error in it, and one far
+  wider than the window; one that is a little too wide is made smaller;
+- while a search has led into it, until you clear the search with `esc`;
+- of all of them with the key `=`, which shows the file
+  [as it is written](#markdown-as-it-is-written), and after you turn
+  drawings off: `view.draw = false` in the settings, or
+  `config.toggle name=view.draw` in a running viewer. That turns off the
+  diagrams too.
+
+A formula that is drawn is selected and copied as a whole, as a diagram is:
+what you copy is its TeX, with the marks around it. The selection and the
+column cursor are seen at its left and right edge. The line the cursor is on
+is not marked at a formula; the status line says where you are.
+
+If you change the colours of your terminal while pathlamp runs, the formulas
+keep the colour they had until you suspend with `ctrl-z` and come back with `fg`.
+
+The source has a colour of its own (the theme classes `math.inline` and
+`math.block`), and its commands, numbers and operators those of LaTeX code
+(`token.*`). Nothing in it is read as markdown: `$a_1 + b_1$` has no
+emphasis. A script finds its TeX in `doc.blocks`.
 
 Prices and shell variables are left alone: `$5 and $10`, `$HOME/bin:$PATH`
 and `kill $$ and $$` have no formula. A dollar sign opens one only when no
@@ -561,8 +589,9 @@ A markdown file opens rendered: a link shows its text and not its target,
 a table is drawn, front matter and link definitions are not shown. The
 key `=` (`view.format`) shows the file as it is written, one source line to
 a line, and rendered again when you press it a second time. So you see
-where a link goes, how a table is typed, and the source of a diagram. A
-search that leads into a diagram shows the source of that one by itself.
+where a link goes, how a table is typed, and the source of a diagram or a
+formula. A search that leads into one of these shows the source of that one by
+itself.
 
 Should the part of pathlamp that reads markdown ever fail on a file, you see
 its text as it is written, and the status line says `shown as text: the

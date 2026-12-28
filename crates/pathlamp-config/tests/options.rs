@@ -185,6 +185,21 @@ fn view_draw_is_a_boolean_on_by_default() {
     assert_eq!(options.get("view.draw").unwrap(), &json!(false));
 }
 
+/// It is the switch of the formulas too, which have none of their own.
+#[test]
+fn view_draw_says_that_it_is_for_diagrams_and_formulas() {
+    let options = Options::builtin();
+    let listed = options.list();
+    let info = listed.iter().find(|option| option.name == "view.draw");
+    assert_eq!(
+        info.expect("view.draw is listed").description,
+        "Draw the diagrams of a markdown file as text, and its formulas as \
+         pictures where the terminal can show them. The source is shown until \
+         a drawing is ready, and for what cannot be drawn. false always shows \
+         the source and starts no drawing."
+    );
+}
+
 #[test]
 fn copy_on_select_is_a_described_boolean_that_starts_off() {
     let options = Options::builtin();

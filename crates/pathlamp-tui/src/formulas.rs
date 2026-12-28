@@ -1,0 +1,558 @@
+//! The formulas of a markdown document as pictures: what they are made for,
+//! and those the terminal is given.
+//!
+//! The core draws them, in the ink and for the cells the client says
+//! ([`tell`], `Session::show_pictures`), with the diagrams
+//! ([`crate::drawings`]), and the layout has a room for each. The core gives a
+//! PNG, and a terminal knows a picture by an id of its own, so each bitmap is
+//! made a [`Picture`] once and kept while it may be seen again
+//! ([`refresh`]): one made anew would be sent anew.
+//!
+//! **The ink** is the colour the theme has for a formula if that is one in
+//! RGB. What a named colour looks like the terminal decides, so for one the
+//! ink is the terminal's own colour of text, or a grey that suits the
+//! background while the terminal has not told it. The front end says what the
+//! terminal has answered ([`ViewState::set_terminal`]) before anything asks
+//! for drawings, so the turn of an answer starts the pictures.
+//!
+//! **Never an old one.** With another ink or size of a cell everything kept
+//! is dropped, and nothing is asked of a session that has not been told yet:
+//! a room is empty rather than of another colour.
+
+use std::sync::Arc;
+
+use pathlamp_core::{Bitmap, CellPixels, Document, Edition, Ink, PictureLook, Session};
+use pathlamp_layout::{Drawing, DrawnId, PictureSize};
+use pathlamp_term::pictures::Picture;
+use pathlamp_term::query::Rgb;
+use pathlamp_term::{Background, CellSize};
+use pathlamp_theme::Color;
+
+use crate::view::{ViewState, view_state};
+
+/// The inks where the terminal does not tell the colour of its text, on a
+/// dark background and on a light one.
+const LIGHT_GREY: Ink = Ink {
+    red: 0xd0,
+    green: 0xd0,
+    blue: 0xd0,
+};
+const DARK_GREY: Ink = Ink {
+    red: 0x30,
+    green: 0x30,
+    blue: 0x30,
+};
+
+/// What of the client's terminal pictures are made for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct Terminal {
+    /// The size of a cell where pictures are shown.
+    pub(crate) cell: Option<CellSize>,
+    /// The colour of text without one, if it has told it.
+    pub(crate) foreground: Option<Rgb>,
+    pub(crate) background: Background,
+    /// Whether colours are drawn at all.
+    pub(crate) coloured: bool,
+}
+
+/// The picture there is of a formula of a document, as a test gives it.
+type Given = Arc<dyn Fn(&Document, &DrawnId) -> Option<Picture> + Send + Sync>;
+
+/// What a view knows of the pictures of formulas.
+#[derive(Default)]
+pub(crate) struct Formulas {
+    /// `None` while no client has told.
+    terminal: Option<Terminal>,
+    /// What the session makes them for, as it was told last.
+    told: Option<PictureLook>,
+    kept: Vec<Kept>,
+    given: Option<Given>,
+}
+
+/// The picture of a formula on the screen or near it.
+struct Kept {
+    /// The text the formula is in.
+    of: Edition,
+    id: DrawnId,
+    bitmap: Arc<Bitmap>,
+    picture: Picture,
+}
+
+/// A room in the layout, on the screen or near it.
+struct Near {
+    id: DrawnId,
+    size: PictureSize,
+    is_seen: bool,
+}
+
+fn size_of(bitmap: &Bitmap) -> PictureSize {
+    PictureSize {
+        cols: bitmap.cols,
+        rows: bitmap.rows,
+    }
+}
+
+impl ViewState {
+    /// Has the pictures be for `terminal` from now on.
+    pub(crate) fn set_terminal(&mut self, terminal: Terminal) {
+        self.formulas.terminal = Some(terminal);
+    }
+
+    /// Gives each formula of a document the picture that stands in its room,
+    /// where `of` has one, the same each time it is asked, in the place of
+    /// those that are drawn. The size of the room is the session's to say
+    /// (`Session::set_pictures`); the room of a formula without a picture is
+    /// empty. For the tests.
+    #[doc(hidden)]
+    pub fn set_pictures(
+        &mut self,
+        of: impl Fn(&Document, &DrawnId) -> Option<Picture> + Send + Sync + 'static,
+    ) {
+        self.formulas.given = Some(Arc::new(of));
+    }
+
+    /// The picture there is of the drawing `id` of the document in the
+    /// document area.
+    pub(crate) fn picture_of(&self, id: &DrawnId) -> Option<Picture> {
+        if let Some(given) = &self.formulas.given {
+            return given(&*self.area().document_shown()?, id);
+        }
+        let of = self.area().edition()?;
+        let mut kept = self.formulas.kept.iter();
+        let kept = kept.find(|kept| kept.of == of && kept.id == *id)?;
+        Some(kept.picture.clone())
+    }
+
+    /// What pictures are to be made for now; `None` when the terminal shows
+    /// none.
+    fn picture_look(&self) -> Option<PictureLook> {
+        let terminal = self.formulas.terminal?;
+        let CellSize { width, height } = terminal.cell?;
+        let ink = match self.theme.resolve("math.block").fg {
+            Some(Color::Rgb(red, green, blue)) if terminal.coloured => Ink { red, green, blue },
+            _ => match (terminal.foreground, terminal.background) {
+                (Some(Rgb { r, g, b }), _) => Ink {
+                    red: r,
+                    green: g,
+                    blue: b,
+                },
+                (None, Background::Dark) => LIGHT_GREY,
+                (None, Background::Light) => DARK_GREY,
+            },
+        };
+        Some(PictureLook {
+            cell: CellPixels { width, height },
+            ink,
+        })
+    }
+
+    /// The rooms with a row on the screen, or less than a screen above or
+    /// below it.
+    fn rooms_near(&self) -> Vec<Near> {
+        let area = self.area();
+        let rows = self.doc_rows().unwrap_or(0);
+        let screen = area.top..area.top + rows;
+        let first = area.top.saturating_sub(rows);
+        let lines = area.layout.lines.iter().enumerate();
+        let mut near: Vec<Near> = Vec::new();
+        for (index, line) in lines.skip(first).take(screen.end + rows - first) {
+            let Some(on) = &line.picture else {
+                continue;
+            };
+            let is_seen = screen.contains(&index);
+            // The rows of a room follow each other.
+            if let Some(last) = near.last_mut().filter(|last| last.id == on.of) {
+                last.is_seen |= is_seen;
+            } else if let Some(Drawing::Picture(size)) = area.options.drawings.get(&on.of) {
+                near.push(Near {
+                    id: on.of.clone(),
+                    size: *size,
+                    is_seen,
+                });
+            }
+        }
+        near
+    }
+}
+
+/// Tells the session what pictures are to be made for, before it is asked for
+/// drawings. Of another ink or size of a cell than before, or of none, no
+/// picture made before is shown.
+pub(crate) fn tell(session: &mut Session) {
+    let view = view_state(session);
+    let look = view.picture_look();
+    if view.formulas.told == look {
+        return;
+    }
+    view.formulas.told = look;
+    view.formulas.kept.clear();
+    session.show_pictures(look);
+}
+
+/// Takes the pictures for the next frame. The session is asked for those on
+/// the screen each time, since one that it did not have can come with no
+/// other change, and only for those, since it looks through all formulas for
+/// each. Where it has none, for a text that it has no more or because it does
+/// not keep them all, the one shown before stays. Those less than a screen
+/// away are kept, so that a scroll there and back sends nothing.
+pub(crate) fn refresh(session: &mut Session) {
+    let view = view_state(session);
+    let had = std::mem::take(&mut view.formulas.kept);
+    let look = view.picture_look();
+    // A session not told yet has only those for what was before.
+    let Some(look) = look.filter(|look| view.formulas.told == Some(*look)) else {
+        return;
+    };
+    let area = view.area();
+    let Some((document, of)) = area.document_shown().zip(area.edition()) else {
+        return;
+    };
+    let mut kept: Vec<Kept> = Vec::new();
+    for Near { id, size, is_seen } in view.rooms_near() {
+        let bitmap = is_seen.then(|| session.bitmap(&document, &id)).flatten();
+        let made = if let Some(bitmap) = bitmap {
+            // The same formula twice, or in the text before, or drawn again.
+            let same = had.iter().chain(&kept).find(|kept| kept.bitmap == bitmap);
+            let picture = same.map(|kept| kept.picture.clone());
+            Some((
+                picture.unwrap_or_else(|| new_picture(&bitmap, look.cell)),
+                bitmap,
+            ))
+        } else {
+            let is_it =
+                |kept: &&Kept| kept.of == of && kept.id == id && size_of(&kept.bitmap) == size;
+            let same = had.iter().find(is_it);
+            same.map(|kept| (kept.picture.clone(), Arc::clone(&kept.bitmap)))
+        };
+        if let Some((picture, bitmap)) = made {
+            kept.push(Kept {
+                of,
+                id,
+                bitmap,
+                picture,
+            });
+        }
+    }
+    view_state(session).formulas.kept = kept;
+}
+
+/// `bitmap`, made for cells of `cell`, as a picture the terminal has not had.
+fn new_picture(bitmap: &Bitmap, cell: CellPixels) -> Picture {
+    let pixels = |cells: u16, each: u16| u32::from(cells) * u32::from(each);
+    Picture::new(
+        bitmap.png.clone(),
+        pixels(bitmap.cols, cell.width),
+        pixels(bitmap.rows, cell.height),
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use pathlamp_term::ColorDepth;
+    use pathlamp_theme::Theme;
+
+    use super::*;
+
+    const TOLD: Rgb = Rgb { r: 1, g: 2, b: 3 };
+
+    /// The ink where a formula is of `class` and the terminal has told
+    /// [`TOLD`].
+    fn ink(class: &str, coloured: bool) -> Ink {
+        let theme = format!("[classes.\"math.block\"]\n{class}\n");
+        let mut view = ViewState::default();
+        view.set_theme(Theme::from_toml(&theme).unwrap());
+        view.set_terminal(Terminal {
+            cell: Some(CellSize {
+                width: 9,
+                height: 17,
+            }),
+            foreground: Some(TOLD),
+            background: Background::Dark,
+            coloured,
+        });
+        view.picture_look().unwrap().ink
+    }
+
+    const TOLD_INK: Ink = Ink {
+        red: 1,
+        green: 2,
+        blue: 3,
+    };
+
+    /// What it looks like the terminal decides, as with a name.
+    #[test]
+    fn a_colour_of_the_palette_is_the_terminals_own_ink() {
+        assert_eq!(ink("fg = \"indexed:208\"", true), TOLD_INK);
+    }
+
+    #[test]
+    fn without_colours_the_ink_is_the_terminals_own() {
+        let rgb = Ink {
+            red: 0x40,
+            green: 0x50,
+            blue: 0x60,
+        };
+        assert_eq!(ink("fg = \"#405060\"", true), rgb);
+        assert_eq!(ink("fg = \"#405060\"", false), TOLD_INK);
+        let caps = pathlamp_term::detect(&|_| None, &Default::default()).caps;
+        let client = crate::Client::new_virtual(pathlamp_term::Caps {
+            color: ColorDepth::None,
+            ..caps
+        });
+        assert!(!client.picture_terminal().coloured);
+    }
+}
+
+#[cfg(all(test, feature = "pictures"))]
+mod kept {
+    use std::path::PathBuf;
+
+    use pathlamp_layout::Glyphs;
+    use pathlamp_term::{Caps, Images, detect};
+    use serde_json::{Value, json};
+
+    use super::*;
+    use crate::view::{render, render_screen};
+    use crate::{Client, Event, EventLoop, Size, Viewing};
+
+    const SIZE: Size = Size {
+        width: 80,
+        height: 12,
+    };
+
+    struct Viewer {
+        view: EventLoop,
+        path: PathBuf,
+        _dir: tempfile::TempDir,
+    }
+
+    fn caps(height: u16) -> Caps {
+        let cell = CellSize { width: 9, height };
+        Caps {
+            images: Images::Kitty,
+            cell_size: Some(cell),
+            ..detect(&|_| None, &Default::default()).caps
+        }
+    }
+
+    /// `count` different formulas, each after a paragraph.
+    fn many(count: usize) -> String {
+        let one = |n| format!("Above{n}.\n\n$$\n\\frac{{a_{{{n}}}}}{{b}}\n$$\n\n");
+        (1..=count).map(one).collect()
+    }
+
+    impl Viewer {
+        /// A viewer of `text` that has drawn all it draws.
+        fn new(text: &str) -> Viewer {
+            let dir = tempfile::tempdir().unwrap();
+            std::fs::create_dir(dir.path().join(".git")).unwrap();
+            let path = dir.path().canonicalize().unwrap().join("doc.md");
+            std::fs::write(&path, text).unwrap();
+            let mut session = Session::with_extensions(&[crate::register]);
+            session.set_cache_dir(None);
+            let client = Client::new_virtual(caps(17));
+            let mut view = EventLoop::new(session, client, SIZE);
+            view.open(path.to_str().unwrap(), Glyphs::Unicode).unwrap();
+            view.draw().unwrap();
+            let mut viewer = Viewer {
+                view,
+                path,
+                _dir: dir,
+            };
+            viewer.settle();
+            viewer
+        }
+
+        fn settle(&mut self) {
+            let mut quiet = 0;
+            while quiet < 2 {
+                let jobs = self.view.session_mut().jobs_as_known();
+                let runs = |state: &_| *state == pathlamp_core::jobs::State::Running;
+                if jobs.iter().any(|(.., state)| runs(state)) {
+                    self.view.turn().unwrap();
+                    quiet = 0;
+                } else {
+                    self.run("view.info", json!({}));
+                    quiet += 1;
+                }
+            }
+        }
+
+        #[track_caller]
+        fn run(&mut self, method: &str, params: Value) {
+            let (reply, answer) = std::sync::mpsc::channel();
+            let command = Event::Command {
+                method: method.into(),
+                params,
+                reply: Some(reply),
+            };
+            self.view.sender().send(command).unwrap();
+            self.view.turn().unwrap();
+            answer.recv().unwrap().unwrap();
+        }
+
+        fn size(&mut self) -> Size {
+            self.view.view_mut().size().unwrap()
+        }
+
+        fn shown(&mut self) -> Vec<Picture> {
+            let size = self.size();
+            let screen = render_screen(self.view.view_mut(), size);
+            let shown = screen.pictures().iter();
+            shown.map(|one| one.picture.clone()).collect()
+        }
+
+        fn has_source(&mut self) -> bool {
+            let size = self.size();
+            let buffer = render(self.view.view_mut(), size);
+            let text: String = buffer.content.iter().map(|cell| cell.symbol()).collect();
+            text.contains("frac")
+        }
+
+        /// How many formulas on the screen have a room and no picture.
+        fn empty_rooms(&mut self) -> usize {
+            let size = self.size();
+            render_screen(self.view.view_mut(), size);
+            let view = self.view.view_mut();
+            let mut rooms = view.rooms_near();
+            rooms.retain(|room| room.is_seen && view.picture_of(&room.id).is_none());
+            rooms.len()
+        }
+
+        /// The first row of the document area.
+        fn top_row(&mut self) -> String {
+            let area = self.view.view_mut().area();
+            let runs = area.layout.lines[area.top].runs.iter();
+            runs.map(|run| run.text.as_str()).collect()
+        }
+
+        /// The document becomes `text` while the directory pane has the
+        /// focus, so the old text stays.
+        fn reload_beside_a_pane(&mut self, text: &str) {
+            self.run("pane.focus", json!({"name": "dir"}));
+            self.reload(text);
+        }
+
+        fn reload(&mut self, text: &str) {
+            std::fs::write(&self.path, text).unwrap();
+            let path = self.path.clone();
+            self.run("doc.reload", json!({"path": path}));
+            self.settle();
+        }
+    }
+
+    #[test]
+    fn a_picture_stays_while_the_session_does_not_have_it() {
+        let mut viewer = Viewer::new(&many(3));
+        let shown = viewer.shown();
+        assert!(!shown.is_empty());
+        viewer.view.session_mut().withhold_bitmaps(true);
+        viewer.run("view.redraw", json!({}));
+        assert_eq!(viewer.shown(), shown);
+    }
+
+    #[test]
+    fn the_old_text_beside_a_pane_keeps_its_pictures() {
+        let mut viewer = Viewer::new(&many(3));
+        viewer.run("pane.toggle", json!({"name": "dir"}));
+        let shown = viewer.shown();
+        assert!(!shown.is_empty());
+        viewer.reload_beside_a_pane("gone\n");
+        assert_eq!(viewer.shown(), shown);
+        viewer.run("pane.focus", json!({"name": "document"}));
+        assert_eq!(viewer.shown(), []);
+    }
+
+    /// The session draws no formula of a text it has no more, so an empty
+    /// room would stay empty.
+    #[test]
+    fn the_old_text_beside_a_pane_shows_its_source_for_another_cell_size() {
+        let mut viewer = Viewer::new(&many(3));
+        viewer.run("pane.toggle", json!({"name": "dir"}));
+        viewer.reload_beside_a_pane("gone\n");
+        assert!(!viewer.has_source(), "the premise");
+        let client = viewer.view.front_end_mut();
+        client.set_virtual_terminal(caps(20), None);
+        viewer.run("view.redraw", json!({}));
+        assert_eq!(viewer.shown(), []);
+        assert!(viewer.has_source());
+    }
+
+    /// The window is made higher: there is no picture of the formulas that
+    /// were far below, and none will come. The text on the screen stays.
+    #[test]
+    fn the_old_text_beside_a_pane_has_no_empty_room_in_a_higher_window() {
+        let mut viewer = Viewer::new(&many(30));
+        viewer.run("view.goto", json!({"target": "line", "value": 61}));
+        viewer.run("pane.toggle", json!({"name": "dir"}));
+        viewer.settle();
+        let (top, shown) = (viewer.top_row(), viewer.shown());
+        assert!(!shown.is_empty());
+        viewer.reload_beside_a_pane("gone\n");
+        assert_eq!((viewer.top_row(), viewer.shown()), (top.clone(), shown));
+        viewer.run("view.resize", json!({"width": 80, "height": 50}));
+        viewer.settle();
+        assert_eq!(viewer.empty_rooms(), 0);
+        assert!(viewer.has_source());
+        assert_eq!(viewer.top_row(), top);
+    }
+
+    /// The text is another one before a picture of it was on the screen.
+    #[test]
+    fn the_old_text_beside_a_pane_shows_its_source_if_no_picture_came() {
+        let mut viewer = Viewer::new("nothing\n");
+        viewer.run("pane.toggle", json!({"name": "dir"}));
+        viewer.run("pane.focus", json!({"name": "document"}));
+        viewer.view.session_mut().withhold_bitmaps(true);
+        viewer.reload(&many(3));
+        assert!(viewer.empty_rooms() > 0, "the premise");
+        viewer.reload_beside_a_pane("gone\n");
+        assert_eq!(viewer.empty_rooms(), 0);
+        assert!(viewer.has_source());
+    }
+
+    /// The terminal answers after the turn has asked for drawings and before
+    /// the frame: that frame shows no picture made for what was before.
+    #[test]
+    fn an_answer_just_before_a_frame_leaves_no_picture_of_another_ink() {
+        let mut viewer = Viewer::new(&many(3));
+        let before = viewer.shown();
+        assert!(!before.is_empty());
+        let client = viewer.view.front_end_mut();
+        client.set_virtual_terminal(caps(17), Some(Rgb { r: 1, g: 2, b: 3 }));
+        viewer.view.draw().unwrap();
+        assert_eq!(viewer.shown(), []);
+        viewer.run("view.redraw", json!({}));
+        viewer.settle();
+        let after = viewer.shown();
+        assert_eq!(after.len(), before.len());
+        assert!(after.iter().all(|picture| !before.contains(picture)));
+    }
+
+    /// The two formulas, which are as large, change places, so there are rooms
+    /// for them at once; the session does not have the pictures.
+    #[test]
+    fn a_new_text_does_not_get_the_pictures_of_the_one_before() {
+        let mut viewer = Viewer::new("$$\na\n$$\n\n$$\nc\n$$\n");
+        assert_eq!(viewer.shown().len(), 2);
+        viewer.view.session_mut().withhold_bitmaps(true);
+        viewer.reload("$$\nc\n$$\n\n$$\na\n$$\n");
+        assert_eq!(viewer.empty_rooms(), 2);
+        assert_eq!(viewer.shown(), []);
+    }
+
+    #[test]
+    fn no_more_is_kept_than_the_screen_and_one_each_way() {
+        let mut viewer = Viewer::new(&many(60));
+        for _ in 0..20 {
+            viewer.run("view.scroll", json!({"unit": "page", "count": 1}));
+            let view = viewer.view.view_mut();
+            let near: Vec<DrawnId> = view.rooms_near().into_iter().map(|near| near.id).collect();
+            let kept = &view.formulas.kept;
+            assert!(!kept.is_empty());
+            // Ten rows a screen, and each formula has at least four.
+            assert!(kept.len() <= 9, "{}", kept.len());
+            assert!(kept.iter().all(|kept| near.contains(&kept.id)));
+        }
+    }
+}

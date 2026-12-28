@@ -17,10 +17,10 @@ const TIMEOUT: Duration = Duration::from_secs(10);
 const SIZE: Size = Size { cols: 80, rows: 24 };
 
 /// What the viewer sends just before its first frame begins with DA2,
-/// XTVERSION, the kitty keyboard flags, DECRQM 2026 and the background
-/// colour (OSC 11). What it asks about pictures comes after them, and
+/// XTVERSION, the kitty keyboard flags, DECRQM 2026, the background
+/// colour (OSC 11) and that of the text (OSC 10). What it asks about pictures comes after them, and
 /// DA1 ([`FENCE`]) last.
-const BATCH: &[u8] = b"\x1b[>c\x1b[>0q\x1b[?u\x1b[?2026$p\x1b]11;?\x1b\\";
+const BATCH: &[u8] = b"\x1b[>c\x1b[>0q\x1b[?u\x1b[?2026$p\x1b]11;?\x1b\\\x1b]10;?\x1b\\";
 
 /// DA1, the end of the batch.
 const FENCE: &[u8] = b"\x1b[c";
@@ -31,8 +31,9 @@ const DA1: &[u8] = b"\x1b[?62;52c";
 const DA2: &[u8] = b"\x1b[>1;4000;29c";
 const VERSION: &[u8] = b"\x1bP>|kitty(0.35.2)\x1b\\";
 const SYNC: &[u8] = b"\x1b[?2026;2$y";
-const DARK_BACKGROUND: &[u8] = b"\x1b]11;rgb:1e1e/1e1e/2e2e\x1b\\";
-const LIGHT_BACKGROUND: &[u8] = b"\x1b]11;rgb:efef/f1f1/f5f5\x1b\\";
+/// The colours of the background and of the text.
+const DARK_BACKGROUND: &[u8] = b"\x1b]11;rgb:1e1e/1e1e/2e2e\x1b\\\x1b]10;rgb:cdcd/d6d6/f4f4\x1b\\";
+const LIGHT_BACKGROUND: &[u8] = b"\x1b]11;rgb:efef/f1f1/f5f5\x1b\\\x1b]10;rgb:cdcd/d6d6/f4f4\x1b\\";
 
 /// How a graphics query begins, and every other graphics sequence.
 const GRAPHICS: &[u8] = b"\x1b_G";

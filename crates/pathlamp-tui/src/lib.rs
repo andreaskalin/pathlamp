@@ -54,6 +54,8 @@
 //! * `resize`: `view.resize`, the virtual client's size.
 //! * `results`: the results of a project search: the status line while
 //!   it runs.
+//! * `formulas`: the pictures of formulas: what they are made for, and
+//!   those kept for the screen and near it.
 //! * `rooms`: the rooms of a document's pictures, and what is cut out of
 //!   them.
 //! * [`screen`]: a rendered screen, the cells, the link of each and the
@@ -81,6 +83,7 @@ mod failed_jobs;
 mod far_hit;
 mod following;
 mod format;
+mod formulas;
 pub mod front_end;
 mod gutter;
 mod held;
