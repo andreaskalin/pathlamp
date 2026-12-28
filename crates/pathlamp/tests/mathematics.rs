@@ -249,14 +249,16 @@ fn assert_ink(terminal: &Terminal, ink: Ink) {
     }
 }
 
-/// The source of both is on the screen, and no picture was sent.
+/// The source of both comes on the screen, whose frame may come in parts,
+/// and no picture was sent.
 #[track_caller]
 fn assert_source(harness: &Harness) {
-    let screen = harness.screen();
-    let rows = screen.rows();
-    for tex in [FIRST, SECOND] {
-        assert!(rows.iter().any(|row| row.contains(tex)), "{screen}");
-    }
+    let both = |screen: &Screen| {
+        let rows = screen.rows();
+        let shown = |tex: &str| rows.iter().any(|row| row.contains(tex));
+        shown(FIRST) && shown(SECOND)
+    };
+    harness.wait_for(both, TIMEOUT).unwrap();
     assert_eq!(read(&harness.output()).transfers(), 0);
 }
 
