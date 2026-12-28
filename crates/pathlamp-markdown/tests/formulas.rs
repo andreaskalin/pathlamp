@@ -434,3 +434,39 @@ fn an_empty_line_ends_a_formula() {
     let tex: Vec<_> = formulas.iter().map(|f| f.tex.as_str()).collect();
     assert_eq!(tex, ["z"]);
 }
+
+/// The parser reads a NUL as a blank, also before and between the marks of
+/// quotes.
+#[test]
+fn a_nul_among_the_marks_before_a_line_is_not_in_the_fence() {
+    for (first, others, line) in [
+        ("> ", "\0> ", "x"),
+        ("> ", ">\0", "x"),
+        ("> > ", ">\0> ", "x"),
+        ("> > ", "\0>\0>\0", "x"),
+        ("- > ", " \0> ", "x"),
+        ("- > ", "\0\0\0>\0", "x"),
+        ("> - ", ">\0\0\0", "x"),
+        // One in the text is as it is written.
+        ("> ", "\0> ", "x\0y"),
+        ("> ", "\0> ", "\0x"),
+    ] {
+        for end in ["\n", "\r\n"] {
+            let start = format!("{first}```math{end}{others}");
+            let md = format!("{start}{line}{end}{others}```{end}");
+            let formulas = found(&doc(&md).blocks);
+            let [formula] = &formulas[..] else {
+                panic!("one formula in {md:?}");
+            };
+            assert_eq!(formula.tex, line.replace('\0', " "), "{md:?}");
+            let leaves = formula.leaves.iter();
+            let texts = leaves.filter(|leaf| leaf.kind != SpanKind::Break);
+            let texts: Vec<_> = texts
+                .map(|leaf| (leaf.source.start.offset, leaf.text.as_str()))
+                .collect();
+            let last = md.len() - end.len() - "```".len();
+            let expected = [(first.len(), "```math"), (start.len(), line), (last, "```")];
+            assert_eq!(texts, expected, "{md:?}");
+        }
+    }
+}
