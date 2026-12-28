@@ -112,8 +112,9 @@ impl ViewState {
     }
 
     /// The picture there is of the drawing `id` of the document in the
-    /// document area.
-    pub(crate) fn picture_of(&self, id: &DrawnId) -> Option<Picture> {
+    /// document area. Public for a test that times it.
+    #[doc(hidden)]
+    pub fn picture_of(&self, id: &DrawnId) -> Option<Picture> {
         if let Some(given) = &self.formulas.given {
             return given(&*self.area().document_shown()?, id);
         }
@@ -194,7 +195,9 @@ pub(crate) fn tell(session: &mut Session) {
 /// other change. Where it has none, for a text that it has no more or because
 /// it does not keep them all, the one shown before stays. Those less than a
 /// screen away are kept, so that a scroll there and back sends nothing.
-pub(crate) fn refresh(session: &mut Session) {
+/// Public for a test that times it.
+#[doc(hidden)]
+pub fn refresh(session: &mut Session) {
     let view = view_state(session);
     let had = std::mem::take(&mut view.formulas.kept);
     let look = view.picture_look();
