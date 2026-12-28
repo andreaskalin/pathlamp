@@ -286,6 +286,47 @@ fn a_reload_in_the_cursor_mode_beside_a_blank_line_names_one_line() {
     }
 }
 
+fn step(view: &mut EventLoop, count: i64) {
+    ok(
+        view,
+        "view.scroll",
+        json!({ "unit": "line", "count": count }),
+    );
+}
+
+/// The match last gone to is on the blank line below the rule, or in the
+/// header above it.
+#[test]
+fn the_cursor_mode_turned_on_on_the_rule_stays_there() {
+    for (name, text) in [
+        ("doc.csv", "h1,h2\n\na,b\nc,d\n"),
+        ("doc.md", "|h1|h2|\n|-|-|\n|a|b|\n"),
+    ] {
+        for pattern in ["^$", "h2", "h1", "-"] {
+            for height in [12, 3] {
+                let (mut view, _tmp) = selecting(text, name, 40, height);
+                let search = json!({ "pattern": pattern, "mode": "regex" });
+                if dispatch(&mut view, "search.start", search).is_ok() {
+                    ok(&mut view, "search.accept", json!({}));
+                }
+                goto(&mut view, 1);
+                step(&mut view, 1);
+                let what = format!("{name} {pattern} height {height}");
+                let row = |view: &mut EventLoop| {
+                    let index = ok(view, "view.cursor", json!({}))["index"].clone();
+                    (index, info(view)["top"].clone())
+                };
+                let rule = row(&mut view);
+                assert_eq!(rule.0, 1, "{what}: the premise");
+                column_on(&mut view);
+                assert_eq!(row(&mut view), rule, "{what}");
+                column_off(&mut view);
+                assert_eq!(row(&mut view), rule, "{what}: off again");
+            }
+        }
+    }
+}
+
 /// Text of paragraphs that wrap, code, tables and blank lines.
 fn blocks() -> impl Strategy<Value = String> {
     let block = prop_oneof![
