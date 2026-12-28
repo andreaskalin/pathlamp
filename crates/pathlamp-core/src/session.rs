@@ -805,8 +805,8 @@ impl Session {
     /// The after-steps that end a turn, whatever started it: the
     /// follow-ups of the jobs whose results are in run, the links asked
     /// for while a job looked at an older text are looked for if it ended
-    /// without a result, the change
-    /// feed publishes the changes its watcher queued, the documents
+    /// without a result, the change feed publishes the changes its watcher
+    /// queued, the documents
     /// entered are published, the hooks of the events published run, the
     /// results documents grow, and the open files get their change marks
     /// asked for (`git.marks`). Then the watch follows the open

@@ -2362,7 +2362,8 @@ mod tests {
 
     /// One detection job per document at a time: a document of a new
     /// revision is not detected again while its job runs, and is, asked
-    /// for meanwhile or later, once that job is done. Closing a document cancels its own job only.
+    /// for meanwhile or later, once that job is done. Closing a document
+    /// cancels its own job only.
     #[test]
     fn a_new_revision_starts_a_job_only_when_the_documents_job_is_done() {
         use std::sync::mpsc;
