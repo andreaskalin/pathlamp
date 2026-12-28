@@ -284,3 +284,8 @@ From an external review (Codex, 2026-10-06).
   their source there, while the table shows them drawn. The layout can place them already;
   the viewer's record view has to ask for them and to place, select and
   search them.
+* **A reload of a very large markdown file holds the loop** (measured 2026-12-28 for
+  many-formulas-stop-nothing). 1 MB with 170,000 formulas takes 650 to
+  1,190 ms on the loop with `view.draw` off, so it is parsing and
+  layout and not the drawings. To measure with ordinary markdown of 1 to
+  10 MB first, and then to do in a job what can be done there.
