@@ -49,7 +49,8 @@ history, `main` merged in, `red` and full `ci`, merge, "Verified" paragraph, pus
   * Merged 12-28 (1273c877, `ci` 13,931 passed) and not pushed yet: click-keeps-the-view, undrawn-match-in-a-tall-row, links-after-a-reload-while-looked-for, outline-after-a-reload-while-parsed.
     The last two go to the daily opus review.
   * github-run-is-green: 52295386138 (051338d8) ended with linux-musl (new-pipe-known-under-musl) and, on both Macs, two tests: one mended in `rel5-musl-pipe`; open is
-    the command that stands still after `q` (its test tells more in the next run). 52301517915 the same; its Intel Mac still runs. A new run after the next push.
+    the command that stands still after `q` (its test tells more in the next run). 52301517915 the same two, and once on its Intel Mac
+    `sighup_ends_a_viewer_whose_terminal_takes_nothing` (over 8 s; its test tells more now too). A new run after the next push.
   * A mutation test of pathlamp-term, stopped now, in `mutants`: `untracked/mutants-2026-12-27-term/run.sh`, 14 parts, `progress.txt`; make a file
     `stop` there before a `ci` or a series of `red`, wait for the part to end, and start it again after.
   * No report from an agent? See `git log` and `git status` in its worktree, and start a new one on the story file.

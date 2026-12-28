@@ -33,6 +33,8 @@ so that a red job means a new fault.
 * **Run 52295386138** (051338d8, 2026-12-28): linux-glibc, linux-arm64, linux-no-tree-sitter and windows pass; linux-musl failed in one test, a fault of the product under musl: story new-pipe-known-under-musl. macos-arm64 never got a machine; the scheduled run 52301517915 has one.
   On both Macs the same two tests failed: `the_current_document_without_links_found_is_the_one_held` counted the 64 bytes of a lock that macOS allocates when it is first taken (mended, 74cf3b9a), and `q_ends_the_viewer_and_the_pipe_of_a_command_that_never_ends`: the command does not go on, it stands still (5 rounds, and 5 at the end; 7 and 7).
   The harness hides it on Linux, where it waits until nobody holds the terminal. The test now tells the step and the state of the processes.
+* **Run 52301517915** (the same commit, scheduled) ended with only the two Macs failing: the same two tests, and on the Intel Mac once `sighup_ends_a_viewer_whose_terminal_takes_nothing` in `crates/pathlamp/tests/stuck_terminal.rs`: the viewer ran on after 8 s, where it gives the terminal up after 1.5 s. It passed there in the run before.
+  Slow or held up is not known; the test now tells the state of the process, whether the socket file is gone, and whether it ends once the terminal reads again.
 
 ## Acceptance criteria
 
