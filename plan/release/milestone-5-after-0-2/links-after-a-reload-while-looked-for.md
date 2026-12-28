@@ -20,5 +20,5 @@ so that I can follow them without opening the file again.
 
 ## Execution notes
 
-* **Crates:** pathlamp-core, perhaps pathlamp-tui. **Split roles** (P100). After document-shared-with-the-view.
+* **Crates:** pathlamp-core, perhaps pathlamp-tui. **Split roles** (P100). After document-shared-with-the-view (merged).
 * **Points:** 2. **Model:** sonnet (writer), opus (implementer).
