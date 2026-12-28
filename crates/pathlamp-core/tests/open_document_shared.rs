@@ -151,3 +151,81 @@ fn what_is_told_of_a_table_copies_nothing() {
         assert!(20 * bytes < copy, "{method}: {bytes} bytes, a copy {copy}");
     }
 }
+
+/// With links that a job wove in it is the one that the job made.
+#[test]
+fn the_current_document_with_links_woven_in_is_the_one_the_job_made() {
+    let project = project(true);
+    let session = with_links_woven_in(&project);
+    let copy = copy_of(&session);
+    let (shown, bytes) = allocated(|| session.current_document().unwrap());
+    assert_eq!(shown.links().count(), 1);
+    let woven = session.current_woven().unwrap();
+    assert!(
+        std::ptr::eq(&*shown, &*woven),
+        "another document, made with {bytes} bytes, {:.2} copies",
+        bytes as f64 / copy as f64
+    );
+}
+
+/// Commands that answer from an open document, and the two jobs that read
+/// one; each allocated a copy or more.
+#[test]
+fn what_reads_an_open_document_does_not_copy_it() {
+    type Read = fn(&mut Session, &Project, &str);
+    let reads: [(&str, &str, Read); 11] = [
+        ("doc.open again", "table.csv", |s, _, path| {
+            call(s, "doc.open", json!({ "path": path }));
+        }),
+        ("doc.outline path", "table.csv", |s, _, path| {
+            call(s, "doc.outline", json!({ "path": path }));
+        }),
+        ("sym.outline path", "table.csv", |s, _, path| {
+            call(s, "sym.outline", json!({ "path": path }));
+        }),
+        ("nav.goto path", "table.csv", |s, _, path| {
+            call(s, "nav.goto", json!({"path": path, "line": 9}));
+        }),
+        ("away and nav.back", "table.csv", |s, project, _| {
+            call(s, "doc.open", json!({"path": project.path("small.txt")}));
+            call(s, "nav.back", json!({}));
+        }),
+        ("mark.set, mark.jump", "table.csv", |s, _, _| {
+            call(s, "mark.set", json!({"name": "a"}));
+            call(s, "mark.jump", json!({"name": "a"}));
+        }),
+        ("the highlighting job", "table.csv", |s, _, _| {
+            s.highlight(None, None).unwrap();
+        }),
+        ("doc.outline", "notes.md", |s, _, _| {
+            let outline = call(s, "doc.outline", json!({}));
+            assert_eq!(outline["headings"].as_array().unwrap().len(), 1);
+        }),
+        ("doc.outline path", "notes.md", |s, _, path| {
+            let outline = call(s, "doc.outline", json!({ "path": path }));
+            assert_eq!(outline["headings"].as_array().unwrap().len(), 1);
+        }),
+        ("doc.links, which starts the job", "notes.md", |s, _, _| {
+            assert_eq!(call(s, "doc.links", json!({}))["complete"], false);
+        }),
+        ("doc.draw", "notes.md", |s, _, _| {
+            call(s, "doc.draw", json!({"block": "b2"}));
+        }),
+    ];
+    let project = project(false);
+    let mut copying = Vec::new();
+    for (what, name, read) in reads {
+        let mut session = Session::new();
+        let _woken = woken(&mut session);
+        let path = project.path(name);
+        call(&mut session, "doc.open", json!({ "path": path }));
+        let copy = copy_of(&session);
+        let ((), bytes) = allocated(|| read(&mut session, &project, &path));
+        let said = format!("{what} ({name}): {:.2} copies", bytes as f64 / copy as f64);
+        println!("{said}");
+        if 2 * bytes > copy {
+            copying.push(said);
+        }
+    }
+    assert!(copying.is_empty(), "half a copy or more: {copying:#?}");
+}
