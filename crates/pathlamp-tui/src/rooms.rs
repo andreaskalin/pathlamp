@@ -16,8 +16,8 @@
 //!
 //! A picture within a line of text ([`crate::inline_pictures`]) has cells here
 //! as well, with a mark of their own ([`is_in_line`]): it has no blank column
-//! beside it, so a selection and the cursor underline its cells, and that is
-//! left on the blanks.
+//! beside it, so a selection, the cursor and the focus of its link underline
+//! its cells ([`underline`]), and that is left on the blanks.
 
 use std::ops::Range;
 
@@ -42,6 +42,17 @@ const MARK_IN_LINE: &str = "\u{81}";
 /// it.
 pub(crate) fn is_in_line(cell: &Cell) -> bool {
     cell.symbol() == MARK_IN_LINE
+}
+
+/// Underlines the cells of pictures within a line among the cells `columns` of
+/// row `y`.
+pub(crate) fn underline(buffer: &mut Buffer, y: u16, columns: Range<u16>) {
+    for x in columns {
+        let cell = &mut buffer[(x, y)];
+        if is_in_line(cell) {
+            cell.modifier.insert(Modifier::UNDERLINED);
+        }
+    }
 }
 
 /// Whether `cell` is of a room, and nothing was drawn over it.
