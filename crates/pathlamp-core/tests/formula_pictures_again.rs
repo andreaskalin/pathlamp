@@ -127,7 +127,9 @@ fn a_picture_that_is_there_is_shown_though_a_job_of_its_formula_was_cancelled() 
     }
     client.on_screen = ids(1..=1);
     assert_eq!(ask(&mut client), (sizes, true));
-    client.wait();
+    while client.running() > 0 {
+        client.wait();
+    }
     client.finish();
     client.assert_right();
 }
