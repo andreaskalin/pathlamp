@@ -788,6 +788,27 @@ fn a_send_over_its_real_ten_seconds_in_the_paste_deletes_the_buffer_once() {
     assert_the_buffer_was_deleted_once(&scratch);
 }
 
+/// tmux may have made the buffer before something ended the call.
+#[test]
+fn a_load_that_a_signal_ended_is_followed_by_one_delete_of_the_buffer() {
+    let scratch = Scratch::new();
+    scratch.stub("tmux", "if [ \"$1\" = load-buffer ]; then kill -9 $$; fi");
+    let _server = Server::start(&scratch);
+    scratch.pane("tmux", "%3");
+    let result = scratch.send("user.send_tmux", "body");
+    assert_eq!(result["exit"], Value::Null, "{result}");
+    std::thread::sleep(Duration::from_millis(500));
+    let calls: Vec<_> = scratch.seen().into_iter().map(|seen| seen.argv).collect();
+    let name = calls[0][3].clone();
+    assert_eq!(
+        calls,
+        [
+            argv(&["tmux", "load-buffer", "-b", &name, "-"]),
+            argv(&["tmux", "delete-buffer", "-b", &name]),
+        ]
+    );
+}
+
 #[test]
 fn a_delete_buffer_that_hangs_after_a_stopped_send_is_ended_by_a_limit_of_its_own() {
     let scratch = Scratch::new();
