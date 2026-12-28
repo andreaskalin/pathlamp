@@ -11,6 +11,8 @@
 //!   the rows.
 //! * `far_down`: what a window far below the header shows and says of it.
 //! * `far_right`: the far columns of a table of 250.
+//! * `kept`: blocks of every kind, small tables among them, whose lines a
+//!   window keeps when it slides.
 //! * `many_columns`: how many bytes are laid out and held where rows are long.
 //! * `placed_once`: that a motion of the cursor places the window once.
 //! * `rows_without_text`: the line a motion goes on from in such a run.
@@ -23,6 +25,7 @@ mod counted;
 mod far_down;
 mod far_right;
 mod files;
+mod kept;
 mod many_columns;
 mod placed_once;
 mod property;

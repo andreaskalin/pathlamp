@@ -189,12 +189,12 @@ fn of_pieces_that_start_at_one_offset_the_last_is_found() {
     assert_eq!(pieces.of_offset(&d, end - 1), 1);
     all_offsets(&d, &pieces);
     // Their lines are told apart by their rows, when a window reuses them.
-    let lay = |window: Range<usize>, previous: Option<(&Layout, Range<usize>)>| {
+    let lay = |window: Range<usize>, previous: Option<(Layout, Range<usize>)>| {
         layout_pieces(&d, &pieces, WIDTH, &options(), GLYPHS, window, previous)
     };
     let previous = lay(1..4, None);
     for window in [2..3, 3..5, 0..5] {
-        let laid = lay(window.clone(), Some((&previous, 1..4)));
+        let laid = lay(window.clone(), Some((previous.clone(), 1..4)));
         assert_eq!(laid, lay(window.clone(), None), "{window:?}");
     }
 }
@@ -224,19 +224,19 @@ fn a_window_in_the_middle_of_a_table_has_its_entry_once() {
     let pieces = cut(&d);
     let of_table = pieces.of_block(0);
     assert_eq!(of_table.len(), 9, "the pieces of the first table");
-    let lay = |window: Range<usize>, previous: Option<(&Layout, Range<usize>)>| {
+    let lay = |window: Range<usize>, previous: Option<(Layout, Range<usize>)>| {
         layout_pieces(&d, &pieces, WIDTH, &options(), GLYPHS, window, previous)
     };
     let middle = lay(4..6, None);
     assert_eq!(middle.tables, full.tables[..1]);
     for (before, window) in [(4..6, 5..7), (4..6, 4..5), (0..2, 1..9), (0..5, 6..8)] {
         let previous = lay(before.clone(), None);
-        let laid = lay(window.clone(), Some((&previous, before.clone())));
+        let laid = lay(window.clone(), Some((previous, before.clone())));
         assert_eq!(laid.tables, full.tables[..1], "{window:?} after {before:?}");
         assert_eq!(laid, lay(window, None));
     }
     // With the start of the table under it, both.
-    assert_eq!(lay(8..10, Some((&middle, 4..6))).tables, full.tables);
+    assert_eq!(lay(8..10, Some((middle, 4..6))).tables, full.tables);
 }
 
 /// The pieces of a cut table are good for lines that are wrapped and not,
