@@ -44,7 +44,8 @@ history, `main` merged in, `red` and full `ci`, merge, "Verified" paragraph, pus
   (after 0.2.0; **new findings go there**) and term 6 (platforms) open.
 * **In progress, worktrees in `../pathlamp-wt/`:**
   * `musl-pipe` (branch `rel5-musl-pipe`, new-pipe-known-under-musl): implemented and read; full `ci` with `rel5-pane-click`, then merge and push `main`. It also holds two mends of tests for the Macs (74cf3b9a).
-  * `pane-click` (branch `rel5-pane-click`, pane-click-keeps-its-listing): the test writer. Then kept-lines-are-moved. `rel5-batch7` is merged, used to search for two rare test failures, then removed.
+  * `pane-click` (branch `rel5-pane-click`, pane-click-keeps-its-listing): the test writer.
+  * `kept-lines` (branch `rel5-kept-lines`, kept-lines-are-moved): measured, worth doing; the test writer.
   * Merged 12-28 (1273c877, `ci` 13,931 passed) and not pushed yet: click-keeps-the-view, undrawn-match-in-a-tall-row, links-after-a-reload-while-looked-for, outline-after-a-reload-while-parsed.
     The last two go to the daily opus review.
   * github-run-is-green: its mends are on `main`. Two runs on 051338d8: 52295386138 (its macos-arm64 never got a machine) and the scheduled
@@ -52,7 +53,7 @@ history, `main` merged in, `red` and full `ci`, merge, "Verified" paragraph, pus
   * A mutation test of pathlamp-term, stopped now, in `mutants`: `untracked/mutants-2026-12-27-term/run.sh`, 14 parts, `progress.txt`; make a file
     `stop` there before a `ci` or a series of `red`, wait for the part to end, and start it again after.
   * No report from an agent? See `git log` and `git status` in its worktree, and start a new one on the story file.
-* **Ready to do, release 5:** kept-lines-are-moved (settled; measure first), long-list-measured,
+* **Ready to do, release 5:** long-list-measured,
   blank-past-column-65535 (probably mended by wrap-off-in-results: test it),
   back-to-the-row-in-a-changed-file,
   lower-screen-keeps-cursor,
