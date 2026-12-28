@@ -61,6 +61,8 @@ pub struct SearchTrail {
     /// Where that match starts in the text its document has now, wherever in
     /// it the reader has gone since. Without `led` it says nothing.
     pub led_to: usize,
+    /// Where it ends.
+    pub led_end: usize,
 }
 
 /// The kind of the error of a command that was put back; it reaches no
@@ -217,10 +219,12 @@ impl Open {
         self.set_search(search);
     }
 
-    /// A search has moved the location, last, to a match.
-    pub(crate) fn led_to_match(&mut self) {
+    /// A search has moved the location, last, to a match, which ends at the
+    /// offset `end`.
+    pub(crate) fn led_to_match(&mut self, end: usize) {
         self.trail.led = Some(self.moved);
         self.trail.led_to = self.location().map_or(0, |location| location.pos.offset);
+        self.trail.led_end = end;
     }
 
     /// Moves the cursor to where the search in progress is, as if its pattern

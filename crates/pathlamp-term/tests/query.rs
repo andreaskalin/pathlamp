@@ -42,7 +42,7 @@ fn the_batch_is_every_query_at_once_with_da1_last_as_the_fence() {
     assert_eq!(engine.report(start).query.state, QueryState::Pending);
     // The queries about pictures are pictures.rs's subject.
     let batch = String::from_utf8(engine.send(start).unwrap()).unwrap();
-    let first = "\x1b[>c\x1b[>0q\x1b[?u\x1b[?2026$p\x1b]11;?\x1b\\";
+    let first = "\x1b[>c\x1b[>0q\x1b[?u\x1b[?2026$p\x1b]11;?\x1b\\\x1b]10;?\x1b\\";
     assert!(batch.starts_with(first), "{batch:?}");
     assert!(batch.ends_with("\x1b[c"), "{batch:?}");
     assert_eq!(batch.matches("\x1b[c").count(), 1, "{batch:?}");
@@ -55,12 +55,13 @@ fn the_reply_to_da1_upgrades_the_caps_at_once() {
     assert!(!env.caps.osc52);
     let (mut engine, start) = sent(env, Query::standard());
     assert!(engine.answer(Reply::PrimaryAttributes(vec![62, 22, 52]), after(start, 10)));
-    // The colour query is not fenced: still open until answered.
+    // The colour queries are not fenced: still open until answered.
     assert_eq!(
         engine.report(after(start, 10)).query.state,
         QueryState::Pending
     );
     engine.answer(background_reply(BLACKISH), after(start, 12));
+    engine.answer(foreground_reply(WHITISH), after(start, 12));
     let report = engine.report(after(start, 12));
     assert!(report.caps.osc52);
     assert_eq!(report.sources.osc52, Source::Query);
@@ -132,7 +133,7 @@ fn a_reply_to_something_not_asked_is_discarded() {
     let black = Rgb { r: 0, g: 0, b: 0 };
     assert!(!engine.answer(
         Reply::Color {
-            slot: ColorSlot::Foreground,
+            slot: ColorSlot::Palette(4),
             rgb: black
         },
         now
@@ -145,7 +146,7 @@ fn a_reply_to_something_not_asked_is_discarded() {
         now
     ));
     let report = engine.report(now);
-    assert_eq!(report.query.foreground, None);
+    assert!(report.query.palette.is_empty());
     assert!(report.query.modes.is_empty());
 }
 
@@ -432,6 +433,13 @@ fn background_reply(rgb: Rgb) -> Reply {
     }
 }
 
+fn foreground_reply(rgb: Rgb) -> Reply {
+    Reply::Color {
+        slot: ColorSlot::Foreground,
+        rgb,
+    }
+}
+
 const BLACKISH: Rgb = Rgb {
     r: 30,
     g: 30,
@@ -449,6 +457,22 @@ fn the_standard_batch_asks_for_the_background() {
         Query::standard().contains(&Query::Color(ColorSlot::Background)),
         "one batch, no second round trip"
     );
+}
+
+#[test]
+fn the_colour_of_the_text_is_known_from_its_one_reply_after_the_fence_too() {
+    let (mut engine, start) = sent(xterm(), Query::standard());
+    let before = engine.report(after(start, 5)).caps;
+    engine.answer(Reply::PrimaryAttributes(vec![62]), after(start, 5));
+    engine.answer(background_reply(BLACKISH), after(start, 6));
+    for (rgb, ms) in [(WHITISH, 60), (BLACKISH, 61)] {
+        engine.answer(foreground_reply(rgb), after(start, ms));
+        let report = engine.report(after(start, ms));
+        assert_eq!(report.query.foreground, Some(WHITISH));
+        assert_eq!(report.query.background, Some(BLACKISH));
+        assert_eq!(report.query.state, QueryState::Answered);
+        assert_eq!(report.caps, before, "no capability");
+    }
 }
 
 #[test]

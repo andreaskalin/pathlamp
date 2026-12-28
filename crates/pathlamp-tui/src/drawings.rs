@@ -36,7 +36,7 @@
 use std::ops::Range;
 
 use pathlamp_core::{Document, Session};
-use pathlamp_layout::{BlockId, Drawings};
+use pathlamp_layout::{BlockId, Drawing, Drawings};
 use serde_json::json;
 
 use crate::column::block_at;
@@ -68,6 +68,7 @@ impl Paced {
 /// the core make those that are missing. While the link hints show, the
 /// layout waits, as it does for links ([`crate::implicit`]).
 pub(crate) fn refresh(session: &mut Session) {
+    crate::formulas::tell(session);
     let view = view_state(session);
     let area = view.area();
     let (Some(_), None) = (view.size(), &area.hints) else {
@@ -83,6 +84,14 @@ pub(crate) fn refresh(session: &mut Session) {
     let edition = area.edition();
     // A document that was closed or reloaded meanwhile is not drawn.
     if edition.is_none() || session.edition_of(&path) != edition {
+        // So a formula whose picture is not at hand gets none, and is shown
+        // as its source.
+        let view = view_state(session);
+        let mut drawings = view.area().drawings.clone();
+        drawings.retain(|id, drawing| {
+            !matches!(drawing, Drawing::Picture(_)) || view.picture_of(id).is_some()
+        });
+        view.set_drawings(drawings);
         return;
     }
     let view = view_state(session);

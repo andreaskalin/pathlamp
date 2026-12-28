@@ -29,6 +29,7 @@
 //! * `hints`: link hints, `hints.show`, `hints.type` and `hints.cancel`.
 //! * `external`: the external URL policy, what following a link to an
 //!   external URL does (`nav.external_open`), and `view.answer`.
+//! * `far_hit`: scrolls sideways to a hit that is off the screen.
 //! * `cursor`: `view.cursor`, the current line.
 //! * `column`: the column cursor, `view.column`, and its highlight.
 //! * `selection`: `sel.*`, selecting with the keyboard, and its highlight.
@@ -53,6 +54,8 @@
 //! * `resize`: `view.resize`, the virtual client's size.
 //! * `results`: the results of a project search: the status line while
 //!   it runs.
+//! * `formulas`: the pictures of formulas: what they are made for, and
+//!   those kept for the screen and near it.
 //! * `rooms`: the rooms of a document's pictures, and what is cut out of
 //!   them.
 //! * [`screen`]: a rendered screen, the cells, the link of each and the
@@ -77,8 +80,10 @@ mod drawings;
 mod entries;
 mod external;
 mod failed_jobs;
+mod far_hit;
 mod following;
 mod format;
+mod formulas;
 pub mod front_end;
 mod gutter;
 mod held;

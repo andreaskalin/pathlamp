@@ -59,7 +59,7 @@ pub struct Glyph {
 struct Stored {
     fingerprint: u64,
     size: (u32, u32),
-    bytes: usize,
+    png: Vec<u8>,
 }
 
 /// A picture of which more chunks are to come.
@@ -149,9 +149,16 @@ impl Terminal {
         self.stored.values().any(|s| s.fingerprint == fingerprint)
     }
 
+    /// The PNG of a picture that is there, as it was sent.
+    pub fn png(&self, fingerprint: u64) -> Option<&[u8]> {
+        let mut stored = self.stored.values();
+        let found = stored.find(|stored| stored.fingerprint == fingerprint)?;
+        Some(&found.png)
+    }
+
     /// How many bytes of pictures are there.
     pub fn stored_bytes(&self) -> usize {
-        self.stored.values().map(|stored| stored.bytes).sum()
+        self.stored.values().map(|stored| stored.png.len()).sum()
     }
 
     /// Whether a picture is half sent.
@@ -484,7 +491,7 @@ impl Terminal {
                 let stored = Stored {
                     fingerprint: fingerprint(&transfer.data),
                     size,
-                    bytes: transfer.data.len(),
+                    png: transfer.data,
                 };
                 self.stored.insert(transfer.id, stored);
             }

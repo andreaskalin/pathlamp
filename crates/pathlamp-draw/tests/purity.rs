@@ -5,8 +5,12 @@
 
 use std::path::{Path, PathBuf};
 
-/// The library of diagrams, and that of formulas.
-const LIBRARIES: [&str; 2] = ["mathra", "vt-mermaid"];
+/// The library that sets formulas, the one that paints them, and that of
+/// diagrams.
+const LIBRARIES: [&str; 3] = ["mathra", "resvg", "vt-mermaid"];
+
+/// What these bring that could be named in their place.
+const WITHIN_THEM: [&str; 5] = ["ttf-parser", "usvg", "tiny-skia", "tiny-skia-path", "png"];
 const IO_MODULES: &[&str] = &["std::fs", "std::io", "std::net", "std::process", "std::env"];
 
 fn crate_dir() -> &'static Path {
@@ -60,7 +64,10 @@ fn the_source_uses_no_io_module() {
 fn the_crate_depends_on_the_text_crate_and_the_libraries() {
     let mut names = dependencies(crate_dir());
     names.sort();
-    assert_eq!(names, [LIBRARIES[0], "pathlamp-text", LIBRARIES[1]]);
+    let mut right = LIBRARIES.to_vec();
+    right.push("pathlamp-text");
+    right.sort_unstable();
+    assert_eq!(names, right);
 }
 
 #[test]
@@ -69,25 +76,25 @@ fn no_other_crate_names_a_library() {
         let dir = entry.unwrap().path();
         if dir != crate_dir() && dir.join("Cargo.toml").exists() {
             let names = dependencies(&dir);
-            assert!(
-                !names
-                    .iter()
-                    .any(|n| n.starts_with("vt-") || n == "mathra" || n == "ttf-parser"),
-                "{}",
-                dir.display()
-            );
+            let named = names
+                .iter()
+                .map(String::as_str)
+                .find(|n| n.starts_with("vt-") || LIBRARIES.contains(n) || WITHIN_THEM.contains(n));
+            assert_eq!(named, None, "{}", dir.display());
         }
     }
 }
 
 /// So that each can be replaced by changing one module.
 #[test]
-fn one_module_names_the_library_of_formulas() {
+fn one_module_names_each_library_of_formulas() {
     let mut files = Vec::new();
     sources(&crate_dir().join("src"), &mut files);
-    let naming = files.iter().filter(|(_, text)| text.contains("mathra::"));
-    let naming: Vec<_> = naming.map(|(path, _)| path.display()).collect();
-    assert_eq!(naming.len(), 1, "{naming:?}");
+    for library in ["mathra::", "resvg::"] {
+        let naming = files.iter().filter(|(_, text)| text.contains(library));
+        let naming: Vec<_> = naming.map(|(path, _)| path.display()).collect();
+        assert_eq!(naming.len(), 1, "{library} {naming:?}");
+    }
 }
 
 #[test]
@@ -96,7 +103,8 @@ fn no_type_of_a_library_is_offered() {
     sources(&crate_dir().join("src"), &mut files);
     for (path, text) in &files {
         for line in text.lines().filter(|l| l.trim_start().starts_with("pub ")) {
-            let named = line.contains("vt_") || line.contains("mathra");
+            let names = ["vt_", "mathra", "resvg", "usvg", "tiny_skia"];
+            let named = names.iter().any(|name| line.contains(name));
             assert!(!named, "{}: {line}", path.display());
         }
     }

@@ -46,7 +46,7 @@ const CELL_SIZE_REPLY: &[u8] = b"\x1b[6;20;10t";
 /// The background, that pictures are shown, the size of a cell, and the
 /// answer to the last question.
 const REPLIES: &[u8] =
-    b"\x1b]11;rgb:1e1e/1e1e/2e2e\x1b\\\x1b_Gi=31;OK\x1b\\\x1b[6;20;10t\x1b[?62;22c";
+    b"\x1b]11;rgb:1e1e/1e1e/2e2e\x1b\\\x1b]10;rgb:cdcd/d6d6/f4f4\x1b\\\x1b_Gi=31;OK\x1b\\\x1b[6;20;10t\x1b[?62;22c";
 
 /// The bytes of a PNG that is there in a turn or two, and of one that takes
 /// some hundred turns.

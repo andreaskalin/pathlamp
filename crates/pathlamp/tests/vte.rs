@@ -185,7 +185,7 @@ fn a_viewer_told_vte_by_the_reply_draws_with_italics_strikethrough_and_links() {
         .unwrap();
     viewer
         .harness
-        .send_raw(b"\x1bP>|VTE(8403)\x1b\\\x1b]11;rgb:1e1e/1e1e/2e2e\x1b\\\x1b[?62c")
+        .send_raw(b"\x1bP>|VTE(8403)\x1b\\\x1b]11;rgb:1e1e/1e1e/2e2e\x1b\\\x1b]10;rgb:cdcd/d6d6/f4f4\x1b\\\x1b[?62c")
         .unwrap();
     let caps = viewer.caps_when("answered");
     for field in ["italic", "strikethrough", "osc8"] {
@@ -250,7 +250,7 @@ fn a_forged_reply_changes_no_attribute_and_is_never_written_back() {
     viewer
         .harness
         .send_raw(
-            b"\x1bP>|XVTE(8403) FORGED\x07REPLY\x1b\\\x1b]11;rgb:1e1e/1e1e/2e2e\x1b\\\x1b[?62c",
+            b"\x1bP>|XVTE(8403) FORGED\x07REPLY\x1b\\\x1b]11;rgb:1e1e/1e1e/2e2e\x1b\\\x1b]10;rgb:cdcd/d6d6/f4f4\x1b\\\x1b[?62c",
         )
         .unwrap();
     let caps = viewer.caps_when("answered");

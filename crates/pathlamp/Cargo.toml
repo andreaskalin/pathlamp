@@ -22,6 +22,7 @@ clap_mangen.workspace = true
 pathlamp-command.workspace = true
 pathlamp-config.workspace = true
 pathlamp-core.workspace = true
+pathlamp-draw.workspace = true
 pathlamp-highlight.workspace = true
 pathlamp-layout.workspace = true
 pathlamp-markdown.workspace = true

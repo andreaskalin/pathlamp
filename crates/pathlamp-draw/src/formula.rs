@@ -14,7 +14,6 @@ mod tex;
 
 use std::collections::BTreeSet;
 use std::fmt::Write;
-use std::panic::catch_unwind;
 
 use mathra::Locale;
 use mathra::font::{Font, MathFont};
@@ -22,7 +21,7 @@ use mathra::input::latex;
 use mathra::layout::{self, Item, MathBox};
 use mathra::rules::Registry;
 
-use crate::{FormulaSvg, MAX_TEX, NotDrawn};
+use crate::{FormulaSvg, MAX_TEX, NotDrawn, forced, net};
 
 /// The most parts (letters, lines, pieces of a bracket) of a formula.
 const MAX_PARTS: usize = 10_000;
@@ -42,9 +41,13 @@ pub(crate) fn svg(tex: &str, block: bool) -> Result<FormulaSvg, NotDrawn> {
     if tex.trim_start().starts_with("<math") {
         return Err(NotDrawn::Invalid);
     }
-    let tex = tex::written(tex)?;
+    let written = tex::written(tex)?;
     // The library panics on some wrong TeX.
-    catch_unwind(|| set(&tex, block)).unwrap_or(Err(NotDrawn::Invalid))
+    let drawn = net::caught(|| {
+        forced::check(tex);
+        set(&written, block)
+    });
+    drawn.unwrap_or(Err(NotDrawn::Invalid))
 }
 
 fn set(tex: &str, block: bool) -> Result<FormulaSvg, NotDrawn> {
@@ -251,13 +254,14 @@ impl Writer {
                 ));
             }
             // TeX moves back by a rule with a side below zero, and paints nothing.
+            // A box without a ground has it as a rule too.
             Item::Rule {
                 x,
                 y,
                 width,
                 height,
                 color,
-            } if *width > 0.0 && *height > 0.0 => {
+            } if *width > 0.0 && *height > 0.0 && color.as_deref() != Some(tex::NO_GROUND) => {
                 let fill = fill(color);
                 self.write(format_args!(
                     "<rect x=\"{x}\" y=\"{y}\" width=\"{width}\" height=\"{height}\"{fill}/>"

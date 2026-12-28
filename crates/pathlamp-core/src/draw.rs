@@ -1,6 +1,7 @@
-//! The drawings of a document's diagrams (`doc.draw`, `view.draw`): the
-//! code blocks in the language [`LANGUAGE`] as rows of text
-//! ([`pathlamp_draw::mermaid_text`]).
+//! The drawings of a document (`doc.draw`, `view.draw`): its diagrams, the
+//! code blocks in the language [`LANGUAGE`], as rows of text
+//! ([`pathlamp_draw::mermaid_text`]), and for a client that shows pictures
+//! its formulas as bitmaps ([`formulas`]). What follows is of the diagrams.
 //!
 //! **Always a job.** A hard diagram takes many frames, and nothing says
 //! beforehand which is one. A command and a client get their drawings
@@ -30,23 +31,29 @@
 //! text keeps the answers of the last [`KEPT`] sizes it was asked for at,
 //! as many for each of its blocks.
 //!
-//! **Formulas are not in the store.** `doc.draw` of a `math` block has a job
-//! of its own ([`start_formula`]) and its answer is not kept: it takes a
-//! millisecond or so, does not depend on a width, and no client asks for it.
-//! So a formula is never taken for a diagram with the same text.
+//! **Formulas are kept by themselves.** So one is never taken for a diagram
+//! with the same text. `doc.draw` of a `math` block gives its SVG, which no
+//! client asks for: it has a job of its own ([`start_formula`]) and its answer
+//! is not kept.
 
+mod formulas;
+
+use std::cell::Cell;
 use std::collections::{BTreeMap, HashMap};
 use std::sync::{Arc, OnceLock};
 
 use pathlamp_command::Registry;
-use pathlamp_draw::{Glyphs, NotDrawn, Role, TextDrawing, formula_svg, mermaid_text};
+use pathlamp_draw::{
+    Bitmap, Glyphs, NotDrawn, PictureLook, Role, TextDrawing, formula_svg, mermaid_text,
+};
 use pathlamp_layout::{
-    self as layout, BlockId, LayoutOptions, PictureSize, code_lines, code_rooms,
+    self as layout, BlockId, DrawnId, LayoutOptions, PictureSize, code_lines, code_rooms,
 };
 use pathlamp_model::{Block, BlockKind, Document, DocumentKind};
 use pathlamp_text::{AmbiguousWidth, WidthOptions};
 use serde_json::{Value, json};
 
+use self::formulas::Formulas;
 use crate::commands::Open;
 use crate::config_files::ConfigLoad;
 use crate::jobs::{Handle, Jobs, State, Work, number};
@@ -60,6 +67,10 @@ const LANGUAGE: &str = "mermaid";
 /// How many threads of all documents draw before a client starts no more,
 /// those of cancelled jobs included: they run to the end of their drawing.
 const MAX_RUNNING: usize = 4;
+
+/// The most bytes of pictures that are kept for a document beside those on the
+/// screen.
+const MOST_PICTURES: usize = 32_000_000;
 
 /// How many answers are kept of a text for each block that has it.
 const KEPT: usize = 8;
@@ -117,9 +128,23 @@ struct Text {
     running: Vec<Running>,
 }
 
-/// The cells each diagram of a document has in its frame, and what the
+/// What a client wants of the drawings of a document.
+#[derive(Clone, Copy)]
+pub(crate) enum Wanted<'a> {
+    /// What is known already.
+    Known,
+    /// Also what has come since, with what is missing started: that of these
+    /// blocks, which are on the screen, first.
+    Started(&'a [BlockId]),
+    /// The same, but no pictures: for a caller that shows text.
+    StartedText,
+}
+
+/// The cells each drawing of a document has in its frame, and what the
 /// layout was that they were measured in.
 struct Rooms {
+    /// Whether the formulas are among them.
+    formulas: bool,
     width: usize,
     glyphs: layout::Glyphs,
     measured: WidthOptions,
@@ -133,8 +158,7 @@ struct Diagrams {
     /// source.
     blocks: Vec<(BlockId, usize)>,
     texts: Vec<Text>,
-    /// Each formula that is a block, in document order, with its TeX.
-    formulas: Vec<(BlockId, String)>,
+    formulas: Formulas,
     rooms: Option<Rooms>,
     /// Whether a drawing was not started, for [`MAX_RUNNING`].
     put_off: bool,
@@ -147,46 +171,56 @@ pub(crate) struct Drawings {
     of: HashMap<String, Diagrams>,
     hold: Option<Hold>,
     pictures: Option<Pictures>,
+    /// What the client's pictures are for; `None` when it shows none.
+    look: Option<PictureLook>,
+    /// A test's in the place of [`MOST_PICTURES`].
+    most_pictures: Option<usize>,
     /// Held by every worker for as long as its thread draws.
     threads: Arc<()>,
+    /// How often a bitmap was asked for.
+    bitmaps_asked: Cell<usize>,
+    /// Whether none is given ([`Drawings::withhold_bitmaps`]).
+    bitmaps_withheld: bool,
 }
 
 impl Drawings {
     /// The drawings there are for a client that lays `document` out at
     /// `width` columns with `glyphs`, its text `measured` so
     /// ([`LayoutOptions::drawings`]), each at the width its block has
-    /// there or the more it needs. With `on_screen` those that have come
-    /// since are among them and those that are missing are started, the
-    /// blocks of `on_screen` first; and it is told whether there was one
-    /// of either. None, and nothing started, while `view.draw` is false and for a
-    /// document that is not markdown. `document` must not be one the
-    /// registry holds borrowed.
+    /// there or the more it needs, as far as they are `wanted`. And whether one
+    /// has come since or was started. None, and nothing started, while
+    /// `view.draw` is false and for a document that is not markdown.
+    /// `document` must not be one the registry holds borrowed.
     pub(crate) fn of_view(
         registry: &mut Registry,
         document: &Document,
         width: usize,
         measured: WidthOptions,
         glyphs: layout::Glyphs,
-        on_screen: Option<&[BlockId]>,
+        wanted: Wanted,
     ) -> (layout::Drawings, bool) {
         if !Self::are_wanted(registry) || document.kind != DocumentKind::Markdown {
             return Default::default();
         }
         Self::with(registry, |drawings, jobs| {
-            let Some(on_screen) = on_screen else {
-                let diagrams = drawings.diagrams(document, jobs);
-                diagrams.measure(document, width, measured, glyphs);
-                let mut drawn = diagrams.look().0;
-                drawings.add_pictures(document, &mut drawn);
-                return (drawn, false);
+            let on_screen = match wanted {
+                Wanted::Known => None,
+                Wanted::Started(on_screen) => Some(on_screen),
+                Wanted::StartedText => Some(&[][..]),
             };
             // Not collected here: whoever turns the session has done it.
-            let came = drawings.settle(jobs);
+            let came = on_screen.is_some() && drawings.settle(jobs);
+            let text_only = matches!(wanted, Wanted::StartedText);
+            let look = drawings.formulas_look().filter(|_| !text_only);
             let diagrams = drawings.diagrams(document, jobs);
-            diagrams.measure(document, width, measured, glyphs);
+            diagrams.measure(document, width, measured, glyphs, look.is_some());
             let (mut drawn, missing) = diagrams.look();
-            let begun = drawings.begin_missing(document, missing, on_screen, jobs);
-            drawings.add_pictures(document, &mut drawn);
+            let begun = on_screen.is_some_and(|on_screen| {
+                drawings.begin_missing(document, missing, on_screen, look, jobs)
+            });
+            if !text_only {
+                drawings.add_given(document, &mut drawn);
+            }
             (drawn, came || begun)
         })
         .unwrap_or_default()
@@ -248,39 +282,109 @@ impl Drawings {
         running.next().map(|r| r.job.job.as_str())
     }
 
-    /// Has `drawn` the pictures there are of the formulas of `document`, whose
-    /// diagrams have been found.
-    fn add_pictures(&self, document: &Document, drawn: &mut layout::Drawings) {
-        let known = self.of.get(&document.path);
-        let formulas = known.into_iter().flat_map(|known| &known.formulas);
-        for (id, tex) in formulas {
-            if let Some(size) = self.picture(tex) {
+    /// What the bitmaps of formulas are made for, if any are.
+    fn formulas_look(&self) -> Option<PictureLook> {
+        self.look.filter(|_| self.pictures.is_none())
+    }
+
+    /// The most bytes of pictures beside those on the screen.
+    fn most_pictures(&self) -> usize {
+        self.most_pictures.unwrap_or(MOST_PICTURES)
+    }
+
+    /// Sets the most bytes of pictures beside those on the screen.
+    pub(crate) fn limit_pictures(&mut self, bytes: usize) {
+        self.most_pictures = Some(bytes);
+    }
+
+    /// The client's pictures are for `look` from now on. The bitmaps for
+    /// another are dropped, and the jobs making them cancelled. Their sizes
+    /// are the same for another ink, and stay known.
+    pub(crate) fn show_pictures(registry: &mut Registry, look: Option<PictureLook>) {
+        // A build that draws none has none to wait for.
+        let look = look.filter(|_| cfg!(feature = "pictures"));
+        Self::with(registry, |drawings, jobs| {
+            if drawings.look == look {
+                return;
+            }
+            let cell = |look: Option<PictureLook>| look.map(|look| look.cell);
+            let same_cell = cell(drawings.look) == cell(look);
+            drawings.look = look;
+            for diagrams in drawings.of.values_mut() {
+                let formulas = &mut diagrams.formulas;
+                let stopped = if same_cell {
+                    formulas.drop_bitmaps()
+                } else {
+                    formulas.forget()
+                };
+                for number in stopped {
+                    jobs.cancel(number);
+                }
+            }
+        });
+    }
+
+    /// The bitmap of `id` in `document`, in the room it had when its drawings
+    /// were asked for last.
+    pub(crate) fn bitmap(&self, document: &Document, id: &DrawnId) -> Option<Arc<Bitmap>> {
+        self.bitmaps_asked.set(self.bitmaps_asked.get() + 1);
+        if self.bitmaps_withheld {
+            return None;
+        }
+        self.formulas_look()?;
+        let known = self.of.get(&document.path)?;
+        let rooms = known.rooms.as_ref()?;
+        if known.revision != document.revision || id.span.is_some() {
+            return None;
+        }
+        known.formulas.bitmap(&rooms.cells, &id.block)
+    }
+
+    /// Gives no bitmap from now on, or again, for the tests: the sizes stay
+    /// known.
+    pub(crate) fn withhold_bitmaps(&mut self, on: bool) {
+        self.bitmaps_withheld = on;
+    }
+
+    /// How often a bitmap was asked for.
+    pub(crate) fn bitmaps_asked(&self) -> usize {
+        self.bitmaps_asked.get()
+    }
+
+    /// Has `drawn` the pictures that a test gives the formulas of `document`,
+    /// whose diagrams have been found.
+    fn add_given(&self, document: &Document, drawn: &mut layout::Drawings) {
+        let (Some(given), Some(known)) = (&self.pictures, self.of.get(&document.path)) else {
+            return;
+        };
+        for (id, tex) in known.formulas.blocks() {
+            if let Some(size) = given(tex) {
                 drawn.insert(id.clone().into(), layout::Drawing::Picture(size));
             }
         }
     }
 
-    /// The size of the picture of the formula `tex`, if there is one.
-    fn picture(&self, tex: &str) -> Option<PictureSize> {
-        self.pictures.as_ref()?(tex)
-    }
-
     /// Whether it is known that the block `id` of `document` cannot be drawn,
-    /// however wide: a formula without a picture is one.
+    /// however wide: every formula is one while there are no pictures.
     pub(crate) fn cannot_be_drawn(&self, document: &Document, id: &str) -> bool {
-        if let Some(BlockKind::Math { tex, .. }) = find(&document.blocks, id).map(|b| &b.kind) {
-            return self.picture(tex).is_none();
-        }
         let known = self.of.get(&document.path);
+        let known = known.filter(|known| known.revision == document.revision);
+        if let Some(BlockKind::Math { tex, .. }) = find(&document.blocks, id).map(|b| &b.kind) {
+            return match &self.pictures {
+                Some(given) => given(tex).is_none(),
+                None => {
+                    self.look.is_none()
+                        || known.is_some_and(|known| known.formulas.cannot_be_drawn(id))
+                }
+            };
+        }
         known.is_some_and(|known| {
             let block = known.blocks.iter().find(|(of, _)| of == id);
             let mut answers = block
                 .into_iter()
                 .flat_map(|(_, at)| &known.texts[*at].answers);
-            known.revision == document.revision
-                && answers.any(|(_, answer)| {
-                    matches!(answer, Err(NotDrawn::Invalid | NotDrawn::Unsupported))
-                })
+            answers
+                .any(|(_, answer)| matches!(answer, Err(NotDrawn::Invalid | NotDrawn::Unsupported)))
         })
     }
 
@@ -317,6 +421,9 @@ impl Drawings {
     /// Takes the answers of the jobs that have ended. Whether one had.
     fn settle(&mut self, jobs: &Jobs) -> bool {
         let mut came = false;
+        for diagrams in self.of.values_mut() {
+            came |= diagrams.formulas.settle(|job| jobs.table().state(job));
+        }
         for text in self.of.values_mut().flat_map(|of| &mut of.texts) {
             let state = |r: &Running| jobs.table().state(r.number);
             let ended = |r: &mut Running| state(r) != Some(State::Running);
@@ -371,43 +478,64 @@ impl Drawings {
     /// of their texts, and cancels the jobs that draw others.
     fn revise(&mut self, path: &str, mut now: Diagrams, jobs: &mut Jobs) {
         let before = self.of.remove(path);
-        for running in before.into_iter().flat_map(|before| now.take_over(before)) {
-            jobs.cancel(running.number);
+        let limit = self.most_pictures();
+        let stopped = before.map(|before| now.take_over(before, limit));
+        for number in stopped.into_iter().flatten() {
+            jobs.cancel(number);
         }
         self.of.insert(path.to_owned(), now);
     }
 
-    /// Starts the jobs of the diagrams of `document` that are `missing`,
-    /// those `on_screen` first, as far as there are threads for them.
-    /// Whether it started one.
+    /// Starts the jobs of what is `missing` of the drawings of `document`, as
+    /// far as there are threads for them: the formulas `on_screen`, which are
+    /// one job, then the diagrams, those `on_screen` first, then the other
+    /// formulas. Formulas are drawn for `look`, or not at all, and before it
+    /// the pictures over their limit are dropped. Whether it started one.
     fn begin_missing(
         &mut self,
         document: &Document,
-        mut missing: Vec<Missing>,
+        missing: Missing,
         on_screen: &[BlockId],
+        look: Option<PictureLook>,
         jobs: &mut Jobs,
     ) -> bool {
-        missing.sort_by_key(|(id, ..)| !on_screen.contains(id));
+        let (mut texts, formulas) = (missing.diagrams, missing.formulas);
+        texts.sort_by_key(|(id, ..)| !on_screen.contains(id));
         let begin = self.begin();
         // The slot's own and the one just taken are no thread's.
-        let mut under_way = Arc::strong_count(&self.threads) - 2;
+        let under_way = Arc::strong_count(&self.threads) - 2;
+        let mut free = MAX_RUNNING.saturating_sub(under_way);
+        let limit = self.most_pictures();
         let diagrams = self.diagrams(document, jobs);
         diagrams.put_off = false;
         let mut begun = false;
-        for (id, at, size) in missing {
+        let screen = diagrams.formulas.screen(on_screen);
+        if let Some(rooms) = diagrams.rooms.as_ref().filter(|_| look.is_some()) {
+            (diagrams.formulas).drop_over(limit, &rooms.cells, &screen);
+        }
+        if let Some(look) = look.filter(|_| free > 0)
+            && (diagrams.formulas).begin_on_screen(&formulas, &screen, look, &begin, jobs)
+        {
+            free -= 1;
+            begun = true;
+        }
+        for (id, at, size) in texts {
             let text = &mut diagrams.texts[at];
             if !text.running.is_empty() {
                 continue;
             }
-            if under_way >= MAX_RUNNING {
+            if free == 0 {
                 diagrams.put_off = true;
                 break;
             }
             let (begin, answer) = (begin.clone(), Arc::default());
             let running = spawn(jobs, begin, &id, &text.source, size, answer, true);
             text.running.push(running);
-            under_way += 1;
+            free -= 1;
             begun = true;
+        }
+        if let Some(look) = look.filter(|_| free > 0) {
+            begun |= (diagrams.formulas).begin_others(formulas, &screen, look, &begin, jobs);
         }
         begun
     }
@@ -417,9 +545,7 @@ impl Drawings {
     /// for the caller to cancel them in [`Jobs`].
     pub(crate) fn close(&mut self, path: &str) -> Vec<u64> {
         let closed = self.of.remove(path);
-        let texts = closed.into_iter().flat_map(|diagrams| diagrams.texts);
-        let running = texts.flat_map(|text| text.running);
-        running.map(|running| running.number).collect()
+        closed.map_or_else(Vec::new, Diagrams::jobs)
     }
 
     /// Sets what every worker calls before it draws.
@@ -441,7 +567,7 @@ impl Diagrams {
     fn of(document: &Document) -> Diagrams {
         let (mut found, mut formulas) = (Vec::new(), Vec::new());
         drawables_in(&document.blocks, &mut |block| match &block.kind {
-            BlockKind::Math { tex, .. } => formulas.push((block.id.clone(), tex.clone())),
+            BlockKind::Math { tex, .. } => formulas.push((block.id.clone(), tex.as_str())),
             _ => found.push(block),
         });
         let mut places: HashMap<Arc<str>, usize> = HashMap::new();
@@ -460,15 +586,17 @@ impl Diagrams {
             revision: document.revision,
             blocks,
             texts,
-            formulas,
+            formulas: Formulas::of(formulas),
             rooms: None,
             put_off: false,
         }
     }
 
-    /// Takes over what `before` knows of the texts that are here too.
-    /// Returns the jobs that draw the others.
-    fn take_over(&mut self, before: Diagrams) -> Vec<Running> {
+    /// Takes over what `before` knows of the texts that are here too; `limit`
+    /// is that of the pictures. Returns the numbers of the jobs that draw the
+    /// others.
+    fn take_over(&mut self, before: Diagrams, limit: usize) -> Vec<u64> {
+        let mut gone = self.formulas.take_over(before.formulas, limit);
         let texts = before.texts.into_iter();
         let mut known: HashMap<Arc<str>, Text> =
             texts.map(|text| (Arc::clone(&text.source), text)).collect();
@@ -479,21 +607,32 @@ impl Diagrams {
                 text.running = known.running;
             }
         }
-        known.into_values().flat_map(|text| text.running).collect()
+        let running = known.into_values().flat_map(|text| text.running);
+        gone.extend(running.map(|running| running.number));
+        gone
     }
 
-    /// Finds the room of every diagram in a layout, unless it is known.
+    /// The numbers of the jobs that draw one.
+    fn jobs(self) -> Vec<u64> {
+        let running = self.texts.iter().flat_map(|text| &text.running);
+        let running = running.map(|running| running.number);
+        running.chain(self.formulas.jobs()).collect()
+    }
+
+    /// Finds the room of every diagram in a layout, and with `formulas` that of
+    /// every formula, unless it is known.
     fn measure(
         &mut self,
         document: &Document,
         width: usize,
         measured: WidthOptions,
         glyphs: layout::Glyphs,
+        formulas: bool,
     ) {
         let known = self.rooms.as_ref().is_some_and(|rooms| {
-            // A document without diagrams has none at any width.
-            rooms.cells.is_empty()
-                || (rooms.width == width && rooms.glyphs == glyphs && rooms.measured == measured)
+            let same = rooms.width == width && rooms.glyphs == glyphs && rooms.measured == measured;
+            // A document with nothing to draw has nothing at any width.
+            rooms.formulas == formulas && (same || rooms.cells.is_empty())
         });
         if known {
             return;
@@ -503,8 +642,12 @@ impl Diagrams {
             width: measured,
             ..LayoutOptions::default()
         };
-        let ids: Vec<BlockId> = self.blocks.iter().map(|(id, _)| id.clone()).collect();
+        let mut ids: Vec<BlockId> = self.blocks.iter().map(|(id, _)| id.clone()).collect();
+        if formulas {
+            ids.extend(self.formulas.blocks().map(|(id, _)| id.clone()));
+        }
         self.rooms = Some(Rooms {
+            formulas,
             width,
             glyphs,
             measured,
@@ -512,10 +655,10 @@ impl Diagrams {
         });
     }
 
-    /// The drawings that fit the rooms measured, and the diagrams that are
-    /// not drawn for them, in document order.
-    fn look(&mut self) -> (layout::Drawings, Vec<Missing>) {
-        let (mut drawn, mut missing) = (layout::Drawings::new(), Vec::new());
+    /// The drawings that fit the rooms measured, and those that are not made
+    /// for them.
+    fn look(&mut self) -> (layout::Drawings, Missing) {
+        let (mut drawn, mut missing) = (layout::Drawings::new(), Missing::default());
         let Some(rooms) = &self.rooms else {
             return (drawn, missing);
         };
@@ -532,16 +675,22 @@ impl Diagrams {
                     drawn.insert(id.clone().into(), drawing.into());
                 }
                 Ok(None) => {}
-                Err(size) => missing.push((id.clone(), *at, size)),
+                Err(size) => missing.diagrams.push((id.clone(), *at, size)),
             }
         }
+        missing.formulas = self.formulas.look(&rooms.cells, &mut drawn);
         (drawn, missing)
     }
 }
 
-/// A diagram that is not drawn: its block, the place of its text, and the
-/// size it is wanted at.
-type Missing = (BlockId, usize, Size);
+/// What is not drawn, in document order.
+#[derive(Default)]
+struct Missing {
+    /// Of each diagram its block, the place of its text, and the size it is
+    /// wanted at.
+    diagrams: Vec<(BlockId, usize, Size)>,
+    formulas: Vec<formulas::Missing>,
+}
 
 impl Text {
     fn new(source: Arc<str>) -> Text {
@@ -1086,5 +1235,66 @@ mod tests {
             (tex.trim_end() != "z").then_some(size)
         });
         assert_eq!(cannot(&session), [false, false, false, true]);
+    }
+
+    const LOOK: PictureLook = PictureLook {
+        cell: pathlamp_draw::CellPixels {
+            width: 9,
+            height: 17,
+        },
+        ink: pathlamp_draw::Ink {
+            red: 0,
+            green: 0,
+            blue: 0,
+        },
+    };
+
+    /// Where the rooms of `document` are: another place when they are measured
+    /// again.
+    #[cfg(feature = "pictures")]
+    fn rooms_at(session: &Session, document: &Document) -> *const usize {
+        let slot = session.registry().state::<Drawings>().unwrap();
+        let rooms = slot.of[&document.path].rooms.as_ref().unwrap();
+        rooms.cells.values().next().unwrap()
+    }
+
+    /// The room of each is a layout of its block.
+    #[cfg(feature = "pictures")]
+    #[test]
+    fn many_formulas_that_are_all_there_are_measured_once() {
+        let (mut session, document, _dir) = opened(&"$$x$$\n\n".repeat(2_000));
+        session.show_pictures(Some(LOOK));
+        assert!(ask(&mut session, &document, 40).is_empty());
+        let rooms = rooms_at(&session, &document);
+        session.wait_job("j1", None).unwrap();
+        for _ in 0..3 {
+            assert_eq!(ask(&mut session, &document, 40).len(), 2_000);
+        }
+        assert_eq!(rooms_at(&session, &document), rooms);
+        assert_eq!(states(&mut session), ["done"]);
+    }
+
+    /// Whoever shows text is given none, also in a session that has them.
+    #[test]
+    fn all_drawings_are_without_pictures() {
+        let (mut session, document, _dir) = opened(&format!("{AB}\n{FORMULAS}"));
+        session.show_pictures(Some(LOOK));
+        assert_eq!(ask_all(&mut session, &document, 40).len(), 1);
+        assert_eq!(states(&mut session), ["done"], "the diagram");
+        session.set_pictures(|_| Some(PictureSize { cols: 3, rows: 1 }));
+        assert_eq!(ask_all(&mut session, &document, 40).len(), 1);
+    }
+
+    /// What a test gives is instead of the bitmaps, not beside them.
+    #[test]
+    fn the_pictures_of_a_test_win_over_the_bitmaps() {
+        let (mut session, document, _dir) = opened("$$x$$\n");
+        session.show_pictures(Some(LOOK));
+        let size = PictureSize { cols: 70, rows: 9 };
+        session.set_pictures(move |_| Some(size));
+        let drawn = ask(&mut session, &document, 40);
+        assert_eq!(drawn[&"b1".into()], layout::Drawing::Picture(size));
+        assert!(session.bitmap(&document, &"b1".into()).is_none());
+        assert!(states(&mut session).is_empty());
     }
 }

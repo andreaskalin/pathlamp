@@ -124,6 +124,9 @@ vt-mermaid = { version = "0.6.1", default-features = false }
 # its tree, and the limits were measured with it. `latin-modern` and
 # `emoji` are other fonts under other licences, and stay off (P120).
 mathra = { version = "=1.12.0", default-features = false, features = ["chem"] }
+# The bitmap of a formula, for pathlamp-draw alone. It has no features: no
+# fonts of the system and no other kinds of pictures.
+resvg = { version = "0.51", default-features = false }
 # Windows only, in pathlamp-platform: the shell's `open` (`ShellExecuteW`)
 # for `spawn::shell_open`, and COM initialised for it. Already in the
 # tree through crossterm; the same version, so there is no second copy.

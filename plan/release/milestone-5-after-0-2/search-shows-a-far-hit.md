@@ -27,13 +27,18 @@ so that I need not look for it by scrolling sideways.
 
 ## Acceptance criteria
 
-- [ ] `n`, `N`, a search and a jump from a results list to a hit off the screen sideways bring it into view: a table of 250
+- [x] `n`, `N`, a search and a jump from a results list to a hit off the screen sideways bring it into view: a table of 250
       columns, a chopped long line, a code block.
-- [ ] So does the search while it is typed; Escape gives back the view as it was, sideways too.
-- [ ] A hit on the screen does not move the view.
-- [ ] The place that is left is not laid out again.
+- [x] So does the search while it is typed; Escape gives back the view as it was, sideways too.
+- [x] A hit on the screen does not move the view.
+- [x] The place that is left is not laid out again.
 
 ## Execution notes
 
 * **Crates:** pathlamp-tui, an accessor in pathlamp-core. **Split roles** (P100).
 * **Points:** 3. **Model:** opus.
+
+**Verified 2026-12-28:** the red commit is proven (28 new tests). Two rounds of review by random walks against `main`; the first found four faults,
+mended with a test each: the place of the text after a sideways scroll and a resize, Escape after a switch of the view, and a first far search in a line of 20 MB that took 250 ms
+(19 to 26 now). The second found a scroll past every line for an offset near 2^64, mended too. Full `ci` at 939d1770: passed, 13,154 tests.
+Accepted: on a screen of 6x2 the top may be one row off after Escape; a jump to a match inside a drawing shows the drawing, not its text.
