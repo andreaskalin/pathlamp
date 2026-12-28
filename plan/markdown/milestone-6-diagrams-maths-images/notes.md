@@ -1,6 +1,6 @@
 # Notes of milestone 6: diagrams, mathematics and images
 
-## Where the work is (2026-12-28, 02:30 UTC)
+## Where the work is (2026-12-28, 02:18 UTC)
 
 Written so that a fresh session can go on from here.
 
