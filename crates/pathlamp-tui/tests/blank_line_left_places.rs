@@ -6,7 +6,7 @@ mod column_motions_common;
 mod mouse_common;
 mod mouse_select_common;
 
-use column_motions_common::column_on;
+use column_motions_common::{column_off, column_on};
 use mouse_select_common::{dispatch, info, ok, selecting};
 use pathlamp_tui::EventLoop;
 use proptest::prelude::*;
@@ -194,6 +194,72 @@ fn a_reload_while_a_search_is_typed_ends_on_one_line() {
     }
 }
 
+/// In the cursor mode, for every blank line without a row: a goto to it,
+/// from beside it, twice and after `j`, is where one without the mode is.
+#[test]
+fn the_cursor_mode_changes_no_place_of_a_blank_line() {
+    for (name, text, blank) in [
+        ("doc.csv", "h1,h2\n\na,b\nc,d\n", 2),
+        ("doc.tsv", "h1\th2\n\na\tb\nc\td\n", 2),
+        ("doc.csv", "h1,h2\na,b\n\nc,d\n", 3),
+        ("doc.csv", "h1,h2\na,b\n\n\n", 4),
+        ("doc.md", "one\n\n\n\ntwo\n", 4),
+        ("doc.md", "\n\n\none\n", 2),
+        ("doc.md", "one\n\ntwo\n\n\n", 5),
+    ] {
+        let place = |view: &mut EventLoop| {
+            let row = ok(view, "view.cursor", json!({}))["index"].clone();
+            (line(view), row)
+        };
+        let (mut view, _tmp) = viewer(text, name);
+        goto(&mut view, blank);
+        let without = place(&mut view);
+        for from in 1..=text.lines().count() {
+            let (mut view, _tmp) = viewer(text, name);
+            let what = format!("{name} {text:?} from {from}");
+            goto(&mut view, from);
+            goto(&mut view, blank);
+            column_on(&mut view);
+            goto(&mut view, blank);
+            assert_eq!(place(&mut view), without, "{what}: the mode turned on");
+            ok(
+                &mut view,
+                "view.scroll",
+                json!({ "unit": "line", "count": 1 }),
+            );
+            column_on(&mut view);
+            goto(&mut view, blank);
+            assert_eq!(place(&mut view), without, "{what}: after a step");
+        }
+    }
+}
+
+/// The cursor mode on each row of a table, the rule too, with the line below
+/// the header blank, and a line added at the end.
+#[test]
+fn a_reload_in_the_cursor_mode_beside_a_blank_line_names_one_line() {
+    for (name, text) in [
+        ("doc.tsv", "h1\th2\n\na\tb\nc\td\n"),
+        ("doc.csv", "h1,h2\n\na,b\nc,d\n"),
+        ("doc.csv", "h1,h2\n\n\na,b\n\nc,d\n"),
+    ] {
+        for down in 0..4 {
+            let (mut view, _tmp) = viewer(text, name);
+            column_on(&mut view);
+            for _ in 0..down {
+                ok(
+                    &mut view,
+                    "view.scroll",
+                    json!({ "unit": "line", "count": 1 }),
+                );
+            }
+            reload(&mut view, &format!("{text}e\n"));
+            let at = (session_line(&mut view), info(&mut view)["cursor"].clone());
+            assert_eq!(at.0, at.1, "{name} {text:?} {down} rows down");
+        }
+    }
+}
+
 /// Text of paragraphs that wrap, code, tables and blank lines.
 fn blocks() -> impl Strategy<Value = String> {
     let block = prop_oneof![
@@ -251,6 +317,49 @@ proptest! {
         let now = usize::try_from(session_line(&mut view).as_u64().unwrap()).unwrap();
         if old.lines().nth(now - 1).unwrap_or("").is_empty() {
             line(&mut view);
+        }
+    }
+
+    /// The cursor mode turned on and off between the jumps, a goto to the
+    /// same line again, steps and reloads. A goto to a blank line without
+    /// a row is on the row that one from a fresh start is on.
+    #[test]
+    fn the_cursor_mode_between_the_ways_leaves_one_line(
+        text in blocks(), name in prop::sample::select(vec!["doc.csv", "doc.tsv", "doc.md"]),
+        steps in prop::collection::vec((0..6u8, any::<prop::sample::Index>()), 1..10),
+        small: bool,
+    ) {
+        let (width, height) = if small { (20, 4) } else { (40, 12) };
+        let mut text = if name == "doc.tsv" { text.replace(',', "\t") } else { text };
+        let (mut view, _tmp) = selecting(&text, name, width, height);
+        let mut last = 1;
+        for (step, at) in steps {
+            let lines = text.lines().count();
+            match step {
+                0 => column_on(&mut view),
+                1 => column_off(&mut view),
+                2 => {
+                    ok(&mut view, "view.scroll", json!({ "unit": "line", "count": 1 }));
+                }
+                3 => {
+                    text.push_str("end\n");
+                    reload(&mut view, &text);
+                    line(&mut view);
+                }
+                _ if lines == 0 => {}
+                _ => {
+                    if step == 4 {
+                        last = at.index(lines) + 1;
+                    }
+                    goto(&mut view, last);
+                    if text.lines().nth(last - 1) == Some("") {
+                        let at = line(&mut view);
+                        let (mut fresh, _tmp) = selecting(&text, name, width, height);
+                        goto(&mut fresh, last);
+                        prop_assert_eq!(at, line(&mut fresh), "line {}", last);
+                    }
+                }
+            }
         }
     }
 }
