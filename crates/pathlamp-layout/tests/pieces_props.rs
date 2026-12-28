@@ -239,7 +239,7 @@ fn pieces_put_together(
     is_cut(&d, &p)?;
     let full = layout(&d, w, &o, g);
     let n = p.len();
-    let lay = |r: std::ops::Range<usize>, previous: Option<(&Layout, std::ops::Range<usize>)>| {
+    let lay = |r: std::ops::Range<usize>, previous: Option<(Layout, std::ops::Range<usize>)>| {
         layout_pieces(&d, &p, w, &o, g, r, previous)
     };
     // All of them at once.
@@ -271,7 +271,7 @@ fn pieces_put_together(
     for (before, now) in pairs {
         let previous = lay(before.clone(), None);
         prop_assert_eq!(
-            lay(now.clone(), Some((&previous, before.clone()))),
+            lay(now.clone(), Some((previous, before.clone()))),
             lay(now.clone(), None),
             "{:?} after {:?}",
             now,

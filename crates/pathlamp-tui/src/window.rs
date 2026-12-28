@@ -113,7 +113,7 @@ use crate::view::{DocView, is_wider};
 /// Lays out a window of pieces of a piece table at a width in columns,
 /// reusing the pieces of a previous window (its layout and its pieces).
 pub(crate) type WindowLayout = Box<
-    dyn Fn(&Pieces, usize, &LayoutOptions, Range<usize>, Option<(&Layout, Range<usize>)>) -> Layout
+    dyn Fn(&Pieces, usize, &LayoutOptions, Range<usize>, Option<(Layout, Range<usize>)>) -> Layout
         + Send,
 >;
 
@@ -960,7 +960,9 @@ impl DocView {
         let Some(window_layout) = &self.window_layout else {
             return;
         };
-        let previous = (!self.window.is_empty()).then(|| (&self.layout, self.window.clone()));
+        // Nothing reads the view between this and the new layout.
+        let previous = (!self.window.is_empty())
+            .then(|| (std::mem::take(&mut self.layout), self.window.clone()));
         let layout = window_layout(
             &self.pieces,
             self.text_width,

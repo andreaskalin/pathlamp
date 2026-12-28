@@ -527,11 +527,11 @@ pub fn layout_pieces(
     options: &LayoutOptions,
     glyphs: Glyphs,
     range: Range<usize>,
-    previous: Option<(&Layout, Range<usize>)>,
+    previous: Option<(Layout, Range<usize>)>,
 ) -> Layout {
     pieces.assert_made_for(width, options, glyphs);
     let (previous, kept) = previous.map_or((None, 0..0), |(layout, kept)| (Some(layout), kept));
-    let reusable = previous.map_or_else(HashMap::new, |prev| {
+    let reusable = previous.as_ref().map_or_else(HashMap::new, |prev| {
         lines_by_piece(document, pieces, prev, kept.clone())
     });
     let mut layout = Layout::default();
@@ -546,7 +546,7 @@ pub fn layout_pieces(
             }
         }
         if kept.contains(&index)
-            && let Some(prev) = previous
+            && let Some(prev) = &previous
         {
             let block = &document.blocks[piece.block].id;
             for &i in reusable.get(&index).into_iter().flatten() {
