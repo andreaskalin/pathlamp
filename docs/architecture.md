@@ -429,6 +429,12 @@ Line   { runs: [Run { text, class, style?, link? }], source: Range, block: Block
   of its rows this is. The room's source is the whole block with its marks.
   Layout knows no pixels, bitmap or colour, so a picture that only looks
   different is no new layout.
+- A `$$…$$` span of a paragraph that begins its line and ends one may have a
+  picture too: the paragraph's text ends above the room and begins again below
+  it, with no blank row between. The room's source is the formula's with its
+  marks, not the paragraph's; its `DrawnId` has the place of the span. What is
+  said of a drawn block, of its selection, its source and its search, holds for
+  such a formula alone and not for the paragraph round it.
 - A `code` block with rows of text in `LayoutOptions::drawings` (made by
   `pathlamp-draw`) is laid out as the rows of the drawing in the
   block's own frame; every row's source is the whole code of the block.

@@ -22,6 +22,8 @@ mod elsewhere;
 #[cfg(feature = "pictures")]
 mod ink;
 #[cfg(feature = "pictures")]
+mod paragraph;
+#[cfg(feature = "pictures")]
 mod reload;
 #[cfg(feature = "pictures")]
 mod sending;

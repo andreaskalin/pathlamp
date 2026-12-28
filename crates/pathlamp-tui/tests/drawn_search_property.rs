@@ -1,7 +1,7 @@
-//! Any search among drawn diagrams and pictures of formulas, with any motion,
-//! resize, reload and switch of the view between its steps (markdown 6,
-//! mermaid-source and room-for-pictures). Which blocks
-//! are shown as their source follows from the commands alone, and what they
+//! Any search among drawn diagrams and pictures of formulas, blocks and in
+//! paragraphs, with any motion, resize, reload and switch of the view between
+//! its steps (markdown 6, mermaid-source, room-for-pictures and
+//! formula-in-a-paragraph). Which of them are shown as their source follows from the commands alone, and what they
 //! answer: the model here knows nothing of the view. After a clear there is
 //! none.
 //!
@@ -28,6 +28,9 @@ const PATTERNS: [&str; 10] = [
     "ash", "elm", "oak", "a", "flow", "mermaid", "Node1", "ash|Node", "nowhere", "math",
 ];
 
+/// The word of a formula and the size of its picture.
+type Drawn = (usize, (u16, u16));
+
 #[derive(Debug, Clone, Copy)]
 enum Part {
     Paragraph(usize),
@@ -41,6 +44,27 @@ enum Part {
         (&'static str, &'static str),
         (u16, u16),
     ),
+    /// A paragraph: its first text, a formula, its next text, a second formula
+    /// and its last text, each on lines of its own and any but the first
+    /// formula there or not; what its first line and the others begin with; and
+    /// the marks. With the formula alone it is one that is a block.
+    Among(
+        [Option<usize>; 3],
+        (Drawn, Option<Drawn>),
+        (&'static str, &'static str),
+        (&'static str, &'static str),
+    ),
+}
+
+impl Part {
+    /// How many drawings it has.
+    fn drawings(&self) -> usize {
+        match self {
+            Part::Paragraph(_) => 0,
+            Part::Diagram(..) | Part::Formula(..) => 1,
+            Part::Among(_, (_, second), ..) => 1 + usize::from(second.is_some()),
+        }
+    }
 }
 
 /// The formula that is drawing `n`.
@@ -51,13 +75,18 @@ fn tex_of(n: usize, word: usize) -> String {
 /// The picture of each formula of `parts`.
 fn pictures_of(parts: &[Part]) -> Pictures {
     let pictures = Pictures::default();
-    let drawings = parts
-        .iter()
-        .filter(|part| !matches!(part, Part::Paragraph(_)));
-    for (n, part) in drawings.enumerate() {
-        if let Part::Formula(word, _, _, _, size) = *part {
-            pictures.put(&tex_of(n, word), size);
+    let mut n = 0;
+    for part in parts {
+        match *part {
+            Part::Formula(word, _, _, _, size) => pictures.put(&tex_of(n, word), size),
+            Part::Among(_, (first, second), ..) => {
+                for (at, (word, size)) in [first].into_iter().chain(second).enumerate() {
+                    pictures.put(&tex_of(n + at, word), size);
+                }
+            }
+            Part::Paragraph(_) | Part::Diagram(..) => {}
         }
+        n += part.drawings();
     }
     pictures
 }
@@ -83,6 +112,20 @@ fn text_of(parts: &[Part]) -> String {
             let tex = tex_of(diagrams, word);
             diagrams += 1;
             prefixed(&format!("{before}{tex}{after}"), first, others)
+        }
+        Part::Among(texts, (one, two), (first, others), (before, after)) => {
+            let mut lines = String::new();
+            for (n, text) in texts.into_iter().enumerate() {
+                if let Some(word) = text {
+                    lines.push_str(&format!("the {} of a wood\n", WORDS[word]));
+                }
+                if let Some((word, _)) = [Some(one), two, None][n] {
+                    let tex = tex_of(diagrams, word);
+                    diagrams += 1;
+                    lines.push_str(&format!("{before}{tex}{after}\n"));
+                }
+            }
+            prefixed(&lines, first, others)
         }
     });
     texts.collect::<Vec<_>>().join("\n")
@@ -209,9 +252,7 @@ fn shown(view: &mut EventLoop, text: &str, n: usize) -> As {
     let picture = pictures_on(view)
         .iter()
         .any(|picture| picture.tex.starts_with(&name));
-    let source = body(view)
-        .iter()
-        .any(|row| row.contains(&format!("{name} + ")));
+    let source = body(view).iter().any(|row| row.contains(&name));
     match (source, picture) {
         (true, false) => As::Source,
         (false, true) => As::Drawing,
@@ -459,9 +500,19 @@ fn parts() -> impl Strategy<Value = Vec<Part>> {
     let formula = formula.prop_map(|(word, (first, others), marks, size)| {
         Part::Formula(word, first, others, marks, size)
     });
+    let word = || prop::option::weighted(0.7, 0..3usize);
+    let drawn = || (0..3usize, (1..30u16, 1..8u16));
+    let among = (
+        [word(), word(), word()],
+        (drawn(), prop::option::of(drawn())),
+        prop::sample::select(vec![("", ""), ("- ", "  "), ("> ", "> "), ("> ", "")]),
+        prop::sample::select(vec![("$$", "$$"), ("$$\n", "\n$$")]),
+    );
+    let among = among
+        .prop_map(|(texts, formulas, within, marks)| Part::Among(texts, formulas, within, marks));
     let paragraph = (0..3usize).prop_map(Part::Paragraph);
     prop::collection::vec(
-        prop_oneof![3 => paragraph, 1 => diagram, 2 => formula],
+        prop_oneof![3 => paragraph, 1 => diagram, 1 => formula, 2 => among],
         2..12,
     )
 }

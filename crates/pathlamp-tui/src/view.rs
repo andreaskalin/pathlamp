@@ -2308,7 +2308,7 @@ impl ViewState {
         let area = &self.area;
         let ids = had.keys().chain(area.drawings.keys());
         if ids
-            .filter(|id| area.opened.has(&id.block))
+            .filter(|id| area.opened.has(id))
             .any(|id| had.get(id) != area.drawings.get(id))
         {
             self.forget_origin_rows();

@@ -7,7 +7,7 @@ use std::sync::{Arc, Mutex};
 
 use pathlamp_core::{Document, Session};
 use pathlamp_layout::{DrawnId, PictureSize};
-use pathlamp_model::{Block, BlockKind};
+use pathlamp_model::{Block, BlockKind, SpanKind};
 use pathlamp_term::pictures::Picture;
 use pathlamp_term::{Caps, CellSize, Images};
 use pathlamp_tui::view::render_screen;
@@ -96,7 +96,8 @@ impl Pictures {
     }
 }
 
-/// The TeX of the block `id` of `document`.
+/// The TeX of what `id` is of in `document`: a formula that is a block, or the
+/// `math` span of a paragraph that begins at its place.
 fn tex_of(document: &Document, id: &DrawnId) -> Option<String> {
     fn find<'a>(blocks: &'a [Block], id: &str) -> Option<&'a Block> {
         let mut blocks = blocks.iter();
@@ -108,9 +109,15 @@ fn tex_of(document: &Document, id: &DrawnId) -> Option<String> {
             }
         })
     }
-    assert_eq!(id.span, None, "no formula in a paragraph has a room yet");
-    match &find(&document.blocks, &id.block)?.kind {
-        BlockKind::Math { tex, .. } => Some(tex.clone()),
+    let block = find(&document.blocks, &id.block)?;
+    match (&block.kind, id.span) {
+        (BlockKind::Math { tex, .. }, None) => Some(tex.clone()),
+        (BlockKind::Paragraph, Some(place)) => {
+            let at = block.source.start.offset + place;
+            let mut spans = block.spans.iter();
+            let span = spans.find(|s| s.kind == SpanKind::Math && s.source.start.offset == at);
+            span?.tex.clone()
+        }
         _ => None,
     }
 }

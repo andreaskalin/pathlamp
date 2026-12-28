@@ -1,0 +1,7 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc da9ba9184314a063e6f2e3afb147230eba4f55e711a401440589f1c2265cb875 # shrinks to parts = [(None, "$$x$$\n", (1, 1))], end = Some("a\n"), width = 1, join_lines = false

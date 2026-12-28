@@ -942,12 +942,13 @@ from `doc.draw`.
 
 ## Formulas
 
-A formula in TeX that is a block of its own, `$$…$$` or a fenced block in the
-language `math`, is shown as a picture where the terminal can show one, and
-as its source everywhere else. pathlamp asks the terminal at the start
-whether it knows kitty's graphics protocol and how large its cells are; there
-is nothing to set. In tmux and GNU screen it does not ask, and shows the
-source. With `--no-query` nothing is asked, so there are no pictures either.
+A formula in TeX that is a fenced block in the language `math`, or a `$$…$$`
+on lines of its own, alone or between lines of text, is shown as a picture
+where the terminal can show one, and as its source everywhere else. pathlamp
+asks the terminal at the start whether it knows kitty's graphics protocol and
+how large its cells are; there is nothing to set. In tmux and GNU screen it
+does not ask, and shows the source. With `--no-query` nothing is asked, so
+there are no pictures either.
 `pathlamp render` and `pathlamp serve --headless` always give the source.
 
 `view.draw` is the switch for formulas as for diagrams: false shows the

@@ -1,5 +1,6 @@
 //! The drawn blocks that a search has *opened*: shown as their source, so
-//! that the match in them can be seen.
+//! that the match in them can be seen. A formula on lines of its own in a
+//! paragraph is one here, and the paragraph round it is not.
 //!
 //! Which blocks are open follows from what the searches have done
 //! ([`SearchTrail`]) alone:
@@ -17,11 +18,11 @@ use std::hash::{DefaultHasher, Hash, Hasher};
 use std::ops::Range;
 
 use pathlamp_core::{Document, SearchTrail, Session};
-use pathlamp_layout::{BlockId, Drawing, Drawings};
+use pathlamp_layout::{Drawing, Drawings, DrawnId};
 use pathlamp_nav::ReAnchor;
 use pathlamp_text::Pos;
 
-use crate::column::block_at;
+use crate::drawings::place_at;
 use crate::held::{DrawnRow, HeldPlace};
 use crate::mouse::markup_only;
 use crate::search_mode::{Kept, Origin, Searched};
@@ -29,10 +30,10 @@ use crate::view::{DocView, ViewState, view_state};
 
 /// A block as it was called when it was opened: its id then, and how many
 /// reloads there had been. It stays when a reload gives the block another id.
-type Name = (u64, BlockId);
+type Name = (u64, DrawnId);
 
 /// Blocks that are open, by their id in the text shown.
-type Blocks = BTreeMap<BlockId, Name>;
+type Blocks = BTreeMap<DrawnId, Name>;
 
 /// Which blocks of the document shown are open.
 #[derive(Debug, Clone, Default)]
@@ -50,7 +51,7 @@ pub(crate) struct Opened {
 #[derive(Debug, Default)]
 pub(crate) struct Looked {
     /// The block a search has led into, last.
-    led: Option<BlockId>,
+    led: Option<DrawnId>,
     /// Whether that was closed on the screen the search is to go on from.
     newly: bool,
     /// Whether the search goes from where it began: it has just begun, or has
@@ -62,7 +63,7 @@ pub(crate) struct Looked {
 
 impl Opened {
     /// Whether the block `id` is open.
-    pub(crate) fn has(&self, id: &str) -> bool {
+    pub(crate) fn has(&self, id: &DrawnId) -> bool {
         self.blocks.contains_key(id)
     }
 
@@ -70,13 +71,13 @@ impl Opened {
     /// open.
     pub(crate) fn closed(&self, drawings: &Drawings) -> Drawings {
         let mut closed = drawings.clone();
-        closed.retain(|id, _| !self.has(&id.block));
+        closed.retain(|id, _| !self.has(id));
         closed
     }
 
     /// Takes in what the searches have done since the view last looked: they
     /// have led to the block `led`, last.
-    pub(crate) fn advance(&mut self, now: SearchTrail, led: Option<BlockId>) -> Looked {
+    pub(crate) fn advance(&mut self, now: SearchTrail, led: Option<DrawnId>) -> Looked {
         let was = std::mem::replace(&mut self.seen, now);
         let begins = now.begun != was.begun && now.begun.is_some();
         let gave_up = now.aborts != was.aborts;
@@ -173,8 +174,8 @@ impl Opened {
         let reload = Reload {
             old,
             new,
-            then: leaves(old),
-            now: leaves(new),
+            then: drawables(old),
+            now: drawables(new),
             places: ReAnchor::new(&old.text, &new.text, &[], &[]),
         };
         for blocks in std::iter::once(&mut self.blocks).chain(&mut self.before) {
@@ -197,48 +198,38 @@ fn mark_of(blocks: &Blocks) -> u64 {
     hasher.finish()
 }
 
-/// The blocks of `document` with no blocks in them, in order, with their
-/// sources.
-fn leaves(document: &Document) -> Vec<(&BlockId, Range<usize>)> {
+/// All that may be drawn of `document`, in order, with the source of each.
+fn drawables(document: &Document) -> Vec<(DrawnId, Range<usize>)> {
     #[cfg(test)]
     tests::LISTED.with(|listed| listed.set(listed.get() + 1));
-    let mut found = Vec::new();
-    let mut stack: Vec<_> = document.blocks.iter().rev().collect();
-    while let Some(block) = stack.pop() {
-        if block.children.is_empty() {
-            let source = block.source.start.offset..block.source.end.offset;
-            found.push((&block.id, source));
-        }
-        stack.extend(block.children.iter().rev());
-    }
-    found
+    pathlamp_core::drawables(document, 0..usize::MAX)
 }
 
-/// A reload of the text `old` as `new`, with the [`leaves`] of both.
+/// A reload of the text `old` as `new`, with the [`drawables`] of both.
 struct Reload<'a> {
     old: &'a Document,
     new: &'a Document,
-    then: Vec<(&'a BlockId, Range<usize>)>,
-    now: Vec<(&'a BlockId, Range<usize>)>,
+    then: Vec<(DrawnId, Range<usize>)>,
+    now: Vec<(DrawnId, Range<usize>)>,
     places: ReAnchor<'a>,
 }
 
 impl Reload<'_> {
     /// The block `id` of the old text in the new; see
     /// [`Opened::re_anchor`].
-    fn again(&self, id: &str) -> Option<BlockId> {
+    fn again(&self, id: &DrawnId) -> Option<DrawnId> {
         let (was, is) = (self.old.text.text(), self.new.text.text());
-        let at = self.then.iter().position(|(of, _)| *of == id)?;
+        let at = self.then.iter().position(|(of, _)| of == id)?;
         let source = self.then[at].1.clone();
         let text = &was[source.clone()];
-        let same = |(_, source): &&(&BlockId, Range<usize>)| was[source.clone()] == *text;
+        let same = |(_, source): &&(DrawnId, Range<usize>)| was[source.clone()] == *text;
         let twins = self.then.iter().filter(same).count();
         let before = self.then[..at].iter().filter(same).count();
-        let kind = pathlamp_core::drawable(self.old, id);
+        let kind = pathlamp_core::drawable(self.old, id.clone());
         let now = self.now.iter();
         let mut found = now.filter(|(_, source)| is[source.clone()] == *text);
         if found.clone().count() == twins {
-            return found.nth(before).map(|(id, _)| (*id).clone());
+            return found.nth(before).map(|(id, _)| id.clone());
         }
         // Edited, or one of the same came or went.
         let lines = std::iter::once(0).chain(text.match_indices('\n').map(|(at, _)| at + 1));
@@ -248,13 +239,13 @@ impl Reload<'_> {
         };
         lines
             .filter(|at| *at < text.len())
-            .filter_map(|at| block_at(self.new, self.places.character(source.start + at)?))
+            .filter_map(|at| place_at(self.new, self.places.character(source.start + at)?))
             .find(|(id, source)| {
                 let now = &is[source.clone()];
-                let same_kind = || kind.is_some() && pathlamp_core::drawable(self.new, id) == kind;
+                let same_kind = || pathlamp_core::drawable(self.new, id.clone()) == kind;
                 (now == text || !known(now)) && same_kind()
             })
-            .map(|(id, _)| id.to_owned())
+            .map(|(id, _)| id)
     }
 }
 
@@ -283,8 +274,16 @@ impl DocView {
         }
     }
 
-    /// The first row of the block that the cursor's row is of.
-    fn block_row(&self) -> Option<usize> {
+    /// The first row of what is open at the cursor, `id`: the block that its
+    /// row is of, or the formula in that.
+    fn first_row(&self, id: &DrawnId) -> Option<usize> {
+        let from = if id.span.is_some() {
+            place_at(self.shown.as_deref()?, self.text_at_cursor()?)?
+                .1
+                .start
+        } else {
+            0
+        };
         let block = &self.layout.lines.get(self.cursor)?.block;
         // The blank row above a block has its id, and in a quote the bar as a
         // run. The bottom of a frame without a closing fence shows no source.
@@ -292,7 +291,7 @@ impl DocView {
             let row = &self.layout.lines[*at];
             let shows = || self.layout.map.units(*at).next().is_some();
             let framed = || row.runs.iter().any(|run| run.class == "code.frame");
-            row.block == *block && (shows() || framed())
+            row.block == *block && row.source.end.offset >= from && (shows() || framed())
         };
         let above = (0..self.cursor).rev().take_while(within);
         Some(self.global_cursor() - above.count())
@@ -304,12 +303,12 @@ impl DocView {
     /// where an accepted match is on it already.
     pub(crate) fn top_kept(&self, looked: &Looked, top: usize, rows: usize) -> Option<usize> {
         let id = looked.led.as_ref()?;
-        let block = &self.layout.lines.get(self.cursor)?.block;
-        if block != id || !self.drawings.contains_key(&id.as_str().into()) {
+        let (here, _) = self.drawable_at_cursor()?;
+        if here != *id || !self.drawings.contains_key(id) {
             return None;
         }
         let on_screen = |row: usize| (top..top + rows).contains(&row);
-        let begins = looked.accepted || self.block_row().is_some_and(on_screen);
+        let begins = looked.accepted || self.first_row(id).is_some_and(on_screen);
         (begins && on_screen(self.global_cursor())).then_some(top)
     }
 
@@ -318,11 +317,12 @@ impl DocView {
     /// room of a picture, which has no frame, as far down as in the block.
     fn row_when_drawn(&self) -> Option<DrawnRow> {
         let row = self.layout.lines.get(self.cursor)?;
-        let drawing = self.drawings.get(&row.block.as_str().into())?;
-        if !self.opened.has(&row.block) || markup_only(row) {
+        let (id, _) = self.drawable_at_cursor()?;
+        let drawing = self.drawings.get(&id)?;
+        if !self.opened.has(&id) || markup_only(row) {
             return None;
         }
-        let below = self.global_cursor() - self.block_row()?;
+        let below = self.global_cursor() - self.first_row(&id)?;
         self.as_drawn(match drawing {
             Drawing::Text(_) => below.checked_sub(1)?,
             Drawing::Picture(_) => below,
@@ -490,8 +490,9 @@ mod tests {
 
     impl Searches {
         fn look(&mut self, led: Option<&str>) -> Vec<&str> {
-            self.opened.advance(self.trail, led.map(str::to_owned));
-            self.opened.blocks.keys().map(String::as_str).collect()
+            self.opened.advance(self.trail, led.map(DrawnId::from));
+            let open = self.opened.blocks.keys();
+            open.map(|id| id.block.as_str()).collect()
         }
 
         /// `search.start`, also over a search in progress.
@@ -583,7 +584,7 @@ mod tests {
     }
 
     thread_local! {
-        /// How many times [`leaves`] has listed the blocks of a document.
+        /// How many times [`drawables`] has listed those of a document.
         pub(super) static LISTED: Cell<usize> = const { Cell::new(0) };
     }
 
@@ -601,15 +602,13 @@ mod tests {
             session.current_document().unwrap().into_owned()
         };
         let (old, new) = (parsed(&text), parsed(&format!("above\n\n{text}")));
-        let ids = |document: &Document| -> Vec<BlockId> {
-            let of = leaves(document).into_iter();
-            of.filter(|(id, _)| pathlamp_core::drawable(document, id).is_some())
-                .map(|(id, _)| id.clone())
-                .collect()
+        let ids = |document: &Document| -> Vec<DrawnId> {
+            let all = drawables(document).into_iter();
+            all.map(|(id, _)| id).collect()
         };
         let mut searches = Searches::default();
         for id in ids(&old) {
-            searches.step(Some(&id));
+            searches.step(Some(&id.block));
         }
         searches.start(None);
         let expected = ids(&new);

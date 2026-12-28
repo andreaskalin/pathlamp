@@ -132,6 +132,7 @@ mod directory;
 mod fallback;
 mod field;
 mod format;
+mod formula;
 mod heading;
 mod heights;
 mod inline;
@@ -149,6 +150,7 @@ mod tokens;
 mod wrap;
 
 pub use code::{CodeLine, code_line, code_lines};
+pub use formula::formulas_in_paragraph;
 pub use heights::{BlockHeight, Heights, heights, heights_blocks};
 pub use inline::span_class;
 pub use map::{Cell, LineUnit, PositionMap};
@@ -454,7 +456,9 @@ pub struct LayoutOptions {
     /// depth. A code block with one of text is laid out as its rows in
     /// its own frame, as wide as the drawing needs. A block with a picture
     /// is laid out as the picture's room: as many rows as it has, blank and
-    /// without a frame, each with a [`Line::picture`]. A block without an
+    /// without a frame, each with a [`Line::picture`]; and so is a formula
+    /// on lines of its own in a paragraph ([`formulas_in_paragraph`]),
+    /// between the rows of the text round it. A block or formula without an
     /// entry is laid out as its source; layout never draws. Part of what
     /// makes a layout reusable.
     pub drawings: Drawings,
@@ -638,9 +642,10 @@ pub fn layout_block(
 /// The width a drawing of each of the blocks `ids`, at any depth, may take
 /// in a document laid out at `width` columns ([`LayoutOptions::drawings`]):
 /// the cells between the borders of a code block's frame, which a drawing of
-/// that width does not widen, and for a formula, in a fence or not, those of
-/// a picture whose room is no wider than the layout. 1 where there is no
-/// place for that. A block that is not there, or is of another kind, has
+/// that width does not widen, and for a formula, in a fence or not, and for a
+/// paragraph with formulas on lines of their own ([`formulas_in_paragraph`])
+/// those of a picture whose room is no wider than the layout. 1 where there is
+/// no place for that. A block that is not there, or is of another kind, has
 /// none.
 pub fn code_rooms(
     document: &Document,
@@ -713,10 +718,11 @@ fn top_level(id: &str) -> &str {
 
 /// Lay out one block, at any depth, into the builder: the dispatch.
 pub(crate) fn lay_out_block(b: &mut Builder<'_>, text: &str, block: &Block) {
-    if matches!(block.kind, BlockKind::Math { .. }) {
+    let mut formulas = formula::placed(text, block, 0..usize::MAX);
+    if matches!(block.kind, BlockKind::Math { .. }) || formulas.next().is_some() {
         b.code_rooms.push((block.id.clone(), picture::room(b)));
     }
-    if let Some(size) = b.picture(&block.id) {
+    if let Some(size) = b.picture(&block.id.as_str().into()) {
         return picture::lay_out(b, block, size);
     }
     match block.kind {

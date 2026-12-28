@@ -10,13 +10,15 @@ mod picture_common;
 
 use common::{doc, text, texts, width};
 use pathlamp_layout::{
-    BlockHeight, BlockMode, Cell, Drawing, Glyphs, Layout, LayoutOptions, Line, PictureRow,
-    code_rooms, heights, heights_pieces, layout, layout_blocks, layout_pieces, line_width,
-    pieces_with_tables,
+    BlockHeight, BlockMode, Cell, Drawing, DrawnId, Glyphs, Layout, LayoutOptions, Line,
+    PictureRow, code_rooms, heights, heights_pieces, layout, layout_blocks, layout_pieces,
+    line_width, pieces_with_tables,
 };
 use pathlamp_model::Document;
 use pathlamp_text::width_of;
-use picture_common::{CONTEXTS, FORMULAS, formulas, inside, sized};
+use picture_common::{
+    CONTEXTS, FORMULAS, PARAGRAPHS, formulas, inside, paragraph, sized, standing,
+};
 use proptest::prelude::*;
 
 fn lay(d: &Document, w: usize, options: &LayoutOptions) -> Layout {
@@ -239,7 +241,7 @@ fn expected(d: &Document, l: &Layout, options: &LayoutOptions) -> Vec<BlockHeigh
 }
 
 /// The text of some blocks: a paragraph, a table, a fence of code, and the
-/// formulas in every container.
+/// formulas in every container, alone and on lines of their own in a paragraph.
 fn part() -> impl Strategy<Value = String> {
     let plain = prop::sample::select(vec![
         "A paragraph with $x$ in it, long enough to wrap where it is narrow.\n",
@@ -247,6 +249,11 @@ fn part() -> impl Strategy<Value = String> {
         "| a | b |\n|---|---|\n| $x$ | d |\n",
         "- one\n- two\n",
     ]);
+    let among = (prop::option::of(0..CONTEXTS.len()), 0..PARAGRAPHS.len());
+    let among = among.prop_map(|(context, pieces)| {
+        let written = paragraph(PARAGRAPHS[pieces]);
+        context.map_or(written.clone(), |n| inside(&CONTEXTS[n], &written).unwrap())
+    });
     let formula = (0..CONTEXTS.len(), 0..FORMULAS.len());
     let formula = formula.prop_filter_map("not in this container", |(context, formula)| {
         inside(&CONTEXTS[context], FORMULAS[formula])
@@ -255,6 +262,7 @@ fn part() -> impl Strategy<Value = String> {
         1 => plain.prop_map(str::to_owned),
         1 => prop::sample::select(FORMULAS.to_vec()).prop_map(str::to_owned),
         2 => formula,
+        3 => among,
     ]
 }
 
@@ -268,15 +276,17 @@ proptest! {
     #[test]
     fn heights_and_windows_agree_with_the_full_layout(
         parts in prop::collection::vec(part(), 1..6),
-        have in prop::collection::vec(prop::option::of((1u16..60, 1u16..7)), 6),
+        have in prop::collection::vec(prop::option::of((1u16..60, 1u16..7)), 16),
         width in prop_oneof![1usize..50, Just(80usize)],
         cut in (0usize..64, 0usize..64),
     ) {
         let d = doc(&parts.join("\nBetween.\n\n"));
         let mut options = LayoutOptions::default();
-        for (id, size) in formulas(&d.blocks).into_iter().zip(have) {
+        let blocks = formulas(&d.blocks).into_iter().map(DrawnId::from);
+        let within = standing(&d).into_iter().map(|(id, _)| id);
+        for (id, size) in blocks.chain(within).zip(have) {
             let size = size.map(|(cols, rows)| sized(cols, rows));
-            options.drawings.extend(size.map(|size| (id.into(), size)));
+            options.drawings.extend(size.map(|size| (id, size)));
         }
         let l = lay(&d, width, &options);
         for (id, drawing) in &options.drawings {
