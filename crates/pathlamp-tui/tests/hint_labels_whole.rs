@@ -159,3 +159,58 @@ fn each_of_two_links_of_one_cell_beside_each_other_is_followed_by_its_label() {
         assert_eq!(viewer.followed(label), file);
     }
 }
+
+#[test]
+fn a_link_of_one_cell_with_text_after_it_has_its_label_whole() {
+    shows(&mut viewing("ab[c](t1.md)de fgh"), "abase fgh", 2);
+}
+
+#[test]
+fn a_link_of_one_cell_in_the_last_column_has_its_label_whole() {
+    let line = format!("{}[c](t1.md) tail", "x".repeat(19));
+    let row = format!("{}as", "x".repeat(18));
+    shows(&mut viewing(&line), &row, 18);
+}
+
+#[test]
+fn a_link_with_one_cell_left_of_the_right_edge_has_its_label_whole() {
+    let cell = format!("{}[cde](t1.md){TAIL}", "x".repeat(19));
+    let row = format!("{}as", "x".repeat(18));
+    shows(&mut scrolled(&cell, 1), &row, 18);
+}
+
+#[test]
+fn a_wide_character_s_link_cut_by_the_right_edge_has_its_label_whole() {
+    let cell = format!("{}[漢](t1.md){TAIL}", "x".repeat(19));
+    let row = format!("{}as", "x".repeat(18));
+    shows(&mut scrolled(&cell, 1), &row, 18);
+}
+
+#[test]
+fn a_link_of_one_cell_at_the_left_of_a_scrolled_row_has_its_label_whole() {
+    let cell = format!("abcd[e](t1.md){TAIL}");
+    shows(&mut scrolled(&cell, 5), "ashijklmnopqrstuvwxy", 0);
+}
+
+#[test]
+fn a_link_with_its_last_cell_at_the_left_of_a_scrolled_row_has_its_label_whole() {
+    let cell = format!("abcd[efg](t1.md){TAIL}");
+    shows(&mut scrolled(&cell, 7), "ashijklmnopqrstuvwxy", 0);
+}
+
+#[test]
+fn a_wide_character_s_link_cut_by_the_left_edge_has_its_label_whole() {
+    let cell = format!("abcd[漢](t1.md){TAIL}");
+    shows(&mut scrolled(&cell, 6), "ashijklmnopqrstuvwxy", 0);
+}
+
+/// Two labels of two letters do not fit on two cells. They are drawn in
+/// the order of their links, the second after the first: it starts on the
+/// cell after it, one right of its link, and each is read whole.
+#[test]
+fn two_links_of_one_cell_beside_each_other_have_their_labels_in_a_row() {
+    let mut viewer = viewing("ab[c](t1.md)[d](t2.md)efghij");
+    let mut cells = at(2, "as");
+    cells.extend(at(4, "ad"));
+    assert_eq!(viewer.hinted(), ("abasadghij".to_owned(), cells));
+}
