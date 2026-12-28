@@ -446,6 +446,40 @@ fn when_the_paste_fails_tmux_is_told_to_delete_the_buffer() {
     );
 }
 
+#[test]
+fn with_submit_a_send_and_one_whose_paste_fails_make_these_calls_and_no_others() {
+    let scratch = Scratch::new();
+    scratch.stub("tmux", "");
+    scratch.config("[send.tmux]\nsubmit = true\n");
+    let _server = Server::start(&scratch);
+    scratch.pane("tmux", "%3");
+    scratch.send("user.send_tmux", "body");
+    // Give a call that should not come the time to come.
+    std::thread::sleep(Duration::from_millis(300));
+    let seen = scratch.seen();
+    let name = buffer_of(&seen[0]);
+    let load = argv(&["tmux", "load-buffer", "-b", &name, "-"]);
+    let paste = argv(&["tmux", "paste-buffer", "-p", "-d", "-b", &name, "-t", "%3"]);
+    let enter = argv(&["tmux", "send-keys", "-t", "%3", "Enter"]);
+    let calls: Vec<_> = seen.into_iter().map(|seen| seen.argv).collect();
+    assert_eq!(calls, [load, paste, enter]);
+
+    scratch.stub("tmux", "if [ \"$1\" = paste-buffer ]; then exit 1; fi");
+    scratch.clear_seen();
+    scratch.send("user.send_tmux", "body");
+    std::thread::sleep(Duration::from_millis(300));
+    let calls: Vec<_> = scratch.seen().into_iter().map(|seen| seen.argv).collect();
+    let name = calls[0][3].clone();
+    assert_eq!(
+        calls,
+        [
+            argv(&["tmux", "load-buffer", "-b", &name, "-"]),
+            argv(&["tmux", "paste-buffer", "-p", "-d", "-b", &name, "-t", "%3"]),
+            argv(&["tmux", "delete-buffer", "-b", &name]),
+        ]
+    );
+}
+
 // Criterion 6: submit.
 
 #[test]
