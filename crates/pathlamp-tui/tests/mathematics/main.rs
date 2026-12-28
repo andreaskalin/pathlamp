@@ -20,6 +20,8 @@ mod viewer;
 #[cfg(feature = "pictures")]
 mod elsewhere;
 #[cfg(feature = "pictures")]
+mod in_line;
+#[cfg(feature = "pictures")]
 mod ink;
 #[cfg(feature = "pictures")]
 mod paragraph;

@@ -4,7 +4,8 @@
 //! seen is without its own.
 //!
 //! Where a room is say the paragraphs before and after each formula, by their
-//! numbers. A step is first looked at with the workers held, so what is on the
+//! numbers. The first of them has a formula within its line too, whose cells are
+//! right after the words before it. A step is first looked at with the workers held, so what is on the
 //! screen then is what was there before, and then with all drawn. What is
 //! drawn over a room is `pictures/property.rs`'s to look at.
 
@@ -18,7 +19,7 @@ use serde_json::{Value, json};
 
 use crate::terminal::{Shown, fingerprint};
 use crate::viewer::{
-    DARK_GREY, LARGE, LIGHT_GREY, SIZE, SMALL, Setup, TOLD, Viewer, caps, look, right,
+    DARK_GREY, LARGE, LIGHT_GREY, SIZE, SMALL, Setup, TOLD, Viewer, caps, in_line, look, right,
 };
 
 /// None wider than a dozen cells, so each fits its room in every step. Some
@@ -32,6 +33,13 @@ const FORMULAS: [&str; 7] = [
     "\\begin{matrix}a\\\\b\\\\c\\\\d\\end{matrix}",
     "\\frac{\\frac{a}{b}}{c}",
 ];
+
+/// Those within a line, some of them also in [`FORMULAS`], none wider than
+/// five cells.
+const IN_LINES: [&str; 5] = ["a", "b^2", "\\sqrt{x}", "x_1", "f(x)"];
+
+/// The words before such a formula, after the number of its paragraph.
+const BEFORE: &str = " so ";
 
 /// Fewer columns than each room needs beside line numbers, in a quote.
 const NARROW: usize = 30;
@@ -62,12 +70,13 @@ const CLASSES: [(&str, Option<Rgb>); 3] = [
     ("white", None),
 ];
 
-/// A formula of the document: its place in [`FORMULAS`], and how it stands
-/// in the text.
+/// A formula of the document: its place in [`FORMULAS`], how it stands in the
+/// text, and the place in [`IN_LINES`] of the one in the line above it.
 #[derive(Debug, Clone, Copy)]
 struct Part {
     formula: usize,
     form: usize,
+    within: usize,
 }
 
 /// What the lines of a part begin with, the first and the others, and what is
@@ -84,7 +93,9 @@ fn text_of(name: &str, parts: &[Part]) -> String {
     let part = |(n, part): (usize, &Part)| -> String {
         let (first, others, before, after) = FORMS[part.form];
         let tex = FORMULAS[part.formula];
-        let lines = format!("Above{name}{n}.\n\n{before}{tex}{after}\n\nBelow{name}{n}.");
+        let within = IN_LINES[part.within];
+        let lines =
+            format!("Above{name}{n}.{BEFORE}${within}$\n\n{before}{tex}{after}\n\nBelow{name}{n}.");
         let lines = lines.lines().enumerate();
         let lines = lines.map(|(at, line)| {
             let line = format!("{}{line}", if at == 0 { first } else { others });
@@ -117,8 +128,12 @@ enum Step {
 }
 
 fn any_parts(count: Range<usize>) -> impl Strategy<Value = Vec<Part>> {
-    let part = (0..FORMULAS.len(), 0..FORMS.len());
-    let part = part.prop_map(|(formula, form)| Part { formula, form });
+    let part = (0..FORMULAS.len(), 0..FORMS.len(), 0..IN_LINES.len());
+    let part = part.prop_map(|(formula, form, within)| Part {
+        formula,
+        form,
+        within,
+    });
     prop::collection::vec(part, count)
 }
 
@@ -410,6 +425,10 @@ impl Walk {
             let above = label("Above", n).map(|(x, y)| (x + 1, y + 2));
             let below = label("Below", n).map(|(x, y)| (x + 1, y - 1 - rows));
             rooms.push((n, bitmap, above, below));
+            let bitmap = in_line(IN_LINES[part.within], look);
+            let words = format!("Above{name}{n}.{BEFORE}").len() as i64;
+            let there = label("Above", n).map(|(x, y)| (x + words, y));
+            rooms.push((n, bitmap.into(), there, None));
         }
         let begins = |one: &Shown| {
             let [left, top, ..] = one.part.map(i64::from);
@@ -515,11 +534,20 @@ proptest! {
 #[test]
 fn every_formula_of_the_walk_is_drawn_and_fits() {
     let parts: Vec<Part> = (0..FORMS.len())
-        .flat_map(|form| (0..FORMULAS.len()).map(move |formula| Part { formula, form }))
+        .flat_map(|form| (0..FORMULAS.len()).map(move |formula| (formula, form)))
+        .map(|(formula, form)| Part {
+            formula,
+            form,
+            within: (formula + form) % IN_LINES.len(),
+        })
         .collect();
     for cell in CELLS {
         for tex in FORMULAS {
             assert!(right(tex, look(cell, TOLD)).cols <= 14, "{tex} in {cell:?}");
+        }
+        for tex in IN_LINES {
+            let cols = in_line(tex, look(cell, TOLD)).cols;
+            assert!(cols <= 5, "${tex}$ in {cell:?}");
         }
     }
     let mut walk = Walk::new(parts, Vec::new());
@@ -531,5 +559,5 @@ fn every_formula_of_the_walk_is_drawn_and_fits() {
         walk.take(&Step::Command("view.scroll", down)).unwrap();
         seen += walk.viewer.shown().len();
     }
-    assert!(seen > 28, "{seen}");
+    assert!(seen > 56, "{seen}");
 }

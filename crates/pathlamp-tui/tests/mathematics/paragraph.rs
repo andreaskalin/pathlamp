@@ -3,13 +3,13 @@
 
 use serde_json::json;
 
-use crate::viewer::{SMALL, Setup, TOLD, Viewer, look, right, whole};
+use crate::viewer::{SMALL, Setup, TOLD, Viewer, in_line, look, right, whole};
 
 const FRACTION: &str = "\\frac{a}{b}";
 const ROOT: &str = "\\sqrt{x}";
 
 /// Two of them in a paragraph and one in a quote, and one within a sentence,
-/// which is as it is written.
+/// which is a part of its line.
 #[test]
 fn a_formula_in_a_paragraph_has_its_picture_between_the_rows_of_the_text() {
     let text = format!(
@@ -19,7 +19,9 @@ fn a_formula_in_a_paragraph_has_its_picture_between_the_rows_of_the_text() {
     let [fraction, root] = [FRACTION, ROOT].map(|tex| right(tex, look(SMALL, TOLD)));
     let between = 2 + u32::from(fraction.rows);
     let below = between + 1 + u32::from(root.rows);
+    let within = in_line("y", look(SMALL, TOLD));
     let mut expected = [
+        whole(&within, 3, below),
         whole(&fraction, 1, 2),
         whole(&root, 1, between + 1),
         whole(&root, 3, below + 3),
@@ -27,15 +29,16 @@ fn a_formula_in_a_paragraph_has_its_picture_between_the_rows_of_the_text() {
     expected.sort();
     assert_eq!(viewer.shown(), expected);
     let rows = viewer.rows();
+    let sentence = format!("so {} is", " ".repeat(within.cols.into()));
     for (y, text) in [
         (1, "above"),
         (between, "between"),
-        (below, "so $$y$$ is"),
+        (below, sentence.as_str()),
         (below + 2, "│ said"),
     ] {
         assert_eq!(rows[y as usize], text, "{rows:#?}");
     }
-    assert_eq!(viewer.reader.terminal.transfers(), 2, "one of each");
+    assert_eq!(viewer.reader.terminal.transfers(), 3, "one of each");
 }
 
 /// The one that cannot be drawn is a part of the text; a search shows the
