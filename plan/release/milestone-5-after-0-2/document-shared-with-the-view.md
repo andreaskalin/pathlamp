@@ -24,10 +24,17 @@ so that it opens sooner and leaves room for other programs.
 * The view's own copy of the text (`selection::Source`) is counted and named; it goes too if it can be a reference into the document's text without a change of what a selection is over.
   If not, say so: then the first criterion counts the document, not its text.
 * After room-in-a-line and inline-formulas (markdown 6), which change `view.rs`.
+* **Settled 2026-12-28, after the tests:**
+  * A document in which a job found links is there twice in the session itself: as it was opened, and as the job wove it. That stays; the view adds none. "Once" is so meant.
+  * A copy of a document shares its text already (`TextStore`), so what counts is its blocks. The view's `selection::Source` is a twentieth of that at most and may stay.
+  * What reads an open document includes `sym.outline`, `nav.goto`, `nav.back` and `mark.jump`: none of them copies it.
+  * Which kinds have an outline is not told by the kind alone: a document of kind `text` may be data by what it holds, and then has one. The core answers that, in one place that `doc.outline` uses too.
+  * The highlighting job is not started for a document that has nothing to highlight, if that is a small change; else it takes the `Arc` as well.
+  * Seen, a story of its own: links-after-a-reload-while-looked-for.
 
 ## Acceptance criteria
 
-- [ ] Opening, a reload and a switch back to a document hold it once, by a count of the bytes in use.
+- [ ] Opening, a reload and a switch back to a document hold it once (as settled below the refinement), by a count of the bytes in use.
 - [ ] The first drawing of a table of 100,000 rows takes at most a quarter of the time of `doc.open`, release build.
 - [ ] Links woven in, highlighting and drawings behave as before.
 
