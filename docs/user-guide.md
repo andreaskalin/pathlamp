@@ -549,10 +549,9 @@ of the text.
 
 A formula within a line of text, in a heading, a list or a table too, is drawn
 in its line, and the words are wrapped round it. It is as high as one row, so
-`$x_1$`, `$E = mc^2$` and `$\sqrt{x}$` are drawn, some a little smaller than
-the letters beside them. A fraction, a matrix or a large sum would be too small
-to read, and stays its source; so may one that reaches far below its line, as
-the `j` in `$x_j$` does, at some font sizes.
+`$x_1$`, `$E = mc^2$`, `$\sqrt{x}$` and `$\sum_{i=1}^n i$` are drawn, some a
+little smaller or higher than the letters beside them. A fraction or a matrix
+would be too small to read, and stays its source.
 
 You see the source, as it is written, where there is no picture:
 
