@@ -10,9 +10,8 @@ Updated 2026-12-28, 08:10 UTC. **pathlamp 0.2.2 is on crates.io** (tag `v0.2.2`,
 0.2.1 is only a tag; RustSec gets no notice. `main` is far ahead: the journal of 12-26 has what. The branch `file-links` is old and stays
 unmerged (windows-file-links waits for Andreas, P115).
 
-**DO NOT PUSH `main` yet. It waits for Andreas:** 0.2.2 still has the fault of table-padding-cost (a small markdown table with one very wide cell takes
-memory with the square of its size: 128 kB 1.3 GB, `main` 52 MB), the notice does not name it, and the plan describes it. The choices: a patch 0.2.3 first;
-name it in the notice and push; push as it is. All else was looked through on 12-28 (secrets, private data, other security stories).
+**`main` may be pushed again** (Andreas, 2026-12-28): only `main`, no tags. 0.2.2 still has the fault of table-padding-cost (one very wide table cell: 128 kB take
+1.3 GB); the notice, the release notes and `CHANGELOG.md` name it, and 0.3 brings the mend. Pushed 12-28 with GitHub's run after it: see how that ended.
 * `release-0.2.2` and the worktree `release-021` are the orchestrating session's, do not touch. `CHANGELOG.md` has 0.2.1 and 0.2.2.
 * Every probe and test gets a HOME and XDG folders of its own.
 
