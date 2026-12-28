@@ -1474,6 +1474,17 @@ mod tests {
         assert_eq!(ask_all(&mut session, &document, 40).len(), 1);
     }
 
+    /// One in a line has no room that would be missing.
+    #[test]
+    fn all_drawings_have_no_formula_in_a_line_that_the_session_shows() {
+        let (mut session, document, _dir) = opened("so $x$\n");
+        session.show_pictures(Some(LOOK));
+        ask(&mut session, &document, 40);
+        session.wait_job("j1", None).unwrap();
+        assert_eq!(ask(&mut session, &document, 40).len(), 1, "the premise");
+        assert!(ask_all(&mut session, &document, 40).is_empty());
+    }
+
     /// What a test gives is instead of the bitmaps, not beside them.
     #[test]
     fn the_pictures_of_a_test_win_over_the_bitmaps() {

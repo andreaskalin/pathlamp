@@ -319,6 +319,14 @@ mod tests {
         }
     }
 
+    /// It is made smaller to fit the row, and then has fewer columns.
+    #[test]
+    fn a_formula_is_as_wide_as_it_is_after_it_is_made_smaller() {
+        let whole = |height| line_png(&set(270.0, height, 0.0), LOOK);
+        assert_eq!(whole(0.7), Err(NotDrawn::TooLarge), "the premise");
+        assert!(whole(1.1).is_ok_and(|made| made.cols > 350));
+    }
+
     #[test]
     fn a_baseline_that_is_not_within_the_formula_is_invalid() {
         assert!(line_png(&set(1.0, 0.7, 0.2), LOOK).is_ok(), "the premise");
