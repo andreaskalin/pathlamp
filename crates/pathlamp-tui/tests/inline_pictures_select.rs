@@ -35,7 +35,11 @@ fn twins(text: &str) -> Twins {
 
 /// The cells of the document that are underlined, from 0.
 fn underlined(view: &mut EventLoop) -> Vec<(u16, u16)> {
-    let size = (60u16, 16u16);
+    underlined_in(view, (60, 16))
+}
+
+/// The same on a screen of `size`.
+fn underlined_in(view: &mut EventLoop, size: (u16, u16)) -> Vec<(u16, u16)> {
     let cells = (1..size.1 - 1).flat_map(|y| (0..size.0).map(move |x| (x, y)));
     let is_on = |(x, y): &(u16, u16)| {
         let style = view.front_end().style_at(*x, *y).unwrap();
@@ -201,6 +205,58 @@ fn by_lines_it_is_a_part_of_its_line() {
             assert!(text[line].trim_end().ends_with(&got), "{got:?}: {text:?}");
             assert!(got.contains(&text[formula.source.clone()]), "{got:?}");
             twins.ok("sel.clear", &json!({}));
+        }
+    }
+}
+
+/// A line of the file that is wrapped over three rows, with the formula at each
+/// place of the middle one: `V` takes what the row shows, the formula whole, and
+/// no more of the line; on the row above it does not take the formula.
+#[test]
+fn by_lines_a_row_of_a_wrapped_line_is_what_it_shows() {
+    let (above, below) = ("aaaa bbbb cccc dddd", "hhhh iiii");
+    for middle in [
+        "$x$ eeee ffff gggg",
+        "eeee $x$ ffff gggg",
+        "eeee ffff gggg $x$",
+    ] {
+        let text = format!("{above} {middle} {below}\n");
+        let mut v = Twins::new(&text, &PICTURES, (20, 10)).v;
+        let shown = body(&mut v.view);
+        let blank = middle.replace("$x$", "    ");
+        let expected = [above, blank.trim_end(), below];
+        assert_eq!(
+            shown[..3]
+                .iter()
+                .map(|row| row.trim_end())
+                .collect::<Vec<_>>(),
+            expected
+        );
+        for (row, down, selected) in [
+            (above, false, above.to_owned()),
+            (middle, false, middle.to_owned()),
+            (above, true, format!("{above} {middle}")),
+        ] {
+            put(&mut v, line_and_col(&text, place(&text, row).start));
+            key(&mut v.view, "V");
+            if down {
+                key(&mut v.view, "j");
+            }
+            let what = format!("{row:?}, down {down}: {text:?}");
+            let range = place(&text, &selected);
+            assert_eq!(
+                sel_range(&mut v.view),
+                Some((range.start, range.end)),
+                "{what}"
+            );
+            // The cursor's own cell, in the selection, may be underlined too.
+            let lit = underlined_in(&mut v.view, (20, 10));
+            for cell in cells(&mut v.view, 0) {
+                assert_eq!(lit.contains(&cell), selected.contains('$'), "{what}");
+            }
+            key(&mut v.view, "y");
+            assert_eq!(copied().pop().unwrap(), selected, "{what}");
+            ok(&mut v.view, "sel.clear", json!({}));
         }
     }
 }

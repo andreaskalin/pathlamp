@@ -15,7 +15,7 @@ use pathlamp_tui::EventLoop;
 use serde_json::{Value, json};
 
 use crate::draw_common::*;
-use crate::drawn_copy_common::pictured;
+use crate::drawn_copy_common::{blocks, pictured};
 use crate::mouse_select_common::sel_range;
 
 /// The letter in the place of a cell of a picture: one column wide, and in
@@ -42,14 +42,16 @@ pub struct Twins {
     pub formulas: Vec<Formula>,
 }
 
-/// The formulas `$…$` of `text`, all of whose dollar signs are of one, and the
-/// text of the twin with the letters.
+/// The formulas `$…$` of `text`, not those in `$$` or a fence, and the text of
+/// the twin with the letters.
 fn replaced(text: &str, cols: impl Fn(&str) -> u16) -> (String, Vec<Formula>) {
-    let marks: Vec<usize> = text.match_indices('$').map(|mark| mark.0).collect();
+    let within = |block: &Range<usize>| {
+        let source = &text[block.clone()];
+        source.starts_with('$') && !source.starts_with("$$")
+    };
     let (mut twin, mut at) = (String::new(), 0);
     let mut formulas = Vec::new();
-    for pair in marks.chunks(2) {
-        let source = pair[0]..pair[1] + 1;
+    for source in blocks(text).into_iter().filter(within) {
         twin.push_str(&text[at..source.start]);
         at = source.end;
         let tex = &text[source.start + 1..source.end - 1];
@@ -69,19 +71,31 @@ impl Twins {
     /// Viewers of `text`, whose formulas have pictures of so many columns by
     /// their TeX, `width` by `height`.
     pub fn new(text: &str, pictures: &[(&str, u16)], size: (u16, u16)) -> Twins {
-        Twins::lettered(text, pictures, size, |cols| cols)
+        Twins::beside(text, pictures, &Pictures::default(), size)
     }
 
     /// The same with one letter for each formula. In a word of several the
     /// cursor has places that a picture has not, so by words only these go
     /// alike; the screens do not.
     pub fn of_letters(text: &str, pictures: &[(&str, u16)], size: (u16, u16)) -> Twins {
-        Twins::lettered(text, pictures, size, |_| 1)
+        Twins::lettered(text, pictures, &Pictures::default(), size, |_| 1)
+    }
+
+    /// As [`Twins::new`], with the pictures `others` of what is on lines of its
+    /// own in both.
+    pub fn beside(
+        text: &str,
+        pictures: &[(&str, u16)],
+        others: &Pictures,
+        size: (u16, u16),
+    ) -> Twins {
+        Twins::lettered(text, pictures, others, size, |cols| cols)
     }
 
     fn lettered(
         text: &str,
         pictures: &[(&str, u16)],
+        given: &Pictures,
         size: (u16, u16),
         letters: impl Fn(u16) -> u16,
     ) -> Twins {
@@ -90,13 +104,12 @@ impl Twins {
             found.unwrap_or_else(|| panic!("no picture of {tex:?}")).1
         };
         let (twin_text, formulas) = replaced(text, |tex| letters(cols(tex)));
-        let given = Pictures::default();
         for (tex, cols) in pictures {
             given.put(&in_line(tex), (*cols, 1));
         }
         Twins {
-            v: pictured(text, size, &given),
-            twin: pictured(&twin_text, size, &Pictures::default()),
+            v: pictured(text, size, given),
+            twin: pictured(&twin_text, size, given),
             text: text.to_owned(),
             twin_text,
             formulas,

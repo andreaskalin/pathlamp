@@ -2,18 +2,20 @@
 //! formulas, blocks, in paragraphs and within lines (markdown 6, mermaid-copy,
 //! room-for-pictures, formula-in-a-paragraph and room-in-a-line): it has the text of its range,
 //! takes each drawing whole or not at all, and paints all the rows of its frame
-//! or none.
+//! or none. By lines a formula within a line is a word of its row: the range is
+//! that of the same text with letters in the place of each.
 
 mod draw_common;
 mod drawn_copy_common;
+mod inline_common;
 mod mouse_select_common;
 
 use std::ops::Range;
 
 use draw_common::{mouse_common, *};
 use drawn_copy_common::*;
-use mouse_select_common::set;
-use pathlamp_tui::Size;
+use inline_common::Twins;
+use mouse_select_common::{sel_range, set};
 use proptest::prelude::*;
 use serde_json::json;
 
@@ -194,6 +196,14 @@ fn widened(text: &str, range: Range<usize>) -> Range<usize> {
     })
 }
 
+/// Checks that the rows selected are those selected in the twin.
+fn assert_rows_of_twin(twins: &mut Twins, what: &str) {
+    let got = sel_range(&mut twins.v.view);
+    let like = sel_range(&mut twins.twin.view);
+    let like = like.map(|(start, end)| (twins.back(start), twins.back(end)));
+    assert_eq!(got, like, "{what}: the rows");
+}
+
 proptest! {
     #![proptest_config(ProptestConfig::with_cases(24))]
 
@@ -205,35 +215,43 @@ proptest! {
         width in 34u16..90,
         ends in prop::collection::vec((0usize..1000, 0usize..1000, any::<bool>()), 4),
     ) {
-        let size = Size { width, height: 70 };
         let pictures = Pictures::of(TEX.into_iter().zip(sizes));
-        for (tex, cols) in IN_LINE.into_iter().zip(cols) {
-            pictures.put(&in_line(tex), (cols, 1));
-        }
-        let pictures = Some(pictures);
-        let mut v = copying_with(&text, Setup { size, pictures, ..Setup::default() });
-        settle(&mut v.view);
+        let within: Vec<_> = IN_LINE.into_iter().zip(cols).collect();
+        let mut twins = Twins::beside(&text, &within, &pictures, (width, 70));
         for (a, b, by_line) in ends {
             let (a, b) = (a % text.len(), b % text.len());
             let range = characters(&text, a.min(b)..a.max(b) + 1);
             let what = format!("{width} wide, {a} to {b}, by line {by_line}, {sizes:?}, {cols:?}: {text:?}");
-            ok(&mut v.view, "sel.clear", json!({}));
-            ok(&mut v.view, "view.column", json!({"enabled": false}));
+            twins.ok("sel.clear", &json!({}));
+            twins.ok("view.column", &json!({"enabled": false}));
+            let v = &mut twins.v;
 
             // Set at once, and by its free end.
             set(&mut v.view, range.start, range.end);
-            assert_selected(&mut v, &text, widened(&text, range.clone()), &what);
+            assert_selected(v, &text, widened(&text, range.clone()), &what);
             set(&mut v.view, a, a + 1);
             ok(&mut v.view, "sel.extend", json!({"to": {"offset": b}}));
-            assert_selected(&mut v, &text, widened(&text, range.clone()), &what);
+            assert_selected(v, &text, widened(&text, range.clone()), &what);
 
             // With the cursor, which goes where it can stand.
             let mode = if by_line { "line" } else { "char" };
             ok(&mut v.view, "sel.start", json!({"mode": mode}));
-            assert_agrees(&mut v, &text, &what);
-            down(&mut v);
-            assert_agrees(&mut v, &text, &what);
-            assert_copies_it(&mut v, &what);
+            assert_agrees(v, &text, &what);
+            if by_line {
+                let (from, to) = (twins.there(a), twins.there(b));
+                let twin = &mut twins.twin.view;
+                set(twin, from, from + 1);
+                ok(twin, "sel.extend", json!({"to": {"offset": to}}));
+                ok(twin, "sel.start", json!({"mode": mode}));
+                assert_rows_of_twin(&mut twins, &what);
+                down(&mut twins.twin);
+            }
+            down(&mut twins.v);
+            assert_agrees(&mut twins.v, &text, &what);
+            if by_line {
+                assert_rows_of_twin(&mut twins, &format!("{what}, a row down"));
+            }
+            assert_copies_it(&mut twins.v, &what);
         }
     }
 }
