@@ -33,33 +33,17 @@ pub struct Identity {
     born: Option<SystemTime>,
 }
 
-/// The identity of the file `metadata` describes; `None` where the system
-/// gives no inode. Always `None` on Windows.
-pub fn identity(metadata: &Metadata) -> Option<Identity> {
-    let (device, inode) = imp::device_and_inode(metadata)?;
-    Some(Identity {
-        device,
-        inode,
-        born: metadata.created().ok(),
-    })
-}
-
 /// The identity of the file `path` leads to, links followed; `None` when
-/// there is none, and where [`identity`] gives none.
+/// there is none, and where the system gives no inode. Always `None` on
+/// Windows.
 pub fn identity_at(path: impl AsRef<Path>) -> Option<Identity> {
-    identity(&std::fs::metadata(path).ok()?)
+    imp::identity_at(path.as_ref())
 }
 
 /// The identity of what standard input is, without a read of it; `None`
-/// where [`stdin_metadata`] or [`identity`] gives none.
+/// when it is closed, and where [`identity_at`] gives none.
 pub fn stdin_identity() -> Option<Identity> {
-    identity(&stdin_metadata()?)
-}
-
-/// What standard input is: its metadata, without a read of it. `None` on
-/// Windows, and when it is closed.
-pub fn stdin_metadata() -> Option<Metadata> {
-    imp::stdin_metadata()
+    imp::stdin_identity()
 }
 
 #[cfg(unix)]
@@ -67,8 +51,11 @@ mod imp {
     use std::fs::{File, Metadata};
     use std::os::fd::AsFd;
     use std::os::unix::fs::{FileTypeExt, MetadataExt};
+    use std::path::Path;
 
-    use super::Special;
+    #[cfg(target_os = "linux")]
+    use super::statx;
+    use super::{Identity, Special};
 
     pub fn special(metadata: &Metadata) -> Option<Special> {
         let kind = metadata.file_type();
@@ -83,11 +70,37 @@ mod imp {
         }
     }
 
-    pub fn device_and_inode(metadata: &Metadata) -> Option<(u64, u64)> {
-        (metadata.ino() != 0).then(|| (metadata.dev(), metadata.ino()))
+    /// Asked for itself on Linux: `Metadata` has no time of birth in
+    /// every C library.
+    #[cfg(target_os = "linux")]
+    pub fn identity_at(path: &Path) -> Option<Identity> {
+        statx::or_looked(statx::at(path), || std::fs::metadata(path).ok())
     }
 
-    pub fn stdin_metadata() -> Option<Metadata> {
+    #[cfg(target_os = "linux")]
+    pub fn stdin_identity() -> Option<Identity> {
+        statx::or_looked(statx::of_stdin(), stdin_metadata)
+    }
+
+    #[cfg(not(target_os = "linux"))]
+    pub fn identity_at(path: &Path) -> Option<Identity> {
+        of_metadata(&std::fs::metadata(path).ok()?)
+    }
+
+    #[cfg(not(target_os = "linux"))]
+    pub fn stdin_identity() -> Option<Identity> {
+        of_metadata(&stdin_metadata()?)
+    }
+
+    pub fn of_metadata(metadata: &Metadata) -> Option<Identity> {
+        (metadata.ino() != 0).then(|| Identity {
+            device: metadata.dev(),
+            inode: metadata.ino(),
+            born: metadata.created().ok(),
+        })
+    }
+
+    fn stdin_metadata() -> Option<Metadata> {
         let copy = std::io::stdin().as_fd().try_clone_to_owned().ok()?;
         File::from(copy).metadata().ok()
     }
@@ -96,18 +109,19 @@ mod imp {
 #[cfg(windows)]
 mod imp {
     use std::fs::Metadata;
+    use std::path::Path;
 
-    use super::Special;
+    use super::{Identity, Special};
 
     pub fn special(_metadata: &Metadata) -> Option<Special> {
         None
     }
 
-    pub fn device_and_inode(_metadata: &Metadata) -> Option<(u64, u64)> {
+    pub fn identity_at(_path: &Path) -> Option<Identity> {
         None
     }
 
-    pub fn stdin_metadata() -> Option<Metadata> {
+    pub fn stdin_identity() -> Option<Identity> {
         None
     }
 }
@@ -116,9 +130,17 @@ mod imp {
 /// neither the call nor this for every C library the viewer is built with.
 #[cfg(target_os = "linux")]
 mod statx {
+    use std::ffi::{CStr, CString};
     use std::fs::Metadata;
+    use std::os::unix::ffi::OsStrExt;
+    use std::path::Path;
+    use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-    use super::Identity;
+    use super::{Identity, imp};
+
+    // `libc` does not have these for every C library either.
+    pub const BASIC_STATS: u32 = 0x07ff;
+    pub const BTIME: u32 = 0x0800;
 
     #[repr(C)]
     #[derive(Default)]
@@ -154,13 +176,68 @@ mod statx {
         pub rest: [u64; 14],
     }
 
+    /// The answer for the file `path` leads to, links followed.
+    pub fn at(path: &Path) -> Option<Answer> {
+        let path = CString::new(path.as_os_str().as_bytes()).ok()?;
+        ask(libc::AT_FDCWD, &path, 0)
+    }
+
+    /// The answer for standard input's descriptor.
+    pub fn of_stdin() -> Option<Answer> {
+        ask(libc::STDIN_FILENO, c"", libc::AT_EMPTY_PATH)
+    }
+
+    /// The system call itself, so that no newer C library is needed for it.
+    /// `None` when there is no answer: no such file, or a kernel or a
+    /// filter that refuses the call.
+    fn ask(directory: libc::c_int, path: &CStr, flags: libc::c_int) -> Option<Answer> {
+        let mut answer = Answer::default();
+        let wanted: libc::c_uint = BASIC_STATS | BTIME;
+        // SAFETY: `path` ends in a NUL and lives through the call, and
+        // `answer` has the size and the layout the kernel writes.
+        let status = unsafe {
+            libc::syscall(
+                libc::SYS_statx,
+                directory,
+                path.as_ptr(),
+                flags,
+                wanted,
+                &raw mut answer,
+            )
+        };
+        (status == 0).then_some(answer)
+    }
+
     /// The identity `answer` gives, or without an answer the one in what
     /// `looked` finds.
     pub fn or_looked(
-        _answer: Option<Answer>,
-        _looked: impl FnOnce() -> Option<Metadata>,
+        answer: Option<Answer>,
+        looked: impl FnOnce() -> Option<Metadata>,
     ) -> Option<Identity> {
-        None
+        match answer {
+            Some(answer) => identity(&answer),
+            None => imp::of_metadata(&looked()?),
+        }
+    }
+
+    fn identity(answer: &Answer) -> Option<Identity> {
+        (answer.ino != 0).then(|| Identity {
+            device: libc::makedev(answer.dev_major, answer.dev_minor),
+            inode: answer.ino,
+            born: (answer.mask & BTIME != 0)
+                .then(|| time(&answer.btime))
+                .flatten(),
+        })
+    }
+
+    fn time(time: &Time) -> Option<SystemTime> {
+        let whole = Duration::from_secs(time.sec.unsigned_abs());
+        let second = if time.sec < 0 {
+            UNIX_EPOCH.checked_sub(whole)
+        } else {
+            UNIX_EPOCH.checked_add(whole)
+        };
+        second?.checked_add(Duration::from_nanos(time.nsec.into()))
     }
 }
 
@@ -185,7 +262,7 @@ mod tests {
     #[test]
     fn a_file_has_one_identity_by_every_path_and_a_new_one_another() {
         let tmp = tempfile::Builder::new().prefix("pl-fs-").tempdir().unwrap();
-        let of = |name: &str| identity(&std::fs::metadata(tmp.path().join(name)).unwrap());
+        let of = |name: &str| identity_at(tmp.path().join(name));
         for name in ["one", "two"] {
             std::fs::write(tmp.path().join(name), b"x").unwrap();
         }
@@ -200,9 +277,9 @@ mod tests {
     #[cfg(target_os = "linux")]
     #[test]
     fn standard_input_is_what_its_path_leads_to() {
-        let by_path = std::fs::metadata("/proc/self/fd/0").unwrap();
-        let by_itself = stdin_metadata().expect("the test has standard input");
-        assert_eq!(identity(&by_itself), identity(&by_path));
+        let by_path = identity_at("/proc/self/fd/0");
+        assert!(by_path.is_some(), "the test has standard input");
+        assert_eq!(stdin_identity(), by_path);
     }
 
     #[cfg(unix)]
@@ -244,12 +321,12 @@ mod tests {
     fn a_time_of_birth_is_taken_only_when_the_answer_says_it_has_one() {
         use std::time::{Duration, UNIX_EPOCH};
 
-        let with = libc::STATX_BASIC_STATS | libc::STATX_BTIME;
+        let with = statx::BASIC_STATS | statx::BTIME;
         let nanos = Duration::from_nanos(5);
         let second = Duration::from_secs(1);
         assert_eq!(born_by(answer(with, 1)), Some(UNIX_EPOCH + second + nanos));
         assert_eq!(born_by(answer(with, -1)), Some(UNIX_EPOCH - second + nanos));
-        assert_eq!(born_by(answer(libc::STATX_BASIC_STATS, 1)), None);
+        assert_eq!(born_by(answer(statx::BASIC_STATS, 1)), None);
     }
 
     #[cfg(target_os = "linux")]
