@@ -147,7 +147,7 @@ impl ViewState {
     }
 
     /// The rooms with a row on the screen, or less than a screen above or
-    /// below it.
+    /// below it, and the pictures within such rows.
     fn rooms_near(&self) -> Vec<Near> {
         let area = self.area();
         let rows = self.doc_rows().unwrap_or(0);
@@ -156,19 +156,19 @@ impl ViewState {
         let lines = area.layout.lines.iter().enumerate();
         let mut near: Vec<Near> = Vec::new();
         for (index, line) in lines.skip(first).take(screen.end + rows - first) {
-            let Some(on) = &line.picture else {
-                continue;
-            };
             let is_seen = screen.contains(&index);
-            // The rows of a room follow each other.
-            if let Some(last) = near.last_mut().filter(|last| last.id == on.of) {
-                last.is_seen |= is_seen;
-            } else if let Some(Drawing::Picture(size)) = area.options.drawings.get(&on.of) {
-                near.push(Near {
-                    id: on.of.clone(),
-                    size: *size,
-                    is_seen,
-                });
+            let room = line.picture.iter().map(|on| &on.of);
+            for id in room.chain(line.inline.iter().map(|on| &on.of)) {
+                // The rows of a room follow each other.
+                if let Some(last) = near.last_mut().filter(|last| last.id == *id) {
+                    last.is_seen |= is_seen;
+                } else if let Some(Drawing::Picture(size)) = area.options.drawings.get(id) {
+                    near.push(Near {
+                        id: id.clone(),
+                        size: *size,
+                        is_seen,
+                    });
+                }
             }
         }
         near

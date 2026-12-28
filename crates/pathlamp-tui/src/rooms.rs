@@ -13,20 +13,36 @@
 //! source offset leaves the marked ones alone ([`is_marked`]), so a selection
 //! and the cursor are seen at the blank columns beside a picture, and on all
 //! of a room whose picture is not there.
+//!
+//! A picture within a line of text ([`crate::inline_pictures`]) has cells here
+//! as well, with a mark of their own ([`is_in_line`]): it has no blank column
+//! beside it, so a selection and the cursor underline its cells, and that is
+//! left on the blanks.
 
 use std::ops::Range;
 
 use pathlamp_layout::Drawing;
 use pathlamp_term::pictures::{Part, Picture, Placement};
 use ratatui::buffer::{Buffer, Cell, CellWidth};
-use ratatui::layout::Rect;
+use ratatui::layout::{Position, Rect};
+use ratatui::style::Modifier;
 
+use crate::inline_pictures::InLine;
 use crate::view::ViewState;
 use crate::{Room, Screen};
 
 /// The symbol of a cell of a room: a control character, which a buffer
 /// takes from no text. One column wide.
 const MARK: &str = "\u{80}";
+
+/// The symbol of a cell of a picture within a line of text, as [`MARK`] is.
+const MARK_IN_LINE: &str = "\u{81}";
+
+/// Whether `cell` is of a picture within a line, and nothing was drawn over
+/// it.
+pub(crate) fn is_in_line(cell: &Cell) -> bool {
+    cell.symbol() == MARK_IN_LINE
+}
 
 /// Whether `cell` is of a room, and nothing was drawn over it.
 pub(crate) fn is_marked(cell: &Cell) -> bool {
@@ -78,22 +94,48 @@ struct Seen<'a> {
     cells: Rect,
     /// The columns and rows of the picture that are left and above of them.
     from: (u16, u16),
+    /// The symbol its cells are marked with.
+    mark: &'static str,
+}
+
+impl<'a> Seen<'a> {
+    /// What is seen in `area` of `room`, which is placed from the top left
+    /// cell of the document's text, `origin`.
+    fn of(room: &'a Room, origin: Position, area: Rect, mark: &'static str) -> Option<Self> {
+        let (x, left) = clip(origin.x, room.x, room.cols, area.left()..area.right())?;
+        let (y, above) = clip(origin.y, room.y, room.rows, area.top()..area.bottom())?;
+        Some(Seen {
+            picture: &room.picture,
+            cells: Rect::new(x.start, y.start, x.end - x.start, y.end - y.start),
+            from: (left, above),
+            mark,
+        })
+    }
 }
 
 impl<'a> Rooms<'a> {
     /// Those of `rooms` that are seen in `area`, the cells of the screen the
     /// document's text has.
     pub(crate) fn new(rooms: &'a [Room], area: Rect) -> Rooms<'a> {
-        let seen = rooms.iter().filter_map(|room| {
-            let (x, left) = clip(room.x, room.cols, area.left()..area.right())?;
-            let (y, above) = clip(room.y, room.rows, area.top()..area.bottom())?;
-            Some(Seen {
-                picture: &room.picture,
-                cells: Rect::new(x.start, y.start, x.end - x.start, y.end - y.start),
-                from: (left, above),
-            })
+        let origin = area.as_position();
+        let seen = rooms.iter();
+        Rooms(
+            seen.filter_map(|room| Seen::of(room, origin, area, MARK))
+                .collect(),
+        )
+    }
+
+    /// These and the pictures `in_lines` that are seen in `area`, each in its
+    /// columns.
+    pub(crate) fn with_in_lines(mut self, in_lines: &'a [InLine], area: Rect) -> Rooms<'a> {
+        let seen = in_lines.iter().filter_map(|(room, columns)| {
+            let x = area.x.saturating_add(columns.start);
+            let within = Rect::new(x, area.y, columns.end - columns.start, area.height);
+            let within = within.intersection(area);
+            Seen::of(room, area.as_position(), within, MARK_IN_LINE)
         });
-        Rooms(seen.collect())
+        self.0.extend(seen);
+        self
     }
 
     /// Marks the cells of rooms among the cells `columns` of row `y` of
@@ -106,7 +148,7 @@ impl<'a> Rooms<'a> {
         y: u16,
         columns: Range<u16>,
     ) {
-        for Seen { cells, .. } in &self.0 {
+        for Seen { cells, mark, .. } in &self.0 {
             if !(cells.top()..cells.bottom()).contains(&(origin.1 + y)) {
                 continue;
             }
@@ -115,7 +157,7 @@ impl<'a> Rooms<'a> {
             for x in first..end {
                 let cell = &mut buffer[(x, y)];
                 cell.reset();
-                cell.set_symbol(MARK);
+                cell.set_symbol(mark);
             }
             if first < end && first > columns.start && buffer[(first - 1, y)].cell_width() > 1 {
                 buffer[(first - 1, y)].set_symbol(" ");
@@ -127,7 +169,7 @@ impl<'a> Rooms<'a> {
     /// of the pictures that belong there.
     pub(crate) fn cut(&self, screen: &mut Screen) {
         for seen in &self.0 {
-            for part in take_marked(screen, seen.cells) {
+            for part in take_marked(screen, seen.cells, seen.mark) {
                 screen.show_picture(Placement {
                     picture: seen.picture.clone(),
                     x: part.x,
@@ -145,10 +187,10 @@ impl<'a> Rooms<'a> {
 }
 
 /// What is seen between the edges `within` of `length` cells that begin at
-/// `from`, counted from the first edge, and how many of them are before it;
+/// `from`, counted from the cell `origin`, and how many of them are before it;
 /// `None` when nothing is.
-fn clip(from: i32, length: u16, within: Range<u16>) -> Option<(Range<u16>, u16)> {
-    let first = i64::from(within.start) + i64::from(from);
+fn clip(origin: u16, from: i32, length: u16, within: Range<u16>) -> Option<(Range<u16>, u16)> {
+    let first = i64::from(origin) + i64::from(from);
     let start = first.max(within.start.into());
     let end = (first + i64::from(length)).min(within.end.into());
     let cell = |at: i64| u16::try_from(at).ok();
@@ -156,16 +198,19 @@ fn clip(from: i32, length: u16, within: Range<u16>) -> Option<(Range<u16>, u16)>
     Some((cell(start)?..cell(end)?, cell(start - first)?))
 }
 
-/// The marked cells of `screen` in `area`, as rectangles, and blanks now.
+/// The cells of `screen` in `area` that are marked with `mark`, as rectangles,
+/// and blanks now, underlined where those of a picture within a line were.
 /// Equal runs of them on rows that follow each other are one rectangle.
-fn take_marked(screen: &mut Screen, area: Rect) -> Vec<Rect> {
+fn take_marked(screen: &mut Screen, area: Rect, mark: &str) -> Vec<Rect> {
     let mut parts: Vec<Rect> = Vec::new();
     for y in area.top()..area.bottom() {
         let mut x = area.left();
         while x < area.right() {
             let start = x;
-            while x < area.right() && is_marked(&screen.buffer[(x, y)]) {
+            while x < area.right() && screen.buffer[(x, y)].symbol() == mark {
+                let line = screen.buffer[(x, y)].modifier & Modifier::UNDERLINED;
                 screen.blank(x, y);
+                screen.buffer[(x, y)].modifier = line;
                 x += 1;
             }
             if x == start {
