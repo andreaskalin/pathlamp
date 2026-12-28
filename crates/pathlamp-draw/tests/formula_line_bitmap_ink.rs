@@ -68,10 +68,15 @@ fn a_formula_in_a_line_has_no_cell_more_than_its_ink_needs() {
     }
 }
 
-/// The one a reader saw: nine pixels of ink, and nine to a cell.
+/// The one a reader saw: nine pixels to a cell, and an `x` that is given a
+/// little more and has a little less of ink. In some cells, as those of 12 by
+/// 26, its ink is wider than one.
 #[test]
-fn an_x_in_a_line_is_one_cell_of_an_ordinary_terminal() {
-    for cell in CELLS {
+fn an_x_in_a_line_is_one_cell_where_its_ink_is_no_wider() {
+    for cell in [(8, 16), (9, 17), (9, 18), (10, 20), (20, 40)] {
+        let em = em(cell.1);
+        assert!(ink("x") * em <= f64::from(cell.0), "the premise: {cell:?}");
+        assert!(set_in_line("x").width * em > f64::from(cell.0), "{cell:?}");
         let found = pixels_in_line("x", cell);
         assert_eq!(found.width, usize::from(cell.0), "{cell:?}");
     }

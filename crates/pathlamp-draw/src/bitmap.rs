@@ -1,9 +1,11 @@
 //! The SVG of a formula as a PNG of whole cells.
 //!
 //! The only module that names `resvg`, which reads the SVG and paints it.
-//! The size of the picture is found out first, from the size the formula says
-//! it has: what is refused costs nothing. The ink is given as a style, so the
-//! SVG is read as it is written.
+//! The size of the picture is found out before it is painted, from the size the
+//! formula says it has: what is refused takes no pixels. Only how wide one in a
+//! line of text is comes from the outlines: a letter is given more width than
+//! its ink has, and the rest would be a gap in the text. The ink is given as a
+//! style, so the SVG is read as it is written.
 
 use resvg::tiny_skia::{Pixmap, Transform};
 use resvg::usvg::{ImageHrefResolver, Options, Resolvers, Tree};
@@ -36,25 +38,36 @@ const MOST_RAISED: f64 = 1.0 / 8.0;
 
 /// See [`formula_bitmap`](crate::formula_bitmap).
 pub(crate) fn png(set: &FormulaSvg, look: PictureLook, cols: usize) -> Result<Bitmap, NotDrawn> {
-    painted(set, look.ink, &Size::in_room(set, look.cell, cols)?)
+    let size = Size::in_room(set, look.cell, cols)?;
+    painted(set, look.ink, |_| Ok(size))
 }
 
 /// See [`formula_line_bitmap`](crate::formula_line_bitmap).
 pub(crate) fn line_png(set: &FormulaSvg, look: PictureLook) -> Result<Bitmap, NotDrawn> {
-    painted(set, look.ink, &Size::in_line(set, look.cell)?)
+    let (down, scale) = in_line(set, look.cell)?;
+    painted(set, look.ink, |tree| {
+        let across = across_in_line(set, look.cell, scale, tree)?;
+        Ok(Size { across, down })
+    })
 }
 
-/// The picture of `set` that is `size` large.
-fn painted(set: &FormulaSvg, ink: Ink, size: &Size) -> Result<Bitmap, NotDrawn> {
-    let png = net::caught(|| {
+/// The picture of `set`, as large as `size` says of its outlines.
+fn painted(
+    set: &FormulaSvg,
+    ink: Ink,
+    size: impl FnOnce(&Tree) -> Result<Size, NotDrawn>,
+) -> Result<Bitmap, NotDrawn> {
+    let made = net::caught(|| {
         forced::check(&set.svg);
-        png_of(&set.svg, ink, size)
+        let tree = read(&set.svg, ink).ok_or(NotDrawn::Invalid)?;
+        let size = size(&tree)?;
+        Ok(Bitmap {
+            png: png_of(&tree, &size).ok_or(NotDrawn::Invalid)?,
+            cols: size.across.cells,
+            rows: size.down.cells,
+        })
     });
-    Ok(Bitmap {
-        png: png.flatten().ok_or(NotDrawn::Invalid)?,
-        cols: size.across.cells,
-        rows: size.down.cells,
-    })
+    made.unwrap_or(Err(NotDrawn::Invalid))
 }
 
 /// A side of a formula at its whole size, and the cells there may be for it.
@@ -125,9 +138,9 @@ fn fitting(long: f64, room: f64) -> f64 {
 struct Placed {
     cells: u16,
     pixels: u32,
-    /// The pixels of the formula.
+    /// The pixels of the formula, with the space it has at its ends.
     ink: f64,
-    /// Those before it.
+    /// Those before it. Below zero where that space is cut off.
     before: f64,
 }
 
@@ -156,49 +169,77 @@ impl Size {
             down: down.placed(scale),
         })
     }
+}
 
-    /// The size of `set` in a line: on the baseline of the text, or raised by
-    /// the fewest pixels that make it the largest, and made smaller to fit the
-    /// row above its own baseline and below it.
-    fn in_line(set: &FormulaSvg, cell: CellPixels) -> Result<Size, NotDrawn> {
-        let em = em(cell);
-        let across = Side::new(set.width * em, cell.width)?;
-        let down = Side::new(set.height * em, cell.height)?;
-        if down.most == 0 {
-            return Err(NotDrawn::TooLarge);
-        }
-        if !(0.0..=set.height).contains(&set.depth) {
-            return Err(NotDrawn::Invalid);
-        }
-        let row = f64::from(cell.height);
-        let below = set.depth * em;
-        let above = down.ink - below;
-        let scale_on = |baseline: f64| fitting(above, baseline).min(fitting(below, row - baseline));
-        // Whole pixels, so that what stands on the baseline is sharp.
-        let mut baseline = (BASELINE * row).round();
-        let mut scale = scale_on(baseline);
-        let highest = baseline - (MOST_RAISED * row).round();
-        let mut raised = baseline;
-        while scale < 1.0 && raised > highest {
-            raised -= 1.0;
-            if scale_on(raised) > scale {
-                (baseline, scale) = (raised, scale_on(raised));
-            }
-        }
-        if scale < SMALLEST_IN_LINE {
-            return Err(NotDrawn::TooTall);
-        }
-        across.allowed_at(scale)?;
-        Ok(Size {
-            across: across.placed(scale),
-            down: Placed {
-                cells: 1,
-                pixels: cell.height.into(),
-                ink: down.ink * scale,
-                before: baseline - above * scale,
-            },
-        })
+/// Where `set` is in the row of a line, and its scale: on the baseline of the
+/// text, or raised by the fewest pixels that make it the largest, and made
+/// smaller to fit the row above its own baseline and below it.
+fn in_line(set: &FormulaSvg, cell: CellPixels) -> Result<(Placed, f64), NotDrawn> {
+    let em = em(cell);
+    let down = Side::new(set.height * em, cell.height)?;
+    if down.most == 0 {
+        return Err(NotDrawn::TooLarge);
     }
+    if !(0.0..=set.height).contains(&set.depth) {
+        return Err(NotDrawn::Invalid);
+    }
+    let row = f64::from(cell.height);
+    let below = set.depth * em;
+    let above = down.ink - below;
+    let scale_on = |baseline: f64| fitting(above, baseline).min(fitting(below, row - baseline));
+    // Whole pixels, so that what stands on the baseline is sharp.
+    let mut baseline = (BASELINE * row).round();
+    let mut scale = scale_on(baseline);
+    let highest = baseline - (MOST_RAISED * row).round();
+    let mut raised = baseline;
+    while scale < 1.0 && raised > highest {
+        raised -= 1.0;
+        if scale_on(raised) > scale {
+            (baseline, scale) = (raised, scale_on(raised));
+        }
+    }
+    if scale < SMALLEST_IN_LINE {
+        return Err(NotDrawn::TooTall);
+    }
+    let down = Placed {
+        cells: 1,
+        pixels: cell.height.into(),
+        ink: down.ink * scale,
+        before: baseline - above * scale,
+    };
+    Ok((down, scale))
+}
+
+/// The columns of `set` in a line at `scale`: the fewest that hold the ink of
+/// its outlines, with that in the middle of them.
+fn across_in_line(
+    set: &FormulaSvg,
+    cell: CellPixels,
+    scale: f64,
+    tree: &Tree,
+) -> Result<Placed, NotDrawn> {
+    let whole = Side::new(set.width * em(cell), cell.width)?;
+    let ink = tree.root().abs_stroke_bounding_box();
+    let ink = ink.ok_or(NotDrawn::Invalid)?;
+    let pixels = |length: f32| f64::from(length) * whole.ink / f64::from(tree.size().width());
+    let across = Side::new(pixels(ink.width()), cell.width)?;
+    across.allowed_at(scale)?;
+    let placed = across.placed(scale);
+    let left = pixels(ink.left()) * scale;
+    // On whole pixels as in a room, so that a letter looks the same in both,
+    // unless its ink has no place to spare for that.
+    let as_in_a_room = (placed.before - left).round();
+    let ink_there = as_in_a_room + left..=as_in_a_room + left + placed.ink;
+    let fits = *ink_there.start() >= 0.0 && *ink_there.end() <= f64::from(placed.pixels);
+    Ok(Placed {
+        ink: whole.ink * scale,
+        before: if fits {
+            as_in_a_room
+        } else {
+            placed.before - left
+        },
+        ..placed
+    })
 }
 
 /// The pixels of an em in a cell, before a formula is made smaller.
@@ -206,8 +247,9 @@ fn em(cell: CellPixels) -> f64 {
     (EM * f64::from(cell.height)).clamp(EM_PIXELS.0, EM_PIXELS.1)
 }
 
-/// The PNG of `svg`, whose `currentColor` is `ink`. None for what is no SVG.
-fn png_of(svg: &str, ink: Ink, size: &Size) -> Option<Vec<u8>> {
+/// The outlines of `svg`, whose `currentColor` is `ink`. None for what is no
+/// SVG.
+fn read(svg: &str, ink: Ink) -> Option<Tree> {
     let Ink { red, green, blue } = ink;
     let options = Options {
         style_sheet: Some(format!("svg {{ color: rgb({red}, {green}, {blue}) }}")),
@@ -220,7 +262,11 @@ fn png_of(svg: &str, ink: Ink, size: &Size) -> Option<Vec<u8>> {
             resolve_string: Box::new(|_, _, _| None),
         },
     };
-    let tree = Tree::from_str(svg, &options, &resolvers).ok()?;
+    Tree::from_str(svg, &options, &resolvers).ok()
+}
+
+/// The PNG of `tree`, `size` large.
+fn png_of(tree: &Tree, size: &Size) -> Option<Vec<u8>> {
     let part = |side: &Placed, whole: f32| (side.ink / f64::from(whole)) as f32;
     let place = Transform::from_row(
         part(&size.across, tree.size().width()),
@@ -231,7 +277,7 @@ fn png_of(svg: &str, ink: Ink, size: &Size) -> Option<Vec<u8>> {
         size.down.before as f32,
     );
     let mut pixels = Pixmap::new(size.across.pixels, size.down.pixels)?;
-    resvg::render(&tree, place, &mut pixels.as_mut());
+    resvg::render(tree, place, &mut pixels.as_mut());
     pixels.encode_png().ok()
 }
 
@@ -253,7 +299,9 @@ mod tests {
 
     fn set(width: f64, height: f64, depth: f64) -> FormulaSvg {
         FormulaSvg {
-            svg: r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1 1"/>"#.into(),
+            svg: r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1 1">
+                <path d="M0 0h1v1h-1z"/></svg>"#
+                .into(),
             width,
             height,
             depth,
