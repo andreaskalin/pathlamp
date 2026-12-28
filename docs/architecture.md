@@ -435,6 +435,13 @@ Line   { runs: [Run { text, class, style?, link? }], source: Range, block: Block
   marks, not the paragraph's; its `DrawnId` has the place of the span. What is
   said of a drawn block, of its selection, its source and its search, holds for
   such a formula alone and not for the paragraph round it.
+- Any other `math` span may have a picture one row high, in a paragraph, a
+  heading, a table cell, a link or emphasis: it is then one unit of its line, blank, as
+  wide as the picture, with no blank column of its own beside it, and never
+  broken. `Line::inline` lists the pictures within a line: whose, the column and
+  the width; `Line::picture` is for the rows of a room alone. One that is wider than a whole
+  line there is laid out as its source. A table's column is never narrower than
+  its widest picture, so a table may have to scroll sideways for it.
 - A `code` block with rows of text in `LayoutOptions::drawings` (made by
   `pathlamp-draw`) is laid out as the rows of the drawing in the
   block's own frame; every row's source is the whole code of the block.
@@ -532,6 +539,8 @@ All terminal knowledge lives in `pathlamp-term`.
   source, and shown as its source while a search has it open and by `=`. The
   selection and the cursor are shown at the room's two edge columns, not under
   the picture, whose ink would not be seen there.
+- A picture within a line has no edge columns: where the selection or the cursor
+  covers it, or it is in the link that has the focus, its cells are underlined.
 - Pictures are made for the size of a cell and for a colour, both the
   client's to tell the session; with another of either the old ones are not
   shown. The default foreground colour is asked for with the background

@@ -12,7 +12,8 @@
 //! * A *word* is a run of consecutive non-whitespace units, a *space* a
 //!   run of whitespace units (a no-break space is not whitespace). A
 //!   space is whitespace to the wrapper when every character of the
-//!   unit's text is, so an expanded tab is one space unit.
+//!   unit's text is, so an expanded tab is one space unit. The place of a
+//!   picture is one unit, and a word though its text is blanks.
 //! * A word goes on the current line if it fits; otherwise, if the line
 //!   already holds a word, on a new line.
 //! * A word wider than a whole line is broken at unit (grapheme)
@@ -72,11 +73,14 @@ pub(crate) struct Item {
     /// Whether it starts a grapheme cluster of its own: it does not join
     /// the grapheme before it.
     pub new_cluster: bool,
+    /// Whether it is the place of a picture: blanks, but a word to the
+    /// wrapper, that nothing joins.
+    pub picture: bool,
 }
 
 impl Item {
     fn is_space(&self) -> bool {
-        is_space(&self.text)
+        !self.picture && is_space(&self.text)
     }
 }
 
@@ -96,11 +100,14 @@ pub(crate) fn is_space(text: &str) -> bool {
 /// in both places. That it adds as many cells does not tell: a regional
 /// indicator does, whether it ends a flag or starts one.
 fn measure_after_row(row: &[Item], item: &Item) -> (usize, bool) {
+    if item.picture {
+        return (item.alone, false);
+    }
     let style = |i: &Item| (i.class, i.link, i.style);
     let run: Vec<&str> = row
         .iter()
         .rev()
-        .take_while(|i| style(i) == style(item))
+        .take_while(|i| !i.picture && style(i) == style(item))
         .map(|i| i.text.as_str())
         .collect();
     let run: String = run.into_iter().rev().collect();

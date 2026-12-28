@@ -3273,14 +3273,18 @@ fn render_body(view: &ViewState, size: Size) -> Screen {
         Some(_) => Vec::new(),
         None => view.rooms_on_screen(rows, text.width.into()),
     };
-    let rooms = Rooms::new(&shown_rooms, text);
+    let in_lines = match &record {
+        Some(_) => Vec::new(),
+        None => view.pictures_in_lines(rows, text.width.into()),
+    };
+    let rooms = Rooms::new(&shown_rooms, text).with_in_lines(&in_lines, text);
     for y in 0..rows {
         rooms.mark(&mut screen.buffer, (0, 0), y, 0..size.width);
     }
     // Draws the columns `cols` of `line` from column `x0` of `target` on,
     // to its right edge; `origin` is the cell of the screen its first cell
-    // comes to. A room has its cells before the text and after each run, so
-    // that a hint is drawn over it.
+    // comes to. A room has its cells before the text and after each run, and
+    // the hints are drawn over all of them.
     let mut paint = |target: &mut Screen,
                      origin: (u16, u16),
                      (x0, y): (u16, u16),
@@ -3291,6 +3295,7 @@ fn render_body(view: &ViewState, size: Size) -> Screen {
             x0.saturating_add(x)
         };
         let mut col = 0;
+        let mut labels = Vec::new();
         // The one cell of an empty entry shows only that its link has the
         // focus; a hint is drawn over it as over any link.
         let entry = area.empty_entry(index).filter(|_| record.is_none());
@@ -3350,6 +3355,9 @@ fn render_body(view: &ViewState, size: Size) -> Screen {
                 target.link(start, y, end - start, &uri);
             }
             rooms.mark(&mut target.buffer, origin, y, start..end);
+            if record.is_none() && run.link.is_some() && run.link == area.focus {
+                crate::rooms::underline(&mut target.buffer, y, start..end);
+            }
             // On the first cell of the link that is on the screen.
             let hint = run
                 .link
@@ -3358,8 +3366,12 @@ fn render_body(view: &ViewState, size: Size) -> Screen {
                 .and_then(|id| Some((id, area.hints.as_ref()?.remaining(id)?)));
             if let Some((id, label)) = hint {
                 labelled.push(id.to_owned());
-                target.buffer.set_string(start, y, label, hint_style);
+                labels.push((start, label));
             }
+        }
+        // Over the runs after the first of a link as well.
+        for (x, label) in labels {
+            target.buffer.set_string(x, y, label, hint_style);
         }
     };
     let avail = usize::from(size.width.saturating_sub(left));

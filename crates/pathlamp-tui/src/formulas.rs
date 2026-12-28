@@ -147,7 +147,7 @@ impl ViewState {
     }
 
     /// The rooms with a row on the screen, or less than a screen above or
-    /// below it.
+    /// below it, and the pictures within such rows.
     fn rooms_near(&self) -> Vec<Near> {
         let area = self.area();
         let rows = self.doc_rows().unwrap_or(0);
@@ -156,19 +156,19 @@ impl ViewState {
         let lines = area.layout.lines.iter().enumerate();
         let mut near: Vec<Near> = Vec::new();
         for (index, line) in lines.skip(first).take(screen.end + rows - first) {
-            let Some(on) = &line.picture else {
-                continue;
-            };
             let is_seen = screen.contains(&index);
-            // The rows of a room follow each other.
-            if let Some(last) = near.last_mut().filter(|last| last.id == on.of) {
-                last.is_seen |= is_seen;
-            } else if let Some(Drawing::Picture(size)) = area.options.drawings.get(&on.of) {
-                near.push(Near {
-                    id: on.of.clone(),
-                    size: *size,
-                    is_seen,
-                });
+            let room = line.picture.iter().map(|on| &on.of);
+            for id in room.chain(line.inline.iter().map(|on| &on.of)) {
+                // The rows of a room follow each other.
+                if let Some(last) = near.last_mut().filter(|last| last.id == *id) {
+                    last.is_seen |= is_seen;
+                } else if let Some(Drawing::Picture(size)) = area.options.drawings.get(id) {
+                    near.push(Near {
+                        id: id.clone(),
+                        size: *size,
+                        is_seen,
+                    });
+                }
             }
         }
         near
@@ -539,6 +539,18 @@ mod kept {
         viewer.reload("$$\nc\n$$\n\n$$\na\n$$\n");
         assert_eq!(viewer.empty_rooms(), 2);
         assert_eq!(viewer.shown(), []);
+    }
+
+    /// Those near the screen are the ones the session is asked for.
+    #[test]
+    fn a_picture_within_a_line_is_asked_for_as_one_in_a_room() {
+        let mut viewer = Viewer::new("so $x$ is\n\n| a |\n|---|\n| $x$ |\n");
+        assert_eq!(viewer.empty_rooms(), 0);
+        let size = pathlamp_layout::PictureSize { cols: 3, rows: 1 };
+        let session = viewer.view.session_mut();
+        session.set_pictures_in_lines(move |_| Some(size));
+        viewer.run("view.redraw", json!({}));
+        assert_eq!(viewer.empty_rooms(), 2);
     }
 
     #[test]

@@ -6,9 +6,11 @@
 //! block (`DrawnId::span`), counted from where the block's source begins.
 
 mod common;
+mod inline_common;
 mod picture_common;
 
 use common::{doc, text, texts, width};
+use inline_common::within_lines;
 use pathlamp_layout::{Cell, Glyphs, Layout, LayoutOptions, Line, PictureRow, Run, layout};
 use pathlamp_model::Document;
 use pathlamp_text::width_of;
@@ -278,7 +280,7 @@ fn a_formula_without_a_picture_is_text_beside_one_with_a_room() {
 }
 
 /// What keeps its source beside one that is drawn: a formula with a full stop
-/// after it, and one within the text.
+/// after it, and one within the text, whose pictures are higher than a line.
 #[test]
 fn a_formula_beside_text_on_its_line_stays_in_the_text_round_a_room() {
     let small = " ".repeat(6);
@@ -286,6 +288,9 @@ fn a_formula_beside_text_on_its_line_stays_in_the_text_round_a_room() {
     let d = doc(md);
     let mut options = LayoutOptions::default();
     for (id, _) in picture_common::spans(&d) {
+        options.drawings.insert(id, sized(4, 2));
+    }
+    for (id, _) in standing(&d) {
         options.drawings.insert(id, sized(4, 1));
     }
     assert_eq!(options.drawings.len(), 3, "the premise");
@@ -323,14 +328,32 @@ fn formula() -> impl Strategy<Value = String> {
     prop::sample::select(written).prop_map(|formula| format!("{formula}\n"))
 }
 
-/// The runs of a row, and the column, the width and the offset of its units.
-type Row = (Vec<Run>, Vec<(usize, usize, usize)>);
+/// The runs of a row, the column, the width and the offset of its units, and
+/// the column and the width of the pictures within it.
+type Row = (Vec<Run>, Vec<(usize, usize, usize)>, Vec<(usize, usize)>);
+
+/// `options` with a picture one row high, of `cols` columns, for each formula
+/// of `d` that is within a line.
+fn with_words(d: &Document, cols: u16, mut options: LayoutOptions) -> LayoutOptions {
+    for (id, _) in within_lines(d) {
+        options.drawings.insert(id, sized(cols, 1));
+    }
+    options
+}
+
+fn inline(line: &Line) -> Vec<(usize, usize)> {
+    let pictures = line.inline.iter();
+    pictures
+        .map(|picture| (picture.col, picture.width))
+        .collect()
+}
 
 proptest! {
     #![proptest_config(ProptestConfig::with_cases(256))]
 
     /// A paragraph is its texts, each laid out as if it were alone, with the
-    /// rooms between them.
+    /// rooms between them. The formulas within a text have pictures too, each
+    /// a word of it where it fits.
     #[test]
     fn a_paragraph_is_the_rows_of_its_texts_and_the_rooms(
         parts in prop::collection::vec(
@@ -340,17 +363,19 @@ proptest! {
         end in prop::option::of(chunk()),
         width in 1usize..60,
         join_lines in any::<bool>(),
+        cols in 1u16..12,
     ) {
         prop_assume!(parts.len() > 1 || end.is_some() || parts[0].0.is_some());
         let mut md = String::new();
         let mut expected: Vec<Row> = Vec::new();
         let add = |md: &mut String, chunk: &Option<String>, expected: &mut Vec<Row>| {
             let Some(chunk) = chunk else { return };
-            let l = lay(&doc(chunk), width, &joining(join_lines));
+            let d = doc(chunk);
+            let l = lay(&d, width, &with_words(&d, cols, joining(join_lines)));
             for (n, line) in l.lines.iter().enumerate() {
                 let units = l.map.units(n);
                 let units = units.map(|u| (u.col, u.width, u.offset + md.len())).collect();
-                expected.push((line.runs.clone(), units));
+                expected.push((line.runs.clone(), units, inline(line)));
             }
             md.push_str(chunk);
         };
@@ -361,22 +386,27 @@ proptest! {
             md.push_str(formula);
             sizes.push((*cols, *rows));
             let cells = usize::from(*cols) + 2;
-            expected.extend((0..*rows).map(|_| (Vec::new(), vec![(0, cells, at)])));
+            expected.extend((0..*rows).map(|_| (Vec::new(), vec![(0, cells, at)], Vec::new())));
         }
         add(&mut md, &end, &mut expected);
 
         let d = doc(&md);
         let ids = standing(&d);
         prop_assert_eq!(ids.len(), parts.len(), "the premise: {:?}", md);
-        let mut options = joining(join_lines);
+        let words = within_lines(&d).len();
+        let mut options = with_words(&d, cols, joining(join_lines));
         for ((id, _), (cols, rows)) in ids.into_iter().zip(sizes) {
             options.drawings.insert(id, sized(cols, rows));
         }
         let l = lay(&d, width, &options);
         prop_assert_eq!(l.lines.len(), expected.len(), "{:?}: {:#?}", md, texts(&l));
-        for (n, (line, (runs, units))) in l.lines.iter().zip(expected).enumerate() {
+        let drawn: usize = l.lines.iter().map(|line| line.inline.len()).sum();
+        let fits = usize::from(cols) <= width;
+        prop_assert_eq!(drawn, if fits { words } else { 0 }, "{:?}: {:#?}", md, texts(&l));
+        for (n, (line, (runs, units, pictures))) in l.lines.iter().zip(expected).enumerate() {
             let got: Vec<_> = l.map.units(n).map(|u| (u.col, u.width, u.offset)).collect();
             prop_assert_eq!(got, units, "{:?}: row {}", md, n);
+            prop_assert_eq!(inline(line), pictures, "{:?}: row {}", md, n);
             if line.picture.is_none() {
                 // The ids of links are counted through the document.
                 let shown = |runs: &[Run]| -> Vec<_> {

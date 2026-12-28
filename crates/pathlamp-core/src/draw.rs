@@ -48,8 +48,8 @@ use pathlamp_draw::{
     Bitmap, Glyphs, NotDrawn, PictureLook, Role, TextDrawing, formula_svg, mermaid_text,
 };
 use pathlamp_layout::{
-    self as layout, BlockId, DrawnId, LayoutOptions, PictureSize, code_lines, code_rooms,
-    formulas_in_paragraph,
+    self as layout, BlockId, DrawnId, Formula, LayoutOptions, PictureSize, code_lines, code_rooms,
+    formulas_in, formulas_in_paragraph,
 };
 use pathlamp_model::{Block, BlockKind, Document, DocumentKind};
 use pathlamp_text::{AmbiguousWidth, WidthOptions};
@@ -173,6 +173,8 @@ pub(crate) struct Drawings {
     of: HashMap<String, Diagrams>,
     hold: Option<Hold>,
     pictures: Option<Pictures>,
+    /// The same for the formulas within a line of text.
+    pictures_in_lines: Option<Pictures>,
     /// What the client's pictures are for; `None` when it shows none.
     look: Option<PictureLook>,
     /// A test's in the place of [`MOST_PICTURES`].
@@ -356,13 +358,25 @@ impl Drawings {
     /// Has `drawn` the pictures that a test gives the formulas of `document`,
     /// whose diagrams have been found.
     fn add_given(&self, document: &Document, drawn: &mut layout::Drawings) {
-        let (Some(given), Some(known)) = (&self.pictures, self.of.get(&document.path)) else {
+        let Some(known) = self.of.get(&document.path) else {
             return;
         };
-        for (id, tex) in known.formulas.places() {
-            if let Some(size) = given(tex) {
-                drawn.insert(id.clone(), layout::Drawing::Picture(size));
+        if let Some(given) = &self.pictures {
+            for (id, tex) in known.formulas.places() {
+                if let Some(size) = given(tex) {
+                    drawn.insert(id.clone(), layout::Drawing::Picture(size));
+                }
             }
+        }
+        if let Some(given) = &self.pictures_in_lines {
+            each_block(&document.blocks, &mut |block| {
+                let found = formulas_in(document.text.text(), block, 0..usize::MAX);
+                for formula in found.into_iter().filter(|formula| !formula.has_lines) {
+                    if let Some(size) = formula.span.tex.as_deref().and_then(|tex| given(tex)) {
+                        drawn.insert(formula.id, layout::Drawing::Picture(size));
+                    }
+                }
+            });
         }
     }
 
@@ -371,7 +385,13 @@ impl Drawings {
     pub(crate) fn cannot_be_drawn(&self, document: &Document, id: &DrawnId) -> bool {
         let known = self.of.get(&document.path);
         let known = known.filter(|known| known.revision == document.revision);
-        if let Some(tex) = tex_of(document, id) {
+        if let Some((tex, place)) = tex_of(document, id) {
+            if place == Place::InLine {
+                // None is made for these. One that is not one row high has no
+                // place in a line, but may be with cells of another size.
+                let given = self.pictures_in_lines.as_ref().and_then(|given| given(tex));
+                return given.is_none();
+            }
             return match &self.pictures {
                 Some(given) => given(tex).is_none(),
                 None => {
@@ -564,6 +584,14 @@ impl Drawings {
     ) {
         self.pictures = Some(Arc::new(of));
     }
+
+    /// Sets what gives the formulas within a line of text their pictures.
+    pub(crate) fn set_pictures_in_lines(
+        &mut self,
+        of: impl Fn(&str) -> Option<PictureSize> + Send + Sync + 'static,
+    ) {
+        self.pictures_in_lines = Some(Arc::new(of));
+    }
 }
 
 impl Diagrams {
@@ -573,7 +601,7 @@ impl Diagrams {
         let text = document.text.text();
         each_block(&document.blocks, &mut |block| match &block.kind {
             BlockKind::Math { tex, .. } => formulas.push((block.id.as_str().into(), tex.as_str())),
-            BlockKind::Paragraph => formulas.extend(formulas_with_tex(text, block, 0..usize::MAX)),
+            BlockKind::Paragraph => formulas.extend(formulas_with_tex(text, block)),
             _ if is_diagram(block) => found.push(block),
             _ => {}
         });
@@ -842,8 +870,9 @@ pub(crate) fn is_diagram(block: &Block) -> bool {
 pub enum Drawable {
     /// A code block in the language `mermaid`.
     Diagram,
-    /// A formula that is a block, in a fence or not, or that is on lines of
-    /// its own in a paragraph. It has a drawing only where there are pictures.
+    /// A formula: a block, in a fence or not, one on lines of its own in a
+    /// paragraph, or one within a line of any text. It has a drawing only where
+    /// there are pictures.
     Formula,
 }
 
@@ -861,9 +890,16 @@ pub fn drawable(document: &Document, id: impl Into<DrawnId>) -> Option<Drawable>
     is_diagram(block).then_some(Drawable::Diagram)
 }
 
+/// Whether `id` of `document` is a formula within a line of text, whose picture
+/// has no row of its own. Not part of the command API.
+#[doc(hidden)]
+pub fn is_within_a_line(document: &Document, id: &DrawnId) -> bool {
+    tex_of(document, id).is_some_and(|(_, place)| place == Place::InLine)
+}
+
 /// All that has a byte in `within` of `document` and is something to draw
 /// ([`drawable`]), in order, with the source of each: blocks, at any depth, and
-/// formulas in paragraphs. Not part of the command API.
+/// the formulas in their text. Not part of the command API.
 #[doc(hidden)]
 pub fn drawables(document: &Document, within: Range<usize>) -> Vec<(DrawnId, Range<usize>)> {
     fn of(
@@ -875,15 +911,14 @@ pub fn drawables(document: &Document, within: Range<usize>) -> Vec<(DrawnId, Ran
         let first = blocks.partition_point(|block| block.source.end.offset <= within.start);
         let there = blocks[first..].iter();
         for block in there.take_while(|block| block.source.start.offset < within.end) {
-            if block.kind == BlockKind::Paragraph {
-                let formulas = formulas_in_paragraph(text, block, within.clone());
-                found.extend(formulas.map(|(id, span)| {
-                    let source = span.source.start.offset..span.source.end.offset;
-                    (id, source)
-                }));
-            } else if is_diagram(block) || matches!(block.kind, BlockKind::Math { .. }) {
+            if is_diagram(block) || matches!(block.kind, BlockKind::Math { .. }) {
                 let source = block.source.start.offset..block.source.end.offset;
                 found.push((block.id.as_str().into(), source));
+            } else {
+                let formulas = formulas_in(text, block, within.clone()).into_iter();
+                found.extend(formulas.map(|Formula { id, span, .. }| {
+                    (id, span.source.start.offset..span.source.end.offset)
+                }));
             }
             of(text, &block.children, within, found);
         }
@@ -893,28 +928,43 @@ pub fn drawables(document: &Document, within: Range<usize>) -> Vec<(DrawnId, Ran
     found
 }
 
-/// The TeX of `id` of `document`, if it is a formula that may have a picture.
-fn tex_of<'a>(document: &'a Document, id: &DrawnId) -> Option<&'a str> {
+/// Where a formula has its picture.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Place {
+    /// In a room of its own.
+    Room,
+    /// Within a line of text.
+    InLine,
+}
+
+/// The TeX of `id` of `document`, if it is a formula that may have a picture,
+/// and where that is.
+fn tex_of<'a>(document: &'a Document, id: &DrawnId) -> Option<(&'a str, Place)> {
     let block = find(&document.blocks, &id.block)?;
     let Some(place) = id.span else {
         return match &block.kind {
-            BlockKind::Math { tex, .. } => Some(tex),
+            BlockKind::Math { tex, .. } => Some((tex, Place::Room)),
             _ => None,
         };
     };
     let at = block.source.start.offset + place;
-    let mut there = formulas_with_tex(document.text.text(), block, at..at + 1);
-    there.find(|(of, _)| of == id).map(|(_, tex)| tex)
+    let there = formulas_in(document.text.text(), block, at..at + 1);
+    let formula = there.into_iter().find(|formula| formula.id == *id)?;
+    let place = if formula.has_lines {
+        Place::Room
+    } else {
+        Place::InLine
+    };
+    Some((formula.span.tex.as_deref()?, place))
 }
 
-/// The formulas of the paragraph `block` that may have a picture and have a byte
-/// in `within` of the document's `text`, in order, each with its TeX.
+/// The formulas on lines of their own in the paragraph `block` of the
+/// document's `text`, in order, each with its TeX.
 fn formulas_with_tex<'a>(
     text: &'a str,
     block: &'a Block,
-    within: Range<usize>,
 ) -> impl Iterator<Item = (DrawnId, &'a str)> {
-    let found = formulas_in_paragraph(text, block, within);
+    let found = formulas_in_paragraph(text, block, 0..usize::MAX);
     found.filter_map(|(id, span)| Some((id, span.tex.as_deref()?)))
 }
 
@@ -1308,7 +1358,7 @@ mod tests {
         },
     };
 
-    /// Blocks at any depth and formulas in paragraphs, those with a byte in the
+    /// Blocks at any depth and formulas in a text, those with a byte in the
     /// range alone; and each is a drawable by its id.
     #[test]
     fn what_may_be_drawn_is_found_by_where_it_is() {
@@ -1324,6 +1374,7 @@ mod tests {
         };
         let all = [
             ("b1", place("$$x$$")),
+            ("b1", place("$$n$$")),
             ("b2.1", place("```mermaid\n> graph\n> ```")),
             ("b2.2", place("$$y$$")),
             ("b3", place("$$z$$")),
@@ -1336,8 +1387,7 @@ mod tests {
             }
             assert_eq!(sources(one.1.end..one.1.end + 1), []);
         }
-        assert_eq!(sources(place("graph\n> ```\n>\n> c\n> $")), all[1..3]);
-        assert_eq!(sources(place("$$n$$")), []);
+        assert_eq!(sources(place("graph\n> ```\n>\n> c\n> $")), all[2..4]);
         for (id, _) in drawables(&document, 0..usize::MAX) {
             let diagram = id.block == "b2.1";
             let kind = if diagram {
@@ -1353,6 +1403,32 @@ mod tests {
             assert_eq!(drawable(&document, beside), None);
         }
         assert_eq!(drawable(&document, "b1"), None, "the paragraph");
+    }
+
+    /// In a paragraph, other markup, a heading and the cells of a table; and it
+    /// can be drawn only while it has a picture.
+    #[test]
+    fn a_formula_within_a_line_may_be_drawn_as_well() {
+        let text = "so $x$ *in $y$*\n\n# [$x$](u)\n\n| a | $y$ |\n|---|---|\n| $z$ | b |\n";
+        let (mut session, document, _dir) = opened(text);
+        let found = drawables(&document, 0..usize::MAX);
+        let written: Vec<&str> = found.iter().map(|(_, at)| &text[at.clone()]).collect();
+        assert_eq!(written, ["$x$", "$y$", "$x$", "$y$", "$z$"]);
+        for (id, _) in &found {
+            let kind = drawable(&document, id.clone());
+            assert_eq!(kind, Some(Drawable::Formula), "{id:?}");
+        }
+        let cannot = |session: &Session| -> Vec<bool> {
+            let ids = found.iter().map(|(id, _)| id.clone());
+            ids.map(|id| session.cannot_be_drawn(&document, id))
+                .collect()
+        };
+        assert_eq!(cannot(&session), [true; 5]);
+        session.set_pictures_in_lines(|tex| {
+            let size = PictureSize { cols: 3, rows: 1 };
+            (tex != "z").then_some(size)
+        });
+        assert_eq!(cannot(&session), [false, false, false, false, true]);
     }
 
     /// Where the rooms of `document` are: another place when they are measured
