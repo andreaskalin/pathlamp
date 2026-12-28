@@ -259,6 +259,49 @@ fn a_box_under_a_definition_is_beside_the_picture_and_both_are_on_its_row() {
     }
 }
 
+/// Text, or a formula without a picture, that is first has all that is before
+/// it on its row, and the room under it has the formula's source alone.
+#[test]
+fn before_text_the_definition_and_the_box_are_on_its_row() {
+    let room = ("#", "$$y$$");
+    let shown = |md: &'static str, join_lines| {
+        let d = doc(md);
+        let last = standing(&d).len() - 1;
+        let l = lay(&d, 40, join_lines, &[last]);
+        let rows = rows(md, &l).into_iter();
+        let rows = rows.map(|(row, source)| (row.trim_start().to_owned(), source));
+        let mut rows: Vec<_> = rows.collect();
+        let of_room = rows.split_off(rows.len() - usize::from(SIZES[last].1));
+        assert!(
+            of_room
+                .iter()
+                .all(|(row, source)| (&**row, *source) == room),
+            "{md:?}"
+        );
+        rows
+    };
+    for join_lines in [true, false] {
+        for (md, row) in [
+            ("[a]: b\nc\n$$y$$\n", ("c", "[a]: b\nc")),
+            ("[a]: b\n$$x$$\n$$y$$\n", ("$$x$$", "[a]: b\n$$x$$")),
+            ("- [ ] c\n  $$y$$\n", ("• ☐ c", "c")),
+        ] {
+            assert_eq!(shown(md, join_lines), [(row.0.to_owned(), row.1)], "{md:?}");
+        }
+    }
+    // On the next line the box is beside the text if the lines are joined.
+    for (md, text) in [
+        ("- [ ]\n  c\n  $$y$$\n", "c"),
+        ("- [ ]\n  $$x$$\n  $$y$$\n", "$$x$$"),
+    ] {
+        let joined = shown(md, true);
+        assert_eq!(joined[0].0, format!("• ☐  {text}"), "{md:?}");
+        assert_eq!(joined.len(), 1, "{md:?}");
+        let kept = shown(md, false).into_iter().map(|(row, _)| row);
+        assert_eq!(kept.collect::<Vec<_>>(), ["• ☐ ", text], "{md:?}");
+    }
+}
+
 /// The text a paragraph of the property is written of: lines with a row to
 /// see, and formulas.
 const PIECES: [&str; 6] = [
