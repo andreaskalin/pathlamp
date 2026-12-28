@@ -53,7 +53,7 @@ history, `main` merged in, `red` and full `ci`, merge, "Verified" paragraph, pus
   * A mutation test of pathlamp-term, stopped now, in `mutants`: `untracked/mutants-2026-12-27-term/run.sh`, 14 parts, `progress.txt`; make a file
     `stop` there before a `ci` or a series of `red`, wait for the part to end, and start it again after.
   * No report from an agent? See `git log` and `git status` in its worktree, and start a new one on the story file.
-* **Ready to do, release 5:** large-file-parsed-beside-the-loop (decided, P128; design first, then split),
+* **Ready to do, release 5:** formatting-word-on-the-status-line, large-file-parsed-beside-the-loop with large-file-answers-a-script, large-file-read-again (P128, designed),
   long-list-measured,
   blank-past-column-65535 (probably mended by wrap-off-in-results: test it),
   back-to-the-row-in-a-changed-file,
