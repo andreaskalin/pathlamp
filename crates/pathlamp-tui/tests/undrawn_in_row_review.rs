@@ -86,6 +86,28 @@ fn a_column_past_the_end_of_a_line_in_a_field_is_the_last_of_that_line() {
     }
 }
 
+/// Also where the row has no text at that place: beside an empty field, whose
+/// places show the row's first line, or where a line only ends a field.
+#[test]
+fn a_column_of_a_line_in_a_field_beside_an_empty_one_stays_on_that_line() {
+    let size = Size {
+        width: 30,
+        height: 14,
+    };
+    let long = "longerword";
+    for (record, cols) in [
+        (format!("\"{long}\n{long} {long}\",\"\""), [24, 25, 99]),
+        (format!("\"{long} {long}\n\",{long}"), [1, 2, 3]),
+    ] {
+        for col in cols {
+            let text = format!("k,wide\n{record}\nc,d\n");
+            let (mut view, _dir) = viewing_file("doc.csv", &text, size, true);
+            let place = ok(&mut view, "view.cursor", json!({"line": 3, "col": col}));
+            assert_eq!(place["line"], 3, "{record:?} {col}: {place}");
+        }
+    }
+}
+
 #[test]
 fn the_column_cursor_begins_on_the_line_a_match_at_its_end_is_on() {
     for between in ["\n", "\n\n\n"] {
