@@ -53,6 +53,9 @@ pub(crate) struct Patient<W> {
     /// How much was written since the last flush, which `out` may still have
     /// in a buffer of its own.
     unflushed: usize,
+    /// Whether there was room for that, and what is to follow it up to
+    /// [`AT_ONCE`].
+    has_room: bool,
 }
 
 impl<W: Write> Patient<W> {
@@ -61,12 +64,23 @@ impl<W: Write> Patient<W> {
             out,
             wait: tty::wait_for_output,
             unflushed: 0,
+            has_room: false,
         }
     }
 
-    /// Waits before what may block. If it cannot, that waits itself.
-    fn wait_for_room(&self) {
-        let _ = (self.wait)();
+    /// Waits until the next of `bytes` can be written without a wait. It
+    /// does so before the first of what is flushed together, so that nothing
+    /// of that is in a buffer meanwhile, where nobody could take it back.
+    pub(crate) fn make_room(&mut self, bytes: &[u8]) -> io::Result<()> {
+        if self.unflushed + bytes.len().min(AT_ONCE) > AT_ONCE {
+            self.flush()?;
+        }
+        if !self.has_room {
+            // If it cannot wait, the write does.
+            let _ = (self.wait)();
+            self.has_room = true;
+        }
+        Ok(())
     }
 
     /// What `write` gives once it does not say any more that it would
@@ -88,23 +102,17 @@ impl<W: Write> Patient<W> {
 
 impl<W: Write> Write for Patient<W> {
     fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+        self.make_room(bytes)?;
         let some = &bytes[..bytes.len().min(AT_ONCE)];
-        if self.unflushed + some.len() > AT_ONCE {
-            self.flush()?;
-        }
-        // Standard output does not keep a whole line in its buffer.
-        if some.contains(&b'\n') {
-            self.wait_for_room();
-        }
         let written = self.until_taken(|out| out.write(some))?;
         self.unflushed += written;
         Ok(written)
     }
 
     fn flush(&mut self) -> io::Result<()> {
-        self.wait_for_room();
         self.until_taken(W::flush)?;
         self.unflushed = 0;
+        self.has_room = false;
         Ok(())
     }
 }
@@ -162,6 +170,7 @@ mod tests {
             out: Narrow::default(),
             wait: make_room,
             unflushed: 0,
+            has_room: false,
         };
         out.write_all(b"\x1b_Gq=2,m=0\x1b\\").unwrap();
         out.flush().unwrap();
@@ -197,6 +206,7 @@ mod tests {
             out: Wide::default(),
             wait: make_room,
             unflushed: 0,
+            has_room: false,
         };
         out.write_all(&[b'x'; 2 * AT_ONCE + 7]).unwrap();
         out.flush().unwrap();
@@ -213,6 +223,7 @@ mod tests {
             out: Wide::default(),
             wait: make_room,
             unflushed: 0,
+            has_room: false,
         };
         for _ in 0..AT_ONCE {
             out.write_all(b"123").unwrap();
@@ -229,6 +240,7 @@ mod tests {
             out: Narrow::default(),
             wait: || Err(io::Error::other("the terminal is gone")),
             unflushed: 0,
+            has_room: false,
         };
         let failed = out.write_all(b"1234").unwrap_err();
         assert_eq!(failed.to_string(), "the terminal is gone");

@@ -326,6 +326,10 @@ fn a_terminal_that_takes_something_again_after_the_limit_shows_no_frame_to_the_s
         let left = output.windows(LEAVE.len()).rposition(|part| part == LEAVE);
         let after = String::from_utf8_lossy(&output[left.unwrap() + LEAVE.len()..]);
         assert_eq!(after, "\x1b[?25h");
-        viewer.assert_given_back();
+        // Not `assert_given_back`: what forces the terminal back begins with
+        // the end of a string, whether or not one was cut off.
+        let modes = viewer.harness.modes().unwrap();
+        assert!(!modes.raw && !modes.alternate_screen && !modes.bracketed_paste);
+        assert!(modes.cursor_visible);
     }
 }
