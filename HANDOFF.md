@@ -6,7 +6,7 @@ whole; it answers "status?".
 **Rules for this file.** Rewrite it at the end of every session, under 120 lines; never append.
 What a session did goes to `plan/journal.md`, one dated entry, newest first. Progress bars: `python3 plan/status.py`, never here.
 
-Updated 2026-12-28, 13:50 UTC. **pathlamp 0.2.2 is on crates.io** (tag `v0.2.2`, `f3203e12`), its notice GHSA-9rq2-mxqr-fxr7 is public;
+Updated 2026-12-28, 14:50 UTC. **pathlamp 0.2.2 is on crates.io** (tag `v0.2.2`, `f3203e12`), its notice GHSA-9rq2-mxqr-fxr7 is public;
 0.2.1 is only a tag; RustSec gets no notice. `main` is far ahead: the journal of 12-26 has what. The branch `file-links` is old and stays
 unmerged (windows-file-links waits for Andreas, P115).
 
@@ -16,7 +16,7 @@ unmerged (windows-file-links waits for Andreas, P115).
 * Every probe and test gets a HOME and XDG folders of its own.
 
 **The security stories stay with the orchestrating session** ("Pathlamp session orchestration"); the 0.3 session is back since 08:20
-UTC and has the rest of release 5. Last full `ci` of this session: 12d750c5, 12-28, 09:31 UTC.
+UTC and has the rest of release 5. Last full `ci` of this session: a8808e36, 12-28, 14:38 UTC.
 
 **Two sessions work here.** The other one has 0.4; its state is in
 `plan/markdown/milestone-6-diagrams-maths-images/notes.md` (its name may change: see `ListAgents`):
@@ -43,14 +43,15 @@ history, `main` merged in, `red` and full `ci`, merge, "Verified" paragraph, pus
 * **Phases 1 to 4 (0.2) are closed.** Phase 5 (0.3) has release 4 (installing without cargo), release 5
   (after 0.2.0; **new findings go there**) and term 6 (platforms) open.
 * **In progress, worktrees in `../pathlamp-wt/`:**
-  * `rel5-batch7` (click-keeps-the-view, undrawn-match-in-a-tall-row): reviewed and mended; holds `rel5-links-reload` and `rel5-outline-reload` too. Left: red checks of e5b0fa75, 7e526c00, d013d4b5, 71e6753e; `outline_reload_guards` of the tui; full `ci`; merge.
-  * `links-reload` (branch `rel5-links-reload`, links-after-a-reload-while-looked-for): implemented and read; `ci` with `rel5-batch7`. On top of it `outline-reload` (branch `rel5-outline-reload`, outline-after-a-reload-while-parsed): implemented and read.
+  * new-pipe-known-under-musl is next (worktree `rel5-batch7` is used again for it, new branch), then pane-click-keeps-its-listing and kept-lines-are-moved.
+  * Merged 12-28 (1273c877, `ci` 13,931 passed) and not pushed yet: click-keeps-the-view, undrawn-match-in-a-tall-row, links-after-a-reload-while-looked-for, outline-after-a-reload-while-parsed.
+    The last two go to the daily opus review.
   * github-run-is-green: its mends are on `main`. Two runs on 051338d8: 52295386138 (its macos-arm64 never got a machine) and the scheduled
     52301517915; read both. Open: the command that goes on after `q` on both Macs (its test now says more). Write to the orchestrating session when they have ended.
   * A mutation test of pathlamp-term, stopped now, in `mutants`: `untracked/mutants-2026-12-27-term/run.sh`, 14 parts, `progress.txt`; make a file
     `stop` there before a `ci` or a series of `red`, wait for the part to end, and start it again after.
   * No report from an agent? See `git log` and `git status` in its worktree, and start a new one on the story file.
-* **Ready to do, release 5:** new-pipe-known-under-musl (the musl job of GitHub fails now and then until it is done), pane-click-keeps-its-listing (after `rel5-batch7`), kept-lines-are-moved (settled; after document-shared-with-the-view), long-list-measured,
+* **Ready to do, release 5:** new-pipe-known-under-musl (the musl job of GitHub fails now and then until it is done), pane-click-keeps-its-listing, kept-lines-are-moved (settled; measure first), long-list-measured,
   blank-past-column-65535 (probably mended by wrap-off-in-results: test it),
   back-to-the-row-in-a-changed-file,
   lower-screen-keeps-cursor,

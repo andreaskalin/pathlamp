@@ -21,13 +21,17 @@ so that I see where in a long cell it is.
 
 ## Acceptance criteria
 
-- [ ] A search for text in a link's address deep in a tall row shows the link, when its cell is the
+- [x] A search for text in a link's address deep in a tall row shows the link, when its cell is the
       last of the row and when another follows, in markdown with the table capped and with wrap on.
-- [ ] A place in the bar after a cell shows the end of that cell; one in an empty cell shows the
+- [x] A place in the bar after a cell shows the end of that cell; one in an empty cell shows the
       row's first line.
-- [ ] A place that is drawn is found as before.
+- [x] A place that is drawn is found as before.
 
 ## Execution notes
 
 * **Crates:** pathlamp-tui. **Split roles** (P100). After table-padding-cost.
 * **Points:** 2. **Model:** sonnet, both.
+
+## Verified
+
+Merged 2026-12-28 (1273c877). Red proven: 8a530b66, 7e526c00, d013d4b5, 71e6753e and the first round of rel5-batch7. An opus review compared 575,854 places with the state before; its three faults are mended, and a check of the rule written apart found no difference in 14,276 places of small random tables. Full `ci`: 13,931 passed, 0 failed.

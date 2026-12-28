@@ -14,11 +14,15 @@ so that one ask is enough.
 
 ## Acceptance criteria
 
-- [ ] In a session with a loop, `doc.outline` and `sym.outline` asked once after a reload while the old job is held at a gate: the outline of the new text is there when the jobs have ended, and `sym.upgraded` came for it; also after three reloads in a row.
-- [ ] In a viewer without colours the outline pane shows the headings of the new text with no further command.
-- [ ] At most one highlighting job runs for a document at a time; one of the same revision is not started twice.
+- [x] In a session with a loop, `doc.outline` and `sym.outline` asked once after a reload while the old job is held at a gate: the outline of the new text is there when the jobs have ended, and `sym.upgraded` came for it; also after three reloads in a row.
+- [x] In a viewer without colours the outline pane shows the headings of the new text with no further command.
+- [x] At most one highlighting job runs for a document at a time; one of the same revision is not started twice.
 
 ## Execution notes
 
 * **Crates:** pathlamp-core; a test in pathlamp-tui. **Split roles** (P100). After links-after-a-reload-while-looked-for.
 * **Points:** 1. **Model:** sonnet, both.
+
+## Verified
+
+Merged 2026-12-28 (1273c877). Red proven: 5658ab30 (7 tests). The viewer without colours did not have the fault; two guards hold that. Read by the orchestrator, no review of its own: it goes to the daily one. Full `ci`: 13,931 passed, 0 failed.

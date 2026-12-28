@@ -12,6 +12,9 @@ were open then and are done now: the plan's checkboxes and
 
 ## Sessions
 
+**2026-12-28, late afternoon. A click scrolls nothing, and one ask is enough.** Merged in one `ci` with two mends of the 0.4 session: click-keeps-the-view, undrawn-match-in-a-tall-row, links-after-a-reload-while-looked-for and outline-after-a-reload-while-parsed. The review
+found three faults in the rule for undrawn text that all tests missed, and two of the four stories were found while others were built. A single failing test in GitHub's musl job was a fault of the product: Rust's library does not say under musl when a file was made.
+
 **2026-12-28, afternoon. One document where there were two to four.** document-shared-with-the-view is merged: a table of 60,000 rows opens in 100 ms and not 327. All tests were green when random walks against the old version
 found that a link could lead to the wrong file. GitHub's run failed in four jobs, and all but one of the causes lay in the tests: a harness that was slower on a Mac, a needle found in a temporary directory's random name, a git that looks
 again only by chance.

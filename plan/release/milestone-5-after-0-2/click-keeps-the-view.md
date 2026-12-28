@@ -27,9 +27,9 @@ so that the text I read does not move away.
 
 ## Acceptance criteria
 
-- [ ] A click on any screen line of a line taller than the screen leaves the view where it is, in a
+- [x] A click on any screen line of a line taller than the screen leaves the view where it is, in a
       `.txt` file, a markdown paragraph and a table row, with the column cursor on and off.
-- [ ] After a resize that changes the cap of a table's columns, the top of the view is in the same
+- [x] After a resize that changes the cap of a table's columns, the top of the view is in the same
       text as before.
 
 ## Execution notes
@@ -37,3 +37,7 @@ so that the text I read does not move away.
 * **Crates:** pathlamp-tui. **Split roles** (P100). After table-padding-cost. Opus review: it
   changes the view.
 * **Points:** 3. **Model:** sonnet (writer), opus (implementer).
+
+## Verified
+
+Merged 2026-12-28 (1273c877). Red proven: ee147eea (4 tests), e0fcca6f (10), e5b0fa75, 7e526c00. An opus review with 126,000 random clicks, and 72,000 on the finished code: none scrolls, but for one report in a window of 2x4 cells that did not come back and was there before the review's mends. The second criterion held before the story; `tall_row_resize_guards.rs` keeps it. Full `ci`: 13,931 passed, 0 failed.

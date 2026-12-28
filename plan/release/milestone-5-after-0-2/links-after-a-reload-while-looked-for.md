@@ -20,10 +20,14 @@ so that I can follow them without opening the file again.
 
 ## Acceptance criteria
 
-- [ ] After a reload while the job is held at a gate, and the gate opened, the viewer shows the links of the new text with no further command; also after several reloads, and after a reload to a text without links.
-- [ ] As many jobs run as said above (counted).
+- [x] After a reload while the job is held at a gate, and the gate opened, the viewer shows the links of the new text with no further command; also after several reloads, and after a reload to a text without links.
+- [x] As many jobs run as said above (counted).
 
 ## Execution notes
 
 * **Crates:** pathlamp-core, perhaps pathlamp-tui. **Split roles** (P100). After document-shared-with-the-view (merged).
 * **Points:** 2. **Model:** sonnet (writer), opus (implementer).
+
+## Verified
+
+Merged 2026-12-28 (1273c877). Red proven: 4f8c279b (5 tests), 0ec76f8e (5), fa1a88fd, 181bbc34, 4ffa01f4, 7d7d8276. An index of symbols that comes while a job runs had the same gap and is mended with it. Read by the orchestrator, no review of its own: it goes to the daily one. Full `ci`: 13,931 passed, 0 failed.
