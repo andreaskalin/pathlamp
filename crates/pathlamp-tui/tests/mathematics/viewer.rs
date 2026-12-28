@@ -299,7 +299,7 @@ impl Viewer {
     }
 
     /// Whether any job runs.
-    fn is_busy(&mut self) -> bool {
+    pub fn is_busy(&mut self) -> bool {
         let jobs = self.view.session_mut().jobs_as_known();
         jobs.iter().any(|(.., state)| *state == State::Running)
     }

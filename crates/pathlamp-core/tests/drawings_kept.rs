@@ -58,6 +58,27 @@ fn made(client: &mut Client, most: usize, change: impl FnOnce(&mut Client)) -> D
     drawings
 }
 
+/// Four jobs, of diagrams and of formulas, that have all ended when the
+/// client asks again.
+#[test]
+fn the_jobs_that_have_ended_together_have_the_drawings_made_once() {
+    let diagram = |n: usize| DIAGRAM.replace("Alpha", &format!("Alpha{n}"));
+    let text = format!("{}{}\n{}", many(3), diagram(1), diagram(2));
+    let mut client = Client::of(&text, Some(SMALL));
+    client.on_screen = ids(1..=1);
+    let gate = Gate::hold(&mut client.session);
+    ask(&mut client);
+    assert_eq!(client.running(), 4, "the premise");
+    gate.open();
+    while client.running() > 0 {
+        client.wait();
+    }
+    let drawings = made(&mut client, 1, |_| {});
+    assert_eq!(drawings.len(), 5);
+    let again = made(&mut client, 0, |_| {});
+    assert!(again.is_same(&drawings));
+}
+
 /// Each change makes them once, and the client is given others.
 #[test]
 fn a_change_has_the_drawings_made_once() {
