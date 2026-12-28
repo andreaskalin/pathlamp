@@ -43,14 +43,14 @@ history, `main` merged in, `red` and full `ci`, merge, "Verified" paragraph, pus
 * **Phases 1 to 4 (0.2) are closed.** Phase 5 (0.3) has release 4 (installing without cargo), release 5
   (after 0.2.0; **new findings go there**) and term 6 (platforms) open.
 * **In progress, worktrees in `../pathlamp-wt/`:**
-  * `rel5-batch7` (click-keeps-the-view, undrawn-match-in-a-tall-row): implemented; the opus review with random walks. Then main, `ci` (with `musl-links`), merge.
+  * `rel5-batch7` (click-keeps-the-view, undrawn-match-in-a-tall-row): implemented and reviewed; four small mends in work. Then main, `ci`, merge.
   * `links-reload` (branch `rel5-links-reload`, links-after-a-reload-while-looked-for): tests written; the implementer (opus). Then `ci`.
   * github-run-is-green: its mends are on `main`. The new run is 52295386138 (12:35 UTC, the Intel Mac takes three hours); open is
     the command that goes on after `q` on both Macs (its test now says more): read it in the next run.
   * A mutation test of pathlamp-term, stopped now, in `mutants`: `untracked/mutants-2026-12-27-term/run.sh`, 14 parts, `progress.txt`; make a file
     `stop` there before a `ci` or a series of `red`, wait for the part to end, and start it again after.
   * No report from an agent? See `git log` and `git status` in its worktree, and start a new one on the story file.
-* **Ready to do, release 5:** kept-lines-are-moved (settled; after document-shared-with-the-view), large-file-parsed-beside-the-loop (contract to settle);
+* **Ready to do, release 5:** pane-click-keeps-its-listing (after `rel5-batch7`), kept-lines-are-moved (settled; after document-shared-with-the-view), large-file-parsed-beside-the-loop (contract to settle);
   long-list-measured,
   blank-past-column-65535 (probably mended by wrap-off-in-results: test it),
   back-to-the-row-in-a-changed-file,
