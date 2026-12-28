@@ -125,6 +125,7 @@ mod toc;
 mod tokens;
 mod user_output;
 pub mod view;
+mod waiting;
 mod window;
 mod wrap;
 mod written;
