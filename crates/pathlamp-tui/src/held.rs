@@ -607,11 +607,10 @@ impl DocView {
     }
 
     /// Row `row`, from 0, of the drawing of what the cursor is on, drawn now or
-    /// not; `None` on what is never drawn, and on a formula within a line,
-    /// which has no row of its own.
+    /// not; `None` on what is never drawn.
     pub(crate) fn as_drawn(&self, row: usize) -> Option<DrawnRow> {
-        let (id, of) = self.drawable_at_cursor()?;
-        (!self.is_within_a_line(&id)).then_some(DrawnRow { row, of })
+        let (_, of) = self.drawable_at_cursor()?;
+        Some(DrawnRow { row, of })
     }
 
     /// Global line `row`, or when it is of a drawing the row `drawn` of that,

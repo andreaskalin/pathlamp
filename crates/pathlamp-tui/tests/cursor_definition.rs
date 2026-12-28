@@ -5,7 +5,7 @@
 
 mod token_colours_common;
 
-use std::sync::mpsc;
+use std::sync::{Mutex, mpsc};
 
 use pathlamp_core::Session;
 use pathlamp_layout::Glyphs;
@@ -207,7 +207,16 @@ fn go_to_definition(view: &mut EventLoop) -> String {
 fn a_definition_followed_before_the_project_is_indexed_says_there_may_be_more() {
     let (mut view, _tmp) = viewing_wide();
     cursor_on(&mut view, 4, 7);
+    // The index waits at a gate, so that it cannot have finished when
+    // the message line is looked at. The gate also opens when its
+    // sender is dropped, so a failing test leaves no worker waiting.
+    let (gate, gated) = mpsc::channel::<()>();
+    let gated = Mutex::new(gated);
+    view.session_mut().hold_indexing(move || {
+        let _ = gated.lock().unwrap_or_else(|e| e.into_inner()).recv();
+    });
     let status = go_to_definition(&mut view);
+    drop(gate);
     assert_eq!(session_cursor(&mut view).0, 1);
     assert!(
         status.contains("not indexed yet: there may be more definitions"),

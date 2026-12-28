@@ -133,3 +133,48 @@ fn a_provider_that_was_cancelled_has_not_answered() {
     assert_lines(&f.lines(), &["main.rs:3:", "other.rs:6:", "zz.rs:5:"]);
     assert!(!f.status().contains("indexed:"), "{}", f.status());
 }
+
+/// The later job of `command`, by its id.
+fn job_of(f: &mut Fixture, command: &str) -> serde_json::Value {
+    let jobs = ok(&mut f.view, "job.list", json!({}));
+    let mut jobs = jobs["jobs"].as_array().unwrap().iter();
+    jobs.find(|job| job["command"] == command).unwrap()["job"].clone()
+}
+
+#[test]
+fn nothing_is_told_as_an_answer_when_the_provider_was_cancelled() {
+    let mut f = two_open();
+    let double = Arc::new(Double::default());
+    f.view.session_mut().add_symbol_provider(double.clone());
+    f.command("sym.callers name=nosuch");
+    f.until_indexed();
+    let job = job_of(&mut f, "sym.callers");
+    ok(&mut f.view, "job.cancel", json!({"job": job}));
+    double.release();
+    assert!(f.lines()[0].contains("not answered"), "{:?}", f.lines());
+    let status = f.status();
+    for told in ["double", "0 callers", "indexed", "no callers"] {
+        assert!(!status.contains(told), "{told}: {status}");
+    }
+}
+
+/// The job of the first list is cancelled by the question that makes the
+/// second, which is in front then.
+#[test]
+fn a_question_that_takes_the_place_of_another_leaves_the_list_behind_as_it_was() {
+    let mut f = two_open();
+    let double = Arc::new(Double::default());
+    f.view.session_mut().add_symbol_provider(double.clone());
+    f.command("sym.callers name=nosuch");
+    f.until_indexed();
+    let before = f.lines();
+    f.command("sym.callees name=nosuch");
+    f.here();
+    assert_eq!(f.current(), list("callees", "nosuch"));
+    let asked = "no callees of nosuch yet: an external index is still asked";
+    assert_eq!(f.lines(), [asked]);
+    let behind = json!({"path": list("callers", "nosuch")});
+    let behind = ok(&mut f.view, "doc.text", behind);
+    assert_eq!(lines_of(&behind), before);
+    double.release();
+}

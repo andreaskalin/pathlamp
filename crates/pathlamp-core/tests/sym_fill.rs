@@ -23,6 +23,7 @@ const REFERENCES: &str = "results:sym.references:handle";
 /// once it is released.
 struct Double {
     fails: bool,
+    panics: bool,
     runs: AtomicUsize,
     open: Mutex<bool>,
     opened: Condvar,
@@ -30,8 +31,18 @@ struct Double {
 
 impl Double {
     fn new(fails: bool) -> Arc<Double> {
+        Double::ending(fails, false)
+    }
+
+    /// A double whose run panics, which ends its job in state `error`.
+    fn panicking() -> Arc<Double> {
+        Double::ending(false, true)
+    }
+
+    fn ending(fails: bool, panics: bool) -> Arc<Double> {
         Arc::new(Double {
             fails,
+            panics,
             runs: AtomicUsize::new(0),
             open: Mutex::new(false),
             opened: Condvar::new(),
@@ -59,7 +70,7 @@ impl Provider for Double {
 
     fn answer(&self, query: &Query) -> Answer {
         match query {
-            Query::Definitions(_) => Answer::Later,
+            Query::Definitions(_) | Query::Callers(_) | Query::Callees(_) => Answer::Later,
             _ => Answer::None,
         }
     }
@@ -70,6 +81,8 @@ impl Provider for Double {
         while !*open {
             open = self.opened.wait(open).unwrap();
         }
+        drop(open);
+        assert!(!self.panics, "the double panics");
         if self.fails {
             return Err("exited with 2".to_owned());
         }
@@ -240,6 +253,98 @@ fn a_provider_that_was_cancelled_has_not_answered() {
     }
     assert_eq!(shown(&mut session), ["src/main.rs:1", "tools/run.py:1"]);
     assert_eq!(double.runs(), runs, "not asked again");
+}
+
+/// The text of the current document.
+fn words(session: &mut Session) -> String {
+    let text = call(session, "doc.text", json!({}));
+    text["text"].as_str().unwrap().to_owned()
+}
+
+/// The commands whose empty list says what it still waits for, each with a
+/// name the fixture has no call for, and the word of its list.
+const EMPTY_CALLS: [(&str, &str, &str); 2] = [
+    ("sym.callers", "main", "callers"),
+    ("sym.callees", "discard", "callees"),
+];
+
+#[test]
+fn an_empty_list_whose_provider_is_still_asked_says_so() {
+    for (method, name, word) in EMPTY_CALLS {
+        let scratch = Scratch::new("fill-asked");
+        let double = Double::new(false);
+        let (mut session, source) = unindexed(&scratch, Some(&double));
+        let first = ask(&mut session, method, name);
+
+        finish_index(&mut session, &source);
+        let list = format!("results:{method}:{name}");
+        let filled = session.fill_list(&list).unwrap().unwrap();
+        let said = words(&mut session);
+        double.release();
+        session.wait_job(&job_of(&first), None).unwrap();
+
+        assert!(!filled.complete, "{method}");
+        assert_eq!(
+            said.trim_end(),
+            format!("no {word} of {name} yet: an external index is still asked")
+        );
+    }
+}
+
+/// A list made while the project is not indexed and its provider asked,
+/// filled in once the job was cancelled and the index is there.
+#[test]
+fn an_empty_list_whose_provider_s_job_was_cancelled_says_it_was_not_answered() {
+    for (method, name, word) in EMPTY_CALLS {
+        let scratch = Scratch::new("fill-not-answered");
+        let double = Double::new(false);
+        let (mut session, source) = unindexed(&scratch, Some(&double));
+        let first = ask(&mut session, method, name);
+        call(&mut session, "job.cancel", json!({"job": job_of(&first)}));
+        double.release();
+
+        finish_index(&mut session, &source);
+        let list = format!("results:{method}:{name}");
+        let filled = session.fill_list(&list).unwrap().unwrap();
+
+        assert!(!filled.complete, "{method}");
+        let said = words(&mut session);
+        assert!(
+            said.starts_with(&format!("no {word} of {name}")),
+            "{method}: {said}"
+        );
+        assert!(!said.contains("still asked"), "{method}: {said}");
+        assert!(said.contains("not answered"), "{method}: {said}");
+    }
+}
+
+/// The same for a provider that failed, which ends its job `done` with
+/// `failed`, and for one whose job ends in state `error`.
+#[test]
+fn an_empty_list_whose_provider_failed_says_it_was_not_answered() {
+    for (method, name, word) in EMPTY_CALLS {
+        for (double, ends_in_error) in [(Double::new(true), false), (Double::panicking(), true)] {
+            let scratch = Scratch::new("fill-failed-empty");
+            let (mut session, source) = unindexed(&scratch, Some(&double));
+            let first = ask(&mut session, method, name);
+            double.release();
+            let ended = session.wait_job(&job_of(&first), None);
+            assert_eq!(ended.is_err(), ends_in_error, "{method}: {ended:?}");
+
+            finish_index(&mut session, &source);
+            let list = format!("results:{method}:{name}");
+            session.fill_list(&list).unwrap().unwrap();
+
+            let said = words(&mut session);
+            assert!(
+                said.starts_with(&format!("no {word} of {name}")),
+                "{method}: {said}"
+            );
+            assert!(!said.contains("still asked"), "{method}: {said}");
+            assert!(said.contains("not answered"), "{method}: {said}");
+            assert_eq!(double.runs(), 1, "{method}");
+        }
+    }
 }
 
 /// The other project of the scratch directory, with nothing of the first.

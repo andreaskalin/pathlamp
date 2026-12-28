@@ -8,10 +8,12 @@
 //! `mouse_select_common` and `drawn_copy_common` at its root.
 #![allow(dead_code)]
 
+use std::collections::BTreeSet;
 use std::ops::Range;
 
-use pathlamp_theme::Underline;
-use pathlamp_tui::EventLoop;
+use pathlamp_tui::view::{render_screen, text_lines};
+use pathlamp_tui::{EventLoop, Viewing};
+use ratatui::style::Modifier;
 use serde_json::{Value, json};
 
 use crate::draw_common::*;
@@ -194,51 +196,46 @@ impl Twins {
     /// none.
     #[track_caller]
     pub fn assert_shows(&mut self, what: &str, looks: bool) {
-        let (rows, twin) = (body(&mut self.v.view), body(&mut self.twin.view));
-        let what = format!("{what}: {:?}\nis   {rows:#?}\ntwin {twin:#?}", self.text);
-        assert_eq!(rows.len(), twin.len(), "{what}");
-        let shown = pictures_on(&mut self.v.view);
-        let mut covered: Vec<(usize, usize)> = Vec::new();
-        for picture in &shown {
-            let (x, y) = (usize::from(picture.at.0), usize::from(picture.at.1) - 1);
-            let [left, above, cols, high] = picture.part.map(usize::from);
+        let pictures = pictures_on(&mut self.v.view);
+        let [is, twin] = [&mut self.v, &mut self.twin].map(|v| {
+            let view = v.view.view_mut();
+            render_screen(view, view.size().unwrap()).buffer
+        });
+        let (rows, like) = (text_lines(&is), text_lines(&twin));
+        let what = format!("{what}: {:?}\nis   {rows:#?}\ntwin {like:#?}", self.text);
+        assert_eq!(is.area, twin.area, "{what}");
+        let mut covered: BTreeSet<(u16, u16)> = BTreeSet::new();
+        for picture in &pictures {
+            let (x, y) = picture.at;
+            let [left, above, cols, high] = picture.part;
             assert_eq!((above, high), (0, 1), "one row: {picture:?}, {what}");
-            let cells = (x..x + cols).map(|x| (x, y));
-            covered.extend(cells.clone());
             // The runs of letters of the twin that go on to the left and the
             // right of it are the rest of it, where they are not cut.
             let whole = self.formulas.iter().find(|f| f.name == picture.tex);
             let whole = whole.unwrap_or_else(|| panic!("{picture:?}, {what}"));
             let whole = whole.letters.len() / FILL.len_utf8();
-            assert!(left + cols <= whole, "{picture:?}, {what}");
-            let lit = |view: &EventLoop, (x, y): (usize, usize)| {
-                let (x, y) = (u16::try_from(x).unwrap(), u16::try_from(y + 1).unwrap());
-                view.front_end().style_at(x, y).unwrap()
-            };
-            let is = lit(&self.v.view, (x, y)).underline != Underline::None;
+            assert!(usize::from(left + cols) <= whole, "{picture:?}, {what}");
             let mut want = false;
-            for at in cells {
-                want |= lit(&self.twin.view, at).reverse;
+            for x in x..x + cols {
+                assert!(covered.insert((x, y)), "two at {x}, {y}: {what}");
+                want |= twin[(x, y)].modifier.contains(Modifier::REVERSED);
             }
-            assert_eq!(is, want, "underlined: {picture:?}, {what}");
+            let lit = is[(x, y)].modifier.contains(Modifier::UNDERLINED);
+            assert_eq!(lit, want, "underlined: {picture:?}, {what}");
         }
-        for (y, (row, like)) in rows.iter().zip(&twin).enumerate() {
-            // A row is without the blanks at its end, which a picture may be.
-            let long = row.chars().count().max(like.chars().count());
-            let (row, like) = (format!("{row:long$}"), format!("{like:long$}"));
-            for (x, (c, want)) in row.chars().zip(like.chars()).enumerate() {
-                let is_covered = covered.contains(&(x, y));
-                assert_eq!(is_covered, want == FILL, "a picture at {x}, {y}: {what}");
-                let (cx, cy) = (u16::try_from(x).unwrap(), u16::try_from(y + 1).unwrap());
-                if is_covered {
-                    assert_eq!(c, ' ', "at {x}, {y}: {what}");
-                    continue;
-                }
-                assert_eq!(c, want, "at {x}, {y}: {what}");
-                let style = |view: &EventLoop| view.front_end().style_at(cx, cy);
-                let (is, want) = (style(&self.v.view), style(&self.twin.view));
-                assert!(!looks || is == want, "the look of {x}, {y}: {what}");
+        // Not the breadcrumbs and the status line, which tell the offsets.
+        for (x, y) in (1..is.area.height - 1).flat_map(|y| (0..is.area.width).map(move |x| (x, y)))
+        {
+            let (cell, want) = (&is[(x, y)], &twin[(x, y)]);
+            let is_covered = covered.contains(&(x, y));
+            let is_letter = want.symbol().starts_with(FILL);
+            assert_eq!(is_covered, is_letter, "a picture at {x}, {y}: {what}");
+            if is_covered {
+                assert_eq!(cell.symbol(), " ", "at {x}, {y}: {what}");
+                continue;
             }
+            assert_eq!(cell.symbol(), want.symbol(), "at {x}, {y}: {what}");
+            assert!(!looks || cell == want, "the look of {x}, {y}: {what}");
         }
     }
 

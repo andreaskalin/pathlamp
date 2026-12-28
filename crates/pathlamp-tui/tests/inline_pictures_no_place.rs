@@ -23,10 +23,15 @@ const SIZE: (u16, u16) = (40, 14);
 
 /// A viewer with the pictures and one without.
 fn both() -> [Viewer; 2] {
+    both_of(TEXT)
+}
+
+fn both_of(text: &str) -> [Viewer; 2] {
     let given = Pictures::default();
+    given.put(&in_line("x + y"), (4, 1));
     given.put(&in_line("wide it"), (41, 1));
     given.put(&in_line("high it"), (4, 2));
-    [given, Pictures::default()].map(|given| pictured(TEXT, SIZE, &given))
+    [given, Pictures::default()].map(|given| pictured(text, SIZE, &given))
 }
 
 /// What the reader sees and has: the rows, how each cell looks, and the
@@ -77,7 +82,7 @@ fn a_selection_has_as_much_of_it_as_the_reader_says() {
 }
 
 #[test]
-fn a_search_marks_its_text_and_opens_nothing() {
+fn a_search_shows_and_marks_it_as_text() {
     for pattern in ["high", "wide", "it"] {
         let mut viewers = both();
         for (method, params) in [
@@ -122,5 +127,33 @@ fn a_click_and_a_motion_are_on_its_characters() {
             }
             assert_alike(&mut viewers, &format!("{target} from {x}"));
         }
+    }
+}
+
+/// The record of a row shows the source of a formula that has its picture in
+/// the table, which is laid out still.
+#[test]
+fn in_a_record_a_selection_has_characters_of_it() {
+    let text = "| so $x + y$ | b |\n|---|---|\n| d $x + y$ here | c |\n";
+    let mut viewers = both_of(text);
+    for v in &mut viewers {
+        put(v, (3, 3));
+        ok(&mut v.view, "view.record", json!({"enabled": true}));
+    }
+    assert_alike(&mut viewers, "the premise");
+    for step in [
+        "v", "l", "l", "l", "l", "h", "w", "y", "w", "v", "e", "y", "V", "y",
+    ] {
+        for v in &mut viewers {
+            key(&mut v.view, step);
+        }
+        assert_alike(&mut viewers, step);
+    }
+    let start = text.rfind('$').unwrap() - 6;
+    for from in start..start + 8 {
+        for v in &mut viewers {
+            mouse_select_common::set(&mut v.view, from, from + 2);
+        }
+        assert_alike(&mut viewers, &format!("from {from}"));
     }
 }

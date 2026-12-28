@@ -23,6 +23,16 @@ so that such a file is no worse to read than any other.
   | 10,000 as blocks (1 MB) | 2 ms, at most 18 | 10 ms |
 
 * With 170,000 formulas drawn, `j` takes 32 to 43 ms.
+* **Formulas within lines cost the same way** (the review of room-in-a-line, 2026-12-28; a release build, sizes from a test's hook that
+  itself goes through the document each turn, 30,000 formulas, in ms, without pictures and with):
+
+  | | `j` | `n` into a formula | reload | the first turns |
+  |---|---|---|---|---|
+  | one paragraph | 1, 14 | 0.6, 209 | 537, 4104 | 7, 3368 |
+  | one table | 0.5, 8 | 1.4, 54 | 256, 2597 | 5, 2557 |
+  | short paragraphs | 0.4, 7 | 1.2, 29 | 287, 2772 | 5, 2325 |
+
+  The map of all drawings of the document is made, copied and compared at each turn (`known_drawings`, `set_drawings`).
 * Two ways to try for the first: once a turn has taken drawings, leave the next look to the frame; or keep the
   answer until something it depends on changes. For the second: take the drawings of a long paragraph in fewer and larger
   parts, or measure only the part that changed.

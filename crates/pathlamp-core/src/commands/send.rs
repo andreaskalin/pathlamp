@@ -277,7 +277,8 @@ pub(super) fn register_tmux(registry: &mut Registry) -> Result<(), RegisterError
         "Sends `text` to the tmux pane `pane` names (what `tmux -t` takes), else the pane \
          `user.send_pane` set for tmux in this session, as a bracketed paste: `tmux load-buffer` \
          of a buffer of its own, the text on its input, then `tmux paste-buffer -p -d`, which \
-         deletes the buffer; when the paste fails the buffer is deleted by a call of its own. The \
+         deletes the buffer; when the paste fails, or the send is cancelled or over its time, the \
+         buffer is deleted by a call of its own. The \
          text is made safe first: no escape sequence and no control character but tab and line \
          feed reaches the pane. With `submit = true` in `[send.tmux]` an Enter follows as a call \
          of its own. A pane whose program has not turned bracketed paste on runs each line. \

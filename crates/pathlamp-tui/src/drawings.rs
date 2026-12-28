@@ -156,14 +156,9 @@ pub(crate) fn drawable_at(
     document: Option<&Document>,
     at: usize,
 ) -> Option<DrawnId> {
-    let area = view_state(session).area();
-    let shown = area.document_shown();
-    let (id, source) = place_at(document.or(shown.as_deref())?, at)?;
-    // One that has a picture and is its source for all that is shown so.
-    if document.is_none() && area.has_no_place(&id, source.start) {
-        return None;
-    }
+    let shown = view_state(session).area().document_shown();
     let document = document.or(shown.as_deref())?;
+    let (id, _) = place_at(document, at)?;
     (!session.cannot_be_drawn(document, id.clone())).then_some(id)
 }
 
@@ -210,8 +205,8 @@ impl DocView {
     }
 
     /// Whether `id` is shown as a drawing now, and not as its source: the one
-    /// place that decides, but for a formula within text
-    /// ([`DocView::has_no_place`]).
+    /// place that decides, but for a formula within text whose picture has no
+    /// place ([`DocView::has_no_place`]).
     fn is_a_drawing(&self, id: &DrawnId) -> bool {
         self.options.drawings.contains_key(id)
     }
@@ -274,25 +269,19 @@ impl DocView {
     }
 
     /// `range` with the whole of each drawing it has a part of, as `whole`
-    /// makes it of the drawing's source; of a formula within a line that
-    /// source and no more, since its rows show the text beside it. A drawing
-    /// between the ends of the range is in it already, so only those at the
-    /// ends are looked for. An empty range has a part of the drawing it is in.
+    /// makes it of the drawing's source and whether that is a formula within a
+    /// line, whose rows show the text beside it. A drawing between the ends of
+    /// the range is in it already, so only those at the ends are looked for.
+    /// An empty range has a part of the drawing it is in.
     pub(crate) fn with_drawings(
         &self,
         range: Range<usize>,
-        whole: impl Fn(Range<usize>) -> Range<usize>,
+        whole: impl Fn(Range<usize>, bool) -> Range<usize>,
     ) -> Range<usize> {
         let last = range.end.saturating_sub(1).max(range.start);
         let touched = [range.start, last].into_iter();
         let touched = touched.filter_map(|at| self.drawing_at(at));
-        let touched = touched.map(|(id, source)| {
-            if self.is_within_a_line(&id) {
-                source
-            } else {
-                whole(source)
-            }
-        });
+        let touched = touched.map(|(id, source)| whole(source, self.is_within_a_line(&id)));
         touched.fold(range, |all, drawing| {
             all.start.min(drawing.start)..all.end.max(drawing.end)
         })

@@ -224,7 +224,8 @@ pub struct Call {
     /// The program first.
     pub argv: Vec<String>,
     pub input: Input,
-    /// Run even when an earlier call failed.
+    /// Run only when the send did not come to its end: it removes what the
+    /// calls before it left.
     pub cleanup: bool,
 }
 

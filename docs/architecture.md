@@ -540,7 +540,7 @@ All terminal knowledge lives in `pathlamp-term`.
   selection and the cursor are shown at the room's two edge columns, not under
   the picture, whose ink would not be seen there.
 - A picture within a line has no edge columns: where the selection or the cursor
-  covers it, its cells are underlined.
+  covers it, or it is in the link that has the focus, its cells are underlined.
 - A formula within a line is set in TeX's text style, `$$x$$` too, and its picture
   is one row high. No terminal tells where the baseline of its letters is, so it
   is taken to be at one part of the cell's height, the same for every formula. One that

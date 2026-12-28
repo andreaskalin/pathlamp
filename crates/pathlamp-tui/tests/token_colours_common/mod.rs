@@ -51,6 +51,16 @@ pub struct Viewer {
 /// A viewer with `caps` over `files` written to a new directory,
 /// showing the first of them; its first frame is drawn.
 pub fn viewing_with(files: &[(&str, &str)], caps: Caps) -> Viewer {
+    viewing_prepared(files, caps, |_| {})
+}
+
+/// [`viewing_with`], with `prepare` run on the session before anything
+/// is opened in it.
+pub fn viewing_prepared(
+    files: &[(&str, &str)],
+    caps: Caps,
+    prepare: impl FnOnce(&mut Session),
+) -> Viewer {
     let tmp = tempfile::Builder::new()
         .prefix("pathlamp-tui-token-colours-")
         .tempdir()
@@ -60,7 +70,8 @@ pub fn viewing_with(files: &[(&str, &str)], caps: Caps) -> Viewer {
     for (name, text) in files {
         std::fs::write(dir.join(name), text).unwrap();
     }
-    let session = Session::with_extensions(&[pathlamp_tui::register]);
+    let mut session = Session::with_extensions(&[pathlamp_tui::register]);
+    prepare(&mut session);
     let bus = session.registry().bus().clone();
     let events = bus.subscribe_in_process("doc.*");
     let mut view = EventLoop::new(session, Client::new_virtual(caps.clone()), SIZE);

@@ -10,7 +10,7 @@ mod inline_common;
 mod mouse_select_common;
 
 use draw_common::{mouse_common, *};
-use drawn_copy_common::{put, whole_lines};
+use drawn_copy_common::{pictured, put, whole_lines};
 use inline_common::*;
 use mouse_select_common::{copied, motion, release, sel_range};
 use pathlamp_theme::Underline;
@@ -449,4 +449,63 @@ fn a_range_in_the_source_is_the_formula_while_the_picture_is_shown() {
     key(view, "=");
     settle(view);
     assert_eq!(sel_range(view), Some((5, 7)), "as written");
+}
+
+/// A row of a cell that is wrapped, also where it ends with a picture: what
+/// comes after that is on the next row.
+#[test]
+fn by_lines_a_row_of_a_cell_ends_with_the_picture_it_ends_with() {
+    let text = "| one two three $x$ four five six $z$ | b |\n|---|---|\n| c | d |\n";
+    let mut found = 0;
+    for width in [18, 20, 24, 26, 28, 30, 34] {
+        let mut twins = Twins::new(text, &PICTURES, (width, 14));
+        for word in ["one", "three", "$x$", "four", "six", "$z$"] {
+            let at = place(text, word).start;
+            let there = line_and_col(&twins.twin_text, twins.there(at));
+            put(&mut twins.v, line_and_col(text, at));
+            put(&mut twins.twin, there);
+            twins.ok("sel.start", &json!({"mode": "line"}));
+            let (start, end) = sel_range(&mut twins.twin.view).unwrap();
+            let range = twins.widened(twins.back(start)..twins.back(end));
+            found += usize::from(&text[range.clone()] == "three $x$");
+            twins.assert_selected(range, &format!("{word}, {width} wide"));
+            twins.ok("sel.clear", &json!({}));
+        }
+    }
+    assert!(found > 0, "the premise");
+}
+
+/// The line of the file, also where a formula goes on in the next one.
+#[test]
+fn yanked_as_a_line_it_is_the_one_line_of_the_file() {
+    let text = "one $a\nb$ two\nthree\n";
+    let given = Pictures::default();
+    given.put(&in_line("a b"), (4, 1));
+    for join in [true, false] {
+        let mut v = pictured(text, (40, 10), &given);
+        let set = json!({"name": "view.join_lines", "value": join});
+        ok(&mut v.view, "config.set", set);
+        settle(&mut v.view);
+        assert_eq!(pictures_on(&mut v.view).len(), 1, "the premise");
+        for (word, line) in [("one", "one $a"), ("$a", "one $a"), ("two", "b$ two")] {
+            put(&mut v, line_and_col(text, place(text, word).start));
+            key(&mut v.view, "Y");
+            let copied = copied().pop().unwrap();
+            assert_eq!(copied.trim_end(), line, "on {word:?}, joined: {join}");
+        }
+    }
+}
+
+#[test]
+fn a_triple_click_takes_the_row_of_the_cell_with_the_picture_at_its_end() {
+    let text = "| one two three $x$ four five six $z$ | b |\n|---|---|\n| c | d |\n";
+    let mut twins = Twins::new(text, &PICTURES, (18, 14));
+    let view = &mut twins.v.view;
+    let shown = body(view);
+    let row = shown.iter().position(|row| row.contains("three")).unwrap();
+    let col = shown[row].find("three").unwrap() + 1;
+    let (col, row) = (u16::try_from(col).unwrap(), u16::try_from(row).unwrap() + 2);
+    clicks(view, (col, row), 3);
+    let (start, end) = sel_range(view).unwrap();
+    assert_eq!(&text[start..end], "three $x$");
 }

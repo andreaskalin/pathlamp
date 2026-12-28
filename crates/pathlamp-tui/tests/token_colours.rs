@@ -5,16 +5,16 @@
 
 mod token_colours_common;
 
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use pathlamp_term::ColorDepth;
 use pathlamp_theme::Style;
 use pathlamp_tui::Event;
 use serde_json::json;
-use token_colours_common::{SIZE, Viewer, caps, viewing, viewing_with};
+use token_colours_common::{SIZE, Viewer, caps, viewing, viewing_prepared, viewing_with};
 
 const DOC: &str = "\
 Prose with fn in it and a [link](other.md).
@@ -91,7 +91,16 @@ fn the_frame_the_gutter_and_prose_keep_their_styles() {
 
 #[test]
 fn the_first_frame_is_uncoloured_and_a_later_one_coloured_with_the_same_text_cursor_and_top() {
-    let mut viewer = viewing(&[("doc.md", DOC)]);
+    // The highlighting job waits at a gate while the first frame is
+    // looked at. The gate also opens when its sender is dropped.
+    let (gate, gated) = mpsc::channel::<()>();
+    let gated = Mutex::new(gated);
+    let files = [("doc.md", DOC)];
+    let mut viewer = viewing_prepared(&files, caps(ColorDepth::Rgb), |session| {
+        session.hold_highlighting(move || {
+            let _ = gated.lock().unwrap_or_else(|e| e.into_inner()).recv();
+        });
+    });
     let block = viewer.class("code.block");
     assert_eq!(viewer.view.front_end().redraw_count(), 1);
     let (x, y) = viewer.find("// a comment");
@@ -102,6 +111,7 @@ fn the_first_frame_is_uncoloured_and_a_later_one_coloured_with_the_same_text_cur
         "uncoloured at first"
     );
     let info = viewer.ok("view.info", json!({}));
+    drop(gate);
     viewer.settle();
     assert_eq!(viewer.style(x, y), viewer.class("token.comment"));
     assert_eq!(viewer.lines(), text);

@@ -391,10 +391,9 @@ impl Drawings {
         let known = known.filter(|known| known.revision == document.revision);
         if let Some((tex, place)) = tex_of(document, id) {
             return match self.given(place) {
-                // One that is not one row high has no place in a line.
-                Some(given) => {
-                    given(tex).is_none_or(|size| place == Place::InLine && size.rows != 1)
-                }
+                // One that is not one row high has no place in a line, but may
+                // have one with cells of another size.
+                Some(given) => given(tex).is_none(),
                 None => {
                     self.formulas_look().is_none()
                         || known.is_some_and(|known| known.formulas.cannot_be_drawn(id))

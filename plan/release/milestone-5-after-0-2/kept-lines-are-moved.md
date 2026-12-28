@@ -13,10 +13,16 @@ so that scrolling is even.
   orchestrator settles it when the story is adjusted.
 * Beside it, for whoever takes it up: the class of a run is a `String` of its own, 4 of some 8 allocations of a drawn cell.
   A shared string changes the contract of `Run`; not part of this.
+* **Settled 2026-12-28 (the contract):** `layout_pieces` takes `previous: Option<(Layout, Range<usize>)>`, by value, and moves what it keeps out of it: the lines, their
+  units (`PositionMap` gives its lines up) and the tables and code blocks of a kept block. The one caller with a previous layout, `DocView::hold_around` in `window.rs`, replaces
+  `self.layout` right after the call, so it takes it out (`mem::take`) and nothing sees the view between. The other callers give `None`.
+* **To measure apart, seen while reading:** `PositionMap::new` sorts all entries of the window anew on every slide, kept lines too. If that is a large part of the
+  12 ms, moving the lines alone does not reach the second criterion: tell the orchestrator the figures before more is built.
+* After room-in-a-line (markdown 6), which changes the same files.
 
 ## Acceptance criteria
 
-- [ ] When the window slides, a line that it keeps makes no allocation (counted).
+- [ ] When the window slides, a line that it keeps makes no allocation of its own (counted; the tables of the position map as a whole are not a line's).
 - [ ] The slowest `j` in a table of 250 columns takes at most half the time it takes now (measured in a release build).
 
 ## Execution notes

@@ -1724,7 +1724,9 @@ pathlamp ctl sym.callees name=run --wait
   a viewer shows the files' answer first and the job's upgraded one
   replaces it; `ctl ... --wait` prints that.
 * Nothing known gives a list with the one line `no callers of <name>`
-  (or `no callees of <name>`).
+  (or `no callees of <name>`). The line ends in `an external index has not
+  answered` when `codegraph` failed or its job was cancelled; ask again to
+  have it asked again.
 * Until the project is indexed the list says that it is indexing and
   that there may be more; a viewer fills it in when the index is there,
   as it does references, and the status line says `indexed: N callers`
@@ -2395,7 +2397,8 @@ The calls of one send are:
 
 `NAME` starts with `pathlamp-` and is new for each send, so two sends at
 once cannot paste each other's text; `paste-buffer -d` deletes the buffer,
-and when the paste fails pathlamp deletes it with `tmux delete-buffer`.
+and when the paste fails, or the send is cancelled or takes too long,
+pathlamp deletes it with `tmux delete-buffer`.
 The tool runs with the context variables a user command gets
 ([User commands](#user-commands)) over pathlamp's environment, so
 `ZELLIJ_SESSION_NAME` and `TMUX` reach it: to reach a session that

@@ -8,6 +8,7 @@ mod drawn_search_common;
 
 use draw_common::*;
 use drawn_search_common::*;
+use pathlamp_theme::Underline;
 use pathlamp_tui::{EventLoop, Size};
 use serde_json::{Value, json};
 
@@ -424,6 +425,123 @@ fn everywhere_the_open_one_is_as_without_its_picture() {
             run(view, "search.clear");
             settle(view);
             assert_eq!(pictures_on(view), before, "{pattern}: {text}");
+        }
+    }
+}
+
+/// What a search has led into stays its source until the clear, also a formula
+/// that had no place for its picture then: wherever it gets one, the match
+/// would be under it.
+#[test]
+fn one_without_a_place_stays_open_when_it_gets_one() {
+    type Act = fn(&mut Viewer, &Pictures);
+    let acts: [(&str, Act); 4] = [
+        ("a wider window", |_, _| ()),
+        ("lines joined, and wider", |v, _| {
+            for (name, value) in [("view.join_lines", false), ("view.join_lines", true)] {
+                let set = json!({"name": name, "value": value});
+                ok(&mut v.view, "config.set", set);
+                resize(&mut v.view, 76, WHOLE);
+            }
+        }),
+        ("another size of the font", |v, given| {
+            given.put(&in_line(SUM), (6, 1));
+            ok(&mut v.view, "view.redraw", json!({}));
+        }),
+        ("a reload", |v, given| {
+            given.put(&in_line(SUM), (6, 1));
+            reload(v, &around(&format!("More {LINE}")));
+        }),
+    ];
+    for (what, act) in acts {
+        for size in [(40, 1), (6, 2)] {
+            let given = Pictures::default();
+            given.put(&in_line(SUM), size);
+            let mut v = shown_with(&text(), WHOLE, &given);
+            resize(&mut v.view, 30, WHOLE);
+            assert!(formula(&mut v.view, SUM) == As::Source, "the premise");
+            ok(&mut v.view, "search.start", json!({"pattern": "Beta"}));
+            ok(&mut v.view, "search.accept", json!({}));
+            act(&mut v, &given);
+            given.put(&in_line(SUM), (6, 1));
+            resize(&mut v.view, 76, WHOLE);
+            let what = format!("{what}, from {size:?}");
+            assert!(formula(&mut v.view, SUM) == As::Source, "{what}");
+            let row = row_with(&mut v.view, "Beta");
+            // A reload takes the marks away in any text.
+            let marked = marks(&mut v.view);
+            let is_reloaded = what.starts_with("a reload");
+            assert!(is_reloaded || marked == [mark(row, "Beta")], "{what}");
+            ok(&mut v.view, "search.clear", json!({}));
+            assert!(formula(&mut v.view, SUM) == As::Drawing, "{what}: cleared");
+        }
+    }
+}
+
+/// Of two that match, the one the search has not led into has a picture still.
+/// The match begins in the text before it and is marked there alone, whether
+/// the bitmap is there or not.
+#[test]
+fn a_match_under_a_picture_is_not_marked() {
+    for has_bitmap in [true, false] {
+        let given = pictures();
+        if !has_bitmap {
+            given.put_size(&in_line(PAIR), (3, 1));
+        }
+        let mut v = shown_with(&text(), WHOLE, &given);
+        let view = &mut v.view;
+        ok(
+            view,
+            "search.start",
+            json!({"pattern": r"Beta|\(.Gamma", "mode": "regex"}),
+        );
+        assert_eq!(line(view), "Red words $Alpha + Beta$ Green (   ), Blue");
+        let y = u16::try_from(row_with(view, "Red words")).unwrap() + 1;
+        let first = "Red words $Alpha + Beta$ Green (".len();
+        let is_marked = |x: usize| {
+            let look = view.front_end().style_at(u16::try_from(x).unwrap(), y);
+            let look = look.unwrap();
+            look.reverse || look.underline != Underline::None
+        };
+        let marked: Vec<bool> = (first - 1..first + 4).map(is_marked).collect();
+        let text_alone = [true, false, false, false, false];
+        assert_eq!(marked, text_alone, "the bitmap there: {has_bitmap}");
+    }
+}
+
+/// The formula has no rows of its own to count from: the cursor is on the row
+/// with it, in a paragraph of several lines and of one that is wrapped.
+#[test]
+fn a_clear_leaves_the_cursor_on_the_row_of_a_long_paragraph() {
+    let short = "Few words on it.\n".repeat(17);
+    let long = "Many words are before it. ".repeat(12);
+    for before in [
+        &short,
+        &long,
+        &format!("- {long}"),
+        &format!("{long}\n{short}"),
+    ] {
+        for width in [40, 76] {
+            for (pattern, tex) in [("Beta", SUM), ("Delta", PAIR)] {
+                let given = pictures();
+                let mut v = shown_with(&around(&format!("{before}{LINE}")), WHOLE, &given);
+                let view = &mut v.view;
+                resize(view, width, WHOLE);
+                found(view, pattern);
+                assert_ne!(formula(view, tex), As::Drawing, "the premise");
+                run(view, "search.clear");
+                // The text is laid out again when another picture comes.
+                for cols in [3, 5, 4] {
+                    given.put(&in_line(PAIR), (cols, 1));
+                    ok(view, "view.redraw", json!({}));
+                    settle(view);
+                    let shown = pictures_on(view);
+                    let picture = shown.into_iter().find(|p| p.tex == in_line(tex)).unwrap();
+                    let row = u64::from(picture.at.1) - 1;
+                    let what = format!("{pattern}, {width}, {cols}: {before:?}");
+                    assert_eq!(screen_row(view), row, "{what}");
+                }
+            }
         }
     }
 }

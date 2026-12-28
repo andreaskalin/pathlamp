@@ -22,6 +22,8 @@ fn guard_the_change_marks_that_fail_say_nothing() {
     let mut viewer = Viewer::new();
     viewer.type_command("git.status");
     assert_eq!(viewer.end_of("git.status")["state"], "done");
+    // The marks of `f.txt` are done with git before git is broken.
+    assert_eq!(viewer.end_of("git.marks")["state"], "done");
     fs::write(viewer.repo.root().join(".git/config"), "[broken\n").unwrap();
     let new = viewer.repo.path("new.txt");
     viewer.type_command(&format!("doc.open path={new}"));

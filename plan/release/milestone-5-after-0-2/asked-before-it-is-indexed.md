@@ -20,10 +20,15 @@ so that it does not fail on a slow machine for no fault of the program.
 
 ## Acceptance criteria
 
-- [ ] The test passes however long the thread that asks is held up before it types (shown once with a pause of a second there).
-- [ ] So do the siblings that were found; they are named here.
+- [x] The test passes however long the thread that asks is held up between starting the index, which `g d` itself does, and looking at the message line (shown once with a pause
+      right after the job is spawned; a pause before typing changes nothing, 2026-12-28).
+- [x] So do the siblings that were found; they are named here.
 
 ## Execution notes
 
 * **Crates:** pathlamp-tui, tests; `hold_indexing` in pathlamp-core, for tests only. No change of behaviour (`--allow-none`).
 * **Points:** 1. **Model:** sonnet.
+
+**Verified 2026-12-28:** `hold_indexing`. With a pause of a second after the job is started the old test fails with "indexed: no other definition", the mended one passes. Siblings mended, each shown the same way:
+`closing_a_document_cancels_its_running_job` (git_marks.rs), `guard_the_change_marks_that_fail_say_nothing` (failed_job_guard.rs), two in list_cursor.rs, `the_list_grows_while_the_walk_runs_without_a_key`
+(file_finder.rs) and `the_first_frame_is_uncoloured_…` (token_colours.rs). The rest is last-tests-that-race-a-job. `ci` at ddfd6917: passed, 13,501 tests, four stories together.

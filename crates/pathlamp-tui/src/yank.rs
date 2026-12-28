@@ -116,7 +116,15 @@ fn resolve(context: &mut Context<'_, ViewState>, target: Target) -> Result<Resol
                 .cursor_source_line()
                 .and_then(|line| source.line_text(line))
                 .ok_or_else(no_document)?;
-            let range = view.with_drawings(range, |drawing| source.lines_around(&drawing));
+            // A formula that goes on in another line is no reason to copy that.
+            let line = range.clone();
+            let range = view.with_drawings(range, |drawing, in_line| {
+                if in_line {
+                    line.clone()
+                } else {
+                    source.lines_around(&drawing)
+                }
+            });
             let text = range_text(context, Shown::Active, &range)?;
             Ok(Resolved { text, lines: true })
         }

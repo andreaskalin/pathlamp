@@ -42,6 +42,10 @@ const KILL_GRACE: Duration = Duration::from_millis(500);
 /// start to the last one's end.
 const SEND_TIMEOUT: Duration = Duration::from_secs(10);
 
+/// How long the call that cleans up after a send has, from its own start:
+/// the send may have been stopped because its ten seconds were over.
+const CLEANUP_TIMEOUT: Duration = Duration::from_secs(2);
+
 /// The declarations in effect, by command name (`user.<name>`).
 #[derive(Default)]
 pub(crate) struct UserCommands {
@@ -697,13 +701,14 @@ struct Step {
 /// the environment of a user command ([`user_context`]); the first
 /// starts on the main thread, the rest on the job's worker. A call that
 /// exits nonzero (or by a signal) ends the send: the job's result is its
-/// own, and the calls after it do not start, except a call marked
-/// `cleanup`, which runs only then, and only when the failed call was
-/// not the first of the send's own calls (the calls inspected before them
-/// do not count): the first is the one that makes what a cleanup call
-/// removes. The whole send has ten seconds, and
-/// then the running program is ended with its group: 1005
+/// own, and the calls after it do not start. The whole send has ten
+/// seconds, and then the running program is ended with its group: 1005
 /// `user.timeout`; `job.cancel` does the same.
+///
+/// A call marked `cleanup` runs only after a send that did not come to its
+/// end, whatever ended it, once, and only when what it removes may be
+/// there ([`Sending::left`]). The job's end does not depend on it, and it
+/// has [`CLEANUP_TIMEOUT`] of its own.
 pub(super) fn run_calls(
     registry: &mut Registry,
     calls: Vec<Call>,
@@ -735,8 +740,7 @@ pub(super) fn run_calls_chained(
     inspects: Vec<Inspect>,
 ) -> Result<Handle, Error> {
     let limits: Vec<usize> = inspects.iter().map(|inspect| inspect.limit).collect();
-    let lead = limits.len() + 1;
-    let mut looks: VecDeque<Look> = inspects.into_iter().map(|inspect| inspect.look).collect();
+    let looks: VecDeque<Look> = inspects.into_iter().map(|inspect| inspect.look).collect();
     let name = command.to_owned();
     let begun = Instant::now();
     let prepared = user_context::prepare(registry, None);
@@ -772,6 +776,8 @@ pub(super) fn run_calls_chained(
             cleanup: call.cleanup,
         });
     }
+    let (cleanups, steps): (Vec<Step>, Vec<Step>) =
+        steps.into_iter().partition(|step| step.cleanup);
     let mut steps = steps.into_iter();
     let first = steps
         .next()
@@ -781,73 +787,99 @@ pub(super) fn run_calls_chained(
     let jobs = registry
         .state_mut::<Jobs>()
         .ok_or_else(|| Error::internal("rpc.missing_state", "the jobs slot is missing"))?;
-    let first_cleanup = first.cleanup;
-    let command = name.clone();
+    let mut sending = Sending {
+        command: name.clone(),
+        deadline: begun + SEND_TIMEOUT,
+        steps,
+        looks,
+        left: false,
+    };
     Ok(jobs.spawn(
         &name,
         Box::new(move |worker| {
-            let written = format!("{} s", SEND_TIMEOUT.as_secs());
-            let limit = Some((begun + SEND_TIMEOUT, written.as_str()));
-            let mut running = running;
-            let mut cleanup = first_cleanup;
-            let mut failed = None;
-            let mut result = Value::Null;
-            let mut started = 1;
-            loop {
-                let finished = await_program(worker, running, limit, &command)?;
-                let ok = finished.code == Some(0);
-                if ok && let Some(look) = looks.pop_front() {
-                    match look(&finished)? {
-                        Flow::Continue => {}
-                        Flow::Done(result) => return Ok(result),
-                        Flow::Retarget { from, to } => {
-                            for step in steps.as_mut_slice() {
-                                let mut after_flag = false;
-                                for arg in &mut step.spec.args {
-                                    if after_flag && *arg == from {
-                                        arg.clone_from(&to);
-                                    }
-                                    after_flag = arg == "-t";
-                                }
-                            }
-                        }
-                    }
-                }
-                let value = Run::output_only().result(finished);
-                if !cleanup {
-                    if ok {
-                        result = value;
-                    } else if failed.is_none() {
-                        failed = Some(value);
-                    }
-                }
-                // After a failure only cleanup runs, and only when it was
-                // not the first of the send's own calls that failed.
-                let next = match (failed.is_some(), started > lead) {
-                    (false, _) => steps.find(|step| !step.cleanup),
-                    (true, true) => steps.find(|step| step.cleanup),
-                    (true, false) => None,
-                };
-                let Some(next) = next else {
-                    break;
-                };
-                cleanup = next.cleanup;
-                started += 1;
-                running = match spawn::run(next.spec) {
-                    Ok(running) => running,
-                    Err(_) if cleanup => break,
-                    Err(error) => {
-                        return Err(missing(
-                            &command,
-                            &next.program,
-                            format!("`{command}`: {error}"),
-                        ));
-                    }
-                };
+            let result = sending.run(worker, running);
+            if sending.left {
+                clean_up(cleanups);
             }
-            Ok(failed.unwrap_or(result))
+            result
         }),
     ))
+}
+
+/// The calls of a send whose first one runs.
+struct Sending {
+    command: String,
+    deadline: Instant,
+    /// The calls after it, without those that clean up.
+    steps: std::vec::IntoIter<Step>,
+    /// The inspections of the first calls that have not ended.
+    looks: VecDeque<Look>,
+    /// Whether what a cleanup call removes may be there: the first of the
+    /// send's own calls (after those inspected) makes it, and the send
+    /// has not come to its end.
+    left: bool,
+}
+
+impl Sending {
+    /// Waits for `running` and runs the calls after it: the result of the
+    /// one that ended the send.
+    fn run(&mut self, worker: &Worker, mut running: Running) -> Result<Value, Error> {
+        let written = format!("{} s", SEND_TIMEOUT.as_secs());
+        let limit = Some((self.deadline, written.as_str()));
+        loop {
+            let look = self.looks.pop_front();
+            let makes = look.is_none() && !self.left;
+            self.left = look.is_none();
+            let finished = await_program(worker, running, limit, &self.command)?;
+            if finished.code != Some(0) {
+                // One that says it failed has made nothing; one that a
+                // signal ended may have.
+                if makes && finished.code.is_some() {
+                    self.left = false;
+                }
+                return Ok(Run::output_only().result(finished));
+            }
+            if let Some(look) = look {
+                match look(&finished)? {
+                    Flow::Continue => {}
+                    Flow::Done(result) => return Ok(result),
+                    Flow::Retarget { from, to } => self.retarget(&from, &to),
+                }
+            }
+            let Some(next) = self.steps.next() else {
+                self.left = false;
+                return Ok(Run::output_only().result(finished));
+            };
+            running = spawn::run(next.spec).map_err(|error| {
+                let message = format!("`{}`: {error}", self.command);
+                missing(&self.command, &next.program, message)
+            })?;
+        }
+    }
+
+    /// See [`Flow::Retarget`].
+    fn retarget(&mut self, from: &str, to: &str) {
+        for step in self.steps.as_mut_slice() {
+            let mut after_flag = false;
+            for arg in &mut step.spec.args {
+                if after_flag && arg == from {
+                    to.clone_into(arg);
+                }
+                after_flag = arg == "-t";
+            }
+        }
+    }
+}
+
+/// Runs the cleanup calls `steps` of a send, whose job may be over
+/// already. There is nobody to tell of a failure.
+fn clean_up(steps: Vec<Step>) {
+    for step in steps {
+        if let Ok(mut running) = spawn::run(step.spec) {
+            let deadline = Instant::now() + CLEANUP_TIMEOUT;
+            let _ = wait_for(&mut running, Some(deadline), || false);
+        }
+    }
 }
 
 /// Error 1004, `user.program_missing`.

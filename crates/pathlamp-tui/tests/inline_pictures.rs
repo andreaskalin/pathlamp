@@ -355,3 +355,65 @@ fn in_the_record_of_a_row_no_formula_is_missing() {
     settle(view);
     twins.assert_same("the table again");
 }
+
+/// A wide character has two cells, beside a picture and half behind the edge
+/// that both are cut at.
+#[test]
+fn beside_wide_characters_each_picture_is_over_its_cells() {
+    let words = "日本語日本語日$z$日$x$日$y+1$日$y+1$日 words that go on and $z$日";
+    let table =
+        format!("| $x$ 日$x$本 | {words} | $x$日$x$ |\n|---|--:|:-:|\n| $z$日 | $x$ | 日 |\n");
+    for text in ["so 日$x$本 日本$z$ is\n\n> 日 $y+1$日\n", &table] {
+        for width in [27, 30, 31] {
+            let mut twins = Twins::new(text, &PICTURES, (width, 12));
+            twins.assert_same(&format!("{width} wide"));
+            for offset in 0..90 {
+                twins.ok("view.hscroll", &json!({"offset": offset}));
+                twins.assert_same(&format!("{width} wide, scrolled by {offset}"));
+            }
+        }
+    }
+}
+
+/// The text of a link is not all of one look, and of a picture is a run of its
+/// own: a label is over what follows the first cell.
+#[test]
+fn a_label_of_two_letters_has_both_whatever_the_link_begins_with() {
+    let links = |inside: &str| -> String {
+        let link = |n: usize| format!("[{inside}](a{n}.md) and on [{inside}](b{n}.md)\n\n");
+        (0..60).map(link).collect()
+    };
+    for inside in ["$y+1$ on", "$y+1$-$y+1$", "$y+1$", "$x$"] {
+        let mut twins = Twins::new(&links(inside), &PICTURES, (60, 30));
+        twins.ok("hints.show", &json!({}));
+        twins.assert_shows(&format!("hints on {inside}"), false);
+    }
+    let [mixed, plain] = ["*a* b", "a b"].map(|inside| {
+        let mut v = pictured(&links(inside), (60, 30), &Pictures::default());
+        ok(&mut v.view, "hints.show", json!({}));
+        settle(&mut v.view);
+        rows(&mut v.view)
+    });
+    let is_label = |c: char| c.is_ascii_lowercase();
+    assert!(plain[0].starts_with(is_label), "{plain:#?}");
+    assert_eq!(plain[0].find(" and"), Some(3), "the premise: {plain:#?}");
+    assert!(!plain[0].starts_with("a b"), "the premise: {plain:#?}");
+    assert_eq!(mixed, plain);
+}
+
+/// As the letters are reversed.
+#[test]
+fn of_the_link_that_has_the_focus_the_pictures_are_underlined() {
+    let text = "so [$y+1$](a.md) and [$x$ it $z$](b.md) $x$ on\n\n\
+        | a | b |\n|---|---|\n| [$x$](c.md) | [d](d.md) $x$ |\n";
+    let mut twins = Twins::new(text, &PICTURES, (60, 12));
+    twins.assert_same("no focus");
+    for n in 0..4 {
+        twins.both(|view| key(view, "tab"));
+        let cells = (1..11).flat_map(|y| (0..60).map(move |x| (x, y)));
+        let view = twins.twin.view.front_end();
+        let lit = |(x, y)| view.style_at(x, y).unwrap().reverse;
+        assert!(cells.filter(|at| lit(*at)).count() > 0, "the premise");
+        twins.assert_same(&format!("the link {n}"));
+    }
+}
