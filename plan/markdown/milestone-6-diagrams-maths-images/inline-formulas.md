@@ -20,6 +20,17 @@ so that a paragraph full of symbols can be read as it was meant.
   text when paragraphs above it change height, as for blocks.
 * The same TeX in a block and in a line are two pictures.
 * A formula shown as its source has LaTeX's syntax colours (tex-colours).
+* **Decided by the orchestrator, 2026-12-28** (the code of room-in-a-line is there):
+  * pathlamp-draw gets `formula_line_bitmap(set, look)`: one row, no columns to fit, `NotDrawn::TooTall` below 0.7. One wider than
+    `MAX_BITMAP_SIDE` is `TooLarge`. A block's `formula_bitmap` does not change.
+  * The baseline is at 0.77 of the cell's height, rounded to a whole pixel: the fonts we know have it at 0.73 to 0.80. To be judged in screenshots.
+  * One ink for all formulas, that of the class `math.block`: two colours would be two sets of pictures.
+  * The core draws those that `formulas_in` gives and that have no lines of their own. The hook for tests stays, for sizes no formula has.
+  * A formula within a line whose picture was dropped for the limit is blanks until it is made again, as a room is empty.
+  * `doc.draw` stays for blocks: no new reason in the command API.
+  * An opaque ground would hide the underline of a selection: the picture's ground is transparent, as a block's.
+  * Known from room-in-a-line: 30,000 pictures in a document make a turn some 5 ms longer, since the map of drawings is made and
+    compared each turn. Thousands of formulas are many-formulas-stop-nothing; this story may not make a turn worse with 500.
 
 ## Acceptance criteria
 
