@@ -142,3 +142,14 @@ fn a_box_that_was_ticked_has_its_mark_on_the_first_row_of_the_picture() {
         assert_marks(committed, changed, expected);
     }
 }
+
+#[test]
+fn a_change_of_the_formula_or_of_the_text_under_it_has_its_mark_alone() {
+    for (committed, changed, expected) in [
+        ("[a]: b\n$$z$$\nc\n", "[a]: b\n$$x$$\nc\n", "~"),
+        ("[a]: b\n$$x$$\nc\n", "[a]: b\n$$x$$\nC\n", "   ~"),
+        ("[a]: b\n$$x$$\n$$z$$\n", "[a]: b\n$$x$$\n$$x$$\n", "   ~"),
+    ] {
+        assert_marks(committed, changed, expected);
+    }
+}
