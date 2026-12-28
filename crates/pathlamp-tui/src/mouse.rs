@@ -776,12 +776,14 @@ fn document_click(run: &mut Gesture<'_>, col: u16, row: u16) {
     let first = drawing.map_or(cell.line, |rows| rows.start);
     let index = area.base + first.max(area.top);
     if area.column.is_some() {
-        // Its place may be off the screen: of a drawing it is on the very
-        // first row, and a row can be without one, as the rule of a table.
+        // Its place is on the row clicked; but of a drawing it is on the very
+        // first, and of a row without one, as the rule of a table, on another:
+        // that may be off the screen.
         let (line, col) = cursor_target(view, (col, row), &cell);
         let rows = area.top..area.top + view.active_rows().unwrap_or(0);
-        let on_screen = area.row_of_character(line, col);
-        let place = if on_screen.is_some_and(|row| rows.contains(&row)) {
+        let on_row = first == cell.line && area.places(cell.line).next().is_some();
+        let on_screen = || area.row_of_character(line, col);
+        let place = if on_row || on_screen().is_some_and(|row| rows.contains(&row)) {
             json!({ "line": line, "col": col })
         } else {
             json!({ "index": index })

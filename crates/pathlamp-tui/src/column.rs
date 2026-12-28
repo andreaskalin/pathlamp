@@ -441,7 +441,7 @@ impl DocView {
             self.column = Some(self.row_start());
             return;
         }
-        let Some((_, target)) = self.character(line, col) else {
+        let Some((span, target)) = self.character(line, col) else {
             self.column = Some(0);
             return;
         };
@@ -450,7 +450,8 @@ impl DocView {
         }
         // The line's first row, or the window's when it starts inside
         // the line.
-        if let Some((row, offset)) = self.nearest_place(first.saturating_sub(self.base), line, col)
+        if let Some((row, offset)) =
+            self.nearest_place(first.saturating_sub(self.base), line, &span, target)
         {
             self.cursor = row.unwrap_or(self.cursor);
             self.column = Some(offset);
@@ -465,11 +466,11 @@ impl DocView {
         if lines.is_beside_blank(first, line) {
             return lines.first_from(0..self.layout.lines.len(), line);
         }
-        let (_, target) = self.character(line, col)?;
+        let (span, target) = self.character(line, col)?;
         if !self.holds_offset(target) {
             return None;
         }
-        self.nearest_place(first, line, col)?.0
+        self.nearest_place(first, line, &span, target)?.0
     }
 
     /// The source of line `line`, and where its character `col` is or, past its
@@ -484,20 +485,21 @@ impl DocView {
         Some((span, target))
     }
 
-    /// The place nearest to character `col` of source line `line`, whose first
-    /// row is `first`: its row and its offset. Without a place it is the start
-    /// of the line, and the row that shows it, if that is of a table.
+    /// The place nearest to source `target` of source line `line`, whose text is
+    /// `span` and whose first row is `first`: its row and its offset. Without a
+    /// place it is the start of the line, and the row that shows it, if that is
+    /// of a table.
     fn nearest_place(
         &self,
         first: usize,
         line: usize,
-        col: usize,
+        span: &Range<usize>,
+        target: usize,
     ) -> Option<(Option<usize>, usize)> {
         let text = self.text.as_ref()?.text();
-        let (span, target) = self.character(line, col)?;
         // The layout lines that show the source line follow one another. In a
         // table row it is the one that shows the character.
-        let named = self.lines()?.named_in_row(first, target, &span);
+        let named = self.lines()?.named_in_row(first, target, span);
         let shown = named.as_ref().and_then(|rows| rows.first().copied());
         let rows = named.unwrap_or_else(|| {
             let lines = &self.layout.lines;
