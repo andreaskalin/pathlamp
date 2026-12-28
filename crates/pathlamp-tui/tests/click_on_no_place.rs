@@ -14,25 +14,32 @@ const SIZE: Size = Size {
 };
 
 /// Scrolls so that layout line `down` is the top row, with the column cursor
-/// on, and clicks on every row that draws no letter or digit. Returns how
-/// many those are.
+/// on.
+fn place(view: &mut EventLoop, down: u64) {
+    ok(view, "view.column", json!({"enabled": false}));
+    ok(view, "view.goto", json!({"target": "top"}));
+    for _ in 0..4 {
+        let count = down - top(view);
+        if count == 0 {
+            break;
+        }
+        ok(view, "view.scroll", json!({"unit": "line", "count": count}));
+    }
+    ok(view, "view.column", json!({"enabled": true}));
+    assert_eq!(top(view), down, "the premise");
+}
+
+/// Clicks, each time from [`place`] at `down`, on every row that draws no
+/// letter or digit. Returns how many clicks those are.
 fn click_rows_without_text(view: &mut EventLoop, down: u64) -> usize {
     let mut clicked = 0;
-    for row in 2..SIZE.height {
+    place(view, down);
+    let shown = screen(view);
+    let blank = |row: &u16| !shown[usize::from(row - 1)].contains(char::is_alphanumeric);
+    for row in (2..SIZE.height).filter(blank) {
         for col in [1, 4, 30] {
-            ok(view, "view.column", json!({"enabled": false}));
-            ok(view, "view.goto", json!({"target": "top"}));
-            for _ in 0..4 {
-                let count = down - top(view);
-                ok(view, "view.scroll", json!({"unit": "line", "count": count}));
-            }
-            ok(view, "view.column", json!({"enabled": true}));
-            assert_eq!(top(view), down, "the premise");
-            let shown = screen(view);
-            if shown[usize::from(row - 1)].contains(char::is_alphanumeric) {
-                continue;
-            }
             clicked += 1;
+            place(view, down);
             let hscroll = info(view)["hscroll"].clone();
             click(view, col, row);
             let place = ok(view, "view.cursor", json!({}));
