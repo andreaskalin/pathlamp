@@ -82,7 +82,7 @@ fn a_selection_has_as_much_of_it_as_the_reader_says() {
 }
 
 #[test]
-fn a_search_marks_its_text_and_opens_nothing() {
+fn a_search_shows_and_marks_it_as_text() {
     for pattern in ["high", "wide", "it"] {
         let mut viewers = both();
         for (method, params) in [
