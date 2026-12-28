@@ -1,0 +1,215 @@
+//! What is written right before a formula that begins its paragraph is shown
+//! with it (markdown 6, text-beside-a-formula-has-its-row): the first row of
+//! the room begins where the paragraph does, so that a link definition there has
+//! its row as it has without a picture, and the box of a task stands beside the
+//! picture and not on a row of its own.
+
+mod common;
+mod picture_common;
+
+use std::ops::Range;
+
+use common::{block, cells, doc, text};
+use pathlamp_layout::{Cell, Glyphs, Layout, LayoutOptions, Line, layout};
+use pathlamp_model::Document;
+use picture_common::{sized, standing};
+
+/// The size of the picture `n` of a paragraph.
+const SIZES: [(u16, u16); 2] = [(5, 3), (4, 1)];
+
+const WIDTHS: [usize; 4] = [16, 23, 40, 100];
+
+fn lay(d: &Document, width: usize, join_lines: bool, which: &[usize]) -> Layout {
+    let mut options = LayoutOptions {
+        join_lines,
+        ..LayoutOptions::default()
+    };
+    for (n, (id, _)) in standing(d).into_iter().enumerate() {
+        if which.contains(&n) {
+            let (cols, rows) = SIZES[n % SIZES.len()];
+            options.drawings.insert(id, sized(cols, rows));
+        }
+    }
+    layout(d, width, &options, Glyphs::Unicode)
+}
+
+fn source(line: &Line) -> Range<usize> {
+    line.source.start.offset..line.source.end.offset
+}
+
+/// What `line` begins with before its first cell of source.
+fn before(line: &Line, l: &Layout, n: usize) -> String {
+    let from = l.map.units(n).map(|unit| unit.col).min();
+    let cells = cells(line).into_iter();
+    let cells = cells.take_while(|(col, _)| from.is_none_or(|from| *col < from));
+    cells.map(|(_, shown)| shown).collect()
+}
+
+/// Each row of `l` as its text, `#` for the blanks of a room, with its source.
+fn rows<'a>(md: &'a str, l: &Layout) -> Vec<(String, &'a str)> {
+    let row = |(n, line): (usize, &Line)| {
+        let shown = match line.picture {
+            Some(_) => format!("{}#", before(line, l, n)),
+            None => text(line),
+        };
+        (shown, &md[source(line)])
+    };
+    l.lines.iter().enumerate().map(row).collect()
+}
+
+/// `lines` with `first` before the first and `others` before the others.
+fn inside(lines: &str, (first, others): (&str, &str)) -> String {
+    let lines = lines.lines().enumerate();
+    lines
+        .map(|(n, line)| format!("{}{line}\n", if n == 0 { first } else { others }))
+        .collect()
+}
+
+/// What is above the paragraph and the rows of that, what the paragraph's
+/// first line and the others begin with, and what its first row and the others
+/// do.
+type Place = (
+    &'static str,
+    usize,
+    (&'static str, &'static str),
+    (&'static str, &'static str),
+);
+
+const PLACES: [Place; 9] = [
+    ("", 0, ("", ""), ("", "")),
+    ("", 0, ("> ", "> "), ("│ ", "│ ")),
+    // Lines that go on without the mark.
+    ("", 0, ("> ", ""), ("│ ", "│ ")),
+    ("", 0, ("- ", "  "), ("• ", "  ")),
+    ("- a\n", 1, ("  1. ", "     "), ("  1. ", "     ")),
+    ("- a\n", 1, ("  - ", "    "), ("  ◦ ", "    ")),
+    ("", 0, ("- > ", "  > "), ("• │ ", "  │ ")),
+    ("", 0, ("> - ", ">   "), ("│ • ", "│   ")),
+    // A footnote's paragraph, under that of its mark and a blank row.
+    ("a[^1]\n\n", 2, ("[^1]: ", "    "), ("", "")),
+];
+
+/// The formula a paragraph begins with, and what is under it: lines of text and
+/// formulas.
+const PARAGRAPHS: [(&str, &[&str]); 5] = [
+    ("$$x$$", &[]),
+    ("$$x$$", &["c"]),
+    ("$$\nx\n= y\n$$", &["c"]),
+    ("$$x$$", &["$$y$$"]),
+    ("$$x$$", &["c", "$$y$$", "d"]),
+];
+
+/// Checks the rows of `lead`, lines without a row of their own, with each of
+/// [`PARAGRAPHS`] under them in `place`, `boxed` beside the first and `under`
+/// before the others: the first row of the first room has the source from the
+/// first of these lines on, and every other row that of its formula or text.
+#[track_caller]
+fn assert_with_it(lead: &str, place: &Place, (boxed, under): (&str, &str)) {
+    let (above, over, written, (first, others)) = *place;
+    for (formula, below) in PARAGRAPHS {
+        let lines = [&[lead, formula], below].concat().join("\n");
+        let md = format!("{above}{}", inside(&lines, written));
+        for md in [md.clone(), md.replace('\n', "\r\n")] {
+            let d = doc(&md);
+            let formulas = standing(&d);
+            if formulas.is_empty() {
+                // The parser takes these for text, whatever is drawn.
+                let is_known = lead.starts_with('[') && formula.starts_with("$$\n");
+                assert!(is_known && written.0 == "> - ", "the premise: {md:?}");
+                continue;
+            }
+            let of = &block(&d.blocks, &formulas[0].0.block).unwrap().source;
+            let start = of.start.offset;
+            let mut expected: Vec<(String, &str)> = Vec::new();
+            let mut nth = 0;
+            for piece in [&[formula], below].concat() {
+                if !piece.starts_with("$$") {
+                    let at = md.rfind(&format!("{piece}{}", line_end(&md))).unwrap();
+                    let line = md[..at].rfind('\n').map_or(0, |end| end + 1);
+                    expected.push((format!("{others}{under}{piece}"), &md[line..=at]));
+                    continue;
+                }
+                let own = &md[formulas[nth].1.clone()];
+                for row in 0..SIZES[nth].1 {
+                    expected.push(match (nth, row) {
+                        (0, 0) => (format!("{first}{boxed}#"), &md[start..formulas[0].1.end]),
+                        _ => (format!("{others}{under}#"), own),
+                    });
+                }
+                nth += 1;
+            }
+            for width in WIDTHS {
+                for join_lines in [true, false] {
+                    let l = lay(&d, width, join_lines, &[0, 1]);
+                    let what = format!("{width}, joined {join_lines}: {md:?}");
+                    let mut rows = rows(&md, &l);
+                    assert_eq!(rows.split_off(over), expected, "{what}");
+                    let plain = lay(&d, width, join_lines, &[]);
+                    assert_eq!(
+                        source(&l.lines[over]).start,
+                        source(&plain.lines[over]).start,
+                        "{what}: without pictures"
+                    );
+                }
+            }
+        }
+    }
+}
+
+fn line_end(md: &str) -> &str {
+    if md.contains("\r\n") { "\r\n" } else { "\n" }
+}
+
+/// One, two, and one over two lines and over three.
+const DEFINITIONS: [&str; 4] = [
+    "[a]: b",
+    "[a]: b\n[c]: <d> \"e\"",
+    "[a]:\n  b",
+    "[a]: b\n'e\nf'",
+];
+
+#[test]
+fn a_definition_right_above_is_on_the_first_row_of_the_room() {
+    for place in &PLACES {
+        for lead in DEFINITIONS {
+            assert_with_it(lead, place, ("", ""));
+        }
+    }
+}
+
+/// No cell of the room is one of the definition's, and what is asked for the
+/// definition has the room's first cell, as any text under one.
+#[test]
+fn every_cell_of_the_row_is_the_formula_s_and_the_definition_leads_to_it() {
+    for place in &PLACES {
+        let (above, over, written, (first, _)) = *place;
+        let md = format!("{above}{}", inside("[a]: b\n[c]: d\n$$x$$\ne", written));
+        let d = doc(&md);
+        let formula = standing(&d)[0].1.clone();
+        for join_lines in [true, false] {
+            let l = lay(&d, 40, join_lines, &[0]);
+            let line = &l.lines[over];
+            assert_eq!(
+                source(line),
+                md.find("[a]:").unwrap()..formula.end,
+                "{md:?}"
+            );
+            let wide = usize::from(SIZES[0].0) + 2;
+            let from = text(line).chars().count() - wide;
+            assert_eq!(first.chars().count(), from, "{md:?}: {:?}", text(line));
+            for col in 0..from + wide + 2 {
+                let at = l.map.to_source(Cell { line: over, col });
+                let there = (from..from + wide).contains(&col);
+                assert_eq!(at, there.then_some(formula.start), "{md:?}: column {col}");
+            }
+            for at in md.find("[a]:").unwrap()..formula.end {
+                let cell = l.map.to_cell(at);
+                let expected = Cell {
+                    line: over,
+                    col: from,
+                };
+                assert_eq!(cell, Some(expected), "{md:?}: {at}");
+            }
+        }
+    }
+}
