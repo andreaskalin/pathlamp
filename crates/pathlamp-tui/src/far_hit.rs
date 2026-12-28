@@ -105,6 +105,12 @@ impl Columns {
 }
 
 impl DocView {
+    /// Whether `hit` starts on source line `line`.
+    pub(crate) fn is_on_line(&self, hit: Hit, line: usize) -> bool {
+        let text = self.text.as_ref();
+        text.is_some_and(|text| text.line_at(hit.start) == line)
+    }
+
     /// The layout line that `hit` starts on, when the window holds it.
     fn row_of_hit(&self, hit: Hit) -> Option<usize> {
         let line = self.text.as_ref()?.line_at(hit.start);

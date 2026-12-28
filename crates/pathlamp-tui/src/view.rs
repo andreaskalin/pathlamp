@@ -1330,6 +1330,13 @@ impl DocView {
         self.lines().is_some_and(|lines| lines.shows_line(at, line))
     }
 
+    /// Whether source line `line` is blank and the cursor on the row of
+    /// another, as it is when the blank one has none.
+    pub(crate) fn is_beside_blank(&self, line: usize) -> bool {
+        self.lines()
+            .is_some_and(|lines| lines.is_beside_blank(self.cursor, line))
+    }
+
     /// The source range of the layout line the cursor is on, while the
     /// document is shown formatted (`view.format`); `None` otherwise.
     pub(crate) fn cursor_row_source(&self) -> Option<std::ops::Range<usize>> {
@@ -2492,6 +2499,12 @@ pub fn follow(session: &mut Session) {
     let moved_generation = session.moved_generation();
     let jumped = view_state(session).moved_since_shown(moved_generation);
     let back = crate::search_mode::is_back(session, moved);
+    // The place of before the search, as the session had it.
+    let given_back = back
+        && moved
+            .and_then(|moved| moved.origin)
+            .zip(current.as_ref())
+            .is_some_and(|(origin, current)| origin.is_in(current.revision));
     let here = crate::away::location(session);
     let root = current
         .as_ref()
@@ -2511,7 +2524,8 @@ pub fn follow(session: &mut Session) {
     let mut hscroll = restored.unwrap_or(0);
     let mut at = location.map_or((1, 1), |l| (l.pos.line, l.pos.col));
     let start = session.search_start().or(location).map(|l| l.pos);
-    let hit = crate::far_hit::Hit::gone_to(session).filter(|_| jumped);
+    let gone_to = crate::far_hit::Hit::gone_to(session);
+    let hit = gone_to.filter(|_| jumped);
     if hit.is_some() {
         let before = crate::far_hit::scrolled_before(session, moved, current.as_ref());
         hscroll = before.unwrap_or(hscroll);
@@ -2981,6 +2995,21 @@ pub fn follow(session: &mut Session) {
     }
     crate::search_mode::give_back(session);
     let view = view_state(session);
+    // The session is told the line the cursor is on instead of a blank one
+    // that has no row. A search goes on from its match, wherever that is, and
+    // one given up gives the place back as it was.
+    let searches = given_back
+        || moved.is_some_and(|moved| moved.typing)
+        || gone_to.is_some_and(|hit| view.active().is_on_line(hit, line));
+    let beside = rows.is_some() && !searches && view.active().is_beside_blank(line);
+    // Rendered, blank lines alone have no row, and the view no place to report.
+    let rowless = beside && view.active().layout.lines.is_empty();
+    if beside {
+        untold = true;
+        // The place is counted from the blank line, which may get a text.
+        let shown = view.active_mut();
+        (shown.held, shown.placed) = (None, None);
+    }
     // A place the session does not know is left for the client to report.
     let shown = view.active().position();
     view.reported = match came_from.filter(|_| stands || again.is_some()) {
@@ -2990,8 +3019,11 @@ pub fn follow(session: &mut Session) {
             if known { now } else { now.rows_untold() }
         }),
     };
-    view.session_line = line;
+    view.session_line = if rowless { 1 } else { line };
     view.screens.place_told();
+    if rowless {
+        let _ = session.dispatch("nav.update", json!({ "line": 1 }));
+    }
     crate::search_mode::keep_typed(session, moved, jumped, typed_at.is_some());
     if let (Some(rows), true) = (rows, typed_at.is_some_and(|stays| stays.shows))
         && view_state(session).active().shows_match(rows) == Some(false)
