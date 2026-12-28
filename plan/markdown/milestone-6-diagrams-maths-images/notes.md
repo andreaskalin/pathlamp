@@ -1,6 +1,6 @@
 # Notes of milestone 6: diagrams, mathematics and images
 
-## Where the work is (2026-12-28, 03:19 UTC)
+## Where the work is (2026-12-28, 05:11 UTC)
 
 Written so that a fresh session can go on from here.
 
@@ -50,8 +50,10 @@ Fuzz programs: `untracked/tools/formula-fuzz`.
 
 **Merged 2026-12-28, 04:12 UTC: formula-in-a-paragraph** (`ci` 13,411 passed; five stress rounds). The review's probes: `untracked/review-probes-paragraph`. The slowness it measured with thousands of formulas is a new story, many-formulas-stop-nothing.
 
-**In work: room-in-a-line**, `../pathlamp-wt/room-line`, branched from formula-in-a-paragraph: contract and tests written, `red` running on its 9 red commits, then the implementer (brief room-in-a-line-impl). The writer's trial is in
-`/var/tmp/pl-line-writer-private`, not for the implementer. **After it:** inline-formulas, many-formulas-stop-nothing.
+**In review: room-in-a-line**, `../pathlamp-wt/room-line` (main's 66257a46 is in it): built, `red` proven for the writer's 9 red commits and being run for the implementer's 3 (aab73b47, b34f8294, 8840367e), its code read. The opus review runs (brief room-in-a-line-review). Then mends, `ci`, merge.
+The writer's trial is in `/var/tmp/pl-line-writer-private`.
+
+**In work: inline-formulas**, `../pathlamp-wt/inline-formulas`, branched from room-in-a-line: contract written (its first commit), tests being written (brief inline-formulas-tests). **After it:** many-formulas-stop-nothing.
 
 **Stress of core and tui**: leave out the unit tests of tui as a whole (`--lib`): on one CPU they take more than six minutes a round. A name filter (`--lib draw`) takes a second or two.
 
