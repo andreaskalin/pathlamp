@@ -234,9 +234,6 @@ fn a_document_replaced_while_jobs_run_on_the_old_one_shows_nothing_of_that() {
             }
             gate.open();
             settle_all(&mut view);
-            // While the detection of the old text ran, the viewer's one ask
-            // for the new started none; asked again the session starts it.
-            ok(&mut view, "doc.links", json!({}));
             let when = format!("replaced under its jobs, reopened: {reopened}");
             project.assert_as_opened_now(&mut view, &when);
         }

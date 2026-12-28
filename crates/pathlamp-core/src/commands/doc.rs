@@ -1659,6 +1659,7 @@ fn carry_out_ask(registry: &mut Registry, path: &str) {
         .filter(|document| links::shown_in(registry, document))
         .cloned();
     let Some(document) = document else {
+        detection(registry).forget_ask(path);
         return;
     };
     let known = super::sym::known(registry, path);

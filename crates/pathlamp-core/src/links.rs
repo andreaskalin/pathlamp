@@ -27,7 +27,11 @@
 //! session with a loop, when nothing is stored for the revision and
 //! none runs: once for a document and revision ([`Links::first_ask`]),
 //! so a job that was cancelled or failed is not started again by the
-//! next ask. Closing the document stops the job and drops the entry.
+//! next ask. An ask that comes while a job runs for the document, which
+//! looks at the text before a reload or knows another index, waits, and
+//! one more job carries it out when that one has ended, for the text that
+//! is open then. Closing the document stops the job and drops the entry
+//! and the ask.
 
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -360,6 +364,12 @@ impl Links {
                     _ => false,
                 }
         })
+    }
+
+    /// The last ask for the document at `path` was dropped: the next one
+    /// is the first again.
+    pub(crate) fn forget_ask(&mut self, path: &str) {
+        self.asked.remove(path);
     }
 
     /// The ask for the document at `path` waits for the job that runs.
