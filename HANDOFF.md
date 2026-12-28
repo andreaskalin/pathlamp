@@ -50,7 +50,7 @@ history, `main` merged in, `red` and full `ci`, merge, "Verified" paragraph, pus
   * A mutation test of pathlamp-term, stopped now, in `mutants`: `untracked/mutants-2026-12-27-term/run.sh`, 14 parts, `progress.txt`; make a file
     `stop` there before a `ci` or a series of `red`, wait for the part to end, and start it again after.
   * No report from an agent? See `git log` and `git status` in its worktree, and start a new one on the story file.
-* **Ready to do, release 5:** pane-click-keeps-its-listing (after `rel5-batch7`), kept-lines-are-moved (settled; after document-shared-with-the-view), long-list-measured,
+* **Ready to do, release 5:** new-pipe-known-under-musl (the musl job of GitHub fails now and then until it is done), pane-click-keeps-its-listing (after `rel5-batch7`), kept-lines-are-moved (settled; after document-shared-with-the-view), long-list-measured,
   blank-past-column-65535 (probably mended by wrap-off-in-results: test it),
   back-to-the-row-in-a-changed-file,
   lower-screen-keeps-cursor,

@@ -30,6 +30,7 @@ so that a red job means a new fault.
     test now changes the time.
   * `sigterm_ends_a_viewer_that_was_continued_while_its_terminal_takes_nothing`: the terminal was given back, but the viewer had not ended after 3 s, of which it waits 1.5. The test now allows 8.
 * No limit is raised to hide a wait that should not be there: first what happens, then the mend.
+* **Run 52295386138** (051338d8, 2026-12-28): linux-glibc, linux-arm64, linux-no-tree-sitter and windows pass; linux-musl failed in one test, a fault of the product under musl: story new-pipe-known-under-musl. macos-arm64 never got a machine; the scheduled run 52301517915 has one.
 
 ## Acceptance criteria
 
