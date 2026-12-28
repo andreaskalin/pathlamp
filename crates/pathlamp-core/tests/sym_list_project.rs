@@ -64,19 +64,25 @@ fn lines(session: &mut Session) -> Vec<String> {
     text.lines().map(str::to_owned).collect()
 }
 
-/// Waits for the `sym.index` job that runs, if one does.
-fn waited_for_index(session: &mut Session) -> bool {
+/// The `sym.index` jobs so far, running or done.
+fn index_jobs(session: &mut Session) -> Vec<String> {
     let jobs = call(session, "job.list", json!({}))["jobs"].clone();
-    let running = jobs
-        .as_array()
-        .unwrap()
-        .iter()
-        .find(|job| job["state"] == "running" && job["command"] == "sym.index");
-    let Some(job) = running.map(|job| job["job"].as_str().unwrap().to_owned()) else {
-        return false;
-    };
-    session.wait_job(&job, None).unwrap();
-    true
+    let jobs = jobs.as_array().unwrap().iter();
+    jobs.filter(|job| job["command"] == "sym.index")
+        .map(|job| job["job"].as_str().unwrap().to_owned())
+        .collect()
+}
+
+/// Waits for the `sym.index` jobs started since `before` were all: whether
+/// there is one. It may have ended by now, and then what was answered before
+/// that is still not the whole answer.
+fn waited_for_index(session: &mut Session, before: &[String]) -> bool {
+    let mut started = index_jobs(session);
+    started.retain(|job| !before.contains(job));
+    for job in &started {
+        session.wait_job(job, None).unwrap();
+    }
+    !started.is_empty()
 }
 
 /// What `method` with `params` answers once the project it asks in is
@@ -85,8 +91,9 @@ fn waited_for_index(session: &mut Session) -> bool {
 /// before).
 fn answer(session: &mut Session, method: &str, mut params: Value) -> Value {
     let before = current(session);
+    let jobs = index_jobs(session);
     let first = session.dispatch(method, params.clone());
-    if !waited_for_index(session) {
+    if !waited_for_index(session, &jobs) {
         return first.unwrap_or_else(|e| panic!("{method}: {e:?}"));
     }
     if current(session) != before {
@@ -330,12 +337,13 @@ fn a_name_asked_in_a_list_made_for_another_project_is_looked_up_there() {
     let scratch = Scratch::new("list-other-root");
     let (mut session, root) = projects(&scratch);
     let other = scratch.other_root();
+    let jobs = index_jobs(&mut session);
     call(
         &mut session,
         "sym.references",
         json!({"name": "nosuch", "path": other.join("other.rs")}),
     );
-    waited_for_index(&mut session);
+    waited_for_index(&mut session, &jobs);
     index_root(&mut session, &root);
 
     let result = answer(&mut session, "sym.definition", json!({"name": "helper"}));
