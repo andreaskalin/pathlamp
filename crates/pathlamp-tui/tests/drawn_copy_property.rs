@@ -1,6 +1,8 @@
 //! Any selection in any text with drawings among it, diagrams and pictures of
-//! formulas (markdown 6, mermaid-copy and room-for-pictures): it has the text of its range, takes each drawing whole or
-//! not at all, and paints all the rows of its frame or none.
+//! formulas, blocks and in paragraphs (markdown 6, mermaid-copy,
+//! room-for-pictures and formula-in-a-paragraph): it has the text of its range,
+//! takes each drawing whole or not at all, and paints all the rows of its frame
+//! or none.
 
 mod draw_common;
 mod drawn_copy_common;
@@ -33,6 +35,17 @@ enum Part {
         &'static str,
         &'static str,
     ),
+    /// A paragraph with one formula or two on lines of their own, the marks
+    /// they are written between, whether there is text before the first,
+    /// between them and after the last, and what its first line and the others
+    /// begin with.
+    Among(
+        (usize, Option<usize>),
+        (&'static str, &'static str),
+        [bool; 3],
+        &'static str,
+        &'static str,
+    ),
 }
 
 const TEX: [&str; 3] = ["x^2", "a = b\n= c", "y"];
@@ -58,6 +71,19 @@ impl Part {
             Part::Formula(tex, (before, after), first, prefix) => {
                 prefixed(&format!("{before}{}{after}", TEX[tex]), first, prefix)
             }
+            Part::Among((one, two), (before, after), texts, first, prefix) => {
+                let mut lines = String::new();
+                let words = ["over it and\n**over** it\n", "between\n", "under it\n"];
+                for n in 0..3 {
+                    if texts[n] {
+                        lines.push_str(words[n]);
+                    }
+                    if let Some(tex) = [Some(one), two, None][n] {
+                        lines.push_str(&format!("{before}{}{after}\n", TEX[tex]));
+                    }
+                }
+                prefixed(&lines, first, prefix)
+            }
         }
     }
 }
@@ -72,6 +98,12 @@ fn part() -> impl Strategy<Value = Part> {
         ("~~~math\n", "\n~~~"),
     ];
     let formula = (0..TEX.len(), prop::sample::select(marks), within());
+    let among = (
+        (0..TEX.len(), prop::option::of(0..TEX.len())),
+        prop::sample::select(vec![("$$", "$$"), ("$$\n", "\n$$")]),
+        any::<[bool; 3]>(),
+        prop_oneof![4 => within(), 1 => Just(("> ", ""))],
+    );
     let diagram = (
         prop::sample::select(vec![AB, CD, GANTT]),
         prop::sample::select(vec!["```", "~~~"]),
@@ -87,6 +119,9 @@ fn part() -> impl Strategy<Value = Part> {
         }),
         4 => formula.prop_map(|(tex, marks, (first, prefix))| {
             Part::Formula(tex, marks, first, prefix)
+        }),
+        4 => among.prop_map(|(tex, marks, texts, (first, prefix))| {
+            Part::Among(tex, marks, texts, first, prefix)
         }),
     ]
 }
