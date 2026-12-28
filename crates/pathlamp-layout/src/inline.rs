@@ -52,6 +52,7 @@
 //! 4. Source that starts with the character is that character.
 //! 5. In code, a space may stand for a line ending (`\n`, `\r\n` or
 //!    `\r`), and anywhere for a NUL, which the parser reads as a space.
+//!    In text, a newline may stand for any line ending.
 //! 6. Otherwise the source is searched forward for the character, and the
 //!    source skipped renders nothing. Source skipped inside a grapheme is
 //!    in its range, unless the grapheme is whole after it.
@@ -484,7 +485,7 @@ fn piece(rest: &str, c: char, rendered_after: &str, code: bool) -> Option<Range<
     }
     if rest.starts_with(c) {
         Some(0..c.len_utf8())
-    } else if c == ' ' && (code || rest.starts_with('\0')) {
+    } else if c == ' ' && (code || rest.starts_with('\0')) || c == '\n' && rest.starts_with('\r') {
         blank(rest).map(|n| 0..n)
     } else {
         None
