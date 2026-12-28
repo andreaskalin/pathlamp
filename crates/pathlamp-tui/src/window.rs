@@ -1563,6 +1563,11 @@ impl DocView {
     /// (`pathlamp_layout::line_width`): in a window the height pass gives
     /// every block's widest line, else the whole layout's lines do.
     pub(crate) fn max_hscroll(&mut self) -> usize {
+        // As in a closed pane: the width measured for has not changed when it
+        // is opened again, so this must not be remembered.
+        if self.layout.lines.is_empty() {
+            return 0;
+        }
         // The widest line chopped does not depend on whether the lines
         // are wrapped now, so it is measured once for a document, a
         // width and the options, not at every scroll sideways.
