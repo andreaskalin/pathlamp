@@ -206,7 +206,8 @@ impl Formats {
 
     /// What is known of the document at `path` at `revision`: the plan
     /// made, or the job making it. `None` when nothing is, or when the
-    /// job that was is gone (cancelled or failed), and a new one is to be started.
+    /// job that was is gone (cancelled or failed), and a new one is to be
+    /// started.
     fn known(
         &mut self,
         path: &str,
