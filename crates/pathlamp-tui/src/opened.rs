@@ -376,11 +376,13 @@ impl ViewState {
             start,
         } = going;
         let origin = moved.and_then(|moved| moved.origin);
-        // Formulas that come with the block move what is below them, so the top
-        // is that of the place then: the view has to stand on it before.
+        // Formulas that come with the block opened, or with one closed, move what
+        // is below them, so the top is that of the place then: the view has to
+        // stand on it before.
         let brings = |area: &DocView| {
             let led = looked.led.as_ref();
             led.is_some_and(|id| area.waiting.has_beside(id))
+                || area.waiting.has_beside_closed(&area.opened)
         };
         let mut top = None;
         let mut changed = false;

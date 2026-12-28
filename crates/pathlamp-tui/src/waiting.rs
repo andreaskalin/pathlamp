@@ -31,6 +31,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use pathlamp_core::{Document, Drawable};
 use pathlamp_layout::{BlockId, Drawing, Drawings, DrawnId};
 
+use crate::opened::Opened;
 use crate::view::{DocView, ViewState};
 use crate::window::{Kept, changes};
 
@@ -68,6 +69,13 @@ impl Waiting {
     /// Whether some wait in the top-level block of `id`.
     pub(crate) fn has_beside(&self, id: &DrawnId) -> bool {
         self.blocks.contains_key(top(id))
+    }
+
+    /// Whether some wait beside a formula that the layout has open and that is
+    /// not among the `opened` any more: they come when it is drawn again.
+    pub(crate) fn has_beside_closed(&self, opened: &Opened) -> bool {
+        let mut open = self.open.iter();
+        !self.blocks.is_empty() && open.any(|id| !opened.has(id) && self.has_beside(id))
     }
 
     /// Tells the rows there are now from those before some that waited were laid
