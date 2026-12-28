@@ -1,6 +1,8 @@
 //! A click in the directory pane, what holds today and stays: with the pane
 //! focused no row moves; a pane that lists another directory than the
-//! current one is only focused; the document does not move.
+//! current one is only focused; the document does not move; the focus taken
+//! without a click goes to the document's place in the listing; and what
+//! follows a click acts on the entry clicked.
 
 mod mouse_common;
 mod pane_click_listing_common;
@@ -8,15 +10,6 @@ mod pane_click_listing_common;
 use pane_click_listing_common::*;
 use pathlamp_tui::{EventLoop, Size};
 use serde_json::json;
-
-/// The rows of the document area, right of the open pane.
-fn document(view: &mut EventLoop) -> Vec<String> {
-    let rows = screen(view);
-    rows[1..rows.len() - 1]
-        .iter()
-        .map(|row| row.split_once('│').unwrap().1.to_owned())
-        .collect()
-}
 
 #[test]
 fn a_click_on_any_row_of_the_focused_pane_scrolls_nothing() {
@@ -91,4 +84,72 @@ fn a_click_in_the_pane_does_not_move_the_document() {
 
     ok(&mut view, "pane.focus", json!({"name": "document"}));
     assert_eq!((top(&mut view), cursor(&mut view)), at);
+}
+
+#[test]
+fn the_focus_taken_without_a_click_goes_to_the_files_entry() {
+    let dir = listed();
+    for margin in [0, 2] {
+        for pane in [0, 10, 20] {
+            let mut view = beside_file(&dir, margin, pane, pane + 4);
+
+            ok(&mut view, "pane.focus", json!({"name": "dir"}));
+
+            let what = format!("margin {margin}, the pane was {pane} down");
+            assert_eq!(cursor(&mut view), FILE + 1, "{what}");
+            // The file's entry is the first row.
+            assert_eq!(listing(&mut view), listing_from(FILE), "{what}");
+        }
+    }
+}
+
+#[test]
+fn the_focus_taken_without_a_click_goes_to_the_documents_place_in_its_listing() {
+    let dir = listed();
+    for left in [Left::Closed, Left::Contents] {
+        for margin in [0, 2] {
+            for (down, on) in [(0, 0), (8, 14), (12, 18), (20, 26)] {
+                let mut view = both(&dir, margin, left, 10, 14);
+                place(&mut view, down, on);
+
+                ok(&mut view, "pane.focus", json!({"name": "dir"}));
+
+                let what = format!("{left:?}, margin {margin}, document {down} down");
+                assert_eq!(cursor(&mut view), on + 1, "{what}");
+                assert_eq!(listing(&mut view), listing_from(down), "{what}");
+            }
+        }
+    }
+}
+
+/// Clicks the pane's `row`th row, then moves down and up again and opens with
+/// `enter`: each acts on the entry clicked.
+fn used(view: &mut EventLoop, row: u16) {
+    let entry = listing(view)[usize::from(row)].clone();
+
+    click(view, COL, FIRST + row);
+
+    assert_eq!(name(cursor(view) - 1), entry, "row {row}");
+    let line = cursor(view);
+    key(view, "j");
+    assert_eq!(cursor(view), line + 1, "row {row}, j");
+    key(view, "k");
+    assert_eq!(cursor(view), line, "row {row}, k");
+    key(view, "enter");
+    assert_eq!(current(view), entry, "row {row}, enter");
+}
+
+#[test]
+fn a_motion_and_enter_after_a_click_act_on_the_entry_clicked() {
+    let dir = listed();
+    for margin in [0, 2] {
+        for row in 0..ROWS {
+            let mut view = beside_file(&dir, margin, 0, 4);
+            used(&mut view, row);
+
+            let mut view = both(&dir, margin, Left::Closed, 10, 14);
+            place(&mut view, 20, 26);
+            used(&mut view, row);
+        }
+    }
 }

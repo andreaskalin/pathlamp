@@ -1,6 +1,7 @@
 //! Shared by the tests of a click in the directory pane: a viewer on a
 //! directory of thirty files, the pane's listing as the screen has it, and
-//! the places of the pane and the document.
+//! the places of the pane and the document. The document is that listing too,
+//! or a file of the directory.
 //!
 //! The viewer is 60 columns by 12 rows: 10 rows of the document, and in the
 //! pane, below its title, 9 of its listing, rows 3 to 11 of the screen.
@@ -20,6 +21,8 @@ pub const ROWS: u16 = 9;
 pub const FIRST: u16 = 3;
 /// The column the pane is clicked in.
 pub const COL: u16 = 6;
+/// The entry of the file [`beside_file`] shows as the document.
+pub const FILE: u64 = 15;
 
 const SIZE: Size = Size {
     width: 60,
@@ -87,4 +90,60 @@ pub fn listing(view: &mut EventLoop) -> Vec<String> {
 /// The listing from entry `top` on, as the pane draws it.
 pub fn listing_from(top: u64) -> Vec<String> {
     (top..FILES).take(usize::from(ROWS)).map(name).collect()
+}
+
+/// The rows of the document area, right of the open pane.
+pub fn document(view: &mut EventLoop) -> Vec<String> {
+    let rows = screen(view);
+    rows[1..rows.len() - 1]
+        .iter()
+        .map(|row| row.split_once('│').unwrap().1.to_owned())
+        .collect()
+}
+
+/// How the focus leaves the pane so that the document shows its listing.
+#[derive(Debug, Clone, Copy)]
+pub enum Left {
+    /// The pane is closed, and opened again without the focus.
+    Closed,
+    /// The focus moves to the table of contents.
+    Contents,
+}
+
+/// A viewer with the listing in the pane `pane` lines down, its cursor on
+/// entry `on`, and the same listing as the document, not yet moved.
+pub fn both(dir: &TempDir, margin: usize, left: Left, pane: u64, on: u64) -> EventLoop {
+    let mut view = on_directory(dir, margin);
+    ok(&mut view, "pane.toggle", json!({"name": "dir"}));
+    place(&mut view, pane, on);
+    match left {
+        Left::Closed => {
+            ok(&mut view, "pane.close", json!({"name": "dir"}));
+            ok(
+                &mut view,
+                "pane.open",
+                json!({"name": "dir", "focus": false}),
+            );
+        }
+        Left::Contents => {
+            ok(&mut view, "pane.open", json!({"name": "toc"}));
+        }
+    }
+    view
+}
+
+/// A viewer with the file of entry [`FILE`], sixty lines of it, as the
+/// document, twenty lines down, and the directory in the pane, without the
+/// focus, `pane` lines down with its cursor on entry `on`.
+pub fn beside_file(dir: &TempDir, margin: usize, pane: u64, on: u64) -> EventLoop {
+    let path = dir.path().join(name(FILE));
+    let text: String = (0..60).map(|i| format!("line {i}\n")).collect();
+    std::fs::write(&path, text).unwrap();
+    let mut view = viewing_path(&path, SIZE, true);
+    view.view_mut().set_margin(margin);
+    place(&mut view, 20, 24);
+    ok(&mut view, "pane.toggle", json!({"name": "dir"}));
+    place(&mut view, pane, on);
+    ok(&mut view, "pane.focus", json!({"name": "document"}));
+    view
 }
