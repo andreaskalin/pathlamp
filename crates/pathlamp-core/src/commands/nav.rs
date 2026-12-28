@@ -310,9 +310,8 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             "Lists the whole history, the oldest entry first, the current \
              entry included: `entries`, each with its `index` and \
              `location`, and `index`, the entry the session is at. The \
-             `pos` of that entry is where the cursor is now (where a search \
-             being typed began); all else is as it was recorded when the \
-             entry was made or last left. When a \
+             `pos` of that entry is where the cursor is now; all else is as \
+             it was recorded when the entry was made or last left. When a \
              file that changed while it was closed is opened again, its \
              entries are kept within its text: a line past the end becomes \
              the last line. An entry in a directory stays as it was \

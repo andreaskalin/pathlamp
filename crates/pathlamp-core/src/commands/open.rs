@@ -1040,20 +1040,15 @@ impl Open {
     }
 
     /// Where the history entry the session is at has the cursor: where it
-    /// is now, or as long as a search is typed, where that began, which is
-    /// what is recorded then. As recorded in the entry when the reader has
-    /// not moved the cursor since it was brought from another place
+    /// is now. As recorded in the entry when the reader has not moved the
+    /// cursor since it was brought from another place
     /// ([`show_kept`](Open::show_kept)), and when the session is in another
     /// file, as after the entry's was closed.
     pub(crate) fn current_entry_pos(&self) -> Option<Pos> {
         let recorded = self.history.current()?;
-        let live = self.search.as_ref();
-        let at = match live.filter(|_| self.searched_at == self.moved) {
-            Some(live) => Some(&live.start).filter(|start| same_line_and_col(start, &live.kept)),
-            None => self.location().filter(|_| self.brought_from.is_none()),
-        };
-        let at = at.filter(|at| at.path == recorded.path);
-        Some(at.unwrap_or(recorded).pos)
+        let here = self.location().filter(|_| self.brought_from.is_none());
+        let here = here.filter(|here| here.path == recorded.path);
+        Some(here.unwrap_or(recorded).pos)
     }
 
     /// What the client reports (`nav.update`): sets the cursor and the

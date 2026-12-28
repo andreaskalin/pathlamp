@@ -511,16 +511,17 @@ fn history_gives_the_current_entry_where_the_cursor_is() {
     assert_eq!(stack(&history(&mut session)), entries);
 }
 
-/// A search that is typed moves the cursor, but it is where the search
-/// began that is recorded.
+/// A search that is typed moves the cursor, and given up puts it back.
 #[test]
-fn history_gives_the_current_entry_where_a_search_being_typed_began() {
+fn history_gives_the_current_entry_where_a_search_being_typed_is() {
     let mut session = Session::new();
     goto(&mut session, B, 50);
-    call(&mut session, "nav.update", json!({"line": 51}));
     call(&mut session, "search.start", json!({"pattern": "markless"}));
-    assert_ne!(place(&session_location(&mut session)), at(B, 51));
-    assert_eq!(stack(&history(&mut session)), [(0, fixture(B), 51)]);
+    let (_, line) = place(&session_location(&mut session));
+    assert_ne!(line, 50);
+    assert_eq!(stack(&history(&mut session)), [(0, fixture(B), line)]);
+    call(&mut session, "search.abort", json!({}));
+    assert_eq!(stack(&history(&mut session)), [(0, fixture(B), 50)]);
 }
 
 #[test]
