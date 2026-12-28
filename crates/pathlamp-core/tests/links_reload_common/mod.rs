@@ -38,7 +38,7 @@ impl Gate {
         self.0.0.lock().unwrap_or_else(|e| e.into_inner())
     }
 
-    fn hook(&self) -> impl Fn() + Send + Sync + 'static {
+    pub fn hook(&self) -> impl Fn() + Send + Sync + 'static {
         let gate = self.clone();
         move || {
             let mut state = gate.state();
