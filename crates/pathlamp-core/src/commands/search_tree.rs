@@ -152,6 +152,19 @@ struct Running {
     job: Option<u64>,
     /// The project the last search searched.
     root: Option<PathBuf>,
+    hold: Option<Hold>,
+}
+
+/// A hook the worker calls after each report of matches; a test holds
+/// it.
+type Hold = Arc<dyn Fn() + Send + Sync>;
+
+/// See [`crate::Session::hold_tree_search`].
+pub(crate) fn hold(registry: &mut Registry, hook: impl Fn() + Send + Sync + 'static) {
+    registry
+        .state_mut::<Running>()
+        .expect("the running search slot is inserted at registration")
+        .hold = Some(Arc::new(hook));
 }
 
 /// The progress the hook of a job has been given and [`grow`] has not
@@ -527,9 +540,15 @@ fn walk(
     base: &Path,
     matcher: &Matcher,
     limits: tree::Limits,
+    hold: Option<&Hold>,
 ) -> Searched {
     let progress = RefCell::new(Progress::new(
-        |progress| worker.progress(progress),
+        |progress| {
+            worker.progress(progress);
+            if let Some(hold) = hold {
+                hold();
+            }
+        },
         Instant::now,
     ));
     let keep_going = || {
@@ -732,13 +751,12 @@ fn start(context: &mut Context<'_, Open>, p: TreeParams) -> Result<Handle, Error
     let growth = Growth::new(base.clone(), cap, max_file_size);
     let limits = tree::Limits::new(cap, max_file_size);
     let queue = Arc::clone(&growth.queue);
+    let hold = running(context).hold.clone();
     let handle = jobs(context).spawn_collecting(
         "search.tree",
         Box::new(move |worker: &Worker| {
-            Ok(
-                serde_json::to_value(walk(worker, &files, &base, &matcher, limits))
-                    .expect("a result serialises"),
-            )
+            let searched = walk(worker, &files, &base, &matcher, limits, hold.as_ref());
+            Ok(serde_json::to_value(searched).expect("a result serialises"))
         }),
     );
     let started = number(&handle.job);

@@ -401,6 +401,14 @@ fn a_cancelled_search_publishes_no_more_progress_and_its_worker_ends_within_200_
     // As above, the fastest of some rounds.
     let round = || {
         let (mut session, wakes, ended) = with_loop();
+        // The worker waits at a gate after it has reported matches, so
+        // that it has not ended when the search is cancelled. The gate
+        // also opens when its sender is dropped.
+        let (gate, gated) = mpsc::channel::<()>();
+        let gated = Mutex::new(gated);
+        session.hold_tree_search(move || {
+            let _ = gated.lock().unwrap_or_else(|e| e.into_inner()).recv();
+        });
         let events = session.registry().bus().subscribe("search.*");
         let job = start(&mut session, &tree);
         run_loop(&mut session, &wakes, &events, |event| {
@@ -412,6 +420,7 @@ fn a_cancelled_search_publishes_no_more_progress_and_its_worker_ends_within_200_
             call(&mut session, "job.status", json!({ "job": job }))["state"],
             "cancelled"
         );
+        drop(gate);
         ended.recv_timeout(TIMEOUT).expect("the worker thread ends");
         let took = cancelled.elapsed();
         session.collect_jobs();

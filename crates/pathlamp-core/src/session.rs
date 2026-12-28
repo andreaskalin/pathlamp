@@ -1007,6 +1007,15 @@ impl Session {
         self.open_mut().searcher_mut().hold(hook);
     }
 
+    /// Sets a hook that every `search.tree` job's worker calls, on its
+    /// own thread, after each time it has reported matches. A test holds
+    /// a job with it: its progress is there and it has not ended. Not
+    /// part of the command API.
+    #[doc(hidden)]
+    pub fn hold_tree_search(&mut self, hook: impl Fn() + Send + Sync + 'static) {
+        commands::hold_tree_search(&mut self.registry, hook);
+    }
+
     /// Sets how long a turn waits for the search worker; `None`, which a
     /// new session has, for no limit. Not part of the command API.
     #[doc(hidden)]

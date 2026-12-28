@@ -90,7 +90,7 @@ pub use search::{
     filter_fault, highlight_starting_in, highlight_starting_in_any, repeat_search, type_search,
     typed_fault,
 };
-pub(crate) use search_tree::grow;
+pub(crate) use search_tree::{grow, hold as hold_tree_search};
 pub use send::{PairedSend, PaneJob, PaneRow, PaneSend, SendEnv, listed_panes, send_to_paired};
 pub(crate) use session::{Closed, SocketInfo};
 pub use session::{RenameError, Renamer, SocketSlot};
