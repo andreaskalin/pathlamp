@@ -13,11 +13,14 @@ so that I can repeat it.
 
 ## Acceptance criteria
 
-- [ ] A line run at `:` is the newest in the history of `:` whatever prompt it opened (`files`,
+- [x] A line run at `:` is the newest in the history of `:` whatever prompt it opened (`files`,
       `headings`, `search`, `lines`, `project`, `panes`), and is not in the history of that prompt.
-- [ ] A line that is refused is treated as now.
+- [x] A line that is refused is treated as now.
 
 ## Execution notes
 
 * **Crates:** pathlamp-tui. **Split roles** (P100). After send-picks-the-pane.
 * **Points:** 1. **Model:** sonnet, both.
+
+**Verified 2026-12-28:** the red commits are proven (7379ef2a, eight tests). `prompt.accept` remembers the line for the prompt it was typed in. Reviewed; full `ci` at 22f4d3de:
+passed, 13,462 tests, together with blank-last-line-after-reload.

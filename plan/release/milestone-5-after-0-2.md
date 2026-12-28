@@ -25,7 +25,7 @@ published moves on in the same way.
 * [ ] [Back goes to the row left also when the file changed above it](milestone-5-after-0-2/back-to-the-row-in-a-changed-file.md) — 3 pts (found 2026-12-24 by the review of resize-keeps-match; partly older; split roles)
 * [ ] [A lower screen scrolls instead of moving the cursor](milestone-5-after-0-2/lower-screen-keeps-cursor.md) — 2 pts (found 2026-12-24 by resize-keeps-match; as vim; split roles)
 * [ ] [The test with a pipe on standard input does not race on macOS](milestone-5-after-0-2/stdin-pipe-test-macos.md) — 1 pts (found 2026-12-24 by CI on macOS; no behaviour)
-* [ ] [The view and the session are on one line when the line left is blank now](milestone-5-after-0-2/blank-last-line-after-reload.md) — 2 pts (found 2026-12-24 by panes-keep-match; older; split roles)
+* [x] [The view and the session are on one line when the line left is blank now](milestone-5-after-0-2/blank-last-line-after-reload.md) — 2 pts (found 2026-12-24 by panes-keep-match; older; split roles)
 * [ ] [A test program that dies says how, and the one on macOS is explained](milestone-5-after-0-2/test-program-died-on-macos.md) — 3 pts (found 2026-12-24 by CI on macOS; split roles); first criterion done 2026-12-26
 * [ ] [A request that searches does not hold the viewer](milestone-5-after-0-2/requests-never-hold-the-viewer.md) — 5 pts (split from search-does-not-freeze, 2026-12-24; after 0.2.0; after keys-never-wait-for-a-search; split roles)
 * [ ] [`search.matches` has a limit and says so](milestone-5-after-0-2/search-matches-limit.md) — 2 pts (split from search-does-not-freeze, 2026-12-24; after 0.2.0; split roles)
@@ -85,7 +85,7 @@ published moves on in the same way.
 * [x] [Places are right in a CSV field with line breaks and quotes](milestone-5-after-0-2/csv-breaks-and-quotes.md) — 3 pts (found 2026-12-26 by the same review; older; split roles)
 * [ ] [A name in an empty list is looked up in the list's project](milestone-5-after-0-2/empty-list-asks-its-project.md) — 2 pts (found 2026-12-26 by the second review of callers-list-fills-itself; older; split roles)
 * [ ] [The history pane shows the line the reader is on](milestone-5-after-0-2/history-pane-current-line.md) — 1 pts (found 2026-12-26 by the same review; older; split roles)
-* [ ] [A command that opens another prompt is in the history of `:`](milestone-5-after-0-2/command-line-history-kept.md) — 1 pts (found 2026-12-26 by send-picks-the-pane; older; split roles)
+* [x] [A command that opens another prompt is in the history of `:`](milestone-5-after-0-2/command-line-history-kept.md) — 1 pts (found 2026-12-26 by send-picks-the-pane; older; split roles)
 * [ ] [A send to tmux that is stopped leaves no text in a tmux buffer](milestone-5-after-0-2/tmux-buffer-left-behind.md) — 1 pts (found 2026-12-26 by the same review; older; split roles)
 * [ ] [`tab` selects a link that the reader sees](milestone-5-after-0-2/tab-selects-what-is-seen.md) — 2 pts (found 2026-12-26 by the review of less-follows-links; older; split roles)
 * [ ] [Escape gives back the place also in the record view and after a resize](milestone-5-after-0-2/prompt-over-a-record.md) — 2 pts (found 2026-12-26 by the review of prompt-keeps-the-selection; low priority; split roles)
