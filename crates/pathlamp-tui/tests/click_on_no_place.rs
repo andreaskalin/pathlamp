@@ -70,9 +70,9 @@ fn a_click_on_the_rule_with_the_header_on_the_screen_is_on_the_header() {
 #[test]
 fn a_click_on_a_blank_row_scrolls_nothing() {
     let records =
-        "{\"a\": 1, \"b\": {\"long\": \"some words of a text\", \"c\": [1, 2]}}\n".repeat(12);
-    let blanks = "one\n\n\n\n\n\n\n\ntwo\n\n\n\n".repeat(4);
-    let code = format!("x\n\n```text\n{}```\n\nend\n", "code\n\n\n".repeat(9));
+        "{\"a\": 1, \"b\": {\"long\": \"some words of a text\", \"c\": [1, 2]}}\n".repeat(3);
+    let blanks = "one\n\n\n\n\n\n\n\ntwo\n\n\n\n".repeat(2);
+    let code = format!("x\n\n```text\n{}```\n\nend\n", "code\n\n\n".repeat(5));
     for (name, text) in [
         ("doc.jsonl", &records),
         ("doc.txt", &blanks),

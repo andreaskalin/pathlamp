@@ -457,6 +457,21 @@ impl DocView {
         }
     }
 
+    /// The row, of those held, that [`Self::place_column`] puts the cursor on;
+    /// `None` when the window has to slide for it.
+    pub(crate) fn row_of_character(&self, line: usize, col: usize) -> Option<usize> {
+        let lines = self.lines()?;
+        let first = lines.first_showing(line);
+        if lines.is_beside_blank(first, line) {
+            return lines.first_from(0..self.layout.lines.len(), line);
+        }
+        let (_, target) = self.character(line, col)?;
+        if !self.holds_offset(target) {
+            return None;
+        }
+        self.nearest_place(first, line, col)?.0
+    }
+
     /// The source of line `line`, and where its character `col` is or, past its
     /// end, that. `None` without a document.
     fn character(&self, line: usize, col: usize) -> Option<(Range<usize>, usize)> {
