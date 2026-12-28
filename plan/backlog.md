@@ -278,3 +278,9 @@ From an external review (Codex, 2026-10-06).
   the start, and again after `fg`; until then a formula keeps the old
   text colour, and the theme the old background. Terminals can report a change between light and dark
   (mode 2031, `docs/research/terminal-compatibility.md`).
+* **The record view draws formulas** (found 2026-12-28 by the review of
+  room-in-a-line). One row of a table shown as a record
+  (`layout_record`) gets no drawings from the viewer, so its formulas are
+  their source there, while the table shows them drawn. The layout can place them already;
+  the viewer's record view has to ask for them and to place, select and
+  search them.
