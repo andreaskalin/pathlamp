@@ -195,6 +195,15 @@ pub fn stop_process_group() -> io::Result<()> {
     imp::stop_process_group()
 }
 
+/// [`stop_process_group`] for a `SIGTSTP`, unless a `SIGCONT` came after that:
+/// also one that no handler has received yet ([`continued_since_tstp`] says
+/// nothing of it), which the stop would discard. One that comes in the moment
+/// between that look and the stop is lost, and so is one that a thread has
+/// taken from the system but not yet begun to handle.
+pub fn stop_for_tstp() -> io::Result<()> {
+    imp::stop_for_tstp()
+}
+
 /// Whether [`stop_process_group`] was called since a [`Listener`]'s signal
 /// handler last received `SIGTSTP`. Then that `SIGTSTP`, which the listener
 /// may hand on only after the stop, came before it. If not, it came after
@@ -582,6 +591,32 @@ mod imp {
             libc::pthread_sigmask(libc::SIG_SETMASK, before.as_ptr(), std::ptr::null_mut());
         }
         Ok(())
+    }
+
+    pub fn stop_for_tstp() -> io::Result<()> {
+        let mut cont = MaybeUninit::uninit();
+        let mut before = MaybeUninit::uninit();
+        let mut pending = MaybeUninit::uninit();
+        // Only what the thread that asks blocks is said to be pending.
+        // SAFETY: sigemptyset, sigpending and pthread_sigmask set the sets
+        // they are given, and none can fail with these arguments.
+        let is_pending = unsafe {
+            libc::sigemptyset(cont.as_mut_ptr());
+            libc::sigaddset(cont.as_mut_ptr(), SIGCONT);
+            libc::pthread_sigmask(libc::SIG_BLOCK, cont.as_ptr(), before.as_mut_ptr());
+            libc::sigpending(pending.as_mut_ptr());
+            libc::sigismember(pending.as_ptr(), SIGCONT) == 1
+        };
+        let stopped = if is_pending || continued_since_tstp() {
+            Ok(())
+        } else {
+            stop_process_group()
+        };
+        // SAFETY: the mask is the one that was there.
+        unsafe {
+            libc::pthread_sigmask(libc::SIG_SETMASK, before.as_ptr(), std::ptr::null_mut());
+        }
+        stopped
     }
 
     pub fn job_control() -> super::JobControl {
@@ -1016,6 +1051,10 @@ mod imp {
     }
 
     pub fn stop_process_group() -> io::Result<()> {
+        Err(unsupported())
+    }
+
+    pub fn stop_for_tstp() -> io::Result<()> {
         Err(unsupported())
     }
 

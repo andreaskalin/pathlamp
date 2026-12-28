@@ -187,6 +187,11 @@ fn stop(_locked: &State) -> io::Result<()> {
     signals::stop_process_group()
 }
 
+/// [`stop`] for a `SIGTSTP`: not if a `SIGCONT` came after that.
+fn stop_for_tstp(_locked: &State) -> io::Result<()> {
+    signals::stop_for_tstp()
+}
+
 fn may_suspend(state: &State) -> Result<(), SuspendError> {
     // No terminal is the more basic answer: a headless session has
     // none, whether or not a shell could continue it.
@@ -235,7 +240,7 @@ pub(crate) fn on_tstp() {
             return;
         }
         if state.suspended {
-            let _ = stop(&state);
+            let _ = stop_for_tstp(&state);
             return;
         }
         state.suspends
@@ -278,8 +283,8 @@ fn stop_for_signal(made: u64, keys: input::Dropping) {
     let _ = give_back(&mut state);
     drop(keys);
     // Not stopped in the middle of the end.
-    if !lifecycle::is_to_end() && !signals::continued_since_tstp() {
-        let _ = stop(&state);
+    if !lifecycle::is_to_end() {
+        let _ = stop_for_tstp(&state);
     }
 }
 
