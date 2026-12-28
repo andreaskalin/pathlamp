@@ -22,6 +22,7 @@
 
 #[cfg(feature = "pictures")]
 mod jobs;
+mod walk;
 
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::ops::Range;
