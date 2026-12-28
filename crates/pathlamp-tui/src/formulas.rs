@@ -19,6 +19,8 @@
 //! is dropped, and nothing is asked of a session that has not been told yet:
 //! a room is empty rather than of another colour.
 
+use std::collections::HashMap;
+use std::hash::{DefaultHasher, Hash, Hasher};
 use std::sync::Arc;
 
 use pathlamp_core::{Bitmap, CellPixels, Document, Edition, Ink, PictureLook, Session};
@@ -65,17 +67,54 @@ pub(crate) struct Formulas {
     terminal: Option<Terminal>,
     /// What the session makes them for, as it was told last.
     told: Option<PictureLook>,
-    kept: Vec<Kept>,
+    /// The pictures of the formulas on the screen or near it.
+    kept: HashMap<DrawnId, Kept>,
     given: Option<Given>,
 }
 
-/// The picture of a formula on the screen or near it.
+/// The picture of a formula.
+#[derive(Clone)]
 struct Kept {
     /// The text the formula is in.
     of: Edition,
-    id: DrawnId,
-    bitmap: Arc<Bitmap>,
+    drawn: Drawn,
     picture: Picture,
+}
+
+/// What a picture is made of, to look for the picture by: two are equal when
+/// all their bytes are. The hash is made once, with this, so that no frame
+/// goes through the bytes of all that it shows.
+#[derive(Clone)]
+struct Drawn {
+    bitmap: Arc<Bitmap>,
+    hash: u64,
+}
+
+impl Drawn {
+    fn new(bitmap: Arc<Bitmap>) -> Drawn {
+        let mut hasher = DefaultHasher::new();
+        (&bitmap.png, bitmap.cols, bitmap.rows).hash(&mut hasher);
+        let hash = hasher.finish();
+        Drawn { bitmap, hash }
+    }
+
+    fn is(&self, bitmap: &Arc<Bitmap>) -> bool {
+        Arc::ptr_eq(&self.bitmap, bitmap)
+    }
+}
+
+impl PartialEq for Drawn {
+    fn eq(&self, other: &Drawn) -> bool {
+        self.is(&other.bitmap) || (self.hash == other.hash && self.bitmap == other.bitmap)
+    }
+}
+
+impl Eq for Drawn {}
+
+impl Hash for Drawn {
+    fn hash<H: Hasher>(&self, state: &mut H) {
+        self.hash.hash(state);
+    }
 }
 
 /// A room in the layout, on the screen or near it.
@@ -112,15 +151,15 @@ impl ViewState {
     }
 
     /// The picture there is of the drawing `id` of the document in the
-    /// document area.
-    pub(crate) fn picture_of(&self, id: &DrawnId) -> Option<Picture> {
+    /// document area. Public for a test that times it.
+    #[doc(hidden)]
+    pub fn picture_of(&self, id: &DrawnId) -> Option<Picture> {
         if let Some(given) = &self.formulas.given {
             return given(&*self.area().document_shown()?, id);
         }
         let of = self.area().edition()?;
-        let mut kept = self.formulas.kept.iter();
-        let kept = kept.find(|kept| kept.of == of && kept.id == *id)?;
-        Some(kept.picture.clone())
+        let kept = self.formulas.kept.get(id)?;
+        (kept.of == of).then(|| kept.picture.clone())
     }
 
     /// What pictures are to be made for now; `None` when the terminal shows
@@ -194,7 +233,9 @@ pub(crate) fn tell(session: &mut Session) {
 /// other change. Where it has none, for a text that it has no more or because
 /// it does not keep them all, the one shown before stays. Those less than a
 /// screen away are kept, so that a scroll there and back sends nothing.
-pub(crate) fn refresh(session: &mut Session) {
+/// Public for a test that times it.
+#[doc(hidden)]
+pub fn refresh(session: &mut Session) {
     let view = view_state(session);
     let had = std::mem::take(&mut view.formulas.kept);
     let look = view.picture_look();
@@ -206,30 +247,34 @@ pub(crate) fn refresh(session: &mut Session) {
     let Some((document, of)) = area.document_shown().zip(area.edition()) else {
         return;
     };
-    let mut kept: Vec<Kept> = Vec::new();
+    let mut kept = HashMap::with_capacity(had.len());
+    // The pictures by what they are, once there is one that is not known by
+    // its formula.
+    let mut pictures: Option<HashMap<Drawn, Picture>> = None;
     for Near { id, size, is_seen } in view.rooms_near() {
+        let before = had.get(&id).filter(|kept| kept.of == of);
         let bitmap = is_seen.then(|| session.bitmap(&document, &id)).flatten();
-        let made = if let Some(bitmap) = bitmap {
-            // The same formula twice, or in the text before, or drawn again.
-            let same = had.iter().chain(&kept).find(|kept| kept.bitmap == bitmap);
-            let picture = same.map(|kept| kept.picture.clone());
-            Some((
-                picture.unwrap_or_else(|| new_picture(&bitmap, look.cell)),
-                bitmap,
-            ))
-        } else {
-            let is_it =
-                |kept: &&Kept| kept.of == of && kept.id == id && size_of(&kept.bitmap) == size;
-            let same = had.iter().find(is_it);
-            same.map(|kept| (kept.picture.clone(), Arc::clone(&kept.bitmap)))
+        let made = match (bitmap, before) {
+            (None, _) => before
+                .filter(|kept| size_of(&kept.drawn.bitmap) == size)
+                .cloned(),
+            (Some(bitmap), Some(before)) if before.drawn.is(&bitmap) => Some(before.clone()),
+            (Some(bitmap), _) => {
+                // The same formula twice, or in the text before, or drawn again.
+                let pictures = pictures.get_or_insert_with(|| {
+                    let had = had.values();
+                    had.map(|kept| (kept.drawn.clone(), kept.picture.clone()))
+                        .collect()
+                });
+                let drawn = Drawn::new(bitmap);
+                let same = pictures.entry(drawn.clone());
+                let picture = same.or_insert_with(|| new_picture(&drawn.bitmap, look.cell));
+                let picture = picture.clone();
+                Some(Kept { of, drawn, picture })
+            }
         };
-        if let Some((picture, bitmap)) = made {
-            kept.push(Kept {
-                of,
-                id,
-                bitmap,
-                picture,
-            });
+        if let Some(made) = made {
+            kept.entry(id).or_insert(made);
         }
     }
     view_state(session).formulas.kept = kept;
@@ -277,6 +322,22 @@ mod tests {
         green: 2,
         blue: 3,
     };
+
+    /// As good as never, but then a formula would be shown as another.
+    #[test]
+    fn two_drawings_with_the_same_hash_and_other_bytes_are_two() {
+        let drawn = |byte| {
+            let png = vec![byte; 9];
+            let (cols, rows) = (3, 1);
+            let drawn = Drawn::new(Arc::new(Bitmap { png, cols, rows }));
+            Drawn { hash: 1, ..drawn }
+        };
+        assert!(drawn(1) == drawn(1), "however often it was drawn");
+        let places = HashMap::from([(drawn(1), "one"), (drawn(2), "two")]);
+        assert_eq!(places.get(&drawn(1)), Some(&"one"));
+        assert_eq!(places.get(&drawn(2)), Some(&"two"));
+        assert_eq!(places.get(&drawn(3)), None);
+    }
 
     /// What it looks like the terminal decides, as with a name.
     #[test]
@@ -540,6 +601,23 @@ mod kept {
         assert_eq!(viewer.shown(), []);
     }
 
+    /// The new text is in the document area before the pictures are taken for
+    /// it, and its formulas have the names of those before.
+    #[test]
+    fn a_formula_of_a_new_text_does_not_have_the_picture_of_the_one_before() {
+        let mut viewer = Viewer::new("$$\na\n$$\n");
+        let id: DrawnId = "b1".into();
+        assert!(viewer.view.view_mut().picture_of(&id).is_some());
+        std::fs::write(&viewer.path, "$$\nc\n$$\n").unwrap();
+        let session = viewer.view.session_mut();
+        let path = json!({"path": viewer.path});
+        session.dispatch("doc.reload", path).unwrap();
+        crate::view::follow(session);
+        let view = viewer.view.view_mut();
+        assert!(!view.formulas.kept.is_empty(), "the premise");
+        assert_eq!(view.picture_of(&id), None);
+    }
+
     /// Those near the screen are the ones the session is asked for.
     #[test]
     fn a_picture_within_a_line_is_asked_for_as_one_in_a_room() {
@@ -563,7 +641,7 @@ mod kept {
             assert!(!kept.is_empty());
             // Ten rows a screen, and each formula has at least four.
             assert!(kept.len() <= 9, "{}", kept.len());
-            assert!(kept.iter().all(|kept| near.contains(&kept.id)));
+            assert!(kept.keys().all(|id| near.contains(id)));
         }
     }
 }

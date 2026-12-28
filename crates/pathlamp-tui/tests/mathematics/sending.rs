@@ -75,6 +75,47 @@ fn a_scroll_sends_those_that_came_on_the_screen_and_one_back_nothing() {
     }
 }
 
+/// The session has a bitmap for each TeX, and these two are the same bytes.
+#[test]
+fn of_two_formulas_that_look_the_same_one_picture_is_sent() {
+    let mut viewer = Viewer::drawn("$$\nx^2\n$$\n\n$$\n{x^2}\n$$\n", Setup::default());
+    let square = right("x^2", look(SMALL, TOLD));
+    let second = 1 + u32::from(square.rows) + 1;
+    let expected = [whole(&square, 1, 1), whole(&square, 1, second)];
+    assert_eq!(viewer.shown(), expected);
+    assert_eq!(viewer.reader.terminal.transfers(), 1);
+    viewer.reload("$$\n{x^2}\n$$\n\nand\n");
+    viewer.settle();
+    assert_eq!(viewer.shown(), [whole(&square, 1, 1)]);
+    assert_eq!(viewer.reader.terminal.transfers(), 1, "after a reload");
+}
+
+/// The session keeps none beside those on the screen, so it draws those that
+/// come back once more; the terminal has them.
+#[test]
+fn a_picture_that_is_drawn_again_is_not_sent_again() {
+    let setup = Setup {
+        size: LOW,
+        open: false,
+        ..Setup::default()
+    };
+    let mut viewer = Viewer::new(&many(30), setup);
+    viewer.view.session_mut().limit_pictures(0);
+    viewer.gate.open();
+    viewer.settle();
+    let mut sent = pictures(&viewer);
+    let jobs = viewer.drawings().len();
+    for count in [1, -1, 1, -1] {
+        let half = json!({"unit": "half_page", "count": count});
+        viewer.run("view.scroll", half);
+        viewer.settle();
+        sent.extend(pictures(&viewer));
+        assert_eq!(viewer.reader.terminal.transfers(), sent.len());
+    }
+    let drawn = viewer.drawings().len() - jobs;
+    assert!(drawn >= 4, "the premise: drawn again, {drawn}");
+}
+
 /// `Session::bitmap` looks through all the blocks each time, so a turn asks
 /// for those that it shows, and not for the two hundred.
 #[test]
