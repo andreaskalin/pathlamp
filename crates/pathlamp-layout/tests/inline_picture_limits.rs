@@ -1,0 +1,126 @@
+//! What the place of a picture within a line (markdown 6, room-in-a-line)
+//! depends on besides its text: a label of a record that is too narrow for
+//! it, the pictures a table that is cut was planned with, and what many of
+//! them in one block cost.
+
+mod common;
+mod inline_common;
+mod picture_common;
+
+use std::alloc::{GlobalAlloc, Layout as AllocLayout, System};
+use std::cell::Cell;
+
+use common::{doc, texts, width};
+use inline_common::{Case, within_lines};
+use pathlamp_layout::{Glyphs, LayoutOptions, layout, layout_record, pieces_with_tables};
+use picture_common::sized;
+
+/// A global allocator that counts the bytes each thread asks for.
+struct Counting;
+
+thread_local! {
+    static BYTES: Cell<usize> = const { Cell::new(0) };
+}
+
+fn count(bytes: usize) {
+    let _ = BYTES.try_with(|all| all.set(all.get() + bytes));
+}
+
+// SAFETY: every call is passed to `System` unchanged; the counter is a
+// const-initialised thread local without a destructor, which neither
+// allocates nor panics (`try_with`).
+unsafe impl GlobalAlloc for Counting {
+    unsafe fn alloc(&self, layout: AllocLayout) -> *mut u8 {
+        count(layout.size());
+        unsafe { System.alloc(layout) }
+    }
+
+    unsafe fn dealloc(&self, ptr: *mut u8, layout: AllocLayout) {
+        unsafe { System.dealloc(ptr, layout) }
+    }
+
+    unsafe fn realloc(&self, ptr: *mut u8, layout: AllocLayout, new_size: usize) -> *mut u8 {
+        count(new_size);
+        unsafe { System.realloc(ptr, layout, new_size) }
+    }
+}
+
+#[global_allocator]
+static ALLOCATOR: Counting = Counting;
+
+/// The labels have half of the width at the most. One wider than that is its
+/// source, and the column is as wide as that, not as the picture.
+#[test]
+fn a_label_of_a_record_too_narrow_for_a_picture_is_its_source() {
+    let d = doc("| $a$ | b |\n|---|---|\n| $x$ | c |\n");
+    let mut options = LayoutOptions::default();
+    for ((id, _), cols) in within_lines(&d).into_iter().zip([12, 30]) {
+        options.drawings.insert(id, sized(cols, 1));
+    }
+    let record = |width| layout_record(&d, "b1", 1, width, &options, Glyphs::Unicode);
+    let l = record(60);
+    assert_eq!(
+        (l.lines[0].inline[0].width, l.lines[0].inline.len()),
+        (12, 2)
+    );
+    // Both wider than their places.
+    let l = record(22);
+    assert_eq!(texts(&l), ["$a$ │ $x$", "b   │ c"]);
+    assert!(l.lines.iter().all(|line| line.inline.is_empty()));
+    // The value has room beside the label's source, not beside its picture.
+    let l = record(38);
+    assert_eq!(l.lines[0].inline[0].width, 12);
+    assert_eq!(texts(&l)[0], "             │ $x$");
+}
+
+/// The plan of a table that is cut has the widths of its columns, and those
+/// come from the pictures.
+#[test]
+fn the_pieces_of_a_table_are_for_its_pictures() {
+    let mut md = String::from("so $a$ is\n\n| a | b |\n|---|---|\n");
+    md.push_str(&"| c | so $y$ is |\n".repeat(400));
+    let d = doc(&md);
+    let ids: Vec<_> = within_lines(&d).into_iter().map(|(id, _)| id).collect();
+    let none = LayoutOptions::default();
+    let with = |nth: usize, cols| {
+        let mut options = none.clone();
+        options.drawings.insert(ids[nth].clone(), sized(cols, 1));
+        options
+    };
+    let made = |options: &LayoutOptions| pieces_with_tables(&d, 40, options, Glyphs::Unicode);
+    let are_for = |made: &LayoutOptions, options: &LayoutOptions| {
+        pieces_with_tables(&d, 40, made, Glyphs::Unicode).are_for(40, options, Glyphs::Unicode)
+    };
+    assert!(made(&none).len() > 2, "the premise");
+    assert!(are_for(&with(7, 20), &with(7, 20)));
+    assert!(!are_for(&none, &with(7, 20)));
+    assert!(!are_for(&with(7, 20), &none));
+    assert!(!are_for(&with(7, 20), &with(7, 21)));
+    // The paragraph above is not of it.
+    assert!(are_for(&none, &with(0, 5)));
+}
+
+/// The bytes asked for go by the cells, not by the cells times the pictures of
+/// the table.
+#[test]
+fn many_pictures_in_a_table_cost_as_much_each_as_a_few() {
+    let bytes = |rows: usize| {
+        let md = format!(
+            "| a | b |\n|---|---|\n{}",
+            "| so $x$ | $y$ |\n".repeat(rows)
+        );
+        let case = Case::all(&md, &vec![3; 2 * rows]);
+        let options = case.with(&LayoutOptions::default());
+        let before = BYTES.with(Cell::get);
+        let l = layout(&case.document, 40, &options, Glyphs::Unicode);
+        let asked = BYTES.with(Cell::get) - before;
+        assert!(l.lines.iter().all(|line| width(line) <= 40));
+        assert_eq!(
+            l.lines.iter().map(|line| line.inline.len()).sum::<usize>(),
+            2 * rows
+        );
+        asked
+    };
+    let (few, many) = (bytes(100), bytes(800));
+    assert!(many < 12 * few, "{few} for 100 rows, {many} for 800");
+}
