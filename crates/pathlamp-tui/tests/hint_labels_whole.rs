@@ -214,3 +214,32 @@ fn two_links_of_one_cell_beside_each_other_have_their_labels_in_a_row() {
     cells.extend(at(4, "ad"));
     assert_eq!(viewer.hinted(), ("abasadghij".to_owned(), cells));
 }
+
+/// Two links of one cell in the last two columns of a row.
+fn pair_at_the_end() -> String {
+    format!("{}[c](t1.md)[d](t2.md)", "x".repeat(18))
+}
+
+/// Twenty links of one cell fill the row, the last to `t1.md`: more labels
+/// of two letters than the row has room for.
+fn full_of_links() -> String {
+    let mut line: String = (0..19).map(|n| format!("[x](l{n}.md)")).collect();
+    line.push_str("[x](t1.md)");
+    line
+}
+
+#[test]
+fn each_of_two_links_in_the_last_two_columns_is_followed_by_its_label() {
+    for (label, file) in [("as", "t1.md"), ("ad", "t2.md")] {
+        let mut viewer = viewing(&pair_at_the_end());
+        viewer.hinted();
+        assert_eq!(viewer.followed(label), file);
+    }
+}
+
+#[test]
+fn a_link_for_whose_label_a_full_row_has_no_room_is_followed_by_it() {
+    let mut viewer = viewing(&full_of_links());
+    viewer.hinted();
+    assert_eq!(viewer.followed("dd"), "t1.md");
+}
