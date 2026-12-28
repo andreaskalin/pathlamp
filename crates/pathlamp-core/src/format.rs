@@ -17,7 +17,10 @@
 //! than the option `format.max_line` is [`Format::TooLong`] and never
 //! formatted: a line is one block, laid out whole on the main thread,
 //! and no job helps there. Closing or reloading the document cancels
-//! its job, and a new revision starts a new one.
+//! its job, and a new revision starts a new one. A job that was cancelled
+//! or failed leaves nothing, and the next question starts another; a
+//! client that asks at every turn looks first whether it has
+//! [`ended`](Formats::ended).
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
@@ -96,6 +99,12 @@ struct Running {
     longest: usize,
 }
 
+impl Running {
+    fn is_for(&self, revision: u64, max_line: usize) -> bool {
+        self.revision == revision && self.max_line == max_line
+    }
+}
+
 /// The plans made so far, by document path, and the jobs making them.
 #[derive(Default)]
 pub struct Formats {
@@ -148,6 +157,32 @@ impl Formats {
         Self::make(registry, &document)
     }
 
+    /// Whether the job making the plan of the session's current document,
+    /// for its revision and the cap as they are now, has ended without
+    /// one. Starts nothing.
+    pub(crate) fn ended(registry: &mut Registry) -> bool {
+        let Some((path, revision)) = registry
+            .state::<Open>()
+            .and_then(Open::current)
+            .map(|d| (d.path.clone(), d.revision))
+        else {
+            return false;
+        };
+        let max_line = max_line(registry);
+        Self::with(registry, |formats, jobs| {
+            if !formats.running.contains_key(&path) {
+                return false;
+            }
+            jobs.collect();
+            formats.made_for(&path, revision, max_line).is_none()
+                && formats.running.get(&path).is_some_and(|job| {
+                    job.is_for(revision, max_line)
+                        && jobs.table().state(job.number) != Some(State::Running)
+                })
+        })
+        .unwrap_or(false)
+    }
+
     /// Runs `f` with the slot and the jobs, the slot taken out while it
     /// runs: both are slots of the same registry.
     fn with<T>(registry: &mut Registry, f: impl FnOnce(&mut Formats, &mut Jobs) -> T) -> Option<T> {
@@ -161,9 +196,17 @@ impl Formats {
         made
     }
 
+    /// What was made of the document at `path` at `revision` under
+    /// `max_line`.
+    fn made_for(&self, path: &str, revision: u64, max_line: usize) -> Option<Format> {
+        let made = self.made();
+        let made = made.get(path)?;
+        (made.revision == revision && made.max_line == max_line).then(|| made.format.clone())
+    }
+
     /// What is known of the document at `path` at `revision`: the plan
     /// made, or the job making it. `None` when nothing is, or when the
-    /// job that was is gone (cancelled), and a new one is to be started.
+    /// job that was is gone (cancelled or failed), and a new one is to be started.
     fn known(
         &mut self,
         path: &str,
@@ -174,15 +217,11 @@ impl Formats {
         if self.running.contains_key(path) {
             jobs.collect();
         }
-        if let Some(made) = self.made().get(path)
-            && made.revision == revision
-            && made.max_line == max_line
-        {
-            return Some(made.format.clone());
+        if let Some(made) = self.made_for(path, revision, max_line) {
+            return Some(made);
         }
         let running = self.running.get(path)?;
-        if running.revision == revision
-            && running.max_line == max_line
+        if running.is_for(revision, max_line)
             && jobs.table().state(running.number) == Some(State::Running)
         {
             return Some(Format::Pending {

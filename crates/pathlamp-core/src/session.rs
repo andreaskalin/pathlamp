@@ -458,6 +458,14 @@ impl Session {
         Formats::make_current(&mut self.registry)
     }
 
+    /// Whether the job that [`Session::format`] started for the current
+    /// document was cancelled or failed, and the text and
+    /// `format.max_line` are as they were: asked again, `format` starts
+    /// another. For a client that is not to try again by itself.
+    pub fn format_ended(&mut self) -> bool {
+        Formats::ended(&mut self.registry)
+    }
+
     /// The drawings there are of the diagrams and the formulas of
     /// `document`, for a client that lays it out at `width` columns with
     /// `glyphs`, its text `measured` so, and hands them to the layout
