@@ -157,11 +157,12 @@ pub(super) fn asked(context: &mut Context<'_, Open>, path: Option<&str>) -> Resu
 
 /// Has the symbols of the open document at `path` extracted, for an
 /// outline that was asked for before they were: starts the document's
-/// highlighting job, unless one is running or an outline has started
-/// one for this `revision` before. Whoever asked hears `sym.upgraded`
-/// when the main loop collects it.
+/// highlighting job, unless one is running for this `revision` or an
+/// outline has started one for it before. One of an older revision is
+/// cancelled: what it makes is of no use. Whoever asked hears
+/// `sym.upgraded` when the main loop collects it.
 fn extract(context: &mut Context<'_, Open>, path: &str, revision: u64) {
-    let running = highlights(context).job(path);
+    let running = highlights(context).job(path, revision);
     if running.is_some_and(|job| jobs(context).table().state(job) == Some(State::Running)) {
         return;
     }

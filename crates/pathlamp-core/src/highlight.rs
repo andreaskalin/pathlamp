@@ -56,10 +56,12 @@
 //! ([`Session::highlight`](crate::Session::highlight)); and the session
 //! itself when `doc.outline` or `sym.outline` is asked of an open
 //! `source` document in a language with symbol rules whose symbols are
-//! not stored and whose job is not running, so that a client without
-//! colour and a script get the outline too. That is done once for a
-//! document and revision ([`Highlights::first_ask`]): a job that was
-//! cancelled or failed is not started again by the next outline.
+//! not stored, unless a job for its revision is running, so that a
+//! client without colour and a script get the outline too; a job that
+//! still works on the text before a reload is cancelled for it. That is
+//! done once for a document and revision ([`Highlights::first_ask`]): a
+//! job that was cancelled or failed is not started again by the next
+//! outline.
 
 use std::collections::HashMap;
 use std::ops::Range;
@@ -118,6 +120,8 @@ type Hold = Arc<dyn Fn() + Send + Sync>;
 /// A document's highlighting job.
 struct Running {
     job: String,
+    /// The revision of the document it highlights.
+    revision: u64,
     /// Cleared by [`Highlights::stop`]; a chunk is published only while it is set.
     live: Arc<Mutex<bool>>,
 }
@@ -181,6 +185,7 @@ pub(crate) fn start(
 /// started yet.
 pub(crate) struct Plan {
     path: String,
+    revision: u64,
     /// The job that was highlighting the document, to cancel.
     stopped: Option<u64>,
     work: Work,
@@ -208,6 +213,7 @@ impl Plan {
             path: self.path,
             running: Running {
                 job: handle.job.clone(),
+                revision: self.revision,
                 live: self.live,
             },
         };
@@ -302,6 +308,7 @@ impl Highlights {
         let hold = self.hold.clone();
         let live = Arc::new(Mutex::new(true));
         let path = document.path.clone();
+        let revision = document.revision;
         // A `source` document's symbols go to the store when the job is
         // collected; no other kind has any.
         let extracted = (document.kind == DocumentKind::Source).then(|| Arc::new(Mutex::new(None)));
@@ -309,7 +316,6 @@ impl Highlights {
             let symbols = Arc::clone(&self.symbols);
             let bus = self.bus.clone();
             let path = path.clone();
-            let revision = document.revision;
             let done: Done = Box::new(move || {
                 let extracted: Option<Extracted> =
                     extracted.lock().unwrap_or_else(|e| e.into_inner()).take();
@@ -361,6 +367,7 @@ impl Highlights {
         };
         Plan {
             path,
+            revision,
             stopped,
             work: Box::new(work),
             done,
@@ -374,9 +381,11 @@ impl Highlights {
     }
 
     /// The number of the job last started for the document at `path`
-    /// and not stopped since; it may have finished.
-    pub(crate) fn job(&self, path: &str) -> Option<u64> {
-        number(&self.running.get(path)?.job)
+    /// and not stopped since, when it was started for this `revision`; it
+    /// may have finished.
+    pub(crate) fn job(&self, path: &str, revision: u64) -> Option<u64> {
+        let running = self.running.get(path)?;
+        number(&running.job).filter(|_| running.revision == revision)
     }
 
     /// Whether an outline of the document at `path` may start a job
