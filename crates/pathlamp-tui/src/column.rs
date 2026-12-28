@@ -456,8 +456,6 @@ impl DocView {
         let first = self.locate_revealed(line);
         self.cursor = first - self.base;
         if self.is_beside_blank(line) {
-            // The row that a jump to the line gives, not one above it.
-            self.cursor = self.locate_from(line) - self.base;
             self.column = Some(self.row_start());
             return;
         }

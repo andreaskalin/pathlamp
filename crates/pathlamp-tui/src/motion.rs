@@ -318,7 +318,10 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
                 Target::Line => {
                     match p.position()? {
                         Some(line) => {
-                            go_to_line(view, clamp_to(line, 1, view.source_lines.max(1)), height);
+                            let line = clamp_to(line, 1, view.source_lines.max(1));
+                            let row = view.locate_named(line);
+                            go_to_line(view, line, row, height);
+                            view.place_on_named(line);
                         }
                         None => go_to_end(view, height),
                     }
@@ -338,7 +341,9 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
                     }
                     let percent = usize::try_from(percent).expect("checked");
                     let line = line_of_percent(percent, view.source_lines);
-                    go_to_line(view, line, height);
+                    let row = view.locate(line);
+                    go_to_line(view, line, row, height);
+                    view.place_on_line_of_row(line);
                 }
                 Target::Hunk => unreachable!("answered above"),
                 Target::Link => {
@@ -454,17 +459,15 @@ fn outline_target(view: &ViewState, p: &GotoParams) -> Option<toc::Target> {
     Some(view.toc.step(place, signed(p.count, direction)))
 }
 
-/// Puts the view on source line `line`: the cursor on the layout line
-/// that shows it, the top there too, but not past the last full screen
-/// of `height` rows.
-fn go_to_line(view: &mut DocView, line: usize, height: usize) {
-    let target = view.locate(line);
+/// Puts the view on source line `line`: the cursor on `target`, the
+/// layout line it has, the top there too, but not past the last full
+/// screen of `height` rows.
+fn go_to_line(view: &mut DocView, line: usize, target: usize, height: usize) {
     view.place_at_start_of(line);
     let last_top = view
         .lines_upto(target.saturating_add(height))
         .saturating_sub(height);
     view.place(target.min(last_top), target);
-    view.place_on_line_of_row(line);
 }
 
 /// Puts the view on the last full screen of `height` rows, the cursor on

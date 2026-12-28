@@ -707,6 +707,17 @@ impl DocView {
         self.placed = start.map(|text| (self.global_cursor(), text.start));
     }
 
+    /// [`Self::place_on_line_of_row`] for a line named by its number, whose
+    /// row is the one of [`DocView::locate_named`]: a blank line without a row
+    /// has that of another, and the cursor is on what that shows.
+    pub(crate) fn place_on_named(&mut self, line: usize) {
+        if self.is_beside_blank(line) {
+            self.placed = None;
+        } else {
+            self.place_on_line_of_row(line);
+        }
+    }
+
     /// Whether the cursor is on a line of a table row, the rule left out.
     pub(crate) fn cursor_is_of_record(&self) -> bool {
         self.lines()
