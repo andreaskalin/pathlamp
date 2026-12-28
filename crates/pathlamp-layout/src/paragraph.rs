@@ -95,6 +95,12 @@ impl<'s> Rest<'s> {
 /// Spans that are laid out together, and their source.
 type Rows<'s> = (&'s [Span], std::ops::Range<usize>);
 
+#[cfg(test)]
+thread_local! {
+    /// How often text of a paragraph was laid out on this thread.
+    pub(crate) static LAID_OUT: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
 /// Lays `spans` of `block` out, whose source is `source`.
 fn rows(
     b: &mut Builder<'_>,
@@ -103,6 +109,8 @@ fn rows(
     spans: &[Span],
     source: std::ops::Range<usize>,
 ) {
+    #[cfg(test)]
+    LAID_OUT.set(LAID_OUT.get() + 1);
     b.begin(&block.id, source.start);
     inline::spans(b, text, spans);
     b.end(source.end);

@@ -688,6 +688,19 @@ impl Formulas {
         self.begin(taken, true, look, begin, jobs)
     }
 
+    /// Whether one of those `missing`, which are in document order, is on the
+    /// `screen`.
+    pub(super) fn is_one_on_screen(missing: &[Missing], screen: &Screen) -> bool {
+        let [_, there, _] = around(missing, screen);
+        there.iter().any(|m| screen.on.contains(&m.nth))
+    }
+
+    /// Whether those `missing` are to be drawn wherever the screen is: none is
+    /// once the pictures are at their limit.
+    pub(super) fn are_to_be_drawn(&self, missing: &[Missing]) -> bool {
+        !self.is_full && !missing.is_empty()
+    }
+
     /// Starts a job of those `missing` that are nearest to the `screen`, unless
     /// there is one of that kind or the pictures are at their limit. Whether it
     /// did.

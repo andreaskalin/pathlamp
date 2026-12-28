@@ -58,6 +58,13 @@ impl Kept {
         (&mut self.of, self.made.as_ref())
     }
 
+    /// Whether a job draws one of them, or is to be started for what was missing
+    /// when the drawings were made last.
+    pub(super) fn is_under_way(&self) -> bool {
+        self.of
+            .is_under_way(self.made.as_ref().map(|made| &made.missing))
+    }
+
     pub(super) fn into_diagrams(self) -> Diagrams {
         self.of
     }

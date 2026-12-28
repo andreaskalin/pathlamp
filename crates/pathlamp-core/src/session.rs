@@ -528,6 +528,17 @@ impl Session {
         slot.is_some_and(|slot| slot.cannot_be_drawn(document, &id))
     }
 
+    /// Whether a job draws for `document`, or is to be started for it: more
+    /// drawings may come than a client was given last. Not while `view.draw` is
+    /// false, for a document that is not open in this revision, nor for what is
+    /// left out for the limit of pictures. Not part of the command API.
+    #[doc(hidden)]
+    pub fn drawings_under_way(&self, document: &Document) -> bool {
+        let wanted = Drawings::are_wanted(&self.registry);
+        let slot = self.registry.state::<Drawings>().filter(|_| wanted);
+        slot.is_some_and(|slot| slot.is_under_way(document))
+    }
+
     /// Has the main loop turn once more, as the end of a job does: for a
     /// client that left something for after its frame. Not part of the
     /// command API.
