@@ -8,7 +8,7 @@ Depends on: markdown/milestone-5.
 
 Demo: open a design document over mosh and read its mermaid diagram,
 drawn as text; open it in kitty, and in zellij on the remote host, and
-see a formula, a picture and the diagram as a picture; scroll, open a
+see a formula and an image as pictures; scroll, open a
 pane, press Ctrl-Z and quit, and nothing is left on the screen.
 
 ## Design notes (apply to all stories)
@@ -17,7 +17,7 @@ pane, press Ctrl-Z and quit, and nothing is left on the screen.
   2026-12-26, P118): mermaid, mathematics, images.
 * The ways are chosen in `docs/research/diagrams-maths-images.md`:
   mermaid as text first, since that is the shorter path; formulas and
-  images as pictures; mermaid as pictures last.
+  images as pictures. Mermaid as pictures is not in 0.4 (P127): `plan/backlog.md`.
 * Each stage is useful alone. The milestone can stop after mermaid-source,
   after the formulas or after images.
 * Pictures need the kitty graphics protocol: kitty, or zellij 0.45.0 or
@@ -70,6 +70,5 @@ pane, press Ctrl-Z and quit, and nothing is left on the screen.
 * [ ] [The core has the images of a document](milestone-6-diagrams-maths-images/images-in-the-core.md) — 5 pts
 * [ ] [Images are shown where the terminal can](milestone-6-diagrams-maths-images/images-in-the-terminal.md) — 5 pts
 * [ ] [An image that changes is drawn again](milestone-6-diagrams-maths-images/changed-image-drawn-again.md) — 3 pts
-* [ ] [Mermaid diagrams are drawn as pictures where the terminal can](milestone-6-diagrams-maths-images/mermaid-as-pictures.md) — 8 pts
 
-Total: 137 pts
+Total: 129 pts

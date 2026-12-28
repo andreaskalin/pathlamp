@@ -5,7 +5,32 @@ a track when it earns a milestone. Each entry says why it waits.
 
 ## Content
 
-Mermaid, mathematics and images are planned for 0.4: markdown 6.
+Mermaid as text, mathematics and images are planned for 0.4: markdown 6.
+
+* **Mermaid diagrams as pictures** where the terminal can (wanted by Andreas
+  in the end, 2026-10-27; saved for later 2026-12-28, P127). Waits because the
+  text drawing serves, and it costs some 13 points, a font and some 5 MB. What
+  is known (`docs/research/diagrams-maths-images.md`, and a reading of the code 2026-12-28):
+  * `mermaid-svg` 0.8 makes the SVG, `resvg` with its text feature the bitmap.
+    Labels need a bundled sans-serif font (OFL-1.1, about 0.4 MB; its licence
+    is met as in P120). `merman` is the alternative: it has limits, but adds 14
+    to 26 MB.
+  * **The renderer has no limits**: 71 bytes of gantt chart became 463 MB of
+    SVG. So pathlamp starts itself in a hidden mode as a child, which is killed
+    after 2 seconds and has 512 MB of memory at most on a Unix; source over
+    50 kB and SVG over 8 MB are refused. pathlamp-platform can start, feed,
+    time and kill a child, but cannot limit its memory, and on Windows a
+    child does not end with pathlamp.
+  * It falls back from picture to text drawing to source, also for a character
+    the font lacks. An option `draw.mermaid` (`auto`, `text`, `source`), the
+    theme by the background, and `doc.draw as=svg`, which says
+    `unsupported` for a diagram until then.
+  * Three stories: the child with limits and the hidden mode (4), SVG to a
+    bitmap with the font (4), the store, the fallback and the option (5).
+  * To be tested: a gantt task of 999 999 999 days, 2 000 nodes and 5 000
+    nested groups show text or source within 3 seconds, leave no child and do
+    not grow the viewer by more than 50 MB; an SVG that names a file or an
+    address opens nothing; quitting ends the child; `text` starts none.
 
 * **Notebooks** (`.ipynb`) and **manual pages** as document kinds.
 * **Reading width**: an option such as `view.max_width` that caps the

@@ -11,7 +11,7 @@ so that a slow disk or a large photograph never holds a key.
 * **Room:** its own pixels in cells, scaled down to the width of the text and to three quarters of the height of the area. The height is a new thing that the client says; it must not be part of `PictureLook`, or each change of it would drop the bitmaps of the formulas.
 * **Threads:** images have a count of their own, one at a time. A read on a hung mount cannot be ended, and four such would else stop all formulas and diagrams. After a hung one the others go on with one thread more, twice at most.
 * **Store:** by file, its stamp and its room, with 32 MB of its own beside what is on the screen. Sizes stay when bitmaps go. Everything goes through `Kept::change`.
-* **The switch:** `view.images`, default on, for image files alone; `view.draw` off turns all off. Asked of Andreas.
+* **The switch:** `view.images`, default on, for image files alone; `view.draw` off turns all off (P126).
 
 ## Acceptance criteria
 
