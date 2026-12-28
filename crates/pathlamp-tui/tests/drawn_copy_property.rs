@@ -1,6 +1,6 @@
 //! Any selection in any text with drawings among it, diagrams and pictures of
-//! formulas, blocks and in paragraphs (markdown 6, mermaid-copy,
-//! room-for-pictures and formula-in-a-paragraph): it has the text of its range,
+//! formulas, blocks, in paragraphs and within lines (markdown 6, mermaid-copy,
+//! room-for-pictures, formula-in-a-paragraph and room-in-a-line): it has the text of its range,
 //! takes each drawing whole or not at all, and paints all the rows of its frame
 //! or none.
 
@@ -46,7 +46,20 @@ enum Part {
         &'static str,
         &'static str,
     ),
+    /// A text with formulas within its lines, which ones, and what its first
+    /// line and the others begin with: a paragraph, a table or a heading.
+    Within(Text, (usize, usize), &'static str, &'static str),
 }
+
+#[derive(Debug, Clone, Copy)]
+enum Text {
+    Paragraph,
+    Table,
+    Heading,
+}
+
+/// The formulas within a line, which are written on one.
+const IN_LINE: [&str; 2] = ["x^2", "y"];
 
 const TEX: [&str; 3] = ["x^2", "a = b\n= c", "y"];
 
@@ -84,6 +97,19 @@ impl Part {
                 }
                 prefixed(&lines, first, prefix)
             }
+            Part::Within(text, (one, two), first, prefix) => {
+                let (one, two) = (IN_LINE[one], IN_LINE[two]);
+                let lines = match text {
+                    Text::Paragraph => {
+                        format!("so ${one}$ is (${two}$), and\n*more ${one}$* of ${two}$ ${one}$\n")
+                    }
+                    Text::Table => {
+                        format!("| a ${one}$ | b |\n|---|---|\n| ${two}$ | c |\n| d | e |\n")
+                    }
+                    Text::Heading => format!("## Of ${one}$ and **${two}$**\n"),
+                };
+                prefixed(&lines, first, prefix)
+            }
         }
     }
 }
@@ -104,6 +130,7 @@ fn part() -> impl Strategy<Value = Part> {
         any::<[bool; 3]>(),
         prop_oneof![4 => within(), 1 => Just(("> ", ""))],
     );
+    let texts = prop::sample::select(vec![Text::Paragraph, Text::Table, Text::Heading]);
     let diagram = (
         prop::sample::select(vec![AB, CD, GANTT]),
         prop::sample::select(vec!["```", "~~~"]),
@@ -119,6 +146,9 @@ fn part() -> impl Strategy<Value = Part> {
         }),
         4 => formula.prop_map(|(tex, marks, (first, prefix))| {
             Part::Formula(tex, marks, first, prefix)
+        }),
+        4 => (texts, (0..2usize, 0..2usize), within()).prop_map(|(text, which, (first, prefix))| {
+            Part::Within(text, which, first, prefix)
         }),
         4 => among.prop_map(|(tex, marks, texts, (first, prefix))| {
             Part::Among(tex, marks, texts, first, prefix)
@@ -171,17 +201,22 @@ proptest! {
     fn a_selection_takes_each_drawing_whole_or_not_at_all(
         text in text(),
         sizes in prop::array::uniform3((1u16..30, 1u16..7)),
+        cols in prop::array::uniform2(1u16..20),
         width in 34u16..90,
         ends in prop::collection::vec((0usize..1000, 0usize..1000, any::<bool>()), 4),
     ) {
         let size = Size { width, height: 70 };
-        let pictures = Some(Pictures::of(TEX.into_iter().zip(sizes)));
+        let pictures = Pictures::of(TEX.into_iter().zip(sizes));
+        for (tex, cols) in IN_LINE.into_iter().zip(cols) {
+            pictures.put(&in_line(tex), (cols, 1));
+        }
+        let pictures = Some(pictures);
         let mut v = copying_with(&text, Setup { size, pictures, ..Setup::default() });
         settle(&mut v.view);
         for (a, b, by_line) in ends {
             let (a, b) = (a % text.len(), b % text.len());
             let range = characters(&text, a.min(b)..a.max(b) + 1);
-            let what = format!("{width} wide, {a} to {b}, by line {by_line}, {sizes:?}: {text:?}");
+            let what = format!("{width} wide, {a} to {b}, by line {by_line}, {sizes:?}, {cols:?}: {text:?}");
             ok(&mut v.view, "sel.clear", json!({}));
             ok(&mut v.view, "view.column", json!({"enabled": false}));
 

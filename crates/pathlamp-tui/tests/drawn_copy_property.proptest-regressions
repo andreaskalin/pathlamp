@@ -6,3 +6,4 @@
 # everyone who runs the test benefits from these saved cases.
 cc 7b318417460e70fe342566fa3ce6e4a4e08c4775b9d1a77ec8310a27a0e3350d # shrinks to text = "```text\ncode here\n```\n", width = 34, ends = [(0, 0, false), (0, 0, false), (0, 0, false), (0, 0, false), (0, 0, false), (0, 0, false)]
 cc dd20849cc78d968252218ed0771e1a2e6dfa6e5c17d8f9329218f070d092a80c # shrinks to text = "- one\r\n- two\r\n\r\n- one\r\n- two\r\n\r\n> ```mermaid\r\n> flowchart TD\r\n>     c[Gamma] --> d[Delta]\r\n> ```\r\n", width = 34, ends = [(0, 0, false), (0, 0, false), (490, 522, false), (0, 0, false), (0, 0, false), (0, 0, false)]
+cc d1af3502be30b4c205d34487db5f6ec14939d866c2f915592c075a794047f706 # shrinks to text = "so $x^2$ is ($x^2$), and\n*more $x^2$* of $x^2$ $x^2$\n", sizes = [(1, 1), (1, 1), (1, 1)], cols = [1, 1], width = 34, ends = [(0, 0, false), (0, 0, false), (0, 0, false), (7, 386, false)]
