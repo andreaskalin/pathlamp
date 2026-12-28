@@ -88,7 +88,8 @@ pub enum Reading {
     /// Not at all, as a stopped multiplexer or a dead connection does: once
     /// the system's buffer is full, a write of the child's does not return.
     Nothing,
-    /// At most `bytes` at a time, with `pause` after each time.
+    /// `bytes`, then a `pause`, and so on, however few of them the system
+    /// gives at a time (macOS: about a hundred).
     Slowly { bytes: usize, pause: Duration },
 }
 
@@ -642,9 +643,12 @@ fn pty_size(size: Size) -> PtySize {
 /// closes, waking every waiter after each read.
 fn read_until_closed(mut reader: Box<dyn Read + Send>, output: &Output, pace: &Pace) {
     let mut buffer = [0; READ_SIZE];
+    // Since the last pause.
+    let mut taken = 0;
     loop {
         let (most, pause) = pace.next();
-        let read = match reader.read(&mut buffer[..most]) {
+        let rest = most.saturating_sub(taken).max(1);
+        let read = match reader.read(&mut buffer[..rest]) {
             Err(error) if error.kind() == io::ErrorKind::Interrupted => continue,
             read => read,
         };
@@ -656,6 +660,7 @@ fn read_until_closed(mut reader: Box<dyn Read + Send>, output: &Output, pace: &P
                 } = &mut *state;
                 parser.process(&screen::give_replacement_a_column(pending, &buffer[..n]));
                 state.bytes.extend_from_slice(&buffer[..n]);
+                taken += n;
             }
             // End of file, or EIO once the child's side is closed.
             _ => state.closed = true,
@@ -665,7 +670,10 @@ fn read_until_closed(mut reader: Box<dyn Read + Send>, output: &Output, pace: &P
             return;
         }
         drop(state);
-        std::thread::sleep(pause);
+        if taken >= most {
+            taken = 0;
+            std::thread::sleep(pause);
+        }
     }
 }
 
