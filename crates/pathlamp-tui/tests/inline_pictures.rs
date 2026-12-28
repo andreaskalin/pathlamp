@@ -355,3 +355,22 @@ fn in_the_record_of_a_row_no_formula_is_missing() {
     settle(view);
     twins.assert_same("the table again");
 }
+
+/// A wide character has two cells, beside a picture and half behind the edge
+/// that both are cut at.
+#[test]
+fn beside_wide_characters_each_picture_is_over_its_cells() {
+    let words = "日本語日本語日$z$日$x$日$y+1$日$y+1$日 words that go on and $z$日";
+    let table =
+        format!("| $x$ 日$x$本 | {words} | $x$日$x$ |\n|---|--:|:-:|\n| $z$日 | $x$ | 日 |\n");
+    for text in [&format!("so 日$x$本 日本$z$ is\n\n> 日 $y+1$日\n"), &table] {
+        for width in [27, 30, 31] {
+            let mut twins = Twins::new(text, &PICTURES, (width, 12));
+            twins.assert_same(&format!("{width} wide"));
+            for offset in 0..90 {
+                twins.ok("view.hscroll", &json!({"offset": offset}));
+                twins.assert_same(&format!("{width} wide, scrolled by {offset}"));
+            }
+        }
+    }
+}
