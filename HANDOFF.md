@@ -43,7 +43,8 @@ history, `main` merged in, `red` and full `ci`, merge, "Verified" paragraph, pus
 * **Phases 1 to 4 (0.2) are closed.** Phase 5 (0.3) has release 4 (installing without cargo), release 5
   (after 0.2.0; **new findings go there**) and term 6 (platforms) open.
 * **In progress, worktrees in `../pathlamp-wt/`:**
-  * `rel5-batch7` (click-keeps-the-view, undrawn-match-in-a-tall-row): the test writer.
+  * `rel5-batch7` (click-keeps-the-view, undrawn-match-in-a-tall-row): tests written, contract settled (`view.cursor index=`); the implementer. Then an opus review.
+  * `musl-links`: a test that did not link on musl (GitHub's `linux-musl`, run 52260608918); goes in with the next `ci`.
   * A mutation test of pathlamp-term, stopped now, in `mutants`: `untracked/mutants-2026-12-27-term/run.sh`, 14 parts, `progress.txt`; make a file
     `stop` there before a `ci` or a series of `red`, wait for the part to end, and start it again after.
   * No report from an agent? See `git log` and `git status` in its worktree, and start a new one on the story file.
