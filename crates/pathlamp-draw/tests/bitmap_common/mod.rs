@@ -88,3 +88,50 @@ pub fn covered(pixels: &Pixels) -> f64 {
     let opaque = pixels.pixels.iter().map(|p| f64::from(p[3]) / 255.0);
     opaque.sum()
 }
+
+/// Where a formula stands in the row of a line, and how large it is.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Stands {
+    /// The pixels from its baseline up to that of the text.
+    pub raised: usize,
+    /// The part of its whole size that it has.
+    pub scale: f64,
+}
+
+/// The pixels of an em in a cell of `height`, before a formula is made smaller.
+pub fn em(height: u16) -> f64 {
+    (0.94 * f64::from(height)).clamp(8.0, 64.0)
+}
+
+/// The row of pixels that the baseline of the text is above, in a cell of
+/// `height`.
+pub fn baseline(height: u16) -> usize {
+    (0.77 * f64::from(height)).round() as usize
+}
+
+/// The most pixels a formula is raised by: an eighth of `height`, a half
+/// rounded up.
+pub fn most_raised(height: u16) -> usize {
+    (usize::from(height) + 4) / 8
+}
+
+/// The size that `set` has if it is raised by `raised` pixels: whole, or what
+/// fits both above its baseline and below it.
+pub fn scale_at(set: &FormulaSvg, height: u16, raised: usize) -> f64 {
+    let above = baseline(height) - raised;
+    let below = usize::from(height) - above;
+    let parts = [(above, set.height - set.depth), (below, set.depth)];
+    let inked = parts.into_iter().filter(|(_, long)| *long > 0.0);
+    let fits = inked.map(|(room, long)| room as f64 / (long * em(height)));
+    fits.fold(1.0, f64::min)
+}
+
+/// Raised by as little as gives it the largest size it can have.
+pub fn stands(set: &FormulaSvg, height: u16) -> Stands {
+    let sizes: Vec<f64> = (0..=most_raised(height))
+        .map(|raised| scale_at(set, height, raised))
+        .collect();
+    let scale = sizes.iter().copied().fold(0.0, f64::max);
+    let raised = sizes.iter().position(|size| *size == scale).unwrap();
+    Stands { raised, scale }
+}

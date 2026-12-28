@@ -1,7 +1,7 @@
 //! The bitmap of a formula within a line of text (markdown 6,
-//! inline-formulas): one row, on the baseline of the text round it, as large
-//! as in a block or a little smaller, and none where it would be too small to
-//! read.
+//! inline-formulas): one row, on the baseline of the text round it or a little
+//! above that, as large as in a block or a little smaller, and none where it
+//! would be too small to read.
 //!
 //! Where the baseline is, and how large a formula is, is measured in the
 //! pixels, against the outlines the formula has (`test-support/svg.rs`).
@@ -12,7 +12,8 @@ mod bitmap_common;
 mod formula_common;
 
 use bitmap_common::{
-    INK, WIDE, covered, look, made_in_line, pixels, pixels_in_line, png_pixels, set_in_line,
+    INK, Stands, WIDE, baseline, covered, em, look, made_in_line, most_raised, pixels,
+    pixels_in_line, png_pixels, scale_at, set_in_line, stands,
 };
 use formula_common::{draw_as, svg::Bounds};
 use pathlamp_draw::{FormulaSvg, Ink, NotDrawn, formula_line_bitmap, formula_svg};
@@ -55,24 +56,20 @@ const MORE: [&str; 14] = [
     r"|x| \le \{y\}",
 ];
 
-/// The pixels of an em in a cell of `height`, before a formula is made smaller.
-fn em(height: u16) -> f64 {
-    (0.94 * f64::from(height)).clamp(8.0, 64.0)
-}
+/// Common ones that reach so far below the line that they are raised.
+const RAISED: [&str; 8] = [
+    "x_j",
+    "a_{ij}",
+    "q_{ij}",
+    "x_{n_1}",
+    r"\log_2 n",
+    r"\sum_i a_i",
+    r"\sum_{i=1}^n i",
+    r"\int_0^1 f",
+];
 
-/// The row of pixels that the baseline is above, in a cell of `height`.
-fn baseline(height: u16) -> usize {
-    (0.77 * f64::from(height)).round() as usize
-}
-
-/// What a formula must be made smaller to, to fit above and below the
-/// baseline; 1 when it fits.
-fn fitting(set: &FormulaSvg, height: u16) -> f64 {
-    let (above, em) = (baseline(height) as f64, em(height));
-    let below = f64::from(height) - above;
-    let fits = |room: f64, long: f64| if long > 0.0 { room / long } else { 1.0 };
-    let above = fits(above, (set.height - set.depth) * em);
-    above.min(fits(below, set.depth * em)).min(1.0)
+fn all() -> impl Iterator<Item = &'static str> {
+    LETTERS.into_iter().chain(MORE).chain(RAISED)
 }
 
 /// The outline of the ink of `tex` in em from the left end of its baseline, y
@@ -90,10 +87,10 @@ fn near(found: usize, right: f64) -> bool {
 #[test]
 fn a_formula_in_a_line_is_one_row_of_the_fewest_cells_that_hold_it() {
     for cell in CELLS {
-        for tex in LETTERS.into_iter().chain(MORE) {
+        for tex in all() {
             let set = set_in_line(tex);
             let found = pixels_in_line(tex, cell);
-            let right = set.width * em(cell.1) * fitting(&set, cell.1);
+            let right = set.width * em(cell.1) * stands(&set, cell.1).scale;
             let fewest = |length: f64| (length / f64::from(cell.0)).ceil().max(1.0);
             let (least, most) = (fewest(right * 0.985 - 1.0), fewest(right * 1.015 + 1.0));
             let cells = (found.width / usize::from(cell.0)) as f64;
@@ -124,13 +121,58 @@ fn baseline_in(tex: &str, cell: (u16, u16)) -> usize {
 }
 
 #[test]
-fn the_baseline_is_at_the_same_pixel_whatever_the_formula_is() {
+fn a_formula_stands_on_the_baseline_of_the_text_or_as_far_above_it_as_it_must() {
     for cell in CELLS {
-        let right = baseline(cell.1);
         for tex in LETTERS.into_iter().chain([r"\hat f", "f(x)", "j"]) {
+            let raised = stands(&set_in_line(tex), cell.1).raised;
+            let right = baseline(cell.1) - raised;
             assert_eq!(baseline_in(tex, cell), right, "{tex} in {cell:?}");
         }
     }
+}
+
+/// What a reader of mathematics meets in any paragraph.
+#[test]
+fn common_formulas_with_much_below_the_line_are_drawn_and_a_fraction_is_not() {
+    for cell in ORDINARY {
+        for tex in RAISED {
+            let made = made_in_line(tex, cell).map(|made| made.rows);
+            assert_eq!(made, Ok(1), "{tex} in {cell:?}");
+        }
+        let fraction = made_in_line(r"\frac{a}{b}", cell);
+        assert_eq!(fraction, Err(NotDrawn::TooTall), "{cell:?}");
+    }
+}
+
+/// A pixel less would make it smaller, and one more no larger; it has its ink
+/// from the top of the row on, and not above it.
+#[test]
+fn one_that_reaches_too_far_below_is_raised_by_the_fewest_pixels_that_help() {
+    // Some at the most there is, some at less.
+    let mut at_most = [0, 0];
+    for cell in CELLS {
+        for tex in RAISED {
+            let set = set_in_line(tex);
+            let Stands { raised, scale } = stands(&set, cell.1);
+            let most = most_raised(cell.1);
+            assert!((1..=most).contains(&raised), "the premise: {tex} {cell:?}");
+            let less = scale_at(&set, cell.1, raised - 1);
+            assert!(less < scale, "the premise: {tex} in {cell:?}");
+            at_most[usize::from(raised == most)] += 1;
+
+            let right = baseline(cell.1) - raised;
+            assert_eq!(baseline_in(tex, cell), right, "{tex} in {cell:?}");
+            let ink = pixels_in_line(tex, cell);
+            let ink = ink.extent(|[.., opaque]| opaque > 0).unwrap();
+            let top = right as f64 + outline(tex).top * em(cell.1) * scale;
+            assert!(top > -0.001, "the premise: {top}, {tex} in {cell:?}");
+            assert!(
+                (ink.top as f64 - top).abs() <= 1.0 + 0.015 * right as f64,
+                "{ink:?}, not from {top}: {tex} in {cell:?}"
+            );
+        }
+    }
+    assert!(at_most.iter().all(|n| *n > 5), "the premise: {at_most:?}");
 }
 
 /// Letters, indices, powers and marks: a line of text has all of them on the
@@ -148,15 +190,16 @@ fn what_is_no_larger_than_letters_stands_on_the_baseline_of_the_text() {
 /// Without anything beside it: the first and the last row of its ink say where
 /// the baseline is between them.
 #[test]
-fn each_formula_alone_stands_on_that_baseline() {
+fn each_formula_alone_stands_there_too() {
     for cell in CELLS {
-        for tex in LETTERS.into_iter().chain(MORE) {
+        for tex in all() {
             let ink = pixels_in_line(tex, cell).ink().unwrap();
             let shape = outline(tex);
             let long = shape.bottom - shape.top;
             let above = ink.height() as f64 * -shape.top / long;
             let found = ink.top as f64 + above;
-            let off = (found - baseline(cell.1) as f64).abs();
+            let raised = stands(&set_in_line(tex), cell.1).raised;
+            let off = (found - (baseline(cell.1) - raised) as f64).abs();
             assert!(off <= 1.25, "{found}, {off} off: {tex} in {cell:?}");
         }
     }
@@ -178,17 +221,28 @@ fn a_letter_in_a_line_is_as_large_as_in_a_block() {
     }
 }
 
-/// So much of an em above the baseline and below it, and whether that fits.
-const HEIGHTS: [(f64, f64, bool); 9] = [
-    (0.5, 0.0, true),
-    (0.76, 0.0, true),
-    (0.5, 0.2, true),
-    (0.76, 0.2, true),
-    (0.95, 0.0, false),
-    (1.05, 0.1, false),
-    (0.5, 0.28, false),
-    (0.3, 0.32, false),
-    (1.0, 0.3, false),
+/// What is done to a formula to fit it in the row.
+#[derive(Debug, PartialEq)]
+enum Done {
+    Nothing,
+    Raised,
+    /// It may be raised as well.
+    Smaller,
+}
+
+/// So much of an em above the baseline and below it, and what is done to it.
+const HEIGHTS: [(f64, f64, Done); 10] = [
+    (0.5, 0.0, Done::Nothing),
+    (0.76, 0.0, Done::Nothing),
+    (0.5, 0.2, Done::Nothing),
+    (0.76, 0.2, Done::Nothing),
+    (0.5, 0.28, Done::Raised),
+    (0.3, 0.32, Done::Raised),
+    (0.95, 0.0, Done::Smaller),
+    (1.05, 0.1, Done::Smaller),
+    (1.0, 0.3, Done::Smaller),
+    // There is room above, but it is not raised by more than an eighth.
+    (0.4, 0.5, Done::Smaller),
 ];
 
 fn rule(wide: f64, above: f64, below: f64) -> String {
@@ -197,12 +251,17 @@ fn rule(wide: f64, above: f64, below: f64) -> String {
 
 /// Both ways, by no more than it must.
 #[test]
-fn a_formula_is_made_smaller_only_if_it_does_not_fit_the_row() {
+fn a_formula_is_made_smaller_only_if_raising_it_does_not_make_it_fit() {
     for cell in ORDINARY.into_iter().chain([(17, 34)]) {
-        for (above, below, fits) in HEIGHTS {
+        for (above, below, done) in HEIGHTS {
             let tex = rule(4.0, above, below);
-            let scale = fitting(&set_in_line(&tex), cell.1);
-            assert_eq!(scale == 1.0, fits, "the premise: {scale}, {tex} {cell:?}");
+            let Stands { raised, scale } = stands(&set_in_line(&tex), cell.1);
+            let right = match (raised, scale == 1.0) {
+                (0, true) => Done::Nothing,
+                (_, true) => Done::Raised,
+                (_, false) => Done::Smaller,
+            };
+            assert_eq!(right, done, "the premise: {tex} in {cell:?}");
             let ink = pixels_in_line(&tex, cell).ink().unwrap();
             let em = em(cell.1) * scale;
             assert!(near(ink.width(), 4.0 * em), "{ink:?}: {tex} in {cell:?}");
@@ -225,9 +284,11 @@ fn a_formula_that_would_be_too_small_to_read_is_too_tall() {
             let made = made_in_line(tex, cell);
             assert_eq!(made, Err(NotDrawn::TooTall), "{tex} in {cell:?}");
         }
-        // At 0.7 of its size, a little more and a little less.
-        let (above, em) = (baseline(cell.1) as f64, em(cell.1));
-        let below = f64::from(cell.1) - above;
+        // At 0.7 of its size, a little more and a little less: one that is
+        // not raised, and one that is raised by all there is.
+        let (above, em) = (baseline(cell.1), em(cell.1));
+        let below = (usize::from(cell.1) - above + most_raised(cell.1)) as f64;
+        let above = above as f64;
         for (scale, is_made) in [(0.72, true), (0.68, false)] {
             for tex in [
                 rule(1.0, above / em / scale, 0.0),
@@ -249,9 +310,9 @@ fn a_formula_that_would_be_too_small_to_read_is_too_tall() {
 #[test]
 fn nothing_of_a_formula_is_cut_off() {
     for cell in CELLS {
-        for tex in LETTERS.into_iter().chain(MORE) {
+        for tex in all() {
             let set = set_in_line(tex);
-            let em = em(cell.1) * fitting(&set, cell.1);
+            let em = em(cell.1) * stands(&set, cell.1).scale;
             let shape = outline(tex);
             let ink = pixels_in_line(tex, cell);
             let ink = ink.extent(|[.., opaque]| opaque > 0).unwrap();
