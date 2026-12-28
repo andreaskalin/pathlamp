@@ -58,6 +58,36 @@ fn made(client: &mut Client, most: usize, change: impl FnOnce(&mut Client)) -> D
     drawings
 }
 
+#[test]
+fn all_who_ask_are_given_the_same_drawings() {
+    let mut client = drawn(&mixed());
+    let first = known(&mut client);
+    assert_eq!(first.len(), 10, "the premise");
+    let made = client.session.drawings_made();
+    for on_screen in [0..0, 1..3, 4..9] {
+        client.on_screen = ids(on_screen);
+        assert!(ask(&mut client).is_same(&first));
+        assert!(known(&mut client).is_same(&first));
+    }
+    assert_eq!(client.session.drawings_made(), made, "none was made");
+}
+
+/// While the workers are held nothing comes, however often it is asked for.
+#[test]
+fn what_is_under_way_changes_nothing_before_it_comes() {
+    let mut client = Client::of(&many(300), Some(SMALL));
+    client.on_screen = ids(1..=20);
+    let gate = Gate::hold(&mut client.session);
+    let first = ask(&mut client);
+    let made = client.session.drawings_made();
+    for _ in 0..5 {
+        assert!(ask(&mut client).is_same(&first));
+        assert!(known(&mut client).is_same(&first));
+    }
+    assert_eq!(client.session.drawings_made(), made);
+    gate.open();
+}
+
 /// Four jobs, of diagrams and of formulas, that have all ended when the
 /// client asks again.
 #[test]
@@ -77,6 +107,37 @@ fn the_jobs_that_have_ended_together_have_the_drawings_made_once() {
     assert_eq!(drawings.len(), 5);
     let again = made(&mut client, 0, |_| {});
     assert!(again.is_same(&drawings));
+}
+
+#[test]
+fn what_is_told_again_as_it_is_makes_none() {
+    let mut client = drawn(&mixed());
+    let first = known(&mut client);
+    let same = made(&mut client, 0, |client| {
+        client.show(Some(SMALL));
+        let draw = json!({"name": "view.draw", "value": true});
+        client.session.dispatch("config.set", draw).unwrap();
+        client.session.dispatch("doc.blocks", json!({})).unwrap();
+        client.session.collect_jobs();
+    });
+    assert!(same.is_same(&first));
+}
+
+/// The drawings of the one are not those of the other.
+#[test]
+fn a_document_come_back_to_has_the_drawings_it_had() {
+    let mut client = drawn(&mixed());
+    let first = known(&mut client);
+    let before = client.document.clone();
+    client.open("b.md", &many(3));
+    client.finish();
+    let other = known(&mut client);
+    assert_eq!(other.len(), 3);
+    let there = std::mem::replace(&mut client.document, before);
+    let back = made(&mut client, 0, |_| {});
+    assert!(back.is_same(&first));
+    client.document = there;
+    assert!(known(&mut client).is_same(&other));
 }
 
 /// Each change makes them once, and the client is given others.
@@ -110,6 +171,20 @@ fn another_ink_has_the_drawings_made_no_more_than_once_for_each_job() {
     }
     assert_eq!(made(&mut client, 1, |_| {}), first);
     assert!(client.bitmap("b20").is_some());
+}
+
+/// A test that compares them asks for them as they would be made: that is no
+/// making of the session's, and changes nothing.
+#[test]
+fn the_drawings_made_anew_are_equal_and_not_counted() {
+    let mut client = drawn(&mixed());
+    let first = known(&mut client);
+    let made = client.session.drawings_made();
+    let anew = client.session.drawings_anew(&client.document);
+    assert_eq!(anew, first);
+    assert!(!anew.is_same(&first));
+    assert!(known(&mut client).is_same(&first));
+    assert_eq!(client.session.drawings_made(), made);
 }
 
 // ---- What is seldom, and has to be seen too ----

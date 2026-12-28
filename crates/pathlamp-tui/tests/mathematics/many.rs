@@ -133,3 +133,58 @@ fn a_turn_in_which_many_jobs_end_makes_the_drawings_twice_at_the_most() {
         assert_eq!(drawn, pictures() + 1, "{kind}: the premise");
     }
 }
+
+/// `steps` with all drawn: each is a turn, and none makes the drawings.
+#[track_caller]
+fn assert_none(viewer: &mut Viewer, steps: impl IntoIterator<Item = (Event, &'static str)>) {
+    let first = known(viewer);
+    for (event, what) in steps {
+        let made = turn(viewer, [event]);
+        assert_eq!(made, 0, "{what}");
+        assert!(known(viewer).is_same(&first), "{what}");
+    }
+}
+
+fn key(key: &str) -> Event {
+    Event::Key(pathlamp_keymap::parse(key).unwrap())
+}
+
+#[test]
+fn a_turn_that_changes_no_drawing_makes_none() {
+    for kind in KINDS {
+        let mut viewer = Viewer::drawn(&text_of(kind), Setup::default());
+        let page = json!({"unit": "page", "count": 1});
+        let steps = [
+            (key("j"), "j"),
+            (key("j"), "j again"),
+            (command("view.scroll", page.clone()), "a page"),
+            (command("view.scroll", page), "another page"),
+            (command("view.goto", json!({"target": "bottom"})), "the end"),
+            (key("v"), "v"),
+            (key("k"), "a selection"),
+            (key("esc"), "the end of it"),
+            (Event::JobFinished, "a job that ended"),
+            (Event::Resumed, "a frame without a key"),
+        ];
+        assert_none(&mut viewer, steps);
+    }
+}
+
+/// A search that leads into a formula has it shown as its source: that is the
+/// view's own, and the drawings of the document are as they were.
+#[test]
+fn a_formula_that_is_open_makes_none_either() {
+    let mut viewer = Viewer::drawn(&text_of("blocks"), Setup::default());
+    let first = known(&mut viewer);
+    viewer.run("search.start", json!({"pattern": "sqrt"}));
+    viewer.run("search.accept", json!({}));
+    viewer.settle();
+    assert!(viewer.has_source("\\sqrt{x}"), "the premise");
+    assert!(known(&mut viewer).is_same(&first));
+    assert_none(
+        &mut viewer,
+        [(key("j"), "j"), (key("n"), "n"), (key("k"), "k")],
+    );
+    let clear = command("search.clear", json!({}));
+    assert_none(&mut viewer, [(clear, "the search cleared")]);
+}
