@@ -942,13 +942,13 @@ from `doc.draw`.
 
 ## Formulas
 
-A formula in TeX that is a fenced block in the language `math`, or a `$$…$$`
-on lines of its own, alone or between lines of text, is shown as a picture
-where the terminal can show one, and as its source everywhere else. pathlamp
-asks the terminal at the start whether it knows kitty's graphics protocol and
-how large its cells are; there is nothing to set. In tmux and GNU screen it
-does not ask, and shows the source. With `--no-query` nothing is asked, so
-there are no pictures either.
+A formula in TeX, a block or within a line of text, is shown as a picture
+where the terminal can show one, and as its source everywhere else. One within
+a line that is too high for one row is its source too. pathlamp asks the
+terminal at the start whether it knows kitty's graphics protocol and how large
+its cells are; there is nothing to set. In tmux and GNU screen it does not ask,
+and shows the source. With `--no-query` nothing is asked, so there are no
+pictures either.
 `pathlamp render` and `pathlamp serve --headless` always give the source.
 
 `view.draw` is the switch for formulas as for diagrams: false shows the
@@ -957,9 +957,10 @@ source and draws nothing.
 A formula is drawn in the terminal's own colour of text, which pathlamp asks
 it for, also with `NO_COLOR`. A terminal that does not tell that colour gets a
 light grey on a dark background and a dark grey on a light one. Where the theme
-gives the class `math.block` a colour in RGB, formulas are drawn in that colour
-instead, but not with `NO_COLOR` or `--color never`. The built-in themes give
-it a colour of the terminal's palette, which is for the source alone.
+gives the class `math.block` a colour in RGB, all formulas are drawn in that
+colour instead, those within a line of text too, but not with `NO_COLOR` or
+`--color never`. The built-in themes give it a colour of the terminal's
+palette, which is for the source alone.
 
 ## The window title
 
