@@ -32,8 +32,11 @@
 //! Between the two is `indexing…` while a `sym.index` job runs
 //! ([`crate::indexing`]), `indexing...` with the ASCII glyph set; it
 //! goes after the mouse state and before the mode's word.
-//! `follow` (`follow paused` while paused) comes after `indexing…`,
-//! when `user.follow` is on ([`crate::following`]), and goes with it.
+//! `formatting…` comes after `indexing…` while the document area waits
+//! for the rows of a large file of data, which a job makes
+//! ([`crate::format`]), and goes before it.
+//! `follow` (`follow paused` while paused) comes after `formatting…`,
+//! when `user.follow` is on ([`crate::following`]), and goes before it.
 //! `formatted` comes after `follow` while the document area shows a
 //! document as the rows of formatted data (`view.format`), and goes
 //! before the mouse state's turn comes; in its place `source` while the
@@ -119,9 +122,12 @@ pub(crate) fn draw(view: &ViewState, buffer: &mut Buffer, y: u16) {
     // or the pending keys or the message would be cut.
     let mut parts = left(x.saturating_sub(2));
     let indexing = view.indexing.running().then(|| format!("indexing{glyph}"));
+    let formatting = area.format_pending.is_some();
+    let formatting = formatting.then(|| format!("formatting{glyph}"));
     let words: Vec<&str> = [
         mode(view),
         indexing.as_deref(),
+        formatting.as_deref(),
         view.following.word(),
         format_word(area),
         view.mouse.map(indicator),
