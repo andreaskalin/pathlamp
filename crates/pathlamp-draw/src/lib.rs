@@ -190,8 +190,8 @@ pub fn formula_bitmap(
 }
 
 /// Makes the picture of a formula within a line of text, for cells and in the
-/// ink of `look`: one row high, with the formula on the baseline of the line or
-/// a little above it.
+/// ink of `look`: one row high and as many columns as its ink needs, with the
+/// formula on the baseline of the line or a little above it.
 ///
 /// The baseline is at 0.77 of the height of a cell, on a whole pixel, and an em
 /// is what it is in [`formula_bitmap`]. A formula that does not fit above and
