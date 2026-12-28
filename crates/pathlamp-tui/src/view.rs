@@ -712,8 +712,14 @@ impl DocView {
         self.clear_format();
     }
 
+    /// Whether formatting is on: asked for, and not given up because the
+    /// job that was to make the rows ended without them.
+    pub(crate) fn format_on(&self) -> bool {
+        self.format_asked && (self.options.format.is_some() || self.format_reason.is_some())
+    }
+
     /// The rows are not shown, and nothing says why.
-    fn clear_format(&mut self) {
+    pub(crate) fn clear_format(&mut self) {
         self.options.format = None;
         self.format_invalid = None;
         self.format_reason = None;
@@ -1594,6 +1600,9 @@ pub struct ViewState {
     pub(crate) change_marks: crate::marks::Marks,
     /// How the reader chose to see each document ([`crate::format`]).
     pub(crate) choices: crate::format::Choices,
+    /// `format.auto` as the last turn found it
+    /// ([`crate::format::follow_auto`]).
+    pub(crate) format_auto: Option<crate::format::Auto>,
     /// What this turn has done for drawings ([`crate::drawings`]).
     pub(crate) paced: crate::drawings::Paced,
     /// The rooms of a document, by its id, that a test gave it.
@@ -1678,6 +1687,7 @@ impl Default for ViewState {
             left_out_named: 0,
             change_marks: crate::marks::Marks::default(),
             choices: crate::format::Choices::default(),
+            format_auto: None,
             paced: crate::drawings::Paced::default(),
             rooms: (None, Vec::new()),
             formulas: crate::formulas::Formulas::default(),
