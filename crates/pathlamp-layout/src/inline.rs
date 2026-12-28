@@ -687,6 +687,13 @@ mod tests {
     }
 
     #[test]
+    fn a_crlf_that_closes_a_code_span_is_stripped_whole() {
+        for source in ["` b\r\n`", "`\nb\r\n`"] {
+            assert_eq!(code_shown(source, "b"), 2..3, "{source:?}");
+        }
+    }
+
+    #[test]
     fn a_line_that_shows_only_a_quote_marker() {
         // Indented so deep that the markers are the text's own.
         assert_eq!(
