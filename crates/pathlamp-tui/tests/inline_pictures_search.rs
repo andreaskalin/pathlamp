@@ -427,3 +427,49 @@ fn everywhere_the_open_one_is_as_without_its_picture() {
         }
     }
 }
+
+/// What a search has led into stays its source until the clear, also a formula
+/// that had no place for its picture then: wherever it gets one, the match
+/// would be under it.
+#[test]
+fn one_without_a_place_stays_open_when_it_gets_one() {
+    type Act = fn(&mut Viewer, &Pictures);
+    let acts: [(&str, Act); 4] = [
+        ("a wider window", |_, _| ()),
+        ("lines joined, and wider", |v, _| {
+            for (name, value) in [("view.join_lines", false), ("view.join_lines", true)] {
+                let set = json!({"name": name, "value": value});
+                ok(&mut v.view, "config.set", set);
+                resize(&mut v.view, 76, WHOLE);
+            }
+        }),
+        ("another size of the font", |v, given| {
+            given.put(&in_line(SUM), (6, 1));
+            ok(&mut v.view, "view.redraw", json!({}));
+        }),
+        ("a reload", |v, given| {
+            given.put(&in_line(SUM), (6, 1));
+            reload(v, &around(&format!("More {LINE}")));
+        }),
+    ];
+    for (what, act) in acts {
+        for size in [(40, 1), (6, 2)] {
+            let given = Pictures::default();
+            given.put(&in_line(SUM), size);
+            let mut v = shown_with(&text(), WHOLE, &given);
+            resize(&mut v.view, 30, WHOLE);
+            assert!(formula(&mut v.view, SUM) == As::Source, "the premise");
+            ok(&mut v.view, "search.start", json!({"pattern": "Beta"}));
+            ok(&mut v.view, "search.accept", json!({}));
+            act(&mut v, &given);
+            given.put(&in_line(SUM), (6, 1));
+            resize(&mut v.view, 76, WHOLE);
+            let what = format!("{what}, from {size:?}");
+            assert!(formula(&mut v.view, SUM) == As::Source, "{what}");
+            let row = row_with(&mut v.view, "Beta");
+            assert_eq!(marks(&mut v.view), [mark(row, "Beta")], "{what}");
+            ok(&mut v.view, "search.clear", json!({}));
+            assert!(formula(&mut v.view, SUM) == As::Drawing, "{what}: cleared");
+        }
+    }
+}
