@@ -12,6 +12,11 @@ so that I can follow them without opening the file again.
 * **Settled:** when the job that ran was of an older revision, the ask that came meanwhile is carried out when it has ended (or at once, the old job being cancelled): the client need not ask again. A script that waits for
   `doc.links` with `complete: true` must not wait for ever. One job at a time for a path, as now; many reloads in a row start one more job and not one for each.
 * `crates/pathlamp-tui/tests/document_shared_guards.rs` asks `doc.links` once more in that case, with a comment: that goes with this story.
+* **Settled 2026-12-28, after the tests** (contract, the orchestrator):
+  * The ask waits for the job that runs, which is not cancelled; so many reloads give one job more. Nothing starts when nobody asked after the reload, as today.
+  * It is carried out for the text that is open when the old job has ended or was cancelled by the reader: the reader cancelled the look at the old text. A cancelled look at the new text is not started again.
+  * It is carried out also when another document is current by then, but not when the document is closed, is no markdown any more, or `nav.implicit_links` is off.
+  * A script learns of the end by `doc.finished` or `job.list`, and by `revision` for which text; in `docs/command-signatures.md`.
 
 ## Acceptance criteria
 
@@ -20,5 +25,5 @@ so that I can follow them without opening the file again.
 
 ## Execution notes
 
-* **Crates:** pathlamp-core, perhaps pathlamp-tui. **Split roles** (P100). After document-shared-with-the-view.
+* **Crates:** pathlamp-core, perhaps pathlamp-tui. **Split roles** (P100). After document-shared-with-the-view (merged).
 * **Points:** 2. **Model:** sonnet (writer), opus (implementer).
