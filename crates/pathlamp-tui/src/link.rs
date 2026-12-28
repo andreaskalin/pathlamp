@@ -233,8 +233,7 @@ pub(crate) fn follow_from_here(
     link: &str,
 ) -> Result<Value, Error> {
     tell_place(context)?;
-    crate::results::note_followed(context, link);
-    follow_link(context, link)
+    crate::results::following(context, link, |context| follow_link(context, link))
 }
 
 /// Calls `nav.follow` with `link`; an external URL goes to the external
