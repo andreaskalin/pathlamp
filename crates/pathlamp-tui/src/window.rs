@@ -1276,7 +1276,8 @@ impl DocView {
     }
 
     /// The first global layout line that starts at or after source line
-    /// `line`, 0 when there is none; the window slides to hold it.
+    /// `line`, the document's last ([`Lines::last`]) when there is none; the
+    /// window slides to hold it.
     pub(crate) fn locate_from(&mut self, line: usize) -> usize {
         let mut after = 2;
         let first = self.pieces_of_line(line).start;
@@ -1286,7 +1287,9 @@ impl DocView {
             let found = self.lines().and_then(|lines| lines.first_from(held, line));
             match found {
                 Some(index) => return self.base + index,
-                None if self.window.end >= self.blocks || !self.windowed => return 0,
+                None if self.window.end >= self.blocks || !self.windowed => {
+                    return self.base + self.lines().map_or(0, |lines| lines.last());
+                }
                 None => after = after.saturating_mul(2),
             }
         }

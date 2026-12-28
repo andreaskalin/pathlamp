@@ -280,6 +280,16 @@ impl Lines<'_> {
         None
     }
 
+    /// The last line, but not the rule under the header of a table without
+    /// rows, which has no text: the header. 0 without lines.
+    pub(crate) fn last(&self) -> usize {
+        let last = self.layout.lines.len().saturating_sub(1);
+        let of_table = |line: &Line| line.row.is_some();
+        let ends_in_rule =
+            self.layout.lines.last().is_some_and(of_table) && !self.is_of_record(last);
+        last - usize::from(ends_in_rule)
+    }
+
     /// The last line above line `index` that starts before source line `line`.
     pub(crate) fn last_before(&self, index: usize, line: usize) -> Option<usize> {
         let mut end = index;
