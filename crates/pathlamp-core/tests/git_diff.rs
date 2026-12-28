@@ -23,6 +23,7 @@
 mod git_support;
 
 use std::fs;
+use std::sync::Arc;
 use std::sync::mpsc::Receiver;
 use std::time::Duration;
 
@@ -89,8 +90,8 @@ fn open(session: &mut Session, path: &str) {
 }
 
 /// The current document, which must be the diff of `path`.
-fn current_diff(session: &Session, path: &str) -> Document {
-    let document = session.current_document().unwrap().into_owned();
+fn current_diff(session: &Session, path: &str) -> Arc<Document> {
+    let document = session.current_document().unwrap();
     assert_eq!(document.path, diff_id(path));
     assert_eq!(document.kind, DocumentKind::Diff);
     document

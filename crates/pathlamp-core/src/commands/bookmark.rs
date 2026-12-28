@@ -198,7 +198,7 @@ fn jump(context: &mut Context<'_, Open>, p: NameParams) -> Result<Location, Erro
             }
             Err(error)
         }
-        Readable::Document(document) => Ok(open.jump(*document, START).clone()),
+        Readable::Document(document) => Ok(open.jump(document, START).clone()),
     }
 }
 

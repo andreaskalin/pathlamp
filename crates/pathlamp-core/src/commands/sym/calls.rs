@@ -63,7 +63,7 @@ pub(super) struct CallsResult {
     waiting_for: Vec<String>,
     /// The `results` document: one `line` block per call, each with a
     /// link to its position.
-    pub(super) document: Document,
+    pub(super) document: Arc<Document>,
 }
 
 /// What the answer to one question is, before anything is opened.
@@ -271,7 +271,7 @@ pub(super) fn answer(
             } else {
                 vec!["index".to_owned()]
             },
-            document,
+            document: document.into(),
         },
         indexed,
         later: asked.waiting,
@@ -372,7 +372,7 @@ fn calls(
     let open = context.state_mut();
     let shown = open.current().is_some();
     if shown {
-        open.jump_derived_for(result.document.clone(), &named.root);
+        open.jump_derived_for(Arc::clone(&result.document), &named.root);
     }
     let path = &result.document.path;
     let awaited = awaited

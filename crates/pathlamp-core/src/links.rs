@@ -33,14 +33,17 @@ use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, Weak};
 
+use pathlamp_command::Registry;
 use pathlamp_fs::{Ask, WalkOptions};
 use pathlamp_index::{Index, Match};
-use pathlamp_model::{Document, SymbolRole};
+use pathlamp_model::{Document, DocumentKind, SymbolRole};
 use pathlamp_nav::Found;
 use pathlamp_platform::paths;
 use pathlamp_platform::sight::Sight;
 use serde_json::json;
 
+use crate::commands::Open;
+use crate::config_files::ConfigLoad;
 use crate::jobs::{Done, Handle, Jobs, Work, Worker, number};
 use crate::stream::place_of;
 
@@ -195,6 +198,19 @@ impl Links {
             .flatten()
     }
 
+    /// The open `document` with the links found for its revision woven in: as
+    /// the job wove it, else made here; as it is when none are. Only for
+    /// [`current`]: a parse made of an open document has a revision of its own,
+    /// which may be that of another text there was at the path.
+    fn weave(&self, document: Arc<Document>) -> Arc<Document> {
+        let (path, revision) = (&document.path, document.revision);
+        if let Some(woven) = self.woven(path, revision) {
+            return woven;
+        }
+        let found = self.of(path, revision).unwrap_or_default();
+        woven(document, &found)
+    }
+
     /// Keeps `found` as the links of the document at `path` as of
     /// `revision`, its symbols checked against `index`.
     pub(crate) fn store(
@@ -241,12 +257,12 @@ impl Links {
     /// resolving against `root` where its own directory has no such
     /// file, and checking identifiers against `known`. Given the
     /// `paths` it found before, the job looks at the identifiers only.
-    /// The job weaves what it found into its `document`, on its own
+    /// The job weaves what it found into a copy of `document`, on its own
     /// thread, for [`woven`](Links::woven). Files are looked at in
     /// `sight`.
     pub(crate) fn plan(
         &self,
-        document: Document,
+        document: Arc<Document>,
         root: PathBuf,
         known: Known,
         paths: Option<Vec<Found>>,
@@ -263,7 +279,6 @@ impl Links {
                 if let Some(hold) = hold {
                     hold();
                 }
-                let mut document = document;
                 let verified = verify(&document, &root, &known, paths, &sight, || {
                     worker.is_cancelled()
                 });
@@ -271,10 +286,7 @@ impl Links {
                 let result = json!({"path": document.path, "revision": revision, "links": count});
                 // Weaving here, not when the client asks, keeps the copy
                 // and the weave of a large document off the main loop.
-                let woven = (!verified.is_empty()).then(|| {
-                    pathlamp_nav::weave(&mut document, &verified);
-                    Arc::new(document)
-                });
+                let woven = (!verified.is_empty()).then(|| woven(document, &verified));
                 *found.lock().unwrap_or_else(|e| e.into_inner()) = Some((verified, woven));
                 Ok(result)
             }
@@ -526,6 +538,35 @@ fn verify_paths(
         }
     }
     found
+}
+
+/// The current document, with the links found for its revision woven in
+/// when they are [`shown_in`] it.
+pub(crate) fn current(registry: &Registry) -> Option<Arc<Document>> {
+    let document = Arc::clone(registry.state::<Open>()?.current()?);
+    let links = registry.state::<Links>();
+    Some(match links.filter(|_| shown_in(registry, &document)) {
+        Some(links) => links.weave(document),
+        None => document,
+    })
+}
+
+/// Whether the links found are woven into the open `document`: a markdown
+/// document, unless the option `nav.implicit_links` is off.
+pub(crate) fn shown_in(registry: &Registry, document: &Document) -> bool {
+    let config = registry.state::<ConfigLoad>();
+    config.is_none_or(ConfigLoad::implicit_links) && document.kind == DocumentKind::Markdown
+}
+
+/// `document` with the `found` links woven in: a copy when it is held
+/// elsewhere too, and as it is when none are found.
+pub(crate) fn woven(document: Arc<Document>, found: &[Found]) -> Arc<Document> {
+    if found.is_empty() {
+        return document;
+    }
+    let mut document = Arc::unwrap_or_clone(document);
+    pathlamp_nav::weave(&mut document, found);
+    Arc::new(document)
 }
 
 /// [`verify`] in the calling thread.

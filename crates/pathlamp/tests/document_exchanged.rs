@@ -28,9 +28,11 @@ const WAITS: Duration = Duration::from_secs(2);
 
 /// The files `one` and `other` change places.
 fn change_places(one: &CString, other: &CString) {
+    // By its number: musl's library has no function for it.
     // SAFETY: two NUL-terminated paths that live across the call.
     let changed = unsafe {
-        libc::renameat2(
+        libc::syscall(
+            libc::SYS_renameat2,
             libc::AT_FDCWD,
             one.as_ptr(),
             libc::AT_FDCWD,

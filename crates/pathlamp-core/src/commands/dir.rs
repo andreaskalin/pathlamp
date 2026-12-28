@@ -5,6 +5,7 @@
 
 use std::io;
 use std::path::Path;
+use std::sync::Arc;
 
 use pathlamp_command::{
     Bus, CommandSpec, Context, Empty, Error, Layer, NoParams, RegisterError, Registry, Stability,
@@ -31,7 +32,7 @@ struct OpenParams {
 struct OpenResult {
     /// The directory document: one `line` block per entry, each with its
     /// `entry` and a link to the entry over its name.
-    document: Document,
+    document: Arc<Document>,
 }
 
 /// The key `dir.sort` sorts by after directories.
@@ -212,7 +213,7 @@ fn build(path: &str, view: &mut DirView) -> Result<Document, Error> {
 
 /// The current document's path, view state and document, when it is a
 /// directory; else `1001 dir.no_directory`.
-fn current_directory(open: &Open) -> Result<(&Document, &DirView), Error> {
+fn current_directory(open: &Open) -> Result<(&Arc<Document>, &DirView), Error> {
     open.current()
         .filter(|d| d.kind == DocumentKind::Directory)
         .and_then(|d| Some((d, open.directory_view(&d.path)?)))
@@ -257,14 +258,14 @@ pub(super) fn go(open: &mut Open, path: &str, left: Option<&str>) -> Result<Loca
 
 /// Opens the directory `path` as the current document, as `dir.open`
 /// does, and publishes `doc.opened`.
-pub(super) fn open_path(open: &mut Open, bus: &Bus, path: &str) -> Result<Document, Error> {
+pub(super) fn open_path(open: &mut Open, bus: &Bus, path: &str) -> Result<Arc<Document>, Error> {
     let resolved = paths::canonicalize(path)
         .map_err(|e| list_error(path, &e))?
         .to_string_lossy()
         .into_owned();
     let mut view = DirView::default();
     let document = build(&resolved, &mut view)?;
-    let opened = open.open_directory(document, view).clone();
+    let opened = Arc::clone(open.open_directory(document, view));
     open.take_entered();
     bus.publish("doc.opened", json!({"path": opened.path}));
     Ok(opened)
@@ -397,7 +398,7 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
                     Readable::Image { width, height } => {
                         return Err(image_refusal(&target, width, height));
                     }
-                    Readable::Document(file) => open.jump(*file, START).clone(),
+                    Readable::Document(file) => open.jump(file, START).clone(),
                 }
             };
             open.cursor_memory_mut().remember(&directory, &name);
@@ -781,7 +782,7 @@ fn sibling(open: &mut Open, threshold: usize, way: Way) -> Result<Location, Erro
         .into_owned();
     match readable_file(open, threshold, Path::new(&target), &target)? {
         Readable::Image { width, height } => Err(image_refusal(&target, width, height)),
-        Readable::Document(file) => Ok(open.jump(*file, START).clone()),
+        Readable::Document(file) => Ok(open.jump(file, START).clone()),
     }
 }
 

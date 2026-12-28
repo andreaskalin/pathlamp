@@ -416,7 +416,7 @@ fn kinds_of(file: &TableFile, size: Size) -> Vec<&'static str> {
     let mut session = pathlamp_core::Session::new();
     let open = json!({ "path": path });
     session.dispatch("doc.open", open).unwrap();
-    let document = session.current_document().unwrap().into_owned();
+    let document = session.current_document().unwrap();
     let width = usize::from(size.width);
     let table = document.blocks.iter().position(|b| b.rows.len() > 1);
     let table = table.unwrap();

@@ -2,6 +2,8 @@
 //! those moves. The history itself is `pathlamp_nav::HistoryStack`,
 //! held in the session's [`Open`] state next to the location it records.
 
+use std::sync::Arc;
+
 use pathlamp_command::{
     CommandSpec, Context, Empty, Error, Layer, NoParams, RegisterError, Registry, Stability,
 };
@@ -14,8 +16,8 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use super::doc::{
-    STDIN, load_noted, load_typed, long_line_threshold, markdown_of, opens_by_name, parse_file,
-    refuse_special, special_file, stored_links, woven,
+    STDIN, as_markdown, current_with_links, load_noted, load_typed, long_line_threshold,
+    opens_by_name, parse_file, refuse_special, special_file, stored_links,
 };
 use super::fs::{project_root, resolve_path, resolve_target, resolve_written};
 use super::open::{Open, Resolution, Written};
@@ -253,7 +255,8 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
         |context: &mut Context<'_, Open>, p: FollowParams| {
             let threshold = long_line_threshold(context);
             let found = stored_links(context);
-            if let Some(name) = symbol_named(context.state_mut(), &p.link, &found)? {
+            let current = as_markdown(&current_with_links(context)?);
+            if let Some(name) = symbol_named(&current, &p.link) {
                 super::sym::definition_of_name(context, &name)?;
                 let location = context.state_mut().location().cloned();
                 return Ok(FollowResult {
@@ -261,7 +264,7 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
                     ..FollowResult::new("location")
                 });
             }
-            follow(context.state_mut(), threshold, &p.link, &found)
+            follow(context.state_mut(), threshold, &p.link, &current, &found)
         },
     )?;
     registry.register_with_context(
@@ -541,34 +544,27 @@ pub(crate) fn heading_trail(open: &Open) -> Vec<TrailHeading> {
     trail
 }
 
-/// The name to look up when the link `id` of the current document is
+/// The name to look up when the link `id` of the document `current` is
 /// an `implicit-symbol` link: the last segment of its target, which is
 /// `sym:` and the identifier as written.
-fn symbol_named(
-    open: &mut Open,
-    id: &str,
-    found: &[pathlamp_nav::Found],
-) -> Result<Option<String>, Error> {
-    if !found.iter().any(|f| f.kind == LinkKind::ImplicitSymbol) {
-        return Ok(None);
-    }
-    let current = woven(markdown_of(open, None)?, found);
-    Ok(current
+fn symbol_named(current: &Document, id: &str) -> Option<String> {
+    current
         .links()
         .find(|l| l.id == id && l.kind == LinkKind::ImplicitSymbol)
         .and_then(|l| l.target.strip_prefix("sym:"))
         .and_then(|text| text.rsplit(['.', ':']).next())
-        .map(str::to_owned))
+        .map(str::to_owned)
 }
 
-/// `nav.follow`: opens the target of the current document's link `id`.
+/// `nav.follow`: opens the target of the link `id` of `current`, the
+/// document with the links `found` woven in.
 fn follow(
     open: &mut Open,
     threshold: usize,
     id: &str,
+    current: &Document,
     found: &[pathlamp_nav::Found],
 ) -> Result<FollowResult, Error> {
-    let current = woven(markdown_of(open, None)?, found);
     let link = current.links().find(|l| l.id == id).ok_or_else(|| {
         Error::not_found(
             "nav.no_link",
@@ -581,7 +577,7 @@ fn follow(
             ..FollowResult::new("external")
         });
     }
-    if let Some(listed) = several(open, &current, link, found) {
+    if let Some(listed) = several(open, current, link, found) {
         return Ok(listed);
     }
     let resolved = resolve_target(
@@ -591,12 +587,11 @@ fn follow(
         std::path::Path::new(&current.path),
     );
     let path = resolved.path.to_string_lossy().into_owned();
-    let document = if hit_in_stdin(&current, link) {
+    let document = if hit_in_stdin(current, link) {
         load_noted(open, threshold, STDIN)?
     } else if in_document(&resolved, &current.path) {
-        open.current()
-            .expect("the link was found in the current document")
-            .clone()
+        let current = open.current();
+        Arc::clone(current.expect("the link was found in the current document"))
     } else {
         if !resolved.exists {
             return Err(Error::not_found(
@@ -612,8 +607,8 @@ fn follow(
                 ..FollowResult::new("directory")
             });
         }
-        let read = if open.written(&current).by_reader() && leads_to_pipe(&resolved.path) {
-            load_typed(open, threshold, &path).map(|document| Readable::Document(document.into()))
+        let read = if open.written(current).by_reader() && leads_to_pipe(&resolved.path) {
+            load_typed(open, threshold, &path).map(Readable::Document)
         } else {
             readable_file(open, threshold, &resolved.path, &path)
         };
@@ -626,7 +621,7 @@ fn follow(
                     ..FollowResult::new("image")
                 });
             }
-            Readable::Document(document) => *document,
+            Readable::Document(document) => document,
         }
     };
     let pos = match (&resolved.anchor, resolved.pos) {
@@ -732,7 +727,7 @@ pub(super) enum Readable {
         height: Option<u32>,
     },
     /// A text file, loaded.
-    Document(Box<Document>),
+    Document(Arc<Document>),
 }
 
 /// The file at `file` (shown as `path`), which nobody typed now, ready to
@@ -747,7 +742,7 @@ pub(super) fn readable_file(
     path: &str,
 ) -> Result<Readable, Error> {
     if special_file(file).is_some() && open.held(path).is_some() {
-        return load_noted(open, threshold, path).map(|d| Readable::Document(Box::new(d)));
+        return load_noted(open, threshold, path).map(Readable::Document);
     }
     refuse_special(file, path)?;
     if pathlamp_fs::is_image(file) {
@@ -758,7 +753,7 @@ pub(super) fn readable_file(
         });
     }
     refuse_binary(file, path)?;
-    load_noted(open, threshold, path).map(|d| Readable::Document(Box::new(d)))
+    load_noted(open, threshold, path).map(Readable::Document)
 }
 
 /// Error 1003 `fs.binary_file` when the file at `path` classifies as
@@ -800,9 +795,9 @@ fn step(open: &mut Open, threshold: usize, delta: i64) -> Result<Location, Error
 
 /// The document of the history entry at `path`, for going to it: the open
 /// one, or the file read, or the directory listed, again.
-fn entry_document(open: &mut Open, threshold: usize, path: &str) -> Result<Document, Error> {
+fn entry_document(open: &mut Open, threshold: usize, path: &str) -> Result<Arc<Document>, Error> {
     if open.get(path).is_none() && std::path::Path::new(path).is_dir() {
-        super::dir::reopen(open, path)
+        super::dir::reopen(open, path).map(Arc::new)
     } else {
         load_noted(open, threshold, path)
     }
@@ -862,6 +857,11 @@ mod tests {
         open
     }
 
+    fn follow_first(open: &mut Open) -> FollowResult {
+        let current = as_markdown(open.current().unwrap());
+        follow(open, usize::MAX, "l1", &current, &[]).unwrap()
+    }
+
     #[test]
     fn a_hit_in_standard_input_goes_to_the_open_dash_document() {
         let mut open = generated(DocumentKind::Results, "-:2:3");
@@ -872,7 +872,7 @@ mod tests {
         let results = open.get("generated:test").expect("still open").clone();
         open.open(results);
 
-        let followed = follow(&mut open, usize::MAX, "l1", &[]).unwrap();
+        let followed = follow_first(&mut open);
 
         let location = followed.location.expect("a location");
         assert_eq!(
@@ -885,7 +885,7 @@ mod tests {
     fn a_line_link_in_a_generated_document_moves_within_it_and_back_returns() {
         for kind in [DocumentKind::Directory, DocumentKind::Results] {
             let mut open = generated(kind, "#L3");
-            let followed = follow(&mut open, usize::MAX, "l1", &[]).unwrap();
+            let followed = follow_first(&mut open);
             let location = followed.location.expect("a location");
             assert_eq!(
                 (location.path.as_str(), location.pos.line),

@@ -136,7 +136,10 @@ pub fn screen(event_loop: &mut EventLoop) -> Vec<String> {
 /// `needle` on the screen, `skip` characters in.
 pub fn cell_of(event_loop: &mut EventLoop, needle: &str, skip: usize) -> (u16, u16) {
     let lines = screen(event_loop);
-    for (row, line) in lines.iter().enumerate() {
+    // The breadcrumbs last: they have the name of a temporary directory, in
+    // which chance may have put a short needle.
+    let rows = || lines.iter().enumerate();
+    for (row, line) in rows().skip(1).chain(rows().take(1)) {
         if let Some(byte) = line.find(needle) {
             let col = line[..byte].chars().count() + skip;
             return (

@@ -99,12 +99,7 @@ fn switching_a_large_file_lays_out_the_window_only() {
 
     let mut v = far_down();
     let line = usize::try_from(v.line()).unwrap();
-    let document = v
-        .view
-        .session_mut()
-        .current_document()
-        .unwrap()
-        .into_owned();
+    let document = v.view.session_mut().current_document().unwrap();
     let blocks = &document.blocks;
     let above = blocks.partition_point(|block| block.source.start.line < line);
     assert!(above * 2 > blocks.len(), "the premise: far down");
