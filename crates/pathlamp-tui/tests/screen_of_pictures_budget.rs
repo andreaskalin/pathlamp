@@ -27,6 +27,7 @@ use std::time::Duration;
 use in_turns::in_turns;
 use pathlamp_core::Session;
 use pathlamp_core::jobs::State;
+use pathlamp_core::runtime::{Again, FrontEnd};
 use pathlamp_layout::{DrawnId, Glyphs};
 use pathlamp_term::pictures::Picture;
 use pathlamp_term::{Caps, CellSize, Images, Overrides, detect};
@@ -38,7 +39,7 @@ use tempfile::TempDir;
 use thread_time::thread_time;
 
 /// The rows of the smaller screen; the larger one has [`TIMES`] as many.
-const ROWS: u16 = 40;
+const ROWS: u16 = 30;
 const TIMES: u16 = 8;
 const WIDTH: u16 = 100;
 
@@ -46,9 +47,10 @@ const WIDTH: u16 = 100;
 /// drawn while it is as small as this, which takes many turns.
 const SMALL: u16 = 8;
 
-/// The most that the larger may take of the smaller. In proportion it takes 8
-/// to 10 times as long; with a search for each picture 20 to 60.
-const BOUND: u32 = 14;
+/// The most that the larger may take, in hundredths of what the smaller takes
+/// for [`TIMES`] times the same. In proportion that is some 100, and with one
+/// search for each picture 220 to 800 in the part that has it.
+const BOUND: u32 = 175;
 
 /// Small, so that thousands of pictures are soon drawn.
 const CELL: CellSize = CellSize {
@@ -94,13 +96,13 @@ impl Viewer {
         };
         viewer.settle();
         viewer.resize(rows);
+        viewer.settle();
         viewer
     }
 
-    /// Has the screen be `rows` high, and settles.
+    /// Has the screen be `rows` high.
     fn resize(&mut self, rows: u16) {
         self.run("view.resize", json!({"width": WIDTH, "height": rows}));
-        self.settle();
     }
 
     /// Turns until no job runs and some turns bring no drawing: a job may
@@ -118,6 +120,21 @@ impl Viewer {
                 self.run("view.info", json!({}));
             }
             quiet = if is_busy || had != made { 0 } else { quiet + 1 };
+        }
+    }
+
+    /// Sends all pictures that the terminal lacks, and lets the time pass to
+    /// when that goes on: else each turn after a frame of new pictures sends
+    /// some, for many turns where there are many.
+    fn send_all(&mut self) {
+        let client = self.view.front_end_mut();
+        let clock = client.virtual_clock();
+        loop {
+            match client.between_frames().unwrap() {
+                Again::Now => {}
+                Again::At(at) => clock.advance(at.saturating_duration_since(clock.now())),
+                Again::Idle => return,
+            }
         }
     }
 
@@ -151,13 +168,6 @@ impl Viewer {
         thread_time(|| refresh_formulas(self.view.session_mut())).1
     }
 
-    /// How long the turn of a key takes.
-    fn key(&mut self, key: &str) -> Duration {
-        let key = Event::Key(pathlamp_keymap::parse(key).unwrap());
-        self.view.sender().send(key).unwrap();
-        thread_time(|| self.view.turn().unwrap()).1
-    }
-
     /// The pictures on the screen, and how long it takes to render it.
     fn rendered(&mut self) -> (Vec<Picture>, Duration) {
         let (view, size) = (self.view.view_mut(), self.size);
@@ -170,10 +180,12 @@ impl Viewer {
         self.rendered().0
     }
 
-    /// The first row of the text on the screen.
-    fn top(&mut self) -> u64 {
-        let still = json!({"unit": "line", "count": 0});
-        self.run("view.scroll", still)["top"].as_u64().unwrap()
+    /// Does what the key `j` does, or `k` where `count` is negative: the first
+    /// row of the text on the screen then, and how long the turn takes.
+    fn step(&mut self, count: i64) -> (u64, Duration) {
+        let step = json!({"unit": "line", "count": count});
+        let (result, took) = thread_time(|| self.run("view.scroll", step));
+        (result["top"].as_u64().unwrap(), took)
     }
 }
 
@@ -187,33 +199,59 @@ fn formulas(rows: u16) -> String {
     (1000..1000 + usize::from(rows) * 20).map(one).collect()
 }
 
-/// A larger screen and a smaller one.
-struct Screens([Viewer; 2]);
+/// A larger screen and a smaller one of the same text: what a longer text costs
+/// is in the time of both.
+struct Screens {
+    larger: Viewer,
+    smaller: Viewer,
+}
 
 impl Screens {
-    /// Of `text`, which is told the rows of each.
-    fn new(text: impl Fn(u16) -> String) -> Screens {
-        Screens([ROWS * TIMES, ROWS].map(|rows| Viewer::new(&text(rows), rows)))
+    fn new(text: &str) -> Screens {
+        // Most of it is waiting for the pictures to be drawn.
+        std::thread::scope(|scope| {
+            let larger = scope.spawn(|| Viewer::new(text, ROWS * TIMES));
+            let smaller = Viewer::new(text, ROWS);
+            let larger = larger.join().unwrap();
+            Screens { larger, smaller }
+        })
     }
 
     /// Checks that what `took` tells of the larger is no more than [`BOUND`]
-    /// times that of the smaller.
+    /// allows.
+    ///
+    /// The smaller does it [`TIMES`] times, half of them before the larger and
+    /// half after, so that both are at it as long: of a loaded machine a short
+    /// piece of work soon has a quiet moment, in which it is twice as fast, and
+    /// a long one has not.
     #[track_caller]
     fn compare(&mut self, what: &str, mut took: impl FnMut(&mut Viewer) -> Duration) {
-        let [larger, smaller] = self.0.each_mut().map(|viewer| viewer.shown().len());
-        let expected = smaller * usize::from(TIMES);
-        assert!(smaller > 350, "{smaller} pictures");
-        assert!(larger.abs_diff(expected) < expected / 10, "{larger}");
-        let round = || self.0.each_mut().map(&mut took);
-        let holds = |&[many, few]: &[Duration; 2]| many <= BOUND * few;
-        let (holds, [many, few]) = match in_turns(3, round, holds) {
+        let Screens { larger, smaller } = self;
+        let (many, few) = (larger.shown().len(), smaller.shown().len());
+        let expected = few * usize::from(TIMES);
+        assert!(few > 250, "{few} pictures");
+        assert!(many.abs_diff(expected) < expected / 10, "{many}");
+        let round = || {
+            let [mut one, mut times] = [Duration::ZERO; 2];
+            for n in 0..TIMES {
+                if n == TIMES / 2 {
+                    one = took(larger);
+                }
+                times += took(smaller);
+            }
+            [one, times]
+        };
+        let holds = |&[one, times]: &[Duration; 2]| one * 100 <= BOUND * times;
+        let (holds, [one, times]) = match in_turns(3, round, holds) {
             Ok(times) => (true, times),
             Err(times) => (false, times),
         };
-        let ratio = many.as_secs_f64() / few.as_secs_f64();
-        let said = format!("{larger} pictures {many:?}, {smaller} {few:?}, {ratio:.1} times");
-        println!("{what}: {said} as long");
-        assert!(holds, "{what}: {said} as long");
+        let ratio = one.as_secs_f64() / times.as_secs_f64();
+        let said = format!(
+            "{many} pictures {one:?}, {TIMES} times {few} {times:?}, {ratio:.2} times as long"
+        );
+        println!("{what}: {said}");
+        assert!(holds, "{what}: {said}");
     }
 }
 
@@ -221,11 +259,11 @@ impl Screens {
 /// left is which of them each piece of the text has to leave free.
 #[test]
 fn rendering_a_screen_of_rooms_takes_as_long_as_it_has_rooms() {
-    let text = |rows: u16| "a **b** ".repeat(usize::from(rows) * usize::from(WIDTH) / 3);
-    let mut screens = Screens::new(text);
+    let text = "a **b** ".repeat(usize::from(ROWS * TIMES) * usize::from(WIDTH) / 3);
+    let mut screens = Screens::new(&text);
     let pixels = (u32::from(CELL.width) * 3, CELL.height.into());
     let picture = Picture::new(vec![7; 100], pixels.0, pixels.1);
-    for viewer in &mut screens.0 {
+    for viewer in [&mut screens.larger, &mut screens.smaller] {
         let place = |n: i32| Room {
             picture: picture.clone(),
             x: n % 10 * 10,
@@ -240,10 +278,12 @@ fn rendering_a_screen_of_rooms_takes_as_long_as_it_has_rooms() {
 }
 
 /// One test, since the pictures of both screens are drawn for it. It ends at the
-/// first part that is too slow; the turns, which have all parts, come last.
+/// first part that is too slow. The turns, which have all parts, come last: they
+/// are for what no part has, and one search more hardly shows in them. Each of
+/// those there were has a part that catches it.
 #[test]
 fn a_screen_of_formulas_takes_as_long_as_it_has_formulas() {
-    let mut screens = Screens::new(|rows| formulas(rows + 20));
+    let mut screens = Screens::new(&formulas(ROWS * TIMES + 20));
     screens.compare("the same pictures taken", Viewer::refresh);
     // The session does not keep them all, and those shown before stay.
     screens.compare("the pictures before kept", |viewer| {
@@ -280,27 +320,33 @@ fn a_screen_of_formulas_takes_as_long_as_it_has_formulas() {
         took
     });
     screens.compare("rendered", |viewer| viewer.rendered().1);
-    // The cursor goes to and fro in the middle of the screen.
+    // The terminal lacks the pictures that are others now.
+    for viewer in [&mut screens.larger, &mut screens.smaller] {
+        viewer.view.draw().unwrap();
+        viewer.send_all();
+    }
+    // The cursor goes to and fro near the top of the screen.
     screens.compare("a key with nothing new", |viewer| {
-        let top = viewer.top();
-        let took = [viewer.key("j"), viewer.key("k")];
-        assert_eq!(viewer.top(), top);
-        took.into_iter().min().unwrap()
+        let (down, up) = (viewer.step(1), viewer.step(-1));
+        assert_eq!((down.0, up.0), (0, 0));
+        down.1 + up.1
     });
-    screens.compare("a key that scrolls", |viewer| {
-        // To the last row but some that a key moves the cursor to.
-        let top = viewer.top();
-        let low = top + u64::from(viewer.size.height) - 8;
+    // From the last row but some that a key only moves the cursor to.
+    for viewer in [&mut screens.larger, &mut screens.smaller] {
+        let low = viewer.size.height - 8;
         viewer.run("view.cursor", json!({"index": low}));
-        assert_eq!(viewer.top(), top);
-        for _ in 0..8 {
-            let took = viewer.key("j");
-            match viewer.top() - top {
-                0 => {}
-                1 => return took,
-                rows => panic!("scrolled by {rows} rows"),
+        while viewer.step(1).0 == 0 {}
+    }
+    screens.compare("a key that scrolls", |viewer| {
+        let (mut top, _) = viewer.step(0);
+        // At a blank line a key may only move the cursor, or scroll by two.
+        for _ in 0..4 {
+            let (now, took) = viewer.step(1);
+            if now == top + 1 {
+                return took;
             }
+            top = now;
         }
-        panic!("no key scrolls, with row {top} at the top")
+        panic!("no key scrolls by a row, with row {top} at the top")
     });
 }
