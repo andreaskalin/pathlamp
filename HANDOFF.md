@@ -44,8 +44,7 @@ history, `main` merged in, `red` and full `ci`, merge, "Verified" paragraph, pus
 * **Phases 1 to 4 (0.2) are closed.** Phase 5 (0.3) has release 4 (installing without cargo), release 5
   (after 0.2.0; **new findings go there**) and term 6 (platforms) open.
 * **In progress, worktrees in `../pathlamp-wt/`:**
-  * Merged 12-28 (1fb949497, `ci` 13,976 passed) and pushed: new-pipe-known-under-musl, kept-lines-are-moved, pane-click-keeps-its-listing. An opus review of links-after-a-reload-while-looked-for and
-    outline-after-a-reload-while-parsed is half done: 1,068 random walks without a fault; left are highlighting with a viewport, formulas' colours, results documents and the cost of `settle` (walker: `untracked/tools/orchestrator/probes/pane-review/zz_asks.rs`).
+  * Merged 12-28 (1fb949497, `ci` 13,976 passed) and pushed: new-pipe-known-under-musl, kept-lines-are-moved, pane-click-keeps-its-listing. All merges of 12-28 are reviewed.
   * `kept-lines` (branch `rel5-formatting-word`, formatting-word-on-the-status-line): tests written, red proven (fd511dfcc, d31963521, 9141fddc1; 8a7924f47, b9da600e8 and 788455150 not run); the implementer (opus).
   * github-run-is-green: 52295386138 (051338d8) ended with linux-musl (new-pipe-known-under-musl) and, on both Macs, two tests: one mended in `rel5-musl-pipe`; open is
     the command that stands still after `q` (its test tells more in the next run). 52301517915 the same two, and once on its Intel Mac

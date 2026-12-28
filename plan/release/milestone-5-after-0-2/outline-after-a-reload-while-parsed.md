@@ -26,3 +26,5 @@ so that one ask is enough.
 ## Verified
 
 Merged 2026-12-28 (1273c877). Red proven: 5658ab30 (7 tests). The viewer without colours did not have the fault; two guards hold that. Read by the orchestrator, no review of its own: it goes to the daily one. Full `ci`: 13,931 passed, 0 failed.
+
+Reviewed afterwards (opus, at a18844ec): no fault. 5,510 random walks of reloads, asks, cancels, failures, closes and options, 1,395 with an index that arrives meanwhile, 695 in the viewer with its colours; the same walks find the lost asks in the version before. An ask that waits costs every command 0.5 microseconds in a debug build, and nothing measurable when none waits. Seen and not traced: with the file watcher on, 11 of 322 walks in the viewer had one more highlighting job after everything was quiet, perhaps a reload of a file that `doc.reload` had just read.
