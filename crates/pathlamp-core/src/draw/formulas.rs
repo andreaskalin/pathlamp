@@ -117,7 +117,7 @@ struct Text {
     /// Whether it cannot be drawn, in any room.
     never: bool,
     /// Whether the job that had it failed or was cancelled: it is not started
-    /// again before a reload.
+    /// again before a reload, and without a bitmap it is its source.
     given_up: bool,
     /// Whether a job has it.
     under_way: bool,
@@ -142,14 +142,19 @@ impl Text {
         self.pictures.iter().position(|p| p.is_for(cols))
     }
 
+    fn has_bitmap(&self, at: usize) -> bool {
+        self.pictures[at].bitmap.is_some()
+    }
+
     fn known(&self, cols: usize) -> Known<'_> {
         if self.never {
             return Known::Source;
         }
         match self.place(cols) {
-            Some(at) => Known::Picture(&self.pictures[at]),
-            None if self.given_up || cols < self.needs => Known::Source,
-            None => Known::Nothing,
+            // One that was dropped is not made again: its room would be empty.
+            Some(at) if self.has_bitmap(at) || !self.given_up => Known::Picture(&self.pictures[at]),
+            None if !self.given_up && cols >= self.needs => Known::Nothing,
+            _ => Known::Source,
         }
     }
 
@@ -445,7 +450,10 @@ impl Formulas {
         while kept > limit
             && let Some((distance, (text, at), bytes)) = beside.pop()
         {
-            self.texts[text].pictures[at].bitmap = None;
+            let text = &mut self.texts[text];
+            text.pictures[at].bitmap = None;
+            // This one was made: it can be made again.
+            text.given_up = false;
             self.is_full |= distance.is_some();
             kept -= bytes;
         }
@@ -509,7 +517,7 @@ impl Formulas {
                 Known::Source => true,
                 Known::Nothing => false,
             };
-            if !is_there && !text.given_up {
+            if !is_there {
                 missing.push(Missing { nth, at: *at, cols });
             }
         }
@@ -531,7 +539,8 @@ impl Formulas {
         let block = self.blocks.iter().find(|(of, _)| of == id);
         block.is_some_and(|(_, at)| {
             let text = &self.texts[*at];
-            text.never || (text.given_up && text.pictures.is_empty())
+            let has_none = || text.pictures.iter().all(|p| p.bitmap.is_none());
+            text.never || (text.given_up && has_none())
         })
     }
 
