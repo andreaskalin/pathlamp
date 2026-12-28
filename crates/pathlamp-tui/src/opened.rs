@@ -359,23 +359,6 @@ pub(crate) struct Going<'a> {
 }
 
 impl ViewState {
-    /// Lays the area out with the blocks that are open now as their source
-    /// and the others drawn; whether that is another layout. Only the blocks
-    /// that change are measured. The place is the caller's.
-    fn lay_out_opened(&mut self) -> bool {
-        let area = self.area();
-        let drawings = area.opened.closed(&area.drawings);
-        if area.options.drawings == drawings {
-            return false;
-        }
-        let width = self.size().map(|_| self.document_width());
-        let area = self.area_mut();
-        let kept = area.kept_but_drawings(&drawings);
-        area.options.drawings = drawings;
-        area.lay_out_keeping(width, kept);
-        true
-    }
-
     /// Lays the area out with the blocks that the searches have opened and
     /// closed (`looked`), in `rows` rows, before the view goes to the match.
     /// `stood` is where it stood, in the same text.
@@ -393,12 +376,21 @@ impl ViewState {
             start,
         } = going;
         let origin = moved.and_then(|moved| moved.origin);
+        // Formulas that come with the block opened, or with one closed, move what
+        // is below them, so the top is that of the place then: the view has to
+        // stand on it before.
+        let brings = |area: &DocView| {
+            let led = looked.led.as_ref();
+            led.is_some_and(|id| area.waiting.has_beside(id))
+                || area.waiting.has_beside_closed(&area.opened)
+        };
         let mut top = None;
         let mut changed = false;
         if let Some((origin, start)) = origin.zip(start).filter(|_| looked.anew && looked.newly) {
             // Whatever the letters before have led to, the screen is the one
             // the search began on.
-            let (origin, again) = self.origin_drawn(origin, start, rows);
+            let stays = !brings(self.area());
+            let (origin, again) = self.origin_drawn(origin, start, rows, stays);
             changed |= again;
             if let Some(moved) = moved {
                 moved.origin = Some(origin);
@@ -410,7 +402,14 @@ impl ViewState {
         } else if looked.newly || looked.accepted {
             top = stood.as_ref().map(|stood| stood.top);
         }
-        changed |= self.lay_out_opened();
+        let area = self.area_mut();
+        let place = (top.is_some() && brings(area)).then(|| area.place_to_keep(None));
+        let is_laid_out = self.lay_out_opened();
+        changed |= is_laid_out;
+        if let Some(place) = place.flatten().filter(|_| is_laid_out) {
+            self.area_mut().show_again(place, rows);
+            top = Some(self.area().global_top());
+        }
         if changed && kept.is_some() {
             let origin = moved.and_then(|moved| moved.origin);
             let hscroll = self.area().hscroll;
@@ -426,10 +425,16 @@ impl ViewState {
 
     /// `origin` with the rows it has while the blocks that the search in
     /// progress has opened are drawn, and whether the area was laid out for
-    /// that and shows it.
-    fn origin_drawn(&mut self, origin: Origin, start: Pos, rows: usize) -> (Origin, bool) {
+    /// that and shows it. The area `stays` as it is when the rows are those.
+    fn origin_drawn(
+        &mut self,
+        origin: Origin,
+        start: Pos,
+        rows: usize,
+        stays: bool,
+    ) -> (Origin, bool) {
         let area = self.area_mut();
-        if area.counts_with(&origin, area.opened.mark_before()) {
+        if stays && area.counts_with(&origin, area.opened.mark_before()) {
             return (origin, false);
         }
         let before = area.opened.before.clone().unwrap_or_default();
@@ -453,7 +458,7 @@ pub(crate) fn clear(session: &mut Session) {
         return;
     }
     let area = view.area_mut();
-    if area.options.drawings == area.drawings {
+    if !area.waiting.leaves_open_out() {
         // Nothing is drawn again: the view is not touched.
         area.opened.clear_seen(clears);
         return;

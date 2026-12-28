@@ -97,7 +97,14 @@ impl ViewState {
 }
 
 /// The rooms that are seen on a screen.
-pub(crate) struct Rooms<'a>(Vec<Seen<'a>>);
+pub(crate) struct Rooms<'a> {
+    seen: Vec<Seen<'a>>,
+    /// The cells of the screen the document's text has.
+    area: Rect,
+    /// The mark of each cell of `area`, row by row, so that no piece of text
+    /// goes through all the rooms; nothing at all without a room.
+    marks: Vec<Option<&'static str>>,
+}
 
 struct Seen<'a> {
     picture: &'a Picture,
@@ -130,23 +137,53 @@ impl<'a> Rooms<'a> {
     pub(crate) fn new(rooms: &'a [Room], area: Rect) -> Rooms<'a> {
         let origin = area.as_position();
         let seen = rooms.iter();
-        Rooms(
-            seen.filter_map(|room| Seen::of(room, origin, area, MARK))
-                .collect(),
-        )
+        let seen = seen.filter_map(|room| Seen::of(room, origin, area, MARK));
+        let none = Rooms {
+            seen: Vec::new(),
+            area,
+            marks: Vec::new(),
+        };
+        none.with(seen)
     }
 
-    /// These and the pictures `in_lines` that are seen in `area`, each in its
+    /// These and `more`, which have the cells that are of both.
+    fn with(mut self, more: impl Iterator<Item = Seen<'a>>) -> Rooms<'a> {
+        let width = usize::from(self.area.width);
+        for seen in more {
+            let cells = width * usize::from(self.area.height);
+            self.marks.resize(cells, None);
+            let left = usize::from(seen.cells.x - self.area.x);
+            for y in seen.cells.top()..seen.cells.bottom() {
+                let first = usize::from(y - self.area.y) * width + left;
+                let cells = first..first + usize::from(seen.cells.width);
+                self.marks[cells].fill(Some(seen.mark));
+            }
+            self.seen.push(seen);
+        }
+        self
+    }
+
+    /// The mark of the cell at column `x` of row `y` of the screen.
+    fn mark_at(&self, x: u16, y: u16) -> Option<&'static str> {
+        let area = self.area;
+        if !area.contains(Position { x, y }) {
+            return None;
+        }
+        let row = usize::from(y - area.y) * usize::from(area.width);
+        self.marks[row + usize::from(x - area.x)]
+    }
+
+    /// These and the pictures `in_lines` that are seen there too, each in its
     /// columns.
-    pub(crate) fn with_in_lines(mut self, in_lines: &'a [InLine], area: Rect) -> Rooms<'a> {
+    pub(crate) fn with_in_lines(self, in_lines: &'a [InLine]) -> Rooms<'a> {
+        let area = self.area;
         let seen = in_lines.iter().filter_map(|(room, columns)| {
             let x = area.x.saturating_add(columns.start);
             let within = Rect::new(x, area.y, columns.end - columns.start, area.height);
             let within = within.intersection(area);
             Seen::of(room, area.as_position(), within, MARK_IN_LINE)
         });
-        self.0.extend(seen);
-        self
+        self.with(seen)
     }
 
     /// Marks the cells of rooms among the cells `columns` of row `y` of
@@ -159,27 +196,28 @@ impl<'a> Rooms<'a> {
         y: u16,
         columns: Range<u16>,
     ) {
-        for Seen { cells, mark, .. } in &self.0 {
-            if !(cells.top()..cells.bottom()).contains(&(origin.1 + y)) {
-                continue;
-            }
-            let first = cells.left().saturating_sub(origin.0).max(columns.start);
-            let end = cells.right().saturating_sub(origin.0).min(columns.end);
-            for x in first..end {
+        if self.marks.is_empty() {
+            return;
+        }
+        let mut is_marked = false;
+        for x in columns.clone() {
+            let mark = self.mark_at(origin.0 + x, origin.1 + y);
+            if let Some(mark) = mark {
+                if !is_marked && x > columns.start && buffer[(x - 1, y)].cell_width() > 1 {
+                    buffer[(x - 1, y)].set_symbol(" ");
+                }
                 let cell = &mut buffer[(x, y)];
                 cell.reset();
                 cell.set_symbol(mark);
             }
-            if first < end && first > columns.start && buffer[(first - 1, y)].cell_width() > 1 {
-                buffer[(first - 1, y)].set_symbol(" ");
-            }
+            is_marked = mark.is_some();
         }
     }
 
     /// Makes the marked cells of `screen` blanks, and has it show the parts
     /// of the pictures that belong there.
     pub(crate) fn cut(&self, screen: &mut Screen) {
-        for seen in &self.0 {
+        for seen in &self.seen {
             for part in take_marked(screen, seen.cells, seen.mark) {
                 screen.show_picture(Placement {
                     picture: seen.picture.clone(),

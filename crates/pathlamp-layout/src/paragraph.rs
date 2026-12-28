@@ -95,7 +95,15 @@ impl<'s> Rest<'s> {
 /// Spans that are laid out together, and their source.
 type Rows<'s> = (&'s [Span], std::ops::Range<usize>);
 
-/// Lays `spans` of `block` out, whose source is `source`.
+#[cfg(test)]
+thread_local! {
+    /// How often text of a paragraph was laid out on this thread.
+    pub(crate) static LAID_OUT: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+/// Lays `spans` of `block` out, whose source is `source`. Where only the rooms
+/// are wanted it is a row without the text, which takes what is to be put before
+/// the first row alone: what comes after has the prefixes it always has.
 fn rows(
     b: &mut Builder<'_>,
     text: &str,
@@ -104,7 +112,11 @@ fn rows(
     source: std::ops::Range<usize>,
 ) {
     b.begin(&block.id, source.start);
-    inline::spans(b, text, spans);
+    if !b.only_rooms {
+        #[cfg(test)]
+        LAID_OUT.set(LAID_OUT.get() + 1);
+        inline::spans(b, text, spans);
+    }
     b.end(source.end);
 }
 

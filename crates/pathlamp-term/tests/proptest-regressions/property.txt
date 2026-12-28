@@ -1,0 +1,7 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc 6f1c441c99a298a0f5a952caa9525e9c307a1b5792661f076156c019d6f4c6a7 # shrinks to steps = [Frame { clear: false, text: None, shown: Some([Part { picture: 0, at: (4, 17), from: (10, 4), size: (1, 1) }]) }, Send(0ns), Frame { clear: true, text: Some("qzcyn"), shown: Some([Part { picture: 0, at: (7, 4), from: (2, 0), size: (2, 2) }, Part { picture: 2, at: (24, 3), from: (0, 1), size: (5, 5) }, Part { picture: 1, at: (22, 1), from: (9, 0), size: (1, 6) }]) }]

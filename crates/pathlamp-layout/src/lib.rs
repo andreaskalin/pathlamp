@@ -144,6 +144,8 @@ mod picture;
 mod pieces;
 mod plain;
 mod quote;
+#[cfg(test)]
+mod room_tests;
 pub mod spacing;
 mod table;
 mod tokens;
@@ -757,7 +759,8 @@ pub fn layout_block(
 /// paragraph with formulas on lines of their own ([`Formula::has_lines`])
 /// those of a picture whose room is no wider than the layout. 1 where there is
 /// no place for that. A block that is not there, or is of another kind, has
-/// none.
+/// none. The text of a paragraph, which can be a megabyte, is not laid out for
+/// it: the room is what the containers leave.
 pub fn code_rooms(
     document: &Document,
     ids: &[BlockId],
@@ -768,8 +771,14 @@ pub fn code_rooms(
     let within: HashSet<&str> = ids.iter().map(|id| top_level(id)).collect();
     let wanted: HashSet<&str> = ids.iter().map(String::as_str).collect();
     let tops = document.blocks.iter().enumerate();
+    let rooms = |(index, block)| {
+        let mut b = block_builder(document, index, width, options, glyphs);
+        b.only_rooms = true;
+        lay_out_block(&mut b, document.text.text(), block);
+        b.code_rooms
+    };
     tops.filter(|(_, block)| within.contains(block.id.as_str()))
-        .flat_map(|(index, _)| build_block(document, index, width, options, glyphs).code_rooms)
+        .flat_map(rooms)
         .filter(|(id, _)| wanted.contains(id.as_str()))
         .collect()
 }

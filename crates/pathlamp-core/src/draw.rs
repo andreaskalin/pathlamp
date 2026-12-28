@@ -208,7 +208,8 @@ struct Diagrams {
     texts: Vec<Text>,
     formulas: Formulas,
     rooms: Option<Rooms>,
-    /// Whether a drawing was not started, for [`MAX_RUNNING`].
+    /// Whether a drawing was not started, for [`MAX_RUNNING`]: a diagram, or a
+    /// formula on the screen.
     put_off: bool,
 }
 
@@ -520,6 +521,14 @@ impl Drawings {
         self.of.get(&document.path).is_some_and(|of| of.put_off)
     }
 
+    /// Whether a job draws for `document`, or is to be started for it when the
+    /// client asks next: more may come than it was given last.
+    pub(crate) fn is_under_way(&self, document: &Document) -> bool {
+        let known = self.of.get(&document.path);
+        let known = known.filter(|known| known.revision == document.revision);
+        known.is_some_and(Kept::is_under_way)
+    }
+
     /// What a worker is given.
     fn begin(&self) -> Begin {
         Begin {
@@ -627,6 +636,8 @@ impl Drawings {
         {
             free -= 1;
             begun = true;
+        } else if look.is_some() && free == 0 {
+            diagrams.put_off = Formulas::is_one_on_screen(&missing.formulas, screen);
         }
         let whole = &whole;
         let those = |seen: bool| {
@@ -767,6 +778,17 @@ impl Diagrams {
         let running = running.map(|running| running.number);
         let mut running = running.chain(self.formulas.jobs());
         running.any(|job| state(job) != Some(State::Running))
+    }
+
+    /// Whether a job draws one, or is to be started for one of those `missing`.
+    fn is_under_way(&self, missing: Option<&Missing>) -> bool {
+        let to_start = |missing: &Missing| {
+            !missing.diagrams.is_empty() || self.formulas.are_to_be_drawn(&missing.formulas)
+        };
+        self.put_off
+            || self.texts.iter().any(|text| !text.running.is_empty())
+            || self.formulas.jobs().next().is_some()
+            || missing.is_some_and(to_start)
     }
 
     /// Takes the answers of the jobs that have ended; `state` is that of a job.

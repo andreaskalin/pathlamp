@@ -34,6 +34,9 @@
 //! * `long_lines` (long-line-layout-cost): a selection by rows from a
 //!   row at the edge of a piece of a long line, which the window does
 //!   not hold.
+//! * `long_paragraph` (long-paragraph-few-layouts): how often a paragraph
+//!   with thousands of formulas is laid out while their pictures come, and
+//!   which of them wait for that.
 //! * `relayout` (relayout-keeps-place): the place kept over changes of
 //!   the layout one after the other, in both views, and what marks that
 //!   arrive measure and lay out.
@@ -65,6 +68,7 @@ mod jumps;
 mod links;
 mod long_blocks;
 mod long_lines;
+mod long_paragraph;
 mod mouse;
 mod mutants;
 #[allow(dead_code, unused_imports, clippy::all)]

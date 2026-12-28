@@ -1138,7 +1138,8 @@ says `reason: "too_long"` and the message line says `not formatted: a
 line of N bytes is longer than format.max_line`. Raise the option to
 format longer lines at the price of a pause at each change of width.
 The plan of a document larger than 256 KiB is made by a job, so the
-screen does not freeze (see the user guide).
+screen does not freeze (see the user guide); the status line says
+`formatting…` until it is there.
 
 A file counts as minified when one of its lines is longer than
 `format.auto_min_line` and formatting splits that line into two or more
