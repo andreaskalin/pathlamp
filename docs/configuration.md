@@ -2394,7 +2394,8 @@ The calls of one send are:
 
 `NAME` starts with `pathlamp-` and is new for each send, so two sends at
 once cannot paste each other's text; `paste-buffer -d` deletes the buffer,
-and when the paste fails pathlamp deletes it with `tmux delete-buffer`.
+and when the paste fails, or the send is cancelled or takes too long,
+pathlamp deletes it with `tmux delete-buffer`.
 The tool runs with the context variables a user command gets
 ([User commands](#user-commands)) over pathlamp's environment, so
 `ZELLIJ_SESSION_NAME` and `TMUX` reach it: to reach a session that
