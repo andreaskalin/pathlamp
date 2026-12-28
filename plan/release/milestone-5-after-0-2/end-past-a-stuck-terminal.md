@@ -22,10 +22,10 @@ so that I need not kill it hard and lose what it does at its end.
 
 ## Acceptance criteria
 
-- [ ] On a PTY that nobody reads, with a write stuck, `SIGTERM` ends the viewer within 3 seconds with
+- [x] On a PTY that nobody reads, with a write stuck, `SIGTERM` ends the viewer within 3 seconds with
       exit code 143, and `SIGHUP` with 129; the cleanup at the end has run.
-- [ ] The terminal modes (`termios`) are as before the start.
-- [ ] With a terminal that reads, slowly too, both signals behave as before, and nothing is cut in the
+- [x] The terminal modes (`termios`) are as before the start.
+- [x] With a terminal that reads, slowly too, both signals behave as before, and nothing is cut in the
       middle of an escape sequence.
 
 ## Execution notes
@@ -33,3 +33,8 @@ so that I need not kill it hard and lose what it does at its end.
 * **Crates:** pathlamp-platform, pathlamp-term; tests on a PTY in the binary.
 * **Depends on:** pictures-in-the-viewer; beside interrupt-gives-the-terminal-back, which touches the same thread.
 * **Split roles** (P100), and **stress** before the merge (a timeout). **Points:** 2. **Model:** opus.
+
+**Verified 2026-12-28:** with interrupt-gives-the-terminal-back (red commits, two rounds of review, `ci` at d715c0ea, stress). What is written goes in pieces of 512 bytes, each after a wait
+for room: Linux wakes a writer that is blocked on a pseudo-terminal only after up to 20 kB, so that nobody could tell a slow terminal from a stuck one. Seen from the outside,
+750 bytes in a second and more get everything whole; below about 700 a terminal counts as one that takes nothing. The cost: some 13 ms for a picture of 5 MB.
+Accepted: a panic of the main thread on a terminal that takes nothing waits until it takes something or a signal comes, as before.

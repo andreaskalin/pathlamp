@@ -25,10 +25,10 @@ so that I need not type `reset` blindly.
 
 ## Acceptance criteria
 
-- [ ] `SIGINT` from outside: the terminal is as before the start, and the exit code is 130.
-- [ ] `SIGQUIT` from outside: the terminal is as before, and the process ends by that signal.
-- [ ] Ctrl-C as a key, and both signals while a foreground program runs, are as before.
-- [ ] A viewer that is suspended when `SIGINT` comes ends when it is continued, and writes nothing on
+- [x] `SIGINT` from outside: the terminal is as before the start, and the exit code is 130.
+- [x] `SIGQUIT` from outside: the terminal is as before, and the process ends by that signal.
+- [x] Ctrl-C as a key, and both signals while a foreground program runs, are as before.
+- [x] A viewer that is suspended when `SIGINT` comes ends when it is continued, and writes nothing on
       the shell's screen.
 
 ## Execution notes
@@ -36,3 +36,8 @@ so that I need not type `reset` blindly.
 * **Crates:** pathlamp-term, pathlamp-platform; tests on a PTY in the binary.
 * **Depends on:** pictures-in-the-viewer, whose mends touch the same thread.
 * **Split roles** (P100). **Points:** 1. **Model:** opus.
+
+**Verified 2026-12-28:** the red commits are proven. Two rounds of review with signals in every order, idle and under load; the first found a viewer left stopped when a
+SIGCONT follows a SIGTSTP within 20 ms, mended with a test: the last one sent decides. Full `ci` at d715c0ea: passed, 13,345 tests. Stress on one CPU: ten rounds of the signal
+and PTY tests; of the terminal crates 9 of 10, one test took a line before all of it was written (mended, 100 of 100), then three more rounds passed.
+Accepted: `fg` takes 20 ms longer; a SIGCONT in the microseconds before the stop can be lost (2 of 1,200 aimed at it). macOS is only compiled and linted here: it needs the CI.

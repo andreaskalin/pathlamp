@@ -75,10 +75,16 @@ pub fn unlocked_output() -> io::Result<File> {
 #[cfg(windows)]
 pub(crate) use imp::give_back_output;
 
-/// Waits until standard output takes more, after it said that it would
-/// block ([`io::ErrorKind::WouldBlock`]): another program may have left the
-/// terminal non-blocking. It may return too early, as when a signal comes.
-/// A Windows console never says so; there this is that error again.
+/// Waits until standard output takes more: before a write that is to block
+/// as short as it can, or after it said that it would block
+/// ([`io::ErrorKind::WouldBlock`]), since another program may have left the
+/// terminal non-blocking. A Windows console never says so; there this is that
+/// error again.
+///
+/// It asks again and again. Linux wakes a program that is blocked in a write
+/// to a pseudo-terminal, or that waits for room there, only once most of
+/// what was written before is read, up to 20 kB; but whoever asks is told of
+/// room much earlier.
 pub fn wait_for_output() -> io::Result<()> {
     imp::wait_for_output()
 }
@@ -155,6 +161,20 @@ pub fn discard_input() -> io::Result<()> {
     imp::discard_input()
 }
 
+/// The last thing before the end of a process whose terminal took nothing.
+/// A BSD, and so macOS, holds up the end of the terminal's last user until
+/// the terminal has taken what was written to it. Waits at most `patience`
+/// for that, and then throws away (`tcflush` with `TCOFLUSH`) what is left.
+///
+/// Only where this process leads its session, as when it was started directly
+/// in a new terminal: the end of any other is not held up by it, and what
+/// gives the terminal back is to stay there for the shell. Linux says of a
+/// pseudo-terminal that nothing is left, so there it returns at once, as on
+/// Windows.
+pub fn discard_untaken_output(patience: Duration) {
+    imp::discard_untaken_output(patience);
+}
+
 /// Waits at most `timeout` for `file` to have something to read, or to
 /// have reached its end or failed, so that a read would not block;
 /// `true` when it has. A thread that must stop reading on request
@@ -219,6 +239,14 @@ pub fn pty_line_discipline(master: &dyn portable_pty::MasterPty) -> io::Result<L
     imp::pty_line_discipline(master)
 }
 
+/// Every setting of the pseudo-terminal whose controlling side is
+/// `master` (`termios`), as text, to compare with that of another time.
+/// Read as [`pty_line_discipline`] reads, with the same limits.
+#[cfg(feature = "pty")]
+pub fn pty_settings(master: &dyn portable_pty::MasterPty) -> io::Result<String> {
+    imp::pty_settings(master)
+}
+
 /// Sets the line discipline of the pseudo-terminal whose controlling
 /// side is `master`, as a shell does when it takes the terminal back;
 /// every other setting stays as it is. Linux applies settings made
@@ -245,10 +273,12 @@ mod imp {
     use std::io::{self, IsTerminal, Read};
     use std::mem::MaybeUninit;
     use std::os::fd::{AsFd, AsRawFd};
-    use std::time::Duration;
+    use std::thread;
+    use std::time::{Duration, Instant};
 
     use super::Size;
     use crate::console::Output;
+    use crate::signals::{JobControl, job_control};
 
     pub const INPUT_DEVICE: &str = "/dev/tty";
 
@@ -261,9 +291,14 @@ mod imp {
     }
 
     pub fn wait_for_output() -> io::Result<()> {
-        match wait_writable(&io::stdout(), None) {
-            Err(error) if error.kind() != io::ErrorKind::Interrupted => Err(error),
-            _ => Ok(()),
+        const ASK_AGAIN: Duration = Duration::from_millis(50);
+        loop {
+            match wait_writable(&io::stdout(), Some(ASK_AGAIN)) {
+                Ok(true) => return Ok(()),
+                Ok(false) => {}
+                Err(error) if error.kind() == io::ErrorKind::Interrupted => {}
+                Err(error) => return Err(error),
+            }
         }
     }
 
@@ -409,6 +444,41 @@ mod imp {
         check(unsafe { libc::tcflush(device.as_raw_fd(), libc::TCIFLUSH) })
     }
 
+    pub fn discard_untaken_output(patience: Duration) {
+        if job_control() == JobControl::SessionLeader {
+            discard_untaken(&io::stdout(), patience);
+        }
+    }
+
+    /// Returns once `file` has taken everything, or it was thrown away. A
+    /// thread whose write that lets go on may write the rest of it, so this
+    /// looks again, but not for ever.
+    pub fn discard_untaken(file: &impl AsRawFd, patience: Duration) {
+        const PAUSE: Duration = Duration::from_millis(5);
+        let give_up = Instant::now() + patience;
+        while untaken(file) > 0 && Instant::now() < give_up {
+            thread::sleep(PAUSE);
+        }
+        for _ in 0..10 {
+            if untaken(file) == 0 {
+                break;
+            }
+            // SAFETY: tcflush has no memory-safety preconditions; the
+            // descriptor is open for as long as `file` lives.
+            unsafe { libc::tcflush(file.as_raw_fd(), libc::TCOFLUSH) };
+            thread::sleep(PAUSE);
+        }
+    }
+
+    /// How many bytes written to `file` it has not taken; 0 when it does not
+    /// say.
+    fn untaken(file: &impl AsRawFd) -> libc::c_int {
+        let mut bytes = 0;
+        // SAFETY: TIOCOUTQ writes one `c_int` through the pointer.
+        check(unsafe { libc::ioctl(file.as_raw_fd(), libc::TIOCOUTQ, &mut bytes) })
+            .map_or(0, |()| bytes)
+    }
+
     fn check(result: libc::c_int) -> io::Result<()> {
         if result == -1 {
             Err(io::Error::last_os_error())
@@ -490,6 +560,21 @@ mod imp {
             echo: flags & libc::ECHO != 0,
             signals: flags & libc::ISIG != 0,
         })
+    }
+
+    #[cfg(feature = "pty")]
+    pub fn pty_settings(master: &dyn portable_pty::MasterPty) -> io::Result<String> {
+        let settings = termios(master_fd(master)?)?;
+        Ok(format!(
+            "input {:o}, output {:o}, control {:o}, local {:o}, characters {:?}",
+            settings.c_iflag,
+            settings.c_oflag,
+            settings.c_cflag,
+            // Without the note to read again what was typed before, which some
+            // systems set by themselves when canonical input is back.
+            settings.c_lflag & !libc::PENDIN,
+            settings.c_cc
+        ))
     }
 
     pub struct RawMode {
@@ -728,6 +813,11 @@ mod imp {
     }
 
     #[cfg(feature = "pty")]
+    pub fn pty_settings(_master: &dyn portable_pty::MasterPty) -> io::Result<String> {
+        Err(unsupported())
+    }
+
+    #[cfg(feature = "pty")]
     pub fn set_pty_line_discipline(
         _master: &dyn portable_pty::MasterPty,
         _line: super::LineDiscipline,
@@ -758,6 +848,8 @@ mod imp {
     pub fn unlocked_output() -> io::Result<File> {
         Ok(File::from(io::stdout().as_handle().try_clone_to_owned()?))
     }
+
+    pub fn discard_untaken_output(_patience: Duration) {}
 
     pub fn wait_for_output() -> io::Result<()> {
         Err(io::ErrorKind::WouldBlock.into())
@@ -847,5 +939,26 @@ mod tests {
         reader.set_nonblocking(true).unwrap();
         while reader.read(&mut [0; 1000]).is_ok() {}
         assert!(imp::wait_writable(&writer, None).unwrap());
+    }
+
+    #[test]
+    fn what_nobody_takes_is_not_waited_for_for_ever() {
+        use std::io::{Read, Write};
+        use std::os::unix::net::UnixStream;
+        use std::time::Instant;
+
+        let (mut reader, mut writer) = UnixStream::pair().unwrap();
+        let took = |writer: &UnixStream| {
+            let start = Instant::now();
+            imp::discard_untaken(writer, Duration::from_millis(200));
+            start.elapsed()
+        };
+        writer.write_all(b"left").unwrap();
+        // Where a socket says how much is untaken, as a terminal does.
+        if cfg!(target_os = "linux") {
+            assert!(took(&writer) >= Duration::from_millis(200));
+        }
+        reader.read_exact(&mut [0; 4]).unwrap();
+        assert!(took(&writer) < Duration::from_millis(200));
     }
 }
