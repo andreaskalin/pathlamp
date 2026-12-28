@@ -188,13 +188,20 @@ fn a_click_in_a_drawing_taller_than_the_screen_scrolls_nothing() {
     };
     let mut v = copying_with(&text, setup);
     settle(&mut v.view);
-    let down = json!({"unit": "page", "count": 1});
-    ok(&mut v.view, "view.scroll", down);
-    let shown = top(&mut v.view);
-    assert!(shown > 5, "in the drawing: {shown}");
-    for row in [2, 5, size.height - 1] {
-        click(&mut v.view, 3, row);
-        let at = ok(&mut v.view, "view.cursor", json!({}))["index"].clone();
-        assert_eq!((at.as_u64(), top(&mut v.view)), (Some(shown), shown));
+    for mode in [false, true] {
+        ok(&mut v.view, "view.goto", json!({"target": "top"}));
+        ok(&mut v.view, "view.column", json!({ "enabled": mode }));
+        let down = json!({"unit": "page", "count": 1});
+        ok(&mut v.view, "view.scroll", down);
+        let shown = top(&mut v.view);
+        assert!(shown > 5, "in the drawing: {shown}");
+        for row in [2, 5, size.height - 1] {
+            click(&mut v.view, 3, row);
+            let place = ok(&mut v.view, "view.cursor", json!({}));
+            let what = format!("row {row}, column cursor {mode}: {place}");
+            assert_eq!(top(&mut v.view), shown, "{what}");
+            assert_eq!(place["index"], shown, "{what}");
+            assert_eq!(place["offset"].as_u64(), mode.then_some(18), "{what}");
+        }
     }
 }
