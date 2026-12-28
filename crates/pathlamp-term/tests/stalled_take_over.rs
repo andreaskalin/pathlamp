@@ -87,7 +87,8 @@ fn a_resume_writes_nothing_after_a_panic_gave_the_terminal_back_past_it() {
     wait_until_raw(&harness);
     harness.send_raw(b"\n").unwrap();
     wait(&harness, |output| {
-        output.contains("the resume is over") && output.matches(LEAVE).count() == 2
+        // To the end of that line, or the echo of what is typed next is in it.
+        output.contains("the resume is over, entered: false") && output.matches(LEAVE).count() == 2
     });
     let modes = harness.modes().unwrap();
     harness.send_raw(b"\n").unwrap();

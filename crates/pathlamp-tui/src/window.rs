@@ -1276,7 +1276,8 @@ impl DocView {
     }
 
     /// The first global layout line that starts at or after source line
-    /// `line`, 0 when there is none; the window slides to hold it.
+    /// `line`, the document's last ([`Lines::last`]) when there is none; the
+    /// window slides to hold it.
     pub(crate) fn locate_from(&mut self, line: usize) -> usize {
         let mut after = 2;
         let first = self.pieces_of_line(line).start;
@@ -1286,7 +1287,9 @@ impl DocView {
             let found = self.lines().and_then(|lines| lines.first_from(held, line));
             match found {
                 Some(index) => return self.base + index,
-                None if self.window.end >= self.blocks || !self.windowed => return 0,
+                None if self.window.end >= self.blocks || !self.windowed => {
+                    return self.base + self.lines().map_or(0, |lines| lines.last());
+                }
                 None => after = after.saturating_mul(2),
             }
         }
@@ -2110,5 +2113,38 @@ mod tests {
         }
         assert_eq!(offsets[0], offsets[1], "window, whole: {offsets:?}");
         assert_eq!(offsets[0], json!(80 - 40));
+    }
+
+    /// The text of the row that `locate_from` gives for source line `line`
+    /// of `text`, laid out in a window.
+    fn row_from(name: &str, text: &str, line: usize) -> String {
+        let (_dir, path) = file(name, text);
+        let size = Size {
+            width: 40,
+            height: 12,
+        };
+        let mut session = shown_at(&path, size, false);
+        let area = view(&mut session).area_mut();
+        let row = area.locate_from(line) - area.base;
+        let runs = area.layout.lines[row].runs.iter();
+        runs.map(|run| run.text.as_str()).collect()
+    }
+
+    /// Far below the first window too: that no row held is after the line
+    /// says nothing of the rest of the document.
+    #[test]
+    fn a_line_with_no_row_after_it_gives_the_last_row() {
+        let text = format!("{}\n\n", paragraphs("Paragraph 1."));
+        assert_eq!(row_from("doc.md", &text, 161), "Paragraph 80.");
+        assert_eq!(row_from("doc.md", &text, 1000), "Paragraph 80.");
+        assert_eq!(row_from("doc.txt", "one\ntwo\n\n", 4), "");
+    }
+
+    /// The rule under a header has no text.
+    #[test]
+    fn a_line_below_a_table_of_a_header_gives_the_header() {
+        assert_eq!(row_from("doc.csv", "a,b\n\n\n", 3).trim_end(), " a │ b");
+        let markdown = "|a|b|\n|-|-|\n\n\n";
+        assert_eq!(row_from("doc.md", markdown, 4).trim_end(), " a │ b");
     }
 }

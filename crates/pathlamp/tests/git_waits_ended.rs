@@ -4,9 +4,9 @@
 //! `git.status` and ended in each of its ways, long before a limit of
 //! git's could be what ends git.
 //!
-//! The ways: the key `q`, SIGTERM and SIGHUP in the viewer; the command
-//! `session.close` and both signals in `serve --headless`; both signals and
-//! SIGINT in `run --wait`, and the end of what `run --batch` is given.
+//! The ways: the key `q`, SIGTERM, SIGHUP, SIGINT and SIGQUIT in the viewer;
+//! the command `session.close`, SIGTERM, SIGHUP and SIGQUIT in `serve
+//! --headless`; the four signals in `run --wait`, and the end of what `run --batch` is given.
 //!
 //! The git is the one that writes itself down (`git_waits_support`); it is
 //! looked for by its process id and the time it started.
@@ -26,7 +26,7 @@ use std::process::{Child, Command, ExitStatus, Stdio};
 use std::time::{Duration, Instant};
 
 use git_support::{Repo, clear_git_variables};
-use git_waits_support::{Gits, SOON, pipe, put_git_in};
+use git_waits_support::{Gits, SOON, put_git_in, status_waits};
 use pathlamp_platform::ipc::Stream;
 use pathlamp_platform::signals::{Signal, send};
 use pathlamp_ptytest::{Harness, Options, Size};
@@ -47,7 +47,7 @@ impl Sandbox {
         common::assert_fits(repo.base(), "/run/pathlamp/t1.sock");
         repo.write("f.txt", b"one\ntwo\n");
         repo.commit("Add f");
-        pipe(&repo.root().join(".gitattributes"));
+        status_waits(&repo.root(), "f.txt");
         for sub in ["home", "run", "bin"] {
             fs::create_dir(repo.base().join(sub)).unwrap();
         }
@@ -153,12 +153,18 @@ fn assert_viewer_leaves_none(what: &str, end: impl FnOnce(&Harness)) {
     let sandbox = Sandbox::new();
     let options = Options {
         env: sandbox.environment(),
+        no_query: false,
         ..Options::default()
     };
     let file = sandbox.repo.path("f.txt");
     let viewer = Harness::spawn(
-        env!("CARGO_BIN_EXE_pathlamp"),
-        &["--session", "t1", &file],
+        "/bin/sh",
+        &[
+            "-c",
+            "ulimit -c 0; exec \"$0\" --no-query --session t1 \"$1\"",
+            env!("CARGO_BIN_EXE_pathlamp"),
+            &file,
+        ],
         Size { cols: 80, rows: 24 },
         options,
     )
@@ -188,6 +194,16 @@ fn the_viewer_leaves_no_git_after_sigterm() {
 #[test]
 fn the_viewer_leaves_no_git_after_sighup() {
     assert_viewer_leaves_none("SIGHUP", |viewer| viewer.signal(Signal::Hup).unwrap());
+}
+
+#[test]
+fn the_viewer_leaves_no_git_after_sigint() {
+    assert_viewer_leaves_none("SIGINT", |viewer| viewer.signal(Signal::Int).unwrap());
+}
+
+#[test]
+fn the_viewer_leaves_no_git_after_sigquit() {
+    assert_viewer_leaves_none("SIGQUIT", |viewer| viewer.signal(Signal::Quit).unwrap());
 }
 
 const SERVE: [&str; 6] = ["serve", "--headless", "--session", "t1", "--size", "100x24"];
@@ -224,6 +240,28 @@ fn the_server_leaves_no_git_after_sighup() {
     assert_server_leaves_none("SIGHUP", |_, server| server.signal(Signal::Hup));
 }
 
+/// It ends by the signal itself, as it does for SIGHUP.
+#[test]
+fn the_server_leaves_no_git_after_sigquit() {
+    use std::os::unix::process::ExitStatusExt;
+
+    let sandbox = Sandbox::new();
+    let mut command = common::without_core(&sandbox.pathlamp(&SERVE));
+    command
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null());
+    let mut server = Running::start(&mut command);
+    sandbox.wait_for_session();
+    sandbox.ctl(&["git.status"]);
+    sandbox.gits.wait_for("status");
+    server.signal(Signal::Quit);
+    let status = server.wait();
+    let told = status.signal().map(|number| 128 + number);
+    assert_eq!(told, Some(Signal::Quit.exit_status()), "{status:?}");
+    sandbox.gits.assert_none_left("the server, SIGQUIT");
+}
+
 /// The same for `run --wait`, which its caller sees ended by the signal
 /// itself, as before: a shell that runs a script stops it after Ctrl-C only
 /// then, and not for an exit status of 130.
@@ -232,7 +270,13 @@ fn assert_run_leaves_none(signal: Signal) {
     use std::os::unix::process::ExitStatusExt;
 
     let sandbox = Sandbox::new();
-    let mut run = Running::start(&mut sandbox.pathlamp(&["run", "git.status", "--wait"]));
+    let command = sandbox.pathlamp(&["run", "git.status", "--wait"]);
+    let mut command = common::without_core(&command);
+    command
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null());
+    let mut run = Running::start(&mut command);
     sandbox.gits.wait_for("status");
     run.signal(signal);
     let status = run.wait();
@@ -256,6 +300,12 @@ fn run_leaves_no_git_after_sigterm() {
 #[test]
 fn run_leaves_no_git_after_sighup() {
     assert_run_leaves_none(Signal::Hup);
+}
+
+/// Ctrl-\\ in the terminal that `run` was started in.
+#[test]
+fn run_leaves_no_git_after_sigquit() {
+    assert_run_leaves_none(Signal::Quit);
 }
 
 /// `run --batch` ends by itself when there is nothing more to read, also

@@ -43,6 +43,7 @@ use crossterm::style::{Attribute, Print, SetAttribute};
 use crossterm::terminal::{BeginSynchronizedUpdate, Clear, ClearType, EndSynchronizedUpdate};
 use pathlamp_theme::Style;
 
+use crate::output::Patient;
 use crate::pictures::{Engine, Painted, Placement};
 use crate::{Caps, degrade, hyperlink, lifecycle, output, query, sgr};
 
@@ -236,11 +237,16 @@ pub(crate) fn draw_asking<W: Write>(
 /// Writes to the terminal until the process is ending, by a signal or a
 /// panic. A frame, or a turn of sending pictures, can be cut off then: the
 /// terminal was forced back past the lock it holds, and the rest of it
-/// would come on the shell's screen.
-pub(crate) struct UntilTheEnd<W>(pub(crate) W);
+/// would come on the shell's screen. That can also happen while this waits
+/// for the terminal to have room, for which what gives it back waits too.
+pub(crate) struct UntilTheEnd<W>(pub(crate) Patient<W>);
 
 impl<W: Write> Write for UntilTheEnd<W> {
     fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+        if lifecycle::no_longer_ours() {
+            return Ok(bytes.len());
+        }
+        self.0.make_room(bytes)?;
         if lifecycle::no_longer_ours() {
             return Ok(bytes.len());
         }

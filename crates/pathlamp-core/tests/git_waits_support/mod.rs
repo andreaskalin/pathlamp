@@ -37,6 +37,17 @@ pub fn pipe(path: &Path) {
     assert!(made.success(), "mkfifo {}", path.display());
 }
 
+/// Has every `git status` in `work_tree` wait at a pipe in the place of
+/// `.gitattributes`. git asks for the attributes of a file only when it reads
+/// that again, which it does when the file seems to be newer than the index:
+/// so the committed `file` is written once more, with what it has.
+pub fn status_waits(work_tree: &Path, file: &str) {
+    let file = work_tree.join(file);
+    let content = fs::read(&file).unwrap();
+    fs::write(file, content).unwrap();
+    pipe(&work_tree.join(".gitattributes"));
+}
+
 /// Has the configuration of the repository in `work_tree` include a pipe.
 pub fn include_a_pipe(work_tree: &Path) {
     let git = work_tree.join(".git");

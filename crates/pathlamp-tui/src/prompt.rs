@@ -207,11 +207,18 @@ impl PromptState {
     /// Records `line` as the newest entry of the open prompt's history,
     /// unless it is empty or the same as the newest entry.
     pub fn accept(&mut self, line: &str) {
-        let ring = self.ring_mut();
+        self.remember(self.kind, line);
+        self.recall = None;
+    }
+
+    /// Records `line` as [`accept`](PromptState::accept) does, in the
+    /// history of the prompts of `kind`: the open one may be another by now,
+    /// and stays as it is.
+    fn remember(&mut self, kind: PromptKind, line: &str) {
+        let ring = self.ring_of(kind);
         if !line.is_empty() && ring.last().map(String::as_str) != Some(line) {
             ring.push(line.to_owned());
         }
-        self.recall = None;
     }
 
     /// The line.
@@ -277,7 +284,11 @@ impl PromptState {
     }
 
     fn ring_mut(&mut self) -> &mut Vec<String> {
-        match self.kind {
+        self.ring_of(self.kind)
+    }
+
+    fn ring_of(&mut self, kind: PromptKind) -> &mut Vec<String> {
+        match kind {
             PromptKind::Command => &mut self.commands,
             PromptKind::Search | PromptKind::Find => &mut self.searches,
             PromptKind::Lines => &mut self.lines,
@@ -642,7 +653,8 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
                     let prompt = ctx.state_mut();
                     prompt.asked = asked;
                     prompt.started = started(&method, &answer);
-                    prompt.accept(&line);
+                    // The command may have opened another prompt.
+                    prompt.remember(PromptKind::Command, &line);
                     mirror(ctx);
                     Ok(Accepted { job: None })
                 }
@@ -1338,7 +1350,25 @@ fn candidate_rows(candidates: &[String], room: usize) -> Vec<String> {
 
 #[cfg(test)]
 mod tests {
-    use super::candidate_rows;
+    use super::{PromptKind, PromptState, candidate_rows};
+
+    /// `:keys.feed` can open a prompt and recall a line in it before the
+    /// line that ran it is recorded.
+    #[test]
+    fn a_line_of_another_prompt_leaves_the_open_one_as_it_is() {
+        let mut prompt = PromptState::default();
+        for line in ["one", "two"] {
+            prompt.open(PromptKind::Search);
+            prompt.accept(line);
+        }
+        prompt.open(PromptKind::Search);
+        prompt.recall(true);
+        prompt.remember(PromptKind::Command, "keys.feed");
+        assert_eq!(prompt.text(), "two");
+        prompt.recall(true);
+        assert_eq!(prompt.text(), "one", "the recall goes on");
+        assert_eq!(prompt.commands, ["keys.feed"]);
+    }
 
     fn names(count: usize) -> Vec<String> {
         (0..count)

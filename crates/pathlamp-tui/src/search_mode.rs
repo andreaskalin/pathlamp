@@ -91,6 +91,8 @@ pub(crate) struct Origin {
     line: usize,
     offset: usize,
     revision: Option<u64>,
+    /// The revision that the search began in.
+    began_in: Option<u64>,
     /// The layout line its cursor is on, in a layout of `shape`; `None`
     /// when rows changed in the same shape ([`ViewState::recount_origin`]).
     row: usize,
@@ -185,6 +187,12 @@ impl Origin {
             character: self.character.after(places),
             ..self
         }
+    }
+
+    /// Whether the search began in `revision` of the document: there was no
+    /// reload since.
+    pub(crate) fn is_in(&self, revision: u64) -> bool {
+        self.began_in == Some(revision)
     }
 
     /// Whether this is where the search that began at `start` did, counted
@@ -703,6 +711,7 @@ impl ViewState {
         if turned {
             shown.column = was.then_some(pos.offset);
         }
+        let began_in = origin.began_in;
         let origin = if origin.revision == shown.revision() {
             shown.show_again(place, rows);
             if let Some((top, of)) = origin.past_end
@@ -727,7 +736,7 @@ impl ViewState {
             // A record without a value to be on leaves it off.
             let _ = shown.column_on(None);
         }
-        origin
+        Origin { began_in, ..origin }
     }
 }
 
@@ -811,6 +820,7 @@ impl DocView {
             line: pos.line,
             offset: pos.offset,
             revision: self.revision(),
+            began_in: self.revision(),
             row: self.global_cursor(),
             shape: Some(self.shape()),
             top,

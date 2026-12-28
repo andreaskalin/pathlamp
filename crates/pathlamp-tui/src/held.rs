@@ -25,6 +25,7 @@ use pathlamp_core::Drawable;
 use pathlamp_nav::{ReAnchor, Stage};
 use pathlamp_text::Pos;
 
+use crate::line_source::Lines;
 use crate::place::LeftOn;
 use crate::view::DocView;
 use crate::window::drawing_rows;
@@ -424,6 +425,8 @@ impl DocView {
     ) -> HeldPlace {
         let hscroll = self.hscroll;
         let has_row = self.show_held(line, Some(pos.offset), held, rows);
+        // A line that has become blank and has no row has no character.
+        let on_character = on_character && !self.is_beside_blank(pos.line);
         let counted = self.global_cursor();
         let same_shape = held.shape == self.shape();
         let was_drawn = held.drawn;
@@ -658,9 +661,13 @@ impl DocView {
                 (row, true)
             }
             None => {
-                // The row of a drawing is none of the line's own.
-                let below = if held.drawn.is_some() { 0 } else { held.row };
                 let first = self.row_starting(line);
+                let at = first - self.base;
+                let has_none = |lines: Lines<'_>| lines.is_beside_blank(at, line);
+                // The row of a drawing is none of the line's own, nor is that
+                // of another line, where this one is blank now and has none.
+                let none = held.drawn.is_some() || self.lines().is_some_and(has_none);
+                let below = if none { 0 } else { held.row };
                 let row = self.row_of_line(first, line, below);
                 (row, row == first.saturating_add_signed(below))
             }

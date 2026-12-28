@@ -20,12 +20,18 @@ so that they do what I expect.
 
 ## Acceptance criteria
 
-- [ ] After `nav.goto`, `nav.back` and a reload to a blank line, also the last
+- [x] After `nav.goto`, `nav.back` and a reload to a blank line, also the last
       one, `session.info` and `view.info` give one line, and the row is shown.
-- [ ] A file saved shorter than the cursor's line, with a blank last line, leaves the cursor at its end
+- [x] A file saved shorter than the cursor's line, with a blank last line, leaves the cursor at its end
       in the view too, never at line 1; with and without the cursor mode.
 
 ## Execution notes
 
 * **Crates:** pathlamp-tui. **Split roles** (P100).
 * **Points:** 2. **Model:** sonnet (writer), opus (implementer).
+
+**Verified 2026-12-28:** every red commit is proven. Two rounds of review with random walks against `main` (1,500 of each of three kinds in the last one): the view and the session
+named different lines at a blank line 1,037 times before in the plain walks, 4 times now, forms that `main` has too. The review found three faults of the change, each mended with a test: a second
+jump to the same blank line under a CSV header, `v` on the rule under a header, and Escape in a second search, after which the next one skipped a match. Full `ci` at 22f4d3de: passed, 13,462 tests.
+Accepted: a line that is not blank and has no row (a link definition, a comment) is as before; so is Escape when the file was reloaded while the search was typed.
+A typed line number still goes by the row before: one-row-for-a-blank-line.

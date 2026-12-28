@@ -672,6 +672,30 @@ fn the_command_prompt_opens_the_list() {
 }
 
 #[test]
+fn the_line_that_opened_the_list_is_in_the_history_of_the_colon_prompt() {
+    isolated(
+        "the_line_that_opened_the_list_is_in_the_history_of_the_colon_prompt",
+        |s| {
+            s.zellij(&s.five());
+            let mut v = s.viewer();
+            v.select();
+            for line in ["view.info", "prompt.open kind=panes"] {
+                v.ok("prompt.open", json!({"kind": "command"}));
+                v.insert(line);
+                v.ok("prompt.accept", json!({}));
+            }
+            v.listed();
+            let up = |v: &mut Viewer| v.ok("prompt.edit", json!({"action": "history"}));
+            assert_eq!(up(&mut v)["text"], "", "in the history of the list");
+            v.ok("prompt.abort", json!({}));
+            v.ok("prompt.open", json!({"kind": "command"}));
+            assert_eq!(up(&mut v)["text"], "prompt.open kind=panes");
+            assert_eq!(up(&mut v)["text"], "view.info");
+        },
+    );
+}
+
+#[test]
 fn while_the_list_is_read_it_says_so_and_enter_does_nothing() {
     isolated(
         "while_the_list_is_read_it_says_so_and_enter_does_nothing",

@@ -478,3 +478,107 @@ fn alt_x_opens_the_prompt_in_the_emacs_profile() {
     key(&mut view, "alt-x");
     assert_eq!(last_row(&mut view), ":");
 }
+
+/// Runs `line` at the `:` prompt.
+fn run_at_colon(view: &mut EventLoop, line: &str) {
+    ok(view, "prompt.open", json!({"kind": "command"}));
+    insert(view, line);
+    ok(view, "prompt.accept", json!({}));
+}
+
+/// The line that Up gives in the prompt that is open now.
+fn up(view: &mut EventLoop) -> String {
+    let line = ok(view, "prompt.edit", json!({"action": "history"}));
+    line["text"].as_str().unwrap().to_owned()
+}
+
+/// Runs `view.info` and then `line`, which opens another prompt, both at
+/// `:`, and holds the history of the two prompts against each other.
+fn line_opening_a_prompt_is_the_newest_of_the_colon_prompt(view: &mut EventLoop, line: &str) {
+    run_at_colon(view, "view.info");
+    run_at_colon(view, line);
+    assert_eq!(up(view), "", "{line}: in the history of the prompt opened");
+    ok(view, "prompt.abort", json!({}));
+    ok(view, "prompt.open", json!({"kind": "command"}));
+    assert_eq!(up(view), line, "the newest of `:`");
+    assert_eq!(up(view), "view.info", "the one before it");
+}
+
+#[test]
+fn a_line_that_opens_the_file_finder_is_in_the_history_of_the_colon_prompt() {
+    let (mut view, _tmp) = viewing();
+    line_opening_a_prompt_is_the_newest_of_the_colon_prompt(&mut view, "prompt.open kind=files");
+}
+
+#[test]
+fn a_line_that_opens_the_heading_finder_is_in_the_history_of_the_colon_prompt() {
+    let (mut view, _tmp) = followed();
+    line_opening_a_prompt_is_the_newest_of_the_colon_prompt(&mut view, "prompt.open kind=headings");
+}
+
+#[test]
+fn a_line_that_opens_the_search_prompt_is_in_the_history_of_the_colon_prompt() {
+    let (mut view, _tmp) = viewing();
+    line_opening_a_prompt_is_the_newest_of_the_colon_prompt(&mut view, "prompt.open kind=search");
+}
+
+#[test]
+fn a_line_that_opens_the_lines_prompt_is_in_the_history_of_the_colon_prompt() {
+    let (mut view, _tmp) = viewing();
+    line_opening_a_prompt_is_the_newest_of_the_colon_prompt(&mut view, "prompt.open kind=lines");
+}
+
+#[test]
+fn a_line_that_opens_the_project_prompt_is_in_the_history_of_the_colon_prompt() {
+    let (mut view, _tmp) = viewing();
+    line_opening_a_prompt_is_the_newest_of_the_colon_prompt(&mut view, "prompt.open kind=project");
+}
+
+#[test]
+fn a_line_that_opens_the_filter_of_a_pane_is_in_the_history_of_the_colon_prompt() {
+    let (mut view, _tmp) = viewing();
+    ok(&mut view, "pane.open", json!({"name": "history"}));
+    line_opening_a_prompt_is_the_newest_of_the_colon_prompt(&mut view, "prompt.open kind=filter");
+}
+
+#[test]
+fn a_line_that_opens_the_find_of_a_pane_is_in_the_history_of_the_colon_prompt() {
+    let (mut view, _tmp) = viewing();
+    ok(&mut view, "pane.open", json!({"name": "history"}));
+    line_opening_a_prompt_is_the_newest_of_the_colon_prompt(&mut view, "prompt.open kind=find");
+}
+
+#[test]
+fn a_line_that_opens_the_colon_prompt_again_is_in_its_history() {
+    let (mut view, _tmp) = viewing();
+    run_at_colon(&mut view, "view.info");
+    run_at_colon(&mut view, "prompt.open kind=command");
+    assert_eq!(up(&mut view), "prompt.open kind=command");
+    assert_eq!(up(&mut view), "view.info");
+}
+
+#[test]
+fn a_refused_line_is_in_no_history() {
+    // Not parsed, no such command, and prompts that do not open.
+    for line in [
+        "view.info count=\"",
+        "no.such",
+        "prompt.open kind=find",
+        "prompt.open kind=search path=x",
+    ] {
+        let (mut view, _tmp) = viewing();
+        run_at_colon(&mut view, "view.info");
+        ok(&mut view, "prompt.open", json!({"kind": "command"}));
+        insert(&mut view, line);
+        assert!(
+            dispatch(&mut view, "prompt.accept", json!({})).is_err(),
+            "{line}"
+        );
+        // In the prompt left open, Up goes past the line refused.
+        assert_eq!(up(&mut view), "view.info", "{line}");
+        ok(&mut view, "prompt.abort", json!({}));
+        ok(&mut view, "prompt.open", json!({"kind": "command"}));
+        assert_eq!(up(&mut view), "view.info", "{line}");
+        assert_eq!(up(&mut view), "view.info", "{line}: the only one");
+    }
+}

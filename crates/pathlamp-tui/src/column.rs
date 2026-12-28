@@ -286,7 +286,9 @@ impl DocView {
     pub(crate) fn stands_for(&self, index: usize) -> Option<(usize, usize)> {
         let source = self.text.as_ref()?;
         let shown = self.line_source(index)?;
-        let line = if self.lines()?.is_of_record(index) {
+        // The rule of a CSV table stands for no delimiter line, as that of
+        // markdown does: it is of the header.
+        let line = if self.delimited || self.lines()?.is_of_record(index) {
             shown.line
         } else {
             source.line_of(shown.bytes)
@@ -387,10 +389,16 @@ impl DocView {
             let (line, col) = source.line_col(mark);
             self.place_column(line, col);
         } else {
-            let first = self.places(self.cursor).next();
-            self.column = Some(first.map_or_else(|| self.no_place().offset, |unit| unit.offset));
+            self.column = Some(self.row_start());
         }
         Ok(())
+    }
+
+    /// The offset of the first place of the cursor's row, or without one of
+    /// the line the row stands for.
+    fn row_start(&self) -> usize {
+        let first = self.places(self.cursor).next();
+        first.map_or_else(|| self.no_place().offset, |unit| unit.offset)
     }
 
     /// Turns the column cursor on at the character of the cursor's row that
@@ -411,7 +419,11 @@ impl DocView {
     /// starts: the source line the cursor line shows, or a line joined to
     /// it or wrapped from it, as far as it is not above or below the `rows`
     /// rows of the screen. How far it is scrolled sideways does not count.
+    /// `None` on the rule under a header, which shows no text to be on.
     fn mark_span(&self, rows: usize) -> Option<Range<usize>> {
+        if self.lines()?.is_rule(self.cursor) {
+            return None;
+        }
         let shown = self.line_source(self.cursor)?;
         let line = self.text.as_ref()?.line_text(shown.line)?;
         let screen = self.source_of(self.top..self.top.saturating_add(rows.max(1)))?;
@@ -434,7 +446,8 @@ impl DocView {
     /// place. A character that is not drawn (markup, or one past the end
     /// of the line) is the nearest place of the line, counted in source
     /// characters, and of two as near the one after it; a line with no
-    /// place has the cursor at its start. The window slides to the line
+    /// place has the cursor at its start, and a blank one without a row at
+    /// the start of the row after it, or of the last. The window slides to the line
     /// first, and on to the character when it is in a piece of a long
     /// line the window does not hold with the line's first row: the top
     /// stays on its global line only where the window still holds it, so
@@ -442,6 +455,12 @@ impl DocView {
     pub(crate) fn place_column(&mut self, line: usize, col: usize) {
         let first = self.locate_revealed(line);
         self.cursor = first - self.base;
+        if self.is_beside_blank(line) {
+            // The row that a jump to the line gives, not one above it.
+            self.cursor = self.locate_from(line) - self.base;
+            self.column = Some(self.row_start());
+            return;
+        }
         let Some(source) = &self.text else {
             self.column = Some(0);
             return;

@@ -12,6 +12,13 @@ were open then and are done now: the plan's checkboxes and
 
 ## Sessions
 
+**2026-12-28, early morning. Two small bugs that were not so small.** **command-line-history-kept** and **blank-last-line-after-reload** are merged. The second was a fault of a whole class:
+a blank line without a row of its own, in markdown and tables, where the view and the session named different lines. Random walks against `main` found what the exact tests did not.
+
+**2026-12-28, night. The terminal comes back however the viewer ends.** Merged together: **interrupt-gives-the-terminal-back** (SIGINT and SIGQUIT from outside, as SIGTERM) and
+**end-past-a-stuck-terminal** (a terminal that takes nothing for 1.5 s does not keep the viewer from ending; a slow one gets everything). The first review found two faults of
+the change, the full `ci` three tests that took half a frame for a whole one, and the stress run a fourth of that kind: tests on a PTY wait for all of what they look at.
+
 **2026-12-28, just after midnight. A hit far to the right is shown.** Merged: **search-shows-a-far-hit** (`n`, a search, also while it is typed, and a jump from the results of
 a project search scroll sideways to the hit; Escape gives the view back), after two rounds of review. The two signal stories
 are built and in review; their implementer found that its own first version left stopped processes, and three test files failed one time in ten because git

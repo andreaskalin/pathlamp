@@ -345,4 +345,19 @@ mod tests {
             assert_eq!(found(text, 0..text.len()).len(), count, "{text:?}");
         }
     }
+
+    /// After the box of a task the blank stays in the text.
+    #[test]
+    fn a_blank_that_the_parser_keeps_before_it_is_no_text() {
+        for (text, count) in [
+            ("- [ ] \t$$x$$\n", 1),
+            ("- [ ] \t$$x$$\n  b\n", 1),
+            ("- [ ] \ta $$x$$\n", 0),
+        ] {
+            let document = parse("t.md", TextStore::from_bytes(text.as_bytes()));
+            let paragraph = &document.blocks[0].children[0].children[0];
+            let found = formulas_in_paragraph(document.text.text(), paragraph, 0..text.len());
+            assert_eq!(found.count(), count, "{text:?}: {paragraph:?}");
+        }
+    }
 }

@@ -155,19 +155,19 @@ fn doc_open_over_the_socket_changes_the_screen() {
 fn view_scroll_over_the_socket_scrolls_the_view_the_j_key_does() {
     let runtime = RuntimeDir::new();
     let file = fixture("prompt.md");
+    // The status line is the last of a frame, which may come in parts.
+    let on_line_4 = |s: &Screen| {
+        let line = status_line(s);
+        line.contains(" 4/") && line.ends_with('%') && !line.ends_with(" 0%")
+    };
     let by_key = view(&runtime, "--session k", &file);
-    let start = by_key.screen();
     by_key.send_keys("jjj").unwrap();
-    let after_j = by_key
-        .wait_for(|s| status_line(s) != status_line(&start), TIMEOUT)
-        .unwrap();
+    let after_j = by_key.wait_for(on_line_4, TIMEOUT).unwrap();
 
     let by_socket = view(&runtime, "--session s", &file);
     let mut client = connect(&runtime.socket("s"));
     client.call("view.scroll", json!({"unit": "line", "count": 3}));
-    let after_scroll = by_socket
-        .wait_for(|s| status_line(s) != status_line(&start), TIMEOUT)
-        .unwrap();
+    let after_scroll = by_socket.wait_for(on_line_4, TIMEOUT).unwrap();
     assert_eq!(document_rows(&after_scroll), document_rows(&after_j));
     assert_eq!(status_line(&after_scroll), status_line(&after_j));
 

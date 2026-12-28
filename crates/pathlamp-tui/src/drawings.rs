@@ -242,7 +242,7 @@ impl DocView {
         }
         as_drawable(line.block.as_str().into()).or_else(|| {
             let (id, _) = place_at(document, self.text_at_cursor()?)?;
-            as_drawable(id).filter(|(id, _)| id.block == line.block)
+            as_drawable(id)
         })
     }
 
@@ -304,38 +304,115 @@ mod tests {
     use super::*;
     use crate::Size;
 
+    /// A session that shows `text` on a small screen.
+    fn shown(text: &str) -> Session {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("doc.md");
+        std::fs::write(&path, text).unwrap();
+        let mut session = Session::with_extensions(&[crate::register]);
+        let (width, height) = (40, 12);
+        view_state(&mut session).attach(Size { width, height });
+        run(&mut session, "doc.open", json!({ "path": path }));
+        session
+    }
+
+    fn run(session: &mut Session, method: &str, params: serde_json::Value) {
+        session.dispatch(method, params).unwrap();
+        crate::view::follow(session);
+    }
+
     /// The core draws all that is on the screen at once and keeps it whatever
     /// it takes, so of a long paragraph it is told the part that is seen.
     #[test]
     fn of_a_long_paragraph_the_formulas_on_the_screen_are_told_and_no_others() {
         let lines: String = (0..500).map(|n| format!("line {n}\n$$x_{n}$$\n")).collect();
         let text = format!("{lines}\n$$alone$$\n\nend\n");
-        let dir = tempfile::tempdir().unwrap();
-        let path = dir.path().join("doc.md");
-        std::fs::write(&path, &text).unwrap();
-        let mut session = Session::with_extensions(&[crate::register]);
-        let (width, height) = (40, 12);
-        view_state(&mut session).attach(Size { width, height });
-        let mut run = |method: &str, params| {
-            session.dispatch(method, params).unwrap();
-            crate::view::follow(&mut session);
-            view_state(&mut session).drawn_on_screen()
-        };
+        let mut session = shown(&text);
+        let told = |session: &mut Session| view_state(session).drawn_on_screen();
         let formulas = |found: Vec<DrawnId>| -> Vec<String> {
             let spans = found.into_iter().filter(|id| id.block == "b1");
             let at = spans.map(|id| &text[id.span.unwrap()..]);
             let tex = at.filter_map(|rest| rest.strip_prefix("$$")?.split("$$").next());
             tex.map(str::to_owned).collect()
         };
-        let first = formulas(run("doc.open", json!({ "path": path })));
+        let first = formulas(told(&mut session));
         assert_eq!(first[..3], ["x_0", "x_1", "x_2"]);
         assert!(first.len() < 30, "{first:?}");
         let line = json!({"target": "line", "value": 501});
-        let middle = formulas(run("view.goto", line));
+        run(&mut session, "view.goto", line);
+        let middle = formulas(told(&mut session));
         assert!(middle.contains(&"x_250".to_owned()), "{middle:?}");
         assert!(middle.len() < 30, "{middle:?}");
-        let last = run("view.goto", json!({"target": "bottom"}));
+        run(&mut session, "view.goto", json!({"target": "bottom"}));
+        let last = told(&mut session);
         assert!(last.contains(&"b2".into()), "{last:?}");
         assert!(formulas(last).len() < 30);
+    }
+
+    /// The core makes the formulas nearest to these first, so on rows without
+    /// one it is told where in the paragraph they are.
+    #[test]
+    fn of_a_part_of_a_paragraph_without_formulas_the_place_is_told() {
+        let formulas = |from: usize| -> String {
+            let lines = (from..from + 100).map(|n| format!("line\n$$x_{n}$$\n"));
+            lines.collect()
+        };
+        let words = "so many words\n".repeat(300);
+        let text = format!("{}{words}{}", formulas(0), formulas(100));
+        let mut session = shown(&text);
+        run(
+            &mut session,
+            "view.goto",
+            json!({"target": "line", "value": 350}),
+        );
+        let view = view_state(&mut session);
+        let (area, told) = (view.area(), view.drawn_on_screen());
+        let first = &area.layout.lines[area.top].source;
+        assert!(first.start.line > 250, "the premise");
+        let last = &area.layout.lines[area.top + 9].source;
+        assert!(last.end.line < 450, "the premise");
+        let there = first.start.offset..=last.end.offset;
+        assert!(told.len() >= 10, "{told:?}");
+        for id in &told {
+            let at = id.span.expect("a place, and not all of the paragraph");
+            assert!(there.contains(&at), "{id:?} is not in {there:?}");
+        }
+    }
+
+    /// The place the cursor is at is found by its offset alone, so a row, one
+    /// without text too, is never at an offset of another block's formula.
+    #[test]
+    fn the_formula_at_the_cursor_is_in_the_block_of_its_row() {
+        let mut found = 0;
+        for text in [
+            "a\n$$x$$\nb\n\n$$y$$\nc\n",
+            "> ```\n> a\n$$x$$\nb\n",
+            "> ```\n$$x$$\nb\n",
+            "- ```\n  a\n\n$$x$$\nb\n",
+            "```\na\n```\n$$x$$\nb\n",
+            "| a |\n|---|\n| b |\n\n$$x$$\nb\n",
+            "# a\n$$x$$\nb\n---\n$$y$$\nb\n\n***\n$$z$$\nc\n",
+            "- $$x$$\n  b\n- - $$y$$\n    c\n\n  $$z$$\n  d\n",
+            "- [ ] $$x$$\n  b\n- [x] a\n  $$y$$\n",
+            "> $$x$$\n> b\n>\n> > $$y$$\n> > c\n\n$$z$$\nd\n",
+            "[a]: b\n$$x$$\nc[^1]\n\n[^1]: $$y$$\n    d\n",
+            "<!-- a -->\n$$x$$\nb\n\n<p>\n\n$$y$$\nc\n",
+        ] {
+            let mut session = shown(text);
+            for column in [false, true] {
+                run(&mut session, "view.column", json!({"enabled": column}));
+                let rows = view_state(&mut session).area().layout.lines.len();
+                for row in 0..rows {
+                    let area = view_state(&mut session).area_mut();
+                    area.cursor = row;
+                    let of = area.layout.lines[row].block.clone();
+                    if let Some((id, _)) = area.drawable_at_cursor() {
+                        assert_eq!(id.block, of, "row {row}, {column}: {text:?}");
+                        found += 1;
+                    }
+                }
+            }
+        }
+        assert!(found > 20, "{found}");
     }
 }

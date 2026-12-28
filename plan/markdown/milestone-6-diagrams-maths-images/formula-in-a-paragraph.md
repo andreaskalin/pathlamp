@@ -39,16 +39,16 @@ Traps:
 
 ## Acceptance criteria
 
-- [ ] Text, formula, text in one paragraph are rows of text, the room, and rows of text; so in a list, a quote and a
+- [x] Text, formula, text in one paragraph are rows of text, the room, and rows of text; so in a list, a quote and a
       footnote; with two formulas; with the formula first and last.
-- [ ] A `$$…$$` that does not begin its line and end one keeps its source.
-- [ ] Clicking, selecting and copying the formula takes the formula with its dollar signs and not the paragraph; a selection
+- [x] A `$$…$$` that does not begin its line and end one keeps its source.
+- [x] Clicking, selecting and copying the formula takes the formula with its dollar signs and not the paragraph; a selection
       that ends in the text beside it leaves it out.
-- [ ] A search into the formula shows that formula's source and no other's; a match in the text beside it opens none.
+- [x] A search into the formula shows that formula's source and no other's; a match in the text beside it opens none.
       `search.clear` draws it again, and a reload meanwhile opens no other.
-- [ ] With `view.join_lines` on and off.
-- [ ] Without pictures the paragraph is what it is today.
-- [ ] The random walks of room-for-pictures pass with such paragraphs among the blocks.
+- [x] With `view.join_lines` on and off.
+- [x] Without pictures the paragraph is what it is today.
+- [x] The random walks of room-for-pictures pass with such paragraphs among the blocks.
 
 ## Execution notes
 
@@ -58,3 +58,15 @@ Traps:
 * **Points:** 3.
 * **Split roles** (P100). An opus review with random walks.
 * **Model:** opus.
+
+## As built
+
+* `formula.rs` of pathlamp-layout is the one place that says which formulas of a paragraph are on lines of their own; the core asks it too. `paragraph.rs` lays out the text, the room and the text.
+* The viewer tells the core which places are on the screen (`Session::drawings_at`), so that the formulas nearest to them are made first in a long paragraph.
+* All that asked for a drawing by its block now asks by `DrawnId`: selection, search, cursor, reload.
+* No blank row between the text and the room: `\frac{a}{b}` all but touches the line above it. For Andreas's look.
+
+**Verified** 2026-12-28 by the orchestrator: each diff read; `red` proven for all 6 red commits; full `ci` with `main` in it: 13,411 passed; five rounds, pinned to one CPU, of the tests it touches in core, tui and the binary.
+An opus review (35,000 odd texts, walks of the layout and the viewer against a fresh one, kitty in both themes) said "merge". Of eight wrong changes to the code five were not caught: tests were added for four, and the fifth showed a filter that was not needed, which is gone.
+Its measurements with thousands of formulas are the story many-formulas-stop-nothing.
+Read but not tried in the viewer: git marks, follow mode, far hits.
