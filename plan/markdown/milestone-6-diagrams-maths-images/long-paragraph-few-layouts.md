@@ -14,6 +14,15 @@ so that I can read on while they do.
   width is known without that; the first frame of 1 MB takes 381 ms in place of 490.
 * Text above and below the screen changes its height later and in larger steps; the place on the screen is held as today. A `j` onto a formula that was not yet
   handed over costs one layout.
+* **Decided by the orchestrator, 2026-12-28.** The study held formulas back in the core. That would break what many-formulas-stop-nothing proves, that the drawings kept are those made anew. So:
+  * The core gives all it has, as today. **The view holds back**: `area.drawings` are those known, `options.drawings` those laid out, as with an open block.
+  * It holds back by top-level block, and only in one that has more than 200 formulas in it. In a document of 60,000 formulas in blocks of their own nothing is held back:
+    each costs its own block only, and all at once would be one long turn.
+  * Only a formula that had no picture in the layout is held back. One whose picture is another or goes is laid out at once.
+  * Those of a block are handed over when one of them is on the screen; when those that wait are as many as those of the block laid out, and at least 200; when none of the
+    document is under way or to be started; and whenever the block is laid out for another reason (width, reload, marks, `view.join_lines`, a formula that opens or closes).
+  * New for it, hidden and not part of the command API: `Session::drawings_under_way(&Document) -> bool`, whether a job draws for the document or is to be started for it.
+  * What asks where a formula is (search, click, copy, `place_at`) goes by what is laid out: one that is held back is its source.
 * **Not here:** one paragraph of 1 MB still costs some 120 ms for a search into a formula and up to 190 while pictures come, since it is laid out whole. To do better, a
   paragraph would be cut in pieces as lines and tables are. Text with formulas only within its lines has no place to cut, and no real document has shown the need.
 
@@ -25,6 +34,8 @@ so that I can read on while they do.
 - [ ] The width of a paragraph's room is found with no layout of it, and is the same as before: a property.
 - [ ] With 2,000 formulas in one paragraph of 200 KB no turn takes longer than 50 ms, and nor does `n` into one of them (measured in a release build, and written here).
 - [ ] The text at the top of the screen does not move when formulas above it are handed over.
+- [ ] In a block with 200 formulas or fewer, and with any number of blocks, nothing is held back: the turns are those of today.
+- [ ] A picture that is another or goes is laid out in the same turn, also in a long paragraph.
 - [ ] What is shown in the end is the same as before: the walks pass.
 
 ## Execution notes

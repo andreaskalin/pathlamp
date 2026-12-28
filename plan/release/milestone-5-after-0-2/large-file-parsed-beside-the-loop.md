@@ -15,6 +15,8 @@ so that I can go back at once.
 * **To settle when it is adjusted:** whether the text is shown first here too, as source, and exchanged; what
   `doc.open` returns to a script (the contract gives the document; perhaps a job above some size, or the
   answer waits while the loop goes on); a reload, which parses again.
+* **Proposed 2026-12-28, waits for Andreas** (a contract): in the viewer the text is shown first and exchanged when it is parsed, as a large JSON file is; for a script `doc.open` answers when the document is ready, as now, while the loop goes on;
+  a reload keeps the old document on the screen until the new one is parsed.
 
 ## Acceptance criteria
 

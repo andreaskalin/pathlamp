@@ -1004,6 +1004,27 @@ impl Session {
         slot.map_or(0, Drawings::bitmaps_asked)
     }
 
+    /// How often the drawings of a document were made, by going through its
+    /// diagrams and formulas; [`drawings_anew`](Session::drawings_anew) is not
+    /// counted. For a test. Not part of the command API.
+    #[doc(hidden)]
+    pub fn drawings_made(&self) -> usize {
+        let slot = self.registry.state::<Drawings>();
+        slot.map_or(0, Drawings::made)
+    }
+
+    /// The drawings known of `document`, as
+    /// [`known_drawings`](Session::known_drawings) is to give them for the
+    /// width, the measure and the glyphs that the client asked with last, made
+    /// now from the document and the answers there are. It changes nothing.
+    /// For a test. Not part of the command API.
+    #[doc(hidden)]
+    pub fn drawings_anew(&self, document: &Document) -> pathlamp_layout::Drawings {
+        let wanted = Drawings::are_wanted(&self.registry);
+        let slot = self.registry.state::<Drawings>().filter(|_| wanted);
+        slot.map(|slot| slot.anew(document)).unwrap_or_default()
+    }
+
     /// Sets a hook that is called on the worker before each search runs,
     /// and before its pattern is compiled there. A test holds a search
     /// with it. Not part of the command API.

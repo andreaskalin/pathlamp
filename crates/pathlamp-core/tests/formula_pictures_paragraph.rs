@@ -248,7 +248,7 @@ fn those_of_a_paragraph_on_the_screen_are_drawn_first() {
     assert!(client.ask().0.is_empty());
     client.wait();
     client.ask();
-    let known: Vec<_> = client.known().into_keys().collect();
+    let known: Vec<_> = client.known().keys().cloned().collect();
     let expected = ["$$p$$", "$$q$$"].map(|tex| at(&client, "b151", tex));
     assert_eq!(known, expected);
 }

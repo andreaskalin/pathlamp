@@ -120,15 +120,18 @@ fn a_picture_that_comes_and_one_that_changes_are_shown_at_the_next_turn() {
     let view = &mut v.view;
     assert_eq!(rows(view)[..5], ["above", "", "$$x^2$$", "", "below"]);
     pictures.put_size(TEX, (10, 3));
+    pictures.size(view.session_mut());
     settle(view);
     let room = ["above", "", "", "", "", "", "below"];
     assert_eq!(rows(view)[..7], room, "its size");
     assert_eq!(pictures_on(view), []);
     pictures.put(TEX, (10, 3));
+    pictures.size(view.session_mut());
     settle(view);
     assert_eq!(rows(view)[..7], room);
     assert_eq!(pictures_on(view), [whole(TEX, (1, 3), (10, 3))]);
     pictures.put(TEX, (6, 1));
+    pictures.size(view.session_mut());
     settle(view);
     assert_eq!(rows(view)[..5], ["above", "", "", "", "below"]);
     assert_eq!(pictures_on(view), [whole(TEX, (1, 3), (6, 1))]);

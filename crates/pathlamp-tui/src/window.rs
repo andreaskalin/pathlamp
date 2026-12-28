@@ -97,6 +97,7 @@
 //! ([`DocView::lay_out`]); attaching a client gives the area its rows
 //! before it is laid out.
 
+use std::cmp::Ordering;
 use std::collections::HashSet;
 use std::ops::Range;
 
@@ -258,15 +259,30 @@ impl Kept {
 }
 
 /// The top-level blocks with another drawing in `now` than in `had`, or with
-/// one in them.
-fn drawn_otherwise<'a>(
+/// one in them. Both are gone through once, side by side.
+pub(crate) fn drawn_otherwise<'a>(
     had: &'a pathlamp_layout::Drawings,
     now: &'a pathlamp_layout::Drawings,
 ) -> HashSet<&'a str> {
-    let ids = had.keys().chain(now.keys());
-    ids.filter(|id| had.get(*id) != now.get(*id))
-        .filter_map(|id| id.block.split('.').next())
-        .collect()
+    let mut others = HashSet::new();
+    if had.is_same(now) {
+        return others;
+    }
+    let (mut had, mut now) = (had.iter().peekable(), now.iter().peekable());
+    loop {
+        let order = match (had.peek(), now.peek()) {
+            (Some((before, _)), Some((after, _))) => before.cmp(after),
+            (Some(_), None) => Ordering::Less,
+            (None, Some(_)) => Ordering::Greater,
+            (None, None) => return others,
+        };
+        let before = had.next_if(|_| order.is_le());
+        let after = now.next_if(|_| order.is_ge());
+        if before != after {
+            let id = before.or(after).map(|(id, _)| id);
+            others.extend(id.and_then(|id| id.block.split('.').next()));
+        }
+    }
 }
 
 /// The pieces that `measure` has of the blocks of `document` that are

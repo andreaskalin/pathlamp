@@ -2330,16 +2330,22 @@ impl ViewState {
     /// is open ([`crate::opened`]) stays its source.
     pub(crate) fn set_drawings(&mut self, drawings: pathlamp_layout::Drawings) {
         self.area.drawn_for = self.area.text_width;
-        if self.area.drawings == drawings {
+        if self.area.drawings.is_same(&drawings) {
             return;
         }
         let had = std::mem::replace(&mut self.area.drawings, drawings);
-        let area = &self.area;
-        let ids = had.keys().chain(area.drawings.keys());
-        if ids
-            .filter(|id| area.opened.has(id))
-            .any(|id| had.get(id) != area.drawings.get(id))
-        {
+        let area = &mut self.area;
+        let now = &area.drawings;
+        if had == *now {
+            // Made again as they were. The new ones are had from now on: they
+            // are the same at the next frame, which then compares none.
+            if area.options.drawings.is_same(&had) {
+                area.options.drawings = now.clone();
+            }
+            return;
+        }
+        let is_other = |id: &pathlamp_layout::DrawnId| had.get(id) != now.get(id);
+        if area.opened.ids().any(is_other) {
             self.forget_origin_rows();
         }
         let drawings = self.area.opened.closed(&self.area.drawings);

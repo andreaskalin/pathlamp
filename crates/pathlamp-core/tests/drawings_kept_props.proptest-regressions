@@ -1,0 +1,7 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc 9b321554021aeb5f24df9f2178ed63bf52c2c700b9a7118be959109b9f754c87 # shrinks to parts = [], other = [], steps = [Limit(0), Close([Part { form: 1, which: 0 }])]

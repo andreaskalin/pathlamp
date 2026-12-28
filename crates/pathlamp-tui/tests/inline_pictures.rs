@@ -247,17 +247,21 @@ fn a_picture_that_comes_and_one_that_changes_make_their_place() {
     let view = &mut v.view;
     assert_eq!(rows(view)[0], "so $x$ is");
     given.put_size(&in_line("x"), (5, 1));
+    given.size(view.session_mut());
     settle(view);
     assert_eq!(rows(view)[0], "so       is", "its size");
     assert_eq!(pictures_on(view), []);
     given.put(&in_line("x"), (5, 1));
+    given.size(view.session_mut());
     settle(view);
     assert_eq!(pictures_on(view), [all_of("x", (3, 1), 5)]);
     given.put(&in_line("x"), (2, 1));
+    given.size(view.session_mut());
     settle(view);
     assert_eq!(rows(view)[0], "so    is", "another");
     assert_eq!(pictures_on(view), [all_of("x", (3, 1), 2)]);
     given.put(&in_line("x"), (2, 2));
+    given.size(view.session_mut());
     settle(view);
     assert_eq!(rows(view)[0], "so $x$ is", "two rows are none of a line");
     assert_eq!(pictures_on(view), []);
@@ -283,6 +287,7 @@ fn pictures_that_come_leave_the_text_at_the_top_of_the_screen() {
         assert!(first.is_empty() || first.starts_with("line"), "{first:?}");
         for (tex, cols) in [("x", 20), ("z", 23), ("x", 1)] {
             given.put(&in_line(tex), (cols, 1));
+            given.size(view.session_mut());
             settle(view);
             let what = format!("{tex} of {cols}, the cursor mode {on}");
             assert_ne!(top(view), above, "{what}: the premise");
