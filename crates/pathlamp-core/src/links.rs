@@ -106,9 +106,11 @@ pub(crate) struct Links {
     store: Arc<Mutex<Store>>,
     /// The job last started for each document.
     running: HashMap<String, u64>,
-    /// The revision of each document a job was started for, and the
-    /// index it was started with.
+    /// The revision of each document its links were last asked for, and
+    /// the index there was then.
     asked: HashMap<String, (u64, Option<Weak<Index>>)>,
+    /// The documents whose last ask waits for the job that runs.
+    waiting: HashSet<String>,
     hold: Option<Hold>,
     /// Takes the woven documents the store lets go of, to free them
     /// off the main thread; unset, a thread of the store's own does.
@@ -337,9 +339,9 @@ impl Links {
         self.running.get(path).copied()
     }
 
-    /// Whether `doc.links` of the document at `path` may start a job
-    /// for its `revision` and the session's `index` of its project:
-    /// true once for each.
+    /// Whether this is the first `doc.links` of the document at `path`
+    /// for its `revision` and the session's `index` of its project: true
+    /// once for each.
     pub(crate) fn first_ask(
         &mut self,
         path: &str,
@@ -360,6 +362,17 @@ impl Links {
         })
     }
 
+    /// The ask for the document at `path` waits for the job that runs.
+    pub(crate) fn wait(&mut self, path: &str) {
+        self.waiting.insert(path.to_owned());
+    }
+
+    /// Whether an ask waited for the document at `path`; it no longer
+    /// does.
+    pub(crate) fn take_waiting(&mut self, path: &str) -> bool {
+        self.waiting.remove(path)
+    }
+
     /// The document at `path` was closed: drops what was found for it
     /// and forgets its job, whose number is returned for the caller to
     /// cancel it in [`Jobs`].
@@ -369,6 +382,7 @@ impl Links {
             drop_aside(&self.aside, woven);
         }
         self.asked.remove(path);
+        self.waiting.remove(path);
         self.running.remove(path)
     }
 

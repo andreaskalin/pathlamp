@@ -887,30 +887,36 @@ fn ensure_index(registry: &mut Registry, root: &Path) {
 /// read in the calling thread only where no loop would be held up, as
 /// [`symbols_named`] has it) and the definitions of the open `source`
 /// documents whose symbols are extracted.
-pub(super) fn known(context: &mut Context<'_, Open>, path: &str) -> Known {
+pub(super) fn known(registry: &mut Registry, path: &str) -> Known {
     let root = canonical_root(Path::new(path));
-    let documents: Vec<(String, u64)> = context
-        .state_mut()
-        .documents()
-        .iter()
+    let documents: Vec<(String, u64)> = registry
+        .state::<Open>()
+        .into_iter()
+        .flat_map(Open::documents)
         .filter(|document| document.kind == DocumentKind::Source)
         .map(|document| (document.path.clone(), document.revision))
         .collect();
-    let extracted = highlights(context);
+    let extracted = registry.state::<Highlights>();
     let mut open = HashSet::new();
     for (path, revision) in &documents {
         let wanted = |symbol: &Symbol| symbol.role == SymbolRole::Definition;
-        if let Some(symbols) = extracted.symbols_where(path, *revision, wanted) {
+        if let Some(symbols) =
+            extracted.and_then(|extracted| extracted.symbols_where(path, *revision, wanted))
+        {
             open.extend(symbols.into_iter().map(|symbol| symbol.name));
         }
     }
     // A registry without the symbol commands has no index.
-    let read_cache = context
-        .other_state::<Jobs>()
+    let read_cache = registry
+        .state::<Jobs>()
         .is_some_and(|jobs| !jobs.has_loop());
-    let threshold = long_line_threshold(context);
-    let index = context
-        .other_state::<Indexing>()
+    let threshold = registry
+        .state::<ConfigLoad>()
+        .map_or(ConfigLoad::DEFAULT_LONG_LINE_THRESHOLD, |config| {
+            config.long_line_threshold()
+        });
+    let index = registry
+        .state_mut::<Indexing>()
         .and_then(|slot| slot.index(&root, threshold, read_cache));
     Known { index, open }
 }
