@@ -607,7 +607,7 @@ impl DocView {
     /// now or not; `None` on a block that is never drawn.
     pub(crate) fn as_drawn(&self, row: usize) -> Option<DrawnRow> {
         let block = &self.layout.lines.get(self.cursor)?.block;
-        let of = pathlamp_core::drawable(self.shown.as_deref()?, block)?;
+        let of = pathlamp_core::drawable(self.shown.as_deref()?, block.as_str())?;
         Some(DrawnRow { row, of })
     }
 

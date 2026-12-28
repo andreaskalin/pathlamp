@@ -40,6 +40,7 @@ mod formulas;
 
 use std::cell::Cell;
 use std::collections::{BTreeMap, HashMap};
+use std::ops::Range;
 use std::sync::{Arc, OnceLock};
 
 use pathlamp_command::Registry;
@@ -48,6 +49,7 @@ use pathlamp_draw::{
 };
 use pathlamp_layout::{
     self as layout, BlockId, DrawnId, LayoutOptions, PictureSize, code_lines, code_rooms,
+    formulas_in_paragraph,
 };
 use pathlamp_model::{Block, BlockKind, Document, DocumentKind};
 use pathlamp_text::{AmbiguousWidth, WidthOptions};
@@ -133,9 +135,9 @@ struct Text {
 pub(crate) enum Wanted<'a> {
     /// What is known already.
     Known,
-    /// Also what has come since, with what is missing started: that of these
-    /// blocks, which are on the screen, first.
-    Started(&'a [BlockId]),
+    /// Also what has come since, with what is missing started: that of these,
+    /// which are on the screen, first ([`Formulas::screen`]).
+    Started(&'a [DrawnId]),
     /// The same, but no pictures: for a caller that shows text.
     StartedText,
 }
@@ -334,10 +336,10 @@ impl Drawings {
         self.formulas_look()?;
         let known = self.of.get(&document.path)?;
         let rooms = known.rooms.as_ref()?;
-        if known.revision != document.revision || id.span.is_some() {
+        if known.revision != document.revision {
             return None;
         }
-        known.formulas.bitmap(&rooms.cells, &id.block)
+        known.formulas.bitmap(&rooms.cells, id)
     }
 
     /// Gives no bitmap from now on, or again, for the tests: the sizes stay
@@ -357,19 +359,19 @@ impl Drawings {
         let (Some(given), Some(known)) = (&self.pictures, self.of.get(&document.path)) else {
             return;
         };
-        for (id, tex) in known.formulas.blocks() {
+        for (id, tex) in known.formulas.places() {
             if let Some(size) = given(tex) {
-                drawn.insert(id.clone().into(), layout::Drawing::Picture(size));
+                drawn.insert(id.clone(), layout::Drawing::Picture(size));
             }
         }
     }
 
-    /// Whether it is known that the block `id` of `document` cannot be drawn,
-    /// however wide: every formula is one while there are no pictures.
-    pub(crate) fn cannot_be_drawn(&self, document: &Document, id: &str) -> bool {
+    /// Whether it is known that `id` of `document` cannot be drawn, however
+    /// wide: so it is with every formula while there are no pictures.
+    pub(crate) fn cannot_be_drawn(&self, document: &Document, id: &DrawnId) -> bool {
         let known = self.of.get(&document.path);
         let known = known.filter(|known| known.revision == document.revision);
-        if let Some(BlockKind::Math { tex, .. }) = find(&document.blocks, id).map(|b| &b.kind) {
+        if let Some(tex) = tex_of(document, id) {
             return match &self.pictures {
                 Some(given) => given(tex).is_none(),
                 None => {
@@ -379,7 +381,7 @@ impl Drawings {
             };
         }
         known.is_some_and(|known| {
-            let block = known.blocks.iter().find(|(of, _)| of == id);
+            let block = known.blocks.iter().find(|(of, _)| *of == id.block);
             let mut answers = block
                 .into_iter()
                 .flat_map(|(_, at)| &known.texts[*at].answers);
@@ -495,12 +497,14 @@ impl Drawings {
         &mut self,
         document: &Document,
         missing: Missing,
-        on_screen: &[BlockId],
+        on_screen: &[DrawnId],
         look: Option<PictureLook>,
         jobs: &mut Jobs,
     ) -> bool {
         let (mut texts, formulas) = (missing.diagrams, missing.formulas);
-        texts.sort_by_key(|(id, ..)| !on_screen.contains(id));
+        let whole = on_screen.iter().filter(|id| id.span.is_none());
+        let whole: Vec<&BlockId> = whole.map(|id| &id.block).collect();
+        texts.sort_by_key(|(id, ..)| !whole.contains(&id));
         let begin = self.begin();
         // The slot's own and the one just taken are no thread's.
         let under_way = Arc::strong_count(&self.threads) - 2;
@@ -566,9 +570,12 @@ impl Diagrams {
     /// The diagrams of `document`, of which nothing is known.
     fn of(document: &Document) -> Diagrams {
         let (mut found, mut formulas) = (Vec::new(), Vec::new());
-        drawables_in(&document.blocks, &mut |block| match &block.kind {
-            BlockKind::Math { tex, .. } => formulas.push((block.id.clone(), tex.as_str())),
-            _ => found.push(block),
+        let text = document.text.text();
+        each_block(&document.blocks, &mut |block| match &block.kind {
+            BlockKind::Math { tex, .. } => formulas.push((block.id.as_str().into(), tex.as_str())),
+            BlockKind::Paragraph => formulas.extend(formulas_with_tex(text, block, 0..usize::MAX)),
+            _ if is_diagram(block) => found.push(block),
+            _ => {}
         });
         let mut places: HashMap<Arc<str>, usize> = HashMap::new();
         let mut texts: Vec<Text> = Vec::new();
@@ -644,7 +651,9 @@ impl Diagrams {
         };
         let mut ids: Vec<BlockId> = self.blocks.iter().map(|(id, _)| id.clone()).collect();
         if formulas {
-            ids.extend(self.formulas.blocks().map(|(id, _)| id.clone()));
+            ids.extend(self.formulas.places().map(|(id, _)| id.block.clone()));
+            // The formulas of a paragraph have one room.
+            ids.dedup();
         }
         self.rooms = Some(Rooms {
             formulas,
@@ -828,42 +837,92 @@ pub(crate) fn is_diagram(block: &Block) -> bool {
     matches!(&block.kind, BlockKind::Code { lang: Some(lang), .. } if lang == LANGUAGE)
 }
 
-/// The kinds of blocks that a client may show as a drawing.
+/// The kinds of what a client may show as a drawing.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Drawable {
     /// A code block in the language `mermaid`.
     Diagram,
-    /// A formula that is a block, in a fence or not. It has a drawing only
-    /// where there are pictures.
+    /// A formula that is a block, in a fence or not, or that is on lines of
+    /// its own in a paragraph. It has a drawing only where there are pictures.
     Formula,
 }
 
-impl Drawable {
-    fn of(block: &Block) -> Option<Drawable> {
-        match block.kind {
-            BlockKind::Math { .. } => Some(Drawable::Formula),
-            _ => is_diagram(block).then_some(Drawable::Diagram),
-        }
-    }
-}
-
-/// What the block `id` of `document` is as a drawing, for a client; `None`
-/// for a block that is never drawn. Whether there is a drawing of it is
+/// What `id` of `document` is as a drawing, for a client; `None` for what is
+/// never drawn. Whether there is a drawing of it is
 /// [`Session::cannot_be_drawn`](crate::Session::cannot_be_drawn)'s to say.
 /// Not part of the command API.
 #[doc(hidden)]
-pub fn drawable(document: &Document, id: &str) -> Option<Drawable> {
-    Drawable::of(find(&document.blocks, id)?)
+pub fn drawable(document: &Document, id: impl Into<DrawnId>) -> Option<Drawable> {
+    let id = id.into();
+    if tex_of(document, &id).is_some() {
+        return Some(Drawable::Formula);
+    }
+    let block = find(&document.blocks, &id.block).filter(|_| id.span.is_none())?;
+    is_diagram(block).then_some(Drawable::Diagram)
 }
 
-/// Hands the blocks among `blocks` that may be drawn, at any depth, to
-/// `found`, in order.
-fn drawables_in<'a>(blocks: &'a [Block], found: &mut impl FnMut(&'a Block)) {
-    for block in blocks {
-        if Drawable::of(block).is_some() {
-            found(block);
+/// All that has a byte in `within` of `document` and is something to draw
+/// ([`drawable`]), in order, with the source of each: blocks, at any depth, and
+/// formulas in paragraphs. Not part of the command API.
+#[doc(hidden)]
+pub fn drawables(document: &Document, within: Range<usize>) -> Vec<(DrawnId, Range<usize>)> {
+    fn of(
+        text: &str,
+        blocks: &[Block],
+        within: &Range<usize>,
+        found: &mut Vec<(DrawnId, Range<usize>)>,
+    ) {
+        let first = blocks.partition_point(|block| block.source.end.offset <= within.start);
+        let there = blocks[first..].iter();
+        for block in there.take_while(|block| block.source.start.offset < within.end) {
+            if block.kind == BlockKind::Paragraph {
+                let formulas = formulas_in_paragraph(text, block, within.clone());
+                found.extend(formulas.map(|(id, span)| {
+                    let source = span.source.start.offset..span.source.end.offset;
+                    (id, source)
+                }));
+            } else if is_diagram(block) || matches!(block.kind, BlockKind::Math { .. }) {
+                let source = block.source.start.offset..block.source.end.offset;
+                found.push((block.id.as_str().into(), source));
+            }
+            of(text, &block.children, within, found);
         }
-        drawables_in(&block.children, found);
+    }
+    let mut found = Vec::new();
+    of(document.text.text(), &document.blocks, &within, &mut found);
+    found
+}
+
+/// The TeX of `id` of `document`, if it is a formula that may have a picture.
+fn tex_of<'a>(document: &'a Document, id: &DrawnId) -> Option<&'a str> {
+    let block = find(&document.blocks, &id.block)?;
+    let Some(place) = id.span else {
+        return match &block.kind {
+            BlockKind::Math { tex, .. } => Some(tex),
+            _ => None,
+        };
+    };
+    let at = block.source.start.offset + place;
+    let mut there = formulas_with_tex(document.text.text(), block, at..at + 1);
+    there.find(|(of, _)| of == id).map(|(_, tex)| tex)
+}
+
+/// The formulas of the paragraph `block` that may have a picture and have a byte
+/// in `within` of the document's `text`, in order, each with its TeX.
+fn formulas_with_tex<'a>(
+    text: &'a str,
+    block: &'a Block,
+    within: Range<usize>,
+) -> impl Iterator<Item = (DrawnId, &'a str)> {
+    let found = formulas_in_paragraph(text, block, within);
+    found.filter_map(|(id, span)| Some((id, span.tex.as_deref()?)))
+}
+
+/// Hands each of `blocks`, at any depth, to `found`, in order.
+fn each_block<'a>(blocks: &'a [Block], found: &mut impl FnMut(&'a Block)) {
+    for block in blocks {
+        found(block);
+        each_block(&block.children, found);
     }
 }
 
@@ -1248,6 +1307,53 @@ mod tests {
             blue: 0,
         },
     };
+
+    /// Blocks at any depth and formulas in paragraphs, those with a byte in the
+    /// range alone; and each is a drawable by its id.
+    #[test]
+    fn what_may_be_drawn_is_found_by_where_it_is() {
+        let text = "a\n$$x$$\nb $$n$$\n\n> ```mermaid\n> graph\n> ```\n>\n> c\n> $$y$$\n\n$$z$$\n";
+        let (_, document, _dir) = opened(text);
+        let place = |written: &str| {
+            let start = text.find(written).unwrap();
+            start..start + written.len()
+        };
+        let sources = |within: Range<usize>| -> Vec<_> {
+            let found = drawables(&document, within).into_iter();
+            found.map(|(id, source)| (id.block, source)).collect()
+        };
+        let all = [
+            ("b1", place("$$x$$")),
+            ("b2.1", place("```mermaid\n> graph\n> ```")),
+            ("b2.2", place("$$y$$")),
+            ("b3", place("$$z$$")),
+        ]
+        .map(|(id, source)| (id.to_owned(), source));
+        assert_eq!(sources(0..usize::MAX), all);
+        for one in &all {
+            for at in one.1.clone() {
+                assert_eq!(sources(at..at + 1), std::slice::from_ref(one));
+            }
+            assert_eq!(sources(one.1.end..one.1.end + 1), []);
+        }
+        assert_eq!(sources(place("graph\n> ```\n>\n> c\n> $")), all[1..3]);
+        assert_eq!(sources(place("$$n$$")), []);
+        for (id, _) in drawables(&document, 0..usize::MAX) {
+            let diagram = id.block == "b2.1";
+            let kind = if diagram {
+                Drawable::Diagram
+            } else {
+                Drawable::Formula
+            };
+            assert_eq!(drawable(&document, id.clone()), Some(kind), "{id:?}");
+            let beside = DrawnId {
+                span: Some(id.span.unwrap_or(0) + 1),
+                ..id
+            };
+            assert_eq!(drawable(&document, beside), None);
+        }
+        assert_eq!(drawable(&document, "b1"), None, "the paragraph");
+    }
 
     /// Where the rooms of `document` are: another place when they are measured
     /// again.

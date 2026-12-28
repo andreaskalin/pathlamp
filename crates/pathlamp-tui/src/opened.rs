@@ -251,7 +251,7 @@ impl Reload<'_> {
             .filter_map(|at| block_at(self.new, self.places.character(source.start + at)?))
             .find(|(id, source)| {
                 let now = &is[source.clone()];
-                let same_kind = || kind.is_some() && pathlamp_core::drawable(self.new, id) == kind;
+                let same_kind = || kind.is_some() && pathlamp_core::drawable(self.new, *id) == kind;
                 (now == text || !known(now)) && same_kind()
             })
             .map(|(id, _)| id.to_owned())
@@ -603,7 +603,7 @@ mod tests {
         let (old, new) = (parsed(&text), parsed(&format!("above\n\n{text}")));
         let ids = |document: &Document| -> Vec<BlockId> {
             let of = leaves(document).into_iter();
-            of.filter(|(id, _)| pathlamp_core::drawable(document, id).is_some())
+            of.filter(|(id, _)| pathlamp_core::drawable(document, id.as_str()).is_some())
                 .map(|(id, _)| id.clone())
                 .collect()
         };
