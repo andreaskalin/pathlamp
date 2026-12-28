@@ -353,7 +353,9 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              large document's plan is made by a job (`doc.format`): `reason` \
              is `pending`, `job` is its id, the view shows the file as \
              written, and switches on the place it showed when the job is \
-             done. A document with a line longer than `format.max_line` \
+             done; a job that is cancelled or fails leaves it as written, \
+             with `enabled` false, and is not started again by itself. \
+             A document with a line longer than `format.max_line` \
              has `reason` `too_long`. A markdown document (`kind` \
              `markdown`) is shown rendered with `enabled` true, as it \
              opens, or as it is written with false: one source line to a \
