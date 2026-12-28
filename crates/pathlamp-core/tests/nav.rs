@@ -495,6 +495,27 @@ fn history_follows_back_and_keeps_the_entries_ahead() {
     assert_eq!(history["entries"].as_array().unwrap().len(), 2);
 }
 
+/// The current entry is what a move would record: the cursor and the view.
+#[test]
+fn history_gives_the_current_entry_where_the_reader_is() {
+    let mut session = Session::new();
+    goto(&mut session, A, 1);
+    goto(&mut session, B, 2);
+    call(
+        &mut session,
+        "nav.update",
+        json!({"line": 3, "top_line": 2}),
+    );
+    let before = history(&mut session);
+    assert_eq!(
+        before["entries"][1]["location"],
+        session_location(&mut session)
+    );
+    assert_eq!(before["entries"][1]["location"]["pos"]["line"], 3);
+    call(&mut session, "nav.back", json!({}));
+    assert_eq!(history(&mut session)["entries"], before["entries"]);
+}
+
 #[test]
 fn history_is_empty_with_nothing_open() {
     let mut session = Session::new();
