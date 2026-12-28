@@ -8,15 +8,17 @@
 //! the cursor then starts on the current entry. A reload of a file not
 //! shown moves the lines of its entries but not the generation: the
 //! lines are read again then ([`crate::reload::refresh`]), the cursor
-//! left where it is. After a pick the pane
-//! stays open, as the directory pane does, and focus goes back to the
+//! left where it is. The current entry's line is the cursor's, which moves
+//! with neither: that row alone follows it ([`refresh`]). After a pick the
+//! pane stays open, as the directory pane does, and focus goes back to the
 //! document.
 
+use pathlamp_core::Session;
 use ratatui::buffer::Buffer;
 use serde_json::Value;
 
 use crate::pane_rows::{self, Fold, Look, Row as PaneRow};
-use crate::view::ViewState;
+use crate::view::{ViewState, view_state};
 
 /// The pane's name.
 pub(crate) const NAME: &str = "history";
@@ -167,6 +169,20 @@ impl History {
     pub(crate) fn set_cursor(&mut self, index: usize) -> usize {
         self.cursor = index.min(self.rows.len().saturating_sub(1));
         self.cursor
+    }
+}
+
+/// Gives the row of the current entry the line the session has for it now.
+/// Called whenever the session was told where the view is, so it reads that
+/// entry and not the list.
+pub(crate) fn refresh(session: &mut Session) {
+    if !view_state(session).panes.is_open(NAME) {
+        return;
+    }
+    let line = session.current_history_entry().map(|entry| entry.pos.line);
+    let history = &mut view_state(session).history;
+    if let Some((line, row)) = line.zip(history.rows.get_mut(history.current)) {
+        row.line = line as u64;
     }
 }
 

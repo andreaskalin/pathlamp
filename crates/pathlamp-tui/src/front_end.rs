@@ -455,10 +455,11 @@ fn sync_contexts(session: &mut Session) {
 }
 
 /// What a view that moved, and nothing else, owes: the session is told
-/// where it is, and the breadcrumbs are those of its line. Nothing when it
-/// stands where it was.
+/// where it is, and the breadcrumbs and the current row of the history pane
+/// are those of its line. Nothing when it stands where it was.
 fn tell_place(session: &mut Session) {
     report_view(session);
+    crate::history::refresh(session);
     crate::breadcrumbs::refresh(session);
 }
 

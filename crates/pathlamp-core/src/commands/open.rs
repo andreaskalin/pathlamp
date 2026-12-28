@@ -1036,7 +1036,21 @@ impl Open {
     /// current location, or the one it was brought from
     /// ([`show_kept`](Open::show_kept)).
     pub(crate) fn leaving(&self) -> Option<Location> {
-        self.brought_from.as_ref().or(self.location()).cloned()
+        self.to_leave().cloned()
+    }
+
+    fn to_leave(&self) -> Option<&Location> {
+        self.brought_from.as_ref().or(self.location())
+    }
+
+    /// The history entry the session is at, as a step from here would
+    /// record it: with the cursor and the view of now. The one recorded
+    /// while the session is in another file, as after its document was
+    /// closed.
+    pub(crate) fn current_entry(&self) -> Option<&Location> {
+        let recorded = self.history.current()?;
+        let here = self.to_leave().filter(|here| here.path == recorded.path);
+        Some(here.unwrap_or(recorded))
     }
 
     /// What the client reports (`nav.update`): sets the cursor and the

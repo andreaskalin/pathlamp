@@ -867,7 +867,7 @@ Result: object {anchor, path, pos, view}
 
 Layer: session · Stability: unstable
 
-Lists the whole history, the oldest entry first, the current entry included: `entries`, each with its `index` and `location`, and `index`, the entry the session is at. When a file that changed while it was closed is opened again, its entries are kept within its text: a line past the end becomes the last line. An entry in a directory stays as it was recorded, also when a filter or a collapsed folder leaves the listing without that line.
+Lists the whole history, the oldest entry first, the current entry included: `entries`, each with its `index` and `location`, and `index`, the entry the session is at. That entry says where the cursor and the view are now, the others where they were when the entry was left. When a file that changed while it was closed is opened again, its entries are kept within its text: a line past the end becomes the last line. An entry in a directory stays as it was recorded, also when a filter or a collapsed folder leaves the listing without that line; the current one until the cursor is moved.
 
 No parameters.
 
