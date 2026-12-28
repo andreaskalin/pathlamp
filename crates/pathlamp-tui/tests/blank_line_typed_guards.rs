@@ -108,8 +108,9 @@ fn a_click_leaves_the_cursor_on_the_row_it_is_on() {
             }
             // The screen's rows are from 1, the first is the breadcrumbs.
             click(&mut view, 1, clicked + 2);
-            // The rule under the table's header gives the header.
-            let row = if clicked == 15 { 14 } else { clicked };
+            // The rule under the table's header has no character, so there the
+            // column cursor is on the header.
+            let row = if mode && clicked == 15 { 14 } else { clicked };
             assert_eq!(at(&mut view).row, usize::from(row), "row {clicked} {mode}");
         }
     }

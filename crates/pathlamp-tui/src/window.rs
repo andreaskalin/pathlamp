@@ -1652,17 +1652,6 @@ pub(crate) fn drawing_rows(layout: &Layout, at: usize) -> Option<Range<usize>> {
         .then_some(rows)
 }
 
-/// The line that shows source `offset` in the table row that line `at` of
-/// `layout` is of, as the position map has it; `None` when no line of the row
-/// does, or `at` is of no table.
-pub(crate) fn drawn_in_table_row(layout: &Layout, at: usize, offset: usize) -> Option<usize> {
-    let row = layout.lines.get(at)?;
-    row.row?;
-    let drawn = layout.map.to_cell(offset)?.line;
-    let line = layout.lines.get(drawn)?;
-    (line.row == row.row && line.block == row.block).then_some(drawn)
-}
-
 #[cfg(test)]
 mod tests {
     use std::sync::Arc;

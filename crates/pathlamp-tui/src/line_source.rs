@@ -32,7 +32,7 @@ use pathlamp_layout::{Layout, Line};
 use crate::motion::{first_layout_line, last_layout_line, shows_line, shows_source};
 use crate::selection::Source;
 use crate::view::DocView;
-use crate::window::{drawing_rows, drawn_in_table_row};
+use crate::window::drawing_rows;
 
 /// What a layout line shows of the source.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -171,41 +171,108 @@ impl Lines<'_> {
         start..end
     }
 
-    /// The source of which the text is on line `index` of a table row
-    /// ([`Self::holds`]), in order: a piece of each cell, with what draws
-    /// nothing before a character, and on the row's last line what does after
-    /// all of them.
-    pub(crate) fn pieces_of_record(&self, index: usize) -> Vec<Range<usize>> {
+    /// The line of the table row that line `index` is of that shows source
+    /// `offset`: the one that draws it, and for what draws nothing the one of
+    /// the text it is of ([`shares`]), or the row's first. `None` for an offset
+    /// that is not of the row ([`Self::record_text`]), and when `index` is of
+    /// no table.
+    pub(crate) fn shown_in_row(&self, index: usize, offset: usize) -> Option<usize> {
+        let row = table_row_lines(self.layout, index)?;
         let map = &self.layout.map;
-        let shown = |offset| map.to_source(map.to_cell(offset)?);
-        let mut pieces: Vec<Range<usize>> = Vec::new();
-        for unit in map.sources(index, 0..usize::MAX) {
-            let from = pieces.last().map_or(0, |last| last.end);
-            let before = (from..unit.start).rev();
-            // Markup, or a blank where the line above was wrapped.
-            let hidden = before.take_while(|&at| {
-                shown(at) == Some(unit.start)
-                    && drawn_in_table_row(self.layout, index, at) == Some(index)
-            });
-            let start = unit.start - hidden.count();
-            match pieces.last_mut() {
-                Some(last) if last.end == start => last.end = unit.end,
-                _ => pieces.push(start..unit.end),
-            }
+        let next = map.to_cell(offset)?;
+        let next = map.to_source(next).map(|start| (start, next.line));
+        if let Some((_, line)) = next.filter(|&(start, _)| start <= offset) {
+            return row.contains(&line).then_some(line);
         }
-        if Some(index) == self.last_of_record(index) {
-            let end = self.layout.lines[index].source.end.offset;
-            let after = (0..end)
-                .rev()
-                .take_while(|&at| shown(at).is_none_or(|shown| shown >= end));
-            pieces.push(end - after.count()..end);
+        let record = self.record_text(row.start)?;
+        if !(record.start..=record.end).contains(&offset) {
+            return None;
+        }
+        let of_row = |line| row.contains(&line);
+        let before = map.last_drawn(offset).filter(|(line, _)| of_row(*line));
+        let after = next.filter(|(_, line)| of_row(*line));
+        let start = before.as_ref().map_or(record.start, |(_, text)| text.end);
+        let gap = start..after.map_or(record.end, |(start, _)| start);
+        let of_none = shares(
+            self.source.text(),
+            gap.clone(),
+            self.view.delimited,
+            after.is_some(),
+        );
+        let line = if offset < of_none.start || of_none.start == gap.end {
+            before.map(|(line, _)| line)
+        } else if offset < of_none.end {
+            None
+        } else {
+            after.map(|(_, line)| line)
+        };
+        Some(line.unwrap_or(row.start))
+    }
+
+    /// The source lines that the table row that starts on line `first` is on,
+    /// to the end of their text, and the empty ones above them, which have no
+    /// row of their own.
+    fn record_text(&self, first: usize) -> Option<Range<usize>> {
+        let row = &self.layout.lines[first].source;
+        let (start, end) = if row.start.offset == row.end.offset {
+            let line = self.shows(first)?.line;
+            (line, line)
+        } else {
+            (row.start.line, row.end.line)
+        };
+        let start = self.source.line_text(start)?.start;
+        let above = self.source.text()[..start].trim_end_matches(['\r', '\n']);
+        let start = match above.len() {
+            0 => 0,
+            above => self.source.line_end(self.source.line_at(above))?,
+        };
+        Some(start..self.source.line_text(end)?.end)
+    }
+
+    /// The source that is on line `index` of a table row ([`Self::holds`]), in
+    /// order: a piece of each cell, with what draws nothing and is of its text
+    /// ([`shares`]), and on the row's first line what is of no text.
+    pub(crate) fn pieces_of_record(&self, index: usize) -> Vec<Range<usize>> {
+        let Some(row) = table_row_lines(self.layout, index) else {
+            return Vec::new();
+        };
+        let Some(record) = self.record_text(row.start) else {
+            return Vec::new();
+        };
+        let units = |line| {
+            let units = self.layout.map.sources(line, 0..usize::MAX);
+            units.map(move |unit| (unit.start, unit.end, line))
+        };
+        let mut units: Vec<_> = row.clone().flat_map(units).collect();
+        units.sort_unstable();
+        let mut pieces: Vec<Range<usize>> = Vec::new();
+        let mut add = |piece: Range<usize>, line: usize| {
+            if line != index || piece.is_empty() {
+                return;
+            }
+            match pieces.last_mut() {
+                Some(last) if last.end == piece.start => last.end = piece.end,
+                _ => pieces.push(piece),
+            }
+        };
+        let (mut at, mut before) = (record.start, row.start);
+        let end = (record.end, record.end, row.start);
+        for (n, &(start, end, line)) in units.iter().chain([&end]).enumerate() {
+            if at < start {
+                let followed = n < units.len();
+                let of_none = shares(self.source.text(), at..start, self.view.delimited, followed);
+                add(at..of_none.start, before);
+                add(of_none.clone(), row.start);
+                add(of_none.end..start, line);
+            }
+            add(start.max(at)..end.max(at), line);
+            (at, before) = (end.max(at), line);
         }
         pieces
     }
 
-    /// Whether the text at source `offset` is on line `index`. Of a table row
-    /// that is the line that draws it, or the last for what draws nothing after
-    /// the row's text (the quote that ends a field).
+    /// Whether the text at source `offset` is on line `index`: of a table row,
+    /// the line of [`Self::shown_in_row`].
     pub(crate) fn holds(&self, index: usize, offset: usize) -> bool {
         let Some((line, shown)) = self.layout.lines.get(index).zip(self.shows(index)) else {
             return false;
@@ -213,12 +280,7 @@ impl Lines<'_> {
         if !of_record(line) {
             return (shown.bytes.start..=shown.bytes.end).contains(&offset);
         }
-        let end = shown.bytes.end.max(line.source.end.offset);
-        offset <= end
-            && match drawn_in_table_row(self.layout, index, offset) {
-                Some(drawn) => drawn == index,
-                None => offset >= shown.bytes.start && Some(index) == self.last_of_record(index),
-            }
+        self.shown_in_row(index, offset) == Some(index)
     }
 
     /// Whether source line `line` starts on layout line `index`, or that starts
@@ -261,13 +323,6 @@ impl Lines<'_> {
     pub(crate) fn is_rule(&self, index: usize) -> bool {
         let line = self.layout.lines.get(index);
         line.is_some_and(|line| line.row.is_some() && !of_record(line))
-    }
-
-    /// The last line of the table row that line `index` is of.
-    fn last_of_record(&self, index: usize) -> Option<usize> {
-        let rows = table_row_lines(self.layout, index)?;
-        let rule = rows.end - 1;
-        Some(rule - usize::from(!of_record(&self.layout.lines[rule]) && rule > index))
     }
 
     /// The lines of the table that line `index` is of, the rule among them.
@@ -324,9 +379,8 @@ impl Lines<'_> {
 
     /// The line that holds source offset `offset`, which is on source line
     /// `line`: the last that starts at or before the offset and on or before
-    /// the line, but in a table row the one that draws the character there. An
-    /// offset that draws nothing is on the line with the row's next text, or on
-    /// its last. Of the rows of a drawing, which all show the same source, it
+    /// the line, but in a table row the one that shows the character there
+    /// ([`Self::shown_in_row`]). Of the rows of a drawing, which all show the same source, it
     /// is the first. `None` when the line found ends before `line`, or `line`
     /// is blank and has no row.
     pub(crate) fn showing(&self, line: usize, offset: usize) -> Option<usize> {
@@ -339,6 +393,10 @@ impl Lines<'_> {
             };
             let after = partition_point(table.start..held + 1, starts);
             held = after.saturating_sub(1).max(table.start);
+            // The text of a row whose first cell has none starts further on.
+            if table.contains(&after) && self.start(after) == line {
+                held = after;
+            }
         }
         let ends = self.layout.lines[held].source.end.line;
         if ends.max(self.start(held)) < line || self.is_beside_blank(held, line) {
@@ -347,7 +405,7 @@ impl Lines<'_> {
         if let Some(rows) = drawing_rows(self.layout, held) {
             return Some(rows.start);
         }
-        Some(drawn_in_table_row(self.layout, held, offset).unwrap_or(held))
+        Some(self.shown_in_row(held, offset).unwrap_or(held))
     }
 
     /// How many lines just above line `index` show the same source from its
@@ -360,8 +418,8 @@ impl Lines<'_> {
     }
 
     /// The first line that shows source line `line`, as [`first_layout_line`]
-    /// finds it, but in a table the line of the row that draws its start, the
-    /// row's last when none does.
+    /// finds it, but in a table the line of the row that shows its start
+    /// ([`Self::shown_in_row`]).
     pub(crate) fn first_showing(&self, line: usize) -> usize {
         let found = first_layout_line(self.layout, line);
         let Some(table) = self.table_lines(found) else {
@@ -373,8 +431,8 @@ impl Lines<'_> {
             && shows_source(self.layout, found, row)
         {
             let start = self.source.line_text(line).map(|text| text.start);
-            let drawn = start.and_then(|at| drawn_in_table_row(self.layout, found, at));
-            return drawn.or(self.last_of_record(found)).unwrap_or(found);
+            let shown = start.and_then(|at| self.shown_in_row(found, at));
+            return shown.unwrap_or(found);
         }
         // No line has text of it: a record with empty cells, or the rule. Of a
         // header with empty cells it is the row itself, not the rule under it.
@@ -403,6 +461,30 @@ impl Lines<'_> {
                 .take_while(shows)
                 .count()
     }
+}
+
+/// Of the source `gap` between two texts of a table row, which draws nothing,
+/// what is of neither. Before it is what is of the text before the gap: the
+/// markup that ends it, and all else up to the end of its cell, the bar or the
+/// comma there included. After it is what is of the text after the gap, if one
+/// of the row is `followed`: the markup that opens it, with no blank between.
+/// What is of neither is in a cell before its text, or in one without.
+fn shares(text: &str, gap: Range<usize>, delimited: bool, followed: bool) -> Range<usize> {
+    let ends_cell = |&(at, c): &(usize, char)| match delimited {
+        true => matches!(c, ',' | '\t'),
+        false => c == '|' && !text[..at].ends_with('\\'),
+    };
+    let past = |(at, c): (usize, char)| at + c.len_utf8();
+    let mut hidden = text[gap.clone()]
+        .char_indices()
+        .map(|(at, c)| (gap.start + at, c));
+    let after = if followed {
+        let apart = |c: &(usize, char)| c.1.is_whitespace() || ends_cell(c);
+        hidden.clone().rev().find(apart).map_or(gap.start, past)
+    } else {
+        gap.end
+    };
+    hidden.find(ends_cell).map_or(after, past)..after
 }
 
 /// Whether `line` is of a table row, and not the rule under the header, which
@@ -478,8 +560,101 @@ pub(crate) fn partition_point(among: Range<usize>, before: impl Fn(usize) -> boo
 
 #[cfg(test)]
 mod tests {
-    use super::{partition_point, run_around};
+    use pathlamp_core::Session;
+    use pathlamp_layout::Glyphs;
+    use serde_json::json;
+
+    use super::{partition_point, run_around, shares};
     use crate::selection::Source;
+    use crate::view::{Size, ViewState};
+
+    /// Every place of a table row is on one line of it, and in the pieces of
+    /// that line only.
+    #[test]
+    fn the_pieces_of_a_row_are_the_places_its_lines_hold() {
+        let wide = "one two three [four five](a\\|b \"c d\") **six** seven `eight` nine";
+        let markdown = format!(
+            "text\n\n\n| {wide} | b | {wide} |  |\n|--|--|--|--|\n|  | {wide} |  | [x](y) |\n\
+             |  |  |  |  |\n| **a** | b | c | {wide} |\n"
+        );
+        let field = "\"one two  three\n\nfour, five \"\"six\"\" seven\t eight nine\n\"";
+        let csv = format!("a,b,c\n\n\n{field},,{field}\n,{field},\"\"\n,,\nx,,\n");
+        for (name, text) in [("doc.md", markdown), ("doc.csv", csv)] {
+            let dir = tempfile::tempdir().unwrap();
+            let path = dir.path().join(name);
+            std::fs::write(&path, &text).unwrap();
+            let mut session = Session::with_extensions(&[crate::register]);
+            let parsed = session.dispatch("doc.parse", json!({ "path": path }));
+            let view = session.state_mut::<ViewState>().unwrap();
+            view.attach(Size {
+                width: 50,
+                height: 60,
+            });
+            view.open(parsed.unwrap(), Glyphs::Unicode).unwrap();
+            let lines = view.area().lines().unwrap();
+            let mut tall = 0;
+            let of_record = (0..lines.layout.lines.len()).filter(|&at| lines.is_of_record(at));
+            for index in of_record {
+                let pieces = lines.pieces_of_record(index);
+                tall += usize::from(!pieces.is_empty());
+                for at in 0..text.trim_end().len() {
+                    // The end of a line is where a range on it may end.
+                    if !text.is_char_boundary(at) || text[at..].starts_with('\n') {
+                        continue;
+                    }
+                    let within = pieces.iter().any(|piece| piece.contains(&at));
+                    let rest = &text[at..];
+                    assert_eq!(within, lines.holds(index, at), "{name} {index} {rest:?}");
+                }
+            }
+            assert!(tall > 10, "{name}: {tall} lines with text");
+        }
+    }
+
+    /// `text` has a gap between `<` and `>`: which part of it is of neither.
+    fn of_neither(text: &str, delimited: bool, followed: bool) -> String {
+        let gap = text.find('<').unwrap()..text.find('>').unwrap() - 1;
+        let text = text.replace(['<', '>'], "");
+        let part = shares(&text, gap.clone(), delimited, followed);
+        assert!(gap.start <= part.start && part.end <= gap.end, "{part:?}");
+        format!("{}[{}]", &text[gap.start..part.start], &text[part.clone()])
+            + &text[part.end..gap.end]
+    }
+
+    #[test]
+    fn what_draws_nothing_is_of_the_text_before_it_or_opens_the_next() {
+        for (text, parts) in [
+            ("lnk<](zurl) >next", "](zurl) []"),
+            ("a< **>b", " []**"),
+            ("a<** [>b", "** []["),
+            ("a<**>b", "[]**"),
+            // A cell ends with its bar.
+            ("a<) | **>b", ") |[ ]**"),
+            ("a< | | **>b", " |[ | ]**"),
+            ("a<](x\\|y) | >b", "](x\\|y) |[ ]"),
+            ("a\\<|y >b", "|y []"),
+        ] {
+            assert_eq!(of_neither(text, false, true), parts, "{text}");
+        }
+        // Nothing drawn after it in the row.
+        assert_eq!(of_neither("a<](zurl) |>", false, false), "](zurl) |[]");
+        assert_eq!(of_neither("a<** | |>", false, false), "** |[ |]");
+        assert_eq!(of_neither("a<`>", false, false), "`[]");
+    }
+
+    #[test]
+    fn a_field_ends_with_its_comma_or_tab() {
+        for (text, parts) in [
+            ("a<\",\">b", "\",[]\""),
+            ("a<,,>b", ",[,]"),
+            ("a<\t\t>b", "\t[\t]"),
+            // Blanks where a field was wrapped, and a bar is a character.
+            ("a< \n>b", " \n[]"),
+            ("a<|>b", "[]|"),
+        ] {
+            assert_eq!(of_neither(text, true, true), parts, "{text:?}");
+        }
+    }
 
     #[test]
     fn a_line_is_counted_from_another_without_the_empty_ones() {

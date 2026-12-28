@@ -73,11 +73,9 @@ use serde::{Deserialize, Serialize};
 use serde_json::json;
 
 use crate::inline_pictures::column_at;
-use crate::line_source::table_row_lines;
 use crate::mouse::markup_only;
 use crate::style::{cell_style, overlaid, theme_style};
 use crate::view::{DocView, ViewState, run_width};
-use crate::window::drawn_in_table_row;
 
 /// Where the column cursor stands.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -479,15 +477,15 @@ impl DocView {
         };
         let text = source.text();
         // The layout lines that show the source line follow one another. In a
-        // table row, which can show several source lines, those are any of
-        // the row's.
-        let rows = table_row_lines(&self.layout, first).unwrap_or_else(|| {
+        // table row it is the one that shows the character.
+        let shown = self.lines().and_then(|l| l.shown_in_row(first, target));
+        let rows = shown.map(|at| at..at + 1).unwrap_or_else(|| {
             let lines = &self.layout.lines;
             let after = |&index: &usize| lines[index].source.start.line > line;
             first..(first..lines.len()).find(after).unwrap_or(lines.len())
         });
         // For a line that draws nothing.
-        if let Some(at) = drawn_in_table_row(&self.layout, first, target) {
+        if let Some(at) = shown {
             self.cursor = at;
         }
         // Of a drawing, whose rows all show the same, the first.
