@@ -1,6 +1,6 @@
 # Notes of milestone 6: diagrams, mathematics and images
 
-## Where the work is (2026-12-28, 10:30 UTC)
+## Where the work is (2026-12-28, 18:30 UTC, before the machine was shut down)
 
 Written so that a fresh session can go on from here.
 
@@ -60,8 +60,14 @@ Its worktree `../pathlamp-wt/many-formulas` stays for one untracked file, see th
 
 **Merged 2026-12-28, by the release 5 session with its own (1273c877): formula-under-a-box-in-a-quote and task-has-its-own-indent** (`ci` 13,931 passed). The review's probes: `untracked/review-probes-task`.
 
-**In work, 2026-12-28, 14:50 UTC:** long-paragraph-few-layouts (`../pathlamp-wt/long-paragraph`): the test writer is at work. Its contract is decided in the story.
-* Next: screen-full-of-pictures, then images: image-without-a-picture, which-image-may-open, image-bitmap, images-in-the-core, images-in-the-terminal, changed-image-drawn-again.
+**Merged 2026-12-28, 18:14 UTC (4cea5b6f): long-paragraph-few-layouts and screen-full-of-pictures**, with formatting-word-on-the-status-line of release 5 (`ci` 14,071 passed; three stress rounds on one CPU, 415 tests a round, passed). The reviews' probes: `untracked/review-probes-long`, `untracked/review-probes-screen`.
+
+**Nothing is in work** and no worktree of this session has anything that is not on `main`, but for `../pathlamp-wt/many-formulas` (one untracked file, see the questions). `../pathlamp-wt/red` is this session's worktree for red checks.
+**To begin with:**
+* image-without-a-picture: the brief for its test writer is written, `untracked/briefs/image-text-tests.md`; make the worktree `../pathlamp-wt/image-text` and branch `image-text` from `main`. Beside it which-image-may-open, whose rule is decided (P126); its brief is to be written.
+* Then image-bitmap, images-in-the-core, images-in-the-terminal, changed-image-drawn-again; and search-in-a-selection-below-a-definition (its seed: `untracked/seeds`).
+* The demo (`untracked/demos-pictures-2026-12-28.md`): add a long paragraph and a screen full of formulas, and look at both and at the sections before in kitty and in zellij.
+* Scripts: `untracked/milestone-6-scripts` (`red.sh`, `pl-orch-ci.sh`, `stress.sh`; the README there says how).
 
 **Questions for Andreas**, with the default taken; nothing waits for them:
 * May the untracked file `crates/pathlamp-tui/tests/zz_many.rs` in `../pathlamp-wt/many-formulas` be deleted, and the worktree with it? It is a measuring program of an agent; a safety check refused that agent's `rm`. Default: it stays.
