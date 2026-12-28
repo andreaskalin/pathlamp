@@ -3303,7 +3303,7 @@ fn render_body(view: &ViewState, size: Size) -> Screen {
         Some(_) => Vec::new(),
         None => view.pictures_in_lines(rows, text.width.into()),
     };
-    let rooms = Rooms::new(&shown_rooms, text).with_in_lines(&in_lines, text);
+    let rooms = Rooms::new(&shown_rooms, text).with_in_lines(&in_lines);
     for y in 0..rows {
         rooms.mark(&mut screen.buffer, (0, 0), y, 0..size.width);
     }
