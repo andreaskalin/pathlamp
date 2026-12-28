@@ -758,8 +758,8 @@ fn force_back(patience: Duration) {
     if let Some(modes) = modes {
         *forced() = Some(modes.clone());
         within(patience, move || {
-            let _ =
-                tty::unlocked_output().and_then(|out| undo_modes(&mut Patient::new(out), &modes));
+            let _ = tty::unlocked_output()
+                .and_then(|out| undo_modes(&mut Patient::without_asking(out), &modes));
         });
     }
     let _ = give_back_raw_mode();

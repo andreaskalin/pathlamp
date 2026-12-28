@@ -68,6 +68,15 @@ impl<W: Write> Patient<W> {
         }
     }
 
+    /// Does not ask for room before the first write: a terminal that says it
+    /// has none may still take something short.
+    pub(crate) fn without_asking(out: W) -> Patient<W> {
+        Patient {
+            has_room: true,
+            ..Patient::new(out)
+        }
+    }
+
     /// Waits until the next of `bytes` can be written without a wait. It
     /// does so before the first of what is flushed together, so that nothing
     /// of that is in a buffer meanwhile, where nobody could take it back.
