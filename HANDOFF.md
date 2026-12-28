@@ -17,7 +17,7 @@ name it in the notice and push; push as it is. All else was looked through on 12
 * Every probe and test gets a HOME and XDG folders of its own.
 
 **The security stories stay with the orchestrating session** ("Pathlamp session orchestration"); the 0.3 session is back since 08:20
-UTC and has the rest of release 5. Last full `ci` of this session: ddfd6917, 12-28, 06:33 UTC.
+UTC and has the rest of release 5. Last full `ci` of this session: a5b6af5a, 12-28, 08:36 UTC.
 
 **Two sessions work here.** The other one has 0.4; its state is in
 `plan/markdown/milestone-6-diagrams-maths-images/notes.md` (its name may change: see `ListAgents`):
@@ -44,7 +44,6 @@ history, `main` merged in, `red` and full `ci`, merge, "Verified" paragraph, pus
 * **Phases 1 to 4 (0.2) are closed.** Phase 5 (0.3) has release 4 (installing without cargo), release 5
   (after 0.2.0; **new findings go there**) and term 6 (platforms) open.
 * **In progress, worktrees in `../pathlamp-wt/`:**
-  * `race-tests` (last-tests-that-race-a-job, with `hint-history` merged in: history-pane-current-line, two-letter-hint-cut): built; waits for the review of `hint-history`, then `ci`.
   * `rel5-batch6` (one-row-for-a-blank-line, tab-selects-what-is-seen): tests proven red; the implementer.
   * A mutation test of pathlamp-term, stopped now, in `mutants`: `untracked/mutants-2026-12-27-term/run.sh`, 14 parts, `progress.txt`; make a file
     `stop` there before a `ci` or a series of `red`, wait for the part to end, and start it again after.

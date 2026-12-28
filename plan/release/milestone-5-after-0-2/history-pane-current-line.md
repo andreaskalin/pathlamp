@@ -14,11 +14,15 @@ so that the numbers in it can be trusted.
 
 ## Acceptance criteria
 
-- [ ] The current row says the cursor's line after motions, a search and a click, in a file and in a
+- [x] The current row says the cursor's line after motions, a search and a click, in a file and in a
       list, with the pane opened before or after them.
-- [ ] Back and forward go to the same places as before.
+- [x] Back and forward go to the same places as before.
 
 ## Execution notes
 
 * **Crates:** pathlamp-tui, perhaps pathlamp-core. **Split roles** (P100).
 * **Points:** 1. **Model:** sonnet, both.
+
+**Verified 2026-12-28:** 8 red tests proven (7 in `history_current_line.rs`, 1 in the core). `nav.history` gives the cursor's `pos` for the current entry, during a typed search too; its other parts and the other
+entries stay as recorded. One older test, `update_does_not_push_history`, now expects the match's place. Review: 6,000 random walks on each side against `main` (284,000 steps), no other place, entry or count. **Accepted:** in a
+filtered or collapsed directory a place brought there says the recorded line until the cursor moves, also after a letter is typed in a search (1 of 2,000 walks); only the number is wrong. Full `ci` of the three joined (a5b6af5a): passed, 13,648 tests.

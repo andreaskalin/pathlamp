@@ -18,12 +18,15 @@ so that I can type it.
 
 ## Acceptance criteria
 
-- [ ] A label of two letters on a link of one cell is whole, with text after it, at the left edge and
+- [x] A label of two letters on a link of one cell is whole, with text after it, at the left edge and
       at the right.
-- [ ] Two links of one cell beside each other: both can be told and followed; what is drawn is said
+- [x] Two links of one cell beside each other: both can be told and followed; what is drawn is said
       in the test.
 
 ## Execution notes
 
 * **Crates:** pathlamp-tui. **Split roles** (P100). After wrap-off-in-results.
 * **Points:** 1. **Model:** sonnet (writer), sonnet (implementer).
+
+**Verified 2026-12-28:** 13 red tests proven. `hints::draw` places the labels of a row after its text; it is the only mechanism (the loop that came with room-in-a-line is gone). A label over a picture or a formula covers its first cells; one wider than
+its link goes on over the text after it. Review: 4,000 random documents, 18,806 rows, no label cut, out of order or outside the text; 3,772 labels typed led to their links. Full `ci` of the three joined (a5b6af5a): passed, 13,648 tests.

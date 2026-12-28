@@ -12,6 +12,9 @@ were open then and are done now: the plan's checkboxes and
 
 ## Sessions
 
+**2026-12-28, before noon. Hints, the history pane, and why nothing was pushed.** history-pane-current-line, two-letter-hint-cut and last-tests-that-race-a-job are merged in one `ci`. The 0.4 session found half of the hint story on its
+own in the same hour, so two mends of one line met in a merge. 0.2.2 and its notice came out, and before the push the unpushed stories were held against what 0.2.2 has: table-padding-cost is missing there and in the notice. Measured, not read: 1.3 GB for 128 kB.
+
 **2026-12-28, morning. Four small ones in one `ci`.** code-span-places-crlf, asked-before-it-is-indexed, tmux-buffer-left-behind and empty-list-asks-its-project. A pause after every job that is started
 found six more tests that raced one; three of the stories' own texts were wrong or out of date when looked at, which measuring before building showed.
 
