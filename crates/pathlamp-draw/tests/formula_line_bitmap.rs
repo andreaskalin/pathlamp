@@ -105,20 +105,42 @@ fn a_formula_in_a_line_is_one_row_of_the_fewest_cells_that_hold_it() {
     }
 }
 
-/// A rule that stands on the baseline comes after each: its lower edge is
-/// between two rows of pixels, the same two in every formula, also in one that
-/// is made smaller.
+/// The row of pixels that the baseline of `tex` is above, in its picture. A
+/// rule that stands on the baseline comes after it: its lower edge is between
+/// two rows of pixels, also in a formula that is made smaller.
+#[track_caller]
+fn baseline_in(tex: &str, cell: (u16, u16)) -> usize {
+    let found = pixels_in_line(&format!(r"{tex}\;\rule{{0.6em}}{{0.4em}}"), cell);
+    // The last column may be covered in part.
+    let ink = found.ink().unwrap();
+    let opaque = |y: usize| found.at(ink.right - 1, y)[3];
+    let rows = 0..usize::from(cell.1);
+    let last = rows.rev().find(|y| opaque(*y) > 5).expect("the rule");
+    assert!(
+        opaque(last) >= 250,
+        "not on a whole pixel: {tex} in {cell:?}"
+    );
+    last + 1
+}
+
 #[test]
 fn the_baseline_is_at_the_same_pixel_whatever_the_formula_is() {
     for cell in CELLS {
         let right = baseline(cell.1);
         for tex in LETTERS.into_iter().chain([r"\hat f", "f(x)", "j"]) {
-            let found = pixels_in_line(&format!(r"{tex}\;\rule{{0.6em}}{{0.4em}}"), cell);
-            // The last column may be covered in part.
-            let x = found.ink().unwrap().right - 1;
-            let opaque = |y: usize| found.at(x, y)[3];
-            assert!(opaque(right - 1) >= 250, "above: {tex} in {cell:?}");
-            assert!(opaque(right) <= 5, "below: {tex} in {cell:?}");
+            assert_eq!(baseline_in(tex, cell), right, "{tex} in {cell:?}");
+        }
+    }
+}
+
+/// Letters, indices, powers and marks: a line of text has all of them on the
+/// one baseline, none a pixel higher than the word beside it.
+#[test]
+fn what_is_no_larger_than_letters_stands_on_the_baseline_of_the_text() {
+    for cell in ORDINARY {
+        let right = baseline(cell.1);
+        for tex in ["x", "x_1", "y^2", r"\bar{x}", "g", "f(x)"] {
+            assert_eq!(baseline_in(tex, cell), right, "{tex} in {cell:?}");
         }
     }
 }
