@@ -118,14 +118,15 @@ fn cursor_place(view: &mut EventLoop) -> Value {
     ok(view, "view.cursor", json!({}))
 }
 
-/// The rows of the screen, from 1, drawn in the style of the cursor's line.
-/// The words are plain, so only that line is bold.
-fn bold_rows(view: &EventLoop, x: u16, height: u16) -> Vec<u16> {
+/// The rows of the screen, from 1, drawn in the style of the cursor's line,
+/// which is on its text only. The words are plain, so only that line is bold.
+fn bold_rows(view: &EventLoop, width: u16, height: u16) -> Vec<u16> {
+    let bold = |x, row: u16| {
+        let style = view.front_end().style_at(x, row - 1);
+        style.is_some_and(|style| style.bold)
+    };
     (2..height)
-        .filter(|row| {
-            let style = view.front_end().style_at(x - 1, row - 1);
-            style.is_some_and(|style| style.bold)
-        })
+        .filter(|&row| (0..width).any(|x| bold(x, row)))
         .collect()
 }
 
@@ -176,10 +177,8 @@ pub fn check_cell(
             }
         }
     } else {
-        // A cell of the text: right of the margin and of a table's first
-        // column.
         let size = view.view_mut().size().unwrap();
-        let bold = bold_rows(view, size.width / 2, size.height);
+        let bold = bold_rows(view, size.width, size.height);
         if bold != [row] {
             return Err(format!("{what}: the rows drawn as the cursor's: {bold:?}"));
         }
