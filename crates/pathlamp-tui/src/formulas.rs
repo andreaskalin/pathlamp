@@ -543,6 +543,23 @@ mod kept {
         assert_eq!(viewer.shown(), []);
     }
 
+    /// The new text is in the document area before the pictures are taken for
+    /// it, and its formulas have the names of those before.
+    #[test]
+    fn a_formula_of_a_new_text_does_not_have_the_picture_of_the_one_before() {
+        let mut viewer = Viewer::new("$$\na\n$$\n");
+        let id: DrawnId = "b1".into();
+        assert!(viewer.view.view_mut().picture_of(&id).is_some());
+        std::fs::write(&viewer.path, "$$\nc\n$$\n").unwrap();
+        let session = viewer.view.session_mut();
+        let path = json!({"path": viewer.path});
+        session.dispatch("doc.reload", path).unwrap();
+        crate::view::follow(session);
+        let view = viewer.view.view_mut();
+        assert!(!view.formulas.kept.is_empty(), "the premise");
+        assert_eq!(view.picture_of(&id), None);
+    }
+
     /// Those near the screen are the ones the session is asked for.
     #[test]
     fn a_picture_within_a_line_is_asked_for_as_one_in_a_room() {
