@@ -379,8 +379,6 @@ impl DocView {
         }
         if let Some(offset) = self.character_left() {
             self.column = Some(offset);
-        } else if let Some(mark) = mark.filter(|_| self.cursor_is_of_record()) {
-            self.column_in_row(mark);
         } else if let Some(mark) = mark
             && let Some(source) = &self.text
         {
@@ -397,20 +395,6 @@ impl DocView {
     fn row_start(&self) -> usize {
         let first = self.places(self.cursor).next();
         first.map_or_else(|| self.no_place().offset, |unit| unit.offset)
-    }
-
-    /// Turns the column cursor on at the character of the cursor's row that
-    /// shows `mark`, or the next one, or the row's last: of a table row, where a
-    /// cell beside it or a wrap would lead elsewhere.
-    fn column_in_row(&mut self, mark: usize) {
-        let map = &self.layout.map;
-        let shown = map.to_cell(mark).and_then(|cell| map.to_source(cell));
-        let on = self
-            .places(self.cursor)
-            .find(|unit| Some(unit.offset) == shown);
-        let on = on.or_else(|| self.places(self.cursor).last());
-        let on = on.map_or_else(|| self.no_place().offset, |unit| unit.offset);
-        self.column = Some(on);
     }
 
     /// The bytes in which a search match that the column cursor begins on
