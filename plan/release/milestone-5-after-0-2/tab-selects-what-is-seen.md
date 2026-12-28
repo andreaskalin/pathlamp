@@ -14,6 +14,8 @@ so that I know what Enter will follow.
 * Settled: `tab` goes through the links of the rows in order, as now, and when the one it selects has no
   cell on the screen the view scrolls sideways until its first cell is seen. So every link of a wide
   table can be reached with `tab`. The scroll keeps the selection, where today a sideways scroll ends it.
+* **Settled 2026-12-28, after the tests:** `tab` does not wrap at the ends, as now; there it selects the same link again and shows it if it was scrolled
+  away. Only a table and a list entry can have a link beside the screen. The scroll that `tab` makes keeps the selection also where a wrapped list is laid out anew.
 
 ## Acceptance criteria
 
