@@ -122,3 +122,23 @@ fn a_changed_definition_has_its_mark_on_the_first_row_of_the_picture() {
         assert_marks(committed, changed, expected);
     }
 }
+
+/// The text under the picture has its own, on its own row.
+#[test]
+fn a_box_that_was_ticked_has_its_mark_on_the_first_row_of_the_picture() {
+    for (committed, changed, expected) in [
+        ("- [ ]\n  $$x$$\n  c\n", "- [x]\n  $$x$$\n  C\n", "~  ~"),
+        (
+            "- s\n  - [ ]\n    $$x$$\n    c\n",
+            "- s\n  - [x]\n    $$x$$\n    C\n",
+            " ~  ~",
+        ),
+        (
+            "- [a]: b\n  [ ]\n  $$x$$\n  c\n",
+            "- [a]: B\n  [ ]\n  $$x$$\n  C\n",
+            "~  ~",
+        ),
+    ] {
+        assert_marks(committed, changed, expected);
+    }
+}
