@@ -191,10 +191,9 @@ pub(crate) fn tell(session: &mut Session) {
 
 /// Takes the pictures for the next frame. The session is asked for those on
 /// the screen each time, since one that it did not have can come with no
-/// other change, and only for those, since it looks through all formulas for
-/// each. Where it has none, for a text that it has no more or because it does
-/// not keep them all, the one shown before stays. Those less than a screen
-/// away are kept, so that a scroll there and back sends nothing.
+/// other change. Where it has none, for a text that it has no more or because
+/// it does not keep them all, the one shown before stays. Those less than a
+/// screen away are kept, so that a scroll there and back sends nothing.
 pub(crate) fn refresh(session: &mut Session) {
     let view = view_state(session);
     let had = std::mem::take(&mut view.formulas.kept);

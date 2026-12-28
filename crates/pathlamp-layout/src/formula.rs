@@ -34,27 +34,14 @@ pub(crate) fn placed<'a>(
     spans_in(spans, within).filter(move |(nth, _)| is_on_lines_of_its_own(text, spans, *nth))
 }
 
-/// The formulas on lines of their own in `block`, a block of the document's
-/// `text`, that have a byte in `within`, in order, each with what a drawing of
-/// it is of. None for a block that is no paragraph. It costs what the spans in
-/// `within` do.
-pub fn formulas_in_paragraph<'a>(
-    text: &'a str,
-    block: &'a Block,
-    within: Range<usize>,
-) -> impl Iterator<Item = (DrawnId, &'a Span)> {
-    placed(text, block, within).map(|(_, span)| (id_of(block, span), span))
-}
-
 /// A formula within the text of a block.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Formula<'a> {
     /// What a drawing of it is of.
     pub id: DrawnId,
     pub span: &'a Span,
-    /// Whether it is on lines of its own in a paragraph
-    /// ([`formulas_in_paragraph`]): its picture has a room. That of any other
-    /// is within its line.
+    /// Whether it is on lines of its own in a paragraph: its picture has a
+    /// room. That of any other is within its line.
     pub has_lines: bool,
 }
 
@@ -244,13 +231,18 @@ mod tests {
 
     use super::*;
 
-    /// Where the formulas begin that have a byte in `within` of the paragraph
-    /// `text`.
+    /// Where the formulas on lines of their own begin that have a byte in
+    /// `within` of the paragraph `text`.
     fn found(text: &str, within: Range<usize>) -> Vec<usize> {
         let document = parse("t.md", TextStore::from_bytes(text.as_bytes()));
-        let block = &document.blocks[0];
-        let found = formulas_in_paragraph(document.text.text(), block, within);
-        found.map(|(id, _)| id.span.unwrap()).collect()
+        with_lines(document.text.text(), &document.blocks[0], within)
+    }
+
+    /// The same in `block` of `text`, from its beginning.
+    fn with_lines(text: &str, block: &Block, within: Range<usize>) -> Vec<usize> {
+        let found = formulas_in(text, block, within).into_iter();
+        let found = found.filter(|formula| formula.has_lines);
+        found.map(|formula| formula.id.span.unwrap()).collect()
     }
 
     #[test]
@@ -356,8 +348,8 @@ mod tests {
         ] {
             let document = parse("t.md", TextStore::from_bytes(text.as_bytes()));
             let paragraph = &document.blocks[0].children[0].children[0];
-            let found = formulas_in_paragraph(document.text.text(), paragraph, 0..text.len());
-            assert_eq!(found.count(), count, "{text:?}: {paragraph:?}");
+            let found = with_lines(document.text.text(), paragraph, 0..text.len());
+            assert_eq!(found.len(), count, "{text:?}: {paragraph:?}");
         }
     }
 }
