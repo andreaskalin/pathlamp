@@ -273,3 +273,8 @@ From an external review (Codex, 2026-10-06).
   a common view setting is one short command on the `:` line as well as
   a key. Today a key binding does that for one command, and release 2
   project-prompt-presets covers the project search.
+* **The viewer follows a terminal that changes its colours while it runs**
+  (found 2026-12-28 by the review of mathematics). Colours are asked for at
+  the start, and again after `fg`; until then a formula keeps the old
+  text colour, and the theme the old background. Terminals can report a change between light and dark
+  (mode 2031, `docs/research/terminal-compatibility.md`).
