@@ -25,18 +25,23 @@
 //!
 //! A search that leads into a block has it shown as its source until it is
 //! cleared ([`crate::opened`]): the drawing is kept, and left out of the
-//! layout options. [`DocView::is_a_drawing`] says how a block is shown now.
+//! layout options. [`DocView::is_a_drawing`] says how one is shown now.
 //!
 //! The rows of a drawing all lead to the whole code of the block, and no
 //! cell of them is a character of it. So what is painted by source
 //! offset, the colours of the code and the matches of a search, is not
 //! painted on them ([`DocView::is_drawn`]). For the same reason a selection
 //! has all of a drawing or nothing ([`DocView::with_drawings`]).
+//!
+//! What is drawn is a block, or a formula on lines of its own in a paragraph,
+//! whose other rows are text: a [`DrawnId`] says which, and [`place_at`] finds
+//! the one at an offset. A row of such a formula is known by its
+//! `Line::picture`, since its block is the paragraph.
 
 use std::ops::Range;
 
-use pathlamp_core::{Document, Session};
-use pathlamp_layout::{BlockId, Drawing, Drawings};
+use pathlamp_core::{Document, Drawable, Session};
+use pathlamp_layout::{Drawing, Drawings, DrawnId, Line};
 use serde_json::json;
 
 use crate::column::block_at;
@@ -100,8 +105,8 @@ pub(crate) fn refresh(session: &mut Session) {
         view.paced.left = true;
         session.known_drawings(&document, width, measured, glyphs)
     } else {
-        let on_screen = view.blocks_on_screen();
-        let (drawings, taken) = session.drawings(&document, width, measured, glyphs, &on_screen);
+        let on_screen = view.drawn_on_screen();
+        let (drawings, taken) = session.drawings_at(&document, width, measured, glyphs, &on_screen);
         view_state(session).paced.taken = taken;
         drawings
     };
@@ -133,30 +138,53 @@ pub(crate) fn are_wanted(session: &mut Session) -> bool {
     set.is_ok_and(|on| on != false)
 }
 
-/// The block at `at` in `document`, the one the area shows when `None`, if it
-/// is one that is drawn, or will be.
+/// What at `at` in `document` may be shown as a drawing, and its source: a
+/// block, or a formula in a paragraph. `None` in the text of a paragraph.
+pub(crate) fn place_at(document: &Document, at: usize) -> Option<(DrawnId, Range<usize>)> {
+    let there = pathlamp_core::drawables(document, at..at + 1);
+    there.into_iter().next()
+}
+
+/// What is at `at` in `document`, the one the area shows when `None`, if it
+/// is drawn, or will be.
 pub(crate) fn drawable_at(
     session: &mut Session,
     document: Option<&Document>,
     at: usize,
-) -> Option<BlockId> {
+) -> Option<DrawnId> {
     let shown = view_state(session).area().document_shown();
     let document = document.or(shown.as_deref())?;
-    let (id, _) = block_at(document, at)?;
-    let drawn =
-        pathlamp_core::drawable(document, id).is_some() && !session.cannot_be_drawn(document, id);
-    drawn.then(|| id.to_owned())
+    let (id, _) = place_at(document, at)?;
+    (!session.cannot_be_drawn(document, id.clone())).then_some(id)
 }
 
 impl ViewState {
-    /// The blocks with a row on the screen.
-    fn blocks_on_screen(&self) -> Vec<BlockId> {
+    /// What has a row on the screen: all that may be drawn, and for a row with
+    /// nothing of that the place it begins at. A paragraph can be far longer
+    /// than the screen, so it is not named as a whole.
+    fn drawn_on_screen(&self) -> Vec<DrawnId> {
         let area = self.area();
         let rows = self.doc_rows().unwrap_or(0);
-        let lines = area.layout.lines.iter().skip(area.top).take(rows);
-        let mut blocks: Vec<BlockId> = lines.map(|line| line.block.clone()).collect();
-        blocks.dedup();
-        blocks
+        let Some(document) = area.shown.as_deref() else {
+            return Vec::new();
+        };
+        let mut found: Vec<DrawnId> = Vec::new();
+        for line in area.layout.lines.iter().skip(area.top).take(rows) {
+            let source = line.source.start.offset..line.source.end.offset;
+            let start = source.start;
+            let there = pathlamp_core::drawables(document, source).into_iter();
+            let mut there = there.map(|(id, _)| id).peekable();
+            if there.peek().is_none() {
+                let block = block_at(document, start).filter(|(id, _)| *id == line.block);
+                found.push(DrawnId {
+                    block: line.block.clone(),
+                    span: Some(block.map_or(0, |(_, source)| start - source.start)),
+                });
+            }
+            found.extend(there);
+        }
+        found.dedup();
+        found
     }
 }
 
@@ -164,13 +192,35 @@ impl DocView {
     /// Whether layout line `index` is a row of a drawing.
     pub(crate) fn is_drawn(&self, index: usize) -> bool {
         let line = self.layout.lines.get(index);
-        line.is_some_and(|line| self.is_a_drawing(&line.block) && !markup_only(line))
+        line.is_some_and(|line| self.is_of_a_drawing(line) && !markup_only(line))
     }
 
-    /// Whether the block `id` is shown as a drawing now, and not as its
-    /// source: the one place that decides.
-    pub(crate) fn is_a_drawing(&self, id: &str) -> bool {
-        self.options.drawings.contains_key(&id.into())
+    /// Whether `line` is of a drawing, its frame included.
+    pub(crate) fn is_of_a_drawing(&self, line: &Line) -> bool {
+        line.picture.is_some() || self.is_a_drawing(&line.block.as_str().into())
+    }
+
+    /// Whether `id` is shown as a drawing now, and not as its source: the one
+    /// place that decides.
+    fn is_a_drawing(&self, id: &DrawnId) -> bool {
+        self.options.drawings.contains_key(id)
+    }
+
+    /// What the cursor is on, if it can be drawn, whether it is so now or not:
+    /// in a paragraph the formula that has the text the cursor is on.
+    pub(crate) fn drawable_at_cursor(&self) -> Option<(DrawnId, Drawable)> {
+        let (document, line) = (self.shown.as_deref()?, self.layout.lines.get(self.cursor)?);
+        let as_drawable = |id: DrawnId| {
+            let of = pathlamp_core::drawable(document, id.clone())?;
+            Some((id, of))
+        };
+        if let Some(picture) = &line.picture {
+            return as_drawable(picture.of.clone());
+        }
+        as_drawable(line.block.as_str().into()).or_else(|| {
+            let (id, _) = place_at(document, self.text_at_cursor()?)?;
+            as_drawable(id).filter(|(id, _)| id.block == line.block)
+        })
     }
 
     /// The columns of the bottom of the frame on layout line `index`, when
@@ -180,7 +230,7 @@ impl DocView {
     pub(crate) fn unfenced_bottom(&self, index: usize) -> Option<(Range<usize>, usize)> {
         let line = self.layout.lines.get(index)?;
         let shows_source = || self.layout.map.units(index).next().is_some();
-        if !self.is_a_drawing(&line.block) || shows_source() {
+        if !self.is_of_a_drawing(line) || shows_source() {
             return None;
         }
         let frame = line.runs.iter().position(|run| run.class == "code.frame")?;
@@ -188,15 +238,15 @@ impl DocView {
         Some((left..line_width(line), line.source.end.offset))
     }
 
-    /// The source of the block shown as a drawing that `at` is in, its
-    /// fences included; `None` anywhere else. Asked of the document, not of
+    /// The source of what is shown as a drawing that `at` is in, its fences or
+    /// marks included; `None` anywhere else. Asked of the document, not of
     /// the layout, which may not hold the block.
     fn drawing_at(&self, at: usize) -> Option<Range<usize>> {
         if self.options.drawings.is_empty() {
             return None;
         }
-        let (id, source) = block_at(self.shown.as_deref()?, at)?;
-        (self.is_a_drawing(id) && source.contains(&at)).then_some(source)
+        let (id, source) = place_at(self.shown.as_deref()?, at)?;
+        (self.is_a_drawing(&id) && source.contains(&at)).then_some(source)
     }
 
     /// `range` with the whole of each drawing it has a part of, as `whole`
@@ -214,5 +264,46 @@ impl DocView {
         touched.fold(range, |all, drawing| {
             all.start.min(drawing.start)..all.end.max(drawing.end)
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::Size;
+
+    /// The core draws all that is on the screen at once and keeps it whatever
+    /// it takes, so of a long paragraph it is told the part that is seen.
+    #[test]
+    fn of_a_long_paragraph_the_formulas_on_the_screen_are_told_and_no_others() {
+        let lines: String = (0..500).map(|n| format!("line {n}\n$$x_{n}$$\n")).collect();
+        let text = format!("{lines}\n$$alone$$\n\nend\n");
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("doc.md");
+        std::fs::write(&path, &text).unwrap();
+        let mut session = Session::with_extensions(&[crate::register]);
+        let (width, height) = (40, 12);
+        view_state(&mut session).attach(Size { width, height });
+        let mut run = |method: &str, params| {
+            session.dispatch(method, params).unwrap();
+            crate::view::follow(&mut session);
+            view_state(&mut session).drawn_on_screen()
+        };
+        let formulas = |found: Vec<DrawnId>| -> Vec<String> {
+            let spans = found.into_iter().filter(|id| id.block == "b1");
+            let at = spans.map(|id| &text[id.span.unwrap()..]);
+            let tex = at.filter_map(|rest| rest.strip_prefix("$$")?.split("$$").next());
+            tex.map(str::to_owned).collect()
+        };
+        let first = formulas(run("doc.open", json!({ "path": path })));
+        assert_eq!(first[..3], ["x_0", "x_1", "x_2"]);
+        assert!(first.len() < 30, "{first:?}");
+        let line = json!({"target": "line", "value": 501});
+        let middle = formulas(run("view.goto", line));
+        assert!(middle.contains(&"x_250".to_owned()), "{middle:?}");
+        assert!(middle.len() < 30, "{middle:?}");
+        let last = run("view.goto", json!({"target": "bottom"}));
+        assert!(last.contains(&"b2".into()), "{last:?}");
+        assert!(formulas(last).len() < 30);
     }
 }

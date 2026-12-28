@@ -101,8 +101,8 @@ fn a_block_that_cannot_be_drawn_is_not_opened() {
         let (_tmp, mut event_loop) = drawn(text, SIZE);
         ok(&mut event_loop, "search.start", json!({"pattern": "Beta"}));
         let area = event_loop.view_mut().area();
-        let block = &area.layout.lines[area.cursor].block;
-        assert_eq!(area.opened.has(block), opens, "{text}");
+        let block = area.layout.lines[area.cursor].block.as_str().into();
+        assert_eq!(area.opened.has(&block), opens, "{text}");
     }
 }
 
