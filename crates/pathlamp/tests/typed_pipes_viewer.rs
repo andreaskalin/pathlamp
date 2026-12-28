@@ -12,7 +12,7 @@
 mod common;
 mod typed_pipes_common;
 
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use pathlamp_ptytest::{Harness, Screen};
 use typed_pipes_common::*;
@@ -153,16 +153,30 @@ fn q_ends_the_viewer_and_the_pipe_of_a_command_that_never_ends() {
     // much: 400 rounds of 50 ms.
     let harness = place.view(
         "exec $V <(trap '' PIPE HUP; n=0; \
-         while [ $n -lt 400 ] && printf 'round\\n' 2>/dev/null; do n=$((n+1)); sleep 0.05; done; \
+         while [ $n -lt 400 ] && printf 'round\\n' 2>/dev/null; do n=$((n+1)); echo $n > rounds; sleep 0.05; done; \
          echo $n > ended)",
     );
+    let rounds_begun = || std::fs::read_to_string(place.path("rounds")).unwrap_or_default();
     wait_for(&harness, "the viewer", "round");
     answers_keys(&harness, "the command goes on");
     quit(&harness, "the command goes on");
-    let rounds = until("the command to end", || {
-        let rounds = std::fs::read_to_string(place.path("ended")).ok()?;
-        rounds.trim().parse::<u32>().ok()
-    });
+    let at_quit = rounds_begun();
+    // Told apart when it does not end: one that goes on has a reader of its
+    // pipe left, one that stands still was itself ended or is held up.
+    let give_up = Instant::now() + LIMIT;
+    let rounds = loop {
+        let ended = std::fs::read_to_string(place.path("ended")).unwrap_or_default();
+        if let Ok(rounds) = ended.trim().parse::<u32>() {
+            break rounds;
+        }
+        assert!(
+            Instant::now() < give_up,
+            "the command has not ended: {:?} rounds when the viewer had, {:?} now",
+            at_quit.trim(),
+            rounds_begun().trim()
+        );
+        std::thread::sleep(Duration::from_millis(10));
+    };
     assert!(rounds < 400, "the pipe was open to the end");
 }
 
