@@ -13,8 +13,8 @@ so that its formulas and its code are what the author wrote.
 
 ## Acceptance criteria
 
-- [ ] The three texts have the formula or the code that they have without the box, each leaf at its place to the byte.
-- [ ] A property: an item of a list with a box has the formulas and code that it has without, whatever the markers of the items before it are.
+- [x] The three texts have the formula or the code that they have without the box, each leaf at its place to the byte.
+- [x] A property: an item of a list with a box has the formulas and code that it has without, whatever the markers of the items before it are.
 
 ## Execution notes
 
@@ -24,3 +24,12 @@ so that its formulas and its code are what the author wrote.
 * **Points:** 2.
 * **Split roles** (P100).
 * **Model:** opus.
+
+## As built
+
+* `task_indent` in `formulas.rs` works the columns out of the task's own line, as comrak counts them, once for each task; also for a box after a definition. A property compares it with what comrak has for the same item without a box.
+* The fault went further than first seen: with a wider marker than the first item's (`9.`, then `10. [ ]`) each line of a `math` fence had a blank too many, in no quote too. Other code was right.
+* In this branch as well: a NUL among the marks before a line of a `math` fence is no longer shown with the mark in the fence's text.
+
+**Verified** 2026-12-28 by the orchestrator: each diff read; `red` proven for both red commits; full `ci` together with four stories of release 5 at a8808e36: 13,931 passed, 0 failed (run by the session of release 5, merged as 1273c877). No stress run: no thread, timeout or job order changes.
+An opus review of both stories said "merge": 1.3 million random texts, their whole models compared with `main`, 60 hostile texts of 200 kB, 17 shapes at two sizes, 12 wrong changes to the code, of which one that mattered was not caught and has a test now.

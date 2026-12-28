@@ -58,9 +58,10 @@ Asked of Andreas in the demo (`untracked/demos-pictures-2026-12-28.md`, section 
 **Merged 2026-12-28, 14:20 UTC: many-formulas-stop-nothing** (`ci` 13,821 passed; five stress rounds). The review's probes: `untracked/review-probes-many`; the study: `untracked/study-many-formulas`.
 Its worktree `../pathlamp-wt/many-formulas` stays for one untracked file, see the questions.
 
-**In work, 2026-12-28, 14:20 UTC:**
-* formula-under-a-box-in-a-quote and task-has-its-own-indent, both on the branch `task-own-indent` (`../pathlamp-wt/formula-box`): red proven, reviewed ("merge"), wait for one full `ci`. No stress run needed.
-* Next: long-paragraph-few-layouts (its contract is decided in the story), screen-full-of-pictures, then images: image-without-a-picture, which-image-may-open, image-bitmap, images-in-the-core, images-in-the-terminal, changed-image-drawn-again.
+**Merged 2026-12-28, by the release 5 session with its own (1273c877): formula-under-a-box-in-a-quote and task-has-its-own-indent** (`ci` 13,931 passed). The review's probes: `untracked/review-probes-task`.
+
+**In work, 2026-12-28, 14:50 UTC:** long-paragraph-few-layouts (`../pathlamp-wt/long-paragraph`): the test writer is at work. Its contract is decided in the story.
+* Next: screen-full-of-pictures, then images: image-without-a-picture, which-image-may-open, image-bitmap, images-in-the-core, images-in-the-terminal, changed-image-drawn-again.
 
 **Questions for Andreas**, with the default taken; nothing waits for them:
 * May the untracked file `crates/pathlamp-tui/tests/zz_many.rs` in `../pathlamp-wt/many-formulas` be deleted, and the worktree with it? It is a measuring program of an agent; a safety check refused that agent's `rm`. Default: it stays.

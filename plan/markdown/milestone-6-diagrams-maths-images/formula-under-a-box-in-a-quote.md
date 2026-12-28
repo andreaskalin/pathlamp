@@ -13,9 +13,9 @@ so that it is drawn as it is anywhere else.
 
 ## Acceptance criteria
 
-- [ ] The text above has a formula, and so in a nested quote, a nested list and a list with numbers.
-- [ ] The tests of paragraph_rooms that skip the case skip it no more.
-- [ ] Every other text of the parser's properties has the formulas it had.
+- [x] The text above has a formula, and so in a nested quote, a nested list and a list with numbers.
+- [x] The tests of paragraph_rooms that skip the case skip it no more.
+- [x] Every other text of the parser's properties has the formulas it had.
 
 ## Execution notes
 
@@ -25,3 +25,11 @@ so that it is drawn as it is anywhere else.
 * **Points:** 2.
 * **Split roles** (P100).
 * **Model:** opus.
+
+## As built
+
+* `Text::of` in `formulas.rs`: where a line ending is trimmed off the start of a paragraph, its first line is a whole line, and what the containers put before it is taken off as from the others.
+* The case that `paragraph_rooms_first` skipped is not skipped any more, and its property now asserts the number of formulas.
+
+**Verified** 2026-12-28 by the orchestrator: each diff read; `red` proven for both red commits; full `ci` together with four stories of release 5 at a8808e36: 13,931 passed, 0 failed (run by the session of release 5, merged as 1273c877). No stress run: no thread, timeout or job order changes.
+Reviewed together with task-has-its-own-indent, see there.
