@@ -495,3 +495,17 @@ fn yanked_as_a_line_it_is_the_one_line_of_the_file() {
         }
     }
 }
+
+#[test]
+fn a_triple_click_takes_the_row_of_the_cell_with_the_picture_at_its_end() {
+    let text = "| one two three $x$ four five six $z$ | b |\n|---|---|\n| c | d |\n";
+    let mut twins = Twins::new(text, &PICTURES, (18, 14));
+    let view = &mut twins.v.view;
+    let shown = body(view);
+    let row = shown.iter().position(|row| row.contains("three")).unwrap();
+    let col = shown[row].find("three").unwrap() + 1;
+    let (col, row) = (u16::try_from(col).unwrap(), u16::try_from(row).unwrap() + 2);
+    clicks(view, (col, row), 3);
+    let (start, end) = sel_range(view).unwrap();
+    assert_eq!(&text[start..end], "three $x$");
+}
