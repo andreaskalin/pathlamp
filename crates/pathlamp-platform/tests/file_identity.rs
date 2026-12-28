@@ -58,29 +58,33 @@ fn a_pipe_has_one_identity_by_every_path_that_leads_to_it() {
 
 /// A file system may give the inode of a removed file to the next one
 /// made, and does so here as soon as it is the lowest that is free: what
-/// got another is kept beside it, so that the old one is reached.
+/// got another is kept beside it, so that the old one is reached. A test
+/// beside this one may take it for itself, so there is more than one
+/// round, each with an old pipe of its own.
 #[test]
 fn a_new_pipe_with_the_inode_of_the_old_one_has_another_identity() {
     let tmp = place();
-    let path = tmp.path().join("p");
-    mkfifo(&path);
-    let inode = fs::metadata(&path).unwrap().ino();
-    let old = identity_at(&path);
-    assert!(old.is_some());
-    a_moment();
-    fs::remove_file(&path).unwrap();
-    for spare in 0..100 {
+    for round in 0..5 {
+        let path = tmp.path().join(format!("p-{round}"));
         mkfifo(&path);
-        if fs::metadata(&path).unwrap().ino() == inode {
-            assert_ne!(identity_at(&path), old, "inode {inode} again");
-            return;
+        let inode = fs::metadata(&path).unwrap().ino();
+        let old = identity_at(&path);
+        assert!(old.is_some());
+        a_moment();
+        fs::remove_file(&path).unwrap();
+        for spare in 0..20 {
+            mkfifo(&path);
+            if fs::metadata(&path).unwrap().ino() == inode {
+                assert_ne!(identity_at(&path), old, "inode {inode} again");
+                return;
+            }
+            fs::rename(&path, tmp.path().join(format!("spare-{round}-{spare}"))).unwrap();
         }
-        fs::rename(&path, tmp.path().join(format!("spare-{spare}"))).unwrap();
     }
     // Past the harness, which holds back what a test that passes prints.
     writeln!(
         std::io::stderr(),
-        "could not look: inode {inode} was never given again"
+        "could not look: no inode of a removed pipe was given again"
     )
     .unwrap();
 }
