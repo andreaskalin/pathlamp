@@ -263,8 +263,8 @@ pub struct Line {
     /// The row of a picture's room the line is; `None` for any other line.
     pub picture: Option<PictureRow>,
     /// The pictures within the line, in column order: each a formula's that
-    /// is one row high.
-    pub inline: Vec<InlinePicture>,
+    /// is one row high. A slice, as a `Vec` is a third larger in every line.
+    pub inline: Box<[InlinePicture]>,
 }
 
 /// As derived, but a line that is of no picture shows none, as a [`Run`]
