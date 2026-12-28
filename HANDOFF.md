@@ -6,7 +6,7 @@ whole; it answers "status?".
 **Rules for this file.** Rewrite it at the end of every session, under 120 lines; never append.
 What a session did goes to `plan/journal.md`, one dated entry, newest first. Progress bars: `python3 plan/status.py`, never here.
 
-Updated 2026-12-27, night. **pathlamp 0.2.0 is on crates.io** (tag `v0.2.0`, `936a5e9e`). `main` is
+Updated 2026-12-28, 00:15 UTC. **pathlamp 0.2.0 is on crates.io** (tag `v0.2.0`, `936a5e9e`). `main` is
 far ahead of it: the journal of 12-26 has what. The branch `file-links` is old and stays unmerged (windows-file-links waits for Andreas, P115).
 
 **DO NOT PUSH ANYTHING until Andreas has published 0.2.1**: the plan and the mends describe security faults of the published 0.2.0.
@@ -17,7 +17,7 @@ and RustSec, draft in `untracked/security-2026-12-27/notice-draft.md`). Andreas 
 * Every probe and test gets a HOME and XDG folders of its own.
 
 **The security stories stay with the orchestrating session** ("Pathlamp session orchestration"); the 0.3 session is back since 08:20
-UTC and has the rest of release 5. Last full `ci` of this session: dff70d5a, 12-27, 21:22 UTC.
+UTC and has the rest of release 5. Last full `ci` of this session: 939d1770, 12-28, 00:09 UTC.
 
 **Two sessions work here.** The other one has 0.4; its state is in
 `plan/markdown/milestone-6-diagrams-maths-images/notes.md` (its name may change: see `ListAgents`):
@@ -44,10 +44,8 @@ history, `main` merged in, `red` and full `ci`, merge, "Verified" paragraph, pus
 * **Phases 1 to 4 (0.2) are closed.** Phase 5 (0.3) has release 4 (installing without cargo), release 5
   (after 0.2.0; **new findings go there**) and term 6 (platforms) open.
 * **In progress, worktrees in `../pathlamp-wt/`:**
-  * `search-far-hit` (search-shows-a-far-hit): the review's findings are mended and `main` is merged in (157471a6); the reviewer does a second round. Then the sentence
-    for `docs/command-signatures.md` (a search scrolls sideways to its hit, `nav.goto` does not; a hit that is seen moves nothing), `ci`, merge.
-  * `signals` (interrupt-gives-the-terminal-back, end-past-a-stuck-terminal): reds proven, built; the implementer mends a process left stopped, then an opus review, the new sentence
-    in `docs/architecture.md` ("without a limit on a Unix" is no longer so: 1.5 s without anything taken), `ci` and a stress run of pathlamp-term, -platform and the PTY tests.
+  * `signals` (interrupt-gives-the-terminal-back, end-past-a-stuck-terminal): built and read (ba829fa5), an opus review goes on. Then the new sentence in `docs/architecture.md`
+    ("without a limit on a Unix" is no longer so: 1.5 s without anything taken), `main` merged in, `ci`, and a stress run of pathlamp-term, -platform and the PTY tests before the merge.
   * A mutation test of pathlamp-term, stopped now, in `mutants`: `untracked/mutants-2026-12-27-term/run.sh`, 14 parts, `progress.txt`; make a file
     `stop` there before a `ci` or a series of `red`, wait for the part to end, and start it again after.
   * No report from an agent? See `git log` and `git status` in its worktree, and start a new one on the story file.
