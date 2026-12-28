@@ -322,18 +322,16 @@ fn index_root(open: &Open, path: Option<&str>) -> Result<PathBuf, Error> {
     Ok(root)
 }
 
-/// The project root for a name looked up with no file given. On a
-/// line of a `results` document (that of `line`, else the cursor's)
-/// which links to a file, that of the file; on a line with no target, or
-/// one on another server than the list is about,
-/// the root of the last `sym.index` started, if any; anywhere else,
-/// [`default_root`].
+/// The project root for a name looked up with no file given. On a line
+/// (`line`, else the cursor's) of a `results` document,
+/// [`project_in_list`], or for a list of no known project the root of the
+/// last `sym.index` started, if any; anywhere else, [`default_root`].
 fn root_here(open: &Open, line: Option<usize>, last_indexed: Option<&Path>) -> PathBuf {
-    let Some(document) = open.current().filter(|d| d.kind == DocumentKind::Results) else {
+    let Some(list) = open.current().filter(|d| d.kind == DocumentKind::Results) else {
         return default_root(open);
     };
     let line = line.or_else(|| open.location().map(|location| location.pos.line));
-    line.and_then(|line| root_of_entry(open, document, line))
+    project_in_list(open, &list.path, line.unwrap_or(START.line))
         .or_else(|| last_indexed.map(Path::to_path_buf))
         .unwrap_or_else(|| default_root(open))
 }
@@ -351,10 +349,15 @@ fn root_of_entry(open: &Open, document: &Document, line: usize) -> Option<PathBu
 
 /// The project that a name on `line` of the open `results` document `path`
 /// is looked up in: that of the file the line links to, else the one the
-/// list was made for. `None` for any other document.
+/// list was made for, or for a directory of. `None` for any other document,
+/// and for a list of no known project.
 pub(crate) fn project_in_list(open: &Open, path: &str, line: usize) -> Option<PathBuf> {
     let list = open.get(path).filter(|d| d.kind == DocumentKind::Results)?;
-    root_of_entry(open, list, line).or_else(|| open.project_of(path).map(Path::to_path_buf))
+    root_of_entry(open, list, line).or_else(|| {
+        // What is no path is the "directory" of a generated document.
+        let made_for = open.project_of(path).filter(|made| made.is_absolute())?;
+        Some(canonical_root(made_for))
+    })
 }
 
 /// Starts the job that indexes `root`; one already indexing is
@@ -1705,6 +1708,21 @@ mod tests {
         open.set_sight(windows_sight());
         let last = trees.root("two");
         assert_eq!(root_here(&open, Some(1), Some(&last)), last);
+    }
+
+    #[test]
+    fn a_line_on_another_server_takes_the_project_of_the_list() {
+        let trees = Trees::new("other-server-made-for");
+        let mut open = Open::default();
+        open.set_sight(windows_sight());
+        let entry = Entry {
+            text: "evil".to_owned(),
+            target: Some("//evil/share/a.rs:1".to_owned()),
+        };
+        let list = results_document("results:test".to_owned(), &[entry]);
+        open.jump_derived_for(list, &trees.root("one"));
+        let last = trees.root("two");
+        assert_eq!(root_here(&open, Some(1), Some(&last)), trees.root("one"));
     }
 
     /// The reader named the files of the command line. To Windows
