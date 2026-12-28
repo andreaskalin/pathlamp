@@ -1495,7 +1495,7 @@ Result: object {job, state}
 
 Layer: primitive · Stability: unstable
 
-Returns the definitions of a source file, or of the current document when `path` is omitted, in source order: name, kind, level and location, and the extent where the source knows it. `source` says which symbol source found them: `tree-sitter` (in a build with the feature, for the languages of its grammars), `scopes`, or `none` for a language with neither and for a document that is no source code, a JSON or XML one included, which have no symbols. An open document is answered from what its highlighting job extracted: `complete` is false, with no symbols, until that job has finished, and `sym.upgraded` then carries the result. Asking starts the job when none is running, once for a document and revision. A file that is not open is extracted at once.
+Returns the definitions of a source file, or of the current document when `path` is omitted, in source order: name, kind, level and location, and the extent where the source knows it. `source` says which symbol source found them: `tree-sitter` (in a build with the feature, for the languages of its grammars), `scopes`, or `none` for a language with neither and for a document that is no source code, a JSON or XML one included, which have no symbols. An open document is answered from what its highlighting job extracted: `complete` is false, with no symbols, until that job has finished, and `sym.upgraded` then carries the result. Asking starts the job when none is running for the revision, once for a document and revision, and cancels one that still works on the text before a reload. A file that is not open is extracted at once.
 
 | Parameter | Required | Type | Default | Description |
 | --- | --- | --- | --- | --- |

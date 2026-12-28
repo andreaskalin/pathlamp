@@ -1613,8 +1613,9 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              highlighting job extracted: `complete` is false, with no \
              symbols, until that job has finished, and `sym.upgraded` then \
              carries the result. Asking starts the job when none is \
-             running, once for a document and revision. A file that is not \
-             open is extracted at once.",
+             running for the revision, once for a document and revision, \
+             and cancels one that still works on the text before a \
+             reload. A file that is not open is extracted at once.",
         ),
         |context: &mut Context<'_, Open>, p: OutlineParams| {
             Ok(match asked(context, p.path.as_deref())? {
