@@ -431,3 +431,33 @@ fn a_cancelled_detection_is_not_started_again_for_the_same_index_but_for_another
     assert_eq!(detection_jobs(&mut session).len(), 3, "another index again");
     drop(open_gate);
 }
+
+/// The index comes while the job that knew of none runs, and is asked
+/// about once, as a client does.
+#[test]
+fn an_index_that_comes_while_the_links_are_looked_for_is_asked_once() {
+    let scratch = Scratch::new("sym-meanwhile");
+    let root = project(&scratch);
+    let path = notes(&scratch, NOTES);
+    let mut session = served(&scratch);
+    let (open_gate, gate) = std::sync::mpsc::channel::<()>();
+    let gate = std::sync::Mutex::new(gate);
+    session.hold_implicit_links(move || {
+        let _ = gate.lock().unwrap_or_else(|e| e.into_inner()).recv();
+    });
+    open(&mut session, &path);
+    call(&mut session, "doc.links", json!({}));
+
+    index_root(&mut session, &root);
+    call(&mut session, "doc.links", json!({}));
+    call(&mut session, "doc.links", json!({}));
+    assert_eq!(detection_jobs(&mut session).len(), 1, "one at a time");
+    drop(open_gate);
+    wait_detection(&mut session);
+    wait_detection(&mut session);
+    let after = call(&mut session, "doc.links", json!({}));
+    assert_eq!(after["complete"], true);
+    assert_eq!(symbol_targets(&after), ["sym:dispatch", "sym:display"]);
+    assert_eq!(of_kind(&after, "implicit-path").len(), 1);
+    assert_eq!(detection_jobs(&mut session).len(), 2);
+}
