@@ -63,7 +63,8 @@ pane, press Ctrl-Z and quit, and nothing is left on the screen.
 * [ ] [A screen full of formulas is as quick as another](milestone-6-diagrams-maths-images/screen-full-of-pictures.md) — 3 pts
 * [x] [The text beside a drawn formula has its row](milestone-6-diagrams-maths-images/text-beside-a-formula-has-its-row.md) — 2 pts
 * [ ] [A formula under a task's box in a quote is a formula](milestone-6-diagrams-maths-images/formula-under-a-box-in-a-quote.md) — 2 pts
+* [ ] [What is in a task is read with the task's own indent](milestone-6-diagrams-maths-images/task-has-its-own-indent.md) — 2 pts
 * [ ] [Images are shown where the terminal can](milestone-6-diagrams-maths-images/images-in-the-terminal.md) — 5 pts
 * [ ] [Mermaid diagrams are drawn as pictures where the terminal can](milestone-6-diagrams-maths-images/mermaid-as-pictures.md) — 8 pts
 
-Total: 116 pts
+Total: 118 pts
