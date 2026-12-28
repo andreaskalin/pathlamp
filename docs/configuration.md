@@ -405,8 +405,9 @@ do, through the same commands:
   in the status line. The entries of a directory listing shown as the
   document are links too: a click opens the entry.
 * **A click anywhere else on a line** of the document puts the cursor
-  on that line (`view.cursor`), in the text, in a line-number gutter
-  or in the blank space after it.
+  on the row clicked (`view.cursor` with `index`), in the text, in a
+  line-number gutter or in the blank space after it. It never scrolls,
+  also deep in a line that is taller than the screen.
 * **A click on an entry of a pane** gives the pane the focus and moves
   its cursor to the entry: the file in the directory pane, the heading
   in the table of contents (the document goes to it), the entry in the

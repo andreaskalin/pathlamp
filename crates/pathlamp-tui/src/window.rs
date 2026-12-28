@@ -1532,6 +1532,19 @@ impl DocView {
         self.place(top.min(highest).max(lowest), cursor);
     }
 
+    /// Puts the cursor at the start of what global line `index` shows, or the
+    /// document's last. It scrolls nothing when that is on the `rows` rows
+    /// shown, else as [`Self::reveal_at`] does with `margin`.
+    pub(crate) fn stand_on_row(&mut self, index: usize, rows: usize, margin: usize) {
+        self.held = None;
+        self.placed = None;
+        let lines = self.lines_upto(index.saturating_add(1));
+        let index = index.min(lines.saturating_sub(1));
+        let top = self.global_top();
+        let shown = (top..top.saturating_add(rows)).contains(&index);
+        self.reveal_at(top, index, rows, if shown { 0 } else { margin });
+    }
+
     /// Brings global lines `top` and `cursor` inside the document and
     /// `rows` rows, and puts the view there.
     pub(crate) fn settle_at(&mut self, top: usize, cursor: usize, rows: usize) {
@@ -1635,7 +1648,8 @@ impl DocView {
 /// the rows of a diagram, each of which shows the whole code of the block.
 /// `None` for any other line.
 pub(crate) fn drawing_rows(layout: &Layout, at: usize) -> Option<Range<usize>> {
-    let row = layout.lines.get(at)?;
+    // A table row has no drawing, and may have very many lines alike.
+    let row = layout.lines.get(at).filter(|line| line.row.is_none())?;
     fn picture(line: &Line) -> Option<&DrawnId> {
         line.picture.as_ref().map(|picture| &picture.of)
     }
@@ -1654,17 +1668,6 @@ pub(crate) fn drawing_rows(layout: &Layout, at: usize) -> Option<Range<usize>> {
         .flat_map(|line| &line.runs);
     runs.any(|run| run.class.starts_with("diagram."))
         .then_some(rows)
-}
-
-/// The line that shows source `offset` in the table row that line `at` of
-/// `layout` is of, as the position map has it; `None` when no line of the row
-/// does, or `at` is of no table.
-pub(crate) fn drawn_in_table_row(layout: &Layout, at: usize, offset: usize) -> Option<usize> {
-    let row = layout.lines.get(at)?;
-    row.row?;
-    let drawn = layout.map.to_cell(offset)?.line;
-    let line = layout.lines.get(drawn)?;
-    (line.row == row.row && line.block == row.block).then_some(drawn)
 }
 
 #[cfg(test)]

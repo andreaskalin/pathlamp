@@ -384,6 +384,15 @@ impl PositionMap {
         Some(Cell { line, col })
     }
 
+    /// The line and the source range of the last unit, in source order, that
+    /// starts at `offset` or before it: the one that shows it, or the text
+    /// before it if it renders nothing. `None` before every unit.
+    pub fn last_drawn(&self, offset: usize) -> Option<(usize, Range<usize>)> {
+        let mut before = self.candidates(offset).into_iter().rev();
+        let last = before.find(|e| e.start <= offset)?;
+        Some((last.line, last.start..last.end))
+    }
+
     /// The source offset shown at `cell`, or `None` if nothing from the
     /// source is shown there.
     pub fn to_source(&self, cell: Cell) -> Option<usize> {
@@ -420,6 +429,25 @@ mod tests {
         assert_eq!((above(3), below(3)), (vec![0], vec![4, 5]));
         assert_eq!((above(5), below(5)), (vec![4, 0], vec![]));
         assert_eq!((above(9), below(9)), (vec![5, 4, 0], vec![]));
+    }
+
+    #[test]
+    fn the_last_unit_drawn_is_the_one_there_or_before() {
+        let map = PositionMap::new(vec![
+            vec![Unit::stretch(0, 2..5)],
+            // An entity shown as two graphemes, the second on the next line.
+            vec![Unit::single(0, 1, Some(8..13))],
+            vec![Unit::single(0, 1, Some(8..13)), Unit::single(1, 2, None)],
+        ]);
+        let last = |offset| map.last_drawn(offset);
+        assert_eq!(last(1), None);
+        assert_eq!(last(3), Some((0, 3..4)), "a grapheme of a stretch");
+        for hidden in 5..8 {
+            assert_eq!(last(hidden), Some((0, 4..5)));
+        }
+        for after in [8, 12, 13, 99] {
+            assert_eq!(last(after), Some((2, 8..13)));
+        }
     }
 
     /// A stretch added whole gives the units that its graphemes do, whatever

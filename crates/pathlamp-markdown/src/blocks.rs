@@ -9,7 +9,7 @@ use comrak::{Arena, Node};
 use pathlamp_model::{AlertKind, Alignment, Block, BlockKind, Span};
 use pathlamp_text::{Pos, PosSpec, Range, TextStore, WidthOptions, byte_order_mark_len, width_of};
 
-use crate::formulas::{self, Formulas, Leaves};
+use crate::formulas::{self, Formulas, Leaves, TaskIndents};
 use crate::stand_ins::StandIns;
 use crate::{MAX_DEPTH, labels, limit, options};
 
@@ -296,6 +296,7 @@ pub(crate) struct Ctx<'t> {
     pub(crate) stand_ins: StandIns,
     /// The formulas within text, in order; `read` has their images.
     pub(crate) formulas: Formulas,
+    pub(crate) task_indents: TaskIndents,
     /// The last position given: the next is counted on from there.
     known: Cell<Pos>,
 }
@@ -320,6 +321,7 @@ impl<'t> Ctx<'t> {
             paired,
             stand_ins,
             formulas: Formulas::default(),
+            task_indents: TaskIndents::default(),
             known: Cell::new(Pos {
                 offset: 0,
                 line: 1,

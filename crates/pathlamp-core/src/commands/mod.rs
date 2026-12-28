@@ -66,7 +66,7 @@ pub(crate) fn drain_changes(registry: &mut Registry) -> bool {
     follow::act(registry, &published);
     !published.is_empty()
 }
-pub(crate) use doc::{may_have_outline, note_reads, parse, publish_entered};
+pub(crate) use doc::{carry_out_asks, may_have_outline, note_reads, parse, publish_entered};
 pub use editor::EditorEnv;
 pub(crate) use fs::fallback_root;
 pub use git::GitLimits;

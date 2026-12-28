@@ -73,11 +73,9 @@ use serde::{Deserialize, Serialize};
 use serde_json::json;
 
 use crate::inline_pictures::column_at;
-use crate::line_source::table_row_lines;
 use crate::mouse::markup_only;
 use crate::style::{cell_style, overlaid, theme_style};
 use crate::view::{DocView, ViewState, run_width};
-use crate::window::drawn_in_table_row;
 
 /// Where the column cursor stands.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -381,8 +379,6 @@ impl DocView {
         }
         if let Some(offset) = self.character_left() {
             self.column = Some(offset);
-        } else if let Some(mark) = mark.filter(|_| self.cursor_is_of_record()) {
-            self.column_in_row(mark);
         } else if let Some(mark) = mark
             && let Some(source) = &self.text
         {
@@ -399,20 +395,6 @@ impl DocView {
     fn row_start(&self) -> usize {
         let first = self.places(self.cursor).next();
         first.map_or_else(|| self.no_place().offset, |unit| unit.offset)
-    }
-
-    /// Turns the column cursor on at the character of the cursor's row that
-    /// shows `mark`, or the next one, or the row's last: of a table row, where a
-    /// cell beside it or a wrap would lead elsewhere.
-    fn column_in_row(&mut self, mark: usize) {
-        let map = &self.layout.map;
-        let shown = map.to_cell(mark).and_then(|cell| map.to_source(cell));
-        let on = self
-            .places(self.cursor)
-            .find(|unit| Some(unit.offset) == shown);
-        let on = on.or_else(|| self.places(self.cursor).last());
-        let on = on.map_or_else(|| self.no_place().offset, |unit| unit.offset);
-        self.column = Some(on);
     }
 
     /// The bytes in which a search match that the column cursor begins on
@@ -459,44 +441,80 @@ impl DocView {
             self.column = Some(self.row_start());
             return;
         }
-        let Some(source) = &self.text else {
+        let Some((span, target)) = self.character(line, col) else {
             self.column = Some(0);
             return;
         };
-        let span = source.line_text(line).unwrap_or(0..0);
-        let target = source.text()[span.clone()]
-            .char_indices()
-            .nth(col.saturating_sub(1))
-            .map_or(span.end, |(at, _)| span.start + at);
         if !self.holds_offset(target) {
             self.hold_offset(target);
         }
         // The line's first row, or the window's when it starts inside
         // the line.
-        let first = first.saturating_sub(self.base);
-        let Some(source) = &self.text else {
-            return;
-        };
-        let text = source.text();
+        if let Some((row, offset)) =
+            self.nearest_place(first.saturating_sub(self.base), line, &span, target)
+        {
+            self.cursor = row.unwrap_or(self.cursor);
+            self.column = Some(offset);
+        }
+    }
+
+    /// The row, of those held, that [`Self::place_column`] puts the cursor on;
+    /// `None` when the window has to slide for it.
+    pub(crate) fn row_of_character(&self, line: usize, col: usize) -> Option<usize> {
+        let lines = self.lines()?;
+        let first = lines.first_showing(line);
+        if lines.is_beside_blank(first, line) {
+            return lines.first_from(0..self.layout.lines.len(), line);
+        }
+        let (span, target) = self.character(line, col)?;
+        if !self.holds_offset(target) {
+            return None;
+        }
+        self.nearest_place(first, line, &span, target)?.0
+    }
+
+    /// The source of line `line`, and where its character `col` is or, past its
+    /// end, that. `None` without a document.
+    fn character(&self, line: usize, col: usize) -> Option<(Range<usize>, usize)> {
+        let source = self.text.as_ref()?;
+        let span = source.line_text(line).unwrap_or(0..0);
+        let target = source.text()[span.clone()]
+            .char_indices()
+            .nth(col.saturating_sub(1))
+            .map_or(span.end, |(at, _)| span.start + at);
+        Some((span, target))
+    }
+
+    /// The place nearest to source `target` of source line `line`, whose text is
+    /// `span` and whose first row is `first`: its row and its offset. Without a
+    /// place it is the start of the line, and the row that shows it, if that is
+    /// of a table.
+    fn nearest_place(
+        &self,
+        first: usize,
+        line: usize,
+        span: &Range<usize>,
+        target: usize,
+    ) -> Option<(Option<usize>, usize)> {
+        let text = self.text.as_ref()?.text();
         // The layout lines that show the source line follow one another. In a
-        // table row, which can show several source lines, those are any of
-        // the row's.
-        let rows = table_row_lines(&self.layout, first).unwrap_or_else(|| {
+        // table row it is the one that shows the character.
+        let named = self.lines()?.named_in_row(first, target, span);
+        let shown = named.as_ref().and_then(|rows| rows.first().copied());
+        let rows = named.unwrap_or_else(|| {
             let lines = &self.layout.lines;
             let after = |&index: &usize| lines[index].source.start.line > line;
-            first..(first..lines.len()).find(after).unwrap_or(lines.len())
+            (first..(first..lines.len()).find(after).unwrap_or(lines.len())).collect()
         });
-        // For a line that draws nothing.
-        if let Some(at) = drawn_in_table_row(&self.layout, first, target) {
-            self.cursor = at;
-        }
         // Of a drawing, whose rows all show the same, the first.
-        let rows = rows.filter(|&index| index == first || !self.is_drawn(index));
+        let rows = rows
+            .into_iter()
+            .filter(|&index| index == first || !self.is_drawn(index));
         // A character inside a unit is the unit: its start is what the
         // character's cell shows, where markup shows what follows it.
         let map = &self.layout.map;
-        let shown = map.to_cell(target).and_then(|cell| map.to_source(cell));
-        let target = shown.map_or(target, |shown| shown.min(target));
+        let start = map.to_cell(target).and_then(|cell| map.to_source(cell));
+        let target = start.map_or(target, |start| start.min(target));
         let (mut before, mut on, mut after) = (None, None, None);
         for index in rows {
             for unit in self.places(index).filter(|u| span.contains(&u.offset)) {
@@ -513,10 +531,7 @@ impl DocView {
             (Some(b), Some(a)) if chars(b.0, target) < chars(target, a.0) => Some(b),
             (b, a) => a.or(b),
         });
-        self.column = Some(nearest.map_or(span.start, |(offset, _)| offset));
-        if let Some((_, index)) = nearest {
-            self.cursor = index;
-        }
+        Some(nearest.map_or((shown, span.start), |(offset, index)| (Some(index), offset)))
     }
 }
 

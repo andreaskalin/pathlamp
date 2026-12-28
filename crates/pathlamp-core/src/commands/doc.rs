@@ -413,7 +413,8 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              links', which never move. For the current document in a \
              session with a loop they are found by a job, \
              `doc.implicit_links`, which this starts when nothing is stored \
-             for the revision and none runs: until it is collected the \
+             for the revision, or, while one runs for the text before a \
+             reload, when that one has ended: until it is collected the \
              result has the written links and `complete` false, and \
              `doc.finished` says when it is done. Otherwise (a `path`, a \
              session with no loop, the option `nav.implicit_links` off) \
@@ -1488,8 +1489,12 @@ pub(super) fn as_markdown(document: &Arc<Document>) -> Arc<Document> {
 }
 
 fn links_of<'a>(context: &'a mut Context<'_, Open>) -> &'a mut Links {
-    context
-        .other_state::<Links>()
+    detection(context.registry_mut())
+}
+
+fn detection(registry: &mut Registry) -> &mut Links {
+    registry
+        .state_mut::<Links>()
         .expect("the detection slot is inserted at registration")
 }
 
@@ -1554,7 +1559,7 @@ fn with_implicit_links(
     if !enabled {
         return Ok((document, true));
     }
-    let known = super::sym::known(context, &document.path);
+    let known = super::sym::known(context.registry_mut(), &document.path);
     let found = links::extract(
         &document,
         &fallback_root(),
@@ -1577,7 +1582,7 @@ fn current_with_implicit_links(
     let Some((path, revision)) = key else {
         return Ok((document, true));
     };
-    let known = super::sym::known(context, &path);
+    let known = super::sym::known(context.registry_mut(), &path);
     let stored = links_of(context).entry(&path, revision);
     if let Some((_, with)) = &stored
         && known
@@ -1590,8 +1595,7 @@ fn current_with_implicit_links(
     if jobs_of(context).has_loop() {
         // What was found stands until the job that looks again at the
         // identifiers is collected.
-        let paths = stored.as_ref().map(|(found, _)| paths_of(found));
-        start_detection(context, &path, revision, known, paths);
+        ask_detection(context.registry_mut(), &path, revision, known);
         return Ok((current_with_links(context)?, false));
     }
     let found = links::extract(
@@ -1614,32 +1618,91 @@ fn paths_of(found: &[Found]) -> Vec<Found> {
         .collect()
 }
 
-/// Starts the detection job of the open document at `path`, unless one
-/// is running or one was started for this `revision` and the index in
-/// `known` before: a job that was cancelled or failed is not started
-/// again by every ask. With `paths`, the job checks the identifiers
-/// only.
-fn start_detection(
-    context: &mut Context<'_, Open>,
-    path: &str,
-    revision: u64,
-    known: Known,
-    paths: Option<Vec<Found>>,
-) {
-    let running = links_of(context).job(path);
-    if running.is_some_and(|job| jobs_of(context).table().state(job) == Some(State::Running)) {
+/// Has the links of the open document at `path` looked for, unless that
+/// was asked for this `revision` and the index in `known` before: a job
+/// that was cancelled or failed is not started again by every ask. While
+/// a job runs for the document, which looks at the text before or knows
+/// another index, the ask waits for it ([`carry_out_ask`]).
+fn ask_detection(registry: &mut Registry, path: &str, revision: u64, known: Known) {
+    if !detection(registry).first_ask(path, revision, known.index.as_ref()) {
         return;
     }
-    if !links_of(context).first_ask(path, revision, known.index.as_ref()) {
-        return;
-    }
-    let Some(document) = context.state_mut().get(path).cloned() else {
+    let Some(job) = running_detection(registry, path) else {
+        if let Some(document) = registry.state::<Open>().and_then(|open| open.get(path)) {
+            let document = Arc::clone(document);
+            start_detection(registry, document, known);
+        }
         return;
     };
-    let sight = context.state_mut().sight().clone();
-    let plan = links_of(context).plan(document, fallback_root(), known, paths, sight);
-    let (_, started) = plan.spawn(jobs_of(context));
-    links_of(context).started(started);
+    detection(registry).wait(path);
+    let path = path.to_owned();
+    // The job is `running` until the next one is started, so who waits
+    // for the jobs that run waits for both.
+    let next = move |registry: &mut Registry, result| {
+        carry_out_ask(registry, &path);
+        result
+    };
+    if let Some(jobs) = registry.state_mut::<Jobs>() {
+        jobs.after(job, Box::new(next));
+    }
+}
+
+/// Carries out the ask that waits for the document at `path`, if one
+/// does, for the text that is open now. It is dropped when the document
+/// is closed or its links are not shown any more.
+fn carry_out_ask(registry: &mut Registry, path: &str) {
+    if !detection(registry).take_waiting(path) {
+        return;
+    }
+    let document = registry
+        .state::<Open>()
+        .and_then(|open| open.get(path))
+        .filter(|document| links::shown_in(registry, document))
+        .cloned();
+    let Some(document) = document else {
+        detection(registry).forget_ask(path);
+        return;
+    };
+    let known = super::sym::known(registry, path);
+    // Later than what was asked for, perhaps: asked for from now on.
+    detection(registry).first_ask(path, document.revision, known.index.as_ref());
+    start_detection(registry, document, known);
+}
+
+/// Carries out the asks whose job ended with no result, cancelled or
+/// failed: nothing follows such a job. The session calls this after every
+/// command and every collection of jobs.
+pub(crate) fn carry_out_asks(registry: &mut Registry) {
+    for path in detection(registry).waiting() {
+        if running_detection(registry, &path).is_none() {
+            carry_out_ask(registry, &path);
+        }
+    }
+}
+
+/// The number of the detection job that runs for the document at `path`.
+fn running_detection(registry: &Registry, path: &str) -> Option<u64> {
+    let job = registry.state::<Links>()?.job(path)?;
+    let state = registry.state::<Jobs>()?.table().state(job);
+    (state == Some(State::Running)).then_some(job)
+}
+
+/// Starts the detection job of the open `document`. When the paths in
+/// this revision are found, the job checks the identifiers only.
+fn start_detection(registry: &mut Registry, document: Arc<Document>, known: Known) {
+    let Some(sight) = registry.state::<Open>().map(|open| open.sight().clone()) else {
+        return;
+    };
+    let links = detection(registry);
+    let paths = links
+        .entry(&document.path, document.revision)
+        .map(|(found, _)| paths_of(&found));
+    let plan = links.plan(document, fallback_root(), known, paths, sight);
+    let Some(jobs) = registry.state_mut::<Jobs>() else {
+        return;
+    };
+    let (_, started) = plan.spawn(jobs);
+    detection(registry).started(started);
 }
 
 /// The path that identifies the document of a typed `path`: the absolute
@@ -2298,8 +2361,9 @@ mod tests {
     }
 
     /// One detection job per document at a time: a document of a new
-    /// revision is not detected again while its job runs, and is once
-    /// that job is done. Closing a document cancels its own job only.
+    /// revision is not detected again while its job runs, and is, asked
+    /// for meanwhile or later, once that job is done. Closing a document
+    /// cancels its own job only.
     #[test]
     fn a_new_revision_starts_a_job_only_when_the_documents_job_is_done() {
         use std::sync::mpsc;
@@ -2373,19 +2437,26 @@ mod tests {
         );
 
         gate.lock().unwrap().take();
-        for _ in 0..2 {
+        let turn = |session: &mut crate::Session| {
             woken
                 .recv_timeout(std::time::Duration::from_secs(20))
                 .unwrap();
+            session.collect_jobs();
+        };
+        while states(&mut session).len() < 3 {
+            turn(&mut session);
         }
-        session.collect_jobs();
-        assert_eq!(states(&mut session), ["cancelled", "done"]);
+        assert_eq!(states(&mut session)[..2], ["cancelled", "done"]);
+        while states(&mut session)[2] == "running" {
+            turn(&mut session);
+        }
+        assert_eq!(states(&mut session), ["cancelled", "done", "done"]);
 
         new_revision(&mut session);
         session.dispatch("doc.links", json!({})).unwrap();
         assert_eq!(
             states(&mut session).len(),
-            3,
+            4,
             "a job for the new revision once the last one is done"
         );
     }

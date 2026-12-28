@@ -54,9 +54,9 @@ use crate::reader::{self, Unclosed, is_blank};
 use comrak::Node;
 use comrak::nodes::{NodeValue, Sourcepos};
 use pathlamp_model::{Block, BlockKind, Span, SpanKind};
-use pathlamp_text::{WidthOptions, graphemes, width_of};
-use std::cell::Cell;
-use std::collections::HashSet;
+use pathlamp_text::{WidthOptions, byte_order_mark_len, graphemes, width_of};
+use std::cell::{Cell, RefCell};
+use std::collections::{HashMap, HashSet};
 use std::mem::{Discriminant, discriminant};
 use std::ops::Range;
 
@@ -378,25 +378,95 @@ enum Container {
 }
 
 /// The containers of `node`, the outermost first.
-fn containers(node: Node<'_>) -> Vec<Container> {
-    let list = |node: Node<'_>| match &node.data().value {
-        NodeValue::Item(list) | NodeValue::List(list) => Some(list.marker_offset + list.padding),
-        _ => None,
-    };
-    let mut out: Vec<Container> = node
-        .ancestors()
-        .skip(1)
-        .filter_map(|node| match &node.data().value {
-            NodeValue::BlockQuote | NodeValue::Alert(_) => Some(Container::Quote),
-            NodeValue::Item(_) => list(node).map(Container::Indent),
-            // The marker of a task takes the place of the item's.
-            NodeValue::TaskItem(_) => node.parent().and_then(list).map(Container::Indent),
-            NodeValue::FootnoteDefinition(_) => Some(Container::Indent(4)),
-            _ => None,
-        })
-        .collect();
-    out.reverse();
+fn containers(ctx: &Ctx<'_>, node: Node<'_>) -> Vec<Container> {
+    let around: Vec<_> = node.ancestors().skip(1).collect();
+    let mut out = Vec::new();
+    // The columns of the indents within the innermost quote so far.
+    let mut within = 0;
+    for node in around.into_iter().rev() {
+        let columns = match &node.data().value {
+            NodeValue::BlockQuote | NodeValue::Alert(_) => {
+                out.push(Container::Quote);
+                within = 0;
+                continue;
+            }
+            NodeValue::Item(list) => list.marker_offset + list.padding,
+            NodeValue::TaskItem(_) => ctx.task_indents.of(ctx, node, within),
+            NodeValue::FootnoteDefinition(_) => 4,
+            _ => continue,
+        };
+        out.push(Container::Indent(columns));
+        within += columns;
+    }
     out
+}
+
+/// The columns that the lines of each task are indented, by where its marker
+/// is. The parser knows them of an item, but not when it has made a task of it.
+#[derive(Default)]
+pub(crate) struct TaskIndents(RefCell<HashMap<usize, usize>>);
+
+impl TaskIndents {
+    /// Those of `task`, whose containers within the innermost quote indent it
+    /// `within` columns. What is before the marker is read once for a task,
+    /// and not for each block in it.
+    fn of(&self, ctx: &Ctx<'_>, task: Node<'_>, within: usize) -> usize {
+        let place = task.data().sourcepos;
+        let marker = ctx.offsets(place).0;
+        let mut known = self.0.borrow_mut();
+        *known.entry(marker).or_insert_with(|| {
+            let line = (marker + 1).saturating_sub(place.start.column);
+            let mark = if line == 0 {
+                byte_order_mark_len(ctx.text.text())
+            } else {
+                0
+            };
+            task_indent(
+                ctx.read.as_bytes(),
+                (line + mark).min(marker)..marker,
+                within,
+            )
+        })
+    }
+}
+
+/// The columns that the lines of a task are indented as the parser counts them:
+/// from where the text of what is around it starts, to its own text. `before` is
+/// what is in its line before its marker.
+fn task_indent(s: &[u8], before: Range<usize>, within: usize) -> usize {
+    let is_blank = |b: &u8| matches!(b, b' ' | b'\t');
+    let columns = |from: usize, s: &[u8]| s.iter().fold(from, |column, b| column_after(column, *b));
+    let (marker, before) = (before.end, &s[before]);
+    let blanks = before.iter().rposition(|b| !is_blank(b));
+    let (marks, blanks) = before.split_at(blanks.map_or(0, |at| at + 1));
+    let from = columns(0, marks);
+    let column = columns(from, blanks);
+    let offset = match marks.last() {
+        None => (column - from).saturating_sub(within),
+        // The first blank is the quote's.
+        Some(b'>') => (column - from).saturating_sub(1 + within),
+        // The marker of an item or a footnote, which has the blanks after it.
+        Some(_) => 0,
+    };
+
+    let digits = s[marker..].iter().take_while(|b| b.is_ascii_digit());
+    let width = digits.count() + 1;
+    let (mut at, mut end) = (marker + width, column + width);
+    while end - (column + width) < 5
+        && let Some(b) = s.get(at).filter(|b| is_blank(b))
+    {
+        end = column_after(end, *b);
+        at += 1;
+    }
+    let blanks = end - (column + width);
+    // More are of a block of code, and the text can be on the next line.
+    let is_text = (1..5).contains(&blanks) && !matches!(s.get(at), Some(b'\r' | b'\n'));
+    offset + width + if is_text { blanks } else { 1 }
+}
+
+/// The column after `b`, which is at `column`.
+fn column_after(column: usize, b: u8) -> usize {
+    column + if b == b'\t' { 4 - column % 4 } else { 1 }
 }
 
 /// Where the text of `line` starts after what `containers` put before it, and
@@ -408,11 +478,7 @@ fn text_start(line: &[u8], containers: &[Container]) -> (usize, usize) {
     let indent = |at: usize, column: usize| {
         let mut end = (at, column);
         while let Some(b' ' | b'\t') = line.get(end.0) {
-            end.1 += if line[end.0] == b'\t' {
-                4 - end.1 % 4
-            } else {
-                1
-            };
+            end.1 = column_after(end.1, line[end.0]);
             end.0 += 1;
         }
         end
@@ -430,7 +496,7 @@ fn text_start(line: &[u8], containers: &[Container]) -> (usize, usize) {
     }
     let text = indent(at, column).0;
     while column < taken && at < text {
-        column += if line[at] == b'\t' { 4 - column % 4 } else { 1 };
+        column = column_after(column, line[at]);
         at += 1;
     }
     (at, text)
@@ -460,13 +526,15 @@ fn lines(s: &str, range: Range<usize>) -> impl Iterator<Item = (usize, usize, us
 /// What is written in the block `node` at `source`, a fence, marks included.
 pub(crate) fn of_fence(ctx: &Ctx<'_>, node: Node<'_>, source: Range<usize>) -> Vec<Span> {
     let s = ctx.text.text();
-    let containers = containers(node);
+    // The marks are where the parser has read them, which is as long as `s`.
+    debug_assert_eq!(s.len(), ctx.read.len());
+    let containers = containers(ctx, node);
     let mut leaves = Vec::new();
     let mut break_from = None;
     for (start, end, next) in lines(s, source.clone()) {
         // The first line starts at the fence.
         let start = match break_from {
-            Some(_) => start + text_start(&s.as_bytes()[start..end], &containers).0,
+            Some(_) => start + text_start(&ctx.read.as_bytes()[start..end], &containers).0,
             None => start,
         };
         if let Some(source) = break_from {
@@ -518,7 +586,11 @@ impl Text {
         let written = s.get(start..end)?;
         // A formula has two dollar signs at least.
         written.bytes().filter(|&b| b == b'$').nth(1)?;
-        start += written.len() - written.trim_start_matches(blank).len();
+        let blanks = &written[..written.len() - written.trim_start_matches(blank).len()];
+        // Under a task's box the text starts with the end of the box's line, and
+        // its first line is a whole one, as the others are.
+        let line_end = blanks.rfind(['\r', '\n']);
+        start += line_end.map_or(blanks.len(), |at| at + 1);
         end -= written.len() - written.trim_end_matches(blank).len();
 
         let has_bars = is_cell || is_above_table(node);
@@ -539,7 +611,9 @@ impl Text {
             let mut from = from;
             if i > 0 {
                 out.text.push('\n');
-                let around = around.get_or_insert_with(|| containers(node));
+            }
+            if i > 0 || line_end.is_some() {
+                let around = around.get_or_insert_with(|| containers(ctx, node));
                 // A mark that is hidden from the parser is none of theirs.
                 from += text_start(&ctx.read.as_bytes()[from..to], around).1;
             }
@@ -1355,6 +1429,79 @@ mod tests {
         out
     }
 
+    /// Under a task's box the text starts with a line ending, of any kind.
+    #[test]
+    fn the_first_line_under_a_box_has_the_marks_of_its_quote_taken_off() {
+        for md in [
+            "> - [ ]\n>   $$ x $$",
+            "> - [ ] \n>   $$ x $$",
+            "> - [ ]\n>   $$ x $$\n>   ===",
+            "- > - [ ]\n  >   $$ x $$",
+        ] {
+            for end in ["\n", "\r\n", "\r"] {
+                let md = md.replace('\n', end);
+                let at = md.find('$').unwrap();
+                let formula = at..at + "$$ x $$".len();
+                assert_eq!(found(&md), [formula], "{md:?}");
+                assert_eq!(found(&md), shown(&md).0, "{md:?}");
+            }
+        }
+    }
+
+    /// What is beside a box is not at the start of a line: a `>` there is text.
+    #[test]
+    fn a_text_beside_a_box_has_no_marks_taken_off() {
+        for md in ["> - [ ]  > $$ x $$", "> - [ ] \t> $$ x $$"] {
+            assert_eq!(found(md), [], "{md:?}");
+            assert_eq!(shown(md).0, [], "{md:?}");
+        }
+    }
+
+    /// The columns that the lines of each task of `md` are indented, and of each
+    /// item as the parser has them, by where their markers are.
+    fn indents(md: &str) -> (HashMap<usize, usize>, HashMap<usize, usize>) {
+        let store = TextStore::from_bytes(md.as_bytes());
+        let ctx = Ctx::new(&store);
+        let arena = Arena::new();
+        let root = comrak::parse_document(&arena, &ctx.read, &crate::options());
+        let (mut tasks, mut items) = (HashMap::new(), HashMap::new());
+        for node in root.descendants() {
+            let place = ctx.offsets(node.data().sourcepos).0;
+            if let NodeValue::Item(list) = &node.data().value {
+                items.insert(place, list.marker_offset + list.padding);
+            }
+            let inner = node.first_child();
+            if let (NodeValue::TaskItem(_), Some(inner)) = (&node.data().value, inner) {
+                let Some(Container::Indent(columns)) = containers(&ctx, inner).pop() else {
+                    panic!("a task is an indent");
+                };
+                tasks.insert(place, columns);
+            }
+        }
+        (tasks, items)
+    }
+
+    #[test]
+    fn a_task_is_indented_from_what_is_around_it_to_its_text() {
+        for (md, columns) in [
+            ("- [ ] b", 2),
+            ("  -   [ ] b", 6),
+            ("10)\t[ ] b", 4),
+            ("1.     \n   [ ] b", 3),
+            ("1.\r   [ ] b", 3),
+            ("1.   \r   [ ] b", 3),
+            ("- 10. [ ] b", 4),
+            (">  - [ ] b", 3),
+            (">\t- [ ] b", 4),
+            ("- a\r   - [ ] b", 3),
+            ("[^\u{e9}]: -\t[ ] b", 5),
+            ("\u{feff} -\t[ ] b", 4),
+        ] {
+            let (tasks, _) = indents(md);
+            assert_eq!(tasks.into_values().collect::<Vec<_>>(), [columns], "{md:?}");
+        }
+    }
+
     /// None is found that would have to be given up.
     #[test]
     fn a_bracket_in_a_formula_ends_no_label() {
@@ -1539,6 +1686,25 @@ mod tests {
 
     proptest! {
         #![proptest_config(ProptestConfig::with_cases(4096))]
+
+        /// The parser has them of the same item without a box.
+        #[test]
+        fn a_task_is_indented_as_an_item_is(
+            pieces in prop::collection::vec(prop::sample::select(&[
+                "- ", "- ", "-", "1.", "10) ", "123456789. ", ">", "> ", "[^n]: ", "[^\u{e9}a]:",
+                " ", " ", "  ", "    ", "\t", "\t", "@@@ b", "@@@ b", "@@@", "@@@ b\n", "@@@ b\n\n",
+                "a", "\n", "\r", "\r\n", "\n  ", "\n    ", "\n> ", "\n>\t", "\0",
+            ][..]), 1..24),
+            is_marked in any::<bool>(),
+        ) {
+            let mark = if is_marked { "\u{feff}" } else { "" };
+            let md = format!("{mark}{}", pieces.concat());
+            let (tasks, _) = indents(&md.replace("@@@", "[ ]"));
+            let (_, items) = indents(&md.replace("@@@", "bbb"));
+            for (at, columns) in tasks {
+                prop_assert_eq!(Some(&columns), items.get(&at), "{:?} at {}", md, at);
+            }
+        }
 
         /// The parser finds what was found before it, whatever is around it: it
         /// has read all that is before a formula as this module has.
