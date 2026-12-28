@@ -45,13 +45,14 @@ history, `main` merged in, `red` and full `ci`, merge, "Verified" paragraph, pus
 * **Phases 1 to 4 (0.2) are closed.** Phase 5 (0.3) has release 4 (installing without cargo), release 5
   (after 0.2.0; **new findings go there**) and term 6 (platforms) open.
 * **In progress, worktrees in `../pathlamp-wt/`:**
+  * `index-held` (asked-before-it-is-indexed): one agent, tests only. `crlf-code` (code-span-places-crlf): the test writer measures first what is wrong.
   * A mutation test of pathlamp-term, stopped now, in `mutants`: `untracked/mutants-2026-12-27-term/run.sh`, 14 parts, `progress.txt`; make a file
     `stop` there before a `ci` or a series of `red`, wait for the part to end, and start it again after.
   * No report from an agent? See `git log` and `git status` in its worktree, and start a new one on the story file.
-* **Ready to do, release 5:** one-row-for-a-blank-line, asked-before-it-is-indexed (a test that races the index), kept-lines-are-moved, document-shared-with-the-view, large-file-parsed-beside-the-loop (contracts to settle);
+* **Ready to do, release 5:** one-row-for-a-blank-line, kept-lines-are-moved, document-shared-with-the-view, large-file-parsed-beside-the-loop (contracts to settle);
   long-list-measured, two-letter-hint-cut,
   blank-past-column-65535 (probably mended by wrap-off-in-results: test it),
-  code-span-places-crlf, back-to-the-row-in-a-changed-file,
+  back-to-the-row-in-a-changed-file,
   lower-screen-keeps-cursor,
   heading-letter-over-reload, prompt-over-several-reloads, long-line-reload-cost, click-keeps-the-view,
   undrawn-match-in-a-tall-row, empty-list-asks-its-project, history-pane-current-line, tmux-buffer-left-behind, tab-selects-what-is-seen,
