@@ -467,24 +467,32 @@ impl Lines<'_> {
 /// what is of neither. Before it is what is of the text before the gap: the
 /// markup that ends it, and all else up to the end of its cell, the bar or the
 /// comma there included. After it is what is of the text after the gap, if one
-/// of the row is `followed`: the markup that opens it, with no blank between.
-/// What is of neither is in a cell before its text, or in one without.
+/// of the row is `followed`: the blanks before it, where a line was wrapped, or
+/// the markup that opens it, with no blank between. What is of neither is in a
+/// cell before its text, or in one without.
 fn shares(text: &str, gap: Range<usize>, delimited: bool, followed: bool) -> Range<usize> {
-    let ends_cell = |&(at, c): &(usize, char)| match delimited {
+    let hidden = &text[gap.clone()];
+    let ends_cell = |at: usize, c: char| match delimited {
         true => matches!(c, ',' | '\t'),
-        false => c == '|' && !text[..at].ends_with('\\'),
+        false => c == '|' && !text[..gap.start + at].ends_with('\\'),
     };
     let past = |(at, c): (usize, char)| at + c.len_utf8();
-    let mut hidden = text[gap.clone()]
-        .char_indices()
-        .map(|(at, c)| (gap.start + at, c));
     let after = if followed {
-        let apart = |c: &(usize, char)| c.1.is_whitespace() || ends_cell(c);
-        hidden.clone().rev().find(apart).map_or(gap.start, past)
+        let blank = |c: char| c.is_whitespace() && !(delimited && c == '\t');
+        match hidden.trim_end_matches(blank).len() {
+            trimmed if trimmed < hidden.len() => trimmed,
+            _ => {
+                let mut opens = hidden.char_indices().rev();
+                let apart = opens.find(|&(at, c)| c.is_whitespace() || ends_cell(at, c));
+                apart.map_or(0, past)
+            }
+        }
     } else {
-        gap.end
+        hidden.len()
     };
-    hidden.find(ends_cell).map_or(after, past)..after
+    let mut ends = hidden.char_indices().filter(|&(at, c)| ends_cell(at, c));
+    let before = ends.next().map_or(after, past);
+    gap.start + before..gap.start + after
 }
 
 /// Whether `line` is of a table row, and not the rule under the header, which
