@@ -535,21 +535,24 @@ Known limits:
 A formula in TeX is known as one in a markdown file, wherever text can be:
 
 - `$x^2$` and `` $`x^2`$ `` within text;
-- `$$x^2$$`, which is a formula of its own when it is alone in its
-  paragraph, and can then go over many lines;
+- `$$x^2$$`, which is a formula of its own when it begins its line and ends
+  one, and can go over many lines;
 - a fenced block in the language `math`.
 
-A formula of its own, in a paragraph or a fenced block, is drawn as
+A formula of its own, or in a fenced block, is drawn as
 mathematics in a terminal that can show pictures: one with kitty's graphics
 protocol, such as kitty itself, and zellij 0.45 inside it. Its source is on
 the screen first, and the picture takes its place when it is ready, a moment
 later. The picture is made for the size of your letters, and again when you
-change the font size, and it has the colour of your text.
+change the font size, and it has the colour of your text. A formula right
+under a line of text, with no empty line between, is drawn between the rows
+of the text.
 
 You see the source, as it is written, where there is no picture:
 
 - in tmux, GNU screen and a terminal without that protocol;
-- of a formula within a line of text;
+- of a formula within a line of text, also one with only a full stop or a
+  comma after it, and one in a heading, a table, a link or emphasis;
 - of one with a command that is not known or an error in it, and one far
   wider than the window; one that is a little too wide is made smaller;
 - while a search has led into it, until you clear the search with `esc`;
