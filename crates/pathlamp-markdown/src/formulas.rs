@@ -518,7 +518,11 @@ impl Text {
         let written = s.get(start..end)?;
         // A formula has two dollar signs at least.
         written.bytes().filter(|&b| b == b'$').nth(1)?;
-        start += written.len() - written.trim_start_matches(blank).len();
+        let blanks = &written[..written.len() - written.trim_start_matches(blank).len()];
+        // Under a task's box the text starts with the end of the box's line, and
+        // its first line is a whole one, as the others are.
+        let line_end = blanks.rfind(['\r', '\n']);
+        start += line_end.map_or(blanks.len(), |at| at + 1);
         end -= written.len() - written.trim_end_matches(blank).len();
 
         let has_bars = is_cell || is_above_table(node);
@@ -539,6 +543,8 @@ impl Text {
             let mut from = from;
             if i > 0 {
                 out.text.push('\n');
+            }
+            if i > 0 || line_end.is_some() {
                 let around = around.get_or_insert_with(|| containers(node));
                 // A mark that is hidden from the parser is none of theirs.
                 from += text_start(&ctx.read.as_bytes()[from..to], around).1;
@@ -1353,6 +1359,25 @@ mod tests {
         let doc = crate::parse("t.md", TextStore::from_bytes(md.as_bytes()));
         in_blocks(&doc.blocks, &mut out);
         out
+    }
+
+    /// Under a task's box the text starts with a line ending, of any kind.
+    #[test]
+    fn the_first_line_under_a_box_has_the_marks_of_its_quote_taken_off() {
+        for md in [
+            "> - [ ]\n>   $$ x $$",
+            "> - [ ] \n>   $$ x $$",
+            "> - [ ]\n>   $$ x $$\n>   ===",
+            "- > - [ ]\n  >   $$ x $$",
+        ] {
+            for end in ["\n", "\r\n", "\r"] {
+                let md = md.replace('\n', end);
+                let at = md.find('$').unwrap();
+                let formula = at..at + "$$ x $$".len();
+                assert_eq!(found(&md), [formula], "{md:?}");
+                assert_eq!(found(&md), shown(&md).0, "{md:?}");
+            }
+        }
     }
 
     /// None is found that would have to be given up.
