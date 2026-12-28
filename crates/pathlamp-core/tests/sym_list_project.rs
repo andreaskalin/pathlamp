@@ -263,3 +263,83 @@ fn a_list_made_for_a_project_of_its_own_keeps_that_root() {
 
     assert_eq!(session.project_in_list(&list, 1), Some(nested));
 }
+
+/// A search in a folder of the first project that found nothing, then an
+/// index of the other one. What `helper` is found in lies outside the
+/// folder.
+fn searched_a_subfolder(session: &mut Session, scratch: &Scratch) {
+    write(&scratch.root(), "docs/note.md", "words\n");
+    let handle = call(
+        session,
+        "search.tree",
+        json!({"pattern": "zzz", "path": scratch.path("docs")}),
+    );
+    let job = handle["job"].as_str().unwrap();
+    let result = session.wait_job(job, None).unwrap();
+    assert_eq!(result["files"], json!([]), "{result}");
+    index_root(session, &scratch.other_root());
+}
+
+fn asks_in_the_project_of_the_searched_folder(method: &str) {
+    let scratch = Scratch::new("list-subfolder");
+    let (mut session, root) = projects(&scratch);
+    searched_a_subfolder(&mut session, &scratch);
+
+    let result = answer(&mut session, method, json!({"name": "helper"}));
+
+    let found = places(&mut session, &root, method, &result);
+    assert_eq!(found, [in_the_first(method)], "{method}");
+}
+
+#[test]
+fn definition_in_the_list_of_a_subfolder_search_asks_in_the_project() {
+    asks_in_the_project_of_the_searched_folder("sym.definition");
+}
+
+#[test]
+fn references_in_the_list_of_a_subfolder_search_asks_in_the_project() {
+    asks_in_the_project_of_the_searched_folder("sym.references");
+}
+
+#[cfg(feature = "tree-sitter")]
+#[test]
+fn callers_in_the_list_of_a_subfolder_search_asks_in_the_project() {
+    asks_in_the_project_of_the_searched_folder("sym.callers");
+}
+
+#[cfg(feature = "tree-sitter")]
+#[test]
+fn callees_in_the_list_of_a_subfolder_search_asks_in_the_project() {
+    asks_in_the_project_of_the_searched_folder("sym.callees");
+}
+
+#[test]
+fn the_project_in_the_list_of_a_subfolder_search_is_that_of_the_folder() {
+    let scratch = Scratch::new("list-subfolder-project");
+    let (mut session, root) = projects(&scratch);
+    searched_a_subfolder(&mut session, &scratch);
+    let list = current(&mut session);
+
+    assert_eq!(session.project_in_list(&list, 1), Some(root));
+}
+
+/// The list of a question about a file of the other project, from a
+/// document of the first, which is indexed last.
+#[test]
+fn a_name_asked_in_a_list_made_for_another_project_is_looked_up_there() {
+    let scratch = Scratch::new("list-other-root");
+    let (mut session, root) = projects(&scratch);
+    let other = scratch.other_root();
+    call(
+        &mut session,
+        "sym.references",
+        json!({"name": "nosuch", "path": other.join("other.rs")}),
+    );
+    waited_for_index(&mut session);
+    index_root(&mut session, &root);
+
+    let result = answer(&mut session, "sym.definition", json!({"name": "helper"}));
+
+    let found = places(&mut session, &other, "sym.definition", &result);
+    assert_eq!(found, ["other.rs:3"]);
+}

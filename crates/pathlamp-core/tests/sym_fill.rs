@@ -23,6 +23,7 @@ const REFERENCES: &str = "results:sym.references:handle";
 /// once it is released.
 struct Double {
     fails: bool,
+    panics: bool,
     runs: AtomicUsize,
     open: Mutex<bool>,
     opened: Condvar,
@@ -30,8 +31,18 @@ struct Double {
 
 impl Double {
     fn new(fails: bool) -> Arc<Double> {
+        Double::ending(fails, false)
+    }
+
+    /// A double whose run panics, which ends its job in state `error`.
+    fn panicking() -> Arc<Double> {
+        Double::ending(false, true)
+    }
+
+    fn ending(fails: bool, panics: bool) -> Arc<Double> {
         Arc::new(Double {
             fails,
+            panics,
             runs: AtomicUsize::new(0),
             open: Mutex::new(false),
             opened: Condvar::new(),
@@ -70,6 +81,8 @@ impl Provider for Double {
         while !*open {
             open = self.opened.wait(open).unwrap();
         }
+        drop(open);
+        assert!(!self.panics, "the double panics");
         if self.fails {
             return Err("exited with 2".to_owned());
         }
@@ -302,6 +315,35 @@ fn an_empty_list_whose_provider_s_job_was_cancelled_says_it_was_not_answered() {
         );
         assert!(!said.contains("still asked"), "{method}: {said}");
         assert!(said.contains("not answered"), "{method}: {said}");
+    }
+}
+
+/// The same for a provider that failed, which ends its job `done` with
+/// `failed`, and for one whose job ends in state `error`.
+#[test]
+fn an_empty_list_whose_provider_failed_says_it_was_not_answered() {
+    for (method, name, word) in EMPTY_CALLS {
+        for (double, ends_in_error) in [(Double::new(true), false), (Double::panicking(), true)] {
+            let scratch = Scratch::new("fill-failed-empty");
+            let (mut session, source) = unindexed(&scratch, Some(&double));
+            let first = ask(&mut session, method, name);
+            double.release();
+            let ended = session.wait_job(&job_of(&first), None);
+            assert_eq!(ended.is_err(), ends_in_error, "{method}: {ended:?}");
+
+            finish_index(&mut session, &source);
+            let list = format!("results:{method}:{name}");
+            session.fill_list(&list).unwrap().unwrap();
+
+            let said = words(&mut session);
+            assert!(
+                said.starts_with(&format!("no {word} of {name}")),
+                "{method}: {said}"
+            );
+            assert!(!said.contains("still asked"), "{method}: {said}");
+            assert!(said.contains("not answered"), "{method}: {said}");
+            assert_eq!(double.runs(), 1, "{method}");
+        }
     }
 }
 
