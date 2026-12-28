@@ -57,7 +57,7 @@ For Andreas in the demo: the raised formulas, the underline of a selected one (l
 
 **Stress of core and tui**: leave out the unit tests of tui as a whole (`--lib`): on one CPU they take more than six minutes a round. A name filter (`--lib draw`) takes a second or two.
 
-**Pushes:** the hold is over since 2026-12-28 (0.2.2 and its security notice are public). The release 5 session pushes `main`, not this one.
+**Pushes:** `main` is held again since 2026-12-28, 08:12 UTC: 0.2.2 is public, but table-padding-cost (the release 5 session's) waits for Andreas. That session pushes when it may, not this one.
 
 **No test may reach a real pane.** Claude's shells run in Andreas's zellij and have its variables. On
 2026-12-26 and 27 random walks of two reviews pressed `S`, the send key, and pasted test text into at least one
