@@ -15,7 +15,9 @@
 //! is not started a second time: what it said is kept with the list, one
 //! that failed has nothing to say, and one still running fills the list
 //! itself when it ends ([`super::upgraded`]). One whose job was cancelled,
-//! by another question, has not answered: the list is not complete then.
+//! by another question or the reader, or ended in an error, has not
+//! answered: the list is not complete then, and an empty one of callers or
+//! callees says so.
 
 use std::collections::HashMap;
 use std::path::Path;
@@ -87,10 +89,14 @@ pub(crate) fn fill(registry: &mut Registry, path: &str) -> Option<Result<FilledL
     let mut question = slot::<Unfinished>(registry).0.remove(path)?;
     let index = awaited_index(registry, &question.named.root);
     let provider = asked_in(registry, &question);
+    let unheard = match provider {
+        Some(_) => Later::Take,
+        None => Later::Unanswered,
+    };
     let awaits = index.into_iter().chain(provider).map(id).collect();
     let mut complete = false;
     if index_of(registry, &question.named.root).0.is_some() {
-        match again(registry, &mut question) {
+        match again(registry, &mut question, unheard) {
             Ok((document, whole)) => {
                 complete = whole;
                 slot::<Open>(registry).refill(document);
@@ -114,10 +120,14 @@ pub(crate) fn fill(registry: &mut Registry, path: &str) -> Option<Result<FilledL
 
 /// Answers `question` with what is known now: its document, and whether
 /// the answer is complete. A provider whose job runs, or was cancelled, has
-/// not answered; no job is started for it.
-fn again(registry: &mut Registry, question: &mut Question) -> Result<(Document, bool), Error> {
+/// not answered, which of them is `unheard`; no job is started for it.
+fn again(
+    registry: &mut Registry,
+    question: &mut Question,
+    unheard: Later<'_>,
+) -> Result<(Document, bool), Error> {
     let Question { named, query, .. } = &*question;
-    let later = question.heard.as_ref().map_or(Later::Take, Later::Ran);
+    let later = question.heard.as_ref().map_or(unheard, Later::Ran);
     let (document, complete, source, heard) = match (calls::direction_of(query), query) {
         (Some(direction), _) => {
             let found = calls::answer(registry, named, direction, later);

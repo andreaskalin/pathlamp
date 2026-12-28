@@ -1723,7 +1723,9 @@ pathlamp ctl sym.callees name=run --wait
   a viewer shows the files' answer first and the job's upgraded one
   replaces it; `ctl ... --wait` prints that.
 * Nothing known gives a list with the one line `no callers of <name>`
-  (or `no callees of <name>`).
+  (or `no callees of <name>`). The line ends in `an external index has not
+  answered` when `codegraph` failed or its job was cancelled; ask again to
+  have it asked again.
 * Until the project is indexed the list says that it is indexing and
   that there may be more; a viewer fills it in when the index is there,
   as it does references, and the status line says `indexed: N callers`

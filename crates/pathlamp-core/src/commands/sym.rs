@@ -403,6 +403,9 @@ enum Later<'a> {
     /// What a later job left for the query, if it is the one asked;
     /// anything else left for the root is dropped.
     Take,
+    /// As `Take`, but the job that asked them has ended without an
+    /// answer, and nobody asks them now.
+    Unanswered,
     /// What a later job's providers have just said.
     Ran(&'a Hints),
 }
@@ -553,6 +556,7 @@ fn symbols_named(
         waiting,
         unlisted,
         heard,
+        ..
     } = ask_providers(
         registry,
         root,
@@ -583,6 +587,9 @@ struct Heard {
     waiting: Vec<Arc<dyn Provider>>,
     /// How many more some providers counted than they listed.
     unlisted: HashMap<&'static str, usize>,
+    /// Whether a provider whose answer comes later was asked, and its job
+    /// has ended without one: it was cancelled, or the provider failed.
+    unanswered: bool,
     /// What those that answered later said, now or for the same query
     /// before.
     heard: Option<Hints>,
@@ -606,10 +613,11 @@ fn ask_providers(
     let providers = slot::<Providers>(registry);
     let replies = providers.ask(&sight, root, query, !has_loop);
     let kept = match later {
-        Later::Take => providers.take(root, query),
+        Later::Take | Later::Unanswered => providers.take(root, query),
         Later::Ran(hints) => Some(hints.clone()),
     };
     let mut waiting = Vec::new();
+    let mut unanswered = false;
     let mut unlisted = HashMap::new();
     let mut texts = Texts::new(root, sight);
     let open = slot::<Open>(registry);
@@ -627,10 +635,11 @@ fn ask_providers(
                         .find(|(source, ..)| *source == provider.name())
                         .map(|(_, hints, more)| (hints.clone(), *more))
                 });
+                unanswered |= given.is_none() && !matches!(later, Later::Take);
                 match (given, later) {
                     (Some(given), _) => given,
                     (None, Later::Ran(_)) => (Vec::new(), 0),
-                    (None, Later::Take) => {
+                    (None, Later::Take | Later::Unanswered) => {
                         waiting.push(provider);
                         continue;
                     }
@@ -655,6 +664,7 @@ fn ask_providers(
         texts,
         waiting,
         unlisted,
+        unanswered,
         heard: kept,
     }
 }
