@@ -11,7 +11,9 @@
 //! go in and out. The process has one, behind the terminal lock of
 //! [`crate::lifecycle`].
 
+use std::collections::HashSet;
 use std::fmt;
+use std::hash::{Hash, Hasher};
 use std::io::{self, Write};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, Ordering};
@@ -20,6 +22,10 @@ use std::time::{Duration, Instant};
 use crate::frame::UntilTheEnd;
 use crate::output::Patient;
 use crate::{CellSize, clipboard, lifecycle};
+
+mod held;
+
+use held::Held;
 
 /// The most bytes a turn of [`Engine::send`] writes, and the time after
 /// which it begins nothing more.
@@ -114,6 +120,12 @@ impl PartialEq for Picture {
 
 impl Eq for Picture {}
 
+impl Hash for Picture {
+    fn hash<H: Hasher>(&self, state: &mut H) {
+        self.id().hash(state);
+    }
+}
+
 impl fmt::Debug for Picture {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(
@@ -127,7 +139,7 @@ impl fmt::Debug for Picture {
 }
 
 /// A part of a picture, in cells from its top left corner.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct Part {
     pub x: u16,
     pub y: u16,
@@ -137,7 +149,7 @@ pub struct Part {
 
 /// A part of a picture at a place on the screen. A picture may have
 /// several: a popup is cut out of it by placing the parts round it.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct Placement {
     pub picture: Picture,
     /// The column and row, both zero-based, of the part's top left cell.
@@ -191,19 +203,6 @@ impl Size {
     }
 }
 
-/// A picture the terminal has, or may have some or all of.
-#[derive(Debug)]
-struct Held {
-    id: u32,
-    size: Size,
-    /// All of it is there, for certain: it can be placed.
-    whole: bool,
-    /// The size of a cell when it was last shown.
-    cell: CellSize,
-    /// The number of the last frame that showed it.
-    frame: u64,
-}
-
 /// A picture of which more chunks are to be sent.
 #[derive(Debug)]
 struct Transfer {
@@ -234,7 +233,7 @@ pub struct Engine {
     cell: Option<CellSize>,
     /// How many frames there were.
     frames: u64,
-    held: Vec<Held>,
+    held: Held,
     /// The pictures whose deletion is not known to be written.
     leaving: Vec<u32>,
     /// What is on the screen, each with its number.
@@ -263,7 +262,7 @@ impl Engine {
             wanted: Vec::new(),
             cell: None,
             frames: 0,
-            held: Vec::new(),
+            held: Held::new(),
             leaving: Vec::new(),
             placed: Vec::new(),
             placements: 0,
@@ -375,7 +374,7 @@ impl Engine {
         let is_paused = self.pause.is_some_and(|until| now < until);
         let next = self.next_picture().filter(|_| !is_paused);
         if self.stored_with(next).exceeds(STORE)
-            && let Some(oldest) = self.longest_not_shown()
+            && let Some(oldest) = self.held.oldest_but(&self.wanted_ids())
         {
             return Some(Act::Forget(oldest));
         }
@@ -400,11 +399,12 @@ impl Engine {
     /// The wanted placements that are not on the screen and are
     /// `possible` now, numbered.
     fn numbered(&self, possible: impl Fn(&Placement) -> bool) -> Vec<Numbered> {
-        let is_placed = |wanted: &Placement| self.placed.iter().any(|(_, placed)| placed == wanted);
+        let placed = self.placed.iter().map(|(_, placed)| placed);
+        let placed: HashSet<&Placement> = placed.filter(|placed| possible(placed)).collect();
         let new = self
             .wanted
             .iter()
-            .filter(|wanted| possible(wanted) && !is_placed(wanted));
+            .filter(|wanted| possible(wanted) && !placed.contains(wanted));
         (self.placements + 1..).zip(new.cloned()).collect()
     }
 
@@ -426,7 +426,7 @@ impl Engine {
                 self.placed(placements);
             }
             Act::Forget(id) => {
-                self.held.retain(|held| held.id != id);
+                self.held.remove(id);
                 self.leaving.push(id);
             }
         }
@@ -456,50 +456,33 @@ impl Engine {
         let whole = sent >= picture.png().len();
         self.used = true;
         if from == 0 {
-            self.held.retain(|held| held.id != picture.id());
-            self.held.extend(self.cell.map(|cell| Held {
-                id: picture.id(),
-                size: picture.size(),
-                whole: false,
-                cell,
-                frame: self.frames,
-            }));
+            // Without a size nothing is wanted, so nothing is sent.
+            if let Some(cell) = self.cell {
+                let size = picture.size();
+                self.held.begin(picture.id(), size, cell, self.frames);
+            }
         }
         if whole {
-            let mut held = self.held.iter_mut();
-            if let Some(held) = held.find(|held| held.id == picture.id()) {
-                held.whole = true;
-            }
+            self.held.end(picture.id());
         }
         self.transfer = (!whole).then_some(Transfer { picture, sent });
     }
 
     /// Whether the terminal has all of `picture`.
     fn has(&self, picture: &Picture) -> bool {
-        self.held
-            .iter()
-            .any(|held| held.id == picture.id() && held.whole)
+        self.held.is_whole(picture.id())
     }
 
-    fn is_wanted(&self, id: u32) -> bool {
-        self.wanted
-            .iter()
-            .any(|placement| placement.picture.id() == id)
+    /// The pictures that are wanted.
+    fn wanted_ids(&self) -> HashSet<u32> {
+        let wanted = self.wanted.iter();
+        wanted.map(|placement| placement.picture.id()).collect()
     }
 
     /// What the terminal keeps, or may keep, once it has `next` too.
     fn stored_with(&self, next: Option<&Picture>) -> Size {
-        let others = self
-            .held
-            .iter()
-            .filter(|held| next.is_none_or(|next| next.id() != held.id));
-        let next = next.map_or(Size::default(), Picture::size);
-        others.map(|held| held.size).fold(next, Size::plus)
-    }
-
-    fn longest_not_shown(&self) -> Option<u32> {
-        let hidden = self.held.iter().filter(|held| !self.is_wanted(held.id));
-        hidden.min_by_key(|held| held.frame).map(|held| held.id)
+        let others = self.held.size_without(next.map(Picture::id));
+        next.map_or(Size::default(), Picture::size).plus(others)
     }
 
     /// What a frame that has `painted` still has to write at its end, in
@@ -517,12 +500,9 @@ impl Engine {
             run,
         } = painted;
         shown.retain(|placement| cell.is_some_and(|cell| can_be_shown(placement, cell)));
-        self.wanted.clear();
-        for placement in shown {
-            if !self.wanted.contains(&placement) {
-                self.wanted.push(placement);
-            }
-        }
+        let mut wanted: HashSet<Placement> = HashSet::with_capacity(shown.len());
+        shown.retain(|placement| wanted.insert(placement.clone()));
+        self.wanted = shown;
         let is_same_cell = std::mem::replace(&mut self.cell, cell) == cell;
         self.frames += 1;
         if cleared || !run.is_empty() {
@@ -530,7 +510,7 @@ impl Engine {
         }
         if cleared {
             // Perhaps their data is still there, but that is not certain.
-            self.held.iter_mut().for_each(|held| held.whole = false);
+            self.held.doubt_all();
             self.placed.clear();
             self.repaint = None;
         }
@@ -538,13 +518,14 @@ impl Engine {
         let mut commands = Vec::new();
         let (kept, gone): (Vec<_>, Vec<_>) = std::mem::take(&mut self.placed)
             .into_iter()
-            .partition(|(_, placed)| is_same_cell && self.wanted.contains(placed));
+            .partition(|(_, placed)| is_same_cell && wanted.contains(placed));
         self.placed = kept;
         for (number, placement) in gone {
             commands.extend(take_away(placement.picture.id(), number));
         }
+        let wanted = self.wanted_ids();
         if let Some(cell) = cell {
-            commands.extend(self.forget_other_cells(cell));
+            commands.extend(self.forget_other_cells(&wanted, cell));
         }
         let new = self.numbered(|placement| self.has(&placement.picture));
         if !new.is_empty() {
@@ -555,7 +536,7 @@ impl Engine {
 
         let cuts = cleared || !commands.is_empty();
         if let Some(Transfer { picture, .. }) = &self.transfer
-            && (cuts || !self.is_wanted(picture.id()))
+            && (cuts || !wanted.contains(&picture.id()))
         {
             commands.splice(..0, END_TRANSFER.iter().copied());
             self.transfer = None;
@@ -567,22 +548,12 @@ impl Engine {
     }
 
     /// Deletes the pictures that were made for cells of another size and
-    /// are not shown any more: nobody will show them again.
-    fn forget_other_cells(&mut self, cell: CellSize) -> Vec<u8> {
-        let mut commands = Vec::new();
-        let (frame, wanted) = (self.frames, &self.wanted);
-        self.held.retain_mut(|held| {
-            if wanted.iter().any(|w| w.picture.id() == held.id) {
-                held.cell = cell;
-                held.frame = frame;
-            }
-            let stays = held.cell == cell;
-            if !stays {
-                self.leaving.push(held.id);
-                commands.extend(forget(held.id));
-            }
-            stays
-        });
+    /// are not among those `wanted` now: nobody will show them again.
+    fn forget_other_cells(&mut self, wanted: &HashSet<u32>, cell: CellSize) -> Vec<u8> {
+        self.held.show(wanted, cell, self.frames);
+        let others = self.held.remove_other_cells(cell);
+        let commands = others.iter().flat_map(|id| forget(*id)).collect();
+        self.leaving.extend(others);
         commands
     }
 
@@ -620,8 +591,7 @@ impl Engine {
 
     /// The pictures the terminal has, or may have.
     fn there(&self) -> impl Iterator<Item = u32> {
-        let held = self.held.iter().map(|held| held.id);
-        held.chain(self.leaving.iter().copied())
+        self.held.ids().chain(self.leaving.iter().copied())
     }
 
     /// The pictures the terminal has, or may have after the next turn of
