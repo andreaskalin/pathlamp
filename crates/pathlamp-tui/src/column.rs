@@ -283,7 +283,9 @@ impl DocView {
     pub(crate) fn stands_for(&self, index: usize) -> Option<(usize, usize)> {
         let source = self.text.as_ref()?;
         let shown = self.line_source(index)?;
-        let line = if self.lines()?.is_of_record(index) {
+        // The rule of a CSV table stands for no delimiter line, as that of
+        // markdown does: it is of the header.
+        let line = if self.delimited || self.lines()?.is_of_record(index) {
             shown.line
         } else {
             source.line_of(shown.bytes)
