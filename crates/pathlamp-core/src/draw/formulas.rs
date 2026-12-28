@@ -588,26 +588,28 @@ impl Formulas {
     }
 
     /// Adds to `drawn` the size of each formula that has a picture, for its room
-    /// among `rooms` if it has one. Returns those that are to be drawn, in document order.
+    /// among `rooms`, which are those of [`cols`](Formulas::cols), if it has one.
+    /// Returns those that are to be drawn, in document order.
     pub(super) fn look(
         &mut self,
-        rooms: &BTreeMap<BlockId, usize>,
-        drawn: &mut layout::Drawings,
+        rooms: &[Option<usize>],
+        drawn: &mut Vec<(DrawnId, layout::Drawing)>,
     ) -> Vec<Missing> {
+        debug_assert_eq!(rooms.len(), self.places.len(), "of other places");
         for text in &mut self.texts {
             text.looked_for.clear();
         }
         let mut missing = Vec::new();
-        for (nth, (id, at)) in self.places.iter().enumerate() {
+        for ((nth, (id, at)), cols) in self.places.iter().enumerate().zip(rooms) {
             let text = &mut self.texts[*at];
-            let Some(cols) = text.cols(rooms, id) else {
+            let Some(cols) = *cols else {
                 continue;
             };
             text.looked_for.push(cols);
             let is_there = match text.known(cols) {
                 Known::Picture(picture) => {
                     let size = layout::Drawing::Picture(picture.size);
-                    drawn.insert(id.clone(), size);
+                    drawn.push((id.clone(), size));
                     picture.bitmap.is_some()
                 }
                 Known::Source => true,
@@ -618,6 +620,13 @@ impl Formulas {
             }
         }
         missing
+    }
+
+    /// The columns of the room of each among `rooms`, in document order.
+    pub(super) fn cols(&self, rooms: &BTreeMap<BlockId, usize>) -> Vec<Option<usize>> {
+        let all = self.places.iter();
+        all.map(|(id, at)| self.texts[*at].cols(rooms, id))
+            .collect()
     }
 
     /// Adds to `drawn` the size of each formula of `now` that has a picture here,

@@ -193,6 +193,10 @@ struct Rooms {
     glyphs: layout::Glyphs,
     measured: WidthOptions,
     cells: BTreeMap<BlockId, usize>,
+    /// Those of each formula, in document order: made with the places it
+    /// belongs to, [`Formulas::places`], which stay as long as this does. A
+    /// reload and a document opened again have new places, and no rooms yet.
+    of_formulas: Vec<Option<usize>>,
 }
 
 /// The diagrams and formulas of one revision of a document.
@@ -810,12 +814,14 @@ impl Diagrams {
     /// Finds the room of every diagram in a layout, and with `formulas` that of
     /// every formula that has one.
     fn measure(&mut self, document: &Document, asked: Asked, formulas: bool) {
+        let cells = self.rooms(document, asked, formulas);
         self.rooms = Some(Rooms {
+            of_formulas: self.formulas.cols(&cells),
             formulas,
             width: asked.width,
             glyphs: asked.glyphs,
             measured: asked.measured,
-            cells: self.rooms(document, asked, formulas),
+            cells,
         });
     }
 
@@ -840,9 +846,9 @@ impl Diagrams {
     /// The drawings that fit the rooms measured, with the formulas if theirs
     /// were, and those that are not made for them.
     fn look(&mut self) -> (layout::Drawings, Missing) {
-        let (mut drawn, mut missing) = (layout::Drawings::new(), Missing::default());
+        let (mut drawn, mut missing) = (Vec::new(), Missing::default());
         let Some(rooms) = &self.rooms else {
-            return (drawn, missing);
+            return Default::default();
         };
         for text in &mut self.texts {
             text.looked_for.clear();
@@ -854,16 +860,18 @@ impl Diagrams {
             };
             match self.texts[*at].shown(Size { width, glyphs }) {
                 Ok(Some(drawing)) => {
-                    drawn.insert(id.clone().into(), drawing.into());
+                    drawn.push((id.clone().into(), drawing.into()));
                 }
                 Ok(None) => {}
                 Err(size) => missing.diagrams.push((id.clone(), *at, size)),
             }
         }
         if rooms.formulas {
-            missing.formulas = self.formulas.look(&rooms.cells, &mut drawn);
+            missing.formulas = self.formulas.look(&rooms.of_formulas, &mut drawn);
         }
-        (drawn, missing)
+        // Sorted at once, which costs far less than one after another: in the
+        // order of the document most of them follow each other already.
+        (drawn.into_iter().collect(), missing)
     }
 }
 
