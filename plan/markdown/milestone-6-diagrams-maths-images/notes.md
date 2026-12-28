@@ -46,7 +46,7 @@ Fuzz programs: `untracked/tools/formula-fuzz`.
 
 **Merged 2026-12-28, 00:49 UTC: formula-bitmaps** (`ci` 13,244 passed; ten stress rounds). The review's probes: `untracked/review-probes-bitmaps`.
 
-**In review: mathematics**, `../pathlamp-wt/mathematics`: built, its code read, looked at in kitty under Xvfb (good); brief mathematics-review. Then mends, `red`, `main` merged in, full `ci`, a stress run, merge, and a demo for Andreas.
+**Merged 2026-12-28, 02:15 UTC: mathematics** (`ci` 13,306 passed; ten stress rounds). The review's probes: `untracked/review-probes-mathematics`; a demo waits for Andreas.
 
 **In work: formula-in-a-paragraph**, `../pathlamp-wt/formula-paragraph` (branched from mathematics): contract 52489612, its tests are being written. When mathematics is mended and merged, merge `main` into it.
 
