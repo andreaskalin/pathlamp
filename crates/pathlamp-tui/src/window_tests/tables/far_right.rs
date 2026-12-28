@@ -212,8 +212,8 @@ fn a_selection_by_keys_over_far_columns_and_rows_is_the_source_between() {
     }
 }
 
-/// A search goes to the row of the hit and does not scroll sideways to it; it
-/// keeps the scroll with the column cursor on, which goes to the hit itself.
+/// A search goes to the row of the hit and keeps the sideways scroll when it is
+/// on the screen; the column cursor goes to the hit itself.
 #[test]
 fn a_search_hit_in_a_far_column_is_gone_to_and_shown_where_the_view_is_scrolled_to() {
     for csv in [true, false] {

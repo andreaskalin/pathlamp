@@ -202,6 +202,7 @@ macro_rules! show_document {
         $view.source = kind == "source" || kind == "text" || kind == "blame";
         $view.diff = kind == "diff";
         $view.delimited = kind == "table";
+        $view.has_lines = $view.written || !(kind == "table" || kind == "markdown");
         $view.help = kind == "help";
         $view.results = kind == "results";
         $view.list = $view.results || kind == "directory";
@@ -374,6 +375,10 @@ pub(crate) struct DocView {
     /// `view.goto` steps between. (Not `source`: that turns on the
     /// line-number gutter, which would number the diff's own lines.)
     pub(crate) diff: bool,
+    /// Whether the document may have `line` blocks, the only ones that wrap or
+    /// are chopped as `wrap_lines` says ([`DocView::chops`]): a table file and
+    /// rendered markdown have none. `written` is set before the document is.
+    pub(crate) has_lines: bool,
     /// Whether the document is a delimited file, whose blank lines are no
     /// records.
     pub(crate) delimited: bool,
@@ -962,6 +967,7 @@ impl DocView {
         self.record = false;
         self.source = false;
         self.diff = false;
+        self.has_lines = false;
         self.delimited = false;
         self.help = false;
         self.list = false;
@@ -1090,7 +1096,14 @@ impl DocView {
     /// a list, are laid out chopped: wrapping is off, or the view is scrolled sideways, as
     /// less shows a wrapping file once the reader scrolls right.
     pub(crate) fn chops(&self) -> bool {
-        !self.options.wrap_lines || self.hscroll > 0
+        self.chops_at(self.hscroll)
+    }
+
+    /// [`Self::chops`] when the view is scrolled sideways to `hscroll`. A
+    /// document without such lines is laid out alike whatever is said, so it
+    /// is never of another shape for it, nor laid out again.
+    pub(crate) fn chops_at(&self, hscroll: usize) -> bool {
+        self.has_lines && (!self.options.wrap_lines || hscroll > 0)
     }
 
     /// What the option `view.wrap` says, the wrapping a document starts
@@ -1104,7 +1117,7 @@ impl DocView {
     /// table laid out in the scroll stage, unless it leaves fewer than
     /// [`BESIDE_FIRST_COLUMN`] for the others, or the frame and gutter of
     /// a numbered code block; 0 for every other line.
-    fn frozen_width(&self, line: &Line, avail: usize) -> usize {
+    pub(crate) fn frozen_width(&self, line: &Line, avail: usize) -> usize {
         let table = self
             .layout
             .tables
@@ -1127,15 +1140,20 @@ impl DocView {
     }
 
     /// Whether `line` is drawn from the scroll offset on in `avail` columns,
-    /// but for its frozen ones: it is wider than they are, or it is a row
-    /// that ends early in a table that is wider, so that its cells stay
-    /// under their columns.
+    /// but for its frozen ones.
     fn moves_sideways(&self, line: &Line, avail: usize) -> bool {
+        self.hscroll != 0 && self.is_wide(line, avail)
+    }
+
+    /// Whether `line` moves when the view scrolls sideways in `avail` columns:
+    /// it is wider than they are, or it is a row that ends early in a table
+    /// that is wider, so that its cells stay under their columns.
+    pub(crate) fn is_wide(&self, line: &Line, avail: usize) -> bool {
         let in_wider_table = || {
             let mut tables = self.layout.tables.iter();
             tables.any(|table| table.block == line.block && table.width > avail)
         };
-        self.hscroll != 0 && (is_wider(line, avail) || in_wider_table())
+        is_wider(line, avail) || in_wider_table()
     }
 
     /// The columns of `line` that the `avail` columns right of the gutter
@@ -1195,9 +1213,7 @@ impl DocView {
     /// rows, after the layout or the screen changed: the view never shows
     /// past the end of the document.
     pub(crate) fn settle(&mut self, rows: usize) {
-        if self.hscroll > 0 {
-            self.hscroll = self.hscroll.min(self.max_hscroll());
-        }
+        self.hscroll = self.hscroll_within(self.hscroll);
         let (top, cursor) = (self.global_top(), self.global_cursor());
         self.settle_at(top, cursor, rows);
     }
@@ -1211,9 +1227,7 @@ impl DocView {
         let top = top_line.map(|top_line| self.locate_from(top_line));
         let index = self.locate_from(line);
         let top = top.unwrap_or(index);
-        if self.hscroll > 0 {
-            self.hscroll = self.hscroll.min(self.max_hscroll());
-        }
+        self.hscroll = self.hscroll_within(self.hscroll);
         self.settle_at(top, index, rows);
     }
 
@@ -1234,9 +1248,7 @@ impl DocView {
         let top = top_line.map(|top_line| self.locate_from(top_line));
         let index = self.locate_holding(line, offset);
         let top = top.unwrap_or(index);
-        if self.hscroll > 0 {
-            self.hscroll = self.hscroll.min(self.max_hscroll());
-        }
+        self.hscroll = self.hscroll_within(self.hscroll);
         self.settle_at(top, index, rows);
         self.placed = Some((self.global_cursor(), offset));
     }
@@ -2157,8 +2169,8 @@ impl ViewState {
             return Ok(());
         };
         // The links are the same, by the same ids, so their URIs stay.
-        show_document!(shown, document, glyphs);
         shown.written = written;
+        show_document!(shown, document, glyphs);
         shown.take_drawings(drawings, drawn_for);
         let kept = kept.zip(shown.shown.as_deref());
         let kept = kept.map(|(kept, document)| {
@@ -2225,26 +2237,22 @@ impl ViewState {
     }
 
     /// [`Self::scroll_sideways`] for a caller that puts the view on its
-    /// place after.
-    pub(crate) fn lay_out_sideways(&mut self, target: usize) {
+    /// place after. Whether the lines were laid out again.
+    pub(crate) fn lay_out_sideways(&mut self, target: usize) -> bool {
         let (offset, again) = self.sideways(target);
         self.active_mut().hscroll = offset;
         if again {
             self.relayout();
         }
+        again
     }
 
     /// The sideways scroll the active view has when asked for `target`,
     /// and whether its lines are laid out again for it.
     fn sideways(&mut self, target: usize) -> (usize, bool) {
         let shown = self.active_mut();
-        // Nothing to measure for the way back to 0.
-        let offset = if target == 0 {
-            0
-        } else {
-            target.min(shown.max_hscroll())
-        };
-        let again = shown.options.wrap_lines && (offset > 0) != shown.chops();
+        let offset = shown.hscroll_within(target);
+        let again = shown.chops_at(offset) != shown.chops();
         (offset, again)
     }
 
@@ -2503,6 +2511,11 @@ pub fn follow(session: &mut Session) {
     let mut hscroll = restored.unwrap_or(0);
     let mut at = location.map_or((1, 1), |l| (l.pos.line, l.pos.col));
     let start = session.search_start().or(location).map(|l| l.pos);
+    let hit = crate::far_hit::Hit::gone_to(session).filter(|_| jumped);
+    if hit.is_some() {
+        let before = crate::far_hit::scrolled_before(session, moved, current.as_ref());
+        hscroll = before.unwrap_or(hscroll);
+    }
     let mut kept = None;
     let mut placed = false;
     let mut held = None;
@@ -2726,7 +2739,7 @@ pub fn follow(session: &mut Session) {
                     } else {
                         typed_at.is_some() && shown.draws_text_at_cursor()
                     };
-                } else if let Some(origin) = shown.search_origin(moved, back, restored) {
+                } else if let Some(origin) = shown.search_origin(moved, back) {
                     began = Some(origin);
                 } else if shown.keep_for_search(moved).is_some() {
                     // A search in the cursor mode starts from the screen,
@@ -2754,7 +2767,7 @@ pub fn follow(session: &mut Session) {
                 shown.selection = None;
                 placed = shown.column.is_some() && !jumped;
             } else {
-                began = shown.search_origin(moved, back, restored);
+                began = shown.search_origin(moved, back);
                 kept = shown.keep_for_search(moved);
             }
             // A jump leaves the cursor mode, and its selection with it;
@@ -2826,8 +2839,8 @@ pub fn follow(session: &mut Session) {
         looked
     });
     if let (Some(rows), Some((origin, hscroll)), Some(start)) = (rows, began, start) {
-        view.lay_out_sideways(hscroll);
-        if back || lead.changed || !view.active().counts(&origin) {
+        let again = view.lay_out_sideways(hscroll);
+        if back || again || lead.changed || !view.active().counts(&origin) {
             let origin = if view.area.opened.has_more() {
                 // The rows it is counted in are those without what the search
                 // has opened.
@@ -2950,6 +2963,12 @@ pub fn follow(session: &mut Session) {
             // typed has no place yet.
             stayed = moved.is_some_and(|moved| !moved.typing);
         }
+        if let Some(hit) = hit {
+            view.bring_into_view(hit, rows);
+            // The location does not say how the view is scrolled for it.
+            let typing = moved.is_some_and(|moved| moved.typing);
+            stayed |= !typing && view.active().hscroll != restored.unwrap_or(0);
+        }
     }
     if view.area.format_invalid != reason {
         view.take_back(reason);
@@ -3066,7 +3085,7 @@ pub(crate) fn reweave(session: &mut Session) {
     }
     shown.hscroll = 0;
     if hscroll > 0 {
-        shown.hscroll = hscroll.min(shown.max_hscroll());
+        shown.hscroll = shown.hscroll_within(hscroll);
     }
     view.reported = view.active().position();
     // The view held the last of the replaced document but this.

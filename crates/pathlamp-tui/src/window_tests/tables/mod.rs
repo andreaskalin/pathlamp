@@ -16,6 +16,8 @@
 //! * `rows_without_text`: the line a motion goes on from in such a run.
 //! * `runs`: the column cursor over runs of records without text.
 //! * `runs_counted`: how many pieces are laid out to cross one.
+//! * `search_sideways`: that a search from a view scrolled sideways does not lay
+//!   out the place it leaves.
 
 mod counted;
 mod far_down;
@@ -27,6 +29,7 @@ mod property;
 mod rows_without_text;
 mod runs;
 mod runs_counted;
+mod search_sideways;
 
 use std::path::Path;
 use std::time::{Duration, Instant};

@@ -168,8 +168,8 @@ fn line(value: usize) -> (&'static str, Value) {
 }
 
 /// Motions from place to place, with the table as wide as it is and scrolled
-/// sideways. No search in the latter: it ends the scroll, for which the place
-/// left is laid out anew.
+/// sideways, from where a search goes to a hit further to the right (there is
+/// none in the narrow table).
 fn motions() -> Vec<(&'static str, Value)> {
     let jumps = [
         scroll("page", 1),
@@ -193,6 +193,7 @@ fn motions() -> Vec<(&'static str, Value)> {
     motions.push(goto("top"));
     motions.push(("view.hscroll", json!({"count": 80})));
     motions.extend(jumps);
+    motions.push(("search.start", json!({"pattern": "r0700c060"})));
     motions
 }
 

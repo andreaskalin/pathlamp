@@ -65,7 +65,7 @@ published moves on in the same way.
 * [x] [A CSV file of some megabytes opens at once](milestone-5-after-0-2/large-tables-open.md) — 5 pts (3 of 5, the viewer; found 2026-12-26 after csv-missing-fields; older; holds the main loop; split roles)
 * [x] [A table of some hundred columns is drawn within a frame](milestone-5-after-0-2/plain-cell-costs-little.md) — 3 pts (large-tables-open, 4 of 5; split roles)
 * [x] [A wide cell beside very many columns costs in proportion to the file](milestone-5-after-0-2/wide-cell-beside-many-columns.md) — 3 pts (large-tables-open, 5 of 5; from the review of table-padding-cost; split roles)
-* [ ] [A hit far to the right is brought into view](milestone-5-after-0-2/search-shows-a-far-hit.md) — 3 pts (found 2026-12-27 by the tests of plain-cell-costs-little; older; as less and vim; split roles)
+* [x] [A hit far to the right is brought into view](milestone-5-after-0-2/search-shows-a-far-hit.md) — 3 pts (found 2026-12-27 by the tests of plain-cell-costs-little; older; as less and vim; split roles)
 * [ ] [The lines a window keeps are moved, not copied](milestone-5-after-0-2/kept-lines-are-moved.md) — 2 pts (found 2026-12-27 by plain-cell-costs-little; split roles)
 * [ ] [A large file is parsed beside the main loop](milestone-5-after-0-2/large-file-parsed-beside-the-loop.md) — 5 pts (found 2026-12-26 by the study of large-tables-open; older; a contract to settle; split roles)
 * [ ] [The view does not copy the document it shows](milestone-5-after-0-2/document-shared-with-the-view.md) — 3 pts (found 2026-12-27 by large-tables-open; older; split roles)
