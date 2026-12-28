@@ -2499,6 +2499,12 @@ pub fn follow(session: &mut Session) {
     let moved_generation = session.moved_generation();
     let jumped = view_state(session).moved_since_shown(moved_generation);
     let back = crate::search_mode::is_back(session, moved);
+    // The place of before the search, as the session had it.
+    let given_back = back
+        && moved
+            .and_then(|moved| moved.origin)
+            .zip(current.as_ref())
+            .is_some_and(|(origin, current)| origin.is_in(current.revision));
     let here = crate::away::location(session);
     let root = current
         .as_ref()
@@ -2990,8 +2996,10 @@ pub fn follow(session: &mut Session) {
     crate::search_mode::give_back(session);
     let view = view_state(session);
     // The session is told the line the cursor is on instead of a blank one
-    // that has no row. A search goes on from its match, wherever that is.
-    let searches = moved.is_some_and(|moved| moved.typing)
+    // that has no row. A search goes on from its match, wherever that is, and
+    // one given up gives the place back as it was.
+    let searches = given_back
+        || moved.is_some_and(|moved| moved.typing)
         || gone_to.is_some_and(|hit| view.active().is_on_line(hit, line));
     let beside = rows.is_some() && !searches && view.active().is_beside_blank(line);
     // Rendered, blank lines alone have no row, and the view no place to report.
