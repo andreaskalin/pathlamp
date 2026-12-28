@@ -43,7 +43,7 @@ history, `main` merged in, `red` and full `ci`, merge, "Verified" paragraph, pus
 * **Phases 1 to 4 (0.2) are closed.** Phase 5 (0.3) has release 4 (installing without cargo), release 5
   (after 0.2.0; **new findings go there**) and term 6 (platforms) open.
 * **In progress, worktrees in `../pathlamp-wt/`:**
-  * `rel5-batch7` (click-keeps-the-view, undrawn-match-in-a-tall-row): tests written, contract settled (`view.cursor index=`); the implementer. Then an opus review.
+  * `rel5-batch7` (click-keeps-the-view, undrawn-match-in-a-tall-row): implemented; the opus review with random walks. Then main, `ci` (with `musl-links`), merge.
   * `shared-document` (branch `rel5-shared-document`, document-shared-with-the-view): implemented; the opus review with random walks. Then main, `ci`, merge.
   * `musl-links` (github-run-is-green): the musl mend, two hours for the full suites, the harness's slow terminal, a directory's allowance; goes in with the next `ci`. GitHub's run 52260608918: causes in the story; open is
     the command that goes on after `q` on the arm Mac (its test now says more). Read the job `macos` when it ends.
