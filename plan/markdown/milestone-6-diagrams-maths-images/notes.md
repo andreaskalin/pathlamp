@@ -21,9 +21,7 @@ red-builds-what-it-runs, deep-line-costs-little.
 `-j 6`, 6 test threads and one cargo command at a time; nothing heavy while anybody's full `ci` runs; no conclusion
 from a test of time under load; a paused worktree keeps no build folder. A red check needs no turn any more.
 
-**Done for the patch 0.2.1:** branch `patch-021-markdown`, tip `4a557bd4`, given to the orchestrating session,
-which has joined it to `release-0.2.1` with six commits more of table-of-missing-cells, and runs the `ci`. The branch and `../pathlamp-wt/patch-021`
-stay until 0.2.1 is published, without a build folder. A document whose tables miss more than 500,000 cells is
+**Published 2026-12-28, 07:50 UTC in 0.2.2:** what this session did for the patch (tip `4a557bd4`, in the tag `v0.2.2`; its branch and worktree are removed). A document whose tables miss more than 500,000 cells is
 shown whole as its source, with a notice: a longer mend that kept the table as a paragraph lost cells once and
 was given up for less code. At most 16 marks on a line, two columns of indent counting as one. `red` 16 of 16,
 two opus reviews ("join it"), all 73 hostile files end under 8 GB (3.9 GB at most, for 1 MB). `622897a6` and
@@ -59,9 +57,8 @@ For Andreas in the demo: the raised formulas, the underline of a selected one (l
 
 **Stress of core and tui**: leave out the unit tests of tui as a whole (`--lib`): on one CPU they take more than six minutes a round. A name filter (`--lib draw`) takes a second or two.
 
-**What waits for others:** `main` is pushed only after 0.2.1 is published, which waits for Andreas (through the
-orchestrating session), and has git-waits-on-a-pipe and deep-line-costs-little in it now. The report to
-comrak's author waits for the same.
+**Pushes:** the hold is over since 2026-12-28 (0.2.2 and its security notice are public). The release 5 session pushes `main`, not this one. The report to
+comrak's author is put to Andreas by the orchestrating session.
 
 **No test may reach a real pane.** Claude's shells run in Andreas's zellij and have its variables. On
 2026-12-26 and 27 random walks of two reviews pressed `S`, the send key, and pasted test text into at least one
@@ -140,7 +137,7 @@ Faults in mathra and comrak are reported from Andreas's account, but he reads ea
 the orchestrating session puts them forward; this session writes the texts and sends nothing (P125).
 The one to mathra's author suggests `skrifa`. Nothing about a fault that 0.2.x or `main` still has
 before 0.2.1 is published and `main` is mended. Both texts are written (outside git), and Andreas has said
-ok to them; the one to comrak waits for the two things above.
+ok to them; the orchestrating session puts the one to comrak forward now that 0.2.2 is public.
 
 ## Kept from the study
 
