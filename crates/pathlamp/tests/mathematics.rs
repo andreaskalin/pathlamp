@@ -429,6 +429,52 @@ fn ctrl_z_takes_the_pictures_away_and_fg_brings_those_for_the_cells_there_are_th
         .unwrap();
 }
 
+/// The reader has changed the colours of the terminal while the viewer was
+/// stopped: the formulas are in the new ones, with the theme for the new
+/// background, and no answer is typed.
+#[cfg(feature = "pictures")]
+#[test]
+fn after_fg_the_formulas_are_in_the_colours_the_terminal_has_then() {
+    const NEW_INK: Ink = Ink {
+        red: 0x4c,
+        green: 0x4f,
+        blue: 0x69,
+    };
+    let fixture = Fixture::new(TEXT);
+    let harness = fixture.start_as_a_job();
+    let replies = [DARK, INK_REPLY, PICTURES].concat();
+    harness.send_raw(&replies).unwrap();
+    let old = both(CELL, INK);
+    wait_until(&harness, |terminal| terminal.shown() == old);
+    harness.send_raw(b"\x1a").unwrap();
+    harness
+        .wait_for(
+            |screen| screen.contains("Stopped") && prompt_last(screen),
+            TIMEOUT,
+        )
+        .unwrap();
+    harness.send_keys("fg\r").unwrap();
+    let asked = [CELL_SIZE, FOREGROUND, BACKGROUND].concat();
+    harness
+        .wait_for_output(|output| count(output, &asked) == 1, TIMEOUT)
+        .unwrap();
+    let changed = b"\x1b]10;rgb:4c4c/4f4f/6969\x1b\\";
+    let answers = [&b"\x1b[6;20;10t"[..], changed, LIGHT].concat();
+    harness.send_raw(&answers).unwrap();
+    let new = both(CELL, NEW_INK);
+    let terminal = wait_until(&harness, |terminal| terminal.shown() == new);
+    assert_ink(&terminal, NEW_INK);
+    assert_eq!(terminal.row(1).trim_end(), "above");
+    // They come once more, and are not keys: a `g` in one would scroll.
+    harness.send_raw(&answers).unwrap();
+    harness.send_keys("q").unwrap();
+    harness
+        .wait_for_output(|output| count(output, LEAVE) == 2, TIMEOUT)
+        .unwrap();
+    let terminal = read(&harness.output());
+    assert!(terminal.is_clean(), "{:?}", terminal.shown());
+}
+
 #[cfg(feature = "pictures")]
 #[test]
 fn quitting_leaves_nothing_of_the_formulas() {

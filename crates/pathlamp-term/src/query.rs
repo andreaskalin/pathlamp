@@ -376,6 +376,12 @@ impl Engine {
         self.question.wanted = self.sent.is_some();
     }
 
+    /// The terminal was taken over again, after a suspend or another program:
+    /// it may have been resized meanwhile.
+    pub fn resumed(&mut self) {
+        self.resized();
+    }
+
     /// The deadline, while the batch or the question after a resize is
     /// out and not over at `now`; the later one when both are. The
     /// question is over with the first reply after it.
