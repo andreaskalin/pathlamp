@@ -14,8 +14,8 @@ use draw_common::{mouse_common, *};
 use drawn_copy_common::*;
 use mouse_select_common::{copied, copy_on_select, drag, motion, release, sel_range, set};
 use pathlamp_theme::Style as ThemeStyle;
-use pathlamp_tui::EventLoop;
 use pathlamp_tui::mouse::MULTI_CLICK_INTERVAL;
+use pathlamp_tui::{EventLoop, Viewing};
 use serde_json::json;
 
 const TEX: &str = "x^2 = y";
@@ -430,6 +430,7 @@ fn a_range_in_the_source_is_the_block_while_the_picture_is_shown() {
     set(&mut v.view, block.start + 2, block.start + 5);
     assert_eq!(sel_range(&mut v.view), own);
     given.put(TEX, SIZE);
+    given.size(v.view.session_mut());
     settle(&mut v.view);
     assert_selected(&mut v, text, block.clone(), "it came");
     for off in ["as written", "view.draw"] {

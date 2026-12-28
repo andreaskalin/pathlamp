@@ -9,7 +9,7 @@ mod drawn_search_common;
 use draw_common::*;
 use drawn_search_common::*;
 use pathlamp_theme::Underline;
-use pathlamp_tui::{EventLoop, Size};
+use pathlamp_tui::{EventLoop, Size, Viewing};
 use serde_json::{Value, json};
 
 const SUM: &str = "Alpha + Beta";
@@ -446,10 +446,12 @@ fn one_without_a_place_stays_open_when_it_gets_one() {
         }),
         ("another size of the font", |v, given| {
             given.put(&in_line(SUM), (6, 1));
+            given.size(v.view.session_mut());
             ok(&mut v.view, "view.redraw", json!({}));
         }),
         ("a reload", |v, given| {
             given.put(&in_line(SUM), (6, 1));
+            given.size(v.view.session_mut());
             reload(v, &around(&format!("More {LINE}")));
         }),
     ];
@@ -464,6 +466,7 @@ fn one_without_a_place_stays_open_when_it_gets_one() {
             ok(&mut v.view, "search.accept", json!({}));
             act(&mut v, &given);
             given.put(&in_line(SUM), (6, 1));
+            given.size(v.view.session_mut());
             resize(&mut v.view, 76, WHOLE);
             let what = format!("{what}, from {size:?}");
             assert!(formula(&mut v.view, SUM) == As::Source, "{what}");
@@ -533,6 +536,7 @@ fn a_clear_leaves_the_cursor_on_the_row_of_a_long_paragraph() {
                 // The text is laid out again when another picture comes.
                 for cols in [3, 5, 4] {
                     given.put(&in_line(PAIR), (cols, 1));
+                    given.size(view.session_mut());
                     ok(view, "view.redraw", json!({}));
                     settle(view);
                     let shown = pictures_on(view);

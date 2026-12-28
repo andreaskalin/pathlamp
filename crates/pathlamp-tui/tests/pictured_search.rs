@@ -8,7 +8,7 @@ mod drawn_search_common;
 
 use draw_common::*;
 use drawn_search_common::*;
-use pathlamp_tui::{EventLoop, Size};
+use pathlamp_tui::{EventLoop, Size, Viewing};
 use serde_json::{Value, json};
 
 const SUM: &str = "Alpha + Beta";
@@ -246,6 +246,7 @@ fn a_picture_that_comes_while_the_formula_is_open_waits_for_the_clear() {
     let view = &mut v.view;
     found(view, "Beta");
     given.put(SUM, (20, 2));
+    given.size(view.session_mut());
     assert_led_to_beta(view, "another picture");
     run(view, "search.clear");
     settle(view);

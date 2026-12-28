@@ -14,8 +14,8 @@ use drawn_copy_common::{pictured, put, whole_lines};
 use inline_common::*;
 use mouse_select_common::{copied, motion, release, sel_range};
 use pathlamp_theme::Underline;
-use pathlamp_tui::EventLoop;
 use pathlamp_tui::mouse::MULTI_CLICK_INTERVAL;
+use pathlamp_tui::{EventLoop, Viewing};
 use serde_json::{Value, json};
 
 const PICTURES: [(&str, u16); 4] = [("x", 4), ("y+1", 1), ("z", 7), ("u", 3)];
@@ -443,6 +443,7 @@ fn a_range_in_the_source_is_the_formula_while_the_picture_is_shown() {
     mouse_select_common::set(view, 5, 7);
     assert_eq!(sel_range(view), Some((5, 7)));
     given.put(&in_line("x + y"), (4, 1));
+    given.size(view.session_mut());
     settle(view);
     assert_eq!(sel_range(view), Some((3, 10)), "it came");
     assert_eq!(underlined(view), cells(view, 0));

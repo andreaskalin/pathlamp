@@ -9,7 +9,7 @@ mod mouse_select_common;
 
 use draw_common::{mouse_common, *};
 use drawn_copy_common::*;
-use pathlamp_tui::EventLoop;
+use pathlamp_tui::{EventLoop, Viewing};
 use serde_json::{Value, json};
 
 const TEX: &str = "x^2";
@@ -158,6 +158,7 @@ fn a_picture_that_comes_makes_its_room_and_leaves_the_reader_where_he_is() {
         assert_eq!(rows(view)[usize::try_from(row).unwrap()], "line 1");
         for (tex, size) in [("b", (6, 5)), ("a", (10, 3))] {
             pictures.put(tex, size);
+            pictures.size(view.session_mut());
             settle(view);
             let shown = rows(view);
             let at = usize::try_from(on_screen(view)).unwrap();

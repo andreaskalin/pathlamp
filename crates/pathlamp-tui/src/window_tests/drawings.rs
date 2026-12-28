@@ -237,17 +237,15 @@ fn a_drawing_that_comes_measures_no_paragraph_again() {
 /// and whose picture goes.
 #[test]
 fn a_picture_that_comes_measures_no_paragraph_again() {
+    use std::sync::Arc;
     use std::sync::atomic::{AtomicUsize, Ordering};
-    use std::sync::{Arc, Mutex};
 
     let words = "Words of a paragraph.\n\n".repeat(1500);
     let (_tmp, path) = temp_file("pictures.md", &format!("{words}$$x^2$$\n\n{words}"));
-    let size = Arc::new(Mutex::new(None));
     let measured = Arc::new(AtomicUsize::new(0));
     let mut session = Session::with_extensions(&[crate::register]);
     session.set_cache_dir(None);
-    let of = Arc::clone(&size);
-    session.set_pictures(move |_| *of.lock().unwrap());
+    session.set_pictures(|_| None);
     let mut event_loop = EventLoop::new(session, Client::new_virtual(caps()), SIZE);
     let count = Arc::clone(&measured);
     event_loop.view_mut().area_mut().measure_probe =
@@ -262,7 +260,10 @@ fn a_picture_that_comes_measures_no_paragraph_again() {
     settle(&mut event_loop);
     assert!(measured.swap(0, Ordering::SeqCst) > 3000);
     for rows in [Some(3), Some(9), None] {
-        *size.lock().unwrap() = rows.map(|rows| pathlamp_layout::PictureSize { cols: 10, rows });
+        let size = rows.map(|rows| pathlamp_layout::PictureSize { cols: 10, rows });
+        // What a function gives later the session cannot see: another size is
+        // another function.
+        event_loop.session_mut().set_pictures(move |_| size);
         settle(&mut event_loop);
         let area = event_loop.view_mut().area_mut();
         assert_eq!(area.options.drawings.len(), usize::from(rows.is_some()));

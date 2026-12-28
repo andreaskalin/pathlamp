@@ -41,7 +41,9 @@ struct Given {
 /// The formulas that have a picture, by their TeX with one blank for any
 /// white space in it; one within a line of text is in dollar signs, `$x$`, so
 /// that the same TeX in a block has another. What is given later is there from
-/// the next turn on.
+/// the next turn on when the session is told the sizes again
+/// ([`Pictures::size`]): it asks for them when it is given a function, and not
+/// at every turn.
 #[derive(Clone, Default)]
 pub struct Pictures(Arc<Mutex<BTreeMap<String, Given>>>);
 
