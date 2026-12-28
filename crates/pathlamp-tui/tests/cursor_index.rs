@@ -83,7 +83,7 @@ fn an_index_beside_a_line_or_a_column_is_refused_and_moves_nothing() {
         let mut params = json!({"index": 7});
         params[other] = json!(2);
         let error = dispatch(&mut view, "view.cursor", params).unwrap_err();
-        assert_eq!(error["code"], 1002, "{error}");
+        assert_eq!(error["code"], -32602, "{error}");
         assert_eq!(error["data"]["kind"], "view.cursor_params", "{error}");
         assert_eq!(put(&mut view, json!({})), (4, 0), "{other}");
     }

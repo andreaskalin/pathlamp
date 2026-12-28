@@ -82,14 +82,14 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              the layout line (from 0), and while the column cursor is on \
              (`view.column`) its `col` and its `offset` in bytes of the \
              text. Error 1006 (view.no_client) when no client is attached, \
-             error 1002 (view.cursor_params) for `index` with `line` or `col`.",
+             error -32602 (view.cursor_params) for `index` with `line` or `col`.",
         ),
         |view: &mut ViewState, p: CursorParams| {
             let rows = view.active_rows()?;
             let from_one = |value: i64| usize::try_from(value.max(1)).unwrap_or(usize::MAX);
             if let Some(index) = p.index {
                 if p.line.is_some() || p.col.is_some() {
-                    return Err(Error::nothing_to_do(
+                    return Err(Error::invalid_params(
                         "view.cursor_params",
                         "give either `index` or `line` and `col`",
                     ));

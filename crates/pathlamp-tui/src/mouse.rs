@@ -803,10 +803,10 @@ fn cursor_target(view: &ViewState, at: (u16, u16), cell: &DocCell) -> (usize, us
     }
 }
 
-/// A click on an entry of the pane `name`, on row `row` of the screen: the pane takes the focus,
-/// and its cursor goes to the entry, each pane's with the command its
-/// own keys move it with. Nothing is opened: that is `pane.pick`, and
-/// `enter`.
+/// A click on an entry of the pane `name`, on row `row` of the screen: the
+/// pane takes the focus, and its cursor goes to the entry, each pane's with
+/// the command its own keys move it with. Nothing is opened: that is
+/// `pane.pick`, and `enter`.
 fn pane_click(run: &mut Gesture<'_>, name: &str, focused: bool, entry: PaneEntry, row: u16) {
     let dir = run.view().dir();
     let listed = dir.id().map(str::to_owned);
