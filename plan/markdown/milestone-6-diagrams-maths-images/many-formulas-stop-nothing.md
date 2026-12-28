@@ -33,6 +33,9 @@ so that such a file is no worse to read than any other.
   | short paragraphs | 0.4, 7 | 1.2, 29 | 287, 2772 | 5, 2325 |
 
   The map of all drawings of the document is made, copied and compared at each turn (`known_drawings`, `set_drawings`).
+* **A screen full of pictures** (the review of inline-formulas, 2026-12-28, a release build with real pictures; a `j`, middle and most, in ms;
+  beside it with `view.draw` off): 38 pictures 1.3 and 1.3 (0.5), 174 2.1 and 2.3 (1.0), 656 10 and 12 (0.8), 1,752 57 and 103 (1.5). It grows faster than their number.
+  Likely `contains` over all placements in `pictures.rs` of pathlamp-term, for each picture; the look-ups in the viewer's `formulas.rs` are little of it.
 * Two ways to try for the first: once a turn has taken drawings, leave the next look to the frame; or keep the
   answer until something it depends on changes. For the second: take the drawings of a long paragraph in fewer and larger
   parts, or measure only the part that changed.

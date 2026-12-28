@@ -52,9 +52,10 @@ Fuzz programs: `untracked/tools/formula-fuzz`.
 
 **Merged 2026-12-28, 07:16 UTC: room-in-a-line** (`ci` 13,601 passed; no stress run needed). The review's probes: `untracked/review-probes-line`.
 
-**In review: inline-formulas**, `../pathlamp-wt/inline-formulas`, with the mended room-in-a-line in it. Built, `red` proven for its 9 red commits (briefs inline-formulas-impl, -raised-tests, -review). Decided from
-screenshots: a formula stands up to an eighth of a cell higher before it is made smaller. Then: mends, `formulas_in_paragraph` of the layout goes (only its tests use it), `main` in, `ci`, stress (it adds jobs), merge, demo.
-For Andreas in the demo: the raised formulas, the underline of a selected one (looks like a hole in the selection), the limit 0.7, the baseline 0.77 with his own font, tiny limits of sums. **After it:** many-formulas-stop-nothing.
+**Reviewed: inline-formulas**, `../pathlamp-wt/inline-formulas`, with `main` of 07:20 UTC in it: "mend first", two small things (probes and a page of mathematics with screenshots: `untracked/review-probes-inline`). `red` proven for its 9 red commits so far. The implementer mends: a formula in a wrapped table row that
+stays blank over the memory limit; a cell too many beside single letters; tests; texts; `formulas_in_paragraph` goes. Then: read, `red`, `main` in, `ci`, stress (it adds jobs), merge, demo.
+Decided from screenshots: a formula stands up to an eighth of a cell higher before it is made smaller.
+For Andreas in the demo: the raised formulas, the underline of a selected one (looks like a hole in the selection), a formula in a link has no sign of the link, the limit 0.7, the baseline 0.77 with his own font, tiny limits of sums. **After it:** many-formulas-stop-nothing.
 
 **Stress of core and tui**: leave out the unit tests of tui as a whole (`--lib`): on one CPU they take more than six minutes a round. A name filter (`--lib draw`) takes a second or two.
 
