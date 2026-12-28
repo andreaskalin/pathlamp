@@ -14,11 +14,14 @@ so that it cannot be pasted by accident, or read, later.
 
 ## Acceptance criteria
 
-- [ ] With a fake tmux that hangs in `paste-buffer`, the time limit and `job.cancel` are each followed
+- [x] With a fake tmux that hangs in `paste-buffer`, the time limit and `job.cancel` are each followed
       by a `delete-buffer` of that buffer, once.
-- [ ] A send that succeeds, and one whose paste fails, make the calls they make now.
+- [x] A send that succeeds, and one whose paste fails, make the calls they make now.
 
 ## Execution notes
 
 * **Crates:** pathlamp-core, perhaps pathlamp-ext. **Split roles** (P100). After send-picks-the-pane.
 * **Points:** 1. **Model:** sonnet, both.
+
+**Verified 2026-12-28:** the red commits are proven, with a fake tmux. The cleanup runs once however the send ends (cancel, time limit, a call that fails or cannot be started, a load ended by a signal), with two seconds of its own.
+The contract's row of `user.send_tmux` says so. `ci` at ddfd6917: passed, 13,501 tests, four stories together. Accepted: a viewer that ends in the middle of a send runs no cleanup; a paste that is under way deletes the buffer itself.

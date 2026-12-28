@@ -24,11 +24,15 @@ so that I copy what I point at.
 
 ## Acceptance criteria
 
-- [ ] The example and its siblings map back right, with an exact test.
-- [ ] The properties of `crates/pathlamp-layout/tests/props.rs` are run with CRLF as well,
+- [x] The example and its siblings map back right, with an exact test.
+- [x] The properties of `crates/pathlamp-layout/tests/props.rs` are run with CRLF as well,
       and 5,000 cases pass.
 
 ## Execution notes
 
 * **Crates:** pathlamp-layout. **Split roles** (P100). After narrow-quoted-code-cell.
 * **Points:** 2. **Model:** sonnet (writer), opus (implementer).
+
+**Verified 2026-12-28:** all red commits are proven. The parser reads every line ending as an LF, also at the start of a code span; `is_stripped` still said that a CRLF there stays. Of 320,000
+small documents 54 had other places with CRLF than with LF before, none has now; with LF nothing changed. The properties ran with 5,000 cases. A tag over several lines had the same fault after a lone CR, mended too. `ci` at ddfd6917: passed, 13,501 tests, four stories together.
+Accepted: a file with lone CRs only (an old Mac) is still drawn differently in places, as before.

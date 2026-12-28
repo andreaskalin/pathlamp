@@ -12,6 +12,9 @@ were open then and are done now: the plan's checkboxes and
 
 ## Sessions
 
+**2026-12-28, morning. Four small ones in one `ci`.** code-span-places-crlf, asked-before-it-is-indexed, tmux-buffer-left-behind and empty-list-asks-its-project. A pause after every job that is started
+found six more tests that raced one; three of the stories' own texts were wrong or out of date when looked at, which measuring before building showed.
+
 **2026-12-28, early morning. Two small bugs that were not so small.** **command-line-history-kept** and **blank-last-line-after-reload** are merged. The second was a fault of a whole class:
 a blank line without a row of its own, in markdown and tables, where the view and the session named different lines. Random walks against `main` found what the exact tests did not.
 
