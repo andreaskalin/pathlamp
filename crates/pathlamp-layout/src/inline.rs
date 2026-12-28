@@ -677,14 +677,16 @@ mod tests {
     }
 
     #[test]
-    fn a_crlf_that_opens_a_code_span_is_not_stripped() {
-        // The parser strips a blank that is a space by then, and of a CRLF
-        // it has kept the CR.
+    fn a_crlf_that_opens_a_code_span_is_stripped() {
+        // The parser reads every line ending as an LF.
+        for source in ["`\r\nb `", "`\nb `", "`\rb `", "`\nb\r\n`"] {
+            assert_eq!(aligned("b", source, true), [("b", "b")], "{source:?}");
+        }
+        // The blank of the indent is not the one shown.
         assert_eq!(
-            aligned(" b ", "`\r\nb `", true),
-            [(" ", "\r\n"), ("b", "b"), (" ", " ")]
+            aligned(" b", "`\r\n\t b `", true),
+            [(" ", " "), ("b", "b")]
         );
-        assert_eq!(aligned("b", "`\nb\r\n`", true), [("b", "b")]);
     }
 
     #[test]
