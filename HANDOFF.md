@@ -47,9 +47,9 @@ history, `main` merged in, `red` and full `ci`, merge, "Verified" paragraph, pus
   * Merged 12-28 (1fb949497, `ci` 13,976 passed) and pushed: new-pipe-known-under-musl, kept-lines-are-moved, pane-click-keeps-its-listing. All merges of 12-28 are reviewed.
   * Merged 12-28 (4cea5b6f, `ci` 14,071 passed): formatting-word-on-the-status-line, with formula-speed of the 0.4 session.
   * `wrapped-listing` (branch `rel5-wrapped-listing`, click-in-a-changed-listing-with-wrapped-names): tests written, approved and proven red (528e51cf7); next an implementer (opus), a short review with random clicks (`untracked/tools/orchestrator/probes/pane-review`), `ci`.
-  * github-run-is-green: 52295386138 (051338d8) ended with linux-musl (new-pipe-known-under-musl) and, on both Macs, two tests: one mended in `rel5-musl-pipe`; open is
-    the command that stands still after `q` (its test tells more in the next run). 52301517915 the same two, and once on its Intel Mac
-    `sighup_ends_a_viewer_whose_terminal_takes_nothing` (over 8 s; its test tells more now too). A new run after the next push.
+  * github-run-is-green: **run 52343752663** (a18844ecb, 12-28 17:06 UTC): read its end first (`gh run view`, then `ghread.py` in `untracked/tools/orchestrator`). By 18:16 all Linux jobs but linux-musl and Windows had passed;
+    `macos-arm64` got no machine; `macos` still ran. Two tests on the Macs tell more now: the command that stands still after `q` (`q_ends_the_viewer_and_the_pipe_of_a_command_that_never_ends`) and `sighup_ends_a_viewer_whose_terminal_takes_nothing`.
+    `main` is pushed up to 0681ee114, code of the `ci` above; the scheduled run (04:17 UTC) tests it.
   * A mutation test of pathlamp-term, stopped now, in `mutants`: `untracked/mutants-2026-12-27-term/run.sh`, 14 parts, `progress.txt`; make a file
     `stop` there before a `ci` or a series of `red`, wait for the part to end, and start it again after.
   * No report from an agent? See `git log` and `git status` in its worktree, and start a new one on the story file.
