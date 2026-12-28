@@ -17,7 +17,7 @@ $$
 > \\sqrt{x}
 > ```
 
-below
+below $x$ it
 ";
 
 fn setups() -> Vec<(&'static str, Setup)> {
@@ -66,7 +66,7 @@ fn a_formula_that_is_no_picture_is_its_source_and_nothing_is_drawn_or_sent() {
         "│ │ \\sqrt{x}",
         "│ └",
         "",
-        "below",
+        "below $x$ it",
     ];
     for (what, setup) in setups() {
         let mut viewer = Viewer::drawn(TEXT, setup.clone());

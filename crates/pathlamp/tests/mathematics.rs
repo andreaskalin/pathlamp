@@ -69,6 +69,9 @@ const FIRST: &str = "\\frac{a}{b}";
 const SECOND: &str = "\\sqrt{x}";
 const TEXT: &str = "above\n\n$$\n\\frac{a}{b}\n$$\n\nbetween\n\n$$\n\\sqrt{x}\n$$\n\nbelow\n";
 
+/// Formulas within lines, one of them twice.
+const IN_LINES: &str = "so $x_1$ is ($y^2$) and\n\n| $x_1$ |\n|---|\n| b |\n\nbelow\n";
+
 /// A document in a directory that is also the reader's home.
 struct Fixture(TempDir);
 
@@ -554,5 +557,45 @@ fn without_pictures_the_formulas_stay_their_source() {
             .wait_for(|screen| screen.rows()[23].ends_with("100%"), TIMEOUT)
             .unwrap_or_else(|error| panic!("{what}: {error}"));
         assert_source(&harness);
+    }
+}
+
+/// Not a byte about a picture but the question whether there are any.
+#[test]
+fn without_pictures_the_formulas_in_lines_stay_their_source() {
+    const NO_PICTURES: &[u8] = b"\x1b[6;20;10t\x1b[?62;22c";
+    let mut cases = vec![
+        ("no graphics", NO_PICTURES, ""),
+        ("view.draw", PICTURES, "[view]\ndraw = false\n"),
+    ];
+    if cfg!(not(feature = "pictures")) {
+        cases.push(("a build without pictures", PICTURES, ""));
+    }
+    for (what, answers, config) in cases {
+        let fixture = Fixture::new(IN_LINES);
+        std::fs::write(fixture.0.path().join("config.toml"), config).unwrap();
+        let harness = fixture.start();
+        let replies = [INK_REPLY, answers, LIGHT].concat();
+        harness.send_raw(&replies).unwrap();
+        // All of it is read: the theme for a light background is shown.
+        harness
+            .wait_for_output(|output| count(output, b"\x1b[2J") >= 2, TIMEOUT)
+            .unwrap();
+        // Keys more, and their frames, by when a picture would have been begun.
+        harness.send_keys("=").unwrap();
+        harness.send_keys("=").unwrap();
+        harness.send_keys("G").unwrap();
+        let is_source = |screen: &Screen| {
+            let rows = screen.rows();
+            rows[1].trim_end() == "so $x_1$ is ($y^2$) and"
+                && rows[3].contains("$x_1$")
+                && rows[23].ends_with("100%")
+        };
+        harness
+            .wait_for(is_source, TIMEOUT)
+            .unwrap_or_else(|error| panic!("{what}: {error}"));
+        let output = harness.output();
+        let questions = count(&output, b"\x1b_Gi=31");
+        assert_eq!(count(&output, b"\x1b_G"), questions, "{what}");
     }
 }
