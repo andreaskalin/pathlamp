@@ -75,10 +75,16 @@ pub fn unlocked_output() -> io::Result<File> {
 #[cfg(windows)]
 pub(crate) use imp::give_back_output;
 
-/// Waits until standard output takes more, after it said that it would
-/// block ([`io::ErrorKind::WouldBlock`]): another program may have left the
-/// terminal non-blocking. It may return too early, as when a signal comes.
-/// A Windows console never says so; there this is that error again.
+/// Waits until standard output takes more: before a write that is to block
+/// as short as it can, or after it said that it would block
+/// ([`io::ErrorKind::WouldBlock`]), since another program may have left the
+/// terminal non-blocking. A Windows console never says so; there this is that
+/// error again.
+///
+/// It asks again and again. Linux wakes a program that is blocked in a write
+/// to a pseudo-terminal, or that waits for room there, only once most of
+/// what was written before is read, up to 20 kB; but whoever asks is told of
+/// room much earlier.
 pub fn wait_for_output() -> io::Result<()> {
     imp::wait_for_output()
 }
@@ -285,9 +291,14 @@ mod imp {
     }
 
     pub fn wait_for_output() -> io::Result<()> {
-        match wait_writable(&io::stdout(), None) {
-            Err(error) if error.kind() != io::ErrorKind::Interrupted => Err(error),
-            _ => Ok(()),
+        const ASK_AGAIN: Duration = Duration::from_millis(50);
+        loop {
+            match wait_writable(&io::stdout(), Some(ASK_AGAIN)) {
+                Ok(true) => return Ok(()),
+                Ok(false) => {}
+                Err(error) if error.kind() == io::ErrorKind::Interrupted => {}
+                Err(error) => return Err(error),
+            }
         }
     }
 

@@ -70,7 +70,9 @@
 //! that lasts. The end waits for it with a limit ([`signals::END_LIMIT`]),
 //! after which the terminal is given back past the lock, by `force_back`. On
 //! a Unix the limit is for a terminal that takes nothing: it begins again
-//! whenever something is taken, so that a slow one gets everything whole.
+//! whenever something is taken, so that a slow one gets everything whole;
+//! one that takes less than about 700 bytes in a second counts as taking
+//! nothing ([`output`]).
 //! Windows gives a program whose console closes some seconds, so there it is
 //! for all of the wait. Once it is over nobody has the terminal: the rest of
 //! the frame, or of a take-over, is dropped, and what else asks for the

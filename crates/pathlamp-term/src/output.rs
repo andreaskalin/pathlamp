@@ -11,18 +11,27 @@
 //!
 //! The end by a signal waits for a terminal that is slow, but not for one that
 //! takes nothing ([`crate::lifecycle`]). So [`Patient`] counts what is taken
-//! ([`times_taken`]), and writes only so much at once: a blocking write returns only
-//! when all of it is taken.
+//! ([`times_taken`]), and hands on only so much at once, after a wait for room:
+//! a blocking write returns only when all of it is taken, and on Linux maybe
+//! long after that ([`tty::wait_for_output`]).
 
 use std::io::{self, StdoutLock, Write};
 use std::sync::atomic::{AtomicU64, Ordering};
 
-use pathlamp_platform::tty;
+use pathlamp_platform::{signals, tty};
 
-/// The most that is written at once. A terminal that takes 20 kB in a second
-/// has taken it in less than half of one, well within the limit of the end;
-/// and it is so much that a large picture does not take noticeably longer.
-const AT_ONCE: usize = 8192;
+/// The most that is handed on at once. Linux says that a pseudo-terminal has
+/// room again each time about twice as much was read: at 960 bytes in a
+/// second (a serial line of 9600 baud) every 1.1 seconds, within the 1.5 of
+/// the end's limit. A terminal that takes less than about 700 bytes in a
+/// second counts as one that takes nothing.
+///
+/// Where the limit is for all of the end, smaller pieces would bring nothing.
+const AT_ONCE: usize = if signals::END_LIMIT.begins_again {
+    512
+} else {
+    8192
+};
 
 static TIMES_TAKEN: AtomicU64 = AtomicU64::new(0);
 
@@ -41,6 +50,9 @@ pub(crate) struct Patient<W> {
     out: W,
     /// Waits until `out` may take more.
     wait: fn() -> io::Result<()>,
+    /// How much was written since the last flush, which `out` may still have
+    /// in a buffer of its own.
+    unflushed: usize,
 }
 
 impl<W: Write> Patient<W> {
@@ -48,7 +60,13 @@ impl<W: Write> Patient<W> {
         Patient {
             out,
             wait: tty::wait_for_output,
+            unflushed: 0,
         }
+    }
+
+    /// Waits before what may block. If it cannot, that waits itself.
+    fn wait_for_room(&self) {
+        let _ = (self.wait)();
     }
 
     /// What `write` gives once it does not say any more that it would
@@ -71,11 +89,23 @@ impl<W: Write> Patient<W> {
 impl<W: Write> Write for Patient<W> {
     fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
         let some = &bytes[..bytes.len().min(AT_ONCE)];
-        self.until_taken(|out| out.write(some))
+        if self.unflushed + some.len() > AT_ONCE {
+            self.flush()?;
+        }
+        // Standard output does not keep a whole line in its buffer.
+        if some.contains(&b'\n') {
+            self.wait_for_room();
+        }
+        let written = self.until_taken(|out| out.write(some))?;
+        self.unflushed += written;
+        Ok(written)
     }
 
     fn flush(&mut self) -> io::Result<()> {
-        self.until_taken(W::flush)
+        self.wait_for_room();
+        self.until_taken(W::flush)?;
+        self.unflushed = 0;
+        Ok(())
     }
 }
 
@@ -131,6 +161,7 @@ mod tests {
         let mut out = Patient {
             out: Narrow::default(),
             wait: make_room,
+            unflushed: 0,
         };
         out.write_all(b"\x1b_Gq=2,m=0\x1b\\").unwrap();
         out.flush().unwrap();
@@ -139,17 +170,22 @@ mod tests {
         assert_eq!(WAITED.get(), 4);
     }
 
-    /// Takes whatever it is given, and remembers how much that was.
+    /// Keeps whatever it is given until the flush, and remembers how much
+    /// each flush had.
     #[derive(Default)]
-    struct Wide(Vec<usize>);
+    struct Wide {
+        kept: usize,
+        flushed: Vec<usize>,
+    }
 
     impl Write for Wide {
         fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
-            self.0.push(bytes.len());
+            self.kept += bytes.len();
             Ok(bytes.len())
         }
 
         fn flush(&mut self) -> io::Result<()> {
+            self.flushed.push(std::mem::take(&mut self.kept));
             Ok(())
         }
     }
@@ -157,11 +193,34 @@ mod tests {
     #[test]
     fn a_long_write_is_counted_as_it_goes_and_not_only_when_all_of_it_is_taken() {
         let before = times_taken();
-        let mut out = Patient::new(Wide::default());
-        out.write_all(&[b'x'; 20_000]).unwrap();
-        assert_eq!(out.out.0, [8192, 8192, 3616]);
+        let mut out = Patient {
+            out: Wide::default(),
+            wait: make_room,
+            unflushed: 0,
+        };
+        out.write_all(&[b'x'; 2 * AT_ONCE + 7]).unwrap();
+        out.flush().unwrap();
+        assert_eq!(out.out.flushed, [AT_ONCE, AT_ONCE, 7]);
+        // Each after a wait for room.
+        assert_eq!(WAITED.get(), 3);
         // At least: other tests write too.
         assert!(times_taken() >= before + 3);
+    }
+
+    #[test]
+    fn many_short_writes_are_handed_on_together_but_never_too_many() {
+        let mut out = Patient {
+            out: Wide::default(),
+            wait: make_room,
+            unflushed: 0,
+        };
+        for _ in 0..AT_ONCE {
+            out.write_all(b"123").unwrap();
+        }
+        out.flush().unwrap();
+        assert_eq!(out.out.flushed.iter().sum::<usize>(), 3 * AT_ONCE);
+        assert!(out.out.flushed.iter().all(|&n| n <= AT_ONCE));
+        assert_eq!(out.out.flushed.len(), 4);
     }
 
     #[test]
@@ -169,6 +228,7 @@ mod tests {
         let mut out = Patient {
             out: Narrow::default(),
             wait: || Err(io::Error::other("the terminal is gone")),
+            unflushed: 0,
         };
         let failed = out.write_all(b"1234").unwrap_err();
         assert_eq!(failed.to_string(), "the terminal is gone");
