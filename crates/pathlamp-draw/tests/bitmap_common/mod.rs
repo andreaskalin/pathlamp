@@ -135,3 +135,24 @@ pub fn stands(set: &FormulaSvg, height: u16) -> Stands {
     let raised = sizes.iter().position(|size| *size == scale).unwrap();
     Stands { raised, scale }
 }
+
+/// The row of pixels that the baseline of `tex` is above, in its picture. A
+/// rule that stands on the baseline comes after it: its lower edge is between
+/// two rows of pixels, also in a formula that is made smaller.
+#[track_caller]
+pub fn baseline_in(tex: &str, cell: (u16, u16)) -> usize {
+    let ruled = format!(r"{tex}\;\rule{{0.6em}}{{0.4em}}");
+    let places = [tex, &ruled].map(|tex| stands(&set_in_line(tex), cell.1));
+    assert_eq!(places[0], places[1], "the premise: {tex} in {cell:?}");
+    let found = pixels_in_line(&ruled, cell);
+    // The last column may be covered in part.
+    let ink = found.ink().unwrap();
+    let opaque = |y: usize| found.at(ink.right - 1, y)[3];
+    let rows = 0..usize::from(cell.1);
+    let last = rows.rev().find(|y| opaque(*y) > 5).expect("the rule");
+    assert!(
+        opaque(last) >= 250,
+        "not on a whole pixel: {tex} in {cell:?}"
+    );
+    last + 1
+}

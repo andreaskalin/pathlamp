@@ -8,7 +8,7 @@
 mod bitmap_common;
 mod formula_common;
 
-use bitmap_common::{INK, Stands, baseline, em, look, png_pixels, size_in, stands};
+use bitmap_common::{INK, Stands, baseline, baseline_in, em, look, png_pixels, size_in, stands};
 use formula_common::painted;
 use pathlamp_draw::{MAX_BITMAP_SIDE, NotDrawn, formula_line_bitmap, formula_svg};
 use proptest::prelude::*;
@@ -72,12 +72,7 @@ proptest! {
                 let right = scale * whole;
                 let within = right * 0.985 - 1.0..=right * 1.015 + 2.0;
                 prop_assert!(within.contains(&found), "{}, not {:?}: {}", found, within, tex);
-                // Its baseline is where the row's ink says it is.
-                let ink = pixels.ink().expect("it has ink");
-                let part = -shape.top / (shape.bottom - shape.top);
-                let found = ink.top as f64 + ink.height() as f64 * part;
-                let right = (baseline(cell.1) - raised) as f64;
-                prop_assert!((found - right).abs() <= 1.25, "{}, not {}: {}", found, right, tex);
+                prop_assert_eq!(baseline_in(&tex, cell), baseline(cell.1) - raised, "{}", tex);
             }
             Err(why) => {
                 prop_assert_eq!(why, NotDrawn::TooTall, "{}", tex);

@@ -12,7 +12,7 @@ mod bitmap_common;
 mod formula_common;
 
 use bitmap_common::{
-    INK, Stands, WIDE, baseline, covered, em, look, made_in_line, most_raised, pixels,
+    INK, Stands, WIDE, baseline, baseline_in, covered, em, look, made_in_line, most_raised, pixels,
     pixels_in_line, png_pixels, scale_at, set_in_line, stands,
 };
 use formula_common::{draw_as, svg::Bounds};
@@ -103,24 +103,6 @@ fn a_formula_in_a_line_is_one_row_of_the_fewest_cells_that_hold_it() {
     }
 }
 
-/// The row of pixels that the baseline of `tex` is above, in its picture. A
-/// rule that stands on the baseline comes after it: its lower edge is between
-/// two rows of pixels, also in a formula that is made smaller.
-#[track_caller]
-fn baseline_in(tex: &str, cell: (u16, u16)) -> usize {
-    let found = pixels_in_line(&format!(r"{tex}\;\rule{{0.6em}}{{0.4em}}"), cell);
-    // The last column may be covered in part.
-    let ink = found.ink().unwrap();
-    let opaque = |y: usize| found.at(ink.right - 1, y)[3];
-    let rows = 0..usize::from(cell.1);
-    let last = rows.rev().find(|y| opaque(*y) > 5).expect("the rule");
-    assert!(
-        opaque(last) >= 250,
-        "not on a whole pixel: {tex} in {cell:?}"
-    );
-    last + 1
-}
-
 #[test]
 fn a_formula_stands_on_the_baseline_of_the_text_or_as_far_above_it_as_it_must() {
     for cell in CELLS {
@@ -188,20 +170,24 @@ fn what_is_no_larger_than_letters_stands_on_the_baseline_of_the_text() {
     }
 }
 
-/// Without anything beside it: the first and the last row of its ink say where
-/// the baseline is between them.
+/// Without anything beside it: its ink begins and ends in the rows of pixels
+/// where its outline does. The faintest ink counts: in a small cell a hairline
+/// covers less than half of its pixels.
 #[test]
 fn each_formula_alone_stands_there_too() {
     for cell in CELLS {
         for tex in all() {
-            let ink = pixels_in_line(tex, cell).ink().unwrap();
+            let Stands { raised, scale } = stands(&set_in_line(tex), cell.1);
             let shape = outline(tex);
-            let long = shape.bottom - shape.top;
-            let above = ink.height() as f64 * -shape.top / long;
-            let found = ink.top as f64 + above;
-            let raised = stands(&set_in_line(tex), cell.1).raised;
-            let off = (found - (baseline(cell.1) - raised) as f64).abs();
-            assert!(off <= 1.25, "{found}, {off} off: {tex} in {cell:?}");
+            let on = (baseline(cell.1) - raised) as f64;
+            let at = |em_down: f64| on + em_down * em(cell.1) * scale;
+            let ink = pixels_in_line(tex, cell);
+            let ink = ink.extent(|[.., opaque]| opaque > 0).unwrap();
+            let edges = [(ink.top, at(shape.top)), (ink.bottom + 1, at(shape.bottom))];
+            for (found, right) in edges {
+                let off = (found as f64 - right).abs();
+                assert!(off <= 1.0, "{found}, not {right}: {tex} in {cell:?}");
+            }
         }
     }
 }
