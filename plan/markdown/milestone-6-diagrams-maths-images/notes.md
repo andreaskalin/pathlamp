@@ -50,11 +50,11 @@ Fuzz programs: `untracked/tools/formula-fuzz`.
 
 **Merged 2026-12-28, 04:12 UTC: formula-in-a-paragraph** (`ci` 13,411 passed; five stress rounds). The review's probes: `untracked/review-probes-paragraph`. The slowness it measured with thousands of formulas is a new story, many-formulas-stop-nothing.
 
-**Reviewed: room-in-a-line**, `../pathlamp-wt/room-line`: "mend first", the layout held (probes: `untracked/review-probes-line`). `red` proven for all 12 red commits so far. The implementer mends six faults of the viewer with red tests and adds tests for seven wrong changes that none caught
-(selection of a table cell's row, hints, focus, `Y`, a resize over an open formula). Then: read, `red`, `main` in, `ci`, a short stress, merge.
+**Merged 2026-12-28, 07:16 UTC: room-in-a-line** (`ci` 13,601 passed; no stress run needed). The review's probes: `untracked/review-probes-line`.
 
-**In work: inline-formulas**, `../pathlamp-wt/inline-formulas`, branched from room-in-a-line before its mends (merge them in): contract and tests written, `red` proven for its 8 red commits, being implemented (brief inline-formulas-impl). The writer's trial is in `/var/tmp/pl-inline-writer-private`, not for the implementer.
-To judge from screenshots: the baseline at 0.77 of the cell and the least size 0.7, which leaves `\sum_{i=1}^n` (0.59) and `\binom{a}{b}` (0.64) as source. **After it:** many-formulas-stop-nothing.
+**In review: inline-formulas**, `../pathlamp-wt/inline-formulas`, with the mended room-in-a-line in it. Built, `red` proven for its 9 red commits (briefs inline-formulas-impl, -raised-tests, -review). Decided from
+screenshots: a formula stands up to an eighth of a cell higher before it is made smaller. Then: mends, `formulas_in_paragraph` of the layout goes (only its tests use it), `main` in, `ci`, stress (it adds jobs), merge, demo.
+For Andreas in the demo: the raised formulas, the underline of a selected one (looks like a hole in the selection), the limit 0.7, the baseline 0.77 with his own font, tiny limits of sums. **After it:** many-formulas-stop-nothing.
 
 **Stress of core and tui**: leave out the unit tests of tui as a whole (`--lib`): on one CPU they take more than six minutes a round. A name filter (`--lib draw`) takes a second or two.
 

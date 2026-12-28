@@ -93,6 +93,7 @@ mod history;
 mod hscroll;
 mod implicit;
 mod indexing;
+mod inline_pictures;
 pub mod input;
 mod left_out;
 mod line_source;

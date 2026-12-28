@@ -150,7 +150,7 @@ mod tokens;
 mod wrap;
 
 pub use code::{CodeLine, code_line, code_lines};
-pub use formula::formulas_in_paragraph;
+pub use formula::{Formula, formulas_in, formulas_in_paragraph};
 pub use heights::{BlockHeight, Heights, heights, heights_blocks};
 pub use inline::span_class;
 pub use map::{Cell, LineUnit, PositionMap};
@@ -262,6 +262,9 @@ pub struct Line {
     pub row: Option<usize>,
     /// The row of a picture's room the line is; `None` for any other line.
     pub picture: Option<PictureRow>,
+    /// The pictures within the line, in column order: each a formula's that
+    /// is one row high. A slice, as a `Vec` is a third larger in every line.
+    pub inline: Box<[InlinePicture]>,
 }
 
 /// As derived, but a line that is of no picture shows none, as a [`Run`]
@@ -276,6 +279,9 @@ impl std::fmt::Debug for Line {
         if let Some(picture) = &self.picture {
             line.field("picture", picture);
         }
+        if !self.inline.is_empty() {
+            line.field("inline", &self.inline);
+        }
         line.finish()
     }
 }
@@ -289,6 +295,17 @@ pub struct PictureRow {
     pub col: usize,
     /// The row of the picture, from 0.
     pub row: usize,
+}
+
+/// A picture within a line of text, one row high.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct InlinePicture {
+    /// Whose picture it is.
+    pub of: DrawnId,
+    /// The display column of the line it begins at.
+    pub col: usize,
+    /// The columns it has.
+    pub width: usize,
 }
 
 /// Sanitised text with one class, one link and one style.
@@ -458,8 +475,11 @@ pub struct LayoutOptions {
     /// is laid out as the picture's room: as many rows as it has, blank and
     /// without a frame, each with a [`Line::picture`]; and so is a formula
     /// on lines of its own in a paragraph ([`formulas_in_paragraph`]),
-    /// between the rows of the text round it. A block or formula without an
-    /// entry is laid out as its source; layout never draws. Part of what
+    /// between the rows of the text round it. Any other formula within text
+    /// ([`formulas_in`]) with a picture one row high has it within its line
+    /// ([`Line::inline`]); one of another height is not used, and outside a
+    /// table one wider than a whole line neither. A block or formula without
+    /// an entry is laid out as its source; layout never draws. Part of what
     /// makes a layout reusable.
     pub drawings: Drawings,
 }
@@ -574,16 +594,49 @@ pub(crate) fn block_builder<'a>(
     options: &LayoutOptions,
     glyphs: Glyphs,
 ) -> Builder<'a> {
+    let drawings = drawings_in(&document.blocks[index].id, options);
+    builder_with(document, index, width, options, drawings, glyphs)
+}
+
+/// As [`block_builder`], for the part `bytes` of a block that is cut, with the
+/// drawings within text that begin there and no others.
+pub(crate) fn piece_builder<'a>(
+    document: &'a Document,
+    (index, bytes): (usize, std::ops::Range<usize>),
+    width: usize,
+    options: &LayoutOptions,
+    glyphs: Glyphs,
+) -> Builder<'a> {
+    let block = &document.blocks[index];
+    let at = |offset: usize| DrawnId {
+        block: block.id.clone(),
+        span: Some(offset.saturating_sub(block.source.start.offset)),
+    };
+    let drawings = options.drawings.range(at(bytes.start)..at(bytes.end));
+    builder_with(document, index, width, options, drawings, glyphs)
+}
+
+fn builder_with<'a, 'o>(
+    document: &'a Document,
+    index: usize,
+    width: usize,
+    options: &LayoutOptions,
+    drawings: impl Iterator<Item = (&'o DrawnId, &'o Drawing)>,
+    glyphs: Glyphs,
+) -> Builder<'a> {
     let block = &document.blocks[index];
     let options = LayoutOptions {
         block_modes: options.block_modes.clone(),
         format: options.format.clone(),
-        drawings: drawings_in(&block.id, options),
+        drawings: drawings
+            .map(|(id, drawing)| (id.clone(), drawing.clone()))
+            .collect(),
         ..*options
     };
     let mut b = Builder::new(&document.text, options, width);
     b.set_glyphs(glyphs);
     b.set_delimited(document.kind == DocumentKind::Table);
+    b.enter(block);
     b
 }
 
@@ -609,12 +662,13 @@ pub(crate) fn build_block<'a>(
 /// blocks in it. The builder of a block gets no others: it copies its
 /// options, also for every cell of a table, and a document may have many
 /// diagrams.
-fn drawings_in(id: &str, options: &LayoutOptions) -> Drawings {
+fn drawings_in<'o>(
+    id: &str,
+    options: &'o LayoutOptions,
+) -> impl Iterator<Item = (&'o DrawnId, &'o Drawing)> {
     // `b1.1` sorts between `b1` and `b10`: those of a block are together.
     let from = options.drawings.range(DrawnId::from(id)..);
-    from.take_while(|(at, _)| top_level(&at.block) == id)
-        .map(|(at, drawing)| (at.clone(), drawing.clone()))
-        .collect()
+    from.take_while(move |(at, _)| top_level(&at.block) == id)
 }
 
 /// Lay out the top-level block at `index` alone: the same lines as it
@@ -691,6 +745,7 @@ pub fn layout_record(
     if let Some(block) = find(&document.blocks, block_id)
         && matches!(block.kind, BlockKind::Table { .. })
     {
+        b.enter(block);
         table::lay_out_record(&mut b, document.text.text(), block, row);
     }
     Layout {
@@ -725,6 +780,12 @@ pub(crate) fn lay_out_block(b: &mut Builder<'_>, text: &str, block: &Block) {
     if let Some(size) = b.picture(&block.id.as_str().into()) {
         return picture::lay_out(b, block, size);
     }
+    let around = b.enter(block);
+    lay_out_kind(b, text, block);
+    b.set_pictures(around);
+}
+
+fn lay_out_kind(b: &mut Builder<'_>, text: &str, block: &Block) {
     match block.kind {
         // A formula without a picture is shown as it is written.
         BlockKind::Paragraph | BlockKind::Math { fence: None, .. } => {

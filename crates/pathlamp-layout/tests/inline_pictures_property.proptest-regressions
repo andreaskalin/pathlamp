@@ -1,0 +1,11 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc 0c1a82ec81b8cc78645fdb4c4edd02cea83fccc3c792b5c3ab2428dc6b3a8a1e # shrinks to parts = ["$`z`$\n"], cols = [Some(1)], width = 8, join_lines = false
+cc 080ecd158433a6bad0e01ac8da43fc6d68e5c32446f3556b47528210c1cb4efd # shrinks to parts = ["| a |\n| --- |\n| $x$ |\n"], cols = [Some(1)], width = 1, join_lines = false
+cc 508d3feeee65b531223272882b0162cc67b38de4efebe892f50c07675a9bb19b # shrinks to parts = ["$x$$y$\n"], cols = [None, Some(1)], width = 8, join_lines = false
+cc 8ac0f02b2a8f876d1e4caf9edc069f1adc46a63541274013fb1fcaadddaa008f # shrinks to parts = ["> ## $x$\n"], cols = [Some(6)], width = 10, join_lines = false
+cc 9acf18069aa5b4e7a82e4fc0529ecf260f4e0fa6be729ddf444320f3de596376 # shrinks to parts = ["| a |\n| --- |\n| $x$ |\n"], cols = [Some(21)], width = 22, join_lines = false

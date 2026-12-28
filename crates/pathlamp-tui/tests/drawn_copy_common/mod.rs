@@ -8,6 +8,7 @@
 
 use std::ops::Range;
 
+use pathlamp_theme::Underline;
 use pathlamp_tui::{EventLoop, Size, Viewing};
 use serde_json::json;
 
@@ -70,6 +71,7 @@ pub fn blocks(text: &str) -> Vec<Range<usize>> {
     for (at, line) in lines(text) {
         match open {
             None => {
+                found.extend(within_line(line).map(|r| at + r.start..at + r.end));
                 let begins = [
                     ("```mermaid", "```"),
                     ("~~~mermaid", "~~~"),
@@ -99,6 +101,20 @@ pub fn blocks(text: &str) -> Vec<Range<usize>> {
     }
     found.extend(open.map(|(start, _)| start..text.trim_end().len()));
     found
+}
+
+/// The formulas in `line` between single dollar signs, their marks included.
+fn within_line(line: &str) -> impl Iterator<Item = Range<usize>> {
+    let single =
+        |&(at, _): &(usize, &str)| !line[..at].ends_with('$') && !line[at + 1..].starts_with('$');
+    let marks: Vec<usize> = line
+        .match_indices('$')
+        .filter(single)
+        .map(|m| m.0)
+        .collect();
+    let pairs = marks.as_chunks::<2>().0.iter();
+    let pairs: Vec<_> = pairs.map(|[start, end]| *start..end + 1).collect();
+    pairs.into_iter()
 }
 
 /// `range` out to whole lines of `text`, the last line's end included.
@@ -169,7 +185,8 @@ fn cells(row: &str) -> Vec<char> {
 /// The room of each picture on the screen as a frame: its two blank columns
 /// and what is between them. A row is painted if both its edges are, as far
 /// as they are on the screen; that the cells of the picture are not is
-/// [`pictures_on`]'s to check.
+/// [`pictures_on`]'s to check. One within a line has no edges and is painted
+/// if its cells are underlined.
 fn painted_rooms(view: &mut EventLoop) -> Vec<Frame> {
     let width = view.view_mut().size().unwrap().width;
     let rooms = pictures_on(view).into_iter();
@@ -177,6 +194,16 @@ fn painted_rooms(view: &mut EventLoop) -> Vec<Frame> {
         .map(|picture| {
             let (x, y) = picture.at;
             let [left, _, cols, rows] = picture.part;
+            if picture.tex.starts_with('$') {
+                let style = view.front_end().style_at(x, y).unwrap();
+                let on = style.underline != Underline::None;
+                return Frame {
+                    col: x + 1,
+                    row: y + 1,
+                    width: cols,
+                    rows: vec![if on { Painted::All } else { Painted::Nothing }],
+                };
+            }
             let edges = [
                 x.checked_sub(1).filter(|_| left == 0),
                 Some(x + cols).filter(|x| *x < width),
@@ -231,7 +258,7 @@ pub fn painted_frames(view: &mut EventLoop) -> Vec<Frame> {
         }
     }
     found.extend(painted_rooms(view));
-    found.sort_by_key(|frame| frame.row);
+    found.sort_by_key(|frame| (frame.row, frame.col));
     found
 }
 

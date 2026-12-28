@@ -13,6 +13,8 @@ so that I can type it.
 * The label is painted with its run, in `render_body` in `crates/pathlamp-tui/src/view.rs`; the runs
   after it come later. Settled: labels are painted after the row's text. At the right edge a label
   starts as far left as it needs to be whole.
+* **Settled 2026-12-28, when the tests were written:** the labels of a row stay in the order of their links. Each starts at the first cell of its link that is seen, or right after the label before it if that is further
+  right; when they would pass the right edge, those that touch move left together, only as far as needed. A row with more labels than it has room for shows, from the left edge on, those that fit whole.
 
 ## Acceptance criteria
 

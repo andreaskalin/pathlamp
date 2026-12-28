@@ -3273,7 +3273,11 @@ fn render_body(view: &ViewState, size: Size) -> Screen {
         Some(_) => Vec::new(),
         None => view.rooms_on_screen(rows, text.width.into()),
     };
-    let rooms = Rooms::new(&shown_rooms, text);
+    let in_lines = match &record {
+        Some(_) => Vec::new(),
+        None => view.pictures_in_lines(rows, text.width.into()),
+    };
+    let rooms = Rooms::new(&shown_rooms, text).with_in_lines(&in_lines, text);
     for y in 0..rows {
         rooms.mark(&mut screen.buffer, (0, 0), y, 0..size.width);
     }
@@ -3352,6 +3356,9 @@ fn render_body(view: &ViewState, size: Size) -> Screen {
                 target.link(start, y, end - start, &uri);
             }
             rooms.mark(&mut target.buffer, origin, y, start..end);
+            if record.is_none() && run.link.is_some() && run.link == area.focus {
+                crate::rooms::underline(&mut target.buffer, y, start..end);
+            }
             let hint = run
                 .link
                 .as_deref()

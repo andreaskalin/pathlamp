@@ -7,12 +7,13 @@ use std::sync::{Arc, Mutex};
 
 use pathlamp_core::{Document, Session};
 use pathlamp_layout::{DrawnId, PictureSize};
-use pathlamp_model::{Block, BlockKind, SpanKind};
+use pathlamp_model::{Block, BlockKind, Span, SpanKind};
 use pathlamp_term::pictures::Picture;
-use pathlamp_term::{Caps, CellSize, Images};
+use pathlamp_term::{Caps, CellSize, Images, UnderlineStyle};
 use pathlamp_tui::view::render_screen;
 use pathlamp_tui::{EventLoop, Viewing};
 use ratatui::buffer::Cell;
+use ratatui::style::Modifier;
 
 /// A cell of a terminal with pictures.
 const CELL: CellSize = CellSize {
@@ -20,11 +21,12 @@ const CELL: CellSize = CellSize {
     height: 20,
 };
 
-/// `caps` of a terminal that shows pictures as well.
+/// `caps` of a terminal that shows pictures as well, and underlines.
 pub fn of_pictures(caps: Caps) -> Caps {
     Caps {
         images: Images::Kitty,
         cell_size: Some(CELL),
+        underline: UnderlineStyle::Single,
         ..caps
     }
 }
@@ -37,13 +39,20 @@ struct Given {
 }
 
 /// The formulas that have a picture, by their TeX with one blank for any
-/// white space in it. What is given later is there from the next turn on.
+/// white space in it; one within a line of text is in dollar signs, `$x$`, so
+/// that the same TeX in a block has another. What is given later is there from
+/// the next turn on.
 #[derive(Clone, Default)]
 pub struct Pictures(Arc<Mutex<BTreeMap<String, Given>>>);
 
 /// `tex` as [`Pictures`] knows it.
 fn named(tex: &str) -> String {
     tex.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+/// The formula `tex` within a line of text as [`Pictures`] knows it.
+pub fn in_line(tex: &str) -> String {
+    format!("${}$", named(tex))
 }
 
 impl Pictures {
@@ -83,22 +92,28 @@ impl Pictures {
             let given = pictures.0.lock().unwrap();
             given.get(&named(tex)).map(|given| given.size)
         });
+        let pictures = self.clone();
+        session.set_pictures_in_lines(move |tex| {
+            let given = pictures.0.lock().unwrap();
+            given.get(&in_line(tex)).map(|given| given.size)
+        });
     }
 
     /// Has `view` show the pictures.
     pub fn show(&self, view: &mut EventLoop) {
         let pictures = self.clone();
         view.view_mut().set_pictures(move |document, id| {
-            let tex = tex_of(document, id)?;
+            let name = name_of(document, id)?;
             let given = pictures.0.lock().unwrap();
-            given.get(&named(&tex))?.picture.clone()
+            given.get(&name)?.picture.clone()
         });
     }
 }
 
-/// The TeX of what `id` is of in `document`: a formula that is a block, or the
-/// `math` span of a paragraph that begins at its place.
-fn tex_of(document: &Document, id: &DrawnId) -> Option<String> {
+/// What [`Pictures`] has the picture by that `id` of `document` is of: a
+/// formula that is a block, or the `math` span that begins at its place, in
+/// other markup and the cell of a table too.
+fn name_of(document: &Document, id: &DrawnId) -> Option<String> {
     fn find<'a>(blocks: &'a [Block], id: &str) -> Option<&'a Block> {
         let mut blocks = blocks.iter();
         blocks.find_map(|block| {
@@ -111,15 +126,42 @@ fn tex_of(document: &Document, id: &DrawnId) -> Option<String> {
     }
     let block = find(&document.blocks, &id.block)?;
     match (&block.kind, id.span) {
-        (BlockKind::Math { tex, .. }, None) => Some(tex.clone()),
-        (BlockKind::Paragraph, Some(place)) => {
+        (BlockKind::Math { tex, .. }, None) => Some(named(tex)),
+        (_, Some(place)) => {
             let at = block.source.start.offset + place;
-            let mut spans = block.spans.iter();
-            let span = spans.find(|s| s.kind == SpanKind::Math && s.source.start.offset == at);
-            span?.tex.clone()
+            let cells = block.rows.iter().flatten();
+            let mut spans = [&block.spans].into_iter().chain(cells);
+            let tex = spans.find_map(|spans| formula_at(spans, at))?;
+            let alone = block.kind == BlockKind::Paragraph
+                && is_on_lines_of_its_own(document.text.text(), &block.spans, at);
+            Some(if alone { named(tex) } else { in_line(tex) })
         }
         _ => None,
     }
+}
+
+/// The TeX of the `math` span among `spans`, at any depth, that begins at `at`.
+fn formula_at(spans: &[Span], at: usize) -> Option<&str> {
+    spans.iter().find_map(|span| match &span.tex {
+        Some(tex) => (span.source.start.offset == at).then_some(tex.as_str()),
+        None => formula_at(&span.children, at),
+    })
+}
+
+/// Whether the formula at `at` is one of the paragraph's own `spans`, in `$$`,
+/// with nothing but blanks beside it on its lines of `text`.
+fn is_on_lines_of_its_own(text: &str, spans: &[Span], at: usize) -> bool {
+    let Some(nth) = spans.iter().position(|s| s.source.start.offset == at) else {
+        return false;
+    };
+    let is_blank =
+        |s: &&Span| s.kind == SpanKind::Text && s.text.trim_matches([' ', '\t']).is_empty();
+    let before = spans[..nth].iter().rev().find(|span| !is_blank(span));
+    let line = text[spans[nth].source.end.offset..].split('\n').next();
+    spans[nth].kind == SpanKind::Math
+        && text[at..].starts_with("$$")
+        && before.is_none_or(|span| span.kind == SpanKind::Break)
+        && line.is_none_or(|line| line.trim_matches([' ', '\t', '\r']).is_empty())
 }
 
 /// A part of a picture on the screen.
@@ -134,22 +176,28 @@ pub struct OnScreen {
     pub part: [u16; 4],
 }
 
-/// The parts of pictures on the screen, from the top. Every cell of them is a
-/// blank in no style, whatever is selected and wherever the cursor is: the
-/// picture keeps its look.
+/// The parts of pictures on the screen, from the top and the left. Every cell of
+/// them is a blank in no style, whatever is selected and wherever the cursor
+/// is: the picture keeps its look. Those of one within a line of text may be
+/// underlined, all of them or none.
 pub fn pictures_on(view: &mut EventLoop) -> Vec<OnScreen> {
     let view = view.view_mut();
     let screen = render_screen(view, view.size().unwrap());
     let mut found: Vec<OnScreen> = Vec::new();
     for placement in screen.pictures() {
         let part = placement.part;
+        let tex = std::str::from_utf8(placement.picture.png()).unwrap();
+        let first = &screen.buffer[(placement.x, placement.y)];
+        let mut look = Cell::default();
+        if tex.starts_with('$') && first.modifier.contains(Modifier::UNDERLINED) {
+            look.modifier = Modifier::UNDERLINED;
+        }
         for y in placement.y..placement.y + part.rows {
             for x in placement.x..placement.x + part.cols {
                 let cell = &screen.buffer[(x, y)];
-                assert_eq!(*cell, Cell::default(), "({x}, {y}) under a picture");
+                assert_eq!(*cell, look, "({x}, {y}) under {tex:?}");
             }
         }
-        let tex = std::str::from_utf8(placement.picture.png()).unwrap();
         found.push(OnScreen {
             tex: tex.to_owned(),
             at: (placement.x, placement.y),

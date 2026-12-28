@@ -391,22 +391,28 @@ impl DocView {
     ) -> Option<Range<usize>> {
         let source = self.text.as_ref()?;
         let offsets = |i: usize| places_in(layout, i).map(|unit| unit.offset);
-        let (first, last) = (offsets(index).min()?, offsets(index).max()?);
+        let first = offsets(index).min()?;
+        let last = places_in(layout, index).max_by_key(|unit| unit.offset)?;
+        // More than a character of the source where a picture ends the row.
+        let mut drawn = layout.map.sources(index, last.col..last.col + 1);
+        let end = drawn.next().map_or(0, |unit| unit.end);
+        let last = source.cluster(last.offset);
+        let last = last.start..last.end.max(end);
         if let Some(lines) = self.lines_of(layout).filter(|l| l.is_of_record(index)) {
-            return Some(lines.row_drawn(first, source.cluster(last)));
+            return Some(lines.row_drawn(first, last));
         }
         let (before, after) = self.seams(pieces);
         let above = (0..index).rev().find_map(|i| offsets(i).max()).or(before);
         let below = (index + 1..layout.lines.len())
             .find_map(|i| offsets(i).min())
             .or(after);
-        let (head, tail) = (source.line_around(first), source.line_around(last));
+        let (head, tail) = (source.line_around(first), source.line_around(last.start));
         let start = match above {
             Some(shown) if head.contains(&shown) => first,
             _ => head.start,
         };
         let end = match below {
-            Some(shown) if tail.contains(&shown) => source.cluster(last).end,
+            Some(shown) if tail.contains(&shown) => last.end,
             _ => tail.end,
         };
         Some(start..end)
@@ -458,8 +464,9 @@ impl DocView {
         if range.is_empty() {
             return range;
         }
-        self.with_drawings(range, |drawing| match selection.mode {
+        self.with_drawings(range, |drawing, in_line| match selection.mode {
             Mode::Char => drawing,
+            Mode::Line if in_line => drawing,
             Mode::Line => {
                 let lines = source.lines_around(&drawing);
                 lines.start..source.terminated(lines.end)
