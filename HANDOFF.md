@@ -45,17 +45,18 @@ history, `main` merged in, `red` and full `ci`, merge, "Verified" paragraph, pus
 * **Phases 1 to 4 (0.2) are closed.** Phase 5 (0.3) has release 4 (installing without cargo), release 5
   (after 0.2.0; **new findings go there**) and term 6 (platforms) open.
 * **In progress, worktrees in `../pathlamp-wt/`:**
-  * `race-tests` (last-tests-that-race-a-job): one agent, tests only. `hint-history` (history-pane-current-line, two-letter-hint-cut): the test writer.
+  * `race-tests` (last-tests-that-race-a-job, with `hint-history` merged in: history-pane-current-line, two-letter-hint-cut): built; waits for the review of `hint-history`, then `ci`.
+  * `rel5-batch6` (one-row-for-a-blank-line, tab-selects-what-is-seen): the test writer.
   * A mutation test of pathlamp-term, stopped now, in `mutants`: `untracked/mutants-2026-12-27-term/run.sh`, 14 parts, `progress.txt`; make a file
     `stop` there before a `ci` or a series of `red`, wait for the part to end, and start it again after.
   * No report from an agent? See `git log` and `git status` in its worktree, and start a new one on the story file.
-* **Ready to do, release 5:** one-row-for-a-blank-line, kept-lines-are-moved, document-shared-with-the-view, large-file-parsed-beside-the-loop (contracts to settle);
+* **Ready to do, release 5:** kept-lines-are-moved, document-shared-with-the-view (both settled; after inline-formulas), large-file-parsed-beside-the-loop (contract to settle);
   long-list-measured,
   blank-past-column-65535 (probably mended by wrap-off-in-results: test it),
   back-to-the-row-in-a-changed-file,
   lower-screen-keeps-cursor,
   heading-letter-over-reload, prompt-over-several-reloads, long-line-reload-cost, click-keeps-the-view,
-  undrawn-match-in-a-tall-row, tab-selects-what-is-seen,
+  undrawn-match-in-a-tall-row,
   copy-ends-with-the-whole-pair, record-leftovers, page-down-in-a-large-markdown, switch-keeps-the-screen, prompt-over-a-record and filter-key-in-vi (last).
 * **Waits for comrak 1.5.0** (mended there): code-spans-after-an-open-one.
 * **Waiting for CI runs:** suite-fits-the-runners-disk (merged; the three Linux jobs); copy-advice-over-ssh and the macOS part of git-waits-on-a-pipe and git-child-keeps-the-output (merged; the job `macos`); long-line-budgets-on-runners (five in a row, from the first run on
