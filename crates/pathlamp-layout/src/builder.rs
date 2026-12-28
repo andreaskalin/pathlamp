@@ -395,13 +395,17 @@ impl<'a> Builder<'a> {
         }
     }
 
-    /// The size of the room of the picture the options give the block `id`,
-    /// if any.
-    pub fn picture(&self, id: &str) -> Option<crate::PictureSize> {
-        match self.options.drawings.get(&id.into())? {
+    /// The size of the room of the picture the options give `of`, if any.
+    pub fn picture(&self, of: &DrawnId) -> Option<crate::PictureSize> {
+        match self.options.drawings.get(of)? {
             crate::Drawing::Picture(size) => Some(size.bounded()),
             crate::Drawing::Text(_) => None,
         }
+    }
+
+    /// Whether the options give any drawing.
+    pub fn has_drawings(&self) -> bool {
+        !self.options.drawings.is_empty()
     }
 
     /// Whether the lines of a source or text document are wrapped
