@@ -43,8 +43,8 @@ history, `main` merged in, `red` and full `ci`, merge, "Verified" paragraph, pus
 * **Phases 1 to 4 (0.2) are closed.** Phase 5 (0.3) has release 4 (installing without cargo), release 5
   (after 0.2.0; **new findings go there**) and term 6 (platforms) open.
 * **In progress, worktrees in `../pathlamp-wt/`:**
-  * `rel5-batch7` (click-keeps-the-view, undrawn-match-in-a-tall-row): implemented and reviewed; four small mends in work. Then main, `ci`, merge.
-  * `links-reload` (branch `rel5-links-reload`, links-after-a-reload-while-looked-for): implemented and read; `ci` with `rel5-batch7`. On top of it `outline-reload` (branch `rel5-outline-reload`, outline-after-a-reload-while-parsed): tests written; the implementer (opus).
+  * `rel5-batch7` (click-keeps-the-view, undrawn-match-in-a-tall-row): reviewed and mended; holds `rel5-links-reload` and `rel5-outline-reload` too. Left: red checks of e5b0fa75, 7e526c00, d013d4b5, 71e6753e; `outline_reload_guards` of the tui; full `ci`; merge.
+  * `links-reload` (branch `rel5-links-reload`, links-after-a-reload-while-looked-for): implemented and read; `ci` with `rel5-batch7`. On top of it `outline-reload` (branch `rel5-outline-reload`, outline-after-a-reload-while-parsed): implemented and read.
   * github-run-is-green: its mends are on `main`. The new run is 52295386138 (12:35 UTC, the Intel Mac takes three hours); open is
     the command that goes on after `q` on both Macs (its test now says more): read it in the next run.
   * A mutation test of pathlamp-term, stopped now, in `mutants`: `untracked/mutants-2026-12-27-term/run.sh`, 14 parts, `progress.txt`; make a file
