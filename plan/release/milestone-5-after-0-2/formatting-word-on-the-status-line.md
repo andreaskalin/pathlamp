@@ -16,12 +16,17 @@ so that I do not take the text as it is written for all there is.
 
 ## Acceptance criteria
 
-- [ ] A large JSON and XML file say `formatting…` until their rows are there, and then no more, without a key. A JSON Lines file and a small file never say it.
-- [ ] A cancelled or failed job takes the word away; `view.info` does not say that rows are awaited, and no other job is started however often the loop turns. `=`, a reload and a new opening start one more.
-- [ ] Another document shown meanwhile does not say it.
-- [ ] A message and the pending keys are never cut for it, at 80 columns and in a narrow window.
+- [x] A large JSON and XML file say `formatting…` until their rows are there, and then no more, without a key. A JSON Lines file and a small file never say it.
+- [x] A cancelled or failed job takes the word away; `view.info` does not say that rows are awaited, and no other job is started however often the loop turns. `=`, a reload and a new opening start one more.
+- [x] Another document shown meanwhile does not say it.
+- [x] A message and the pending keys are never cut for it, at 80 columns and in a narrow window.
 
 ## Execution notes
 
 * **Crates:** pathlamp-tui, pathlamp-core. **Split roles** (P100).
 * **Points:** 2 (1 before the finding). **Model:** sonnet, tests; opus, implementation.
+
+## Verified
+
+Merged 2026-12-28 (4cea5b6f, with formula-speed of the 0.4 session). Red proven: fd511dfc (7 tests), b9da600e (5), 78845515 (2), d3196352 (2), 8a7924f4 (3), 9141fddc (2), f25ddd67 (4). `Session::format_ended` in `crates/pathlamp-core/src/format.rs` says that the job for this text and cap ended without rows; the viewer asks it before it asks for the rows again. `follow_auto`, which runs at every turn, was a second place that started jobs again.
+Going to another document and back counts as a new opening and tries once more. `docs/command-signatures.md` says what `view.format` answers after such a job. Full `ci` at 269ea3a5: 14,071 passed, 0 failed; three stress rounds on one CPU passed.
