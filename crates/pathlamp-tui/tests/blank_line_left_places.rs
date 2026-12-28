@@ -302,6 +302,17 @@ fn blocks() -> impl Strategy<Value = String> {
     prop::collection::vec(block, 0..14).prop_map(|blocks| blocks.concat())
 }
 
+/// A delimited table with blank lines, as often below the header as elsewhere.
+fn records() -> impl Strategy<Value = String> {
+    let line = prop_oneof![
+        3 => Just("\n"),
+        3 => Just("a,b\n"),
+        1 => Just(",\n"),
+        1 => Just("a,\"x\n\ny\"\n"),
+    ];
+    prop::collection::vec(line, 0..8).prop_map(|lines| format!("h1,h2\n{}", lines.concat()))
+}
+
 proptest! {
     #![proptest_config(ProptestConfig::with_cases(32))]
 
@@ -351,8 +362,13 @@ proptest! {
     /// a row is on the row that one from a fresh start is on.
     #[test]
     fn the_cursor_mode_between_the_ways_leaves_one_line(
-        text in blocks(), name in prop::sample::select(vec!["doc.csv", "doc.tsv", "doc.md"]),
-        steps in prop::collection::vec((0..6u8, any::<prop::sample::Index>()), 1..10),
+        text in prop_oneof![blocks(), records()],
+        name in prop::sample::select(vec!["doc.csv", "doc.tsv", "doc.md"]),
+        // Most often a goto, the mode turned on and the same goto.
+        steps in prop::collection::vec(
+            (prop::sample::select(vec![0u8, 0, 0, 1, 2, 3, 4, 4, 5, 5, 5]), any::<prop::sample::Index>()),
+            1..16,
+        ),
         small: bool,
     ) {
         let (width, height) = if small { (20, 4) } else { (40, 12) };
