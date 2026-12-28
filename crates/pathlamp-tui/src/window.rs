@@ -1516,6 +1516,19 @@ impl DocView {
         self.place(top.min(highest).max(lowest), cursor);
     }
 
+    /// Puts the cursor at the start of what global line `index` shows, or the
+    /// document's last. It scrolls nothing when that is on the `rows` rows
+    /// shown, else as [`Self::reveal_at`] does with `margin`.
+    pub(crate) fn stand_on_row(&mut self, index: usize, rows: usize, margin: usize) {
+        self.held = None;
+        self.placed = None;
+        let lines = self.lines_upto(index.saturating_add(1));
+        let index = index.min(lines.saturating_sub(1));
+        let top = self.global_top();
+        let shown = (top..top.saturating_add(rows)).contains(&index);
+        self.reveal_at(top, index, rows, if shown { 0 } else { margin });
+    }
+
     /// Brings global lines `top` and `cursor` inside the document and
     /// `rows` rows, and puts the view there.
     pub(crate) fn settle_at(&mut self, top: usize, cursor: usize, rows: usize) {

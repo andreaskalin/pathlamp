@@ -21,17 +21,19 @@
 //!   policy, and with it the message line, is the keyboard's; so is
 //!   the error of a target that is missing. When the view stays on the
 //!   document (the target is missing, the URL is external) the cursor
-//!   goes to the link's line, where moving the focus there with the
-//!   keyboard leaves it.
+//!   goes to the row clicked.
 //! * **A click elsewhere on a line** of the document is `view.cursor`
-//!   on the source line the row shows, whether the cell shows text, a
-//!   gutter or nothing. A row that shows no line does nothing.
+//!   with the layout line the row shows (`index`), whether the cell shows
+//!   text, a gutter or nothing. It scrolls nothing, also deep in a line
+//!   that is taller than the screen and in the scroll margin. A row that
+//!   shows no line does nothing.
 //! * **A click focuses what it is on**: the document (`pane.focus
 //!   name=document`) when a pane has the focus, a pane when it has
 //!   not.
 //! * **A click on a pane's entry** moves that pane's cursor there with
 //!   the command the pane's own keys use: `view.cursor` in the
-//!   directory pane, whose cursor is the session's; `view.goto
+//!   directory pane, whose cursor is the session's, with the layout line of
+//!   the listing, as in the document; `view.goto
 //!   target=line` on the heading's line in the table of contents,
 //!   whose selection follows the reading position; `pane.move index`
 //!   in the history pane. It selects and opens nothing.
@@ -743,7 +745,7 @@ fn click(run: &mut Gesture<'_>, col: u16, row: u16) {
             name,
             focused,
             entry: Some(entry),
-        } => pane_click(run, &name, focused, entry),
+        } => pane_click(run, &name, focused, entry, row),
         // Chrome, a title row, a divider, a row that shows nothing.
         _ => {}
     }
@@ -770,10 +772,11 @@ fn document_click(run: &mut Gesture<'_>, col: u16, row: u16) {
         run.run("view.cursor", json!({ "line": line, "col": col }));
         return;
     }
+    let index = run.view().area().base + cell.line;
     match cell.link {
-        Some(link) => follow(run, link, cell.source_line),
+        Some(link) => follow(run, link, index),
         None => {
-            run.run("view.cursor", json!({ "line": cell.source_line }));
+            run.run("view.cursor", json!({ "index": index }));
         }
     }
 }
@@ -791,24 +794,27 @@ fn cursor_target(view: &ViewState, at: (u16, u16), cell: &DocCell) -> (usize, us
     }
 }
 
-/// A click on an entry of the pane `name`: the pane takes the focus,
+/// A click on an entry of the pane `name`, on row `row` of the screen: the pane takes the focus,
 /// and its cursor goes to the entry, each pane's with the command its
 /// own keys move it with. Nothing is opened: that is `pane.pick`, and
 /// `enter`.
-fn pane_click(run: &mut Gesture<'_>, name: &str, focused: bool, entry: PaneEntry) {
-    let listed = run.view().dir().id().map(str::to_owned);
+fn pane_click(run: &mut Gesture<'_>, name: &str, focused: bool, entry: PaneEntry, row: u16) {
+    let dir = run.view().dir();
+    let listed = dir.id().map(str::to_owned);
+    // Under the breadcrumbs bar and the pane's title.
+    let index = dir.global_top() + usize::from(row).saturating_sub(3);
     if !focused && run.run("pane.focus", json!({ "name": name })).is_none() {
         return;
     }
     match entry {
-        PaneEntry::Dir { line } => {
+        PaneEntry::Dir { .. } => {
             // Focus moving onto the directory pane makes the file's
             // directory current. An entry of a listing the pane no
             // longer shows is not there to move to: the click has
             // focused the pane, and that is all.
             let view = run.view();
             if view.dir_shown() && view.dir().id() == listed.as_deref() {
-                run.run("view.cursor", json!({ "line": line }));
+                run.run("view.cursor", json!({ "index": index }));
             }
         }
         PaneEntry::Toc { line } => {
@@ -925,13 +931,13 @@ fn wheel(run: &mut Gesture<'_>, down: bool, col: u16, row: u16) {
     }
 }
 
-/// Follows `link`, which is on source line `line`: the link takes the
+/// Follows `link`, which was clicked on layout line `index`: the link takes the
 /// focus, as it has when `enter` follows it, and `nav.follow` runs. An
 /// external URL opens nothing and is `view.follow`'s to deal with, the
 /// way `enter` goes: the external URL policy copies it, starts the
 /// reader's program or asks. What the message line says is theirs: the
 /// error, or what the policy told.
-fn follow(run: &mut Gesture<'_>, link: String, line: usize) {
+fn follow(run: &mut Gesture<'_>, link: String, index: usize) {
     let generation = run.session.generation();
     run.view().active_mut().focus = Some(link.clone());
     let followed = run.run("nav.follow", json!({ "link": link }));
@@ -939,11 +945,10 @@ fn follow(run: &mut Gesture<'_>, link: String, line: usize) {
         run.run("view.follow", json!({}));
     }
     run.tell();
-    // The view stayed on the document: the cursor goes to the focused
-    // link's line, where moving the focus with the keyboard has it.
+    // The view stayed on the document: the cursor goes to the row clicked.
     run.left = run.session.generation() != generation;
     if !run.left {
-        run.run_quietly("view.cursor", json!({ "line": line }));
+        run.run_quietly("view.cursor", json!({ "index": index }));
     }
 }
 

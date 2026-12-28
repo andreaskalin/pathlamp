@@ -9,6 +9,12 @@
 //! rows (`ViewState::set_margin`, default 2), and no further than the
 //! ends of the document.
 //!
+//! `index` is a layout line, counted as the result counts it, and makes that
+//! very one current: of a line that wraps into several rows any of them, where
+//! `line` names the first. On the screen it scrolls nothing, whatever the
+//! margin: it is what a click does, and what the reader points at stays where
+//! it is. Elsewhere it scrolls as `line` does.
+//!
 //! `col` places the column cursor ([`crate::column`]) on a character of
 //! the line and turns it on; that is a motion of the column cursor, so
 //! the viewport scrolls only if the character's row is outside it, and
@@ -32,6 +38,9 @@ struct CursorParams {
     /// The column, from 1, in characters of the source line: places the
     /// column cursor and turns it on.
     col: Option<i64>,
+    /// The layout line, from 0 and as the result counts it, to make current;
+    /// one past the end is the last. Not with `line` or `col`.
+    index: Option<i64>,
 }
 
 #[derive(Serialize, JsonSchema)]
@@ -66,15 +75,29 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              the column cursor on that character and turns it on: a \
              character that is not drawn (markup, or past the end of the \
              line) is the nearest drawn one, and the viewport scrolls \
-             only when its row is outside it. Returns the source line and \
+             only when its row is outside it. `index` (from 0, as in the \
+             result; the last one when past the end) makes that layout line \
+             current: on the screen it scrolls nothing, elsewhere as far as \
+             `line` does. Returns the source line and \
              the layout line (from 0), and while the column cursor is on \
              (`view.column`) its `col` and its `offset` in bytes of the \
-             text. Error 1006 (view.no_client) when no client is attached.",
+             text. Error 1006 (view.no_client) when no client is attached, \
+             error 1002 (view.cursor_params) for `index` with `line` or `col`.",
         ),
         |view: &mut ViewState, p: CursorParams| {
             let rows = view.active_rows()?;
             let from_one = |value: i64| usize::try_from(value.max(1)).unwrap_or(usize::MAX);
-            if p.line.is_some() || p.col.is_some() {
+            if let Some(index) = p.index {
+                if p.line.is_some() || p.col.is_some() {
+                    return Err(Error::nothing_to_do(
+                        "view.cursor_params",
+                        "give either `index` or `line` and `col`",
+                    ));
+                }
+                let margin = view.effective_margin(rows);
+                let index = usize::try_from(index.max(0)).unwrap_or(usize::MAX);
+                view.active_mut().stand_on_row(index, rows, margin);
+            } else if p.line.is_some() || p.col.is_some() {
                 let shown = view.active_mut();
                 shown.held = None;
                 let line = p.line.map_or_else(
@@ -102,7 +125,7 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             }
             let shown = view.active();
             let place = shown.column_place();
-            Ok::<_, Error>(CursorResult {
+            Ok(CursorResult {
                 line: shown.current_line(),
                 index: shown.global_cursor(),
                 col: place.map(|place| place.col),

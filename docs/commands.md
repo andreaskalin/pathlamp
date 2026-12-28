@@ -1807,11 +1807,12 @@ Result: object {col, enabled, line, offset}
 
 Layer: view · Stability: unstable
 
-Sets the current line to source line `line` (from 1; the nearest line of the document when outside it) and scrolls the viewport only as far as the scroll margin needs, or only reports it without `line`. `col` (from 1, in characters of the source line; of the current line without `line`) places the column cursor on that character and turns it on: a character that is not drawn (markup, or past the end of the line) is the nearest drawn one, and the viewport scrolls only when its row is outside it. Returns the source line and the layout line (from 0), and while the column cursor is on (`view.column`) its `col` and its `offset` in bytes of the text. Error 1006 (view.no_client) when no client is attached.
+Sets the current line to source line `line` (from 1; the nearest line of the document when outside it) and scrolls the viewport only as far as the scroll margin needs, or only reports it without `line`. `col` (from 1, in characters of the source line; of the current line without `line`) places the column cursor on that character and turns it on: a character that is not drawn (markup, or past the end of the line) is the nearest drawn one, and the viewport scrolls only when its row is outside it. `index` (from 0, as in the result; the last one when past the end) makes that layout line current: on the screen it scrolls nothing, elsewhere as far as `line` does. Returns the source line and the layout line (from 0), and while the column cursor is on (`view.column`) its `col` and its `offset` in bytes of the text. Error 1006 (view.no_client) when no client is attached, error 1002 (view.cursor_params) for `index` with `line` or `col`.
 
 | Parameter | Required | Type | Default | Description |
 | --- | --- | --- | --- | --- |
 | `col` | no | integer | - | The column, from 1, in characters of the source line: places the column cursor and turns it on. |
+| `index` | no | integer | - | The layout line, from 0 and as the result counts it, to make current; one past the end is the last. Not with `line` or `col`. |
 | `line` | no | integer | - | The source line, from 1, to make current; a line outside the document is the nearest one inside it. Omitted: only reports. |
 
 Result: object {col, index, line, offset}
