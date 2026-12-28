@@ -307,7 +307,7 @@ impl Client {
 
     /// Whether each of `ids` is known to be one that cannot be drawn.
     pub fn cannot(&self, ids: &[&str]) -> Vec<bool> {
-        let cannot = |id: &&str| self.session.cannot_be_drawn(&self.document, id);
+        let cannot = |id: &&str| self.session.cannot_be_drawn(&self.document, *id);
         ids.iter().map(cannot).collect()
     }
 }

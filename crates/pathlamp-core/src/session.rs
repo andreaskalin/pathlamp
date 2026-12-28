@@ -518,13 +518,13 @@ impl Session {
         Drawings::of_view(registry, document, width, measured, glyphs, wanted).0
     }
 
-    /// Whether it is known that the block `id` of `document` cannot be drawn,
-    /// however wide a client is; so it is with every formula while there are
-    /// no pictures. Not part of the command API.
+    /// Whether it is known that the block `id` of `document`, or the formula
+    /// in a paragraph, cannot be drawn, however wide a client is; so it is with
+    /// every formula while there are no pictures. Not part of the command API.
     #[doc(hidden)]
-    pub fn cannot_be_drawn(&self, document: &Document, id: &str) -> bool {
-        let slot = self.registry.state::<Drawings>();
-        slot.is_some_and(|slot| slot.cannot_be_drawn(document, id))
+    pub fn cannot_be_drawn(&self, document: &Document, id: impl Into<DrawnId>) -> bool {
+        let (slot, id) = (self.registry.state::<Drawings>(), id.into());
+        slot.is_some_and(|slot| slot.cannot_be_drawn(document, &id.block))
     }
 
     /// Has the main loop turn once more, as the end of a job does: for a
