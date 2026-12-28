@@ -101,7 +101,8 @@ enum Target {
     Heading,
     /// The next or previous hunk of a `diff` document.
     Hunk,
-    /// The next or previous link among the visible ones.
+    /// The next or previous link of the rows on the screen, scrolled to
+    /// sideways when nothing of it is seen.
     Link,
     /// The next or previous character drawn, with the column cursor.
     Char,
@@ -254,7 +255,8 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              `heading` by `direction` (`count` times; at the last one it \
              does nothing; in a source document the headings are its \
              definitions, as `doc.outline` gives them), or `link`: the focus moves to the next or \
-             previous link among the visible ones and stops at the last. A typed `count` is `value` for `line` and \
+             previous link of the rows on the screen and stops at the last, and the view \
+             scrolls sideways to one of which nothing is seen. A typed `count` is `value` for `line` and \
              `percent`. Stops at the ends of the document. Eight targets \
              move the column cursor over the characters drawn and scroll \
              the view only when the cursor would leave it: `char`, `word` \
@@ -303,6 +305,16 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             if let Target::Hunk = p.target {
                 return hunk(view, &p).map(GotoResult::Moved);
             }
+            if let Target::Link = p.target {
+                let Some(direction) = p.direction else {
+                    return Err(Error::invalid_params(
+                        "view.no_direction",
+                        "link motion needs `direction=next|prev`",
+                    ));
+                };
+                crate::link::move_focus(view, direction, height);
+                return Ok(GotoResult::Moved(result(view.active())));
+            }
             let outlined = outline_target(view, &p);
             let view = view.active_mut();
             if matches!(
@@ -346,15 +358,7 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
                     view.place_on_line_of_row(line);
                 }
                 Target::Hunk => unreachable!("answered above"),
-                Target::Link => {
-                    let Some(direction) = p.direction else {
-                        return Err(Error::invalid_params(
-                            "view.no_direction",
-                            "link motion needs `direction=next|prev`",
-                        ));
-                    };
-                    crate::link::move_focus(view, direction, height);
-                }
+                Target::Link => unreachable!("answered above"),
                 Target::Block | Target::Heading => {
                     let Some(direction) = p.direction else {
                         return Err(Error::invalid_params(

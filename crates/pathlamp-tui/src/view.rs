@@ -61,6 +61,7 @@ use serde::Serialize;
 use serde_json::{Value, json};
 
 use crate::breadcrumbs::Crumbs;
+use crate::far_hit::Columns;
 use crate::held::{Anchor, Character, HeldPlace};
 use crate::hints::{DEFAULT_ALPHABET, Hints};
 use crate::history::History;
@@ -1198,6 +1199,34 @@ impl DocView {
                 col += from_column(&run.text, cols.end - col).1;
             }
             false
+        })
+    }
+
+    /// The columns that the link `id` has on layout line `index`, measured as
+    /// [`DocView::draws_link`] does; `None` when it has none there.
+    pub(crate) fn columns_of_link(&self, id: &str, index: usize) -> Option<Columns> {
+        let line = self.layout.lines.get(index)?;
+        let avail = self.width.saturating_sub(self.gutter);
+        let (mut col, mut first) = (0, 0);
+        let mut hit = 0..0;
+        for run in &line.runs {
+            // No character has more columns than bytes.
+            let end = col + from_column(&run.text, run.text.len()).1;
+            if run.link.as_deref() == Some(id) && col < end {
+                if hit.is_empty() {
+                    (hit.start, first) = (col, from_column(&run.text, 1).1);
+                }
+                hit.end = end;
+            } else if hit.end > 0 && col < end {
+                break;
+            }
+            col = end;
+        }
+        (!hit.is_empty()).then(|| Columns {
+            hit,
+            first,
+            frozen: self.frozen_width(line, avail),
+            avail,
         })
     }
 
