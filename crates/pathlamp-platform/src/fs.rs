@@ -112,6 +112,58 @@ mod imp {
     }
 }
 
+/// The kernel's answer to `statx`, by its own layout: `libc` declares
+/// neither the call nor this for every C library the viewer is built with.
+#[cfg(target_os = "linux")]
+mod statx {
+    use std::fs::Metadata;
+
+    use super::Identity;
+
+    #[repr(C)]
+    #[derive(Default)]
+    pub struct Time {
+        pub sec: i64,
+        pub nsec: u32,
+        pub reserved: i32,
+    }
+
+    #[repr(C)]
+    #[derive(Default)]
+    pub struct Answer {
+        pub mask: u32,
+        pub blksize: u32,
+        pub attributes: u64,
+        pub nlink: u32,
+        pub uid: u32,
+        pub gid: u32,
+        pub mode: u16,
+        pub spare: u16,
+        pub ino: u64,
+        pub size: u64,
+        pub blocks: u64,
+        pub attributes_mask: u64,
+        pub atime: Time,
+        pub btime: Time,
+        pub ctime: Time,
+        pub mtime: Time,
+        pub rdev_major: u32,
+        pub rdev_minor: u32,
+        pub dev_major: u32,
+        pub dev_minor: u32,
+        pub rest: [u64; 14],
+    }
+
+    /// The identity `answer` gives, or without an answer the one in what
+    /// `looked` finds.
+    pub fn or_looked(
+        _answer: Option<Answer>,
+        _looked: impl FnOnce() -> Option<Metadata>,
+    ) -> Option<Identity> {
+        None
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -162,5 +214,64 @@ mod tests {
         let socket = tmp.path().join("s");
         let _bound = std::os::unix::net::UnixListener::bind(&socket).unwrap();
         assert_eq!(of(&socket), Some(Special::Socket));
+    }
+
+    #[cfg(target_os = "linux")]
+    fn answer(mask: u32, sec: i64) -> statx::Answer {
+        statx::Answer {
+            mask,
+            ino: 7,
+            dev_major: 8,
+            dev_minor: 1,
+            btime: statx::Time {
+                sec,
+                nsec: 5,
+                reserved: 0,
+            },
+            ..Default::default()
+        }
+    }
+
+    #[cfg(target_os = "linux")]
+    fn born_by(answer: statx::Answer) -> Option<SystemTime> {
+        statx::or_looked(Some(answer), || None)
+            .expect("it has an inode")
+            .born
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_time_of_birth_is_taken_only_when_the_answer_says_it_has_one() {
+        use std::time::{Duration, UNIX_EPOCH};
+
+        let with = libc::STATX_BASIC_STATS | libc::STATX_BTIME;
+        let nanos = Duration::from_nanos(5);
+        let second = Duration::from_secs(1);
+        assert_eq!(born_by(answer(with, 1)), Some(UNIX_EPOCH + second + nanos));
+        assert_eq!(born_by(answer(with, -1)), Some(UNIX_EPOCH - second + nanos));
+        assert_eq!(born_by(answer(libc::STATX_BASIC_STATS, 1)), None);
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn an_answer_without_an_inode_is_no_identity() {
+        let none = statx::Answer::default();
+        assert_eq!(statx::or_looked(Some(none), || None), None);
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn without_an_answer_the_metadata_tells() {
+        use std::os::unix::fs::MetadataExt;
+
+        let tmp = tempfile::Builder::new().prefix("pl-fs-").tempdir().unwrap();
+        let metadata = std::fs::metadata(tmp.path()).unwrap();
+        let found = statx::or_looked(None, || Some(metadata.clone())).expect("an identity");
+        assert_eq!(
+            (found.device, found.inode),
+            (metadata.dev(), metadata.ino())
+        );
+        assert_eq!(found.born, metadata.created().ok());
+        assert_eq!(statx::or_looked(None, || None), None);
     }
 }
