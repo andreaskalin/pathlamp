@@ -541,6 +541,18 @@ mod kept {
         assert_eq!(viewer.shown(), []);
     }
 
+    /// Those near the screen are the ones the session is asked for.
+    #[test]
+    fn a_picture_within_a_line_is_asked_for_as_one_in_a_room() {
+        let mut viewer = Viewer::new("so $x$ is\n\n| a |\n|---|\n| $x$ |\n");
+        assert_eq!(viewer.empty_rooms(), 0);
+        let size = pathlamp_layout::PictureSize { cols: 3, rows: 1 };
+        let session = viewer.view.session_mut();
+        session.set_pictures_in_lines(move |_| Some(size));
+        viewer.run("view.redraw", json!({}));
+        assert_eq!(viewer.empty_rooms(), 2);
+    }
+
     #[test]
     fn no_more_is_kept_than_the_screen_and_one_each_way() {
         let mut viewer = Viewer::new(&many(60));
