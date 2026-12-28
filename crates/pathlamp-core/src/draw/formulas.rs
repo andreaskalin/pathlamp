@@ -8,8 +8,10 @@
 //! **Many to a job.** A formula takes about a millisecond, and each job that
 //! ends is a layout of the document. Those on the screen are one job, with
 //! nothing else in it. The others come after them, in one job at a time that
-//! ends when it has taken [`LONGEST`]; what it did not come to is missing
-//! still, and is in the next.
+//! ends when it has taken [`LONGEST`] and has drawn [`LEAST`], or, however few
+//! it has drawn, when they are [`MOST_MADE`] bytes or it has taken
+//! [`LONGEST_OF_FEW`]; what it did not come to is missing still, and is in the
+//! next.
 //!
 //! **A limit in bytes.** A short formula can be a large picture. Beside those
 //! on the screen the pictures of a document have a limit; over it, those go
@@ -39,9 +41,13 @@ const LONGEST: Duration = Duration::from_millis(50);
 /// document is not laid out for every few of them.
 const LEAST: usize = 25;
 
-/// How long it goes on however few it has drawn: a large one can take a tenth
-/// of a second.
-const LONGEST_OF_FEW: Duration = Duration::from_millis(500);
+/// How many bytes of pictures it makes however few they are: large ones, about
+/// half a second of them. It is not a time, which would be over sooner on a
+/// machine under load.
+const MOST_MADE: usize = 2_000_000;
+
+/// How long it goes on at the most, for those that take long and give nothing.
+const LONGEST_OF_FEW: Duration = Duration::from_secs(2);
 
 /// How many it is given at the most. The others can be on the screen before
 /// it ends, and then they do not wait for it.
@@ -221,13 +227,13 @@ impl Batch {
 
 /// Whether a job of formulas that are not on the screen ends, when it has made
 /// so many, of so many `bytes` together, and has `taken` so long.
-fn is_enough(made: usize, _bytes: usize, taken: Duration) -> bool {
-    taken
-        >= if made < LEAST {
-            LONGEST_OF_FEW
-        } else {
-            LONGEST
-        }
+fn is_enough(made: usize, bytes: usize, taken: Duration) -> bool {
+    let longest = if made < LEAST {
+        LONGEST_OF_FEW
+    } else {
+        LONGEST
+    };
+    bytes >= MOST_MADE || taken >= longest
 }
 
 /// The formula `tex` in a room of `cols` columns.
