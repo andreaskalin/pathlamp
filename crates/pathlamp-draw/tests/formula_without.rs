@@ -4,7 +4,8 @@
 #![cfg(not(feature = "pictures"))]
 
 use pathlamp_draw::{
-    CellPixels, FormulaSvg, Ink, NotDrawn, PictureLook, formula_bitmap, formula_svg, is_drawing,
+    CellPixels, FormulaSvg, Ink, NotDrawn, PictureLook, formula_bitmap, formula_line_bitmap,
+    formula_svg, is_drawing,
 };
 
 #[test]
@@ -38,5 +39,7 @@ fn no_bitmap_is_made() {
         let given = formula_bitmap(&set, PictureLook { cell, ink }, cols);
         assert_eq!(given, Err(NotDrawn::Unsupported));
     }
+    let given = formula_line_bitmap(&set, PictureLook { cell, ink });
+    assert_eq!(given, Err(NotDrawn::Unsupported));
     assert!(!is_drawing());
 }

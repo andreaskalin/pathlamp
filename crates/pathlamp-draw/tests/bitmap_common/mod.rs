@@ -7,7 +7,8 @@
 pub mod png_pixels;
 
 use pathlamp_draw::{
-    Bitmap, CellPixels, FormulaSvg, Ink, NotDrawn, PictureLook, formula_bitmap, formula_svg,
+    Bitmap, CellPixels, FormulaSvg, Ink, NotDrawn, PictureLook, formula_bitmap,
+    formula_line_bitmap, formula_svg,
 };
 use png_pixels::Pixels;
 
@@ -30,6 +31,26 @@ pub fn look((width, height): (u16, u16), ink: Ink) -> PictureLook {
 
 pub fn set(tex: &str) -> FormulaSvg {
     formula_svg(tex, true).unwrap_or_else(|why| panic!("{why:?}: {tex}"))
+}
+
+/// The formula `tex` as within a line of text.
+pub fn set_in_line(tex: &str) -> FormulaSvg {
+    formula_svg(tex, false).unwrap_or_else(|why| panic!("{why:?}: {tex}"))
+}
+
+pub fn made_in_line(tex: &str, cell: (u16, u16)) -> Result<Bitmap, NotDrawn> {
+    formula_line_bitmap(&set_in_line(tex), look(cell, INK))
+}
+
+/// The pixels of the formula `tex` within a line of text, whose picture is one
+/// row of whole cells.
+#[track_caller]
+pub fn pixels_in_line(tex: &str, cell: (u16, u16)) -> Pixels {
+    let bitmap = made_in_line(tex, cell);
+    let bitmap = bitmap.unwrap_or_else(|why| panic!("{why:?}: {tex} in {cell:?}"));
+    size_in(&bitmap, cell);
+    assert_eq!(bitmap.rows, 1, "{tex} in {cell:?}");
+    png_pixels::read(&bitmap.png).unwrap_or_else(|wrong| panic!("{wrong}: {tex}"))
 }
 
 pub fn made(tex: &str, cell: (u16, u16), cols: usize) -> Result<Bitmap, NotDrawn> {
