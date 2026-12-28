@@ -187,3 +187,29 @@ fn accents_before_a_picture_are_not_taken_for_its_blanks() {
     }
     assert!(shrunk > 10, "the premise: {shrunk}");
 }
+
+/// The least cap is the one at which a row fills the width, and a picture wider
+/// than the cap does its part: the words beside it need no wider column.
+#[test]
+fn the_columns_of_a_capped_table_are_as_narrow_as_the_pictures_beside_them_let() {
+    let words = "word ".repeat(600);
+    let md = format!("| {words}| $x$ |\n|---|---|\n{}", "b\n".repeat(4_000));
+    let case = Case::all(&md, &[170]);
+    let laid = case.layout(200, &LayoutOptions::default());
+    let table = &laid.tables[0];
+    assert_eq!(table.stage, TableStage::Scroll, "the premise");
+    assert_eq!(laid.lines[0].inline[0].width, 170);
+    // Without the picture's part it would be 97 at the least.
+    let words = table.width - "  │  ".chars().count() - 170;
+    assert!(words < 60, "{words}");
+}
+
+/// Half of the width is for the labels alone.
+#[test]
+fn a_value_of_a_record_has_a_picture_wider_than_a_label_may_be() {
+    let case = Case::all("| a | b |\n|---|---|\n| $x$ | c |\n", &[25]);
+    let options = case.with(&LayoutOptions::default());
+    let l = layout_record(&case.document, "b1", 1, 38, &options, Glyphs::Unicode);
+    assert_eq!(l.lines[0].inline.len(), 1);
+    assert_eq!(l.lines[0].inline[0].width, 25);
+}
