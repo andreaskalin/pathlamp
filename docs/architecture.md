@@ -544,7 +544,8 @@ All terminal knowledge lives in `pathlamp-term`.
 - A formula within a line is set in TeX's text style, `$$x$$` too, and its picture
   is one row high. No terminal tells where the baseline of its letters is, so it
   is taken to be at one part of the cell's height, the same for every formula. One that
-  does not fit above and below it is made smaller; one that would have less than 0.7 of the
+  does not fit above and below it stands up to an eighth of a cell higher, by as few pixels as
+  give it the largest size, and is then made smaller if it must be; one that would have less than 0.7 of the
   size of the text has no picture and is its source. The picture does not depend on the width
   of the window or of a column: only the layout decides whether it has a place.
 - The same TeX in a room and within a line are two pictures, of one colour. Those within the
