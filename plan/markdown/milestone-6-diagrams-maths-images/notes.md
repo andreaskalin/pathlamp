@@ -55,10 +55,16 @@ Asked of Andreas in the demo (`untracked/demos-pictures-2026-12-28.md`, section 
 
 **Merged 2026-12-28, 12:00 UTC: text-beside-a-formula-has-its-row** (`ci` 13,773 passed; no stress run needed). The review's probes: `untracked/review-probes-beside`.
 
-**In work, 2026-12-28, 10:30 UTC:** one story:
-* many-formulas-stop-nothing (`../pathlamp-wt/many-formulas`; red proven, implemented, its diff read, in review). Needs a stress run before the merge. Measured and split in four (probes and trial patches: `untracked/study-many-formulas`).
+**Merged 2026-12-28, 14:20 UTC: many-formulas-stop-nothing** (`ci` 13,821 passed; five stress rounds). The review's probes: `untracked/review-probes-many`; the study: `untracked/study-many-formulas`.
+Its worktree `../pathlamp-wt/many-formulas` stays for one untracked file, see the questions.
 
-After them: long-paragraph-few-layouts, screen-full-of-pictures, formula-under-a-box-in-a-quote, images-in-the-terminal, mermaid-as-pictures.
+**In work, 2026-12-28, 14:20 UTC:**
+* formula-under-a-box-in-a-quote and task-has-its-own-indent, both on the branch `task-own-indent` (`../pathlamp-wt/formula-box`): red proven, reviewed ("merge"), wait for one full `ci`. No stress run needed.
+* Next: long-paragraph-few-layouts (its contract is decided in the story), screen-full-of-pictures, images-in-the-terminal, mermaid-as-pictures.
+
+**Questions for Andreas**, with the default taken; nothing waits for them:
+* May the untracked file `crates/pathlamp-tui/tests/zz_many.rs` in `../pathlamp-wt/many-formulas` be deleted, and the worktree with it? It is a measuring program of an agent; a safety check refused that agent's `rm`. Default: it stays.
+* The questions in the demo (`untracked/demos-pictures-2026-12-28.md`, section 6). Defaults: raised formulas yes, tiny limits of sums kept, a lone `x` up to 5 % smaller yes, the underline of a selected one is good enough, an underline for a formula in a link yes. None is built yet.
 
 **Stress of core and tui**: leave out the unit tests of tui as a whole (`--lib`): on one CPU they take more than six minutes a round. A name filter (`--lib draw`) takes a second or two.
 
