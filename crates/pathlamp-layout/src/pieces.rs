@@ -39,8 +39,8 @@
 //! The columns are as wide as the whole table asks for: it is measured and
 //! planned once (see the `table` module), when the pieces are made, and
 //! the plan is kept with them. It is good for one width, the options
-//! that tables are laid out by and the pictures in its cells, and those pieces for no other; whether
-//! lines are wrapped is not among them.
+//! that tables are laid out by and the pictures in its cells, and those
+//! pieces for no other; whether lines are wrapped is not among them.
 //!
 //! # Laying out a piece
 //!
@@ -69,7 +69,7 @@ use crate::heights::{
 use crate::table::{self, Planned};
 use crate::{
     BlockHeight, BlockId, BlockMode, Drawings, Glyphs, Layout, LayoutOptions, Line, PositionMap,
-    block_builder, build_block, drawings_in, fallback, spacing, top_level,
+    block_builder, build_block, drawings_in, fallback, piece_builder, spacing, top_level,
 };
 
 /// The bytes after which a long line is cut: piece `k` of a line starts
@@ -182,12 +182,17 @@ struct MadeFor {
 }
 
 impl MadeFor {
+    /// What the tables `ids` are planned for.
     fn of<'i>(
         columns: usize,
         options: &LayoutOptions,
         glyphs: Glyphs,
-        tables: impl Iterator<Item = &'i BlockId>,
+        ids: impl Iterator<Item = &'i BlockId>,
     ) -> Self {
+        let copied = |id: &BlockId| {
+            let drawings = drawings_in(id, options);
+            drawings.map(|(id, on)| (id.clone(), on.clone())).collect()
+        };
         MadeFor {
             columns,
             glyphs,
@@ -195,16 +200,30 @@ impl MadeFor {
             width: options.width,
             join_lines: options.join_lines,
             block_modes: options.block_modes.clone(),
-            drawings: tables
-                .map(|id| (id.clone(), drawings_in(id, options)))
-                .collect(),
+            drawings: ids.map(|id| (id.clone(), copied(id))).collect(),
         }
     }
 
-    /// What tables cut as these would be made for with `options`.
-    fn like(&self, columns: usize, options: &LayoutOptions, glyphs: Glyphs) -> Self {
-        let tables = self.drawings.iter().map(|(id, _)| id);
-        MadeFor::of(columns, options, glyphs, tables)
+    /// Whether the tables would be planned the same for these. It copies
+    /// nothing: it is asked at every layout.
+    fn is_for(&self, columns: usize, options: &LayoutOptions, glyphs: Glyphs) -> bool {
+        let MadeFor {
+            columns: for_columns,
+            glyphs: for_glyphs,
+            tab_width,
+            width,
+            join_lines,
+            block_modes,
+            drawings,
+        } = self;
+        let mut drawings = drawings.iter();
+        *for_columns == columns
+            && *for_glyphs == glyphs
+            && *tab_width == options.tab_width
+            && *width == options.width
+            && *join_lines == options.join_lines
+            && *block_modes == options.block_modes
+            && drawings.all(|(id, had)| had.iter().eq(drawings_in(id, options)))
     }
 }
 
@@ -426,7 +445,7 @@ impl Pieces {
     /// [`format`](LayoutOptions::format), plan or none, whatever this says.
     pub fn are_for(&self, width: usize, options: &LayoutOptions, glyphs: Glyphs) -> bool {
         let made_for = self.made_for.as_ref();
-        made_for.is_none_or(|made_for| *made_for == made_for.like(width, options, glyphs))
+        made_for.is_none_or(|made_for| made_for.is_for(width, options, glyphs))
     }
 
     /// The cut block `block`, if it is cut.
@@ -472,7 +491,13 @@ fn build_piece<'a>(
     glyphs: Glyphs,
 ) -> Builder<'a> {
     let (text, block) = (document.text.text(), &document.blocks[piece.block]);
-    let mut b = block_builder(document, piece.block, width, options, glyphs);
+    let mut b = piece_builder(
+        document,
+        (piece.block, piece.bytes.clone()),
+        width,
+        options,
+        glyphs,
+    );
     if piece.first {
         let gap = spacing::blank_lines_above(&block.kind, piece.block);
         let previous = piece.block.checked_sub(1).map(|i| &document.blocks[i]);
@@ -599,7 +624,13 @@ pub fn heights_pieces(
             };
             let k = index - cut.first;
             if let Some(rows) = &cut.rows {
-                let b = block_builder(document, piece.block, width, options, glyphs);
+                let b = piece_builder(
+                    document,
+                    (piece.block, piece.bytes.clone()),
+                    width,
+                    options,
+                    glyphs,
+                );
                 let own = rows.of_piece(&document.blocks[piece.block], k);
                 return measure_rows(document, piece.block, &b, &rows.planned, own);
             }

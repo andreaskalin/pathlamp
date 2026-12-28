@@ -594,11 +594,43 @@ pub(crate) fn block_builder<'a>(
     options: &LayoutOptions,
     glyphs: Glyphs,
 ) -> Builder<'a> {
+    let drawings = drawings_in(&document.blocks[index].id, options);
+    builder_with(document, index, width, options, drawings, glyphs)
+}
+
+/// As [`block_builder`], for the part `bytes` of a block that is cut, with the
+/// drawings within text that begin there and no others.
+pub(crate) fn piece_builder<'a>(
+    document: &'a Document,
+    (index, bytes): (usize, std::ops::Range<usize>),
+    width: usize,
+    options: &LayoutOptions,
+    glyphs: Glyphs,
+) -> Builder<'a> {
+    let block = &document.blocks[index];
+    let at = |offset: usize| DrawnId {
+        block: block.id.clone(),
+        span: Some(offset.saturating_sub(block.source.start.offset)),
+    };
+    let drawings = options.drawings.range(at(bytes.start)..at(bytes.end));
+    builder_with(document, index, width, options, drawings, glyphs)
+}
+
+fn builder_with<'a, 'o>(
+    document: &'a Document,
+    index: usize,
+    width: usize,
+    options: &LayoutOptions,
+    drawings: impl Iterator<Item = (&'o DrawnId, &'o Drawing)>,
+    glyphs: Glyphs,
+) -> Builder<'a> {
     let block = &document.blocks[index];
     let options = LayoutOptions {
         block_modes: options.block_modes.clone(),
         format: options.format.clone(),
-        drawings: drawings_in(&block.id, options),
+        drawings: drawings
+            .map(|(id, drawing)| (id.clone(), drawing.clone()))
+            .collect(),
         ..*options
     };
     let mut b = Builder::new(&document.text, options, width);
@@ -630,12 +662,13 @@ pub(crate) fn build_block<'a>(
 /// blocks in it. The builder of a block gets no others: it copies its
 /// options, also for every cell of a table, and a document may have many
 /// diagrams.
-fn drawings_in(id: &str, options: &LayoutOptions) -> Drawings {
+fn drawings_in<'o>(
+    id: &str,
+    options: &'o LayoutOptions,
+) -> impl Iterator<Item = (&'o DrawnId, &'o Drawing)> {
     // `b1.1` sorts between `b1` and `b10`: those of a block are together.
     let from = options.drawings.range(DrawnId::from(id)..);
-    from.take_while(|(at, _)| top_level(&at.block) == id)
-        .map(|(at, drawing)| (at.clone(), drawing.clone()))
-        .collect()
+    from.take_while(move |(at, _)| top_level(&at.block) == id)
 }
 
 /// Lay out the top-level block at `index` alone: the same lines as it
