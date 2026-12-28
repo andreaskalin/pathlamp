@@ -213,3 +213,47 @@ fn every_cell_of_the_row_is_the_formula_s_and_the_definition_leads_to_it() {
         }
     }
 }
+
+/// The places where the paragraph begins an item, which may have a box.
+fn items() -> impl Iterator<Item = &'static Place> {
+    let items = PLACES.iter();
+    items.filter(|(_, _, (first, _), _)| first.ends_with("- ") || first.ends_with(". "))
+}
+
+const BOXES: [(&str, &str); 2] = [("[ ]", "☐ "), ("[x]", "☑ ")];
+
+/// Open and done, with a blank after it as well.
+#[test]
+fn a_task_s_box_with_the_formula_on_the_next_line_is_beside_the_picture() {
+    assert!(items().count() > 3, "the premise");
+    for place in items() {
+        for (written, shown) in BOXES {
+            for lead in [written.to_owned(), format!("{written} ")] {
+                assert_with_it(&lead, place, (shown, "  "));
+            }
+        }
+    }
+}
+
+/// A hard break after the box is no more a row than any other beside a formula.
+#[test]
+fn a_box_with_a_hard_break_after_it_is_beside_the_picture() {
+    for place in items() {
+        for lead in ["[ ]  ", "[x]   ", "[ ]\\"] {
+            let (_, shown) = BOXES[usize::from(lead.starts_with("[x]"))];
+            assert_with_it(lead, place, (shown, "  "));
+        }
+    }
+}
+
+#[test]
+fn a_box_under_a_definition_is_beside_the_picture_and_both_are_on_its_row() {
+    for place in items() {
+        for definition in DEFINITIONS {
+            for (written, shown) in BOXES {
+                let lead = format!("{definition}\n{written}");
+                assert_with_it(&lead, place, (shown, "  "));
+            }
+        }
+    }
+}
