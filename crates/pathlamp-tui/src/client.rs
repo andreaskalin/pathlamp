@@ -41,11 +41,13 @@ use std::time::{Duration, Instant};
 use pathlamp_term::frame::{self, Frame};
 use pathlamp_term::mouse::{self, Reporting};
 use pathlamp_term::pictures::{self, Next};
+use pathlamp_term::query::Rgb;
 use pathlamp_term::{Background, Caps, CellSize, ColorDepth, degrade, title};
 use pathlamp_theme::Style as ThemeStyle;
 use ratatui::buffer::{Buffer, Cell, CellDiffOption, CellWidth};
 
 use crate::Size;
+use crate::formulas::Terminal;
 use crate::screen::Screen;
 use crate::style::theme_style;
 
@@ -138,6 +140,8 @@ pub(crate) struct LastClick {
 /// A front-end showing the view; see the module documentation.
 pub struct Client {
     caps: Caps,
+    /// The colour of text without one, once the terminal has told it.
+    foreground: Option<Rgb>,
     /// The background [`Client::background_change`] last reported, or
     /// the one the client was made with. Kept apart from `caps`, which
     /// every frame refreshes, so that a frame never swallows a change.
@@ -168,6 +172,7 @@ impl Client {
         Client {
             background: caps.background,
             caps,
+            foreground: None,
             output: Output::Terminal,
             shown: None,
             shown_cell: None,
@@ -183,6 +188,7 @@ impl Client {
         Client {
             background: caps.background,
             caps,
+            foreground: None,
             output: Output::Virtual(Box::default()),
             shown: None,
             shown_cell: None,
@@ -198,6 +204,21 @@ impl Client {
     /// capabilities have no mouse is unavailable whatever is set.
     pub fn set_virtual_mouse(&mut self, on: bool) {
         self.virtual_mouse = on;
+    }
+
+    /// Has the virtual client's terminal be one of `caps`, whose text without
+    /// a colour is in `foreground`, or that does not tell. What the terminal
+    /// client learns by an answer: a `view.redraw` is to follow, and the view
+    /// is told of another background by its owner
+    /// ([`ViewState::set_background`](crate::ViewState::set_background)).
+    pub fn set_virtual_terminal(&mut self, caps: Caps, foreground: Option<Rgb>) {
+        self.caps = caps;
+        self.foreground = foreground;
+    }
+
+    /// The colour of text without one, once the terminal has told it.
+    pub fn foreground(&self) -> Option<Rgb> {
+        self.foreground
     }
 
     /// Moves the virtual client's clock on by `by`. The terminal
@@ -232,9 +253,10 @@ impl Client {
         }
     }
 
-    /// The terminal's background when a reply to a query changed it
-    /// since the client last looked (or was made); `None` otherwise,
-    /// and always for the virtual client.
+    /// Takes what the terminal has answered: replies to queries upgrade the
+    /// capabilities while the client runs. Returns the background when a
+    /// reply changed it since the client last looked (or was made); `None`
+    /// otherwise, and always for the virtual client.
     pub fn background_change(&mut self) -> Option<Background> {
         if !matches!(self.output, Output::Terminal) {
             return None;
@@ -243,7 +265,18 @@ impl Client {
         let changed = caps.background != self.background;
         self.background = caps.background;
         self.caps = caps;
+        self.foreground = pathlamp_term::query::foreground();
         changed.then_some(self.background)
+    }
+
+    /// What pictures are made for on this client's terminal.
+    pub(crate) fn picture_terminal(&self) -> Terminal {
+        Terminal {
+            cell: self.caps.picture_cell(),
+            foreground: self.foreground,
+            background: self.caps.background,
+            coloured: self.coloured(),
+        }
     }
 
     /// Whether the client draws colour at all: not with `--color never`,
@@ -334,13 +367,6 @@ impl Client {
     /// A frame without changes writes nothing.
     pub fn present(&mut self, next: impl Into<Screen>, full: bool) -> io::Result<()> {
         let mut next = next.into();
-        if matches!(self.output, Output::Terminal) {
-            // Replies to queries upgrade the capabilities while the
-            // client runs; a reply that does asks for a full redraw.
-            if let Some(caps) = pathlamp_term::query::caps() {
-                self.caps = caps;
-            }
-        }
         let cell = self.caps.picture_cell();
         if cell.is_none() {
             next.drop_pictures();

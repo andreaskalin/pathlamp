@@ -524,6 +524,17 @@ All terminal knowledge lives in `pathlamp-term`.
   source, and shown as its source while a search has it open and by `=`. The
   selection and the cursor are shown at the room's two edge columns, not under
   the picture, whose ink would not be seen there.
+- Pictures are made for the size of a cell and for a colour, both the
+  client's to tell the session; with another of either the old ones are not
+  shown. The default foreground colour is asked for with the background
+  (OSC 10): it is a formula's ink where the theme gives none or a named
+  colour. With no answer the ink is a grey that suits the background. A
+  colour that the theme gives in RGB is used as it is.
+- After `fg` a terminal that shows pictures is asked with its cell size for its
+  text colour and its background too, the background only where it was learnt by
+  asking: they may have been changed meanwhile. A resize asks for the cell size alone.
+- What a terminal answers is taken before the turn asks for drawings, so the
+  turn of the answer starts the pictures: none waits for a key.
 - The pictures kept for a document are at most 32 MB, beside those on the
   screen. Over that, the ones farthest from the screen are dropped and no more
   are made beforehand. The size of a dropped one is still known, so nothing

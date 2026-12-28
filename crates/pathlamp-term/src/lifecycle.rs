@@ -475,8 +475,8 @@ fn take_modes(state: &mut State) -> io::Result<()> {
     let screen = state.wanted;
     state.entered = true;
     state.suspended = false;
-    // The terminal may have been resized while another program had it.
-    query::resized();
+    // It may have been resized, or have other colours, since.
+    query::resumed();
     taken().modes = Some(Modes {
         screen,
         mouse: state.mouse_allowed,

@@ -28,6 +28,15 @@ so that I can read it without translating the markup in my head.
     background."
   * `view.draw`, its text in `pathlamp-config`: "Draw the diagrams of a markdown file as text, and its formulas as
     pictures where the terminal can show them. …"
+* **Adjusted against the code, 2026-12-27** (room-for-pictures is merged, formula-bitmaps built):
+  * The viewer tells `Session::show_pictures` the look (cell and ink), or `None` when pictures do not work or the size of a cell is not known; it asks `Session::bitmap` for the rooms on
+    the screen only, since that call looks through all blocks, and keeps one `Picture` for each `Arc<Bitmap>` as long as it is shown or may come back by a scroll of a screen.
+  * `view.draw`: "Draw the diagrams of a markdown file as text, and its formulas as pictures where the terminal can show them. The source is shown until a drawing is ready, and for what
+    cannot be drawn. false always shows the source and starts no drawing." The generated references follow.
+  * `Session::set_pictures` and `ViewState::set_pictures` stay for the tests of room-for-pictures, which need sizes that no formula has, and win when they are set.
+  * The colour of a formula on a selected or cursor row does not change: only the edges show it (room-for-pictures).
+  * A light and a dark grey for a terminal that does not answer: `#d0d0d0` and `#303030`.
+  * `serve --headless` and `run` have no terminal: no pictures, nothing drawn.
 
 Traps:
 
@@ -45,19 +54,19 @@ Traps:
 
 ## Acceptance criteria
 
-- [ ] In a terminal with pictures a formula takes its rows and the bytes place it there. Without them, in tmux, with
+- [x] In a terminal with pictures a formula takes its rows and the bytes place it there. Without them, in tmux, with
       `view.draw` false and with `--no-default-features` its source is shown, and no formula is drawn in vain.
-- [ ] The first frame does not wait: it has the source, and the formulas come after the terminal has answered, without a
+- [x] The first frame does not wait: it has the source, and the formulas come after the terminal has answered, without a
       key, the text at the top of the screen in its place (PTY).
-- [ ] Property, over scroll positions, panes, prompt, finder and help: no part of a picture is placed outside its room.
-- [ ] After a resize, a new cell size, a new theme, and Ctrl-Z with `fg`, the old picture is gone and the new one has the
+- [x] Property, over scroll positions, panes, prompt, finder and help: no part of a picture is placed outside its room.
+- [x] After a resize, a new cell size, a new theme, and Ctrl-Z with `fg`, the old picture is gone and the new one has the
       right size and colour (PTY).
-- [ ] A reload while a formula is on its way never shows the old one in the new text.
-- [ ] Of three formulas on the screen, two of them the same, two pictures are sent.
-- [ ] A document of 200 formulas shows its first frame as soon as one without (a budget test); scrolling sends only
+- [x] A reload while a formula is on its way never shows the old one in the new text.
+- [x] Of three formulas on the screen, two of them the same, two pictures are sent.
+- [x] A document of 200 formulas shows its first frame as soon as one without (a budget test); scrolling sends only
       those that came on the screen.
-- [ ] The help, a list of results and another document, and back: each shows its own pictures only.
-- [ ] The user guide says where formulas are drawn, and what `=` and `view.draw` do.
+- [x] The help, a list of results and another document, and back: each shows its own pictures only.
+- [x] The user guide says where formulas are drawn, and what `=` and `view.draw` do.
 
 ## Execution notes
 
@@ -70,3 +79,14 @@ Traps:
   a new font size; Ctrl-Z; quit.
 * **Demo** for Andreas: a page of formulas, one with 200, some in lists and quotes.
 * **Model:** opus.
+
+## As built
+
+* pathlamp-term asks for the colour of the text (OSC 10) after the background's, and for both again after `fg` or a `foreground` program, for a second at most. A change of the terminal's colours without `fg` is in the backlog.
+* `formulas.rs` of pathlamp-tui tells the core of the ink and the size of a cell, and keeps the pictures of the screen and of a screen each way, by text. An old text beside a focused pane shows the source of what it has no picture of.
+* The terminal's answers are taken in the resize of the turn, before drawings are asked for, and before each frame.
+* The line of the cursor is not marked at a formula, in either built-in theme: for Andreas's look.
+
+**Verified** 2026-12-28 by the orchestrator: each diff read; `red` proven for all 12 red commits; full `ci` with `main` in it: 13,306 passed; ten rounds, pinned to one CPU, of all tests of pathlamp-term and those of core, tui and the binary it touches.
+An opus review (2,400 random walks; kitty and zellij under Xvfb; the bytes of plain terminals the same as on `main` but for the one question) said "mend first": the old ink after `fg`, empty rooms in an old text, five guards that no test held. All mended, the first two with red tests.
+Not tried: real tmux, a window drawn larger by hand.

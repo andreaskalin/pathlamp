@@ -31,7 +31,7 @@ const TYPED: &str = "26;12t";
 /// What a terminal that shows pictures answers, and `G`: once the end
 /// of the document is on the screen, the replies have been read.
 const REPLIES_AND_G: &[u8] =
-    b"\x1b]11;rgb:1e1e/1e1e/2e2e\x1b\\\x1b_Gi=31;OK\x1b\\\x1b[6;20;9t\x1b[?62;22cG";
+    b"\x1b]11;rgb:1e1e/1e1e/2e2e\x1b\\\x1b]10;rgb:cdcd/d6d6/f4f4\x1b\\\x1b_Gi=31;OK\x1b\\\x1b[6;20;9t\x1b[?62;22cG";
 
 fn count(haystack: &[u8], needle: &[u8]) -> usize {
     haystack

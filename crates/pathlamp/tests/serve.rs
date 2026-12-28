@@ -183,6 +183,30 @@ fn a_settings_file_that_is_left_out_is_named_on_standard_error() {
     assert_eq!(named, 1, "{said:?}");
 }
 
+/// Nobody sees its screen, so no formula is drawn for it, on whatever
+/// terminal it was started: only the diagram is, which is text.
+#[test]
+fn a_headless_server_shows_the_source_of_a_formula_and_draws_none() {
+    let runtime = RuntimeDir::new();
+    let text =
+        "$$\\frac{a}{b}$$\n\n```math\n\\sqrt{x}\n```\n\n```mermaid\nflowchart LR\n  A --> B\n```\n";
+    let project = common::scratch("pl-srv-formula-", "");
+    let file = project.path().join("a.md");
+    fs::write(&file, text).unwrap();
+    let server = Server::start(&runtime, "t1", "100x30");
+    let mut client = server.connect();
+    client.result("doc.open", json!({ "path": file }));
+    let screen = until("the diagram to be drawn", || {
+        let screen = client.result("view.render", json!({})).to_string();
+        (!screen.contains("flowchart")).then_some(screen)
+    });
+    for source in ["frac{a}{b}", "sqrt{x}"] {
+        assert!(screen.contains(source), "{screen}");
+    }
+    let jobs = client.result("job.list", json!({}));
+    assert_eq!(jobs.to_string().matches("doc.draw").count(), 1, "{jobs}");
+}
+
 #[test]
 fn sigterm_ends_the_server_with_status_0_and_removes_the_socket() {
     let runtime = RuntimeDir::new();

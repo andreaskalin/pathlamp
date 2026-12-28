@@ -1,6 +1,6 @@
 # Notes of milestone 6: diagrams, mathematics and images
 
-## Where the work is (2026-12-27, 22:54 UTC)
+## Where the work is (2026-12-28, 02:18 UTC)
 
 Written so that a fresh session can go on from here.
 
@@ -46,9 +46,12 @@ Fuzz programs: `untracked/tools/formula-fuzz`.
 
 **Merged 2026-12-28, 00:49 UTC: formula-bitmaps** (`ci` 13,244 passed; ten stress rounds). The review's probes: `untracked/review-probes-bitmaps`.
 
-**In review: mathematics**, `../pathlamp-wt/mathematics`: built, its code read, looked at in kitty under Xvfb (good); brief mathematics-review. Then mends, `red`, `main` merged in, full `ci`, a stress run, merge, and a demo for Andreas.
+**Merged 2026-12-28, 02:15 UTC: mathematics** (`ci` 13,306 passed; ten stress rounds). The review's probes: `untracked/review-probes-mathematics`; a demo waits for Andreas.
 
-**In work: formula-in-a-paragraph**, `../pathlamp-wt/formula-paragraph` (branched from mathematics): contract 52489612, its tests are being written. When mathematics is mended and merged, merge `main` into it.
+**In review: formula-in-a-paragraph**, `../pathlamp-wt/formula-paragraph` (main's mathematics is in it): built, `red` proven for its 6 red commits, its code read, looked at in kitty (good). The opus review (brief formula-in-a-paragraph-review) is half done: tests green, no fault found by reading; its probes wait in
+`untracked/review-probes-paragraph`. To look at: the cost of a paragraph with thousands of formulas (`Formulas::bitmap` looks through all places; a drawing that comes lays the whole paragraph out again). Then mends, `ci`, merge.
+
+**Next: room-in-a-line, then inline-formulas** (split and adjusted 2026-12-28; the contract of room-in-a-line is in its story and not yet in `docs/architecture.md`).
 
 **Stress of core and tui**: leave out the unit tests of tui as a whole (`--lib`): on one CPU they take more than six minutes a round. A name filter (`--lib draw`) takes a second or two.
 
