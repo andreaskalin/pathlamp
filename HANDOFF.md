@@ -43,7 +43,7 @@ history, `main` merged in, `red` and full `ci`, merge, "Verified" paragraph, pus
 * **Phases 1 to 4 (0.2) are closed.** Phase 5 (0.3) has release 4 (installing without cargo), release 5
   (after 0.2.0; **new findings go there**) and term 6 (platforms) open.
 * **In progress, worktrees in `../pathlamp-wt/`:**
-  * `musl-pipe` (branch `rel5-musl-pipe`, new-pipe-known-under-musl): red proven under musl; the implementer. It also holds two mends of tests for the Macs (74cf3b9a).
+  * `musl-pipe` (branch `rel5-musl-pipe`, new-pipe-known-under-musl): implemented and read; full `ci` with `rel5-pane-click`, then merge and push `main`. It also holds two mends of tests for the Macs (74cf3b9a).
   * `pane-click` (branch `rel5-pane-click`, pane-click-keeps-its-listing): the test writer. Then kept-lines-are-moved. `rel5-batch7` is merged, used to search for two rare test failures, then removed.
   * Merged 12-28 (1273c877, `ci` 13,931 passed) and not pushed yet: click-keeps-the-view, undrawn-match-in-a-tall-row, links-after-a-reload-while-looked-for, outline-after-a-reload-while-parsed.
     The last two go to the daily opus review.
