@@ -1,12 +1,13 @@
 //! The room of a picture: what a block with a picture in
-//! [`drawings`](crate::LayoutOptions::drawings) is laid out as.
+//! [`drawings`](crate::LayoutOptions::drawings) is laid out as, and a formula
+//! on lines of its own in a paragraph ([`crate::formula`]).
 //!
 //! As many rows as the picture has, each as wide as it and [`EDGES`], the
 //! blank column at each side. They are blanks, with what the containers put
 //! before a block's rows and nothing else: no frame, no fence, no gutter, and
 //! no wrapping where the picture is wider than the layout. What tells such a
 //! line from any other is its [`picture`](crate::Line::picture), not its text.
-//! The source of every row is the whole block, its marks included, and the
+//! The source of every row is all that the picture is of, its marks included, and the
 //! row's one unit maps to it, the blank columns too: no cell of a picture is
 //! from one character of the source.
 
@@ -14,19 +15,34 @@ use crate::builder::Builder;
 use crate::map::Unit;
 use crate::{DrawnId, PictureSize, Run};
 use pathlamp_model::{Block, BlockKind};
+use pathlamp_text::Range as SourceRange;
 
 /// The blank columns beside a picture, one at each side.
 const EDGES: usize = 2;
 
 /// Lays `block` out as the room of a picture of `size`.
 pub(crate) fn lay_out(b: &mut Builder<'_>, block: &Block, size: PictureSize) {
-    let (start, end) = (block.source.start.offset, block.source.end.offset);
     let class = match block.kind {
         BlockKind::Math { .. } => "math.block",
         BlockKind::Code { .. } => "code.block",
         _ => "text",
     };
-    let of = DrawnId::from(block.id.as_str());
+    rows(b, &block.id.as_str().into(), block.source, class, size);
+}
+
+/// Lays the formula `of` in a paragraph, whose source is `source`, out as the
+/// room of a picture of `size`.
+pub(crate) fn lay_out_formula(
+    b: &mut Builder<'_>,
+    of: &DrawnId,
+    source: SourceRange,
+    size: PictureSize,
+) {
+    rows(b, of, source, "math.block", size);
+}
+
+fn rows(b: &mut Builder<'_>, of: &DrawnId, source: SourceRange, class: &str, size: PictureSize) {
+    let (start, end) = (source.start.offset, source.end.offset);
     let cells = usize::from(size.cols) + EDGES;
     for row in 0..usize::from(size.rows) {
         let blanks = Run {
@@ -36,7 +52,7 @@ pub(crate) fn lay_out(b: &mut Builder<'_>, block: &Block, size: PictureSize) {
             style: None,
         };
         let unit = Unit::single(0, cells, Some(start..end));
-        b.picture_line(&of, row, blanks, unit, (start, end));
+        b.picture_line(of, row, blanks, unit, (start, end));
     }
 }
 

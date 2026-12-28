@@ -603,11 +603,10 @@ impl DocView {
         self.as_drawn(self.cursor - rows.start)
     }
 
-    /// Row `row`, from 0, of the drawing of the block the cursor is on, drawn
-    /// now or not; `None` on a block that is never drawn.
+    /// Row `row`, from 0, of the drawing of what the cursor is on, drawn now or
+    /// not; `None` on what is never drawn.
     pub(crate) fn as_drawn(&self, row: usize) -> Option<DrawnRow> {
-        let block = &self.layout.lines.get(self.cursor)?.block;
-        let of = pathlamp_core::drawable(self.shown.as_deref()?, block)?;
+        let (_, of) = self.drawable_at_cursor()?;
         Some(DrawnRow { row, of })
     }
 

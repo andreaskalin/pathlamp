@@ -1,0 +1,472 @@
+"above\n$$x^2$$\nbelow\n" joined true
+  b1 0..14 text"above " math.inline"$$x^2$$"
+  b1 14..19 text"below"
+"above\n$$x^2$$\nbelow\n" joined false
+  b1 0..5 text"above"
+  b1 6..13 math.inline"$$x^2$$"
+  b1 14..19 text"below"
+"$$x^2$$\nbelow\n" joined true
+  b1 0..13 math.inline"$$x^2$$" text" below"
+"$$x^2$$\nbelow\n" joined false
+  b1 0..7 math.inline"$$x^2$$"
+  b1 8..13 text"below"
+"above\n$$x^2$$\n" joined true
+  b1 0..13 text"above " math.inline"$$x^2$$"
+"above\n$$x^2$$\n" joined false
+  b1 0..5 text"above"
+  b1 6..13 math.inline"$$x^2$$"
+"above\n$$\nx^2\n= y\n$$\nbelow\n" joined true
+  b1 0..17 text"above " math.inline"$$ x^2 = y"
+  b1 17..25 math.inline"$$" text" below"
+"above\n$$\nx^2\n= y\n$$\nbelow\n" joined false
+  b1 0..5 text"above"
+  b1 6..8 math.inline"$$"
+  b1 9..12 math.inline"x^2"
+  b1 13..16 math.inline"= y"
+  b1 17..19 math.inline"$$"
+  b1 20..25 text"below"
+"above\n$$x^2\n= y$$\nbelow\n" joined true
+  b1 0..14 text"above " math.inline"$$x^2 ="
+  b1 14..23 math.inline"y$$" text" below"
+"above\n$$x^2\n= y$$\nbelow\n" joined false
+  b1 0..5 text"above"
+  b1 6..11 math.inline"$$x^2"
+  b1 12..17 math.inline"= y$$"
+  b1 18..23 text"below"
+"above\n$$a$$\nbetween\n$$\nb\n$$\nbelow\n" joined true
+  b1 0..12 text"above " math.inline"$$a$$"
+  b1 12..28 text"between " math.inline"$$ b $$"
+  b1 28..33 text"below"
+"above\n$$a$$\nbetween\n$$\nb\n$$\nbelow\n" joined false
+  b1 0..5 text"above"
+  b1 6..11 math.inline"$$a$$"
+  b1 12..19 text"between"
+  b1 20..22 math.inline"$$"
+  b1 23..24 math.inline"b"
+  b1 25..27 math.inline"$$"
+  b1 28..33 text"below"
+"above\n$$a$$\n$$b$$\nbelow\n" joined true
+  b1 0..12 text"above " math.inline"$$a$$"
+  b1 12..23 math.inline"$$b$$" text" below"
+"above\n$$a$$\n$$b$$\nbelow\n" joined false
+  b1 0..5 text"above"
+  b1 6..11 math.inline"$$a$$"
+  b1 12..17 math.inline"$$b$$"
+  b1 18..23 text"below"
+"$$a$$\n$$\nb\n$$\n" joined true
+  b1 0..13 math.inline"$$a$$" text" " math.inline"$$ b $$"
+"$$a$$\n$$\nb\n$$\n" joined false
+  b1 0..5 math.inline"$$a$$"
+  b1 6..8 math.inline"$$"
+  b1 9..10 math.inline"b"
+  b1 11..13 math.inline"$$"
+"$$a$$\n$$b$$\n$$a$$\n" joined true
+  b1 0..12 math.inline"$$a$$" text" " math.inline"$$b$$"
+  b1 12..17 math.inline"$$a$$"
+"$$a$$\n$$b$$\n$$a$$\n" joined false
+  b1 0..5 math.inline"$$a$$"
+  b1 6..11 math.inline"$$b$$"
+  b1 12..17 math.inline"$$a$$"
+"*some* `code` $y$\n$$a$$\na [link](u), *$z$*\n" joined true
+  b1 0..18 emphasis"some" text" " code.inline"code" text" " math.inline"$y$"
+  b1 18..38 math.inline"$$a$$" text" a " link"link" text","
+  b1 38..42 math.inline"$z$"
+"*some* `code` $y$\n$$a$$\na [link](u), *$z$*\n" joined false
+  b1 0..17 emphasis"some" text" " code.inline"code" text" " math.inline"$y$"
+  b1 18..23 math.inline"$$a$$"
+  b1 24..42 text"a " link"link" text", " math.inline"$z$"
+"- above\n  $$x^2$$\n  below\n" joined true
+  b1.1.1 2..20 list.marker"• " text"above " math.inline"$$x^2$$"
+  b1.1.1 20..25 prefix"  " text"below"
+"- above\n  $$x^2$$\n  below\n" joined false
+  b1.1.1 2..7 list.marker"• " text"above"
+  b1.1.1 8..17 prefix"  " math.inline"$$x^2$$"
+  b1.1.1 18..25 prefix"  " text"below"
+"- $$x^2$$\n  below\n" joined true
+  b1.1.1 2..17 list.marker"• " math.inline"$$x^2$$" text" below"
+"- $$x^2$$\n  below\n" joined false
+  b1.1.1 2..9 list.marker"• " math.inline"$$x^2$$"
+  b1.1.1 10..17 prefix"  " text"below"
+"- above\n  $$a$$\n  between\n  $$\n  b\n  $$\n  below\n" joined true
+  b1.1.1 2..18 list.marker"• " text"above " math.inline"$$a$$"
+  b1.1.1 18..37 prefix"  " text"between " math.inline"$$ b"
+  b1.1.1 37..47 prefix"  " math.inline"$$" text" below"
+"- above\n  $$a$$\n  between\n  $$\n  b\n  $$\n  below\n" joined false
+  b1.1.1 2..7 list.marker"• " text"above"
+  b1.1.1 8..15 prefix"  " math.inline"$$a$$"
+  b1.1.1 16..25 prefix"  " text"between"
+  b1.1.1 26..30 prefix"  " math.inline"$$"
+  b1.1.1 31..34 prefix"  " math.inline"b"
+  b1.1.1 35..39 prefix"  " math.inline"$$"
+  b1.1.1 40..47 prefix"  " text"below"
+"- item\n\n  above\n  $$x^2$$\n  below\n" joined true
+  b1.1.1 2..6 list.marker"• " text"item"
+  b1.1 7..7 
+  b1.1.2 10..28 prefix"  " text"above " math.inline"$$x^2$$"
+  b1.1.2 28..33 prefix"  " text"below"
+"- item\n\n  above\n  $$x^2$$\n  below\n" joined false
+  b1.1.1 2..6 list.marker"• " text"item"
+  b1.1 7..7 
+  b1.1.2 10..15 prefix"  " text"above"
+  b1.1.2 16..25 prefix"  " math.inline"$$x^2$$"
+  b1.1.2 26..33 prefix"  " text"below"
+"- item\n\n  $$x^2$$\n  below\n" joined true
+  b1.1.1 2..6 list.marker"• " text"item"
+  b1.1 7..7 
+  b1.1.2 10..25 prefix"  " math.inline"$$x^2$$" text" below"
+"- item\n\n  $$x^2$$\n  below\n" joined false
+  b1.1.1 2..6 list.marker"• " text"item"
+  b1.1 7..7 
+  b1.1.2 10..17 prefix"  " math.inline"$$x^2$$"
+  b1.1.2 18..25 prefix"  " text"below"
+"- item\n\n  above\n  $$a$$\n  between\n  $$\n  b\n  $$\n  below\n" joined true
+  b1.1.1 2..6 list.marker"• " text"item"
+  b1.1 7..7 
+  b1.1.2 10..26 prefix"  " text"above " math.inline"$$a$$"
+  b1.1.2 26..45 prefix"  " text"between " math.inline"$$ b"
+  b1.1.2 45..55 prefix"  " math.inline"$$" text" below"
+"- item\n\n  above\n  $$a$$\n  between\n  $$\n  b\n  $$\n  below\n" joined false
+  b1.1.1 2..6 list.marker"• " text"item"
+  b1.1 7..7 
+  b1.1.2 10..15 prefix"  " text"above"
+  b1.1.2 16..23 prefix"  " math.inline"$$a$$"
+  b1.1.2 24..33 prefix"  " text"between"
+  b1.1.2 34..38 prefix"  " math.inline"$$"
+  b1.1.2 39..42 prefix"  " math.inline"b"
+  b1.1.2 43..47 prefix"  " math.inline"$$"
+  b1.1.2 48..55 prefix"  " text"below"
+"- item\n1. above\n   $$x^2$$\n   below\n" joined true
+  b1.1.1 2..6 list.marker"• " text"item"
+  b2 7..7 
+  b2.1.1 10..30 list.marker"1. " text"above " math.inline"$$x^2$$"
+  b2.1.1 30..35 prefix"   " text"below"
+"- item\n1. above\n   $$x^2$$\n   below\n" joined false
+  b1.1.1 2..6 list.marker"• " text"item"
+  b2 7..7 
+  b2.1.1 10..15 list.marker"1. " text"above"
+  b2.1.1 16..26 prefix"   " math.inline"$$x^2$$"
+  b2.1.1 27..35 prefix"   " text"below"
+"- item\n1. $$x^2$$\n   below\n" joined true
+  b1.1.1 2..6 list.marker"• " text"item"
+  b2 7..7 
+  b2.1.1 10..26 list.marker"1. " math.inline"$$x^2$$" text" below"
+"- item\n1. $$x^2$$\n   below\n" joined false
+  b1.1.1 2..6 list.marker"• " text"item"
+  b2 7..7 
+  b2.1.1 10..17 list.marker"1. " math.inline"$$x^2$$"
+  b2.1.1 18..26 prefix"   " text"below"
+"- item\n1. above\n   $$a$$\n   between\n   $$\n   b\n   $$\n   below\n" joined true
+  b1.1.1 2..6 list.marker"• " text"item"
+  b2 7..7 
+  b2.1.1 10..28 list.marker"1. " text"above " math.inline"$$a$$"
+  b2.1.1 28..50 prefix"   " text"between " math.inline"$$ b"
+  b2.1.1 50..61 prefix"   " math.inline"$$" text" below"
+"- item\n1. above\n   $$a$$\n   between\n   $$\n   b\n   $$\n   below\n" joined false
+  b1.1.1 2..6 list.marker"• " text"item"
+  b2 7..7 
+  b2.1.1 10..15 list.marker"1. " text"above"
+  b2.1.1 16..24 prefix"   " math.inline"$$a$$"
+  b2.1.1 25..35 prefix"   " text"between"
+  b2.1.1 36..41 prefix"   " math.inline"$$"
+  b2.1.1 42..46 prefix"   " math.inline"b"
+  b2.1.1 47..52 prefix"   " math.inline"$$"
+  b2.1.1 53..61 prefix"   " text"below"
+"- [ ] above\n  $$x^2$$\n  below\n" joined true
+  b1.1.1 6..14 list.marker"• " list.task.todo"☐ " text"above"
+  b1.1.1 14..24 prefix"  " prefix"  " math.inline"$$x^2$$"
+  b1.1.1 24..29 prefix"  " prefix"  " text"below"
+"- [ ] above\n  $$x^2$$\n  below\n" joined false
+  b1.1.1 6..11 list.marker"• " list.task.todo"☐ " text"above"
+  b1.1.1 12..21 prefix"  " prefix"  " math.inline"$$x^2$$"
+  b1.1.1 22..29 prefix"  " prefix"  " text"below"
+"- [ ] $$x^2$$\n  below\n" joined true
+  b1.1.1 6..16 list.marker"• " list.task.todo"☐ " math.inline"$$x^2$$"
+  b1.1.1 16..21 prefix"  " prefix"  " text"below"
+"- [ ] $$x^2$$\n  below\n" joined false
+  b1.1.1 6..13 list.marker"• " list.task.todo"☐ " math.inline"$$x^2$$"
+  b1.1.1 14..21 prefix"  " prefix"  " text"below"
+"- [ ] above\n  $$a$$\n  between\n  $$\n  b\n  $$\n  below\n" joined true
+  b1.1.1 6..22 list.marker"• " list.task.todo"☐ " text"above " math.inline"$$a$$"
+  b1.1.1 22..41 prefix"  " prefix"  " text"between " math.inline"$$ b"
+  b1.1.1 41..51 prefix"  " prefix"  " math.inline"$$" text" below"
+"- [ ] above\n  $$a$$\n  between\n  $$\n  b\n  $$\n  below\n" joined false
+  b1.1.1 6..11 list.marker"• " list.task.todo"☐ " text"above"
+  b1.1.1 12..19 prefix"  " prefix"  " math.inline"$$a$$"
+  b1.1.1 20..29 prefix"  " prefix"  " text"between"
+  b1.1.1 30..34 prefix"  " prefix"  " math.inline"$$"
+  b1.1.1 35..38 prefix"  " prefix"  " math.inline"b"
+  b1.1.1 39..43 prefix"  " prefix"  " math.inline"$$"
+  b1.1.1 44..51 prefix"  " prefix"  " text"below"
+"> above\n> $$x^2$$\n> below\n" joined true
+  b1.1 2..20 quote.bar"│ " text"above " math.inline"$$x^2$$"
+  b1.1 20..25 quote.bar"│ " text"below"
+"> above\n> $$x^2$$\n> below\n" joined false
+  b1.1 2..7 quote.bar"│ " text"above"
+  b1.1 8..17 quote.bar"│ " math.inline"$$x^2$$"
+  b1.1 18..25 quote.bar"│ " text"below"
+"> $$x^2$$\n> below\n" joined true
+  b1.1 2..17 quote.bar"│ " math.inline"$$x^2$$" text" below"
+"> $$x^2$$\n> below\n" joined false
+  b1.1 2..9 quote.bar"│ " math.inline"$$x^2$$"
+  b1.1 10..17 quote.bar"│ " text"below"
+"> above\n> $$a$$\n> between\n> $$\n> b\n> $$\n> below\n" joined true
+  b1.1 2..18 quote.bar"│ " text"above " math.inline"$$a$$"
+  b1.1 18..37 quote.bar"│ " text"between " math.inline"$$ b"
+  b1.1 37..47 quote.bar"│ " math.inline"$$" text" below"
+"> above\n> $$a$$\n> between\n> $$\n> b\n> $$\n> below\n" joined false
+  b1.1 2..7 quote.bar"│ " text"above"
+  b1.1 8..15 quote.bar"│ " math.inline"$$a$$"
+  b1.1 16..25 quote.bar"│ " text"between"
+  b1.1 26..30 quote.bar"│ " math.inline"$$"
+  b1.1 31..34 quote.bar"│ " math.inline"b"
+  b1.1 35..39 quote.bar"│ " math.inline"$$"
+  b1.1 40..47 quote.bar"│ " text"below"
+"> said\n>\n> above\n> $$x^2$$\n> below\n" joined true
+  b1.1 2..6 quote.bar"│ " text"said"
+  b1.2 7..7 quote.bar"│ "
+  b1.2 11..29 quote.bar"│ " text"above " math.inline"$$x^2$$"
+  b1.2 29..34 quote.bar"│ " text"below"
+"> said\n>\n> above\n> $$x^2$$\n> below\n" joined false
+  b1.1 2..6 quote.bar"│ " text"said"
+  b1.2 7..7 quote.bar"│ "
+  b1.2 11..16 quote.bar"│ " text"above"
+  b1.2 17..26 quote.bar"│ " math.inline"$$x^2$$"
+  b1.2 27..34 quote.bar"│ " text"below"
+"> said\n>\n> $$x^2$$\n> below\n" joined true
+  b1.1 2..6 quote.bar"│ " text"said"
+  b1.2 7..7 quote.bar"│ "
+  b1.2 11..26 quote.bar"│ " math.inline"$$x^2$$" text" below"
+"> said\n>\n> $$x^2$$\n> below\n" joined false
+  b1.1 2..6 quote.bar"│ " text"said"
+  b1.2 7..7 quote.bar"│ "
+  b1.2 11..18 quote.bar"│ " math.inline"$$x^2$$"
+  b1.2 19..26 quote.bar"│ " text"below"
+"> said\n>\n> above\n> $$a$$\n> between\n> $$\n> b\n> $$\n> below\n" joined true
+  b1.1 2..6 quote.bar"│ " text"said"
+  b1.2 7..7 quote.bar"│ "
+  b1.2 11..27 quote.bar"│ " text"above " math.inline"$$a$$"
+  b1.2 27..46 quote.bar"│ " text"between " math.inline"$$ b"
+  b1.2 46..56 quote.bar"│ " math.inline"$$" text" below"
+"> said\n>\n> above\n> $$a$$\n> between\n> $$\n> b\n> $$\n> below\n" joined false
+  b1.1 2..6 quote.bar"│ " text"said"
+  b1.2 7..7 quote.bar"│ "
+  b1.2 11..16 quote.bar"│ " text"above"
+  b1.2 17..24 quote.bar"│ " math.inline"$$a$$"
+  b1.2 25..34 quote.bar"│ " text"between"
+  b1.2 35..39 quote.bar"│ " math.inline"$$"
+  b1.2 40..43 quote.bar"│ " math.inline"b"
+  b1.2 44..48 quote.bar"│ " math.inline"$$"
+  b1.2 49..56 quote.bar"│ " text"below"
+"> [!NOTE]\n> above\n> $$x^2$$\n> below\n" joined true
+  b1 0..9 alert.note"│ " alert.note.title"Note"
+  b1.1 12..30 alert.note"│ " text"above " math.inline"$$x^2$$"
+  b1.1 30..35 alert.note"│ " text"below"
+"> [!NOTE]\n> above\n> $$x^2$$\n> below\n" joined false
+  b1 0..9 alert.note"│ " alert.note.title"Note"
+  b1.1 12..17 alert.note"│ " text"above"
+  b1.1 18..27 alert.note"│ " math.inline"$$x^2$$"
+  b1.1 28..35 alert.note"│ " text"below"
+"> [!NOTE]\n> $$x^2$$\n> below\n" joined true
+  b1 0..9 alert.note"│ " alert.note.title"Note"
+  b1.1 12..27 alert.note"│ " math.inline"$$x^2$$" text" below"
+"> [!NOTE]\n> $$x^2$$\n> below\n" joined false
+  b1 0..9 alert.note"│ " alert.note.title"Note"
+  b1.1 12..19 alert.note"│ " math.inline"$$x^2$$"
+  b1.1 20..27 alert.note"│ " text"below"
+"> [!NOTE]\n> above\n> $$a$$\n> between\n> $$\n> b\n> $$\n> below\n" joined true
+  b1 0..9 alert.note"│ " alert.note.title"Note"
+  b1.1 12..28 alert.note"│ " text"above " math.inline"$$a$$"
+  b1.1 28..47 alert.note"│ " text"between " math.inline"$$ b"
+  b1.1 47..57 alert.note"│ " math.inline"$$" text" below"
+"> [!NOTE]\n> above\n> $$a$$\n> between\n> $$\n> b\n> $$\n> below\n" joined false
+  b1 0..9 alert.note"│ " alert.note.title"Note"
+  b1.1 12..17 alert.note"│ " text"above"
+  b1.1 18..25 alert.note"│ " math.inline"$$a$$"
+  b1.1 26..35 alert.note"│ " text"between"
+  b1.1 36..40 alert.note"│ " math.inline"$$"
+  b1.1 41..44 alert.note"│ " math.inline"b"
+  b1.1 45..49 alert.note"│ " math.inline"$$"
+  b1.1 50..57 alert.note"│ " text"below"
+"a[^1]\n\n[^1]: above\n    $$x^2$$\n    below\n" joined true
+  b1 0..5 text"a" footnote.ref"[^1]"
+  b2 6..6 
+  b2.1 13..35 text"above " math.inline"$$x^2$$"
+  b2.1 35..40 text"below"
+"a[^1]\n\n[^1]: above\n    $$x^2$$\n    below\n" joined false
+  b1 0..5 text"a" footnote.ref"[^1]"
+  b2 6..6 
+  b2.1 13..18 text"above"
+  b2.1 19..30 math.inline"$$x^2$$"
+  b2.1 31..40 text"below"
+"a[^1]\n\n[^1]: $$x^2$$\n    below\n" joined true
+  b1 0..5 text"a" footnote.ref"[^1]"
+  b2 6..6 
+  b2.1 13..30 math.inline"$$x^2$$" text" below"
+"a[^1]\n\n[^1]: $$x^2$$\n    below\n" joined false
+  b1 0..5 text"a" footnote.ref"[^1]"
+  b2 6..6 
+  b2.1 13..20 math.inline"$$x^2$$"
+  b2.1 21..30 text"below"
+"a[^1]\n\n[^1]: above\n    $$a$$\n    between\n    $$\n    b\n    $$\n    below\n" joined true
+  b1 0..5 text"a" footnote.ref"[^1]"
+  b2 6..6 
+  b2.1 13..33 text"above " math.inline"$$a$$"
+  b2.1 33..65 text"between " math.inline"$$ b $$"
+  b2.1 65..70 text"below"
+"a[^1]\n\n[^1]: above\n    $$a$$\n    between\n    $$\n    b\n    $$\n    below\n" joined false
+  b1 0..5 text"a" footnote.ref"[^1]"
+  b2 6..6 
+  b2.1 13..18 text"above"
+  b2.1 19..28 math.inline"$$a$$"
+  b2.1 29..40 text"between"
+  b2.1 41..47 math.inline"$$"
+  b2.1 48..53 math.inline"b"
+  b2.1 54..60 math.inline"$$"
+  b2.1 61..70 text"below"
+"a[^1]\n\n[^1]: note\n\n    above\n    $$x^2$$\n    below\n" joined true
+  b1 0..5 text"a" footnote.ref"[^1]"
+  b2 6..6 
+  b2.1 13..17 text"note"
+  b2.2 23..45 text"above " math.inline"$$x^2$$"
+  b2.2 45..50 text"below"
+"a[^1]\n\n[^1]: note\n\n    above\n    $$x^2$$\n    below\n" joined false
+  b1 0..5 text"a" footnote.ref"[^1]"
+  b2 6..6 
+  b2.1 13..17 text"note"
+  b2.2 23..28 text"above"
+  b2.2 29..40 math.inline"$$x^2$$"
+  b2.2 41..50 text"below"
+"a[^1]\n\n[^1]: note\n\n    $$x^2$$\n    below\n" joined true
+  b1 0..5 text"a" footnote.ref"[^1]"
+  b2 6..6 
+  b2.1 13..17 text"note"
+  b2.2 23..40 math.inline"$$x^2$$" text" below"
+"a[^1]\n\n[^1]: note\n\n    $$x^2$$\n    below\n" joined false
+  b1 0..5 text"a" footnote.ref"[^1]"
+  b2 6..6 
+  b2.1 13..17 text"note"
+  b2.2 23..30 math.inline"$$x^2$$"
+  b2.2 31..40 text"below"
+"a[^1]\n\n[^1]: note\n\n    above\n    $$a$$\n    between\n    $$\n    b\n    $$\n    below\n" joined true
+  b1 0..5 text"a" footnote.ref"[^1]"
+  b2 6..6 
+  b2.1 13..17 text"note"
+  b2.2 23..43 text"above " math.inline"$$a$$"
+  b2.2 43..75 text"between " math.inline"$$ b $$"
+  b2.2 75..80 text"below"
+"a[^1]\n\n[^1]: note\n\n    above\n    $$a$$\n    between\n    $$\n    b\n    $$\n    below\n" joined false
+  b1 0..5 text"a" footnote.ref"[^1]"
+  b2 6..6 
+  b2.1 13..17 text"note"
+  b2.2 23..28 text"above"
+  b2.2 29..38 math.inline"$$a$$"
+  b2.2 39..50 text"between"
+  b2.2 51..57 math.inline"$$"
+  b2.2 58..63 math.inline"b"
+  b2.2 64..70 math.inline"$$"
+  b2.2 71..80 text"below"
+"- > above\n  > $$x^2$$\n  > below\n" joined true
+  b1.1.1.1 4..14 list.marker"• " quote.bar"│ " text"above"
+  b1.1.1.1 14..26 prefix"  " quote.bar"│ " math.inline"$$x^2$$"
+  b1.1.1.1 26..31 prefix"  " quote.bar"│ " text"below"
+"- > above\n  > $$x^2$$\n  > below\n" joined false
+  b1.1.1.1 4..9 list.marker"• " quote.bar"│ " text"above"
+  b1.1.1.1 10..21 prefix"  " quote.bar"│ " math.inline"$$x^2$$"
+  b1.1.1.1 22..31 prefix"  " quote.bar"│ " text"below"
+"- > $$x^2$$\n  > below\n" joined true
+  b1.1.1.1 4..16 list.marker"• " quote.bar"│ " math.inline"$$x^2$$"
+  b1.1.1.1 16..21 prefix"  " quote.bar"│ " text"below"
+"- > $$x^2$$\n  > below\n" joined false
+  b1.1.1.1 4..11 list.marker"• " quote.bar"│ " math.inline"$$x^2$$"
+  b1.1.1.1 12..21 prefix"  " quote.bar"│ " text"below"
+"- > above\n  > $$a$$\n  > between\n  > $$\n  > b\n  > $$\n  > below\n" joined true
+  b1.1.1.1 4..24 list.marker"• " quote.bar"│ " text"above " math.inline"$$a$$"
+  b1.1.1.1 24..49 prefix"  " quote.bar"│ " text"between " math.inline"$$ b"
+  b1.1.1.1 49..61 prefix"  " quote.bar"│ " math.inline"$$" text" below"
+"- > above\n  > $$a$$\n  > between\n  > $$\n  > b\n  > $$\n  > below\n" joined false
+  b1.1.1.1 4..9 list.marker"• " quote.bar"│ " text"above"
+  b1.1.1.1 10..19 prefix"  " quote.bar"│ " math.inline"$$a$$"
+  b1.1.1.1 20..31 prefix"  " quote.bar"│ " text"between"
+  b1.1.1.1 32..38 prefix"  " quote.bar"│ " math.inline"$$"
+  b1.1.1.1 39..44 prefix"  " quote.bar"│ " math.inline"b"
+  b1.1.1.1 45..51 prefix"  " quote.bar"│ " math.inline"$$"
+  b1.1.1.1 52..61 prefix"  " quote.bar"│ " text"below"
+"- item\n\n  > above\n  > $$x^2$$\n  > below\n" joined true
+  b1.1.1 2..6 list.marker"• " text"item"
+  b1.1 7..7 
+  b1.1.2.1 12..22 prefix"  " quote.bar"│ " text"above"
+  b1.1.2.1 22..34 prefix"  " quote.bar"│ " math.inline"$$x^2$$"
+  b1.1.2.1 34..39 prefix"  " quote.bar"│ " text"below"
+"- item\n\n  > above\n  > $$x^2$$\n  > below\n" joined false
+  b1.1.1 2..6 list.marker"• " text"item"
+  b1.1 7..7 
+  b1.1.2.1 12..17 prefix"  " quote.bar"│ " text"above"
+  b1.1.2.1 18..29 prefix"  " quote.bar"│ " math.inline"$$x^2$$"
+  b1.1.2.1 30..39 prefix"  " quote.bar"│ " text"below"
+"- item\n\n  > $$x^2$$\n  > below\n" joined true
+  b1.1.1 2..6 list.marker"• " text"item"
+  b1.1 7..7 
+  b1.1.2.1 12..24 prefix"  " quote.bar"│ " math.inline"$$x^2$$"
+  b1.1.2.1 24..29 prefix"  " quote.bar"│ " text"below"
+"- item\n\n  > $$x^2$$\n  > below\n" joined false
+  b1.1.1 2..6 list.marker"• " text"item"
+  b1.1 7..7 
+  b1.1.2.1 12..19 prefix"  " quote.bar"│ " math.inline"$$x^2$$"
+  b1.1.2.1 20..29 prefix"  " quote.bar"│ " text"below"
+"- item\n\n  > above\n  > $$a$$\n  > between\n  > $$\n  > b\n  > $$\n  > below\n" joined true
+  b1.1.1 2..6 list.marker"• " text"item"
+  b1.1 7..7 
+  b1.1.2.1 12..32 prefix"  " quote.bar"│ " text"above " math.inline"$$a$$"
+  b1.1.2.1 32..57 prefix"  " quote.bar"│ " text"between " math.inline"$$ b"
+  b1.1.2.1 57..69 prefix"  " quote.bar"│ " math.inline"$$" text" below"
+"- item\n\n  > above\n  > $$a$$\n  > between\n  > $$\n  > b\n  > $$\n  > below\n" joined false
+  b1.1.1 2..6 list.marker"• " text"item"
+  b1.1 7..7 
+  b1.1.2.1 12..17 prefix"  " quote.bar"│ " text"above"
+  b1.1.2.1 18..27 prefix"  " quote.bar"│ " math.inline"$$a$$"
+  b1.1.2.1 28..39 prefix"  " quote.bar"│ " text"between"
+  b1.1.2.1 40..46 prefix"  " quote.bar"│ " math.inline"$$"
+  b1.1.2.1 47..52 prefix"  " quote.bar"│ " math.inline"b"
+  b1.1.2.1 53..59 prefix"  " quote.bar"│ " math.inline"$$"
+  b1.1.2.1 60..69 prefix"  " quote.bar"│ " text"below"
+"> - above\n>   $$x^2$$\n>   below\n" joined true
+  b1.1.1.1 4..14 quote.bar"│ " list.marker"• " text"above"
+  b1.1.1.1 14..26 quote.bar"│ " prefix"  " math.inline"$$x^2$$"
+  b1.1.1.1 26..31 quote.bar"│ " prefix"  " text"below"
+"> - above\n>   $$x^2$$\n>   below\n" joined false
+  b1.1.1.1 4..9 quote.bar"│ " list.marker"• " text"above"
+  b1.1.1.1 10..21 quote.bar"│ " prefix"  " math.inline"$$x^2$$"
+  b1.1.1.1 22..31 quote.bar"│ " prefix"  " text"below"
+"> - $$x^2$$\n>   below\n" joined true
+  b1.1.1.1 4..16 quote.bar"│ " list.marker"• " math.inline"$$x^2$$"
+  b1.1.1.1 16..21 quote.bar"│ " prefix"  " text"below"
+"> - $$x^2$$\n>   below\n" joined false
+  b1.1.1.1 4..11 quote.bar"│ " list.marker"• " math.inline"$$x^2$$"
+  b1.1.1.1 12..21 quote.bar"│ " prefix"  " text"below"
+"> - above\n>   $$a$$\n>   between\n>   $$\n>   b\n>   $$\n>   below\n" joined true
+  b1.1.1.1 4..24 quote.bar"│ " list.marker"• " text"above " math.inline"$$a$$"
+  b1.1.1.1 24..49 quote.bar"│ " prefix"  " text"between " math.inline"$$ b"
+  b1.1.1.1 49..61 quote.bar"│ " prefix"  " math.inline"$$" text" below"
+"> - above\n>   $$a$$\n>   between\n>   $$\n>   b\n>   $$\n>   below\n" joined false
+  b1.1.1.1 4..9 quote.bar"│ " list.marker"• " text"above"
+  b1.1.1.1 10..19 quote.bar"│ " prefix"  " math.inline"$$a$$"
+  b1.1.1.1 20..31 quote.bar"│ " prefix"  " text"between"
+  b1.1.1.1 32..38 quote.bar"│ " prefix"  " math.inline"$$"
+  b1.1.1.1 39..44 quote.bar"│ " prefix"  " math.inline"b"
+  b1.1.1.1 45..51 quote.bar"│ " prefix"  " math.inline"$$"
+  b1.1.1.1 52..61 quote.bar"│ " prefix"  " text"below"
+"> above\n$$x$$\nbelow\n" joined true
+  b1.1 2..14 quote.bar"│ " text"above " math.inline"$$x$$"
+  b1.1 14..19 quote.bar"│ " text"below"
+"> above\n$$x$$\nbelow\n" joined false
+  b1.1 2..7 quote.bar"│ " text"above"
+  b1.1 8..13 quote.bar"│ " math.inline"$$x$$"
+  b1.1 14..19 quote.bar"│ " text"below"
+"above  \n  $$x$$\\\nbelow\r\n" joined true
+  b1 0..5 text"above"
+  b1 8..15 math.inline"$$x$$"
+  b1 17..22 text"below"
+"above  \n  $$x$$\\\nbelow\r\n" joined false
+  b1 0..5 text"above"
+  b1 8..15 math.inline"$$x$$"
+  b1 17..22 text"below"

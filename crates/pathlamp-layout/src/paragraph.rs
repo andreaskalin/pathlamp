@@ -9,13 +9,93 @@
 //! after it, the start of the next line's first unit, or the
 //! paragraph's end. Whitespace dropped at a wrap belongs to
 //! the source of the line it ends.
+//!
+//! A formula on lines of its own ([`crate::formula`]) that has a picture is
+//! the room of it. The text above ends at the break before it, and that below
+//! begins after the break behind it, soft or hard, whatever `join_lines` says:
+//! each is laid out as if it were alone.
 
 use crate::builder::{Builder, Prefix};
-use crate::inline;
-use pathlamp_model::Block;
+use crate::{PictureSize, formula, inline, picture};
+use pathlamp_model::{Block, Span};
 
 pub(crate) fn lay_out(b: &mut Builder<'_>, text: &str, block: &Block) {
-    lay_out_prefixed(b, text, block, &[], &[]);
+    let mut rest = Some(Rest {
+        spans: &block.spans,
+        start: block.source.start.offset,
+    });
+    b.set_wrap(&[], &[]);
+    for (nth, size) in drawn(b, text, block) {
+        let span = &block.spans[nth];
+        let (above, below) = rest.map_or((None, None), |rest| rest.around(block, nth));
+        if let Some((spans, source)) = above {
+            rows(b, text, block, spans, source);
+        }
+        picture::lay_out_formula(b, &formula::id_of(block, span), span.source, size);
+        rest = below;
+    }
+    if let Some(Rest { spans, start }) = rest {
+        rows(b, text, block, spans, start..block.source.end.offset);
+    }
+    b.clear_wrap();
+}
+
+/// The formulas of `block` that are laid out as rooms: the place of the span of
+/// each, and the size of its picture.
+fn drawn(b: &Builder<'_>, text: &str, block: &Block) -> Vec<(usize, PictureSize)> {
+    if !b.has_drawings() {
+        return Vec::new();
+    }
+    let formulas = formula::placed(text, block, 0..usize::MAX);
+    formulas
+        .filter_map(|(nth, span)| Some((nth, b.picture(&formula::id_of(block, span))?)))
+        .collect()
+}
+
+/// What is left of a paragraph to lay out: its last spans, and where the source
+/// of their first row starts.
+#[derive(Clone, Copy)]
+struct Rest<'s> {
+    spans: &'s [Span],
+    start: usize,
+}
+
+impl<'s> Rest<'s> {
+    /// The spans above the formula that is the span `nth` of `block`, with their
+    /// source, and what is below the formula. `None` for either where there is
+    /// no line of text.
+    fn around(self, block: &'s Block, nth: usize) -> (Option<Rows<'s>>, Option<Self>) {
+        let from = block.spans.len() - self.spans.len();
+        let is_text = |span: &Span| !formula::is_blank(span);
+        // What is beside the formula is a break, or nothing.
+        let before = block.spans[from..nth].iter().rposition(is_text);
+        let above = before.map(|at| {
+            let end = block.spans[from + at].source.start.offset;
+            (&block.spans[from..from + at], self.start..end)
+        });
+        let after = block.spans[nth + 1..].iter().position(is_text);
+        let below = after.map(|at| Rest {
+            spans: &block.spans[nth + at + 2..],
+            start: block.spans[nth + 1 + at].source.end.offset,
+        });
+        (above, below)
+    }
+}
+
+/// Spans that are laid out together, and their source.
+type Rows<'s> = (&'s [Span], std::ops::Range<usize>);
+
+/// Lays `spans` of `block` out, whose source is `source`.
+fn rows(
+    b: &mut Builder<'_>,
+    text: &str,
+    block: &Block,
+    spans: &[Span],
+    source: std::ops::Range<usize>,
+) {
+    b.begin(&block.id, source.start);
+    inline::spans(b, text, spans);
+    b.end(source.end);
 }
 
 /// Lay out the paragraph with `first` at the start of its first line and
@@ -29,9 +109,8 @@ pub(crate) fn lay_out_prefixed(
     next: &[Prefix],
 ) {
     b.set_wrap(first, next);
-    b.begin(&block.id, block.source.start.offset);
-    inline::spans(b, text, &block.spans);
-    b.end(block.source.end.offset);
+    let source = block.source.start.offset..block.source.end.offset;
+    rows(b, text, block, &block.spans, source);
     b.clear_wrap();
 }
 

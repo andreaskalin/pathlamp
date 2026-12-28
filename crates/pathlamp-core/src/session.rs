@@ -479,10 +479,10 @@ impl Session {
     /// `document`, for a client that lays it out at `width` columns with
     /// `glyphs`, its text `measured` so, and hands them to the layout
     /// (`LayoutOptions::drawings`). Those that are missing are started as
-    /// jobs (`doc.draw`), the blocks `on_screen` first; a client asks
-    /// again when a job has ended. With them whether one had come since it
-    /// asked last, or was started now. None while `view.draw` is false.
-    /// Not part of the command API.
+    /// jobs (`doc.draw`), the blocks `on_screen` first, with all formulas in
+    /// them; a client asks again when a job has ended. With them whether one
+    /// had come since it asked last, or was started now. None while
+    /// `view.draw` is false. Not part of the command API.
     #[doc(hidden)]
     pub fn drawings(
         &mut self,
@@ -491,6 +491,24 @@ impl Session {
         measured: WidthOptions,
         glyphs: Glyphs,
         on_screen: &[BlockId],
+    ) -> (pathlamp_layout::Drawings, bool) {
+        let whole = on_screen.iter().map(|block| block.as_str().into());
+        let on_screen: Vec<DrawnId> = whole.collect();
+        self.drawings_at(document, width, measured, glyphs, &on_screen)
+    }
+
+    /// The [`drawings`](Session::drawings) for a client that says which part of
+    /// a paragraph is `on_screen`, by places in it: of a long one only the
+    /// formulas that begin at one of them are first. Not part of the command
+    /// API.
+    #[doc(hidden)]
+    pub fn drawings_at(
+        &mut self,
+        document: &Document,
+        width: usize,
+        measured: WidthOptions,
+        glyphs: Glyphs,
+        on_screen: &[DrawnId],
     ) -> (pathlamp_layout::Drawings, bool) {
         let wanted = Wanted::Started(on_screen);
         Drawings::of_view(
@@ -518,13 +536,13 @@ impl Session {
         Drawings::of_view(registry, document, width, measured, glyphs, wanted).0
     }
 
-    /// Whether it is known that the block `id` of `document` cannot be drawn,
-    /// however wide a client is; so it is with every formula while there are
-    /// no pictures. Not part of the command API.
+    /// Whether it is known that the block `id` of `document`, or the formula
+    /// in a paragraph, cannot be drawn, however wide a client is; so it is with
+    /// every formula while there are no pictures. Not part of the command API.
     #[doc(hidden)]
-    pub fn cannot_be_drawn(&self, document: &Document, id: &str) -> bool {
-        let slot = self.registry.state::<Drawings>();
-        slot.is_some_and(|slot| slot.cannot_be_drawn(document, id))
+    pub fn cannot_be_drawn(&self, document: &Document, id: impl Into<DrawnId>) -> bool {
+        let (slot, id) = (self.registry.state::<Drawings>(), id.into());
+        slot.is_some_and(|slot| slot.cannot_be_drawn(document, &id))
     }
 
     /// Has the main loop turn once more, as the end of a job does: for a
