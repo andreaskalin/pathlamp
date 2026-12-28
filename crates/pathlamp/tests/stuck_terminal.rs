@@ -307,3 +307,25 @@ fn sigint_waits_for_a_frame_that_a_slow_terminal_takes() {
 fn sigquit_waits_for_a_frame_that_a_slow_terminal_takes() {
     assert_a_slow_terminal_gets_everything(Signal::Quit);
 }
+
+/// The frame and what gives the terminal back past it both wait for room.
+/// The rest of the frame is not to come second, on the shell's screen.
+#[test]
+fn a_terminal_that_takes_something_again_after_the_limit_shows_no_frame_to_the_shell() {
+    let sandbox = Sandbox::new();
+    for _ in 0..3 {
+        let viewer = sandbox.viewer();
+        sandbox.hold_up(&viewer);
+        viewer.harness.signal(Signal::Term).unwrap();
+        // The limit is over, and the viewer has not given up on its last words.
+        std::thread::sleep(Duration::from_millis(1650));
+        viewer.harness.read(Reading::All);
+        let status = viewer.harness.wait_exit(TIMEOUT).unwrap();
+        assert_ended_for(Signal::Term, &status);
+        let output = viewer.harness.output();
+        let left = output.windows(LEAVE.len()).rposition(|part| part == LEAVE);
+        let after = String::from_utf8_lossy(&output[left.unwrap() + LEAVE.len()..]);
+        assert_eq!(after, "\x1b[?25h");
+        viewer.assert_given_back();
+    }
+}
