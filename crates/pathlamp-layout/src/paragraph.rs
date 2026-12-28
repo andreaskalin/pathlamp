@@ -70,13 +70,15 @@ struct Rest<'s> {
 impl<'s> Rest<'s> {
     /// The spans above the formula that is the span `nth` of `block`, with their
     /// source, and what is below the formula. `None` for either where there is
-    /// no line of text: one of blanks, after a task's box, is none.
+    /// no line of text. Before the first formula a line of blanks is none: that
+    /// is where a task's box is. Further down it has its row.
     fn around(self, block: &'s Block, nth: usize) -> (Option<Rows<'s>>, Option<Self>) {
         let from = block.spans.len() - self.spans.len();
         let is_text = |span: &Span| !formula::is_blank(span);
         // What is beside the formula is a break, or nothing.
         let before = block.spans[from..nth].iter().rposition(is_text);
-        let before = before.filter(|at| block.spans[from..from + at].iter().any(is_text));
+        let has_row = |at: &usize| from > 0 || block.spans[..*at].iter().any(is_text);
+        let before = before.filter(has_row);
         let above = before.map(|at| {
             let end = block.spans[from + at].source.start.offset;
             (&block.spans[from..from + at], self.start..end)
