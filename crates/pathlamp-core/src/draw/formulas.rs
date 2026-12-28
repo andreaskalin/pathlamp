@@ -8,8 +8,10 @@
 //! **Many to a job.** A formula takes about a millisecond, and each job that
 //! ends is a layout of the document. Those on the screen are one job, with
 //! nothing else in it. The others come after them, in one job at a time that
-//! ends when it has taken [`LONGEST`]; what it did not come to is missing
-//! still, and is in the next.
+//! ends when it has taken [`LONGEST`] and has drawn [`LEAST`], or, however few
+//! it has drawn, when they are [`MOST_MADE`] bytes or it has taken
+//! [`LONGEST_OF_FEW`]; what it did not come to is missing still, and is in the
+//! next.
 //!
 //! **A limit in bytes.** A short formula can be a large picture. Beside those
 //! on the screen the pictures of a document have a limit; over it, those go
@@ -39,9 +41,13 @@ const LONGEST: Duration = Duration::from_millis(50);
 /// document is not laid out for every few of them.
 const LEAST: usize = 25;
 
-/// How long it goes on however few it has drawn: a large one can take a tenth
-/// of a second.
-const LONGEST_OF_FEW: Duration = Duration::from_millis(500);
+/// How many bytes of pictures it makes however few they are: large ones, about
+/// half a second of them. It is not a time, which would be over sooner on a
+/// machine under load.
+const MOST_MADE: usize = 2_000_000;
+
+/// How long it goes on at the most, for those that take long and give nothing.
+const LONGEST_OF_FEW: Duration = Duration::from_secs(2);
 
 /// How many it is given at the most. The others can be on the screen before
 /// it ends, and then they do not wait for it.
@@ -111,7 +117,7 @@ struct Text {
     /// Whether it cannot be drawn, in any room.
     never: bool,
     /// Whether the job that had it failed or was cancelled: it is not started
-    /// again before a reload.
+    /// again before a reload, and without a bitmap it is its source.
     given_up: bool,
     /// Whether a job has it.
     under_way: bool,
@@ -136,14 +142,19 @@ impl Text {
         self.pictures.iter().position(|p| p.is_for(cols))
     }
 
+    fn has_bitmap(&self, at: usize) -> bool {
+        self.pictures[at].bitmap.is_some()
+    }
+
     fn known(&self, cols: usize) -> Known<'_> {
         if self.never {
             return Known::Source;
         }
         match self.place(cols) {
-            Some(at) => Known::Picture(&self.pictures[at]),
-            None if self.given_up || cols < self.needs => Known::Source,
-            None => Known::Nothing,
+            // One that was dropped is not made again: its room would be empty.
+            Some(at) if self.has_bitmap(at) || !self.given_up => Known::Picture(&self.pictures[at]),
+            None if !self.given_up && cols >= self.needs => Known::Nothing,
+            _ => Known::Source,
         }
     }
 
@@ -205,16 +216,29 @@ impl Batch {
     /// Draws one after another, until it `is_cancelled` or has taken as long
     /// as it may.
     fn draw(&self, is_cancelled: impl Fn() -> bool) {
-        let begun = Instant::now();
+        let (begun, mut bytes) = (Instant::now(), 0);
         for (n, ((tex, cols), made)) in self.wanted.iter().zip(&self.made).enumerate() {
-            let longest = if n < LEAST { LONGEST_OF_FEW } else { LONGEST };
-            let long = !self.on_screen && begun.elapsed() >= longest;
-            if long || is_cancelled() {
+            let ends = !self.on_screen && is_enough(n, bytes, begun.elapsed());
+            if ends || is_cancelled() {
                 return;
             }
-            made.get_or_init(|| drawn(tex, self.look, *cols));
+            let answer = made.get_or_init(|| drawn(tex, self.look, *cols));
+            if let Ok(Made::Whole(bitmap) | Made::Smaller(bitmap)) = answer {
+                bytes += bitmap.png.len();
+            }
         }
     }
+}
+
+/// Whether a job of formulas that are not on the screen ends, when it has made
+/// so many, of so many `bytes` together, and has `taken` so long.
+fn is_enough(made: usize, bytes: usize, taken: Duration) -> bool {
+    let longest = if made < LEAST {
+        LONGEST_OF_FEW
+    } else {
+        LONGEST
+    };
+    bytes >= MOST_MADE || taken >= longest
 }
 
 /// The formula `tex` in a room of `cols` columns.
@@ -426,7 +450,10 @@ impl Formulas {
         while kept > limit
             && let Some((distance, (text, at), bytes)) = beside.pop()
         {
-            self.texts[text].pictures[at].bitmap = None;
+            let text = &mut self.texts[text];
+            text.pictures[at].bitmap = None;
+            // This one was made: it can be made again.
+            text.given_up = false;
             self.is_full |= distance.is_some();
             kept -= bytes;
         }
@@ -490,7 +517,7 @@ impl Formulas {
                 Known::Source => true,
                 Known::Nothing => false,
             };
-            if !is_there && !text.given_up {
+            if !is_there {
                 missing.push(Missing { nth, at: *at, cols });
             }
         }
@@ -512,7 +539,8 @@ impl Formulas {
         let block = self.blocks.iter().find(|(of, _)| of == id);
         block.is_some_and(|(_, at)| {
             let text = &self.texts[*at];
-            text.never || (text.given_up && text.pictures.is_empty())
+            let has_none = || text.pictures.iter().all(|p| p.bitmap.is_none());
+            text.never || (text.given_up && has_none())
         })
     }
 
@@ -757,16 +785,34 @@ mod tests {
         }
     }
 
-    /// Large ones: the least would take seconds.
+    /// Large ones, of a megabyte each: no clock ends it, so that a machine
+    /// under load has as many to a job as another.
     #[test]
-    fn a_job_ends_after_half_a_second_however_few_it_has_drawn() {
-        for (on_screen, drawn) in [(false, 1..LEAST / 2), (true, LEAST..LEAST + 1)] {
-            let batch = batch(LEAST, on_screen);
-            batch.draw(|| {
-                std::thread::sleep(Duration::from_millis(60));
-                false
-            });
-            assert!(drawn.contains(&count(&batch)), "{on_screen}");
+    fn a_job_ends_when_it_has_made_two_megabytes_however_few_they_are() {
+        for (on_screen, drawn) in [(false, 2), (true, 5)] {
+            let batch = batch(5, on_screen);
+            for made in &batch.made[..2] {
+                let bitmap = Bitmap {
+                    png: vec![0; 1_000_000],
+                    cols: 9,
+                    rows: 1,
+                };
+                made.set(Ok(Made::Whole(Arc::new(bitmap)))).unwrap();
+            }
+            batch.draw(|| false);
+            assert_eq!(count(&batch), drawn, "{on_screen}");
+        }
+        assert!(!is_enough(1, 1_999_999, Duration::ZERO));
+        assert!(is_enough(1, 2_000_000, Duration::ZERO));
+    }
+
+    /// Those that take long and give nothing.
+    #[test]
+    fn a_job_ends_after_its_longest_however_few_it_has_drawn() {
+        let longest = Duration::from_secs(2);
+        for made in [1, LEAST - 1] {
+            assert!(!is_enough(made, 0, longest - Duration::from_millis(1)));
+            assert!(is_enough(made, 0, longest));
         }
     }
 

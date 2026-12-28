@@ -28,7 +28,7 @@ so that the document opens at once and keys are answered meanwhile.
   screen is one job with nothing else in it. `all_drawings` (`render`) never has pictures, whatever a client asked for. A panic of `resvg` is caught as one of mathra is.
 * **After the review, 2026-12-27.** 55 kB of dense matrices gave 239 MB of pictures and 65 s of drawing, so the limit in bytes comes here, not in images-in-the-terminal: 32 MB for a document
   (2,000 usual formulas take 3 MB). What is on the screen is always drawn. A dropped picture keeps its size, or the text would move. A job of formulas that are not on the screen ends after 500 ms
-  however few it has drawn.
+  however few it has drawn (since then: after 2 MB of pictures however few, or 2 s).
 * A colour name that is not one of CSS is drawn in the ink; `usvg` would paint it black. The names of `dvips` (`NavyBlue`) are left out for now: such a letter can be read, in the text's colour.
 * `deny.toml` needs a `skip` for `miniz_oxide` 0.8, which `png` brings beside our 0.9.
 * **Contract** (the orchestrator, before the tests), `docs/architecture.md`:
