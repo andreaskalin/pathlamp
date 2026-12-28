@@ -76,7 +76,7 @@
 //! mark a file starts with is no part of its text, wherever it goes
 //! ([`DocView::file_mark_len`]); a selection of nothing else is none.
 
-use std::cell::OnceCell;
+use std::cell::{OnceCell, RefCell};
 use std::ops::Range;
 use std::sync::Arc;
 
@@ -92,6 +92,7 @@ use serde_json::json;
 use unicode_segmentation::UnicodeSegmentation;
 
 use crate::column::places_in;
+use crate::line_source::LongGap;
 use crate::record::{pieces, record_places, value_places};
 use crate::style::{cell_style, overlaid, theme_style};
 use crate::view::{DocView, ViewState, line_width};
@@ -110,6 +111,8 @@ pub(crate) struct Source {
     starts: Vec<usize>,
     /// The empty lines, from 1, once they are asked for.
     empty: OnceCell<Vec<usize>>,
+    /// The long gap between two texts of a table row that was read last.
+    pub(crate) gap: RefCell<Option<LongGap>>,
 }
 
 impl Source {
@@ -132,6 +135,7 @@ impl Source {
             text: text.into(),
             starts,
             empty: OnceCell::new(),
+            gap: RefCell::default(),
         }
     }
 

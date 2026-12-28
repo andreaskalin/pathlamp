@@ -42,6 +42,18 @@ pub(crate) struct LineSource {
     pub(crate) bytes: Range<usize>,
 }
 
+/// A gap of so many bytes between two texts of a table row is not read again
+/// for each place in it.
+const LONG_GAP: usize = 4096;
+
+/// What a long gap was read for ([`shares`]).
+#[derive(Debug, Clone)]
+pub(crate) struct LongGap {
+    gap: Range<usize>,
+    followed: bool,
+    of_none: Range<usize>,
+}
+
 /// The lines of a layout, asked for the source they show.
 #[derive(Clone, Copy)]
 pub(crate) struct Lines<'a> {
@@ -209,13 +221,33 @@ impl Lines<'_> {
         let after = map.to_cell(offset).filter(|cell| row.contains(&cell.line));
         let after = after.and_then(|cell| Some((cell.line, map.to_source(cell)?)));
         let end = after.map_or(record.end, |(_, start)| start);
-        let delimited = self.view.delimited;
-        let of_none = shares(self.source.text(), start..end, delimited, after.is_some());
+        let of_none = self.shares(start..end, after.is_some());
         [
             (start..of_none.start, before),
             (of_none.clone(), row.start),
             (of_none.end..end, after.map_or(row.start, |(at, _)| at)),
         ]
+    }
+
+    /// [`shares`] of `gap`. An address can be a megabyte long, so that of a long
+    /// gap is kept: a place in it is asked for more than once at a key.
+    fn shares(&self, gap: Range<usize>, followed: bool) -> Range<usize> {
+        let read = |gap: Range<usize>| {
+            let delimited = self.view.delimited;
+            shares(self.source.text(), gap, delimited, followed)
+        };
+        if gap.len() < LONG_GAP {
+            return read(gap);
+        }
+        let mut kept = self.source.gap.borrow_mut();
+        let last = kept.take();
+        let known = last.filter(|last| last.gap == gap && last.followed == followed);
+        let long = known.unwrap_or_else(|| LongGap {
+            of_none: read(gap.clone()),
+            gap,
+            followed,
+        });
+        kept.insert(long).of_none.clone()
     }
 
     /// The source lines that the table row that starts on line `first` is on,
@@ -471,6 +503,12 @@ impl Lines<'_> {
     }
 }
 
+#[cfg(test)]
+thread_local! {
+    /// The bytes of the gaps that [`shares`] has read.
+    static READ: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
 /// Of the source `gap` between two texts of a table row, which draws nothing,
 /// what is of neither. Before it is what is of the text before the gap: the
 /// markup that ends it, and all else up to the end of its cell, the bar or the
@@ -480,6 +518,8 @@ impl Lines<'_> {
 /// cell before its text, or in one without.
 fn shares(text: &str, gap: Range<usize>, delimited: bool, followed: bool) -> Range<usize> {
     let hidden = &text[gap.clone()];
+    #[cfg(test)]
+    READ.set(READ.get() + hidden.len());
     let ends_cell = |at: usize, c: char| match delimited {
         true => matches!(c, ',' | '\t'),
         false => c == '|' && !text[..gap.start + at].ends_with('\\'),
@@ -580,9 +620,28 @@ mod tests {
     use pathlamp_layout::Glyphs;
     use serde_json::json;
 
-    use super::{partition_point, run_around, shares};
+    use super::{Lines, READ, partition_point, run_around, shares};
     use crate::selection::Source;
     use crate::view::{Size, ViewState};
+
+    /// `f` of the lines of a viewer on `text`, saved as `name`.
+    fn shown(text: &str, name: &str, f: impl FnOnce(Lines<'_>)) {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join(name);
+        std::fs::write(&path, text).unwrap();
+        let mut session = Session::with_extensions(&[crate::register]);
+        let parsed = session.dispatch("doc.parse", json!({ "path": path }));
+        let view = session.state_mut::<ViewState>().unwrap();
+        view.attach(Size {
+            width: 50,
+            height: 60,
+        });
+        view.open(parsed.unwrap(), Glyphs::Unicode).unwrap();
+        let wrap = json!({ "enabled": true });
+        session.dispatch("view.wrap", wrap).unwrap();
+        let view = session.state_mut::<ViewState>().unwrap();
+        f(view.area().lines().unwrap());
+    }
 
     /// Every place of a table row is on one line of it, and in the pieces of
     /// that line only.
@@ -596,34 +655,46 @@ mod tests {
         let field = "\"one two  three\n\nfour, five \"\"six\"\" seven\t eight nine\n\"";
         let csv = format!("a,b,c\n\n\n{field},,{field}\n,{field},\"\"\n,,\nx,,\n");
         for (name, text) in [("doc.md", markdown), ("doc.csv", csv)] {
-            let dir = tempfile::tempdir().unwrap();
-            let path = dir.path().join(name);
-            std::fs::write(&path, &text).unwrap();
-            let mut session = Session::with_extensions(&[crate::register]);
-            let parsed = session.dispatch("doc.parse", json!({ "path": path }));
-            let view = session.state_mut::<ViewState>().unwrap();
-            view.attach(Size {
-                width: 50,
-                height: 60,
-            });
-            view.open(parsed.unwrap(), Glyphs::Unicode).unwrap();
-            let lines = view.area().lines().unwrap();
-            let mut tall = 0;
-            let of_record = (0..lines.layout.lines.len()).filter(|&at| lines.is_of_record(at));
-            for index in of_record {
-                let pieces = lines.pieces_of_record(index);
-                tall += usize::from(!pieces.is_empty());
-                for at in 0..text.trim_end().len() {
-                    // The end of a line is where a range on it may end.
-                    if !text.is_char_boundary(at) || text[at..].starts_with('\n') {
-                        continue;
+            shown(&text, name, |lines| {
+                let mut tall = 0;
+                let of_record = (0..lines.layout.lines.len()).filter(|&at| lines.is_of_record(at));
+                for index in of_record {
+                    let pieces = lines.pieces_of_record(index);
+                    tall += usize::from(!pieces.is_empty());
+                    for at in 0..text.trim_end().len() {
+                        // The end of a line is where a range on it may end.
+                        if !text.is_char_boundary(at) || text[at..].starts_with('\n') {
+                            continue;
+                        }
+                        let within = pieces.iter().any(|piece| piece.contains(&at));
+                        let rest = &text[at..];
+                        assert_eq!(within, lines.holds(index, at), "{name} {index} {rest:?}");
                     }
-                    let within = pieces.iter().any(|piece| piece.contains(&at));
-                    let rest = &text[at..];
-                    assert_eq!(within, lines.holds(index, at), "{name} {index} {rest:?}");
                 }
-            }
-            assert!(tall > 10, "{name}: {tall} lines with text");
+                assert!(tall > 10, "{name}: {tall} lines with text");
+            });
+        }
+    }
+
+    /// However many places of a long address are asked for, it is read once.
+    #[test]
+    fn a_long_address_is_not_read_for_each_place_in_it() {
+        let address = "x".repeat(200_000);
+        let words = "some words ".repeat(300);
+        for after in [" and more", "."] {
+            let text = format!("| k | wide |\n|--|--|\n| a | {words}[lnk]({address}){after} |\n");
+            shown(&text, "doc.md", |lines| {
+                let at = text.find(&address).unwrap();
+                let read = READ.get();
+                let line = lines.shown_in_row(2, at);
+                assert!(line > Some(20), "{line:?}");
+                for place in (at..at + address.len()).step_by(2000) {
+                    assert_eq!(lines.shown_in_row(2, place), line);
+                }
+                // With what is small: the start of the line, a word's end.
+                let bytes = READ.get() - read;
+                assert!(bytes < 2 * address.len(), "{bytes} bytes");
+            });
         }
     }
 
