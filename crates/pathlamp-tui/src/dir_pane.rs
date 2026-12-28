@@ -24,6 +24,9 @@
 //!
 //! An open pane without focus shows the last listing it showed.
 
+use std::path::Path;
+
+use pathlamp_core::Document;
 use pathlamp_core::check_untyped;
 use pathlamp_core::command::{Context, Error};
 use pathlamp_layout::Glyphs;
@@ -156,6 +159,23 @@ pub(crate) struct Item {
     pub(crate) error: Option<String>,
     /// The entry's path as the listing links to it: absolute.
     pub(crate) path: Option<std::path::PathBuf>,
+}
+
+/// The source line, from 1, of the entry at `path` in the directory document
+/// `listing`; `None` when it does not list it.
+pub(crate) fn line_of(listing: &Document, path: &Path) -> Option<usize> {
+    let mut stack: Vec<_> = listing.blocks.iter().collect();
+    while let Some(block) = stack.pop() {
+        let mut links = block.spans.iter().filter_map(|span| span.link.as_ref());
+        if links
+            .next()
+            .is_some_and(|link| Path::new(&link.target) == path)
+        {
+            return Some(block.source.start.line);
+        }
+        stack.extend(block.children.iter());
+    }
+    None
 }
 
 /// Draws the directory pane's view into the body of a pane `width`

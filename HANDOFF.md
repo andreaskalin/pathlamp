@@ -6,7 +6,7 @@ whole; it answers "status?".
 **Rules for this file.** Rewrite it at the end of every session, under 120 lines; never append.
 What a session did goes to `plan/journal.md`, one dated entry, newest first. Progress bars: `python3 plan/status.py`, never here.
 
-Updated 2026-12-28, 14:50 UTC. **pathlamp 0.2.2 is on crates.io** (tag `v0.2.2`, `f3203e12`), its notice GHSA-9rq2-mxqr-fxr7 is public;
+Updated 2026-12-28, 17:10 UTC. **pathlamp 0.2.2 is on crates.io** (tag `v0.2.2`, `f3203e12`), its notice GHSA-9rq2-mxqr-fxr7 is public;
 0.2.1 is only a tag; RustSec gets no notice. `main` is far ahead: the journal of 12-26 has what. The branch `file-links` is old and stays
 unmerged (windows-file-links waits for Andreas, P115).
 
@@ -16,7 +16,7 @@ unmerged (windows-file-links waits for Andreas, P115).
 * Every probe and test gets a HOME and XDG folders of its own.
 
 **The security stories stay with the orchestrating session** ("Pathlamp session orchestration"); the 0.3 session is back since 08:20
-UTC and has the rest of release 5. Last full `ci` of this session: a8808e36, 12-28, 14:38 UTC.
+UTC and has the rest of release 5. Last full `ci` of this session: ebad087fc, 12-28, 17:05 UTC.
 
 **Two sessions work here.** The other one has 0.4; its state is in
 `plan/markdown/milestone-6-diagrams-maths-images/notes.md` (its name may change: see `ListAgents`):
@@ -35,6 +35,7 @@ for 0.2.0 may say is in `plan/release/milestone-5-after-0-2/notes.md`.
 workflow: `untracked/tools/ci-probe` (probe2.sh pushes, probe-wait2.sh reads; `example-*.yml`,
 one of them runs Apple's Terminal and takes pictures: macOS 15 only, `--background dark`).
 
+The orchestrator's scripts (red checks, full `ci`, cargo for agents, filing a story, reading GitHub's logs): `untracked/tools/orchestrator`.
 Per story: writer, `xtask red`, implementer, diff read, opus review for the view or the
 history, `main` merged in, `red` and full `ci`, merge, "Verified" paragraph, push.
 
@@ -43,22 +44,17 @@ history, `main` merged in, `red` and full `ci`, merge, "Verified" paragraph, pus
 * **Phases 1 to 4 (0.2) are closed.** Phase 5 (0.3) has release 4 (installing without cargo), release 5
   (after 0.2.0; **new findings go there**) and term 6 (platforms) open.
 * **In progress, worktrees in `../pathlamp-wt/`:**
-  * `musl-pipe` (branch `rel5-musl-pipe`, new-pipe-known-under-musl): implemented and read; full `ci` with `rel5-pane-click`, then merge and push `main`. It also holds two mends of tests for the Macs (74cf3b9a).
-  * `pane-click` (branch `rel5-pane-click`, pane-click-keeps-its-listing, made wider): built (c3b568511), red proven; the implementer still tests. Then an opus review (it goes through the history), `ci` with `rel5-musl-pipe`.
-  * `kept-lines` (branch `rel5-kept-lines`, kept-lines-are-moved): built (f99d35d09), red proven; the implementer still measures.
-  * Merged 12-28 (1273c877, `ci` 13,931 passed) and not pushed yet: click-keeps-the-view, undrawn-match-in-a-tall-row, links-after-a-reload-while-looked-for, outline-after-a-reload-while-parsed.
-    The last two go to the daily opus review.
+  * Merged 12-28 (1fb949497, `ci` 13,976 passed) and pushed: new-pipe-known-under-musl, kept-lines-are-moved, pane-click-keeps-its-listing. All merges of 12-28 are reviewed.
+  * `kept-lines` (branch `rel5-formatting-word`, formatting-word-on-the-status-line): tests written, red proven (fd511dfcc, d31963521, 9141fddc1; 8a7924f47, b9da600e8 and 788455150 not run); the implementer (opus).
   * github-run-is-green: 52295386138 (051338d8) ended with linux-musl (new-pipe-known-under-musl) and, on both Macs, two tests: one mended in `rel5-musl-pipe`; open is
     the command that stands still after `q` (its test tells more in the next run). 52301517915 the same two, and once on its Intel Mac
     `sighup_ends_a_viewer_whose_terminal_takes_nothing` (over 8 s; its test tells more now too). A new run after the next push.
   * A mutation test of pathlamp-term, stopped now, in `mutants`: `untracked/mutants-2026-12-27-term/run.sh`, 14 parts, `progress.txt`; make a file
     `stop` there before a `ci` or a series of `red`, wait for the part to end, and start it again after.
   * No report from an agent? See `git log` and `git status` in its worktree, and start a new one on the story file.
-* **Ready to do, release 5:** formatting-word-on-the-status-line, large-file-parsed-beside-the-loop with large-file-answers-a-script, large-file-read-again (P128, designed),
-  long-list-measured,
-  blank-past-column-65535 (probably mended by wrap-off-in-results: test it),
-  back-to-the-row-in-a-changed-file,
-  lower-screen-keeps-cursor,
+* **Ready to do, release 5:** large-file-parsed-beside-the-loop with large-file-answers-a-script, large-file-read-again (P128, designed), click-in-a-changed-listing-with-wrapped-names,
+  long-list-measured, blank-past-column-65535 (probably mended by wrap-off-in-results: test it),
+  back-to-the-row-in-a-changed-file, lower-screen-keeps-cursor,
   heading-letter-over-reload, prompt-over-several-reloads, long-line-reload-cost,
   copy-ends-with-the-whole-pair, record-leftovers, page-down-in-a-large-markdown, switch-keeps-the-screen, prompt-over-a-record and filter-key-in-vi (last).
 * **Waits for comrak 1.5.0** (mended there): code-spans-after-an-open-one.

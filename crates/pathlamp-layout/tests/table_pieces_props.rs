@@ -119,7 +119,7 @@ impl<'c> Cut<'c> {
         Ok(cut)
     }
 
-    fn lay(&self, window: Range<usize>, previous: Option<(&Layout, Range<usize>)>) -> Layout {
+    fn lay(&self, window: Range<usize>, previous: Option<(Layout, Range<usize>)>) -> Layout {
         let (d, w, g) = (&self.case.document, self.case.width, self.case.glyphs);
         layout_pieces(d, &self.pieces, w, &self.options, g, window, previous)
     }
@@ -222,9 +222,8 @@ proptest! {
         all.extend(windows.into_iter().map(|window| range(count, window)));
         let mut previous: Option<(Layout, Range<usize>)> = None;
         for window in all {
-            let before = previous.as_ref().map(|(laid, window)| (laid, window.clone()));
-            let after = before.as_ref().map(|(_, window)| window.clone());
-            let laid = cut.lay(window.clone(), before);
+            let after = previous.as_ref().map(|(_, window)| window.clone());
+            let laid = cut.lay(window.clone(), previous.take());
             if let Err(error) = cut.is_as_in_full(&laid, window.clone()) {
                 return Err(TestCaseError::fail(format!("after {after:?}: {error}")));
             }

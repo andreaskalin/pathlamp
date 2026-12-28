@@ -412,7 +412,8 @@ do, through the same commands:
   its cursor to the entry: the file in the directory pane, the heading
   in the table of contents (the document goes to it), the entry in the
   history pane. It selects and does not open: `enter` opens, as it
-  does after moving there with the keys. A click on a line of the
+  does after moving there with the keys. The rows of the directory pane
+  stay where they are. A click on a line of the
   document gives the focus back to the document.
 * **A wheel tick** scrolls what is under the pointer by what `j` and
   `k` do there: the document by a line, the pane that has the focus by

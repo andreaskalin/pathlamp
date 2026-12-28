@@ -31,3 +31,5 @@ so that I can follow them without opening the file again.
 ## Verified
 
 Merged 2026-12-28 (1273c877). Red proven: 4f8c279b (5 tests), 0ec76f8e (5), fa1a88fd, 181bbc34, 4ffa01f4, 7d7d8276. An index of symbols that comes while a job runs had the same gap and is mended with it. Read by the orchestrator, no review of its own: it goes to the daily one. Full `ci`: 13,931 passed, 0 failed.
+
+Reviewed afterwards (opus, at a18844ec): no fault. 5,510 random walks of reloads, asks, cancels, failures, closes and options, 1,395 with an index that arrives meanwhile, 695 in the viewer with its colours; the same walks find the lost asks in the version before. An ask that waits costs every command 0.5 microseconds in a debug build, and nothing measurable when none waits. Seen and not traced: with the file watcher on, 11 of 322 walks in the viewer had one more highlighting job after everything was quiet, perhaps a reload of a file that `doc.reload` had just read.

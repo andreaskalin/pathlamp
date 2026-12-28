@@ -12,6 +12,7 @@
 mod common;
 mod typed_pipes_common;
 
+use std::process::Command;
 use std::time::{Duration, Instant};
 
 use pathlamp_ptytest::{Harness, Screen};
@@ -143,6 +144,23 @@ fn a_substitution_is_shown_as_it_arrives_and_keys_are_answered_meanwhile() {
     quit(&harness, "the writer has ended");
 }
 
+/// What `ps` tells of the processes with `words` in their command line and of
+/// those they started, their state too.
+fn processes_with(words: &str) -> String {
+    let listed = Command::new("ps")
+        .args(["-axo", "pid,ppid,pgid,stat,command"])
+        .output();
+    let listed = match listed {
+        Ok(listed) => String::from_utf8_lossy(&listed.stdout).into_owned(),
+        Err(error) => return format!("ps: {error}"),
+    };
+    let field = |line: &str, at: usize| line.split_whitespace().nth(at).map(str::to_owned);
+    let theirs = listed.lines().filter(|line| line.contains(words));
+    let pids: Vec<_> = theirs.filter_map(|line| field(line, 0)).collect();
+    let is_one = |line: &&str| (0..2).any(|at| field(line, at).is_some_and(|p| pids.contains(&p)));
+    listed.lines().filter(is_one).collect::<Vec<_>>().join("\n")
+}
+
 /// A command that never ends: `q` ends the viewer at once, and the pipe
 /// with it, so that the command is told by its next write. It ignores the
 /// hangup of the terminal, which would end it too.
@@ -153,10 +171,11 @@ fn q_ends_the_viewer_and_the_pipe_of_a_command_that_never_ends() {
     // much: 400 rounds of 50 ms.
     let harness = place.view(
         "exec $V <(trap '' PIPE HUP; n=0; \
-         while [ $n -lt 400 ] && printf 'round\\n' 2>/dev/null; do n=$((n+1)); echo $n > rounds; sleep 0.05; done; \
+         while [ $n -lt 400 ] && printf 'round\\n' 2>/dev/null; do n=$((n+1)); echo $n > rounds; sleep 0.05; echo $n > slept; done; \
          echo $n > ended)",
     );
-    let rounds_begun = || std::fs::read_to_string(place.path("rounds")).unwrap_or_default();
+    let read = |name: &str| std::fs::read_to_string(place.path(name)).unwrap_or_default();
+    let rounds_begun = || read("rounds");
     wait_for(&harness, "the viewer", "round");
     answers_keys(&harness, "the command goes on");
     quit(&harness, "the command goes on");
@@ -165,15 +184,17 @@ fn q_ends_the_viewer_and_the_pipe_of_a_command_that_never_ends() {
     // pipe left, one that stands still was itself ended or is held up.
     let give_up = Instant::now() + LIMIT;
     let rounds = loop {
-        let ended = std::fs::read_to_string(place.path("ended")).unwrap_or_default();
-        if let Ok(rounds) = ended.trim().parse::<u32>() {
+        if let Ok(rounds) = read("ended").trim().parse::<u32>() {
             break rounds;
         }
         assert!(
             Instant::now() < give_up,
-            "the command has not ended: {:?} rounds when the viewer had, {:?} now",
+            "the command has not ended: {:?} rounds when the viewer had, {:?} now, slept after {:?}; \
+             its processes:\n{}",
             at_quit.trim(),
-            rounds_begun().trim()
+            rounds_begun().trim(),
+            read("slept").trim(),
+            processes_with("> rounds")
         );
         std::thread::sleep(Duration::from_millis(10));
     };

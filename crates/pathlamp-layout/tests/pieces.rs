@@ -305,7 +305,7 @@ fn a_window_of_pieces_reuses_the_pieces_it_kept_from_the_previous_one() {
             &options,
             Glyphs::Unicode,
             2..5,
-            Some((&previous, 1..3)),
+            Some((previous, 1..3)),
         );
         assert_eq!(next, fresh(2..5), "wrap {wrap}");
         // And back.
@@ -316,7 +316,7 @@ fn a_window_of_pieces_reuses_the_pieces_it_kept_from_the_previous_one() {
             &options,
             Glyphs::Unicode,
             0..2,
-            Some((&next, 2..5)),
+            Some((next, 2..5)),
         );
         assert_eq!(back, fresh(0..2), "wrap {wrap}");
     }

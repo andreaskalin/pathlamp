@@ -149,6 +149,19 @@ impl Sandbox {
     }
 }
 
+/// What `ps` tells of the process `pid`: its state, what it waits for in the
+/// system, and the time it has worked.
+fn state_of(pid: u32) -> String {
+    let told = Command::new("ps")
+        .args(["-o", "pid,ppid,stat,wchan,time,command", "-p"])
+        .arg(pid.to_string())
+        .output();
+    match told {
+        Ok(told) => String::from_utf8_lossy(&told.stdout).into_owned(),
+        Err(error) => format!("ps: {error}"),
+    }
+}
+
 /// The viewer, with a git that waits, is held up by its terminal; after
 /// `signal` it has soon ended as it always does for that, and has done its
 /// last work.
@@ -164,7 +177,16 @@ fn assert_ends_past_the_terminal(signal: Signal) {
     let sent = Instant::now();
     viewer.harness.signal(signal).unwrap();
     let Ok(status) = viewer.harness.wait_ended(ENDED) else {
-        panic!("{signal:?}: the viewer runs on after {:?}", sent.elapsed());
+        let waited = sent.elapsed();
+        // The terminal reads again: one that ends now was held up by it.
+        let told = state_of(viewer.harness.pid());
+        let socket = sandbox.socket().exists();
+        viewer.harness.read(Reading::All);
+        let then = viewer.harness.wait_ended(TIMEOUT).map(|_| sent.elapsed());
+        panic!(
+            "{signal:?}: the viewer runs on after {waited:?}, its socket file there: {socket}; \
+             when the terminal reads again it has ended after {then:?}:\n{told}"
+        );
     };
     assert_ended_for(signal, &status);
     assert_eq!(viewer.harness.settings().unwrap(), viewer.before);

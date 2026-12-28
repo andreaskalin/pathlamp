@@ -29,6 +29,8 @@ so that I can go back at once.
   * A session without a loop (`run`) parses at once, as today. A session with a loop that is asked by a command within it (a key, a user command) gets the first result.
 * **Split 2026-12-28:** this story is the opening in the core and the viewer. Beside it: formatting-word-on-the-status-line (first, by itself), large-file-answers-a-script and large-file-read-again.
 
+* **To measure at the adjustment:** the plan of a JSON Lines file is made on the main loop at any size (`crates/pathlamp-core/src/format.rs`; some 30 ms for each MiB in a debug build). If that is over a frame for 10 MB in a release build, it goes to the same job.
+
 ## Acceptance criteria
 
 - [ ] While a file of 10 MB is opened, in a viewer, a key is answered within some frames, by a budget test with a number set at the adjustment; the first screen shows its text.

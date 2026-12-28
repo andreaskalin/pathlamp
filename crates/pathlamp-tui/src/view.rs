@@ -145,7 +145,7 @@ macro_rules! show_document {
                   width,
                   options: &LayoutOptions,
                   range: std::ops::Range<usize>,
-                  previous: Option<(&Layout, std::ops::Range<usize>)>| {
+                  previous: Option<(Layout, std::ops::Range<usize>)>| {
                 #[cfg(test)]
                 if let Some(probe) = &source_probe {
                     let kept = previous.as_ref().map_or(0..0, |(_, kept)| kept.clone());

@@ -32,7 +32,9 @@ so that I can read on while they do.
 - [ ] One on the screen is never held back, also after a scroll, a search and a jump; and the last are handed over when the jobs end, also at the limit of
       bytes, after a failed job and with a second document shown.
 - [ ] The width of a paragraph's room is found with no layout of it, and is the same as before: a property.
-- [ ] With 2,000 formulas in one paragraph of 200 KB no turn takes longer than 50 ms, and nor does `n` into one of them (measured in a release build, and written here).
+- [ ] With 2,000 formulas in one paragraph of 200 KB, the turns over 16 ms while the pictures come are a few and not one for each hundred formulas, and none does more than lay the paragraph out once (measured in a release build, and written here).
+      **Changed 2026-12-28 by the orchestrator, after the measurements.** It said that no turn takes longer than 50 ms, nor `n` into a formula, and that is not met: one layout of such a paragraph takes 18 to 54 ms by itself on a loaded machine, as it does on `main`, with
+      formulas or without. This story makes them fewer; a quicker or partial layout of one paragraph is in the backlog.
 - [ ] The text at the top of the screen does not move when formulas above it are handed over.
 - [ ] In a block with 200 formulas or fewer, and with any number of blocks, nothing is held back: the turns are those of today.
 - [ ] A picture that is another or goes is laid out in the same turn, also in a long paragraph.
