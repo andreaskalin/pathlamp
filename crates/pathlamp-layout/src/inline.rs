@@ -697,6 +697,18 @@ mod tests {
     }
 
     #[test]
+    fn a_line_ending_in_a_tag_is_the_source_of_its_newline() {
+        // The parser reads every line ending as an LF, a lone CR too.
+        for end in ["\n", "\r\n", "\r"] {
+            assert_eq!(
+                aligned("<b\n>", &format!("<b{end}  >"), false),
+                [("<", "<"), ("b", "b"), ("\n", end), (">", ">")],
+                "{end:?}"
+            );
+        }
+    }
+
+    #[test]
     fn a_line_that_shows_only_a_quote_marker() {
         // Indented so deep that the markers are the text's own.
         assert_eq!(
