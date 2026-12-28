@@ -279,11 +279,13 @@ fn a_vt100_draws_frames_and_rules_in_ascii_with_a_utf8_locale() {
     assert!(has_box_drawing(&written(&xterm)));
 
     let vt100 = viewing("vt100", "--no-query", &file, "Title");
-    let screen = vt100.screen();
+    // Below the title, in a part of the frame that may come later.
+    vt100
+        .wait_for(|s| s.contains("fn main() {}"), TIMEOUT)
+        .unwrap();
     quit(&vt100);
     let bytes = written(&vt100);
     assert!(!has_box_drawing(&bytes), "{bytes:?}");
-    assert!(screen.contains("fn main() {}"), "{screen}");
 }
 
 // Keyboard only: the same keys move the cursor to the same line.

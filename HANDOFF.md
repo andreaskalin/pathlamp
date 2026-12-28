@@ -6,18 +6,19 @@ whole; it answers "status?".
 **Rules for this file.** Rewrite it at the end of every session, under 120 lines; never append.
 What a session did goes to `plan/journal.md`, one dated entry, newest first. Progress bars: `python3 plan/status.py`, never here.
 
-Updated 2026-12-28, 00:15 UTC. **pathlamp 0.2.0 is on crates.io** (tag `v0.2.0`, `936a5e9e`). `main` is
+Updated 2026-12-28, 03:40 UTC. **pathlamp 0.2.0 is on crates.io** (tag `v0.2.0`, `936a5e9e`). `main` is
 far ahead of it: the journal of 12-26 has what. The branch `file-links` is old and stays unmerged (windows-file-links waits for Andreas, P115).
 
-**DO NOT PUSH ANYTHING until Andreas has published 0.2.1**: the plan and the mends describe security faults of the published 0.2.0.
-Andreas answered on 12-27: yes to a 0.2.1 with all the security mends and nothing else, and yes to a notice at the same time (GitHub
-and RustSec, draft in `untracked/security-2026-12-27/notice-draft.md`). Andreas publishes both. The stray test files are deleted.
-* **`release-0.2.1`** (worktree `release-021`, from `v0.2.0`; the orchestrating session's, do not touch): ready, tested on GitHub's Linux, macOS and
-  Windows machines in the private repository `pathlamp-private-check`, and **waits for Andreas's word**. The same mends are in local `main`.
+**DO NOT PUSH ANYTHING until 0.2.2 is on crates.io and the notice is out**: the plan and the mends describe security faults of the published 0.2.0.
+The tag `v0.2.1` is public since 2026-12-27, 19:52 UTC, but 0.2.1 never reached crates.io: GitHub's Intel Mac job failed three times (its limit of
+two hours, a named pipe opened by its typed path that held the viewer, two tests that depend on speed).
+* **0.2.2** = 0.2.1, the mend of the pipe, those tests and three hours for the Intel Mac: local branch `release-0.2.2` (worktree `release-021`, the
+  orchestrating session's, do not touch). It waits for Andreas's yes. The notice is GitHub's; RustSec gets none (pathlamp is under its limits for downloads).
+* After the release the orchestrating session writes the sections 0.2.1 and 0.2.2 of `CHANGELOG.md` on `main`. The same mends are in local `main`.
 * Every probe and test gets a HOME and XDG folders of its own.
 
 **The security stories stay with the orchestrating session** ("Pathlamp session orchestration"); the 0.3 session is back since 08:20
-UTC and has the rest of release 5. Last full `ci` of this session: 939d1770, 12-28, 00:09 UTC.
+UTC and has the rest of release 5. Last full `ci` of this session: d715c0ea, 12-28, 02:42 UTC.
 
 **Two sessions work here.** The other one has 0.4; its state is in
 `plan/markdown/milestone-6-diagrams-maths-images/notes.md` (its name may change: see `ListAgents`):
@@ -44,13 +45,11 @@ history, `main` merged in, `red` and full `ci`, merge, "Verified" paragraph, pus
 * **Phases 1 to 4 (0.2) are closed.** Phase 5 (0.3) has release 4 (installing without cargo), release 5
   (after 0.2.0; **new findings go there**) and term 6 (platforms) open.
 * **In progress, worktrees in `../pathlamp-wt/`:**
-  * `signals` (interrupt-gives-the-terminal-back, end-past-a-stuck-terminal): built and read (ba829fa5), an opus review goes on. Then the new sentence in `docs/architecture.md`
-    ("without a limit on a Unix" is no longer so: 1.5 s without anything taken), `main` merged in, `ci`, and a stress run of pathlamp-term, -platform and the PTY tests before the merge.
-  * `rel5-batch3` (command-line-history-kept, blank-last-line-after-reload): the failing tests are being written.
+  * `rel5-batch3` (command-line-history-kept, blank-last-line-after-reload): built, reviewed twice; two last small mends, then `ci` and the merge.
   * A mutation test of pathlamp-term, stopped now, in `mutants`: `untracked/mutants-2026-12-27-term/run.sh`, 14 parts, `progress.txt`; make a file
     `stop` there before a `ci` or a series of `red`, wait for the part to end, and start it again after.
   * No report from an agent? See `git log` and `git status` in its worktree, and start a new one on the story file.
-* **Ready to do, release 5:** asked-before-it-is-indexed (a test that races the index), kept-lines-are-moved, document-shared-with-the-view, large-file-parsed-beside-the-loop (contracts to settle);
+* **Ready to do, release 5:** one-row-for-a-blank-line, asked-before-it-is-indexed (a test that races the index), kept-lines-are-moved, document-shared-with-the-view, large-file-parsed-beside-the-loop (contracts to settle);
   long-list-measured, two-letter-hint-cut,
   blank-past-column-65535 (probably mended by wrap-off-in-results: test it),
   code-span-places-crlf, back-to-the-row-in-a-changed-file,

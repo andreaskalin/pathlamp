@@ -935,7 +935,7 @@ fn main() -> ExitCode {
                 Ok(())
             }
             _ if step.starts_with("limit=") => {
-                lifecycle::limit_end(Some(millis(&step["limit=".len()..])));
+                lifecycle::limit_end(millis(&step["limit=".len()..]));
                 Ok(())
             }
             _ if step.starts_with("panic-limit=") => {

@@ -18,6 +18,7 @@ so that a red job means a fault and not a full disk.
   19 at the end, a target folder of 22 GB, in 67 minutes on 2 cores. `main` has some 230 programs more, about 5 GB by proportion. Both are taken over.
   `cargo xtask ci-container` runs the same steps on a developer's machine and mounts none of it (a test holds that).
 * **The second way, when that is full again:** build and run the suite in parts, and delete each part's programs before the next.
+* **2026-12-28:** the job on the Intel Mac has three hours, not two: the release job for 0.2.1 ran into the limit there. To be seen in the same run on GitHub.
 
 ## Acceptance criteria
 

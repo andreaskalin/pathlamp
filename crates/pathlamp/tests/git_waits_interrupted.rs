@@ -17,7 +17,7 @@ use std::process::{Command, ExitStatus, Stdio};
 use std::time::{Duration, Instant};
 
 use git_support::{Repo, clear_git_variables};
-use git_waits_support::{Gits, SOON, pipe, put_git_in};
+use git_waits_support::{Gits, SOON, put_git_in, status_waits};
 use pathlamp_platform::signals::{Signal, send};
 
 /// Has `serve` start a git that waits, for a client that waits for its job
@@ -30,7 +30,7 @@ fn end_of_the_server(client_waits: bool, end: Signal) -> (ExitStatus, Duration) 
     common::assert_fits(&base, "/run/pathlamp/t1.sock");
     repo.write("f.txt", b"one\n");
     repo.commit("Add f");
-    pipe(&repo.root().join(".gitattributes"));
+    status_waits(&repo.root(), "f.txt");
     for sub in ["home", "run", "bin"] {
         fs::create_dir(base.join(sub)).unwrap();
     }

@@ -20,6 +20,8 @@ pub enum Signal {
     Hup,
     /// `SIGINT`: interrupt.
     Int,
+    /// `SIGQUIT`: end, with a core dump (Ctrl-\\).
+    Quit,
     /// `SIGTERM`: please terminate.
     Term,
     /// `SIGKILL`: end the process, which cannot refuse.
@@ -73,16 +75,27 @@ pub fn send_to_group(group: u32, signal: Signal) -> io::Result<()> {
 /// the process and, on a Unix, those that stop and continue it.
 pub const OF_THE_TERMINAL: &[Signal] = imp::OF_THE_TERMINAL;
 
-/// How long an end by one of [`OF_THE_TERMINAL`] may wait for the
-/// terminal to take what is written to it, before it is given back
-/// without that. `None` on a Unix: a terminal that takes nothing would
-/// not take what gives it back either, and nobody but the sender of the
-/// signal waits. Windows ends the process after five seconds.
-pub const END_LIMIT: Option<Duration> = imp::END_LIMIT;
+/// How long an end by one of [`OF_THE_TERMINAL`] waits for the terminal to
+/// take what is written to it, before it is given back without that.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct EndLimit {
+    pub time: Duration,
+    /// Whether the time begins again each time the terminal takes
+    /// something.
+    pub begins_again: bool,
+}
+
+/// The [`EndLimit`] of the system. On a Unix it is for a terminal that takes
+/// nothing: a slow one gets everything, since nobody but the sender of the
+/// signal waits. Windows ends the process after five seconds, whatever the
+/// terminal does, so there it is for all of it.
+pub const END_LIMIT: EndLimit = imp::END_LIMIT;
 
 /// Starts receiving `signals` in this process. Until the listener is
 /// dropped they no longer have their default effect; they are queued
-/// for [`Listener`] instead.
+/// for [`Listener`] instead. A `SIGINT` or `SIGQUIT` that is ignored now
+/// stays ignored and is not received: whoever started pathlamp wanted that
+/// (a script's program in the background).
 ///
 /// On Windows only [`OF_THE_TERMINAL`] can be listened for, by one
 /// listener at a time, which counts as the [`TerminalUser::Viewer`]; an
@@ -105,6 +118,13 @@ impl Iterator for Listener {
     fn next(&mut self) -> Option<Signal> {
         self.0.next()
     }
+}
+
+/// Ends this process for `signal`, which a [`Listener`] received, last of
+/// all: with [`Signal::exit_status`], as if the signal had ended it, or for
+/// `SIGQUIT` by that signal itself, whose sender may want the core dump.
+pub fn end_by(signal: Signal) -> ! {
+    imp::end_by(signal)
 }
 
 /// Has `work` run when one of `signals` is about to end this process, which
@@ -175,6 +195,15 @@ pub fn stop_process_group() -> io::Result<()> {
     imp::stop_process_group()
 }
 
+/// [`stop_process_group`] for a `SIGTSTP`, unless a `SIGCONT` came after that:
+/// also one that no handler has received yet ([`continued_since_tstp`] says
+/// nothing of it), which the stop would discard. One that comes in the moment
+/// between that look and the stop is lost, and so is one that a thread has
+/// taken from the system but not yet begun to handle.
+pub fn stop_for_tstp() -> io::Result<()> {
+    imp::stop_for_tstp()
+}
+
 /// Whether [`stop_process_group`] was called since a [`Listener`]'s signal
 /// handler last received `SIGTSTP`. Then that `SIGTSTP`, which the listener
 /// may hand on only after the stop, came before it. If not, it came after
@@ -183,6 +212,17 @@ pub fn stop_process_group() -> io::Result<()> {
 /// count as after it.
 pub fn stopped_since_tstp() -> bool {
     imp::stopped_since_tstp()
+}
+
+/// Whether a [`Listener`]'s signal handler has received a `SIGCONT` after the
+/// last `SIGTSTP`. Then that `SIGTSTP` is to stop nothing any more: the system
+/// itself discards a stop that waits when a `SIGCONT` comes. The listener does
+/// not tell, since it hands on those that wait by their numbers.
+///
+/// Of two that are sent at the same moment the system may run the handlers on
+/// two threads at once, and then either may count as the last.
+pub fn continued_since_tstp() -> bool {
+    imp::continued_since_tstp()
 }
 
 /// Whether a job-control shell can take the terminal back if this
@@ -410,16 +450,17 @@ mod imp {
     use std::time::Duration;
 
     use signal_hook::consts::signal::{
-        SIGCONT, SIGHUP, SIGINT, SIGKILL, SIGTERM, SIGTSTP, SIGWINCH,
+        SIGCONT, SIGHUP, SIGINT, SIGKILL, SIGQUIT, SIGTERM, SIGTSTP, SIGWINCH,
     };
     use signal_hook::iterator::Signals;
 
-    use super::Signal;
+    use super::{EndLimit, Signal};
 
     fn number(signal: Signal) -> libc::c_int {
         match signal {
             Signal::Hup => SIGHUP,
             Signal::Int => SIGINT,
+            Signal::Quit => SIGQUIT,
             Signal::Term => SIGTERM,
             Signal::Kill => SIGKILL,
             Signal::Tstp => SIGTSTP,
@@ -432,6 +473,7 @@ mod imp {
         [
             Signal::Hup,
             Signal::Int,
+            Signal::Quit,
             Signal::Term,
             Signal::Kill,
             Signal::Tstp,
@@ -479,21 +521,52 @@ mod imp {
         STOPS_AT_TSTP.load(Ordering::SeqCst) != STOPS.load(Ordering::SeqCst)
     }
 
-    /// Has every `SIGTSTP` noted in [`STOPS_AT_TSTP`], from the first call on.
-    fn note_tstp() -> io::Result<()> {
+    /// How many times `SIGCONT` was received.
+    static CONTS: AtomicU64 = AtomicU64::new(0);
+
+    /// What [`CONTS`] was when the last `SIGTSTP` was received.
+    static CONTS_AT_TSTP: AtomicU64 = AtomicU64::new(0);
+
+    pub fn continued_since_tstp() -> bool {
+        CONTS_AT_TSTP.load(Ordering::SeqCst) != CONTS.load(Ordering::SeqCst)
+    }
+
+    /// Has every `SIGTSTP` noted in [`STOPS_AT_TSTP`] and [`CONTS_AT_TSTP`],
+    /// and every `SIGCONT` in [`CONTS`], from the first call on.
+    fn note_stops_and_conts() -> io::Result<()> {
         static NOTED: Mutex<bool> = Mutex::new(false);
         let mut noted = NOTED.lock().unwrap_or_else(|e| e.into_inner());
         if !*noted {
-            let note = || {
+            let tstp = || {
                 // The most: two threads may be in the handler at once.
                 STOPS_AT_TSTP.fetch_max(STOPS.load(Ordering::SeqCst), Ordering::SeqCst);
+                CONTS_AT_TSTP.fetch_max(CONTS.load(Ordering::SeqCst), Ordering::SeqCst);
             };
-            // SAFETY: the action only uses atomics, which is safe in a
+            let cont = || {
+                CONTS.fetch_add(1, Ordering::SeqCst);
+            };
+            // SAFETY: the actions only use atomics, which is safe in a
             // signal handler.
-            unsafe { signal_hook::low_level::register(SIGTSTP, note) }?;
+            unsafe {
+                signal_hook::low_level::register(SIGTSTP, tstp)?;
+                signal_hook::low_level::register(SIGCONT, cont)?;
+            }
+            // Or the second of two that come together interrupts the handler
+            // of the first before that has noted anything.
+            hold_back(SIGCONT, SIGTSTP)?;
+            hold_back(SIGTSTP, SIGCONT)?;
             *noted = true;
         }
         Ok(())
+    }
+
+    /// Has `signal` wait while a thread is in the handler of `during`.
+    fn hold_back(signal: libc::c_int, during: libc::c_int) -> io::Result<()> {
+        let mut action = action_of(during)?;
+        // SAFETY: the set is the initialised one of that action.
+        unsafe { libc::sigaddset(&mut action.sa_mask, signal) };
+        let mut unused = action;
+        sigaction(during, &action, &mut unused)
     }
 
     pub fn stop_process_group() -> io::Result<()> {
@@ -520,6 +593,32 @@ mod imp {
         Ok(())
     }
 
+    pub fn stop_for_tstp() -> io::Result<()> {
+        let mut cont = MaybeUninit::uninit();
+        let mut before = MaybeUninit::uninit();
+        let mut pending = MaybeUninit::uninit();
+        // Only what the thread that asks blocks is said to be pending.
+        // SAFETY: sigemptyset, sigpending and pthread_sigmask set the sets
+        // they are given, and none can fail with these arguments.
+        let is_pending = unsafe {
+            libc::sigemptyset(cont.as_mut_ptr());
+            libc::sigaddset(cont.as_mut_ptr(), SIGCONT);
+            libc::pthread_sigmask(libc::SIG_BLOCK, cont.as_ptr(), before.as_mut_ptr());
+            libc::sigpending(pending.as_mut_ptr());
+            libc::sigismember(pending.as_ptr(), SIGCONT) == 1
+        };
+        let stopped = if is_pending || continued_since_tstp() {
+            Ok(())
+        } else {
+            stop_process_group()
+        };
+        // SAFETY: the mask is the one that was there.
+        unsafe {
+            libc::pthread_sigmask(libc::SIG_SETMASK, before.as_ptr(), std::ptr::null_mut());
+        }
+        stopped
+    }
+
     pub fn job_control() -> super::JobControl {
         // SAFETY: getpid, getsid and getpgrp have no preconditions, and
         // getsid(0) cannot fail for the calling process.
@@ -533,19 +632,36 @@ mod imp {
         }
     }
 
-    pub const OF_THE_TERMINAL: &[Signal] = &[Signal::Term, Signal::Hup, Signal::Tstp, Signal::Cont];
+    pub const OF_THE_TERMINAL: &[Signal] = &[
+        Signal::Term,
+        Signal::Hup,
+        Signal::Int,
+        Signal::Quit,
+        Signal::Tstp,
+        Signal::Cont,
+    ];
 
-    pub const END_LIMIT: Option<Duration> = None;
+    pub const END_LIMIT: EndLimit = EndLimit {
+        time: Duration::from_millis(1500),
+        begins_again: true,
+    };
 
     pub struct Listener(Signals);
 
     pub fn listen(signals: &[Signal]) -> io::Result<Listener> {
         if signals.contains(&Signal::Tstp) {
-            // First, so that it is noted before the listener hears of it:
+            // First, so that they are noted before the listener hears of them:
             // the actions of a signal run in the order they were registered.
-            note_tstp()?;
+            note_stops_and_conts()?;
         }
-        Signals::new(signals.iter().map(|&s| number(s))).map(Listener)
+        let mut heard = Vec::new();
+        for &signal in signals {
+            let interrupts = matches!(signal, Signal::Int | Signal::Quit);
+            if !(interrupts && is_ignored(number(signal))?) {
+                heard.push(number(signal));
+            }
+        }
+        Signals::new(heard).map(Listener)
     }
 
     impl Listener {
@@ -587,7 +703,7 @@ mod imp {
         let mut heard = Vec::new();
         for &signal in signals {
             let before = action_of(number(signal))?;
-            if before.sa_sigaction != libc::SIG_IGN {
+            if !ignores(&before) {
                 heard.push((number(signal), before));
             }
         }
@@ -648,6 +764,22 @@ mod imp {
             return Err(io::Error::last_os_error());
         }
         Ok(now)
+    }
+
+    fn ignores(action: &libc::sigaction) -> bool {
+        action.sa_sigaction == libc::SIG_IGN
+    }
+
+    fn is_ignored(signal: libc::c_int) -> io::Result<bool> {
+        action_of(signal).map(|now| ignores(&now))
+    }
+
+    pub fn end_by(signal: Signal) -> ! {
+        if signal == Signal::Quit {
+            // Does not return, except for an error.
+            let _ = signal_hook::low_level::emulate_default_handler(SIGQUIT);
+        }
+        std::process::exit(signal.exit_status())
     }
 
     pub fn stop_self() -> io::Result<()> {
@@ -742,8 +874,8 @@ mod imp {
     use windows_sys::core::BOOL;
 
     use super::{
-        ConsoleAnswer, ConsoleEvent, Listening, Signal, TerminalUser, answer_console_event,
-        terminal_user,
+        ConsoleAnswer, ConsoleEvent, EndLimit, Listening, Signal, TerminalUser,
+        answer_console_event, terminal_user,
     };
     use crate::tty;
 
@@ -775,13 +907,20 @@ mod imp {
         }
     }
 
+    pub fn end_by(signal: Signal) -> ! {
+        std::process::exit(signal.exit_status())
+    }
+
     pub fn send(_pid: u32, _signal: Signal) -> io::Result<()> {
         Err(unsupported())
     }
 
     pub const OF_THE_TERMINAL: &[Signal] = &[Signal::Int, Signal::Hup, Signal::Term];
 
-    pub const END_LIMIT: Option<Duration> = Some(Duration::from_secs(2));
+    pub const END_LIMIT: EndLimit = EndLimit {
+        time: Duration::from_secs(2),
+        begins_again: false,
+    };
 
     /// Where the handler sends what the one who took the terminal is to
     /// end with. Locked only to set it or to send, neither of which waits.
@@ -907,7 +1046,15 @@ mod imp {
         false
     }
 
+    pub fn continued_since_tstp() -> bool {
+        false
+    }
+
     pub fn stop_process_group() -> io::Result<()> {
+        Err(unsupported())
+    }
+
+    pub fn stop_for_tstp() -> io::Result<()> {
         Err(unsupported())
     }
 

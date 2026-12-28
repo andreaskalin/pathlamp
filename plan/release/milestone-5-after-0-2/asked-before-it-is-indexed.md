@@ -13,6 +13,10 @@ so that it does not fail on a slow machine for no fault of the program.
 * The fault is in the test, not in the program. No longer wait, no larger project and no second try: they only make it rarer. The test needs
   a state in which the index cannot have finished.
 * Look for siblings: other tests of `sym.*`, `search.*` and of the message line that ask something "before" a job is done.
+* **Settled 2026-12-28:** a hidden `Session::hold_indexing(hook)` in pathlamp-core, called on the worker before `sym.index` reads its first file, as `hold_search`,
+  `hold_outlining` and the six others are for their jobs. The test holds the index at a gate and opens it when it has looked at the message line.
+  The tests that order things by the loop's channel (`list_fill_common`, `reask_after_indexing.rs`) are right as they are; the siblings to look for turn the loop
+  between asking and looking.
 
 ## Acceptance criteria
 
@@ -21,5 +25,5 @@ so that it does not fail on a slow machine for no fault of the program.
 
 ## Execution notes
 
-* **Crates:** pathlamp-tui, tests; perhaps a way in pathlamp-core to begin a job later, for tests only. No change of behaviour (`--allow-none`).
+* **Crates:** pathlamp-tui, tests; `hold_indexing` in pathlamp-core, for tests only. No change of behaviour (`--allow-none`).
 * **Points:** 1. **Model:** sonnet.
