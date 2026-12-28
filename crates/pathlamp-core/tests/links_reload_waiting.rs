@@ -80,3 +80,27 @@ fn an_ask_is_carried_out_when_the_job_before_failed() {
     script.run_to_the_end();
     assert_eq!(script.done(), [(revision, 2)]);
 }
+
+/// Dropped, the ask counts for nothing: the next one starts a job.
+#[test]
+fn an_ask_dropped_with_the_option_off_can_be_made_again_with_it_on() {
+    let option = |script: &mut Script, on: bool| {
+        script.call(
+            "config.set",
+            json!({"name": "nav.implicit_links", "value": on}),
+        );
+    };
+    let mut script = Script::looking();
+    script.reload(NEW);
+    script.ask();
+    option(&mut script, false);
+    script.gate.open();
+    script.run_to_the_end();
+    assert_eq!(script.jobs().len(), 1);
+
+    option(&mut script, true);
+    assert_eq!(script.jobs().len(), 1, "nothing starts by itself");
+    assert_eq!(script.ask()["complete"], false);
+    script.run_to_the_end();
+    assert_complete_with(&script.ask(), &["docs/second.md", "docs/first.md"]);
+}
