@@ -33,14 +33,17 @@ use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, Weak};
 
+use pathlamp_command::Registry;
 use pathlamp_fs::{Ask, WalkOptions};
 use pathlamp_index::{Index, Match};
-use pathlamp_model::{Document, SymbolRole};
+use pathlamp_model::{Document, DocumentKind, SymbolRole};
 use pathlamp_nav::Found;
 use pathlamp_platform::paths;
 use pathlamp_platform::sight::Sight;
 use serde_json::json;
 
+use crate::commands::Open;
+use crate::config_files::ConfigLoad;
 use crate::jobs::{Done, Handle, Jobs, Work, Worker, number};
 use crate::stream::place_of;
 
@@ -196,8 +199,10 @@ impl Links {
     }
 
     /// The open `document` with the links found for its revision woven in: as
-    /// the job wove it, else made here; as it is when none are.
-    pub(crate) fn weave(&self, document: Arc<Document>) -> Arc<Document> {
+    /// the job wove it, else made here; as it is when none are. Only for
+    /// [`current`]: a parse made of an open document has a revision of its own,
+    /// which may be that of another text there was at the path.
+    fn weave(&self, document: Arc<Document>) -> Arc<Document> {
         let (path, revision) = (&document.path, document.revision);
         if let Some(woven) = self.woven(path, revision) {
             return woven;
@@ -533,6 +538,24 @@ fn verify_paths(
         }
     }
     found
+}
+
+/// The current document, with the links found for its revision woven in
+/// when they are [`shown_in`] it.
+pub(crate) fn current(registry: &Registry) -> Option<Arc<Document>> {
+    let document = Arc::clone(registry.state::<Open>()?.current()?);
+    let links = registry.state::<Links>();
+    Some(match links.filter(|_| shown_in(registry, &document)) {
+        Some(links) => links.weave(document),
+        None => document,
+    })
+}
+
+/// Whether the links found are woven into the open `document`: a markdown
+/// document, unless the option `nav.implicit_links` is off.
+pub(crate) fn shown_in(registry: &Registry, document: &Document) -> bool {
+    let config = registry.state::<ConfigLoad>();
+    config.is_none_or(ConfigLoad::implicit_links) && document.kind == DocumentKind::Markdown
 }
 
 /// `document` with the `found` links woven in: a copy when it is held

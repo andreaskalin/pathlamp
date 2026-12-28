@@ -14,7 +14,7 @@ use serde_json::Value;
 use pathlamp_keymap::Key;
 
 use pathlamp_layout::{BlockId, DrawnId, Glyphs};
-use pathlamp_model::{Document, DocumentKind, Location};
+use pathlamp_model::{Document, Location};
 use pathlamp_platform::regular::with_time_of_its_own;
 use pathlamp_platform::sight::Sight;
 use pathlamp_text::WidthOptions;
@@ -30,7 +30,7 @@ use crate::format::{Format, Formats};
 use crate::highlight;
 use crate::index::Indexing;
 use crate::jobs::{self, Handle, Jobs, State};
-use crate::links::Links;
+use crate::links::{self, Links};
 use crate::state::StateDir;
 use crate::watch::Watch;
 
@@ -397,12 +397,7 @@ impl Session {
     /// document that `doc.open` holds. Either is shared, not copied, and
     /// stays as it is after a reload, which puts another in its place.
     pub fn current_document(&self) -> Option<Arc<Document>> {
-        let document = Arc::clone(self.open().current()?);
-        let links = self.links().filter(|_| self.weaves(&document));
-        Some(match links {
-            Some(links) => links.weave(document),
-            None => document,
-        })
+        links::current(&self.registry)
     }
 
     /// The current document with its implicit links woven in, as the
@@ -414,24 +409,11 @@ impl Session {
     /// [`current_document`]: Session::current_document
     pub fn current_woven(&self) -> Option<Arc<Document>> {
         let document = self.open().current()?;
-        if !self.weaves(document) {
+        if !links::shown_in(&self.registry, document) {
             return None;
         }
-        self.links()?.woven(&document.path, document.revision)
-    }
-
-    /// Whether the implicit links found are woven into `document`: a
-    /// markdown document, unless the option `nav.implicit_links` is off.
-    fn weaves(&self, document: &Document) -> bool {
-        let enabled = self
-            .registry
-            .state::<ConfigLoad>()
-            .is_none_or(ConfigLoad::implicit_links);
-        enabled && document.kind == DocumentKind::Markdown
-    }
-
-    fn links(&self) -> Option<&Links> {
-        self.registry.state::<Links>()
+        let links = self.registry.state::<Links>()?;
+        links.woven(&document.path, document.revision)
     }
 
     /// The current document as `doc.open` holds it, borrowed, without
@@ -1331,7 +1313,7 @@ mod tests {
     use std::path::{Path, PathBuf};
     use std::sync::Arc;
 
-    use pathlamp_model::{Link, LinkKind, Span, SpanKind};
+    use pathlamp_model::{DocumentKind, Link, LinkKind, Span, SpanKind};
     use pathlamp_platform::os::Os;
     use pathlamp_platform::sight::Look;
     use serde_json::json;

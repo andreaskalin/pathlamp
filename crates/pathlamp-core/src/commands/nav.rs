@@ -16,8 +16,8 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use super::doc::{
-    STDIN, load_noted, load_typed, long_line_threshold, markdown_of, opens_by_name, parse_file,
-    refuse_special, special_file, stored_links, with_stored_links,
+    STDIN, as_markdown, current_with_links, load_noted, load_typed, long_line_threshold,
+    opens_by_name, parse_file, refuse_special, special_file, stored_links,
 };
 use super::fs::{project_root, resolve_path, resolve_target, resolve_written};
 use super::open::{Open, Resolution, Written};
@@ -255,8 +255,7 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
         |context: &mut Context<'_, Open>, p: FollowParams| {
             let threshold = long_line_threshold(context);
             let found = stored_links(context);
-            let current = markdown_of(context.state_mut(), None)?;
-            let current = with_stored_links(context, current);
+            let current = as_markdown(&current_with_links(context)?);
             if let Some(name) = symbol_named(&current, &p.link) {
                 super::sym::definition_of_name(context, &name)?;
                 let location = context.state_mut().location().cloned();
@@ -859,7 +858,7 @@ mod tests {
     }
 
     fn follow_first(open: &mut Open) -> FollowResult {
-        let current = markdown_of(open, None).unwrap();
+        let current = as_markdown(open.current().unwrap());
         follow(open, usize::MAX, "l1", &current, &[]).unwrap()
     }
 

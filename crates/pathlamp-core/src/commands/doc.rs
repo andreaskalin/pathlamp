@@ -335,10 +335,7 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
                     Some(open_already) => Arc::clone(open_already),
                     None => parse(context.state_mut(), &path, threshold)?,
                 },
-                None => {
-                    let document = Arc::clone(current(context.state_mut())?);
-                    with_stored_links(context, document)
-                }
+                None => current_with_links(context)?,
             };
             Ok(BlocksResult { blocks })
         },
@@ -1436,8 +1433,11 @@ fn definitions_as_headings(outline: Outline) -> OutlineResult {
 
 /// The current document, or `1001 doc.no_current`.
 pub(super) fn current(open: &Open) -> Result<&Arc<Document>, Error> {
-    open.current()
-        .ok_or_else(|| Error::not_found("doc.no_current", "no document is open"))
+    open.current().ok_or_else(no_current)
+}
+
+fn no_current() -> Error {
+    Error::not_found("doc.no_current", "no document is open")
 }
 
 pub(super) fn not_a_file(path: &str) -> Error {
@@ -1467,22 +1467,24 @@ fn not_open(path: &str) -> Error {
 pub(super) fn markdown_of(open: &Open, path: Option<&str>) -> Result<Arc<Document>, Error> {
     match path {
         Some(path) => read_markdown(open, path).map(Arc::new),
-        None => {
-            let document = current(open)?;
-            if matches!(
-                document.kind,
-                DocumentKind::Markdown
-                    | DocumentKind::Directory
-                    | DocumentKind::Results
-                    | DocumentKind::Blame
-                    | DocumentKind::Diff
-            ) {
-                return Ok(Arc::clone(document));
-            }
-            let parsed = pathlamp_markdown::parse(&document.path, document.text.clone());
-            Ok(parsed.into())
-        }
+        None => current(open).map(as_markdown),
     }
+}
+
+/// `document` when its links are its own, else its text parsed as markdown:
+/// a document of its own, not of the revision of `document`.
+pub(super) fn as_markdown(document: &Arc<Document>) -> Arc<Document> {
+    if matches!(
+        document.kind,
+        DocumentKind::Markdown
+            | DocumentKind::Directory
+            | DocumentKind::Results
+            | DocumentKind::Blame
+            | DocumentKind::Diff
+    ) {
+        return Arc::clone(document);
+    }
+    pathlamp_markdown::parse(&document.path, document.text.clone()).into()
 }
 
 fn links_of<'a>(context: &'a mut Context<'_, Open>) -> &'a mut Links {
@@ -1522,16 +1524,10 @@ pub(super) fn stored_links(context: &mut Context<'_, Open>) -> Vec<Found> {
     links_of(context).of(&path, revision).unwrap_or_default()
 }
 
-/// `document`, the current one, with the links in it that
-/// [`stored_links`] gives woven in.
-pub(super) fn with_stored_links(
-    context: &mut Context<'_, Open>,
-    document: Arc<Document>,
-) -> Arc<Document> {
-    if document.kind != DocumentKind::Markdown || !implicit_links_on(context) {
-        return document;
-    }
-    links_of(context).weave(document)
+/// The current document as it is open, with the links in it that
+/// [`stored_links`] gives woven in, or `1001 doc.no_current`.
+pub(super) fn current_with_links(context: &mut Context<'_, Open>) -> Result<Arc<Document>, Error> {
+    links::current(context.registry_mut()).ok_or_else(no_current)
 }
 
 /// The document `doc.links` lists, as [`markdown_of`] gives it with
@@ -1589,14 +1585,14 @@ fn current_with_implicit_links(
             .as_ref()
             .is_none_or(|index| with.as_ref().is_some_and(|with| Arc::ptr_eq(with, index)))
     {
-        return Ok((links_of(context).weave(document), true));
+        return Ok((current_with_links(context)?, true));
     }
     if jobs_of(context).has_loop() {
         // What was found stands until the job that looks again at the
         // identifiers is collected.
         let paths = stored.as_ref().map(|(found, _)| paths_of(found));
         start_detection(context, &path, revision, known, paths);
-        return Ok((links_of(context).weave(document), false));
+        return Ok((current_with_links(context)?, false));
     }
     let found = links::extract(
         &document,
@@ -1605,7 +1601,7 @@ fn current_with_implicit_links(
         context.state_mut().sight(),
     );
     links_of(context).store(&path, revision, found, known.index);
-    Ok((links_of(context).weave(document), true))
+    Ok((current_with_links(context)?, true))
 }
 
 /// The links of `found` that name a file: what a job that only looks
