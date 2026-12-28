@@ -483,6 +483,7 @@ mod tests {
             block: String::new(),
             row: Some(row),
             picture: None,
+            inline: Vec::new(),
         };
         for (before, run, after) in [(0, 1, 0), (0, 5, 3), (4, 9, 0), (7, 1, 1), (3, 40, 12)] {
             let rows = [vec![1; before], vec![2; run], vec![3; after]].concat();

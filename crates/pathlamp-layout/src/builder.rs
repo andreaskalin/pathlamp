@@ -835,6 +835,7 @@ impl<'a> Builder<'a> {
             block: block.to_string(),
             row: None,
             picture: None,
+            inline: Vec::new(),
         });
         self.units.push(all_units);
     }
@@ -940,6 +941,7 @@ impl<'a> Builder<'a> {
             block: block.to_string(),
             row: None,
             picture: None,
+            inline: Vec::new(),
         });
         self.units.push(units);
     }

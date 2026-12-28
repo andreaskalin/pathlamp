@@ -948,6 +948,20 @@ impl Session {
             .set_pictures(of);
     }
 
+    /// The same for the formulas within a line of text, in a paragraph, a
+    /// heading and the cell of a table: a picture of one row has its place
+    /// there. For a test. Not part of the command API.
+    #[doc(hidden)]
+    pub fn set_pictures_in_lines(
+        &mut self,
+        of: impl Fn(&str) -> Option<pathlamp_layout::PictureSize> + Send + Sync + 'static,
+    ) {
+        self.registry
+            .state_mut::<Drawings>()
+            .expect("the drawing slot is inserted at registration")
+            .set_pictures_in_lines(of);
+    }
+
     /// Tells what the client's pictures are for: the size of a cell and the
     /// ink. From then on [`drawings`](Session::drawings) has the size of each
     /// formula whose bitmap is there for that, and starts those that are

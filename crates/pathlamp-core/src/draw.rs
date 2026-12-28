@@ -51,7 +51,7 @@ use pathlamp_layout::{
     self as layout, BlockId, DrawnId, LayoutOptions, PictureSize, code_lines, code_rooms,
     formulas_in_paragraph,
 };
-use pathlamp_model::{Block, BlockKind, Document, DocumentKind};
+use pathlamp_model::{Block, BlockKind, Document, DocumentKind, Span};
 use pathlamp_text::{AmbiguousWidth, WidthOptions};
 use serde_json::{Value, json};
 
@@ -173,6 +173,8 @@ pub(crate) struct Drawings {
     of: HashMap<String, Diagrams>,
     hold: Option<Hold>,
     pictures: Option<Pictures>,
+    /// The same for the formulas within a line of text.
+    pictures_in_lines: Option<Pictures>,
     /// What the client's pictures are for; `None` when it shows none.
     look: Option<PictureLook>,
     /// A test's in the place of [`MOST_PICTURES`].
@@ -356,13 +358,24 @@ impl Drawings {
     /// Has `drawn` the pictures that a test gives the formulas of `document`,
     /// whose diagrams have been found.
     fn add_given(&self, document: &Document, drawn: &mut layout::Drawings) {
-        let (Some(given), Some(known)) = (&self.pictures, self.of.get(&document.path)) else {
+        let Some(known) = self.of.get(&document.path) else {
             return;
         };
-        for (id, tex) in known.formulas.places() {
-            if let Some(size) = given(tex) {
-                drawn.insert(id.clone(), layout::Drawing::Picture(size));
+        if let Some(given) = &self.pictures {
+            for (id, tex) in known.formulas.places() {
+                if let Some(size) = given(tex) {
+                    drawn.insert(id.clone(), layout::Drawing::Picture(size));
+                }
             }
+        }
+        if let Some(given) = &self.pictures_in_lines {
+            each_block(&document.blocks, &mut |block| {
+                for (id, tex) in formulas_in_lines(document.text.text(), block) {
+                    if let Some(size) = given(tex) {
+                        drawn.insert(id, layout::Drawing::Picture(size));
+                    }
+                }
+            });
         }
     }
 
@@ -563,6 +576,14 @@ impl Drawings {
         of: impl Fn(&str) -> Option<PictureSize> + Send + Sync + 'static,
     ) {
         self.pictures = Some(Arc::new(of));
+    }
+
+    /// Sets what gives the formulas within a line of text their pictures.
+    pub(crate) fn set_pictures_in_lines(
+        &mut self,
+        of: impl Fn(&str) -> Option<PictureSize> + Send + Sync + 'static,
+    ) {
+        self.pictures_in_lines = Some(Arc::new(of));
     }
 }
 
@@ -916,6 +937,36 @@ fn formulas_with_tex<'a>(
 ) -> impl Iterator<Item = (DrawnId, &'a str)> {
     let found = formulas_in_paragraph(text, block, within);
     found.filter_map(|(id, span)| Some((id, span.tex.as_deref()?)))
+}
+
+/// The formulas of `block`, a block of the document's `text`, that are not on
+/// lines of their own, in order, each with its TeX: in the cells of a table,
+/// a link and emphasis too.
+fn formulas_in_lines<'a>(text: &'a str, block: &'a Block) -> Vec<(DrawnId, &'a str)> {
+    fn of<'a>(start: usize, spans: &'a [Span], found: &mut Vec<(usize, &'a str)>) {
+        for span in spans {
+            match &span.tex {
+                Some(tex) => found.push((span.source.start.offset - start, tex)),
+                None => of(start, &span.children, found),
+            }
+        }
+    }
+    let mut found = Vec::new();
+    let start = block.source.start.offset;
+    of(start, &block.spans, &mut found);
+    for cell in block.rows.iter().flatten() {
+        of(start, cell, &mut found);
+    }
+    let alone = formulas_in_paragraph(text, block, 0..usize::MAX);
+    let alone: Vec<DrawnId> = alone.map(|(id, _)| id).collect();
+    let ids = found.into_iter().map(|(place, tex)| {
+        let id = DrawnId {
+            block: block.id.clone(),
+            span: Some(place),
+        };
+        (id, tex)
+    });
+    ids.filter(|(id, _)| !alone.contains(id)).collect()
 }
 
 /// Hands each of `blocks`, at any depth, to `found`, in order.

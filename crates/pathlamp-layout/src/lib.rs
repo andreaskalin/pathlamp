@@ -262,6 +262,9 @@ pub struct Line {
     pub row: Option<usize>,
     /// The row of a picture's room the line is; `None` for any other line.
     pub picture: Option<PictureRow>,
+    /// The pictures within the line, in column order: each a formula's that
+    /// is one row high.
+    pub inline: Vec<InlinePicture>,
 }
 
 /// As derived, but a line that is of no picture shows none, as a [`Run`]
@@ -276,6 +279,9 @@ impl std::fmt::Debug for Line {
         if let Some(picture) = &self.picture {
             line.field("picture", picture);
         }
+        if !self.inline.is_empty() {
+            line.field("inline", &self.inline);
+        }
         line.finish()
     }
 }
@@ -289,6 +295,17 @@ pub struct PictureRow {
     pub col: usize,
     /// The row of the picture, from 0.
     pub row: usize,
+}
+
+/// A picture within a line of text, one row high.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct InlinePicture {
+    /// Whose picture it is.
+    pub of: DrawnId,
+    /// The display column of the line it begins at.
+    pub col: usize,
+    /// The columns it has.
+    pub width: usize,
 }
 
 /// Sanitised text with one class, one link and one style.
