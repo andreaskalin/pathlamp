@@ -242,6 +242,8 @@ pub(super) fn answer(
     let lines = if checked.is_empty() {
         let yet = if !complete {
             " yet (indexing)"
+        } else if asked.unanswered {
+            ": an external index has not answered"
         } else if !asked.waiting.is_empty() {
             " yet: an external index is still asked"
         } else {
@@ -430,7 +432,9 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              as it was, the reason in the job's result as `failed`. Under \
              `pathlamp run` it answers in the calling thread. No caller is \
              a document with the one line `no callers of <name>` and no \
-             link, not an error. `complete` is false while the project is \
+             link, not an error; the line goes on `: an external index has \
+             not answered` when the job was cancelled or the provider \
+             failed. `complete` is false while the project is \
              not indexed, as for `sym.references`. `source` names the \
              sources of the lines, as for `sym.search`; `none` for no \
              line.",

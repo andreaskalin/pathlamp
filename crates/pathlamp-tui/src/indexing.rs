@@ -99,6 +99,9 @@ enum Ended {
     Index,
     /// A provider's, whose answer the list has then.
     Later,
+    /// A provider's, which was cancelled or ended in an error: the list
+    /// says that it was not answered, and nobody is asked again.
+    Unanswered,
 }
 
 /// The `sym.index` jobs known to be running, and the client's
@@ -185,7 +188,8 @@ impl Indexing {
     /// A job the noted answer waits for ended: done asks again,
     /// cancelled and failed end the wait for it. A later job that
     /// ended with its provider failed asks nothing: the answer stands. A
-    /// list looks again also when the index job was cancelled.
+    /// list looks again also when a job was cancelled, or a provider's
+    /// ended in an error.
     fn ended(&mut self, job: &str, event: &Published) {
         self.list_waited(job, event);
         self.asked_waited(job, event);
@@ -199,10 +203,17 @@ impl Indexing {
         list.jobs.retain(|awaited| awaited != job);
         let later = event.data["command"] != "sym.index";
         match event.data["state"].as_str() {
+            // The session has made the list say so.
             Some("done") if later && event.data["result"].get("failed").is_some() => {}
             Some("done") if later => list.due = Some(Ended::Later),
             Some("done" | "cancelled") if !later => list.due = Some(Ended::Index),
-            Some("error") => self.due = Some(Due::Failed(failure(event))),
+            Some("cancelled") => list.due = Some(Ended::Unanswered),
+            Some("error") => {
+                if later {
+                    list.due = Some(Ended::Unanswered);
+                }
+                self.due = Some(Due::Failed(failure(event)));
+            }
             _ => {}
         }
         self.drop_settled();
@@ -520,7 +531,7 @@ pub(crate) fn fill(session: &mut Session) {
             match due {
                 Ended::Later => Some(from_source(&filled.source, &list.command, filled.entries)),
                 Ended::Index if filled.complete => Some(indexed(&list.command, filled.entries)),
-                Ended::Index => None,
+                Ended::Index | Ended::Unanswered => None,
             }
         }
     };
@@ -637,6 +648,13 @@ mod tests {
             seq: 1,
             data: json!({"job": job, "command": "sym.index", "state": state}),
         }
+    }
+
+    /// The end of a provider's job.
+    fn later_finished(job: &str, state: &str) -> Published {
+        let mut event = finished(job, state);
+        event.data["command"] = json!("sym.callers");
+        event
     }
 
     #[test]
@@ -875,19 +893,41 @@ mod tests {
     }
 
     #[test]
-    fn a_list_looks_again_when_its_index_job_was_cancelled_but_not_when_a_later_one_was() {
+    fn a_list_looks_again_when_its_index_job_or_a_later_one_was_cancelled() {
         let mut indexing = waiting(&["job-1", "job-2"]);
-        let mut later = finished("job-2", "cancelled");
-        later.data["command"] = json!("sym.callers");
+        let later = later_finished("job-2", "cancelled");
         indexing.take(&later);
         let list = indexing.list.as_ref().unwrap();
-        assert_eq!((list.jobs.len(), list.due), (1, None));
+        assert_eq!((list.jobs.len(), list.due), (1, Some(Ended::Unanswered)));
         indexing.take(&finished("job-1", "cancelled"));
         assert_eq!(indexing.list.as_ref().unwrap().due, Some(Ended::Index));
 
         let mut indexing = waiting(&["job-2"]);
         indexing.take(&later);
-        assert!(indexing.list.is_none(), "nothing more will come");
+        let list = indexing.list.as_ref().unwrap();
+        assert_eq!((list.jobs.len(), list.due), (0, Some(Ended::Unanswered)));
+        indexing.shows(Some("/p/main.rs"));
+        assert!(indexing.list.is_none(), "left before it was filled in");
+    }
+
+    /// The session has filled it in already when the job of a provider that
+    /// failed ends.
+    #[test]
+    fn a_list_whose_later_job_ended_in_an_error_looks_again_but_not_when_its_provider_failed() {
+        let mut indexing = waiting(&["job-2"]);
+        let mut event = later_finished("job-2", "error");
+        event.data["error"] = json!({"code": 1000, "message": "it broke"});
+        indexing.take(&event);
+        let list = indexing.list.as_ref().unwrap();
+        assert_eq!(list.due, Some(Ended::Unanswered));
+        assert_eq!(indexing.due(), Some(Due::Failed("it broke".into())));
+
+        let mut indexing = waiting(&["job-2"]);
+        let mut event = later_finished("job-2", "done");
+        event.data["result"] = json!({"failed": "double: exited with 2"});
+        indexing.take(&event);
+        assert!(indexing.list.is_none());
+        assert_eq!(indexing.due(), None);
     }
 
     #[test]

@@ -57,6 +57,7 @@
 //! 4. Source that starts with the character is that character.
 //! 5. In code, a space may stand for a line ending (`\n`, `\r\n` or
 //!    `\r`), and anywhere for a NUL, which the parser reads as a space.
+//!    In text, a newline may stand for any line ending.
 //! 6. Otherwise the source is searched forward for the character, and the
 //!    source skipped renders nothing. Source skipped inside a grapheme is
 //!    in its range, unless the grapheme is whole after it.
@@ -293,11 +294,15 @@ fn code_shown(source: &str, rendered: &str) -> Range<usize> {
     let (ticks, rest) = source.split_at(content);
     match rest.strip_suffix(ticks) {
         Some(shown) => {
-            let stripped = usize::from(is_stripped(shown, rendered));
+            if !is_stripped(shown, rendered) {
+                return content..content + shown.len();
+            }
             // Without a blank at its end the last line is a hidden prefix.
-            let blank_end = shown.ends_with(is_blank);
-            let end = content + shown.len() - usize::from(blank_end).min(stripped);
-            content + stripped..end
+            let last = match shown.as_bytes() {
+                [.., b'\r', b'\n'] => 2,
+                _ => usize::from(shown.ends_with(is_blank)),
+            };
+            content + blank(shown).unwrap_or(0)..content + shown.len() - last
         }
         // The parser's range can end too early, before a table.
         None if rendered.starts_with(' ') => content..source.len(),
@@ -307,11 +312,10 @@ fn code_shown(source: &str, rendered: &str) -> Range<usize> {
 
 /// Whether the parser strips a blank from each end of `content`, a code
 /// span's source between the backticks, rendered as `rendered`: both have
-/// one and something else is between them. A CRLF at the start is none, as
-/// it still has its CR then.
+/// one and something else is between them.
 fn is_stripped(content: &str, rendered: &str) -> bool {
     // Two blanks and what is between them.
-    if content.len() < 3 || blank(content) != Some(1) || rendered.bytes().all(|b| b == b' ') {
+    if content.len() < 3 || blank(content).is_none() || rendered.bytes().all(|b| b == b' ') {
         return false;
     }
     let Some(last) = content.chars().last().filter(|&c| !is_blank(c)) else {
@@ -510,7 +514,7 @@ fn piece(rest: &str, c: char, rendered_after: &str, code: bool) -> Option<Range<
     }
     if rest.starts_with(c) {
         Some(0..c.len_utf8())
-    } else if c == ' ' && (code || rest.starts_with('\0')) {
+    } else if c == ' ' && (code || rest.starts_with('\0')) || c == '\n' && rest.starts_with('\r') {
         blank(rest).map(|n| 0..n)
     } else {
         None
@@ -706,14 +710,32 @@ mod tests {
     }
 
     #[test]
-    fn a_crlf_that_opens_a_code_span_is_not_stripped() {
-        // The parser strips a blank that is a space by then, and of a CRLF
-        // it has kept the CR.
-        assert_eq!(
-            aligned(" b ", "`\r\nb `", true),
-            [(" ", "\r\n"), ("b", "b"), (" ", " ")]
-        );
-        assert_eq!(aligned("b", "`\nb\r\n`", true), [("b", "b")]);
+    fn a_crlf_that_opens_a_code_span_is_stripped() {
+        // The parser reads every line ending as an LF.
+        for source in ["`\r\nb `", "`\nb `", "`\rb `", "`\nb\r\n`"] {
+            assert_eq!(aligned("b", source, true), [("b", "b")], "{source:?}");
+        }
+        // The blank of the indent is not the one shown.
+        assert_eq!(aligned(" b", "`\r\n\t b `", true), [(" ", " "), ("b", "b")]);
+    }
+
+    #[test]
+    fn a_crlf_that_closes_a_code_span_is_stripped_whole() {
+        for source in ["` b\r\n`", "`\nb\r\n`"] {
+            assert_eq!(code_shown(source, "b"), 2..3, "{source:?}");
+        }
+    }
+
+    #[test]
+    fn a_line_ending_in_a_tag_is_the_source_of_its_newline() {
+        // The parser reads every line ending as an LF, a lone CR too.
+        for end in ["\n", "\r\n", "\r"] {
+            assert_eq!(
+                aligned("<b\n>", &format!("<b{end}  >"), false),
+                [("<", "<"), ("b", "b"), ("\n", end), (">", ">")],
+                "{end:?}"
+            );
+        }
     }
 
     #[test]

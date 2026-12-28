@@ -6,7 +6,7 @@ whole; it answers "status?".
 **Rules for this file.** Rewrite it at the end of every session, under 120 lines; never append.
 What a session did goes to `plan/journal.md`, one dated entry, newest first. Progress bars: `python3 plan/status.py`, never here.
 
-Updated 2026-12-28, 04:40 UTC. **pathlamp 0.2.0 is on crates.io** (tag `v0.2.0`, `936a5e9e`). `main` is
+Updated 2026-12-28, 06:45 UTC. **pathlamp 0.2.0 is on crates.io** (tag `v0.2.0`, `936a5e9e`). `main` is
 far ahead of it: the journal of 12-26 has what. The branch `file-links` is old and stays unmerged (windows-file-links waits for Andreas, P115).
 
 **DO NOT PUSH ANYTHING until 0.2.2 is on crates.io and the notice is out**: the plan and the mends describe security faults of the published 0.2.0.
@@ -18,7 +18,7 @@ two hours, a named pipe opened by its typed path that held the viewer, two tests
 * Every probe and test gets a HOME and XDG folders of its own.
 
 **The security stories stay with the orchestrating session** ("Pathlamp session orchestration"); the 0.3 session is back since 08:20
-UTC and has the rest of release 5. Last full `ci` of this session: 22f4d3de, 12-28, 04:36 UTC.
+UTC and has the rest of release 5. Last full `ci` of this session: ddfd6917, 12-28, 06:33 UTC.
 
 **Two sessions work here.** The other one has 0.4; its state is in
 `plan/markdown/milestone-6-diagrams-maths-images/notes.md` (its name may change: see `ListAgents`):
@@ -45,16 +45,17 @@ history, `main` merged in, `red` and full `ci`, merge, "Verified" paragraph, pus
 * **Phases 1 to 4 (0.2) are closed.** Phase 5 (0.3) has release 4 (installing without cargo), release 5
   (after 0.2.0; **new findings go there**) and term 6 (platforms) open.
 * **In progress, worktrees in `../pathlamp-wt/`:**
+  * `race-tests` (last-tests-that-race-a-job): one agent, tests only. `hint-history` (history-pane-current-line, two-letter-hint-cut): the test writer.
   * A mutation test of pathlamp-term, stopped now, in `mutants`: `untracked/mutants-2026-12-27-term/run.sh`, 14 parts, `progress.txt`; make a file
     `stop` there before a `ci` or a series of `red`, wait for the part to end, and start it again after.
   * No report from an agent? See `git log` and `git status` in its worktree, and start a new one on the story file.
-* **Ready to do, release 5:** one-row-for-a-blank-line, asked-before-it-is-indexed (a test that races the index), kept-lines-are-moved, document-shared-with-the-view, large-file-parsed-beside-the-loop (contracts to settle);
-  long-list-measured, two-letter-hint-cut,
+* **Ready to do, release 5:** one-row-for-a-blank-line, kept-lines-are-moved, document-shared-with-the-view, large-file-parsed-beside-the-loop (contracts to settle);
+  long-list-measured,
   blank-past-column-65535 (probably mended by wrap-off-in-results: test it),
-  code-span-places-crlf, back-to-the-row-in-a-changed-file,
+  back-to-the-row-in-a-changed-file,
   lower-screen-keeps-cursor,
   heading-letter-over-reload, prompt-over-several-reloads, long-line-reload-cost, click-keeps-the-view,
-  undrawn-match-in-a-tall-row, empty-list-asks-its-project, history-pane-current-line, tmux-buffer-left-behind, tab-selects-what-is-seen,
+  undrawn-match-in-a-tall-row, tab-selects-what-is-seen,
   copy-ends-with-the-whole-pair, record-leftovers, page-down-in-a-large-markdown, switch-keeps-the-screen, prompt-over-a-record and filter-key-in-vi (last).
 * **Waits for comrak 1.5.0** (mended there): code-spans-after-an-open-one.
 * **Waiting for CI runs:** suite-fits-the-runners-disk (merged; the three Linux jobs); copy-advice-over-ssh and the macOS part of git-waits-on-a-pipe and git-child-keeps-the-output (merged; the job `macos`); long-line-budgets-on-runners (five in a row, from the first run on

@@ -627,8 +627,9 @@ fn searched(width: u16) -> (EventLoop, TempDir) {
         "search.tree",
         json!({"pattern": "needle", "path": root, "scope": "subtree"}),
     );
+    // `doc.info` turns the loop itself. A turn of its own would wait
+    // for an event, and a search that has ended sends no more.
     loop {
-        view.turn().unwrap();
         let info = ok(&mut view, "doc.info", json!({}));
         if info["path"] == "results:search.tree" && info["blocks"] == 4 {
             break;

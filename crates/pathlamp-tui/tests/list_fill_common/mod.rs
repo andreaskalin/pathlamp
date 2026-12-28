@@ -277,6 +277,17 @@ impl Fixture {
         }
     }
 
+    /// Turns the loop until a `sym.*` job has ended, and returns its
+    /// status.
+    pub fn until_ended(&mut self) -> Value {
+        loop {
+            if let Ok(event) = self.finished.try_recv() {
+                return event.data;
+            }
+            self.view.turn().unwrap();
+        }
+    }
+
     /// Whether the build has the tree-sitter source, so that there
     /// can be callers and callees to list.
     pub fn has_extents(&mut self) -> bool {

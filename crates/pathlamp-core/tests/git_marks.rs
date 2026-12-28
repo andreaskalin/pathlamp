@@ -30,7 +30,8 @@
 mod git_support;
 
 use std::os::unix::fs::PermissionsExt;
-use std::sync::mpsc::Receiver;
+use std::sync::Mutex;
+use std::sync::mpsc::{self, Receiver};
 use std::time::Duration;
 
 use git_support::{Repo, fresh_dir, git_command};
@@ -569,6 +570,13 @@ fn closing_a_document_cancels_its_running_job() {
     let repo = changed_repo("marks-close");
     let file = repo.path("f.txt");
     let mut session = Session::new();
+    // The job waits at a gate, so that it cannot have ended when it is
+    // looked at. The gate also opens when its sender is dropped.
+    let (_gate, gated) = mpsc::channel::<()>();
+    let gated = Mutex::new(gated);
+    session.hold_git_marks(move || {
+        let _ = gated.lock().unwrap_or_else(|e| e.into_inner()).recv();
+    });
     open(&mut session, &file);
     // The job starts at the end of the wait, and nothing collects it.
     status(&mut session);

@@ -446,6 +446,40 @@ fn when_the_paste_fails_tmux_is_told_to_delete_the_buffer() {
     );
 }
 
+#[test]
+fn with_submit_a_send_and_one_whose_paste_fails_make_these_calls_and_no_others() {
+    let scratch = Scratch::new();
+    scratch.stub("tmux", "");
+    scratch.config("[send.tmux]\nsubmit = true\n");
+    let _server = Server::start(&scratch);
+    scratch.pane("tmux", "%3");
+    scratch.send("user.send_tmux", "body");
+    // Give a call that should not come the time to come.
+    std::thread::sleep(Duration::from_millis(300));
+    let seen = scratch.seen();
+    let name = buffer_of(&seen[0]);
+    let load = argv(&["tmux", "load-buffer", "-b", &name, "-"]);
+    let paste = argv(&["tmux", "paste-buffer", "-p", "-d", "-b", &name, "-t", "%3"]);
+    let enter = argv(&["tmux", "send-keys", "-t", "%3", "Enter"]);
+    let calls: Vec<_> = seen.into_iter().map(|seen| seen.argv).collect();
+    assert_eq!(calls, [load, paste, enter]);
+
+    scratch.stub("tmux", "if [ \"$1\" = paste-buffer ]; then exit 1; fi");
+    scratch.clear_seen();
+    scratch.send("user.send_tmux", "body");
+    std::thread::sleep(Duration::from_millis(300));
+    let calls: Vec<_> = scratch.seen().into_iter().map(|seen| seen.argv).collect();
+    let name = calls[0][3].clone();
+    assert_eq!(
+        calls,
+        [
+            argv(&["tmux", "load-buffer", "-b", &name, "-"]),
+            argv(&["tmux", "paste-buffer", "-p", "-d", "-b", &name, "-t", "%3"]),
+            argv(&["tmux", "delete-buffer", "-b", &name]),
+        ]
+    );
+}
+
 // Criterion 6: submit.
 
 #[test]
@@ -660,6 +694,130 @@ fn job_cancel_ends_a_send_and_its_tool() {
     let waited = scratch.refused(&["job.wait", &format!("job={job}")]);
     assert_eq!(waited["code"], 1005, "{waited}");
     assert!(gone(pid), "the tool's child {pid} is still there");
+}
+
+/// The processes a hanging stub left to sleep, ended when dropped, so
+/// that a failing test leaves none: each is named by a file.
+struct Sleepers(Vec<PathBuf>);
+
+impl Drop for Sleepers {
+    fn drop(&mut self) {
+        for file in &self.0 {
+            let Ok(pid) = fs::read_to_string(file) else {
+                continue;
+            };
+            let pid = pid.trim();
+            let seen = Command::new("ps").args(["-o", "args=", "-p", pid]).output();
+            if seen.is_ok_and(|seen| text(&seen.stdout).trim() == "sleep 60") {
+                let _ = Command::new("kill").args(["-9", pid]).status();
+            }
+        }
+    }
+}
+
+/// A stub `tmux` whose `hanging` subcommands never end by themselves;
+/// each writes its sleeping child's pid to `<subcommand>.pid`.
+fn hanging_tmux(scratch: &Scratch, hanging: &[&str]) -> Sleepers {
+    let pids: Vec<PathBuf> = hanging
+        .iter()
+        .map(|subcommand| scratch.path(&format!("{subcommand}.pid")))
+        .collect();
+    scratch.stub(
+        "tmux",
+        &format!(
+            "case \"$1\" in {})\n\
+             sleep 60 & echo $! > \"{1}/$1.tmp\"; mv \"{1}/$1.tmp\" \"{1}/$1.pid\"; wait;;\n\
+             esac",
+            hanging.join("|"),
+            scratch.root.display()
+        ),
+    );
+    Sleepers(pids)
+}
+
+/// The pid in `file`, once it is there.
+fn pid_in(file: &PathBuf, what: &str) -> i32 {
+    until(what, || fs::read_to_string(file).ok()?.trim().parse().ok())
+}
+
+/// Starts a send to tmux and, once it hangs in the paste, cancels its job.
+fn cancel_in_the_paste(scratch: &Scratch, sleepers: &Sleepers) {
+    let handle = scratch.call(&["user.send_tmux", "text=hi"]);
+    let job = handle["job"].as_str().unwrap().to_owned();
+    pid_in(&sleepers.0[0], "the paste-buffer to hang");
+    scratch.call(&["job.cancel", &format!("job={job}")]);
+}
+
+/// The calls of a send that was stopped while it pasted: the load, the
+/// paste and one `delete-buffer` of the same buffer.
+fn assert_the_buffer_was_deleted_once(scratch: &Scratch) {
+    scratch.seen_n(3);
+    // Give a call that should not come the time to come.
+    std::thread::sleep(Duration::from_millis(500));
+    let calls: Vec<_> = scratch.seen().into_iter().map(|seen| seen.argv).collect();
+    let name = calls[0][3].clone();
+    assert_eq!(
+        calls,
+        [
+            argv(&["tmux", "load-buffer", "-b", &name, "-"]),
+            argv(&["tmux", "paste-buffer", "-p", "-d", "-b", &name, "-t", "%3"]),
+            argv(&["tmux", "delete-buffer", "-b", &name]),
+        ]
+    );
+}
+
+#[test]
+fn job_cancel_of_a_send_that_hangs_in_the_paste_deletes_the_buffer_once() {
+    let scratch = Scratch::new();
+    let sleepers = hanging_tmux(&scratch, &["paste-buffer"]);
+    let _server = Server::start(&scratch);
+    scratch.pane("tmux", "%3");
+    cancel_in_the_paste(&scratch, &sleepers);
+    assert_the_buffer_was_deleted_once(&scratch);
+}
+
+/// Takes the send's real ten seconds: the limit cannot be shortened.
+#[test]
+fn a_send_over_its_real_ten_seconds_in_the_paste_deletes_the_buffer_once() {
+    let scratch = Scratch::new();
+    let _sleepers = hanging_tmux(&scratch, &["paste-buffer"]);
+    let _server = Server::start(&scratch);
+    scratch.pane("tmux", "%3");
+    let error = scratch.refused(&["user.send_tmux", "text=hi", "--wait"]);
+    assert_eq!(error["data"]["kind"], "user.timeout", "{error}");
+    assert_the_buffer_was_deleted_once(&scratch);
+}
+
+/// tmux may have made the buffer before something ended the call.
+#[test]
+fn a_load_that_a_signal_ended_is_followed_by_one_delete_of_the_buffer() {
+    let scratch = Scratch::new();
+    scratch.stub("tmux", "if [ \"$1\" = load-buffer ]; then kill -9 $$; fi");
+    let _server = Server::start(&scratch);
+    scratch.pane("tmux", "%3");
+    let result = scratch.send("user.send_tmux", "body");
+    assert_eq!(result["exit"], Value::Null, "{result}");
+    std::thread::sleep(Duration::from_millis(500));
+    let calls: Vec<_> = scratch.seen().into_iter().map(|seen| seen.argv).collect();
+    let name = calls[0][3].clone();
+    assert_eq!(
+        calls,
+        [
+            argv(&["tmux", "load-buffer", "-b", &name, "-"]),
+            argv(&["tmux", "delete-buffer", "-b", &name]),
+        ]
+    );
+}
+
+#[test]
+fn a_delete_buffer_that_hangs_after_a_stopped_send_is_ended_by_a_limit_of_its_own() {
+    let scratch = Scratch::new();
+    let sleepers = hanging_tmux(&scratch, &["paste-buffer", "delete-buffer"]);
+    let _server = Server::start(&scratch);
+    scratch.pane("tmux", "%3");
+    cancel_in_the_paste(&scratch, &sleepers);
+    let pid = pid_in(&sleepers.0[1], "a delete-buffer to hang");
+    until("the delete-buffer to be ended", || gone(pid).then_some(()));
 }
 
 // A pane set stays through `config.reload`, and setting it again replaces it.

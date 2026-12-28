@@ -1157,6 +1157,15 @@ impl Session {
             .hold(hook);
     }
 
+    /// Sets a hook that every `sym.index` job's worker calls once, on
+    /// its own thread, before it reads its first file. A test holds a
+    /// job with it: while the hook waits, the job is running and has
+    /// indexed nothing. Not part of the command API.
+    #[doc(hidden)]
+    pub fn hold_indexing(&mut self, hook: impl Fn() + Send + Sync + 'static) {
+        self.indexing().hold(hook);
+    }
+
     /// Sets a hook that every detection job's worker calls once, on its
     /// own thread, before it reads anything. A test holds a job with
     /// it. Not part of the command API.

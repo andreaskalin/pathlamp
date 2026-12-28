@@ -322,18 +322,16 @@ fn index_root(open: &Open, path: Option<&str>) -> Result<PathBuf, Error> {
     Ok(root)
 }
 
-/// The project root for a name looked up with no file given. On a
-/// line of a `results` document (that of `line`, else the cursor's)
-/// which links to a file, that of the file; on a line with no target, or
-/// one on another server than the list is about,
-/// the root of the last `sym.index` started, if any; anywhere else,
-/// [`default_root`].
+/// The project root for a name looked up with no file given. On a line
+/// (`line`, else the cursor's) of a `results` document,
+/// [`project_in_list`], or for a list of no known project the root of the
+/// last `sym.index` started, if any; anywhere else, [`default_root`].
 fn root_here(open: &Open, line: Option<usize>, last_indexed: Option<&Path>) -> PathBuf {
-    let Some(document) = open.current().filter(|d| d.kind == DocumentKind::Results) else {
+    let Some(list) = open.current().filter(|d| d.kind == DocumentKind::Results) else {
         return default_root(open);
     };
     let line = line.or_else(|| open.location().map(|location| location.pos.line));
-    line.and_then(|line| root_of_entry(open, document, line))
+    project_in_list(open, &list.path, line.unwrap_or(START.line))
         .or_else(|| last_indexed.map(Path::to_path_buf))
         .unwrap_or_else(|| default_root(open))
 }
@@ -351,10 +349,15 @@ fn root_of_entry(open: &Open, document: &Document, line: usize) -> Option<PathBu
 
 /// The project that a name on `line` of the open `results` document `path`
 /// is looked up in: that of the file the line links to, else the one the
-/// list was made for. `None` for any other document.
+/// list was made for, or for a directory of. `None` for any other document,
+/// and for a list of no known project.
 pub(crate) fn project_in_list(open: &Open, path: &str, line: usize) -> Option<PathBuf> {
     let list = open.get(path).filter(|d| d.kind == DocumentKind::Results)?;
-    root_of_entry(open, list, line).or_else(|| open.project_of(path).map(Path::to_path_buf))
+    root_of_entry(open, list, line).or_else(|| {
+        // What is no path is the "directory" of a generated document.
+        let made_for = open.project_of(path).filter(|made| made.is_absolute())?;
+        Some(canonical_root(made_for))
+    })
 }
 
 /// Starts the job that indexes `root`; one already indexing is
@@ -400,6 +403,9 @@ enum Later<'a> {
     /// What a later job left for the query, if it is the one asked;
     /// anything else left for the root is dropped.
     Take,
+    /// As `Take`, but the job that asked them has ended without an
+    /// answer, and nobody asks them now.
+    Unanswered,
     /// What a later job's providers have just said.
     Ran(&'a Hints),
 }
@@ -550,6 +556,7 @@ fn symbols_named(
         waiting,
         unlisted,
         heard,
+        ..
     } = ask_providers(
         registry,
         root,
@@ -580,6 +587,9 @@ struct Heard {
     waiting: Vec<Arc<dyn Provider>>,
     /// How many more some providers counted than they listed.
     unlisted: HashMap<&'static str, usize>,
+    /// Whether a provider whose answer comes later was asked, and its job
+    /// has ended without one: it was cancelled, or the provider failed.
+    unanswered: bool,
     /// What those that answered later said, now or for the same query
     /// before.
     heard: Option<Hints>,
@@ -603,10 +613,11 @@ fn ask_providers(
     let providers = slot::<Providers>(registry);
     let replies = providers.ask(&sight, root, query, !has_loop);
     let kept = match later {
-        Later::Take => providers.take(root, query),
+        Later::Take | Later::Unanswered => providers.take(root, query),
         Later::Ran(hints) => Some(hints.clone()),
     };
     let mut waiting = Vec::new();
+    let mut unanswered = false;
     let mut unlisted = HashMap::new();
     let mut texts = Texts::new(root, sight);
     let open = slot::<Open>(registry);
@@ -624,10 +635,11 @@ fn ask_providers(
                         .find(|(source, ..)| *source == provider.name())
                         .map(|(_, hints, more)| (hints.clone(), *more))
                 });
+                unanswered |= given.is_none() && !matches!(later, Later::Take);
                 match (given, later) {
                     (Some(given), _) => given,
                     (None, Later::Ran(_)) => (Vec::new(), 0),
-                    (None, Later::Take) => {
+                    (None, Later::Take | Later::Unanswered) => {
                         waiting.push(provider);
                         continue;
                     }
@@ -652,6 +664,7 @@ fn ask_providers(
         texts,
         waiting,
         unlisted,
+        unanswered,
         heard: kept,
     }
 }
@@ -1705,6 +1718,21 @@ mod tests {
         open.set_sight(windows_sight());
         let last = trees.root("two");
         assert_eq!(root_here(&open, Some(1), Some(&last)), last);
+    }
+
+    #[test]
+    fn a_line_on_another_server_takes_the_project_of_the_list() {
+        let trees = Trees::new("other-server-made-for");
+        let mut open = Open::default();
+        open.set_sight(windows_sight());
+        let entry = Entry {
+            text: "evil".to_owned(),
+            target: Some("//evil/share/a.rs:1".to_owned()),
+        };
+        let list = results_document("results:test".to_owned(), &[entry]);
+        open.jump_derived_for(list, &trees.root("one"));
+        let last = trees.root("two");
+        assert_eq!(root_here(&open, Some(1), Some(&last)), trees.root("one"));
     }
 
     /// The reader named the files of the command line. To Windows
