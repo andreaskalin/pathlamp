@@ -562,8 +562,7 @@ You see the source, as it is written, where there is no picture:
 A formula that is drawn is selected and copied as a whole, as a diagram is:
 what you copy is its TeX, with the marks around it. The selection and the
 column cursor are seen at its left and right edge. The line the cursor is on
-is marked there too if the theme marks it with a background; in a theme that
-only makes it bold, the status line says where you are.
+is not marked at a formula; the status line says where you are.
 
 If you change the colours of your terminal while pathlamp runs, the formulas
 keep the colour they had until you suspend with `ctrl-z` and come back with `fg`.
