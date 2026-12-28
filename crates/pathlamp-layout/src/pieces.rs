@@ -518,7 +518,7 @@ fn build_piece<'a>(
 /// the lines of those pieces only, as the full layout has them. With
 /// `previous`, a layout this function made of the pieces
 /// `previous.1` from the same document text, width, options and glyph
-/// set, the pieces of both ranges are reused from it, by their block
+/// set, the pieces of both ranges are moved out of it, by their block
 /// and their row or their bytes, and only the others are laid out.
 pub fn layout_pieces(
     document: &Document,
@@ -530,10 +530,10 @@ pub fn layout_pieces(
     previous: Option<(Layout, Range<usize>)>,
 ) -> Layout {
     pieces.assert_made_for(width, options, glyphs);
-    let (previous, kept) = previous.map_or((None, 0..0), |(layout, kept)| (Some(layout), kept));
-    let reusable = previous.as_ref().map_or_else(HashMap::new, |prev| {
-        lines_by_piece(document, pieces, prev, kept.clone())
-    });
+    let (mut previous, kept) = previous.unwrap_or_default();
+    let reusable = lines_by_piece(document, pieces, &previous, kept.clone());
+    let units_before = previous.map.into_lines();
+    let mut lines_before = previous.lines.into_iter().zip(units_before).enumerate();
     let mut layout = Layout::default();
     let mut units = Vec::new();
     for (index, piece) in pieces_of(document, pieces, range) {
@@ -545,22 +545,22 @@ pub fn layout_pieces(
                 layout.tables.push(entry.clone());
             }
         }
-        if kept.contains(&index)
-            && let Some(prev) = &previous
-        {
-            let block = &document.blocks[piece.block].id;
-            for &i in reusable.get(&index).into_iter().flatten() {
-                layout.lines.push(prev.lines[i].clone());
-                units.push(prev.map.line(i).to_vec());
+        if kept.contains(&index) {
+            // Both layouts have the pieces in order, so what is passed over
+            // here belongs to no later piece.
+            let own = reusable.get(&index).cloned().unwrap_or_default();
+            let from_own = lines_before.by_ref().skip_while(|(i, _)| *i < own.start);
+            for (_, (line, line_units)) in from_own.take(own.len()) {
+                layout.lines.push(line);
+                units.push(line_units);
             }
             if cut.is_none() {
+                let block = &document.blocks[piece.block].id;
                 let own = |id: &str| top_level(id) == block;
-                layout
-                    .tables
-                    .extend(prev.tables.iter().filter(|t| own(&t.block)).cloned());
-                layout
-                    .code_blocks
-                    .extend(prev.code_blocks.iter().filter(|c| own(&c.block)).cloned());
+                let tables = previous.tables.extract_if(.., |t| own(&t.block));
+                layout.tables.extend(tables);
+                let code_blocks = previous.code_blocks.extract_if(.., |c| own(&c.block));
+                layout.code_blocks.extend(code_blocks);
             }
             continue;
         }
@@ -582,22 +582,25 @@ pub fn layout_pieces(
 
 /// The lines of `previous`, a layout of the pieces `kept`, by the index
 /// of the piece they belong to: their top-level block, and the piece of
-/// it that has them.
+/// it that has them. The lines of a piece follow one another, since a
+/// layout is made a piece at a time, so a range has them all.
 fn lines_by_piece(
     document: &Document,
     pieces: &Pieces,
     previous: &Layout,
     kept: Range<usize>,
-) -> HashMap<usize, Vec<usize>> {
+) -> HashMap<usize, Range<usize>> {
     let blocks: HashMap<&str, usize> = pieces_of(document, pieces, kept)
         .map(|(_, piece)| (document.blocks[piece.block].id.as_str(), piece.block))
         .collect();
-    let mut out: HashMap<usize, Vec<usize>> = HashMap::new();
+    let mut out: HashMap<usize, Range<usize>> = HashMap::new();
     for (i, line) in previous.lines.iter().enumerate() {
         if let Some(&block) = blocks.get(top_level(&line.block)) {
             let k = pieces.cut(block).map_or(0, |cut| cut.of_line(line));
             let piece = pieces.of_block(block).start + k;
-            out.entry(piece).or_default().push(i);
+            let own = out.entry(piece).or_insert(i..i);
+            debug_assert_eq!(own.end, i, "a line apart from the others of piece {piece}");
+            own.end = i + 1;
         }
     }
     out
@@ -664,11 +667,7 @@ pub fn measure_laid_out(
     let lines = lines_by_piece(document, pieces, layout, range.clone());
     pieces_of(document, pieces, range)
         .map(|(index, piece)| {
-            // A piece's lines follow one another.
-            let own = lines.get(&index).and_then(|own| {
-                let (first, last) = (own.first()?, own.last()?);
-                Some(&layout.lines[*first..=*last])
-            });
+            let own = lines.get(&index).map(|own| &layout.lines[own.clone()]);
             let mut measured = summarise(own.unwrap_or_default(), options);
             if !piece.first {
                 measured.first_text = None;
