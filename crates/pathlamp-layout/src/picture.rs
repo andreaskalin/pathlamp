@@ -9,7 +9,8 @@
 //! line from any other is its [`picture`](crate::Line::picture), not its text.
 //! The source of every row is all that the picture is of, its marks included, and the
 //! row's one unit maps to it, the blank columns too: no cell of a picture is
-//! from one character of the source.
+//! from one character of the source. The first row of a formula that begins its
+//! paragraph has the source before it there as well, which its unit has not.
 
 use crate::builder::Builder;
 use crate::map::Unit;
@@ -27,21 +28,37 @@ pub(crate) fn lay_out(b: &mut Builder<'_>, block: &Block, size: PictureSize) {
         BlockKind::Code { .. } => "code.block",
         _ => "text",
     };
-    rows(b, &block.id.as_str().into(), block.source, class, size);
+    let start = block.source.start.offset;
+    rows(
+        b,
+        &block.id.as_str().into(),
+        block.source,
+        start,
+        class,
+        size,
+    );
 }
 
 /// Lays the formula `of` in a paragraph, whose source is `source`, out as the
-/// room of a picture of `size`.
+/// room of a picture of `size`. The source of its first row starts at `start`.
 pub(crate) fn lay_out_formula(
     b: &mut Builder<'_>,
     of: &DrawnId,
     source: SourceRange,
+    start: usize,
     size: PictureSize,
 ) {
-    rows(b, of, source, "math.block", size);
+    rows(b, of, source, start, "math.block", size);
 }
 
-fn rows(b: &mut Builder<'_>, of: &DrawnId, source: SourceRange, class: &str, size: PictureSize) {
+fn rows(
+    b: &mut Builder<'_>,
+    of: &DrawnId,
+    source: SourceRange,
+    first: usize,
+    class: &str,
+    size: PictureSize,
+) {
     let (start, end) = (source.start.offset, source.end.offset);
     let cells = usize::from(size.cols) + EDGES;
     for row in 0..usize::from(size.rows) {
@@ -52,7 +69,8 @@ fn rows(b: &mut Builder<'_>, of: &DrawnId, source: SourceRange, class: &str, siz
             style: None,
         };
         let unit = Unit::single(0, cells, Some(start..end));
-        b.picture_line(of, row, blanks, unit, (start, end));
+        let from = if row == 0 { first } else { start };
+        b.picture_line(of, row, blanks, unit, (from, end));
     }
 }
 

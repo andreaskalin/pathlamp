@@ -6,7 +6,9 @@
 //! their first visible run appears; a link wrapped over several lines
 //! is one link. Focus stops at the last (or first) visible link, it
 //! does not wrap, and it is cleared when the document changes or is
-//! laid out again.
+//! laid out again. A link beside the screen, in a table or a line wider than
+//! it, is a candidate too: when it gets the focus and no cell of it is drawn,
+//! the view scrolls sideways to it, and that scroll keeps the focus.
 //!
 //! An entry of a list is its whole row, also when the line it shows is
 //! empty, or of characters that take no column: the first text column of
@@ -115,10 +117,12 @@ pub(crate) fn visible_links(view: &DocView, rows: usize) -> Vec<(&str, usize)> {
 
 /// Moves the focus one visible link on, or back. Without a focus on a
 /// visible link, `next` takes the first and `prev` the last; at the
-/// end nothing moves. Puts the cursor on the link's line.
-pub(crate) fn move_focus(view: &mut DocView, direction: Direction, rows: usize) {
-    let links = visible_links(view, rows);
-    let current = view
+/// end the same link is taken again. Puts the cursor on the link's line, and
+/// scrolls sideways to a link of which nothing is drawn.
+pub(crate) fn move_focus(view: &mut ViewState, direction: Direction, rows: usize) {
+    let shown = view.active_mut();
+    let links = visible_links(shown, rows);
+    let current = shown
         .focus
         .as_deref()
         .and_then(|focus| links.iter().position(|(id, _)| *id == focus));
@@ -130,9 +134,38 @@ pub(crate) fn move_focus(view: &mut DocView, direction: Direction, rows: usize) 
     };
     if let Some(&(id, line)) = target {
         let id = id.to_owned();
-        view.focus = Some(id);
-        view.cursor = line;
+        shown.focus = Some(id.clone());
+        shown.cursor = line;
+        if !is_drawn(view, &id) {
+            show_link(view, id, rows);
+        }
     }
+}
+
+/// Scrolls the active view sideways to the focused link `id`, which has no
+/// cell on its `rows` rows, as to a hit that is not seen ([`Columns`]), and
+/// keeps it focused.
+///
+/// [`Columns`]: crate::far_hit::Columns
+fn show_link(view: &mut ViewState, id: String, rows: usize) {
+    let shown = view.active();
+    let (scroll, chopped) = (shown.hscroll, shown.chops());
+    let mut on_screen = shown.top..shown.top.saturating_add(rows);
+    let Some(columns) = on_screen.find_map(|index| shown.columns_of_link(&id, index)) else {
+        return;
+    };
+    view.scroll_sideways(columns.scroll_to(scroll));
+    let shown = view.active_mut();
+    if shown.chops() != chopped {
+        // The lines wrap again at the left edge: the cursor may be on
+        // another row of the entry than the one the link starts on.
+        let mut held = 0..shown.layout.lines.len();
+        if let Some(row) = held.find(|&index| shown.links_on(index).any(|on| on == id)) {
+            shown.reveal_at(shown.global_top(), shown.base + row, rows, 0);
+        }
+    }
+    // A new layout ended the focus.
+    shown.focus = Some(id);
 }
 
 /// `view.follow` without a focused link in a directory document: reports

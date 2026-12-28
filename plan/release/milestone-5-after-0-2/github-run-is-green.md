@@ -1,0 +1,42 @@
+# The full run on GitHub is green again
+
+As a maintainer
+I want every job of the run on GitHub to pass on `main`
+so that a red job means a new fault.
+
+## Refinement
+
+* **Found 2026-12-28** by run 52260608918, the first of `main` (b895345a) since 1,157 commits. `windows`, `linux-arm64`, `linux-no-tree-sitter`, `rust-version`, `multiplexer-smoke` and
+  `publish-check` passed. The others, and what is known:
+  * `linux-musl` could not link `crates/pathlamp/tests/document_exchanged.rs`: musl's library has no `renameat2`. Mended by the number of the call. All other test programs link (built here
+    for musl without the C grammars).
+  * `linux-glibc` and `macos-arm64` were cut off at their limit of 75 minutes, near the end. The release branch had 120 for Linux already. 120 for every job with the full suite, 180 for the Intel Mac as now.
+  * `linux-glibc`: `guard_directories_with_a_small_file_each_are_answered` (`crates/pathlamp-fs/tests/editorconfig_hostile.rs`) took 1.99 s where 1.97 is the most. To find out: whether it is
+    counted in time on the processor, as the others were made to be.
+  * `macos-arm64`: `q_ends_the_viewer_and_the_pipe_of_a_command_that_never_ends` (`typed_pipes_viewer.rs`): the command did not end in time after the viewer had. In question whether something still held the pipe.
+  * `macos-arm64`: in `stuck_terminal.rs` the four `…_waits_for_a_frame_that_a_slow_terminal_takes`: 60 s were not enough for one frame of 500 by 300 at 2,048 bytes each 100 ms. That a terminal which takes nothing is
+    left within 3 s, and that one of 960 bytes a second is waited for, passed. Either the Mac gives less at each read than the test asks for, or the viewer waits for ever: to be told apart before anything is changed.
+* **Causes, 2026-12-28:**
+  * The slow terminal: a fault of the harness, not of the viewer. After 60 s about 145 of the 300 rows of the frame had arrived in all four, some 120 bytes for each read: macOS gives that little at a time, and the harness
+    paused after each read, not after the 2,048 bytes asked for. Mended with a red test (`pathlamp-ptytest`).
+  * The 1,500 directories: counted in time of the processor already; 0.47 s here. The system opens a file along a path of up to 1,500 names in each, which costs four times as much in the container there. A directory may
+    now cost 2.5 ms, and not 0.6.
+  * The command that never ends: not known. The test is of 2026-12-27 and had never run on a Mac. bash 3.2, which macOS has, ends the command here after 3 rounds as bash 5 does. The test now says whether the command went on
+    (something holds the pipe) or stood still (it was ended, or held up).
+* **The Intel Mac**, whose job ended after 174 of its 180 minutes (now 240), failed in the same five and in three more:
+  * The command that never ends went on there too: a difference of macOS, not chance.
+  * `a_drag_over_any_of_its_cells_takes_it_whole`: `cell_of` of the tests found "Of" in the name of the temporary directory, in the breadcrumbs. They are now looked at last.
+  * `the_change_marks_end_at_a_pipe_in_the_place_of_gitattributes_and_rest`: `git status` reads a file, and so its attributes, only when it is as young as the index or its time has changed. On a slow machine neither was so. The
+    test now changes the time.
+  * `sigterm_ends_a_viewer_that_was_continued_while_its_terminal_takes_nothing`: the terminal was given back, but the viewer had not ended after 3 s, of which it waits 1.5. The test now allows 8.
+* No limit is raised to hide a wait that should not be there: first what happens, then the mend.
+
+## Acceptance criteria
+
+- [ ] Each failure above has its cause written here, and a mend or a reason.
+- [ ] A run on GitHub of `main` with every job green.
+
+## Execution notes
+
+* **Crates:** pathlamp, pathlamp-fs, xtask; `.github/workflows/ci.yml`. A fault of the viewer, if there is one, gets a red test first.
+* **Points:** 3. **Model:** opus.

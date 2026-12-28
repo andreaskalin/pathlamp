@@ -1255,10 +1255,25 @@ impl DocView {
         self.locate_for(line, Shown::AtTop)
     }
 
-    /// [`Self::locate`] for a view that is scrolled just as far as shows the
-    /// line ([`Self::reveal_at`]).
+    /// The global layout line of source line `line`, which is named by its
+    /// number: the one that shows it ([`Self::locate`]), or, when it is blank
+    /// and has no row, the one that a jump to it gives
+    /// ([`Self::locate_from`]).
+    pub(crate) fn locate_named(&mut self, line: usize) -> usize {
+        self.locate_named_for(line, Shown::AtTop)
+    }
+
+    /// [`Self::locate_named`] for a view that is scrolled just as far as shows
+    /// the line ([`Self::reveal_at`]).
     pub(crate) fn locate_revealed(&mut self, line: usize) -> usize {
-        self.locate_for(line, Shown::Revealed)
+        self.locate_named_for(line, Shown::Revealed)
+    }
+
+    fn locate_named_for(&mut self, line: usize, shown: Shown) -> usize {
+        let row = self.locate_for(line, shown);
+        let at = row - self.base;
+        let beside = self.lines().is_some_and(|l| l.is_beside_blank(at, line));
+        if beside { self.locate_from(line) } else { row }
     }
 
     fn locate_for(&mut self, line: usize, shown: Shown) -> usize {
@@ -1600,16 +1615,17 @@ impl DocView {
 }
 
 /// The rows of the drawing that line `at` of `layout` is one of: the room of
-/// a picture, or the rows of a diagram, each of which shows the whole code of
-/// the block. `None` for any other line.
+/// a picture, whose first row may have source before the picture's as well, or
+/// the rows of a diagram, each of which shows the whole code of the block.
+/// `None` for any other line.
 pub(crate) fn drawing_rows(layout: &Layout, at: usize) -> Option<Range<usize>> {
     let row = layout.lines.get(at)?;
     fn picture(line: &Line) -> Option<&DrawnId> {
         line.picture.as_ref().map(|picture| &picture.of)
     }
-    let of_it = |line: &&Line| {
-        let same = line.block == row.block && line.source == row.source;
-        same && picture(line) == picture(row)
+    let of_it = |line: &&Line| match (picture(line), picture(row)) {
+        (None, None) => line.block == row.block && line.source == row.source,
+        (of, here) => of == here,
     };
     let above = layout.lines[..at].iter().rev().take_while(of_it).count();
     let rest = layout.lines[at..].iter().take_while(of_it).count();
@@ -2138,6 +2154,32 @@ mod tests {
         assert_eq!(row_from("doc.md", &text, 161), "Paragraph 80.");
         assert_eq!(row_from("doc.md", &text, 1000), "Paragraph 80.");
         assert_eq!(row_from("doc.txt", "one\ntwo\n\n", 4), "");
+    }
+
+    /// The next text may be far below the pieces that the line is looked for
+    /// in: link definitions have no row. A definition itself is not blank.
+    #[test]
+    fn only_a_blank_line_named_by_its_number_has_the_row_after_it() {
+        let definitions = "[l]: x.md\n".repeat(300);
+        let above = paragraphs("Paragraph 1.");
+        let text = format!("{above}\n\n{definitions}\n{above}");
+        let blank = above.lines().count() + 2;
+        let (_dir, path) = file("doc.md", &text);
+        let size = Size {
+            width: 40,
+            height: 12,
+        };
+        let mut session = shown_at(&path, size, false);
+        let area = view(&mut session).area_mut();
+        let (before, after) = (area.locate(blank), area.locate_from(blank));
+        assert!(before < after, "the premise");
+        for from in [0, before, after + 100] {
+            area.place(from, from);
+            assert_eq!(area.locate_named(blank), after, "from {from}");
+            area.place(from, from);
+            assert_eq!(area.locate_revealed(blank), after, "from {from}");
+            assert_eq!(area.locate_named(blank + 1), area.locate(blank + 1));
+        }
     }
 
     /// The rule under a header has no text.

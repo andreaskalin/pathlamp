@@ -19,11 +19,14 @@ so that a line number means one thing.
 
 ## Acceptance criteria
 
-- [ ] `view.goto target=line`, `view.cursor line=` with and without `col`, and `nav.goto` give one row for each blank line of a markdown
+- [x] `view.goto target=line`, `view.cursor line=` with and without `col`, and `nav.goto` give one row for each blank line of a markdown
       file and a table; with and without the cursor mode (property).
-- [ ] What goes by the row that holds a line is as before.
+- [x] What goes by the row that holds a line is as before.
 
 ## Execution notes
 
 * **Crates:** pathlamp-tui. **Split roles** (P100). After blank-last-line-after-reload.
 * **Points:** 1. **Model:** sonnet (writer), opus (implementer).
+
+**Verified 2026-12-28:** 6 red tests proven, one of them the property. One rule, `locate_named` in `window.rs`, for `view.goto target=line` and `view.cursor`; a percentage and the switch between source and rendered use `locate` as before. The property found one
+more fault, mended: from a link definition the cursor could be on the row already, and the session was not told. Full `ci` of the two joined (12d750c5): passed, 13,752 tests.

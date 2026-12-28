@@ -72,22 +72,23 @@ pub(crate) fn scrolled_before(
     typed.or(Some(shown.hscroll)).filter(|_| same)
 }
 
-/// The columns of a line that a hit is in, and those that the view has for it.
+/// The columns of a line that a hit, or a link that `tab` goes to, is in, and
+/// those that the view has for it.
 #[derive(Debug, Clone, PartialEq, Eq)]
-struct Columns {
-    hit: Range<usize>,
+pub(crate) struct Columns {
+    pub(crate) hit: Range<usize>,
     /// The columns of its first character.
-    first: usize,
+    pub(crate) first: usize,
     /// The columns at the start of the line that stay when it scrolls.
-    frozen: usize,
+    pub(crate) frozen: usize,
     /// All columns that show the line, the frozen ones too.
-    avail: usize,
+    pub(crate) avail: usize,
 }
 
 impl Columns {
     /// The sideways scroll that shows the hit, from `scroll`: that one when
     /// all of it is seen, or the start of one that is wider than the screen.
-    fn scroll_to(&self, scroll: usize) -> usize {
+    pub(crate) fn scroll_to(&self, scroll: usize) -> usize {
         let room = self.avail.saturating_sub(self.frozen);
         // What is in the frozen columns is seen.
         let start = self.hit.start.max(self.frozen);

@@ -258,8 +258,18 @@ fn part() -> impl Strategy<Value = String> {
     let formula = formula.prop_filter_map("not in this container", |(context, formula)| {
         inside(&CONTEXTS[context], FORMULAS[formula])
     });
+    // What is written right before the formula that a paragraph begins with.
+    let after = prop::sample::select(vec![
+        "[a]: b\n$$x$$\nc\n",
+        "[a]: b\n[c]: d\n$$x$$\n$$y$$\n",
+        "> [a]:\n>   b\n> $$x$$\n",
+        "- [ ]\n  $$x$$\n  c\n",
+        "- a\n  - [x]\n    $$x$$\n    $$y$$\n",
+        "- [a]: b\n  [ ]\n  $$x$$\n",
+    ]);
     prop_oneof![
         1 => plain.prop_map(str::to_owned),
+        1 => after.prop_map(str::to_owned),
         1 => prop::sample::select(FORMULAS.to_vec()).prop_map(str::to_owned),
         2 => formula,
         3 => among,
