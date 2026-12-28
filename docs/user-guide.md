@@ -556,8 +556,8 @@ would be too small to read, and stays its source.
 You see the source, as it is written, where there is no picture:
 
 - in tmux, GNU screen and a terminal without that protocol;
-- of a formula within a line of text that is too high for one row, or wider
-  than the text or its column of a table;
+- of a formula within a line of text that is too high for one row, or, outside
+  a table, wider than the text;
 - of one with a command that is not known or an error in it, and one far
   wider than the window; one that is a little too wide is made smaller;
 - while a search has led into it, until you clear the search with `esc`;
