@@ -123,8 +123,9 @@ struct Spot {
     /// The layout line, counted over the whole document.
     index: usize,
     unit: LineUnit,
-    /// The character drawn in the place's first cell.
-    shown: char,
+    /// The character drawn in the place's first cell; `None` for a picture
+    /// within the line.
+    shown: Option<char>,
 }
 
 /// What a character is to the word motions.
@@ -135,7 +136,11 @@ enum Kind {
     Other,
 }
 
-fn kind(c: char) -> Kind {
+/// A picture is a word, or a part of the one it is in.
+fn kind(shown: Option<char>) -> Kind {
+    let Some(c) = shown else {
+        return Kind::Word;
+    };
     if c.is_whitespace() {
         Kind::Space
     } else if is_word_char(c) {
@@ -161,7 +166,8 @@ fn spots_of(line: &Line, places: impl Iterator<Item = LineUnit>, index: usize) -
     places
         .filter_map(|unit| {
             let (_, cluster) = drawn.find(|&(at, _)| at == unit.col)?;
-            let shown = cluster.chars().next()?;
+            let is_picture = line.inline.iter().any(|picture| picture.col == unit.col);
+            let shown = cluster.chars().next().filter(|_| !is_picture);
             Some(Spot { index, unit, shown })
         })
         .collect()
@@ -513,7 +519,7 @@ impl<'a> Walk<'a> {
         let mut left = steps.count.checked_sub(1)?;
         loop {
             let to = self.along(steps.forward)?;
-            if to.shown == c {
+            if to.shown == Some(c) {
                 match left.checked_sub(1) {
                     Some(fewer) => left = fewer,
                     None => return Some((to, from)),

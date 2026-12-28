@@ -72,6 +72,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 
+use crate::inline_pictures::column_at;
 use crate::line_source::table_row_lines;
 use crate::mouse::markup_only;
 use crate::style::{cell_style, overlaid, theme_style};
@@ -257,8 +258,9 @@ impl DocView {
         )
     }
 
-    /// The display column of the place that shows `offset`; 0 when no
-    /// place does (the start of a line that draws nothing). An offset
+    /// The display column of the place that shows `offset`, or of the picture
+    /// within a line that stands for it; 0 when neither
+    /// does (the start of a line that draws nothing). An offset
     /// the window does not hold, where the cursor line was scrolled away
     /// from it, is looked up in its block laid out alone.
     fn sticky(&self, offset: usize) -> usize {
@@ -268,6 +270,7 @@ impl DocView {
             places
                 .find(|unit| unit.offset == offset)
                 .map(|unit| unit.col)
+                .or_else(|| column_at(layout, offset))
         };
         let found = if self.holds_offset(offset) {
             col(&self.layout, 0..0)
