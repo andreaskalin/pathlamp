@@ -31,6 +31,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use pathlamp_core::{Document, Drawable};
 use pathlamp_layout::{BlockId, Drawing, Drawings, DrawnId};
 
+use crate::opened::Opened;
 use crate::view::{DocView, ViewState};
 use crate::window::{Kept, changes};
 
@@ -49,7 +50,8 @@ pub(crate) struct Waiting {
     /// Those of the open blocks, as the layout has them.
     open: BTreeSet<DrawnId>,
     /// Whether a top-level block of the document has more than [`FEW`] formulas,
-    /// for those that were asked about.
+    /// for those that were asked about. Another text begins with none
+    /// ([`DocView::take_drawings`]).
     long: HashMap<BlockId, bool>,
     /// Whether the text was laid out for another width, for which no drawing is
     /// known yet: those that are known next are laid out.
@@ -68,6 +70,13 @@ impl Waiting {
     /// Whether some wait in the top-level block of `id`.
     pub(crate) fn has_beside(&self, id: &DrawnId) -> bool {
         self.blocks.contains_key(top(id))
+    }
+
+    /// Whether some wait beside a formula that the layout has open and that is
+    /// not among the `opened` any more: they come when it is drawn again.
+    pub(crate) fn has_beside_closed(&self, opened: &Opened) -> bool {
+        let mut open = self.open.iter();
+        !self.blocks.is_empty() && open.any(|id| !opened.has(id) && self.has_beside(id))
     }
 
     /// Tells the rows there are now from those before some that waited were laid
@@ -196,8 +205,6 @@ impl DocView {
     /// Has all that wait laid out, before all of the text is.
     pub(crate) fn bring_all(&mut self) {
         self.bring_for_text(|_| true);
-        // The text may be another.
-        self.waiting.long.clear();
     }
 
     /// Has those laid out that wait in the top-level blocks that `new`, the
@@ -472,13 +479,32 @@ mod tests {
             .collect()
     }
 
-    /// How many are laid out, and how many wait.
+    /// The lines of the text at the top of the screen and at the cursor, and
+    /// whether that is on a character.
+    fn place_of(session: &mut Session) -> (usize, Option<usize>, bool) {
+        let area = view_state(session).area();
+        let top = area.layout.lines[area.top].source.start.line;
+        (top, area.cursor_source_line(), area.column.is_some())
+    }
+
+    /// How many are laid out, and how many wait. Each that is known is one of
+    /// these or of an open block, and of one only.
     fn count(session: &mut Session) -> (usize, usize) {
         let area = view_state(session).area();
+        let (known, laid_out) = (&area.drawings, &area.options.drawings);
+        let is_known = |id: &&DrawnId| known.contains_key(*id);
+        let open: BTreeSet<&DrawnId> = area.opened.ids().filter(is_known).collect();
+        assert_eq!(area.waiting.open.iter().collect::<BTreeSet<_>>(), open);
+        for (block, ids) in &area.waiting.blocks {
+            assert!(!ids.is_empty(), "{block}");
+            for id in ids {
+                assert!(top(id) == block && is_known(&id), "{id:?}");
+                assert!(!laid_out.contains_key(id) && !open.contains(id), "{id:?}");
+            }
+        }
         let waiting = area.waiting.blocks.values().map(BTreeSet::len).sum();
-        let open = area.waiting.open.len();
-        let laid_out = area.options.drawings.len();
-        assert_eq!(laid_out + waiting + open, area.drawings.len());
+        let laid_out = laid_out.len();
+        assert_eq!(laid_out + waiting + open.len(), known.len());
         (laid_out, waiting)
     }
 
@@ -597,6 +623,75 @@ mod tests {
         }
     }
 
+    /// The letters before led far away: the view stands where the search began
+    /// before the formulas above that come, though the row of that is known.
+    #[test]
+    fn a_search_goes_back_to_where_it_began_and_brings_formulas_above() {
+        let mut session = shown(&format!(
+            "{}\n{}far away\n",
+            lines(0..400),
+            "w\n\n".repeat(60)
+        ));
+        let place = json!({"target": "line", "value": 301});
+        run(&mut session, "view.goto", place);
+        let known = pictures(&mut session, |n| n >= 290);
+        view_state(&mut session).show_drawings(known, true);
+        let known = pictures(&mut session, |n| !(100..290).contains(&n));
+        view_state(&mut session).show_drawings(known, true);
+        let (began, ..) = place_of(&mut session);
+        let find = json!({"pattern": "far", "mode": "plain"});
+        run(&mut session, "search.start", find);
+        assert_ne!(place_of(&mut session).0, began, "the premise");
+        assert_eq!(count(&mut session).1, 100, "the premise");
+        let find = json!({ "pattern": format!("x_{{{}}}", began + 2) });
+        run(&mut session, "search.update", find);
+        assert_eq!(
+            (count(&mut session).1, place_of(&mut session).0),
+            (0, began)
+        );
+    }
+
+    /// The formula that is left is drawn again, and all that wait above it in its
+    /// block come with it.
+    #[test]
+    fn a_search_that_goes_on_in_another_block_keeps_the_screen() {
+        let text = format!(
+            "{}\n{}\ntail\n\n{}",
+            lines(0..400),
+            lines(400..404),
+            "w\n\n".repeat(40)
+        );
+        let ends = ["search.accept", "search.abort"];
+        let ways = ["x_{402}", "tail", "none", "x_{399}"].map(|to| ends.map(|end| (to, end)));
+        for (to, end) in ways.into_iter().flatten() {
+            for column in [false, true] {
+                let places = [false, true].map(|waits| {
+                    let mut session = shown(&text);
+                    let place = json!({"target": "line", "value": 399});
+                    run(&mut session, "view.goto", place);
+                    run(&mut session, "view.column", json!({ "enabled": column }));
+                    let known = pictures(&mut session, |n| n >= 290);
+                    view_state(&mut session).show_drawings(known, waits);
+                    let find = json!({"pattern": "x_{398}", "mode": "plain"});
+                    run(&mut session, "search.start", find);
+                    let known = pictures(&mut session, |n| !(100..290).contains(&n));
+                    view_state(&mut session).show_drawings(known.clone(), waits);
+                    let many = if waits { 100 } else { 0 };
+                    assert_eq!(count(&mut session).1, many, "the premise");
+                    let mut places = vec![place_of(&mut session)];
+                    run(&mut session, "search.update", json!({ "pattern": to }));
+                    places.push(place_of(&mut session));
+                    view_state(&mut session).show_drawings(known, waits);
+                    places.push(place_of(&mut session));
+                    run(&mut session, end, json!({}));
+                    places.push(place_of(&mut session));
+                    places
+                });
+                assert_eq!(places[1], places[0], "{to} {end} {column}");
+            }
+        }
+    }
+
     /// And those of no other block, whose rows stay.
     #[test]
     fn those_come_whose_block_has_other_links() {
@@ -619,11 +714,32 @@ mod tests {
         assert!(area.options.drawings.keys().all(|id| id.block == "b2"));
     }
 
+    /// Only the block with the link is laid out, so its formulas come and those
+    /// of the other wait on.
+    #[test]
+    fn those_come_whose_block_gets_a_link() {
+        let (above, first) = ("a\\\n".repeat(30), lines(0..210));
+        let second = lines(210..420);
+        let mut session = shown(&format!("{above}{first}[a](b.md)\n\n{second}"));
+        // The view has the document from before the link was woven in.
+        let area = view_state(&mut session).area_mut();
+        let mut old = Document::clone(&area.document_shown().unwrap());
+        old.blocks[0].spans.pop();
+        area.shown = Some(std::sync::Arc::new(old));
+        let known = pictures(&mut session, |n| n % 210 < 100);
+        view_state(&mut session).show_drawings(known, true);
+        assert_eq!(count(&mut session), (0, 200), "the premise");
+        crate::view::reweave(&mut session);
+        assert_eq!(count(&mut session), (100, 100));
+    }
+
     #[derive(Debug, Clone)]
     enum Step {
         Run(&'static str, Value),
         /// These formulas have a picture too.
         Known(Range<usize>),
+        /// These have none any more.
+        Gone(Range<usize>),
     }
 
     fn any_step() -> impl Strategy<Value = Step> {
@@ -638,6 +754,7 @@ mod tests {
         let plain = |method: &'static str| Just(Step::Run(method, json!({})));
         prop_oneof![
             4 => (0..400usize, 1..150usize).prop_map(|(from, count)| Step::Known(from..from + count)),
+            1 => (0..400usize, 1..150usize).prop_map(|(from, count)| Step::Gone(from..from + count)),
             2 => (1..400usize).prop_map(|line| {
                 Step::Run("view.goto", json!({"target": "line", "value": line}))
             }),
@@ -680,19 +797,21 @@ mod tests {
             let mut sessions = [shown(&text), shown(&text)];
             let mut have = std::collections::HashSet::new();
             for step in &steps {
-                if let Step::Known(numbers) = step {
-                    have.extend(numbers.clone());
+                match step {
+                    Step::Known(numbers) => have.extend(numbers.clone()),
+                    Step::Gone(numbers) => have.retain(|n| !numbers.contains(n)),
+                    Step::Run(..) => {}
                 }
                 let mut places = Vec::new();
                 for (session, waits) in sessions.iter_mut().zip([true, false]) {
                     if let Step::Run(method, params) = step {
                         run(session, method, params.clone());
+                        count(session);
                     }
                     let known = pictures(session, |n| have.contains(&n));
                     view_state(session).show_drawings(known, waits);
                     count(session);
-                    let area = view_state(session).area();
-                    let top = area.layout.lines[area.top].source.start.line; places.push((top, area.cursor_source_line(), area.column.is_some()));
+                    places.push(place_of(session));
                 }
                 prop_assert_eq!(&places[0], &places[1], "after {:?}", step);
             }
