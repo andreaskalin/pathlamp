@@ -264,12 +264,15 @@ fn code_shown(source: &str, rendered: &str) -> Range<usize> {
     let (ticks, rest) = source.split_at(content);
     match rest.strip_suffix(ticks) {
         Some(shown) => {
-            let is_stripped = is_stripped(shown, rendered);
-            let stripped = blank(shown).filter(|_| is_stripped).unwrap_or(0);
+            if !is_stripped(shown, rendered) {
+                return content..content + shown.len();
+            }
             // Without a blank at its end the last line is a hidden prefix.
-            let blank_end = shown.ends_with(is_blank);
-            let end = content + shown.len() - usize::from(blank_end && is_stripped);
-            content + stripped..end
+            let last = match shown.as_bytes() {
+                [.., b'\r', b'\n'] => 2,
+                _ => usize::from(shown.ends_with(is_blank)),
+            };
+            content + blank(shown).unwrap_or(0)..content + shown.len() - last
         }
         // The parser's range can end too early, before a table.
         None if rendered.starts_with(' ') => content..source.len(),
