@@ -8,7 +8,9 @@
 use resvg::tiny_skia::{Pixmap, Transform};
 use resvg::usvg::{ImageHrefResolver, Options, Resolvers, Tree};
 
-use crate::{Bitmap, FormulaSvg, Ink, MAX_BITMAP_SIDE, NotDrawn, PictureLook, forced, net};
+use crate::{
+    Bitmap, CellPixels, FormulaSvg, Ink, MAX_BITMAP_SIDE, NotDrawn, PictureLook, forced, net,
+};
 
 /// The part of a cell's height that an em is.
 const EM: f64 = 0.94;
@@ -19,12 +21,29 @@ const EM_PIXELS: (f64, f64) = (8.0, 64.0);
 /// The part of its size that a formula is made smaller to at the least.
 const SMALLEST: f64 = 0.5;
 
+/// The same within a line of text. `E = mc^2` was easy to read so in cells of
+/// 9 by 17 pixels; a fraction, which would be smaller, was not.
+const SMALLEST_IN_LINE: f64 = 0.7;
+
+/// The part of a cell's height that is above the baseline of the letters in
+/// it. No terminal tells it: it is 0.73 to 0.80 with the fonts we know.
+const BASELINE: f64 = 0.77;
+
 /// See [`formula_bitmap`](crate::formula_bitmap).
 pub(crate) fn png(set: &FormulaSvg, look: PictureLook, cols: usize) -> Result<Bitmap, NotDrawn> {
-    let size = Size::of(set, look, cols)?;
+    painted(set, look.ink, &Size::in_room(set, look.cell, cols)?)
+}
+
+/// See [`formula_line_bitmap`](crate::formula_line_bitmap).
+pub(crate) fn line_png(set: &FormulaSvg, look: PictureLook) -> Result<Bitmap, NotDrawn> {
+    painted(set, look.ink, &Size::in_line(set, look.cell)?)
+}
+
+/// The picture of `set` that is `size` large.
+fn painted(set: &FormulaSvg, ink: Ink, size: &Size) -> Result<Bitmap, NotDrawn> {
     let png = net::caught(|| {
         forced::check(&set.svg);
-        painted(&set.svg, look.ink, &size)
+        png_of(&set.svg, ink, size)
     });
     Ok(Bitmap {
         png: png.flatten().ok_or(NotDrawn::Invalid)?,
@@ -33,7 +52,7 @@ pub(crate) fn png(set: &FormulaSvg, look: PictureLook, cols: usize) -> Result<Bi
     })
 }
 
-/// A side of a picture.
+/// A side of a formula at its whole size, and the cells there may be for it.
 struct Side {
     /// The pixels of a cell on it.
     cell: u16,
@@ -41,12 +60,10 @@ struct Side {
     most: u16,
     /// The pixels of the formula.
     ink: f64,
-    /// The cells that hold it, once its scale is known.
-    cells: u16,
 }
 
 impl Side {
-    /// The side of a formula that is `ink` pixels long at its whole size.
+    /// The side of a formula that is `ink` pixels long.
     fn new(ink: f64, cell: u16) -> Result<Side, NotDrawn> {
         // Not `<=`: a length that is no number is wrong too.
         let right = ink > 0.0 && ink.is_finite() && cell > 0;
@@ -55,16 +72,7 @@ impl Side {
         }
         let most = MAX_BITMAP_SIDE / u32::from(cell);
         let most = u16::try_from(most).unwrap_or(u16::MAX);
-        let side = Side {
-            cell,
-            most,
-            ink,
-            cells: 0,
-        };
-        if side.cells_at(SMALLEST) > f64::from(most) {
-            return Err(NotDrawn::TooLarge);
-        }
-        Ok(side)
+        Ok(Side { cell, most, ink })
     }
 
     /// The cells that hold the formula at `scale`.
@@ -72,62 +80,119 @@ impl Side {
         (self.ink * scale / f64::from(self.cell)).ceil().max(1.0)
     }
 
+    /// The same, if there may be so many.
+    fn allowed_at(&self, scale: f64) -> Result<f64, NotDrawn> {
+        let cells = self.cells_at(scale);
+        if cells > f64::from(self.most) {
+            return Err(NotDrawn::TooLarge);
+        }
+        Ok(cells)
+    }
+
     /// The scale at which the formula fits the most cells there may be.
     fn fitting(&self) -> f64 {
-        let most = f64::from(self.most);
-        if self.cells_at(1.0) <= most {
-            return 1.0;
-        }
-        most * f64::from(self.cell) / self.ink
+        fitting(self.ink, f64::from(self.most) * f64::from(self.cell))
     }
 
-    /// Gives the formula its `scale`, at which it fits.
-    fn scale(&mut self, scale: f64) {
+    /// The formula at `scale`, at which it fits, in the middle of its cells: a
+    /// whole number of pixels before it, so it is as sharp wherever it is.
+    fn placed(&self, scale: f64) -> Placed {
         // The rounding of a scale that fills the cells may ask for one more.
-        self.cells = (self.cells_at(scale) as u16).min(self.most);
-        self.ink *= scale;
-    }
-
-    fn pixels(&self) -> u32 {
-        u32::from(self.cells) * u32::from(self.cell)
-    }
-
-    /// The pixels before the formula, which is in the middle; whole ones, so
-    /// it is as sharp wherever it is.
-    fn before(&self) -> f64 {
-        ((f64::from(self.pixels()) - self.ink) / 2.0)
-            .floor()
-            .max(0.0)
+        let cells = (self.cells_at(scale) as u16).min(self.most);
+        let pixels = u32::from(cells) * u32::from(self.cell);
+        let ink = self.ink * scale;
+        let before = ((f64::from(pixels) - ink) / 2.0).floor().max(0.0);
+        Placed {
+            cells,
+            pixels,
+            ink,
+            before,
+        }
     }
 }
 
-/// How large a picture is, and the formula in it.
+/// The scale at which what is `long` fits in `room`; 1 when it does.
+fn fitting(long: f64, room: f64) -> f64 {
+    if long <= room { 1.0 } else { room / long }
+}
+
+/// A side of a picture, with the formula in it.
+struct Placed {
+    cells: u16,
+    pixels: u32,
+    /// The pixels of the formula.
+    ink: f64,
+    /// Those before it.
+    before: f64,
+}
+
+/// How large a picture is, and where the formula is in it.
 struct Size {
-    across: Side,
-    down: Side,
+    across: Placed,
+    down: Placed,
 }
 
 impl Size {
-    /// The size of `set` for `look`, made smaller to be no wider than `cols`
+    /// The size of `set` in a room, made smaller to be no wider than `cols`
     /// columns.
-    fn of(set: &FormulaSvg, look: PictureLook, cols: usize) -> Result<Size, NotDrawn> {
-        let em = (EM * f64::from(look.cell.height)).clamp(EM_PIXELS.0, EM_PIXELS.1);
-        let mut across = Side::new(set.width * em, look.cell.width)?;
-        let mut down = Side::new(set.height * em, look.cell.height)?;
-        let least = across.cells_at(SMALLEST) as usize;
+    fn in_room(set: &FormulaSvg, cell: CellPixels, cols: usize) -> Result<Size, NotDrawn> {
+        let em = em(cell);
+        let mut across = Side::new(set.width * em, cell.width)?;
+        let least = across.allowed_at(SMALLEST)? as usize;
+        let down = Side::new(set.height * em, cell.height)?;
+        down.allowed_at(SMALLEST)?;
         if cols < least {
             return Err(NotDrawn::TooNarrow { needs: least });
         }
         across.most = across.most.min(u16::try_from(cols).unwrap_or(u16::MAX));
         let scale = across.fitting().min(down.fitting());
-        across.scale(scale);
-        down.scale(scale);
-        Ok(Size { across, down })
+        Ok(Size {
+            across: across.placed(scale),
+            down: down.placed(scale),
+        })
+    }
+
+    /// The size of `set` in a line, made smaller to fit the row above the
+    /// baseline and below it.
+    fn in_line(set: &FormulaSvg, cell: CellPixels) -> Result<Size, NotDrawn> {
+        let em = em(cell);
+        let across = Side::new(set.width * em, cell.width)?;
+        let down = Side::new(set.height * em, cell.height)?;
+        if down.most == 0 {
+            return Err(NotDrawn::TooLarge);
+        }
+        if !(0.0..=set.height).contains(&set.depth) {
+            return Err(NotDrawn::Invalid);
+        }
+        let row = f64::from(cell.height);
+        // A whole pixel, so that what stands on it is sharp.
+        let baseline = (BASELINE * row).round();
+        let below = set.depth * em;
+        let above = down.ink - below;
+        let scale = fitting(above, baseline).min(fitting(below, row - baseline));
+        if scale < SMALLEST_IN_LINE {
+            return Err(NotDrawn::TooTall);
+        }
+        across.allowed_at(scale)?;
+        Ok(Size {
+            across: across.placed(scale),
+            down: Placed {
+                cells: 1,
+                pixels: cell.height.into(),
+                ink: down.ink * scale,
+                before: baseline - above * scale,
+            },
+        })
     }
 }
 
+/// The pixels of an em in a cell, before a formula is made smaller.
+fn em(cell: CellPixels) -> f64 {
+    (EM * f64::from(cell.height)).clamp(EM_PIXELS.0, EM_PIXELS.1)
+}
+
 /// The PNG of `svg`, whose `currentColor` is `ink`. None for what is no SVG.
-fn painted(svg: &str, ink: Ink, size: &Size) -> Option<Vec<u8>> {
+fn png_of(svg: &str, ink: Ink, size: &Size) -> Option<Vec<u8>> {
     let Ink { red, green, blue } = ink;
     let options = Options {
         style_sheet: Some(format!("svg {{ color: rgb({red}, {green}, {blue}) }}")),
@@ -141,16 +206,62 @@ fn painted(svg: &str, ink: Ink, size: &Size) -> Option<Vec<u8>> {
         },
     };
     let tree = Tree::from_str(svg, &options, &resolvers).ok()?;
-    let part = |side: &Side, whole: f32| (side.ink / f64::from(whole)) as f32;
+    let part = |side: &Placed, whole: f32| (side.ink / f64::from(whole)) as f32;
     let place = Transform::from_row(
         part(&size.across, tree.size().width()),
         0.0,
         0.0,
         part(&size.down, tree.size().height()),
-        size.across.before() as f32,
-        size.down.before() as f32,
+        size.across.before as f32,
+        size.down.before as f32,
     );
-    let mut pixels = Pixmap::new(size.across.pixels(), size.down.pixels())?;
+    let mut pixels = Pixmap::new(size.across.pixels, size.down.pixels)?;
     resvg::render(&tree, place, &mut pixels.as_mut());
     pixels.encode_png().ok()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const LOOK: PictureLook = PictureLook {
+        cell: CellPixels {
+            width: 9,
+            height: 17,
+        },
+        ink: Ink {
+            red: 0,
+            green: 0,
+            blue: 0,
+        },
+    };
+
+    fn set(width: f64, height: f64, depth: f64) -> FormulaSvg {
+        FormulaSvg {
+            svg: r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1 1"/>"#.into(),
+            width,
+            height,
+            depth,
+        }
+    }
+
+    /// Its side is over the limit as well, but no other cell would help.
+    #[test]
+    fn a_formula_of_any_height_is_too_tall_for_a_line() {
+        for height in [2.0, 200.0, 1000.0] {
+            for depth in [0.0, height / 2.0, height] {
+                let given = line_png(&set(1.0, height, depth), LOOK);
+                assert_eq!(given, Err(NotDrawn::TooTall), "{height}, {depth}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_baseline_that_is_not_within_the_formula_is_invalid() {
+        assert!(line_png(&set(1.0, 0.7, 0.2), LOOK).is_ok(), "the premise");
+        for depth in [-0.1, 0.8, f64::NAN, f64::INFINITY] {
+            let given = line_png(&set(1.0, 0.7, depth), LOOK);
+            assert_eq!(given, Err(NotDrawn::Invalid), "{depth}");
+        }
+    }
 }

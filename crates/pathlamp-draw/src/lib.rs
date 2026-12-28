@@ -199,6 +199,11 @@ pub fn formula_bitmap(
 /// [`NotDrawn::TooLarge`]. Without the feature `pictures` every formula is
 /// [`NotDrawn::Unsupported`]. A client calls this in a job.
 pub fn formula_line_bitmap(set: &FormulaSvg, look: PictureLook) -> Result<Bitmap, NotDrawn> {
-    let _ = (set, look);
-    Err(NotDrawn::Unsupported)
+    #[cfg(feature = "pictures")]
+    return bitmap::line_png(set, look);
+    #[cfg(not(feature = "pictures"))]
+    {
+        let _ = (set, look);
+        Err(NotDrawn::Unsupported)
+    }
 }
