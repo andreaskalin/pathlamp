@@ -1001,7 +1001,8 @@ fn told_why(block: &str, why: &NotDrawn) -> Value {
     let (reason, needs) = match why {
         NotDrawn::Unsupported => ("unsupported", None),
         NotDrawn::Invalid => ("invalid", None),
-        NotDrawn::TooLarge => ("too_large", None),
+        // No command draws a formula within a line, which alone is too tall.
+        NotDrawn::TooLarge | NotDrawn::TooTall => ("too_large", None),
         NotDrawn::TooNarrow { needs } => ("too_narrow", Some(needs)),
     };
     let mut told = json!({"block": block, "reason": reason});
