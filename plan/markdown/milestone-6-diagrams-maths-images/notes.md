@@ -53,7 +53,7 @@ Fuzz programs: `untracked/tools/formula-fuzz`.
 **Merged 2026-12-28, 09:09 UTC: inline-formulas** (`ci` 13,715 passed; five stress rounds). The review's probes and a page of mathematics: `untracked/review-probes-inline`.
 Asked of Andreas in the demo (`untracked/demos-pictures-2026-12-28.md`, section 6): raised formulas, tiny limits of sums, a lone `x` made up to 5 % smaller to save a cell, the underline of a selected one, an underline for one in a link.
 
-**Next: many-formulas-stop-nothing**, then images-in-the-terminal and mermaid-as-pictures.
+**In work: many-formulas-stop-nothing**: a study measures first (`../pathlamp-wt/many-formulas`), then it is split. Then images-in-the-terminal and mermaid-as-pictures.
 
 **Stress of core and tui**: leave out the unit tests of tui as a whole (`--lib`): on one CPU they take more than six minutes a round. A name filter (`--lib draw`) takes a second or two.
 
