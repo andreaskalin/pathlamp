@@ -17,7 +17,9 @@ use std::cell::RefCell;
 use std::path::Path;
 use std::time::Duration;
 
-use pathlamp_draw::{Bitmap, CellPixels, Ink, PictureLook, formula_bitmap, formula_svg};
+use pathlamp_draw::{
+    Bitmap, CellPixels, Ink, PictureLook, formula_bitmap, formula_line_bitmap, formula_svg,
+};
 use pathlamp_ptytest::{Harness, Options, Screen, Size};
 use tempfile::TempDir;
 use terminal::{Shown, Terminal, fingerprint};
@@ -239,6 +241,46 @@ fn both(cell: (u32, u32), ink: Ink) -> Vec<Shown> {
     shown
 }
 
+/// The formulas of [`IN_LINES`] where they belong, in cells of [`CELL`], and
+/// the line that the first two are in.
+fn in_lines(ink: Ink) -> (Vec<Shown>, String) {
+    let cell = CellPixels {
+        width: CELL.0 as u16,
+        height: CELL.1 as u16,
+    };
+    let [x, y] = ["x_1", "y^2"].map(|tex| {
+        let set = formula_svg(tex, false).unwrap();
+        let look = PictureLook { cell, ink };
+        formula_line_bitmap(&set, look).unwrap_or_else(|why| panic!("{why:?}: {tex}"))
+    });
+    let whole = |bitmap: &Bitmap, x: usize, y: u32| Shown {
+        picture: fingerprint(&bitmap.png),
+        x: x as u32,
+        y,
+        part: [0, 0, bitmap.cols.into(), 1],
+    };
+    let before = format!("so {} is (", " ".repeat(x.cols.into()));
+    let line = format!("{before}{}) and", " ".repeat(y.cols.into()));
+    let second = before.len();
+    let mut shown = vec![whole(&x, 3, 1), whole(&y, second, 1), whole(&x, 1, 3)];
+    shown.sort();
+    (shown, line)
+}
+
+/// Waits until the formulas of [`IN_LINES`] are there in `ink` and all else is
+/// too: the last row of the frame is the last thing written in it.
+#[track_caller]
+fn wait_for_in_lines(harness: &Harness, ink: Ink) -> Terminal {
+    let (expected, line) = in_lines(ink);
+    let terminal = wait_until(harness, |terminal| {
+        terminal.shown() == expected
+            && terminal.row(1).trim_end() == line
+            && terminal.row(7).trim_end() == "below"
+    });
+    assert_ink(&terminal, ink);
+    terminal
+}
+
 /// The ink of the pictures on the screen, as their pixels are.
 #[track_caller]
 fn assert_ink(terminal: &Terminal, ink: Ink) {
@@ -278,6 +320,28 @@ fn the_first_frame_has_the_source_and_the_formulas_come_without_a_key() {
     let terminal = wait_until(&harness, |terminal| terminal.shown() == expected);
     assert_ink(&terminal, INK);
     assert_eq!(terminal.row(1).trim_end(), "above");
+}
+
+#[cfg(feature = "pictures")]
+#[test]
+fn formulas_in_lines_are_sent_and_placed_where_the_words_leave_them_room() {
+    let fixture = Fixture::new(IN_LINES);
+    let harness = fixture.start();
+    // Nothing is answered yet.
+    let source = |screen: &Screen| {
+        let rows = screen.rows();
+        rows[1].trim_end() == "so $x_1$ is ($y^2$) and" && rows[7].trim_end() == "below"
+    };
+    harness.wait_for(source, TIMEOUT).unwrap();
+    assert_eq!(read(&harness.output()).transfers(), 0);
+    let replies = [DARK, INK_REPLY, PICTURES].concat();
+    harness.send_raw(&replies).unwrap();
+    let terminal = wait_for_in_lines(&harness, INK);
+    assert_eq!(terminal.transfers(), 2, "one is there twice");
+    harness.send_keys("q").unwrap();
+    assert_eq!(harness.wait_exit(TIMEOUT).unwrap().exit_code(), 0);
+    let terminal = read(&harness.output());
+    assert!(terminal.is_clean(), "{:?}", terminal.shown());
 }
 
 /// The text at the top is far down in the document, and the formulas above it
@@ -478,6 +542,43 @@ fn after_fg_the_formulas_are_in_the_colours_the_terminal_has_then() {
         .unwrap();
     let terminal = read(&harness.output());
     assert!(terminal.is_clean(), "{:?}", terminal.shown());
+}
+
+#[cfg(feature = "pictures")]
+#[test]
+fn after_fg_the_formulas_in_lines_are_in_the_colours_there_are_then() {
+    let fixture = Fixture::new(IN_LINES);
+    let harness = fixture.start_as_a_job();
+    let replies = [DARK, INK_REPLY, PICTURES].concat();
+    harness.send_raw(&replies).unwrap();
+    wait_for_in_lines(&harness, INK);
+    harness.send_raw(b"\x1a").unwrap();
+    harness
+        .wait_for(
+            |screen| screen.contains("Stopped") && prompt_last(screen),
+            TIMEOUT,
+        )
+        .unwrap();
+    let stopped = read(&harness.output());
+    assert!(stopped.is_clean(), "{:?}", stopped.shown());
+    harness.send_keys("fg\r").unwrap();
+    let asked = [CELL_SIZE, FOREGROUND, BACKGROUND].concat();
+    harness
+        .wait_for_output(|output| count(output, &asked) == 1, TIMEOUT)
+        .unwrap();
+    let changed = b"\x1b]10;rgb:4c4c/4f4f/6969\x1b\\";
+    let answers = [&b"\x1b[6;20;10t"[..], changed, LIGHT].concat();
+    harness.send_raw(&answers).unwrap();
+    let ink = Ink {
+        red: 0x4c,
+        green: 0x4f,
+        blue: 0x69,
+    };
+    wait_for_in_lines(&harness, ink);
+    harness.send_keys("q").unwrap();
+    harness
+        .wait_for_output(|output| count(output, LEAVE) == 2, TIMEOUT)
+        .unwrap();
 }
 
 #[cfg(feature = "pictures")]
