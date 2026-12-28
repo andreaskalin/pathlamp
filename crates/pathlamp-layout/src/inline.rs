@@ -117,7 +117,8 @@ pub(crate) fn spans(b: &mut Builder<'_>, text: &str, spans: &[Span]) {
     });
 }
 
-/// A span without spans in it, or a formula with a picture, and what a line has of it.
+/// A span without spans in it, or a formula with a picture, and what a line
+/// has of it.
 pub(crate) struct Part<'s> {
     pub span: &'s Span,
     pub shows: Shows,
