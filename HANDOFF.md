@@ -9,11 +9,12 @@ What a session did goes to `plan/journal.md`, one dated entry, newest first. Pro
 Updated 2026-12-28, 03:40 UTC. **pathlamp 0.2.0 is on crates.io** (tag `v0.2.0`, `936a5e9e`). `main` is
 far ahead of it: the journal of 12-26 has what. The branch `file-links` is old and stays unmerged (windows-file-links waits for Andreas, P115).
 
-**DO NOT PUSH ANYTHING until Andreas has published 0.2.1**: the plan and the mends describe security faults of the published 0.2.0.
-Andreas answered on 12-27: yes to a 0.2.1 with all the security mends and nothing else, and yes to a notice at the same time (GitHub
-and RustSec, draft in `untracked/security-2026-12-27/notice-draft.md`). Andreas publishes both. The stray test files are deleted.
-* **`release-0.2.1`** (worktree `release-021`, from `v0.2.0`; the orchestrating session's, do not touch): ready, tested on GitHub's Linux, macOS and
-  Windows machines in the private repository `pathlamp-private-check`, and **waits for Andreas's word**. The same mends are in local `main`.
+**DO NOT PUSH ANYTHING until 0.2.2 is on crates.io and the notice is out**: the plan and the mends describe security faults of the published 0.2.0.
+The tag `v0.2.1` is public since 2026-12-27, 19:52 UTC, but 0.2.1 never reached crates.io: GitHub's Intel Mac job failed three times (its limit of
+two hours, a named pipe opened by its typed path that held the viewer, two tests that depend on speed).
+* **0.2.2** = 0.2.1, the mend of the pipe, those tests and three hours for the Intel Mac: local branch `release-0.2.2` (worktree `release-021`, the
+  orchestrating session's, do not touch). It waits for Andreas's yes. The notice is GitHub's; RustSec gets none (pathlamp is under its limits for downloads).
+* After the release the orchestrating session writes the sections 0.2.1 and 0.2.2 of `CHANGELOG.md` on `main`. The same mends are in local `main`.
 * Every probe and test gets a HOME and XDG folders of its own.
 
 **The security stories stay with the orchestrating session** ("Pathlamp session orchestration"); the 0.3 session is back since 08:20
