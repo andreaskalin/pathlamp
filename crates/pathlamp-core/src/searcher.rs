@@ -555,6 +555,19 @@ mod tests {
         (searcher, go, wakes)
     }
 
+    /// Lets one worker of `searcher` go on once the asker waits for it,
+    /// so that the answer cannot come before: it would wake the loop.
+    fn go_once_awaited(searcher: &Searcher, go: &Sender<()>) -> thread::JoinHandle<()> {
+        let (shared, go) = (Arc::clone(&searcher.shared), go.clone());
+        thread::spawn(move || {
+            let started = Instant::now();
+            while !shared.state().awaited && started.elapsed() < DEADLINE {
+                thread::yield_now();
+            }
+            go.send(()).unwrap();
+        })
+    }
+
     #[test]
     fn an_answer_not_there_within_the_wait_wakes_the_loop_and_is_there_when_asked_again() {
         let (mut searcher, go, wakes) = held();
@@ -592,9 +605,10 @@ mod tests {
     #[test]
     fn an_answer_waited_for_without_a_limit_does_not_wake_the_loop() {
         let (mut searcher, go, wakes) = held();
-        go.send(()).unwrap();
+        let released = go_once_awaited(&searcher, &go);
         let asked = question(&text(), "two");
         assert_eq!(line(searcher.ask(asked, Wait::Answer)), Some(2));
+        released.join().unwrap();
         assert!(!searcher.is_busy());
         assert!(wakes.recv_timeout(Duration::from_millis(50)).is_err());
     }
@@ -638,9 +652,10 @@ mod tests {
         assert_eq!(found.fault.unwrap().message, "the search failed");
         // Later there is one again.
         searcher.spawn = starts;
-        go.send(()).unwrap();
+        let released = go_once_awaited(&searcher, &go);
         let again = searcher.ask(question(&text, "two"), Wait::Turn);
         assert_eq!(line(again), Some(2));
+        released.join().unwrap();
 
         // While a worker runs, the question waits for that one to end.
         searcher.set_wait(Some(WAIT));

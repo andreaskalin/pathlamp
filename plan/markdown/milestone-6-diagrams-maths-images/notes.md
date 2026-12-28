@@ -21,9 +21,7 @@ red-builds-what-it-runs, deep-line-costs-little.
 `-j 6`, 6 test threads and one cargo command at a time; nothing heavy while anybody's full `ci` runs; no conclusion
 from a test of time under load; a paused worktree keeps no build folder. A red check needs no turn any more.
 
-**Done for the patch 0.2.1:** branch `patch-021-markdown`, tip `4a557bd4`, given to the orchestrating session,
-which has joined it to `release-0.2.1` with six commits more of table-of-missing-cells, and runs the `ci`. The branch and `../pathlamp-wt/patch-021`
-stay until 0.2.1 is published, without a build folder. A document whose tables miss more than 500,000 cells is
+**Published 2026-12-28, 07:50 UTC in 0.2.2:** what this session did for the patch (tip `4a557bd4`, in the tag `v0.2.2`; its branch and worktree are removed). A document whose tables miss more than 500,000 cells is
 shown whole as its source, with a notice: a longer mend that kept the table as a paragraph lost cells once and
 was given up for less code. At most 16 marks on a line, two columns of indent counting as one. `red` 16 of 16,
 two opus reviews ("join it"), all 73 hostile files end under 8 GB (3.9 GB at most, for 1 MB). `622897a6` and
@@ -52,15 +50,14 @@ Fuzz programs: `untracked/tools/formula-fuzz`.
 
 **Merged 2026-12-28, 07:16 UTC: room-in-a-line** (`ci` 13,601 passed; no stress run needed). The review's probes: `untracked/review-probes-line`.
 
-**In review: inline-formulas**, `../pathlamp-wt/inline-formulas`, with the mended room-in-a-line in it. Built, `red` proven for its 9 red commits (briefs inline-formulas-impl, -raised-tests, -review). Decided from
-screenshots: a formula stands up to an eighth of a cell higher before it is made smaller. Then: mends, `formulas_in_paragraph` of the layout goes (only its tests use it), `main` in, `ci`, stress (it adds jobs), merge, demo.
-For Andreas in the demo: the raised formulas, the underline of a selected one (looks like a hole in the selection), the limit 0.7, the baseline 0.77 with his own font, tiny limits of sums. **After it:** many-formulas-stop-nothing.
+**Merged 2026-12-28, 09:09 UTC: inline-formulas** (`ci` 13,715 passed; five stress rounds). The review's probes and a page of mathematics: `untracked/review-probes-inline`.
+Asked of Andreas in the demo (`untracked/demos-pictures-2026-12-28.md`, section 6): raised formulas, tiny limits of sums, a lone `x` made up to 5 % smaller to save a cell, the underline of a selected one, an underline for one in a link.
+
+**In work: many-formulas-stop-nothing**: a study measures first (`../pathlamp-wt/many-formulas`), then it is split. Then images-in-the-terminal and mermaid-as-pictures.
 
 **Stress of core and tui**: leave out the unit tests of tui as a whole (`--lib`): on one CPU they take more than six minutes a round. A name filter (`--lib draw`) takes a second or two.
 
-**What waits for others:** `main` is pushed only after 0.2.1 is published, which waits for Andreas (through the
-orchestrating session), and has git-waits-on-a-pipe and deep-line-costs-little in it now. The report to
-comrak's author waits for the same.
+**Pushes:** `main` is held again since 2026-12-28, 08:12 UTC: 0.2.2 is public, but table-padding-cost (the release 5 session's) waits for Andreas. That session pushes when it may, not this one.
 
 **No test may reach a real pane.** Claude's shells run in Andreas's zellij and have its variables. On
 2026-12-26 and 27 random walks of two reviews pressed `S`, the send key, and pasted test text into at least one
@@ -135,11 +132,10 @@ open on purpose.
 * In mathematics: a look at pictures in his own kitty and zellij.
 
 Answered on 2026-12-27: `ttf-parser` may be excepted, so formula-svg waits for nothing (P124).
-Faults in mathra and comrak are reported from Andreas's account, but he reads each text first, and
-the orchestrating session puts them forward; this session writes the texts and sends nothing (P125).
-The one to mathra's author suggests `skrifa`. Nothing about a fault that 0.2.x or `main` still has
-before 0.2.1 is published and `main` is mended. Both texts are written (outside git), and Andreas has said
-ok to them; the one to comrak waits for the two things above.
+**Reported 2026-12-28**, with Andreas's yes, from his account by the orchestrating session (P125):
+[mathra 317](https://github.com/matheusmota-dev-br/mathra/issues/317), a panic on `\textcolor` in `\text`, and
+[comrak 1017](https://github.com/kivikakk/comrak/issues/1017), a panic on a footnote. This session answers nothing there; if an author
+replies, it tells the orchestrating session. When a version with the mend is out, see whether our own guard can go.
 
 ## Kept from the study
 

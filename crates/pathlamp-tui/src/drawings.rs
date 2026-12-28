@@ -173,8 +173,14 @@ impl ViewState {
             return Vec::new();
         };
         let mut found: Vec<DrawnId> = Vec::new();
-        for line in area.layout.lines.iter().skip(area.top).take(rows) {
-            let source = line.source.start.offset..line.source.end.offset;
+        let lines = area.layout.lines.iter().enumerate();
+        for (index, line) in lines.skip(area.top).take(rows) {
+            let mut source = line.source.start.offset..line.source.end.offset;
+            if source.is_empty() {
+                // Only the first line of a table's row has the source of it.
+                let units = area.layout.map.units(index).map(|unit| unit.offset);
+                source = units.fold(source, |all, at| all.start.min(at)..all.end.max(at + 1));
+            }
             let start = source.start;
             let there = pathlamp_core::drawables(document, source).into_iter();
             let mut there = there.map(|(id, _)| id).peekable();

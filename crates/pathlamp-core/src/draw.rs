@@ -1,7 +1,8 @@
 //! The drawings of a document (`doc.draw`, `view.draw`): its diagrams, the
 //! code blocks in the language [`LANGUAGE`], as rows of text
 //! ([`pathlamp_draw::mermaid_text`]), and for a client that shows pictures
-//! its formulas as bitmaps ([`formulas`]). What follows is of the diagrams.
+//! its formulas, blocks and those in a text, as bitmaps ([`formulas`]). What
+//! follows is of the diagrams.
 //!
 //! **Always a job.** A hard diagram takes many frames, and nothing says
 //! beforehand which is one. A command and a client get their drawings
@@ -49,7 +50,7 @@ use pathlamp_draw::{
 };
 use pathlamp_layout::{
     self as layout, BlockId, DrawnId, Formula, LayoutOptions, PictureSize, code_lines, code_rooms,
-    formulas_in, formulas_in_paragraph,
+    formulas_in,
 };
 use pathlamp_model::{Block, BlockKind, Document, DocumentKind};
 use pathlamp_text::{AmbiguousWidth, WidthOptions};
@@ -173,7 +174,8 @@ pub(crate) struct Drawings {
     of: HashMap<String, Diagrams>,
     hold: Option<Hold>,
     pictures: Option<Pictures>,
-    /// The same for the formulas within a line of text.
+    /// The same for the formulas within a line of text. With either the core
+    /// draws no formula itself.
     pictures_in_lines: Option<Pictures>,
     /// What the client's pictures are for; `None` when it shows none.
     look: Option<PictureLook>,
@@ -288,7 +290,8 @@ impl Drawings {
 
     /// What the bitmaps of formulas are made for, if any are.
     fn formulas_look(&self) -> Option<PictureLook> {
-        self.look.filter(|_| self.pictures.is_none())
+        self.look
+            .filter(|_| self.pictures.is_none() && self.pictures_in_lines.is_none())
     }
 
     /// The most bytes of pictures beside those on the screen.
@@ -361,22 +364,23 @@ impl Drawings {
         let Some(known) = self.of.get(&document.path) else {
             return;
         };
-        if let Some(given) = &self.pictures {
-            for (id, tex) in known.formulas.places() {
+        for place in [Place::Room, Place::InLine] {
+            let Some(given) = self.given(place) else {
+                continue;
+            };
+            for (id, tex) in known.formulas.those(place) {
                 if let Some(size) = given(tex) {
                     drawn.insert(id.clone(), layout::Drawing::Picture(size));
                 }
             }
         }
-        if let Some(given) = &self.pictures_in_lines {
-            each_block(&document.blocks, &mut |block| {
-                let found = formulas_in(document.text.text(), block, 0..usize::MAX);
-                for formula in found.into_iter().filter(|formula| !formula.has_lines) {
-                    if let Some(size) = formula.span.tex.as_deref().and_then(|tex| given(tex)) {
-                        drawn.insert(formula.id, layout::Drawing::Picture(size));
-                    }
-                }
-            });
+    }
+
+    /// What a test gives the formulas in such a `place`, if one does.
+    fn given(&self, place: Place) -> Option<&Pictures> {
+        match place {
+            Place::Room => self.pictures.as_ref(),
+            Place::InLine => self.pictures_in_lines.as_ref(),
         }
     }
 
@@ -386,16 +390,12 @@ impl Drawings {
         let known = self.of.get(&document.path);
         let known = known.filter(|known| known.revision == document.revision);
         if let Some((tex, place)) = tex_of(document, id) {
-            if place == Place::InLine {
-                // None is made for these. One that is not one row high has no
-                // place in a line, but may be with cells of another size.
-                let given = self.pictures_in_lines.as_ref().and_then(|given| given(tex));
-                return given.is_none();
-            }
-            return match &self.pictures {
+            return match self.given(place) {
+                // One that is not one row high has no place in a line, but may
+                // have one with cells of another size.
                 Some(given) => given(tex).is_none(),
                 None => {
-                    self.look.is_none()
+                    self.formulas_look().is_none()
                         || known.is_some_and(|known| known.formulas.cannot_be_drawn(id))
                 }
             };
@@ -600,10 +600,17 @@ impl Diagrams {
         let (mut found, mut formulas) = (Vec::new(), Vec::new());
         let text = document.text.text();
         each_block(&document.blocks, &mut |block| match &block.kind {
-            BlockKind::Math { tex, .. } => formulas.push((block.id.as_str().into(), tex.as_str())),
-            BlockKind::Paragraph => formulas.extend(formulas_with_tex(text, block)),
+            BlockKind::Math { tex, .. } => {
+                formulas.push((block.id.as_str().into(), Place::Room, tex.as_str()));
+            }
             _ if is_diagram(block) => found.push(block),
-            _ => {}
+            _ => {
+                let there = formulas_in(text, block, 0..usize::MAX).into_iter();
+                formulas.extend(there.filter_map(|formula| {
+                    let place = Place::of(&formula);
+                    Some((formula.id, place, formula.span.tex.as_deref()?))
+                }));
+            }
         });
         let mut places: HashMap<Arc<str>, usize> = HashMap::new();
         let mut texts: Vec<Text> = Vec::new();
@@ -655,7 +662,7 @@ impl Diagrams {
     }
 
     /// Finds the room of every diagram in a layout, and with `formulas` that of
-    /// every formula, unless it is known.
+    /// every formula that has one, unless it is known.
     fn measure(
         &mut self,
         document: &Document,
@@ -679,7 +686,8 @@ impl Diagrams {
         };
         let mut ids: Vec<BlockId> = self.blocks.iter().map(|(id, _)| id.clone()).collect();
         if formulas {
-            ids.extend(self.formulas.places().map(|(id, _)| id.block.clone()));
+            let in_rooms = self.formulas.those(Place::Room);
+            ids.extend(in_rooms.map(|(id, _)| id.block.clone()));
             // The formulas of a paragraph have one room.
             ids.dedup();
         }
@@ -692,8 +700,8 @@ impl Diagrams {
         });
     }
 
-    /// The drawings that fit the rooms measured, and those that are not made
-    /// for them.
+    /// The drawings that fit the rooms measured, with the formulas if theirs
+    /// were, and those that are not made for them.
     fn look(&mut self) -> (layout::Drawings, Missing) {
         let (mut drawn, mut missing) = (layout::Drawings::new(), Missing::default());
         let Some(rooms) = &self.rooms else {
@@ -715,7 +723,9 @@ impl Diagrams {
                 Err(size) => missing.diagrams.push((id.clone(), *at, size)),
             }
         }
-        missing.formulas = self.formulas.look(&rooms.cells, &mut drawn);
+        if rooms.formulas {
+            missing.formulas = self.formulas.look(&rooms.cells, &mut drawn);
+        }
         (drawn, missing)
     }
 }
@@ -929,12 +939,23 @@ pub fn drawables(document: &Document, within: Range<usize>) -> Vec<(DrawnId, Ran
 }
 
 /// Where a formula has its picture.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 enum Place {
     /// In a room of its own.
     Room,
     /// Within a line of text.
     InLine,
+}
+
+impl Place {
+    /// That of `formula`, which is in a text.
+    fn of(formula: &Formula) -> Place {
+        if formula.has_lines {
+            Place::Room
+        } else {
+            Place::InLine
+        }
+    }
 }
 
 /// The TeX of `id` of `document`, if it is a formula that may have a picture,
@@ -950,22 +971,7 @@ fn tex_of<'a>(document: &'a Document, id: &DrawnId) -> Option<(&'a str, Place)> 
     let at = block.source.start.offset + place;
     let there = formulas_in(document.text.text(), block, at..at + 1);
     let formula = there.into_iter().find(|formula| formula.id == *id)?;
-    let place = if formula.has_lines {
-        Place::Room
-    } else {
-        Place::InLine
-    };
-    Some((formula.span.tex.as_deref()?, place))
-}
-
-/// The formulas on lines of their own in the paragraph `block` of the
-/// document's `text`, in order, each with its TeX.
-fn formulas_with_tex<'a>(
-    text: &'a str,
-    block: &'a Block,
-) -> impl Iterator<Item = (DrawnId, &'a str)> {
-    let found = formulas_in_paragraph(text, block, 0..usize::MAX);
-    found.filter_map(|(id, span)| Some((id, span.tex.as_deref()?)))
+    Some((formula.span.tex.as_deref()?, Place::of(&formula)))
 }
 
 /// Hands each of `blocks`, at any depth, to `found`, in order.
@@ -1001,7 +1007,8 @@ fn told_why(block: &str, why: &NotDrawn) -> Value {
     let (reason, needs) = match why {
         NotDrawn::Unsupported => ("unsupported", None),
         NotDrawn::Invalid => ("invalid", None),
-        NotDrawn::TooLarge => ("too_large", None),
+        // No command draws a formula within a line, which alone is too tall.
+        NotDrawn::TooLarge | NotDrawn::TooTall => ("too_large", None),
         NotDrawn::TooNarrow { needs } => ("too_narrow", Some(needs)),
     };
     let mut told = json!({"block": block, "reason": reason});
@@ -1465,6 +1472,17 @@ mod tests {
         assert_eq!(states(&mut session), ["done"], "the diagram");
         session.set_pictures(|_| Some(PictureSize { cols: 3, rows: 1 }));
         assert_eq!(ask_all(&mut session, &document, 40).len(), 1);
+    }
+
+    /// One in a line has no room that would be missing.
+    #[test]
+    fn all_drawings_have_no_formula_in_a_line_that_the_session_shows() {
+        let (mut session, document, _dir) = opened("so $x$\n");
+        session.show_pictures(Some(LOOK));
+        ask(&mut session, &document, 40);
+        session.wait_job("j1", None).unwrap();
+        assert_eq!(ask(&mut session, &document, 40).len(), 1, "the premise");
+        assert!(ask_all(&mut session, &document, 40).is_empty());
     }
 
     /// What a test gives is instead of the bitmaps, not beside them.

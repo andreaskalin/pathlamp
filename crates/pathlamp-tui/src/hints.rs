@@ -16,13 +16,22 @@
 //! the hints, as does `hints.cancel`. An upper-case key is the lower-case
 //! one for now: "open in the other pane" waits for a contract that
 //! defines it. The hints end too when the document is laid out again.
+//!
+//! A row's labels are drawn once its text is ([`draw`]), so that each is
+//! whole whatever follows its link. While a label is typed, what is left of
+//! those that still match is placed anew: shorter labels are nearer to
+//! their links, and there is room for more of them.
 
 use std::collections::HashMap;
+use std::ops::Range;
 
 use pathlamp_core::Session;
 use pathlamp_core::command::{
     CommandSpec, Context, Error, Layer, NoParams, RegisterError, Registry, Stability,
 };
+use ratatui::buffer::{Buffer, CellWidth};
+use ratatui::layout::Rect;
+use ratatui::style::Style;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -73,6 +82,66 @@ pub(crate) fn assign(count: usize, alphabet: &[char]) -> Vec<String> {
             label.into_iter().collect()
         })
         .collect()
+}
+
+/// Where the labels of a row of `width` columns start: `labels` are, in the
+/// order of their links, the first column of each link that is seen and the
+/// label's width. A label starts there, or right after the one before it if
+/// that is further right; those that would pass the right edge move left
+/// together, only as far as needed. With more labels than the row has room
+/// for, the first that fit whole have a start, from column 0 on.
+fn starts(labels: &[(u16, u16)], width: u16) -> Vec<u16> {
+    let ends = labels.iter().scan(0u16, |end, &(_, wide)| {
+        *end = end.saturating_add(wide);
+        Some(*end)
+    });
+    let fit = ends.take_while(|&end| end <= width).count();
+    let crowded = fit < labels.len();
+    let mut end = 0;
+    let mut starts = Vec::with_capacity(fit);
+    for &(first, wide) in &labels[..fit] {
+        let start = if crowded { end } else { first.max(end) };
+        starts.push(start);
+        end = start.saturating_add(wide);
+    }
+    let mut right = width;
+    for (start, &(_, wide)) in starts.iter_mut().zip(labels).rev() {
+        // What is left of it has room for the labels before.
+        *start = (*start).min(right - wide);
+        right = *start;
+    }
+    starts
+}
+
+/// Draws the labels of one row over its text, which has the cells `row`:
+/// `labels` are the cell of the screen each link is first seen at and what
+/// is left to type, in the order of the links ([`starts`]).
+pub(crate) fn draw(buffer: &mut Buffer, row: Rect, labels: &[(u16, &str)], style: Style) {
+    let sizes: Vec<(u16, u16)> = labels
+        .iter()
+        .map(|(x, label)| (x.saturating_sub(row.x), label.cell_width()))
+        .collect();
+    for (start, (_, label)) in starts(&sizes, row.width).into_iter().zip(labels) {
+        let x = row.x + start;
+        blank_cut(buffer, row, x..x + label.cell_width());
+        buffer.set_string(x, row.y, label, style);
+    }
+}
+
+/// Makes the characters of `row` that are partly in the columns `over`
+/// blanks: half a wide character is never drawn.
+fn blank_cut(buffer: &mut Buffer, row: Rect, over: Range<u16>) {
+    let mut x = row.x;
+    while x < over.end {
+        let cell = &buffer[(x, row.y)];
+        let (end, style) = (x + cell.cell_width().max(1), cell.style());
+        if end > over.start && (x < over.start || end > over.end) {
+            for x in x..end.min(row.right()) {
+                buffer[(x, row.y)].set_symbol(" ").set_style(style);
+            }
+        }
+        x = end;
+    }
 }
 
 impl ViewState {
@@ -319,6 +388,7 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
 mod tests {
     use super::*;
     use proptest::prelude::*;
+    use ratatui::style::Modifier;
 
     fn alphabet() -> Vec<char> {
         DEFAULT_ALPHABET.chars().collect()
@@ -336,6 +406,90 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn a_label_starts_at_its_link_or_after_the_label_before_it() {
+        assert!(starts(&[], 10).is_empty());
+        assert_eq!(starts(&[(3, 2), (7, 2)], 10), [3, 7]);
+        assert_eq!(starts(&[(3, 2), (4, 2), (5, 2)], 10), [3, 5, 7]);
+    }
+
+    #[test]
+    fn labels_that_would_pass_the_edge_move_left_as_far_as_needed() {
+        assert_eq!(starts(&[(9, 2)], 10), [8]);
+        assert_eq!(starts(&[(1, 2), (5, 2), (8, 2), (9, 2)], 10), [1, 4, 6, 8]);
+        assert_eq!(starts(&[(8, 2), (9, 2)], 4), [0, 2]);
+    }
+
+    #[test]
+    fn a_crowded_row_has_the_first_labels_that_fit_from_its_edge_on() {
+        assert_eq!(starts(&[(2, 2), (3, 2), (4, 2)], 5), [0, 2]);
+        assert!(starts(&[(0, 2)], 1).is_empty());
+        assert!(starts(&[(0, 1)], 0).is_empty());
+    }
+
+    proptest! {
+        #[test]
+        fn labels_are_whole_and_in_order(
+            mut firsts in proptest::collection::vec(0u16..40, 0..20),
+            wide in 1u16..4,
+            width in 0u16..40,
+        ) {
+            firsts.sort_unstable();
+            let labels: Vec<(u16, u16)> = firsts.into_iter().map(|first| (first, wide)).collect();
+            let starts = starts(&labels, width);
+            prop_assert_eq!(starts.len(), labels.len().min((width / wide).into()));
+            prop_assert!(starts.windows(2).all(|two| two[0] + wide <= two[1]));
+            prop_assert!(starts.last().is_none_or(|last| last + wide <= width));
+        }
+    }
+
+    /// The symbols of `text` with `labels` drawn over it; its first column
+    /// is not of the row the labels have.
+    fn drawn(text: &str, labels: &[(u16, &str)]) -> Vec<String> {
+        let mut buffer = Buffer::with_lines([text]);
+        let area = buffer.area;
+        let row = Rect::new(1, 0, area.width - 1, 1);
+        draw(&mut buffer, row, labels, Style::new().bold());
+        let symbols = buffer.content.iter().map(|cell| cell.symbol().to_owned());
+        symbols.collect()
+    }
+
+    #[test]
+    fn of_a_wide_character_that_a_label_covers_half_nothing_is_left() {
+        assert_eq!(
+            drawn("|漢b漢c", &[(2, "as")]),
+            ["|", " ", "a", "s", "漢", " ", "c"]
+        );
+        assert_eq!(
+            drawn("|ab漢c", &[(2, "as")]),
+            ["|", "a", "a", "s", " ", "c"]
+        );
+        assert_eq!(
+            drawn("|漢漢c", &[(2, "as")]),
+            ["|", " ", "a", "s", " ", "c"]
+        );
+    }
+
+    /// The cell a covered character leaves is as the rest of its row.
+    #[test]
+    fn the_blank_beside_a_label_has_the_style_of_the_character() {
+        let mut buffer = Buffer::empty(Rect::new(0, 0, 4, 1));
+        buffer.set_string(0, 0, "a漢b", Style::new().reversed());
+        draw(
+            &mut buffer,
+            Rect::new(0, 0, 4, 1),
+            &[(0, "as")],
+            Style::new().bold(),
+        );
+        assert_eq!(buffer[(2, 0)].symbol(), " ");
+        assert!(buffer[(2, 0)].modifier.contains(Modifier::REVERSED));
+    }
+
+    #[test]
+    fn labels_never_leave_the_cells_of_the_text() {
+        assert_eq!(drawn("|abc", &[(3, "as"), (3, "ad")]), ["|", "a", "s", "c"]);
     }
 
     #[test]

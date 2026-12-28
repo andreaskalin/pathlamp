@@ -93,6 +93,33 @@ fn the_entry_left_again_while_filtered_gives_its_line_once_the_filter_is_cleared
     assert_eq!(reached["pos"]["line"], 25, "{reached}");
 }
 
+/// The line `nav.history` gives for the entry `index`.
+fn listed(session: &mut Session, index: usize) -> Value {
+    let history = call(session, "nav.history", json!({}));
+    history["entries"][index]["location"]["pos"]["line"].clone()
+}
+
+#[test]
+fn the_entry_reached_while_filtered_is_listed_as_recorded() {
+    let (_tree, mut session) = filtered(false);
+    reach(&mut session, "nav.back", json!({"count": 2}));
+
+    assert_eq!(listed(&mut session, 0), 25);
+}
+
+#[test]
+fn an_entry_whose_file_was_closed_is_listed_as_recorded() {
+    let (tree, mut session) = filtered(false);
+    call(&mut session, "nav.back", json!({}));
+    call(&mut session, "doc.close", json!({"path": tree.file("f01")}));
+    assert_eq!(current(&mut session)["path"], tree.root.as_str());
+
+    let history = call(&mut session, "nav.history", json!({}));
+    let entry = &history["entries"][1]["location"];
+    assert_eq!(history["index"], 1);
+    assert_eq!(entry["path"], tree.file("f01").as_str());
+}
+
 #[test]
 fn jumping_to_an_entry_of_a_filtered_directory_goes_to_a_place_and_keeps_it() {
     let (_tree, mut session) = filtered(false);

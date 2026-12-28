@@ -14,6 +14,8 @@ so that a line number means one thing.
   and the percentage may want the row that holds a line and not the next one.
 * Beside it, if it is the same place: a link definition or a comment has no row either, and is not blank. There the view and the session name different
   lines after a jump, as before.
+* **Settled 2026-12-28, after the tests:** only a blank line that is named by its number changes. A percentage is not a line number and keeps the row
+  before; so do the switch from source to rendered, and a typed number of a link definition or a comment.
 
 ## Acceptance criteria
 

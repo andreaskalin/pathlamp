@@ -3312,8 +3312,9 @@ fn render_body(view: &ViewState, size: Size) -> Screen {
     }
     // Draws the columns `cols` of `line` from column `x0` of `target` on,
     // to its right edge; `origin` is the cell of the screen its first cell
-    // comes to. A room has its cells before the text and after each run, and
-    // the hints are drawn over all of them.
+    // comes to. A room has its cells before the text and after each run.
+    // Returns the labels of the hints there, each with the first cell of its
+    // link that is seen.
     let mut paint = |target: &mut Screen,
                      origin: (u16, u16),
                      (x0, y): (u16, u16),
@@ -3323,8 +3324,8 @@ fn render_body(view: &ViewState, size: Size) -> Screen {
             let x = u16::try_from(col.saturating_sub(cols.start)).unwrap_or(u16::MAX);
             x0.saturating_add(x)
         };
+        let mut hints = Vec::new();
         let mut col = 0;
-        let mut labels = Vec::new();
         // The one cell of an empty entry shows only that its link has the
         // focus; a hint is drawn over it as over any link.
         let entry = area.empty_entry(index).filter(|_| record.is_none());
@@ -3387,7 +3388,6 @@ fn render_body(view: &ViewState, size: Size) -> Screen {
             if record.is_none() && run.link.is_some() && run.link == area.focus {
                 crate::rooms::underline(&mut target.buffer, y, start..end);
             }
-            // On the first cell of the link that is on the screen.
             let hint = run
                 .link
                 .as_deref()
@@ -3395,13 +3395,10 @@ fn render_body(view: &ViewState, size: Size) -> Screen {
                 .and_then(|id| Some((id, area.hints.as_ref()?.remaining(id)?)));
             if let Some((id, label)) = hint {
                 labelled.push(id.to_owned());
-                labels.push((start, label));
+                hints.push((start, label));
             }
         }
-        // Over the runs after the first of a link as well.
-        for (x, label) in labels {
-            target.buffer.set_string(x, y, label, hint_style);
-        }
+        hints
     };
     let avail = usize::from(size.width.saturating_sub(left));
     for (y, (index, line)) in (0..rows).zip(lines) {
@@ -3426,19 +3423,24 @@ fn render_body(view: &ViewState, size: Size) -> Screen {
             Some(_) => [0..avail, avail..avail],
             None => area.shown_columns(line, avail),
         };
+        let row = Rect::new(left, y, text.width, 1);
         if scrolled.is_empty() {
-            paint(&mut screen, (0, 0), (left, y), (index, line), frozen);
+            let hints = paint(&mut screen, (0, 0), (left, y), (index, line), frozen);
+            crate::hints::draw(&mut screen.buffer, row, &hints, hint_style);
             continue;
         }
+        let mut hints = Vec::new();
         let mut x = left;
         for cols in [frozen, scrolled] {
             let count = u16::try_from(cols.len()).unwrap_or(u16::MAX);
-            let mut row = Screen::empty(Rect::new(0, 0, count, 1));
-            rooms.mark(&mut row.buffer, (x, y), 0, 0..count);
-            paint(&mut row, (x, y), (0, 0), (index, line), cols);
-            copy_cells(&row, &mut screen, (x, y));
+            let mut part = Screen::empty(Rect::new(0, 0, count, 1));
+            rooms.mark(&mut part.buffer, (x, y), 0, 0..count);
+            let seen = paint(&mut part, (x, y), (0, 0), (index, line), cols);
+            hints.extend(seen.into_iter().map(|(at, label)| (x + at, label)));
+            copy_cells(&part, &mut screen, (x, y));
             x += count;
         }
+        crate::hints::draw(&mut screen.buffer, row, &hints, hint_style);
     }
     let buffer = &mut screen.buffer;
     crate::search_marks::paint(view, buffer, left, size.height.saturating_sub(1));

@@ -135,6 +135,9 @@ pub enum NotDrawn {
         /// A width it does fit, more than the one asked for.
         needs: usize,
     },
+    /// A formula within a line that would be too small to read at the height of
+    /// a row.
+    TooTall,
 }
 
 /// Draws the mermaid diagram in `source`, no wider than `width` cells.
@@ -182,6 +185,28 @@ pub fn formula_bitmap(
     #[cfg(not(feature = "pictures"))]
     {
         let _ = (set, look, cols);
+        Err(NotDrawn::Unsupported)
+    }
+}
+
+/// Makes the picture of a formula within a line of text, for cells and in the
+/// ink of `look`: one row high and as many columns as its ink needs, with the
+/// formula on the baseline of the line or a little above it.
+///
+/// The baseline is at 0.77 of the height of a cell, on a whole pixel, and an em
+/// is what it is in [`formula_bitmap`]. A formula that does not fit above and
+/// below the baseline stands up to an eighth of the height higher, by the fewest
+/// whole pixels that give it the largest size, and is then made smaller if it
+/// must be; one that would be under 0.7 of its size is
+/// [`NotDrawn::TooTall`]. One wider than [`MAX_BITMAP_SIDE`] is
+/// [`NotDrawn::TooLarge`]. Without the feature `pictures` every formula is
+/// [`NotDrawn::Unsupported`]. A client calls this in a job.
+pub fn formula_line_bitmap(set: &FormulaSvg, look: PictureLook) -> Result<Bitmap, NotDrawn> {
+    #[cfg(feature = "pictures")]
+    return bitmap::line_png(set, look);
+    #[cfg(not(feature = "pictures"))]
+    {
+        let _ = (set, look);
         Err(NotDrawn::Unsupported)
     }
 }

@@ -5,6 +5,12 @@
 //! for its room, and only then does a bitmap belong to a number of columns.
 //! All of them are for one [`PictureLook`]; for another, all is made anew.
 //!
+//! **In a line or in a room.** One within a line of text is set in another way
+//! than the same TeX in a room of its own, so they are two pictures ([`What`]).
+//! That in a line is one row high however wide the client is: it is kept as one
+//! that is whole in a room with [`NO_END`], and the layout says whether it has
+//! a place.
+//!
 //! **Many to a job.** A formula takes about a millisecond, and each job that
 //! ends is a layout of the document. Those on the screen are one job, with
 //! nothing else in it. The others come after them, in one job at a time that
@@ -15,23 +21,26 @@
 //!
 //! **A limit in bytes.** A short formula can be a large picture. Beside those
 //! on the screen the pictures of a document have a limit; over it, those go
-//! first that no room shows now, then those farthest from the screen. Once
-//! one that a room shows has gone, nothing is drawn beforehand any more. Only
+//! first that nothing shows now, then those farthest from the screen. Once
+//! one that is shown somewhere has gone, nothing is drawn beforehand any more. Only
 //! the bitmap goes: the size stays known, so that nothing in the text moves,
 //! and it is made again on the screen. Another ink drops all bitmaps so.
 //!
 //! The jobs are the client's own and tell nothing: nobody waits for one.
 
+use std::cmp::Ordering;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::ops::Range;
 use std::sync::{Arc, OnceLock};
 use std::time::{Duration, Instant};
 
-use pathlamp_draw::{Bitmap, NotDrawn, PictureLook, formula_bitmap, formula_svg};
+use pathlamp_draw::{
+    Bitmap, NotDrawn, PictureLook, formula_bitmap, formula_line_bitmap, formula_svg,
+};
 use pathlamp_layout::{self as layout, BlockId, DrawnId, PictureSize};
 use serde_json::Value;
 
-use super::{Begin, COMMAND};
+use super::{Begin, COMMAND, Place};
 use crate::jobs::{Jobs, State, Work, number};
 
 /// How long a job goes on to begin formulas that are not on the screen.
@@ -53,7 +62,17 @@ const LONGEST_OF_FEW: Duration = Duration::from_secs(2);
 /// it ends, and then they do not wait for it.
 const MOST: usize = 100;
 
-/// A formula as a picture in a room.
+/// The columns of a formula within a line: its picture is made for none.
+const NO_END: usize = usize::MAX;
+
+/// What a picture is of, and where it is for.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+struct What {
+    tex: Arc<str>,
+    place: Place,
+}
+
+/// A formula as a picture in a room or a line.
 #[derive(Debug, Clone, PartialEq)]
 enum Made {
     /// As large as it gets: it is the same in every room that holds it.
@@ -102,9 +121,10 @@ enum Known<'a> {
     Nothing,
 }
 
-/// The TeX of one or more formulas of a document, and what is known of it.
+/// The TeX of one or more formulas of a document that have the same place, and
+/// what is known of it.
 struct Text {
-    tex: Arc<str>,
+    what: What,
     /// How many formulas of the document have it.
     count: usize,
     /// The last made at the end.
@@ -114,7 +134,7 @@ struct Text {
     looked_for: Vec<usize>,
     /// The least columns it fits, once it was too wide for its room.
     needs: usize,
-    /// Whether it cannot be drawn, in any room.
+    /// Whether it cannot be drawn, however many columns there are.
     never: bool,
     /// Whether the job that had it failed or was cancelled: it is not started
     /// again before a reload, and without a bitmap it is its source.
@@ -124,9 +144,9 @@ struct Text {
 }
 
 impl Text {
-    fn new(tex: Arc<str>) -> Text {
+    fn new(what: What) -> Text {
         Text {
-            tex,
+            what,
             count: 0,
             pictures: Vec::new(),
             looked_for: Vec::new(),
@@ -134,6 +154,15 @@ impl Text {
             never: false,
             given_up: false,
             under_way: false,
+        }
+    }
+
+    /// The columns a formula with this TeX in the block `id` has, if that is
+    /// known: those of its block among `rooms`.
+    fn cols(&self, rooms: &BTreeMap<BlockId, usize>, id: &DrawnId) -> Option<usize> {
+        match self.what.place {
+            Place::Room => rooms.get(&id.block).copied(),
+            Place::InLine => Some(NO_END),
         }
     }
 
@@ -206,8 +235,8 @@ struct Batch {
     look: PictureLook,
     /// Whether they are those on the screen: it draws them all.
     on_screen: bool,
-    /// Each TeX with the columns of its room.
-    wanted: Vec<(Arc<str>, usize)>,
+    /// Each formula with the columns of its room.
+    wanted: Vec<(What, usize)>,
     /// The answers there are, in the same order.
     made: Vec<OnceLock<Answer>>,
 }
@@ -217,12 +246,12 @@ impl Batch {
     /// as it may.
     fn draw(&self, is_cancelled: impl Fn() -> bool) {
         let (begun, mut bytes) = (Instant::now(), 0);
-        for (n, ((tex, cols), made)) in self.wanted.iter().zip(&self.made).enumerate() {
+        for (n, ((what, cols), made)) in self.wanted.iter().zip(&self.made).enumerate() {
             let ends = !self.on_screen && is_enough(n, bytes, begun.elapsed());
             if ends || is_cancelled() {
                 return;
             }
-            let answer = made.get_or_init(|| drawn(tex, self.look, *cols));
+            let answer = made.get_or_init(|| drawn(what, self.look, *cols));
             if let Ok(Made::Whole(bitmap) | Made::Smaller(bitmap)) = answer {
                 bytes += bitmap.png.len();
             }
@@ -241,9 +270,13 @@ fn is_enough(made: usize, bytes: usize, taken: Duration) -> bool {
     bytes >= MOST_MADE || taken >= longest
 }
 
-/// The formula `tex` in a room of `cols` columns.
-fn drawn(tex: &str, look: PictureLook, cols: usize) -> Answer {
-    let set = formula_svg(tex, true)?;
+/// The formula `what`, in a room of `cols` columns if it has one.
+fn drawn(what: &What, look: PictureLook, cols: usize) -> Answer {
+    let set = formula_svg(&what.tex, what.place == Place::Room)?;
+    if what.place == Place::InLine {
+        let bitmap = formula_line_bitmap(&set, look)?;
+        return Ok(Made::Whole(Arc::new(bitmap)));
+    }
     // Given a column more, one that leaves it empty is as large as it gets.
     let bitmap = formula_bitmap(&set, look, cols.saturating_add(1))?;
     if usize::from(bitmap.cols) <= cols {
@@ -269,15 +302,15 @@ pub(super) struct Missing {
     cols: usize,
 }
 
-/// The formulas of one revision of a document that may have a picture: those
-/// that are blocks, and those on lines of their own in a paragraph.
+/// The formulas of one revision of a document: those with a room, which are
+/// blocks or on lines of their own in a paragraph, and those within a line.
 #[derive(Default)]
 pub(super) struct Formulas {
     /// Each in document order, and the place in `texts` of its TeX.
     places: Vec<(DrawnId, usize)>,
     texts: Vec<Text>,
     running: Vec<Running>,
-    /// Whether a picture that a room showed was dropped for the limit.
+    /// Whether a picture that was shown somewhere was dropped for the limit.
     is_full: bool,
 }
 
@@ -300,26 +333,26 @@ impl Screen {
     }
 }
 
-/// The path of a block and the place in it, by which formulas are in document
-/// order.
-type Place = (Vec<usize>, Option<usize>);
-
-fn place(id: &DrawnId) -> Place {
-    let steps = id.block.trim_start_matches('b').split('.');
-    let path = steps.map(|step| step.parse().unwrap_or(0)).collect();
-    (path, id.span)
+/// How `a` and `b` follow each other in the document.
+fn order(a: &DrawnId, b: &DrawnId) -> Ordering {
+    fn path(id: &DrawnId) -> impl Iterator<Item = usize> {
+        let steps = id.block.trim_start_matches('b').split('.');
+        steps.map(|step| step.parse().unwrap_or(0))
+    }
+    path(a).cmp(path(b)).then(a.span.cmp(&b.span))
 }
 
 impl Formulas {
-    /// Those of `found`, each with its TeX, in document order, of which nothing
-    /// is known.
-    pub(super) fn of(found: Vec<(DrawnId, &str)>) -> Formulas {
-        let mut known: HashMap<&str, usize> = HashMap::new();
+    /// Those of `found`, each with where its picture is and its TeX, in document
+    /// order, of which nothing is known.
+    pub(super) fn of(found: Vec<(DrawnId, Place, &str)>) -> Formulas {
+        let mut known: HashMap<(Place, &str), usize> = HashMap::new();
         let mut formulas = Formulas::default();
-        for (id, tex) in found {
+        for (id, place, tex) in found {
             let texts = &mut formulas.texts;
-            let at = *known.entry(tex).or_insert_with(|| {
-                texts.push(Text::new(tex.into()));
+            let at = *known.entry((place, tex)).or_insert_with(|| {
+                let tex = tex.into();
+                texts.push(Text::new(What { tex, place }));
                 texts.len() - 1
             });
             texts[at].count += 1;
@@ -328,10 +361,19 @@ impl Formulas {
         formulas
     }
 
-    /// Each formula with its TeX, in document order.
-    pub(super) fn places(&self) -> impl Iterator<Item = (&DrawnId, &str)> {
-        let places = self.places.iter();
-        places.map(|(id, at)| (id, &*self.texts[*at].tex))
+    /// Each formula whose picture is in such a `place`, with its TeX, in document
+    /// order.
+    pub(super) fn those(&self, place: Place) -> impl Iterator<Item = (&DrawnId, &str)> {
+        let all = self.places.iter();
+        let all = all.map(|(id, at)| (id, &self.texts[*at].what));
+        all.filter(move |(_, what)| what.place == place)
+            .map(|(id, what)| (id, &*what.tex))
+    }
+
+    /// What is known of the TeX of `id`, if it is one of the formulas.
+    fn text(&self, id: &DrawnId) -> Option<&Text> {
+        let found = self.places.binary_search_by(|(of, _)| order(of, id));
+        found.ok().map(|nth| &self.texts[self.places[nth].1])
     }
 
     /// Takes over what `before` knows of each TeX that is here too, with the
@@ -339,11 +381,10 @@ impl Formulas {
     /// the numbers of the other jobs.
     pub(super) fn take_over(&mut self, before: Formulas, limit: usize) -> Vec<u64> {
         let texts = self.texts.iter().enumerate();
-        let places: HashMap<Arc<str>, usize> = texts
-            .map(|(at, text)| (Arc::clone(&text.tex), at))
-            .collect();
+        let places: HashMap<What, usize> =
+            texts.map(|(at, text)| (text.what.clone(), at)).collect();
         let moved = before.texts.into_iter().map(|known| {
-            let at = *places.get(&known.tex)?;
+            let at = *places.get(&known.what)?;
             let count = self.texts[at].count;
             self.texts[at] = Text {
                 count,
@@ -389,7 +430,7 @@ impl Formulas {
         for text in &mut self.texts {
             *text = Text {
                 count: text.count,
-                ..Text::new(Arc::clone(&text.tex))
+                ..Text::new(text.what.clone())
             };
         }
         self.drop_bitmaps()
@@ -402,16 +443,17 @@ impl Formulas {
     }
 
     /// Where `on_screen` is among the formulas: a block, with all formulas in
-    /// it if it is a paragraph, and a place in a paragraph, which has the
-    /// formula that begins there, if one does.
+    /// its text, and a place in that text, which has the formula that begins
+    /// there, if one does.
     pub(super) fn screen(&self, on_screen: &[DrawnId]) -> Screen {
         let ranges = on_screen.iter().map(|id| {
-            let (path, span) = place(id);
-            let last = (path.clone(), span.or(Some(usize::MAX)));
-            let first = (path, span);
-            let before = |(id, _): &(DrawnId, usize)| place(id) < first;
+            let last = DrawnId {
+                block: id.block.clone(),
+                span: id.span.or(Some(usize::MAX)),
+            };
+            let before = |(of, _): &(DrawnId, usize)| order(of, id).is_lt();
             let start = self.places.partition_point(before);
-            let there = |(id, _): &(DrawnId, usize)| place(id) <= last;
+            let there = |(of, _): &(DrawnId, usize)| order(of, &last).is_le();
             start..start + self.places[start..].partition_point(there)
         });
         let ranges: Vec<Range<usize>> = ranges.collect();
@@ -435,13 +477,11 @@ impl Formulas {
         if self.bytes() <= limit {
             return;
         }
-        // Of each picture that a room shows, by its text and its place there.
+        // Of each picture that is shown, by its text and its place there.
         let mut distances: HashMap<(usize, usize), usize> = HashMap::new();
         for (nth, (id, text)) in self.places.iter().enumerate() {
-            let shown = rooms
-                .get(&id.block)
-                .and_then(|cols| self.texts[*text].place(*cols));
-            if let Some(at) = shown {
+            let of = &self.texts[*text];
+            if let Some(at) = of.cols(rooms, id).and_then(|cols| of.place(cols)) {
                 let distance = distances.entry((*text, at)).or_insert(usize::MAX);
                 *distance = screen.distance(nth).min(*distance);
             }
@@ -456,7 +496,7 @@ impl Formulas {
             .filter(|(distance, _, bytes)| *distance != Some(&0) && *bytes > 0)
             .collect();
         let mut kept: usize = beside.iter().map(|(.., bytes)| bytes).sum();
-        // Those that no room shows are at the end, as the first to go.
+        // Those that nothing shows are at the end, as the first to go.
         beside.sort_by_key(|(distance, ..)| distance.map_or(usize::MAX, |d| *d));
         while kept > limit
             && let Some((distance, (text, at), bytes)) = beside.pop()
@@ -502,8 +542,8 @@ impl Formulas {
         !ended.is_empty()
     }
 
-    /// Adds to `drawn` the size of each formula that has a picture in its room
-    /// among `rooms`. Returns those that are to be drawn, in document order.
+    /// Adds to `drawn` the size of each formula that has a picture, for its room
+    /// among `rooms` if it has one. Returns those that are to be drawn, in document order.
     pub(super) fn look(
         &mut self,
         rooms: &BTreeMap<BlockId, usize>,
@@ -514,10 +554,10 @@ impl Formulas {
         }
         let mut missing = Vec::new();
         for (nth, (id, at)) in self.places.iter().enumerate() {
-            let Some(&cols) = rooms.get(&id.block) else {
+            let text = &mut self.texts[*at];
+            let Some(cols) = text.cols(rooms, id) else {
                 continue;
             };
-            let text = &mut self.texts[*at];
             text.looked_for.push(cols);
             let is_there = match text.known(cols) {
                 Known::Picture(picture) => {
@@ -535,25 +575,24 @@ impl Formulas {
         missing
     }
 
-    /// The bitmap of `id` in its room among `rooms`, if there is one.
+    /// The bitmap of `id`, for its room among `rooms` if it has one, if it is
+    /// there.
     pub(super) fn bitmap(
         &self,
         rooms: &BTreeMap<BlockId, usize>,
         id: &DrawnId,
     ) -> Option<Arc<Bitmap>> {
-        let (_, at) = self.places.iter().find(|(of, _)| of == id)?;
-        match self.texts[*at].known(*rooms.get(&id.block)?) {
+        let text = self.text(id)?;
+        match text.known(text.cols(rooms, id)?) {
             Known::Picture(picture) => picture.bitmap.clone(),
             Known::Source | Known::Nothing => None,
         }
     }
 
-    /// Whether it is known that `id` cannot be drawn in any room, or is not
+    /// Whether it is known that `id` cannot be drawn where it is, or is not
     /// drawn before a reload.
     pub(super) fn cannot_be_drawn(&self, id: &DrawnId) -> bool {
-        let found = self.places.iter().find(|(of, _)| of == id);
-        found.is_some_and(|(_, at)| {
-            let text = &self.texts[*at];
+        self.text(id).is_some_and(|text| {
             let has_none = || text.pictures.iter().all(|p| p.bitmap.is_none());
             text.never || (text.given_up && has_none())
         })
@@ -624,7 +663,7 @@ impl Formulas {
             return false;
         }
         let wanted = taken.iter();
-        let wanted = wanted.map(|(at, cols)| (Arc::clone(&self.texts[*at].tex), *cols));
+        let wanted = wanted.map(|(at, cols)| (self.texts[*at].what.clone(), *cols));
         let batch = Arc::new(Batch {
             look,
             on_screen,
@@ -681,10 +720,18 @@ mod tests {
         })
     }
 
+    /// `tex` in a room.
+    fn room(tex: &str) -> What {
+        What {
+            tex: tex.into(),
+            place: Place::Room,
+        }
+    }
+
     fn text(count: usize) -> Text {
         Text {
             count,
-            ..Text::new("x".into())
+            ..Text::new(room("x"))
         }
     }
 
@@ -743,7 +790,7 @@ mod tests {
     fn the_distance_from_the_screen_is_counted_in_formulas() {
         let formulas = Formulas::of(
             ["b2", "b3.1", "b3.10", "b9", "b10", "b12"]
-                .map(|id| (id.into(), "x"))
+                .map(|id| (id.into(), Place::Room, "x"))
                 .to_vec(),
         );
         for (on_screen, right) in [
@@ -758,6 +805,56 @@ mod tests {
             let found: Vec<_> = (0..6).map(|nth| screen.distance(nth)).collect();
             assert_eq!(found, right, "{on_screen:?}");
         }
+    }
+
+    /// By the order of the document, in which `b10` is after `b2`.
+    #[test]
+    fn each_formula_is_found_by_its_id_and_nothing_else_is() {
+        let at = |block: &str, span| DrawnId {
+            block: block.to_owned(),
+            span,
+        };
+        let ids = [
+            at("b1", Some(4)),
+            at("b2", None),
+            at("b3", Some(5)),
+            at("b3", Some(40)),
+            at("b3.2.1", Some(0)),
+            at("b10", None),
+            at("b11", Some(4)),
+        ];
+        let tex: Vec<String> = (0..ids.len()).map(|n| format!("x_{n}")).collect();
+        let found = ids.iter().zip(&tex);
+        let found = found.map(|(id, tex)| (id.clone(), Place::InLine, tex.as_str()));
+        let formulas = Formulas::of(found.collect());
+        for (id, tex) in ids.iter().zip(&tex) {
+            let known = formulas.text(id).map(|text| &*text.what.tex);
+            assert_eq!(known, Some(tex.as_str()), "{id:?}");
+        }
+        for id in [
+            at("b1", None),
+            at("b2", Some(0)),
+            at("b3", Some(6)),
+            at("b4", None),
+        ] {
+            assert!(formulas.text(&id).is_none(), "{id:?}");
+        }
+    }
+
+    /// Nor does one of them that cannot be drawn say so of the other.
+    #[test]
+    fn the_same_tex_in_a_room_and_in_a_line_are_known_by_themselves() {
+        let ids = ["b1", "b2", "b3", "b4"].map(DrawnId::from);
+        let places = [Place::Room, Place::InLine, Place::Room, Place::InLine];
+        let found = ids.iter().cloned().zip(places);
+        let mut formulas = Formulas::of(found.map(|(id, place)| (id, place, "x")).collect());
+        let counts: Vec<_> = formulas.texts.iter().map(|text| text.count).collect();
+        assert_eq!(counts, [2, 2]);
+        formulas.texts[1].keep(NO_END, &Err(NotDrawn::TooTall));
+        let cannot = ids.each_ref().map(|id| formulas.cannot_be_drawn(id));
+        assert_eq!(cannot, [false, true, false, true]);
+        let in_lines: Vec<_> = formulas.those(Place::InLine).collect();
+        assert_eq!(in_lines, [(&ids[1], "x"), (&ids[3], "x")]);
     }
 
     /// A screen shows a part of a long paragraph: what is on it is told by
@@ -776,7 +873,7 @@ mod tests {
             ("b2.1", Some(0)),
             ("b10", None),
         ];
-        let found = places.map(|(block, span)| (at(block, span), "x"));
+        let found = places.map(|(block, span)| (at(block, span), Place::Room, "x"));
         let formulas = Formulas::of(found.to_vec());
         for (on_screen, right) in [
             (vec![("b2", None)], [1, 0, 0, 0, 1, 2]),
@@ -798,7 +895,7 @@ mod tests {
             look: LOOK,
             on_screen,
             // Refused at once: no time goes to drawing.
-            wanted: vec![(r"\nosuch".into(), 80); count],
+            wanted: vec![(room(r"\nosuch"), 80); count],
             made: (0..count).map(|_| OnceLock::new()).collect(),
         }
     }
@@ -868,7 +965,7 @@ mod tests {
     #[cfg(feature = "pictures")]
     #[test]
     fn a_formula_that_just_fits_is_whole() {
-        let cols = |cols| match drawn(r"\rule{20em}{1em}", LOOK, cols).unwrap() {
+        let cols = |cols| match drawn(&room(r"\rule{20em}{1em}"), LOOK, cols).unwrap() {
             Made::Whole(bitmap) => (true, bitmap.cols),
             Made::Smaller(bitmap) => (false, bitmap.cols),
         };
@@ -883,7 +980,7 @@ mod tests {
         let blocks = of.iter().enumerate();
         Formulas::of(
             blocks
-                .map(|(n, tex)| (format!("b{n}").into(), *tex))
+                .map(|(n, tex)| (format!("b{n}").into(), Place::Room, *tex))
                 .collect(),
         )
     }

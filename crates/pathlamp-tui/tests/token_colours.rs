@@ -54,12 +54,22 @@ fn a_rust_blocks_keyword_string_and_comment_have_the_themes_token_colours() {
 
 #[test]
 fn the_frame_the_gutter_and_prose_keep_their_styles() {
-    let mut viewer = viewing(&[("doc.md", DOC)]);
+    // The highlighting job waits at a gate until the plain grid is
+    // taken. The gate also opens when its sender is dropped.
+    let (gate, gated) = mpsc::channel::<()>();
+    let gated = Mutex::new(gated);
+    let files = [("doc.md", DOC)];
+    let mut viewer = viewing_prepared(&files, caps(ColorDepth::Rgb), |session| {
+        session.hold_highlighting(move || {
+            let _ = gated.lock().unwrap_or_else(|e| e.into_inner()).recv();
+        });
+    });
     viewer.ok(
         "config.set",
         json!({"name": "view.code_line_numbers", "value": true}),
     );
     let plain = viewer.grid();
+    drop(gate);
     viewer.settle();
     let coloured = viewer.grid();
     let rows = code_rows(&mut viewer);

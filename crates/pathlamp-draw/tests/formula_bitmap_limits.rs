@@ -11,8 +11,8 @@ mod bitmap_common;
 use std::alloc::{GlobalAlloc, Layout, System};
 use std::cell::Cell;
 
-use bitmap_common::{INK, WIDE, bitmap, look, made, pixels, set, size_in};
-use pathlamp_draw::{MAX_BITMAP_SIDE, NotDrawn, formula_bitmap};
+use bitmap_common::{INK, WIDE, bitmap, look, made, pixels, set, set_in_line, size_in};
+use pathlamp_draw::{MAX_BITMAP_SIDE, NotDrawn, formula_bitmap, formula_line_bitmap};
 use proptest::prelude::*;
 
 /// A global allocator that knows, per thread, the bytes there are and the most
@@ -159,6 +159,53 @@ fn a_cell_of_no_size_ends_nothing() {
     }
     // A picture that has a cell of one pixel is made.
     bitmap("x", (1, 1), WIDE);
+}
+
+/// It is made no smaller to fit: only the height of the row does that.
+#[test]
+fn a_formula_in_a_line_over_the_limit_is_too_large_and_takes_no_memory() {
+    // The limit is 109 em of these cells.
+    for tex in [
+        r"\rule{115em}{0.5em}",
+        r"\rule{900em}{0.5em}",
+        r"x\hspace{500em}x",
+    ] {
+        let set = set_in_line(tex);
+        let (bytes, given) = most(|| formula_line_bitmap(&set, look((20, 40), INK)));
+        assert_eq!(given, Err(NotDrawn::TooLarge), "{tex}");
+        assert!(bytes < LITTLE, "{bytes} bytes: {tex}");
+    }
+    let set = set_in_line(r"\rule{105em}{0.5em}");
+    let given = formula_line_bitmap(&set, look((20, 40), INK)).unwrap();
+    let (width, _) = size_in(&given, (20, 40));
+    assert!((3_900..=SIDE).contains(&width), "{width}");
+}
+
+/// One of no size too.
+#[test]
+fn no_cell_makes_a_picture_in_a_line_over_the_limit_or_ends_anything() {
+    let set = set_in_line("x + y");
+    for cell in [
+        (u16::MAX, u16::MAX),
+        (u16::MAX, 17),
+        (9, u16::MAX),
+        (4_097, 40),
+        (20, 4_097),
+    ] {
+        let (bytes, given) = most(|| formula_line_bitmap(&set, look(cell, INK)));
+        assert_eq!(given, Err(NotDrawn::TooLarge), "{cell:?}");
+        assert!(bytes < LITTLE, "{bytes} bytes: {cell:?}");
+    }
+    for cell in [(0, 0), (0, 17), (9, 0), (0, u16::MAX), (u16::MAX, 0)] {
+        let (bytes, given) = most(|| formula_line_bitmap(&set, look(cell, INK)));
+        assert!(given.is_err(), "{cell:?}");
+        assert!(bytes < LITTLE, "{bytes} bytes: {cell:?}");
+    }
+    // Letters have 8 pixels at the least, which such a row has no room for.
+    for cell in [(1, 1), (4, 4)] {
+        let given = formula_line_bitmap(&set, look(cell, INK));
+        assert_eq!(given, Err(NotDrawn::TooTall), "{cell:?}");
+    }
 }
 
 proptest! {
