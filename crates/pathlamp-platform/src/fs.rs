@@ -351,4 +351,34 @@ mod tests {
         assert_eq!(found.born, metadata.created().ok());
         assert_eq!(statx::or_looked(None, || None), None);
     }
+
+    /// The kernel writes into the structure by its own layout.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn the_answer_for_a_file_is_what_metadata_says_of_it() {
+        use std::os::unix::fs::MetadataExt;
+
+        assert_eq!(size_of::<statx::Answer>(), 256);
+        let tmp = tempfile::Builder::new().prefix("pl-fs-").tempdir().unwrap();
+        let file = tmp.path().join("file");
+        std::fs::write(&file, b"x").unwrap();
+        let answer = statx::at(&file).expect("this kernel has statx");
+        assert_eq!(answer.size, 1);
+        let found = identity_at(&file).expect("an identity");
+        let metadata = std::fs::metadata(&file).unwrap();
+        assert_eq!(
+            (found.device, found.inode),
+            (metadata.dev(), metadata.ino())
+        );
+        // Under musl `Metadata` has no time of birth to hold it against.
+        if let Ok(born) = metadata.created() {
+            assert_eq!(found.born, Some(born));
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_path_with_a_nul_in_it_is_no_identity() {
+        assert_eq!(identity_at("a\0b"), None);
+    }
 }
