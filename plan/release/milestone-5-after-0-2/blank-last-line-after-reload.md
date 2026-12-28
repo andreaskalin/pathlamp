@@ -13,6 +13,10 @@ so that they do what I expect.
 * **A worse case, 2026-12-26** (the review of mermaid-diagrams, seen on `main` too): the cursor is on
   line 21, and the file is saved with 10 lines, the last one blank. The view goes to line 1, while the
   session says line 10. Without a blank last line the cursor goes to the last line, as it should.
+* **Wider than that, 2026-12-28** (the writer of the tests): in markdown and in a table a goto, `nav.back` or a reload to a blank last line leaves the view
+  on line 1 while the session names the last line. Text and source files are right: there a blank line has a row.
+* **Settled 2026-12-28:** a blank line that has a row has the cursor on it. One without a row (rendered markdown, a table, formatted data) gives the first
+  row after it, as now, and when there is none the last row. The session names the line that the view does.
 
 ## Acceptance criteria
 

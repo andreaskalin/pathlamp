@@ -1,5 +1,5 @@
 //! What the cargo feature `pictures` brings into the program (markdown 6,
-//! formula-svg), from the resolved dependencies of the crate `pathlamp`.
+//! formula-svg and formula-bitmaps), from the resolved dependencies of the crate `pathlamp`.
 
 use std::collections::BTreeMap;
 use std::process::Command;
@@ -39,18 +39,36 @@ fn a_build_with_the_default_features_sets_formulas() {
     }
 }
 
+/// It paints outlines: no fonts of the system, no files of other pictures.
 #[test]
-fn a_build_without_them_has_no_library_for_formulas() {
-    let packages = packages(&["--no-default-features"]);
-    assert!(packages.contains_key("vt-mermaid"), "{packages:?}");
-    for name in ["mathra", "ttf-parser"] {
+fn a_build_with_the_default_features_paints_formulas_and_nothing_else() {
+    let packages = packages(&[]);
+    for name in ["resvg", "usvg"] {
+        let features = packages.get(name).expect("resvg is in the program");
+        assert!(
+            features.iter().all(String::is_empty),
+            "{name}: {features:?}"
+        );
+    }
+    for name in ["fontdb", "rustybuzz", "zune-jpeg", "gif", "image-webp"] {
         assert!(!packages.contains_key(name), "{name}");
     }
 }
 
 #[test]
-fn the_feature_alone_brings_mathra_and_no_c() {
+fn a_build_without_them_has_no_library_for_formulas() {
+    let packages = packages(&["--no-default-features"]);
+    assert!(packages.contains_key("vt-mermaid"), "{packages:?}");
+    for name in ["mathra", "ttf-parser", "resvg", "usvg", "tiny-skia", "png"] {
+        assert!(!packages.contains_key(name), "{name}");
+    }
+}
+
+#[test]
+fn the_feature_alone_brings_mathra_and_resvg_and_no_c() {
     let packages = packages(&["--no-default-features", "--features", "pictures"]);
-    assert!(packages.contains_key("mathra"), "{packages:?}");
+    for name in ["mathra", "resvg"] {
+        assert!(packages.contains_key(name), "{name}: {packages:?}");
+    }
     assert!(!packages.contains_key("cc"), "{packages:?}");
 }

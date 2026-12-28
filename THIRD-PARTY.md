@@ -23,7 +23,8 @@ of date; regenerate it with `XTASK_BLESS=1 cargo xtask third-party`.
 | anyhow | 1.0.104 | MIT OR Apache-2.0 |
 | approx | 0.5.1 | Apache-2.0 |
 | arraydeque | 0.5.1 | MIT/Apache-2.0 |
-| arrayvec | 0.7.8 | MIT OR Apache-2.0 |
+| arrayref | 0.3.9 | BSD-2-Clause |
+| arrayvec | 0.7.9 | MIT OR Apache-2.0 |
 | autocfg | 1.5.1 | Apache-2.0 OR MIT |
 | bincode | 1.3.3 | MIT |
 | bit-set | 0.8.0 | Apache-2.0 OR MIT |
@@ -32,6 +33,7 @@ of date; regenerate it with `XTASK_BLESS=1 cargo xtask third-party`.
 | bitflags | 2.13.2 | MIT OR Apache-2.0 |
 | bstr | 1.13.1 | MIT OR Apache-2.0 |
 | by_address | 1.2.1 | MIT OR Apache-2.0 |
+| bytemuck | 1.25.2 | Zlib OR Apache-2.0 OR MIT |
 | caseless | 0.2.2 | MIT |
 | castaway | 0.2.4 | MIT |
 | cc | 1.10.0 | MIT OR Apache-2.0 |
@@ -56,6 +58,7 @@ of date; regenerate it with `XTASK_BLESS=1 cargo xtask third-party`.
 | darling | 0.24.1 | MIT |
 | darling_core | 0.24.1 | MIT |
 | darling_macro | 0.24.1 | MIT |
+| data-url | 0.3.2 | MIT OR Apache-2.0 |
 | deranged | 0.5.8 | MIT OR Apache-2.0 |
 | document-features | 0.2.12 | MIT OR Apache-2.0 |
 | downcast-rs | 1.2.1 | MIT/Apache-2.0 |
@@ -67,14 +70,21 @@ of date; regenerate it with `XTASK_BLESS=1 cargo xtask third-party`.
 | entities | 1.0.1 | MIT |
 | equivalent | 1.0.2 | Apache-2.0 OR MIT |
 | errno | 0.3.14 | MIT OR Apache-2.0 |
+| euclid | 0.22.14 | MIT OR Apache-2.0 |
 | fancy-regex | 0.16.2 | MIT |
 | fastrand | 2.5.0 | Apache-2.0 OR MIT |
+| fdeflate | 0.3.7 | MIT OR Apache-2.0 |
 | fearless_simd | 1.4.0 | Apache-2.0 OR MIT |
 | fearless_simd_macros | 0.1.0 | Apache-2.0 OR MIT |
 | filedescriptor | 0.8.3 | MIT |
+| filtra | 0.1.1 | Apache-2.0 OR MIT |
+| filtra_core | 0.1.1 | Apache-2.0 OR MIT |
+| filtra_kernels | 0.1.1 | Apache-2.0 OR MIT |
+| filtra_types | 0.1.1 | Apache-2.0 OR MIT |
 | find-msvc-tools | 0.1.15 | MIT OR Apache-2.0 |
 | finl_unicode | 1.5.0 | (MIT OR Apache-2.0) AND Unicode-DFS-2016 |
 | flate2 | 1.1.10 | MIT OR Apache-2.0 |
+| float-cmp | 0.9.0 | MIT |
 | fnv | 1.0.7 | Apache-2.0 / MIT |
 | foldhash | 0.2.0 | Zlib |
 | getrandom | 0.3.4 | MIT OR Apache-2.0 |
@@ -85,6 +95,7 @@ of date; regenerate it with `XTASK_BLESS=1 cargo xtask third-party`.
 | heck | 0.5.0 | MIT OR Apache-2.0 |
 | ident_case | 1.0.1 | MIT/Apache-2.0 |
 | ignore | 0.4.33 | Unlicense OR MIT |
+| imagesize | 0.15.0 | MIT |
 | indexmap | 2.14.2 | Apache-2.0 OR MIT |
 | indoc | 2.0.7 | MIT OR Apache-2.0 |
 | inotify | 0.11.5 | ISC |
@@ -96,6 +107,7 @@ of date; regenerate it with `XTASK_BLESS=1 cargo xtask third-party`.
 | kasuari | 0.4.12 | MIT OR Apache-2.0 |
 | kqueue | 1.2.1 | MIT |
 | kqueue-sys | 1.1.2 | MIT |
+| kurbo | 0.13.2 | Apache-2.0 OR MIT |
 | lazy_static | 1.5.0 | MIT OR Apache-2.0 |
 | libc | 0.2.189 | MIT OR Apache-2.0 |
 | libm | 0.2.16 | MIT |
@@ -108,6 +120,7 @@ of date; regenerate it with `XTASK_BLESS=1 cargo xtask third-party`.
 | mathra | 1.12.0 | (MIT OR Apache-2.0) AND OFL-1.1 |
 | memchr | 2.8.3 | Unlicense OR MIT |
 | memchr-n | 0.1.10 | MIT OR Apache-2.0 |
+| miniz_oxide | 0.8.9 | MIT OR Zlib OR Apache-2.0 |
 | miniz_oxide | 0.9.1 | MIT OR Zlib OR Apache-2.0 |
 | mio | 1.2.3 | MIT |
 | nix | 0.28.0 | MIT |
@@ -128,6 +141,9 @@ of date; regenerate it with `XTASK_BLESS=1 cargo xtask third-party`.
 | phf_codegen | 0.14.0 | MIT |
 | phf_generator | 0.14.0 | MIT |
 | phf_shared | 0.14.0 | MIT |
+| pico-args | 0.5.0 | MIT |
+| png | 0.18.1 | MIT OR Apache-2.0 |
+| polycool | 0.4.0 | MIT OR Apache-2.0 |
 | portable-atomic | 1.15.0 | Apache-2.0 OR MIT |
 | portable-pty | 0.9.0 | MIT |
 | powerfmt | 0.2.0 | MIT OR Apache-2.0 |
@@ -149,8 +165,11 @@ of date; regenerate it with `XTASK_BLESS=1 cargo xtask third-party`.
 | regex | 1.13.1 | MIT OR Apache-2.0 |
 | regex-automata | 0.4.18 | MIT OR Apache-2.0 |
 | regex-syntax | 0.8.11 | MIT OR Apache-2.0 |
+| resvg | 0.51.0 | Apache-2.0 OR MIT |
+| rgb | 0.8.53 | MIT |
 | roff | 1.1.1 | MIT OR Apache-2.0 |
 | roxmltree | 0.20.0 | MIT OR Apache-2.0 |
+| roxmltree | 0.21.3 | MIT OR Apache-2.0 |
 | rustc-hash | 2.1.3 | Apache-2.0 OR MIT |
 | rustix | 1.1.5 | Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT |
 | rustversion | 1.0.23 | MIT OR Apache-2.0 |
@@ -174,13 +193,16 @@ of date; regenerate it with `XTASK_BLESS=1 cargo xtask third-party`.
 | signal-hook-registry | 1.4.8 | MIT OR Apache-2.0 |
 | simd-adler32 | 0.3.10 | MIT |
 | similar | 2.7.0 | Apache-2.0 |
+| simplecss | 0.2.2 | Apache-2.0 OR MIT |
 | siphasher | 1.0.4 | MIT OR Apache-2.0 |
-| smallvec | 1.16.2 | MIT OR Apache-2.0 |
+| smallvec | 1.16.7 | MIT OR Apache-2.0 |
 | static_assertions | 1.1.0 | MIT OR Apache-2.0 |
 | streaming-iterator | 0.1.9 | MIT OR Apache-2.0 |
+| strict-num | 0.1.1 | MIT |
 | strsim | 0.11.1 | MIT |
 | strum | 0.28.0 | MIT |
 | strum_macros | 0.28.0 | MIT |
+| svgtypes | 0.16.2 | Apache-2.0 OR MIT |
 | syn | 2.0.119 | MIT OR Apache-2.0 |
 | syn | 3.0.6 | MIT OR Apache-2.0 |
 | syntect | 5.3.0 | MIT |
@@ -192,6 +214,8 @@ of date; regenerate it with `XTASK_BLESS=1 cargo xtask third-party`.
 | thiserror-impl | 2.0.21 | MIT OR Apache-2.0 |
 | time | 0.3.55 | MIT OR Apache-2.0 |
 | time-core | 0.1.9 | MIT OR Apache-2.0 |
+| tiny-skia | 0.12.0 | BSD-3-Clause |
+| tiny-skia-path | 0.12.0 | BSD-3-Clause |
 | tinyvec | 1.13.3 | Zlib OR Apache-2.0 OR MIT |
 | toml | 1.1.6+spec-1.1.0 | MIT OR Apache-2.0 |
 | toml_datetime | 1.1.1+spec-1.1.0 | MIT OR Apache-2.0 |
@@ -220,6 +244,7 @@ of date; regenerate it with `XTASK_BLESS=1 cargo xtask third-party`.
 | unicode-segmentation | 1.13.3 | MIT OR Apache-2.0 |
 | unicode-truncate | 2.0.1 | MIT OR Apache-2.0 |
 | unicode-width | 0.2.3 | MIT OR Apache-2.0 |
+| usvg | 0.51.0 | Apache-2.0 OR MIT |
 | vt-canvas | 0.2.0 | MIT |
 | vt-mermaid | 0.6.1 | MIT |
 | vt100 | 0.16.2 | MIT |
