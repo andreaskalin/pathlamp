@@ -59,7 +59,7 @@ impl Provider for Double {
 
     fn answer(&self, query: &Query) -> Answer {
         match query {
-            Query::Definitions(_) => Answer::Later,
+            Query::Definitions(_) | Query::Callers(_) | Query::Callees(_) => Answer::Later,
             _ => Answer::None,
         }
     }
@@ -240,6 +240,42 @@ fn a_provider_that_was_cancelled_has_not_answered() {
     }
     assert_eq!(shown(&mut session), ["src/main.rs:1", "tools/run.py:1"]);
     assert_eq!(double.runs(), runs, "not asked again");
+}
+
+/// The text of the current document.
+fn words(session: &mut Session) -> String {
+    let text = call(session, "doc.text", json!({}));
+    text["text"].as_str().unwrap().to_owned()
+}
+
+/// The commands whose empty list says what it still waits for, each with a
+/// name the fixture has no call for, and the word of its list.
+const EMPTY_CALLS: [(&str, &str, &str); 2] = [
+    ("sym.callers", "main", "callers"),
+    ("sym.callees", "discard", "callees"),
+];
+
+#[test]
+fn an_empty_list_whose_provider_is_still_asked_says_so() {
+    for (method, name, word) in EMPTY_CALLS {
+        let scratch = Scratch::new("fill-asked");
+        let double = Double::new(false);
+        let (mut session, source) = unindexed(&scratch, Some(&double));
+        let first = ask(&mut session, method, name);
+
+        finish_index(&mut session, &source);
+        let list = format!("results:{method}:{name}");
+        let filled = session.fill_list(&list).unwrap().unwrap();
+        let said = words(&mut session);
+        double.release();
+        session.wait_job(&job_of(&first), None).unwrap();
+
+        assert!(!filled.complete, "{method}");
+        assert_eq!(
+            said.trim_end(),
+            format!("no {word} of {name} yet: an external index is still asked")
+        );
+    }
 }
 
 /// The other project of the scratch directory, with nothing of the first.

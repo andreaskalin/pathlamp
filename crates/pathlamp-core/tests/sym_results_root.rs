@@ -82,3 +82,60 @@ fn references_on_a_line_of_the_list_answers_from_the_project_and_starts_no_index
     assert_eq!(result["complete"], true, "{result}");
     assert_eq!(index_jobs(&mut session), jobs);
 }
+
+/// Waits for the `sym.index` job that runs, if one does.
+fn waited_for_index(session: &mut Session) {
+    let jobs = call(session, "job.list", json!({}))["jobs"].clone();
+    for job in jobs.as_array().unwrap() {
+        if job["state"] == "running" && job["command"] == "sym.index" {
+            session
+                .wait_job(job["job"].as_str().unwrap(), None)
+                .unwrap();
+        }
+    }
+}
+
+/// The list is of a search over both projects, and the one indexed last is
+/// that of the other line.
+#[test]
+fn a_line_with_a_link_asks_in_the_project_of_the_file_it_links_to() {
+    let scratch = Scratch::new("results-link");
+    let root = project(&scratch);
+    let other = scratch.other_root();
+    write(&other, "x.rs", "fn caller() {\n    dispatch(\"c\");\n}\n");
+    let mut session = Session::new();
+    session.set_cache_dir(Some(scratch.cache()));
+    session.set_job_waker(|| {});
+    index_root(&mut session, &root);
+    index_root(&mut session, &other);
+    let search = call(
+        &mut session,
+        "search.tree",
+        json!({"pattern": "dispatch(\"", "path": root.parent().unwrap()}),
+    );
+    session
+        .wait_job(search["job"].as_str().unwrap(), None)
+        .unwrap();
+
+    for (file, expected) in [("main.rs", "src/main.rs:"), ("x.rs", "x.rs:")] {
+        let list = "results:search.tree";
+        call(&mut session, "nav.goto", json!({"path": list, "line": 1}));
+        let text = call(&mut session, "doc.text", json!({}));
+        let lines: Vec<&str> = text["text"].as_str().unwrap().lines().collect();
+        let heading = lines.iter().position(|line| line.ends_with(file)).unwrap();
+        // The match under the heading of the file.
+        let asked = json!({"name": "dispatch", "line": heading + 2});
+        call(&mut session, "sym.references", asked.clone());
+        waited_for_index(&mut session);
+        call(&mut session, "nav.goto", json!({"path": list, "line": 1}));
+        let result = call(&mut session, "sym.references", asked);
+
+        assert_eq!(result["complete"], true, "{file}: {result}");
+        let found = call(&mut session, "doc.text", json!({}));
+        let found = found["text"].as_str().unwrap();
+        assert!(
+            found.lines().all(|line| line.starts_with(expected)),
+            "{file}: {found}"
+        );
+    }
+}
