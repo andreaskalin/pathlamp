@@ -308,3 +308,90 @@ fn after_opening_and_reloads(names: &[&'static str]) {
 fn a_document_with_links_woven_in_is_not_copied_for_the_view() {
     after_opening_and_reloads(&[LINKED]);
 }
+
+/// Until document-shared-with-the-view the view had a copy of its own: some
+/// 1.0 to 1.2 copies were added.
+#[test]
+fn a_document_is_held_once_after_the_opening_and_a_reload() {
+    after_opening_and_reloads(&[TABLE, PLAIN, SOURCE, TEXT]);
+}
+
+/// Until document-shared-with-the-view also the document with links woven in
+/// was copied here, and woven again.
+#[test]
+fn a_document_is_held_once_after_a_switch_back() {
+    let _counting = alone();
+    let mut over = Vec::new();
+    for name in [TABLE, LINKED, PLAIN, SOURCE, TEXT] {
+        let file = file(name);
+        let sizes = sizes(&file);
+        let (mut view, before) = viewer(session());
+        open(&mut view, &file);
+        settle_all(&mut view);
+        ok(&mut view, "doc.open", json!({"path": file.away}));
+        settle_all(&mut view);
+        ok(&mut view, "nav.back", json!({}));
+        settle_all(&mut view);
+        check(&mut over, (&file, &sizes), "back", (before, sizes.held));
+    }
+    assert_none(&over);
+}
+
+/// The jobs are held where they have the document and have done nothing yet:
+/// the highlighting, and in markdown the detection of links. Until
+/// document-shared-with-the-view each had a copy, and the view one more.
+#[test]
+fn a_document_is_held_once_while_jobs_run_on_it() {
+    let _counting = alone();
+    let mut over = Vec::new();
+    for (name, jobs) in [(TABLE, 1), (LINKED, 2), (SOURCE, 1), (TEXT, 1)] {
+        let file = file(name);
+        let mut sizes = sizes(&file);
+        // No links are found yet.
+        sizes.copy = sizes.plain;
+        let gate = Gate::default();
+        let mut session = session();
+        session.hold_highlighting(gate.hook());
+        session.hold_implicit_links(gate.hook());
+        let (mut view, before) = viewer(session);
+        let come = gate.arrived();
+        gate.close();
+        open(&mut view, &file);
+        gate.wait_arrived(come + jobs);
+        check(
+            &mut over,
+            (&file, &sizes),
+            "its jobs held",
+            (before, sizes.opened),
+        );
+        gate.open();
+        settle_all(&mut view);
+    }
+    assert_none(&over);
+}
+
+/// The most in use from the opening to the first frame, beside that of
+/// `doc.open` alone, which has the document and what it is parsed with. Until
+/// document-shared-with-the-view the view, the outline and the highlighting
+/// had copies at one time. The job is held, so that what it makes is not in
+/// the count.
+#[test]
+fn opening_takes_little_more_at_the_most_than_reading_does() {
+    let _counting = alone();
+    let mut over = Vec::new();
+    for name in [TABLE, SOURCE, TEXT] {
+        let file = file(name);
+        let sizes = sizes(&file);
+        let gate = Gate::default();
+        let mut session = session();
+        session.hold_highlighting(gate.hook());
+        let (mut view, before) = viewer(session);
+        gate.close();
+        open(&mut view, &file);
+        let added = peak() - before - sizes.peak;
+        note(&mut over, (&file, &sizes), "at the most", added);
+        gate.open();
+        settle_all(&mut view);
+    }
+    assert_none(&over);
+}
