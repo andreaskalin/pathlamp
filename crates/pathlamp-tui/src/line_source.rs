@@ -220,7 +220,9 @@ impl Lines<'_> {
     ) -> Option<Vec<usize>> {
         let shown = self.shown_in_row(index, offset)?;
         let map = &self.layout.map;
-        let before = map.last_drawn(offset).map(|(at, text)| (at, text.start));
+        // A line end is of no line, but may be drawn, as a blank.
+        let within = offset.min(span.end.saturating_sub(1));
+        let before = map.last_drawn(within).map(|(at, text)| (at, text.start));
         let after = map.to_cell(offset);
         let after = after.and_then(|cell| Some((cell.line, map.to_source(cell)?)));
         let on_it = |&(_, start): &(usize, usize)| span.contains(&start);
