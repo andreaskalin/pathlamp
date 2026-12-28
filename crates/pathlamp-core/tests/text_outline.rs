@@ -102,3 +102,22 @@ fn a_huge_text_document_is_not_parsed() {
     assert_eq!(result, none());
     assert!(elapsed < Duration::from_secs(2), "took {elapsed:?}");
 }
+
+/// What a client asks before it has an outline made.
+#[test]
+fn an_open_document_that_can_have_no_headings_says_so() {
+    let mut session = Session::new();
+    for (name, content, may) in [
+        ("asked.txt", "# Title\n", false),
+        ("asked.csv", "a,b\n1,2\n", false),
+        ("asked.md", "no heading\n", true),
+        ("asked.rs", "fn alpha() {}\n", true),
+        // Of kind `text`, and data by what it holds.
+        ("asked_data.txt", "{\"a\": 1}\n", true),
+    ] {
+        let path = scratch(name, content);
+        assert!(session.may_have_outline(&path), "{name}, not open");
+        session.dispatch("doc.open", json!({"path": path})).unwrap();
+        assert_eq!(session.may_have_outline(&path), may, "{name}");
+    }
+}

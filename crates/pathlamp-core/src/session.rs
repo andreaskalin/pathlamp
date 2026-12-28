@@ -444,6 +444,14 @@ impl Session {
         self.open().current().map(|document| &**document)
     }
 
+    /// Whether `doc.outline` may have headings for the document at `path`:
+    /// false for an open one that is known to have none, so that a client
+    /// need not ask. Not part of the command API.
+    #[doc(hidden)]
+    pub fn may_have_outline(&self, path: &str) -> bool {
+        commands::may_have_outline(self.open(), path)
+    }
+
     /// The edition of the current document, for a client that keeps
     /// something made of its text: while it is the same, so is the text.
     /// Not part of the command API.

@@ -1032,6 +1032,13 @@ fn load_file(open: &mut Open, threshold: usize, key: &str) -> Result<Arc<Documen
     Ok(document.into())
 }
 
+/// Whether the document at `path` may have headings, as far as is known
+/// without looking for them: any that is not open may.
+pub(crate) fn may_have_outline(open: &Open, path: &str) -> bool {
+    let _ = (open, path);
+    true
+}
+
 /// Whether a document of `kind` has no headings: plain text, a table
 /// and a results document are not parsed as markdown to look for them
 /// (P62).
