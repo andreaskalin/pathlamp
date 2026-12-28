@@ -29,6 +29,11 @@ const SMALLEST_IN_LINE: f64 = 0.7;
 /// it. No terminal tells it: it is 0.73 to 0.80 with the fonts we know.
 const BASELINE: f64 = 0.77;
 
+/// The part of a cell's height that a formula may stand above that baseline.
+/// Chosen from screenshots: `x_j` and a small sum, which have too little room
+/// below it, are then large enough to read, and still look as on the line.
+const MOST_RAISED: f64 = 1.0 / 8.0;
+
 /// See [`formula_bitmap`](crate::formula_bitmap).
 pub(crate) fn png(set: &FormulaSvg, look: PictureLook, cols: usize) -> Result<Bitmap, NotDrawn> {
     painted(set, look.ink, &Size::in_room(set, look.cell, cols)?)
@@ -152,8 +157,9 @@ impl Size {
         })
     }
 
-    /// The size of `set` in a line, made smaller to fit the row above the
-    /// baseline and below it.
+    /// The size of `set` in a line: on the baseline of the text, or raised by
+    /// the fewest pixels that make it the largest, and made smaller to fit the
+    /// row above its own baseline and below it.
     fn in_line(set: &FormulaSvg, cell: CellPixels) -> Result<Size, NotDrawn> {
         let em = em(cell);
         let across = Side::new(set.width * em, cell.width)?;
@@ -165,11 +171,20 @@ impl Size {
             return Err(NotDrawn::Invalid);
         }
         let row = f64::from(cell.height);
-        // A whole pixel, so that what stands on it is sharp.
-        let baseline = (BASELINE * row).round();
         let below = set.depth * em;
         let above = down.ink - below;
-        let scale = fitting(above, baseline).min(fitting(below, row - baseline));
+        let scale_on = |baseline: f64| fitting(above, baseline).min(fitting(below, row - baseline));
+        // Whole pixels, so that what stands on the baseline is sharp.
+        let mut baseline = (BASELINE * row).round();
+        let mut scale = scale_on(baseline);
+        let highest = baseline - (MOST_RAISED * row).round();
+        let mut raised = baseline;
+        while scale < 1.0 && raised > highest {
+            raised -= 1.0;
+            if scale_on(raised) > scale {
+                (baseline, scale) = (raised, scale_on(raised));
+            }
+        }
         if scale < SMALLEST_IN_LINE {
             return Err(NotDrawn::TooTall);
         }

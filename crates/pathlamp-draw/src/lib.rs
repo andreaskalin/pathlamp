@@ -190,12 +190,15 @@ pub fn formula_bitmap(
 }
 
 /// Makes the picture of a formula within a line of text, for cells and in the
-/// ink of `look`: one row high, with the formula on the baseline of the line.
+/// ink of `look`: one row high, with the formula on the baseline of the line or
+/// a little above it.
 ///
 /// The baseline is at 0.77 of the height of a cell, on a whole pixel, and an em
 /// is what it is in [`formula_bitmap`]. A formula that does not fit above and
-/// below the baseline is made smaller; one that would be under 0.7 of its size
-/// is [`NotDrawn::TooTall`]. One wider than [`MAX_BITMAP_SIDE`] is
+/// below the baseline stands up to an eighth of the height higher, by the fewest
+/// whole pixels that give it the largest size, and is then made smaller if it
+/// must be; one that would be under 0.7 of its size is
+/// [`NotDrawn::TooTall`]. One wider than [`MAX_BITMAP_SIDE`] is
 /// [`NotDrawn::TooLarge`]. Without the feature `pictures` every formula is
 /// [`NotDrawn::Unsupported`]. A client calls this in a job.
 pub fn formula_line_bitmap(set: &FormulaSvg, look: PictureLook) -> Result<Bitmap, NotDrawn> {
