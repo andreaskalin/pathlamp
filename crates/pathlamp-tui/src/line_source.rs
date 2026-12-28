@@ -622,7 +622,7 @@ mod tests {
 
     use super::{Lines, READ, partition_point, run_around, shares};
     use crate::selection::Source;
-    use crate::view::{Size, ViewState};
+    use crate::view::{DocView, Size, ViewState};
 
     /// `f` of the lines of a viewer on `text`, saved as `name`.
     fn shown(text: &str, name: &str, f: impl FnOnce(Lines<'_>)) {
@@ -698,6 +698,28 @@ mod tests {
         }
     }
 
+    /// The kept gap of a text read as markdown says nothing of it as a file of
+    /// fields.
+    #[test]
+    fn a_long_gap_is_read_again_for_another_format() {
+        let blanks = "\t".repeat(5000);
+        let text = format!("| k | wide |\n|--|--|\n| a | b{blanks}c |\n");
+        let start = text.find(&blanks).unwrap();
+        let gap = start..start + blanks.len();
+        shown(&text, "doc.md", |lines| {
+            let mut view = DocView::default();
+            for delimited in [false, true] {
+                view.delimited = delimited;
+                let lines = Lines {
+                    view: &view,
+                    ..lines
+                };
+                let read = shares(&text, gap.clone(), delimited, true);
+                assert_eq!(lines.shares(gap.clone(), true), read, "{delimited}");
+            }
+        });
+    }
+
     /// `text` has a gap between `<` and `>`: which part of it is of neither.
     fn of_neither(text: &str, delimited: bool, followed: bool) -> String {
         let gap = text.find('<').unwrap()..text.find('>').unwrap() - 1;
@@ -716,13 +738,14 @@ mod tests {
             ("one<  >two", "[]  "),
             ("lnk<](zurl) >next", "](zurl)[] "),
             ("lnk<](a b) >next", "](a b)[] "),
-            ("a< **>b", " []**"),
-            ("a<** [>b", "** []["),
+            ("a< **>b", "[] **"),
+            ("a<** [>b", "**[] ["),
+            ("a<](zurl)  **[>b", "](zurl)[]  **["),
             ("a<**>b", "[]**"),
             // A cell ends with its bar, and has the blanks before that.
-            ("a<) | **>b", ") |[ ]**"),
+            ("a<) | **>b", ") |[] **"),
             ("a<  | >b", "  |[] "),
-            ("a< | | **>b", " |[ | ]**"),
+            ("a< | | **>b", " |[ |] **"),
             ("a< | | >b", " |[ |] "),
             ("a<](x\\|y) | >b", "](x\\|y) |[] "),
             ("a\\<|y >b", "|y[] "),
