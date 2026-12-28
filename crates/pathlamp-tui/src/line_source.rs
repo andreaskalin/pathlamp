@@ -257,6 +257,12 @@ impl Lines<'_> {
         self.layout.lines.get(index).is_some_and(of_record)
     }
 
+    /// Whether line `index` is the rule under a table's header.
+    pub(crate) fn is_rule(&self, index: usize) -> bool {
+        let line = self.layout.lines.get(index);
+        line.is_some_and(|line| line.row.is_some() && !of_record(line))
+    }
+
     /// The last line of the table row that line `index` is of.
     fn last_of_record(&self, index: usize) -> Option<usize> {
         let rows = table_row_lines(self.layout, index)?;
@@ -299,10 +305,7 @@ impl Lines<'_> {
     /// rows, which has no text: the header. 0 without lines.
     pub(crate) fn last(&self) -> usize {
         let last = self.layout.lines.len().saturating_sub(1);
-        let of_table = |line: &Line| line.row.is_some();
-        let ends_in_rule =
-            self.layout.lines.last().is_some_and(of_table) && !self.is_of_record(last);
-        last - usize::from(ends_in_rule)
+        last - usize::from(self.is_rule(last))
     }
 
     /// The last line above line `index` that starts before source line `line`.

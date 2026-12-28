@@ -298,17 +298,16 @@ fn step(view: &mut EventLoop, count: i64) {
 /// header above it.
 #[test]
 fn the_cursor_mode_turned_on_on_the_rule_stays_there() {
-    for (name, text) in [
-        ("doc.csv", "h1,h2\n\na,b\nc,d\n"),
-        ("doc.md", "|h1|h2|\n|-|-|\n|a|b|\n"),
+    for (name, text, patterns) in [
+        ("doc.csv", "h1,h2\n\na,b\nc,d\n", ["^$", "h2", "h1"]),
+        ("doc.md", "|h1|h2|\n|-|-|\n|a|b|\n", ["-", "h2", "h1"]),
     ] {
-        for pattern in ["^$", "h2", "h1", "-"] {
+        for pattern in patterns {
             for height in [12, 3] {
                 let (mut view, _tmp) = selecting(text, name, 40, height);
                 let search = json!({ "pattern": pattern, "mode": "regex" });
-                if dispatch(&mut view, "search.start", search).is_ok() {
-                    ok(&mut view, "search.accept", json!({}));
-                }
+                ok(&mut view, "search.start", search);
+                ok(&mut view, "search.accept", json!({}));
                 goto(&mut view, 1);
                 step(&mut view, 1);
                 let what = format!("{name} {pattern} height {height}");

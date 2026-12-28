@@ -416,7 +416,11 @@ impl DocView {
     /// starts: the source line the cursor line shows, or a line joined to
     /// it or wrapped from it, as far as it is not above or below the `rows`
     /// rows of the screen. How far it is scrolled sideways does not count.
+    /// `None` on the rule under a header, which shows no text to be on.
     fn mark_span(&self, rows: usize) -> Option<Range<usize>> {
+        if self.lines()?.is_rule(self.cursor) {
+            return None;
+        }
         let shown = self.line_source(self.cursor)?;
         let line = self.text.as_ref()?.line_text(shown.line)?;
         let screen = self.source_of(self.top..self.top.saturating_add(rows.max(1)))?;
