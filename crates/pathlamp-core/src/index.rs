@@ -56,6 +56,10 @@ use crate::jobs::{Done, Work, Worker};
 /// How many files lie between two `sym.progressed` events.
 const PROGRESS_INTERVAL: usize = 50;
 
+/// A hook the worker calls before it reads its first file; a test
+/// holds it.
+type Hold = Arc<dyn Fn() + Send + Sync>;
+
 /// The session's indexing: its symbol source, loaded on first use,
 /// where its cache is, the index the last finished job left and the
 /// job running now.
@@ -79,6 +83,7 @@ pub(crate) struct Indexing {
     installed: Arc<Mutex<Option<Installed>>>,
     /// The number of the last job started, and the root it indexes.
     job: Option<(u64, PathBuf)>,
+    hold: Option<Hold>,
 }
 
 /// An index, and what it is the index of.
@@ -95,6 +100,11 @@ impl Indexing {
     /// Sets where the cache is; `None` for nowhere.
     pub(crate) fn set_cache_dir(&mut self, cache_dir: Option<PathBuf>) {
         self.cache_dir = cache_dir;
+    }
+
+    /// Sets what every worker calls before it reads its first file.
+    pub(crate) fn hold(&mut self, hook: impl Fn() + Send + Sync + 'static) {
+        self.hold = Some(Arc::new(hook));
     }
 
     /// Sets the source that reads the files.
@@ -169,11 +179,15 @@ impl Indexing {
         let cache_dir = self.cache_dir();
         let source = Arc::clone(&self.source);
         let load = self.loader();
+        let hold = self.hold.clone();
         let previous = self.installed().filter(|_| !rebuild);
         let built: Arc<Mutex<Option<Installed>>> = Arc::default();
         let work = {
             let built = Arc::clone(&built);
             move |worker: &Worker| {
+                if let Some(hold) = hold {
+                    hold();
+                }
                 let source = source.get_or_init(load);
                 let plan = Plan {
                     root: &root,

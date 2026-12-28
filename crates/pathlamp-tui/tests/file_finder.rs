@@ -481,8 +481,9 @@ fn the_list_grows_while_the_walk_runs_without_a_key() {
     let (mut fixture, _tmp) = viewing_files(&files);
     ok(&mut fixture.view, "prompt.open", json!({"kind": "files"}));
     let mut seen = 0;
+    // It looks before it turns: a walk that has ended sends no more,
+    // and a turn would wait for ever.
     loop {
-        fixture.view.turn().unwrap();
         while let Ok(event) = fixture.progressed.try_recv() {
             seen += 1;
             let reported = event.data["progress"]["files"].as_u64().unwrap_or(0);
@@ -504,6 +505,7 @@ fn the_list_grows_while_the_walk_runs_without_a_key() {
         if fixture.finished.try_recv().is_ok() {
             break;
         }
+        fixture.view.turn().unwrap();
     }
     assert!(seen >= 3, "progress events: {seen}");
     ok(&mut fixture.view, "view.info", json!({}));
