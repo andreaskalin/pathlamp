@@ -770,10 +770,31 @@ mod tests {
         }
     }
 
+    /// Large ones, of a megabyte each: no clock ends it, so that a machine
+    /// under load has as many to a job as another.
+    #[test]
+    fn a_job_ends_when_it_has_made_two_megabytes_however_few_they_are() {
+        for (on_screen, drawn) in [(false, 2), (true, 5)] {
+            let batch = batch(5, on_screen);
+            for made in &batch.made[..2] {
+                let bitmap = Bitmap {
+                    png: vec![0; 1_000_000],
+                    cols: 9,
+                    rows: 1,
+                };
+                made.set(Ok(Made::Whole(Arc::new(bitmap)))).unwrap();
+            }
+            batch.draw(|| false);
+            assert_eq!(count(&batch), drawn, "{on_screen}");
+        }
+        assert!(!is_enough(1, 1_999_999, Duration::ZERO));
+        assert!(is_enough(1, 2_000_000, Duration::ZERO));
+    }
+
     /// Those that take long and give nothing.
     #[test]
     fn a_job_ends_after_its_longest_however_few_it_has_drawn() {
-        let longest = LONGEST_OF_FEW;
+        let longest = Duration::from_secs(2);
         for made in [1, LEAST - 1] {
             assert!(!is_enough(made, 0, longest - Duration::from_millis(1)));
             assert!(is_enough(made, 0, longest));
