@@ -6,7 +6,9 @@ use std::process::Command;
 use std::sync::OnceLock;
 use std::time::{Duration, Instant};
 
-use pathlamp_ptytest::{Error, Harness, Modes, Options, Reading, Screen, Signal, Size};
+#[cfg(unix)]
+use pathlamp_ptytest::Reading;
+use pathlamp_ptytest::{Error, Harness, Modes, Options, Screen, Signal, Size};
 
 /// Generous, so a loaded CI machine does not fail a test; every wait
 /// ends as soon as its predicate holds.
@@ -518,8 +520,10 @@ fn a_replacement_character_split_across_reads_still_takes_one_column() {
 }
 
 /// Longer than any system's buffer for a terminal.
+#[cfg(unix)]
 const LONG: usize = 300_000;
 
+#[cfg(unix)]
 fn write_long() -> Harness {
     spawn_sh(&format!(
         "read go; /usr/bin/awk 'BEGIN {{ for (i = 0; i < {LONG} / 100; i++) printf \"%0100d\", i }}'"
