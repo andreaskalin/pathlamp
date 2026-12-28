@@ -140,6 +140,25 @@ fn listish() -> impl Strategy<Value = String> {
     prop::collection::vec(line, 1..8).prop_map(|v| v.concat())
 }
 
+/// A code span over up to five lines in quotes and lists, with quote
+/// markers shown in it and blanks at the ends of its lines.
+fn spanish() -> impl Strategy<Value = String> {
+    let pick = |all: &[&'static str]| prop::sample::select(all.to_vec());
+    let open = pick(&["`", "x`", "> `", "> x`", "> > x`", "- `", "- > x`"]);
+    let line = (
+        pick(&["", ">", "> ", "> > "]),
+        pick(&["", "  ", "\t", "    ", "      "]),
+        pick(&["", "a", ">", "> ", "a >"]),
+    );
+    (open, prop::collection::vec(line, 1..5)).prop_map(|(open, lines)| {
+        let lines: String = lines
+            .iter()
+            .map(|(quote, indent, shown)| format!("\n{quote}{indent}{shown}"))
+            .collect();
+        format!("{open}{lines}`\n")
+    })
+}
+
 /// Quotes and alerts nested in each other and in lists, built as a tree
 /// and rendered with the container prefix on every line (no lazy
 /// continuation lines, whose source ranges the parser gets wrong).
@@ -645,17 +664,19 @@ proptest! {
 
     #[test]
     fn quotes_and_alerts_lay_out_exactly(md in quoteish(), w in any_width(), glyphs in prop::sample::select(vec![Glyphs::Unicode, Glyphs::Basic, Glyphs::Ascii]), mask in prop::collection::vec(any::<bool>(), 1..4)) {
-        let d = doc(&md);
-        let l = layout(&d, w, &LayoutOptions::default(), glyphs);
-        runs_concatenate_to_plain_text(&d, &l, w, true)?;
-        runs_are_sanitised(&l)?;
-        cells_round_trip(&d, &l, true)?;
-        every_offset_maps_to_a_cell(&d, &l)?;
-        letters_round_trip(&md, &d, &l)?;
-        every_line_fits(&d, &l, w)?;
-        alert_titles_round_trip(&md, &d, &l)?;
-        prop_assert_eq!(&layout(&d, w, &LayoutOptions::default(), glyphs), &l, "deterministic");
-        incremental_agrees(&d, &l, &mask, w, glyphs)?;
+        for md in both_endings(&md) {
+            let d = doc(&md);
+            let l = layout(&d, w, &LayoutOptions::default(), glyphs);
+            runs_concatenate_to_plain_text(&d, &l, w, true)?;
+            runs_are_sanitised(&l)?;
+            cells_round_trip(&d, &l, true)?;
+            every_offset_maps_to_a_cell(&d, &l)?;
+            letters_round_trip(&md, &d, &l)?;
+            every_line_fits(&d, &l, w)?;
+            alert_titles_round_trip(&md, &d, &l)?;
+            prop_assert_eq!(&layout(&d, w, &LayoutOptions::default(), glyphs), &l, "deterministic");
+            incremental_agrees(&d, &l, &mask, w, glyphs)?;
+        }
     }
 
     #[test]
@@ -683,6 +704,32 @@ proptest! {
             every_offset_maps_to_a_cell(&d, &l)?;
             prop_assert_eq!(&lay(&d, w), &l, "deterministic");
             incremental_agrees(&d, &l, &mask, w, Glyphs::Unicode)?;
+        }
+    }
+}
+
+/// The offset in `md` with all its lines ending in CRLF that is `at` in
+/// `md`, whose lines end in LF.
+fn over_crlf(md: &str, at: usize) -> usize {
+    at + md[..at].matches('\n').count()
+}
+
+proptest! {
+    #![proptest_config(ProptestConfig::with_cases(512))]
+
+    /// What is shown does not depend on the line endings, and each cell's
+    /// place is further only by the CRs before it.
+    #[test]
+    fn a_code_span_over_crlf_lines_has_the_places_of_lf(md in spanish(), w in any_width()) {
+        let [lf, crlf] = both_endings(&md);
+        let (a, b) = (lay(&doc(&lf), w), lay(&doc(&crlf), w));
+        prop_assert_eq!(a.lines.iter().map(text).collect::<Vec<_>>(), b.lines.iter().map(text).collect::<Vec<_>>());
+        for (i, line) in a.lines.iter().enumerate() {
+            for col in 0..width(line) {
+                let at = Cell { line: i, col };
+                let wanted = a.map.to_source(at).map(|o| over_crlf(&lf, o));
+                prop_assert_eq!(b.map.to_source(at), wanted, "cell {:?} of {:?}", at, text(line));
+            }
         }
     }
 }

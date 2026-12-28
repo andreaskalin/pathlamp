@@ -153,3 +153,50 @@ fn the_places_of_quote_markers_over_lines_that_end_in_crlf() {
         assert_eq!(code_places(&md), written(&md, &offsets), "{md:?}");
     }
 }
+
+#[test]
+fn a_quote_marker_alone_under_two_quotes_maps_to_it_over_crlf() {
+    let md = "> > x`\r\n>       > `\r\n";
+    assert_eq!(code_places(md), written(md, &[16]));
+}
+
+#[test]
+fn quote_markers_before_the_closing_backticks_have_their_own_places_over_crlf() {
+    let md = "- [ ] > [!NOTE]\r\n      > > [!NOTE]\r\n      > > - ```\r\n      > >   code line\r\n      > >   ```\r\n";
+    let wide = lay_at(md, 80);
+    let shown = places(&wide, 0);
+    assert_eq!(
+        shown[shown.len() - 3..],
+        [("e".into(), 73), (">".into(), 82), (">".into(), 84)]
+    );
+    let narrow = lay_at(md, 1);
+    let last = narrow.lines.len() - 1;
+    assert_eq!(places(&narrow, last - 1), [(">".into(), 82)]);
+    assert_eq!(places(&narrow, last), [(">".into(), 84)]);
+}
+
+#[test]
+fn a_shown_marker_on_the_last_of_the_lines_of_a_crlf_span_is_not_the_blank_before_it() {
+    for (md, offsets) in [
+        ("`\r\na\r\n\t> `", vec![3, 7]),
+        ("`\r\na\r\n    > `", vec![3, 10]),
+        ("> `\r\n> a\r\n>     > `", vec![7, 16]),
+        ("- `\r\n  a\r\n      > `", vec![7, 16]),
+    ] {
+        assert_eq!(code_places(md), written(md, &offsets), "{md:?}");
+    }
+}
+
+#[test]
+fn a_shown_marker_of_a_crlf_span_is_not_the_hidden_marker_of_a_line_before_it() {
+    // With and without a blank before the closing backticks.
+    for (md, at) in [
+        ("> `\r\n>     > `", 11),
+        ("> `\r\n>     >\r\n>`", 11),
+        (">`\r\n>     >\r\n>`", 10),
+        ("> x`\r\n>     >\r\n>`", 12),
+        ("> > `\r\n> >     >\r\n>`", 15),
+    ] {
+        assert_eq!(code_places(md), written(md, &[at]), "{md:?}");
+    }
+}
