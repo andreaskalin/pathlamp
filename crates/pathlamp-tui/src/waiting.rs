@@ -450,7 +450,13 @@ mod tests {
     }
 
     fn run(session: &mut Session, method: &str, params: Value) {
-        let _ = session.dispatch(method, params);
+        // A search begins at the place shown.
+        crate::front_end::report_view(session);
+        if let Err(error) = session.dispatch(method, params) {
+            // Without a search there is none to go on with.
+            assert!(method.starts_with("search."), "{method}: {error:?}");
+            assert_ne!(error.code(), -32602, "{method}: {error:?}");
+        }
         crate::opened::clear(session);
         crate::view::follow(session);
         crate::view::follow_config(session);
@@ -555,6 +561,42 @@ mod tests {
         }
     }
 
+    /// The rows above are fewer once those that wait have come with the first
+    /// match: the row the search began on is counted again.
+    #[test]
+    fn a_search_goes_back_to_where_it_began_after_it_has_brought_formulas_above() {
+        let update = |n: &str| ("search.update", json!({"pattern": format!("x_{{{n}}}")}));
+        let ends = [update("304"), update("none"), ("search.abort", json!({}))];
+        for (method, params) in ends {
+            let mut session = shown(&lines(0..400));
+            let place = json!({"target": "line", "value": 301});
+            run(&mut session, "view.goto", place);
+            let known = pictures(&mut session, |n| n >= 290);
+            view_state(&mut session).show_drawings(known, true);
+            let known = pictures(&mut session, |n| !(100..290).contains(&n));
+            view_state(&mut session).show_drawings(known, true);
+            let top = |session: &mut Session| {
+                let area = view_state(session).area();
+                area.layout.lines[area.top].source.start.line
+            };
+            let began = top(&mut session);
+            let start = json!({"pattern": "so", "mode": "plain"});
+            run(&mut session, "search.start", start);
+            assert_eq!(count(&mut session).1, 100, "the premise");
+            for n in ["303", "302"] {
+                let (method, params) = update(n);
+                run(&mut session, method, params);
+                assert_eq!(
+                    (count(&mut session).1, top(&mut session)),
+                    (0, began),
+                    "{n}"
+                );
+            }
+            run(&mut session, method, params.clone());
+            assert_eq!(top(&mut session), began, "{method} {params}");
+        }
+    }
+
     /// And those of no other block, whose rows stay.
     #[test]
     fn those_come_whose_block_has_other_links() {
@@ -585,20 +627,22 @@ mod tests {
     }
 
     fn any_step() -> impl Strategy<Value = Step> {
-        let find = |method: &'static str| {
-            (0..400usize).prop_map(move |n| {
-                let find = json!({"pattern": format!("x_{{{n}}}"), "mode": "plain"});
-                Step::Run(method, find)
-            })
+        let pattern = || {
+            let text = prop_oneof![1 => Just("x_{none"), 1 => Just("so")].prop_map(String::from);
+            prop_oneof![1 => text, 3 => (0..400usize).prop_map(|n| format!("x_{{{n}}}"))]
         };
+        let start = pattern()
+            .prop_map(|text| Step::Run("search.start", json!({"pattern": text, "mode": "plain"})));
+        let update =
+            pattern().prop_map(|text| Step::Run("search.update", json!({ "pattern": text })));
         let plain = |method: &'static str| Just(Step::Run(method, json!({})));
         prop_oneof![
             4 => (0..400usize, 1..150usize).prop_map(|(from, count)| Step::Known(from..from + count)),
             2 => (1..400usize).prop_map(|line| {
                 Step::Run("view.goto", json!({"target": "line", "value": line}))
             }),
-            2 => find("search.start"),
-            3 => find("search.update"),
+            2 => start,
+            4 => update,
             1 => plain("search.next"),
             2 => plain("search.abort"),
             1 => plain("search.accept"),
@@ -648,7 +692,7 @@ mod tests {
                     view_state(session).show_drawings(known, waits);
                     count(session);
                     let area = view_state(session).area();
-                    places.push((area.cursor_source_line(), area.column.is_some()));
+                    let top = area.layout.lines[area.top].source.start.line; places.push((top, area.cursor_source_line(), area.column.is_some()));
                 }
                 prop_assert_eq!(&places[0], &places[1], "after {:?}", step);
             }
