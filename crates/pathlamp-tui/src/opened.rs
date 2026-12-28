@@ -67,11 +67,18 @@ impl Opened {
         self.blocks.contains_key(id)
     }
 
+    /// The blocks that are open.
+    pub(crate) fn ids(&self) -> impl Iterator<Item = &DrawnId> {
+        self.blocks.keys()
+    }
+
     /// Those of `drawings` that are shown: the ones of blocks that are not
-    /// open.
+    /// open. They are the same ones when none is of an open block.
     pub(crate) fn closed(&self, drawings: &Drawings) -> Drawings {
         let mut closed = drawings.clone();
-        closed.retain(|id, _| !self.has(id));
+        for id in self.ids().filter(|id| drawings.contains_key(id)) {
+            closed.remove(id);
+        }
         closed
     }
 
@@ -479,6 +486,27 @@ mod tests {
 
     use super::*;
     use crate::Size;
+
+    /// Only a block that is open costs a copy.
+    #[test]
+    fn the_drawings_shown_are_the_same_ones_while_none_of_them_is_open() {
+        let of = |ids: &[&str]| -> Drawings {
+            let size = pathlamp_layout::PictureSize { cols: 3, rows: 1 };
+            let all = ids.iter();
+            all.map(|id| ((*id).into(), Drawing::Picture(size)))
+                .collect()
+        };
+        let drawings = of(&["b1", "b2"]);
+        let mut opened = Opened::default();
+        assert!(opened.closed(&drawings).is_same(&drawings));
+        let mut open = |id: &str| {
+            opened.blocks.insert(id.into(), (0, id.into()));
+            opened.closed(&drawings)
+        };
+        assert!(open("b3").is_same(&drawings), "one that has none");
+        assert_eq!(open("b2"), of(&["b1"]));
+        assert_eq!(drawings, of(&["b1", "b2"]));
+    }
 
     /// A view of the searches of a session that is told of each at once.
     #[derive(Default)]
