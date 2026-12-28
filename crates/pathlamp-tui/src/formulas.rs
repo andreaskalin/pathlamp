@@ -210,7 +210,6 @@ pub(crate) fn refresh(session: &mut Session) {
     let mut kept: Vec<Kept> = Vec::new();
     for Near { id, size, is_seen } in view.rooms_near() {
         let bitmap = is_seen.then(|| session.bitmap(&document, &id)).flatten();
-        let bitmap = bitmap.filter(|bitmap| size_of(bitmap) == size);
         let made = if let Some(bitmap) = bitmap {
             // The same formula twice, or in the text before, or drawn again.
             let same = had.iter().chain(&kept).find(|kept| kept.bitmap == bitmap);

@@ -191,7 +191,6 @@ impl FrontEnd for Client {
     }
 
     fn dispatched(&mut self, session: &mut Session) -> bool {
-        take_answers(self, session);
         view_of(session).set_mouse(self.mouse());
         catch_up(session, Some(self.coloured()));
         let requested = session
@@ -280,10 +279,10 @@ impl FrontEnd for Client {
     }
 }
 
-/// Has the view know what the terminal of `client` has answered: before the
-/// turn asks for drawings, so that the turn of an answer starts the pictures
-/// it makes possible, and before a frame, which is drawn for what the
-/// terminal is then.
+/// Has the view know what the terminal of `client` has answered: in the resize
+/// that a turn with an answer asks for (`view.redraw`), before it asks for
+/// drawings, so that the turn starts the pictures the answer makes possible;
+/// and before a frame, which is drawn for what the terminal is then.
 fn take_answers(client: &mut Client, session: &mut Session) {
     let background = client.background_change();
     let view = view_of(session);
