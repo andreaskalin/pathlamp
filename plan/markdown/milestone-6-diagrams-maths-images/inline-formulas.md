@@ -6,40 +6,38 @@ so that a paragraph full of symbols can be read as it was meant.
 
 ## Refinement
 
-* **To be adjusted after mathematics**, against what it and the stories split from it have
-  built (2026-12-27). The points are from before the split.
-* There already then: the SVG and its limits (formula-svg), the bitmap and the store (formula-bitmaps),
-  the placing (pictures-in-the-viewer), `DrawnId` with a place for a span (room-for-pictures), and a
-  search that opens one formula of a paragraph (formula-in-a-paragraph).
-* An inline formula gets one row. Layout treats it as one unbreakable
-  word, as wide as the picture in cells.
-* Its baseline is the text's baseline as near as the font size gives;
-  formula-svg gives how far the formula goes below it (`depth`).
-* `E = mc²` was readable in a cell of 9 × 17 pixels. A fraction is not:
-  a formula that needs less than 70 % of the text size to fit in the row
-  shows its source.
-* A paragraph is laid out again when its formulas are ready. All formulas
-  of a paragraph arrive together, so that it moves once.
-* The top line of the screen keeps its text when paragraphs above it
-  change height.
+* **Adjusted 2026-12-28** against what mathematics and formula-in-a-paragraph have built. The room within a line is
+  room-in-a-line, split off; this is the picture and the joining.
+* All within a line are set in TeX's text style, `$$x$$` too.
+* An inline formula gets one row. Its **baseline is the text's**: no terminal tells where that is, so it is a constant,
+  a part of the cell's height, chosen from screenshots as the size of a letter was. `FormulaSvg::depth` says how far a formula goes below it.
+* It is made smaller to fit the row above and below the baseline. One that would get less than 70 % of the text's size
+  shows its source (`NotDrawn::TooTall`, new): `E = mc^2` was readable in a cell of 9 × 17 pixels, a fraction is not.
+* As wide as its ink, in whole cells, with the rest shared on both sides.
+* A formula knows nothing of the column of a table it is in: it is made for its size alone, and the layout decides whether it has room.
+  So its picture does not depend on the width of the window.
+* Those of a paragraph on the screen come in one job, so the paragraph moves once. The top line of the screen keeps its
+  text when paragraphs above it change height, as for blocks.
+* The same TeX in a block and in a line are two pictures.
 * A formula shown as its source has LaTeX's syntax colours (tex-colours).
-* The selection and the cursor are not shown under a picture, where its ink would not be seen: a
-  formula within a line needs a way of its own, since it may have no blank columns beside it.
 
 ## Acceptance criteria
 
-- [ ] A paragraph with short formulas shows them in the line, with the
-      text wrapped round them, in a table cell and a list as well.
-- [ ] A formula too tall for a row, a wrong one, and every one where
-      pictures do not work show their source.
-- [ ] A document with 500 inline formulas opens at once, and the text at
-      the top of the screen does not move when they arrive.
+- [ ] A paragraph with short formulas shows them in the line, with the text wrapped round them, in a table cell and a
+      list as well.
+- [ ] The baseline of the formula is at the same pixel of the cell whatever is in it: `x`, `x_1`, `y^2`, `\bar{x}`.
+- [ ] A formula too tall for a row, a wrong one, and every one where pictures do not work show their source.
+- [ ] A document with 500 inline formulas shows its first frame as soon as one without (a budget test), and the text at the
+      top of the screen does not move when they arrive.
+- [ ] Another ink, font size and theme, a reload, and Ctrl-Z with `fg`: as for blocks.
+- [ ] A resize makes no new picture.
 - [ ] A selection over a formula copies its source, dollar signs included.
 
 ## Execution notes
 
-* **Crates:** pathlamp-draw, pathlamp-layout, pathlamp-tui.
-* **Depends on:** mathematics, formula-in-a-paragraph, tex-colours.
+* **Crates:** pathlamp-draw, pathlamp-core, pathlamp-tui.
+* **Depends on:** room-in-a-line, tex-colours.
 * **Commands:** none new.
-* **Split roles** (P100).
+* **Points:** 4.
+* **Split roles** (P100). Looked at in kitty at three font sizes and in two fonts before the merge.
 * **Model:** opus.

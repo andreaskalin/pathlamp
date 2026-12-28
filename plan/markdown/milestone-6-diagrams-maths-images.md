@@ -56,8 +56,9 @@ pane, press Ctrl-Z and quit, and nothing is left on the screen.
 * [x] [Formulas become bitmaps, off the main loop](milestone-6-diagrams-maths-images/formula-bitmaps.md) — 4 pts
 * [x] [Block formulas are drawn](milestone-6-diagrams-maths-images/mathematics.md) — 4 pts
 * [ ] [A formula on lines of its own in a paragraph is drawn](milestone-6-diagrams-maths-images/formula-in-a-paragraph.md) — 3 pts
-* [ ] [Formulas within a line are drawn](milestone-6-diagrams-maths-images/inline-formulas.md) — 5 pts
+* [ ] [A picture has its room within a line](milestone-6-diagrams-maths-images/room-in-a-line.md) — 5 pts
+* [ ] [Formulas within a line are drawn](milestone-6-diagrams-maths-images/inline-formulas.md) — 4 pts
 * [ ] [Images are shown where the terminal can](milestone-6-diagrams-maths-images/images-in-the-terminal.md) — 5 pts
 * [ ] [Mermaid diagrams are drawn as pictures where the terminal can](milestone-6-diagrams-maths-images/mermaid-as-pictures.md) — 8 pts
 
-Total: 95 pts
+Total: 99 pts
