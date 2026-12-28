@@ -42,6 +42,10 @@ fn session_line(view: &mut EventLoop) -> Value {
     ok(view, "session.info", json!({}))["location"]["pos"]["line"].clone()
 }
 
+fn number(line: &Value) -> usize {
+    usize::try_from(line.as_u64().unwrap()).unwrap()
+}
+
 /// The line that the session and the view name.
 fn line(view: &mut EventLoop) -> Value {
     let line = session_line(view);
@@ -234,6 +238,28 @@ fn the_cursor_mode_changes_no_place_of_a_blank_line() {
     }
 }
 
+/// The rule under a header is of the header's last line in a file without a
+/// delimiter line, in the cursor mode too, blank line below it or not.
+#[test]
+fn the_rule_of_a_delimited_file_is_of_the_header() {
+    for (text, header) in [
+        ("h1,h2\na,b\n", 1),
+        ("h1,h2\n\na,b\n", 1),
+        ("h1,\"x\ny\nz\"\n\na,b\n", 3),
+    ] {
+        let (mut view, _tmp) = viewer(text, "doc.csv");
+        ok(
+            &mut view,
+            "view.scroll",
+            json!({ "unit": "line", "count": 1 }),
+        );
+        column_on(&mut view);
+        assert_eq!(line(&mut view), header, "{text:?}");
+        reload(&mut view, &format!("{text}c,d\n"));
+        assert_eq!(line(&mut view), header, "{text:?} reloaded");
+    }
+}
+
 /// The cursor mode on each row of a table, the rule too, with the line below
 /// the header blank, and a line added at the end.
 #[test]
@@ -307,14 +333,14 @@ proptest! {
             let _ = dispatch(&mut view, back, json!({}));
         }
         reload(&mut view, &new);
-        let now = usize::try_from(session_line(&mut view).as_u64().unwrap()).unwrap();
+        let now = number(&session_line(&mut view));
         if new.lines().nth(now - 1).unwrap_or("").is_empty() {
             line(&mut view);
         }
         std::fs::write(&path, &old).unwrap();
         ok(&mut view, "doc.reload", json!({ "path": path }));
         let _ = dispatch(&mut view, "nav.back", json!({}));
-        let now = usize::try_from(session_line(&mut view).as_u64().unwrap()).unwrap();
+        let now = number(&session_line(&mut view));
         if old.lines().nth(now - 1).unwrap_or("").is_empty() {
             line(&mut view);
         }
@@ -344,7 +370,11 @@ proptest! {
                 3 => {
                     text.push_str("end\n");
                     reload(&mut view, &text);
-                    line(&mut view);
+                    // Markdown has lines with markup alone that have no row.
+                    let now = number(&session_line(&mut view));
+                    if name != "doc.md" || text.lines().nth(now - 1) == Some("") {
+                        line(&mut view);
+                    }
                 }
                 _ if lines == 0 => {}
                 _ => {
