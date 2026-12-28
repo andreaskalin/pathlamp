@@ -1446,6 +1446,15 @@ mod tests {
         }
     }
 
+    /// What is beside a box is not at the start of a line: a `>` there is text.
+    #[test]
+    fn a_text_beside_a_box_has_no_marks_taken_off() {
+        for md in ["> - [ ]  > $$ x $$", "> - [ ] \t> $$ x $$"] {
+            assert_eq!(found(md), [], "{md:?}");
+            assert_eq!(shown(md).0, [], "{md:?}");
+        }
+    }
+
     /// The columns that the lines of each task of `md` are indented, and of each
     /// item as the parser has them, by where their markers are.
     fn indents(md: &str) -> (HashMap<usize, usize>, HashMap<usize, usize>) {
