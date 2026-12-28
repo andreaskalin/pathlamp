@@ -38,8 +38,8 @@
 //!
 //! The columns are as wide as the whole table asks for: it is measured and
 //! planned once (see the `table` module), when the pieces are made, and
-//! the plan is kept with them. It is good for one width and the options
-//! that tables are laid out by, and those pieces for no other; whether
+//! the plan is kept with them. It is good for one width, the options
+//! that tables are laid out by and the pictures in its cells, and those pieces for no other; whether
 //! lines are wrapped is not among them.
 //!
 //! # Laying out a piece
@@ -68,8 +68,8 @@ use crate::heights::{
 };
 use crate::table::{self, Planned};
 use crate::{
-    BlockHeight, BlockId, BlockMode, Glyphs, Layout, LayoutOptions, Line, PositionMap,
-    block_builder, build_block, fallback, spacing, top_level,
+    BlockHeight, BlockId, BlockMode, Drawings, Glyphs, Layout, LayoutOptions, Line, PositionMap,
+    block_builder, build_block, drawings_in, fallback, spacing, top_level,
 };
 
 /// The bytes after which a long line is cut: piece `k` of a line starts
@@ -176,10 +176,18 @@ struct MadeFor {
     width: WidthOptions,
     join_lines: bool,
     block_modes: BTreeMap<BlockId, BlockMode>,
+    /// The drawings of each table that is cut: no column is narrower than a
+    /// picture in it.
+    drawings: Vec<(BlockId, Drawings)>,
 }
 
 impl MadeFor {
-    fn of(columns: usize, options: &LayoutOptions, glyphs: Glyphs) -> Self {
+    fn of<'i>(
+        columns: usize,
+        options: &LayoutOptions,
+        glyphs: Glyphs,
+        tables: impl Iterator<Item = &'i BlockId>,
+    ) -> Self {
         MadeFor {
             columns,
             glyphs,
@@ -187,7 +195,16 @@ impl MadeFor {
             width: options.width,
             join_lines: options.join_lines,
             block_modes: options.block_modes.clone(),
+            drawings: tables
+                .map(|id| (id.clone(), drawings_in(id, options)))
+                .collect(),
         }
+    }
+
+    /// What tables cut as these would be made for with `options`.
+    fn like(&self, columns: usize, options: &LayoutOptions, glyphs: Glyphs) -> Self {
+        let tables = self.drawings.iter().map(|(id, _)| id);
+        MadeFor::of(columns, options, glyphs, tables)
     }
 }
 
@@ -208,7 +225,8 @@ pub struct Pieces {
 /// cells, and are then for that width and those options: [`layout_pieces`]
 /// and [`heights_pieces`] panic in a debug build when they get them with
 /// another width, other glyphs, or options of which the tab width, the width
-/// of ambiguous characters, the joining of lines or a block's mode is another.
+/// of ambiguous characters, the joining of lines, a block's mode or a drawing
+/// in such a table is another.
 pub fn pieces_with_tables(
     document: &Document,
     width: usize,
@@ -236,9 +254,11 @@ pub fn pieces_with_tables(
         let starts = starts.into_iter().map(|start| pos(start.offset)).collect();
         Some((starts, Some(Rows { firsts, planned })))
     });
-    let has_tables = cut.cuts.iter().any(|cut| cut.rows.is_some());
+    let tables = cut.cuts.iter().filter(|cut| cut.rows.is_some());
+    let mut tables = tables.map(|cut| &document.blocks[cut.block].id).peekable();
+    let has_tables = tables.peek().is_some();
     Pieces {
-        made_for: has_tables.then(|| MadeFor::of(width, options, glyphs)),
+        made_for: has_tables.then(|| MadeFor::of(width, options, glyphs, tables)),
         ..cut
     }
 }
@@ -406,7 +426,7 @@ impl Pieces {
     /// [`format`](LayoutOptions::format), plan or none, whatever this says.
     pub fn are_for(&self, width: usize, options: &LayoutOptions, glyphs: Glyphs) -> bool {
         let made_for = self.made_for.as_ref();
-        made_for.is_none_or(|made_for| *made_for == MadeFor::of(width, options, glyphs))
+        made_for.is_none_or(|made_for| *made_for == made_for.like(width, options, glyphs))
     }
 
     /// The cut block `block`, if it is cut.
@@ -422,7 +442,7 @@ impl Pieces {
             self.are_for(width, options, glyphs),
             "pieces made for {:?} are laid out with {:?}",
             self.made_for,
-            MadeFor::of(width, options, glyphs)
+            (width, options, glyphs)
         );
     }
 }
