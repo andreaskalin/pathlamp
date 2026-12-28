@@ -13,7 +13,8 @@ use std::cell::Cell;
 use common::{doc, texts, width};
 use inline_common::{Case, within_lines};
 use pathlamp_layout::{
-    Glyphs, LayoutOptions, heights_pieces, layout, layout_pieces, layout_record, pieces_with_tables,
+    Glyphs, LayoutOptions, TableStage, heights_pieces, layout, layout_pieces, layout_record,
+    pieces_with_tables,
 };
 use picture_common::sized;
 
@@ -166,4 +167,23 @@ fn a_piece_costs_no_more_for_the_pictures_of_the_others() {
             "{what}: {few} for 800 rows, {many} for 6,400"
         );
     }
+}
+
+/// The accents have no width, and as many bytes as the picture has columns. The
+/// one that joins the last letter has the cell measured as it is laid out:
+/// the word is of the picture and what follows it, as with letters.
+#[test]
+fn accents_before_a_picture_are_not_taken_for_its_blanks() {
+    let md = "| *\u{301}\u{301}*$x$,abcdefg*\u{301}* | many words that are to be wrapped here |\n|---|---|\n| b | c |\n";
+    let case = Case::all(md, &[4]);
+    let options = LayoutOptions::default();
+    let mut shrunk = 0;
+    for width in 20..60 {
+        if case.is_broken(width, &options) {
+            continue;
+        }
+        let laid = case.assert_is_as_letters(width, &options);
+        shrunk += usize::from(laid.tables[0].stage == TableStage::ShrinkWrap);
+    }
+    assert!(shrunk > 10, "the premise: {shrunk}");
 }
