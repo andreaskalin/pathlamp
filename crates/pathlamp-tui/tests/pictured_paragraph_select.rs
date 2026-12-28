@@ -385,6 +385,7 @@ fn a_range_in_the_source_is_the_formula_while_the_picture_is_shown() {
     set(&mut v.view, own.0, own.1);
     assert_eq!(sel_range(&mut v.view), Some(own));
     given.put("x^2 = y", SIZE);
+    given.size(v.view.session_mut());
     settle(&mut v.view);
     assert_selected(&mut v, text, block, "it came");
     key(&mut v.view, "=");

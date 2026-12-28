@@ -3,10 +3,11 @@
 //! source offset has rules of its own there. And what the view keeps of
 //! its height pass when a drawing comes is what a fresh one measures.
 
+use std::collections::HashSet;
 use std::time::{Duration, Instant};
 
 use pathlamp_core::Session;
-use pathlamp_layout::Glyphs;
+use pathlamp_layout::{Drawing, Drawings, DrawnId, Glyphs, PictureSize};
 use proptest::prelude::*;
 use ratatui::style::Modifier;
 use serde_json::json;
@@ -15,6 +16,7 @@ use super::{EventLoop, Size, caps, ok, temp_file};
 use crate::Client;
 use crate::front_end::Viewing;
 use crate::view::{render, text_lines};
+use crate::window::drawn_otherwise;
 
 const SIZE: Size = Size {
     width: 60,
@@ -237,17 +239,15 @@ fn a_drawing_that_comes_measures_no_paragraph_again() {
 /// and whose picture goes.
 #[test]
 fn a_picture_that_comes_measures_no_paragraph_again() {
+    use std::sync::Arc;
     use std::sync::atomic::{AtomicUsize, Ordering};
-    use std::sync::{Arc, Mutex};
 
     let words = "Words of a paragraph.\n\n".repeat(1500);
     let (_tmp, path) = temp_file("pictures.md", &format!("{words}$$x^2$$\n\n{words}"));
-    let size = Arc::new(Mutex::new(None));
     let measured = Arc::new(AtomicUsize::new(0));
     let mut session = Session::with_extensions(&[crate::register]);
     session.set_cache_dir(None);
-    let of = Arc::clone(&size);
-    session.set_pictures(move |_| *of.lock().unwrap());
+    session.set_pictures(|_| None);
     let mut event_loop = EventLoop::new(session, Client::new_virtual(caps()), SIZE);
     let count = Arc::clone(&measured);
     event_loop.view_mut().area_mut().measure_probe =
@@ -262,7 +262,10 @@ fn a_picture_that_comes_measures_no_paragraph_again() {
     settle(&mut event_loop);
     assert!(measured.swap(0, Ordering::SeqCst) > 3000);
     for rows in [Some(3), Some(9), None] {
-        *size.lock().unwrap() = rows.map(|rows| pathlamp_layout::PictureSize { cols: 10, rows });
+        let size = rows.map(|rows| pathlamp_layout::PictureSize { cols: 10, rows });
+        // What a function gives later the session cannot see: another size is
+        // another function.
+        event_loop.session_mut().set_pictures(move |_| size);
         settle(&mut event_loop);
         let area = event_loop.view_mut().area_mut();
         assert_eq!(area.options.drawings.len(), usize::from(rows.is_some()));
@@ -272,6 +275,61 @@ fn a_picture_that_comes_measures_no_paragraph_again() {
         assert_eq!(shown, 1 + usize::from(rows.unwrap_or(1)), "{rows:?}");
         let again = measured.swap(0, Ordering::SeqCst);
         assert!(again < 200, "{rows:?}: {again} pieces measured again");
+    }
+}
+
+fn picture(cols: u16) -> Drawing {
+    Drawing::Picture(PictureSize { cols, rows: 1 })
+}
+
+/// The core makes them anew when a job ends that has only bitmaps again: the
+/// view has the new ones then, so that they are the same at the next frame.
+#[test]
+fn drawings_made_again_as_they_were_are_taken_over_and_lay_nothing_out() {
+    let (_tmp, mut event_loop) = drawn(TEXT, SIZE);
+    let view = event_loop.view_mut();
+    let had = view.area().drawings.clone();
+    assert_eq!(had.len(), 1, "the premise");
+    let again: Drawings = had
+        .iter()
+        .map(|(id, drawing)| (id.clone(), drawing.clone()))
+        .collect();
+    let measured = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let count = std::sync::Arc::clone(&measured);
+    view.area_mut().measure_probe =
+        Some(std::sync::Arc::new(move |run: std::ops::Range<usize>| {
+            count.fetch_add(run.len(), std::sync::atomic::Ordering::SeqCst);
+        }));
+    view.set_drawings(again.clone());
+    assert!(view.area().drawings.is_same(&again));
+    assert!(view.area().options.drawings.is_same(&again));
+    assert_eq!(measured.load(std::sync::atomic::Ordering::SeqCst), 0);
+}
+
+/// What a formula of a block has in one or both of two drawings.
+fn any_drawings() -> impl Strategy<Value = Drawings> {
+    let id = (0..4usize, prop::option::of(0..3usize)).prop_map(|(block, span)| DrawnId {
+        block: ["b1", "b1.2", "b10", "b2"][block].into(),
+        span,
+    });
+    let one = (id, (1..3u16).prop_map(picture));
+    prop::collection::vec(one, 0..10).prop_map(|all| all.into_iter().collect())
+}
+
+proptest! {
+    /// Those that a look at each by itself tells.
+    #[test]
+    fn the_blocks_drawn_otherwise_are_found_side_by_side(
+        had in any_drawings(),
+        now in any_drawings(),
+    ) {
+        let ids = had.keys().chain(now.keys());
+        let others = ids.filter(|id| had.get(*id) != now.get(*id));
+        let right: HashSet<&str> = others
+            .map(|id| id.block.split('.').next().unwrap())
+            .collect();
+        prop_assert_eq!(drawn_otherwise(&had, &now), right);
+        prop_assert!(drawn_otherwise(&had, &had.clone()).is_empty());
     }
 }
 

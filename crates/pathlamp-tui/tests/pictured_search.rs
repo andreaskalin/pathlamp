@@ -246,11 +246,58 @@ fn a_picture_that_comes_while_the_formula_is_open_waits_for_the_clear() {
     let view = &mut v.view;
     found(view, "Beta");
     given.put(SUM, (20, 2));
+    given.size(view.session_mut());
     assert_led_to_beta(view, "another picture");
     run(view, "search.clear");
     settle(view);
     let parts: Vec<_> = pictures_on(view).into_iter().map(|p| p.part).collect();
     assert_eq!(parts, [[0, 0, 20, 2], [0, 0, 9, 3]]);
+}
+
+/// The picture of the formula that is open is above the place the search began
+/// at, whose row is another when it is drawn with the new one: the search goes
+/// back there as in a viewer that had that picture from the start.
+#[test]
+fn a_search_goes_back_to_its_start_under_an_open_formula_with_another_picture() {
+    let begun = |on: bool, line: u64, before: u16, now: u16| {
+        let given = Pictures::of([(SUM, (14, before)), (PAIR, (9, 3))]);
+        let mut v = shown_with(&text(), 24, &given);
+        cursor_mode(&mut v.view, on);
+        put(&mut v, line, 8);
+        find(&mut v.view, "Beta");
+        assert_eq!(formula(&mut v.view, SUM), As::Source, "the premise");
+        given.put(SUM, (14, now));
+        given.size(v.view.session_mut());
+        assert_eq!(formula(&mut v.view, SUM), As::Source, "the premise");
+        v
+    };
+    // The names of the two files are in the bars.
+    let seen = |view: &mut EventLoop| {
+        let mut seen = all(view);
+        seen["screen"] = json!(body(view));
+        seen
+    };
+    for on in [false, true] {
+        for line in [45, 61] {
+            for (before, now) in [(5, 2), (2, 9)] {
+                for pattern in ["nowhere", "paragraph 3", "Delta"] {
+                    let what = format!("{pattern} from {line}, {before} to {now} rows, {on}");
+                    let mut had = begun(on, line, now, now);
+                    let mut v = begun(on, line, before, now);
+                    for view in [&mut had.view, &mut v.view] {
+                        ok(view, "search.update", json!({"pattern": pattern}));
+                        settle(view);
+                    }
+                    assert_eq!(seen(&mut v.view), seen(&mut had.view), "{what}");
+                    for view in [&mut had.view, &mut v.view] {
+                        run(view, "search.abort");
+                        settle(view);
+                    }
+                    assert_eq!(seen(&mut v.view), seen(&mut had.view), "{what}: given up");
+                }
+            }
+        }
+    }
 }
 
 /// The match is on the screen, and so is the room after the clear, on a

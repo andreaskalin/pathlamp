@@ -28,6 +28,8 @@ mod in_line_table;
 #[cfg(feature = "pictures")]
 mod ink;
 #[cfg(feature = "pictures")]
+mod many;
+#[cfg(feature = "pictures")]
 mod paragraph;
 #[cfg(feature = "pictures")]
 mod reload;

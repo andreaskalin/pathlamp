@@ -168,7 +168,8 @@ pub use tokens::{TokenSpan, apply_tokens, tokens_in};
 use builder::Builder;
 use pathlamp_model::{Block, BlockKind, Document, DocumentKind};
 use pathlamp_text::{Range, WidthOptions};
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet, btree_map};
+use std::ops::{Deref, DerefMut};
 use std::sync::Arc;
 
 /// A block id, as the model assigns it: `b3`, `b3.1.1`.
@@ -421,8 +422,64 @@ impl PictureSize {
     }
 }
 
-/// The finished drawings of a document, by what they are of.
-pub type Drawings = BTreeMap<DrawnId, Drawing>;
+/// The finished drawings of a document, by what they are of. It is read as the
+/// map is. A clone costs nothing: it is the same one until either is changed,
+/// which copies the map first when it is shared.
+#[derive(Debug, Clone, Default, Eq)]
+pub struct Drawings(Arc<BTreeMap<DrawnId, Drawing>>);
+
+impl Drawings {
+    pub fn new() -> Drawings {
+        Drawings::default()
+    }
+
+    /// Whether `other` is this very one, so that no drawing needs to be
+    /// compared to know that they are equal. Two that are not the same may be
+    /// equal too.
+    pub fn is_same(&self, other: &Drawings) -> bool {
+        Arc::ptr_eq(&self.0, &other.0)
+    }
+
+    /// Has none from now on. The map is not copied for it.
+    pub fn clear(&mut self) {
+        *self = Drawings::new();
+    }
+}
+
+impl PartialEq for Drawings {
+    fn eq(&self, other: &Drawings) -> bool {
+        self.is_same(other) || self.0 == other.0
+    }
+}
+
+impl Deref for Drawings {
+    type Target = BTreeMap<DrawnId, Drawing>;
+
+    fn deref(&self) -> &Self::Target {
+        &self.0
+    }
+}
+
+impl DerefMut for Drawings {
+    fn deref_mut(&mut self) -> &mut Self::Target {
+        Arc::make_mut(&mut self.0)
+    }
+}
+
+impl FromIterator<(DrawnId, Drawing)> for Drawings {
+    fn from_iter<I: IntoIterator<Item = (DrawnId, Drawing)>>(all: I) -> Drawings {
+        Drawings(Arc::new(all.into_iter().collect()))
+    }
+}
+
+impl<'a> IntoIterator for &'a Drawings {
+    type Item = (&'a DrawnId, &'a Drawing);
+    type IntoIter = btree_map::Iter<'a, DrawnId, Drawing>;
+
+    fn into_iter(self) -> Self::IntoIter {
+        self.iter()
+    }
+}
 
 /// How text is measured, and how single blocks are fitted.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -497,7 +554,7 @@ impl Default for LayoutOptions {
             wrap_lines: true,
             entry_lead: 0,
             format: None,
-            drawings: BTreeMap::new(),
+            drawings: Drawings::new(),
         }
     }
 }
