@@ -432,7 +432,10 @@ Line   { runs: [Run { text, class, style?, link? }], source: Range, block: Block
 - A `$$…$$` span of a paragraph that begins its line and ends one may have a
   picture too: the paragraph's text ends above the room and begins again below
   it, with no blank row between. The room's source is the formula's with its
-  marks, not the paragraph's; its `DrawnId` has the place of the span. What is
+  marks, not the paragraph's. Where no text is before it, its first row begins
+  where the paragraph does, so that a link definition above it has a row, and
+  a task's box is beside the picture; what is selected, copied or clicked there
+  is the formula alone. Its `DrawnId` has the place of the span. What is
   said of a drawn block, of its selection, its source and its search, holds for
   such a formula alone and not for the paragraph round it.
 - Any other `math` span may have a picture one row high, in a paragraph, a

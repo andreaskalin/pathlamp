@@ -31,6 +31,8 @@ so that it opens sooner and leaves room for other programs.
   * Which kinds have an outline is not told by the kind alone: a document of kind `text` may be data by what it holds, and then has one. The core answers that, in one place that `doc.outline` uses too.
   * The highlighting job is not started for a document that has nothing to highlight, if that is a small change; else it takes the `Arc` as well.
   * Seen, a story of its own: links-after-a-reload-while-looked-for.
+* **Review 2026-12-28** (opus; 1,850 twin walks, 90,000 steps, against the state before): one regression, being mended. A file without an extension that is markdown, has a link found in it, and is text or source after a reload: `nav.follow`
+  took the link of the old text. Otherwise equal; a table of 60,000 rows opens in 100 ms and not 327, and the memory is half. Memory does not grow over 720 reloads.
 
 ## Acceptance criteria
 

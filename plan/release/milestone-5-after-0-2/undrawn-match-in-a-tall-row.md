@@ -16,6 +16,7 @@ so that I see where in a long cell it is.
   before it, that of the first text after it in the cell.
 * **Settled 2026-12-28, after the tests:** markup that drawn text follows directly, with no blank between, is of that text: a match that begins on `[` or an opening `**` shows the word it opens, which may be on the line after the word
   before it. All other places in the cell go by the text before them, as above. With the column cursor on, the same line. Whether a capped table also scrolls sideways to the link is as for a match that is drawn.
+* **Settled 2026-12-28, after the implementation:** a match that begins on blanks which are not drawn, because the cell wraps there, shows the word after them in the same cell, as before and as in a paragraph. Blanks at the end of a cell go with the text before them.
 
 ## Acceptance criteria
 
