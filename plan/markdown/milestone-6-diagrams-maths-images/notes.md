@@ -57,8 +57,7 @@ For Andreas in the demo: the raised formulas, the underline of a selected one (l
 
 **Stress of core and tui**: leave out the unit tests of tui as a whole (`--lib`): on one CPU they take more than six minutes a round. A name filter (`--lib draw`) takes a second or two.
 
-**Pushes:** the hold is over since 2026-12-28 (0.2.2 and its security notice are public). The release 5 session pushes `main`, not this one. The report to
-comrak's author is put to Andreas by the orchestrating session.
+**Pushes:** the hold is over since 2026-12-28 (0.2.2 and its security notice are public). The release 5 session pushes `main`, not this one.
 
 **No test may reach a real pane.** Claude's shells run in Andreas's zellij and have its variables. On
 2026-12-26 and 27 random walks of two reviews pressed `S`, the send key, and pasted test text into at least one
@@ -133,11 +132,10 @@ open on purpose.
 * In mathematics: a look at pictures in his own kitty and zellij.
 
 Answered on 2026-12-27: `ttf-parser` may be excepted, so formula-svg waits for nothing (P124).
-Faults in mathra and comrak are reported from Andreas's account, but he reads each text first, and
-the orchestrating session puts them forward; this session writes the texts and sends nothing (P125).
-The one to mathra's author suggests `skrifa`. Nothing about a fault that 0.2.x or `main` still has
-before 0.2.1 is published and `main` is mended. Both texts are written (outside git), and Andreas has said
-ok to them; the orchestrating session puts the one to comrak forward now that 0.2.2 is public.
+**Reported 2026-12-28**, with Andreas's yes, from his account by the orchestrating session (P125):
+[mathra 317](https://github.com/matheusmota-dev-br/mathra/issues/317), a panic on `\textcolor` in `\text`, and
+[comrak 1017](https://github.com/kivikakk/comrak/issues/1017), a panic on a footnote. This session answers nothing there; if an author
+replies, it tells the orchestrating session. When a version with the mend is out, see whether our own guard can go.
 
 ## Kept from the study
 
