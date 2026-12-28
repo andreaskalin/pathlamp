@@ -45,14 +45,15 @@ history, `main` merged in, `red` and full `ci`, merge, "Verified" paragraph, pus
   (after 0.2.0; **new findings go there**) and term 6 (platforms) open.
 * **In progress, worktrees in `../pathlamp-wt/`:**
   * Merged 12-28 (1fb949497, `ci` 13,976 passed) and pushed: new-pipe-known-under-musl, kept-lines-are-moved, pane-click-keeps-its-listing. All merges of 12-28 are reviewed.
-  * `kept-lines` (branch `rel5-formatting-word`, formatting-word-on-the-status-line): tests written, red proven (fd511dfcc, d31963521, 9141fddc1; 8a7924f47, b9da600e8 and 788455150 not run); the implementer (opus).
+  * `kept-lines` (branch `rel5-formatting-word` at e6cadf99a, formatting-word-on-the-status-line): built, read, all red proven but f25ddd67a; in the full `ci` of the 0.4 session (with formula-speed) since 17:48 UTC. If `main` does not have it, it still needs a `ci`.
+  * `wrapped-listing` (branch `rel5-wrapped-listing`, click-in-a-changed-listing-with-wrapped-names): tests written and approved; next `xtask red` of 528e51cf7, then an implementer (opus), a short review with random clicks (`untracked/tools/orchestrator/probes/pane-review`), `ci`.
   * github-run-is-green: 52295386138 (051338d8) ended with linux-musl (new-pipe-known-under-musl) and, on both Macs, two tests: one mended in `rel5-musl-pipe`; open is
     the command that stands still after `q` (its test tells more in the next run). 52301517915 the same two, and once on its Intel Mac
     `sighup_ends_a_viewer_whose_terminal_takes_nothing` (over 8 s; its test tells more now too). A new run after the next push.
   * A mutation test of pathlamp-term, stopped now, in `mutants`: `untracked/mutants-2026-12-27-term/run.sh`, 14 parts, `progress.txt`; make a file
     `stop` there before a `ci` or a series of `red`, wait for the part to end, and start it again after.
   * No report from an agent? See `git log` and `git status` in its worktree, and start a new one on the story file.
-* **Ready to do, release 5:** large-file-parsed-beside-the-loop with large-file-answers-a-script, large-file-read-again (P128, designed), click-in-a-changed-listing-with-wrapped-names,
+* **Ready to do, release 5:** large-file-parsed-beside-the-loop with large-file-answers-a-script, large-file-read-again (P128, designed),
   long-list-measured, blank-past-column-65535 (probably mended by wrap-off-in-results: test it),
   back-to-the-row-in-a-changed-file, lower-screen-keeps-cursor,
   heading-letter-over-reload, prompt-over-several-reloads, long-line-reload-cost,
