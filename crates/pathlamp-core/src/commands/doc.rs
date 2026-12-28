@@ -1667,6 +1667,17 @@ fn carry_out_ask(registry: &mut Registry, path: &str) {
     start_detection(registry, document, known);
 }
 
+/// Carries out the asks whose job ended with no result, cancelled or
+/// failed: nothing follows such a job. The session calls this after every
+/// command and every collection of jobs.
+pub(crate) fn carry_out_asks(registry: &mut Registry) {
+    for path in detection(registry).waiting() {
+        if running_detection(registry, &path).is_none() {
+            carry_out_ask(registry, &path);
+        }
+    }
+}
+
 /// The number of the detection job that runs for the document at `path`.
 fn running_detection(registry: &Registry, path: &str) -> Option<u64> {
     let job = registry.state::<Links>()?.job(path)?;

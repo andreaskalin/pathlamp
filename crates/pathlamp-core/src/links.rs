@@ -367,6 +367,11 @@ impl Links {
         self.waiting.insert(path.to_owned());
     }
 
+    /// The documents an ask waits for.
+    pub(crate) fn waiting(&self) -> Vec<String> {
+        self.waiting.iter().cloned().collect()
+    }
+
     /// Whether an ask waited for the document at `path`; it no longer
     /// does.
     pub(crate) fn take_waiting(&mut self, path: &str) -> bool {
