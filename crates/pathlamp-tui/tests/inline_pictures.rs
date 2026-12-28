@@ -363,7 +363,7 @@ fn beside_wide_characters_each_picture_is_over_its_cells() {
     let words = "日本語日本語日$z$日$x$日$y+1$日$y+1$日 words that go on and $z$日";
     let table =
         format!("| $x$ 日$x$本 | {words} | $x$日$x$ |\n|---|--:|:-:|\n| $z$日 | $x$ | 日 |\n");
-    for text in [&format!("so 日$x$本 日本$z$ is\n\n> 日 $y+1$日\n"), &table] {
+    for text in ["so 日$x$本 日本$z$ is\n\n> 日 $y+1$日\n", &table] {
         for width in [27, 30, 31] {
             let mut twins = Twins::new(text, &PICTURES, (width, 12));
             twins.assert_same(&format!("{width} wide"));
@@ -395,7 +395,7 @@ fn a_label_of_two_letters_has_both_whatever_the_link_begins_with() {
         rows(&mut v.view)
     });
     let is_label = |c: char| c.is_ascii_lowercase();
-    assert!(plain[0].starts_with(|c| is_label(c)), "{plain:#?}");
+    assert!(plain[0].starts_with(is_label), "{plain:#?}");
     assert_eq!(plain[0].find(" and"), Some(3), "the premise: {plain:#?}");
     assert!(!plain[0].starts_with("a b"), "the premise: {plain:#?}");
     assert_eq!(mixed, plain);
