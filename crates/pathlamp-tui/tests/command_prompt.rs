@@ -492,6 +492,62 @@ fn up(view: &mut EventLoop) -> String {
     line["text"].as_str().unwrap().to_owned()
 }
 
+/// Runs `view.info` and then `line`, which opens another prompt, both at
+/// `:`, and holds the history of the two prompts against each other.
+fn line_opening_a_prompt_is_the_newest_of_the_colon_prompt(view: &mut EventLoop, line: &str) {
+    run_at_colon(view, "view.info");
+    run_at_colon(view, line);
+    assert_eq!(up(view), "", "{line}: in the history of the prompt opened");
+    ok(view, "prompt.abort", json!({}));
+    ok(view, "prompt.open", json!({"kind": "command"}));
+    assert_eq!(up(view), line, "the newest of `:`");
+    assert_eq!(up(view), "view.info", "the one before it");
+}
+
+#[test]
+fn a_line_that_opens_the_file_finder_is_in_the_history_of_the_colon_prompt() {
+    let (mut view, _tmp) = viewing();
+    line_opening_a_prompt_is_the_newest_of_the_colon_prompt(&mut view, "prompt.open kind=files");
+}
+
+#[test]
+fn a_line_that_opens_the_heading_finder_is_in_the_history_of_the_colon_prompt() {
+    let (mut view, _tmp) = followed();
+    line_opening_a_prompt_is_the_newest_of_the_colon_prompt(&mut view, "prompt.open kind=headings");
+}
+
+#[test]
+fn a_line_that_opens_the_search_prompt_is_in_the_history_of_the_colon_prompt() {
+    let (mut view, _tmp) = viewing();
+    line_opening_a_prompt_is_the_newest_of_the_colon_prompt(&mut view, "prompt.open kind=search");
+}
+
+#[test]
+fn a_line_that_opens_the_lines_prompt_is_in_the_history_of_the_colon_prompt() {
+    let (mut view, _tmp) = viewing();
+    line_opening_a_prompt_is_the_newest_of_the_colon_prompt(&mut view, "prompt.open kind=lines");
+}
+
+#[test]
+fn a_line_that_opens_the_project_prompt_is_in_the_history_of_the_colon_prompt() {
+    let (mut view, _tmp) = viewing();
+    line_opening_a_prompt_is_the_newest_of_the_colon_prompt(&mut view, "prompt.open kind=project");
+}
+
+#[test]
+fn a_line_that_opens_the_filter_of_a_pane_is_in_the_history_of_the_colon_prompt() {
+    let (mut view, _tmp) = viewing();
+    ok(&mut view, "pane.open", json!({"name": "history"}));
+    line_opening_a_prompt_is_the_newest_of_the_colon_prompt(&mut view, "prompt.open kind=filter");
+}
+
+#[test]
+fn a_line_that_opens_the_find_of_a_pane_is_in_the_history_of_the_colon_prompt() {
+    let (mut view, _tmp) = viewing();
+    ok(&mut view, "pane.open", json!({"name": "history"}));
+    line_opening_a_prompt_is_the_newest_of_the_colon_prompt(&mut view, "prompt.open kind=find");
+}
+
 #[test]
 fn a_line_that_opens_the_colon_prompt_again_is_in_its_history() {
     let (mut view, _tmp) = viewing();
