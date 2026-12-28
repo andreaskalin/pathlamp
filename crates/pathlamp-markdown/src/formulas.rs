@@ -526,13 +526,15 @@ fn lines(s: &str, range: Range<usize>) -> impl Iterator<Item = (usize, usize, us
 /// What is written in the block `node` at `source`, a fence, marks included.
 pub(crate) fn of_fence(ctx: &Ctx<'_>, node: Node<'_>, source: Range<usize>) -> Vec<Span> {
     let s = ctx.text.text();
+    // The marks are where the parser has read them, which is as long as `s`.
+    debug_assert_eq!(s.len(), ctx.read.len());
     let containers = containers(ctx, node);
     let mut leaves = Vec::new();
     let mut break_from = None;
     for (start, end, next) in lines(s, source.clone()) {
         // The first line starts at the fence.
         let start = match break_from {
-            Some(_) => start + text_start(&s.as_bytes()[start..end], &containers).0,
+            Some(_) => start + text_start(&ctx.read.as_bytes()[start..end], &containers).0,
             None => start,
         };
         if let Some(source) = break_from {
