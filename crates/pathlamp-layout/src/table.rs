@@ -1004,10 +1004,11 @@ fn longest_word(b: &Builder<'_>, cell: &Rendered) -> usize {
     let mut pictures = cell.inline.iter().peekable();
     let (mut text, mut col) = (String::new(), 0);
     for run in &cell.runs {
-        // The run at the column of a picture is its blanks, but for one
-        // before it without width.
-        let blanks = run.text.len();
-        if let Some(picture) = pictures.next_if(|p| (p.col, p.width) == (col, blanks)) {
+        // The run of blanks at the column of a picture is its own; one before
+        // it without width is none.
+        let is_blank = run.text.bytes().all(|byte| byte == b' ');
+        let its_own = |p: &&InlinePicture| is_blank && (p.col, p.width) == (col, run.text.len());
+        if let Some(picture) = pictures.next_if(its_own) {
             read(&std::mem::take(&mut text));
             // As many letters.
             read(&"x".repeat(picture.width));
