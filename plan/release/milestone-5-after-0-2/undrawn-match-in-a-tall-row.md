@@ -14,6 +14,8 @@ so that I see where in a long cell it is.
   text, which is in the next row, or in the next cell on the row's first line.
 * Settled: the line of the last text drawn before the place in the same cell; where the cell has none
   before it, that of the first text after it in the cell.
+* **Settled 2026-12-28, after the tests:** markup that drawn text follows directly, with no blank between, is of that text: a match that begins on `[` or an opening `**` shows the word it opens, which may be on the line after the word
+  before it. All other places in the cell go by the text before them, as above. With the column cursor on, the same line. Whether a capped table also scrolls sideways to the link is as for a match that is drawn.
 
 ## Acceptance criteria
 
