@@ -6,48 +6,30 @@ so that I see what the text talks about.
 
 ## Refinement
 
-* **To be adjusted after mathematics**, against what it and the stories split from it have
-  built (2026-12-27). The points are from before the split.
-* Third in the order of wishes. The room in the layout (room-for-pictures) and the
-  placing (pictures-in-the-viewer) exist after mathematics; new here is the file.
-* An image behaves as a drawn formula does: the cursor moves over it row by row, and the
+* Split from images-in-the-terminal on 2026-12-28, when it was checked against the code: 5 points had become 24. This one is the last step, which the reader sees; before it are image-without-a-picture, which-image-may-open, image-bitmap and images-in-the-core.
+* An image alone on its line has a room, as a formula on a line of its own has (formula-in-a-paragraph): the cursor moves over it row by row, and the
   selection and the cursor are shown at its two edge columns.
-* The core's store keeps 8 answers for a block, which is nothing for formulas and too much
-  for photographs: here it gets a limit in bytes.
-* A reader's switch for pictures belongs to this story (picture-capability).
-* PNG, JPEG, GIF (the first frame) and WebP, by the `image` crate without
-  its default features. SVG files are not in this story.
-* **Local files only**, by the rules for links. An image with an address
-  on the network is never fetched: it shows `[image: alt]` with a link.
-* An image alone in its paragraph is drawn. One within a sentence keeps
-  its alt text.
-* Size: its own pixels, scaled down to the width of the text and to three
-  quarters of the height of the document area. Never scaled up.
-* The size is read from the header first, so the room is right before the
-  picture is decoded. Reading and decoding run on a worker.
-* Limits: a file of 64 MB, 16 384 pixels a side, 256 MB of memory.
-* The file is watched with the document and drawn again when it changes.
+* **A room has a link.** Today it has none, and `Tab`, the link hints and a click find links by the runs of a row: an image within a link has to be followed as its text is, and one without leads to its own file as today.
+* What copies, selects and searches takes the image's source; a search in its alt text opens it to its text, as it does a formula.
+* In a sentence, a heading and a table cell, two on a line, and as html: the text of image-without-a-picture.
+* **Sending:** a turn sends 64 kB or 8 ms. By reckoning a photograph on 190 × 50 cells of 20 × 40 pixels is 5 MB and some 100 turns, and one that moves while it is sent begins again.
+  So on a slow line it may never arrive while the reader scrolls: to be measured, and the picture made smaller if so. The PNG is copied in the loop today, which has to go.
+* Limits, formats and which files may be opened are in the stories before it. Not here: html `<img>`, SVG files, and a light ground under a drawing with alpha on a dark theme.
 
 ## Acceptance criteria
 
-- [ ] An image file a document refers to is shown where the terminal can
-      show pictures, and as `[image: alt]` with a link elsewhere.
-- [ ] An image on the network, a missing file, a directory, a named pipe
-      and a target the link rules refuse show the alt text; nothing is
-      fetched and nothing hangs.
-- [ ] A broken file, one that claims 2 000 000 000 pixels a side and a
-      small file that unpacks to 1 GB neither hang nor crash the viewer
-      nor pass the memory limit (property test on damaged files).
-- [ ] Scrolling, resizing, panes and Ctrl-Z leave no remains (PTY test on
-      the placements).
-- [ ] While a 12-megapixel photograph is decoded and sent, a key is
-      answered in the next frame.
+- [ ] An image file a document refers to is shown where the terminal can show pictures, and as `[image: alt]` with its link elsewhere; in a list, a quote and a footnote too.
+- [ ] An image on the network, a missing file, one outside the project, a directory and a named pipe show the text; nothing is fetched and nothing hangs.
+- [ ] `Tab`, a hint and a click on the picture follow its link, or that round it.
+- [ ] Scrolling, resizing, panes and Ctrl-Z leave no remains (PTY test on the placements).
+- [ ] While a 12-megapixel photograph is decoded and sent, a key is answered in the next frame.
+- [ ] A walk with images, formulas and diagrams shows in the end what a fresh viewer does.
 
 ## Execution notes
 
-* **Crates:** pathlamp-draw, pathlamp-fs, pathlamp-core, pathlamp-layout,
-  pathlamp-tui.
-* **Depends on:** mathematics.
+* **Crates:** pathlamp-layout, pathlamp-tui, pathlamp-core.
+* **Depends on:** images-in-the-core, image-without-a-picture.
 * **Commands:** none new.
-* **Split roles** (P100).
+* **Points:** 5.
+* **Split roles** (P100). Stress before the merge; looked at in kitty and in zellij.
 * **Model:** opus.

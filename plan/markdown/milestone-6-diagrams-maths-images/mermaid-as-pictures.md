@@ -6,8 +6,8 @@ so that large diagrams are easier to read and look as their author meant.
 
 ## Refinement
 
-* **To be adjusted after mathematics**, against what it and the stories split from it have
-  built (2026-12-27). The points are from before the split.
+* **Checked against the code 2026-12-28**, by reading: it is some 13 points and not 8, in three stories: a child with limits and the hidden mode (4), the SVG to a bitmap with a font (4), the store with the order of falling
+  back and the option (5). pathlamp-platform can start, feed, time and kill a child, but has no limit on memory, and on Windows a child does not end with pathlamp. **Not split nor begun before Andreas has said whether it is in 0.4.**
 * Andreas, 2026-10-27: graphic rendering is wanted in the end. Last here,
   since the text drawing already serves; the first to move to a later
   release if 0.4 grows too long.
