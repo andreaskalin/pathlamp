@@ -46,10 +46,11 @@ history, `main` merged in, `red` and full `ci`, merge, "Verified" paragraph, pus
 * **In progress, worktrees in `../pathlamp-wt/`:**
   * `signals` (interrupt-gives-the-terminal-back, end-past-a-stuck-terminal): built and read (ba829fa5), an opus review goes on. Then the new sentence in `docs/architecture.md`
     ("without a limit on a Unix" is no longer so: 1.5 s without anything taken), `main` merged in, `ci`, and a stress run of pathlamp-term, -platform and the PTY tests before the merge.
+  * `rel5-batch3` (command-line-history-kept, blank-last-line-after-reload): the failing tests are being written.
   * A mutation test of pathlamp-term, stopped now, in `mutants`: `untracked/mutants-2026-12-27-term/run.sh`, 14 parts, `progress.txt`; make a file
     `stop` there before a `ci` or a series of `red`, wait for the part to end, and start it again after.
   * No report from an agent? See `git log` and `git status` in its worktree, and start a new one on the story file.
-* **Ready to do, release 5:** kept-lines-are-moved, document-shared-with-the-view, large-file-parsed-beside-the-loop (contracts to settle);
+* **Ready to do, release 5:** asked-before-it-is-indexed (a test that races the index), kept-lines-are-moved, document-shared-with-the-view, large-file-parsed-beside-the-loop (contracts to settle);
   long-list-measured, two-letter-hint-cut,
   blank-past-column-65535 (probably mended by wrap-off-in-results: test it),
   code-span-places-crlf, back-to-the-row-in-a-changed-file,
