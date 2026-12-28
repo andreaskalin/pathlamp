@@ -1036,21 +1036,24 @@ impl Open {
     /// current location, or the one it was brought from
     /// ([`show_kept`](Open::show_kept)).
     pub(crate) fn leaving(&self) -> Option<Location> {
-        self.to_leave().cloned()
+        self.brought_from.as_ref().or(self.location()).cloned()
     }
 
-    fn to_leave(&self) -> Option<&Location> {
-        self.brought_from.as_ref().or(self.location())
-    }
-
-    /// The history entry the session is at, as a step from here would
-    /// record it: with the cursor and the view of now. The one recorded
-    /// while the session is in another file, as after its document was
-    /// closed.
-    pub(crate) fn current_entry(&self) -> Option<&Location> {
+    /// Where the history entry the session is at has the cursor: where it
+    /// is now, or as long as a search is typed, where that began, which is
+    /// what is recorded then. As recorded in the entry when the reader has
+    /// not moved the cursor since it was brought from another place
+    /// ([`show_kept`](Open::show_kept)), and when the session is in another
+    /// file, as after the entry's was closed.
+    pub(crate) fn current_entry_pos(&self) -> Option<Pos> {
         let recorded = self.history.current()?;
-        let here = self.to_leave().filter(|here| here.path == recorded.path);
-        Some(here.unwrap_or(recorded))
+        let live = self.search.as_ref();
+        let at = match live.filter(|_| self.searched_at == self.moved) {
+            Some(live) => Some(&live.start).filter(|start| same_line_and_col(start, &live.kept)),
+            None => self.location().filter(|_| self.brought_from.is_none()),
+        };
+        let at = at.filter(|at| at.path == recorded.path);
+        Some(at.unwrap_or(recorded).pos)
     }
 
     /// What the client reports (`nav.update`): sets the cursor and the

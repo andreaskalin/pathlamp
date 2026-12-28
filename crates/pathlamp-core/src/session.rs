@@ -592,12 +592,12 @@ impl Session {
         self.open().location()
     }
 
-    /// The entry of `nav.history` the session is at, without the others,
-    /// for a client that shows where the reader is in it; `None` while the
-    /// history is empty. Not part of the command API.
+    /// The line of the entry of `nav.history` the session is at, without a
+    /// copy of the list; `None` while the history is empty. Not part of the
+    /// command API.
     #[doc(hidden)]
-    pub fn current_history_entry(&self) -> Option<&Location> {
-        self.open().current_entry()
+    pub fn current_history_line(&self) -> Option<usize> {
+        self.open().current_entry_pos().map(|pos| pos.line)
     }
 
     /// The texts of the headings enclosing the cursor, outermost first:

@@ -179,7 +179,7 @@ pub(crate) fn refresh(session: &mut Session) {
     if !view_state(session).panes.is_open(NAME) {
         return;
     }
-    let line = session.current_history_entry().map(|entry| entry.pos.line);
+    let line = session.current_history_line();
     let history = &mut view_state(session).history;
     if let Some((line, row)) = line.zip(history.rows.get_mut(history.current)) {
         row.line = line as u64;
