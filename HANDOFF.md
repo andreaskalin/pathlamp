@@ -80,7 +80,8 @@ history, `main` merged in, `red` and full `ci`, merge, "Verified" paragraph, pus
    search-only-what-is-shown.
 3. The ready list, in its order.
 4. `cargo mutants` over release 2's and term 5's changed code: never run as a whole.
-5. Weekly stress: next due 2026-12-30. Watch `format_large_job.rs`: it stalled once under load on 12-27, unexplained (each test has a real file watcher).
+5. Weekly stress: next due 2026-12-30. Watch `format_large_job.rs`: it stalled once under load on 12-27, unexplained (each test has a real file watcher). And three that failed together once in the red check of d013d4b5
+   (12-28, evidence lost), and never since in 2,100 cases and 76 runs on two crowded cores: `a_walk_without_a_move_ends_as_a_view_opened_now`, `what_is_kept_when_drawings_come_is_what_a_fresh_layout_makes`, `enter_held_down_in_the_list_sends_once_and_follows_no_link`.
 6. A change to the view or the history is reviewed **before** its merge,
    with random sequences compared with `main`: each has found something.
 
