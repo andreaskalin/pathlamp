@@ -242,3 +242,24 @@ fn the_word_under_the_cursor_in_an_empty_list_is_looked_up_in_the_list_s_project
     let found = places(&mut session, &root, "sym.definition", &result);
     assert_eq!(found, ["src/start.rs:1"]);
 }
+
+/// A project inside the first, which a question about a file of it is
+/// asked in: the list is of that one.
+#[test]
+fn a_list_made_for_a_project_of_its_own_keeps_that_root() {
+    let scratch = Scratch::new("list-own-root");
+    let (mut session, root) = projects(&scratch);
+    let nested = root.join("vendor");
+    std::fs::create_dir_all(nested.join(".git")).unwrap();
+    write(&nested, "v.rs", "fn vendored() {}\n");
+    let file = nested.join("v.rs");
+    call(
+        &mut session,
+        "sym.references",
+        json!({"name": "nosuch", "path": file}),
+    );
+    index_root(&mut session, &scratch.other_root());
+    let list = current(&mut session);
+
+    assert_eq!(session.project_in_list(&list, 1), Some(nested));
+}
