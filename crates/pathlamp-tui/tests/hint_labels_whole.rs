@@ -243,3 +243,63 @@ fn a_link_for_whose_label_a_full_row_has_no_room_is_followed_by_it() {
     viewer.hinted();
     assert_eq!(viewer.followed("dd"), "t1.md");
 }
+
+/// Checks that the row reads `row` and that its labels are `labels`, each
+/// from its column on.
+#[track_caller]
+fn shows_labels(viewer: &mut Viewer, row: &str, labels: &[(u16, &str)]) {
+    let cells: Vec<(u16, String)> = labels.iter().flat_map(|&(x, label)| at(x, label)).collect();
+    assert_eq!(viewer.hinted(), (row.to_owned(), cells));
+}
+
+#[test]
+fn the_labels_of_two_links_in_the_last_two_columns_move_left_in_their_order() {
+    let row = format!("{}asad", "x".repeat(16));
+    shows_labels(
+        &mut viewing(&pair_at_the_end()),
+        &row,
+        &[(16, "as"), (18, "ad")],
+    );
+}
+
+#[test]
+fn a_label_further_left_stays_when_those_at_the_right_edge_move() {
+    let line = "ab[c](f.txt)defghijklmnopqr[c](t1.md)[d](t2.md)";
+    shows_labels(
+        &mut viewing(line),
+        "abasefghijklmnopadaf",
+        &[(2, "as"), (16, "ad"), (18, "af")],
+    );
+}
+
+/// The two that move end where the one before them starts to be touched.
+#[test]
+fn a_label_that_the_moved_ones_only_come_up_to_stays() {
+    let line = "abcdefghijklmn[o](f.txt)pqr[c](t1.md)[d](t2.md)";
+    shows_labels(
+        &mut viewing(line),
+        "abcdefghijklmnasadaf",
+        &[(14, "as"), (16, "ad"), (18, "af")],
+    );
+}
+
+/// The one before would be covered by the two that move: it moves too, the
+/// one column that they need.
+#[test]
+fn a_label_that_the_moved_ones_reach_moves_with_them_as_far_as_needed() {
+    let line = "abcdefghijklmno[p](f.txt)qr[c](t1.md)[d](t2.md)";
+    shows_labels(
+        &mut viewing(line),
+        "abcdefghijklmnasadaf",
+        &[(14, "as"), (16, "ad"), (18, "af")],
+    );
+}
+
+#[test]
+fn a_row_with_more_labels_than_room_shows_the_first_that_fit_whole() {
+    let labels = ["as", "ad", "af", "ag", "ah", "aj", "ak", "al", "sa", "ss"];
+    let placed: Vec<(u16, &str)> = (0..).step_by(2).zip(labels).collect();
+    let mut viewer = viewing(&full_of_links());
+    shows_labels(&mut viewer, &labels.concat(), &placed);
+    assert_eq!(viewer.followed("dd"), "t1.md");
+}
