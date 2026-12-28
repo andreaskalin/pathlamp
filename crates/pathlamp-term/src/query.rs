@@ -25,7 +25,9 @@
 //!   for a title. After a resize the cell size alone is asked for again,
 //!   before the next frame, where the terminal showed that it has
 //!   pictures; that question has a deadline of its own, and says nothing
-//!   of the batch.
+//!   of the batch. When the terminal is taken over again, after a suspend
+//!   or another program, the colours of the text and the background are
+//!   asked for with it: they may have been changed meanwhile.
 //!
 //! What a reply does to [`Caps`] here is only what the reply itself
 //! settles: DA1 listing 52 means OSC 52 works, and the DECRQM report
@@ -59,6 +61,11 @@ use crate::{Background, Caps, CapsReport, CellSize, ColorDepth, Images, Source, 
 
 /// The deadline when nothing else is configured.
 pub const DEFAULT_TIMEOUT: Duration = Duration::from_millis(1000);
+
+/// How long the colours asked for again are waited for at most, however
+/// long the time for answers is: the terminal has pictures and is quick, or
+/// it does not tell them.
+const COLOUR_PATIENCE: Duration = DEFAULT_TIMEOUT;
 
 /// Which colour a colour query asks for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -271,6 +278,17 @@ pub struct Engine {
     /// The batch's cell size came, whether or not an override beats it.
     cell_size_came: bool,
     question: Question,
+    colours: Colours,
+}
+
+/// The question for the colours when the terminal is taken over again.
+#[derive(Debug, Clone, Default)]
+struct Colours {
+    /// It was, since they were last asked for.
+    wanted: bool,
+    /// Each that was asked for and has not come, with when it was asked, the
+    /// last at the end.
+    owed: Vec<(ColorSlot, Instant)>,
 }
 
 /// The question for the cell size after a resize.
@@ -287,6 +305,17 @@ struct Question {
     /// When it was asked each time that no reply has come to: so many may
     /// still come. One that nobody asked for counts for nothing.
     owed: VecDeque<Instant>,
+}
+
+impl Colours {
+    /// Whether `reply` is for one of those asked for within `timeout`, of
+    /// which it takes the first for that colour: of several the last counts.
+    fn take(&mut self, reply: &Reply, now: Instant, timeout: Duration) -> bool {
+        self.owed.retain(|(_, sent)| now < *sent + timeout);
+        let is_for = |(slot, _): &(ColorSlot, Instant)| reply.answers(Query::Color(*slot));
+        let asked = self.owed.iter().position(is_for);
+        asked.map(|at| self.owed.remove(at)).is_some()
+    }
 }
 
 impl Engine {
@@ -313,6 +342,7 @@ impl Engine {
             graphics_ok: false,
             cell_size_came: false,
             question: Question::default(),
+            colours: Colours::default(),
         }
     }
 
@@ -331,6 +361,7 @@ impl Engine {
             graphics_ok: false,
             cell_size_came: false,
             question: Question::default(),
+            colours: Colours::default(),
         }
     }
 
@@ -350,23 +381,38 @@ impl Engine {
     }
 
     /// The query for the cell size, if the terminal was resized since
-    /// the last one and has said that it shows pictures; not before the
-    /// batch's own replies about them have come or can come no more (at
-    /// DA1 or the deadline), and not where an override beats the reply.
+    /// the last one and has said that it shows pictures, and those for the
+    /// colours if it was taken over again; not before the batch's own
+    /// replies about pictures have come or can come no more (at DA1 or the
+    /// deadline). Not for a cell size that an override beats, nor for a
+    /// background that no reply has told.
     fn ask_again(&mut self, now: Instant) -> Option<Vec<u8>> {
         let fenced = !self.open.contains(&Query::PrimaryAttributes);
         if !fenced && self.batch_deadline(now).is_some() {
             return None;
         }
-        let wanted = std::mem::take(&mut self.question.wanted);
+        let wants_size = std::mem::take(&mut self.question.wanted);
+        let wants_colours = std::mem::take(&mut self.colours.wanted);
         let sources = &self.report.sources;
-        if !wanted || sources.images != Source::Query || sources.cell_size == Source::Override {
+        if sources.images != Source::Query {
             return None;
         }
-        self.question.sent = Some(now);
-        self.question.open = true;
-        self.question.owed.push_back(now);
-        Some(Query::CellSize.bytes())
+        let mut asked = Vec::new();
+        if wants_size && sources.cell_size != Source::Override {
+            self.question.sent = Some(now);
+            self.question.open = true;
+            self.question.owed.push_back(now);
+            asked.extend(Query::CellSize.bytes());
+        }
+        if wants_colours {
+            let was_told = sources.background == Source::Query;
+            let background = was_told.then_some(ColorSlot::Background);
+            for slot in [ColorSlot::Foreground].into_iter().chain(background) {
+                self.colours.owed.push((slot, now));
+                asked.extend(Query::Color(slot).bytes());
+            }
+        }
+        (!asked.is_empty()).then_some(asked)
     }
 
     /// The terminal was resized: the next [`send`](Self::send) asks for
@@ -376,22 +422,40 @@ impl Engine {
         self.question.wanted = self.sent.is_some();
     }
 
-    /// The deadline, while the batch or the question after a resize is
-    /// out and not over at `now`; the later one when both are. The
-    /// question is over with the first reply after it.
+    /// The terminal was taken over again, after a suspend or another program:
+    /// the next [`send`](Self::send) asks as after a [resize](Self::resized),
+    /// and for its colours, which may be others too.
+    pub fn resumed(&mut self) {
+        self.resized();
+        self.colours.wanted = self.sent.is_some();
+    }
+
+    /// The deadline, while the batch or a question after it is out and not
+    /// over at `now`; the last one when several are. The question for the
+    /// cell size is over with the first reply after it, that for the colours
+    /// when all have come, or after [`COLOUR_PATIENCE`].
     pub fn deadline(&self, now: Instant) -> Option<Instant> {
-        self.batch_deadline(now).max(self.question_deadline(now))
+        self.batch_deadline(now)
+            .max(self.question_deadline(now))
+            .max(self.colours_deadline(now))
     }
 
     /// Until when answers may come that are still owed at `now`: to the
-    /// batch while it is not over, and to every question after a resize
+    /// batch while it is not over, to every question after a resize
     /// that was sent within the timeout, also when a reply has closed the
-    /// last one ([`Engine::deadline`]). An answer that was lost longer ago
+    /// last one, and for the colours ([`Engine::deadline`]). An answer that was lost longer ago
     /// is owed no more.
     pub fn owed_until(&self, now: Instant) -> Option<Instant> {
         let last = self.question.owed.back().map(|sent| *sent + self.timeout);
         self.batch_deadline(now)
             .max(last.filter(|until| now < *until))
+            .max(self.colours_deadline(now))
+    }
+
+    fn colours_deadline(&self, now: Instant) -> Option<Instant> {
+        let (_, sent) = self.colours.owed.last()?;
+        let deadline = *sent + self.timeout.min(COLOUR_PATIENCE);
+        (now < deadline).then_some(deadline)
     }
 
     fn batch_deadline(&self, now: Instant) -> Option<Instant> {
@@ -405,10 +469,10 @@ impl Engine {
     }
 
     /// Takes `reply` if it answers an open query of a batch that is
-    /// not over at `now`, or may answer a question for the cell size
-    /// after a resize and comes in the time of the last one, and returns
-    /// whether that changed the caps, or the colour of the text where
-    /// there are pictures, which are drawn in it.
+    /// not over at `now`, or may answer a question after it: for the cell
+    /// size if it comes in the time of the last one, for a colour if it comes
+    /// in time. Returns whether that changed the caps, or the colour of the
+    /// text where there are pictures, which are drawn in it.
     pub fn answer(&mut self, reply: Reply, now: Instant) -> bool {
         if let Reply::CellSize(size) = reply
             && !self.question.owed.is_empty()
@@ -429,22 +493,17 @@ impl Engine {
             self.set_cell_size(size);
             return self.report.caps.cell_size != before;
         }
-        if self.batch_deadline(now).is_none() {
+        let is_batch = self.batch_deadline(now).is_some();
+        let mut open = self.open.iter();
+        let asked = open.position(|query| is_batch && reply.answers(*query));
+        if let Some(index) = asked {
+            self.open.remove(index);
+        } else if !self.colours.take(&reply, now, self.timeout) {
             return false;
         }
-        let Some(index) = self.open.iter().position(|query| reply.answers(*query)) else {
-            return false;
-        };
-        self.open.remove(index);
         let fence = matches!(reply, Reply::PrimaryAttributes(_));
-        let is_ink = matches!(
-            reply,
-            Reply::Color {
-                slot: ColorSlot::Foreground,
-                ..
-            }
-        );
         let before = self.report.caps.clone();
+        let ink = self.report.query.foreground;
         self.record(reply);
         if fence {
             // Nothing asked before DA1 replies after it, except what
@@ -452,7 +511,8 @@ impl Engine {
             self.open.retain(|query| query.is_color());
         }
         let caps = &self.report.caps;
-        *caps != before || (is_ink && caps.picture_cell().is_some())
+        let is_other_ink = self.report.query.foreground != ink;
+        *caps != before || (is_other_ink && caps.picture_cell().is_some())
     }
 
     fn record(&mut self, reply: Reply) {
@@ -776,17 +836,24 @@ pub(crate) fn is_owed() -> bool {
     engine().as_ref().and_then(owed).is_some()
 }
 
-/// The terminal was resized, or may have been while another program had
-/// it: the cell size is asked for again before the next frame, where
-/// the terminal said that it shows pictures.
+/// The terminal was resized: the cell size is asked for again before the
+/// next frame, where the terminal said that it shows pictures.
 pub(crate) fn resized() {
     if let Some(engine) = engine().as_mut() {
         engine.resized();
     }
 }
 
+/// The terminal was taken over again after another program had it: it may
+/// have been resized, and have other colours, which are asked for too.
+pub(crate) fn resumed() {
+    if let Some(engine) = engine().as_mut() {
+        engine.resumed();
+    }
+}
+
 /// Sends the batch on `out`, if one is armed and not yet sent, or the
-/// question for the cell size that a resize calls for. Called before a
+/// questions that a resize or a resume calls for. Called before a
 /// frame, holding the terminal lock, so it never interleaves with one.
 pub(crate) fn send_armed(out: &mut impl Write) -> io::Result<()> {
     let bytes = engine()

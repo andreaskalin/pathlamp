@@ -176,18 +176,17 @@ impl ViewState {
 }
 
 /// Tells the session what pictures are to be made for, before it is asked for
-/// drawings. Whether that is another ink or size of a cell than before, or
-/// none: no picture made before is shown then.
-pub(crate) fn tell(session: &mut Session) -> bool {
+/// drawings. Of another ink or size of a cell than before, or of none, no
+/// picture made before is shown.
+pub(crate) fn tell(session: &mut Session) {
     let view = view_state(session);
     let look = view.picture_look();
     if view.formulas.told == look {
-        return false;
+        return;
     }
     view.formulas.told = look;
     view.formulas.kept.clear();
     session.show_pictures(look);
-    true
 }
 
 /// Takes the pictures for the next frame. The session is asked for those on
@@ -211,7 +210,6 @@ pub(crate) fn refresh(session: &mut Session) {
     let mut kept: Vec<Kept> = Vec::new();
     for Near { id, size, is_seen } in view.rooms_near() {
         let bitmap = is_seen.then(|| session.bitmap(&document, &id)).flatten();
-        let bitmap = bitmap.filter(|bitmap| size_of(bitmap) == size);
         let made = if let Some(bitmap) = bitmap {
             // The same formula twice, or in the text before, or drawn again.
             let same = had.iter().chain(&kept).find(|kept| kept.bitmap == bitmap);
@@ -393,22 +391,49 @@ mod kept {
             answer.recv().unwrap().unwrap();
         }
 
+        fn size(&mut self) -> Size {
+            self.view.view_mut().size().unwrap()
+        }
+
         fn shown(&mut self) -> Vec<Picture> {
-            let screen = render_screen(self.view.view_mut(), SIZE);
+            let size = self.size();
+            let screen = render_screen(self.view.view_mut(), size);
             let shown = screen.pictures().iter();
             shown.map(|one| one.picture.clone()).collect()
         }
 
         fn has_source(&mut self) -> bool {
-            let buffer = render(self.view.view_mut(), SIZE);
+            let size = self.size();
+            let buffer = render(self.view.view_mut(), size);
             let text: String = buffer.content.iter().map(|cell| cell.symbol()).collect();
             text.contains("frac")
+        }
+
+        /// How many formulas on the screen have a room and no picture.
+        fn empty_rooms(&mut self) -> usize {
+            let size = self.size();
+            render_screen(self.view.view_mut(), size);
+            let view = self.view.view_mut();
+            let mut rooms = view.rooms_near();
+            rooms.retain(|room| room.is_seen && view.picture_of(&room.id).is_none());
+            rooms.len()
+        }
+
+        /// The first row of the document area.
+        fn top_row(&mut self) -> String {
+            let area = self.view.view_mut().area();
+            let runs = area.layout.lines[area.top].runs.iter();
+            runs.map(|run| run.text.as_str()).collect()
         }
 
         /// The document becomes `text` while the directory pane has the
         /// focus, so the old text stays.
         fn reload_beside_a_pane(&mut self, text: &str) {
             self.run("pane.focus", json!({"name": "dir"}));
+            self.reload(text);
+        }
+
+        fn reload(&mut self, text: &str) {
             std::fs::write(&self.path, text).unwrap();
             let path = self.path.clone();
             self.run("doc.reload", json!({"path": path}));
@@ -451,6 +476,69 @@ mod kept {
         viewer.run("view.redraw", json!({}));
         assert_eq!(viewer.shown(), []);
         assert!(viewer.has_source());
+    }
+
+    /// The window is made higher: there is no picture of the formulas that
+    /// were far below, and none will come. The text on the screen stays.
+    #[test]
+    fn the_old_text_beside_a_pane_has_no_empty_room_in_a_higher_window() {
+        let mut viewer = Viewer::new(&many(30));
+        viewer.run("view.goto", json!({"target": "line", "value": 61}));
+        viewer.run("pane.toggle", json!({"name": "dir"}));
+        viewer.settle();
+        let (top, shown) = (viewer.top_row(), viewer.shown());
+        assert!(!shown.is_empty());
+        viewer.reload_beside_a_pane("gone\n");
+        assert_eq!((viewer.top_row(), viewer.shown()), (top.clone(), shown));
+        viewer.run("view.resize", json!({"width": 80, "height": 50}));
+        viewer.settle();
+        assert_eq!(viewer.empty_rooms(), 0);
+        assert!(viewer.has_source());
+        assert_eq!(viewer.top_row(), top);
+    }
+
+    /// The text is another one before a picture of it was on the screen.
+    #[test]
+    fn the_old_text_beside_a_pane_shows_its_source_if_no_picture_came() {
+        let mut viewer = Viewer::new("nothing\n");
+        viewer.run("pane.toggle", json!({"name": "dir"}));
+        viewer.run("pane.focus", json!({"name": "document"}));
+        viewer.view.session_mut().withhold_bitmaps(true);
+        viewer.reload(&many(3));
+        assert!(viewer.empty_rooms() > 0, "the premise");
+        viewer.reload_beside_a_pane("gone\n");
+        assert_eq!(viewer.empty_rooms(), 0);
+        assert!(viewer.has_source());
+    }
+
+    /// The terminal answers after the turn has asked for drawings and before
+    /// the frame: that frame shows no picture made for what was before.
+    #[test]
+    fn an_answer_just_before_a_frame_leaves_no_picture_of_another_ink() {
+        let mut viewer = Viewer::new(&many(3));
+        let before = viewer.shown();
+        assert!(!before.is_empty());
+        let client = viewer.view.front_end_mut();
+        client.set_virtual_terminal(caps(17), Some(Rgb { r: 1, g: 2, b: 3 }));
+        viewer.view.draw().unwrap();
+        assert_eq!(viewer.shown(), []);
+        viewer.run("view.redraw", json!({}));
+        viewer.settle();
+        let after = viewer.shown();
+        assert_eq!(after.len(), before.len());
+        assert!(after.iter().all(|picture| !before.contains(picture)));
+    }
+
+    /// The two formulas, which are as large, change places, so there are rooms
+    /// for them at once; the session does not have the pictures.
+    #[test]
+    fn a_new_text_does_not_get_the_pictures_of_the_one_before() {
+        let mut viewer = Viewer::new("$$\na\n$$\n\n$$\nc\n$$\n");
+        assert_eq!(viewer.shown().len(), 2);
+        viewer.view.session_mut().withhold_bitmaps(true);
+        viewer.reload("$$\nc\n$$\n\n$$\na\n$$\n");
+        assert_eq!(viewer.empty_rooms(), 2);
+        assert_eq!(viewer.shown(), []);
     }
 
     #[test]

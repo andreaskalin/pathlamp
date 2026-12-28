@@ -48,6 +48,10 @@ Fuzz programs: `untracked/tools/formula-fuzz`.
 
 **In review: mathematics**, `../pathlamp-wt/mathematics`: built, its code read, looked at in kitty under Xvfb (good); brief mathematics-review. Then mends, `red`, `main` merged in, full `ci`, a stress run, merge, and a demo for Andreas.
 
+**In work: formula-in-a-paragraph**, `../pathlamp-wt/formula-paragraph` (branched from mathematics): contract 52489612, its tests are being written. When mathematics is mended and merged, merge `main` into it.
+
+**Stress of core and tui**: leave out the unit tests of tui as a whole (`--lib`): on one CPU they take more than six minutes a round. A name filter (`--lib draw`) takes a second or two.
+
 **What waits for others:** `main` is pushed only after 0.2.1 is published, which waits for Andreas (through the
 orchestrating session), and has git-waits-on-a-pipe and deep-line-costs-little in it now. The report to
 comrak's author waits for the same.

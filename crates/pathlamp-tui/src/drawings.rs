@@ -73,7 +73,7 @@ impl Paced {
 /// the core make those that are missing. While the link hints show, the
 /// layout waits, as it does for links ([`crate::implicit`]).
 pub(crate) fn refresh(session: &mut Session) {
-    let is_new_look = crate::formulas::tell(session);
+    crate::formulas::tell(session);
     let view = view_state(session);
     let area = view.area();
     let (Some(_), None) = (view.size(), &area.hints) else {
@@ -89,13 +89,14 @@ pub(crate) fn refresh(session: &mut Session) {
     let edition = area.edition();
     // A document that was closed or reloaded meanwhile is not drawn.
     if edition.is_none() || session.edition_of(&path) != edition {
-        // So its formulas get no pictures for another ink or cell size.
-        if is_new_look {
-            let view = view_state(session);
-            let mut drawings = view.area().drawings.clone();
-            drawings.retain(|_, drawing| !matches!(drawing, Drawing::Picture(_)));
-            view.set_drawings(drawings);
-        }
+        // So a formula whose picture is not at hand gets none, and is shown
+        // as its source.
+        let view = view_state(session);
+        let mut drawings = view.area().drawings.clone();
+        drawings.retain(|id, drawing| {
+            !matches!(drawing, Drawing::Picture(_)) || view.picture_of(id).is_some()
+        });
+        view.set_drawings(drawings);
         return;
     }
     let view = view_state(session);
