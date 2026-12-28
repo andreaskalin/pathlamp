@@ -104,3 +104,29 @@ fn a_place_that_is_drawn_is_shown_on_the_line_that_draws_it() {
         assert!(failures.is_empty(), "{column}: {}", failures.join("\n"));
     }
 }
+
+/// Markup that drawn text follows directly is of that text: where the line
+/// wraps just before a link, or strong text, a place on what opens it shows
+/// its line, not that of the word before.
+#[test]
+fn markup_that_opens_text_at_the_start_of_a_line_shows_that_line() {
+    let words: Vec<String> = (0..600).map(|i| format!("w{i:05}")).collect();
+    let words = words.join(" ");
+    // Too long for what the last line of the words has left.
+    let long = "q".repeat(90);
+    for (ending, pattern) in [
+        (format!("[{long}](zurl)"), "[qqq"),
+        (format!("**{long}**"), "**qqq"),
+    ] {
+        let text = format!("| k | wide |\n|--|--|\n| b | {words} {ending} |\n");
+        let mut viewer = Viewer::of(&text, 3, Table::Wrapped, pattern.to_string());
+        let col = viewer.col_of("w00599");
+        let before = viewer.gone_to(col);
+        let col = viewer.col_of("qqq");
+        let opened = viewer.gone_to(col);
+        assert_ne!(before, opened, "{pattern}: the premise");
+        assert_eq!(viewer.found(pattern), opened, "{pattern}: a search");
+        let col = viewer.col_of(pattern);
+        assert_eq!(viewer.gone_to(col), opened, "{pattern}: nav.goto");
+    }
+}
