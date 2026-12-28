@@ -5,19 +5,20 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
-description = "Diagrams and formulas for the pathlamp viewer: the source of a mermaid diagram into rows of text whose runs have a role, and the TeX of a formula into an SVG of outlines. Internal crate of the pathlamp viewer: no stable API, may change in any release; install `pathlamp` instead."
+description = "Diagrams and formulas for the pathlamp viewer: the source of a mermaid diagram into rows of text whose runs have a role, and the TeX of a formula into an SVG of outlines, and that into a PNG. Internal crate of the pathlamp viewer: no stable API, may change in any release; install `pathlamp` instead."
 readme = false
 exclude = ["/tests", "/proptest-regressions"]
 
 [dependencies]
 mathra = { workspace = true, optional = true }
 pathlamp-text.workspace = true
+resvg = { workspace = true, optional = true }
 vt-mermaid.workspace = true
 
 [features]
-# Formulas as SVGs. Off by default in this library, so a user of the crate
+# Formulas as SVGs and bitmaps. Off by default in this library, so a user of the crate
 # opts in; the binary crate `pathlamp` enables it by default.
-pictures = ["dep:mathra"]
+pictures = ["dep:mathra", "dep:resvg"]
 
 [dev-dependencies]
 proptest.workspace = true

@@ -19,13 +19,21 @@ so that the document opens at once and keys are answered meanwhile.
   * An em is 0.94 of the cell's height, 16 pixels in a cell of 17: it looked right in kitty beside Liberation
     Mono at 11 points. A constant; Andreas judges it in mathematics.
   * **A panic of mathra is not told at the end.** The panic hook keeps every panic of another thread
-    and prints it when the viewer ends. A panic that is expected and caught is left out.
+    and prints it when the viewer ends. A panic that is expected and caught is left out: `lifecycle::caught_panics` does that
+    since parser-panic-is-caught, and takes one function, so the binary gives it one that asks both `is_parsing` and `is_drawing`.
+  * **What the client says and is given** (2026-12-27). It tells the session once what pictures are for: the size of a cell in pixels and the ink, or that there are none (the
+    default, and all that `render` ever has). `Session::drawings` then has the size of each formula whose bitmap is there, and starts what is missing, as with diagrams. A second call gives
+    the bitmap of a `DrawnId`: the PNG, shared, with its size in cells. It replaces `Session::set_pictures`, which the tests of room-for-pictures may go on using until mathematics.
+* **Settled when the tests were read, 2026-12-27:** a job ends after 50 ms, but not before it has drawn 25 formulas, else a slow machine has twenty layouts for 200 of them; what is on the
+  screen is one job with nothing else in it. `all_drawings` (`render`) never has pictures, whatever a client asked for. A panic of `resvg` is caught as one of mathra is.
+* **After the review, 2026-12-27.** 55 kB of dense matrices gave 239 MB of pictures and 65 s of drawing, so the limit in bytes comes here, not in images-in-the-terminal: 32 MB for a document
+  (2,000 usual formulas take 3 MB). What is on the screen is always drawn. A dropped picture keeps its size, or the text would move. A job of formulas that are not on the screen ends after 500 ms
+  however few it has drawn (since then: after 2 MB of pictures however few, or 2 s).
+* A colour name that is not one of CSS is drawn in the ink; `usvg` would paint it black. The names of `dvips` (`NavyBlue`) are left out for now: such a letter can be read, in the text's colour.
 * `deny.toml` needs a `skip` for `miniz_oxide` 0.8, which `png` brings beside our 0.9.
 * **Contract** (the orchestrator, before the tests), `docs/architecture.md`:
-  * `pathlamp-draw`: "… and an SVG, with the size of a cell and a colour, → a PNG padded to whole cells."
-  * Terminal, panics: "A worker whose panics are expected and caught (it draws by a library) has a thread
-    name that says so, told to `pathlamp_term::lifecycle` by the binary; the hook neither writes nor keeps its
-    message." The core does not depend on `pathlamp-term`, so the name is what joins them.
+  * `pathlamp-draw`: "… ; such an SVG, the size of a cell, a colour and the columns there are → a PNG padded to whole cells."
+  * No text ends the program: "So it is with a formula: `pathlamp_draw::is_drawing` is true while a library draws it."
 
 Traps:
 
@@ -58,11 +66,14 @@ Traps:
       the document cancels all.
 - [ ] Another colour or cell size makes new bitmaps, and none of the old is given for it.
 - [ ] A formula that makes mathra panic shows its source, and nothing is printed when the viewer ends (PTY).
+- [ ] The pictures of a document that is made to have large ones stay within 32 MB beside those on the screen; the size of each that was
+      drawn stays known, and one that was dropped comes back when it is on the screen.
+- [ ] A colour name nobody knows, `none` and `transparent` leave the formula in the ink.
 - [ ] The build with `--no-default-features` has no `resvg`.
 
 ## Execution notes
 
-* **Crates:** pathlamp-draw, pathlamp-core (`draw.rs`, `jobs`), pathlamp-term (`panics.rs`), pathlamp (the name).
+* **Crates:** pathlamp-draw, pathlamp-core (`draw.rs`, `jobs`), pathlamp (`caught_panics`).
 * **Depends on:** formula-svg, room-for-pictures.
 * **Commands:** none new.
 * **Points:** 4.
