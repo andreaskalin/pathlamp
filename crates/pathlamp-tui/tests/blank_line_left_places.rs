@@ -334,6 +334,37 @@ fn the_cursor_mode_turned_on_on_the_rule_stays_there() {
     }
 }
 
+/// The session is on a match, on a blank line without a row: a search given
+/// up leaves it there, and the next one goes on from it.
+#[test]
+fn a_search_given_up_gives_back_the_match_on_a_blank_line() {
+    for mode in [false, true] {
+        for typed in ["", "e", "nothing"] {
+            let text = "h1,h2\n\na,b\n\n\nc,d\n\ne,f\n";
+            let (mut view, _tmp) = viewer(text, "doc.csv");
+            if mode {
+                column_on(&mut view);
+            }
+            let search = json!({ "pattern": "^$", "mode": "regex" });
+            ok(&mut view, "search.start", search);
+            ok(&mut view, "search.accept", json!({}));
+            ok(&mut view, "search.next", json!({}));
+            assert_eq!(session_line(&mut view), 4, "the premise");
+            let what = format!("mode {mode} {typed:?}");
+            let row = ok(&mut view, "view.cursor", json!({}))["index"].clone();
+            ok(&mut view, "prompt.open", json!({ "kind": "search" }));
+            if !typed.is_empty() {
+                let typed = json!({ "action": "insert", "text": typed });
+                ok(&mut view, "prompt.edit", typed);
+            }
+            ok(&mut view, "prompt.abort", json!({}));
+            assert_eq!(session_line(&mut view), 4, "{what}");
+            let now = ok(&mut view, "view.cursor", json!({}))["index"].clone();
+            assert_eq!(now, row, "{what}");
+        }
+    }
+}
+
 /// Text of paragraphs that wrap, code, tables and blank lines.
 fn blocks() -> impl Strategy<Value = String> {
     let block = prop_oneof![
