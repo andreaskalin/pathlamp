@@ -176,18 +176,17 @@ impl ViewState {
 }
 
 /// Tells the session what pictures are to be made for, before it is asked for
-/// drawings. Whether that is another ink or size of a cell than before, or
-/// none: no picture made before is shown then.
-pub(crate) fn tell(session: &mut Session) -> bool {
+/// drawings. Of another ink or size of a cell than before, or of none, no
+/// picture made before is shown.
+pub(crate) fn tell(session: &mut Session) {
     let view = view_state(session);
     let look = view.picture_look();
     if view.formulas.told == look {
-        return false;
+        return;
     }
     view.formulas.told = look;
     view.formulas.kept.clear();
     session.show_pictures(look);
-    true
 }
 
 /// Takes the pictures for the next frame. The session is asked for those on
@@ -393,21 +392,28 @@ mod kept {
             answer.recv().unwrap().unwrap();
         }
 
+        fn size(&mut self) -> Size {
+            self.view.view_mut().size().unwrap()
+        }
+
         fn shown(&mut self) -> Vec<Picture> {
-            let screen = render_screen(self.view.view_mut(), SIZE);
+            let size = self.size();
+            let screen = render_screen(self.view.view_mut(), size);
             let shown = screen.pictures().iter();
             shown.map(|one| one.picture.clone()).collect()
         }
 
         fn has_source(&mut self) -> bool {
-            let buffer = render(self.view.view_mut(), SIZE);
+            let size = self.size();
+            let buffer = render(self.view.view_mut(), size);
             let text: String = buffer.content.iter().map(|cell| cell.symbol()).collect();
             text.contains("frac")
         }
 
         /// How many formulas on the screen have a room and no picture.
         fn empty_rooms(&mut self) -> usize {
-            render_screen(self.view.view_mut(), SIZE);
+            let size = self.size();
+            render_screen(self.view.view_mut(), size);
             let view = self.view.view_mut();
             let mut rooms = view.rooms_near();
             rooms.retain(|room| room.is_seen && view.picture_of(&room.id).is_none());
