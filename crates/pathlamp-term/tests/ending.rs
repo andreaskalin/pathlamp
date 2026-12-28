@@ -31,11 +31,12 @@ fn ended(steps: &[&str]) -> Harness {
     harness
 }
 
-/// On a Unix, whatever time it takes: a terminal that is not read would
-/// not take what gives it back either.
+/// On every system, for less time than the limit of the end. That one which
+/// takes something all the time is waited for longer is seen with a slow
+/// terminal, in the tests of the binary (`stuck_terminal`).
 #[test]
 fn a_frame_the_terminal_is_slow_to_take_is_waited_for_and_everything_given_back() {
-    let harness = ended(&["mouse", "title-allow", "enter", "held-frame=4000"]);
+    let harness = ended(&["mouse", "title-allow", "enter", "held-frame=500"]);
     let output = String::from_utf8_lossy(&harness.output()).into_owned();
     assert!(output.contains("held frame over"), "{output:?}");
 }

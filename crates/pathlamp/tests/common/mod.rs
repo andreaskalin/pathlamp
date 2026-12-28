@@ -126,6 +126,27 @@ pub fn command(program: impl AsRef<Path>) -> Command {
     command
 }
 
+/// What `command` starts, with its environment, its directory and the
+/// isolation of [`isolate`], and with no core dump whatever ends it. The
+/// streams are to be set on the result. For a Unix.
+pub fn without_core(command: &Command) -> Command {
+    let mut limited = self::command("/bin/sh");
+    limited
+        .args(["-c", "ulimit -c 0; exec \"$0\" \"$@\""])
+        .arg(command.get_program())
+        .args(command.get_args());
+    for (name, value) in command.get_envs() {
+        match value {
+            Some(value) => limited.env(name, value),
+            None => limited.env_remove(name),
+        };
+    }
+    if let Some(directory) = command.get_current_dir() {
+        limited.current_dir(directory);
+    }
+    limited
+}
+
 /// The temp directory of a macOS runner: `/private/var/folders/xx/` and
 /// 30 characters, then `/T`. 56 bytes.
 pub const MACOS_TEMP: &str = "/private/var/folders/xx/012345678901234567890123456789/T";

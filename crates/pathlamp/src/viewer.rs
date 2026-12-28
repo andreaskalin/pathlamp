@@ -445,10 +445,10 @@ fn bind(
 
 /// Removes the socket file, under the name it has then, on the exits
 /// that do not return here: a panic of the calling (main) thread, and
-/// `SIGTERM` or `SIGHUP`, which
+/// `SIGTERM`, `SIGHUP`, `SIGINT` or `SIGQUIT`, which
 /// `pathlamp_term::lifecycle` answers by restoring the terminal,
 /// running this cleanup, which also ends the gits that still run, and
-/// exiting. A file that is no longer this
+/// ending the process. A file that is no longer this
 /// session's is left alone. The panic cleanup goes through
 /// `lifecycle::on_panic`, not a hook of its own: chaining to the hook
 /// before would end at the default hook, which writes the panic's
