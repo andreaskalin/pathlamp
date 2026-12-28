@@ -334,6 +334,9 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
                             let row = view.locate_named(line);
                             go_to_line(view, line, row, height);
                             view.place_on_named(line);
+                            let moved = result(view);
+                            context.state_mut().tell_beside_blank(line);
+                            return Ok(GotoResult::Moved(moved));
                         }
                         None => go_to_end(view, height),
                     }

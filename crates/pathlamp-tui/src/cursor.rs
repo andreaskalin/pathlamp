@@ -98,6 +98,7 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
                         shown.place_on_named(line);
                     }
                 }
+                view.tell_beside_blank(line);
             }
             let shown = view.active();
             let place = shown.column_place();
