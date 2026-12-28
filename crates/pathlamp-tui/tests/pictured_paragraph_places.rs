@@ -9,7 +9,6 @@ mod drawn_search_common;
 use draw_common::*;
 use drawn_search_common::*;
 use pathlamp_tui::{EventLoop, Size};
-use serde_json::json;
 
 const SUM: &str = "Alpha + Beta";
 const PAIR: &str = "Gamma = Delta";
