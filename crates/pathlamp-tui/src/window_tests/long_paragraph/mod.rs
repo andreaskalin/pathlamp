@@ -20,6 +20,7 @@
 //! one: in every item of a list, every cell of a table and every paragraph of a
 //! quote, whatever pieces the window cuts it into.
 
+mod holds;
 #[cfg(feature = "pictures")]
 mod jobs;
 mod walk;
