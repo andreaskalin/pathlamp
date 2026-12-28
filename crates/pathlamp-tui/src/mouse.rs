@@ -98,6 +98,7 @@ use crate::client::LastClick;
 use crate::record::record_places;
 use crate::selection::Source;
 use crate::view::{DocView, ViewState, line_width};
+use crate::window::drawing_rows;
 use crate::{dir_pane, history};
 
 /// How soon after a click another one on the same cell is part of a
@@ -772,13 +773,21 @@ fn document_click(run: &mut Gesture<'_>, col: u16, row: u16) {
         run.run("view.cursor", json!({ "line": line, "col": col }));
         return;
     }
-    let index = run.view().area().base + cell.line;
+    let index = row_clicked(run.view().area(), cell.line);
     match cell.link {
         Some(link) => follow(run, link, index),
         None => {
             run.run("view.cursor", json!({ "index": index }));
         }
     }
+}
+
+/// The layout line, counted in the whole document, that a click on line
+/// `line` makes current: itself, but of a drawing, whose rows all show the
+/// same, the first that is on the screen.
+fn row_clicked(area: &DocView, line: usize) -> usize {
+    let drawing = drawing_rows(&area.layout, line);
+    area.base + drawing.map_or(line, |rows| rows.start.max(area.top))
 }
 
 /// Where a click on `cell` (`col`, `row`) puts the column cursor: the

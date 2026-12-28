@@ -8,6 +8,7 @@ mod mouse_select_common;
 use draw_common::{mouse_common, *};
 use drawn_copy_common::*;
 use mouse_select_common::{copied, copy_on_select, drag, drag_jump, motion, release, selected};
+use pathlamp_tui::Size;
 use pathlamp_tui::mouse::MULTI_CLICK_INTERVAL;
 use serde_json::json;
 
@@ -162,5 +163,38 @@ fn in_the_cursor_mode_the_mouse_selects_the_block_too() {
         clicks(&mut v, inside, count);
         assert_selected(&mut v, &text, ab.clone(), &format!("{count} clicks"));
         ok(&mut v.view, "sel.clear", json!({}));
+    }
+}
+
+/// All rows of a drawing show the same, so a click on one is on its first; of
+/// a drawing taller than the screen that is the first one on the screen, and
+/// nothing scrolls.
+#[test]
+fn a_click_in_a_drawing_taller_than_the_screen_scrolls_nothing() {
+    let chain: String = (0..12)
+        .map(|n| format!("  N{n} --> N{}\n", n + 1))
+        .collect();
+    let text = format!(
+        "above\n\n{}\nbelow\n",
+        fenced(&format!("graph TD\n{chain}"))
+    );
+    let size = Size {
+        width: 60,
+        height: 12,
+    };
+    let setup = Setup {
+        size,
+        ..Setup::default()
+    };
+    let mut v = copying_with(&text, setup);
+    settle(&mut v.view);
+    let down = json!({"unit": "page", "count": 1});
+    ok(&mut v.view, "view.scroll", down);
+    let shown = top(&mut v.view);
+    assert!(shown > 5, "in the drawing: {shown}");
+    for row in [2, 5, size.height - 1] {
+        click(&mut v.view, 3, row);
+        let at = ok(&mut v.view, "view.cursor", json!({}))["index"].clone();
+        assert_eq!((at.as_u64(), top(&mut v.view)), (Some(shown), shown));
     }
 }
