@@ -35,6 +35,7 @@ for 0.2.0 may say is in `plan/release/milestone-5-after-0-2/notes.md`.
 workflow: `untracked/tools/ci-probe` (probe2.sh pushes, probe-wait2.sh reads; `example-*.yml`,
 one of them runs Apple's Terminal and takes pictures: macOS 15 only, `--background dark`).
 
+The orchestrator's scripts (red checks, full `ci`, cargo for agents, filing a story, reading GitHub's logs): `untracked/tools/orchestrator`.
 Per story: writer, `xtask red`, implementer, diff read, opus review for the view or the
 history, `main` merged in, `red` and full `ci`, merge, "Verified" paragraph, push.
 
@@ -43,9 +44,9 @@ history, `main` merged in, `red` and full `ci`, merge, "Verified" paragraph, pus
 * **Phases 1 to 4 (0.2) are closed.** Phase 5 (0.3) has release 4 (installing without cargo), release 5
   (after 0.2.0; **new findings go there**) and term 6 (platforms) open.
 * **In progress, worktrees in `../pathlamp-wt/`:**
-  * `musl-pipe` (branch `rel5-musl-pipe`, new-pipe-known-under-musl): implemented and read; full `ci` with `rel5-pane-click`, then merge and push `main`. It also holds two mends of tests for the Macs (74cf3b9a).
-  * `pane-click` (branch `rel5-pane-click`, pane-click-keeps-its-listing, made wider): built (c3b568511), red proven; the implementer still tests. Then an opus review (it goes through the history), `ci` with `rel5-musl-pipe`.
-  * `kept-lines` (branch `rel5-kept-lines`, kept-lines-are-moved): built (f99d35d09), red proven; the implementer still measures.
+  * `musl-pipe` (now branch `rel5-batch8`: `rel5-musl-pipe`, new-pipe-known-under-musl, and `rel5-kept-lines`, kept-lines-are-moved, joined): both read and approved; a slide takes a third of the time. `rel5-pane-click` joins it after its review; then the full `ci`, merge, push `main`. It also has mends of tests for the Macs.
+  * `pane-click` (branch `rel5-pane-click`, pane-click-keeps-its-listing): built (c3b568511), red proven, read; an opus review runs, in `pane-review` and `pane-review-base`, which then looks at the two reload stories merged on 12-28.
+  * `kept-lines` (now branch `rel5-formatting-word`, formatting-word-on-the-status-line): the test writer (sonnet).
   * Merged 12-28 (1273c877, `ci` 13,931 passed) and not pushed yet: click-keeps-the-view, undrawn-match-in-a-tall-row, links-after-a-reload-while-looked-for, outline-after-a-reload-while-parsed.
     The last two go to the daily opus review.
   * github-run-is-green: 52295386138 (051338d8) ended with linux-musl (new-pipe-known-under-musl) and, on both Macs, two tests: one mended in `rel5-musl-pipe`; open is
@@ -54,11 +55,9 @@ history, `main` merged in, `red` and full `ci`, merge, "Verified" paragraph, pus
   * A mutation test of pathlamp-term, stopped now, in `mutants`: `untracked/mutants-2026-12-27-term/run.sh`, 14 parts, `progress.txt`; make a file
     `stop` there before a `ci` or a series of `red`, wait for the part to end, and start it again after.
   * No report from an agent? See `git log` and `git status` in its worktree, and start a new one on the story file.
-* **Ready to do, release 5:** formatting-word-on-the-status-line, large-file-parsed-beside-the-loop with large-file-answers-a-script, large-file-read-again (P128, designed),
-  long-list-measured,
-  blank-past-column-65535 (probably mended by wrap-off-in-results: test it),
-  back-to-the-row-in-a-changed-file,
-  lower-screen-keeps-cursor,
+* **Ready to do, release 5:** large-file-parsed-beside-the-loop with large-file-answers-a-script, large-file-read-again (P128, designed),
+  long-list-measured, blank-past-column-65535 (probably mended by wrap-off-in-results: test it),
+  back-to-the-row-in-a-changed-file, lower-screen-keeps-cursor,
   heading-letter-over-reload, prompt-over-several-reloads, long-line-reload-cost,
   copy-ends-with-the-whole-pair, record-leftovers, page-down-in-a-large-markdown, switch-keeps-the-screen, prompt-over-a-record and filter-key-in-vi (last).
 * **Waits for comrak 1.5.0** (mended there): code-spans-after-an-open-one.

@@ -314,3 +314,7 @@ From an external review (Codex, 2026-10-06).
   1,190 ms on the loop with `view.draw` off, so it is parsing and
   layout and not the drawings. To measure with ordinary markdown of 1 to
   10 MB first, and then to do in a job what can be done there.
+* **A paragraph of hundreds of kilobytes is laid out whole** (measured 2026-12-28 for
+  long-paragraph-few-layouts). One layout of 200 KB takes some 20 to 50 ms and of 1 MB some 200 to 400 ms,
+  in one turn: when it is opened, resized, or a formula in it is opened by a search. To lay out only the rows near the
+  screen the height pass would have to know where the lines of a paragraph break without laying it out. Waits because such paragraphs are rare.
