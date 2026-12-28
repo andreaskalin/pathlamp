@@ -112,7 +112,6 @@ pub(crate) fn refresh(session: &mut Session) {
 /// marks or without, and the width they are for: another than that of the
 /// text shown now, which may have line numbers.
 pub(crate) fn known(session: &mut Session, document: &Document, marked: bool) -> (Drawings, usize) {
-    crate::formulas::tell(session);
     let view = view_state(session);
     let marks = if marked {
         crate::marks::width(false)
