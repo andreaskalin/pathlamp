@@ -113,12 +113,7 @@ fn assert_with_it(lead: &str, place: &Place, (boxed, under): (&str, &str)) {
         for md in [md.clone(), md.replace('\n', "\r\n")] {
             let d = doc(&md);
             let formulas = standing(&d);
-            if formulas.is_empty() {
-                // The parser takes these for text, whatever is drawn.
-                let is_known = lead.starts_with('[') && formula.starts_with("$$\n");
-                assert!(is_known && written.0 == "> - ", "the premise: {md:?}");
-                continue;
-            }
+            assert!(!formulas.is_empty(), "the premise: {md:?}");
             let of = &block(&d.blocks, &formulas[0].0.block).unwrap().source;
             let start = of.start.offset;
             let mut expected: Vec<(String, &str)> = Vec::new();
@@ -349,7 +344,10 @@ proptest! {
         let d = doc(&md);
         let formulas = standing(&d);
         let drawn: Vec<bool> = pieces.iter().filter(|(n, _)| *n > 2).map(|(_, on)| *on).collect();
-        prop_assume!(formulas.len() == drawn.len() && drawn.contains(&true));
+        // A formula with nothing beside it in its paragraph is a block.
+        let is_block = definitions.is_empty() && boxed.is_none() && pieces.len() == 1;
+        prop_assume!(!is_block && drawn.contains(&true));
+        prop_assert_eq!(formulas.len(), drawn.len(), "the premise: {:?}", md);
         let which: Vec<usize> = (0..drawn.len()).filter(|n| drawn[*n]).collect();
         let l = lay(&d, width, join_lines, &which);
         let plain = lay(&d, width, join_lines, &[]);
