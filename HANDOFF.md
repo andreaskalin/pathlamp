@@ -35,6 +35,7 @@ for 0.2.0 may say is in `plan/release/milestone-5-after-0-2/notes.md`.
 workflow: `untracked/tools/ci-probe` (probe2.sh pushes, probe-wait2.sh reads; `example-*.yml`,
 one of them runs Apple's Terminal and takes pictures: macOS 15 only, `--background dark`).
 
+The orchestrator's scripts (red checks, full `ci`, cargo for agents, filing a story, reading GitHub's logs): `untracked/tools/orchestrator`.
 Per story: writer, `xtask red`, implementer, diff read, opus review for the view or the
 history, `main` merged in, `red` and full `ci`, merge, "Verified" paragraph, push.
 
