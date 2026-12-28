@@ -44,11 +44,12 @@ history, `main` merged in, `red` and full `ci`, merge, "Verified" paragraph, pus
   (after 0.2.0; **new findings go there**) and term 6 (platforms) open.
 * **In progress, worktrees in `../pathlamp-wt/`:**
   * `rel5-batch7` (click-keeps-the-view, undrawn-match-in-a-tall-row): tests written, contract settled (`view.cursor index=`); the implementer. Then an opus review.
+  * `shared-document` (branch `rel5-shared-document`, document-shared-with-the-view): the test writer.
   * `musl-links`: a test that did not link on musl (GitHub's `linux-musl`, run 52260608918); goes in with the next `ci`.
   * A mutation test of pathlamp-term, stopped now, in `mutants`: `untracked/mutants-2026-12-27-term/run.sh`, 14 parts, `progress.txt`; make a file
     `stop` there before a `ci` or a series of `red`, wait for the part to end, and start it again after.
   * No report from an agent? See `git log` and `git status` in its worktree, and start a new one on the story file.
-* **Ready to do, release 5:** kept-lines-are-moved, document-shared-with-the-view (both settled; after inline-formulas), large-file-parsed-beside-the-loop (contract to settle);
+* **Ready to do, release 5:** kept-lines-are-moved (settled; after document-shared-with-the-view), large-file-parsed-beside-the-loop (contract to settle);
   long-list-measured,
   blank-past-column-65535 (probably mended by wrap-off-in-results: test it),
   back-to-the-row-in-a-changed-file,
