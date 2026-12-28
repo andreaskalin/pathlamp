@@ -144,6 +144,8 @@ mod picture;
 mod pieces;
 mod plain;
 mod quote;
+#[cfg(test)]
+mod room_tests;
 pub mod spacing;
 mod table;
 mod tokens;
