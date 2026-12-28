@@ -59,7 +59,11 @@ pane, press Ctrl-Z and quit, and nothing is left on the screen.
 * [x] [A picture has its room within a line](milestone-6-diagrams-maths-images/room-in-a-line.md) — 5 pts
 * [x] [Formulas within a line are drawn](milestone-6-diagrams-maths-images/inline-formulas.md) — 4 pts
 * [ ] [Thousands of formulas do not stop the viewer](milestone-6-diagrams-maths-images/many-formulas-stop-nothing.md) — 5 pts
+* [ ] [A long paragraph is laid out a few times, not a hundred](milestone-6-diagrams-maths-images/long-paragraph-few-layouts.md) — 5 pts
+* [ ] [A screen full of formulas is as quick as another](milestone-6-diagrams-maths-images/screen-full-of-pictures.md) — 3 pts
+* [x] [The text beside a drawn formula has its row](milestone-6-diagrams-maths-images/text-beside-a-formula-has-its-row.md) — 2 pts
+* [ ] [A formula under a task's box in a quote is a formula](milestone-6-diagrams-maths-images/formula-under-a-box-in-a-quote.md) — 2 pts
 * [ ] [Images are shown where the terminal can](milestone-6-diagrams-maths-images/images-in-the-terminal.md) — 5 pts
 * [ ] [Mermaid diagrams are drawn as pictures where the terminal can](milestone-6-diagrams-maths-images/mermaid-as-pictures.md) — 8 pts
 
-Total: 104 pts
+Total: 116 pts

@@ -4,6 +4,7 @@
 //! held next to the session in the [`Open`] state.
 
 use std::path::Path;
+use std::sync::Arc;
 
 use pathlamp_command::{CommandSpec, Error, Layer, NoParams, RegisterError, Registry, Stability};
 use pathlamp_model::{
@@ -70,7 +71,7 @@ struct FilterParams {
 struct Filtered {
     /// The `results` document: one `line` block per matching line, each
     /// with a link to that line of the source.
-    document: Document,
+    document: Arc<Document>,
 }
 
 #[derive(Deserialize, JsonSchema)]
@@ -499,7 +500,7 @@ fn step_match(open: &mut Open, direction: Direction, count: usize) -> Result<Ste
 /// `count` steps in `direction` from the byte offset `from`, the place's
 /// when `None`.
 fn step_question(
-    place: Option<(&Document, &Location)>,
+    place: Option<(&Arc<Document>, &Location)>,
     query: Option<&Query>,
     from: Option<usize>,
     direction: Direction,
@@ -714,7 +715,7 @@ fn filter_lines(open: &mut Open, p: FilterParams) -> Result<Filtered, Error> {
     };
     let document = open.current().expect("a jump makes the document current");
     Ok(Filtered {
-        document: document.clone(),
+        document: Arc::clone(document),
     })
 }
 

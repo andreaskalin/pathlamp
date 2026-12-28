@@ -315,7 +315,8 @@ pub(crate) fn subscribe(session: &mut Session) {
 /// Reads the outline when the area shows another document or revision
 /// than the one it was read for, and again when the symbols of the
 /// document shown arrived since the last dispatch; those of any other
-/// document are not wanted. It runs after [`crate::tokens::refresh`]:
+/// document are not wanted. Nothing is asked for a document that can have
+/// no outline. It runs after [`crate::tokens::refresh`]:
 /// asking for a source document's outline starts its highlighting job
 /// when none runs, and a client that paints colour has started its own
 /// by then.
@@ -337,9 +338,13 @@ pub(crate) fn refresh(session: &mut Session) {
     if another || upgraded {
         // By path: the current document is another one while the
         // directory pane has the focus.
-        let outline = session
-            .dispatch("doc.outline", json!({ "path": shown }))
-            .ok();
+        let path = shown.as_deref();
+        let outline = if path.is_none_or(|path| session.may_have_outline(path)) {
+            let asked = session.dispatch("doc.outline", json!({ "path": shown }));
+            asked.ok()
+        } else {
+            None
+        };
         view_of(session).toc.load(shown, outline.as_ref());
     }
 }

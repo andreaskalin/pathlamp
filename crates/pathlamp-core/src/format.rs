@@ -236,7 +236,7 @@ impl Formats {
         max_line: usize,
         longest: usize,
     ) -> String {
-        let text = document.text.text().to_owned();
+        let text = document.text.clone();
         let hold = self.hold.clone();
         let made = Arc::new(Mutex::new(None));
         let work: Work = {
@@ -245,7 +245,7 @@ impl Formats {
                 if let Some(hold) = hold {
                     hold();
                 }
-                let format = plan_of(&text, kind);
+                let format = plan_of(text.text(), kind);
                 let ready = matches!(format, Format::Ready(_));
                 if !worker.is_cancelled() {
                     *made.lock().unwrap_or_else(|e| e.into_inner()) = Some(format);

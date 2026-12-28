@@ -1628,17 +1628,18 @@ impl DocView {
 }
 
 /// The rows of the drawing that line `at` of `layout` is one of: the room of
-/// a picture, or the rows of a diagram, each of which shows the whole code of
-/// the block. `None` for any other line.
+/// a picture, whose first row may have source before the picture's as well, or
+/// the rows of a diagram, each of which shows the whole code of the block.
+/// `None` for any other line.
 pub(crate) fn drawing_rows(layout: &Layout, at: usize) -> Option<Range<usize>> {
     // A table row has no drawing, and may have very many lines alike.
     let row = layout.lines.get(at).filter(|line| line.row.is_none())?;
     fn picture(line: &Line) -> Option<&DrawnId> {
         line.picture.as_ref().map(|picture| &picture.of)
     }
-    let of_it = |line: &&Line| {
-        let same = line.block == row.block && line.source == row.source;
-        same && picture(line) == picture(row)
+    let of_it = |line: &&Line| match (picture(line), picture(row)) {
+        (None, None) => line.block == row.block && line.source == row.source,
+        (of, here) => of == here,
     };
     let above = layout.lines[..at].iter().rev().take_while(of_it).count();
     let rest = layout.lines[at..].iter().take_while(of_it).count();

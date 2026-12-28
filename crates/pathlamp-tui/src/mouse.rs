@@ -119,11 +119,9 @@ pub fn click_range(view: &ViewState, at: (u16, u16), count: u8) -> Option<Range<
     };
     let offset = cell.offset?;
     let area = view.area();
+    let drawn = area.drawn_source(cell.line);
     let range = match count {
-        2 | 3 if area.is_drawn(cell.line) => {
-            let code = &area.layout.lines.get(cell.line)?.source;
-            code.start.offset..code.end.offset
-        }
+        2 | 3 if drawn.is_some() => drawn?,
         2 => area.text.as_ref()?.word_at(offset)?,
         3 => area.row_source(cell.line)?,
         _ => return None,

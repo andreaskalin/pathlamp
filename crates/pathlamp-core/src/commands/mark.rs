@@ -76,7 +76,7 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
                     None => open.current().cloned().ok_or_else(no_document)?,
                 };
                 let pos = position(&document.text, None, p.line, p.col)?.unwrap_or(START);
-                Location::new(document.path, pos)
+                Location::new(document.path.clone(), pos)
             };
             open.marks_mut()
                 .set(name, location)

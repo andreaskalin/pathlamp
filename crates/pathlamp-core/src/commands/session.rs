@@ -199,7 +199,7 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             let open = ctx.state_mut();
             Ok::<_, Error>(InfoResult {
                 name,
-                documents: open.documents().iter().map(DocInfo::of).collect(),
+                documents: open.documents().iter().map(|d| DocInfo::of(d)).collect(),
                 current: open.current().map(|d| d.path.clone()),
                 root: default_root(open).to_string_lossy().into_owned(),
                 location: open.location().cloned(),

@@ -147,7 +147,7 @@ pub(crate) fn start(
     let open = registry
         .state::<Open>()
         .expect("the session slot is inserted at registration");
-    let document = match path {
+    let document = Arc::clone(match path {
         Some(path) => open.get(path).ok_or_else(|| {
             Error::not_found("doc.not_open", format!("`{path}` is not open"))
                 .with_data("path", path.into())
@@ -155,8 +155,7 @@ pub(crate) fn start(
         None => open
             .current()
             .ok_or_else(|| Error::not_found("doc.no_current", "no document is open"))?,
-    }
-    .clone();
+    });
     let threshold = registry
         .state::<ConfigLoad>()
         .map_or(ConfigLoad::DEFAULT_LONG_LINE_THRESHOLD, |config| {
@@ -291,7 +290,7 @@ impl Highlights {
     /// are another slot of the session.
     pub(crate) fn plan(
         &mut self,
-        document: Document,
+        document: Arc<Document>,
         threshold: usize,
         viewport: Option<Range<usize>>,
     ) -> Plan {

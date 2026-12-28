@@ -24,6 +24,7 @@
 
 mod git_support;
 
+use std::sync::Arc;
 use std::time::Duration;
 
 use git_support::Repo;
@@ -100,9 +101,9 @@ fn two_files(name: &str) -> Repo {
 }
 
 /// `git.diff` of `file`; the diff document, current afterwards.
-fn diffed(session: &mut Session, file: &str) -> Document {
+fn diffed(session: &mut Session, file: &str) -> Arc<Document> {
     run_job(session, "git.diff", json!({ "path": file }));
-    let document = session.current_document().unwrap().into_owned();
+    let document = session.current_document().unwrap();
     assert_eq!(document.path, format!("git:diff:{file}"));
     assert_eq!(document.kind, DocumentKind::Diff);
     document
@@ -110,10 +111,10 @@ fn diffed(session: &mut Session, file: &str) -> Document {
 
 /// `git.show id=HEAD` in the repository of `repo`'s `a.txt`; the
 /// diff document, current afterwards.
-fn shown(session: &mut Session, repo: &Repo) -> Document {
+fn shown(session: &mut Session, repo: &Repo) -> Arc<Document> {
     call(session, "doc.open", json!({ "path": repo.path("a.txt") }));
     run_job(session, "git.show", json!({ "id": "HEAD" }));
-    let document = session.current_document().unwrap().into_owned();
+    let document = session.current_document().unwrap();
     assert_eq!(document.path, "git:show:HEAD");
     assert_eq!(document.kind, DocumentKind::Diff);
     document

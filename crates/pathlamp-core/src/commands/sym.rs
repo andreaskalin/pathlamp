@@ -79,7 +79,7 @@ pub(super) enum Data {
     /// An open document, by path and revision.
     Open(String, u64, Kind),
     /// A file that is not open, parsed.
-    Parsed(Box<Document>, Kind),
+    Parsed(Arc<Document>, Kind),
 }
 
 /// What an outline was asked of.
@@ -92,7 +92,7 @@ pub(super) enum Asked {
     /// Anything else. The open document `path` named, or else the file
     /// it named, parsed by its kind; `None` when no path was given, for
     /// the current document.
-    Other(Option<Box<Document>>),
+    Other(Option<Arc<Document>>),
 }
 
 /// Whose outline `path` asks for (`None`: the current document's), and
@@ -122,7 +122,7 @@ pub(super) fn asked(context: &mut Context<'_, Open>, path: Option<&str>) -> Resu
     if let (Some(document), Some(_)) = (named, path)
         && document.kind != DocumentKind::Source
     {
-        return Ok(Asked::Other(Some(Box::new(document.clone()))));
+        return Ok(Asked::Other(Some(Arc::clone(document))));
     }
     let open_source = named
         .filter(|document| document.kind == DocumentKind::Source)
@@ -145,11 +145,11 @@ pub(super) fn asked(context: &mut Context<'_, Open>, path: Option<&str>) -> Resu
         (None, Some(path)) => {
             let document = parse(open, path, threshold)?;
             if let Some(kind) = data_kind(&document) {
-                Asked::Data(Data::Parsed(Box::new(document), kind))
+                Asked::Data(Data::Parsed(document, kind))
             } else if document.kind == DocumentKind::Source {
                 Asked::Source(highlights(context).extract(&document, threshold))
             } else {
-                Asked::Other(Some(Box::new(document)))
+                Asked::Other(Some(document))
             }
         }
     })
@@ -887,30 +887,36 @@ fn ensure_index(registry: &mut Registry, root: &Path) {
 /// read in the calling thread only where no loop would be held up, as
 /// [`symbols_named`] has it) and the definitions of the open `source`
 /// documents whose symbols are extracted.
-pub(super) fn known(context: &mut Context<'_, Open>, path: &str) -> Known {
+pub(super) fn known(registry: &mut Registry, path: &str) -> Known {
     let root = canonical_root(Path::new(path));
-    let documents: Vec<(String, u64)> = context
-        .state_mut()
-        .documents()
-        .iter()
+    let documents: Vec<(String, u64)> = registry
+        .state::<Open>()
+        .into_iter()
+        .flat_map(Open::documents)
         .filter(|document| document.kind == DocumentKind::Source)
         .map(|document| (document.path.clone(), document.revision))
         .collect();
-    let extracted = highlights(context);
+    let extracted = registry.state::<Highlights>();
     let mut open = HashSet::new();
     for (path, revision) in &documents {
         let wanted = |symbol: &Symbol| symbol.role == SymbolRole::Definition;
-        if let Some(symbols) = extracted.symbols_where(path, *revision, wanted) {
+        if let Some(symbols) =
+            extracted.and_then(|extracted| extracted.symbols_where(path, *revision, wanted))
+        {
             open.extend(symbols.into_iter().map(|symbol| symbol.name));
         }
     }
     // A registry without the symbol commands has no index.
-    let read_cache = context
-        .other_state::<Jobs>()
+    let read_cache = registry
+        .state::<Jobs>()
         .is_some_and(|jobs| !jobs.has_loop());
-    let threshold = long_line_threshold(context);
-    let index = context
-        .other_state::<Indexing>()
+    let threshold = registry
+        .state::<ConfigLoad>()
+        .map_or(ConfigLoad::DEFAULT_LONG_LINE_THRESHOLD, |config| {
+            config.long_line_threshold()
+        });
+    let index = registry
+        .state_mut::<Indexing>()
         .and_then(|slot| slot.index(&root, threshold, read_cache));
     Known { index, open }
 }
@@ -990,10 +996,10 @@ struct Definitions {
 impl Definitions {
     /// The `results` document of them, asked as `named`; `None` when there
     /// are none.
-    fn document(&self, named: &Named) -> Option<Document> {
+    fn document(&self, named: &Named) -> Option<Arc<Document>> {
         let name = &self.result.name;
         (!self.checked.is_empty())
-            .then(|| definitions_document(name, &self.checked, &named.root, self.unread))
+            .then(|| definitions_document(name, &self.checked, &named.root, self.unread).into())
     }
 }
 
@@ -1210,15 +1216,13 @@ fn upgraded(registry: &mut Registry, named: &Named, query: Query, ran: Ran, star
             // open or left behind in the history, so what the session
             // shows is what the job's result says; a list another
             // question made is left alone.
-            let path = &found.result.document.path;
-            if slot::<Providers>(registry).shows(path, started, named.from.as_deref()) {
-                let document = Some(found.result.document.clone());
-                fill::upgrade(registry, path, hints, document, &found.result.source);
+            let result = serde_json::to_value(&found.result).unwrap_or(Value::Null);
+            let path = found.result.document.path.clone();
+            if slot::<Providers>(registry).shows(&path, started, named.from.as_deref()) {
+                let document = Some(found.result.document);
+                fill::upgrade(registry, &path, hints, document, &found.result.source);
             }
-            (
-                serde_json::to_value(&found.result).unwrap_or(Value::Null),
-                found.result.name,
-            )
+            (result, found.result.name)
         }
         None => {
             let found = definitions(registry, named, Later::Ran(&hints));
@@ -1303,7 +1307,7 @@ struct ReferencesResult {
     source: String,
     /// The `results` document: one `line` block per reference, each
     /// with a link to its position.
-    document: Document,
+    document: Arc<Document>,
 }
 
 /// What `sym.references` found, before anything is opened.
@@ -1361,7 +1365,7 @@ fn uses(registry: &mut Registry, named: &Named, later: Later<'_>) -> Uses {
             name,
             complete,
             source,
-            document,
+            document: document.into(),
         },
         indexed,
         heard,
@@ -1382,7 +1386,7 @@ fn references(context: &mut Context<'_, Open>, p: &NameParams) -> Result<Referen
     }
     let open = context.state_mut();
     if open.current().is_some() {
-        open.jump_derived_for(result.document.clone(), &named.root);
+        open.jump_derived_for(Arc::clone(&result.document), &named.root);
         let question = Question {
             query: Query::References(named.name.clone()),
             named,

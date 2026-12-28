@@ -9,8 +9,9 @@ mod git_support;
 mod git_waits_session;
 mod git_waits_support;
 
+use std::fs::File;
 use std::path::Path;
-use std::time::Duration;
+use std::time::{Duration, SystemTime};
 
 use git_waits_session::*;
 use git_waits_support::{include_a_pipe, pipe};
@@ -81,7 +82,11 @@ fn assert_marks_rest(name: &str, put: impl Fn(&Path), take_away: impl Fn(&Path),
     assert_eq!(marks["path"], other.file());
     assert_eq!(marks["marks"], changed, "in another work tree");
 
-    // Nor does a command that failed there change it.
+    // Nor does a command that failed there change it. Git reads a file, and
+    // so looks for its attributes, when its time is not the one in the index.
+    let keep = File::options().append(true).open(root.join("keep.txt"));
+    let earlier = SystemTime::now() - Duration::from_secs(3600);
+    keep.unwrap().set_modified(earlier).unwrap();
     let after = marks_jobs(&mut session);
     open(&mut session, &file);
     let error = git(&mut session, "git.status", json!({})).unwrap_err();
