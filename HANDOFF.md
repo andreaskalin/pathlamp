@@ -16,7 +16,7 @@ unmerged (windows-file-links waits for Andreas, P115).
 * Every probe and test gets a HOME and XDG folders of its own.
 
 **The security stories stay with the orchestrating session** ("Pathlamp session orchestration"); the 0.3 session is back since 08:20
-UTC and has the rest of release 5. Last full `ci` of this session: a5b6af5a, 12-28, 08:36 UTC.
+UTC and has the rest of release 5. Last full `ci` of this session: 12d750c5, 12-28, 09:31 UTC.
 
 **Two sessions work here.** The other one has 0.4; its state is in
 `plan/markdown/milestone-6-diagrams-maths-images/notes.md` (its name may change: see `ListAgents`):
@@ -43,7 +43,7 @@ history, `main` merged in, `red` and full `ci`, merge, "Verified" paragraph, pus
 * **Phases 1 to 4 (0.2) are closed.** Phase 5 (0.3) has release 4 (installing without cargo), release 5
   (after 0.2.0; **new findings go there**) and term 6 (platforms) open.
 * **In progress, worktrees in `../pathlamp-wt/`:**
-  * `rel5-batch6` (one-row-for-a-blank-line, tab-selects-what-is-seen): tests proven red; the implementer.
+  * `rel5-batch7` (click-keeps-the-view, undrawn-match-in-a-tall-row): the test writer.
   * A mutation test of pathlamp-term, stopped now, in `mutants`: `untracked/mutants-2026-12-27-term/run.sh`, 14 parts, `progress.txt`; make a file
     `stop` there before a `ci` or a series of `red`, wait for the part to end, and start it again after.
   * No report from an agent? See `git log` and `git status` in its worktree, and start a new one on the story file.
@@ -52,8 +52,7 @@ history, `main` merged in, `red` and full `ci`, merge, "Verified" paragraph, pus
   blank-past-column-65535 (probably mended by wrap-off-in-results: test it),
   back-to-the-row-in-a-changed-file,
   lower-screen-keeps-cursor,
-  heading-letter-over-reload, prompt-over-several-reloads, long-line-reload-cost, click-keeps-the-view,
-  undrawn-match-in-a-tall-row,
+  heading-letter-over-reload, prompt-over-several-reloads, long-line-reload-cost,
   copy-ends-with-the-whole-pair, record-leftovers, page-down-in-a-large-markdown, switch-keeps-the-screen, prompt-over-a-record and filter-key-in-vi (last).
 * **Waits for comrak 1.5.0** (mended there): code-spans-after-an-open-one.
 * **Waiting for CI runs:** suite-fits-the-runners-disk (merged; the three Linux jobs); copy-advice-over-ssh and the macOS part of git-waits-on-a-pipe and git-child-keeps-the-output (merged; the job `macos`); long-line-budgets-on-runners (five in a row, from the first run on

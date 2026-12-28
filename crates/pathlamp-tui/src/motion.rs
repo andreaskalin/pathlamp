@@ -101,7 +101,8 @@ enum Target {
     Heading,
     /// The next or previous hunk of a `diff` document.
     Hunk,
-    /// The next or previous link among the visible ones.
+    /// The next or previous link of the rows on the screen, scrolled to
+    /// sideways when nothing of it is seen.
     Link,
     /// The next or previous character drawn, with the column cursor.
     Char,
@@ -254,7 +255,8 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              `heading` by `direction` (`count` times; at the last one it \
              does nothing; in a source document the headings are its \
              definitions, as `doc.outline` gives them), or `link`: the focus moves to the next or \
-             previous link among the visible ones and stops at the last. A typed `count` is `value` for `line` and \
+             previous link of the rows on the screen and stops at the last, and the view \
+             scrolls sideways to one of which nothing is seen. A typed `count` is `value` for `line` and \
              `percent`. Stops at the ends of the document. Eight targets \
              move the column cursor over the characters drawn and scroll \
              the view only when the cursor would leave it: `char`, `word` \
@@ -303,6 +305,16 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             if let Target::Hunk = p.target {
                 return hunk(view, &p).map(GotoResult::Moved);
             }
+            if let Target::Link = p.target {
+                let Some(direction) = p.direction else {
+                    return Err(Error::invalid_params(
+                        "view.no_direction",
+                        "link motion needs `direction=next|prev`",
+                    ));
+                };
+                crate::link::move_focus(view, direction, height);
+                return Ok(GotoResult::Moved(result(view.active())));
+            }
             let outlined = outline_target(view, &p);
             let view = view.active_mut();
             if matches!(
@@ -318,7 +330,13 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
                 Target::Line => {
                     match p.position()? {
                         Some(line) => {
-                            go_to_line(view, clamp_to(line, 1, view.source_lines.max(1)), height);
+                            let line = clamp_to(line, 1, view.source_lines.max(1));
+                            let row = view.locate_named(line);
+                            go_to_line(view, line, row, height);
+                            view.place_on_named(line);
+                            let moved = result(view);
+                            context.state_mut().tell_beside_blank(line);
+                            return Ok(GotoResult::Moved(moved));
                         }
                         None => go_to_end(view, height),
                     }
@@ -338,18 +356,12 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
                     }
                     let percent = usize::try_from(percent).expect("checked");
                     let line = line_of_percent(percent, view.source_lines);
-                    go_to_line(view, line, height);
+                    let row = view.locate(line);
+                    go_to_line(view, line, row, height);
+                    view.place_on_line_of_row(line);
                 }
                 Target::Hunk => unreachable!("answered above"),
-                Target::Link => {
-                    let Some(direction) = p.direction else {
-                        return Err(Error::invalid_params(
-                            "view.no_direction",
-                            "link motion needs `direction=next|prev`",
-                        ));
-                    };
-                    crate::link::move_focus(view, direction, height);
-                }
+                Target::Link => unreachable!("answered above"),
                 Target::Block | Target::Heading => {
                     let Some(direction) = p.direction else {
                         return Err(Error::invalid_params(
@@ -454,17 +466,15 @@ fn outline_target(view: &ViewState, p: &GotoParams) -> Option<toc::Target> {
     Some(view.toc.step(place, signed(p.count, direction)))
 }
 
-/// Puts the view on source line `line`: the cursor on the layout line
-/// that shows it, the top there too, but not past the last full screen
-/// of `height` rows.
-fn go_to_line(view: &mut DocView, line: usize, height: usize) {
-    let target = view.locate(line);
+/// Puts the view on source line `line`: the cursor on `target`, the
+/// layout line it has, the top there too, but not past the last full
+/// screen of `height` rows.
+fn go_to_line(view: &mut DocView, line: usize, target: usize, height: usize) {
     view.place_at_start_of(line);
     let last_top = view
         .lines_upto(target.saturating_add(height))
         .saturating_sub(height);
     view.place(target.min(last_top), target);
-    view.place_on_line_of_row(line);
 }
 
 /// Puts the view on the last full screen of `height` rows, the cursor on

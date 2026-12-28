@@ -50,10 +50,10 @@ Fuzz programs: `untracked/tools/formula-fuzz`.
 
 **Merged 2026-12-28, 07:16 UTC: room-in-a-line** (`ci` 13,601 passed; no stress run needed). The review's probes: `untracked/review-probes-line`.
 
-**Reviewed: inline-formulas**, `../pathlamp-wt/inline-formulas`, with `main` of 07:20 UTC in it: "mend first", two small things (probes and a page of mathematics with screenshots: `untracked/review-probes-inline`). `red` proven for its 9 red commits so far. The implementer mends: a formula in a wrapped table row that
-stays blank over the memory limit; a cell too many beside single letters; tests; texts; `formulas_in_paragraph` goes. Then: read, `red`, `main` in, `ci`, stress (it adds jobs), merge, demo.
-Decided from screenshots: a formula stands up to an eighth of a cell higher before it is made smaller.
-For Andreas in the demo: the raised formulas, the underline of a selected one (looks like a hole in the selection), a formula in a link has no sign of the link, the limit 0.7, the baseline 0.77 with his own font, tiny limits of sums. **After it:** many-formulas-stop-nothing.
+**Merged 2026-12-28, 09:09 UTC: inline-formulas** (`ci` 13,715 passed; five stress rounds). The review's probes and a page of mathematics: `untracked/review-probes-inline`.
+Asked of Andreas in the demo (`untracked/demos-pictures-2026-12-28.md`, section 6): raised formulas, tiny limits of sums, a lone `x` made up to 5 % smaller to save a cell, the underline of a selected one, an underline for one in a link.
+
+**In work: many-formulas-stop-nothing**: a study measures first (`../pathlamp-wt/many-formulas`), then it is split. Then images-in-the-terminal and mermaid-as-pictures.
 
 **Stress of core and tui**: leave out the unit tests of tui as a whole (`--lib`): on one CPU they take more than six minutes a round. A name filter (`--lib draw`) takes a second or two.
 

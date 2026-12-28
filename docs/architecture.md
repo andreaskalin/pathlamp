@@ -100,7 +100,7 @@ A Cargo workspace under `crates/`. Dependencies point downwards only.
 | `pathlamp-highlight` | `Highlighter` trait and the syntect implementation; produces token classes, never colours. Symbols of a text from the highlighter's scopes, by rule files (the scope tier, P50): raw scopes never leave this crate | model |
 | `pathlamp-theme` | Element and token classes → abstract styles | model |
 | `pathlamp-data` | Formatted data: JSON, JSON Lines and XML text into rows that each show a range of the text, the nesting depth of every line, and the keys and elements for an outline. Pure: no I/O, no model, no width (code 6, P97) | — |
-| `pathlamp-draw` | The source of a diagram, a width and a glyph set → rows of text whose runs have a role (node, edge, label, group), or the reason why not; the TeX of a formula → an SVG of outlines with its size in em, or the reason why not; such an SVG, the size of a cell, a colour and the columns there are → a PNG padded to whole cells. Its cargo feature `pictures` has the formulas and the bitmaps; without it they are `unsupported`. The only crate that names a drawing library. Pure: no I/O, no model, no colours (P120) | text |
+| `pathlamp-draw` | The source of a diagram, a width and a glyph set → rows of text whose runs have a role (node, edge, label, group), or the reason why not; the TeX of a formula → an SVG of outlines with its size in em, or the reason why not; such an SVG, the size of a cell, a colour and the columns there are → a PNG padded to whole cells, or for a line of text one that is a row high with the formula on the line's baseline. Its cargo feature `pictures` has the formulas and the bitmaps; without it they are `unsupported`. The only crate that names a drawing library. Pure: no I/O, no model, no colours (P120) | text |
 | `pathlamp-layout` | Model + width + glyph set → laid-out lines with a position map; wrapping, lists, code frames, tables, formatted data, drawings | model, text, data, draw (the rows of a drawing) |
 | `pathlamp-fs` | Directory listing, file classification, ignore rules, watching, resolving a link target to a file and the project root | platform (the canonical path in the form the system's people write) |
 | `pathlamp-nav` | Locations, history, marks, link resolution, per-directory cursor memory, breadcrumbs | model, fs, text |
@@ -541,6 +541,15 @@ All terminal knowledge lives in `pathlamp-term`.
   the picture, whose ink would not be seen there.
 - A picture within a line has no edge columns: where the selection or the cursor
   covers it, or it is in the link that has the focus, its cells are underlined.
+- A formula within a line is set in TeX's text style, `$$x$$` too, and its picture
+  is one row high. No terminal tells where the baseline of its letters is, so it
+  is taken to be at one part of the cell's height, the same for every formula. One that
+  does not fit above and below it stands up to an eighth of a cell higher, by as few pixels as
+  give it the largest size, and is then made smaller if it must be; one that would have less than 0.7 of the
+  size of the text has no picture and is its source. The picture does not depend on the width
+  of the window or of a column: only the layout decides whether it has a place.
+- The same TeX in a room and within a line are two pictures, of one colour. Those within the
+  lines on the screen come together, with those in rooms, so the text moves once for them.
 - Pictures are made for the size of a cell and for a colour, both the
   client's to tell the session; with another of either the old ones are not
   shown. The default foreground colour is asked for with the background

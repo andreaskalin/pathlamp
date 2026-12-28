@@ -150,7 +150,7 @@ mod tokens;
 mod wrap;
 
 pub use code::{CodeLine, code_line, code_lines};
-pub use formula::{Formula, formulas_in, formulas_in_paragraph};
+pub use formula::{Formula, formulas_in};
 pub use heights::{BlockHeight, Heights, heights, heights_blocks};
 pub use inline::span_class;
 pub use map::{Cell, LineUnit, PositionMap};
@@ -474,7 +474,7 @@ pub struct LayoutOptions {
     /// its own frame, as wide as the drawing needs. A block with a picture
     /// is laid out as the picture's room: as many rows as it has, blank and
     /// without a frame, each with a [`Line::picture`]; and so is a formula
-    /// on lines of its own in a paragraph ([`formulas_in_paragraph`]),
+    /// on lines of its own in a paragraph ([`Formula::has_lines`]),
     /// between the rows of the text round it. Any other formula within text
     /// ([`formulas_in`]) with a picture one row high has it within its line
     /// ([`Line::inline`]); one of another height is not used, and outside a
@@ -697,7 +697,7 @@ pub fn layout_block(
 /// in a document laid out at `width` columns ([`LayoutOptions::drawings`]):
 /// the cells between the borders of a code block's frame, which a drawing of
 /// that width does not widen, and for a formula, in a fence or not, and for a
-/// paragraph with formulas on lines of their own ([`formulas_in_paragraph`])
+/// paragraph with formulas on lines of their own ([`Formula::has_lines`])
 /// those of a picture whose room is no wider than the layout. 1 where there is
 /// no place for that. A block that is not there, or is of another kind, has
 /// none.

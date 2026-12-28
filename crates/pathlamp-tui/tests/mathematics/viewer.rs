@@ -11,7 +11,7 @@ use std::time::Duration;
 
 use pathlamp_core::jobs::State;
 use pathlamp_core::{CellPixels, Ink, PictureLook, Session};
-use pathlamp_draw::{Bitmap, formula_bitmap, formula_svg};
+use pathlamp_draw::{Bitmap, formula_bitmap, formula_line_bitmap, formula_svg};
 use pathlamp_layout::Glyphs;
 use pathlamp_term::query::Rgb;
 use pathlamp_term::{Background, Caps, CellSize, Images};
@@ -92,6 +92,13 @@ pub fn made(tex: &str, look: PictureLook, cols: usize) -> Option<Arc<Bitmap>> {
 #[track_caller]
 pub fn right(tex: &str, look: PictureLook) -> Arc<Bitmap> {
     made(tex, look, 500).unwrap_or_else(|| panic!("not drawn: {tex}"))
+}
+
+/// The formula `tex` within a line of text.
+#[track_caller]
+pub fn in_line(tex: &str, look: PictureLook) -> Bitmap {
+    let made = formula_svg(tex, false).and_then(|set| formula_line_bitmap(&set, look));
+    made.unwrap_or_else(|why| panic!("{why:?}: {tex}"))
 }
 
 /// All of `bitmap` on the screen, its first cell at (`x`, `y`).

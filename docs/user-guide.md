@@ -539,20 +539,25 @@ A formula in TeX is known as one in a markdown file, wherever text can be:
   one, and can go over many lines;
 - a fenced block in the language `math`.
 
-A formula of its own, or in a fenced block, is drawn as
-mathematics in a terminal that can show pictures: one with kitty's graphics
-protocol, such as kitty itself, and zellij 0.45 inside it. Its source is on
-the screen first, and the picture takes its place when it is ready, a moment
-later. The picture is made for the size of your letters, and again when you
+A formula is drawn as mathematics in a terminal that can show pictures: one
+with kitty's graphics protocol, such as kitty itself, and zellij 0.45 inside
+it. Its source is on the screen first, and the picture takes its place when it
+is ready, a moment later. The picture is made for the size of your letters, and again when you
 change the font size, and it has the colour of your text. A formula right
 under a line of text, with no empty line between, is drawn between the rows
 of the text.
 
+A formula within a line of text, in a heading, a list or a table too, is drawn
+in its line, and the words are wrapped round it. It is as high as one row, so
+`$x_1$`, `$E = mc^2$`, `$\sqrt{x}$` and `$\sum_{i=1}^n i$` are drawn, some a
+little smaller or higher than the letters beside them. A fraction or a matrix
+would be too small to read, and stays its source.
+
 You see the source, as it is written, where there is no picture:
 
 - in tmux, GNU screen and a terminal without that protocol;
-- of a formula within a line of text, also one with only a full stop or a
-  comma after it, and one in a heading, a table, a link or emphasis;
+- of a formula within a line of text that is too high for one row, or, outside
+  a table, wider than the text;
 - of one with a command that is not known or an error in it, and one far
   wider than the window; one that is a little too wide is made smaller;
 - while a search has led into it, until you clear the search with `esc`;
@@ -564,8 +569,9 @@ You see the source, as it is written, where there is no picture:
 
 A formula that is drawn is selected and copied as a whole, as a diagram is:
 what you copy is its TeX, with the marks around it. The selection and the
-column cursor are seen at its left and right edge. The line the cursor is on
-is not marked at a formula; the status line says where you are.
+column cursor are seen at the left and right edge of a formula of its own. One
+within a line of text is underlined instead. The line the cursor is on is not
+marked at a formula of its own; the status line says where you are.
 
 If you change the colours of your terminal while pathlamp runs, the formulas
 keep the colour they had until you suspend with `ctrl-z` and come back with `fg`.

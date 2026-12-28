@@ -17,6 +17,11 @@ so that the text I read does not move away.
   from the word 630 to the word 1,120; back at 100 it was right again). Look at it with this story:
   the text at the top should stay, as in a paragraph. If that is more than a small change, split it
   off.
+* **Settled 2026-12-28, after the tests** (contract, the orchestrator):
+  * `view.cursor` takes `index`: the layout line, from 0, as its result gives it. It becomes the current line, and nothing scrolls when it is on the screen; else as far as `line` does. With `line` or `col` beside it: an
+    error of the parameters. A click without the column cursor sends it, on every row, also at the edge of the screen where the scroll margin moved the view, and in the directory pane.
+  * The top after a resize with another cap could not be made to fail, at many widths, depths and row counts: the text of the cursor's row stays where it is, in a table as in a paragraph. Mended since by another
+    story, or seen wrongly; the guard `tall_row_resize_guards.rs` holds it.
 
 ## Acceptance criteria
 
