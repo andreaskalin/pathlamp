@@ -25,8 +25,12 @@ use git_waits_support::{Gits, put_git_in, status_waits};
 use pathlamp_ptytest::{Reading, Signal};
 use signals_common::{LARGE, TIMEOUT, Viewer, assert_ended_for, start, wide_text};
 
-/// The longest an end may take when the terminal takes nothing.
+/// More than the viewer waits for a terminal that takes nothing, 1.5 s.
 const LIMIT: Duration = Duration::from_secs(3);
+
+/// The longest an end may take when the terminal takes nothing: that, and what
+/// a slow machine needs besides (the Intel Mac on GitHub took over 3 s once).
+const ENDED: Duration = Duration::from_secs(8);
 
 /// How long a `ctl` waits for its answer before the viewer counts as held up.
 const NO_ANSWER: Duration = Duration::from_secs(2);
@@ -159,7 +163,7 @@ fn assert_ends_past_the_terminal(signal: Signal) {
 
     let sent = Instant::now();
     viewer.harness.signal(signal).unwrap();
-    let Ok(status) = viewer.harness.wait_ended(LIMIT) else {
+    let Ok(status) = viewer.harness.wait_ended(ENDED) else {
         panic!("{signal:?}: the viewer runs on after {:?}", sent.elapsed());
     };
     assert_ended_for(signal, &status);
@@ -194,7 +198,7 @@ fn sigterm_ends_a_viewer_that_was_continued_while_its_terminal_takes_nothing() {
     // Time to handle it, or it would come after the other.
     std::thread::sleep(Duration::from_millis(300));
     viewer.harness.signal(Signal::Term).unwrap();
-    let status = viewer.harness.wait_ended(LIMIT).unwrap();
+    let status = viewer.harness.wait_ended(ENDED).unwrap();
     assert_ended_for(Signal::Term, &status);
     assert_eq!(viewer.harness.settings().unwrap(), viewer.before);
     assert!(!sandbox.socket().exists(), "the socket file is left");
@@ -208,7 +212,7 @@ fn guard_sigquit_ends_a_viewer_whose_terminal_takes_nothing() {
     let viewer = sandbox.viewer();
     sandbox.hold_up(&viewer);
     viewer.harness.signal(Signal::Quit).unwrap();
-    let status = viewer.harness.wait_ended(LIMIT).unwrap();
+    let status = viewer.harness.wait_ended(ENDED).unwrap();
     assert_ended_for(Signal::Quit, &status);
 }
 

@@ -628,8 +628,10 @@ fn assert_answered_in(name: &str, text: &str, width: u8) {
     let nested = nested(name, text);
     let answer = child::look_up(std::slice::from_ref(&nested.file))[0];
     let read = (text.len() * DEPTH).min(LARGEST_TOTAL);
-    // A little for each directory, which is looked into.
-    assert_cheap(&answer, read + DEPTH * 64, &short(text));
+    // Something for each directory: a file is opened there, along a path of
+    // up to 1,500 names, and that is the system's time, which counts too and
+    // is four times as much in a container on GitHub's machines.
+    assert_cheap(&answer, read + DEPTH * 256, &short(text));
     assert_eq!(answer.found.tab_width, Some(width));
     // Of all the files above the total one is named.
     let above = text.len() * DEPTH > LARGEST_TOTAL;
