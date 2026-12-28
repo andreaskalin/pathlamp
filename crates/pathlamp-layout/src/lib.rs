@@ -423,9 +423,10 @@ impl PictureSize {
 }
 
 /// The finished drawings of a document, by what they are of. It is read as the
-/// map is.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct Drawings(BTreeMap<DrawnId, Drawing>);
+/// map is. A clone costs nothing: it is the same one until either is changed,
+/// which copies the map first when it is shared.
+#[derive(Debug, Clone, Default, Eq)]
+pub struct Drawings(Arc<BTreeMap<DrawnId, Drawing>>);
 
 impl Drawings {
     pub fn new() -> Drawings {
@@ -436,7 +437,18 @@ impl Drawings {
     /// compared to know that they are equal. Two that are not the same may be
     /// equal too.
     pub fn is_same(&self, other: &Drawings) -> bool {
-        std::ptr::eq(self, other)
+        Arc::ptr_eq(&self.0, &other.0)
+    }
+
+    /// Has none from now on. The map is not copied for it.
+    pub fn clear(&mut self) {
+        *self = Drawings::new();
+    }
+}
+
+impl PartialEq for Drawings {
+    fn eq(&self, other: &Drawings) -> bool {
+        self.is_same(other) || self.0 == other.0
     }
 }
 
@@ -450,13 +462,13 @@ impl Deref for Drawings {
 
 impl DerefMut for Drawings {
     fn deref_mut(&mut self) -> &mut Self::Target {
-        &mut self.0
+        Arc::make_mut(&mut self.0)
     }
 }
 
 impl FromIterator<(DrawnId, Drawing)> for Drawings {
     fn from_iter<I: IntoIterator<Item = (DrawnId, Drawing)>>(all: I) -> Drawings {
-        Drawings(all.into_iter().collect())
+        Drawings(Arc::new(all.into_iter().collect()))
     }
 }
 
