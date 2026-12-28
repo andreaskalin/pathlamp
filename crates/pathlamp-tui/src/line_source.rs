@@ -380,9 +380,9 @@ impl Lines<'_> {
     /// The line that holds source offset `offset`, which is on source line
     /// `line`: the last that starts at or before the offset and on or before
     /// the line, but in a table row the one that shows the character there
-    /// ([`Self::shown_in_row`]). Of the rows of a drawing, which all show the same source, it
-    /// is the first. `None` when the line found ends before `line`, or `line`
-    /// is blank and has no row.
+    /// ([`Self::shown_in_row`]). Of the rows of a drawing, which all show the
+    /// same source, it is the first. `None` when the line found ends before
+    /// `line`, or `line` is blank and has no row.
     pub(crate) fn showing(&self, line: usize, offset: usize) -> Option<usize> {
         let starts = |l: &Line| l.source.start.offset <= offset && l.source.start.line <= line;
         let mut held = self.layout.lines.iter().rposition(starts)?;
