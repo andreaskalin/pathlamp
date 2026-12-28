@@ -8,6 +8,10 @@ What a user notices in each version of pathlamp, newest first.
   change of the file, read it again and waited for another writer, and no key ended the viewer. This was so in all
   versions before. Now a pipe is read once, and `doc.reload` of it is an error (1003 `doc.unreadable`).
 
+**A known fault that remains in 0.2.2:** a small markdown file can use up the memory with a table that has one very wide
+cell, about 1.3 GB for 128 KB and 5 GB for 256 KB. It comes mended with 0.3. Until then, do not open markdown files you do
+not trust without a memory limit (`ulimit -v`).
+
 ## 0.2.1 (2026-12-27, not on crates.io: 0.2.2 has all of it)
 
 A security fix. All versions from 0.1.0 to 0.2.0 have the faults with git and with a project's settings files. If you
