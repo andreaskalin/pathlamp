@@ -265,6 +265,11 @@ impl PositionMap {
         &self.lines[line]
     }
 
+    /// The units of every line, given up.
+    pub(crate) fn into_lines(self) -> Vec<Vec<Unit>> {
+        self.lines
+    }
+
     /// How many units the map stores: a measure of its size, in which a
     /// stretch of graphemes that map linearly counts as one unit.
     pub fn unit_count(&self) -> usize {

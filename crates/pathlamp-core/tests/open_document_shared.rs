@@ -129,6 +129,8 @@ fn the_current_document_without_links_found_is_the_one_held() {
             "doc.open",
             json!({"path": project.path(name)}),
         );
+        // A lock is allocated when it is first taken, on macOS.
+        drop(session.current_document());
         let (shown, bytes) = allocated(|| session.current_document().unwrap());
         assert!(std::ptr::eq(&*shown, session.current_plain().unwrap()));
         assert_eq!(bytes, 0, "{name}");

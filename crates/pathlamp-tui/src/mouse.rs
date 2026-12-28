@@ -33,7 +33,10 @@
 //! * **A click on a pane's entry** moves that pane's cursor there with
 //!   the command the pane's own keys use: `view.cursor` in the
 //!   directory pane, whose cursor is the session's, with the layout line of
-//!   the listing, as in the document; `view.goto
+//!   the listing, as in the document, and it scrolls nothing either: taking
+//!   the focus shows the document's place in the listing, so the place the
+//!   pane had is told and gone back to after it ([`back_to_place`]);
+//!   `view.goto
 //!   target=line` on the heading's line in the table of contents,
 //!   whose selection follows the reading position; `pane.move index`
 //!   in the history pane. It selects and opens nothing.
@@ -85,6 +88,7 @@
 //!   record's cells are no cells of the document ([`hit`]).
 
 use std::ops::Range;
+use std::path::PathBuf;
 use std::time::Duration;
 
 use pathlamp_core::runtime::{FrontEnd, Mouse, MouseButton};
@@ -97,7 +101,7 @@ use crate::Client;
 use crate::client::LastClick;
 use crate::record::record_places;
 use crate::selection::Source;
-use crate::view::{DocView, ViewState, line_width};
+use crate::view::{DocView, Position, ViewState, line_width};
 use crate::window::drawing_rows;
 use crate::{dir_pane, history};
 
@@ -815,22 +819,16 @@ fn cursor_target(view: &ViewState, at: (u16, u16), cell: &DocCell) -> (usize, us
 /// the command its own keys move it with. Nothing is opened: that is
 /// `pane.pick`, and `enter`.
 fn pane_click(run: &mut Gesture<'_>, name: &str, focused: bool, entry: PaneEntry, row: u16) {
-    let dir = run.view().dir();
-    let listed = dir.id().map(str::to_owned);
     // Under the breadcrumbs bar and the pane's title.
-    let index = dir.global_top() + usize::from(row).saturating_sub(3);
+    let row = usize::from(row).saturating_sub(3);
+    let clicked = Clicked::on(run.view().dir(), row);
     if !focused && run.run("pane.focus", json!({ "name": name })).is_none() {
         return;
     }
     match entry {
         PaneEntry::Dir { .. } => {
-            // Focus moving onto the directory pane makes the file's
-            // directory current. An entry of a listing the pane no
-            // longer shows is not there to move to: the click has
-            // focused the pane, and that is all.
-            let view = run.view();
-            if view.dir_shown() && view.dir().id() == listed.as_deref() {
-                run.run("view.cursor", json!({ "index": index }));
+            if let Some(clicked) = clicked {
+                dir_click(run, &clicked, row);
             }
         }
         PaneEntry::Toc { line } => {
@@ -839,6 +837,81 @@ fn pane_click(run: &mut Gesture<'_>, name: &str, focused: bool, entry: PaneEntry
         PaneEntry::History { index } => {
             run.run("pane.move", json!({ "name": name, "index": index }));
         }
+    }
+}
+
+/// What a click in the directory pane is on, and the place the pane had
+/// then, with the cursor on the row clicked.
+#[derive(PartialEq, Eq)]
+struct Clicked {
+    /// The listing's document.
+    listing: Option<String>,
+    /// The entry's path, which finds it in a listing made anew; `None` for
+    /// a line that is no entry.
+    path: Option<PathBuf>,
+    place: Position,
+}
+
+impl Clicked {
+    fn on(dir: &DocView, row: usize) -> Option<Self> {
+        let line = dir.layout.lines.get(dir.top + row)?;
+        let mut place = dir.position()?.without_character();
+        place.line = line.source.start.line;
+        place.rows.cursor_row = Some(row);
+        let entry = dir.entries.get(&line.block);
+        Some(Self {
+            listing: dir.id().map(str::to_owned),
+            path: entry.and_then(|entry| entry.path.clone()),
+            place,
+        })
+    }
+}
+
+/// Moves the cursor of the directory pane, which has the focus now, to the
+/// entry `clicked` on row `row` of the listing. Focus moving onto the pane
+/// shows the document's place in the listing, or the file's entry: then the
+/// pane goes back to its own place first. An entry the pane no longer lists
+/// is not there to move to: the click has focused the pane, and that is all.
+fn dir_click(run: &mut Gesture<'_>, clicked: &Clicked, row: usize) {
+    let view = run.view();
+    if !view.dir_shown() || view.dir().id() != clicked.listing.as_deref() {
+        return;
+    }
+    if Clicked::on(view.dir(), row).as_ref() == Some(clicked) {
+        let index = view.dir().global_top() + row;
+        run.run("view.cursor", json!({ "index": index }));
+    } else {
+        back_to_place(run, clicked);
+    }
+}
+
+/// Puts the directory pane back on the place it had, with the cursor on the
+/// entry clicked: the session is told the place and goes to it, as to any in
+/// the history. The entry is found by its path, for the directory may have
+/// been listed anew, and the top stays as far above it as it was.
+fn back_to_place(run: &mut Gesture<'_>, clicked: &Clicked) {
+    let listing = run.session.current_plain();
+    let line = listing
+        .zip(clicked.path.as_deref())
+        .and_then(|(listing, path)| dir_pane::line_of(listing, path));
+    let Some(line) = line else {
+        return;
+    };
+    let mut place = clicked.place;
+    let moved = line.cast_signed() - place.line.cast_signed();
+    let top_line = place.rows.top_line.saturating_add_signed(moved);
+    (place.line, place.rows.top_line) = (line, top_line.max(1));
+    if run.run("nav.update", place.params()).is_none() {
+        return;
+    }
+    let Some(history) = run.run("nav.history", json!({})) else {
+        return;
+    };
+    run.run("nav.jump", json!({ "index": history["index"] }));
+    // A place left at the same rows of the document area is shown here from
+    // the left edge.
+    if run.view().dir().hscroll != place.hscroll {
+        run.run("view.hscroll", json!({ "offset": place.hscroll }));
     }
 }
 
