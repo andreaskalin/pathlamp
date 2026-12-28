@@ -1,6 +1,6 @@
 # Notes of milestone 6: diagrams, mathematics and images
 
-## Where the work is (2026-12-28, 05:53 UTC)
+## Where the work is (2026-12-28, 10:30 UTC)
 
 Written so that a fresh session can go on from here.
 
@@ -53,11 +53,15 @@ Fuzz programs: `untracked/tools/formula-fuzz`.
 **Merged 2026-12-28, 09:09 UTC: inline-formulas** (`ci` 13,715 passed; five stress rounds). The review's probes and a page of mathematics: `untracked/review-probes-inline`.
 Asked of Andreas in the demo (`untracked/demos-pictures-2026-12-28.md`, section 6): raised formulas, tiny limits of sums, a lone `x` made up to 5 % smaller to save a cell, the underline of a selected one, an underline for one in a link.
 
-**In work: many-formulas-stop-nothing** (`../pathlamp-wt/many-formulas`), measured and split in four on 2026-12-28 (probes and trial patches: `untracked/study-many-formulas`, `all-patches.patch`); in this order: it, long-paragraph-few-layouts, screen-full-of-pictures, text-beside-a-formula-has-its-row. Then images-in-the-terminal and mermaid-as-pictures.
+**In work, 2026-12-28, 10:30 UTC:** two stories whose acceptance tests are written and read, each with an implementer at work:
+* many-formulas-stop-nothing (`../pathlamp-wt/many-formulas`; its three red commits `1b253c08 dcc6458b 6f00a7dd` are being proven). Needs a stress run before the merge. Measured and split in four (probes and trial patches: `untracked/study-many-formulas`).
+* text-beside-a-formula-has-its-row (`../pathlamp-wt/text-beside`, branch `text-beside-formula`; five red commits proven).
+
+After them: long-paragraph-few-layouts, screen-full-of-pictures, formula-under-a-box-in-a-quote, images-in-the-terminal, mermaid-as-pictures.
 
 **Stress of core and tui**: leave out the unit tests of tui as a whole (`--lib`): on one CPU they take more than six minutes a round. A name filter (`--lib draw`) takes a second or two.
 
-**Pushes:** `main` is held again since 2026-12-28, 08:12 UTC: 0.2.2 is public, but table-padding-cost (the release 5 session's) waits for Andreas. That session pushes when it may, not this one.
+**Pushes:** the release 5 session pushes `main` when it may (last known 2026-12-28, 08:53 UTC, up to `b895345a`), not this one.
 
 **No test may reach a real pane.** Claude's shells run in Andreas's zellij and have its variables. On
 2026-12-26 and 27 random walks of two reviews pressed `S`, the send key, and pasted test text into at least one
@@ -65,11 +69,8 @@ real pane. Every probe, test run, `ci`, `red` and `stress` is started without `Z
 `KITTY_*` (`env -u …`), and every brief says so. The story tests-reach-no-real-pane (the session of release 5)
 makes `xtask` do it.
 
-**Next, in order** (none waits for an answer), after those above: room-for-pictures, formula-bitmaps, mathematics (the first
-picture a reader sees; stress, and Andreas's look in kitty and zellij), formula-in-a-paragraph,
-inline-formulas, images-in-the-terminal, mermaid-as-pictures; then the mutants of the milestone. The other
-parts of 0.4 are core 6 (the technical debt), tui 10 and tui 13. Each story is adjusted against the code
-before it is given out; the last three once mathematics is done.
+**Then:** the mutants of the milestone. The other parts of 0.4 are core 6 (the technical debt), tui 10 and tui 13. Each story is adjusted against the code
+before it is given out.
 
 **Mathematics was split** (2026-12-27) after a study with programs that were run: 8 points became seven
 stories, 28 points. What was hidden in it is what every picture needs: the main loop that sends (it wakes for
