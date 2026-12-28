@@ -54,22 +54,22 @@ Traps:
 
 ## Acceptance criteria
 
-- [ ] The PNG has whole cells a side, its ink is the colour asked for, on nothing, and its size follows the cell's
+- [x] The PNG has whole cells a side, its ink is the colour asked for, on nothing, and its size follows the cell's
       height (decoded in the test, for cells of 9 × 17 and 20 × 40).
-- [ ] A formula wider than its room fits it; one that would be under half size is `too_narrow`.
-- [ ] A bitmap over the limit, and a cell of 65535 pixels, are refused or limited with no memory taken for them.
-- [ ] An `<image>` in an SVG, by a path and as data, opens nothing.
-- [ ] 200 different formulas: at most 4 threads, those on the screen first, at most ten times that something came,
+- [x] A formula wider than its room fits it; one that would be under half size is `too_narrow`.
+- [x] A bitmap over the limit, and a cell of 65535 pixels, are refused or limited with no memory taken for them.
+- [x] An `<image>` in an SVG, by a path and as data, opens nothing.
+- [x] 200 different formulas: at most 4 threads, those on the screen first, at most ten times that something came,
       and a turn of the loop never waits for them.
-- [ ] Fifty widths, one after another, draw a formula that fits them all once.
-- [ ] A reload keeps the bitmaps of the formulas that are still there and cancels the others' jobs; closing
+- [x] Fifty widths, one after another, draw a formula that fits them all once.
+- [x] A reload keeps the bitmaps of the formulas that are still there and cancels the others' jobs; closing
       the document cancels all.
-- [ ] Another colour or cell size makes new bitmaps, and none of the old is given for it.
-- [ ] A formula that makes mathra panic shows its source, and nothing is printed when the viewer ends (PTY).
-- [ ] The pictures of a document that is made to have large ones stay within 32 MB beside those on the screen; the size of each that was
+- [x] Another colour or cell size makes new bitmaps, and none of the old is given for it.
+- [x] A formula that makes mathra panic shows its source, and nothing is printed when the viewer ends (PTY).
+- [x] The pictures of a document that is made to have large ones stay within 32 MB beside those on the screen; the size of each that was
       drawn stays known, and one that was dropped comes back when it is on the screen.
-- [ ] A colour name nobody knows, `none` and `transparent` leave the formula in the ink.
-- [ ] The build with `--no-default-features` has no `resvg`.
+- [x] A colour name nobody knows, `none` and `transparent` leave the formula in the ink.
+- [x] The build with `--no-default-features` has no `resvg`.
 
 ## Execution notes
 
@@ -79,3 +79,15 @@ Traps:
 * **Points:** 4.
 * **Split roles** (P100).
 * **Model:** opus.
+
+## As built
+
+* pathlamp-draw: `bitmap.rs` alone names `resvg`; `net.rs` catches the panics. Core: `draw/formulas.rs` keeps the pictures of a document by TeX, not by width; a formula made smaller belongs to a number of columns.
+* Order: the formulas on the screen in one job, the diagrams, then the other formulas, nearest first, in one job at a time. That job ends after 50 ms and at least 25 formulas, or after 2 MB of pictures, or after 2 s.
+* Another ink keeps the sizes and drops the bitmaps, as the limit of 32 MB does; another cell forgets all.
+* `job.cancel` on such a job leaves what it did not reach as source until a reload or another ink or cell.
+* The program is 1.7 MB larger. A usual formula takes under a millisecond.
+
+**Verified** 2026-12-28 by the orchestrator: each diff read; `red` proven for all red commits but `e1126bd4`, whose test does not compile (`5fc356ab` after it mends the test and is red); full `ci` with `main` in it: 13,244 passed;
+ten rounds, pinned to one CPU, of the tests it touches. An opus review with 2,000 random walks and 6,784 texts found no wrong picture; its findings (memory without a limit, unknown colours black, a picture on the screen dropped) are mended with red tests, after which the
+implementer ran its walks again, 760 of them, and the document that took 239 MB takes 33.5 MB.
