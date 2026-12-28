@@ -202,6 +202,16 @@ impl ViewState {
         position.params()
     }
 
+    /// Has the session told of the place when source line `line`, which the
+    /// reader named by its number, is blank and has the row of another: the
+    /// cursor may have been there for a line that shows nothing, which the
+    /// session is still on.
+    pub(crate) fn tell_beside_blank(&mut self, line: usize) {
+        if self.active().is_beside_blank(line) {
+            self.reported = None;
+        }
+    }
+
     /// Remembers the screen the active view shows its place on, before it
     /// shows another or is laid out anew: the numbers the session has are of
     /// this layout, not of one made since.

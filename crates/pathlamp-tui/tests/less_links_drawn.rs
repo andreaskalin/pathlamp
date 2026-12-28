@@ -50,6 +50,8 @@ const WIDE: [&str; 5] = [
 fn a_link_right_of_the_screen_is_not_followed_until_it_is_scrolled_to() {
     let (mut view, _tmp) = table(&WIDE);
     key(&mut view, "tab tab");
+    // `tab` scrolled to it.
+    sideways(&mut view, 1);
     assert!(!body(&mut view).contains('y'), "premise: right of it");
     goes_down(&mut view, "enter");
     sideways(&mut view, 30);
@@ -189,6 +191,8 @@ fn view_follow_follows_a_link_out_of_sight_in_other_documents() {
     assert_eq!(current(&mut view), "a.md");
     let (mut view, _tmp) = table(&WIDE);
     key(&mut view, "tab tab");
+    // `tab` scrolled to it.
+    sideways(&mut view, 1);
     assert!(!body(&mut view).contains('y'), "premise: right of it");
     ok(&mut view, "view.follow", json!({}));
     assert_eq!(current(&mut view), "b.md");
