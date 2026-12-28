@@ -497,14 +497,17 @@ impl DocView {
         let (span, target) = self.character(line, col)?;
         // The layout lines that show the source line follow one another. In a
         // table row it is the one that shows the character.
-        let shown = self.lines()?.named_in_row(first, target, &span);
-        let rows = shown.map(|at| at..at + 1).unwrap_or_else(|| {
+        let named = self.lines()?.named_in_row(first, target, &span);
+        let shown = named.as_ref().and_then(|rows| rows.first().copied());
+        let rows = named.unwrap_or_else(|| {
             let lines = &self.layout.lines;
             let after = |&index: &usize| lines[index].source.start.line > line;
-            first..(first..lines.len()).find(after).unwrap_or(lines.len())
+            (first..(first..lines.len()).find(after).unwrap_or(lines.len())).collect()
         });
         // Of a drawing, whose rows all show the same, the first.
-        let rows = rows.filter(|&index| index == first || !self.is_drawn(index));
+        let rows = rows
+            .into_iter()
+            .filter(|&index| index == first || !self.is_drawn(index));
         // A character inside a unit is the unit: its start is what the
         // character's cell shows, where markup shows what follows it.
         let map = &self.layout.map;

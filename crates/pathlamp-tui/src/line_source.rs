@@ -207,24 +207,38 @@ impl Lines<'_> {
         Some(of.or_else(last).unwrap_or(&parts[0]).1)
     }
 
-    /// The line of [`Self::shown_in_row`] for a place that is named by its
-    /// source line, whose text is `span`. What ends a line in a field is of the
-    /// text on the next one: there it is the line of the text before it.
+    /// The lines of the table row that line `index` is of on which a place is
+    /// looked for that is named by its source line, whose text is `span`: that
+    /// of [`Self::shown_in_row`]. Where that is of the text on another source
+    /// line, or shows nothing of this one, it is those of the texts before and
+    /// after the place that are on this one.
     pub(crate) fn named_in_row(
         &self,
         index: usize,
         offset: usize,
         span: &Range<usize>,
-    ) -> Option<usize> {
+    ) -> Option<Vec<usize>> {
         let shown = self.shown_in_row(index, offset)?;
         let map = &self.layout.map;
-        let next = map.to_cell(offset)?;
-        let of_next_line = next.line == shown && map.to_source(next)? >= span.end;
-        let before = map.last_drawn(offset).filter(|(_, text)| {
-            // Of the row, which the source line is in.
-            of_next_line && span.contains(&text.start)
-        });
-        Some(before.map_or(shown, |(line, _)| line))
+        let before = map.last_drawn(offset).map(|(at, text)| (at, text.start));
+        let after = map.to_cell(offset);
+        let after = after.and_then(|cell| Some((cell.line, map.to_source(cell)?)));
+        let on_it = |&(_, start): &(usize, usize)| span.contains(&start);
+        let of_other = after.is_some_and(|after| after.0 == shown && !on_it(&after));
+        if !of_other
+            && map
+                .sources(shown, 0..usize::MAX)
+                .any(|text| span.contains(&text.start))
+        {
+            return Some(vec![shown]);
+        }
+        let near: Vec<usize> = before
+            .into_iter()
+            .chain(after)
+            .filter(on_it)
+            .map(|(at, _)| at)
+            .collect();
+        Some(if near.is_empty() { vec![shown] } else { near })
     }
 
     /// What draws nothing around source `offset` of the table row on the lines
