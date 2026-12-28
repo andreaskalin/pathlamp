@@ -8,7 +8,7 @@ mod formulas;
 
 use std::ops::Range;
 
-use formulas::doc;
+use formulas::{doc, found};
 use pathlamp_model::{Block, BlockKind, Span, SpanKind};
 use proptest::prelude::*;
 
@@ -84,6 +84,29 @@ fn assert_same(text: &str) {
             assert_eq!(with, without, "{md:?}");
         }
     }
+}
+
+/// Checks the formula of `md`, its only one: its source, its TeX, and its leaves,
+/// each the first such text after the one before.
+#[track_caller]
+fn assert_formula(md: &str, source: &str, tex: &str, leaves: &[&str]) {
+    let d = doc(md);
+    let [formula] = &found(&d.blocks)[..] else {
+        panic!("one formula in {md:?}");
+    };
+    let start = md.find(source).expect("the test's formula");
+    assert_eq!(bytes(formula.source), start..start + source.len(), "{md:?}");
+    assert_eq!(formula.tex, tex, "{md:?}");
+    let mut at = start;
+    let expected = leaves.iter().map(|leaf| {
+        let from = at + md[at..].find(leaf).expect("the test's leaf");
+        at = from + leaf.len();
+        (from..at, &md[from..at])
+    });
+    let expected: Vec<_> = expected.collect();
+    let written = formula.leaves.iter();
+    let written = written.map(|leaf| (bytes(leaf.source), &md[bytes(leaf.source)]));
+    assert_eq!(written.collect::<Vec<_>>(), expected, "{md:?}");
 }
 
 /// Every kind of code and formula, in a quote, in others, and in none.
@@ -203,6 +226,103 @@ fn a_task_that_begins_a_list_has_what_it_has_without_its_box() {
     }
 }
 
+/// The first item has a wider marker, by its number or by the blanks after it.
+#[test]
+fn a_formula_and_a_fence_in_a_quote_are_read_with_the_indent_of_their_own_task() {
+    for before in ["10. a", "1.  a", "1. a\n10. a\n1. a", "1.   [x] a"] {
+        let task = format!("{before}\n1. [ ] b\n\n");
+        assert_formula(
+            &format!("{task}   > $$\n   > x\n   > $$\n"),
+            "$$\n   > x\n   > $$",
+            "\nx\n",
+            &["$$", "\n", "x", "\n", "$$"],
+        );
+        assert_formula(
+            &format!("{task}   > c\n   > $$\n   > x\n   > $$\n"),
+            "$$\n   > x\n   > $$",
+            "\nx\n",
+            &["$$", "\n", "x", "\n", "$$"],
+        );
+        assert_formula(
+            &format!("{task}   > ```math\n   > x\n   > ```\n"),
+            "```math\n   > x\n   > ```",
+            "x",
+            &["```math", "\n", "x", "\n", "```"],
+        );
+    }
+}
+
+/// With no quote, and the tenth item as numbers go on: a line of a fence keeps
+/// what it is indented further.
+#[test]
+fn a_fence_in_a_task_with_a_wider_marker_than_the_first_has_no_indent_in_its_text() {
+    for (task, indent) in [
+        ("9. [ ] a\n10. [ ] b", "    "),
+        ("99. a\n100. [x] b", "     "),
+        ("- a\n-   [ ] b", "    "),
+        ("- a\n-\t[ ] b", "\t"),
+    ] {
+        assert_formula(
+            &format!("{task}\n\n{indent}```math\n{indent}x\n{indent}  y\n{indent}```\n"),
+            &format!("```math\n{indent}x\n{indent}  y\n{indent}```"),
+            "x\n  y",
+            &["```math", "\n", "x", "\n", "  y", "\n", "```"],
+        );
+    }
+}
+
+#[test]
+fn a_task_has_what_it_has_without_its_box_after_an_item_with_a_wider_marker() {
+    for (before, own) in [
+        ("10. ", "1. "),
+        ("1000000. ", "1. "),
+        ("-   ", "- "),
+        ("-\t", "- "),
+        ("  - ", "- "),
+        ("1.    ", "10. "),
+    ] {
+        assert_after(before, own);
+    }
+}
+
+#[test]
+fn a_task_has_what_it_has_without_its_box_after_an_item_with_a_narrower_marker() {
+    for (before, own) in [
+        ("9. ", "10. "),
+        ("99. ", "100. "),
+        ("1. ", "1000000. "),
+        ("- ", "-    "),
+        ("- ", "-\t"),
+        ("- ", " - "),
+        ("1. ", "1.   "),
+    ] {
+        assert_after(before, own);
+    }
+}
+
+/// The box on the line under the marker or a definition, lists in tasks, a tab
+/// that is not as wide as that of the first item, and lines without the mark of
+/// their quote.
+#[test]
+fn a_task_has_its_own_indent_wherever_its_box_and_its_list_are() {
+    for text in [
+        "10. a\n1.\n   @@@ b\n\n   > c $x\n   > +y$\n",
+        "- a\n-\n  @@@ b\n\n  ```math\n  x\n  ```\n-   @@@ b\n\n    ```math\n    x\n    ```\n",
+        "10. a\n1. [z]: /u\n   @@@ b\n\n   > ```math\n   > x\n   > ```\n",
+        "9. a\n10. [z]: /u\n    @@@ b\n\n    ```math\n    x\n    ```\n",
+        "- @@@ b\n\n  10. c\n  1. @@@ d\n\n     > c $x\n     > +y$\n",
+        "-   a\n- @@@ b\n\n  1.  c\n  1. @@@ d\n\n     > c $x\n     > +y$\n",
+        "-   a\n- 10. @@@ b\n  1. @@@ d\n\n     > c $x\n     > +y$\n",
+        "-   a\n- 1. @@@ b\n\n     > c $x\n     > +y$\n",
+        "> -   a\n> - > 9. @@@ b\n>   > 10. @@@ d\n>   >\n>   >     > c $x\n>   >     > +y$\n>   >\n>   >     ```math\n>   >     x\n>   >     ```\n",
+        "[^n]: 0.\tb\n    0.\t@@@ b\n        > $$\n        > x\n        > $$\n",
+        ">\t-\ta\n>\t- @@@ b\n>\n>\t  > c $x\n>\t  > +y$\n",
+        "10. a\n1. @@@ b\n\n   > c $x\n+y$ $z\n   > +w$\n",
+    ] {
+        assert_same(text);
+    }
+}
+
 /// What can be between a marker and a text, the tab last.
 const BLANKS: [&str; 6] = [" ", " ", "  ", "   ", "    ", "\t"];
 
@@ -254,5 +374,28 @@ proptest! {
         let (with, tasks) = read(&md);
         prop_assert!(tasks > 0, "the premise: {:?}", md);
         prop_assert_eq!(with, read(&text.replace(BOX, NO_BOX)).0, "{:?}", md);
+    }
+
+    /// Whatever the markers before it are.
+    #[test]
+    fn a_task_has_the_formulas_and_code_that_it_has_without_its_box(
+        markers in markers(2..5, &BLANKS),
+        boxed in prop::collection::vec(any::<bool>(), 4),
+        body in prop::sample::select(&BODIES[..]),
+        blank in any::<bool>(),
+        tabs in any::<bool>(),
+        around in prop::sample::select(&AROUND[..]),
+        crlf in any::<bool>(),
+    ) {
+        let last = markers.len() - 1;
+        let items = markers.into_iter().zip(boxed).enumerate();
+        let items: Vec<_> = items
+            .map(|(n, (marker, boxed))| (marker, if boxed || n == last { "@@@ b" } else { "b" }))
+            .collect();
+        let body = format!("{}{body}", if blank { "\n" } else { "" });
+        let text = inside(&list(&items, &body, tabs), around);
+        let text = if crlf { text.replace('\n', "\r\n") } else { text };
+        let md = text.replace(BOX, "[ ]");
+        prop_assert_eq!(read(&md).0, read(&text.replace(BOX, NO_BOX)).0, "{:?}", md);
     }
 }
