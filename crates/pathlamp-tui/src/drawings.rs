@@ -96,9 +96,12 @@ pub(crate) fn refresh(session: &mut Session) {
         // as its source.
         let view = view_state(session);
         let mut drawings = view.area().drawings.clone();
-        drawings.retain(|id, drawing| {
+        let is_there = |(id, drawing): (&DrawnId, &Drawing)| {
             !matches!(drawing, Drawing::Picture(_)) || view.picture_of(id).is_some()
-        });
+        };
+        if !drawings.iter().all(is_there) {
+            drawings.retain(|id, drawing| is_there((id, drawing)));
+        }
         view.set_drawings(drawings);
         return;
     }

@@ -443,6 +443,7 @@ fn a_range_in_the_source_is_the_formula_while_the_picture_is_shown() {
     mouse_select_common::set(view, 5, 7);
     assert_eq!(sel_range(view), Some((5, 7)));
     given.put(&in_line("x + y"), (4, 1));
+    given.size(view.session_mut());
     settle(view);
     assert_eq!(sel_range(view), Some((3, 10)), "it came");
     assert_eq!(underlined(view), cells(view, 0));

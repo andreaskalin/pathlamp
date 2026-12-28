@@ -16,7 +16,14 @@ so that such a file is no worse to read than any other.
 * **The change, tried:** the core keeps the map until something it depends on changes: a job's answers, the rooms, the ink, the revision, a bitmap dropped.
   `Drawings` is shared (`Arc`), so that a copy and "is it the same" cost nothing, and the ids that changed are found in one walk. Then the first turn with 30,000
   is 22 to 202 ms in place of some 2 s, and `j` with 170,000 at most 2 ms.
-* The risk: a change that is forgotten shows an old size, or the source. So the kept map is compared with one made anew in every test build.
+* The risk: a change that is forgotten shows an old size, or the source. So a test can ask for the map made anew and compare.
+* **Decided by the orchestrator, 2026-12-28:**
+  * `pathlamp_layout::Drawings` is a type of its own in place of the plain map: read as the map is, a clone costs nothing, `is_same` says that two are one and the same, and
+    `==` is quick when they are. Who changes a shared one gets a copy of its own.
+  * `Session::known_drawings` gives the same one (`is_same`) until something in it changes.
+  * For tests, hidden from the documentation as `Session::bitmaps_asked` is: `Session::drawings_made`, how many times a map was made by going through the
+    formulas and diagrams of a document; `Session::drawings_anew`, the map for what the client last asked for, made now, which changes nothing and is not counted.
+  * The hooks for sizes (`set_pictures`, `set_pictures_in_lines`) are functions the session cannot watch: setting one makes the map anew, and calling it with the same formula gives the same size.
 * Not here: a reload of 1 MB holds the loop for 650 to 1,190 ms with `view.draw` off too, so that is no matter of drawings. The backlog has it.
 
 ## Acceptance criteria

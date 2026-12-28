@@ -76,6 +76,7 @@ fn the_cursor_keeps_its_row_over_a_picture_that_comes_after_the_reload() {
     settle(&mut v.view);
     assert_eq!(pictures_on(&mut v.view), [], "the premise");
     pictures.put(NEW, (12, 5));
+    pictures.size(v.view.session_mut());
     settle(&mut v.view);
     assert_eq!(row_in_picture(&mut v.view), at);
 }
@@ -151,6 +152,7 @@ fn a_room_whose_picture_is_not_there_is_marked_whole() {
     };
     assert_eq!(reversed(&mut v.view), (0..14).collect::<Vec<_>>());
     pictures.put(TEX, (12, 2));
+    pictures.size(v.view.session_mut());
     settle(&mut v.view);
     assert_eq!(reversed(&mut v.view), [0, 13]);
 }
@@ -267,6 +269,7 @@ fn a_row_of_a_diagram_is_not_kept_for_a_formula_in_its_place() {
     settle(&mut v.view);
     assert_eq!(pictures_on(&mut v.view), [], "the premise");
     pictures.put("flowchart TD a[Alpha] --> b[Beta]", (12, 9));
+    pictures.size(v.view.session_mut());
     settle(&mut v.view);
     assert_eq!(row_in_picture(&mut v.view).0, 0);
 }
