@@ -253,3 +253,111 @@ fn a_motion_leaves_the_cursor_of_the_pane_on_its_row() {
     let stays = json!({"name": "history", "direction": "next", "count": 0});
     assert_eq!(viewer.ok("pane.move", stays)["index"], 0);
 }
+
+/// Whether the history pane is open while the reader moves, or is opened
+/// once they have.
+#[derive(Debug, Clone, Copy)]
+enum Opened {
+    Before,
+    After,
+}
+
+/// In a fresh viewer, `moved` leaves the reader on a line: the current row
+/// of the pane and the current entry of `nav.history` say it. `entries`
+/// are all of them, as they are then.
+fn says_the_line(moved: fn(&mut Viewer), line: u64, entries: &[&str]) {
+    for opened in [Opened::Before, Opened::After] {
+        let mut viewer = viewing();
+        if let Opened::Before = opened {
+            viewer.open_pane();
+        }
+        moved(&mut viewer);
+        assert_eq!(viewer.here().1, line, "{opened:?}");
+        if let Opened::After = opened {
+            assert_eq!(viewer.entries(), entries, "nav.history, {opened:?}");
+            viewer.open_pane();
+        }
+        assert_eq!(viewer.rows(), entries, "the pane, {opened:?}");
+        assert_eq!(viewer.entries(), entries, "nav.history, {opened:?}");
+    }
+}
+
+#[test]
+fn after_motions_in_a_file() {
+    says_the_line(
+        |viewer| viewer.keys("j j"),
+        33,
+        &[" f1.txt:1", " f2.txt:20", "*f3.txt:33"],
+    );
+}
+
+/// The accepted search is an entry of its own, and the next match none.
+#[test]
+fn after_a_search_in_a_file() {
+    says_the_line(
+        |viewer| {
+            viewer.search("row 4");
+            viewer.ok("search.next", json!({}));
+        },
+        41,
+        &[" f1.txt:1", " f2.txt:20", " f3.txt:30", "*f3.txt:41"],
+    );
+}
+
+#[test]
+fn after_a_click_in_a_file() {
+    says_the_line(
+        |viewer| viewer.click(6),
+        34,
+        &[" f1.txt:1", " f2.txt:20", "*f3.txt:34"],
+    );
+}
+
+#[test]
+fn after_motions_in_a_list() {
+    says_the_line(
+        |viewer| {
+            viewer.list();
+            viewer.keys("j j");
+        },
+        3,
+        &[" f1.txt:1", " f2.txt:20", " f3.txt:30", "*f3.txt:3"],
+    );
+}
+
+#[test]
+fn after_a_search_in_a_list() {
+    says_the_line(
+        |viewer| {
+            viewer.list();
+            viewer.search("row 1");
+            viewer.ok("search.next", json!({}));
+        },
+        2,
+        &[" f1.txt:1", " f2.txt:20", " f3.txt:30", "*f3.txt:2"],
+    );
+}
+
+#[test]
+fn after_a_click_in_a_list() {
+    says_the_line(
+        |viewer| {
+            viewer.list();
+            viewer.click(6);
+        },
+        5,
+        &[" f1.txt:1", " f2.txt:20", " f3.txt:30", "*f3.txt:5"],
+    );
+}
+
+#[test]
+fn after_motions_in_an_entry_that_is_not_the_last() {
+    says_the_line(
+        |viewer| {
+            viewer.ok("nav.back", json!({}));
+            viewer.keys("j");
+        },
+        22,
+        &[" f1.txt:1", "*f2.txt:22", " f3.txt:30"],
+    );
+}
