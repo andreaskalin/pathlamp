@@ -278,6 +278,33 @@ fn an_empty_list_whose_provider_is_still_asked_says_so() {
     }
 }
 
+/// A list made while the project is not indexed and its provider asked,
+/// filled in once the job was cancelled and the index is there.
+#[test]
+fn an_empty_list_whose_provider_s_job_was_cancelled_says_it_was_not_answered() {
+    for (method, name, word) in EMPTY_CALLS {
+        let scratch = Scratch::new("fill-not-answered");
+        let double = Double::new(false);
+        let (mut session, source) = unindexed(&scratch, Some(&double));
+        let first = ask(&mut session, method, name);
+        call(&mut session, "job.cancel", json!({"job": job_of(&first)}));
+        double.release();
+
+        finish_index(&mut session, &source);
+        let list = format!("results:{method}:{name}");
+        let filled = session.fill_list(&list).unwrap().unwrap();
+
+        assert!(!filled.complete, "{method}");
+        let said = words(&mut session);
+        assert!(
+            said.starts_with(&format!("no {word} of {name}")),
+            "{method}: {said}"
+        );
+        assert!(!said.contains("still asked"), "{method}: {said}");
+        assert!(said.contains("not answered"), "{method}: {said}");
+    }
+}
+
 /// The other project of the scratch directory, with nothing of the first.
 fn index_the_other(session: &mut Session, scratch: &Scratch) {
     let root = scratch.other_root();
