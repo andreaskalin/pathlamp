@@ -180,33 +180,42 @@ impl Lines<'_> {
         let row = table_row_lines(self.layout, index)?;
         let map = &self.layout.map;
         let next = map.to_cell(offset)?;
-        let next = map.to_source(next).map(|start| (start, next.line));
-        if let Some((_, line)) = next.filter(|&(start, _)| start <= offset) {
-            return row.contains(&line).then_some(line);
+        if map.to_source(next).is_some_and(|start| start <= offset) {
+            return row.contains(&next.line).then_some(next.line);
         }
         let record = self.record_text(row.start)?;
         if !(record.start..=record.end).contains(&offset) {
             return None;
         }
-        let of_row = |line| row.contains(&line);
-        let before = map.last_drawn(offset).filter(|(line, _)| of_row(*line));
-        let after = next.filter(|(_, line)| of_row(*line));
-        let start = before.as_ref().map_or(record.start, |(_, text)| text.end);
-        let gap = start..after.map_or(record.end, |(start, _)| start);
-        let of_none = shares(
-            self.source.text(),
-            gap.clone(),
-            self.view.delimited,
-            after.is_some(),
-        );
-        let line = if offset < of_none.start || of_none.start == gap.end {
-            before.map(|(line, _)| line)
-        } else if offset < of_none.end {
-            None
-        } else {
-            after.map(|(_, line)| line)
-        };
-        Some(line.unwrap_or(row.start))
+        let parts = self.parts_of_gap(&row, &record, offset);
+        let of = parts.iter().find(|(part, _)| offset < part.end);
+        // The end of the row is of what is before it.
+        let last = || parts.iter().rfind(|(part, _)| !part.is_empty());
+        Some(of.or_else(last).unwrap_or(&parts[0]).1)
+    }
+
+    /// What draws nothing around source `offset` of the table row on the lines
+    /// `row`, which `record` is the text of: from the text before it to the
+    /// text after it, in three parts ([`shares`]), each with the line it is of.
+    fn parts_of_gap(
+        &self,
+        row: &Range<usize>,
+        record: &Range<usize>,
+        offset: usize,
+    ) -> [(Range<usize>, usize); 3] {
+        let map = &self.layout.map;
+        let before = map.last_drawn(offset).filter(|(at, _)| row.contains(at));
+        let (before, start) = before.map_or((row.start, record.start), |(at, text)| (at, text.end));
+        let after = map.to_cell(offset).filter(|cell| row.contains(&cell.line));
+        let after = after.and_then(|cell| Some((cell.line, map.to_source(cell)?)));
+        let end = after.map_or(record.end, |(_, start)| start);
+        let delimited = self.view.delimited;
+        let of_none = shares(self.source.text(), start..end, delimited, after.is_some());
+        [
+            (start..of_none.start, before),
+            (of_none.clone(), row.start),
+            (of_none.end..end, after.map_or(row.start, |(at, _)| at)),
+        ]
     }
 
     /// The source lines that the table row that starts on line `first` is on,
@@ -239,34 +248,29 @@ impl Lines<'_> {
         let Some(record) = self.record_text(row.start) else {
             return Vec::new();
         };
-        let units = |line| {
-            let units = self.layout.map.sources(line, 0..usize::MAX);
-            units.map(move |unit| (unit.start, unit.end, line))
-        };
-        let mut units: Vec<_> = row.clone().flat_map(units).collect();
-        units.sort_unstable();
         let mut pieces: Vec<Range<usize>> = Vec::new();
-        let mut add = |piece: Range<usize>, line: usize| {
-            if line != index || piece.is_empty() {
-                return;
-            }
-            match pieces.last_mut() {
-                Some(last) if last.end == piece.start => last.end = piece.end,
-                _ => pieces.push(piece),
-            }
+        let mut add = |piece: Range<usize>| match pieces.last_mut() {
+            Some(last) if piece.start <= last.end => last.end = last.end.max(piece.end),
+            _ if piece.is_empty() => {}
+            _ => pieces.push(piece),
         };
-        let (mut at, mut before) = (record.start, row.start);
-        let end = (record.end, record.end, row.start);
-        for (n, &(start, end, line)) in units.iter().chain([&end]).enumerate() {
-            if at < start {
-                let followed = n < units.len();
-                let of_none = shares(self.source.text(), at..start, self.view.delimited, followed);
-                add(at..of_none.start, before);
-                add(of_none.clone(), row.start);
-                add(of_none.end..start, line);
-            }
-            add(start.max(at)..end.max(at), line);
-            (at, before) = (end.max(at), line);
+        // What is of this line of the gap that `offset` is in, if it is in one.
+        let map = &self.layout.map;
+        let of_gap = |offset: usize| {
+            let shown = map.to_cell(offset).and_then(|cell| map.to_source(cell));
+            let hidden = shown.is_none_or(|start| start > offset);
+            let gap = (hidden && record.contains(&offset))
+                .then(|| self.parts_of_gap(&row, &record, offset));
+            let parts = gap.into_iter().flatten();
+            parts.filter_map(|(part, line)| (line == index).then_some(part))
+        };
+        // The gaps beside the text of the line, and that at the row's end.
+        let end = (index == row.start).then_some(record.end..record.end);
+        for unit in map.sources(index, 0..usize::MAX).chain(end) {
+            let before = unit.start.checked_sub(1);
+            before.into_iter().flat_map(of_gap).for_each(&mut add);
+            add(unit.clone());
+            of_gap(unit.end).for_each(&mut add);
         }
         pieces
     }
@@ -394,7 +398,11 @@ impl Lines<'_> {
             let after = partition_point(table.start..held + 1, starts);
             held = after.saturating_sub(1).max(table.start);
             // The text of a row whose first cell has none starts further on.
-            if table.contains(&after) && self.start(after) == line {
+            let next = table.contains(&after) && {
+                let lines = &self.layout.lines;
+                !same_row(&lines[after], &lines[held])
+            };
+            if next && self.start(after) == line {
                 held = after;
             }
         }

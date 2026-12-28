@@ -1631,7 +1631,8 @@ impl DocView {
 /// a picture, or the rows of a diagram, each of which shows the whole code of
 /// the block. `None` for any other line.
 pub(crate) fn drawing_rows(layout: &Layout, at: usize) -> Option<Range<usize>> {
-    let row = layout.lines.get(at)?;
+    // A table row has no drawing, and may have very many lines alike.
+    let row = layout.lines.get(at).filter(|line| line.row.is_none())?;
     fn picture(line: &Line) -> Option<&DrawnId> {
         line.picture.as_ref().map(|picture| &picture.of)
     }
