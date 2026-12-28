@@ -13,7 +13,10 @@
 //! A formula on lines of its own ([`crate::formula`]) that has a picture is
 //! the room of it. The text above ends at the break before it, and that below
 //! begins after the break behind it, soft or hard, whatever `join_lines` says:
-//! each is laid out as if it were alone.
+//! each is laid out as if it were alone. Where no text is above the first
+//! formula there are no rows above its room, and the room's first row has the
+//! source from where the paragraph begins: the link definitions there, and the
+//! line of a task's box.
 
 use crate::builder::{Builder, Prefix};
 use crate::{PictureSize, formula, inline, picture};
@@ -27,11 +30,15 @@ pub(crate) fn lay_out(b: &mut Builder<'_>, text: &str, block: &Block) {
     b.set_wrap(&[], &[]);
     for (nth, size) in drawn(b, text, block) {
         let span = &block.spans[nth];
+        let is_first = rest.is_some_and(|rest| rest.spans.len() == block.spans.len());
         let (above, below) = rest.map_or((None, None), |rest| rest.around(block, nth));
-        if let Some((spans, source)) = above {
-            rows(b, text, block, spans, source);
+        let mut start = span.source.start.offset;
+        match above {
+            Some((spans, source)) => rows(b, text, block, spans, source),
+            None if is_first => start = block.source.start.offset,
+            None => {}
         }
-        picture::lay_out_formula(b, &formula::id_of(block, span), span.source, size);
+        picture::lay_out_formula(b, &formula::id_of(block, span), span.source, start, size);
         rest = below;
     }
     if let Some(Rest { spans, start }) = rest {
@@ -63,12 +70,13 @@ struct Rest<'s> {
 impl<'s> Rest<'s> {
     /// The spans above the formula that is the span `nth` of `block`, with their
     /// source, and what is below the formula. `None` for either where there is
-    /// no line of text.
+    /// no line of text: one of blanks, after a task's box, is none.
     fn around(self, block: &'s Block, nth: usize) -> (Option<Rows<'s>>, Option<Self>) {
         let from = block.spans.len() - self.spans.len();
         let is_text = |span: &Span| !formula::is_blank(span);
         // What is beside the formula is a break, or nothing.
         let before = block.spans[from..nth].iter().rposition(is_text);
+        let before = before.filter(|at| block.spans[from..from + at].iter().any(is_text));
         let above = before.map(|at| {
             let end = block.spans[from + at].source.start.offset;
             (&block.spans[from..from + at], self.start..end)
