@@ -9,11 +9,17 @@ mod webp;
 
 use turn::Turn;
 
-use crate::{ImageBitmap, NotDrawn, net};
+use crate::{
+    ImageBitmap, MAX_IMAGE_BYTES, MAX_IMAGE_PIXELS, MAX_IMAGE_SIDE, NotDrawn, forced, net,
+};
 
 /// See [`image_bitmap`](crate::image_bitmap).
 pub(crate) fn bitmap(bytes: &[u8], turn: u8, room: (u32, u32)) -> Result<ImageBitmap, NotDrawn> {
+    if bytes.len() > MAX_IMAGE_BYTES {
+        return Err(NotDrawn::TooLarge);
+    }
     let made = net::caught(|| {
+        forced::check_file(bytes);
         let source = decoded(bytes)?;
         let (pixels, width, height) = scale::turned(&source, Turn::new(turn), room);
         let png = codec::write(&pixels, width, height)?;
@@ -35,4 +41,17 @@ fn decoded(bytes: &[u8]) -> Result<source::Source, NotDrawn> {
     } else {
         Err(NotDrawn::Unsupported)
     }
+}
+
+/// Whether a picture of `width` by `height` may be decoded, which each decoder
+/// is asked of before there is memory for its pixels.
+fn within(width: u32, height: u32) -> Result<(), NotDrawn> {
+    let pixels = u64::from(width) * u64::from(height);
+    if pixels == 0 {
+        return Err(NotDrawn::Invalid);
+    }
+    if width.max(height) > MAX_IMAGE_SIDE || pixels > MAX_IMAGE_PIXELS {
+        return Err(NotDrawn::TooLarge);
+    }
+    Ok(())
 }

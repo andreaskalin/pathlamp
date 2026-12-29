@@ -3,18 +3,32 @@
 //! The only module that names `gif`, `image_webp`, `png` and `zune_jpeg`.
 
 use std::io::Cursor;
+use std::num::NonZeroU64;
 
 use image_webp::WebPDecoder;
 use zune_jpeg::JpegDecoder;
 use zune_jpeg::zune_core::bytestream::ZCursor;
 use zune_jpeg::zune_core::colorspace::ColorSpace;
+use zune_jpeg::zune_core::options::DecoderOptions;
 
 use super::source::{Form, Part, Source};
-use crate::NotDrawn;
+use super::within;
+use crate::{MAX_IMAGE_PIXELS, NotDrawn};
+
+/// What the PNG decoder may take beside the pixels: its rows, and the chunks
+/// that are not text or a profile, which it leaves.
+const PNG_CHUNK_BYTES: usize = 16 << 20;
 
 /// The picture of a PNG, 16 bits a channel made 8.
 pub(super) fn png(bytes: &[u8]) -> Result<Source, NotDrawn> {
-    let mut decoder = png::Decoder::new(Cursor::new(bytes));
+    let limits = png::Limits {
+        bytes: PNG_CHUNK_BYTES,
+    };
+    let mut decoder = png::Decoder::new_with_limits(Cursor::new(bytes), limits);
+    decoder.set_ignore_text_chunk(true);
+    decoder.set_ignore_iccp_chunk(true);
+    let header = decoder.read_header_info().map_err(|_| NotDrawn::Invalid)?;
+    within(header.width, header.height)?;
     decoder.set_transformations(png::Transformations::EXPAND | png::Transformations::STRIP_16);
     let mut reader = decoder.read_info().map_err(|_| NotDrawn::Invalid)?;
     let size = reader.output_buffer_size().ok_or(NotDrawn::TooLarge)?;
@@ -38,8 +52,12 @@ pub(super) fn png(bytes: &[u8]) -> Result<Source, NotDrawn> {
 pub(super) fn gif(bytes: &[u8]) -> Result<Source, NotDrawn> {
     let mut options = gif::DecodeOptions::new();
     options.set_color_output(gif::ColorOutput::Indexed);
+    // For the frame, and for what an extension of the file holds.
+    let most = NonZeroU64::new(MAX_IMAGE_PIXELS).ok_or(NotDrawn::TooLarge)?;
+    options.set_memory_limit(gif::MemoryLimit::Bytes(most));
     let mut decoder = options.read_info(bytes).map_err(|_| NotDrawn::Invalid)?;
     let (width, height) = (decoder.width().into(), decoder.height().into());
+    within(width, height)?;
     let frame = decoder.next_frame_info().map_err(|_| NotDrawn::Invalid)?;
     let frame = frame.ok_or(NotDrawn::Invalid)?;
     let held = Part {
@@ -48,6 +66,7 @@ pub(super) fn gif(bytes: &[u8]) -> Result<Source, NotDrawn> {
         width: frame.width.into(),
         height: frame.height.into(),
     };
+    within(held.width, held.height)?;
     let clear = frame.transparent.map(usize::from);
     let palette = decoder.palette().map_err(|_| NotDrawn::Invalid)?;
     let mut colours = Box::new([[0; 4]; 256]);
@@ -73,9 +92,15 @@ pub(super) fn gif(bytes: &[u8]) -> Result<Source, NotDrawn> {
 
 /// The picture of a JPEG: grey as it is, and all else, inks too, as colours.
 pub(super) fn jpeg(bytes: &[u8]) -> Result<Source, NotDrawn> {
-    let mut decoder = JpegDecoder::new(ZCursor::new(bytes));
+    // Its own limits on the sides say no less than that the file is wrong.
+    let options = DecoderOptions::default()
+        .set_max_width(u16::MAX.into())
+        .set_max_height(u16::MAX.into());
+    let mut decoder = JpegDecoder::new_with_options(ZCursor::new(bytes), options);
     decoder.decode_headers().map_err(|_| NotDrawn::Invalid)?;
     let info = decoder.info().ok_or(NotDrawn::Invalid)?;
+    let (width, height) = (info.width.into(), info.height.into());
+    within(width, height)?;
     let (form, colours) = match decoder.input_colorspace() {
         Some(ColorSpace::Luma) => (Form::Grey, ColorSpace::Luma),
         _ => (Form::Rgb, ColorSpace::RGB),
@@ -86,7 +111,6 @@ pub(super) fn jpeg(bytes: &[u8]) -> Result<Source, NotDrawn> {
     decoder
         .decode_into(&mut data)
         .map_err(|_| NotDrawn::Invalid)?;
-    let (width, height) = (info.width.into(), info.height.into());
     Ok(Source::whole(width, height, form, data))
 }
 
@@ -94,6 +118,8 @@ pub(super) fn jpeg(bytes: &[u8]) -> Result<Source, NotDrawn> {
 pub(super) fn webp(bytes: &[u8]) -> Result<Source, NotDrawn> {
     let mut decoder = WebPDecoder::new(Cursor::new(bytes)).map_err(|_| NotDrawn::Invalid)?;
     let (width, height) = decoder.dimensions();
+    within(width, height)?;
+    super::webp::lossy_within(bytes)?;
     let size = decoder.output_buffer_size().ok_or(NotDrawn::TooLarge)?;
     let mut data = vec![0; size];
     decoder

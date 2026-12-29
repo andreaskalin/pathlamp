@@ -1,6 +1,8 @@
 //! The chunks of a WebP, read where the library does not say what they hold.
 
 use super::source::Part;
+use super::within;
+use crate::NotDrawn;
 
 /// The chunks of `bytes`, what follows the twelve bytes a WebP begins with:
 /// the name of each and what it holds, or as much of it as is there.
@@ -29,4 +31,20 @@ pub(super) fn first_frame(bytes: &[u8]) -> Option<Part> {
         width: number(6)? + 1,
         height: number(9)? + 1,
     })
+}
+
+/// Whether every lossy picture in `bytes` may be decoded. It says its size
+/// itself, apart from the screen it is on, and the library takes the memory
+/// for that before it compares the two. So all that looks like the start of
+/// one is asked, wherever it is.
+pub(super) fn lossy_within(bytes: &[u8]) -> Result<(), NotDrawn> {
+    // The name of the chunk, its length, a tag of 3 bytes, a start code, and
+    // 14 bits of each side.
+    for start in bytes.windows(18) {
+        if start.starts_with(b"VP8 ") && start[11..14] == [0x9D, 0x01, 0x2A] {
+            let side = |at| u32::from(u16::from_le_bytes([start[at], start[at + 1]]) & 0x3FFF);
+            within(side(14), side(16))?;
+        }
+    }
+    Ok(())
 }
