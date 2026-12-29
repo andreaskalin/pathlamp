@@ -27,3 +27,25 @@ so that what I ask next is about the parsed document, as today.
 
 * **Crates:** pathlamp-rpc, pathlamp. **Split roles** (P129: the main loop). In one merge with large-file-parsed-beside-the-loop, so that no state of `main` answers scripts too early.
 * **Points:** 3. **Model:** opus (the socket).
+
+## Reviewed 2026-12-29, not finished
+
+A fresh opus review of 598525dc (this story, and the mends R1 to R5 of
+large-file-parsed-beside-the-loop), ended early because the machine was shut
+down. No fault in either; full `ci` green at 01c1ceaf (14,505 passed); all
+reds proven. **Before the merge:**
+
+- [ ] **Ten large files opened at once** from ten connections ended a debug `serve` under a
+  4 GB limit of address space ("memory allocation failed"): `Jobs::start` has a thread per job
+  without a bound, so ten parses are in memory together. Run the same on `main`, measure the
+  peak without the limit; if it is real, let few `doc.read` run at once and the others wait.
+- [ ] The walk over the mends (`zz_walk_mender.rs`, `KIND=rs,csv,md,jsonp HEAVY=1 FROM=90000
+  SEEDS=60 STEPS=12 SECS=80`): no result yet from the reviewer.
+- [ ] The viewer's or server's end while scripts wait, and the CPU time of the waiting threads
+  (last two parts of `sock.py`; never run).
+- [ ] A button pressed before the exchange whose first motion comes after it (or Esc in the middle
+  of a drag): the range begins at what the cell shows now. Small; mend if it is simple.
+
+Decided: a selection kept over the exchange stays the same text after a resize or another
+wrapping (less has no such case; the text is what the reader chose). Not measured: one more
+`doc.info` for each `nav.goto` on a socket.
