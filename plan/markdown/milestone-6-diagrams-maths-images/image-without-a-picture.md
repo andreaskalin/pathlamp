@@ -24,5 +24,5 @@ so that I do not take its alt text for a word of the sentence.
 * **Depends on:** nothing.
 * **Commands:** none new.
 * **Points:** 2.
-* **Split roles** (P100).
-* **Model:** opus.
+* **Split roles** (P129): layout's source mapping.
+* **Model:** sonnet: well specified.

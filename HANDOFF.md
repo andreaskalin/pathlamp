@@ -6,7 +6,7 @@ whole; it answers "status?".
 **Rules for this file.** Rewrite it at the end of every session, under 120 lines; never append.
 What a session did goes to `plan/journal.md`, one dated entry, newest first. Progress bars: `python3 plan/status.py`, never here.
 
-Updated 2026-12-28, 17:10 UTC. **pathlamp 0.2.2 is on crates.io** (tag `v0.2.2`, `f3203e12`), its notice GHSA-9rq2-mxqr-fxr7 is public;
+Updated 2026-12-28, 18:20 UTC. **pathlamp 0.2.2 is on crates.io** (tag `v0.2.2`, `f3203e12`), its notice GHSA-9rq2-mxqr-fxr7 is public;
 0.2.1 is only a tag; RustSec gets no notice. `main` is far ahead: the journal of 12-26 has what. The branch `file-links` is old and stays
 unmerged (windows-file-links waits for Andreas, P115).
 
@@ -16,7 +16,7 @@ unmerged (windows-file-links waits for Andreas, P115).
 * Every probe and test gets a HOME and XDG folders of its own.
 
 **The security stories stay with the orchestrating session** ("Pathlamp session orchestration"); the 0.3 session is back since 08:20
-UTC and has the rest of release 5. Last full `ci` of this session: ebad087fc, 12-28, 17:05 UTC.
+UTC and has the rest of release 5. Last full `ci`: 269ea3a58, 12-28, 17:59 UTC (the 0.4 session, with our story in it).
 
 **Two sessions work here.** The other one has 0.4; its state is in
 `plan/markdown/milestone-6-diagrams-maths-images/notes.md` (its name may change: see `ListAgents`):
@@ -36,8 +36,8 @@ workflow: `untracked/tools/ci-probe` (probe2.sh pushes, probe-wait2.sh reads; `e
 one of them runs Apple's Terminal and takes pictures: macOS 15 only, `--background dark`).
 
 The orchestrator's scripts (red checks, full `ci`, cargo for agents, filing a story, reading GitHub's logs): `untracked/tools/orchestrator`.
-Per story: writer, `xtask red`, implementer, diff read, opus review for the view or the
-history, `main` merged in, `red` and full `ci`, merge, "Verified" paragraph, push.
+Per story: implementer (risky stories: writer and `xtask red` first), diff read, opus review for the view or the
+history, `main` merged in, `red` and `ci --affected`, merge, "Verified" paragraph; full `ci` on `main`, push.
 
 ## Now
 
@@ -45,15 +45,16 @@ history, `main` merged in, `red` and full `ci`, merge, "Verified" paragraph, pus
   (after 0.2.0; **new findings go there**) and term 6 (platforms) open.
 * **In progress, worktrees in `../pathlamp-wt/`:**
   * Merged 12-28 (1fb949497, `ci` 13,976 passed) and pushed: new-pipe-known-under-musl, kept-lines-are-moved, pane-click-keeps-its-listing. All merges of 12-28 are reviewed.
-  * `kept-lines` (branch `rel5-formatting-word`, formatting-word-on-the-status-line): tests written, red proven (fd511dfcc, d31963521, 9141fddc1; 8a7924f47, b9da600e8 and 788455150 not run); the implementer (opus).
-  * github-run-is-green: 52295386138 (051338d8) ended with linux-musl (new-pipe-known-under-musl) and, on both Macs, two tests: one mended in `rel5-musl-pipe`; open is
-    the command that stands still after `q` (its test tells more in the next run). 52301517915 the same two, and once on its Intel Mac
-    `sighup_ends_a_viewer_whose_terminal_takes_nothing` (over 8 s; its test tells more now too). A new run after the next push.
+  * Merged 12-28 (4cea5b6f, `ci` 14,071 passed): formatting-word-on-the-status-line, with formula-speed of the 0.4 session.
+  * `wrapped-listing` (branch `rel5-wrapped-listing`, click-in-a-changed-listing-with-wrapped-names): tests written, approved and proven red (528e51cf7); next an implementer (opus), a short review with random clicks (`untracked/tools/orchestrator/probes/pane-review`), `ci`.
+  * github-run-is-green: **run 52343752663** (a18844ecb, 12-28 17:06 UTC): read its end first (`gh run view`, then `ghread.py` in `untracked/tools/orchestrator`). By 18:30 all had passed but linux-musl and `macos`, which still ran;
+    `macos-arm64` got no machine. Two tests on the Macs tell more now: the command that stands still after `q` (`q_ends_the_viewer_and_the_pipe_of_a_command_that_never_ends`) and `sighup_ends_a_viewer_whose_terminal_takes_nothing`.
+    `main` is pushed up to 0681ee114, code of the `ci` above; the scheduled run (04:17 UTC) tests it.
   * A mutation test of pathlamp-term, stopped now, in `mutants`: `untracked/mutants-2026-12-27-term/run.sh`, 14 parts, `progress.txt`; make a file
     `stop` there before a `ci` or a series of `red`, wait for the part to end, and start it again after.
   * No report from an agent? See `git log` and `git status` in its worktree, and start a new one on the story file.
-* **Ready to do, release 5:** large-file-parsed-beside-the-loop with large-file-answers-a-script, large-file-read-again (P128, designed), click-in-a-changed-listing-with-wrapped-names,
-  long-list-measured, blank-past-column-65535 (probably mended by wrap-off-in-results: test it),
+* **Ready to do, release 5:** large-file-parsed-beside-the-loop with large-file-answers-a-script, large-file-read-again (P128, designed),
+  long-line-formatted-in-less-memory, long-list-measured, blank-past-column-65535 (probably mended by wrap-off-in-results: test it),
   back-to-the-row-in-a-changed-file, lower-screen-keeps-cursor,
   heading-letter-over-reload, prompt-over-several-reloads, long-line-reload-cost,
   copy-ends-with-the-whole-pair, record-leftovers, page-down-in-a-large-markdown, switch-keeps-the-screen, prompt-over-a-record and filter-key-in-vi (last).
@@ -97,7 +98,7 @@ history, `main` merged in, `red` and full `ci`, merge, "Verified" paragraph, pus
   (20 to 50 GB each time): between a red check and the suite, never during a stress run
   (12-25).
 * Agents never run `cargo xtask ci`, `red`, `stress` or `cargo mutants`; the orchestrator does, the full suite before a push.
-* Split roles for every story with behaviour (P100). The orchestrator may
+* Split roles only for risky stories (P129, `docs/execution-guide.md`); "Split roles (P100)" in other story files no longer holds. The orchestrator may
   fix a test's premise or hygiene, noted in the story. Agents sometimes delete tracked `.proptest-regressions` files and
   put them back: check `git status` before merging.
 * Merge `main` into a story branch, never rebase; explicit paths. After editing `ci.yml`: `cargo test -p xtask --test workflow`.
@@ -112,5 +113,5 @@ history, `main` merged in, `red` and full `ci`, merge, "Verified" paragraph, pus
 
 * Plan: `plan/README.md`, track READMEs, `python3 plan/status.py`,
   `python3 plan/check.py .`, each milestone's `notes.md`. Decisions:
-  `docs/decisions.md` (next P129). History: `plan/journal.md`. Method:
+  `docs/decisions.md` (next P130). History: `plan/journal.md`. Method:
   `docs/execution-guide.md`.

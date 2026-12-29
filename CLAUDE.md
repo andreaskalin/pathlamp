@@ -51,9 +51,10 @@ A story is done when all of the following hold:
    and the implementation in later commits. `cargo xtask red
    main..<branch>` passes: every red commit compiles and has failing
    tests (P40). A change with no behaviour uses `--allow-none`.
-2. **All tests pass** — `cargo xtask ci`, the full suite, not just the
-   new tests, run once per story by the orchestrator. Agents run the
-   tests of the crates they touch, not the full suite.
+2. **The tests pass** — `cargo xtask ci --affected main..<branch>`, run
+   once per story by the orchestrator. The full suite (`cargo xtask
+   ci`) runs on `main` before every push. Agents run only the tests of
+   the crates they touch.
 3. **Format and lint pass**: `cargo fmt --check` and
    `cargo clippy --all-targets -- -D warnings`, zero warnings.
 4. **Command exposure.** User-facing functionality is reachable as a
@@ -104,16 +105,18 @@ non-negotiables:
 
 * One story per git worktree/branch, in the milestone's listed order.
   Subagents implement; **only the orchestrator verifies and ticks** —
-  the full suite and the DoD checklist run in the orchestrator before
-  any checkbox is ticked.
+  it runs the tests (item 2 above) and goes through the DoD checklist
+  before any checkbox is ticked.
 * **Red step enforced, not requested.** Every brief requires `red:`
   commits; the orchestrator runs `cargo xtask red` before merging and
   sends back a story whose red commit is missing or passes. At
   milestone end, `cargo-mutants` on the milestone's changed code.
-  Every story with behaviour splits roles (P100): one agent writes the
-  failing acceptance tests, the orchestrator checks them red, a second
-  agent implements without editing them, one red, green, refactor at
-  a time for its own unit tests.
+  One agent does the whole story test-first, one red, green, refactor
+  at a time; a fresh agent reviews the diff. **Only risky stories
+  split roles** (P129): those that touch sanitising, layout's source
+  mapping or the main loop. There one agent writes the failing
+  acceptance tests, the orchestrator checks them red, and a second
+  agent implements without editing them.
 * **A story never exceeds 8 points.** If it proves larger during
   execution: stop, split, update the plan — never grind through.
 * Before a milestone's first dispatch, its stories are adjusted against
@@ -124,12 +127,14 @@ non-negotiables:
   `docs/command-signatures.md`, the document model, the crate
   dependency table) are never extended by a
   subagent to solve its story — fail loudly and report up.
-* Use the cheapest model that fits the story. Each story file names
-  one.
+* **Opus only when the story needs it.** Sonnet is the default for a
+  well-specified story, haiku for mechanical work. A story gets opus
+  only if it meets a criterion for it in `docs/execution-guide.md`
+  ("Roles"), and its **Model** line names that criterion. Check the
+  line before dispatch and correct it if no criterion holds.
 * **Don't idle.** After a report, go on with the next story in the
   queue; stop only for Andreas's decisions. Stress runs weekly on
   `main` and for stories that change threads, scheduling or timeouts;
   an opus review of each day's merges (`docs/execution-guide.md`).
 * Read milestone headers for ⚠️ (human dependencies) before starting a
   milestone; surface them to Andreas immediately.
-* Never use `sudo`.

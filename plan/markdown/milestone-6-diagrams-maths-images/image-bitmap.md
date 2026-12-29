@@ -26,5 +26,5 @@ so that a small hostile file cannot take my machine.
 * **Depends on:** which-image-may-open (the turns of EXIF).
 * **Commands:** none new.
 * **Points:** 5.
-* **Split roles** (P100).
-* **Model:** opus.
+* **One implementer**, test-first (P129).
+* **Model:** sonnet: well specified.

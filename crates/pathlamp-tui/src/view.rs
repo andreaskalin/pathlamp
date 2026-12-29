@@ -526,11 +526,14 @@ pub(crate) struct DocView {
     /// out.
     pub(crate) text_width: usize,
     /// The drawings there are of the document. The layout options have those
-    /// of the blocks that are not open.
+    /// of the blocks that are not open and that do not wait
+    /// ([`crate::waiting`]).
     pub(crate) drawings: pathlamp_layout::Drawings,
+    /// Those of them that are not laid out.
+    pub(crate) waiting: crate::waiting::Waiting,
     /// The [`text_width`](DocView::text_width) they are for
     /// ([`crate::drawings`]).
-    drawn_for: usize,
+    pub(crate) drawn_for: usize,
     /// The blocks that a search has shown as their source.
     pub(crate) opened: crate::opened::Opened,
 }
@@ -709,8 +712,14 @@ impl DocView {
         self.clear_format();
     }
 
+    /// Whether formatting is on: asked for, and not given up because the
+    /// job that was to make the rows ended without them.
+    pub(crate) fn format_on(&self) -> bool {
+        self.format_asked && (self.options.format.is_some() || self.format_reason.is_some())
+    }
+
     /// The rows are not shown, and nothing says why.
-    fn clear_format(&mut self) {
+    pub(crate) fn clear_format(&mut self) {
         self.options.format = None;
         self.format_invalid = None;
         self.format_reason = None;
@@ -849,14 +858,6 @@ impl DocView {
             left,
         });
         Some(next)
-    }
-
-    /// Has `drawings` as the ones there are, for a text `width` columns
-    /// wide, and shows those of the blocks that are not open.
-    fn take_drawings(&mut self, drawings: pathlamp_layout::Drawings, width: usize) {
-        self.options.drawings = self.opened.closed(&drawings);
-        self.drawings = drawings;
-        self.drawn_for = width;
     }
 
     /// Whether the document is markdown, rendered or as it is written.
@@ -1039,6 +1040,9 @@ impl DocView {
         self.focus = None;
         self.hints = None;
         self.width = usize::from(width.unwrap_or(0));
+        if kept.is_none() {
+            self.bring_all();
+        }
         let mut options = self.layout_options();
         let (top, cursor) = (self.base + self.top, self.base + self.cursor);
         self.gutter = 0;
@@ -1062,8 +1066,7 @@ impl DocView {
             let text = usize::from(width).saturating_sub(self.gutter).max(1);
             self.text_width = text;
             if self.drawn_for != text {
-                self.drawings.clear();
-                self.options.drawings.clear();
+                self.drop_drawings();
                 options.drawings.clear();
             }
             self.source_lines = self.document_lines;
@@ -1597,6 +1600,9 @@ pub struct ViewState {
     pub(crate) change_marks: crate::marks::Marks,
     /// How the reader chose to see each document ([`crate::format`]).
     pub(crate) choices: crate::format::Choices,
+    /// `format.auto` as the last turn found it
+    /// ([`crate::format::follow_auto`]).
+    pub(crate) format_auto: Option<crate::format::Auto>,
     /// What this turn has done for drawings ([`crate::drawings`]).
     pub(crate) paced: crate::drawings::Paced,
     /// The rooms of a document, by its id, that a test gave it.
@@ -1681,6 +1687,7 @@ impl Default for ViewState {
             left_out_named: 0,
             change_marks: crate::marks::Marks::default(),
             choices: crate::format::Choices::default(),
+            format_auto: None,
             paced: crate::drawings::Paced::default(),
             rooms: (None, Vec::new()),
             formulas: crate::formulas::Formulas::default(),
@@ -2026,7 +2033,7 @@ impl ViewState {
 
     /// [`ViewState::relayout`], the area keeping the height pass `kept`
     /// ([`DocView::kept`]).
-    fn relayout_keeping(&mut self, kept: Option<crate::window::Kept>) {
+    pub(crate) fn relayout_keeping(&mut self, kept: Option<crate::window::Kept>) {
         let width = self.size.map(|_| self.document_width());
         self.area.lay_out_keeping(width, kept);
         self.dir.lay_out(self.dir_width());
@@ -2322,45 +2329,6 @@ impl ViewState {
     /// column), on the place it showed.
     pub(crate) fn set_area_marks(&mut self, marks: Option<crate::marks::FileMarks>) {
         self.lay_out_in_place(|view| view.area.marks = marks);
-    }
-
-    /// Lays the area out with `drawings`, made for the width it has now,
-    /// when it has others, on the place it showed; the focused link stays.
-    /// Only the blocks with another drawing are measured again. A block that
-    /// is open ([`crate::opened`]) stays its source.
-    pub(crate) fn set_drawings(&mut self, drawings: pathlamp_layout::Drawings) {
-        self.area.drawn_for = self.area.text_width;
-        if self.area.drawings.is_same(&drawings) {
-            return;
-        }
-        let had = std::mem::replace(&mut self.area.drawings, drawings);
-        let area = &mut self.area;
-        let now = &area.drawings;
-        if had == *now {
-            // Made again as they were. The new ones are had from now on: they
-            // are the same at the next frame, which then compares none.
-            if area.options.drawings.is_same(&had) {
-                area.options.drawings = now.clone();
-            }
-            return;
-        }
-        let is_other = |id: &pathlamp_layout::DrawnId| had.get(id) != now.get(id);
-        if area.opened.ids().any(is_other) {
-            self.forget_origin_rows();
-        }
-        let drawings = self.area.opened.closed(&self.area.drawings);
-        if self.area.options.drawings == drawings {
-            return;
-        }
-        let focus = self.area.focus.clone();
-        let began = self.origin_rows();
-        let held = self.places_to_keep();
-        let kept = self.area.kept_but_drawings(&drawings);
-        self.area.options.drawings = drawings;
-        self.relayout_keeping(kept);
-        self.recount_origin(began);
-        self.show_again(held);
-        self.area.focus = focus;
     }
 
     /// Lays both views out with the line-number gutter on or off
@@ -3125,6 +3093,7 @@ pub(crate) fn reweave(session: &mut Session) {
     // in a debug build. As it is written no link changes a row.
     let kept = old.as_deref().and_then(|old| {
         if !written {
+            view.area.bring_relinked(old, &document);
             return view.area.kept(old, &document);
         }
         let same = old.text.text() == document.text.text();
@@ -3303,7 +3272,7 @@ fn render_body(view: &ViewState, size: Size) -> Screen {
         Some(_) => Vec::new(),
         None => view.pictures_in_lines(rows, text.width.into()),
     };
-    let rooms = Rooms::new(&shown_rooms, text).with_in_lines(&in_lines, text);
+    let rooms = Rooms::new(&shown_rooms, text).with_in_lines(&in_lines);
     for y in 0..rows {
         rooms.mark(&mut screen.buffer, (0, 0), y, 0..size.width);
     }

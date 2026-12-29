@@ -11,6 +11,10 @@ so that a second click is on the same entry.
 * **Cause:** `back_to_place` in `crates/pathlamp-tui/src/mouse.rs` moves the top by as many source lines as the entry clicked has moved; an entry of several rows counts as one.
 * **Settled:** the entry clicked stays on the row clicked, whatever came or went above it, except where the start or the end of the listing prevents it.
 
+* **Tests written 2026-12-28** (branch `rel5-wrapped-listing`, `crates/pathlamp-tui/tests/pane_click_listing_wrapped.rs`): 528e51cf (red, 3 tests), 1b2e54e8 (guards, 7), read and approved by the orchestrator; proven red; three runs in a row are not done. What comes or goes above the pane's top is right already; only entries of several rows between the top and the entry clicked are not.
+  The test writer met all ten by moving the top by rows and not by source lines: the entry's first row in the new layout, and the offset of the row clicked in it.
+* **Settled then:** an entry that is cut off at the pane's lower edge stays there when it is clicked; the pane does not scroll to show all of it.
+
 ## Acceptance criteria
 
 - [ ] An entry of one row and of several, added or removed, above the top, and between the top and the entry clicked: the entry clicked is selected and on the row clicked, and a second click selects it again.
@@ -19,4 +23,4 @@ so that a second click is on the same entry.
 ## Execution notes
 
 * **Crates:** pathlamp-tui. **Split roles** (P100).
-* **Points:** 1. **Model:** sonnet, tests; opus, implementation.
+* **Points:** 1. **Model:** sonnet (well specified; no criterion for opus).

@@ -507,9 +507,11 @@ ones are shown as written, without indent. The status line says `formatted` whil
 rows are shown.
 
 A large file is formatted by a job: the file shows as written until it
-is done, `view.format` answers with `reason: "pending"` and the job (so a
-script can `job.wait` on it), and the view then switches on the place it
-was on. A line longer than `format.max_line` (64 KiB) is never formatted.
+is done, with `formatting…` on the status line, `view.format` answers with
+`reason: "pending"` and the job (so a script can `job.wait` on it), and the
+view then switches on the place it was on. A job that is cancelled
+(`job.cancel`) or fails leaves the file as written, and is not started again
+by itself: press `=` to try once more. A line longer than `format.max_line` (64 KiB) is never formatted.
 A JSON Lines file of any size is formatted at once.
 
 Your choice holds for the file until you change it: when the file is
@@ -634,7 +636,9 @@ path of the file, a word for the state (`mouse` when the mouse works,
 report it, `cursor`, `select` or `lines` in the cursor mode), the line
 you are on of how many, and how far down the file you are in percent. A
 short message appears there for a moment after something happens:
-`reloaded`, `indexing…`, how much was copied. The next key clears it.
+`reloaded`, how much was copied. The next key clears it. While the
+session reads the project for symbols the line says `indexing…`, and while
+the rows of a large JSON or XML file are made `formatting…`.
 On a narrow terminal the state goes first.
 
 ## Other key profiles

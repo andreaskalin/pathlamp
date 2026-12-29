@@ -97,6 +97,9 @@ pub(crate) struct Origin {
     /// when rows changed in the same shape ([`ViewState::recount_origin`]).
     row: usize,
     shape: Option<Shape>,
+    /// What tells that layout from one with more formulas laid out
+    /// ([`crate::waiting::Waiting::brought`]).
+    brought: u64,
     /// The layout line at the top of the screen, in the same layout.
     top: usize,
     /// That line and the rows of the screen, when it was past the last full
@@ -823,6 +826,7 @@ impl DocView {
             began_in: self.revision(),
             row: self.global_cursor(),
             shape: Some(self.shape()),
+            brought: self.waiting.brought(),
             top,
             past_end: (top > last).then_some((top, rows)),
             number,
@@ -868,7 +872,7 @@ impl DocView {
     /// Whether the row of `origin` is counted in the rows shown: in the
     /// same text, laid out in the same shape.
     pub(crate) fn counts(&self, origin: &Origin) -> bool {
-        origin.revision == self.revision() && origin.shape == Some(self.shape())
+        self.has_rows_of(origin) && origin.shape == Some(self.shape())
     }
 
     /// [`Self::counts`] for a layout with the blocks open that `opened` is
@@ -876,8 +880,13 @@ impl DocView {
     pub(crate) fn counts_with(&self, origin: &Origin, opened: u64) -> bool {
         let was = origin.shape.map(|shape| (shape, shape.with_opened(opened)));
         let now = self.shape().with_opened(opened);
-        origin.revision == self.revision()
+        self.has_rows_of(origin)
             && was.is_some_and(|(was, with)| with == now && was.opened() == opened)
+    }
+
+    /// Whether the rows are those that `origin` is counted in, but for its shape.
+    fn has_rows_of(&self, origin: &Origin) -> bool {
+        origin.revision == self.revision() && origin.brought == self.waiting.brought()
     }
 
     /// What to keep of this view for a search that moved the location,

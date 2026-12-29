@@ -26,5 +26,5 @@ so that opening a text tells nobody anything and reads nothing I did not mean.
 * **Depends on:** nothing.
 * **Commands:** none new.
 * **Points:** 4.
-* **Split roles** (P100).
-* **Model:** opus.
+* **One implementer**, test-first (P129).
+* **Model:** sonnet: the rule is decided and written here. The review is by opus, since it is a boundary of safety.

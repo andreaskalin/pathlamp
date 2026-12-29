@@ -22,5 +22,5 @@ so that I copy what I see marked.
 * **Depends on:** nothing.
 * **Commands:** none new.
 * **Points:** 1.
-* **Split roles** (P100).
-* **Model:** opus.
+* **One implementer**, test-first (P129).
+* **Model:** sonnet: a fault with its steps.

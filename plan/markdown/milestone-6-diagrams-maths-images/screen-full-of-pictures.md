@@ -15,10 +15,10 @@ so that a table of symbols is as easy to walk through as a page of text.
 
 ## Acceptance criteria
 
-- [ ] The work of a frame grows with the number of pictures on the screen and not faster: a test that counts look-ups or
+- [x] The work of a frame grows with the number of pictures on the screen and not faster: a test that counts look-ups or
       comparisons, or takes the time of four times as many in turns.
-- [ ] The bytes written to the terminal are the same as before, over random frames that add, move, change and remove pictures: a property.
-- [ ] The walks pass.
+- [x] The bytes written to the terminal are the same as before, over random frames that add, move, change and remove pictures: a property.
+- [x] The walks pass.
 
 ## Execution notes
 
@@ -28,3 +28,15 @@ so that a table of symbols is as easy to walk through as a page of text.
 * **Points:** 3.
 * **Split roles** (P100).
 * **Model:** opus.
+
+## As built
+
+* pathlamp-term: sets made in the frame for what is wanted and placed; `held.rs` is the one place that changes what the terminal has, and what it has whole.
+* pathlamp-tui: the pictures near the screen are a map by formula; one that is new to its formula is hashed once and looked up by its bytes. The marks of rooms are one entry for each cell.
+* **Measured** by the reviewer, release, medians, before / now: with 2,000 pictures `j` 62 / 7.0 ms, a page 116 / 7.0, nothing new 148 / 5.5; with 500 `j` 6.9 / 1.7; with none not slower.
+* The timing tests compare the time of more pictures with that of fewer, in turns: at most 1.15 in ten loaded runs where 1.75 is allowed (the viewer), 4.7 where 8 is (the terminal). The viewer's takes 21 to 37 s.
+* Two light findings are left: a search put back in `Held::is_whole` shows as a very long run of `pictures_budget` and not as a ratio; no test has a formula's id twice in one frame.
+
+**Verified** 2026-12-28 by the orchestrator: each diff read; `red` proven for both red commits; `ci` on both stories and one of release 5 together at 269ea3a58: 14,071 passed, 0 failed; three stress rounds on one CPU, 415 tests a round, passed (formula-speed, merged as 4cea5b6f).
+An opus review said "merge": old and new driven alike over 21,000 random runs, a write failing at each byte, and 1.18 million random screens, without a difference.
+Looked at in kitty by the implementer: the same as before pixel for pixel. After the merge the orchestrator looked at 1,300 formulas on a screen, and at a paragraph of 1,500, in kitty and in zellij: right in both, and nothing is left after `q`.

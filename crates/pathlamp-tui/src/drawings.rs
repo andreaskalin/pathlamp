@@ -7,7 +7,7 @@
 //! (`LayoutOptions::drawings`). The client asks
 //! for those of the document and the width shown after every dispatch and
 //! at every resize, and lays the document out again when they are others
-//! than it has: the end of a job wakes the loop, and that turn's frame
+//! than it has ([`ViewState::show_drawings`]): the end of a job wakes the loop, and that turn's frame
 //! shows the drawing. The view stays on the place it shows
 //! ([`crate::held`]), as over every new layout the reader did not ask
 //! for.
@@ -25,7 +25,8 @@
 //!
 //! A search that leads into a block has it shown as its source until it is
 //! cleared ([`crate::opened`]): the drawing is kept, and left out of the
-//! layout options. [`DocView::is_a_drawing`] says how one is shown now.
+//! layout options. So is a formula that waits, in a block with many
+//! ([`crate::waiting`]). [`DocView::is_a_drawing`] says how one is shown now.
 //!
 //! The rows of a drawing all lead to the whole code of the block, and no
 //! cell of them is a character of it. So what is painted by source
@@ -117,7 +118,8 @@ pub(crate) fn refresh(session: &mut Session) {
         view_state(session).paced.taken = taken;
         drawings
     };
-    view_state(session).set_drawings(drawings);
+    let under_way = session.drawings_under_way(&document);
+    view_state(session).show_drawings(drawings, under_way);
 }
 
 /// The drawings known of `document`, which the area is to show with change
@@ -169,7 +171,7 @@ impl ViewState {
     /// What has a row on the screen: all that may be drawn, and for a row with
     /// nothing of that the place it begins at. A paragraph can be far longer
     /// than the screen, so it is not named as a whole.
-    fn drawn_on_screen(&self) -> Vec<DrawnId> {
+    pub(crate) fn drawn_on_screen(&self) -> Vec<DrawnId> {
         let area = self.area();
         let rows = self.doc_rows().unwrap_or(0);
         let Some(document) = area.shown.as_deref() else {

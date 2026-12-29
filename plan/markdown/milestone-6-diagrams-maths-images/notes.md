@@ -1,6 +1,6 @@
 # Notes of milestone 6: diagrams, mathematics and images
 
-## Where the work is (2026-12-28, 10:30 UTC)
+## Where the work is (2026-12-28, 18:30 UTC, before the machine was shut down)
 
 Written so that a fresh session can go on from here.
 
@@ -56,15 +56,19 @@ Asked of Andreas in the demo (`untracked/demos-pictures-2026-12-28.md`, section 
 **Merged 2026-12-28, 12:00 UTC: text-beside-a-formula-has-its-row** (`ci` 13,773 passed; no stress run needed). The review's probes: `untracked/review-probes-beside`.
 
 **Merged 2026-12-28, 14:20 UTC: many-formulas-stop-nothing** (`ci` 13,821 passed; five stress rounds). The review's probes: `untracked/review-probes-many`; the study: `untracked/study-many-formulas`.
-Its worktree `../pathlamp-wt/many-formulas` stays for one untracked file, see the questions.
 
 **Merged 2026-12-28, by the release 5 session with its own (1273c877): formula-under-a-box-in-a-quote and task-has-its-own-indent** (`ci` 13,931 passed). The review's probes: `untracked/review-probes-task`.
 
-**In work, 2026-12-28, 14:50 UTC:** long-paragraph-few-layouts (`../pathlamp-wt/long-paragraph`): the test writer is at work. Its contract is decided in the story.
-* Next: screen-full-of-pictures, then images: image-without-a-picture, which-image-may-open, image-bitmap, images-in-the-core, images-in-the-terminal, changed-image-drawn-again.
+**Merged 2026-12-28, 18:14 UTC (4cea5b6f): long-paragraph-few-layouts and screen-full-of-pictures**, with formatting-word-on-the-status-line of release 5 (`ci` 14,071 passed; three stress rounds on one CPU, 415 tests a round, passed). The reviews' probes: `untracked/review-probes-long`, `untracked/review-probes-screen`.
+
+**Nothing is in work** and no worktree of this session has anything that is not on `main`. `../pathlamp-wt/red` is this session's worktree for red checks.
+**To begin with:**
+* image-without-a-picture: the brief for its test writer is written, `untracked/briefs/image-text-tests.md`; make the worktree `../pathlamp-wt/image-text` and branch `image-text` from `main`. Beside it which-image-may-open, whose rule is decided (P126); its brief is to be written.
+* Then image-bitmap, images-in-the-core, images-in-the-terminal, changed-image-drawn-again; and search-in-a-selection-below-a-definition (its seed: `untracked/seeds`).
+* The demo (`untracked/demos-pictures-2026-12-28.md`) has section 8 on both stories, tried in kitty and zellij. Sections 5 and 7 have not been tried in zellij. The script: `untracked/milestone-6-scripts/demo-speed.sh`.
+* Scripts: `untracked/milestone-6-scripts` (`red.sh`, `pl-orch-ci.sh`, `stress.sh`; the README there says how).
 
 **Questions for Andreas**, with the default taken; nothing waits for them:
-* May the untracked file `crates/pathlamp-tui/tests/zz_many.rs` in `../pathlamp-wt/many-formulas` be deleted, and the worktree with it? It is a measuring program of an agent; a safety check refused that agent's `rm`. Default: it stays.
 * The questions in the demo (`untracked/demos-pictures-2026-12-28.md`, section 6). Defaults: raised formulas yes, tiny limits of sums kept, a lone `x` up to 5 % smaller yes, the underline of a selected one is good enough, an underline for a formula in a link yes. None is built yet.
 
 **Answered by Andreas 2026-12-28** (told by the orchestrating session): images as by default (P126), six stories, go ahead; mermaid diagrams as pictures are not in 0.4 (P127) and stand in `plan/backlog.md`.
@@ -90,6 +94,8 @@ it can panic and that hostile TeX can take it 145 ms; and that a formula on reve
 What was decided is in each story. If 0.4 is to be shorter, formula-in-a-paragraph can be left out.
 
 **How a story goes here:**
+* **Changed 2026-12-29** (P129, `docs/execution-guide.md`): only stories that touch sanitising, the source map or the main loop have a separate test writer; sonnet unless the story
+  names a reason for opus; `ci --affected` for a story, the full `ci` on `main` before a push. Where the lines below say otherwise, this holds.
 * Contract by the orchestrator on the story's branch, then a brief for an opus test
   writer, who makes `red:` commits; the orchestrator reads them; an opus
   implementer, who may not change them; the orchestrator reads the diff; an opus

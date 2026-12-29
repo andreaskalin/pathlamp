@@ -102,7 +102,8 @@ use std::collections::HashSet;
 use std::ops::Range;
 
 use pathlamp_layout::{
-    BlockHeight, DrawnId, Layout, LayoutOptions, Line, Piece, Pieces, line_width,
+    BlockHeight, BlockId, Drawing, Drawings, DrawnId, Layout, LayoutOptions, Line, Piece, Pieces,
+    line_width,
 };
 
 use crate::column::places_in;
@@ -211,7 +212,7 @@ impl Measure {
 
 /// The height pass of a view kept for its next layout, which shows the
 /// same text with more links woven in ([`DocView::kept`]) or with other
-/// drawings ([`DocView::kept_but_drawings`]), or shows the document again
+/// drawings ([`DocView::kept_but`]), or shows the document again
 /// after the other view of it ([`DocView::kept_as_is`]).
 pub(crate) struct Kept {
     /// The text width and the options it was measured at: the next
@@ -239,7 +240,7 @@ impl Kept {
     pub(crate) fn but_drawings(
         self,
         document: &pathlamp_core::Document,
-        drawings: &pathlamp_layout::Drawings,
+        drawings: &Drawings,
     ) -> Kept {
         let others = drawn_otherwise(&self.options.drawings, drawings);
         if others.is_empty() {
@@ -259,30 +260,37 @@ impl Kept {
 }
 
 /// The top-level blocks with another drawing in `now` than in `had`, or with
-/// one in them. Both are gone through once, side by side.
-pub(crate) fn drawn_otherwise<'a>(
-    had: &'a pathlamp_layout::Drawings,
-    now: &'a pathlamp_layout::Drawings,
-) -> HashSet<&'a str> {
-    let mut others = HashSet::new();
-    if had.is_same(now) {
-        return others;
-    }
-    let (mut had, mut now) = (had.iter().peekable(), now.iter().peekable());
-    loop {
+/// one in them.
+pub(crate) fn drawn_otherwise<'a>(had: &'a Drawings, now: &'a Drawings) -> HashSet<&'a str> {
+    let others = changes(had, now);
+    others
+        .filter_map(|(id, ..)| id.block.split('.').next())
+        .collect()
+}
+
+/// What is drawn otherwise in `now` than in `had`, with the drawing it had and
+/// the one it has. Both are gone through once, side by side, unless they are the
+/// same one.
+pub(crate) fn changes<'a>(
+    had: &'a Drawings,
+    now: &'a Drawings,
+) -> impl Iterator<Item = (&'a DrawnId, Option<&'a Drawing>, Option<&'a Drawing>)> {
+    let most = if had.is_same(now) { 0 } else { usize::MAX };
+    let mut had = had.iter().take(most).peekable();
+    let mut now = now.iter().take(most).peekable();
+    let sides = std::iter::from_fn(move || {
         let order = match (had.peek(), now.peek()) {
             (Some((before, _)), Some((after, _))) => before.cmp(after),
             (Some(_), None) => Ordering::Less,
             (None, Some(_)) => Ordering::Greater,
-            (None, None) => return others,
+            (None, None) => return None,
         };
         let before = had.next_if(|_| order.is_le());
         let after = now.next_if(|_| order.is_ge());
-        if before != after {
-            let id = before.or(after).map(|(id, _)| id);
-            others.extend(id.and_then(|id| id.block.split('.').next()));
-        }
-    }
+        let (id, _) = before.or(after)?;
+        Some((id, before.map(|(_, had)| had), after.map(|(_, now)| now)))
+    });
+    sides.filter(|(_, before, after)| before != after)
 }
 
 /// The pieces that `measure` has of the blocks of `document` that are
@@ -682,19 +690,14 @@ impl DocView {
         Some(self.kept_unless(old, self.layout_options(), changed))
     }
 
-    /// The height pass to keep for a layout of the document shown with
-    /// `drawings` in place of those it has: only the blocks that have
-    /// another drawing, or one in them, are measured again. `None` for a
-    /// view that lays out no window.
-    pub(crate) fn kept_but_drawings(&self, drawings: &pathlamp_layout::Drawings) -> Option<Kept> {
+    /// The height pass to keep for a layout of the document shown with the
+    /// options there are now, after the top-level `blocks` alone got other
+    /// drawings: only these are measured again. `None` for a view that lays out
+    /// no window.
+    pub(crate) fn kept_but(&self, blocks: &HashSet<BlockId>) -> Option<Kept> {
         let shown = self.shown.as_deref().filter(|_| self.windowed)?;
-        let others = drawn_otherwise(&self.options.drawings, drawings);
-        let options = LayoutOptions {
-            drawings: drawings.clone(),
-            ..self.layout_options()
-        };
-        let changed = |block: usize| others.contains(shown.blocks[block].id.as_str());
-        Some(self.kept_unless(shown, options, changed))
+        let changed = |block: usize| blocks.contains(shown.blocks[block].id.as_str());
+        Some(self.kept_unless(shown, self.layout_options(), changed))
     }
 
     /// The height pass of the document shown, for when the view shows it

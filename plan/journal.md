@@ -13,7 +13,7 @@ were open then and are done now: the plan's checkboxes and
 ## Sessions
 
 **2026-12-28, evening. What scrolls less and copies less.** new-pipe-known-under-musl, kept-lines-are-moved and pane-click-keeps-its-listing are merged in one `ci`, and `main` is pushed. A slide of a wide table takes a third of its time. large-file-parsed-beside-the-loop is designed and split in four;
-the test writer of the smallest, a word on the status line, found that a formatting job that fails is started again for ever. Andreas shut the machine down at 19:00 UTC.
+the test writer of the smallest, a word on the status line, found that a formatting job that fails is started again for ever. Both were mended and merged two hours later, in the `ci` of the 0.4 session. Andreas shut the machine down at 19:00 UTC.
 
 **2026-12-28, late afternoon. A click scrolls nothing, and one ask is enough.** Merged in one `ci` with two mends of the 0.4 session: click-keeps-the-view, undrawn-match-in-a-tall-row, links-after-a-reload-while-looked-for and outline-after-a-reload-while-parsed. The review
 found three faults in the rule for undrawn text that all tests missed, and two of the four stories were found while others were built. A single failing test in GitHub's musl job was a fault of the product: Rust's library does not say under musl when a file was made.

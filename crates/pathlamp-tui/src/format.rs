@@ -116,7 +116,7 @@ pub(crate) fn info(area: &DocView) -> Option<FormatInfo> {
     let formatted = area.options.format.is_some();
     Some(FormatInfo {
         kind: kind_name(kind),
-        enabled: area.format_asked,
+        enabled: area.format_on(),
         formatted,
         reason: if area.format_asked && !formatted {
             area.format_reason
@@ -139,6 +139,13 @@ fn option(session: &mut Session, name: &str) -> Option<serde_json::Value> {
     session
         .dispatch("config.get", serde_json::json!({ "name": name }))
         .ok()
+}
+
+/// What `format.auto` and `format.auto_min_line` say.
+#[derive(Clone, Copy, PartialEq)]
+pub(crate) struct Auto {
+    always: Option<bool>,
+    min_line: usize,
 }
 
 /// `format.auto`: `None` for `never`, else whether it is `always`.
@@ -205,7 +212,9 @@ fn decide(session: &mut Session, made: Format, always: bool) -> Option<Format> {
 /// After a job made the plan the view waits for: the view switches to
 /// the rows, on the place it showed, or stays as written when the plan
 /// says the file is not minified, or is not valid, as `format.auto`
-/// decides for a file the reader has not chosen for.
+/// decides for a file the reader has not chosen for. After a job that was
+/// cancelled or failed it stays as written and waits no more: what fails
+/// would fail each time.
 pub(crate) fn refresh(session: &mut Session) {
     let current = session.current_plain().map(|d| d.id.clone());
     let area = crate::view::view_state(session).area();
@@ -213,6 +222,15 @@ pub(crate) fn refresh(session: &mut Session) {
         return;
     };
     if area.document_shown().map(|d| d.id.clone()) != current {
+        return;
+    }
+    if session.format_ended() {
+        let view = crate::view::view_state(session);
+        let (typed, moved) = (view.area().stands_typed(), view.area().typed_and_moved());
+        view.area_mut().clear_format();
+        if typed {
+            type_again(session, moved);
+        }
         return;
     }
     let made = session.format();
@@ -237,33 +255,50 @@ pub(crate) fn refresh(session: &mut Session) {
         view.set_message(message);
         // The line was typed in other rows than these.
         let other_rows = as_written || view.area().options.format.is_none();
-        let rows = view.doc_rows().unwrap_or(0);
-        let stays = moved && view.area().shows_match(rows) != Some(false);
-        if typed && other_rows && !stays {
-            crate::search_mode::type_again(session);
+        if typed && other_rows {
+            type_again(session, moved);
         }
     }
 }
 
+/// Types the line of the search prompt again in the rows shown now, unless
+/// the view has `moved` since and shows the match.
+fn type_again(session: &mut Session, moved: bool) {
+    let view = crate::view::view_state(session);
+    let rows = view.doc_rows().unwrap_or(0);
+    let stays = moved && view.area().shows_match(rows) != Some(false);
+    if !stays {
+        crate::search_mode::type_again(session);
+    }
+}
+
 /// After an option changed: the document shown, if the reader has not
-/// chosen for it, is formatted or not as `format.auto` now says.
+/// chosen for it, is formatted or not as `format.auto` now says. One whose
+/// job was cancelled or failed is tried once more, chosen for or not; as
+/// long as nothing changes it is not.
 pub(crate) fn follow_auto(session: &mut Session) {
+    let auto = Auto {
+        always: auto_mode(session),
+        min_line: min_line(session),
+    };
     let current = session.current_plain().map(|d| d.id.clone());
     let view = crate::view::view_state(session);
+    let changed = view.format_auto.replace(auto) != Some(auto);
     let area = view.area();
-    let unchosen = view.choice().is_none()
+    let given_up = area.format_asked && !area.format_on();
+    let follows = (view.choice().is_none() || given_up)
         && area.format_pending.is_none()
         && current.is_some()
         && area.document_shown().map(|d| d.id.clone()) == current;
-    if !unchosen {
+    if !follows || (!changed && session.format_ended()) {
         return;
     }
-    let decided = auto(session);
-    let view = crate::view::view_state(session);
-    if decided.is_some() == view.area().format_asked {
-        return;
-    }
+    let decided = start(session);
     let asked = decided.is_some();
+    let view = crate::view::view_state(session);
+    if !given_up && asked == view.area().format_asked {
+        return;
+    }
     let made = decided.unwrap_or(Format::NotData);
     if view.set_document_format(asked, &made).is_ok() {
         let message = view.area().format_invalid.clone();
@@ -318,7 +353,9 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              large document's plan is made by a job (`doc.format`): `reason` \
              is `pending`, `job` is its id, the view shows the file as \
              written, and switches on the place it showed when the job is \
-             done. A document with a line longer than `format.max_line` \
+             done; a job that is cancelled or fails leaves it as written, \
+             with `enabled` false, and is not started again by itself. \
+             A document with a line longer than `format.max_line` \
              has `reason` `too_long`. A markdown document (`kind` \
              `markdown`) is shown rendered with `enabled` true, as it \
              opens, or as it is written with false: one source line to a \
@@ -335,7 +372,7 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             }
             let kind = view.area().data_kind().ok_or_else(not_data)?;
             let document = view.area().document_shown().ok_or_else(not_data)?;
-            let asked = p.enabled.unwrap_or(!view.area().format_asked);
+            let asked = p.enabled.unwrap_or(!view.area().format_on());
             let made = if asked {
                 let made = Formats::make(context.registry_mut(), &document);
                 if matches!(made, Format::NotData) {

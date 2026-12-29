@@ -125,6 +125,7 @@ mod toc;
 mod tokens;
 mod user_output;
 pub mod view;
+mod waiting;
 mod window;
 mod wrap;
 mod written;
@@ -134,6 +135,8 @@ mod yank;
 mod window_tests;
 
 pub use client::{Client, REDRAW_RECORD_BOUND, Redraw, VirtualClock};
+#[doc(hidden)]
+pub use formulas::refresh as refresh_formulas;
 pub use front_end::{Event, EventLoop, Viewing};
 pub use hints::DEFAULT_ALPHABET;
 #[doc(hidden)]
