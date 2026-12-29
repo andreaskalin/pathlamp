@@ -12,6 +12,7 @@ so that I see what the text talks about.
 * **A room has a link.** Today it has none, and `Tab`, the link hints and a click find links by the runs of a row: an image within a link has to be followed as its text is, and one without leads to its own file as today.
 * What copies, selects and searches takes the image's source; a search in its alt text opens it to its text, as it does a formula.
 * In a sentence, a heading and a table cell, two on a line, and as html: the text of image-without-a-picture.
+* **Decided 2026-12-29:** the blank run of each row of a room has the link, and a room is one link however many rows it has; nothing is underlined in it. A picture is padded to whole cells at the right and below, never stretched.
 * **Sending:** a turn sends 64 kB or 8 ms. By reckoning a photograph on 190 × 50 cells of 20 × 40 pixels is 5 MB and some 100 turns, and one that moves while it is sent begins again.
   So on a slow line it may never arrive while the reader scrolls: to be measured, and the picture made smaller if so. The PNG is copied in the loop today, which has to go.
 * Limits, formats and which files may be opened are in the stories before it. Not here: html `<img>`, SVG files, and a light ground under a drawing with alpha on a dark theme.

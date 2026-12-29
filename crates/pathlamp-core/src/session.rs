@@ -26,7 +26,7 @@ use crate::commands::{
 use crate::config_files::{ConfigIssue, ConfigLoad};
 use crate::data_outline::DataOutlines;
 use crate::draw::{Drawings, Wanted};
-use crate::format::{Format, Formats};
+use crate::format::{Format, Formats, Looked};
 use crate::highlight;
 use crate::index::Indexing;
 use crate::jobs::{self, Handle, Jobs, State};
@@ -458,12 +458,12 @@ impl Session {
         Formats::make_current(&mut self.registry)
     }
 
-    /// Whether the job that [`Session::format`] started for the current
-    /// document was cancelled or failed, and the text and
-    /// `format.max_line` are as they were: asked again, `format` starts
-    /// another. For a client that is not to try again by itself.
-    pub fn format_ended(&mut self) -> bool {
-        Formats::ended(&mut self.registry)
+    /// What is known of the current document's plan, without starting a
+    /// job: after one that [`Session::format`] started was cancelled or
+    /// failed, `format` asked again starts another. For a client that is
+    /// not to try again by itself.
+    pub fn look_at_format(&mut self) -> Looked {
+        Formats::look(&mut self.registry)
     }
 
     /// The drawings there are of the diagrams and the formulas of

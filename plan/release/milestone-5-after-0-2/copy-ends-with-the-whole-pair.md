@@ -15,10 +15,14 @@ so that what I paste is a CSV record.
 
 ## Acceptance criteria
 
-- [ ] `V` and `v` with `y` on text that ends in `""`, `&amp;` and a quoted line break copy the unit whole.
-- [ ] The quotes around a field are in or out as they are now.
+- [x] `V` and `v` with `y` on text that ends in `""`, `&amp;` and a quoted line break copy the unit whole.
+- [x] The quotes around a field are in or out as they are now.
 
 ## Execution notes
 
-* **Crates:** pathlamp-tui. **Split roles** (P100). After further-rows-of-a-record.
-* **Points:** 1. **Model:** sonnet (writer), sonnet (implementer).
+* **Crates:** pathlamp-tui. One implementer, test-first, and a fresh reviewer (P129). After further-rows-of-a-record.
+* **Points:** 1. **Model:** sonnet.
+
+## Verified
+
+Merged 2026-12-29 (732364e9d). Red proven: 06244946. `V` was mended by cb3a057f already (guards 63ac7f9e); `v`, the mouse and the record view end after the whole `""` or entity (`DocView::chars_between`). Fresh review: some 59,000 steps, 17,800 `sel.set`, 10,700 drags, 700 copies: no end inside a unit. Full `ci`: 14,240 passed, 0 failed.
