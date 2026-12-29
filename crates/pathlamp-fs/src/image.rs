@@ -24,6 +24,41 @@ pub fn is_image(path: &Path) -> bool {
         .is_some_and(|e| IMAGE_EXTENSIONS.contains(&e.to_ascii_lowercase().as_str()))
 }
 
+/// What the header of an image says of how it is shown.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ImageShape {
+    /// Width and height in pixels, as it is shown.
+    pub size: (u32, u32),
+    /// The orientation of its EXIF block, 1 to 8; 1 when it has none. The
+    /// pixels of the file are turned so to be shown.
+    pub turn: u8,
+}
+
+/// The [`ImageShape`] of the image that `source` has from its start, of
+/// which at most [`HEADER_BYTES`] are read.
+pub fn image_shape_in<R: Read + Seek>(source: &mut R) -> io::Result<Option<ImageShape>> {
+    let mut image = Image {
+        source,
+        left: HEADER_BYTES,
+        turn: 1,
+    };
+    // As much as any of the kinds has its size in.
+    let header = image.read(0, PNG_HEADER)?;
+    let size = if header.starts_with(b"\x89PNG\r\n\x1a\n") {
+        png(&header, &mut image)?
+    } else if header.starts_with(b"GIF87a") || header.starts_with(b"GIF89a") {
+        gif(&header)
+    } else if header.starts_with(&[0xFF, 0xD8]) {
+        jpeg(&mut image)?
+    } else if is_webp(&header) {
+        webp(&header, &mut image)?
+    } else {
+        None
+    };
+    let turn = image.turn;
+    Ok(size.map(|size| ImageShape { size, turn }))
+}
+
 /// The pixel width and height of the image that `bytes` begin: PNG, JPEG,
 /// GIF or WebP, as it is shown. `None` when the format is another one or
 /// the size is not (or not fully) there.
@@ -35,29 +70,15 @@ pub fn image_size(bytes: &[u8]) -> Option<(u32, u32)> {
 /// The [`image_size`] of the image that `source` has from its start, of
 /// which at most [`HEADER_BYTES`] are read.
 pub fn image_size_in<R: Read + Seek>(source: &mut R) -> io::Result<Option<(u32, u32)>> {
-    let mut image = Image {
-        source,
-        left: HEADER_BYTES,
-    };
-    // As much as any of the kinds has its size in.
-    let header = image.read(0, PNG_HEADER)?;
-    if header.starts_with(b"\x89PNG\r\n\x1a\n") {
-        png(&header, &mut image)
-    } else if header.starts_with(b"GIF87a") || header.starts_with(b"GIF89a") {
-        Ok(gif(&header))
-    } else if header.starts_with(&[0xFF, 0xD8]) {
-        jpeg(&mut image)
-    } else if is_webp(&header) {
-        webp(&header, &mut image)
-    } else {
-        Ok(None)
-    }
+    Ok(image_shape_in(source)?.map(|shape| shape.size))
 }
 
 /// An image file of which only so much is read.
 struct Image<'a, R> {
     source: &'a mut R,
     left: usize,
+    /// The turn of its EXIF block, once that is read.
+    turn: u8,
 }
 
 impl<R: Read + Seek> Image<'_, R> {
@@ -72,6 +93,18 @@ impl<R: Read + Seek> Image<'_, R> {
             .read_to_end(&mut bytes)?;
         self.left -= bytes.len();
         Ok(bytes)
+    }
+
+    /// `size` as the picture is shown with the EXIF block `exif`, whose turn
+    /// is kept: the turns 5 to 8 lay it on its side.
+    fn turned(&mut self, (width, height): (u32, u32), exif: &[u8]) -> (u32, u32) {
+        if let Some(turn @ 1..=8) = turn(exif) {
+            self.turn = turn as u8;
+        }
+        match self.turn {
+            5..=8 => (height, width),
+            _ => (width, height),
+        }
     }
 }
 
@@ -114,7 +147,7 @@ fn png<R: Read + Seek>(header: &[u8], image: &mut Image<R>) -> io::Result<Option
             b"eXIf" => {
                 let wanted = exif_read(length);
                 let exif = image.read(at + 8, wanted)?;
-                return Ok((exif.len() == wanted).then(|| turned(size, &exif)));
+                return Ok((exif.len() == wanted).then(|| image.turned(size, &exif)));
             }
             // The length, the name and a sum are not counted in it.
             _ => at += u64::from(length) + 12,
@@ -201,7 +234,7 @@ fn jpeg<R: Read + Seek>(image: &mut Image<R>) -> io::Result<Option<(u32, u32)>> 
             let height = u16::from_be_bytes([byte!(at + 3), byte!(at + 4)]);
             let width = u16::from_be_bytes([byte!(at + 5), byte!(at + 6)]);
             let size = dimensions(width.into(), height.into());
-            return Ok(size.map(|size| turned(size, &exif)));
+            return Ok(size.map(|size| bytes.image.turned(size, &exif)));
         }
         if length < 2 {
             return Ok(None);
@@ -307,7 +340,7 @@ fn webp_turned<R: Read + Seek>(
         if &chunk[..4] == b"EXIF" {
             let wanted = exif_read(length);
             let exif = image.read(at + 8, wanted)?;
-            return Ok((exif.len() == wanted).then(|| turned(size, &exif)));
+            return Ok((exif.len() == wanted).then(|| image.turned(size, &exif)));
         }
         // A chunk of an odd length has a byte after it.
         at += 8 + u64::from(length) + u64::from(length % 2);
@@ -318,15 +351,6 @@ fn webp_turned<R: Read + Seek>(
 
 /// What a JPEG writes before its EXIF block, and some others do too.
 const EXIF_MARK: &[u8] = b"Exif\0\0";
-
-/// `size` as the picture is shown with the EXIF block `exif`: the turns 5
-/// to 8 lay it on its side.
-fn turned((width, height): (u32, u32), exif: &[u8]) -> (u32, u32) {
-    match turn(exif) {
-        Some(5..=8) => (height, width),
-        _ => (width, height),
-    }
-}
 
 /// The orientation that an EXIF block, a TIFF file of its own, has in its
 /// first directory; `None` when it has none, or is cut before it.
