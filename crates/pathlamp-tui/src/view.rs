@@ -3378,6 +3378,8 @@ fn render_body(view: &ViewState, size: Size) -> Screen {
                 marks,
                 line,
                 previous,
+                area.lines_of(layout)
+                    .and_then(|lines| lines.starting_on(index)),
             );
         }
         if gutter > mark_width {

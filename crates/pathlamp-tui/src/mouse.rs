@@ -287,7 +287,7 @@ pub fn drag_range(view: &ViewState, from: (u16, u16), to: (u16, u16)) -> Option<
     if start > end {
         return None;
     }
-    let range = source.between(low, high);
+    let range = area.chars_between(source, low, high);
     (!range.is_empty()).then_some(range)
 }
 
@@ -335,7 +335,7 @@ fn record_range(view: &ViewState, from: (u16, u16), to: (u16, u16)) -> Option<Ra
             .iter()
             .rposition(|&(at, unit)| at < line || (at == line && unit.col <= x))
     })?;
-    (start <= end).then(|| source.between(places[start].1.offset, places[end].1.offset))
+    (start <= end).then(|| area.chars_between(source, places[start].1.offset, places[end].1.offset))
 }
 
 /// The record line and the column on it that the cell (`col`, `row`),
