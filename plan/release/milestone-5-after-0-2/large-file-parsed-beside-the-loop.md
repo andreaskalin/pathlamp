@@ -49,6 +49,15 @@ so that I can go back at once.
   * Tests of others that open a large file and mean the parsed one wait for the job `doc.read` first (30 unit tests in `window_tests` and 13 programs of pathlamp-tui); nothing they assert is weakened.
 * **To measure at the adjustment:** the plan of a JSON Lines file is made on the main loop at any size (`crates/pathlamp-core/src/format.rs`; some 30 ms for each MiB in a debug build). If that is over a frame for 10 MB in a release build, it goes to the same job.
 
+* **Reviewed 2026-12-29** (c73c2c3c, opus; 2,590 random walks beside a twin that parsed at once, 150 returns, orders of events on a socket and the disk, times): no crash, hang or lost place. **To mend before the merge:**
+  * **R1.** Follow mode goes to line 1, and `user.changed` says `line: 1`, when the file changes while it is read or within a second after the exchange: `replace` notes the exchange as a reload (`changes.note_reload`). An exchange is no change and is not noted.
+  * **R2.** A selection by the mouse or `sel.set` changes at the exchange when the cursor's line begins with something that the parsed document does not draw: `DocView::free` takes the cursor's new place for a motion (`parked`).
+  * **R3.** The finder of headings (`g t`) opened while the file is read stays empty after the exchange; it asks again then, as on `sym.upgraded`, and for source files too the nearest is selected when they come.
+  * **R4.** With the focus in the directory pane the exchange waits for the focus, but the word goes at once, and `=` says that there is one view only. The document area takes the parsed document whether it has the focus or not; if that proves large, the word stays for as long as the text is shown.
+  * **R5.** The column of change marks goes and comes back at the exchange, and the text moves by two columns: the marks of revision 1 hold for revision 2, whose text is the same.
+* **Accepted:** `job.cancel` on `doc.read` of a JSON file with `format.auto = always` starts the formatting of the text; `=` while the file is read flips what the reader sees, the text.
+* **The turn of the exchange** is some frames at the top of a file of 10 MB, and for a table and JSON anywhere (up to 125 ms), but 0.6 to 2.2 s in markdown for a reader who has scrolled to the middle or further: the heights above are measured, as a jump there does today. In all no slower than before; its own story: exchange-in-scrolled-markdown.
+
 ## Acceptance criteria
 
 - [ ] While a file of 10 MB is opened, in a viewer, a key is answered within some frames, by a budget test with a number set at the adjustment; the first screen shows its text.

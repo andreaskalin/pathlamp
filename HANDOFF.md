@@ -45,8 +45,7 @@ history, `main` merged in, `red` and `ci --affected`, merge, "Verified" paragrap
   (after 0.2.0; **new findings go there**) and term 6 (platforms) open.
 * **In progress, worktrees in `../pathlamp-wt/`:**
   * All merges of 12-28 and 12-29 (up to 0071fee2) are reviewed and ticked.
-  * `large-file` (branch `rel5-large-file`, large-file-parsed-beside-the-loop): settled 12-29, the contract is on the branch; tests written, approved and proven red; implemented (c73c2c3c); a fresh review (opus) runs. To be merged together with large-file-answers-a-script.
-    Its red commits b9fa1a67 and 4c6e568f are still to be proven (the disk was too full on 12-29).
+  * `large-file` (branch `rel5-large-file`, large-file-parsed-beside-the-loop): settled 12-29, the contract is on the branch; tests written, approved and proven red; implemented (c73c2c3c) and reviewed; five mends (R1 to R5 in the story) in work (opus). To be merged together with large-file-answers-a-script.
   * `large-script` (branch `rel5-large-file-script`, on top of `rel5-large-file`, large-file-answers-a-script): settled, the contract is on the branch; the implementer (opus) when a place for a building agent is free.
   * `far-column` (branch `rel5-records`): blank-past-column-65535 was mended by 990847c1 already, 8 guards wait for a merge (71a72e5a); on top record-leftovers and copy-ends-with-the-whole-pair, one implementer (sonnet).
     Watch `a_reload_of_a_changed_file_starts_one_more` (`status_formatting_retry.rs`): failed once at load 10-13 on 12-29, passed when run again.
@@ -58,7 +57,7 @@ history, `main` merged in, `red` and `ci --affected`, merge, "Verified" paragrap
   record-of-empty-cells, long-line-formatted-in-less-memory, long-list-measured,
   back-to-the-row-in-a-changed-file, lower-screen-keeps-cursor,
   heading-letter-over-reload, prompt-over-several-reloads, long-line-reload-cost,
-  page-down-in-a-large-markdown, switch-keeps-the-screen, prompt-over-a-record and filter-key-in-vi (last).
+  page-down-in-a-large-markdown, exchange-in-scrolled-markdown, switch-keeps-the-screen, prompt-over-a-record and filter-key-in-vi (last).
 * **Waits for comrak 1.5.0** (mended there): code-spans-after-an-open-one.
 * **Waiting for CI runs:** suite-fits-the-runners-disk (merged; the three Linux jobs); copy-advice-over-ssh and the macOS part of git-waits-on-a-pipe and git-child-keeps-the-output (merged; the job `macos`); long-line-budgets-on-runners (five in a row, from the first run on
   `main` after 2026-12-25); tags-hostile-on-runners (five in a row, from run 51637303209); daily-ci-only-after-a-change (one full run, one skipped); continued-without-a-stop (a look in zellij: Andreas);
