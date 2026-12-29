@@ -365,6 +365,38 @@ fn a_search_given_up_gives_back_the_match_on_a_blank_line() {
     }
 }
 
+/// As [`a_search_given_up_gives_back_the_match_on_a_blank_line`], the search
+/// accepted in the prompt: the cursor mode is on beside the match, which has no
+/// row, and the reader has not moved. `n` goes on from the match.
+#[test]
+fn a_search_prompt_given_up_beside_a_match_without_a_row_gives_back_the_match() {
+    for typed in ["", "e", "nothing"] {
+        let text = "h1,h2\n\na,b\n\n\nc,d\n\ne,f\n";
+        let (mut view, _tmp) = viewer(text, "doc.csv");
+        column_on(&mut view);
+        let insert = |view: &mut EventLoop, text: &str| {
+            let text = json!({ "action": "insert", "text": text });
+            ok(view, "prompt.edit", text);
+        };
+        ok(&mut view, "prompt.open", json!({ "kind": "search" }));
+        insert(&mut view, "^$");
+        ok(&mut view, "prompt.accept", json!({}));
+        ok(&mut view, "search.next", json!({}));
+        assert_eq!(session_line(&mut view), 4, "the premise");
+        let row = ok(&mut view, "view.cursor", json!({}))["index"].clone();
+        ok(&mut view, "prompt.open", json!({ "kind": "search" }));
+        if !typed.is_empty() {
+            insert(&mut view, typed);
+        }
+        ok(&mut view, "prompt.abort", json!({}));
+        assert_eq!(session_line(&mut view), 4, "{typed:?}");
+        let now = ok(&mut view, "view.cursor", json!({}))["index"].clone();
+        assert_eq!(now, row, "{typed:?}");
+        ok(&mut view, "search.next", json!({}));
+        assert_eq!(session_line(&mut view), 5, "{typed:?}");
+    }
+}
+
 /// Text of paragraphs that wrap, code, tables and blank lines.
 fn blocks() -> impl Strategy<Value = String> {
     let block = prop_oneof![
