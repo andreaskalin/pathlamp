@@ -353,7 +353,10 @@ pub(crate) enum Mode {
 /// has it beside the offset, since a step from a spacer onto the first
 /// character of the line it stands for moves the cursor and not the
 /// offset. `made_in` is the record it was made in
-/// ([`DocView::record_shown`]), `None` outside the record view.
+/// ([`DocView::record_shown`]), `None` outside the record view. `kept` is
+/// what a selection by rows covered in the layout before this one, while
+/// its free end is where it was put ([`DocView::put_free_end`]): the rows
+/// are others now.
 #[derive(Debug, Clone)]
 pub(crate) struct Selection {
     mode: Mode,
@@ -363,6 +366,7 @@ pub(crate) struct Selection {
     free_spacer: bool,
     parked: (usize, bool),
     made_in: Option<(String, usize)>,
+    kept: Option<Range<usize>>,
 }
 
 impl Selection {
@@ -379,6 +383,8 @@ pub(crate) struct FreeEnd {
     /// The cursor as an end of a selection, and its source line.
     cursor: Option<(usize, bool)>,
     line: Option<usize>,
+    /// What is selected by rows.
+    rows: Option<Range<usize>>,
 }
 
 impl DocView {
@@ -494,6 +500,10 @@ impl DocView {
         selection: &Selection,
         (free, free_spacer): (usize, bool),
     ) -> Range<usize> {
+        let is_put = (free, free_spacer) == (selection.free, selection.free_spacer);
+        if let Some(kept) = selection.kept.as_ref().filter(|_| is_put) {
+            return kept.clone();
+        }
         match selection.mode {
             Mode::Char => source.between(selection.anchor, free),
             Mode::Line if self.record_view().is_some() => self
@@ -594,7 +604,9 @@ impl DocView {
     /// Taken before that is made. `None` without a selection.
     pub(crate) fn free_end(&self) -> Option<FreeEnd> {
         let selection = self.selection.as_ref()?;
+        let by_rows = self.text.as_ref().filter(|_| selection.mode == Mode::Line);
         Some(FreeEnd {
+            rows: by_rows.map(|text| self.between_ends(text, selection, self.free(selection))),
             free: self.free(selection),
             cursor: self.end(),
             line: self.cursor_source_line(),
@@ -616,8 +628,10 @@ impl DocView {
             was.line == self.cursor_source_line()
         };
         if let Some(selection) = &mut self.selection {
-            let free = if jumped && !there { end } else { was.free };
+            let moved = jumped && !there;
+            let free = if moved { end } else { was.free };
             (selection.free, selection.free_spacer) = free;
+            selection.kept = was.rows.filter(|_| !moved);
             selection.parked = end;
         }
     }
@@ -1046,6 +1060,7 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
                 free_spacer,
                 parked: area.end().unwrap_or((free, free_spacer)),
                 made_in,
+                kept: None,
             });
             Ok::<_, Error>(Empty {})
         },
@@ -1080,6 +1095,7 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
                 free,
                 free_spacer: false,
                 parked,
+                kept: None,
                 ..selection
             };
             let source = area.text.as_ref().expect("shown checked");
@@ -1126,6 +1142,7 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
                 free_spacer: false,
                 parked: area.end().unwrap_or((0, false)),
                 made_in: area.record_shown(),
+                kept: None,
             };
             area.selection = Some(selection);
             Ok(Empty {})
