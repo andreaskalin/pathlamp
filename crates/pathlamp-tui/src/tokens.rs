@@ -368,7 +368,9 @@ pub(crate) fn refresh(session: &mut Session, coloured: bool) {
         view.tokens.take(&event.name, &event.data);
     }
     view.tokens.coloured = coloured;
-    if !coloured {
+    // The text of a file that is still being parsed is soon another
+    // document's.
+    if !coloured || view.area().reading.is_some() {
         return;
     }
     let Some(shown) = shown(view) else { return };

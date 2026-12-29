@@ -33,6 +33,7 @@ use serde_json::json;
 use crate::commands::Open;
 use crate::config_files::ConfigLoad;
 use crate::jobs::{Done, Jobs, State, Work, number};
+use crate::reading::reading;
 
 /// The command of the job that makes a plan; not dispatchable, as
 /// `doc.highlight` is, it names the job and its `doc.finished`.
@@ -119,8 +120,12 @@ impl Formats {
     /// revision: a plan, [`Format::Pending`] with the job making it
     /// when the document is large, or what is wrong with it.
     /// `document` must not be one the registry holds borrowed.
+    /// Not data while a job parses the document, whose text will be
+    /// another document's.
     pub fn make(registry: &mut Registry, document: &Document) -> Format {
-        if !matches!(document.kind, DocumentKind::Source | DocumentKind::Text) {
+        if !matches!(document.kind, DocumentKind::Source | DocumentKind::Text)
+            || reading(registry, &document.path).is_some()
+        {
             return Format::NotData;
         }
         let max_line = max_line(registry);
@@ -140,7 +145,7 @@ impl Formats {
         else {
             return Format::NotData;
         };
-        if !data {
+        if !data || reading(registry, &path).is_some() {
             return Format::NotData;
         }
         let max_line = max_line(registry);

@@ -22,12 +22,12 @@ use std::collections::HashMap;
 use pathlamp_core::command::{
     CommandSpec, Context, Error, Layer, RegisterError, Registry, Stability,
 };
-use pathlamp_core::{Format, Formats, Session};
+use pathlamp_core::{Format, Formats, OtherView, Reading, Session};
 use pathlamp_data::Kind;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use crate::view::{DocView, ViewState};
+use crate::view::ViewState;
 
 #[derive(Deserialize, JsonSchema)]
 struct FormatParams {
@@ -108,7 +108,12 @@ pub(crate) fn invalid_message(made: &Format) -> String {
 
 /// What the document area says of formatting: `None` for a document
 /// that has only one view.
-pub(crate) fn info(area: &DocView) -> Option<FormatInfo> {
+pub(crate) fn info(view: &ViewState) -> Option<FormatInfo> {
+    let area = view.area();
+    if let Some(reading) = &area.reading {
+        let chosen = view.choice().unwrap_or(false);
+        return Some(info_unparsed(reading.other_view?, chosen));
+    }
     if area.is_markdown() {
         return Some(markdown_info(!area.written));
     }
@@ -124,6 +129,39 @@ pub(crate) fn info(area: &DocView) -> Option<FormatInfo> {
             None
         },
         job: None,
+    })
+}
+
+/// What is said of a document that a job still parses, shown as it is
+/// written, whose other view was `chosen` or not.
+fn info_unparsed(other: OtherView, chosen: bool) -> FormatInfo {
+    FormatInfo {
+        kind: match other {
+            OtherView::Rendered => "markdown",
+            OtherView::Rows(kind) => kind_name(kind),
+        },
+        enabled: chosen,
+        formatted: false,
+        reason: chosen.then_some("pending"),
+        job: None,
+    }
+}
+
+/// Remembers how the document that a job still parses is to be shown when it
+/// is there: in its other view or not, the other way than chosen before when
+/// `enabled` does not say. The text stays as it is.
+fn choose_unparsed(
+    view: &mut ViewState,
+    reading: Reading,
+    enabled: Option<bool>,
+) -> Result<FormatInfo, Error> {
+    let other = reading.other_view.ok_or_else(not_data)?;
+    let chosen = enabled.unwrap_or(!view.choice().unwrap_or(false));
+    view.keep_choice(chosen);
+    view.set_message(None);
+    Ok(FormatInfo {
+        job: chosen.then_some(reading.job),
+        ..info_unparsed(other, chosen)
     })
 }
 
@@ -356,7 +394,10 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              done; a job that is cancelled or fails leaves it as written, \
              with `enabled` false, and is not started again by itself. \
              A document with a line longer than `format.max_line` \
-             has `reason` `too_long`. A markdown document (`kind` \
+             has `reason` `too_long`. While a large file is still being \
+             parsed (see `doc.open`) it is shown as written: the choice is \
+             kept for the document that comes, and `reason` is `pending` with \
+             the job that parses it. A markdown document (`kind` \
              `markdown`) is shown rendered with `enabled` true, as it \
              opens, or as it is written with false: one source line to a \
              line, with links that can be followed. It is the same \
@@ -367,6 +408,9 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
         |context: &mut Context<'_, ViewState>, p: FormatParams| {
             let view = context.state_mut();
             view.client_size()?;
+            if let Some(reading) = view.area().reading.clone() {
+                return choose_unparsed(view, reading, p.enabled);
+            }
             if view.area().is_markdown() {
                 return switch_markdown(view, p.enabled);
             }
@@ -387,7 +431,7 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             view.keep_choice(asked);
             let message = view.area().format_invalid.clone();
             view.set_message(message);
-            let mut info = info(view.area()).unwrap_or(FormatInfo {
+            let mut info = info(view).unwrap_or(FormatInfo {
                 kind: kind_name(kind),
                 enabled: asked,
                 formatted: false,

@@ -36,7 +36,7 @@ use crate::format::{Formats, INLINE_BYTES};
 use crate::highlight::{Highlights, symbol_source};
 use crate::jobs::{Handle, Jobs, State};
 use crate::links::{self, Known, Links};
-use crate::reading::{self, Readings};
+use crate::reading::{self, OtherView, Readings};
 use crate::stream::{Taken, leads_to_pipe, names_stdin};
 use crate::symbols::Outline;
 use crate::watch::Watch;
@@ -105,7 +105,8 @@ impl DocInfo {
     /// [`DocInfo::of`] a document that is open in `registry`, with the job
     /// that parses it.
     pub(super) fn of_open(registry: &Registry, document: &Document) -> Self {
-        let job = reading::job(registry, &document.path).map(str::to_owned);
+        let reading = reading::reading(registry, &document.path);
+        let job = reading.map(|reading| reading.job.clone());
         DocInfo {
             complete: job.is_some().then_some(false),
             job,
@@ -890,10 +891,11 @@ fn replace(registry: &mut Registry, document: Document) -> Result<ReloadInfo, Er
 }
 
 /// Puts `document`, a large file that its job has parsed, in the place of
-/// its text.
-pub(crate) fn exchange(registry: &mut Registry, document: Document) {
+/// its text. The revision it has there.
+pub(crate) fn exchange(registry: &mut Registry, document: Document) -> Option<u64> {
     // It fails for a document that is not open, which has no job.
-    let _ = replace(registry, document);
+    let replaced = replace(registry, document).ok()?;
+    Some(replaced.info.revision)
 }
 
 fn open_in(registry: &mut Registry) -> &mut Open {
@@ -1694,7 +1696,7 @@ fn current_with_implicit_links(
     enabled: bool,
 ) -> Result<(Arc<Document>, bool), Error> {
     let path = current(context.state_mut())?.path.clone();
-    if reading::job(context.registry_mut(), &path).is_some() {
+    if reading::reading(context.registry_mut(), &path).is_some() {
         // The text has none, and is not parsed here to look for them.
         let open = context.state_mut();
         return Ok((Arc::clone(current(open)?), false));
@@ -2210,6 +2212,17 @@ impl Parser {
             Parser::Plain
         }
     }
+}
+
+/// The other view that the file `path` has once it is parsed.
+pub(crate) fn other_view(path: &str, text: &str) -> Option<OtherView> {
+    let language = match Parser::of(path, text) {
+        Parser::Markdown => return Some(OtherView::Rendered),
+        Parser::Table => return None,
+        Parser::Source => pathlamp_source::detect_language(path, text),
+        Parser::Coloured | Parser::Plain => None,
+    };
+    Kind::of(path, language, text).map(OtherView::Rows)
 }
 
 /// Parses `text` as what the file `path` is.

@@ -345,6 +345,9 @@ pub(crate) struct DocView {
     /// change the reader asked for, and keeps the place and the sideways
     /// scroll ([`ViewState::resume_document_format`]).
     pub(crate) format_renewed: bool,
+    /// The job that still parses the document shown, which is the text of
+    /// a large file ([`crate::reading::refresh`]).
+    pub(crate) reading: Option<pathlamp_core::Reading>,
     /// The place kept over the last new layout of the text, with where
     /// the view stood after it ([`crate::held`]). Ends at a jump or a
     /// goto, also to where the view stands, or when another document is
@@ -2616,6 +2619,19 @@ pub fn follow(session: &mut Session) {
         let same = left.is_of(edition);
         Some((left, place, text, same))
     });
+    // The text shown is the new document's too: it has been parsed.
+    let parsed = current
+        .as_ref()
+        .zip(document.as_ref())
+        .is_some_and(|(c, d)| {
+            let shown = view_state(session).active();
+            shown.id() == Some(c.id.as_str())
+                && shown.edition() != Some(c.edition)
+                && shown
+                    .shown
+                    .as_ref()
+                    .is_some_and(|shown| shown.text.is_same(&d.text))
+        });
     // A reload of a document to be formatted has its plan made again; the
     // reader's choice holds when the text was no data meanwhile.
     let renewed = current
@@ -2623,7 +2639,8 @@ pub fn follow(session: &mut Session) {
         .filter(|c| {
             let view = view_state(session);
             let shown = view.active();
-            view.choices.of(&c.path).unwrap_or(shown.format_asked)
+            !parsed
+                && view.choices.of(&c.path).unwrap_or(shown.format_asked)
                 && shown.id() == Some(c.id.as_str())
                 && shown.edition() != Some(c.edition)
         })
@@ -2641,12 +2658,13 @@ pub fn follow(session: &mut Session) {
         }
         _ => Default::default(),
     };
-    // A document that is not the one shown starts as the reader chose for
-    // it, else as `format.auto` says.
+    // A document that is not the one shown, or has been parsed now, starts as
+    // the reader chose for it, else as `format.auto` says.
     let started = current
         .as_ref()
         .filter(|c| {
-            c.kind != "directory" && view_state(session).active().id() != Some(c.id.as_str())
+            let another = view_state(session).active().id() != Some(c.id.as_str());
+            c.kind != "directory" && (another || parsed)
         })
         .map(|_| crate::format::start(session));
     // What the searches have done, and the match the last one led to, if the
@@ -2767,7 +2785,11 @@ pub fn follow(session: &mut Session) {
                     let held = from.and_then(|from| shown.held_place(from));
                     searched_from = pos.zip(held).map(|from| (from, hscroll));
                 }
-                if let Some(made) = &renewed {
+                if let Some(made) = started
+                    .as_ref()
+                    .and_then(Option::as_ref)
+                    .or(renewed.as_ref())
+                {
                     shown.renew_format(made);
                     shown.format_renewed = shown.format_pending.is_some();
                 }
@@ -2781,7 +2803,10 @@ pub fn follow(session: &mut Session) {
                     stack.extend(block.children.iter());
                 }
                 shown.options.block_modes.retain(|id, _| ids.contains(id));
-                shown.selection = None;
+                // It has its places in the text, which is the same.
+                if !parsed {
+                    shown.selection = None;
+                }
                 placed = shown.column.is_some() && !jumped;
             } else {
                 began = shown.search_origin(moved, back);
@@ -3611,7 +3636,7 @@ pub fn register(registry: &mut Registry) -> Result<(), RegisterError> {
                     rows: u16::try_from(view.doc_rows()?).unwrap_or(u16::MAX),
                 },
                 panes: view.pane_infos(),
-                format: crate::format::info(&view.area),
+                format: crate::format::info(view),
             })
         },
     )

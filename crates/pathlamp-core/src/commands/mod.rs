@@ -67,7 +67,8 @@ pub(crate) fn drain_changes(registry: &mut Registry) -> bool {
     !published.is_empty()
 }
 pub(crate) use doc::{
-    carry_out_asks, exchange, may_have_outline, note_reads, parse, parse_text, publish_entered,
+    carry_out_asks, exchange, may_have_outline, note_reads, other_view, parse, parse_text,
+    publish_entered,
 };
 pub use editor::EditorEnv;
 pub(crate) use fs::fallback_root;

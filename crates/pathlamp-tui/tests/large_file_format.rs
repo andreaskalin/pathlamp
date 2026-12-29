@@ -72,7 +72,9 @@ fn markdown_is_shown_as_written_when_that_was_asked_for_while_it_was_read() {
     release(&mut view, &held);
     assert_eq!(current(&mut view), (json!("markdown"), json!(2)));
     let after = rows(&mut view);
-    assert_eq!(after[..after.len() - 1], before[..before.len() - 1]);
+    // But for the breadcrumbs, which have the heading now, and the status line.
+    let text = 1..before.len() - 1;
+    assert_eq!(after[text.clone()], before[text]);
     assert!(after.last().unwrap().contains("source"), "{after:#?}");
 }
 

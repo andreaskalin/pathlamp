@@ -22,10 +22,11 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
 use pathlamp_command::Registry;
+use pathlamp_data::Kind;
 use pathlamp_text::TextStore;
 use serde_json::json;
 
-use crate::commands::{Open, exchange, parse_text};
+use crate::commands::{Open, exchange, other_view, parse_text};
 use crate::format::INLINE_BYTES;
 use crate::jobs::{Jobs, State, Work, number};
 
@@ -36,10 +37,29 @@ const COMMAND: &str = "doc.read";
 /// What a worker calls before it parses; a test holds it.
 type Hold = Arc<dyn Fn() + Send + Sync>;
 
-/// A job that parses an open document's text.
+/// A large file that a job parses: its document is still the plain text.
+/// Not part of the command API.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Reading {
+    /// The job's id.
+    pub job: String,
+    /// How the parsed document can be shown but as it is written.
+    pub other_view: Option<OtherView>,
+}
+
+/// The other view of a document that has two (`view.format`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum OtherView {
+    /// Markdown, rendered.
+    Rendered,
+    /// Data, as rows.
+    Rows(Kind),
+}
+
+/// The job of a reading.
 struct Running {
-    job: String,
     number: u64,
+    reading: Reading,
 }
 
 /// The jobs that parse the open documents, by path.
@@ -48,6 +68,9 @@ pub(crate) struct Readings {
     /// Until its document is parsed, closed or replaced; the job may have
     /// ended without a document.
     running: HashMap<String, Running>,
+    /// The revision at which the parsed document took the place of the
+    /// text, until that is closed or replaced.
+    exchanged: HashMap<String, u64>,
     hold: Option<Hold>,
 }
 
@@ -63,12 +86,22 @@ pub(crate) fn is_large(text: &TextStore) -> bool {
     text.text().len() > INLINE_BYTES
 }
 
-/// The id of the job that parses the open document at `path`, while it
-/// runs: the document is the plain text of its file.
-pub(crate) fn job<'r>(registry: &'r Registry, path: &str) -> Option<&'r str> {
+/// The job that parses the open document at `path`, while it runs: the
+/// document is the plain text of its file. Not part of the command API.
+#[doc(hidden)]
+pub fn reading<'r>(registry: &'r Registry, path: &str) -> Option<&'r Reading> {
     let running = registry.state::<Readings>()?.running.get(path)?;
     let state = registry.state::<Jobs>()?.table().state(running.number);
-    (state == Some(State::Running)).then_some(running.job.as_str())
+    (state == Some(State::Running)).then_some(&running.reading)
+}
+
+/// Whether the document at `path` came to `revision` when it was parsed, and
+/// not by a reload: its text is the one it had. Not part of the command
+/// API.
+#[doc(hidden)]
+pub fn was_exchanged(registry: &Registry, path: &str, revision: u64) -> bool {
+    let readings = registry.state::<Readings>();
+    readings.is_some_and(|readings| readings.exchanged.get(path) == Some(&revision))
 }
 
 /// Starts the job that parses the document at `path`, just opened as plain
@@ -78,6 +111,7 @@ pub(crate) fn start(registry: &mut Registry, path: &str, threshold: usize) {
     let Some((text, tab_width)) = document.map(|d| (d.text.clone(), d.tab_width)) else {
         return;
     };
+    let other_view = other_view(path, text.text());
     let hold = registry
         .state::<Readings>()
         .and_then(|readings| readings.hold.clone());
@@ -113,9 +147,13 @@ pub(crate) fn start(registry: &mut Registry, path: &str, threshold: usize) {
         }),
     );
     if let Some(readings) = registry.state_mut::<Readings>() {
-        readings
-            .running
-            .insert(path.to_owned(), Running { job, number });
+        readings.running.insert(
+            path.to_owned(),
+            Running {
+                number,
+                reading: Reading { job, other_view },
+            },
+        );
     }
 }
 
@@ -129,14 +167,20 @@ fn take_in(registry: &mut Registry, path: &str, text: &TextStore, document: crat
     if let Some(readings) = registry.state_mut::<Readings>() {
         readings.running.remove(path);
     }
-    exchange(registry, document);
+    let revision = exchange(registry, document);
+    if let (Some(revision), Some(readings)) = (revision, registry.state_mut::<Readings>()) {
+        readings.exchanged.insert(path.to_owned(), revision);
+    }
 }
 
-/// Cancels the job that parses the document at `path`, which was closed or
+/// Cancels the job that parses the document at `path`, which is closed or
 /// replaced, if one does.
 pub(crate) fn stop(registry: &mut Registry, path: &str) {
     let readings = registry.state_mut::<Readings>();
-    let stopped = readings.and_then(|readings| readings.running.remove(path));
+    let stopped = readings.and_then(|readings| {
+        readings.exchanged.remove(path);
+        readings.running.remove(path)
+    });
     if let (Some(stopped), Some(jobs)) = (stopped, registry.state_mut::<Jobs>()) {
         jobs.cancel(stopped.number);
     }

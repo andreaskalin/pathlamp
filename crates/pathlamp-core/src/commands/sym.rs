@@ -116,7 +116,7 @@ pub(super) fn asked(context: &mut Context<'_, Open>, path: Option<&str>) -> Resu
     };
     let named = named.cloned();
     if let Some(document) = &named
-        && reading::job(context.registry_mut(), &document.path).is_some()
+        && reading::reading(context.registry_mut(), &document.path).is_some()
     {
         return Ok(Asked::Unparsed);
     }

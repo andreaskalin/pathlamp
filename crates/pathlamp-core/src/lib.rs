@@ -48,6 +48,8 @@ pub use pathlamp_command as command;
 pub use pathlamp_draw::{Bitmap, CellPixels, Ink, PictureLook};
 pub use pathlamp_fs::{Change, ChangeKind, LeftOut, Read, Stamp};
 pub use pathlamp_model::Document;
+#[doc(hidden)]
+pub use reading::{OtherView, Reading, reading, was_exchanged};
 pub use session::Session;
 pub use stream::{leads_to_pipe, names_stdin, place_of};
 pub use watch::{FileWatcher, WatcherFactory};
