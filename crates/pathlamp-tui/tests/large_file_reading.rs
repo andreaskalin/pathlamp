@@ -158,6 +158,49 @@ fn the_parsed_markdown_is_shown_at_the_line_gone_to() {
     comes_by_itself("big.md", &markdown(), &steps);
 }
 
+/// What is selected in the text is selected in the parsed document: the text
+/// is the same. (A reload of a changed file ends a selection.)
+#[track_caller]
+fn a_selection_stays(name: &str, text: &str, steps: &[&str], selected: &str) {
+    let (_tmp, path) = project(name, text);
+    let (mut view, held) = held(&path, WIDE, Glyphs::Unicode);
+    assert_eq!(current(&mut view), (json!("text"), json!(1)));
+    keys(&mut view, steps);
+    let before = ok(&mut view, "sel.get", json!({}));
+    assert_eq!(before["text"], json!(selected));
+    release(&mut view, &held);
+    assert_eq!(current(&mut view).1, json!(2), "not exchanged");
+    assert_eq!(ok(&mut view, "sel.get", json!({})), before);
+}
+
+/// `v` turns the cursor mode on, and a second one begins a selection.
+#[test]
+fn a_selection_by_characters_stays_in_source() {
+    let steps = [
+        "2", "G", "v", "v", "l", "l", "l", "l", "l", "l", "l", "l", "l",
+    ];
+    a_selection_stays("big.rs", &source(), &steps, "fn item_0(");
+}
+
+#[test]
+fn a_selection_by_lines_stays_in_source() {
+    let steps = ["2", "G", "V", "j"];
+    let selected = "fn item_0() {\n    call(0);\n";
+    a_selection_stays("big.rs", &source(), &steps, selected);
+}
+
+#[test]
+fn a_selection_stays_in_markdown() {
+    let steps = ["1", "3", "G", "v", "v", "l", "l", "l", "l"];
+    a_selection_stays("big.md", &markdown(), &steps, "Words");
+}
+
+#[test]
+fn a_selection_stays_in_a_table() {
+    let steps = ["2", "G", "v", "v", "w", "w", "l", "l"];
+    a_selection_stays("big.csv", &csv(), &steps, "1,nam");
+}
+
 /// First the text is read, then its rows are made: one word at a time.
 #[test]
 fn a_json_file_says_reading_and_then_formatting() {
