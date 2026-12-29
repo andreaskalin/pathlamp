@@ -455,10 +455,8 @@ mod tests {
     fn what_a_pipe_gives_has_its_images_in_the_working_directory() {
         let opens = |document: &str| {
             let root = Root::new(document);
-            let found = root
-                .get()
-                .map(|root| root.open(&Disk, "src/lib.rs").is_some());
-            found
+            let opens = |root: &ImageRoot| root.open(&Disk, "src/lib.rs").is_some();
+            root.get().map(opens)
         };
         assert_eq!(opens("-"), Some(true));
         assert_eq!(opens("Cargo.toml"), Some(true));
