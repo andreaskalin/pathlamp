@@ -119,4 +119,4 @@ Design stances:
   Demo: on Windows, ending a program that pathlamp started ends what it
   started too.
 
-Total: 189 pts across 6 milestones.
+Total: 191 pts across 6 milestones.
