@@ -9,6 +9,9 @@
 #[path = "../../../test-support/in_turns.rs"]
 mod in_turns;
 
+#[path = "../../../test-support/whole_file.rs"]
+mod whole_file;
+
 use in_turns::in_turns;
 use std::sync::mpsc;
 use std::thread;
@@ -19,6 +22,7 @@ use pathlamp_layout::Glyphs;
 use pathlamp_term::{Caps, ColorDepth, Overrides, detect};
 use pathlamp_tui::{Client, Event, EventLoop, Size, Viewing};
 use serde_json::{Value, json};
+use whole_file::read_whole;
 
 /// The bound on a paste of 64 KiB, with the work it starts.
 const BUDGET: Duration = Duration::from_millis(1500);
@@ -64,6 +68,7 @@ fn viewer(path: &std::path::Path) -> EventLoop {
     let session = Session::with_extensions(&[pathlamp_tui::register]);
     let mut view = EventLoop::new(session, Client::new_virtual(caps()), SIZE);
     view.open(path.to_str().unwrap(), Glyphs::Unicode).unwrap();
+    read_whole(&mut view);
     view.draw().unwrap();
     view
 }

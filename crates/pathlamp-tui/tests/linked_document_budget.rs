@@ -26,6 +26,9 @@ mod in_turns;
 #[path = "../../../test-support/thread_time.rs"]
 mod thread_time;
 
+#[path = "../../../test-support/whole_file.rs"]
+mod whole_file;
+
 use in_turns::in_turns;
 use std::sync::mpsc::{self, Receiver};
 use std::time::{Duration, Instant};
@@ -37,6 +40,7 @@ use pathlamp_layout::Glyphs;
 use pathlamp_term::{Caps, ColorDepth, Overrides, detect};
 use pathlamp_tui::{Client, Event, EventLoop, Size, Viewing};
 use serde_json::{Value, json};
+use whole_file::read_whole;
 
 /// The bound on one turn, with all the view does in it.
 const BUDGET: Duration = if cfg!(debug_assertions) {
@@ -151,6 +155,7 @@ fn linked() -> (EventLoop, tempfile::TempDir) {
         .subscribe_in_process("doc.finished");
     let mut view = EventLoop::new(session, Client::new_virtual(caps()), SIZE);
     view.open(path.to_str().unwrap(), Glyphs::Unicode).unwrap();
+    read_whole(&mut view);
     view.draw().unwrap();
     until_job_collected(&mut view, &finished);
     let links = ok(&mut view, "doc.links", json!({}));

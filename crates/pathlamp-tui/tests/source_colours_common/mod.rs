@@ -18,9 +18,6 @@
 #[path = "../job_gate_common/mod.rs"]
 pub mod gate;
 
-#[path = "../../../../test-support/whole_file.rs"]
-mod whole_file;
-
 use std::collections::BTreeMap;
 use std::ops::Range;
 use std::path::PathBuf;
@@ -28,6 +25,7 @@ use std::sync::Arc;
 use std::sync::mpsc::Receiver;
 use std::time::{Duration, Instant};
 
+pub use gate::read_whole;
 use pathlamp_core::command::Event as Published;
 use pathlamp_layout::Glyphs;
 use pathlamp_model::{Block, BlockKind, Document};
@@ -37,7 +35,6 @@ use pathlamp_tui::mouse::source_offset;
 use pathlamp_tui::view::render;
 use pathlamp_tui::{Client, Event, EventLoop, Size, Viewing};
 use serde_json::{Value, json};
-pub use whole_file::read_whole;
 
 pub const THEMES: [&str; 2] = ["dark", "light"];
 

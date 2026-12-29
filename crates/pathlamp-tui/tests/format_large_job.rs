@@ -73,6 +73,7 @@ fn viewing(text: &str, options: &[(&str, Value)]) -> (EventLoop, Gate, tempfile:
     };
     let mut view = EventLoop::new(session, Client::new_virtual(caps(false)), size);
     view.open(path.to_str().unwrap(), Glyphs::Unicode).unwrap();
+    read_whole(&mut view);
     view.draw().unwrap();
     (view, gate, dir)
 }

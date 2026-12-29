@@ -206,6 +206,7 @@ fn asking_again_while_the_plan_is_being_made_keeps_the_place() {
     }
     let mut view = EventLoop::new(session, Client::new_virtual(caps(false)), SIZE);
     view.open(path.to_str().unwrap(), Glyphs::Unicode).unwrap();
+    read_whole(&mut view);
     view.draw().unwrap();
     assert_eq!(format(&mut view, true).unwrap()["reason"], "pending");
     format_stays(&mut view, true);

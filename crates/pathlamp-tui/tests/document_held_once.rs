@@ -19,9 +19,6 @@
 //! what is held is never under it in between.
 
 mod job_gate_common;
-#[path = "../../../test-support/whole_file.rs"]
-mod whole_file;
-
 use std::alloc::{GlobalAlloc, Layout, System};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicIsize, Ordering};
@@ -34,7 +31,6 @@ use pathlamp_layout::Glyphs;
 use pathlamp_term::ColorDepth;
 use pathlamp_tui::{Client, EventLoop, Viewing};
 use serde_json::json;
-use whole_file::read_whole;
 
 /// A global allocator that keeps the bytes in use and the most that were in
 /// use.

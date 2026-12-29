@@ -16,9 +16,6 @@
 
 mod mouse_common;
 mod turn_budget;
-#[path = "../../../test-support/whole_file.rs"]
-mod whole_file;
-
 use std::time::{Duration, Instant};
 
 use mouse_common::*;
@@ -27,7 +24,6 @@ use pathlamp_layout::Glyphs;
 use pathlamp_tui::{Client, EventLoop, Size, Viewing};
 use serde_json::{Value, json};
 use turn_budget::{Turns, within};
-use whole_file::read_whole;
 
 /// The bound on one turn, in times a reference measured beside the turns
 /// (`turn_budget`). The slowest turns are `view.format` of a one-line file

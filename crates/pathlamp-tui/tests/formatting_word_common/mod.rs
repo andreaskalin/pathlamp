@@ -6,14 +6,12 @@
 #[path = "../job_gate_common/mod.rs"]
 mod job_gate_common;
 
-#[path = "../../../../test-support/whole_file.rs"]
-mod whole_file;
-
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Instant;
 
+pub use job_gate_common::read_whole;
 pub use job_gate_common::{Gate, ok, rows, session, settle};
 use pathlamp_core::Session;
 use pathlamp_layout::Glyphs;
@@ -21,7 +19,6 @@ use pathlamp_term::ColorDepth;
 use pathlamp_tui::{Client, Event, EventLoop, Size, Viewing};
 use serde_json::{Value, json};
 use tempfile::TempDir;
-pub use whole_file::read_whole;
 
 pub const WIDE: Size = Size {
     width: 120,
