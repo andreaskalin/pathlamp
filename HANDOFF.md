@@ -47,7 +47,7 @@ history, `main` merged in, `red` and `ci --affected`, merge, "Verified" paragrap
 * **In progress, worktrees in `../pathlamp-wt/`:**
   * Merged 12-28 (1fb949497, `ci` 13,976 passed) and pushed: new-pipe-known-under-musl, kept-lines-are-moved, pane-click-keeps-its-listing. All merges of 12-28 are reviewed.
   * Merged 12-28 (4cea5b6f, `ci` 14,071 passed): formatting-word-on-the-status-line, with formula-speed of the 0.4 session.
-  * `large-file` (branch `rel5-large-file`, large-file-parsed-beside-the-loop): settled 12-29, the contract is on the branch; tests written, approved and proven red; the implementer (opus) works. To be merged together with large-file-answers-a-script.
+  * `large-file` (branch `rel5-large-file`, large-file-parsed-beside-the-loop): settled 12-29, the contract is on the branch; tests written, approved and proven red; implemented (c73c2c3c); a fresh review (opus) runs. To be merged together with large-file-answers-a-script.
   * `far-column` (branch `rel5-records`): blank-past-column-65535 was mended by 990847c1 already, 8 guards wait for a merge (71a72e5a); on top record-leftovers and copy-ends-with-the-whole-pair, one implementer (sonnet).
     Watch `a_reload_of_a_changed_file_starts_one_more` (`status_formatting_retry.rs`): failed once at load 10-13 on 12-29, passed when run again.
   * github-run-is-green: run 52343752663 (12-28) passed but for two tests on the Intel Mac, both faults of the tests; `macos-arm64` got no machine. A new run after the next push.
