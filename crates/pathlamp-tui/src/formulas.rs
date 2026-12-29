@@ -301,7 +301,7 @@ pub fn refresh(session: &mut Session) {
 /// `bitmap`, made for cells of `cell`, as a picture the terminal has not had.
 fn new_picture(bitmap: &Bitmap, cell: CellPixels) -> Picture {
     let pixels = |cells: u16, each: u16| u32::from(cells) * u32::from(each);
-    Picture::new(
+    Picture::shared(
         Arc::clone(&bitmap.png),
         pixels(bitmap.cols, cell.width),
         pixels(bitmap.rows, cell.height),

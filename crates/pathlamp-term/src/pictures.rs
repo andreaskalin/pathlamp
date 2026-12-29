@@ -74,12 +74,16 @@ struct Bitmap {
 }
 
 impl Picture {
-    /// The picture `png` is, `width` by `height` pixels. One that is shared
-    /// already is not copied.
-    pub fn new(png: impl Into<Arc<[u8]>>, width: u32, height: u32) -> Picture {
+    /// The picture `png` is, `width` by `height` pixels.
+    pub fn new(png: Vec<u8>, width: u32, height: u32) -> Picture {
+        Picture::shared(png.into(), width, height)
+    }
+
+    /// The same of a `png` that others have too: it is not copied.
+    pub fn shared(png: Arc<[u8]>, width: u32, height: u32) -> Picture {
         Picture(Arc::new(Bitmap {
             id: NEXT_ID.fetch_add(1, Ordering::Relaxed),
-            png: png.into(),
+            png,
             width,
             height,
         }))
