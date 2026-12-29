@@ -10,6 +10,7 @@
 
 #[cfg(feature = "pictures")]
 mod bitmap;
+mod fit;
 mod forced;
 #[cfg(feature = "pictures")]
 mod formula;
@@ -19,6 +20,7 @@ mod mermaid;
 mod net;
 mod stand_in;
 
+pub use fit::fitted;
 #[doc(hidden)]
 pub use forced::panic_on;
 pub use net::is_drawing;

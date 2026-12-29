@@ -117,6 +117,12 @@ impl Worker {
         self.cancel.load(Ordering::SeqCst)
     }
 
+    /// What [`is_cancelled`](Worker::is_cancelled) reads, for a thread that
+    /// the worker starts and may leave behind.
+    pub(crate) fn cancelled(&self) -> Arc<AtomicBool> {
+        Arc::clone(&self.cancel)
+    }
+
     /// Publishes `<namespace>.progressed` with the job's id and
     /// `progress`: at once, or for a job whose progress is collected,
     /// when the main thread collects it.

@@ -415,7 +415,7 @@ pub struct PictureSize {
 
 impl PictureSize {
     /// The most columns, and the most rows, of a picture that has room.
-    const MOST: u16 = 1000;
+    pub const MOST: u16 = 1000;
 
     /// The part of a picture of this size that the layout makes room for.
     pub fn bounded(self) -> PictureSize {
