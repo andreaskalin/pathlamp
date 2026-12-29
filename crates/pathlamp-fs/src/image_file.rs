@@ -3,7 +3,7 @@
 //! from somebody else must not reach outside its project.
 
 use std::collections::VecDeque;
-use std::ffi::OsString;
+use std::ffi::{OsStr, OsString};
 use std::fs::File;
 use std::path::{Component, Path, PathBuf};
 
@@ -106,10 +106,7 @@ impl ImageRoot {
                 }
                 continue;
             }
-            if step
-                .to_str()
-                .is_some_and(|name| !is_name(current_os(), name))
-            {
+            if !is_step(current_os(), &step) {
                 return Err(Miss::Refused);
             }
             // A step with more after it would be a folder to look into.
@@ -219,6 +216,12 @@ fn written(os: Os, dir: &Path, name: &str) -> Option<PathBuf> {
     Some(below)
 }
 
+/// Whether `step`, a part of a path or of what a link says, may be gone
+/// through on `os`.
+fn is_step(os: Os, step: &OsStr) -> bool {
+    step.to_str().is_none_or(|name| is_name(os, name))
+}
+
 /// Whether `name`, one part of a path, is taken on `os` as it is written.
 /// Windows drops dots and spaces at its end, gives a device for some
 /// names, and a `:` names a stream of a file.
@@ -280,6 +283,16 @@ mod tests {
             ("console.png", "docs/console.png"),
         ] {
             assert_eq!(below(Os::Windows, name).as_deref(), Some(path), "{name:?}");
+        }
+    }
+
+    /// What cannot be read as text cannot be judged.
+    #[test]
+    fn windows_refuses_a_step_that_is_no_text() {
+        // Only a Unix can make one here; Windows has its own such names.
+        if let Some(step) = paths::os_string(vec![b'a', 0xFF]) {
+            assert!(!is_step(Os::Windows, &step));
+            assert!(is_step(Os::Unix, &step));
         }
     }
 
