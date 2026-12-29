@@ -370,3 +370,18 @@ fn an_entry_that_the_end_of_the_listing_does_not_let_stay_is_selected_and_in_sig
         in_sight(&mut view, dir.path(), &last);
     }
 }
+
+#[test]
+fn an_entry_cut_off_at_the_panes_lower_edge_stays_there_when_clicked() {
+    // Two of the three rows of `f16`'s long name are the pane's last.
+    let dir = wrapped();
+    let cut = listing(&mut beside(&dir, 0, true, "f12"));
+    assert_eq!(cut[7..], rows_of(&long("f16", 8))[..2], "set-up");
+
+    let mut changes = vec![change("nothing changed", &[], &[])];
+    changes.extend(above_of_one_row());
+    changes.extend(above_of_several_rows());
+    changes.extend(between_of_one_row());
+    changes.extend(between_of_several_rows());
+    every_row(&changes, true, "f12");
+}
