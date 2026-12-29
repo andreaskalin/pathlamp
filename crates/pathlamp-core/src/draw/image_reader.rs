@@ -312,7 +312,8 @@ impl Batch {
     /// behind with one.
     pub(super) fn hung(&self) -> Option<usize> {
         let nth = self.left_behind_at()?;
-        self.found[nth].get().is_none().then_some(nth)
+        // It can have read the last one, and not ended yet.
+        self.found.get(nth)?.get().is_none().then_some(nth)
     }
 
     /// Leaves the reader behind, which has read so many of the files.

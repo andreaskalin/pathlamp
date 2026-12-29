@@ -365,8 +365,15 @@ impl Images {
         for batch in &ended {
             // The rest of its files was left to another.
             let nth = batch.left_behind_at();
-            if let Some((file, wanted, found)) = nth.and_then(|nth| batch.answers().nth(nth)) {
-                self.keep(file, wanted, found.and_then(Option::as_ref));
+            match nth.and_then(|nth| batch.answers().nth(nth)) {
+                Some((file, wanted, Some(found))) => self.keep(file, wanted, found.as_ref()),
+                // It had not come to that one when it was left behind.
+                Some((file, _, None)) => {
+                    if let Some(known) = self.names.get_mut(file) {
+                        *known = Known::Nothing;
+                    }
+                }
+                None => {}
             }
         }
         let ended = |r: &mut Running| state(r.number) != Some(State::Running);
