@@ -318,8 +318,10 @@ impl Bits {
         }
         // So many symbols are given; the rest have no code.
         self.put(1, 1);
-        self.put(5, 3);
-        self.put(symbols - 2, 12);
+        // In as few bits as hold it, which leaves room for more codes.
+        let (kind, bits) = if symbols < 18 { (1, 4) } else { (5, 12) };
+        self.put(kind, 3);
+        self.put(symbols - 2, bits);
     }
 
     /// A Huffman code, its first bit first.
@@ -469,6 +471,7 @@ fn lossless_places(side: u32, most: usize) -> [(&'static str, Vec<u8>); 6] {
 
 #[test]
 fn a_lossless_chunk_over_the_limit_is_too_large_wherever_it_is_decoded() {
+    assert_eq!(MAX_LOSSLESS_BYTES, 3 << 19);
     for (place, bytes) in lossless_places(16, MAX_LOSSLESS_BYTES + 1_000) {
         // The chunk is some hundred bytes over what it may be at most.
         refused(place, &bytes);
@@ -477,27 +480,141 @@ fn a_lossless_chunk_over_the_limit_is_too_large_wherever_it_is_decoded() {
 
 #[test]
 fn the_costliest_lossless_picture_at_the_limit_stays_within_the_memory() {
+    // The place that takes the most: a lossy picture is held beside it.
     let places = lossless_places(6_320, MAX_LOSSLESS_BYTES);
-    for (place, bytes) in places {
+    let [_, _, (place, bytes), ..] = places;
+    let (given, most) = decoded(&bytes);
+    eprintln!("{place}: {given:?}, {} MiB", most >> 20);
+    assert_eq!(given, Ok((850, 850)), "{place}");
+    assert!(most < MOST_MEMORY, "{most} bytes: {place}");
+}
+
+#[test]
+fn an_odd_chunk_before_a_long_lossless_one_does_not_hide_it() {
+    let long = costly_lossless(16, MAX_LOSSLESS_BYTES + 1_000);
+    let bytes = extended(0, 16, &[(b"ABCD", &[0; 3]), (b"VP8L", &long)]);
+    refused("after an odd chunk", &bytes);
+}
+
+/// An animation of `side` by `side` whose one frame holds `chunks`.
+fn moving(side: u32, chunks: &[(&[u8; 4], &[u8])]) -> Vec<u8> {
+    let frame = frame(side, chunks);
+    let all: [(&[u8; 4], &[u8]); 2] = [(b"ANIM", &[0; 6]), (b"ANMF", &frame)];
+    extended(ANIMATION | ALPHA, side, &all)
+}
+
+/// The chunks are read before the library sees them, and only a WebP of a
+/// known form is given to it: what it might find elsewhere is never judged.
+#[test]
+fn a_webp_of_another_form_is_invalid() {
+    let long = costly_lossless(16, MAX_LOSSLESS_BYTES + 1_000);
+    let long_alpha = costly_alpha(16, MAX_LOSSLESS_BYTES + 1_000);
+    let small = costly_lossless(16, 1_000);
+    let raw = [0; 1 + 16 * 16];
+    let lossy = flat_lossy(16, 16);
+    let large = flat_lossy(4_000, 4_000);
+    let framed_alpha = frame(16, &[(b"ALPH", &long_alpha)]);
+    let framed_lossless = frame(16, &[(b"VP8L", &long)]);
+    let cases = [
+        (
+            "alpha in a frame of a still picture",
+            extended(ALPHA, 16, &[(b"VP8 ", &lossy), (b"ANMF", &framed_alpha)]),
+        ),
+        (
+            "lossless in a frame of a still picture",
+            extended(0, 16, &[(b"VP8 ", &lossy), (b"ANMF", &framed_lossless)]),
+        ),
+        (
+            "lossy under another name after an alpha",
+            moving(16, &[(b"ALPH", &raw), (b"XXXX", &large)]),
+        ),
+        (
+            "lossy of another size than its frame",
+            moving(16, &[(b"VP8 ", &large)]),
+        ),
+        (
+            "a chunk before the picture of a frame",
+            moving(16, &[(b"ABCD", &[0; 2]), (b"VP8L", &small)]),
+        ),
+        (
+            "alpha and a lossless picture in a frame",
+            moving(16, &[(b"ALPH", &raw), (b"VP8L", &small)]),
+        ),
+        (
+            "a picture beside the frames",
+            extended(ANIMATION, 16, &[(b"VP8L", &small)]),
+        ),
+        (
+            "two lossless pictures",
+            extended(0, 16, &[(b"VP8L", &small), (b"VP8L", &small)]),
+        ),
+        (
+            "lossy and lossless",
+            extended(0, 16, &[(b"VP8 ", &lossy), (b"VP8L", &long)]),
+        ),
+        (
+            "alpha and lossless",
+            extended(ALPHA, 16, &[(b"ALPH", &raw), (b"VP8L", &small)]),
+        ),
+        (
+            "two alphas",
+            extended(
+                ALPHA,
+                16,
+                &[(b"ALPH", &raw), (b"ALPH", &long_alpha), (b"VP8 ", &lossy)],
+            ),
+        ),
+        (
+            "lossless after a lossy picture alone",
+            webp(&[(b"VP8 ", lossy.clone()), (b"VP8L", long.clone())]),
+        ),
+        (
+            "a first chunk of another name",
+            webp(&[(b"ABCD", vec![0; 2]), (b"VP8L", small.clone())]),
+        ),
+        (
+            "a header longer than it is",
+            webp(&[
+                (b"VP8X", [vp8x(0, 16, 16), vec![0; 2]].concat()),
+                (b"VP8L", small.clone()),
+            ]),
+        ),
+    ];
+    for (what, bytes) in cases {
         let (given, most) = decoded(&bytes);
-        eprintln!("{place}: {given:?}, {} MiB", most >> 20);
-        assert_eq!(given, Ok((850, 850)), "{place}");
-        assert!(most < MOST_MEMORY, "{most} bytes: {place}");
+        assert_eq!(given, Err(NotDrawn::Invalid), "{what}");
+        assert!(most < LITTLE, "{most} bytes: {what}");
     }
 }
 
-/// The library takes the first chunk of a kind, and without `VP8X` the first
-/// chunk alone.
+/// A library reads the flags and the size of the screen where they are,
+/// whatever length `VP8X` says it has, and goes on after that length.
 #[test]
-fn a_lossless_chunk_that_is_not_decoded_is_not_judged() {
-    let long = vec![0; MAX_LOSSLESS_BYTES + 1];
+fn a_header_of_no_length_is_invalid() {
+    let mut bytes = b"RIFF\0\0\0\0WEBPVP8X\0\0\0\0".to_vec();
+    // Read as a chunk: a name of zeros and a length of 256.
+    bytes.extend(vp8x(0, 257, 257));
+    bytes.resize(20 + 8 + 256, 0);
+    let lossless = costly_lossless(257, MAX_LOSSLESS_BYTES + 1_000);
+    riff_chunk(&mut bytes, b"VP8L", &lossless);
+    let length = (bytes.len() - 8) as u32;
+    bytes[4..8].copy_from_slice(&length.to_le_bytes());
+    let (given, most) = decoded(&bytes);
+    assert_eq!(given, Err(NotDrawn::Invalid));
+    assert!(most < LITTLE, "{most} bytes");
+}
+
+/// Where the library passes a chunk over, it does no harm.
+#[test]
+fn chunks_of_other_names_are_let_through() {
     let small = costly_lossless(16, 1_000);
-    let second = extended(0, 16, &[(b"VP8L", &small), (b"VP8L", &long)]);
-    assert_eq!(decoded(&second).0, Ok((16, 16)));
-    let first = extended(0, 16, &[(b"VP8L", &long), (b"VP8L", &small)]);
-    refused("the first of two", &first);
-    let misplaced = webp(&[(b"VP8 ", flat_lossy(16, 16)), (b"VP8L", long.clone())]);
-    assert_eq!(decoded(&misplaced).0, Ok((16, 16)));
+    let other: (&[u8; 4], &[u8]) = (b"ABCD", &[0; 3]);
+    let alone = webp(&[(b"VP8L", small.clone()), (b"ABCD", vec![0; 3])]);
+    let still = extended(0, 16, &[other, (b"VP8L", &small), other]);
+    let after = moving(16, &[(b"VP8L", &small), other]);
+    for (what, bytes) in [("alone", alone), ("still", still), ("after", after)] {
+        assert_eq!(decoded(&bytes).0, Ok((16, 16)), "{what}");
+    }
 }
 
 /// What is beyond the length of a chunk is not read.
@@ -508,21 +625,6 @@ fn a_chunk_that_says_less_than_there_is_is_read_no_further() {
     let (given, most) = decoded(&bytes);
     assert_eq!(given, Err(NotDrawn::Invalid));
     assert!(most < LITTLE, "{most} bytes");
-}
-
-/// A library reads the flags and the size of the screen where they are,
-/// whatever length `VP8X` says it has, and goes on after that length.
-#[test]
-fn a_header_of_no_length_hides_no_chunk() {
-    let mut bytes = b"RIFF\0\0\0\0WEBPVP8X\0\0\0\0".to_vec();
-    // Read as a chunk: a name of zeros and a length of 256.
-    bytes.extend(vp8x(0, 257, 257));
-    bytes.resize(20 + 8 + 256, 0);
-    let lossless = costly_lossless(257, MAX_LOSSLESS_BYTES + 1_000);
-    riff_chunk(&mut bytes, b"VP8L", &lossless);
-    let length = (bytes.len() - 8) as u32;
-    bytes[4..8].copy_from_slice(&length.to_le_bytes());
-    refused("after a header of no length", &bytes);
 }
 
 #[test]
@@ -620,6 +722,35 @@ fn a_sequential_jpeg_of_many_scans_at_the_limit_stays_within_the_memory() {
     assert!(most < MOST_MEMORY, "{most} bytes");
 }
 
+/// A JPEG of `scans` scans, each of all the first differences.
+fn progressive_jpeg_of_scans(scans: usize) -> Vec<u8> {
+    let one = progressive_jpeg(64, 64);
+    let start = one.windows(2).position(|at| at == [0xFF, 0xDA]).unwrap();
+    let scan = &one[start..one.len() - 2];
+    [&one[..start], &scan.repeat(scans), &[0xFF, 0xD9]].concat()
+}
+
+/// A sequential JPEG of `scans` scans, of one ink after another.
+fn sequential_jpeg_of_scans(scans: usize) -> Vec<u8> {
+    let four = jpeg_of_four_scans(64, 64);
+    let start = four.windows(2).position(|at| at == [0xFF, 0xDA]).unwrap();
+    let all = &four[start..four.len() - 2];
+    let each = all.len() / 4;
+    let mut jpeg = four[..start].to_vec();
+    jpeg.extend(all.chunks(each).cycle().take(scans).flatten());
+    jpeg.extend([0xFF, 0xD9]);
+    jpeg
+}
+
+/// Each scan goes through the whole picture, so their number is its time.
+#[test]
+fn a_jpeg_of_more_than_30_scans_is_invalid() {
+    for of in [progressive_jpeg_of_scans, sequential_jpeg_of_scans] {
+        assert_eq!(decoded(&of(30)).0, Ok((64, 64)));
+        assert_eq!(decoded(&of(31)).0, Err(NotDrawn::Invalid));
+    }
+}
+
 /// Nothing decoded of a file is kept beyond what its picture needs.
 #[test]
 fn a_small_file_that_unpacks_to_a_gigabyte_stays_within_the_memory() {
@@ -637,7 +768,9 @@ fn a_small_file_that_unpacks_to_a_gigabyte_stays_within_the_memory() {
     for (what, bytes) in files {
         let (given, most) = decoded(&bytes);
         eprintln!("{what}: {given:?}, {most} bytes");
-        assert!(most < MOST_MEMORY, "{most} bytes: {what}");
+        // Text and a colour profile are not unpacked at all.
+        let limit = if what == "data" { MOST_MEMORY } else { LITTLE };
+        assert!(most < limit, "{most} bytes: {what}");
     }
 }
 

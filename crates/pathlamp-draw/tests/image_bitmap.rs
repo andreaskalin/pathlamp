@@ -330,3 +330,19 @@ proptest! {
         }
     }
 }
+
+/// A colour profile, EXIF and XMP are chunks of their own, before and after
+/// the picture.
+#[test]
+fn a_webp_with_all_that_comes_beside_a_picture_is_read() {
+    let files: [&[u8]; 4] = [
+        include_bytes!("images/about-lossy.webp"),
+        include_bytes!("images/about-lossless.webp"),
+        include_bytes!("images/about-moving-lossy.webp"),
+        include_bytes!("images/about-moving-lossless.webp"),
+    ];
+    for file in files {
+        let found = pathlamp_draw::image_bitmap(file, 1, WIDE);
+        assert!(found.is_ok(), "{:?}", found.err());
+    }
+}

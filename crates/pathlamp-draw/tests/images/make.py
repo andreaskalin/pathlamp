@@ -162,3 +162,11 @@ def offset_webp(name, alpha_flag):
 
 offset_webp("offset.webp", False)
 offset_webp("offset-alpha.webp", True)
+
+# With all that may come beside a picture, as programs write them.
+about = dict(icc_profile=b"not read " * 3, exif=b"Exif\0\0MM\0*\0\0\0\x08\0\0\0\0\0\0", xmp=b"<x:xmpmeta/>")
+alphas = blocks("RGBA", [c + (a,) for c, a in zip(BLOCKS, [255, 128, 0, 60])])
+save("about-lossy.webp", alphas, quality=100, **about)
+save("about-lossless.webp", alphas, lossless=True, **about)
+for name, how in [("about-moving-lossy.webp", dict(quality=100)), ("about-moving-lossless.webp", dict(lossless=True))]:
+    save(name, alphas, save_all=True, append_images=[blocks("RGBA", [c + (99,) for c in BLOCKS])], **how, **about)
