@@ -254,3 +254,20 @@ fn an_image_that_was_changed_is_shown_anew_after_a_reload() {
     );
     assert_eq!(place(view), before);
 }
+
+/// Off, its decoding is not wanted any more; on again, it waits for the reader
+/// that is still at it.
+#[test]
+fn an_image_that_is_off_and_on_again_while_it_is_decoded_comes_all_the_same() {
+    let door = Door::default();
+    door.hold("green.png", Picture);
+    let mut v = viewer_of(&text(), &green(), (60, 40), &door);
+    let view = &mut v.view;
+    turn_until(view, "its decoding", |_| !door.of(Picture).is_empty());
+    set_images(view, false);
+    set_images(view, true);
+    some_turns(view);
+    assert_eq!(images_on(view), [], "it is not decoded yet");
+    door.let_all_go();
+    turn_until(view, "its picture", |view| files_on(view) == ["green.png"]);
+}
