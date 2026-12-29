@@ -18,9 +18,9 @@ so that opening a text tells nobody anything and reads nothing I did not mean.
 
 ## Acceptance criteria
 
-- [ ] A path out by `..`, by an absolute path and by a symlink (of the file, of a directory, in two steps), a pipe, a socket, a device and a directory are refused; and for a path that is out as written, nothing is looked at: a test with a file system that records.
-- [ ] Ordinary documents show theirs: beside the document, in `../img` of the same repository, with `/img/x.png` and `x.png?raw=true`.
-- [ ] PNG, JPEG, GIF and WebP give the size that a decoder gives, with every turn of EXIF; a damaged header gives none: a property.
+- [x] A path out by `..`, by an absolute path and by a symlink (of the file, of a directory, in two steps), a pipe, a socket, a device and a directory are refused; and for a path that is out as written, nothing is looked at: a test with a file system that records.
+- [x] Ordinary documents show theirs: beside the document, in `../img` of the same repository, with `/img/x.png` and `x.png?raw=true`.
+- [x] PNG, JPEG, GIF and WebP give the size that a decoder gives, with every turn of EXIF; a damaged header gives none: a property.
 
 ## Execution notes
 
@@ -30,3 +30,15 @@ so that opening a text tells nobody anything and reads nothing I did not mean.
 * **Points:** 4.
 * **One implementer**, test-first (P129).
 * **Model:** sonnet: the rule is decided and written here. The review is by opus, since it is a boundary of safety.
+
+## As built
+
+* pathlamp-fs `ImageRoot::of` and `open`; pathlamp-platform `beneath` (`Tree`, which a test can replace) and `regular::open_below`, which on a Unix opens each part in the one before it and goes through no link.
+* `..` is applied to the text, as in an address. An absolute link written through a linked folder is refused, also when it stays inside. A `~` is not expanded.
+* **Known limits:** hard links and mounts below the root are followed; a directory moved out of the root while it is gone through is still read; on Windows a link put in the way between the look and the open can contact a server before the file is refused.
+* `open` does not say that the file is an image: its caller judges the content.
+* Sizes: PNG, JPEG and WebP are gone through from chunk to chunk, so a large colour profile costs neither the size nor the turn; no more than 64 kB is read. `nav.follow` and `dir.preview` have it.
+
+**Verified** 2026-12-29 by the orchestrator: the diff read, but for the last changes to the sizes; `red` proven for 12 red commits. `ci --affected` ran everything: 14,401 passed, and the canonicalize check failed over the name of a method; after the rename the tests of pathlamp-fs, pathlamp-platform and xtask passed (1,195), and so did each lint step and all steps after the tests.
+An opus review found no way out of the root on a Unix; its mends are in. 2,500 image files give the size that Pillow gives. Nothing was run on Windows or macOS, only checked by the compiler.
+34a1ba5d0 does not compile by itself (mended by 40ff379f9), and the EXIF of a long WebP came without a red commit.
