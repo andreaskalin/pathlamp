@@ -16,15 +16,16 @@
 //! terminal has answered ([`ViewState::set_terminal`]) before anything asks
 //! for drawings, so the turn of an answer starts the pictures.
 //!
-//! **Never an old one.** With another ink or size of a cell everything kept
-//! is dropped, and nothing is asked of a session that has not been told yet:
-//! a room is empty rather than of another colour.
+//! **Never an old one.** With another size of a cell everything kept is
+//! dropped, and with another ink all but the pictures of images, and nothing is
+//! asked of a session that has not been told yet: a room is empty rather than of
+//! another colour.
 
 use std::collections::HashMap;
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::sync::Arc;
 
-use pathlamp_core::{Bitmap, CellPixels, Document, Edition, Ink, PictureLook, Session};
+use pathlamp_core::{Bitmap, CellPixels, Document, Drawable, Edition, Ink, PictureLook, Session};
 use pathlamp_layout::{Drawing, DrawnId, PictureSize};
 use pathlamp_term::pictures::Picture;
 use pathlamp_term::query::Rgb;
@@ -80,6 +81,8 @@ pub(crate) struct Formulas {
 struct Kept {
     /// The text it is in.
     of: Edition,
+    /// Whether it is that of an image, which depends on no ink.
+    is_image: bool,
     drawn: Drawn,
     picture: Picture,
 }
@@ -126,6 +129,17 @@ impl Eq for Drawn {}
 impl Hash for Drawn {
     fn hash<H: Hasher>(&self, state: &mut H) {
         self.hash.hash(state);
+    }
+}
+
+impl Formulas {
+    /// Drops the pictures that are not for `look`, which is another than the
+    /// session was told: all with another size of a cell, and with another ink
+    /// those of formulas.
+    fn keep_for(&mut self, look: Option<PictureLook>) {
+        let cell = |look: Option<PictureLook>| look.map(|look| look.cell);
+        let is_same_cell = look.is_some() && cell(look) == cell(self.told);
+        self.kept.retain(|_, kept| is_same_cell && kept.is_image);
     }
 }
 
@@ -227,8 +241,9 @@ impl ViewState {
 }
 
 /// Tells the session what pictures are to be made for, and how high the area is
-/// that shows images, before it is asked for drawings. Of another ink or size of a cell than before, or of none, no
-/// picture made before is shown.
+/// that shows images, before it is asked for drawings. Of another ink or size of
+/// a cell than before, or of none, no picture made before is shown, but for
+/// those of images with another ink.
 pub(crate) fn tell(session: &mut Session) {
     let view = view_state(session);
     let look = view.picture_look();
@@ -236,8 +251,8 @@ pub(crate) fn tell(session: &mut Session) {
     let rows = rows.map(|rows| u16::try_from(rows).unwrap_or(u16::MAX));
     let is_as_told = (view.formulas.told == look, view.formulas.rows == rows);
     if !is_as_told.0 {
+        view.formulas.keep_for(look);
         view.formulas.told = look;
-        view.formulas.kept.clear();
         session.show_pictures(look);
     }
     if !is_as_told.1 {
@@ -255,10 +270,14 @@ pub(crate) fn tell(session: &mut Session) {
 #[doc(hidden)]
 pub fn refresh(session: &mut Session) {
     let view = view_state(session);
-    let had = std::mem::take(&mut view.formulas.kept);
     let look = view.picture_look();
     // A session not told yet has only those for what was before.
-    let Some(look) = look.filter(|look| view.formulas.told == Some(*look)) else {
+    if look != view.formulas.told {
+        view.formulas.keep_for(look);
+        return;
+    }
+    let had = std::mem::take(&mut view.formulas.kept);
+    let Some(look) = look else {
         return;
     };
     let area = view.area();
@@ -288,7 +307,13 @@ pub fn refresh(session: &mut Session) {
                 let same = pictures.entry(drawn.clone());
                 let picture = same.or_insert_with(|| new_picture(&drawn.bitmap, look.cell));
                 let picture = picture.clone();
-                Some(Kept { of, drawn, picture })
+                let kind = pathlamp_core::drawable(&document, id.clone());
+                Some(Kept {
+                    of,
+                    is_image: kind == Some(Drawable::Image),
+                    drawn,
+                    picture,
+                })
             }
         };
         if let Some(made) = made {
