@@ -158,6 +158,20 @@ fn the_screen_left_on_an_opened_formula_begins_with_its_first_row_again() {
     assert_same("[a]: b\n", 0, &steps).unwrap();
 }
 
+/// A selection begun while a command searches, and the search then accepted,
+/// which takes the session to the match on the second line of the document
+/// with the definition and on its first without.
+#[test]
+fn a_search_accepted_while_selecting_marks_the_same_below_a_definition() {
+    let find = json!({"pattern": "x", "mode": "regex"});
+    let steps = [
+        Step::Command("search.start", find),
+        Step::Key("V"),
+        Step::Command("search.accept", json!({})),
+    ];
+    assert_same("[a]: b\n", 0, &steps).unwrap();
+}
+
 proptest! {
     #![proptest_config(ProptestConfig::with_cases(24))]
 
