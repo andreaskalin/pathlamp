@@ -8,8 +8,9 @@
 #[path = "../../../test-support/png_pixels.rs"]
 mod png_pixels;
 
-use pathlamp_draw::image_bitmap;
+use pathlamp_draw::{MAX_BITMAP_SIDE, image_bitmap};
 use png_pixels::Pixels;
+use proptest::prelude::*;
 
 /// A room that makes nothing here smaller.
 const WIDE: (u32, u32) = (4096, 4096);
@@ -125,5 +126,86 @@ fn each_turn_of_exif_is_applied() {
     }
     for other in [0, 9, 255] {
         assert_eq!(shown(file, other, WIDE), shown(file, 1, WIDE), "{other}");
+    }
+}
+
+/// A PNG of `width` by `height` pixels of red, green, blue and alpha.
+fn png_of((width, height): (u32, u32), pixels: &[[u8; 4]]) -> Vec<u8> {
+    let mut file = Vec::new();
+    let mut encoder = png::Encoder::new(&mut file, width, height);
+    encoder.set_color(png::ColorType::Rgba);
+    let mut writer = encoder.write_header().unwrap();
+    writer.write_image_data(pixels.as_flattened()).unwrap();
+    writer.finish().unwrap();
+    file
+}
+
+#[test]
+fn a_pixel_is_the_average_of_the_area_it_covers() {
+    let row = |pixels: &[[u8; 4]]| png_of((pixels.len() as u32, 1), pixels);
+    let halves = shown(&row(&[grey(0), grey(255)]), 1, (1, 1));
+    assert_eq!(halves.pixels, [grey(128)]);
+    // The middle one of three is half in each of two.
+    let thirds = shown(&row(&[grey(0), grey(90), grey(180)]), 1, (2, 1));
+    assert_eq!(thirds.pixels, [grey(30), grey(150)]);
+    let square = png_of((2, 2), &[grey(10), grey(20), grey(30), grey(60)]);
+    assert_eq!(shown(&square, 1, (1, 1)).pixels, [grey(30)]);
+}
+
+/// The green of a pixel that is not seen gives no rim.
+#[test]
+fn what_is_clear_gives_no_colour() {
+    let file = png_of((2, 1), &[[255, 0, 0, 255], [0, 255, 0, 0]]);
+    assert_eq!(shown(&file, 1, (1, 1)).pixels, [[255, 0, 0, 128]]);
+    let file = png_of((2, 1), &[[200, 0, 0, 30], [0, 0, 100, 90]]);
+    assert_eq!(shown(&file, 1, (1, 1)).pixels, [[50, 0, 75, 60]]);
+    let file = png_of((2, 1), &[[1, 2, 3, 0], [4, 5, 6, 0]]);
+    assert_eq!(shown(&file, 1, (1, 1)).pixels, [[0; 4]]);
+}
+
+fn size_of(width: u32, height: u32, turn: u8, room: (u32, u32)) -> (usize, usize) {
+    let pixels = vec![grey(7); (width * height) as usize];
+    let found = shown(&png_of((width, height), &pixels), turn, room);
+    (found.width, found.height)
+}
+
+#[test]
+fn an_image_is_made_to_fit_its_room_and_never_larger() {
+    assert_eq!(size_of(100, 50, 1, (10, 10)), (10, 5));
+    assert_eq!(size_of(50, 100, 1, (10, 10)), (5, 10));
+    // Turned before it is fitted.
+    assert_eq!(size_of(100, 50, 6, (10, 10)), (5, 10));
+    assert_eq!(size_of(100, 50, 6, (40, 1000)), (40, 80));
+    assert_eq!(size_of(8, 6, 1, (1000, 1000)), (8, 6));
+    assert_eq!(size_of(3, 1000, 1, (100, 100)), (1, 100));
+    assert_eq!(size_of(1000, 3, 1, (100, 100)), (100, 1));
+    assert_eq!(size_of(30, 20, 1, (0, 0)), (1, 1));
+    let side = MAX_BITMAP_SIDE;
+    let long = size_of(side + 904, 2, 1, (u32::MAX, u32::MAX));
+    assert_eq!(long, (side as usize, 2));
+}
+
+proptest! {
+    #![proptest_config(ProptestConfig::with_cases(128))]
+
+    /// Within the room and the image, at least a pixel each way, and each side
+    /// within half a pixel of what keeps the proportions.
+    #[test]
+    fn a_picture_keeps_its_proportions_within_its_room(
+        width in 1u32..300,
+        height in 1u32..300,
+        turn in 1u8..=8,
+        room in (0u32..400, 0u32..400),
+    ) {
+        let (found_width, found_height) = size_of(width, height, turn, room);
+        let (wide, high) = if turn > 4 { (height, width) } else { (width, height) };
+        prop_assert!(found_width <= (room.0.max(1) as usize).min(wide as usize));
+        prop_assert!(found_height <= (room.1.max(1) as usize).min(high as usize));
+        let part = |side: u32, room: u32| f64::from(room.max(1)) / f64::from(side);
+        let scale = part(wide, room.0).min(part(high, room.1)).min(1.0);
+        for (found, whole) in [(found_width, wide), (found_height, high)] {
+            let right = (f64::from(whole) * scale).max(1.0);
+            prop_assert!((found as f64 - right).abs() <= 0.5, "{found}, not {right}");
+        }
     }
 }
