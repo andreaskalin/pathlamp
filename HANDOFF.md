@@ -36,7 +36,7 @@ workflow: `untracked/tools/ci-probe` (probe2.sh pushes, probe-wait2.sh reads; `e
 one of them runs Apple's Terminal and takes pictures: macOS 15 only, `--background dark`).
 
 The orchestrator's scripts (red checks, full `ci`, cargo for agents, filing a story, reading GitHub's logs): `untracked/tools/orchestrator`.
-Per story: writer, `xtask red`, implementer, diff read, opus review for the view or the
+Per story: implementer (risky stories: writer and `xtask red` first), diff read, opus review for the view or the
 history, `main` merged in, `red` and `ci --affected`, merge, "Verified" paragraph; full `ci` on `main`, push.
 
 ## Now
@@ -98,7 +98,7 @@ history, `main` merged in, `red` and `ci --affected`, merge, "Verified" paragrap
   (20 to 50 GB each time): between a red check and the suite, never during a stress run
   (12-25).
 * Agents never run `cargo xtask ci`, `red`, `stress` or `cargo mutants`; the orchestrator does, the full suite before a push.
-* Split roles for every story with behaviour (P100). The orchestrator may
+* Split roles only for risky stories (P129, `docs/execution-guide.md`); "Split roles (P100)" in other story files no longer holds. The orchestrator may
   fix a test's premise or hygiene, noted in the story. Agents sometimes delete tracked `.proptest-regressions` files and
   put them back: check `git status` before merging.
 * Merge `main` into a story branch, never rebase; explicit paths. After editing `ci.yml`: `cargo test -p xtask --test workflow`.
@@ -113,5 +113,5 @@ history, `main` merged in, `red` and `ci --affected`, merge, "Verified" paragrap
 
 * Plan: `plan/README.md`, track READMEs, `python3 plan/status.py`,
   `python3 plan/check.py .`, each milestone's `notes.md`. Decisions:
-  `docs/decisions.md` (next P129). History: `plan/journal.md`. Method:
+  `docs/decisions.md` (next P130). History: `plan/journal.md`. Method:
   `docs/execution-guide.md`.
