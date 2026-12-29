@@ -25,7 +25,7 @@ use crate::commands::{
 };
 use crate::config_files::{ConfigIssue, ConfigLoad};
 use crate::data_outline::DataOutlines;
-use crate::draw::{Drawings, Wanted};
+use crate::draw::{Drawings, ImageStep, Wanted};
 use crate::format::{Format, Formats, Looked};
 use crate::highlight;
 use crate::index::Indexing;
@@ -674,6 +674,15 @@ impl Session {
         self.open().search_returned()
     }
 
+    /// Whether the last command that moved the location accepted a search
+    /// (`search.accept`, or the search prompt's repeat of one): a jump in
+    /// the history that a view follows as a search all the same. Not part
+    /// of the command API.
+    #[doc(hidden)]
+    pub fn search_accepted(&self) -> bool {
+        self.open().search_accepted()
+    }
+
     /// What the searches have done: a client that shows something for as long
     /// as a search does sees with it what has changed. Not part of the
     /// command API.
@@ -983,6 +992,51 @@ impl Session {
     #[doc(hidden)]
     pub fn show_pictures(&mut self, look: Option<PictureLook>) {
         Drawings::show_pictures(&mut self.registry, look);
+    }
+
+    /// Tells how many rows the area has that the client shows a document in,
+    /// and that it shows the images of one. From then on
+    /// [`drawings`](Session::drawings) has the size of each that may have a
+    /// picture, as soon as its file has told it, and
+    /// [`bitmap`](Session::bitmap) its picture when it is decoded. Another
+    /// height makes no other picture anew than those whose room it changes.
+    /// `None`, as it is at first: no image file is looked at. Not part of the
+    /// command API.
+    #[doc(hidden)]
+    pub fn show_images(&mut self, rows: Option<u16>) {
+        Drawings::show_images(&mut self.registry, rows);
+    }
+
+    /// Sets a hook that the reader of a document's images calls, on its own
+    /// thread, with the file as the document names it, each time before it
+    /// looks at one. A test sees by it what is read, and holds it. Not part of
+    /// the command API.
+    #[doc(hidden)]
+    pub fn hold_images(&mut self, hook: impl Fn(&str, ImageStep) + Send + Sync + 'static) {
+        self.registry
+            .state_mut::<Drawings>()
+            .expect("the drawing slot is inserted at registration")
+            .hold_images(hook);
+    }
+
+    /// Sets the most bytes of the bitmaps of images that are kept for a document
+    /// beside those on the screen. For a test. Not part of the command API.
+    #[doc(hidden)]
+    pub fn limit_images(&mut self, bytes: usize) {
+        self.registry
+            .state_mut::<Drawings>()
+            .expect("the drawing slot is inserted at registration")
+            .limit_images(bytes);
+    }
+
+    /// Sets how long the read of an image file may take before it counts as one
+    /// that never ends. For a test. Not part of the command API.
+    #[doc(hidden)]
+    pub fn image_patience(&mut self, patience: Duration) {
+        self.registry
+            .state_mut::<Drawings>()
+            .expect("the drawing slot is inserted at registration")
+            .image_patience(patience);
     }
 
     /// Sets the most bytes of pictures that are kept for a document beside

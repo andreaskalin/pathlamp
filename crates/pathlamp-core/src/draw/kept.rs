@@ -1,15 +1,17 @@
-//! What is known of a document's diagrams and formulas, with the drawings that
-//! were made of it by going through them all.
+//! What is known of a document's diagrams, formulas and images, with the
+//! drawings that were made of it by going through them all.
 //!
 //! **Kept until it changes.** A client asks at every key, and a document can
 //! have thousands of formulas. So its drawings are made once, and all who ask
 //! are given the same ones. They depend on
 //!
 //! * the answers of the jobs, and the bitmaps that were dropped, by which the
-//!   size of a formula stays known but it is missing;
+//!   size of a formula or an image stays known but it is missing;
 //! * the rooms, which are of a width, of glyphs, of how text is measured, and
 //!   of whether there are pictures;
-//! * the ink and the cell that pictures are for;
+//! * the ink and the cell that pictures are for, and the height of the area,
+//!   which the rooms of images follow;
+//! * the image files whose reads hang, which are text meanwhile;
 //! * the pictures that a test gives, and whether the caller wants any;
 //! * the revision of the document, of which each has a [`Kept`] of its own.
 //!
@@ -23,7 +25,7 @@ use pathlamp_layout as layout;
 
 use super::{Diagrams, Given, Missing};
 
-/// The diagrams and formulas of a document, and the drawings made of them.
+/// The diagrams, formulas and images of a document, and the drawings made of them.
 pub(super) struct Kept {
     of: Diagrams,
     made: Option<Made>,
