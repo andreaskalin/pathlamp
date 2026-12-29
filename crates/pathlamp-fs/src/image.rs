@@ -54,12 +54,26 @@ fn be32(bytes: &[u8]) -> u32 {
 }
 
 /// Width and height are the first two fields of the `IHDR` chunk, which
-/// must come first: signature (8), length (4), `IHDR` (4), then the data.
+/// must come first: signature (8), length (4), `IHDR` (4), then the data
+/// (13) and a sum (4). An `eXIf` chunk before the picture may turn it.
 fn png(header: &[u8]) -> Option<(u32, u32)> {
     if header.len() < 24 || &header[12..16] != b"IHDR" {
         return None;
     }
-    dimensions(be32(&header[16..20]), be32(&header[20..24]))
+    let size = dimensions(be32(&header[16..20]), be32(&header[20..24]))?;
+    let mut at = 33;
+    while let Some(chunk) = header.get(at..at + 8) {
+        let length = usize::try_from(be32(chunk)).unwrap_or(usize::MAX);
+        match &chunk[4..] {
+            b"IDAT" | b"IEND" => break,
+            b"eXIf" => {
+                let data = header.get(at + 8..)?;
+                return Some(turned(size, &data[..length.min(data.len())]));
+            }
+            _ => at = at.saturating_add(length).saturating_add(12),
+        }
+    }
+    Some(size)
 }
 
 /// The logical screen descriptor follows the six-byte signature; its
@@ -78,6 +92,7 @@ fn gif(header: &[u8]) -> Option<(u32, u32)> {
 /// height and then the width after a precision byte.
 fn jpeg(header: &[u8]) -> Option<(u32, u32)> {
     let mut i = 2;
+    let mut exif: &[u8] = &[];
     loop {
         // Fill bytes: any number of 0xFF may precede a marker code.
         while *header.get(i)? != 0xFF {
@@ -100,10 +115,18 @@ fn jpeg(header: &[u8]) -> Option<(u32, u32)> {
             let frame = header.get(i + 2..i + 7)?;
             let height = u16::from_be_bytes([frame[1], frame[2]]);
             let width = u16::from_be_bytes([frame[3], frame[4]]);
-            return dimensions(width.into(), height.into());
+            let size = dimensions(width.into(), height.into())?;
+            return Some(turned(size, exif));
         }
         if length < 2 {
             return None;
+        }
+        // The first `APP1` of EXIF; XMP has the same marker.
+        if marker == 0xE1 && exif.is_empty() {
+            let data = header.get(i + 2..(i + length).min(header.len()))?;
+            if data.starts_with(EXIF_MARK) {
+                exif = data;
+            }
         }
         i += length;
     }
@@ -134,14 +157,78 @@ fn webp(header: &[u8]) -> Option<(u32, u32)> {
             }
             dimensions((bits & 0x3FFF) + 1, ((bits >> 14) & 0x3FFF) + 1)
         }
-        // Flags, three bytes, and 24 bits each of a side less one.
+        // Flags, three bytes, and 24 bits each of a side less one. The
+        // EXIF chunk that a flag promises comes after the picture.
         b"VP8X" => {
             let canvas = data.get(..10)?;
             let side = |at| u32::from_le_bytes([canvas[at], canvas[at + 1], canvas[at + 2], 0]) + 1;
-            dimensions(side(4), side(7))
+            let size = dimensions(side(4), side(7))?;
+            if canvas[0] & 0x08 == 0 {
+                return Some(size);
+            }
+            let mut at = 30;
+            loop {
+                let chunk = header.get(at..at + 8)?;
+                let length = u32::from_le_bytes([chunk[4], chunk[5], chunk[6], chunk[7]]);
+                let length = usize::try_from(length).unwrap_or(usize::MAX);
+                if &chunk[..4] == b"EXIF" {
+                    let data = header.get(at + 8..)?;
+                    return Some(turned(size, &data[..length.min(data.len())]));
+                }
+                // A chunk of an odd length has a byte after it.
+                at = at.saturating_add(length).saturating_add(8 + length % 2);
+            }
         }
         _ => None,
     }
+}
+
+/// What a JPEG writes before its EXIF block, and some others do too.
+const EXIF_MARK: &[u8] = b"Exif\0\0";
+
+/// `size` as the picture is shown with the EXIF block `exif`: the turns 5
+/// to 8 lay it on its side.
+fn turned((width, height): (u32, u32), exif: &[u8]) -> (u32, u32) {
+    match turn(exif) {
+        Some(5..=8) => (height, width),
+        _ => (width, height),
+    }
+}
+
+/// The orientation that an EXIF block, a TIFF file of its own, has in its
+/// first directory; `None` when it has none, or is cut before it.
+fn turn(exif: &[u8]) -> Option<u16> {
+    let tiff = exif.strip_prefix(EXIF_MARK).unwrap_or(exif);
+    let big = match tiff.get(..2)? {
+        b"MM" => true,
+        b"II" => false,
+        _ => return None,
+    };
+    let short = |at: usize| {
+        let bytes = tiff.get(at..at.checked_add(2)?)?.try_into().ok()?;
+        Some(match big {
+            true => u16::from_be_bytes(bytes),
+            false => u16::from_le_bytes(bytes),
+        })
+    };
+    let long = |at: usize| {
+        let (first, second) = (short(at)?, short(at.checked_add(2)?)?);
+        let (high, low) = if big {
+            (first, second)
+        } else {
+            (second, first)
+        };
+        usize::try_from(u32::from(high) << 16 | u32::from(low)).ok()
+    };
+    if short(2)? != 42 {
+        return None;
+    }
+    let directory = long(4)?;
+    // An entry is a tag, a type, a count and the value.
+    let entry = (0..usize::from(short(directory)?))
+        .map(|n| directory.saturating_add(2 + 12 * n))
+        .find(|&entry| short(entry) == Some(0x0112))?;
+    short(entry.saturating_add(8))
 }
 
 /// A size with a zero side is not a size.
