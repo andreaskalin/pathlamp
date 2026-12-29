@@ -29,6 +29,9 @@ use serde::{Deserialize, Serialize};
 
 use crate::view::{DocView, ViewState};
 
+#[cfg(test)]
+mod race;
+
 #[derive(Deserialize, JsonSchema)]
 struct FormatParams {
     /// Whether the document is shown formatted, or a markdown document
@@ -233,6 +236,8 @@ pub(crate) fn refresh(session: &mut Session) {
         }
         return;
     }
+    #[cfg(test)]
+    race::between(session);
     let made = session.format();
     if let Format::Pending { job: now, .. } = &made {
         if *now != job {
@@ -293,6 +298,8 @@ pub(crate) fn follow_auto(session: &mut Session) {
     if !follows || (!changed && session.format_ended()) {
         return;
     }
+    #[cfg(test)]
+    race::between(session);
     let decided = start(session);
     let asked = decided.is_some();
     let view = crate::view::view_state(session);
