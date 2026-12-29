@@ -109,7 +109,7 @@ impl Follower {
     fn is_at_the_change(&mut self) {
         let told = self.reader.events("user.changed");
         let expected = json!({"path": self.path, "kind": "modified", "line": CHANGED});
-        assert_eq!(told, [expected.clone()]);
+        assert_eq!(told, std::slice::from_ref(&expected));
         let at = self.reader.call("session.info", json!({}))["location"].take();
         assert_eq!(at["path"], json!(self.path));
         assert_eq!(at["pos"]["line"], CHANGED);

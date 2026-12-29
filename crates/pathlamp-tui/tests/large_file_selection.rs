@@ -4,8 +4,6 @@
 //! large-file-parsed-beside-the-loop, R2).
 
 mod large_file_common;
-#[path = "no_watch/mod.rs"]
-mod no_watch;
 
 use std::path::Path;
 
@@ -31,7 +29,7 @@ fn with_mouse(path: &Path, size: Size) -> (EventLoop, Held) {
     held.reading.close();
     let mut session = Session::with_extensions(&[pathlamp_tui::register]);
     session.set_cache_dir(None);
-    no_watch::unwatched(&mut session);
+    unwatched(&mut session);
     session.hold_reading(held.reading.hook());
     session.hold_formatting(held.formatting.hook());
     let line = json!({"name": "format.max_line", "value": 1_048_576});

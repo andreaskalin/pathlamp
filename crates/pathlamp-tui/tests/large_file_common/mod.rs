@@ -13,7 +13,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
-pub use job_gate_common::{Gate, batch, ok, rows, settle};
+pub use job_gate_common::{Gate, batch, ok, rows, settle, unwatched};
 use pathlamp_core::Session;
 use pathlamp_core::jobs::State;
 use pathlamp_layout::Glyphs;
