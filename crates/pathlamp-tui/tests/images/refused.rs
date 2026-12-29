@@ -166,8 +166,9 @@ fn a_file_that_is_never_read_to_its_end_holds_up_no_other_and_no_key() {
     ok(view, "view.cursor", json!({"line": 7}));
     assert_ne!(cursor(view), before);
     door.let_all_go();
-    settle(view);
-    assert_eq!(files_on(view), ["green.png", "blue.png", "red.png"]);
+    turn_until(view, "all three pictures", |view| {
+        files_on(view) == ["green.png", "blue.png", "red.png"]
+    });
 }
 
 /// The cursor on row `n` of the picture, whose first row is row `first` of the
