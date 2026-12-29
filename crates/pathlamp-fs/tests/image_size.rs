@@ -404,3 +404,33 @@ fn a_webp_that_promises_exif_and_has_none_has_its_size() {
         assert_eq!(image_size(&webp[..webp.len() - 1]), None, "{format:?}");
     }
 }
+
+/// XMP and a second EXIF block say nothing of the turn.
+#[test]
+fn the_first_exif_block_of_a_jpeg_decides() {
+    let mut jpeg = file(Format::Jpeg, 40, 30, &exif(false, 6), 0);
+    let second = [b"Exif\0\0".as_slice(), &exif(false, 1)].concat();
+    let mut segment = vec![0xFF, 0xE1];
+    segment.extend((second.len() as u16 + 2).to_be_bytes());
+    segment.extend(second);
+    let at = jpeg.len() - 19;
+    jpeg.splice(at..at, segment);
+    assert_eq!(image_size(&jpeg), Some((30, 40)));
+}
+
+#[test]
+fn the_turn_of_a_webp_is_looked_for_over_so_many_chunks() {
+    // The chunk of the picture is one of those gone over.
+    for (frames, size) in [(510, (30, 40)), (512, (40, 30))] {
+        let mut webp = file(Format::Lossy, 40, 30, &exif(false, 6), 10);
+        let at = webp.windows(4).position(|four| four == b"EXIF").unwrap();
+        let mut chunks = Vec::new();
+        for _ in 0..frames {
+            riff_chunk(&mut chunks, b"ANMF", &[]);
+        }
+        webp.splice(at..at, chunks);
+        let whole = webp.len() as u32 - 8;
+        webp[4..8].copy_from_slice(&whole.to_le_bytes());
+        assert_eq!(image_size(&webp), Some(size), "{frames}");
+    }
+}

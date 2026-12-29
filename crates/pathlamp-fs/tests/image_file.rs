@@ -580,3 +580,36 @@ fn a_root_that_cannot_be_read_shows_its_images() {
     // through.
     assert_eq!(found.is_some(), cfg!(target_os = "linux"));
 }
+
+#[cfg(unix)]
+#[test]
+fn a_home_that_is_given_through_a_link_is_the_home() {
+    let folder = Folder::new(&["h/.git", "h/d/a.md", "h/x.png"]);
+    link(&folder, "home", "h");
+    let home = folder.path("home");
+    let none = Path::new("/nowhere");
+    assert_eq!(folder.read_in("h/d/a.md", none, &home, "../x.png"), None);
+}
+
+#[cfg(unix)]
+#[test]
+fn forty_links_are_gone_through_and_no_more() {
+    let folder = Folder::new(&["a.md", "x.png"]);
+    link(&folder, "1.png", "x.png");
+    for n in 2..=41 {
+        link(&folder, &format!("{n}.png"), format!("{}.png", n - 1));
+    }
+    assert_eq!(folder.read("a.md", "40.png").as_deref(), Some("x.png"));
+    assert_eq!(folder.read("a.md", "41.png"), None);
+}
+
+#[cfg(unix)]
+#[test]
+fn an_absolute_link_in_a_folder_begins_at_the_top_again() {
+    let folder = Folder::new(&["p/.git", "p/a.md", "p/x.png", "p/d/e/y.png"]);
+    link(&folder, "p/d/e/link.png", folder.path("p/x.png"));
+    assert_eq!(
+        folder.read("p/a.md", "d/e/link.png").as_deref(),
+        Some("p/x.png")
+    );
+}
