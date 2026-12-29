@@ -172,6 +172,20 @@ fn a_search_accepted_while_selecting_marks_the_same_below_a_definition() {
     assert_same("[a]: b\n", 0, &steps).unwrap();
 }
 
+/// The cursor is on the second row of the first formula's room, and is there
+/// again, on the same row of the screen, when drawings are on again. Between
+/// the two the document is reloaded with its source shown, where the row
+/// begins with the definition, which is drawn nowhere.
+#[test]
+fn drawings_turned_on_again_after_a_reload_give_the_same_rows_below_a_definition() {
+    let draw = |on: bool| {
+        let params = json!({"name": "view.draw", "value": on});
+        Step::Command("config.set", params)
+    };
+    let steps = [Step::Key("j"), draw(false), Step::Reload(1), draw(true)];
+    assert_same("[a]: b\n", 0, &steps).unwrap();
+}
+
 proptest! {
     #![proptest_config(ProptestConfig::with_cases(24))]
 
