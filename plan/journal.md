@@ -12,6 +12,9 @@ were open then and are done now: the plan's checkboxes and
 
 ## Sessions
 
+**2026-12-29, afternoon. A test that failed now and then was right.** Tests of formatting failed once each in four runs, and it was a race: a job that failed between two questions was started again (failed-formatting-started-again). Merged with it: change marks in CSV files, on the row that changed, and
+copies that end with the whole of `""`; blank-past-column-65535 was mended before it was begun. large-file-parsed-beside-the-loop is built; its review found five faults, of which follow mode at line 1 was the worst, and they are mended. New stories: record-of-empty-cells, exchange-in-scrolled-markdown.
+
 **2026-12-29, before noon. What a Mac said, and a click that counts rows.** GitHub's musl job is green. The Intel Mac's two failures were faults of the tests: a command that seemed to stand still had ended, and a cost was measured with other programs' time in it. click-in-a-changed-listing-with-wrapped-names is merged, the first
 story by P129's new way of working from its implementer on. large-file-parsed-beside-the-loop is settled, and its tests are being written.
 

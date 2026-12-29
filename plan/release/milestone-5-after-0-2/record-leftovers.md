@@ -22,11 +22,15 @@ so that I see it where it is.
 
 ## Acceptance criteria
 
-- [ ] A changed, an added and a deleted line in a quoted field mark the rows that show them, also after a wrap and a
+- [x] A changed, an added and a deleted line in a quoted field mark the rows that show them, also after a wrap and a
       resize; going to the next change goes there.
-- [ ] `view.record_step count=0` leaves the cursor and the screen.
+- [x] `view.record_step count=0` leaves the cursor and the screen.
 
 ## Execution notes
 
 * **Crates:** pathlamp-tui, pathlamp-core. One implementer, test-first, and a fresh reviewer (P129). After further-rows-of-a-record.
 * **Points:** 1. **Model:** sonnet.
+
+## Verified
+
+Merged 2026-12-29 (732364e9d). Red proven: 070da473, b8576517, dccb6df5. The mark of a line of a record is on the row that shows its start (`Lines::starting_on`); tables get change marks; `view.record_step count=0` does nothing. Fresh review with 32,461 random marks: every line on one row, but for an empty line between records (record-of-empty-cells). Full `ci`: 14,240 passed, 0 failed.

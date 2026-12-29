@@ -17,11 +17,15 @@ so that it does not work for nothing, and its tests tell the truth.
 
 ## Acceptance criteria
 
-- [ ] A job that ends without a plan at any moment of a turn is not followed by another: shown by a test that lets it
+- [x] A job that ends without a plan at any moment of a turn is not followed by another: shown by a test that lets it
       end between the two questions of today, without a sleep, red before the mend.
-- [ ] What starts a new one today (a reload, a new opening, another option, `=`) still does.
+- [x] What starts a new one today (a reload, a new opening, another option, `=`) still does.
 
 ## Execution notes
 
 * **Crates:** pathlamp-core, pathlamp-tui. One implementer, test-first, and a fresh reviewer (P129).
 * **Points:** 1. **Model:** sonnet.
+
+## Verified
+
+Merged 2026-12-29 (732364e9d). Red proven: df53ddce (2 tests; `follow_auto` had the race too). One look at the jobs, which starts none (`Session::look_at_format`). The race had failed four test runs of 2026-12-29; `status_formatting_retry` passes 20 of 20. Full `ci`: 14,240 passed, 0 failed.
