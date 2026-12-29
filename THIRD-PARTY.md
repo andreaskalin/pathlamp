@@ -272,7 +272,7 @@ of date; regenerate it with `XTASK_BLESS=1 cargo xtask third-party`.
 | zlib-rs | 0.6.8 | Zlib |
 | zmij | 1.0.23 | MIT |
 | zune-core | 0.5.6 | MIT OR Apache-2.0 OR Zlib |
-| zune-jpeg | 0.5.19 | MIT OR Apache-2.0 OR Zlib |
+| zune-jpeg | 0.5.18 | MIT OR Apache-2.0 OR Zlib |
 
 ## Syntax definitions embedded by two-face
 
