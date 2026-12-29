@@ -48,9 +48,9 @@ impl ImageRoot {
     ///
     /// A relative `from` is one in `cwd`.
     pub fn of(tree: &dyn Tree, from: &Path, cwd: &Path, home: Option<&Path>) -> Option<ImageRoot> {
-        let document = tree.canonicalize(&cwd.join(from)).ok()?;
+        let document = tree.real_path(&cwd.join(from)).ok()?;
         let dir = document.parent()?;
-        let home = home.and_then(|home| tree.canonicalize(home).ok());
+        let home = home.and_then(|home| tree.real_path(home).ok());
         let may_be_root = |root: &Path| {
             root.parent().is_some()
                 && !home
@@ -63,7 +63,7 @@ impl ImageRoot {
             .find(|above| tree.node(&above.join(".git")).is_ok())
             .filter(|git| may_be_root(git));
         let working = || {
-            let cwd = tree.canonicalize(cwd).ok()?;
+            let cwd = tree.real_path(cwd).ok()?;
             (may_be_root(&cwd) && paths::below(dir, &cwd).is_some()).then_some(cwd)
         };
         let root = git.map(Path::to_path_buf).or_else(working);

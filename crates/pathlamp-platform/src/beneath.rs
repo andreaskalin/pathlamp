@@ -23,7 +23,7 @@ pub enum Node {
 pub trait Tree {
     /// The path of `path` with every link followed, as
     /// [`crate::paths::canonicalize`] gives it.
-    fn canonicalize(&self, path: &Path) -> io::Result<PathBuf>;
+    fn real_path(&self, path: &Path) -> io::Result<PathBuf>;
 
     fn node(&self, path: &Path) -> io::Result<Node>;
 
@@ -36,7 +36,7 @@ pub trait Tree {
 pub struct Disk;
 
 impl Tree for Disk {
-    fn canonicalize(&self, path: &Path) -> io::Result<PathBuf> {
+    fn real_path(&self, path: &Path) -> io::Result<PathBuf> {
         crate::paths::canonicalize(path)
     }
 

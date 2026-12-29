@@ -124,9 +124,9 @@ impl Recording {
 }
 
 impl Tree for Recording {
-    fn canonicalize(&self, path: &Path) -> io::Result<PathBuf> {
+    fn real_path(&self, path: &Path) -> io::Result<PathBuf> {
         self.record(path);
-        Disk.canonicalize(path)
+        Disk.real_path(path)
     }
 
     fn node(&self, path: &Path) -> io::Result<Node> {
@@ -303,8 +303,8 @@ struct Exchanging<F: Fn()> {
 
 #[cfg(unix)]
 impl<F: Fn()> Tree for Exchanging<F> {
-    fn canonicalize(&self, path: &Path) -> io::Result<PathBuf> {
-        Disk.canonicalize(path)
+    fn real_path(&self, path: &Path) -> io::Result<PathBuf> {
+        Disk.real_path(path)
     }
 
     fn node(&self, path: &Path) -> io::Result<Node> {
@@ -432,8 +432,8 @@ fn the_home_directory_and_what_is_above_it_are_no_root() {
 struct GitAtTheTop;
 
 impl Tree for GitAtTheTop {
-    fn canonicalize(&self, path: &Path) -> io::Result<PathBuf> {
-        Disk.canonicalize(path)
+    fn real_path(&self, path: &Path) -> io::Result<PathBuf> {
+        Disk.real_path(path)
     }
 
     fn node(&self, path: &Path) -> io::Result<Node> {
@@ -516,7 +516,7 @@ struct Bare {
 
 #[cfg(unix)]
 impl Tree for Bare {
-    fn canonicalize(&self, path: &Path) -> io::Result<PathBuf> {
+    fn real_path(&self, path: &Path) -> io::Result<PathBuf> {
         Ok(path.to_path_buf())
     }
 
