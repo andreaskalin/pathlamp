@@ -17,11 +17,15 @@
 //! nothing moves when the picture comes. One that the decoder refuses goes back
 //! to its text and has no room again while its file is the same.
 //!
+//! **A read that hangs.** An image whose file does not answer is text until it
+//! does, and the others go on ([`super::image_reader`]). When too many hang, all
+//! that has no picture is text until one of them answers.
+//!
 //! **By file.** What is known is known of a file with its stamp ([`Key`]), under
 //! whatever names the document has it.
 
 use std::collections::{BTreeMap, HashMap, HashSet};
-use std::sync::{Arc, OnceLock};
+use std::sync::Arc;
 
 use pathlamp_draw::{Bitmap, CellPixels, MAX_BITMAP_SIDE, fitted};
 use pathlamp_fs::ImageShape;
@@ -30,7 +34,7 @@ use serde_json::Value;
 
 use super::COMMAND;
 use super::formulas::{Screen, order};
-use super::image_reader::{Batch, Hold, Key, Root, Seen, Wanted};
+use super::image_reader::{Batch, Claim, Key, Means, Readers, Root, Seen, Wanted};
 use crate::jobs::{Jobs, State, Work, number};
 
 /// The most images of a document that are looked for.
@@ -92,6 +96,8 @@ enum Known {
     Nothing,
     /// That it cannot be shown.
     Text,
+    /// That it does not answer: it is in [`Images::late`].
+    Hangs,
     /// Which it is.
     File(Key),
 }
@@ -117,7 +123,7 @@ impl Image {
 /// A job that reads a [`Batch`].
 struct Running {
     number: u64,
-    batch: Arc<Batch>,
+    batch: Claim,
 }
 
 /// An image that is to be read: its place among the images, its file, and what
@@ -158,7 +164,11 @@ pub(super) struct Images {
     root: Arc<Root>,
     /// `None` while no image is shown.
     frame: Option<Frame>,
+    /// Whether so many reads hang that no more are begun.
+    are_hung: bool,
     running: Option<Running>,
+    /// The batches whose reader was left behind with a file.
+    late: Vec<Claim>,
 }
 
 impl Images {
@@ -181,7 +191,9 @@ impl Images {
             files: HashMap::new(),
             root: Arc::new(Root::new(path)),
             frame: None,
+            are_hung: false,
             running: None,
+            late: Vec::new(),
         }
     }
 
@@ -190,14 +202,17 @@ impl Images {
         self.places.iter().map(|(id, _)| &id.block)
     }
 
-    pub(super) fn frame(&self) -> Option<Frame> {
-        self.frame
+    /// Whether the rooms are for `frame`, and it is known whether the reads
+    /// `are_hung`.
+    pub(super) fn are_for(&self, frame: Option<Frame>, are_hung: bool) -> bool {
+        (self.frame, self.are_hung) == (frame, are_hung)
     }
 
-    /// Has the rooms be for `frame`, or no image be shown. Returns the number of
-    /// the job that is not wanted any more.
-    pub(super) fn set_frame(&mut self, frame: Option<Frame>) -> Option<u64> {
-        self.frame = frame;
+    /// Has the rooms be for `frame`, or no image be shown, and none without a
+    /// picture while the reads `are_hung`. Returns the number of the job that is
+    /// not wanted any more.
+    pub(super) fn set(&mut self, frame: Option<Frame>, are_hung: bool) -> Option<u64> {
+        (self.frame, self.are_hung) = (frame, are_hung);
         let stopped = self.running.take_if(|_| frame.is_none());
         stopped.map(|running| running.number)
     }
@@ -206,21 +221,22 @@ impl Images {
     /// the job that reads one. What could not be shown is looked at again, and
     /// stays text while it is. Returns the number of the job if it reads none.
     pub(super) fn take_over(&mut self, mut before: Images) -> Option<u64> {
+        let is_here = |file: &Arc<str>| self.names.contains_key(file);
+        let reads_one = |running: &mut Running| running.batch.answers().any(|(f, ..)| is_here(f));
+        self.running = before.running.take_if(reads_one);
+        let late = before.late.into_iter();
+        let is_late = |batch: &Claim| batch.hung().is_none_or(|n| is_here(batch.file(n)));
+        self.late = late.filter(is_late).collect();
         for (name, known) in &mut self.names {
-            if let Some(Known::File(key)) = before.names.remove(name)
-                && !before.files[&key].is_refused
-            {
-                *known = Known::File(key);
-            }
+            *known = match before.names.remove(name) {
+                Some(Known::File(key)) if !before.files[&key].is_refused => Known::File(key),
+                Some(Known::Hangs) => Known::Hangs,
+                _ => Known::Nothing,
+            };
         }
         self.files = before.files;
         self.root = before.root;
-        self.frame = before.frame;
-        let is_here = |running: &mut Running| {
-            let mut files = running.batch.files.iter();
-            files.any(|(file, _)| self.names.contains_key(file))
-        };
-        self.running = before.running.take_if(is_here);
+        (self.frame, self.are_hung) = (before.frame, before.are_hung);
         self.forget_files();
         before.running.map(|running| running.number)
     }
@@ -235,19 +251,38 @@ impl Images {
         self.running.is_some() || missing.is_some_and(|missing| !missing.is_empty())
     }
 
-    /// Takes what a job that has ended found; `state` is that of a job.
+    /// Whether a read that hung has ended.
+    pub(super) fn has_late(&self) -> bool {
+        self.late.iter().any(|batch| batch.has_ended())
+    }
+
+    /// Takes what a job that has ended found, and what reads that hung did;
+    /// `state` is that of a job.
     pub(super) fn settle(&mut self, state: impl Fn(u64) -> Option<State>) {
+        let ended: Vec<Claim> = self.late.extract_if(.., |b| b.has_ended()).collect();
+        for batch in &ended {
+            // The rest of its files was left to another.
+            let nth = batch.left_behind_at();
+            if let Some((file, wanted, found)) = nth.and_then(|nth| batch.answers().nth(nth)) {
+                self.keep(file, wanted, found.and_then(Option::as_ref));
+            }
+        }
         let ended = |r: &mut Running| state(r.number) != Some(State::Running);
-        let Some(Running { number, batch }) = self.running.take_if(ended) else {
-            return;
-        };
-        // What such a job did not come to is not started again and again.
-        let given_up = matches!(state(number), Some(State::Cancelled | State::Error));
-        for ((file, wanted), found) in batch.files.iter().zip(&batch.found) {
-            match found.get() {
-                Some(found) => self.keep(file, wanted, found.as_ref()),
-                None if given_up => self.keep(file, wanted, None),
-                None => {}
+        if let Some(Running { number, batch }) = self.running.take_if(ended) {
+            // What such a job did not come to is not started again and again.
+            let given_up = matches!(state(number), Some(State::Cancelled | State::Error));
+            for (file, wanted, found) in batch.answers() {
+                match found {
+                    Some(found) => self.keep(file, wanted, found.as_ref()),
+                    None if given_up => self.keep(file, wanted, None),
+                    None => {}
+                }
+            }
+            if let Some(nth) = batch.hung()
+                && let Some(known) = self.names.get_mut(batch.file(nth))
+            {
+                *known = Known::Hangs;
+                self.late.push(batch);
             }
         }
         self.forget_files();
@@ -310,7 +345,7 @@ impl Images {
                 }
                 let shape = image.shape;
                 Wanted::Picture { shape, room }
-            } else if self.frame.is_some() && self.names[file] == Known::Nothing {
+            } else if self.is_read() && self.names[file] == Known::Nothing {
                 Wanted::Size
             } else {
                 continue;
@@ -319,6 +354,11 @@ impl Images {
             missing.push(Missing { nth, file, wanted });
         }
         missing
+    }
+
+    /// Whether files are read at all.
+    fn is_read(&self) -> bool {
+        self.frame.is_some() && !self.are_hung
     }
 
     /// Adds to `drawn` the size of each image of `now` whose size is known here,
@@ -365,7 +405,10 @@ impl Images {
         };
         let cols = *rooms.get(&id.block)?;
         let image = self.files.get(key).filter(|image| !image.is_refused)?;
-        Some((image, self.frame?.room(image.shape.size, cols)))
+        let room = self.frame?.room(image.shape.size, cols);
+        // Its room would be empty for as long as they hang.
+        let has_room = !self.are_hung || image.picture(&room).is_some();
+        has_room.then_some((image, room))
     }
 
     /// Whether it is known that the image `id` cannot be shown.
@@ -375,8 +418,8 @@ impl Images {
             return true;
         };
         match &self.names[file] {
-            Known::Nothing => false,
-            Known::Text => true,
+            Known::Nothing => self.are_hung,
+            Known::Text | Known::Hangs => true,
             Known::File(key) => self.files[key].is_refused,
         }
     }
@@ -387,35 +430,31 @@ impl Images {
     }
 
     /// Starts the job of what is wanted [`next`] of those `missing`, unless there
-    /// is one. Whether it did.
+    /// is one, of this document or another. Whether it did.
     pub(super) fn begin(
         &mut self,
         missing: &[Missing],
         screen: &Screen,
-        hold: Option<Hold>,
+        means: Means,
+        readers: &mut Readers,
         jobs: &mut Jobs,
     ) -> bool {
-        if self.running.is_some() || missing.is_empty() {
+        if self.running.is_some() || missing.is_empty() || !readers.has_room() {
             return false;
         }
         let (files, on_screen) = next(missing, screen);
         let wanted = files.iter().map(|m| (Arc::clone(&m.file), m.wanted));
-        let batch = Arc::new(Batch {
-            root: Arc::clone(&self.root),
-            hold,
-            files: wanted.collect(),
-            on_screen,
-            found: files.iter().map(|_| OnceLock::new()).collect(),
-        });
-        let reads = Arc::clone(&batch);
-        let work: Work = Box::new(move |worker| {
-            reads.read(&worker.cancelled());
+        let wanted = wanted.collect();
+        let batch = Arc::new(Batch::new(&self.root, wanted, on_screen, means, readers));
+        let claim = batch.claim();
+        let work: Work = Box::new(move |_| {
+            batch.attend();
             Ok(Value::Null)
         });
         let job = jobs.spawn_own(COMMAND, work);
         self.running = Some(Running {
             number: number(&job.job).expect("a job's id has a number"),
-            batch,
+            batch: claim,
         });
         true
     }

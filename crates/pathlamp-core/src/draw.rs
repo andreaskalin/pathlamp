@@ -49,6 +49,7 @@ use std::cell::Cell;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::ops::Range;
 use std::sync::{Arc, OnceLock};
+use std::time::Duration;
 
 use pathlamp_command::Registry;
 use pathlamp_draw::{
@@ -63,6 +64,7 @@ use pathlamp_text::{AmbiguousWidth, WidthOptions};
 use serde_json::{Value, json};
 
 use self::formulas::{Formulas, Screen};
+use self::image_reader::{Means, Readers};
 use self::images::{Frame, Images, MOST_IMAGES};
 use self::kept::Kept;
 use crate::commands::Open;
@@ -250,6 +252,12 @@ pub(crate) struct Drawings {
     /// Whether the options let images be shown, when they were asked last.
     has_images: bool,
     hold_images: Option<image_reader::Hold>,
+    /// A test's in the place of [`image_reader::PATIENCE`].
+    image_patience: Option<Duration>,
+    readers: Readers,
+    /// Whether so many reads of images hung when the jobs were settled last that
+    /// none is begun.
+    are_hung: bool,
     /// A test's in the place of [`MOST_PICTURES`].
     most_pictures: Option<usize>,
     /// Held by every worker for as long as its thread draws.
@@ -317,9 +325,10 @@ impl Drawings {
                 formulas: look.is_some(),
                 images: frame.is_some() && !text_only,
             };
+            let are_hung = drawings.are_hung;
             let known = drawings.diagrams(document, jobs);
-            if known.images.frame() != frame
-                && let Some(stopped) = known.change().images.set_frame(frame)
+            if !known.images.are_for(frame, are_hung)
+                && let Some(stopped) = known.change().images.set(frame, are_hung)
             {
                 jobs.cancel(stopped);
             }
@@ -525,8 +534,8 @@ impl Drawings {
     }
 
     /// Sets how long the read of an image file may take.
-    pub(crate) fn image_patience(&mut self, patience: std::time::Duration) {
-        let _ = patience;
+    pub(crate) fn image_patience(&mut self, patience: Duration) {
+        self.image_patience = Some(patience);
     }
 
     /// Sets what the reader of images calls before it looks at a file.
@@ -633,7 +642,8 @@ impl Drawings {
     /// Takes the answers of the jobs that have ended. Whether one had.
     fn settle(&mut self, jobs: &Jobs) -> bool {
         let state = |job| jobs.table().state(job);
-        let mut came = false;
+        let are_hung = self.readers.are_hung();
+        let mut came = std::mem::replace(&mut self.are_hung, are_hung) != are_hung;
         for known in self.of.values_mut() {
             if known.has_ended(state) {
                 known.change().settle(state);
@@ -740,9 +750,14 @@ impl Drawings {
             begun |=
                 (diagrams.formulas).begin_others(&missing.formulas, screen, look, &begin, jobs);
         }
-        let (images, hold) = (&mut diagrams.images, self.hold_images.clone());
+        let means = Means {
+            hold: self.hold_images.clone(),
+            patience: self.image_patience.unwrap_or(image_reader::PATIENCE),
+            wake: jobs.waker(),
+        };
+        let (images, readers) = (&mut diagrams.images, &mut self.readers);
         let screen = images.screen(on_screen);
-        begun |= images.begin(&missing.images, &screen, hold, jobs);
+        begun |= images.begin(&missing.images, &screen, means, readers, jobs);
         begun
     }
 
@@ -857,14 +872,14 @@ impl Diagrams {
         running.chain(pictures).collect()
     }
 
-    /// Whether a job that draws one has ended; `state` is that of a job.
+    /// Whether a job that draws one has ended, or a read that hung; `state` is
+    /// that of a job.
     fn has_ended(&self, state: impl Fn(u64) -> Option<State>) -> bool {
         let running = self.texts.iter().flat_map(|text| &text.running);
         let running = running.map(|running| running.number);
         let pictures = self.formulas.jobs().chain(self.images.jobs());
-        running
-            .chain(pictures)
-            .any(|job| state(job) != Some(State::Running))
+        let mut all = running.chain(pictures);
+        all.any(|job| state(job) != Some(State::Running)) || self.images.has_late()
     }
 
     /// Whether a job draws one, or is to be started for one of those `missing`.

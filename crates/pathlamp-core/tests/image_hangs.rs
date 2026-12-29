@@ -110,7 +110,8 @@ fn there_is_one_reader_for_all_documents() {
     let mut client = Client::of(&paragraphs(["a.png"]), &small(&["a.png", "b.png"]));
     client.session.image_patience(TIMEOUT);
     client.door.hold("a.png", Picture);
-    client.turn_until(|client, _| client.door.begun().len() == 2);
+    client.turn_until(|_, sizes| !sizes.is_empty());
+    client.door.wait_for(2);
     client.open("b.md", &format!("{}{OTHERS}", paragraphs(["b.png"])));
     client.turn_until(|_, sizes| sizes.contains_key(&"b2".into()));
     assert!(client.session.drawings_under_way(&client.document));

@@ -121,7 +121,8 @@ fn a_new_height_decodes_only_images_whose_room_changes_and_no_formula() {
 fn a_file_that_has_another_size_when_it_is_decoded_has_another_room() {
     let mut client = Client::of("![a](a.png)\n", &[("a.png", png(100, 100))]);
     client.door.hold("a.png", Picture);
-    client.turn_until(|client, _| client.door.begun().len() == 2);
+    client.turn_until(|_, sizes| !sizes.is_empty());
+    client.door.wait_for(2);
     write(&client.path("a.png"), &png(50, 200));
     client.door.let_go("a.png");
     let sizes = client.finish();
@@ -133,7 +134,8 @@ fn a_file_that_has_another_size_when_it_is_decoded_has_another_room() {
 fn a_file_that_is_gone_when_it_is_to_be_decoded_is_text() {
     let mut client = Client::of("![a](a.png)\n", &[("a.png", png(100, 100))]);
     client.door.hold("a.png", Picture);
-    client.turn_until(|client, _| client.door.begun().len() == 2);
+    client.turn_until(|_, sizes| !sizes.is_empty());
+    client.door.wait_for(2);
     std::fs::remove_file(client.path("a.png")).unwrap();
     client.door.let_go("a.png");
     assert!(client.finish().is_empty());
