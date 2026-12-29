@@ -27,6 +27,8 @@ fn decoded(bytes: &[u8]) -> Result<source::Source, NotDrawn> {
         codec::png(bytes)
     } else if bytes.starts_with(b"GIF87a") || bytes.starts_with(b"GIF89a") {
         codec::gif(bytes)
+    } else if bytes.starts_with(&[0xFF, 0xD8]) {
+        codec::jpeg(bytes)
     } else {
         Err(NotDrawn::Unsupported)
     }

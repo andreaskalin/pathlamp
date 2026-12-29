@@ -1,8 +1,12 @@
 //! The files of images: each kind read by its library, and the PNG written.
 //!
-//! The only module that names `gif` and `png`.
+//! The only module that names `gif`, `png` and `zune_jpeg`.
 
 use std::io::Cursor;
+
+use zune_jpeg::JpegDecoder;
+use zune_jpeg::zune_core::bytestream::ZCursor;
+use zune_jpeg::zune_core::colorspace::ColorSpace;
 
 use super::source::{Form, Part, Source};
 use crate::NotDrawn;
@@ -64,6 +68,25 @@ pub(super) fn gif(bytes: &[u8]) -> Result<Source, NotDrawn> {
         data,
         held,
     })
+}
+
+/// The picture of a JPEG: grey as it is, and all else, inks too, as colours.
+pub(super) fn jpeg(bytes: &[u8]) -> Result<Source, NotDrawn> {
+    let mut decoder = JpegDecoder::new(ZCursor::new(bytes));
+    decoder.decode_headers().map_err(|_| NotDrawn::Invalid)?;
+    let info = decoder.info().ok_or(NotDrawn::Invalid)?;
+    let (form, colours) = match decoder.input_colorspace() {
+        Some(ColorSpace::Luma) => (Form::Grey, ColorSpace::Luma),
+        _ => (Form::Rgb, ColorSpace::RGB),
+    };
+    decoder.set_options(decoder.options().jpeg_set_out_colorspace(colours));
+    let size = decoder.output_buffer_size().ok_or(NotDrawn::TooLarge)?;
+    let mut data = vec![0; size];
+    decoder
+        .decode_into(&mut data)
+        .map_err(|_| NotDrawn::Invalid)?;
+    let (width, height) = (info.width.into(), info.height.into());
+    Ok(Source::whole(width, height, form, data))
 }
 
 /// The PNG of `pixels`, four bytes each, `width` by `height`.
