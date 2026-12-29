@@ -4,7 +4,7 @@
 
 use std::io::{self, Cursor, Read, Seek, SeekFrom};
 
-use pathlamp_fs::{HEADER_BYTES, image_size, image_size_in};
+use pathlamp_fs::{HEADER_BYTES, ImageShape, image_shape_in, image_size, image_size_in};
 use proptest::prelude::*;
 use proptest::sample::Index;
 
@@ -46,6 +46,42 @@ fn a_photograph_that_exif_turns_has_its_sides_as_it_is_shown() {
     ];
     for (file, bytes, size) in files {
         assert_eq!(image_size(bytes), Some(size), "{file}");
+    }
+}
+
+/// A file's name, its bytes, its size as shown and its turn.
+type Turned = (&'static str, &'static [u8], (u32, u32), u8);
+
+/// The turn is what a decoder is given with the bytes of the file.
+#[test]
+fn the_shape_of_a_photograph_has_its_turn_beside_its_size() {
+    let files: [Turned; 7] = [
+        ("plain.png", include_bytes!("images/plain.png"), (5, 3), 1),
+        ("plain.gif", include_bytes!("images/plain.gif"), (5, 3), 1),
+        ("turned.png", include_bytes!("images/turned.png"), (3, 5), 6),
+        ("turned.jpg", include_bytes!("images/turned.jpg"), (3, 5), 8),
+        (
+            "progressive.jpg",
+            include_bytes!("images/progressive.jpg"),
+            (3, 5),
+            5,
+        ),
+        (
+            "turned.webp",
+            include_bytes!("images/turned.webp"),
+            (3, 5),
+            7,
+        ),
+        (
+            "turned-lossless.webp",
+            include_bytes!("images/turned-lossless.webp"),
+            (5, 3),
+            3,
+        ),
+    ];
+    for (file, bytes, size, turn) in files {
+        let shape = image_shape_in(&mut Cursor::new(bytes)).unwrap();
+        assert_eq!(shape, Some(ImageShape { size, turn }), "{file}");
     }
 }
 
@@ -190,6 +226,10 @@ proptest! {
         }
         let bytes = file(format, w, h, &block, picture);
         prop_assert_eq!(image_size(&bytes), Some(shown(w, h, turn)));
+        let found = image_shape_in(&mut Cursor::new(&bytes)).unwrap().map(|shape| shape.turn);
+        // Any other number turns nothing.
+        let right = if (1..=8).contains(&turn) { turn as u8 } else { 1 };
+        prop_assert_eq!(found, Some(right));
     }
 }
 

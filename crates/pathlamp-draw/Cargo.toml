@@ -5,20 +5,31 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
-description = "Diagrams and formulas for the pathlamp viewer: the source of a mermaid diagram into rows of text whose runs have a role, and the TeX of a formula into an SVG of outlines, and that into a PNG. Internal crate of the pathlamp viewer: no stable API, may change in any release; install `pathlamp` instead."
+description = "Diagrams, formulas and images for the pathlamp viewer: the source of a mermaid diagram into rows of text whose runs have a role, and the TeX of a formula into an SVG of outlines, and that into a PNG, and an image file into a PNG within limits. Internal crate of the pathlamp viewer: no stable API, may change in any release; install `pathlamp` instead."
 readme = false
 exclude = ["/tests", "/proptest-regressions"]
 
 [dependencies]
+gif = { workspace = true, optional = true }
+image-webp = { workspace = true, optional = true }
 mathra = { workspace = true, optional = true }
+png = { workspace = true, optional = true }
 pathlamp-text.workspace = true
 resvg = { workspace = true, optional = true }
 vt-mermaid.workspace = true
+zune-jpeg = { workspace = true, optional = true }
 
 [features]
-# Formulas as SVGs and bitmaps. Off by default in this library, so a user of the crate
+# Formulas as SVGs and bitmaps, and image files as bitmaps. Off by default in this library, so a user of the crate
 # opts in; the binary crate `pathlamp` enables it by default.
-pictures = ["dep:mathra", "dep:resvg"]
+pictures = [
+    "dep:gif",
+    "dep:image-webp",
+    "dep:mathra",
+    "dep:png",
+    "dep:resvg",
+    "dep:zune-jpeg",
+]
 
 [dev-dependencies]
 proptest.workspace = true
