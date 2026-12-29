@@ -206,6 +206,41 @@ fn a_jpeg_of_inks_gives_their_colours() {
     blocks("ycck", include_bytes!("images/ycck.jpg"), colours);
 }
 
+#[test]
+fn a_webp_of_each_kind_gives_its_pixels() {
+    let six = RGB.map(opaque);
+    let file = include_bytes!("images/lossless.webp");
+    gives("lossless", file, (3, 2), &six);
+    let clear: [[u8; 4]; 6] = std::array::from_fn(|at| {
+        let [red, green, blue] = RGB[at];
+        [red, green, blue, 50 * at as u8 + 5]
+    });
+    let file = include_bytes!("images/lossless-alpha.webp");
+    gives("lossless with alpha", file, (3, 2), &clear);
+    let colours = [[200, 30, 39], [30, 179, 61], [40, 50, 210], [219, 210, 29]];
+    blocks("lossy", include_bytes!("images/lossy.webp"), colours);
+    let found = shown(include_bytes!("images/lossy-alpha.webp"), 1, WIDE);
+    assert_eq!((found.width, found.height), (32, 8));
+    for (block, alpha) in [255, 128, 0, 60].into_iter().enumerate() {
+        let pixel = found.at(8 * block + 4, 4);
+        assert_eq!(pixel[3], alpha, "block {block}");
+        let colour = if alpha == 0 { [0; 3] } else { colours[block] };
+        let near = pixel.iter().zip(colour);
+        let mut near = near.map(|(&found, right)| found.abs_diff(right));
+        assert!(near.all(|off| off <= 3), "block {block}: {pixel:?}");
+    }
+}
+
+/// The frame is at (2, 2) of 6 by 4, on a background the file says is white.
+#[test]
+fn an_animated_webp_gives_its_first_frame_at_its_place_on_a_clear_background() {
+    let right = framed((2, 2), (6, 4));
+    let file = include_bytes!("images/offset.webp");
+    gives_seen("without the flag of alpha", file, (6, 4), &right);
+    let file = include_bytes!("images/offset-alpha.webp");
+    gives_seen("with it", file, (6, 4), &right);
+}
+
 /// A PNG of `width` by `height` pixels of red, green, blue and alpha.
 fn png_of((width, height): (u32, u32), pixels: &[[u8; 4]]) -> Vec<u8> {
     let mut file = Vec::new();
