@@ -72,7 +72,13 @@ impl ImageRoot {
 /// root, leads below the root, by its text alone; `None` when that is not
 /// below the root, or is no name of a file at all. `..` is applied to the
 /// text, as in an address.
-fn written(_os: Os, dir: &Path, name: &str) -> Option<PathBuf> {
+fn written(os: Os, dir: &Path, name: &str) -> Option<PathBuf> {
+    let windows = os == Os::Windows;
+    let name = match windows {
+        true => name.replace('\\', "/"),
+        false => name.to_owned(),
+    };
+    let name = name.as_str();
     let two_separators = name
         .bytes()
         .take(2)
@@ -102,10 +108,18 @@ fn written(_os: Os, dir: &Path, name: &str) -> Option<PathBuf> {
                     return None;
                 }
             }
-            name => below.push(name),
+            name if is_name(os, name) => below.push(name),
+            _ => return None,
         }
     }
     Some(below)
+}
+
+/// Whether `name`, one part of a path, is taken on `os` as it is written.
+/// Windows drops dots and spaces at its end, gives a device for some
+/// names, and a `:` names a stream of a file.
+fn is_name(os: Os, name: &str) -> bool {
+    os != Os::Windows || paths::is_literal(name) && !name.contains(':')
 }
 
 /// Whether `name` begins as an address does, `https:` or `file:`. A drive,
