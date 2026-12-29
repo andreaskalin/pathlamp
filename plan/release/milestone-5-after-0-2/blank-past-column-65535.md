@@ -14,11 +14,15 @@ so that its end is not blank.
 
 ## Acceptance criteria
 
-- [ ] A code block with one line of 1 MB, wrapping off, shows the right text at column
+- [x] A code block with one line of 1 MB, wrapping off, shows the right text at column
       65,535, just after it, in the middle and at the end; marks are on their text.
-- [ ] A table wider than that, with a frozen column, as well.
+- [x] A table wider than that, with a frozen column, as well.
 
 ## Execution notes
 
-* **Crates:** pathlamp-tui. **Split roles** (P100). After marks-of-a-chopped-long-line.
-* **Points:** 2. **Model:** sonnet (writer), opus (implementer).
+* **Crates:** pathlamp-tui. One implementer, test-first, and a fresh reviewer (P129: drawing, none of the risky parts). After marks-of-a-chopped-long-line.
+* **Points:** 2. **Model:** sonnet.
+
+## Verified
+
+Merged 2026-12-29 (732364e9d). Mended already by 990847c1 (2026-12-26, a line scrolled sideways is drawn from its first column shown). Eight guards at the drawn screen (`crates/pathlamp-tui/tests/far_column.rs`, 71a72e5a); on the code before that commit the five that look at the text fail. Full `ci`: 14,240 passed, 0 failed.

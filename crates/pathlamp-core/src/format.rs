@@ -19,8 +19,8 @@
 //! and no job helps there. Closing or reloading the document cancels
 //! its job, and a new revision starts a new one. A job that was cancelled
 //! or failed leaves nothing, and the next question starts another; a
-//! client that asks at every turn looks first whether it has
-//! [`ended`](Formats::ended).
+//! client that asks at every turn [looks](Formats::look) first, which
+//! starts none.
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
@@ -82,6 +82,17 @@ pub enum Format {
         /// The length in bytes of the document's longest line.
         longest: usize,
     },
+}
+
+/// What is known of a document's plan, asked without starting a job.
+#[derive(Debug, Clone)]
+pub enum Looked {
+    /// What was made of it, or [`Format::Pending`] with the running job.
+    Known(Format),
+    /// Its job was cancelled or failed.
+    Ended,
+    /// Nothing for this revision and `format.max_line`.
+    Unknown,
 }
 
 /// What was made for a document: for one revision, under one cap.
@@ -162,30 +173,40 @@ impl Formats {
         Self::make(registry, &document)
     }
 
-    /// Whether the job making the plan of the session's current document,
-    /// for its revision and the cap as they are now, has ended without
-    /// one. Starts nothing.
-    pub(crate) fn ended(registry: &mut Registry) -> bool {
+    /// What is known of the plan of the session's current document, for
+    /// its revision and the cap as they are now, from one look at the
+    /// jobs. Starts nothing.
+    pub(crate) fn look(registry: &mut Registry) -> Looked {
         let Some((path, revision)) = registry
             .state::<Open>()
             .and_then(Open::current)
             .map(|d| (d.path.clone(), d.revision))
         else {
-            return false;
+            return Looked::Unknown;
         };
         let max_line = max_line(registry);
         Self::with(registry, |formats, jobs| {
-            if !formats.running.contains_key(&path) {
-                return false;
+            if formats.running.contains_key(&path) {
+                jobs.collect();
             }
-            jobs.collect();
-            formats.made_for(&path, revision, max_line).is_none()
-                && formats.running.get(&path).is_some_and(|job| {
-                    job.is_for(revision, max_line)
-                        && jobs.table().state(job.number) != Some(State::Running)
-                })
+            if let Some(made) = formats.made_for(&path, revision, max_line) {
+                return Looked::Known(made);
+            }
+            match formats.running.get(&path) {
+                Some(job) if job.is_for(revision, max_line) => {
+                    if jobs.table().state(job.number) == Some(State::Running) {
+                        Looked::Known(Format::Pending {
+                            job: job.job.clone(),
+                            longest: job.longest,
+                        })
+                    } else {
+                        Looked::Ended
+                    }
+                }
+                _ => Looked::Unknown,
+            }
         })
-        .unwrap_or(false)
+        .unwrap_or(Looked::Unknown)
     }
 
     /// Runs `f` with the slot and the jobs, the slot taken out while it

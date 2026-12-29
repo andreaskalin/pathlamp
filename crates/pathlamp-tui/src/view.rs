@@ -466,6 +466,8 @@ pub(crate) struct DocView {
     /// The selection, if any ([`crate::selection`]); it ends when the
     /// view shows another document or revision.
     pub(crate) selection: Option<crate::selection::Selection>,
+    /// Where a drag that goes on was pressed.
+    pub(crate) press: Option<crate::mouse::Press>,
     /// How often a document was made as it is written; for tests.
     #[cfg(test)]
     pub(crate) made: usize,
@@ -988,6 +990,7 @@ impl DocView {
         self.identity = None;
         self.text = None;
         self.selection = None;
+        self.press = None;
         self.column = None;
         self.path = None;
         self.marks = None;
@@ -2255,17 +2258,22 @@ impl ViewState {
     /// [`Self::set_document_format`] for the end of the job that made
     /// the plan. After a reload the reader asked for nothing: the view
     /// stays on its place, the one it had before the reload unless the
-    /// reader has moved since.
+    /// reader has moved since. So does the selection.
     pub(crate) fn resume_document_format(
         &mut self,
         asked: bool,
         made: &pathlamp_core::Format,
     ) -> Result<(), Error> {
-        if !self.area.format_renewed {
-            return self.set_document_format(asked, made);
+        let free_end = self.area.free_end();
+        if self.area.format_renewed {
+            self.doc_rows()?;
+            self.lay_out_in_place(|view| view.area.choose_format(asked, made));
+        } else {
+            self.set_document_format(asked, made)?;
         }
-        self.doc_rows()?;
-        self.lay_out_in_place(|view| view.area.choose_format(asked, made));
+        if let Some(free_end) = free_end {
+            self.area.put_free_end(free_end, false);
+        }
         Ok(())
     }
 
@@ -2552,6 +2560,10 @@ pub fn follow(session: &mut Session) {
     let generated = current.as_ref().is_some_and(Current::is_generated);
     let mut searched_from = None;
     let mut began = None;
+    let mut free_end = None;
+    let marks = current
+        .as_ref()
+        .and_then(|c| crate::marks::wanted(session, Some(&c.path), Some(c.edition)));
     let view = view_state(session);
     view.shown = Some(generation);
     let mut told = view.reported;
@@ -2587,9 +2599,6 @@ pub fn follow(session: &mut Session) {
     if kind_is("help") && view.area.id() != current.as_ref().map(|c| c.id.as_str()) {
         view.put_aside();
     }
-    let marks = current
-        .as_ref()
-        .and_then(|c| view.change_marks.of(Some(&c.path), Some(c.edition)));
     // A move within the document the area shows, in the edition it
     // shows and with its change marks (a search as it is typed, `n`, a
     // mark): the layout and its height pass stay, and only the place
@@ -2703,6 +2712,7 @@ pub fn follow(session: &mut Session) {
                 // results wrapped.
                 shown.options.wrap_lines = is_results || (shown.wrap_default() && !is_directory);
                 shown.reset_format();
+                shown.press = None;
                 if let Some(Some(made)) = &started {
                     shown.renew_format(made);
                 }
@@ -2723,6 +2733,7 @@ pub fn follow(session: &mut Session) {
                 }
             } else if revised {
                 // The screen as the reader left it, before the layout goes.
+                free_end = parsed.then(|| shown.free_end()).flatten();
                 if !jumped {
                     // A motion in the same catch-up as the reload was made
                     // in the text the view shows still, and the session has
@@ -2809,6 +2820,7 @@ pub fn follow(session: &mut Session) {
                 // It has its places in the text, which is the same.
                 if !parsed {
                     shown.selection = None;
+                    shown.press = None;
                 }
                 placed = shown.column.is_some() && !jumped;
             } else {
@@ -3017,6 +3029,9 @@ pub fn follow(session: &mut Session) {
             let typing = moved.is_some_and(|moved| moved.typing);
             stayed |= !typing && view.active().hscroll != restored.unwrap_or(0);
         }
+    }
+    if let Some(free_end) = free_end {
+        view.active_mut().put_free_end(free_end, jumped);
     }
     if view.area.format_invalid != reason {
         view.take_back(reason);
@@ -3399,6 +3414,8 @@ fn render_body(view: &ViewState, size: Size) -> Screen {
                 marks,
                 line,
                 previous,
+                area.lines_of(layout)
+                    .and_then(|lines| lines.starting_on(index)),
             );
         }
         if gutter > mark_width {

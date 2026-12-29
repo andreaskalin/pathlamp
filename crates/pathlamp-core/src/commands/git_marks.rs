@@ -12,7 +12,7 @@
 //! (`pathlamp_git::marks`).
 //!
 //! **Who starts it.** [`sync`], a step of every turn: for each open
-//! file document (source, text or markdown) whose revision has no job
+//! file document (source, text, markdown or table) whose revision has no job
 //! yet, but only when the option `git.marks` is on and the file's work
 //! tree is one the reader asked git about in this session
 //! ([`AskedRoots`], P90). It compares and starts jobs, nothing more:
@@ -194,10 +194,10 @@ pub(crate) fn sync(registry: &mut Registry) {
 }
 
 /// The kinds of document a file's marks are drawn on.
-fn marked_kind(kind: DocumentKind) -> bool {
+pub(crate) fn marked_kind(kind: DocumentKind) -> bool {
     matches!(
         kind,
-        DocumentKind::Source | DocumentKind::Text | DocumentKind::Markdown
+        DocumentKind::Source | DocumentKind::Text | DocumentKind::Markdown | DocumentKind::Table
     )
 }
 

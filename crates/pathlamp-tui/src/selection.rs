@@ -25,7 +25,9 @@
 //!   `[start of the cluster at the lower end, end of the cluster at the
 //!   higher end)`. A cluster is a grapheme cluster, so a range never
 //!   splits a character, an emoji sequence or a combining mark from its
-//!   base.
+//!   base. Nor what is written for one character of the text shown: the
+//!   end is after both quotes of a doubled one, after all of an entity
+//!   ([`DocView::chars_between`]).
 //! * **Line mode** covers whole rows as drawn (`docs/decisions.md`,
 //!   P48), from the row that shows one end to the row that shows the
 //!   other ([`DocView::row_source`]): a row's first character to its
@@ -113,6 +115,13 @@ pub(crate) struct Source {
     empty: OnceCell<Vec<usize>>,
     /// The long gap between two texts of a table row that was read last.
     pub(crate) gap: RefCell<Option<LongGap>>,
+}
+
+/// Whether `written`, which the layout shows as one thing, writes one
+/// character: a doubled quote of a delimited file, an entity of markdown.
+/// A fence, a picture and a drawing are shown as one thing too, and are not.
+fn writes_one_character(written: &str) -> bool {
+    written == "\"\"" || written.starts_with('&') && written.ends_with(';')
 }
 
 impl Source {
@@ -353,7 +362,10 @@ pub(crate) enum Mode {
 /// has it beside the offset, since a step from a spacer onto the first
 /// character of the line it stands for moves the cursor and not the
 /// offset. `made_in` is the record it was made in
-/// ([`DocView::record_shown`]), `None` outside the record view.
+/// ([`DocView::record_shown`]), `None` outside the record view. `kept` is
+/// what a selection by rows covered in the layout before this one, while
+/// its free end is where it was put ([`DocView::put_free_end`]): the rows
+/// are others now.
 #[derive(Debug, Clone)]
 pub(crate) struct Selection {
     mode: Mode,
@@ -363,6 +375,7 @@ pub(crate) struct Selection {
     free_spacer: bool,
     parked: (usize, bool),
     made_in: Option<(String, usize)>,
+    kept: Option<Range<usize>>,
 }
 
 impl Selection {
@@ -371,6 +384,16 @@ impl Selection {
     pub(crate) fn made_in(&self) -> Option<&(String, usize)> {
         self.made_in.as_ref()
     }
+}
+
+/// Where the free end of a selection was in a layout, and the cursor.
+pub(crate) struct FreeEnd {
+    free: (usize, bool),
+    /// The cursor as an end of a selection, and its source line.
+    cursor: Option<(usize, bool)>,
+    line: Option<usize>,
+    /// What is selected by rows.
+    rows: Option<Range<usize>>,
 }
 
 impl DocView {
@@ -443,6 +466,34 @@ impl DocView {
         found.unwrap_or_else(|| source.line_around(offset))
     }
 
+    /// The characters from the one at the lower of two offsets to the one
+    /// at the higher, both included, the higher one to its end as it is
+    /// written ([`DocView::written_end`]): what a selection by characters
+    /// covers.
+    pub(crate) fn chars_between(&self, source: &Source, a: usize, b: usize) -> Range<usize> {
+        let range = source.between(a, b);
+        range.start..range.end.max(self.written_end(a.max(b)))
+    }
+
+    /// Where what is written for the character at `offset` ends, when the
+    /// layout shows that as one thing and it is one character written with
+    /// several ([`writes_one_character`]). `offset` itself when not.
+    fn written_end(&self, offset: usize) -> usize {
+        let written = |layout: &Layout, _| {
+            let cell = layout.map.to_cell(offset)?;
+            let mut units = layout.map.sources(cell.line, cell.col..cell.col + 1);
+            let unit = units.next()?;
+            let text = self.text.as_ref()?.text().get(unit.clone())?;
+            (unit.contains(&offset) && writes_one_character(text)).then_some(unit.end)
+        };
+        let found = if self.holds_offset(offset) {
+            written(&self.layout, self.window.clone())
+        } else {
+            self.aside(offset, written).flatten()
+        };
+        found.unwrap_or(offset)
+    }
+
     /// What the row an end of a selection by rows is on contributes: the
     /// empty range at `offset` for a spacer, which shows no source, else
     /// the source of the row that shows it ([`DocView::row_around`]).
@@ -486,11 +537,15 @@ impl DocView {
         selection: &Selection,
         (free, free_spacer): (usize, bool),
     ) -> Range<usize> {
+        let is_put = (free, free_spacer) == (selection.free, selection.free_spacer);
+        if let Some(kept) = selection.kept.as_ref().filter(|_| is_put) {
+            return kept.clone();
+        }
         match selection.mode {
-            Mode::Char => source.between(selection.anchor, free),
+            Mode::Char => self.chars_between(source, selection.anchor, free),
             Mode::Line if self.record_view().is_some() => self
                 .record_rows(source, selection.anchor, free)
-                .unwrap_or_else(|| source.between(selection.anchor, free)),
+                .unwrap_or_else(|| self.chars_between(source, selection.anchor, free)),
             Mode::Line => {
                 let (a, b) = (
                     self.contribution(source, selection.anchor, selection.anchor_spacer),
@@ -515,7 +570,7 @@ impl DocView {
         let (a, b) = (line_of(a)?, line_of(b)?);
         let start = value_places(layout, a.min(b)).next()?.offset;
         let last = value_places(layout, a.max(b)).last()?.offset;
-        Some(start..source.cluster(last).end)
+        Some(start..source.cluster(last).end.max(self.written_end(last)))
     }
 
     /// `low..high` narrowed to the record's values it covers, from the
@@ -578,6 +633,43 @@ impl DocView {
         match self.end() {
             Some(end) if end != selection.parked => end,
             _ => (selection.free, selection.free_spacer),
+        }
+    }
+
+    /// The free end of the selection, to be put in another layout of the same
+    /// text that is no motion of the reader ([`DocView::put_free_end`]).
+    /// Taken before that is made. `None` without a selection.
+    pub(crate) fn free_end(&self) -> Option<FreeEnd> {
+        let selection = self.selection.as_ref()?;
+        let by_rows = self.text.as_ref().filter(|_| selection.mode == Mode::Line);
+        Some(FreeEnd {
+            rows: by_rows.map(|text| self.between_ends(text, selection, self.free(selection))),
+            free: self.free(selection),
+            cursor: self.end(),
+            line: self.cursor_source_line(),
+        })
+    }
+
+    /// Puts the free end of the selection where it was, though the cursor's
+    /// row may begin with another character now; the next motion moves it.
+    /// One was made meanwhile when the reader `jumped` to another place: it
+    /// is there. A drag that goes on keeps the character pressed.
+    pub(crate) fn put_free_end(&mut self, was: FreeEnd, jumped: bool) {
+        if let Some(press) = &mut self.press {
+            press.kept = true;
+        }
+        let Some(end) = self.end() else { return };
+        let there = if self.column.is_some() {
+            was.cursor == Some(end)
+        } else {
+            was.line == self.cursor_source_line()
+        };
+        if let Some(selection) = &mut self.selection {
+            let moved = jumped && !there;
+            let free = if moved { end } else { was.free };
+            (selection.free, selection.free_spacer) = free;
+            selection.kept = was.rows.filter(|_| !moved);
+            selection.parked = end;
         }
     }
 
@@ -1005,6 +1097,7 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
                 free_spacer,
                 parked: area.end().unwrap_or((free, free_spacer)),
                 made_in,
+                kept: None,
             });
             Ok::<_, Error>(Empty {})
         },
@@ -1039,6 +1132,7 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
                 free,
                 free_spacer: false,
                 parked,
+                kept: None,
                 ..selection
             };
             let source = area.text.as_ref().expect("shown checked");
@@ -1085,6 +1179,7 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
                 free_spacer: false,
                 parked: area.end().unwrap_or((0, false)),
                 made_in: area.record_shown(),
+                kept: None,
             };
             area.selection = Some(selection);
             Ok(Empty {})

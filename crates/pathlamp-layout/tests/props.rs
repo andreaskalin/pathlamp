@@ -238,6 +238,14 @@ fn sanitised_plain_text(spans: &[Span], join: bool) -> String {
         .map(|s| match s.kind {
             SpanKind::Break if join && s.is_soft_break() => " ".to_string(),
             SpanKind::Break => "\n".to_string(),
+            SpanKind::Image => {
+                let alt = sanitised_plain_text(&s.children, join);
+                if alt.is_empty() {
+                    "[image]".to_string()
+                } else {
+                    format!("[image: {alt}]")
+                }
+            }
             _ if s.children.is_empty() => sanitise(&s.text).replace("\r\n", "\n"),
             _ => sanitised_plain_text(&s.children, join),
         })
@@ -379,6 +387,15 @@ fn runs_are_sanitised(l: &Layout) -> Result<(), TestCaseError> {
     Ok(())
 }
 
+/// The class of the run that has column `col` of `line`.
+fn class_at(line: &pathlamp_layout::Line, col: usize) -> Option<&str> {
+    let mut end = 0;
+    line.runs.iter().find_map(|run| {
+        end += pathlamp_text::width_of(&run.text, Default::default());
+        (col < end).then_some(run.class.as_str())
+    })
+}
+
 /// Every cell maps to a source offset inside its line's block, and back
 /// to a cell that maps to the same offset. When `strict`, that cell is
 /// the first cell of the same unit: on the same line, at or before it,
@@ -398,6 +415,12 @@ fn cells_round_trip(d: &Document, l: &Layout, strict: bool) -> Result<(), TestCa
                 if o.is_none() {
                     continue;
                 }
+            }
+            // What is added round an image's alt text is no source.
+            if o.is_none()
+                && class_at(line, col).is_some_and(|c| c.split('.').next_back() == Some("image"))
+            {
+                continue;
             }
             prop_assert!(o.is_some(), "cell {:?} maps nowhere", at);
             let o = o.unwrap();

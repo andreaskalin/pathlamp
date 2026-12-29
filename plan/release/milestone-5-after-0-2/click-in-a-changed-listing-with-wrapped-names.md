@@ -17,10 +17,14 @@ so that a second click is on the same entry.
 
 ## Acceptance criteria
 
-- [ ] An entry of one row and of several, added or removed, above the top, and between the top and the entry clicked: the entry clicked is selected and on the row clicked, and a second click selects it again.
-- [ ] Without a change of the listing everything is as before (the tests `pane_click_listing*` in `crates/pathlamp-tui/tests`).
+- [x] An entry of one row and of several, added or removed, above the top, and between the top and the entry clicked: the entry clicked is selected and on the row clicked, and a second click selects it again.
+- [x] Without a change of the listing everything is as before (the tests `pane_click_listing*` in `crates/pathlamp-tui/tests`).
 
 ## Execution notes
 
 * **Crates:** pathlamp-tui. **Split roles** (P100).
 * **Points:** 1. **Model:** sonnet (well specified; no criterion for opus).
+
+## Verified
+
+Merged 2026-12-29 (0071fee2a). Red proven: 528e51cf (3 tests), 94fa782c (1). The top of the pane is found by rows, with the rows of the entry above the one clicked (`back_to_place` in `crates/pathlamp-tui/src/mouse.rs`). Random clicks: 7,189 by the implementer (the old code fails in 95), some 2,000 cases by a fresh review with folders, sideways scroll and listings of up to 12,000 files: no fault. Full `ci`: 14,126 passed, 0 failed.

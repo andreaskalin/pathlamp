@@ -395,3 +395,191 @@ fn after_a_reload_the_old_revision_s_marks_are_never_drawn() {
     assert!(has(&rows, "  bravo"), "{rows:#?}");
     assert_eq!(marked(&rows), ["~ DELTA"], "{rows:#?}");
 }
+
+// A record of several source lines: the mark of a line is on the row that
+// shows its start.
+
+/// A record whose quoted field has the lines `L00` to `L11` and `end`, each
+/// begun by a word of its own.
+fn record_text(lines: &[String]) -> String {
+    format!("k,wide\na,first\nb,\"{}\"\nz,last\n", lines.join("\n"))
+}
+
+fn record_lines() -> Vec<String> {
+    let line = |i| format!("L{i:02} aaaa bbbb cccc dddd");
+    (0..12).map(line).chain(["end".to_owned()]).collect()
+}
+
+/// The record with `L00`, `L04` and the last line changed, `NEW` added after
+/// `L02` and `L08` removed (marked on `L09`): the word each mark is for.
+fn changed_record() -> (String, [(&'static str, char); 5]) {
+    let mut lines = record_lines();
+    lines[0] = lines[0].replace("aaaa", "AAAA");
+    lines[4] = lines[4].replace("aaaa", "AAAA");
+    lines[12] = "END".to_owned();
+    lines.remove(8);
+    lines.insert(3, "NEW aaaa bbbb cccc dddd".to_owned());
+    let marks = [
+        ("L00", '~'),
+        ("NEW", '+'),
+        ("L04", '~'),
+        ("L09", '-'),
+        ("END", '~'),
+    ];
+    (record_text(&lines), marks)
+}
+
+/// Each row with a word of `marks` has its mark, every other row a blank.
+/// The words seen.
+#[track_caller]
+fn assert_marked_by_word(rows: &[String], marks: &[(&str, char)]) -> usize {
+    // The status line and the breadcrumbs are no rows of the document.
+    let document = &rows[1..rows.len() - 1];
+    let mut seen = 0;
+    for row in document {
+        let here: Vec<_> = marks
+            .iter()
+            .filter(|(word, _)| row.contains(word))
+            .collect();
+        seen += here.len();
+        // Of a row with two, the strongest: changed, added, removed.
+        let strongest = ['~', '+', '-']
+            .into_iter()
+            .find(|kind| here.iter().any(|(_, k)| k == kind))
+            .unwrap_or(' ');
+        assert_eq!(
+            row.chars().next().unwrap_or(' '),
+            strongest,
+            "{row:?} in {rows:#?}"
+        );
+    }
+    seen
+}
+
+fn record_viewer(name: &str, size: Size) -> (Repo, Viewer, [(&'static str, char); 5]) {
+    let (changed, marks) = changed_record();
+    let repo = repo_with(name, "f.csv", &record_text(&record_lines()), &changed);
+    let file = repo.path("f.csv");
+    let mut viewer = Viewer::new(&file, size);
+    viewer.ask_and_show(&file);
+    (repo, viewer, marks)
+}
+
+const TALL: Size = Size {
+    width: 30,
+    height: 40,
+};
+
+#[test]
+fn the_marks_of_a_wrapped_record_are_on_the_rows_that_show_their_lines() {
+    let (_repo, mut viewer, marks) = record_viewer("tui-marks-record-wrap", TALL);
+    viewer.ok("view.wrap", json!({"enabled": true}));
+    for width in [30, 44, 23, 70] {
+        viewer.ok("view.resize", json!({"width": width, "height": 40}));
+        let rows = viewer.screen();
+        assert_eq!(assert_marked_by_word(&rows, &marks), 5, "{rows:#?}");
+    }
+}
+
+#[test]
+fn a_record_partly_above_the_screen_has_its_marks_on_the_same_rows() {
+    let size = Size {
+        width: 30,
+        height: 8,
+    };
+    let (_repo, mut viewer, marks) = record_viewer("tui-marks-record-above", size);
+    viewer.ok("view.wrap", json!({"enabled": true}));
+    let mut seen = std::collections::BTreeSet::<(&str, char)>::new();
+    for _ in 0..30 {
+        let rows = viewer.screen();
+        assert_marked_by_word(&rows, &marks);
+        seen.extend(
+            marks
+                .iter()
+                .filter(|(word, _)| rows.iter().any(|r| r.contains(word))),
+        );
+        viewer.ok("view.scroll", json!({"unit": "line", "count": 1}));
+    }
+    assert_eq!(seen.len(), 5, "{seen:?}");
+}
+
+#[test]
+fn going_to_a_changed_line_of_a_record_goes_to_the_row_with_the_mark() {
+    let (_repo, mut viewer, marks) = record_viewer("tui-marks-record-goto", TALL);
+    viewer.ok("view.wrap", json!({"enabled": true}));
+    let (changed, _) = changed_record();
+    let line_of = |word: &str| {
+        let at = changed.find(word).unwrap();
+        changed[..at].matches('\n').count() + 1
+    };
+    let forwards: Vec<_> = marks.to_vec();
+    let backwards: Vec<_> = marks.iter().rev().copied().collect();
+    for (word, kind) in forwards.into_iter().chain(backwards) {
+        viewer.ok(
+            "view.goto",
+            json!({"target": "line", "value": line_of(word)}),
+        );
+        let index = viewer.ok("view.cursor", json!({}))["index"]
+            .as_u64()
+            .unwrap();
+        let top = viewer.ok("view.info", json!({}))["top"].as_u64().unwrap();
+        let rows = viewer.screen();
+        let row = &rows[usize::try_from(index - top).unwrap() + 1];
+        assert!(row.contains(word), "{word}: {row:?} in {rows:#?}");
+        assert!(row.starts_with(kind), "{word}: {row:?} in {rows:#?}");
+    }
+}
+
+#[test]
+fn a_record_that_is_not_wrapped_has_the_strongest_of_its_marks() {
+    let (_repo, mut viewer, _) = record_viewer("tui-marks-record-chopped", TALL);
+    let rows = viewer.screen();
+    assert_eq!(marked(&rows).len(), 1, "{rows:#?}");
+    assert!(marked(&rows)[0].starts_with("~  b "), "{rows:#?}");
+}
+
+// The header row and the ends of a table.
+
+/// The marked rows of `file` as `changed`, committed as `committed`.
+fn marked_table(name: &str, file: &str, committed: &str, changed: &str) -> Vec<String> {
+    let repo = repo_with(name, file, committed, changed);
+    let path = repo.path(file);
+    let mut viewer = Viewer::new(&path, SIZE);
+    viewer.ask_and_show(&path);
+    let rows = viewer.screen();
+    marked(&rows)
+        .iter()
+        .map(|row| row.split_whitespace().collect::<Vec<_>>().join(" "))
+        .collect()
+}
+
+const TABLE: &str = "key,value\nann,one\nbob,two\ncid,three\n";
+
+#[test]
+fn a_changed_header_row_of_a_table_has_its_mark() {
+    let changed = TABLE.replace("value", "worth");
+    let rows = marked_table("tui-marks-table-header", "t.csv", TABLE, &changed);
+    assert_eq!(rows, ["~ key │ worth"]);
+}
+
+#[test]
+fn a_tsv_table_has_its_mark() {
+    let committed = TABLE.replace(',', "\t");
+    let changed = committed.replace("two", "TWO");
+    let rows = marked_table("tui-marks-table-tsv", "t.tsv", &committed, &changed);
+    assert_eq!(rows, ["~ bob │ TWO"]);
+}
+
+#[test]
+fn a_deleted_first_record_marks_the_row_after_it() {
+    let changed = TABLE.replace("ann,one\n", "");
+    let rows = marked_table("tui-marks-table-first", "t.csv", TABLE, &changed);
+    assert_eq!(rows, ["- bob │ two"]);
+}
+
+#[test]
+fn a_deleted_last_record_marks_the_last_row() {
+    let changed = TABLE.replace("cid,three\n", "");
+    let rows = marked_table("tui-marks-table-last", "t.csv", TABLE, &changed);
+    assert_eq!(rows, ["- bob │ two"]);
+}

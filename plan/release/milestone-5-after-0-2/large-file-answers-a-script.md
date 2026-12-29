@@ -7,7 +7,16 @@ so that what I ask next is about the parsed document, as today.
 ## Refinement
 
 * **Split 2026-12-28 from large-file-parsed-beside-the-loop**, whose design says how: the connection's thread waits, as for `job.wait` (`crates/pathlamp-rpc/src/wait.rs`; P19, P20).
-* To settle at the adjustment: a batch of requests on one connection (they are answered in order, so the next waits too); what a script gets that opens a file and goes away; the time limit of `ctl`; a failed parse (the plain document, with `complete: false`, or an error).
+* **Adjusted 2026-12-29 (orchestrator), against `rel5-large-file`:**
+  * **Where:** `serve` in `crates/pathlamp-rpc/src/lib.rs`, on the connection's thread; the loop and the core's commands stay as they are. A single request `doc.open`, or `nav.goto`, is delivered as today. When its answer says that a job reads the file (`doc.open`: `complete` false and `job`; `nav.goto`: asked with `doc.info` of the location's path), the thread waits for that job as `job.wait` does, without a time limit, and answers then. This holds for a file opened before that is still read, too.
+  * **The answer** of `doc.open` is made anew from `doc.info` once the job has ended (without `unwatched`, which `doc.open` does not have); that of `nav.goto` is the location as it was, for its place is the same.
+  * **Order:** the next request on the same connection waits, as after `job.wait`; so do the lines of `ctl --batch`. A notification (no `id`) waits too, unanswered, so that what follows it finds the document parsed. Other connections and the keys go on.
+  * **An array of requests** is carried out in one turn of the loop, as today: a large file is answered there at once, with `complete` false and `job`, as `job.wait` is not waited for in one either. Documented.
+  * **The script goes away:** the viewer keeps the file and the job goes on.
+  * **The job fails:** the document's info as it is, kind `text`, with `parse_failed` true (new: `doc.info` says it of such a file too). **Cancelled by `job.cancel`:** the info as it is, without `parse_failed`. **Reloaded meanwhile** (parsed at once): the info of the new document. **Closed meanwhile:** 1005 `job.cancelled`, the job's error.
+  * **`doc.reload`** parses at once until large-file-read-again, so nothing is waited for.
+  * **The viewer stops:** not answered, as `job.wait`. `ctl` has no time limit, and gets none.
+  * A script that asks about a file which the reader has opened, and which is still read, gets the text's answer with `complete` false, as any client does; the scripting guide says how to wait (`doc.info`, then `job.wait`).
 
 ## Acceptance criteria
 

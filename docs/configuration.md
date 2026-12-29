@@ -3030,13 +3030,15 @@ of a context line is plain in the built-in themes, so its syntax
 colours show as in a source file; a removed line's code is red and has
 no syntax colours.
 
-**Change marks.** While you read a file normally, a column before the
-line numbers (or before the text, with a space, when there are none)
-marks what changed since the last commit: `+` an added line, `~` a
-changed one, `-` where lines were removed (on the line after them, or
-the last line when they were at the end). In a markdown document a row
-is marked by the source lines that begin on it, a change beating an
-addition beating a removal. The marks are drawn in `diff.added.marker`,
+**Change marks.** While you read a file normally (source, text,
+markdown, or a CSV or TSV table), a column before the line numbers (or
+before the text, with a space, when there are none) marks what changed
+since the last commit: `+` an added line, `~` a changed one, `-` where
+lines were removed (on the line after them, or the last line when they
+were at the end). In a markdown document or a table a row is marked by
+the source lines that begin on it, a change beating an addition beating
+a removal; in a record of several lines the mark of a line is on the row
+that shows its start. The marks are drawn in `diff.added.marker`,
 `diff.changed.marker` (yellow in `dark`, blue in `light`) and
 `diff.removed.marker`. A file with nothing to mark has no column, and
 neither has a diff, blame or results document. The marks come from a

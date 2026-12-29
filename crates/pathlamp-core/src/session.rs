@@ -26,7 +26,7 @@ use crate::commands::{
 use crate::config_files::{ConfigIssue, ConfigLoad};
 use crate::data_outline::DataOutlines;
 use crate::draw::{Drawings, Wanted};
-use crate::format::{Format, Formats};
+use crate::format::{Format, Formats, Looked};
 use crate::highlight;
 use crate::index::Indexing;
 use crate::jobs::{self, Handle, Jobs, State};
@@ -462,6 +462,21 @@ impl Session {
         self.open().edition_of(path)
     }
 
+    /// The edition of the open document at `path` before this one, when its
+    /// change marks are those of this one: the document of a large file that
+    /// has been parsed has the text it had. `None` for any other, and for a
+    /// kind that has no marks. Not part of the command API.
+    #[doc(hidden)]
+    pub fn edition_marked_alike(&self, path: &str) -> Option<Edition> {
+        let mut edition = self.edition_of(path)?;
+        let marked = commands::marked_kind(self.open().get(path)?.kind);
+        if !marked || !crate::was_exchanged(&self.registry, path, edition.revision) {
+            return None;
+        }
+        edition.revision -= 1;
+        Some(edition)
+    }
+
     /// The current document as formatted data (`view.format`): made
     /// once for its revision, and again after a reload; [`Format::Pending`]
     /// while a large document's job runs. [`Format::NotData`] when no
@@ -470,12 +485,12 @@ impl Session {
         Formats::make_current(&mut self.registry)
     }
 
-    /// Whether the job that [`Session::format`] started for the current
-    /// document was cancelled or failed, and the text and
-    /// `format.max_line` are as they were: asked again, `format` starts
-    /// another. For a client that is not to try again by itself.
-    pub fn format_ended(&mut self) -> bool {
-        Formats::ended(&mut self.registry)
+    /// What is known of the current document's plan, without starting a
+    /// job: after one that [`Session::format`] started was cancelled or
+    /// failed, `format` asked again starts another. For a client that is
+    /// not to try again by itself.
+    pub fn look_at_format(&mut self) -> Looked {
+        Formats::look(&mut self.registry)
     }
 
     /// The drawings there are of the diagrams and the formulas of

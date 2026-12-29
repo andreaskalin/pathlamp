@@ -34,6 +34,7 @@ of date; regenerate it with `XTASK_BLESS=1 cargo xtask third-party`.
 | bstr | 1.13.1 | MIT OR Apache-2.0 |
 | by_address | 1.2.1 | MIT OR Apache-2.0 |
 | bytemuck | 1.25.2 | Zlib OR Apache-2.0 OR MIT |
+| byteorder-lite | 0.1.0 | Unlicense OR MIT |
 | caseless | 0.2.2 | MIT |
 | castaway | 0.2.4 | MIT |
 | cc | 1.10.0 | MIT OR Apache-2.0 |
@@ -88,6 +89,7 @@ of date; regenerate it with `XTASK_BLESS=1 cargo xtask third-party`.
 | fnv | 1.0.7 | Apache-2.0 / MIT |
 | foldhash | 0.2.0 | Zlib |
 | getrandom | 0.3.4 | MIT OR Apache-2.0 |
+| gif | 0.14.2 | MIT OR Apache-2.0 |
 | globset | 0.4.20 | Unlicense OR MIT |
 | hashbrown | 0.16.1 | MIT OR Apache-2.0 |
 | hashbrown | 0.17.1 | MIT OR Apache-2.0 |
@@ -95,6 +97,7 @@ of date; regenerate it with `XTASK_BLESS=1 cargo xtask third-party`.
 | heck | 0.5.0 | MIT OR Apache-2.0 |
 | ident_case | 1.0.1 | MIT/Apache-2.0 |
 | ignore | 0.4.33 | Unlicense OR MIT |
+| image-webp | 0.2.5 | MIT OR Apache-2.0 |
 | imagesize | 0.15.0 | MIT |
 | indexmap | 2.14.2 | Apache-2.0 OR MIT |
 | indoc | 2.0.7 | MIT OR Apache-2.0 |
@@ -150,6 +153,7 @@ of date; regenerate it with `XTASK_BLESS=1 cargo xtask third-party`.
 | ppv-lite86 | 0.2.21 | MIT OR Apache-2.0 |
 | proc-macro2 | 1.0.107 | MIT OR Apache-2.0 |
 | proptest | 1.11.0 | MIT OR Apache-2.0 |
+| quick-error | 2.0.1 | MIT/Apache-2.0 |
 | quote | 1.0.47 | MIT OR Apache-2.0 |
 | r-efi | 5.3.0 | MIT OR Apache-2.0 OR LGPL-2.1-or-later |
 | rand | 0.9.5 | MIT OR Apache-2.0 |
@@ -252,6 +256,7 @@ of date; regenerate it with `XTASK_BLESS=1 cargo xtask third-party`.
 | walkdir | 2.5.0 | Unlicense/MIT |
 | wasi | 0.11.1+wasi-snapshot-preview1 | Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT |
 | wasip2 | 1.0.4+wasi-0.2.12 | Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT |
+| weezl | 0.1.12 | MIT OR Apache-2.0 |
 | winapi | 0.3.9 | MIT/Apache-2.0 |
 | winapi-i686-pc-windows-gnu | 0.4.0 | MIT/Apache-2.0 |
 | winapi-util | 0.1.11 | Unlicense OR MIT |
@@ -266,6 +271,8 @@ of date; regenerate it with `XTASK_BLESS=1 cargo xtask third-party`.
 | zerocopy-derive | 0.8.59 | BSD-2-Clause OR Apache-2.0 OR MIT |
 | zlib-rs | 0.6.8 | Zlib |
 | zmij | 1.0.23 | MIT |
+| zune-core | 0.5.6 | MIT OR Apache-2.0 OR Zlib |
+| zune-jpeg | 0.5.18 | MIT OR Apache-2.0 OR Zlib |
 
 ## Syntax definitions embedded by two-face
 

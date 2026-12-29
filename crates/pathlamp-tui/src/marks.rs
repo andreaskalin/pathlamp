@@ -16,7 +16,9 @@
 //! The area draws a mark column only while it shows a document whose
 //! edition has marks, and the option `git.marks` is on: a new text has
 //! none until its own job has finished, so the marks of another one are
-//! never drawn. The column is one cell before the line numbers, or
+//! never drawn. (The parsed document of a large file has the text that was
+//! shown before it, and so its marks, until its own come: [`wanted`].) The
+//! column is one cell before the line numbers, or
 //! the cell and a space when there are none; a row is marked by the
 //! source lines that begin on it, `changed` beating `added` beating
 //! `removed`, so a continuation row of a wrapped line is blank. Changing
@@ -219,13 +221,34 @@ pub(crate) fn refresh(session: &mut Session) {
         let edition = path.and_then(|path| session.edition_of(path));
         view_of(session).change_marks.take(&event.data, edition);
     }
+    let area = view_of(session).area();
+    let (path, edition) = (area.path.clone(), area.edition());
+    let wanted = wanted(session, path.as_deref(), edition);
     let view = view_of(session);
     let area = view.area();
-    let wanted = view.change_marks.of(area.path.as_deref(), area.edition());
     if wanted == area.marks || area.hints.is_some() {
         return;
     }
     view.set_area_marks(wanted);
+}
+
+/// The marks to draw for the document `path` in `edition` ([`Marks::of`]):
+/// its own, or while those have not come the ones of the same text in the
+/// edition before it, or after.
+pub(crate) fn wanted(
+    session: &mut Session,
+    path: Option<&str>,
+    edition: Option<Edition>,
+) -> Option<FileMarks> {
+    let (path, edition) = (path?, edition?);
+    let alike = session.edition_marked_alike(path);
+    let alike = alike.zip(session.edition_of(path));
+    let alike = alike.filter(|(before, now)| edition == *before || edition == *now);
+    let alike = alike.map(|(before, now)| if edition == now { before } else { now });
+    let marks = &view_of(session).change_marks;
+    let of = |edition| marks.of(Some(path), Some(edition));
+    let found = of(edition).or_else(|| of(alike?))?;
+    Some(FileMarks { edition, ..found })
 }
 
 /// The columns the mark column takes: one cell before the line
@@ -235,8 +258,11 @@ pub(crate) fn width(numbered: bool) -> usize {
 }
 
 /// Draws the mark of row `y` at column `x`: the strongest kind of the
-/// source lines that begin on `line` (those `previous` does not show),
-/// else nothing.
+/// source lines that begin on `line`, else nothing. Those are `starting`,
+/// where the row is one of a record ([`Lines::starting_on`]), and else what
+/// `line` shows and `previous` does not.
+///
+/// [`Lines::starting_on`]: crate::line_source::Lines::starting_on
 pub(crate) fn draw(
     buffer: &mut Buffer,
     theme: &Theme,
@@ -244,12 +270,14 @@ pub(crate) fn draw(
     marks: &FileMarks,
     line: &Line,
     previous: Option<&Line>,
+    starting: Option<Vec<(usize, usize)>>,
 ) {
-    let (first, last) = begins(line, previous);
-    if first > last {
-        return;
-    }
-    if let Some(kind) = marks.strongest(first, last) {
+    let starting = starting.unwrap_or_else(|| vec![begins(line, previous)]);
+    let kinds = starting
+        .into_iter()
+        .filter(|(first, last)| first <= last)
+        .filter_map(|(first, last)| marks.strongest(first, last));
+    if let Some(kind) = kinds.max() {
         let style = cell_style(&theme.resolve(kind.class()));
         buffer.set_stringn(x, y, kind.glyph(), 1, style);
     }
@@ -284,6 +312,9 @@ fn view_of(session: &mut Session) -> &mut ViewState {
         .state_mut::<ViewState>()
         .expect("the session has the view extension (pathlamp_tui::register)")
 }
+
+#[cfg(test)]
+mod record_tests;
 
 #[cfg(test)]
 mod tests {
