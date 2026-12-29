@@ -3314,7 +3314,10 @@ fn render_body(view: &ViewState, size: Size) -> Screen {
             if text.is_empty() && first < cols.start && col <= cols.start {
                 continue;
             }
-            let mut style = view.theme.resolve_run(&run.class, run.link.is_some());
+            // The room of an image is of a link that nothing on the screen says:
+            // it is no text, and a terminal would mark the cells of its own.
+            let is_link = run.link.is_some() && line.picture.is_none();
+            let mut style = view.theme.resolve_run(&run.class, is_link);
             if let Some(span) = &run.style {
                 style = crate::style::with_span_style(style, span);
             }
@@ -3347,7 +3350,8 @@ fn render_body(view: &ViewState, size: Size) -> Screen {
                     }
                 }
             }
-            if let Some(uri) = run.link.as_ref().and_then(|id| area.uri_of(line, id)) {
+            let link = run.link.as_ref().filter(|_| is_link);
+            if let Some(uri) = link.and_then(|id| area.uri_of(line, id)) {
                 target.link(start, y, end - start, &uri);
             }
             rooms.mark(&mut target.buffer, origin, y, start..end);

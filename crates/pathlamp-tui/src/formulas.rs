@@ -67,6 +67,8 @@ pub(crate) struct Formulas {
     terminal: Option<Terminal>,
     /// What the session makes them for, as it was told last.
     told: Option<PictureLook>,
+    /// The height it was told that images are shown in; `None` for no images.
+    rows: Option<u16>,
     /// The pictures of the formulas on the screen or near it.
     kept: HashMap<DrawnId, Kept>,
     given: Option<Given>,
@@ -223,18 +225,24 @@ impl ViewState {
     }
 }
 
-/// Tells the session what pictures are to be made for, before it is asked for
-/// drawings. Of another ink or size of a cell than before, or of none, no
+/// Tells the session what pictures are to be made for, and how high the area is
+/// that shows images, before it is asked for drawings. Of another ink or size of a cell than before, or of none, no
 /// picture made before is shown.
 pub(crate) fn tell(session: &mut Session) {
     let view = view_state(session);
     let look = view.picture_look();
-    if view.formulas.told == look {
-        return;
+    let rows = look.and(view.doc_rows().ok());
+    let rows = rows.map(|rows| u16::try_from(rows).unwrap_or(u16::MAX));
+    let is_as_told = (view.formulas.told == look, view.formulas.rows == rows);
+    if !is_as_told.0 {
+        view.formulas.told = look;
+        view.formulas.kept.clear();
+        session.show_pictures(look);
     }
-    view.formulas.told = look;
-    view.formulas.kept.clear();
-    session.show_pictures(look);
+    if !is_as_told.1 {
+        view_state(session).formulas.rows = rows;
+        session.show_images(rows);
+    }
 }
 
 /// Takes the pictures for the next frame. The session is asked for those on
