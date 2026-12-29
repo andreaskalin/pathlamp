@@ -22,5 +22,5 @@ so that I see it where it is.
 
 ## Execution notes
 
-* **Crates:** pathlamp-tui. **Split roles** (P100). After further-rows-of-a-record.
-* **Points:** 1. **Model:** sonnet (writer), sonnet (implementer).
+* **Crates:** pathlamp-tui. One implementer, test-first, and a fresh reviewer (P129). After further-rows-of-a-record.
+* **Points:** 1. **Model:** sonnet.
