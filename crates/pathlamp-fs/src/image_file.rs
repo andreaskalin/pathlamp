@@ -22,12 +22,17 @@ pub struct ImageFile {
 }
 
 /// Where the images of one document may be.
+///
+/// Hard links and mounts below the root are followed: a file that one of
+/// them puts there lies in the root by its name.
 #[derive(Debug, Clone)]
 pub struct ImageRoot {
     /// The root, canonical.
     root: PathBuf,
     /// The document's directory, below the root.
     dir: PathBuf,
+    /// Only what lies in the root itself, in no directory below it.
+    flat: bool,
 }
 
 impl ImageRoot {
@@ -37,9 +42,13 @@ impl ImageRoot {
     /// directory, when the document is below it; else the document's own.
     /// The top of a disk, the home directory and a directory above it are
     /// all of somebody's files and no project: neither a `.git` there nor
-    /// working there makes one the root.
+    /// working there makes one the root. A document that lies in such a
+    /// directory itself shows only what lies right beside it, in no folder
+    /// below, and nothing in a folder is looked at for it.
+    ///
+    /// A relative `from` is one in `cwd`.
     pub fn of(tree: &dyn Tree, from: &Path, cwd: &Path, home: Option<&Path>) -> Option<ImageRoot> {
-        let document = tree.canonicalize(from).ok()?;
+        let document = tree.canonicalize(&cwd.join(from)).ok()?;
         let dir = document.parent()?;
         let home = home.and_then(|home| tree.canonicalize(home).ok());
         let may_be_root = |root: &Path| {
@@ -59,8 +68,10 @@ impl ImageRoot {
         };
         let root = git.map(Path::to_path_buf).or_else(working);
         let root = root.unwrap_or_else(|| dir.to_path_buf());
+        // Only the document's own directory is a root that may not be one.
+        let flat = !may_be_root(&root);
         let dir = paths::below(dir, &root)?.to_path_buf();
-        Some(ImageRoot { root, dir })
+        Some(ImageRoot { root, dir, flat })
     }
 
     /// The file of the image `target`, as written in the document, when it
@@ -73,8 +84,10 @@ impl ImageRoot {
     /// also when a later one would come back.
     pub fn open(&self, tree: &dyn Tree, target: &str) -> Option<ImageFile> {
         let without_suffix = target.split(['?', '#']).next().unwrap_or_default();
-        match self.walk(tree, &percent_decode(target)) {
-            Err(Miss::NoFile) => self.walk(tree, &percent_decode(without_suffix)),
+        let name = percent_decode(target);
+        let without_suffix = percent_decode(without_suffix);
+        match self.walk(tree, &name) {
+            Err(Miss::NoFile) if without_suffix != name => self.walk(tree, &without_suffix),
             walked => walked,
         }
         .ok()
@@ -97,6 +110,10 @@ impl ImageRoot {
                 .to_str()
                 .is_some_and(|name| !is_name(current_os(), name))
             {
+                return Err(Miss::Refused);
+            }
+            // A step with more after it would be a folder to look into.
+            if self.flat && !ahead.is_empty() {
                 return Err(Miss::Refused);
             }
             let next = below.join(&step);

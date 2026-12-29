@@ -410,10 +410,10 @@ mod imp {
     const THROUGH: libc::c_int = libc::O_RDONLY | libc::O_DIRECTORY | libc::O_NOFOLLOW;
 
     pub fn open_below(root: &Path, below: &Path, patience: &Patience) -> io::Result<File> {
-        let mut at = OpenOptions::new()
-            .read(true)
-            .custom_flags(THROUGH)
-            .open(root)?;
+        // Not by `OpenOptions`: with musl it takes `O_PATH` out of the
+        // flags, as a part of the way of access.
+        let root = CString::new(root.as_os_str().as_bytes())?;
+        let mut at = open_at(libc::AT_FDCWD, &root, THROUGH)?;
         let mut parts = below.components().peekable();
         while let Some(part) = parts.next() {
             let Component::Normal(name) = part else {
@@ -437,20 +437,25 @@ mod imp {
     }
 
     fn open_in(directory: &File, name: &CString, flags: libc::c_int) -> io::Result<File> {
-        // SAFETY: the descriptor is open for as long as `directory` is
-        // borrowed, and `name` is a string that ends in a NUL.
-        let opened = unsafe {
-            libc::openat(
-                directory.as_raw_fd(),
-                name.as_ptr(),
-                flags | libc::O_CLOEXEC,
-            )
-        };
-        if opened < 0 {
-            return Err(io::Error::last_os_error());
+        open_at(directory.as_raw_fd(), name, flags)
+    }
+
+    /// `openat`, again when a signal comes in between. `directory` is open
+    /// or `AT_FDCWD`.
+    fn open_at(directory: libc::c_int, name: &CString, flags: libc::c_int) -> io::Result<File> {
+        loop {
+            // SAFETY: the caller keeps the descriptor open, and `name` is a
+            // string that ends in a NUL.
+            let opened = unsafe { libc::openat(directory, name.as_ptr(), flags | libc::O_CLOEXEC) };
+            if opened >= 0 {
+                // SAFETY: a new descriptor that nothing else has.
+                return Ok(unsafe { File::from_raw_fd(opened) });
+            }
+            let error = io::Error::last_os_error();
+            if error.kind() != io::ErrorKind::Interrupted {
+                return Err(error);
+            }
         }
-        // SAFETY: a new descriptor that nothing else has.
-        Ok(unsafe { File::from_raw_fd(opened) })
     }
 
     pub const READ_OF_A_DIRECTORY: i32 = libc::EISDIR;
