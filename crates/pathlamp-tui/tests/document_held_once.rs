@@ -237,7 +237,9 @@ fn open(view: &mut EventLoop, file: &File) {
 
 /// Turns the loop until no job runs and none was started in the last turn.
 fn settle_all(view: &mut EventLoop) {
-    let give_up = Instant::now() + Duration::from_secs(60);
+    // Only against waiting for ever: with every allocation counted, a job
+    // took over 60 s on a loaded runner.
+    let give_up = Instant::now() + Duration::from_secs(300);
     let mut quiet = 0;
     while quiet < 2 {
         let jobs = ok(view, "job.list", json!({}));
