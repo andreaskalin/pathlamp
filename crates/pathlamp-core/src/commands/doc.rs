@@ -744,7 +744,7 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
                     watch.note_read(&path, read);
                 }
                 let document = parse_decoded(&path, decoded, threshold);
-                replace(context.registry_mut(), document)
+                reload(context.registry_mut(), document)
             }
         },
     )?;
@@ -851,6 +851,16 @@ struct WatchInfo {
 
 pub(super) use crate::stream::STDIN;
 
+/// Replaces the open document of `document`'s path by it, which was read
+/// again, and notes that for the change feed.
+fn reload(registry: &mut Registry, document: Document) -> Result<ReloadInfo, Error> {
+    let info = replace(registry, document)?;
+    if let Some(changes) = registry.state_mut::<Changes>() {
+        changes.note_reload(&info.info.path, info.line);
+    }
+    Ok(info)
+}
+
 /// Replaces the open document of `document`'s path by it, one revision
 /// higher, re-anchoring what points into it, and publishes
 /// `doc.reloaded`. The job that parses the document replaced is cancelled.
@@ -887,9 +897,6 @@ fn replace(registry: &mut Registry, document: Document) -> Result<ReloadInfo, Er
     if let Some(line) = line {
         data["line"] = json!(line);
     }
-    if let Some(changes) = registry.state_mut::<Changes>() {
-        changes.note_reload(&info.info.path, line);
-    }
     cancel_formatting(registry, &info.info.path);
     Drawings::reloaded(registry, &info.info.path);
     registry.bus().publish("doc.reloaded", data);
@@ -897,7 +904,8 @@ fn replace(registry: &mut Registry, document: Document) -> Result<ReloadInfo, Er
 }
 
 /// Puts `document`, a large file that its job has parsed, in the place of
-/// its text. The revision it has there.
+/// its text: no change of the file, so the change feed is told of none.
+/// The revision it has there.
 pub(crate) fn exchange(registry: &mut Registry, document: Document) -> Option<u64> {
     // It fails for a document that is not open, which has no job.
     let replaced = replace(registry, document).ok()?;
@@ -975,7 +983,7 @@ fn reload_stream(
     match open.streams_mut().take(name) {
         Some(taken) => {
             let document = stream_parse(open, name, taken, threshold);
-            replace(context.registry_mut(), document)
+            reload(context.registry_mut(), document)
         }
         None => open
             .get(name)
