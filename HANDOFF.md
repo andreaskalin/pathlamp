@@ -55,7 +55,7 @@ history, `main` merged in, `red` and `ci --affected`, merge, "Verified" paragrap
     `stop` there before a `ci` or a series of `red`, wait for the part to end, and start it again after.
   * No report from an agent? See `git log` and `git status` in its worktree, and start a new one on the story file.
 * **Ready to do, release 5:** large-file-answers-a-script, large-file-read-again (P128, designed),
-  long-line-formatted-in-less-memory, long-list-measured,
+  record-of-empty-cells, long-line-formatted-in-less-memory, long-list-measured,
   back-to-the-row-in-a-changed-file, lower-screen-keeps-cursor,
   heading-letter-over-reload, prompt-over-several-reloads, long-line-reload-cost,
   page-down-in-a-large-markdown, switch-keeps-the-screen, prompt-over-a-record and filter-key-in-vi (last).
