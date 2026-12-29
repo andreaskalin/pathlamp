@@ -35,7 +35,8 @@
 //!   directory pane, whose cursor is the session's, with the layout line of
 //!   the listing, as in the document, and it scrolls nothing either: taking
 //!   the focus shows the document's place in the listing, so the place the
-//!   pane had is told and gone back to after it ([`back_to_place`]);
+//!   pane had is told and gone back to after it, and in a listing made anew
+//!   the entry clicked keeps its row on the screen ([`back_to_place`]);
 //!   `view.goto
 //!   target=line` on the heading's line in the table of contents,
 //!   whose selection follows the reading position; `pane.move index`
@@ -288,7 +289,7 @@ pub fn drag_range(view: &ViewState, from: (u16, u16), to: (u16, u16)) -> Option<
     if start > end {
         return None;
     }
-    let range = source.between(low, high);
+    let range = area.chars_between(source, low, high);
     (!range.is_empty()).then_some(range)
 }
 
@@ -358,7 +359,7 @@ fn dragged(
     let to = after.or_else(|| under(true).filter(|&under| under < at));
     let to = to.unwrap_or(at);
     Some(Dragged {
-        range: source.between(at.min(to), at.max(to)),
+        range: area.chars_between(source, at, to),
         backward: to < at,
     })
 }
@@ -407,7 +408,7 @@ fn record_range(view: &ViewState, from: (u16, u16), to: (u16, u16)) -> Option<Ra
             .iter()
             .rposition(|&(at, unit)| at < line || (at == line && unit.col <= x))
     })?;
-    (start <= end).then(|| source.between(places[start].1.offset, places[end].1.offset))
+    (start <= end).then(|| area.chars_between(source, places[start].1.offset, places[end].1.offset))
 }
 
 /// The record line and the column on it that the cell (`col`, `row`),
@@ -923,6 +924,9 @@ struct Clicked {
     /// The entry's path, which finds it in a listing made anew; `None` for
     /// a line that is no entry.
     path: Option<PathBuf>,
+    /// The rows of the entry above the row clicked: a wrapped name has
+    /// several.
+    within: usize,
     place: Position,
 }
 
@@ -933,9 +937,12 @@ impl Clicked {
         place.line = line.source.start.line;
         place.rows.cursor_row = Some(row);
         let entry = dir.entries.get(&line.block);
+        let above = dir.layout.lines[..dir.top + row].iter().rev();
+        let within = above.take_while(|above| above.block == line.block).count();
         Some(Self {
             listing: dir.id().map(str::to_owned),
             path: entry.and_then(|entry| entry.path.clone()),
+            within,
             place,
         })
     }
@@ -955,15 +962,16 @@ fn dir_click(run: &mut Gesture<'_>, clicked: &Clicked, row: usize) {
         let index = view.dir().global_top() + row;
         run.run("view.cursor", json!({ "index": index }));
     } else {
-        back_to_place(run, clicked);
+        back_to_place(run, clicked, row);
     }
 }
 
 /// Puts the directory pane back on the place it had, with the cursor on the
-/// entry clicked: the session is told the place and goes to it, as to any in
-/// the history. The entry is found by its path, for the directory may have
-/// been listed anew, and the top stays as far above it as it was.
-fn back_to_place(run: &mut Gesture<'_>, clicked: &Clicked) {
+/// entry clicked, on row `row` of the pane: the session is told the place and
+/// goes to it, as to any in the history. The entry is found by its path, for the directory may have
+/// been listed anew, and the row clicked stays where it was on the screen:
+/// the top is as many rows above it, whatever the entries between take.
+fn back_to_place(run: &mut Gesture<'_>, clicked: &Clicked, row: usize) {
     let listing = run.session.current_plain();
     let line = listing
         .zip(clicked.path.as_deref())
@@ -972,9 +980,15 @@ fn back_to_place(run: &mut Gesture<'_>, clicked: &Clicked) {
         return;
     };
     let mut place = clicked.place;
-    let moved = line.cast_signed() - place.line.cast_signed();
-    let top_line = place.rows.top_line.saturating_add_signed(moved);
-    (place.line, place.rows.top_line) = (line, top_line.max(1));
+    place.line = line;
+    let dir = run.view().active_mut();
+    let top = (dir.locate_from(line) + clicked.within).saturating_sub(row);
+    let top_line = dir.reach(top).and_then(|at| dir.line_source(at));
+    let Some(top_line) = top_line.map(|shown| shown.line) else {
+        return;
+    };
+    place.rows.top_line = top_line;
+    place.rows.top_row = top - dir.locate_from(top_line);
     if run.run("nav.update", place.params()).is_none() {
         return;
     }

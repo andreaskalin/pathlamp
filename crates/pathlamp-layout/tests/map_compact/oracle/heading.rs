@@ -53,10 +53,18 @@ pub(crate) fn lay_out(b: &mut Builder<'_>, text: &str, block: &Block) {
     let start = b.lines.len();
     paragraph::lay_out_prefixed(b, text, block, &[first], &[next]);
     let base = format!("heading.{level}");
-    for (line, units) in b.lines[start..].iter_mut().zip(&b.units[start..]) {
-        // The leading runs that are prefixes (container prefixes, then the
-        // heading's own) are the leading units with no source.
-        let prefixes = units.iter().take_while(|u| u.source.is_none()).count();
+    for (line, _) in b.lines[start..].iter_mut().zip(&b.units[start..]) {
+        // The leading runs that are prefixes: the containers', then the
+        // heading's own. What is added round an image has no source either,
+        // but is the heading's text.
+        let is_prefix = |class: &str| {
+            class == "prefix"
+                || class.ends_with(".prefix")
+                || class == "quote.bar"
+                || class.starts_with("list.")
+                || class.starts_with("alert.")
+        };
+        let prefixes = line.runs.iter().take_while(|r| is_prefix(&r.class)).count();
         for run in line.runs.iter_mut().skip(prefixes) {
             run.class = match run.class.as_str() {
                 "text" => base.clone(),

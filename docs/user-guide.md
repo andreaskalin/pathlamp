@@ -386,7 +386,8 @@ when you reload it.
 lists the changed files, `git.diff` shows what changed in this file,
 `git.blame` shows who last changed each line, and `git.show` with an id
 shows a commit. They have no keys. Once you have asked, the changed
-lines of every file of that repository are marked beside the text.
+lines of every file of that repository are marked beside the text, in
+source, text and markdown files and in CSV and TSV tables.
 
 A project that somebody else wrote can name programs in its git
 configuration. pathlamp does not let git run them, so you can ask about

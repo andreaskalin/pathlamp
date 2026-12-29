@@ -5,3 +5,4 @@
 # It is recommended to check this file in to source control so that
 # everyone who runs the test benefits from these saved cases.
 cc bb20fd11e9a0c967e16c3f0b8bf5e2d60ddd814006f2e4d5c4f4244fa9c20261 # shrinks to pieces = [(" ", Image([Text([Item { prepended: false, base: Token { written: "&copy;", shown: "©", skip: 0 }, mark: None }])], "a"))]
+cc 4d0f17c346412092f220d090a8be3cb115de2dcf8045af9a484e1f3f914b7879 # shrinks to pieces = [(" ", Image([Text([Item { prepended: false, base: Token { written: "&ThickSpace;", shown: "\u{205f}\u{200a}", skip: 0 }, mark: None }])], "a"))]

@@ -5,9 +5,9 @@ expression: stdout(&output)
 # GFM extras
 
  Left  │ Centre │ Right │ Plain
-───────┼────────┼───────┼───────
+───────┼────────┼───────┼──────────────
  a     │   b    │     c │ link
- x | y │   2    │ p | q │ alt
+ x | y │   2    │ p | q │ [image: alt]
 
  名前   │ 説明
 ────────┼────────

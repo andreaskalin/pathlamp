@@ -258,8 +258,11 @@ pub(crate) fn width(numbered: bool) -> usize {
 }
 
 /// Draws the mark of row `y` at column `x`: the strongest kind of the
-/// source lines that begin on `line` (those `previous` does not show),
-/// else nothing.
+/// source lines that begin on `line`, else nothing. Those are `starting`,
+/// where the row is one of a record ([`Lines::starting_on`]), and else what
+/// `line` shows and `previous` does not.
+///
+/// [`Lines::starting_on`]: crate::line_source::Lines::starting_on
 pub(crate) fn draw(
     buffer: &mut Buffer,
     theme: &Theme,
@@ -267,12 +270,14 @@ pub(crate) fn draw(
     marks: &FileMarks,
     line: &Line,
     previous: Option<&Line>,
+    starting: Option<Vec<(usize, usize)>>,
 ) {
-    let (first, last) = begins(line, previous);
-    if first > last {
-        return;
-    }
-    if let Some(kind) = marks.strongest(first, last) {
+    let starting = starting.unwrap_or_else(|| vec![begins(line, previous)]);
+    let kinds = starting
+        .into_iter()
+        .filter(|(first, last)| first <= last)
+        .filter_map(|(first, last)| marks.strongest(first, last));
+    if let Some(kind) = kinds.max() {
         let style = cell_style(&theme.resolve(kind.class()));
         buffer.set_stringn(x, y, kind.glyph(), 1, style);
     }
@@ -307,6 +312,9 @@ fn view_of(session: &mut Session) -> &mut ViewState {
         .state_mut::<ViewState>()
         .expect("the session has the view extension (pathlamp_tui::register)")
 }
+
+#[cfg(test)]
+mod record_tests;
 
 #[cfg(test)]
 mod tests {

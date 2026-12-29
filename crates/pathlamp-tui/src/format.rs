@@ -22,12 +22,15 @@ use std::collections::HashMap;
 use pathlamp_core::command::{
     CommandSpec, Context, Error, Layer, RegisterError, Registry, Stability,
 };
-use pathlamp_core::{Format, Formats, OtherView, Reading, Session};
+use pathlamp_core::{Format, Formats, Looked, OtherView, Reading, Session};
 use pathlamp_data::Kind;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::view::ViewState;
+
+#[cfg(test)]
+mod race;
 
 #[derive(Deserialize, JsonSchema)]
 struct FormatParams {
@@ -208,21 +211,26 @@ fn min_line(session: &mut Session) -> usize {
 /// formatted, when it is to be formatted; `None` when it is shown as
 /// written. What the reader chose for it decides, else `format.auto`.
 pub(crate) fn start(session: &mut Session) -> Option<Format> {
+    start_with(session, Session::format)
+}
+
+/// [`start`], with what is made of the current document asked of `made`.
+fn start_with(session: &mut Session, made: impl FnOnce(&mut Session) -> Format) -> Option<Format> {
     let path = session.current_plain()?.path.clone();
     match crate::view::view_state(session).choices.of(&path) {
         // Not asked for its plan, which could start a job.
         Some(false) => None,
-        Some(true) => Some(session.format()),
-        None => auto(session),
+        Some(true) => Some(made(session)),
+        None => auto(session, made),
     }
 }
 
 /// What `format.auto` decides for the current document, as [`start`]
 /// returns it. A minified file is one with a line longer than
 /// `format.auto_min_line` that formatting splits into rows.
-fn auto(session: &mut Session) -> Option<Format> {
+fn auto(session: &mut Session, made: impl FnOnce(&mut Session) -> Format) -> Option<Format> {
     let always = auto_mode(session)?;
-    let made = session.format();
+    let made = made(session);
     decide(session, made, always)
 }
 
@@ -262,7 +270,12 @@ pub(crate) fn refresh(session: &mut Session) {
     if area.document_shown().map(|d| d.id.clone()) != current {
         return;
     }
-    if session.format_ended() {
+    // One look: a job that ends after it is seen in the next turn, and
+    // none is started in its place.
+    let looked = session.look_at_format();
+    #[cfg(test)]
+    race::between(session);
+    if matches!(looked, Looked::Ended) {
         let view = crate::view::view_state(session);
         let (typed, moved) = (view.area().stands_typed(), view.area().typed_and_moved());
         view.area_mut().clear_format();
@@ -271,7 +284,11 @@ pub(crate) fn refresh(session: &mut Session) {
         }
         return;
     }
-    let made = session.format();
+    let made = match looked {
+        Looked::Known(made) => made,
+        // Another text or cap than the job's: asked for, a job may start.
+        _ => session.format(),
+    };
     if let Format::Pending { job: now, .. } = &made {
         if *now != job {
             crate::view::view_state(session).area_mut().format_pending = Some(now.clone());
@@ -328,10 +345,20 @@ pub(crate) fn follow_auto(session: &mut Session) {
         && area.format_pending.is_none()
         && current.is_some()
         && area.document_shown().map(|d| d.id.clone()) == current;
-    if !follows || (!changed && session.format_ended()) {
+    if !follows {
         return;
     }
-    let decided = start(session);
+    // A change asks anew, and so starts a job after one that ended.
+    let looked = (!changed).then(|| session.look_at_format());
+    #[cfg(test)]
+    race::between(session);
+    if matches!(looked, Some(Looked::Ended)) {
+        return;
+    }
+    let decided = start_with(session, |session| match looked {
+        Some(Looked::Known(made)) => made,
+        _ => session.format(),
+    });
     let asked = decided.is_some();
     let view = crate::view::view_state(session);
     if !given_up && asked == view.area().format_asked {

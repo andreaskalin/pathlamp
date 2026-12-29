@@ -1,4 +1,5 @@
-//! The net under the libraries of formulas: a panic in one ends nothing.
+//! The net under the libraries of formulas and images: a panic in one ends
+//! nothing.
 
 use std::cell::Cell;
 #[cfg(feature = "pictures")]
@@ -22,7 +23,8 @@ pub(crate) fn caught<T>(draw: impl FnOnce() -> T) -> Option<T> {
     drawn.ok()
 }
 
-/// Whether the calling thread is inside a library that draws a formula, where
+/// Whether the calling thread is inside a library that draws a formula or
+/// reads an image, where
 /// a panic is caught: a panic hook neither prints nor keeps its message then.
 pub fn is_drawing() -> bool {
     DRAWING.get()

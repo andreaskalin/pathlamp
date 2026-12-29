@@ -348,6 +348,36 @@ impl Lines<'_> {
         pieces
     }
 
+    /// The source lines that start on line `index` of a table row written over
+    /// several source lines and drawn on several layout lines, in runs of a
+    /// first and a last line: those whose start is of the line's text
+    /// ([`Self::pieces_of_record`]), and on the row's first line its first.
+    /// `None` for any other line, which starts what its range says.
+    pub(crate) fn starting_on(&self, index: usize) -> Option<Vec<(usize, usize)>> {
+        if !self.is_of_record(index) {
+            return None;
+        }
+        let row = table_row_lines(self.layout, index)?;
+        let whole = &self.layout.lines[row.start].source;
+        if row.len() == 1 || whole.end.line == whole.start.line {
+            return None;
+        }
+        let first = whole.start.line;
+        let of_first = (index == row.start).then_some((first, first));
+        let further = self
+            .pieces_of_record(index)
+            .into_iter()
+            .filter_map(|piece| {
+                let at = self.source.line_at(piece.start);
+                let starts = self.source.line_text(at)?.start;
+                let from = at + usize::from(starts < piece.start);
+                let to = self.source.line_at(piece.end - 1);
+                let from = from.max(first + 1);
+                (from <= to).then_some((from, to))
+            });
+        Some(of_first.into_iter().chain(further).collect())
+    }
+
     /// Whether the text at source `offset` is on line `index`: of a table row,
     /// the line of [`Self::shown_in_row`].
     pub(crate) fn holds(&self, index: usize, offset: usize) -> bool {

@@ -12,7 +12,7 @@ definition.
 An angle autolink https://example.com/angle, a bare autolink
 https://example.com/bare and a www autolink www.example.com/www too.
 
-An inline image the alt text and a linked image badge.
+An inline image [image: the alt text] and a linked image [image: badge].
 
 A footnote reference[^note] and an undefined [missing][nope] reference and an
 undefined footnote[^gone].

@@ -100,7 +100,7 @@ A Cargo workspace under `crates/`. Dependencies point downwards only.
 | `pathlamp-highlight` | `Highlighter` trait and the syntect implementation; produces token classes, never colours. Symbols of a text from the highlighter's scopes, by rule files (the scope tier, P50): raw scopes never leave this crate | model |
 | `pathlamp-theme` | Element and token classes → abstract styles | model |
 | `pathlamp-data` | Formatted data: JSON, JSON Lines and XML text into rows that each show a range of the text, the nesting depth of every line, and the keys and elements for an outline. Pure: no I/O, no model, no width (code 6, P97) | — |
-| `pathlamp-draw` | The source of a diagram, a width and a glyph set → rows of text whose runs have a role (node, edge, label, group), or the reason why not; the TeX of a formula → an SVG of outlines with its size in em, or the reason why not; such an SVG, the size of a cell, a colour and the columns there are → a PNG padded to whole cells, or for a line of text one that is a row high with the formula on the line's baseline. Its cargo feature `pictures` has the formulas and the bitmaps; without it they are `unsupported`. The only crate that names a drawing library. Pure: no I/O, no model, no colours (P120) | text |
+| `pathlamp-draw` | The source of a diagram, a width and a glyph set → rows of text whose runs have a role (node, edge, label, group), or the reason why not; the TeX of a formula → an SVG of outlines with its size in em, or the reason why not; such an SVG, the size of a cell, a colour and the columns there are → a PNG padded to whole cells, or for a line of text one that is a row high with the formula on the line's baseline; the bytes of an image file (PNG, JPEG, GIF, WebP), its turn of EXIF and a box in pixels → a PNG that fits the box, within limits of size and memory, or the reason why not. Its cargo feature `pictures` has the formulas, the bitmaps and the images; without it they are `unsupported`. The only crate that names a drawing library or a decoder of images. Pure: no I/O, no model, no colours (P120) | text |
 | `pathlamp-layout` | Model + width + glyph set → laid-out lines with a position map; wrapping, lists, code frames, tables, formatted data, drawings | model, text, data, draw (the rows of a drawing) |
 | `pathlamp-fs` | Directory listing, file classification, ignore rules, watching, resolving a link target to a file and the project root | platform (the canonical path in the form the system's people write) |
 | `pathlamp-nav` | Locations, history, marks, link resolution, per-directory cursor memory, breadcrumbs | model, fs, text |
@@ -421,7 +421,7 @@ Line   { runs: [Run { text, class, style?, link? }], source: Range, block: Block
   row, indented by depth, each row mapping to the part of the line it
   shows; a row never spans two source lines (code 6).
 - `LayoutOptions::drawings` has by `DrawnId` (a block, and for a formula
-  within a paragraph the place of its span in the block) a drawing: `Text`,
+  or an image within a paragraph the place of its span in the block) a drawing: `Text`,
   the rows of a diagram, or `Picture`, a size in cells and nothing else.
 - A block with a picture is laid out as a room: as many rows as the picture
   has, with no frame and no fence, and one blank column at each side. Each such
@@ -438,6 +438,10 @@ Line   { runs: [Run { text, class, style?, link? }], source: Range, block: Block
   is the formula alone. Its `DrawnId` has the place of the span. What is
   said of a drawn block, of its selection, its source and its search, holds for
   such a formula alone and not for the paragraph round it.
+- An image of a file may have a picture in the same way, when it is alone on its
+  line in a paragraph (from its start or a break, to a break or its end), or all
+  that a link there is of; the room's source is then the whole link. Any other
+  image is its text, `[image: alt]`, whose added part has no source.
 - Any other `math` span may have a picture one row high, in a paragraph, a
   heading, a table cell, a link or emphasis: it is then one unit of its line, blank, as
   wide as the picture, with no blank column of its own beside it, and never
@@ -569,6 +573,15 @@ All terminal knowledge lives in `pathlamp-term`.
   are made beforehand. The size of a dropped one is still known, so nothing
   moves: its room is empty until it is made again, which begins when it comes
   on the screen.
+- The images of a document are read and decoded by one worker of their own,
+  never on the loop, one at a time, and have 32 MB of their own. First the size
+  is read from the header, and the image has its room; then the picture is made
+  for it. A file that does not answer in 5 seconds leaves its thread behind,
+  three of them at most: its image is text, and the others go on with a new
+  one. Which files may be opened is judged by `pathlamp_fs::ImageRoot` at each
+  open (P126), and a file is read from that one handle. A reload looks
+  at each again and reads those that have changed. With `view.images` or
+  `view.draw` off, or a client that shows no images, none is looked at.
 - A client with something to send between frames does it in
   `FrontEnd::between_frames`, called after each turn and after the first frame.
   It writes for a few milliseconds at most and says when it wants to be called

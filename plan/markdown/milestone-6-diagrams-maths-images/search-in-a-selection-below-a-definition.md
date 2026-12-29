@@ -11,8 +11,11 @@ so that I copy what I see marked.
 * The steps: `search.start` with the regex `x`, `V`, `search.accept`. In a paragraph that begins with a formula, one viewer marks `x` alone and the other, with `[a]: b` right above the formula, the whole line.
 * To find out first: which of the two is right. `V` selects whole lines, so the whole line should be; whether it takes a formula at all; and whether `V` is typed into the search or taken as a key.
 
+* **2026-12-29:** the cause was that a search accepted by a command counted as a jump, which ended the cursor mode. With that mended an older fault is seen: in the cursor mode, a match on a blank line of a table has the cursor on the row below, and opening the search prompt moves the location there, where an abort leaves it.
+
 ## Acceptance criteria
 
+- [ ] A search given up gives back the location it began at, also when the cursor stands beside the match because the match has no row.
 - [ ] The steps mark the same with and without a definition above the formula, and the marks are those that `V` gives in ordinary text.
 - [ ] The property holds with 5,000 cases, and the case found is a test by name.
 

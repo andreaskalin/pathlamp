@@ -34,7 +34,7 @@
 //! | `text` | plain inline text, and the source lines of `rule` and `line` blocks |
 //! | `emphasis`, `strong`, `strike` | text inside those spans (the innermost wins) |
 //! | `link` | link text, and a link leaf without its own class |
-//! | `image` | an image's alt text |
+//! | `image` | an image's alt text and the `[image: ` and `]` round it |
 //! | `code.inline`, `html.inline`, `footnote.ref`, … | a span's own class, passed through unchanged |
 //! | `code.block`, `code.frame`, `code.lang` | a code block's code, its border glyphs, and its language label (see `code.rs`) |
 //! | `diagram.node`, `diagram.edge`, `diagram.label`, `diagram.group` | the parts of a drawing in a code block's frame (see `code.rs`) |

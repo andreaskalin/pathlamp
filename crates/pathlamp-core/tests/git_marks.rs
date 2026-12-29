@@ -12,7 +12,7 @@
 //!   `end` included, `kind` `added`, `changed` or `removed`, in line
 //!   order (`pathlamp_git::marks`).
 //! * It starts at the end of a turn for each open file document
-//!   (source, text or markdown) whose revision has no job yet, but only
+//!   (source, text, markdown or table) whose revision has no job yet, but only
 //!   in a work tree where a git command (`git.status`, `git.diff`,
 //!   `git.blame`, `git.show`) has succeeded in this session (P90), and
 //!   only with the option `git.marks` on. Nothing else runs git: a file
@@ -554,7 +554,7 @@ fn a_file_of_a_nested_repository_nothing_asked_about_gets_no_job() {
 }
 
 #[test]
-fn a_table_file_gets_no_job() {
+fn a_table_file_gets_marks() {
     let mut repo = Repo::new("marks-table");
     repo.write("keep.txt", b"keep\n");
     repo.write("t.csv", b"a,b\n1,2\n");
@@ -562,7 +562,12 @@ fn a_table_file_gets_no_job() {
     repo.write("t.csv", b"a,b\n1,3\n");
     let mut session = asked(&repo);
     open(&mut session, &repo.path("t.csv"));
-    assert_eq!(marked_paths(&mut session), [repo.path("keep.txt")]);
+    let results = results_for(&mut session, &repo.path("t.csv"));
+    assert_eq!(results.len(), 1, "{results:?}");
+    assert_eq!(
+        results[0]["marks"],
+        json!([{"start": 2, "end": 2, "kind": "changed"}])
+    );
 }
 
 #[test]

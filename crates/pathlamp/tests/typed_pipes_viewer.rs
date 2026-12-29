@@ -184,13 +184,16 @@ fn q_ends_the_viewer_and_the_pipe_of_a_command_that_never_ends() {
     // pipe left, one that stands still was itself ended or is held up.
     let give_up = Instant::now() + LIMIT;
     let rounds = loop {
-        if let Ok(rounds) = read("ended").trim().parse::<u32>() {
+        // The last word: the shell of macOS (bash 3.2) writes there too what
+        // the `printf` that failed has left in its buffer.
+        let ended = read("ended");
+        if let Some(Ok(rounds)) = ended.split_whitespace().last().map(str::parse::<u32>) {
             break rounds;
         }
         assert!(
             Instant::now() < give_up,
             "the command has not ended: {:?} rounds when the viewer had, {:?} now, slept after {:?}; \
-             its processes:\n{}",
+             it left {ended:?}, and its processes:\n{}",
             at_quit.trim(),
             rounds_begun().trim(),
             read("slept").trim(),

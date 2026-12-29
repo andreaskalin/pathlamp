@@ -96,7 +96,13 @@ pub(crate) fn spans(b: &mut Builder<'_>, text: &str, spans: &[Span]) {
 
 fn walk(b: &mut Builder<'_>, text: &str, spans: &[Span], style: Style<'_>) {
     for s in spans {
-        let link = s.link.as_ref().map(|l| l.id.as_str()).or(style.link);
+        let own = s.link.as_ref().map(|l| l.id.as_str());
+        // The link round an image is followed, not that to its file.
+        let link = match s.kind {
+            SpanKind::Image => style.link.or(own),
+            _ if style.class == IMAGE => style.link,
+            _ => own.or(style.link),
+        };
         let source = s.source.start.offset..s.source.end.offset;
         let in_image = style.class == IMAGE;
         if s.is_soft_break() && b.joins_lines() && !in_image {
@@ -117,7 +123,17 @@ fn walk(b: &mut Builder<'_>, text: &str, spans: &[Span], style: Style<'_>) {
             (_, SpanKind::Strike) => "strike",
             _ => style.class,
         };
-        if s.children.is_empty() {
+        if s.kind == SpanKind::Image && !in_image {
+            let empty = !shows_something(s);
+            let open = if empty { "[image" } else { "[image: " };
+            for g in pathlamp_text::graphemes(open) {
+                b.push_added(g, source.start, class, link);
+            }
+            if !empty {
+                walk(b, text, &s.children, Style { class, link });
+            }
+            b.push_added("]", source.end, class, link);
+        } else if s.children.is_empty() {
             for (g, range) in align(&s.text, text, source, s.kind == SpanKind::Code) {
                 b.push(g, range, class, link);
             }
@@ -125,6 +141,10 @@ fn walk(b: &mut Builder<'_>, text: &str, spans: &[Span], style: Style<'_>) {
             walk(b, text, &s.children, Style { class, link });
         }
     }
+}
+
+fn shows_something(span: &Span) -> bool {
+    !span.text.is_empty() || span.children.iter().any(shows_something)
 }
 
 /// The class of all that an image shows.

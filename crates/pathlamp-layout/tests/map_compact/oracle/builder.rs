@@ -329,8 +329,16 @@ impl<'a> Builder<'a> {
             source,
             class: class.to_string(),
             link: link.map(str::to_string),
+            mapped: true,
         });
         open.col += width;
+    }
+
+    /// Add one grapheme that is shown but is no source.
+    pub fn push_added(&mut self, g: &str, at: usize, class: &str, link: Option<&str>) {
+        self.push(g, at..at, class, link);
+        let open = self.open.as_mut().expect("a line is open");
+        open.items.last_mut().expect("just added").mapped = false;
     }
 
     /// The text and display width `g` adds at column `col` of a line
@@ -483,7 +491,7 @@ impl<'a> Builder<'a> {
             units.push(Unit {
                 col,
                 width: item.width,
-                source: Some(item.source),
+                source: item.mapped.then_some(item.source),
             });
             col += item.width;
         }

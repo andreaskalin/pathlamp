@@ -118,7 +118,7 @@ pub(crate) fn lay_out(b: &mut Builder<'_>, text: &str, block: &Block, plan: &Pla
         b.begin(&block.id, row_start);
         for (k, piece) in row.pieces.iter().enumerate() {
             if spaced(&row, k) {
-                b.push_unmapped(" ", piece.range.start, "text");
+                b.push_unmapped(" ", piece.range.start, "text", None);
             }
             let class = class_name(piece.class);
             let mut at = piece.range.start;
