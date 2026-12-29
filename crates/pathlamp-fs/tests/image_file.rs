@@ -191,3 +191,103 @@ fn a_colon_that_begins_no_scheme_is_part_of_a_name() {
         assert_eq!(folder.read("a.md", name).as_deref(), Some(name));
     }
 }
+
+/// Makes `link` in the folder lead to `target`, as written.
+#[cfg(unix)]
+fn link(folder: &Folder, link: &str, target: impl AsRef<Path>) {
+    std::os::unix::fs::symlink(target, folder.path(link)).unwrap();
+}
+
+#[cfg(unix)]
+#[test]
+fn links_that_stay_in_the_root_are_followed() {
+    let folder = Folder::new(&["p/.git", "p/a.md", "p/img/x.png", "p/d/e/y.png"]);
+    link(&folder, "p/file.png", "img/x.png");
+    link(&folder, "p/dir", "d/e");
+    link(&folder, "p/absolute.png", folder.path("p/img/x.png"));
+    link(&folder, "p/twice.png", "dir/up.png");
+    link(&folder, "p/d/e/up.png", "../../img/x.png");
+    for (target, file) in [
+        ("file.png", "p/img/x.png"),
+        ("dir/y.png", "p/d/e/y.png"),
+        ("absolute.png", "p/img/x.png"),
+        ("twice.png", "p/img/x.png"),
+    ] {
+        assert_eq!(
+            folder.read("p/a.md", target).as_deref(),
+            Some(file),
+            "{target}"
+        );
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn a_step_that_leaves_the_root_refuses_the_file() {
+    let folder = Folder::new(&["p/.git", "p/a.md", "p/x.png", "out/x.png"]);
+    std::fs::create_dir(folder.path("p/d")).unwrap();
+    link(&folder, "p/file.png", "../out/x.png");
+    link(&folder, "p/dir", "../out");
+    link(&folder, "p/absolute", folder.path("out"));
+    link(&folder, "p/first.png", "d/second.png");
+    link(&folder, "p/d/second.png", "../../out/x.png");
+    // Out, and back in.
+    link(&folder, "p/back.png", "../p/x.png");
+    link(&folder, "out/return", folder.path("p"));
+    link(&folder, "p/round.png", folder.path("out/return/x.png"));
+    link(&folder, "p/above", folder.top.clone());
+    let tree = Recording::default();
+    let root = ImageRoot::of(&tree, &folder.path("p/a.md"), Path::new("/nowhere"), None).unwrap();
+    tree.seen.borrow_mut().clear();
+    for target in [
+        "file.png",
+        "dir/x.png",
+        "absolute/x.png",
+        "first.png",
+        "back.png",
+        "round.png",
+        "above/p/x.png",
+    ] {
+        assert!(root.open(&tree, target).is_none(), "{target}");
+    }
+    for path in tree.seen.take() {
+        assert!(path.starts_with(folder.path("p")), "{path:?}");
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn a_loop_of_links_ends() {
+    let folder = Folder::new(&["a.md"]);
+    link(&folder, "self.png", "self.png");
+    link(&folder, "one.png", "two.png");
+    link(&folder, "two.png", "one.png");
+    link(&folder, "grows", "grows/grows");
+    for target in ["self.png", "one.png", "grows/x.png"] {
+        assert_eq!(folder.read("a.md", target), None, "{target}");
+    }
+}
+
+/// The open waits for none of these, as a read of them would.
+#[cfg(unix)]
+#[test]
+fn only_a_regular_file_is_opened() {
+    let folder = Folder::new(&["a.md", "d.png/x"]);
+    let pipe = folder.path("pipe.png");
+    let made = std::process::Command::new("mkfifo").arg(&pipe).status();
+    assert!(made.unwrap().success());
+    let _socket = std::os::unix::net::UnixListener::bind(folder.path("socket.png")).unwrap();
+    link(&folder, "device.png", "/dev/zero");
+    link(&folder, "to-pipe.png", "pipe.png");
+    link(&folder, "to-dir.png", "d.png");
+    for target in [
+        "pipe.png",
+        "socket.png",
+        "device.png",
+        "to-pipe.png",
+        "to-dir.png",
+        "d.png",
+    ] {
+        assert_eq!(folder.read("a.md", target), None, "{target}");
+    }
+}
