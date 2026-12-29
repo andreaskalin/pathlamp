@@ -845,7 +845,7 @@ again on the place it showed: the cursor stays on its text and on its row
 of the screen, as far as the ends of the document allow, and setting the
 option back brings back the same screen unless you have moved. The same
 holds for the other options that change the layout (`view.wrap`,
-`view.line_numbers`, `view.code_line_numbers`, `view.draw`,
+`view.line_numbers`, `view.code_line_numbers`, `view.draw`, `view.images`,
 `tabs.width`) and for a terminal or a pane that changes its width.
 Closing the directory pane and leaving the help bring you back to the
 place in the same way, also when the layout or the file changed
@@ -963,6 +963,26 @@ gives the class `math.block` a colour in RGB, all formulas are drawn in that
 colour instead, those within a line of text too, but not with `NO_COLOR` or
 `--color never`. The built-in themes give it a colour of the terminal's
 palette, which is for the source alone.
+
+## Images
+
+`view.images` (true by default) is the switch for the image files that a
+markdown document refers to:
+
+```toml
+view.images = false
+```
+
+shows them as text, `[image: alt]`, and looks at none of them, not even
+whether it is there; `config.set` and `config.toggle name=view.images` change
+it in a running viewer. `view.draw = false` turns them off as well, with the
+diagrams and the formulas.
+
+An image file is opened without asking, so only one within the document's
+project is: a PNG, JPEG, GIF or WebP, of which an animation gives its first
+picture. Nothing is fetched from the network. What is damaged, not there or
+too large (64 MB, 16,384 pixels a side, 40 million pixels) stays text, and so
+does an image that shares its line with something else.
 
 ## The window title
 

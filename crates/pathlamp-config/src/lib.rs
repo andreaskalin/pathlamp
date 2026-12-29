@@ -331,6 +331,15 @@ impl Options {
              always shows the source and starts no drawing.",
         );
         options.register(
+            "view.images",
+            true,
+            "Show the image files of a markdown document, those of its own \
+             project, as pictures where the terminal can show them. false \
+             shows their text, and no image file is looked at, not even \
+             whether it is there. So it is with `view.draw` false, which \
+             turns off the diagrams and formulas too.",
+        );
+        options.register(
             "view.raw_control",
             false,
             "Accepted for `less` compatibility (`-R`): coloured input, a \
