@@ -47,7 +47,7 @@ history, `main` merged in, `red` and `ci --affected`, merge, "Verified" paragrap
   * All merges of 12-28 and 12-29 (up to 0071fee2) are reviewed and ticked.
   * `large-file` (branch `rel5-large-file`, large-file-parsed-beside-the-loop): settled 12-29, the contract is on the branch; tests written, approved and proven red; implemented (c73c2c3c) and reviewed; five mends (R1 to R5 in the story) are done (86f698ab), `main` is merged in (1a2282f0); an agent (sonnet) runs the suites and brings tests in line; the reds bbf129a8, 2ab59cd6, 2766dce7, f2493932, c94a217e, fc76f016 are still to be proven. To be merged together with large-file-answers-a-script.
   * `large-script` (branch `rel5-large-file-script`, on top of `rel5-large-file`, large-file-answers-a-script): settled, the contract is on the branch; the implementer (opus) works.
-  * github-run-is-green: run 52343752663 (12-28) failed only in two tests on the Intel Mac, faults of the tests, mended since; run 52527951512 (12-29) is to show it.
+  * github-run-is-green: run 52527951512 (12-29) has the Intel Mac green; two tests with too short limits are left (in the story, "To do": a small job for sonnet). A run of 5e62344a was started 12-29, 16:00 UTC.
   * A mutation test of pathlamp-term, stopped now, in `mutants`: `untracked/mutants-2026-12-27-term/run.sh`, 14 parts, `progress.txt`; make a file
     `stop` there before a `ci` or a series of `red`, wait for the part to end, and start it again after.
   * No report from an agent? See `git log` and `git status` in its worktree, and start a new one on the story file.
