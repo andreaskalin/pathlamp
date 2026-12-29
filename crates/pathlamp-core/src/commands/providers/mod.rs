@@ -13,6 +13,7 @@
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::time::Duration;
 
 use pathlamp_config::DEFAULT_MAX_FILE_SIZE;
 use pathlamp_index::{Answer, Hint, Provider, Query, TaggedFiles};
@@ -33,6 +34,8 @@ use super::search::flat;
 #[derive(Default)]
 pub(crate) struct Providers {
     added: Vec<Arc<dyn Provider>>,
+    /// The limit of a run of codegraph, where not the default.
+    codegraph_limit: Option<Duration>,
     /// The `tags` files of the projects asked about.
     tags: tags::Tags,
     /// The finished answer of the last later job of each root, until a
@@ -83,6 +86,11 @@ impl Providers {
         self.added.push(provider);
     }
 
+    /// Gives each run of codegraph `limit`, from the next question on.
+    pub(crate) fn limit_codegraph(&mut self, limit: Duration) {
+        self.codegraph_limit = Some(limit);
+    }
+
     /// Every provider with what it says to `query` in the project at
     /// the canonical `root`: the added ones, `tags` when the root has
     /// such a file, and `codegraph` when it has an index of its own and the
@@ -121,7 +129,7 @@ impl Providers {
                 ..answer
             });
         }
-        replies.extend(codegraph::of(root).map(ask));
+        replies.extend(codegraph::of(root, self.codegraph_limit).map(ask));
         replies
     }
 

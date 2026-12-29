@@ -29,7 +29,7 @@ use crate::Sink;
 const STOP_CHECK: Duration = Duration::from_millis(50);
 
 /// The outcome of waiting: the job's result, or the error to answer.
-type Outcome = Result<Value, CommandError>;
+pub(crate) type Outcome = Result<Value, CommandError>;
 
 /// Handles `request` if it is a single `job.wait` request. The outer
 /// `Option` is whether it was handled; the inner is the response line,
@@ -99,7 +99,7 @@ fn params(params: Option<&Value>) -> Result<(String, Option<Duration>), CommandE
 }
 
 /// Waits for `job`; `None` when the sink is gone or the server stops.
-fn wait(
+pub(crate) fn wait(
     job: &str,
     timeout: Option<Duration>,
     bus: &Bus,
@@ -163,21 +163,37 @@ fn timed_out(job: &str) -> CommandError {
         .with_data("job", job.into())
 }
 
-/// `job.status` of `job`, asked through the sink; `None` when the sink
-/// is gone.
+/// The error of a job that was cancelled.
+pub(crate) fn cancelled(job: &str) -> CommandError {
+    CommandError::cancelled("job.cancelled", format!("job `{job}` was cancelled"))
+        .with_data("job", job.into())
+}
+
+/// `job.status` of `job`; `None` when the sink is gone.
 fn status(job: &str, sink: &dyn Sink) -> Option<Outcome> {
-    let request =
-        json!({"jsonrpc": "2.0", "id": 0, "method": "job.status", "params": {"job": job}});
-    let (reply, response) = mpsc::channel();
-    if !sink.deliver(request.to_string(), reply) {
-        return None;
-    }
-    let response: Value = serde_json::from_str(&response.recv().ok()?).ok()?;
+    ask("job.status", json!({ "job": job }), sink)
+}
+
+/// What the loop answers to `method`, asked through the sink like any
+/// other request; `None` when the sink is gone.
+pub(crate) fn ask(method: &str, params: Value, sink: &dyn Sink) -> Option<Outcome> {
+    let request = json!({"jsonrpc": "2.0", "id": 0, "method": method, "params": params});
+    let response: Value = serde_json::from_str(&deliver(request.to_string(), sink)?).ok()?;
     Some(match response.get("error") {
         Some(error) => Err(serde_json::from_value(error.clone())
             .unwrap_or_else(|e| CommandError::internal("rpc.invalid_response", e.to_string()))),
         None => Ok(response.get("result").cloned().unwrap_or(Value::Null)),
     })
+}
+
+/// The response line to the request `line`; `None` when there is none, or
+/// the sink is gone.
+pub(crate) fn deliver(line: String, sink: &dyn Sink) -> Option<String> {
+    let (reply, response) = mpsc::channel();
+    if !sink.deliver(line, reply) {
+        return None;
+    }
+    response.recv().ok()
 }
 
 /// What a job with this status gives a waiter: its result, its error,
@@ -195,11 +211,7 @@ fn outcome(status: &Value) -> Option<Outcome> {
             .unwrap_or_else(|| {
                 CommandError::internal("job.missing_error", format!("job `{job}` failed"))
             }))),
-        "cancelled" => Some(Err(CommandError::cancelled(
-            "job.cancelled",
-            format!("job `{job}` was cancelled"),
-        )
-        .with_data("job", job.into()))),
+        "cancelled" => Some(Err(cancelled(job))),
         _ => None,
     }
 }

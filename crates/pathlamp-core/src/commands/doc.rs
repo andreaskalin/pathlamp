@@ -75,8 +75,9 @@ pub(super) struct DocInfo {
     revision: u64,
     /// The number of top-level blocks.
     blocks: usize,
-    /// True for a markdown file on which the parser failed, whose `kind` is
-    /// then `text`; absent for any other.
+    /// True for a markdown file on which the parser failed, and for a large
+    /// file whose job failed, whose `kind` is then `text`; absent for any
+    /// other.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     parse_failed: bool,
     /// False while the document is the plain text of a large file that the
@@ -103,14 +104,16 @@ impl DocInfo {
     }
 
     /// [`DocInfo::of`] a document that is open in `registry`, with the job
-    /// that parses it.
+    /// that parses it, or that it failed.
     pub(super) fn of_open(registry: &Registry, document: &Document) -> Self {
+        let info = DocInfo::of(document);
         let reading = reading::reading(registry, &document.path);
         let job = reading.map(|reading| reading.job.clone());
         DocInfo {
             complete: job.is_some().then_some(false),
             job,
-            ..DocInfo::of(document)
+            parse_failed: info.parse_failed || reading::has_failed(registry, &document.path),
+            ..info
         }
     }
 
@@ -651,7 +654,10 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              document, with `complete` false and `job`, the job `doc.read` \
              that parses it; when that is done the parsed document takes its \
              place, one revision higher, and `doc.reloaded` is published. A \
-             job that fails or is cancelled leaves the text. \
+             job that fails or is cancelled leaves the text. On a socket \
+             the connection waits for that job, as for `job.wait`, and the \
+             answer is the info of the parsed document; a request in an \
+             array is answered at once. \
              Publishes `doc.opened` with the path.",
         ),
         {
@@ -808,8 +814,9 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             Stability::Unstable,
             "Returns the path, kind, revision and block count of an open \
              document; without `path`, the current one. `parse_failed` is \
-             true for a markdown file on which the parser failed, whose kind \
-             is then `text`, and absent for any other. For standard input \
+             true for a markdown file on which the parser failed, and for a \
+             large file whose job failed (see `doc.open`), whose kind is then \
+             `text`, and absent for any other. For standard input \
              (`-`) and a pipe also `complete`: false until the stream has \
              ended. For a large file that is still being parsed (see \
              `doc.open`) `complete` is false and `job` is the job that does \

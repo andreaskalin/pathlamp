@@ -30,6 +30,15 @@
 //! waits on the bus for the job's `job.finished` event, so the main loop
 //! never waits and every other connection is served meanwhile.
 //!
+//! # Waiting for a large file
+//!
+//! `doc.open` and `nav.goto` are delivered like any other request, but when
+//! a job parses the file they opened, the connection thread waits for that
+//! job in the same way, under the same conditions, and answers then
+//! (`docs/decisions.md`, P128).
+//!
+//! # The bus
+//!
 //! The bus is passed in by the binary: this crate depends on
 //! `pathlamp-command` (which owns [`Bus`]) but not on the core. A
 //! subscription is one [`Bus::subscribe_with_handle`] receiver per pattern, drained
@@ -55,6 +64,7 @@
 
 pub mod client;
 pub mod lines;
+mod opening;
 mod wait;
 
 use std::fmt;
@@ -583,6 +593,7 @@ fn serve(stream: Stream, sink: &dyn Sink, bus: Option<Bus>, stop: &AtomicBool) -
                 events
                     .handle(request)
                     .or_else(|| wait::handle(request, &events.bus, sink, stop))
+                    .or_else(|| opening::handle(request, &text, &events.bus, sink, stop))
             });
         let response = match handled {
             Some(response) => response,

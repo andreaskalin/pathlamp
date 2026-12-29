@@ -123,3 +123,41 @@ fn the_failed_job_has_its_error() {
     assert_eq!(of_it[0]["state"], "error", "{of_it:?}");
     assert!(of_it[0]["error"]["message"].is_string(), "{of_it:?}");
 }
+
+/// A client that comes later is told that the text is not what the file was
+/// opened for, for as long as it is open, however many jobs have ended
+/// since.
+#[test]
+fn a_file_whose_job_failed_says_so_until_it_is_parsed() {
+    let (project, mut reader, path) = ended(End::Fail);
+    let failed = json!(true);
+    assert_eq!(reader.info(&path)["parse_failed"], failed);
+    assert_eq!(reader.open(&path)["parse_failed"], failed);
+    let list = reader.call("doc.list", json!({}));
+    assert_eq!(list["documents"][0]["parse_failed"], failed, "{list}");
+    let session = reader.call("session.info", json!({}));
+    assert_eq!(session["documents"][0]["parse_failed"], failed);
+
+    let small = project.dir.join("small");
+    std::fs::create_dir(&small).unwrap();
+    for _ in 0..=pathlamp_core::jobs::KEPT_NEWER {
+        let search = json!({"pattern": "none", "path": small});
+        let started = reader.call("search.tree", search);
+        let job = started["job"].as_str().unwrap();
+        reader.session.wait_job(job, Some(WATCHDOG)).unwrap();
+    }
+    assert_eq!(reader.jobs(READ), [], "the job is forgotten");
+    assert_eq!(reader.info(&path)["parse_failed"], failed);
+
+    let reloaded = reader.call("doc.reload", json!({ "path": path }));
+    assert_eq!(reloaded.get("parse_failed"), None, "{reloaded}");
+    assert_eq!(reader.info(&path).get("parse_failed"), None);
+}
+
+/// Nothing is wrong with a file whose job was cancelled.
+#[test]
+fn a_file_whose_job_was_cancelled_has_not_failed() {
+    let (_project, mut reader, path) = ended(End::Cancel);
+    reader.turn_often();
+    assert_eq!(reader.info(&path).get("parse_failed"), None);
+}

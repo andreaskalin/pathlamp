@@ -199,7 +199,8 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              `nav.invalid_position`. A pipe is opened so too. The path of an open document that is \
              no file (a results list, the help, what a git command made) \
              is that document, as to `doc.open`. A large file is parsed by a \
-             job there too. Returns the location.",
+             job there too, for which a socket's connection waits. Returns \
+             the location.",
         ),
         |context: &mut Context<'_, Open>, p: GotoParams| {
             let threshold = long_line_threshold(context);
