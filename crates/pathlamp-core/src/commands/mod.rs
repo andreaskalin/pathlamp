@@ -74,7 +74,7 @@ pub use editor::EditorEnv;
 pub(crate) use fs::fallback_root;
 pub use git::GitLimits;
 pub(crate) use git::set_limits as set_git_limits;
-pub(crate) use git_marks::{hold as hold_git_marks, sync as sync_marks};
+pub(crate) use git_marks::{hold as hold_git_marks, marked_kind, sync as sync_marks};
 pub(crate) use hooks::{act, apply as apply_hooks, rest, run as run_hooks};
 pub use keys::{KeyFeed, Ran};
 pub(crate) use keys::{

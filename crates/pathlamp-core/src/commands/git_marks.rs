@@ -194,7 +194,7 @@ pub(crate) fn sync(registry: &mut Registry) {
 }
 
 /// The kinds of document a file's marks are drawn on.
-fn marked_kind(kind: DocumentKind) -> bool {
+pub(crate) fn marked_kind(kind: DocumentKind) -> bool {
     matches!(
         kind,
         DocumentKind::Source | DocumentKind::Text | DocumentKind::Markdown

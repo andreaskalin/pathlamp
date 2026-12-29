@@ -462,6 +462,21 @@ impl Session {
         self.open().edition_of(path)
     }
 
+    /// The edition of the open document at `path` before this one, when its
+    /// change marks are those of this one: the document of a large file that
+    /// has been parsed has the text it had. `None` for any other, and for a
+    /// kind that has no marks. Not part of the command API.
+    #[doc(hidden)]
+    pub fn edition_marked_alike(&self, path: &str) -> Option<Edition> {
+        let mut edition = self.edition_of(path)?;
+        let marked = commands::marked_kind(self.open().get(path)?.kind);
+        if !marked || !crate::was_exchanged(&self.registry, path, edition.revision) {
+            return None;
+        }
+        edition.revision -= 1;
+        Some(edition)
+    }
+
     /// The current document as formatted data (`view.format`): made
     /// once for its revision, and again after a reload; [`Format::Pending`]
     /// while a large document's job runs. [`Format::NotData`] when no

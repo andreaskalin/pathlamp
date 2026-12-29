@@ -2561,6 +2561,9 @@ pub fn follow(session: &mut Session) {
     let mut searched_from = None;
     let mut began = None;
     let mut free_end = None;
+    let marks = current
+        .as_ref()
+        .and_then(|c| crate::marks::wanted(session, Some(&c.path), Some(c.edition)));
     let view = view_state(session);
     view.shown = Some(generation);
     let mut told = view.reported;
@@ -2596,9 +2599,6 @@ pub fn follow(session: &mut Session) {
     if kind_is("help") && view.area.id() != current.as_ref().map(|c| c.id.as_str()) {
         view.put_aside();
     }
-    let marks = current
-        .as_ref()
-        .and_then(|c| view.change_marks.of(Some(&c.path), Some(c.edition)));
     // A move within the document the area shows, in the edition it
     // shows and with its change marks (a search as it is typed, `n`, a
     // mark): the layout and its height pass stay, and only the place
