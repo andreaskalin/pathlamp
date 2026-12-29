@@ -10,7 +10,7 @@ mod png_pixels;
 #[path = "../../../test-support/png_writer.rs"]
 mod png_writer;
 
-use pathlamp_draw::image_bitmap;
+use pathlamp_draw::{MAX_BITMAP_SIDE, image_bitmap};
 use png_pixels::Pixels;
 use png_writer::png;
 use proptest::prelude::*;
@@ -63,6 +63,30 @@ fn what_is_added_is_clear_and_the_picture_is_as_it_was() {
             };
             assert_eq!(bitmap.at(x, y), right, "({x}, {y})");
         }
+    }
+}
+
+/// Of the cells that are whole within the longest side there may be, the picture
+/// has the last pixel too.
+#[test]
+fn with_what_is_added_no_side_is_over_the_limit() {
+    assert_eq!(MAX_BITMAP_SIDE, 4096, "the premise");
+    let room = (9000, 9000);
+    for (size, right) in [
+        ((5000, 10), (4090, 20)),
+        ((4095, 10), (4090, 20)),
+        ((4090, 10), (4090, 20)),
+        ((10, 5000), (10, 4080)),
+        ((10, 4090), (10, 4080)),
+    ] {
+        let bitmap = made(&image(size.0, size.1), 1, room, (10, 20));
+        assert_eq!((bitmap.width, bitmap.height), right, "{size:?}");
+        let last = if size.0 > size.1 {
+            (right.0 - 1, 0)
+        } else {
+            (0, right.1 - 1)
+        };
+        assert_ne!(bitmap.at(last.0, last.1), [0; 4], "{size:?}");
     }
 }
 
