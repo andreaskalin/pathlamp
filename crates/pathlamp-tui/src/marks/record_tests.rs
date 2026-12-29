@@ -25,7 +25,9 @@ impl Viewer {
         let path = dir.path().join("f.csv");
         std::fs::write(&path, text).unwrap();
         let mut session = Session::with_extensions(&[crate::register]);
-        session.dispatch("doc.open", json!({ "path": path })).unwrap();
+        session
+            .dispatch("doc.open", json!({ "path": path }))
+            .unwrap();
         let view = session.state_mut::<ViewState>().unwrap();
         view.attach(size);
         crate::view::follow(&mut session);
@@ -83,7 +85,10 @@ fn lines() -> Vec<String> {
 }
 
 fn text(lines: &[String], end: &str) -> String {
-    format!("k,wide{end}a,first{end}b,\"{}\"{end}z,last{end}", lines.join(end))
+    format!(
+        "k,wide{end}a,first{end}b,\"{}\"{end}z,last{end}",
+        lines.join(end)
+    )
 }
 
 /// The words with a mark, and it.
@@ -168,7 +173,9 @@ fn going_to_a_changed_line_of_a_record_goes_to_the_row_with_the_mark() {
     for (word, _, mark) in MARKS.iter().chain(back) {
         let line = line_of(&text, word);
         viewer.ok("view.goto", json!({ "target": "line", "value": line }));
-        let index = viewer.ok("view.cursor", json!({}))["index"].as_u64().unwrap();
+        let index = viewer.ok("view.cursor", json!({}))["index"]
+            .as_u64()
+            .unwrap();
         let top = viewer.ok("view.info", json!({}))["top"].as_u64().unwrap();
         let rows = viewer.screen();
         let row = &rows[usize::try_from(index - top).unwrap() + 1];
@@ -201,7 +208,10 @@ fn an_added_empty_line_of_a_field_is_marked_on_one_row() {
 fn a_record_that_is_not_wrapped_has_the_strongest_of_its_marks() {
     let (mut viewer, _) = viewer("\n", TALL);
     let rows = viewer.screen();
-    let marked: Vec<_> = rows.iter().filter(|row| row.starts_with(['+', '-', '~'])).collect();
+    let marked: Vec<_> = rows
+        .iter()
+        .filter(|row| row.starts_with(['+', '-', '~']))
+        .collect();
     assert_eq!(marked.len(), 1, "{rows:#?}");
     assert!(marked[0].starts_with("~  b "), "{rows:#?}");
 }

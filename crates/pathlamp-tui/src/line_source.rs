@@ -364,14 +364,17 @@ impl Lines<'_> {
         }
         let first = whole.start.line;
         let of_first = (index == row.start).then_some((first, first));
-        let further = self.pieces_of_record(index).into_iter().filter_map(|piece| {
-            let at = self.source.line_at(piece.start);
-            let starts = self.source.line_text(at)?.start;
-            let from = at + usize::from(starts < piece.start);
-            let to = self.source.line_at(piece.end - 1);
-            let from = from.max(first + 1);
-            (from <= to).then_some((from, to))
-        });
+        let further = self
+            .pieces_of_record(index)
+            .into_iter()
+            .filter_map(|piece| {
+                let at = self.source.line_at(piece.start);
+                let starts = self.source.line_text(at)?.start;
+                let from = at + usize::from(starts < piece.start);
+                let to = self.source.line_at(piece.end - 1);
+                let from = from.max(first + 1);
+                (from <= to).then_some((from, to))
+            });
         Some(of_first.into_iter().chain(further).collect())
     }
 
