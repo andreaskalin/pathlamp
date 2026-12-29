@@ -5,7 +5,7 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
-description = "Diagrams and formulas for the pathlamp viewer: the source of a mermaid diagram into rows of text whose runs have a role, and the TeX of a formula into an SVG of outlines, and that into a PNG. Internal crate of the pathlamp viewer: no stable API, may change in any release; install `pathlamp` instead."
+description = "Diagrams, formulas and images for the pathlamp viewer: the source of a mermaid diagram into rows of text whose runs have a role, and the TeX of a formula into an SVG of outlines, and that into a PNG, and an image file into a PNG within limits. Internal crate of the pathlamp viewer: no stable API, may change in any release; install `pathlamp` instead."
 readme = false
 exclude = ["/tests", "/proptest-regressions"]
 

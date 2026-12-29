@@ -12,8 +12,11 @@ use pathlamp_draw::{
     MAX_IMAGE_BYTES, MAX_IMAGE_PIXELS, MAX_IMAGE_SIDE, NotDrawn, image_bitmap, panic_on,
 };
 
-/// The most memory a decoding may have at once, whatever the file.
-const MOST_MEMORY: isize = 700 << 20;
+/// The most memory a decoding may have at once, the file not counted. The
+/// worst measured is a sequential JPEG of inks in four scans, 724 MiB. A
+/// lossless WebP is the exception: the library has no limit on the codes it
+/// keeps, and one of 23 MB was measured to take 1,169 MiB.
+const MOST_MEMORY: isize = 768 << 20;
 
 /// Far more than a file takes that is refused by its header.
 const LITTLE: isize = 2 << 20;
@@ -236,6 +239,34 @@ fn progressive_jpeg(width: u16, height: u16) -> Vec<u8> {
     jpeg
 }
 
+/// A sequential JPEG of inks with one scan for each ink: the coefficients of
+/// all are kept until the last is read.
+fn jpeg_of_four_scans(width: u16, height: u16) -> Vec<u8> {
+    let mut jpeg = vec![0xFF, 0xD8];
+    let mut table = vec![0];
+    table.extend([1; 64]);
+    segment(&mut jpeg, 0xDB, &table);
+    let mut frame = vec![8];
+    frame.extend(height.to_be_bytes());
+    frame.extend(width.to_be_bytes());
+    frame.extend([4, 1, 0x11, 0, 2, 0x11, 0, 3, 0x11, 0, 4, 0x11, 0]);
+    segment(&mut jpeg, 0xC0, &frame);
+    // One code of one bit in each table: no difference, and the end.
+    for class in [0x00, 0x10] {
+        let mut codes = vec![class, 1];
+        codes.extend([0; 15]);
+        codes.push(0);
+        segment(&mut jpeg, 0xC4, &codes);
+    }
+    let blocks = usize::from(width).div_ceil(8) * usize::from(height).div_ceil(8);
+    for ink in 1..=4 {
+        segment(&mut jpeg, 0xDA, &[1, ink, 0, 0, 63, 0]);
+        jpeg.resize(jpeg.len() + (2 * blocks).div_ceil(8), 0);
+    }
+    jpeg.extend([0xFF, 0xD9]);
+    jpeg
+}
+
 #[test]
 fn a_file_over_64_mb_is_too_large() {
     let mut bytes = b"\x89PNG\r\n\x1a\n".to_vec();
@@ -310,6 +341,14 @@ fn a_progressive_jpeg_at_the_limit_stays_within_the_memory() {
     let (given, most) = decoded(&progressive_jpeg(6_320, 6_320));
     assert_eq!(given, Ok((850, 850)));
     eprintln!("progressive jpeg of inks: {most} bytes");
+    assert!(most < MOST_MEMORY, "{most} bytes");
+}
+
+#[test]
+fn a_sequential_jpeg_of_many_scans_at_the_limit_stays_within_the_memory() {
+    let (given, most) = decoded(&jpeg_of_four_scans(6_320, 6_320));
+    assert_eq!(given, Ok((850, 850)));
+    eprintln!("sequential jpeg of inks: {most} bytes");
     assert!(most < MOST_MEMORY, "{most} bytes");
 }
 

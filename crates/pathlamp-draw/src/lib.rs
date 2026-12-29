@@ -1,5 +1,6 @@
 //! Drawings: the source of a mermaid diagram into rows of text, and the TeX
-//! of a formula into an SVG, and that into a bitmap.
+//! of a formula into an SVG, and that into a bitmap; and an image file into
+//! a bitmap.
 //!
 //! This is a pure crate that performs no I/O. It knows nothing of the
 //! document model or of colours: a row is a list of [`Run`]s, and a run
