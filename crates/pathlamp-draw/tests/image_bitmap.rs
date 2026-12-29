@@ -317,7 +317,8 @@ proptest! {
         let scale = part(wide, room.0).min(part(high, room.1)).min(1.0);
         for (found, whole) in [(found_width, wide), (found_height, high)] {
             let right = (f64::from(whole) * scale).max(1.0);
-            prop_assert!((found as f64 - right).abs() <= 0.5, "{found}, not {right}");
+            // A half, which is rounded up, may be off by a hair here.
+            prop_assert!((found as f64 - right).abs() <= 0.500_001, "{found}, not {right}");
         }
     }
 }

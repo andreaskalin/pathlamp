@@ -5,6 +5,7 @@ mod codec;
 mod scale;
 mod source;
 mod turn;
+mod webp;
 
 use turn::Turn;
 
@@ -29,6 +30,8 @@ fn decoded(bytes: &[u8]) -> Result<source::Source, NotDrawn> {
         codec::gif(bytes)
     } else if bytes.starts_with(&[0xFF, 0xD8]) {
         codec::jpeg(bytes)
+    } else if bytes.starts_with(b"RIFF") && bytes.get(8..12) == Some(b"WEBP") {
+        codec::webp(bytes)
     } else {
         Err(NotDrawn::Unsupported)
     }

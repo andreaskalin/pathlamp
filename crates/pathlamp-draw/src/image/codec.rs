@@ -1,9 +1,10 @@
 //! The files of images: each kind read by its library, and the PNG written.
 //!
-//! The only module that names `gif`, `png` and `zune_jpeg`.
+//! The only module that names `gif`, `image_webp`, `png` and `zune_jpeg`.
 
 use std::io::Cursor;
 
+use image_webp::WebPDecoder;
 use zune_jpeg::JpegDecoder;
 use zune_jpeg::zune_core::bytestream::ZCursor;
 use zune_jpeg::zune_core::colorspace::ColorSpace;
@@ -87,6 +88,28 @@ pub(super) fn jpeg(bytes: &[u8]) -> Result<Source, NotDrawn> {
         .map_err(|_| NotDrawn::Invalid)?;
     let (width, height) = (info.width.into(), info.height.into());
     Ok(Source::whole(width, height, form, data))
+}
+
+/// The picture of a WebP; of an animation the first frame, on a clear screen.
+pub(super) fn webp(bytes: &[u8]) -> Result<Source, NotDrawn> {
+    let mut decoder = WebPDecoder::new(Cursor::new(bytes)).map_err(|_| NotDrawn::Invalid)?;
+    let (width, height) = decoder.dimensions();
+    let size = decoder.output_buffer_size().ok_or(NotDrawn::TooLarge)?;
+    let mut data = vec![0; size];
+    decoder
+        .read_image(&mut data)
+        .map_err(|_| NotDrawn::Invalid)?;
+    let form = if decoder.has_alpha() {
+        Form::Rgba
+    } else {
+        Form::Rgb
+    };
+    let mut source = Source::whole(width, height, form, data);
+    if decoder.is_animated() {
+        // The library leaves the screen black round a frame without alpha.
+        source.shown = super::webp::first_frame(bytes).ok_or(NotDrawn::Invalid)?;
+    }
+    Ok(source)
 }
 
 /// The PNG of `pixels`, four bytes each, `width` by `height`.
