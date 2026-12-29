@@ -15,9 +15,9 @@ so that I copy what I see marked.
 
 ## Acceptance criteria
 
-- [ ] A search given up gives back the location it began at, also when the cursor stands beside the match because the match has no row.
-- [ ] The steps mark the same with and without a definition above the formula, and the marks are those that `V` gives in ordinary text.
-- [ ] The property holds with 5,000 cases, and the case found is a test by name.
+- [x] A search given up gives back the location it began at, also when the cursor stands beside the match because the match has no row.
+- [x] The steps mark the same with and without a definition above the formula, and the marks are those that `V` gives in ordinary text.
+- [x] The property holds with 5,000 cases, and the case found is a test by name.
 
 ## Execution notes
 
@@ -27,3 +27,10 @@ so that I copy what I see marked.
 * **Points:** 1.
 * **One implementer**, test-first (P129).
 * **Model:** sonnet: a fault with its steps.
+
+## As built
+
+* A search that is accepted, by a key or a command, is known as one by the session (`Session::search_accepted`), so the cursor mode and the selection stay. The whole line is right, as in ordinary text.
+* Opening the search prompt leaves the location where it is when the reader has not moved the cursor; a new search then begins at the last match, also a hidden one, as `n` does and as in vim.
+
+**Verified** 2026-12-29 by the orchestrator: the diff read; reviewed by a fresh agent, which found the record view lost by an abort, mended test-first; `red` proven (7947d8c2b, 53c9a05d7, 6de5bb42b); 5,000 cases by the implementer; the shared `ci --affected`, 14,324 passed.

@@ -64,13 +64,13 @@ pane, press Ctrl-Z and quit, and nothing is left on the screen.
 * [x] [The text beside a drawn formula has its row](milestone-6-diagrams-maths-images/text-beside-a-formula-has-its-row.md) — 2 pts
 * [x] [A formula under a task's box in a quote is a formula](milestone-6-diagrams-maths-images/formula-under-a-box-in-a-quote.md) — 2 pts
 * [x] [What is in a task is read with the task's own indent](milestone-6-diagrams-maths-images/task-has-its-own-indent.md) — 2 pts
-* [ ] [A search accepted while selecting marks the same below a link definition](milestone-6-diagrams-maths-images/search-in-a-selection-below-a-definition.md) — 1 pts
-* [ ] [Drawings turned on again after a reload give the same rows](milestone-6-diagrams-maths-images/drawings-on-again-after-a-reload.md) — 1 pts
-* [ ] [A cursor taken up after a scroll is on the screen](milestone-6-diagrams-maths-images/cursor-taken-up-is-on-the-screen.md) — 1 pts
+* [x] [A search accepted while selecting marks the same below a link definition](milestone-6-diagrams-maths-images/search-in-a-selection-below-a-definition.md) — 1 pts
+* [x] [Drawings turned on again after a reload give the same rows](milestone-6-diagrams-maths-images/drawings-on-again-after-a-reload.md) — 1 pts
+* [x] [A cursor taken up after a scroll is on the screen](milestone-6-diagrams-maths-images/cursor-taken-up-is-on-the-screen.md) — 1 pts
 * [x] [An image without a picture says that it is one](milestone-6-diagrams-maths-images/image-without-a-picture.md) — 2 pts
 * [x] [An image file is opened only from the project](milestone-6-diagrams-maths-images/which-image-may-open.md) — 4 pts
 * [x] [An image file becomes a bitmap within limits](milestone-6-diagrams-maths-images/image-bitmap.md) — 5 pts
-* [ ] [The core has the images of a document](milestone-6-diagrams-maths-images/images-in-the-core.md) — 5 pts
+* [x] [The core has the images of a document](milestone-6-diagrams-maths-images/images-in-the-core.md) — 5 pts
 * [ ] [Images are shown where the terminal can](milestone-6-diagrams-maths-images/images-in-the-terminal.md) — 5 pts
 * [ ] [An image that changes is drawn again](milestone-6-diagrams-maths-images/changed-image-drawn-again.md) — 3 pts
 
