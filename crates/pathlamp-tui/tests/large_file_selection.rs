@@ -225,3 +225,22 @@ fn a_drag_upwards_goes_on_in_markdown() {
     let start = |selected: &Value| selected["range"]["start"]["offset"].as_u64();
     assert!(start(&during) < start(&before), "{during}");
 }
+
+/// By lines a row of the screen is selected, which is part of a line that is
+/// wrapped: the same part in the table, whose rows are others, until a motion
+/// selects by those.
+#[test]
+fn a_row_selected_in_a_wrapped_line_stays_in_the_table() {
+    let (_tmp, path) = project("big.csv", &csv());
+    let (mut view, held) = with_mouse(&path, WIDE);
+    key(&mut view, "V");
+    let before = selected(&mut view);
+    let text = before["text"].as_str().unwrap();
+    assert!(csv().starts_with(text) && !text.ends_with('\n'), "{text:?}");
+    exchange(&mut view, &held);
+    assert_eq!(selected(&mut view), before);
+    keys(&mut view, &["j", "j", "j"]);
+    let mut parsed = viewer_of_the_parsed(&path);
+    keys(&mut parsed, &["V", "j", "j", "j"]);
+    assert_eq!(selected(&mut view), selected(&mut parsed));
+}
