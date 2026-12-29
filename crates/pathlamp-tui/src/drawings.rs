@@ -396,6 +396,23 @@ mod tests {
         }
     }
 
+    #[test]
+    fn a_row_that_draws_two_formulas_is_the_first_ones_also_after_a_definition() {
+        for lead in ["", "[a]: b\n"] {
+            let text = format!("{lead}$$x$$\nbelow\n$$y$$\n");
+            let mut session = shown(&text);
+            run(
+                &mut session,
+                "config.set",
+                json!({"name": "view.draw", "value": false}),
+            );
+            let area = view_state(&mut session).area();
+            let (id, _) = area.drawable_at_cursor().unwrap();
+            let first = text.find("$$x").unwrap() - lead.len();
+            assert_eq!(id.span, Some(lead.len() + first), "{text:?}");
+        }
+    }
+
     /// The place the cursor is at is found by its offset alone, so a row, one
     /// without text too, is never at an offset of another block's formula.
     #[test]

@@ -244,9 +244,13 @@ fn a_row_of_two_formulas_is_the_first_ones_again() {
         let off = json!({"name": "view.draw", "value": false});
         let on = json!({"name": "view.draw", "value": true});
         take(v, &Step::Key("j"));
+        settle(&mut v.view);
+        let row = screen_row(&mut v.view);
         take(v, &Step::Command("config.set", off));
         take(v, &Step::Reload(1));
         take(v, &Step::Command("config.set", on));
+        settle(&mut v.view);
+        assert_eq!(screen_row(&mut v.view), row, "the row it was on");
         seen(v)
     });
     assert_eq!(with, without);
