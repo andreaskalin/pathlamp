@@ -523,6 +523,41 @@ mod tests {
         assert!(view.area().waiting.blocks.is_empty());
     }
 
+    /// Of a paragraph that is long only by both together.
+    #[test]
+    fn images_wait_as_formulas_do_and_come_with_them_with_the_place_kept() {
+        let both: String = (0..110)
+            .map(|n| format!("so $x_{{{n}}}$ is\\\n![a](i{n}.png)\\\n"))
+            .collect();
+        let text = format!("{}{both}end\n", "words\\\n".repeat(30));
+        for (goes_there, under_way) in [(true, true), (false, false)] {
+            let mut session = shown(&text);
+            let known = pictures(&mut session, |n| n < 150);
+            let show = |session: &mut Session, under_way| {
+                view_state(session).show_drawings(known.clone(), under_way);
+            };
+            show(&mut session, true);
+            assert_eq!(count(&mut session), (0, 150), "the premise");
+            let area = view_state(&mut session).area();
+            let document = area.document_shown().unwrap();
+            let waiting = area.waiting.blocks.values().flatten();
+            let of = waiting.map(|id| pathlamp_core::drawable(&document, id.clone()));
+            let images = of.filter(|of| *of == Some(Drawable::Image)).count();
+            assert_eq!(images, 75, "every other one is an image");
+            // The line of an image, or of the words above them all.
+            let line = if goes_there { 90 } else { 12 };
+            run(
+                &mut session,
+                "view.goto",
+                json!({"target": "line", "value": line}),
+            );
+            let before = place_of(&mut session);
+            show(&mut session, under_way);
+            assert_eq!(count(&mut session), (150, 0), "{goes_there}");
+            assert_eq!(place_of(&mut session), before, "{goes_there}");
+        }
+    }
+
     #[test]
     fn a_block_is_long_by_its_formulas_and_not_by_its_diagrams() {
         let of = |formulas: usize, diagrams: usize| {
