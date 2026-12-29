@@ -611,6 +611,17 @@ mod tests {
         assert!(images.late.is_empty());
     }
 
+    /// It ended when it was given up on, before the loop has turned.
+    #[test]
+    fn a_reader_that_has_ended_leaves_no_file_that_hangs() {
+        let (mut images, batch) = read_by_none();
+        batch.end();
+        batch.leave_behind(0);
+        images.settle(|_| Some(State::Done));
+        assert_eq!(images.names[FILE], Known::Nothing);
+        assert!(images.late.is_empty());
+    }
+
     #[test]
     fn a_file_that_the_reader_left_behind_did_not_come_to_is_read_again() {
         let (mut images, batch) = read_by_none();

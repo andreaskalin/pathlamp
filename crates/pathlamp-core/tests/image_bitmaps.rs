@@ -6,6 +6,7 @@
 mod images_common;
 
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU32, Ordering};
 
 use images_common::{Client, damaged, look, paragraphs, pixels, png, sizes, write};
 use pathlamp_core::ImageStep::{Picture, Size};
@@ -177,7 +178,7 @@ fn the_turn_of_a_photograph_is_applied_to_its_room_and_to_its_picture() {
     assert_eq!((a.1, a.0), b);
 }
 
-/// A document that has moved, with its images: none is read again.
+/// A document that has moved, with its images: none is decoded again.
 #[test]
 fn a_reload_keeps_what_is_known_of_the_files_still_named() {
     let files = ["a.png", "b.png", "c.png"].map(|n| (n, png(100, 100)));
@@ -188,6 +189,33 @@ fn a_reload_keeps_what_is_known_of_the_files_still_named() {
     assert!(Arc::ptr_eq(&client.known_bitmap("b.png").unwrap(), &kept));
     client.finish();
     assert_eq!(client.drawn(), ["b.png", "c.png"]);
-    assert_eq!(client.door.of(Size), ["a.png", "b.png", "c.png"]);
+    let looked = client.door.of(Size);
+    assert_eq!(
+        looked,
+        ["a.png", "b.png", "c.png", "b.png"],
+        "the new first"
+    );
     assert_eq!(client.door.of(Picture), ["a.png", "b.png", "c.png"]);
+}
+
+/// A program that writes it without a pause must not have the core read without
+/// one.
+#[test]
+fn a_file_that_is_another_at_each_look_is_text_until_a_reload() {
+    let mut client = Client::of("![a](a.png)\n", &[("a.png", png(100, 100))]);
+    let (path, looks) = (client.path("a.png"), Arc::new(AtomicU32::new(0)));
+    let looked = Arc::clone(&looks);
+    client.session.hold_images(move |_, _| {
+        let look = looked.fetch_add(1, Ordering::SeqCst);
+        // It would come to rest, but far too late.
+        write(&path, &png(100 + look.min(50), 100));
+    });
+    assert!(client.finish().is_empty());
+    assert!(client.cannot("a.png"));
+    let looks = looks.load(Ordering::SeqCst);
+    assert_eq!(looks, 4, "its size, and three times more");
+    client.session.hold_images(|_, _| {});
+    client.reload("more\n\n![a](a.png)\n");
+    client.finish();
+    assert!(client.bitmap("a.png").is_some());
 }

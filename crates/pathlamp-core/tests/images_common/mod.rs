@@ -8,7 +8,7 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{Receiver, channel};
 use std::sync::{Arc, Condvar, Mutex};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use pathlamp_core::jobs::State;
 use pathlamp_core::{Bitmap, CellPixels, Document, ImageStep, Ink, PictureLook, Session};
@@ -210,6 +210,24 @@ impl Client {
         let woken = self.wakes.recv_timeout(TIMEOUT);
         assert!(woken.is_ok(), "nothing ends: {:?}", self.door.begun());
         self.session.collect_jobs();
+    }
+
+    /// The same, unless `done` says that there is nothing to wait for. For what
+    /// the readers do, which wakes nobody.
+    #[track_caller]
+    pub fn wait_or(&mut self, done: impl Fn(&Client) -> bool) {
+        let begun = Instant::now();
+        while !done(self) {
+            assert!(
+                begun.elapsed() < TIMEOUT,
+                "nothing: {:?}",
+                self.door.begun()
+            );
+            if self.wakes.recv_timeout(Duration::from_millis(5)).is_ok() {
+                self.session.collect_jobs();
+                return;
+            }
+        }
     }
 
     /// Turns until `done` says so.

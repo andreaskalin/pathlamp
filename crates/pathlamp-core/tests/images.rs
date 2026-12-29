@@ -7,7 +7,7 @@
 mod images_common;
 
 use images_common::{Client, damaged, look, paragraphs, png, sizes, write};
-use pathlamp_core::ImageStep;
+use pathlamp_core::ImageStep::{self, Picture, Size};
 
 /// With cells of 10 by 20 pixels, 80 columns for a picture and an area of 40
 /// rows, of which it may take 30.
@@ -187,4 +187,31 @@ fn a_client_that_does_not_say_that_it_shows_images_has_no_file_looked_at() {
     assert!(client.finish().is_empty());
     assert!(client.cannot("a.png"));
     assert_eq!(client.door.begun()[0].1, ImageStep::Size);
+}
+
+/// It is found out by the document's own path, where nothing is for a moment
+/// when another program writes it anew.
+#[test]
+fn a_document_that_was_not_there_has_its_images_after_a_reload() {
+    let text = paragraphs(["a.png"]);
+    let mut client = Client::of(&text, &[("a.png", png(30, 30))]);
+    std::fs::rename(client.path("a.md"), client.path("away.md")).unwrap();
+    assert!(client.finish().is_empty());
+    client.reload(&format!("more\n\n{text}"));
+    assert_eq!(client.finish().len(), 1);
+}
+
+#[test]
+fn a_reader_that_panics_at_a_file_has_that_one_be_text_and_no_other() {
+    let names = ["a.png", "b.png", "c.png", "d.png"];
+    let mut client = Client::of(&paragraphs(names), &names.map(|name| (name, png(30, 30))));
+    client.session.hold_images(|file, step| {
+        if [("b.png", Size), ("c.png", Picture)].contains(&(file, step)) {
+            // As a panic, but it writes no message.
+            std::panic::resume_unwind(Box::new("a test's"));
+        }
+    });
+    client.finish();
+    assert_eq!(client.drawn(), ["a.png", "d.png"]);
+    assert!(client.cannot("b.png") && client.cannot("c.png"));
 }

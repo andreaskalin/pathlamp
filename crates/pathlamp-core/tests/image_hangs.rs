@@ -58,6 +58,8 @@ fn assert_others_go_on(step: ImageStep) {
         1,
         "its answer is taken, and not asked for again"
     );
+    // Nor does the thread left behind go on with what others have read.
+    assert_eq!(client.door.of(Size), ["hangs.png", "a.png", "b.png"]);
 }
 
 #[test]
@@ -148,4 +150,45 @@ fn a_document_closed_while_its_read_hangs_leaves_the_images_of_others() {
     client.turn_until(|client, _| client.bitmap("b.png").is_some());
     client.door.let_go("a.png");
     client.finish();
+}
+
+/// Each time that it was read again would leave another thread behind.
+#[test]
+fn a_file_that_hangs_is_not_read_again_in_a_document_opened_again() {
+    let text = paragraphs(["a.png", "b.png"]);
+    let mut client = client(&text, &["a.png", "b.png", "c.png"]);
+    client.door.hold("a.png", Size);
+    for _ in 0..4 {
+        client.turn_until(|client, _| client.cannot("a.png") && client.bitmap("b.png").is_some());
+        client.session.dispatch("doc.close", json!({})).unwrap();
+        client.open("a.md", &text);
+    }
+    let looked = client.door.of(Size).into_iter();
+    assert_eq!(looked.filter(|file| file == "a.png").count(), 1);
+    client.open("c.md", &paragraphs(["c.png"]));
+    client.turn_until(|client, _| client.bitmap("c.png").is_some());
+    client.open("a.md", &text);
+    client.ask();
+    client.door.let_go("a.png");
+    client.turn_until(|client, _| client.bitmap("a.png").is_some());
+}
+
+/// The same when it was its picture that was read, and the document was not
+/// closed.
+#[test]
+fn a_picture_that_hangs_is_not_read_again_for_another_room_or_after_a_reload() {
+    let text = paragraphs(["a.png"]);
+    let mut client = Client::of(&text, &[("a.png", png(1000, 100))]);
+    client.session.image_patience(PATIENCE);
+    client.door.hold("a.png", Picture);
+    client.turn_until(|client, sizes| sizes.is_empty() && client.cannot("a.png"));
+    client.width = 40;
+    client.ask();
+    client.reload(&format!("more\n\n{text}"));
+    client.ask();
+    assert!(client.cannot("a.png"));
+    assert!(!client.session.drawings_under_way(&client.document));
+    assert_eq!(client.door.of(Picture).len(), 1);
+    client.door.let_go("a.png");
+    client.turn_until(|client, _| client.bitmap("a.png").is_some());
 }
