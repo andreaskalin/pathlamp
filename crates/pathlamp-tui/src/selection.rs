@@ -117,6 +117,13 @@ pub(crate) struct Source {
     pub(crate) gap: RefCell<Option<LongGap>>,
 }
 
+/// Whether `written`, which the layout shows as one thing, writes one
+/// character: a doubled quote of a delimited file, an entity of markdown.
+/// A fence, a picture and a drawing are shown as one thing too, and are not.
+fn writes_one_character(written: &str) -> bool {
+    written == "\"\"" || written.starts_with('&') && written.ends_with(';')
+}
+
 impl Source {
     pub(crate) fn new(text: &str) -> Self {
         let raw = text.as_bytes();
@@ -455,14 +462,15 @@ impl DocView {
     }
 
     /// Where what is written for the character at `offset` ends, when the
-    /// layout shows that as one thing of several clusters: a doubled quote,
-    /// an entity. `offset` itself when it shows none there.
+    /// layout shows that as one thing and it is one character written with
+    /// several ([`writes_one_character`]). `offset` itself when not.
     fn written_end(&self, offset: usize) -> usize {
         let written = |layout: &Layout, _| {
             let cell = layout.map.to_cell(offset)?;
             let mut units = layout.map.sources(cell.line, cell.col..cell.col + 1);
             let unit = units.next()?;
-            unit.contains(&offset).then_some(unit.end)
+            let text = self.text.as_ref()?.text().get(unit.clone())?;
+            (unit.contains(&offset) && writes_one_character(text)).then_some(unit.end)
         };
         let found = if self.holds_offset(offset) {
             written(&self.layout, self.window.clone())
