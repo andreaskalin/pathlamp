@@ -2837,8 +2837,8 @@ pub fn follow(session: &mut Session) {
             }
             match document {
                 Some(document) => {
-                    let old = shown.shown.clone();
                     let document = shown.take_document(document, written);
+                    let old = shown.shown.clone();
                     show_document!(shown, document, glyphs);
                     // Mostly the last of it but the session's.
                     pathlamp_core::drop_aside(old);
