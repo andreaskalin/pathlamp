@@ -85,6 +85,9 @@ const MAX_RUNNING: usize = 4;
 /// screen.
 const MOST_PICTURES: usize = 32_000_000;
 
+/// The same for the bitmaps of its images.
+const MOST_IMAGE_BYTES: usize = 32_000_000;
+
 /// How many answers are kept of a text for each block that has it.
 const KEPT: usize = 8;
 
@@ -260,6 +263,8 @@ pub(crate) struct Drawings {
     are_hung: bool,
     /// A test's in the place of [`MOST_PICTURES`].
     most_pictures: Option<usize>,
+    /// The same of [`MOST_IMAGE_BYTES`].
+    most_images: Option<usize>,
     /// Held by every worker for as long as its thread draws.
     threads: Arc<()>,
     /// How often a bitmap was asked for.
@@ -342,6 +347,9 @@ impl Drawings {
             if look.is_some() {
                 drawings.drop_over(document, &screen);
             }
+            if shows.images {
+                drawings.drop_images_over(document, on_screen);
+            }
             let drawn = drawings.make(document, text_only);
             let begun = drawings.begin_missing(document, on_screen, &screen, look, jobs);
             (drawn, came || begun)
@@ -370,6 +378,18 @@ impl Drawings {
             .is_some_and(|rooms| (known.formulas).is_over(limit, bytes, &rooms.cells, screen));
         if over {
             known.change().drop_over(limit, screen);
+        }
+    }
+
+    /// Drops the bitmaps of the images of `document` over their limit.
+    fn drop_images_over(&mut self, document: &Document, on_screen: &[DrawnId]) {
+        let limit = self.most_images();
+        let known = self.of.get_mut(&document.path);
+        let known = known.expect("the diagrams were found out before");
+        let rooms = known.rooms.as_ref();
+        let over = rooms.map(|rooms| known.images.over(limit, &rooms.cells, on_screen));
+        if let Some(over) = over.filter(|over| !over.is_empty()) {
+            known.change().images.drop_those(&over);
         }
     }
 
@@ -496,6 +516,11 @@ impl Drawings {
         self.most_pictures.unwrap_or(MOST_PICTURES)
     }
 
+    /// The most bytes of the bitmaps of images beside those on the screen.
+    fn most_images(&self) -> usize {
+        self.most_images.unwrap_or(MOST_IMAGE_BYTES)
+    }
+
     /// Sets the most bytes of pictures beside those on the screen.
     pub(crate) fn limit_pictures(&mut self, bytes: usize) {
         self.most_pictures = Some(bytes);
@@ -525,17 +550,45 @@ impl Drawings {
                     jobs.cancel(number);
                 }
             }
+            for number in drawings.stop_images() {
+                jobs.cancel(number);
+            }
         });
     }
 
     /// The client shows images in an area of so many `rows`, or none.
     pub(crate) fn show_images(registry: &mut Registry, rows: Option<u16>) {
-        Self::with(registry, |drawings, _| drawings.area = rows);
+        Self::with(registry, |drawings, jobs| {
+            drawings.area = rows;
+            for number in drawings.stop_images() {
+                jobs.cancel(number);
+            }
+        });
+    }
+
+    /// The options let no image be shown any more: no other file is looked at.
+    /// Returns the numbers of the jobs that read some, for the caller to cancel
+    /// them in [`Jobs`].
+    pub(crate) fn turn_images_off(&mut self) -> Vec<u64> {
+        self.has_images = false;
+        self.stop_images()
+    }
+
+    /// Has no image shown of any document, if the client shows none now. The
+    /// same as [`turn_images_off`](Drawings::turn_images_off) otherwise.
+    fn stop_images(&mut self) -> Vec<u64> {
+        if self.frame().is_some() {
+            return Vec::new();
+        }
+        let are_hung = self.are_hung;
+        let all = self.of.values_mut();
+        all.filter_map(|known| known.change().images.set(None, are_hung))
+            .collect()
     }
 
     /// Sets the most bytes of the bitmaps of images beside those on the screen.
     pub(crate) fn limit_images(&mut self, bytes: usize) {
-        let _ = bytes;
+        self.most_images = Some(bytes);
     }
 
     /// Sets how long the read of an image file may take.
@@ -689,8 +742,8 @@ impl Drawings {
     /// of their texts, and cancels the jobs that draw others.
     fn revise(&mut self, path: &str, mut now: Diagrams, jobs: &mut Jobs) {
         let before = self.of.remove(path);
-        let limit = self.most_pictures();
-        let stopped = before.map(|before| now.take_over(before.into_diagrams(), limit));
+        let limits = (self.most_pictures(), self.most_images());
+        let stopped = before.map(|before| now.take_over(before.into_diagrams(), limits));
         for number in stopped.into_iter().flatten() {
             jobs.cancel(number);
         }
@@ -848,12 +901,12 @@ impl Diagrams {
         }
     }
 
-    /// Takes over what `before` knows of the texts that are here too; `limit`
-    /// is that of the pictures. Returns the numbers of the jobs that draw the
-    /// others.
-    fn take_over(&mut self, before: Diagrams, limit: usize) -> Vec<u64> {
-        let mut gone = self.formulas.take_over(before.formulas, limit);
-        gone.extend(self.images.take_over(before.images));
+    /// Takes over what `before` knows of the texts that are here too; the limits
+    /// are those of the pictures of formulas and of images. Returns the numbers
+    /// of the jobs that draw the others.
+    fn take_over(&mut self, before: Diagrams, (formulas, images): (usize, usize)) -> Vec<u64> {
+        let mut gone = self.formulas.take_over(before.formulas, formulas);
+        gone.extend(self.images.take_over(before.images, images));
         let texts = before.texts.into_iter();
         let mut known: HashMap<Arc<str>, Text> =
             texts.map(|text| (Arc::clone(&text.source), text)).collect();

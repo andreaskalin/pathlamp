@@ -21,6 +21,11 @@
 //! does, and the others go on ([`super::image_reader`]). When too many hang, all
 //! that has no picture is text until one of them answers.
 //!
+//! **A limit in bytes.** Beside those on the screen the bitmaps of a document
+//! have a limit; over it, those go first that nothing shows now, then those
+//! farthest from the screen. Once one that is shown somewhere has gone, none is
+//! decoded beforehand any more. The sizes stay.
+//!
 //! **By file.** What is known is known of a file with its stamp ([`Key`]), under
 //! whatever names the document has it.
 
@@ -136,9 +141,9 @@ pub(super) struct Missing {
 
 /// What is `missing` that is read next: the sizes on the `screen`, with all
 /// other sizes behind them, then the pictures there, the other sizes, and the
-/// other pictures, which are one at a time. The nearest are first. With them how
-/// many are on the screen.
-fn next<'a>(missing: &'a [Missing], screen: &Screen) -> (Vec<&'a Missing>, usize) {
+/// other pictures unless there `is_full`, which are one at a time. The nearest
+/// are first. With them how many are on the screen.
+fn next<'a>(missing: &'a [Missing], screen: &Screen, is_full: bool) -> (Vec<&'a Missing>, usize) {
     let far = |missing: &Missing| (screen.distance(missing.nth), missing.nth);
     let (mut sizes, pictures): (Vec<&Missing>, Vec<&Missing>) =
         missing.iter().partition(|m| m.wanted == Wanted::Size);
@@ -147,6 +152,7 @@ fn next<'a>(missing: &'a [Missing], screen: &Screen) -> (Vec<&'a Missing>, usize
     sizes.retain(|missing| taken.insert(&missing.file));
     let on_screen = sizes.partition_point(|missing| far(missing).0 == 0);
     let picture = pictures.into_iter().min_by_key(|missing| far(missing));
+    let picture = picture.filter(|picture| !is_full || far(picture).0 == 0);
     match picture {
         Some(picture) if on_screen == 0 && (sizes.is_empty() || far(picture).0 == 0) => {
             (vec![picture], 1)
@@ -169,6 +175,18 @@ pub(super) struct Images {
     running: Option<Running>,
     /// The batches whose reader was left behind with a file.
     late: Vec<Claim>,
+    /// Whether a bitmap that is shown somewhere was dropped for the limit.
+    is_full: bool,
+    /// Whether a job was not started, for the reader of another document.
+    is_put_off: bool,
+}
+
+/// A bitmap that is over the limit.
+pub(super) struct Over {
+    of: Key,
+    bitmap: Arc<Bitmap>,
+    /// Whether an image shows it now.
+    is_shown: bool,
 }
 
 impl Images {
@@ -194,6 +212,8 @@ impl Images {
             are_hung: false,
             running: None,
             late: Vec::new(),
+            is_full: false,
+            is_put_off: false,
         }
     }
 
@@ -209,18 +229,24 @@ impl Images {
     }
 
     /// Has the rooms be for `frame`, or no image be shown, and none without a
-    /// picture while the reads `are_hung`. Returns the number of the job that is
-    /// not wanted any more.
+    /// picture while the reads `are_hung`. What is not shown keeps its size alone.
+    /// Returns the number of the job that is not wanted any more.
     pub(super) fn set(&mut self, frame: Option<Frame>, are_hung: bool) -> Option<u64> {
+        self.is_full &= self.frame == frame;
         (self.frame, self.are_hung) = (frame, are_hung);
+        if frame.is_none() {
+            let images = self.files.values_mut();
+            images.for_each(|image| image.pictures.clear());
+        }
         let stopped = self.running.take_if(|_| frame.is_none());
         stopped.map(|running| running.number)
     }
 
     /// Takes over what `before` knows of each file that is named here too, with
     /// the job that reads one. What could not be shown is looked at again, and
-    /// stays text while it is. Returns the number of the job if it reads none.
-    pub(super) fn take_over(&mut self, mut before: Images) -> Option<u64> {
+    /// stays text while it is. `limit` is that of [`Images::over`]. Returns the
+    /// number of the job if it reads none.
+    pub(super) fn take_over(&mut self, mut before: Images, limit: usize) -> Option<u64> {
         let is_here = |file: &Arc<str>| self.names.contains_key(file);
         let reads_one = |running: &mut Running| running.batch.answers().any(|(f, ..)| is_here(f));
         self.running = before.running.take_if(reads_one);
@@ -238,6 +264,8 @@ impl Images {
         self.root = before.root;
         (self.frame, self.are_hung) = (before.frame, before.are_hung);
         self.forget_files();
+        // With much of it gone there is room again.
+        self.is_full = before.is_full && self.bytes() > limit / 2;
         before.running.map(|running| running.number)
     }
 
@@ -248,7 +276,81 @@ impl Images {
 
     /// Whether a job reads one, or is to be started for one of those `missing`.
     pub(super) fn is_under_way(&self, missing: Option<&[Missing]>) -> bool {
-        self.running.is_some() || missing.is_some_and(|missing| !missing.is_empty())
+        let is_to_be_read = |missing: &Missing| !self.is_full || missing.wanted == Wanted::Size;
+        self.running.is_some()
+            || self.is_put_off
+            || missing.is_some_and(|missing| missing.iter().any(is_to_be_read))
+    }
+
+    fn bytes(&self) -> usize {
+        let pictures = self.files.values().flat_map(|image| &image.pictures);
+        pictures.map(|(_, bitmap)| bitmap.png.len()).sum()
+    }
+
+    /// The bitmaps over `limit`, in bytes, which those do not count for that are
+    /// shown `on_screen` in their rooms among `rooms`.
+    pub(super) fn over(
+        &self,
+        limit: usize,
+        rooms: &BTreeMap<BlockId, usize>,
+        on_screen: &[DrawnId],
+    ) -> Vec<Over> {
+        if self.bytes() <= limit {
+            return Vec::new();
+        }
+        let screen = self.screen(on_screen);
+        // Of each bitmap that is shown, by where it is kept.
+        let mut distances: HashMap<*const Bitmap, usize> = HashMap::new();
+        for (nth, (id, file)) in self.places.iter().enumerate() {
+            let shown = self.shown(id, file, rooms);
+            if let Some(bitmap) = shown.and_then(|(image, room)| image.picture(&room)) {
+                let distance = distances.entry(Arc::as_ptr(bitmap)).or_insert(usize::MAX);
+                *distance = screen.distance(nth).min(*distance);
+            }
+        }
+        let bitmaps = self.files.iter().flat_map(|(key, image)| {
+            let pictures = image.pictures.iter();
+            pictures.map(move |(_, bitmap)| (key, bitmap))
+        });
+        let beside = bitmaps.map(|(key, bitmap)| {
+            let distance = distances.get(&Arc::as_ptr(bitmap)).copied();
+            (distance, key, bitmap)
+        });
+        let mut beside: Vec<_> = beside
+            .filter(|(distance, ..)| *distance != Some(0))
+            .collect();
+        // Those that nothing shows are at the end, as the first to go.
+        beside.sort_by_key(|(distance, ..)| distance.unwrap_or(usize::MAX));
+        let mut kept = 0;
+        let stays = beside.iter().take_while(|(.., bitmap)| {
+            kept += bitmap.png.len();
+            kept <= limit
+        });
+        let stays = stays.count();
+        let over = beside[stays..].iter();
+        over.map(|(distance, key, bitmap)| Over {
+            of: (*key).clone(),
+            bitmap: Arc::clone(bitmap),
+            is_shown: distance.is_some(),
+        })
+        .collect()
+    }
+
+    /// Drops those bitmaps.
+    pub(super) fn drop_those(&mut self, over: &[Over]) {
+        for Over {
+            of,
+            bitmap,
+            is_shown,
+        } in over
+        {
+            if let Some(image) = self.files.get_mut(of) {
+                image
+                    .pictures
+                    .retain(|(_, kept)| !Arc::ptr_eq(kept, bitmap));
+            }
+            self.is_full |= is_shown;
+        }
     }
 
     /// Whether a read that hung has ended.
@@ -439,10 +541,15 @@ impl Images {
         readers: &mut Readers,
         jobs: &mut Jobs,
     ) -> bool {
-        if self.running.is_some() || missing.is_empty() || !readers.has_room() {
+        self.is_put_off = false;
+        if self.running.is_some() {
             return false;
         }
-        let (files, on_screen) = next(missing, screen);
+        let (files, on_screen) = next(missing, screen, self.is_full);
+        if files.is_empty() || !readers.has_room() {
+            self.is_put_off = !files.is_empty();
+            return false;
+        }
         let wanted = files.iter().map(|m| (Arc::clone(&m.file), m.wanted));
         let wanted = wanted.collect();
         let batch = Arc::new(Batch::new(&self.root, wanted, on_screen, means, readers));
