@@ -373,6 +373,14 @@ impl Selection {
     }
 }
 
+/// Where the free end of a selection was in a layout, and the cursor.
+pub(crate) struct FreeEnd {
+    free: (usize, bool),
+    /// The cursor as an end of a selection, and its source line.
+    cursor: Option<(usize, bool)>,
+    line: Option<usize>,
+}
+
 impl DocView {
     /// The source the row of layout line `index` shows, for a selection
     /// by rows and a triple click: from its first place to its last,
@@ -578,6 +586,39 @@ impl DocView {
         match self.end() {
             Some(end) if end != selection.parked => end,
             _ => (selection.free, selection.free_spacer),
+        }
+    }
+
+    /// The free end of the selection, to be put in another layout of the same
+    /// text that is no motion of the reader ([`DocView::put_free_end`]).
+    /// Taken before that is made. `None` without a selection.
+    pub(crate) fn free_end(&self) -> Option<FreeEnd> {
+        let selection = self.selection.as_ref()?;
+        Some(FreeEnd {
+            free: self.free(selection),
+            cursor: self.end(),
+            line: self.cursor_source_line(),
+        })
+    }
+
+    /// Puts the free end of the selection where it was, though the cursor's
+    /// row may begin with another character now; the next motion moves it.
+    /// One was made meanwhile when the reader `jumped` to another place: it
+    /// is there. A drag that goes on keeps the character pressed.
+    pub(crate) fn put_free_end(&mut self, was: FreeEnd, jumped: bool) {
+        if let Some(press) = &mut self.press {
+            press.kept = true;
+        }
+        let Some(end) = self.end() else { return };
+        let there = if self.column.is_some() {
+            was.cursor == Some(end)
+        } else {
+            was.line == self.cursor_source_line()
+        };
+        if let Some(selection) = &mut self.selection {
+            let free = if jumped && !there { end } else { was.free };
+            (selection.free, selection.free_spacer) = free;
+            selection.parked = end;
         }
     }
 
