@@ -149,3 +149,15 @@ fn an_image_in_a_heading_is_its_alt_text() {
         .collect();
     assert_eq!(got, [("A b c d e f", "a-b-c-d-e-f"), ("A b\nc", "a-bc")]);
 }
+
+/// The outline, and with it the slug and the breadcrumbs, is of the alt text
+/// alone, not of what says in the document that an image is there.
+#[test]
+fn an_image_without_alt_text_or_within_a_link_adds_no_words_to_a_heading() {
+    let hs = outline(&parse_str("# A ![](i.png) b [![c](i.png)](u.md)\n"));
+    let got: Vec<(&str, &str)> = hs
+        .iter()
+        .map(|h| (h.text.as_str(), h.slug.as_str()))
+        .collect();
+    assert_eq!(got, [("A  b c", "a--b-c")]);
+}

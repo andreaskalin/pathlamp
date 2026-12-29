@@ -223,3 +223,11 @@ fn what_is_added_is_within_the_width() {
         }
     }
 }
+
+#[test]
+fn an_html_image_stays_the_text_it_is() {
+    assert_eq!(
+        shown("x <img src=i.png alt=a> y"),
+        ["x <img src=i.png alt=a> y"]
+    );
+}
