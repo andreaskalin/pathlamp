@@ -13,8 +13,8 @@ so that what I read stays where it was.
 
 ## Acceptance criteria
 
-- [ ] The steps give the same rows with and without a definition above the formula, and the place read stays on the screen where it was.
-- [ ] The property holds with 5,000 cases, and the case found is a test by name.
+- [x] The steps give the same rows with and without a definition above the formula, and the place read stays on the screen where it was.
+- [x] The property holds with 5,000 cases, and the case found is a test by name.
 
 ## Execution notes
 
@@ -24,3 +24,9 @@ so that what I read stays where it was.
 * **Points:** 1.
 * **One implementer**, test-first (P129).
 * **Model:** sonnet: a fault with its steps.
+
+## As built
+
+* Which drawing the cursor stands on is asked of the first character its row draws, not of the source where the row begins, which can be a definition that is drawn nowhere.
+
+**Verified** 2026-12-29 by the orchestrator: the diff read; reviewed by a fresh agent; `red` proven (a963392eb); 5,000 cases by the implementer; the shared `ci --affected`, 14,324 passed.

@@ -12,8 +12,8 @@ so that I select from there and not from a row above.
 
 ## Acceptance criteria
 
-- [ ] However a cursor is taken up after a scroll, it is on a row of the screen; one that was on the screen stays where it is.
-- [ ] The property holds with 5,000 cases, and the case found is a test by name.
+- [x] However a cursor is taken up after a scroll, it is on a row of the screen; one that was on the screen stays where it is.
+- [x] The property holds with 5,000 cases, and the case found is a test by name.
 
 ## Execution notes
 
@@ -23,3 +23,9 @@ so that I select from there and not from a row above.
 * **Points:** 1.
 * **One implementer**, test-first (P129).
 * **Model:** sonnet: a fault with its steps.
+
+## As built
+
+* Only `view.column` (`v`, `V`) could take the cursor off the screen, to a match in a drawing that begins above it. It stays on its row when that is a row of the drawing on the screen, else it takes the first row of the screen.
+
+**Verified** 2026-12-29 by the orchestrator: the diff read; reviewed by a fresh agent, whose finding on the row is mended test-first; `red` proven (ddc1c0d9e, 6de5bb42b); 5,000 cases by the implementer; the shared `ci --affected`, 14,324 passed.

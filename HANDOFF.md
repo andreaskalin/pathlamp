@@ -41,6 +41,8 @@ history, `main` merged in, `red` and `ci --affected`, merge, "Verified" paragrap
 
 ## Now
 
+**Andreas shuts the machine down on 12-29 at 21:00 Swedish time (20:00 UTC).** By 20:45: all committed, nothing running.
+
 * **Phases 1 to 4 (0.2) are closed.** Phase 5 (0.3) has release 4 (installing without cargo), release 5
   (after 0.2.0; **new findings go there**) and term 6 (platforms) open.
 * **In progress, worktrees in `../pathlamp-wt/`:**

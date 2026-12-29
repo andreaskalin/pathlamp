@@ -259,7 +259,12 @@ impl DocView {
             return as_drawable(picture.of.clone());
         }
         as_drawable(line.block.as_str().into()).or_else(|| {
-            let (id, _) = place_at(document, self.text_at_cursor()?)?;
+            // A row can begin with source that is drawn nowhere (a link
+            // definition): the first character it draws from there says.
+            let at = self.text_at_cursor()?;
+            let drawn = self.places(self.cursor).map(|unit| unit.offset);
+            let shown = drawn.filter(|&offset| offset >= at).min();
+            let (id, _) = place_at(document, shown.unwrap_or(at))?;
             as_drawable(id)
         })
     }
@@ -388,6 +393,23 @@ mod tests {
         for id in &told {
             let at = id.span.expect("a place, and not all of the paragraph");
             assert!(there.contains(&at), "{id:?} is not in {there:?}");
+        }
+    }
+
+    #[test]
+    fn a_row_that_draws_two_formulas_is_the_first_ones_also_after_a_definition() {
+        for lead in ["", "[a]: b\n"] {
+            let text = format!("{lead}$$x$$\nbelow\n$$y$$\n");
+            let mut session = shown(&text);
+            run(
+                &mut session,
+                "config.set",
+                json!({"name": "view.draw", "value": false}),
+            );
+            let area = view_state(&mut session).area();
+            let (id, _) = area.drawable_at_cursor().unwrap();
+            let first = text.find("$$x").unwrap() - lead.len();
+            assert_eq!(id.span, Some(lead.len() + first), "{text:?}");
         }
     }
 

@@ -478,7 +478,7 @@ fn accept(open: &mut Open) -> Result<Location, Error> {
     let destination = Location::new(live.start.path.clone(), found.start);
     let (start, kept) = open.accepted(live);
     open.show_kept(kept, start);
-    let location = open.jump_in_open(destination).clone();
+    let location = open.jump_to_accepted(destination).clone();
     open.led_to_match(found.end.offset);
     Ok(location)
 }
@@ -568,7 +568,7 @@ pub fn repeat_search(
     let (found, _) = answer?;
     let path = open.current().expect("it has the match").path.clone();
     open.repeated(direction);
-    open.jump_in_open(Location::new(path, found.start));
+    open.jump_to_accepted(Location::new(path, found.start));
     open.led_to_match(found.end.offset);
     Ok(())
 }
