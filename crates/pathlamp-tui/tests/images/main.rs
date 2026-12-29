@@ -16,9 +16,13 @@ mod none;
 use draw_common::mouse_common;
 
 #[cfg(feature = "pictures")]
+mod copy;
+#[cfg(feature = "pictures")]
 mod links;
 #[cfg(feature = "pictures")]
 mod refused;
+#[cfg(feature = "pictures")]
+mod search;
 #[cfg(feature = "pictures")]
 mod shown;
 #[cfg(feature = "pictures")]
