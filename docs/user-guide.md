@@ -639,6 +639,16 @@ short message appears there for a moment after something happens:
 `reloaded`, how much was copied. The next key clears it. While the
 session reads the project for symbols the line says `indexing…`, and while
 the rows of a large JSON or XML file are made `formatting…`.
+
+A file of more than 256 KiB opens at once as plain text, and the line says
+`reading…` until the file has been parsed. You can move, search and select
+meanwhile. Then the document takes the place of the text by itself, with its
+colours, tables, headings and links, and you stay on the line you were on.
+What you choose with `=` meanwhile holds for the document that comes. If the
+file cannot be parsed the message line says why, and the text stays; type
+`:doc.reload`, or close the file and open it again, to try once more. A large
+file of plain text has nothing to be parsed, and says nothing.
+
 On a narrow terminal the state goes first.
 
 ## Other key profiles
