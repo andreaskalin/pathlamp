@@ -169,6 +169,43 @@ fn an_interlaced_gif_gives_its_rows_in_order() {
     }
 }
 
+/// A file of 32 by 8, four flat blocks side by side, is near `colours`, which
+/// are what Pillow reads of it.
+#[track_caller]
+fn blocks(file: &str, bytes: &[u8], colours: [[u8; 3]; 4]) {
+    let found = shown(bytes, 1, WIDE);
+    assert_eq!((found.width, found.height), (32, 8), "{file}");
+    for (block, colour) in colours.into_iter().enumerate() {
+        let pixel = found.at(8 * block + 4, 4);
+        let mut both = pixel.iter().zip(opaque(colour));
+        let near = both.all(|(&found, right)| found.abs_diff(right) <= 3);
+        assert!(near, "{file}, block {block}: {pixel:?}, not {colour:?}");
+    }
+}
+
+#[test]
+fn a_jpeg_of_each_kind_gives_its_pixels() {
+    let colours = [[200, 30, 39], [30, 179, 59], [40, 50, 210], [220, 209, 29]];
+    blocks("colour", include_bytes!("images/colour.jpg"), colours);
+    let file = include_bytes!("images/subsampled.jpg");
+    blocks("subsampled", file, colours);
+    let file = include_bytes!("images/progressive.jpg");
+    blocks("progressive", file, colours);
+    let greys = [20, 90, 160, 230].map(|level| [level; 3]);
+    blocks("grey", include_bytes!("images/grey.jpg"), greys);
+}
+
+/// Adobe writes the inks the other way round, and YCCK is its own.
+#[test]
+fn a_jpeg_of_inks_gives_their_colours() {
+    let colours = [[0, 255, 255], [255, 0, 255], [215, 215, 0], [117, 107, 97]];
+    blocks("cmyk", include_bytes!("images/cmyk.jpg"), colours);
+    let file = include_bytes!("images/cmyk-progressive.jpg");
+    blocks("progressive cmyk", file, colours);
+    let colours = [[77, 255, 30], [0, 47, 227], [151, 0, 0], [0, 49, 0]];
+    blocks("ycck", include_bytes!("images/ycck.jpg"), colours);
+}
+
 /// A PNG of `width` by `height` pixels of red, green, blue and alpha.
 fn png_of((width, height): (u32, u32), pixels: &[[u8; 4]]) -> Vec<u8> {
     let mut file = Vec::new();
