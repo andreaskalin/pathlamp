@@ -539,11 +539,20 @@ impl ViewState {
     /// Turns the column cursor on in the active view
     /// ([`DocView::column_on`]).
     fn column_on(&mut self, mark: Option<usize>) -> Result<(), Error> {
+        let rows = self.active_rows()?;
         let shown = self.active_mut();
         let top = shown.global_top();
+        let was_off = shown.column.is_none();
         let on = shown.column_on(mark);
+        let mut cursor = shown.global_cursor();
+        // A match in a drawing is on each of its rows, and the first may be
+        // above the screen: the cursor stands on the nearest row of it, as in
+        // vim.
+        if was_off && mark.is_some() {
+            cursor = cursor.clamp(top, top + rows.saturating_sub(1));
+        }
         // The window slid to the mark: it holds the screen again.
-        shown.place(top, shown.global_cursor());
+        shown.place(top, cursor);
         on
     }
 }
