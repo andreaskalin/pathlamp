@@ -19,6 +19,8 @@ use draw_common::mouse_common;
 mod refused;
 #[cfg(feature = "pictures")]
 mod shown;
+#[cfg(feature = "pictures")]
+mod waiting;
 
 /// `lines` with `first` before the first and `others` before the others.
 fn inside(lines: &str, first: &str, others: &str) -> String {
