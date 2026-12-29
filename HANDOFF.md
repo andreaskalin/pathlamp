@@ -16,7 +16,7 @@ unmerged (windows-file-links waits for Andreas, P115).
 * Every probe and test gets a HOME and XDG folders of its own.
 
 **The security stories stay with the orchestrating session** ("Pathlamp session orchestration"); the 0.3 session is back since 08:20
-UTC and has the rest of release 5. Last full `ci`: 269ea3a58, 12-28, 17:59 UTC (the 0.4 session, with our story in it).
+UTC and has the rest of release 5. Last full `ci`: 0071fee2a, 12-29, 14,126 passed.
 
 **Two sessions work here.** The other one has 0.4; its state is in
 `plan/markdown/milestone-6-diagrams-maths-images/notes.md` (its name may change: see `ListAgents`):
@@ -47,8 +47,6 @@ history, `main` merged in, `red` and `ci --affected`, merge, "Verified" paragrap
 * **In progress, worktrees in `../pathlamp-wt/`:**
   * Merged 12-28 (1fb949497, `ci` 13,976 passed) and pushed: new-pipe-known-under-musl, kept-lines-are-moved, pane-click-keeps-its-listing. All merges of 12-28 are reviewed.
   * Merged 12-28 (4cea5b6f, `ci` 14,071 passed): formatting-word-on-the-status-line, with formula-speed of the 0.4 session.
-  * `wrapped-listing` (branch `rel5-wrapped-listing`, click-in-a-changed-listing-with-wrapped-names): the implementer (sonnet); then a short review, and the full `ci` together with `mac-tests`, merge, push `main`, GitHub's run.
-  * `mac-tests` (branch `rel5-mac-tests`, 38fd07d8): two tests that failed on the Intel Mac, mended; waits for that `ci`.
   * `large-file` (branch `rel5-large-file`, large-file-parsed-beside-the-loop): settled 12-29, the contract is on the branch; the test writer (opus). To be merged together with large-file-answers-a-script.
   * github-run-is-green: run 52343752663 (12-28) passed but for two tests on the Intel Mac, both faults of the tests; `macos-arm64` got no machine. A new run after the next push.
   * A mutation test of pathlamp-term, stopped now, in `mutants`: `untracked/mutants-2026-12-27-term/run.sh`, 14 parts, `progress.txt`; make a file
