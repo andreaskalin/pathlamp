@@ -1,5 +1,6 @@
 //! What the cargo feature `pictures` brings into the program (markdown 6,
-//! formula-svg and formula-bitmaps), from the resolved dependencies of the crate `pathlamp`.
+//! formula-svg, formula-bitmaps and image-bitmap), from the resolved
+//! dependencies of the crate `pathlamp`.
 
 use std::collections::BTreeMap;
 use std::process::Command;
@@ -39,7 +40,8 @@ fn a_build_with_the_default_features_sets_formulas() {
     }
 }
 
-/// It paints outlines: no fonts of the system, no files of other pictures.
+/// It paints outlines: no fonts of the system, and by itself no files of
+/// other pictures.
 #[test]
 fn a_build_with_the_default_features_paints_formulas_and_nothing_else() {
     let packages = packages(&[]);
@@ -50,7 +52,23 @@ fn a_build_with_the_default_features_paints_formulas_and_nothing_else() {
             "{name}: {features:?}"
         );
     }
-    for name in ["fontdb", "rustybuzz", "zune-jpeg", "gif", "image-webp"] {
+    for name in ["fontdb", "rustybuzz"] {
+        assert!(!packages.contains_key(name), "{name}");
+    }
+}
+
+/// One library for each kind of image file, and of each no more than it needs:
+/// the `unsafe` of zune-jpeg is in the features for SIMD.
+#[test]
+fn a_build_with_the_default_features_reads_four_kinds_of_images() {
+    let packages = packages(&[]);
+    for (name, wanted) in [("gif", "std"), ("image-webp", ""), ("zune-jpeg", "std")] {
+        let features = packages.get(name).expect(name);
+        assert_eq!(features, &[wanted], "{name}");
+    }
+    assert!(packages.contains_key("png"), "{packages:?}");
+    // The crate that has them all, and what it would bring for colours.
+    for name in ["image", "moxcms"] {
         assert!(!packages.contains_key(name), "{name}");
     }
 }
@@ -59,7 +77,9 @@ fn a_build_with_the_default_features_paints_formulas_and_nothing_else() {
 fn a_build_without_them_has_no_library_for_formulas() {
     let packages = packages(&["--no-default-features"]);
     assert!(packages.contains_key("vt-mermaid"), "{packages:?}");
-    for name in ["mathra", "ttf-parser", "resvg", "usvg", "tiny-skia", "png"] {
+    let formulas = ["mathra", "ttf-parser", "resvg", "usvg", "tiny-skia"];
+    let images = ["png", "gif", "image-webp", "zune-jpeg"];
+    for name in formulas.into_iter().chain(images) {
         assert!(!packages.contains_key(name), "{name}");
     }
 }
