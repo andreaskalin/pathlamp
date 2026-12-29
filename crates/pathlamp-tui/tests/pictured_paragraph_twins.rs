@@ -209,7 +209,10 @@ fn a_cursor_taken_up_after_a_scroll_is_on_the_screen() {
             settle(&mut v.view);
             let at = ok(&mut v.view, "view.cursor", json!({}));
             let first = top(&mut v.view);
-            assert!(at["index"].as_u64() >= Some(first), "{take_up}: {at}, {first}");
+            assert!(
+                at["index"].as_u64() >= Some(first),
+                "{take_up}: {at}, {first}"
+            );
             assert_same(lead, 0, &steps).unwrap();
         }
     }
