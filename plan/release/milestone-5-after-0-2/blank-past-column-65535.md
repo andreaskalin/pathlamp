@@ -20,5 +20,5 @@ so that its end is not blank.
 
 ## Execution notes
 
-* **Crates:** pathlamp-tui. **Split roles** (P100). After marks-of-a-chopped-long-line.
-* **Points:** 2. **Model:** sonnet (writer), opus (implementer).
+* **Crates:** pathlamp-tui. One implementer, test-first, and a fresh reviewer (P129: drawing, none of the risky parts). After marks-of-a-chopped-long-line.
+* **Points:** 2. **Model:** sonnet.
