@@ -358,3 +358,30 @@ fn a_pipe_put_in_the_way_after_the_look_is_not_opened() {
     };
     assert!(root.open(&tree, "x.png").is_none());
 }
+
+#[test]
+fn a_fragment_is_taken_off_as_a_query_is() {
+    let folder = Folder::new(&["a.md", "x.png"]);
+    for target in [
+        "x.png#gh-dark-mode-only",
+        "x.png?raw=true#a",
+        "x.png#a?b",
+        "/x.png#a",
+    ] {
+        assert_eq!(
+            folder.read("a.md", target).as_deref(),
+            Some("x.png"),
+            "{target}"
+        );
+    }
+    assert_eq!(folder.read("a.md", "#x.png"), None);
+}
+
+#[cfg(unix)]
+#[test]
+fn a_name_with_a_number_sign_is_the_file_of_that_name() {
+    let folder = Folder::new(&["a.md", "x.png", "x.png#1", "y#2.png", "x.png#a?b"]);
+    for name in ["x.png#1", "y#2.png", "x.png#a?b"] {
+        assert_eq!(folder.read("a.md", name).as_deref(), Some(name));
+    }
+}
