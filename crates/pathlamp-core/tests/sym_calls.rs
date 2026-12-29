@@ -14,6 +14,7 @@ use std::fs;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
+use std::time::Duration;
 
 use pathlamp_core::Session;
 use serde_json::{Value, json};
@@ -835,6 +836,7 @@ mod asked_again {
             "while [ ! -e \"$(dirname \"$0\")/go\" ]; do sleep 0.02; done\ncat <<'EOF'\n{output}\nEOF"
         ));
         let (mut session, source) = unindexed(&fixture);
+        session.set_codegraph_limit(HELD_LIMIT);
         let first = call(&mut session, "sym.callers", json!({"name": "bump"}));
         assert_eq!(first["complete"], false, "{first}");
         assert_eq!(
@@ -851,6 +853,17 @@ mod asked_again {
         let shown = lines(&mut session);
         assert_eq!(shown, document_lines(&finished), "{finished}");
         assert_eq!(shown.len(), 2, "{shown:?}");
+    }
+
+    /// The limit of a codegraph that a test holds: a loaded machine
+    /// takes more than the default for what the test does meanwhile.
+    const HELD_LIMIT: Duration = Duration::from_secs(60);
+
+    /// The session of a fixture that holds codegraph.
+    fn held_session(fixture: &Fixture) -> Session {
+        let mut session = fixture.session(true);
+        session.set_codegraph_limit(HELD_LIMIT);
+        session
     }
 
     /// The fixture with codegraph's answer held until the test lets it
@@ -884,7 +897,7 @@ mod asked_again {
         let fixture = held_codegraph("calls-other-project");
         let other = fixture.scratch.other_root();
         write(&other, "lib/use.py", "def caller(c):\n    c.bump()\n");
-        let mut session = fixture.session(true);
+        let mut session = held_session(&fixture);
         let first = call(&mut session, "sym.callers", json!({"name": "bump"}));
         let job = first["job"].as_str().unwrap().to_owned();
         index_root(&mut session, &other);
@@ -915,7 +928,7 @@ mod asked_again {
             "lib/use.py",
             "def caller(c):\n    c.bump()\n",
         );
-        let mut session = fixture.session(true);
+        let mut session = held_session(&fixture);
         let first = call(&mut session, "sym.callers", json!({"name": "bump"}));
         let job = first["job"].as_str().unwrap().to_owned();
         let again = call(
@@ -936,7 +949,7 @@ mod asked_again {
     #[test]
     fn a_list_reached_back_in_history_is_the_later_answer_s() {
         let fixture = held_with("calls-back", &[peer("twice", "method", 8)]);
-        let mut session = fixture.session(true);
+        let mut session = held_session(&fixture);
         let first = call(&mut session, "sym.callers", json!({"name": "bump"}));
         let job = first["job"].as_str().unwrap().to_owned();
         let before = lines(&mut session);
@@ -961,7 +974,7 @@ mod asked_again {
         let fixture = held_codegraph("calls-back-other");
         let other = fixture.scratch.other_root();
         write(&other, "lib/use.py", "def caller(c):\n    c.bump()\n");
-        let mut session = fixture.session(true);
+        let mut session = held_session(&fixture);
         let first = call(&mut session, "sym.callers", json!({"name": "bump"}));
         let job = first["job"].as_str().unwrap().to_owned();
         index_root(&mut session, &other);

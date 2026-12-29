@@ -1227,6 +1227,17 @@ impl Session {
         commands::set_git_limits(&mut self.registry, limits);
     }
 
+    /// Sets how long each run of codegraph may take, for the questions
+    /// asked from now on. A test that holds codegraph gives a longer
+    /// limit with it. Not part of the command API.
+    #[doc(hidden)]
+    pub fn set_codegraph_limit(&mut self, limit: std::time::Duration) {
+        self.registry
+            .state_mut::<Providers>()
+            .expect("the providers slot is inserted at registration")
+            .limit_codegraph(limit);
+    }
+
     /// Sets a hook that every job making the outline of a data document
     /// calls once, on its own thread, before it starts. A test holds a
     /// job with it. Not part of the command API.
