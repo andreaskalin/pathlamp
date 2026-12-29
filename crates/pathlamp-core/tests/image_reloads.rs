@@ -36,7 +36,9 @@ fn files_that_are_the_same_are_looked_at_and_nothing_else_happens() {
         if !news && !client.session.drawings_under_way(&client.document) {
             break;
         }
-        client.wait();
+        if client.running() > 0 {
+            client.wait();
+        }
     }
     assert_eq!(client.door.of(Size), [NAMES, NAMES].concat());
     assert_eq!(client.door.of(Picture), NAMES);

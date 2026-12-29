@@ -9,11 +9,15 @@
 //! file. Then the job ends, and another may read what is left. The thread left
 //! behind tells its answer if it ever has one. There is one thread for the images
 //! of all documents, and [`MOST_HUNG`] are left behind at the most
-//! ([`Readers`]). Two never decode at once: that may take 896 MiB.
+//! ([`Readers`]). Which files they are at is known, and no other is sent there.
+//! Two never decode at once: that may take 896 MiB.
+//!
+//! **A panic is of one file.** It is text, and the others are read.
 
 use std::fs::{File, Metadata};
 use std::io::{self, Read, Seek};
 use std::ops::Deref;
+use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, RecvTimeoutError, Sender};
@@ -96,6 +100,11 @@ pub(super) struct Root {
 }
 
 impl Root {
+    /// Whether it was found out that there is no such place.
+    pub(super) fn is_nowhere(&self) -> bool {
+        matches!(self.found.get(), Some(None))
+    }
+
     pub(super) fn new(of: &str) -> Root {
         Root {
             of: of.to_owned(),
@@ -155,10 +164,49 @@ fn read(file: File) -> Option<Vec<u8>> {
 /// A thread that reads.
 #[derive(Default)]
 struct Reader {
-    /// The place in its batch of the file whose read did not end in time, after
-    /// which the thread was left behind.
-    hung: OnceLock<usize>,
+    /// Where it was left behind, if it was.
+    hung: OnceLock<Hung>,
     has_ended: AtomicBool,
+}
+
+/// Where a read did not end in time.
+struct Hung {
+    /// The place of the file in its batch.
+    nth: usize,
+    /// The path of the document.
+    document: String,
+    /// The file as the document names it; `None` when it was not found out yet
+    /// where the document's files may be.
+    file: Option<Arc<str>>,
+}
+
+/// What hangs of all documents: no more is read of it until that has ended.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub(super) struct Hanging(Vec<(String, Option<Arc<str>>)>);
+
+impl Hanging {
+    /// Those of the document at `path`.
+    pub(super) fn of(&self, path: &str) -> Blocked {
+        let own = self.0.iter().filter(|(document, _)| document == path);
+        let own: Vec<_> = own.map(|(_, file)| file.clone()).collect();
+        Blocked {
+            all: self.0.len() >= MOST_HUNG || own.contains(&None),
+            files: own.into_iter().flatten().collect(),
+        }
+    }
+}
+
+/// The files of a document of which none is read now.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub(super) struct Blocked {
+    all: bool,
+    files: Vec<Arc<str>>,
+}
+
+impl Blocked {
+    pub(super) fn has(&self, file: &str) -> bool {
+        self.all || self.files.iter().any(|blocked| **blocked == *file)
+    }
 }
 
 /// The threads that read images, of all documents.
@@ -171,24 +219,22 @@ pub(super) struct Readers {
 }
 
 impl Readers {
-    /// How many are left behind and have not ended, and how many others there
-    /// are.
-    fn count(&self) -> (usize, usize) {
-        let there = self.threads.iter();
-        let there = there.filter(|reader| !reader.has_ended.load(Ordering::SeqCst));
-        let (hung, others): (Vec<_>, Vec<_>) = there.partition(|r| r.hung.get().is_some());
-        (hung.len(), others.len())
+    /// Those that have not ended.
+    fn there(&self) -> impl Iterator<Item = &Arc<Reader>> {
+        let threads = self.threads.iter();
+        threads.filter(|reader| !reader.has_ended.load(Ordering::SeqCst))
     }
 
-    /// Whether so many are left behind that none is started any more.
-    pub(super) fn are_hung(&self) -> bool {
-        self.count().0 >= MOST_HUNG
+    /// Where those are that were left behind.
+    pub(super) fn hanging(&self) -> Hanging {
+        let hung = self.there().filter_map(|reader| reader.hung.get());
+        Hanging(hung.map(|h| (h.document.clone(), h.file.clone())).collect())
     }
 
     /// Whether another may be started.
     pub(super) fn has_room(&self) -> bool {
-        let (hung, others) = self.count();
-        hung < MOST_HUNG && others == 0
+        let is_left = |reader: &Arc<Reader>| reader.hung.get().is_some();
+        self.there().all(is_left) && self.there().count() < MOST_HUNG
     }
 }
 
@@ -305,7 +351,7 @@ impl Batch {
 
     /// The place of the file that the reader was left behind with, if it was.
     pub(super) fn left_behind_at(&self) -> Option<usize> {
-        self.reader.hung.get().copied()
+        self.reader.hung.get().map(|hung| hung.nth)
     }
 
     /// The place of the file whose read has not ended, if the reader was left
@@ -318,7 +364,13 @@ impl Batch {
 
     /// Leaves the reader behind, which has read so many of the files.
     pub(super) fn leave_behind(&self, read: usize) {
-        let _ = self.reader.hung.set(read);
+        // One that has read the last file is about to end.
+        let file = self.files.get(read).map(|(file, _)| Arc::clone(file));
+        let _ = self.reader.hung.set(Hung {
+            nth: read,
+            document: self.root.of.clone(),
+            file: file.filter(|_| self.root.found.get().is_some()),
+        });
     }
 
     /// The reader has ended.
@@ -375,18 +427,25 @@ impl Batch {
             0 => LONGEST,
             _ => LONGEST_ON_SCREEN,
         };
+        // Found out before a file is: a document whose own directory hangs is not
+        // to be taken for a file that does.
+        let _ = catch_unwind(AssertUnwindSafe(|| self.root.get().is_some()));
         for (n, ((file, wanted), found)) in self.files.iter().zip(&self.found).enumerate() {
             let is_enough = n >= self.on_screen.max(1) && begun.elapsed() >= longest;
             if is_enough || self.is_over() {
                 return;
             }
-            if let Some(hold) = &self.means.hold {
-                hold(file, wanted.step());
-            }
-            let _ = found.set(match wanted {
-                Wanted::Size => self.look_at(file).map(|(_, seen)| seen),
-                Wanted::Picture { shape, room } => self.decode(file, *shape, *room, tell),
-            });
+            let seen = catch_unwind(AssertUnwindSafe(|| {
+                if let Some(hold) = &self.means.hold {
+                    hold(file, wanted.step());
+                }
+                match wanted {
+                    Wanted::Size => self.look_at(file).map(|(_, seen)| seen),
+                    Wanted::Picture { shape, room } => self.decode(file, *shape, *room, tell),
+                }
+            }));
+            // One that panics is no image that can be shown.
+            let _ = found.set(seen.unwrap_or_default());
             // Nobody listens to one that was left behind.
             let _ = tell.send(Told::Read);
         }

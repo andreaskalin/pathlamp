@@ -1,8 +1,9 @@
 //! The drawings of a document (`doc.draw`, `view.draw`): its diagrams, the
 //! code blocks in the language [`LANGUAGE`], as rows of text
 //! ([`pathlamp_draw::mermaid_text`]), and for a client that shows pictures
-//! its formulas, blocks and those in a text, as bitmaps ([`formulas`]). What
-//! follows is of the diagrams.
+//! its formulas, blocks and those in a text, as bitmaps ([`formulas`]), and its
+//! images, if that client says how high the area is that it shows them in
+//! ([`images`]). What follows is of the diagrams.
 //!
 //! **Always a job.** A hard diagram takes many frames, and nothing says
 //! beforehand which is one. A command and a client get their drawings
@@ -39,6 +40,10 @@
 //! with the same text. `doc.draw` of a `math` block gives its SVG, which no
 //! client asks for: it has a job of its own ([`start_formula`]) and its answer
 //! is not kept.
+//!
+//! **Images are files.** They are read by one thread of their own, which is none
+//! of the [`MAX_RUNNING`], and a read that hangs holds up nothing here
+//! ([`image_reader`]). With `view.images` or `view.draw` off none is looked at.
 
 mod formulas;
 mod image_reader;
@@ -64,7 +69,7 @@ use pathlamp_text::{AmbiguousWidth, WidthOptions};
 use serde_json::{Value, json};
 
 use self::formulas::{Formulas, Screen};
-use self::image_reader::{Means, Readers};
+use self::image_reader::{Hanging, Means, Readers};
 use self::images::{Frame, Images, MOST_IMAGES};
 use self::kept::Kept;
 use crate::commands::Open;
@@ -258,9 +263,8 @@ pub(crate) struct Drawings {
     /// A test's in the place of [`image_reader::PATIENCE`].
     image_patience: Option<Duration>,
     readers: Readers,
-    /// Whether so many reads of images hung when the jobs were settled last that
-    /// none is begun.
-    are_hung: bool,
+    /// The reads of images that hung when the jobs were settled last.
+    hanging: Hanging,
     /// A test's in the place of [`MOST_PICTURES`].
     most_pictures: Option<usize>,
     /// The same of [`MOST_IMAGE_BYTES`].
@@ -330,10 +334,10 @@ impl Drawings {
                 formulas: look.is_some(),
                 images: frame.is_some() && !text_only,
             };
-            let are_hung = drawings.are_hung;
+            let blocked = drawings.hanging.of(&document.path);
             let known = drawings.diagrams(document, jobs);
-            if !known.images.are_for(frame, are_hung)
-                && let Some(stopped) = known.change().images.set(frame, are_hung)
+            if !known.images.are_for(frame, &blocked)
+                && let Some(stopped) = known.change().images.set(frame, blocked)
             {
                 jobs.cancel(stopped);
             }
@@ -580,9 +584,9 @@ impl Drawings {
         if self.frame().is_some() {
             return Vec::new();
         }
-        let are_hung = self.are_hung;
-        let all = self.of.values_mut();
-        all.filter_map(|known| known.change().images.set(None, are_hung))
+        let hanging = &self.hanging;
+        let all = self.of.iter_mut();
+        all.filter_map(|(path, known)| known.change().images.set(None, hanging.of(path)))
             .collect()
     }
 
@@ -646,7 +650,10 @@ impl Drawings {
             };
         }
         if find(&document.blocks, &id.block).is_some_and(|block| image_at(block, id)) {
-            let cannot = |known: &Kept| known.images.cannot_be_drawn(id);
+            let cannot = |known: &Kept| {
+                let rooms = known.rooms.as_ref().map(|rooms| &rooms.cells);
+                known.images.cannot_be_drawn(id, rooms)
+            };
             return self.frame().is_none() || known.is_some_and(cannot);
         }
         known.is_some_and(|known| {
@@ -700,8 +707,9 @@ impl Drawings {
     /// Takes the answers of the jobs that have ended. Whether one had.
     fn settle(&mut self, jobs: &Jobs) -> bool {
         let state = |job| jobs.table().state(job);
-        let are_hung = self.readers.are_hung();
-        let mut came = std::mem::replace(&mut self.are_hung, are_hung) != are_hung;
+        let hanging = self.readers.hanging();
+        let mut came = hanging != self.hanging;
+        self.hanging = hanging;
         for known in self.of.values_mut() {
             if known.has_ended(state) {
                 known.change().settle(state);

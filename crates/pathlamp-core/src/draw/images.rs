@@ -18,8 +18,14 @@
 //! to its text and has no room again while its file is the same.
 //!
 //! **A read that hangs.** An image whose file does not answer is text until it
-//! does, and the others go on ([`super::image_reader`]). When too many hang, all
-//! that has no picture is text until one of them answers.
+//! does, unless its picture is there already, and the others go on
+//! ([`super::image_reader`]). When too many hang, all that has no picture is
+//! text until one of them answers.
+//!
+//! **A reload looks again.** Each file that is known is looked at once more, when
+//! all others are known. One that has changed is shown as it was until the new
+//! picture is there, with its new size; one that is the same stays as it is. A
+//! file that is another at each look is text after [`MOST_CHANGES`].
 //!
 //! **A limit in bytes.** Beside those on the screen the bitmaps of a document
 //! have a limit; over it, those go first that nothing shows now, then those
@@ -39,11 +45,15 @@ use serde_json::Value;
 
 use super::COMMAND;
 use super::formulas::{Screen, order};
-use super::image_reader::{Batch, Claim, Key, Means, Readers, Root, Seen, Wanted};
+use super::image_reader::{Batch, Blocked, Claim, Key, Means, Readers, Root, Seen, Wanted};
 use crate::jobs::{Jobs, State, Work, number};
 
 /// The most images of a document that are looked for.
 pub(super) const MOST_IMAGES: usize = 1_000;
+
+/// How often in a row a file may be another than it was when it was looked at
+/// last.
+const MOST_CHANGES: u8 = 3;
 
 /// What the rooms of images are for, beside the width of the text.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -101,10 +111,40 @@ enum Known {
     Nothing,
     /// That it cannot be shown.
     Text,
-    /// That it does not answer: it is in [`Images::late`].
-    Hangs,
     /// Which it is.
     File(Key),
+}
+
+/// A file as the document names it.
+#[derive(Debug)]
+struct Name {
+    known: Known,
+    /// The one that has taken its place, until there is a picture of that.
+    next: Option<Key>,
+    /// Whether it was known before a reload and is to be looked at again.
+    is_old: bool,
+    /// How often in a row it was another when it was to be decoded.
+    changes: u8,
+}
+
+impl Name {
+    fn of(known: Known) -> Name {
+        Name {
+            known,
+            next: None,
+            is_old: false,
+            changes: 0,
+        }
+    }
+
+    /// The files it leads to.
+    fn keys(&self) -> impl Iterator<Item = &Key> {
+        let known = match &self.known {
+            Known::File(key) => Some(key),
+            _ => None,
+        };
+        known.into_iter().chain(&self.next)
+    }
 }
 
 /// An image file.
@@ -137,20 +177,23 @@ pub(super) struct Missing {
     nth: usize,
     file: Arc<str>,
     wanted: Wanted,
+    /// Whether it is known, and only looked at again.
+    is_known: bool,
 }
 
 /// What is `missing` that is read next: the sizes on the `screen`, with all
-/// other sizes behind them, then the pictures there, the other sizes, and the
-/// other pictures unless there `is_full`, which are one at a time. The nearest
-/// are first. With them how many are on the screen.
+/// other sizes behind them and then those of files that are known, then the
+/// pictures there, the other sizes, and the other pictures unless there
+/// `is_full`, which are one at a time. The nearest are first. With them how many
+/// are on the screen and not known.
 fn next<'a>(missing: &'a [Missing], screen: &Screen, is_full: bool) -> (Vec<&'a Missing>, usize) {
     let far = |missing: &Missing| (screen.distance(missing.nth), missing.nth);
     let (mut sizes, pictures): (Vec<&Missing>, Vec<&Missing>) =
         missing.iter().partition(|m| m.wanted == Wanted::Size);
-    sizes.sort_by_cached_key(|missing| far(missing));
+    sizes.sort_by_cached_key(|missing| (missing.is_known, far(missing)));
     let mut taken = HashSet::new();
     sizes.retain(|missing| taken.insert(&missing.file));
-    let on_screen = sizes.partition_point(|missing| far(missing).0 == 0);
+    let on_screen = sizes.partition_point(|m| !m.is_known && far(m).0 == 0);
     let picture = pictures.into_iter().min_by_key(|missing| far(missing));
     let picture = picture.filter(|picture| !is_full || far(picture).0 == 0);
     match picture {
@@ -165,13 +208,13 @@ fn next<'a>(missing: &'a [Missing], screen: &Screen, is_full: bool) -> (Vec<&'a 
 pub(super) struct Images {
     /// Each in document order, with the file it names.
     places: Vec<(DrawnId, Arc<str>)>,
-    names: HashMap<Arc<str>, Known>,
+    names: HashMap<Arc<str>, Name>,
     files: HashMap<Key, Image>,
     root: Arc<Root>,
     /// `None` while no image is shown.
     frame: Option<Frame>,
-    /// Whether so many reads hang that no more are begun.
-    are_hung: bool,
+    /// The files that hang, or all while too many do.
+    blocked: Blocked,
     running: Option<Running>,
     /// The batches whose reader was left behind with a file.
     late: Vec<Claim>,
@@ -193,12 +236,12 @@ impl Images {
     /// Those of `found`, with their files, in document order, of the document
     /// at `path`.
     pub(super) fn of(path: &str, found: Vec<(DrawnId, &str)>) -> Images {
-        let mut names: HashMap<Arc<str>, Known> = HashMap::new();
+        let mut names: HashMap<Arc<str>, Name> = HashMap::new();
         let places = found.into_iter().map(|(id, file)| {
             let name = names.get_key_value(file).map(|(name, _)| Arc::clone(name));
             let name = name.unwrap_or_else(|| {
                 let name: Arc<str> = file.into();
-                names.insert(Arc::clone(&name), Known::Nothing);
+                names.insert(Arc::clone(&name), Name::of(Known::Nothing));
                 name
             });
             (id, name)
@@ -209,7 +252,7 @@ impl Images {
             files: HashMap::new(),
             root: Arc::new(Root::new(path)),
             frame: None,
-            are_hung: false,
+            blocked: Blocked::default(),
             running: None,
             late: Vec::new(),
             is_full: false,
@@ -222,18 +265,17 @@ impl Images {
         self.places.iter().map(|(id, _)| &id.block)
     }
 
-    /// Whether the rooms are for `frame`, and it is known whether the reads
-    /// `are_hung`.
-    pub(super) fn are_for(&self, frame: Option<Frame>, are_hung: bool) -> bool {
-        (self.frame, self.are_hung) == (frame, are_hung)
+    /// Whether the rooms are for `frame`, and these files `blocked`.
+    pub(super) fn are_for(&self, frame: Option<Frame>, blocked: &Blocked) -> bool {
+        self.frame == frame && self.blocked == *blocked
     }
 
     /// Has the rooms be for `frame`, or no image be shown, and none without a
-    /// picture while the reads `are_hung`. What is not shown keeps its size alone.
+    /// picture whose file is `blocked`. What is not shown keeps its size alone.
     /// Returns the number of the job that is not wanted any more.
-    pub(super) fn set(&mut self, frame: Option<Frame>, are_hung: bool) -> Option<u64> {
+    pub(super) fn set(&mut self, frame: Option<Frame>, blocked: Blocked) -> Option<u64> {
         self.is_full &= self.frame == frame;
-        (self.frame, self.are_hung) = (frame, are_hung);
+        (self.frame, self.blocked) = (frame, blocked);
         if frame.is_none() {
             let images = self.files.values_mut();
             images.for_each(|image| image.pictures.clear());
@@ -244,7 +286,7 @@ impl Images {
 
     /// Takes over what `before` knows of each file that is named here too, with
     /// the job that reads one. What could not be shown is looked at again, and
-    /// stays text while it is. `limit` is that of [`Images::over`]. Returns the
+    /// stays text while it is; and so is all else, and stays what it is. `limit` is that of [`Images::over`]. Returns the
     /// number of the job if it reads none.
     pub(super) fn take_over(&mut self, mut before: Images, limit: usize) -> Option<u64> {
         let is_here = |file: &Arc<str>| self.names.contains_key(file);
@@ -253,16 +295,24 @@ impl Images {
         let late = before.late.into_iter();
         let is_late = |batch: &Claim| batch.hung().is_none_or(|n| is_here(batch.file(n)));
         self.late = late.filter(is_late).collect();
-        for (name, known) in &mut self.names {
-            *known = match before.names.remove(name) {
-                Some(Known::File(key)) if !before.files[&key].is_refused => Known::File(key),
-                Some(Known::Hangs) => Known::Hangs,
-                _ => Known::Nothing,
+        for (name, now) in &mut self.names {
+            let Some(old) = before.names.remove(name) else {
+                continue;
             };
+            if matches!(&old.known, Known::File(key) if !before.files[key].is_refused) {
+                *now = Name {
+                    is_old: true,
+                    changes: 0,
+                    ..old
+                };
+            }
         }
         self.files = before.files;
-        self.root = before.root;
-        (self.frame, self.are_hung) = (before.frame, before.are_hung);
+        // The document may have been away when it was found out.
+        if !before.root.is_nowhere() {
+            self.root = before.root;
+        }
+        (self.frame, self.blocked) = (before.frame, before.blocked);
         self.forget_files();
         // With much of it gone there is room again.
         self.is_full = before.is_full && self.bytes() > limit / 2;
@@ -361,21 +411,6 @@ impl Images {
     /// Takes what a job that has ended found, and what reads that hung did;
     /// `state` is that of a job.
     pub(super) fn settle(&mut self, state: impl Fn(u64) -> Option<State>) {
-        let ended: Vec<Claim> = self.late.extract_if(.., |b| b.has_ended()).collect();
-        for batch in &ended {
-            // The rest of its files was left to another.
-            let nth = batch.left_behind_at();
-            match nth.and_then(|nth| batch.answers().nth(nth)) {
-                Some((file, wanted, Some(found))) => self.keep(file, wanted, found.as_ref()),
-                // It had not come to that one when it was left behind.
-                Some((file, _, None)) => {
-                    if let Some(known) = self.names.get_mut(file) {
-                        *known = Known::Nothing;
-                    }
-                }
-                None => {}
-            }
-        }
         let ended = |r: &mut Running| state(r.number) != Some(State::Running);
         if let Some(Running { number, batch }) = self.running.take_if(ended) {
             // What such a job did not come to is not started again and again.
@@ -383,30 +418,52 @@ impl Images {
             for (file, wanted, found) in batch.answers() {
                 match found {
                     Some(found) => self.keep(file, wanted, found.as_ref()),
-                    None if given_up => self.keep(file, wanted, None),
+                    None if given_up => self.give_up(file, wanted),
                     None => {}
                 }
             }
-            if let Some(nth) = batch.hung()
-                && let Some(known) = self.names.get_mut(batch.file(nth))
-            {
-                *known = Known::Hangs;
+            if batch.hung().is_some() {
                 self.late.push(batch);
+            }
+        }
+        // Also of the one that has just come here: nobody would tell of it.
+        let ended: Vec<Claim> = self.late.extract_if(.., |b| b.has_ended()).collect();
+        for batch in &ended {
+            // The rest of its files was left to another.
+            let nth = batch.left_behind_at();
+            let answer = nth.and_then(|nth| batch.answers().nth(nth));
+            if let Some((file, wanted, Some(found))) = answer {
+                self.keep(file, wanted, found.as_ref());
             }
         }
         self.forget_files();
     }
 
+    /// That was `wanted` of `file`, and is not read again.
+    fn give_up(&mut self, file: &str, wanted: &Wanted) {
+        let Some(name) = self.names.get_mut(file) else {
+            return;
+        };
+        if name.is_old && *wanted == Wanted::Size {
+            name.is_old = false;
+        } else {
+            *name = Name::of(Known::Text);
+        }
+    }
+
     /// Keeps what was `found` of `file`, of which that was `wanted`.
     fn keep(&mut self, file: &str, wanted: &Wanted, found: Option<&Seen>) {
-        let Some(known) = self.names.get_mut(file) else {
+        let Some(name) = self.names.get_mut(file) else {
             return;
         };
         let Some(seen) = found else {
-            *known = Known::Text;
+            *name = Name::of(Known::Text);
             return;
         };
-        *known = Known::File(seen.key.clone());
+        let is_another = !name.keys().any(|key| *key == seen.key);
+        // Written twice within the time that a stamp can tell, it has two shapes.
+        self.files
+            .retain(|key, image| *key != seen.key || image.shape == seen.shape);
         let image = self.files.entry(seen.key.clone()).or_insert(Image {
             shape: seen.shape,
             pictures: Vec::new(),
@@ -423,17 +480,34 @@ impl Images {
             }
             _ => {}
         }
+        match (wanted, &seen.picture) {
+            (Wanted::Size, _) => name.is_old = false,
+            (_, Some(_)) if !is_another => name.changes = 0,
+            _ => name.changes += 1,
+        }
+        if name.changes >= MOST_CHANGES {
+            *name = Name::of(Known::Text);
+            return;
+        }
+        let is_shown = image.is_refused || !image.pictures.is_empty();
+        let has_picture = |key: &Key| {
+            let old = self.files.get(key);
+            *key != seen.key && old.is_some_and(|old| !old.pictures.is_empty())
+        };
+        // The old one is shown until there is something to show of the new one.
+        if !is_shown && matches!(&name.known, Known::File(old) if has_picture(old)) {
+            name.next = Some(seen.key.clone());
+        } else {
+            name.known = Known::File(seen.key.clone());
+            name.next = None;
+        }
     }
 
     /// Forgets the files that no name leads to, but for those that the decoder
     /// refuses: one that is looked at again is to have no room before it is
     /// refused again.
     fn forget_files(&mut self) {
-        let named = self.names.values().filter_map(|known| match known {
-            Known::File(key) => Some(key),
-            _ => None,
-        });
-        let named: HashSet<&Key> = named.collect();
+        let named: HashSet<&Key> = self.names.values().flat_map(Name::keys).collect();
         let files = &mut self.files;
         files.retain(|key, image| image.is_refused || named.contains(key));
     }
@@ -447,27 +521,34 @@ impl Images {
     ) -> Vec<Missing> {
         let mut missing = Vec::new();
         for (nth, (id, file)) in self.places.iter().enumerate() {
-            let wanted = if let Some((image, room)) = self.shown(id, file, rooms) {
+            let shown = self.shown(id, file, rooms);
+            if let Some((_, room)) = shown {
                 drawn.push((id.clone(), layout::Drawing::Picture(room.cells)));
-                if image.picture(&room).is_some() {
-                    continue;
-                }
-                let shape = image.shape;
-                Wanted::Picture { shape, room }
-            } else if self.is_read() && self.names[file] == Known::Nothing {
-                Wanted::Size
-            } else {
+            }
+            if self.frame.is_none() || self.blocked.has(file) {
                 continue;
+            }
+            let name = &self.names[file];
+            let mut read = |wanted, is_known| {
+                missing.push(Missing {
+                    nth,
+                    file: Arc::clone(file),
+                    wanted,
+                    is_known,
+                });
             };
-            let file = Arc::clone(file);
-            missing.push(Missing { nth, file, wanted });
+            if name.is_old || name.known == Known::Nothing {
+                read(Wanted::Size, name.is_old);
+            }
+            let next = name.next.as_ref().and_then(|key| self.room(id, key, rooms));
+            if let Some((image, room)) = next.or(shown)
+                && image.picture(&room).is_none()
+            {
+                let shape = image.shape;
+                read(Wanted::Picture { shape, room }, false);
+            }
         }
         missing
-    }
-
-    /// Whether files are read at all.
-    fn is_read(&self) -> bool {
-        self.frame.is_some() && !self.are_hung
     }
 
     /// Adds to `drawn` the size of each image of `now` whose size is known here,
@@ -509,27 +590,47 @@ impl Images {
         file: &str,
         rooms: &BTreeMap<BlockId, usize>,
     ) -> Option<(&Image, Room)> {
-        let Known::File(key) = self.names.get(file)? else {
-            return None;
+        let name = self.names.get(file)?;
+        let known = match &name.known {
+            Known::File(key) => self.room(id, key, rooms),
+            _ => return None,
         };
-        let cols = *rooms.get(&id.block)?;
-        let image = self.files.get(key).filter(|image| !image.is_refused)?;
-        let room = self.frame?.room(image.shape.size, cols);
-        // Its room would be empty for as long as they hang.
-        let has_room = !self.are_hung || image.picture(&room).is_some();
-        has_room.then_some((image, room))
+        let has_picture = |(image, room): &(&Image, Room)| image.picture(room).is_some();
+        let next = || name.next.as_ref().and_then(|key| self.room(id, key, rooms));
+        // The old one has nothing more to show here.
+        let shown = known.filter(has_picture).or_else(next).or(known)?;
+        // Its room would be empty for as long as its file hangs.
+        (has_picture(&shown) || !self.blocked.has(file)).then_some(shown)
     }
 
-    /// Whether it is known that the image `id` cannot be shown.
-    pub(super) fn cannot_be_drawn(&self, id: &DrawnId) -> bool {
+    /// The image that `key` is, and its room as `id`, unless it is refused.
+    fn room(
+        &self,
+        id: &DrawnId,
+        key: &Key,
+        rooms: &BTreeMap<BlockId, usize>,
+    ) -> Option<(&Image, Room)> {
+        let cols = *rooms.get(&id.block)?;
+        let image = self.files.get(key).filter(|image| !image.is_refused)?;
+        Some((image, self.frame?.room(image.shape.size, cols)))
+    }
+
+    /// Whether it is known that the image `id` cannot be shown, as long as its
+    /// file hangs or for ever; its room is among `rooms`.
+    pub(super) fn cannot_be_drawn(
+        &self,
+        id: &DrawnId,
+        rooms: Option<&BTreeMap<BlockId, usize>>,
+    ) -> bool {
         // One that is not among them is one too many.
         let Some(file) = self.file(id).filter(|_| self.frame.is_some()) else {
             return true;
         };
-        match &self.names[file] {
-            Known::Nothing => self.are_hung,
-            Known::Text | Known::Hangs => true,
-            Known::File(key) => self.files[key].is_refused,
+        let is_shown = || rooms.is_some_and(|rooms| self.shown(id, file, rooms).is_some());
+        match &self.names[file].known {
+            Known::Text => true,
+            Known::File(key) if self.files[key].is_refused => true,
+            _ => self.blocked.has(file) && !is_shown(),
         }
     }
 
@@ -553,6 +654,10 @@ impl Images {
             return false;
         }
         let (files, on_screen) = next(missing, screen, self.is_full);
+        if files.is_empty() {
+            // It has come to rest: what changes from now on is counted anew.
+            self.names.values_mut().for_each(|name| name.changes = 0);
+        }
         if files.is_empty() || !readers.has_room() {
             self.is_put_off = !files.is_empty();
             return false;
@@ -607,7 +712,7 @@ mod tests {
         let (mut images, batch) = read_by_none();
         batch.leave_behind(1);
         images.settle(|_| Some(State::Done));
-        assert_eq!(images.names[FILE], Known::Nothing);
+        assert_eq!(images.names[FILE].known, Known::Nothing);
         assert!(images.late.is_empty());
     }
 
@@ -618,7 +723,7 @@ mod tests {
         batch.end();
         batch.leave_behind(0);
         images.settle(|_| Some(State::Done));
-        assert_eq!(images.names[FILE], Known::Nothing);
+        assert_eq!(images.names[FILE].known, Known::Nothing);
         assert!(images.late.is_empty());
     }
 
@@ -627,9 +732,9 @@ mod tests {
         let (mut images, batch) = read_by_none();
         batch.leave_behind(0);
         images.settle(|_| Some(State::Done));
-        assert_eq!(images.names[FILE], Known::Hangs);
+        assert_eq!(images.late.len(), 1);
         batch.end();
         images.settle(|_| Some(State::Done));
-        assert_eq!(images.names[FILE], Known::Nothing);
+        assert_eq!(images.names[FILE].known, Known::Nothing);
     }
 }
