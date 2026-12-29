@@ -226,7 +226,8 @@ fn a_drag_upwards_goes_on_in_markdown() {
     assert!(start(&during) < start(&before), "{during}");
 }
 
-/// The cell where `needle` begins on the screen, by characters.
+/// The cell where `needle` begins on the screen, by characters: the rows
+/// are those within the screen's frame.
 #[track_caller]
 fn cell_of(view: &mut EventLoop, needle: &str) -> Cell {
     let rows = rows(view);
@@ -235,7 +236,7 @@ fn cell_of(view: &mut EventLoop, needle: &str) -> Cell {
         Some((row[..at].chars().count(), y))
     });
     let (x, y) = found.unwrap_or_else(|| panic!("no {needle:?}: {rows:#?}"));
-    (u16::try_from(x).unwrap(), u16::try_from(y).unwrap())
+    (u16::try_from(x + 1).unwrap(), u16::try_from(y + 1).unwrap())
 }
 
 /// The button is held over the exchange and let go on the last character of
