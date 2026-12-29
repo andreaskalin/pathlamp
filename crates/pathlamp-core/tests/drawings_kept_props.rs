@@ -482,7 +482,8 @@ impl Walk {
                 self.write(*of);
             }
             Step::WriteBetween(of, which) => {
-                self.finish_held();
+                // With all else done the look for the reload is next.
+                self.finish();
                 self.play(&Step::Again);
                 self.turn();
                 // Enough for some small files, and no matter if it is not.
@@ -622,7 +623,11 @@ proptest! {
         parts in any_parts(),
         other in any_parts(),
         steps in prop::collection::vec(any_step(), 1..24),
+        last in prop::option::of((0..IMAGES.len() - 1, 0..3usize)),
     ) {
+        // What the last reload leaves wrong no other mends.
+        let last = last.map(|(of, which)| Step::WriteBetween(of, which));
+        let steps: Vec<Step> = steps.into_iter().chain(last).collect();
         let mut walk = Walk::new(text_of(&parts), text_of(&other));
         walk.assert_kept("at first");
         for (n, step) in steps.iter().enumerate() {
