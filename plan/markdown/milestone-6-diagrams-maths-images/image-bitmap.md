@@ -10,6 +10,7 @@ so that a small hostile file cannot take my machine.
 * In pathlamp-draw, behind the feature `pictures`: bytes, and a box in pixels, to a PNG as the pictures of formulas are.
 * **Decoders (the orchestrator, 2026-12-28):** `png`, `gif`, `image-webp` and `zune-jpeg` by themselves, the last without its SIMD, which is the only part with `unsafe`. The crate `image` has one door for all, but its `max_alloc` is no limit on memory: its JPEG looks at the width and height only and its WebP at nothing. If the glue turns out larger than the four calls, a scaler and the turns of EXIF, the writer stops and says so.
 * **Limits:** 64 MB a file, 16,384 pixels a side, 40 megapixels. A progressive JPEG keeps its coefficients: some 360 MB at the worst by reckoning, to be measured.
+* The turn of EXIF is read in pathlamp-fs (`turn` in image.rs, private today), which pathlamp-draw cannot use: it is made public there and given to pathlamp-draw with the bytes.
 * A panic of a decoder is caught, as for formulas. Scaled down to the box, never up. Alpha is kept. The first frame of an animation. 16 bits become 8, CMYK becomes RGB.
 * The licences of what comes in are read (`moxcms` and its kind are not needed without `image`), and THIRD-PARTY.md has them.
 

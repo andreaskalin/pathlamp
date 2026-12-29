@@ -23,4 +23,4 @@ so that a second click is on the same entry.
 ## Execution notes
 
 * **Crates:** pathlamp-tui. **Split roles** (P100).
-* **Points:** 1. **Model:** sonnet, tests; opus, implementation.
+* **Points:** 1. **Model:** sonnet (well specified; no criterion for opus).

@@ -16,5 +16,5 @@ so that what I ask next is about the parsed document, as today.
 
 ## Execution notes
 
-* **Crates:** pathlamp-rpc, pathlamp. **Split roles** (P100). In one merge with large-file-parsed-beside-the-loop, so that no state of `main` answers scripts too early.
-* **Points:** 3. **Model:** opus.
+* **Crates:** pathlamp-rpc, pathlamp. **Split roles** (P129: the main loop). In one merge with large-file-parsed-beside-the-loop, so that no state of `main` answers scripts too early.
+* **Points:** 3. **Model:** opus (the socket).
