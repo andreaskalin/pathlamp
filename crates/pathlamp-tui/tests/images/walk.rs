@@ -5,6 +5,7 @@
 
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::path::Path;
+use std::time::{Duration, Instant};
 
 use pathlamp_core::{ImageStep, Session};
 use pathlamp_layout::Glyphs;
@@ -285,24 +286,46 @@ impl Walk {
         let view = &mut self.v.view;
         cursor_mode(view, false);
         // Where the reader is, and then all of the document from its start.
-        let here = top(view);
-        scroll_to(&mut fresh, here);
-        settle(&mut fresh);
-        prop_assert_eq!(all_seen(view), all_seen(&mut fresh), "from row {}", here);
+        assert_same(view, &mut fresh, None)?;
         let mut at = 0;
         loop {
-            scroll_to(view, at);
-            scroll_to(&mut fresh, at);
-            settle(view);
-            settle(&mut fresh);
-            let there = (top(view), top(&mut fresh));
-            prop_assert_eq!(there.0, there.1, "as far down as one can go");
-            prop_assert_eq!(all_seen(view), all_seen(&mut fresh), "from row {}", at);
-            if there.0 < at {
+            let top = assert_same(view, &mut fresh, Some(at))?;
+            if top < at {
                 return Ok(());
             }
             at += u64::from(self.size.1).saturating_sub(2).max(1);
         }
+    }
+}
+
+/// Checks that both show the same from row `at` of the document on, or from
+/// where `view` is; the row at the top then. It is tried anew for a time: no job
+/// may run and an image still be to come, since the reader of a job that was not
+/// wanted any more has to end first, and a room that comes moves the rows.
+fn assert_same(
+    view: &mut EventLoop,
+    fresh: &mut EventLoop,
+    at: Option<u64>,
+) -> Result<u64, TestCaseError> {
+    let begun = Instant::now();
+    loop {
+        if let Some(at) = at {
+            scroll_to(view, at);
+            settle(view);
+        }
+        let from = top(view);
+        scroll_to(fresh, at.unwrap_or(from));
+        settle(fresh);
+        let (seen, right) = (all_seen(view), all_seen(fresh));
+        let tops = (top(view), top(fresh));
+        let is_same = seen == right && tops.0 == tops.1;
+        if !is_same && begun.elapsed() < Duration::from_secs(5) {
+            some_turns(view);
+            continue;
+        }
+        prop_assert_eq!(tops.0, tops.1, "the row at the top, for {:?}", at);
+        prop_assert_eq!(seen, right, "from row {:?}", at);
+        return Ok(tops.0);
     }
 }
 
@@ -311,9 +334,11 @@ fn open_pane(view: &mut EventLoop, width: u16) {
     ok(view, "pane.resize", json!({"name": "toc", "width": width}));
 }
 
+type Seen = (Vec<String>, Vec<(u64, u16, u16, [u16; 4])>, Value);
+
 /// The rows of the screen, the pictures there, byte for byte, and the links
 /// with the cells of their hints.
-fn all_seen(view: &mut EventLoop) -> (Vec<String>, Vec<(u64, u16, u16, [u16; 4])>, Value) {
+fn all_seen(view: &mut EventLoop) -> Seen {
     let size = view.view_mut().size().unwrap();
     // Which looks at the cells under each of them.
     images_on(view);

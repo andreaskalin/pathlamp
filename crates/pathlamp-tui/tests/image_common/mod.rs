@@ -25,6 +25,7 @@ use pathlamp_tui::{EventLoop, Size, Viewing};
 #[allow(unused_imports)]
 pub use png_writer::{damaged, png};
 use ratatui::buffer::Cell;
+use ratatui::style::Modifier;
 use serde_json::json;
 
 use crate::draw_common::*;
@@ -293,7 +294,8 @@ fn seen(png: &[u8]) -> Seen {
 
 /// The parts of pictures on the screen, from the top and the left. Every cell
 /// under them is a blank in no style, whatever is selected, wherever the cursor
-/// is and whichever link has the focus.
+/// is and whichever link has the focus; those of a formula, which may be within
+/// a line, can be underlined.
 #[track_caller]
 pub fn images_on(view: &mut EventLoop) -> Vec<Shown> {
     let view = view.view_mut();
@@ -308,8 +310,11 @@ pub fn images_on(view: &mut EventLoop) -> Vec<Shown> {
         assert!(u32::from(part.y + part.rows) <= cells.1, "{file}: {part:?}");
         for y in placement.y..placement.y + part.rows {
             for x in placement.x..placement.x + part.cols {
-                let cell = &screen.buffer[(x, y)];
-                assert_eq!(*cell, Cell::default(), "({x}, {y}) under {file}");
+                let mut cell = screen.buffer[(x, y)].clone();
+                if file == FORMULA {
+                    cell.modifier.remove(Modifier::UNDERLINED);
+                }
+                assert_eq!(cell, Cell::default(), "({x}, {y}) under {file}");
             }
         }
         found.push(Shown {
