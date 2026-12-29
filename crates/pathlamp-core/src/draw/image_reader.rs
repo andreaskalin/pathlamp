@@ -248,11 +248,7 @@ struct End<'a>(&'a Batch);
 
 impl Drop for End<'_> {
     fn drop(&mut self) {
-        let reader = &self.0.reader;
-        reader.has_ended.store(true, Ordering::SeqCst);
-        if reader.hung.get().is_some() {
-            (self.0.means.wake)();
-        }
+        self.0.end();
     }
 }
 
@@ -319,6 +315,19 @@ impl Batch {
         self.found[nth].get().is_none().then_some(nth)
     }
 
+    /// Leaves the reader behind, which has read so many of the files.
+    pub(super) fn leave_behind(&self, read: usize) {
+        let _ = self.reader.hung.set(read);
+    }
+
+    /// The reader has ended.
+    pub(super) fn end(&self) {
+        self.reader.has_ended.store(true, Ordering::SeqCst);
+        if self.left_behind_at().is_some() {
+            (self.means.wake)();
+        }
+    }
+
     /// Whether no more answers will come.
     pub(super) fn has_ended(&self) -> bool {
         self.reader.has_ended.load(Ordering::SeqCst)
@@ -340,7 +349,7 @@ impl Batch {
                 // Without a limit: there is one on what it may decode.
                 Ok(Told::Decodes) => while told.recv().is_ok() {},
                 Err(RecvTimeoutError::Timeout) => {
-                    let _ = self.reader.hung.set(read);
+                    self.leave_behind(read);
                     return;
                 }
                 Err(RecvTimeoutError::Disconnected) => break,

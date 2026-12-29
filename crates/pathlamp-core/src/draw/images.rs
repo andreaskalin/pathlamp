@@ -566,3 +566,52 @@ impl Images {
         true
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use std::time::Duration;
+
+    use super::*;
+
+    const FILE: &str = "a.png";
+
+    /// The images of a document with one, and the job that is to read its size,
+    /// of which nobody has started the thread.
+    fn read_by_none() -> (Images, Arc<Batch>) {
+        let mut images = Images::of("/nowhere/a.md", vec![("b1".into(), FILE)]);
+        let means = Means {
+            hold: None,
+            patience: Duration::ZERO,
+            wake: Arc::new(|| {}),
+        };
+        let files = vec![(FILE.into(), Wanted::Size)];
+        let batch = Batch::new(&images.root, files, 1, means, &mut Readers::default());
+        let batch = Arc::new(batch);
+        images.running = Some(Running {
+            number: 1,
+            batch: batch.claim(),
+        });
+        (images, batch)
+    }
+
+    /// After Ctrl-Z the time is over at once, whatever the reader was about.
+    #[test]
+    fn a_reader_left_behind_after_its_last_file_hangs_at_none() {
+        let (mut images, batch) = read_by_none();
+        batch.leave_behind(1);
+        images.settle(|_| Some(State::Done));
+        assert_eq!(images.names[FILE], Known::Nothing);
+        assert!(images.late.is_empty());
+    }
+
+    #[test]
+    fn a_file_that_the_reader_left_behind_did_not_come_to_is_read_again() {
+        let (mut images, batch) = read_by_none();
+        batch.leave_behind(0);
+        images.settle(|_| Some(State::Done));
+        assert_eq!(images.names[FILE], Known::Hangs);
+        batch.end();
+        images.settle(|_| Some(State::Done));
+        assert_eq!(images.names[FILE], Known::Nothing);
+    }
+}
