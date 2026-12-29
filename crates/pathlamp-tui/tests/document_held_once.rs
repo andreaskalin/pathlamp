@@ -19,6 +19,8 @@
 //! what is held is never under it in between.
 
 mod job_gate_common;
+#[path = "../../../test-support/whole_file.rs"]
+mod whole_file;
 
 use std::alloc::{GlobalAlloc, Layout, System};
 use std::path::PathBuf;
@@ -27,11 +29,12 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
 use job_gate_common::*;
-use pathlamp_core::Session;
+use pathlamp_core::{Document, Session};
 use pathlamp_layout::Glyphs;
 use pathlamp_term::ColorDepth;
 use pathlamp_tui::{Client, EventLoop, Viewing};
 use serde_json::json;
+use whole_file::read_whole;
 
 /// A global allocator that keeps the bytes in use and the most that were in
 /// use.
@@ -150,7 +153,8 @@ struct Sizes {
     opened: isize,
     /// A copy of that.
     plain: isize,
-    /// The most in use while it was opened.
+    /// The most in use while it was opened: by a session with a loop, which
+    /// has the document of the file's text until a job has parsed it.
     peak: isize,
     /// A copy of the document that a view shows.
     copy: isize,
@@ -180,12 +184,18 @@ fn sizes(file: &File) -> Sizes {
     let copy = session.current_plain().unwrap().clone();
     let copied = in_use() - plain;
     let text = copy.text.text().len() as isize;
-    drop(copy);
+    let copied_too = in_use();
+    let unparsed = Document::from_text(&*copy.path, copy.text.clone());
+    let as_text = match file.name {
+        TEXT => 0,
+        _ => in_use() - copied_too,
+    };
+    drop((copy, unparsed));
     let mut sizes = Sizes {
         held: opened,
         opened,
         plain: copied,
-        peak,
+        peak: peak + as_text,
         copy: copied,
         text,
     };
@@ -226,6 +236,7 @@ fn open(view: &mut EventLoop, file: &File) {
     view.open(file.path.to_str().unwrap(), Glyphs::Unicode)
         .unwrap();
     view.draw().unwrap();
+    read_whole(view);
 }
 
 /// Turns the loop until no job runs and none was started in the last turn.

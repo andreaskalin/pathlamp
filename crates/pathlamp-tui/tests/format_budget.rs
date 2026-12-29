@@ -16,6 +16,8 @@
 
 mod mouse_common;
 mod turn_budget;
+#[path = "../../../test-support/whole_file.rs"]
+mod whole_file;
 
 use std::time::{Duration, Instant};
 
@@ -25,6 +27,7 @@ use pathlamp_layout::Glyphs;
 use pathlamp_tui::{Client, EventLoop, Size, Viewing};
 use serde_json::{Value, json};
 use turn_budget::{Turns, within};
+use whole_file::read_whole;
 
 /// The bound on one turn, in times a reference measured beside the turns
 /// (`turn_budget`). The slowest turns are `view.format` of a one-line file
@@ -173,6 +176,7 @@ fn a_json_lines_file_of_20_mib_is_formatted_with_no_job_and_scrolls_within_the_b
     let text = log(20 * 1024 * 1024);
     within(BOUND, |turns| {
         let (mut view, _dir) = viewing("big.jsonl", &text, &[never()]);
+        read_whole(&mut view);
         let result = turn(turns, &mut view, "view.format", json!({"enabled": true}));
         assert_eq!(result["formatted"], json!(true), "{result}");
         assert_eq!(result.get("job"), None, "no job: {result}");

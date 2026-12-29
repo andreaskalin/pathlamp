@@ -81,6 +81,8 @@ mod reweave;
 mod scrolling;
 mod selection;
 mod tables;
+#[path = "../../../../test-support/whole_file.rs"]
+mod whole_file;
 mod wrap_cost;
 
 use std::ops::Range;
@@ -96,6 +98,7 @@ use tempfile::TempDir;
 
 use crate::front_end::Viewing;
 use crate::{Client, Event, EventLoop, Size};
+use whole_file::read_whole;
 
 /// The lines of the large document.
 const LINES: usize = 100_000;
@@ -230,6 +233,7 @@ fn viewing_with(path: &Path, size: Size, numbered: bool, caps: Caps) -> (EventLo
         .open(path.to_str().unwrap(), Glyphs::Unicode)
         .unwrap();
     event_loop.draw().unwrap();
+    read_whole(&mut event_loop);
     (event_loop, runs)
 }
 

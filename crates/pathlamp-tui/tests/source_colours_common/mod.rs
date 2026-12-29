@@ -18,6 +18,9 @@
 #[path = "../job_gate_common/mod.rs"]
 pub mod gate;
 
+#[path = "../../../../test-support/whole_file.rs"]
+mod whole_file;
+
 use std::collections::BTreeMap;
 use std::ops::Range;
 use std::path::PathBuf;
@@ -34,6 +37,7 @@ use pathlamp_tui::mouse::source_offset;
 use pathlamp_tui::view::render;
 use pathlamp_tui::{Client, Event, EventLoop, Size, Viewing};
 use serde_json::{Value, json};
+pub use whole_file::read_whole;
 
 pub const THEMES: [&str; 2] = ["dark", "light"];
 
@@ -110,6 +114,7 @@ pub fn viewer_prepared(
     view.open(dir.join(files[0].0).to_str().unwrap(), Glyphs::Unicode)
         .unwrap();
     view.draw().unwrap();
+    read_whole(&mut view);
     Viewer {
         view,
         dir,

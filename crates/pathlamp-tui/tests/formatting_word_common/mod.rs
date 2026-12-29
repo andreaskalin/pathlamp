@@ -6,6 +6,9 @@
 #[path = "../job_gate_common/mod.rs"]
 mod job_gate_common;
 
+#[path = "../../../../test-support/whole_file.rs"]
+mod whole_file;
+
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -18,6 +21,7 @@ use pathlamp_term::ColorDepth;
 use pathlamp_tui::{Client, Event, EventLoop, Size, Viewing};
 use serde_json::{Value, json};
 use tempfile::TempDir;
+pub use whole_file::read_whole;
 
 pub const WIDE: Size = Size {
     width: 120,
@@ -83,6 +87,7 @@ fn open(session: Session, path: &Path, size: Size, glyphs: Glyphs) -> EventLoop 
     let mut view = EventLoop::new(session, Client::new_virtual(caps), size);
     view.open(path.to_str().unwrap(), glyphs).unwrap();
     view.draw().unwrap();
+    read_whole(&mut view);
     view
 }
 

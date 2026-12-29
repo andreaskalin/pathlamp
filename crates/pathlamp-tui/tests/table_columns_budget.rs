@@ -16,6 +16,8 @@ mod mouse_common;
 mod in_turns;
 #[path = "../../../test-support/thread_time.rs"]
 mod thread_time;
+#[path = "../../../test-support/whole_file.rs"]
+mod whole_file;
 
 use in_turns::in_turns;
 use std::time::Duration;
@@ -25,6 +27,7 @@ use mouse_common::*;
 use pathlamp_tui::{EventLoop, Size};
 use serde_json::{Value, json};
 use tempfile::TempDir;
+use whole_file::read_whole;
 
 const SIZE: Size = Size {
     width: 100,
@@ -72,6 +75,7 @@ fn table(columns: usize) -> String {
 /// A viewer on the table of `columns` columns, drawn once.
 fn viewer(columns: usize) -> (EventLoop, TempDir) {
     let (mut view, dir) = viewing_file("table.csv", &table(columns), SIZE, false);
+    read_whole(&mut view);
     // Wider than the screen, one line to a row.
     let most = ok(&mut view, "view.hscroll", json!({"offset": 1_000_000}));
     assert!(most["offset"].as_u64().unwrap() > 2_000, "{most}");
