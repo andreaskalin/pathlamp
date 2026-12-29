@@ -97,3 +97,33 @@ fn the_alpha_of_a_png_is_kept() {
     let file = include_bytes!("images/grey-alpha.png");
     gives_seen("grey with alpha", file, (3, 2), &greys);
 }
+
+/// The pixels of `rgb.png`, whose two rows are 0 1 2 and 3 4 5, as each turn
+/// of EXIF shows them.
+#[test]
+fn each_turn_of_exif_is_applied() {
+    let file = include_bytes!("images/rgb.png");
+    let turns: [(u8, (usize, usize), [usize; 6]); 8] = [
+        (1, (3, 2), [0, 1, 2, 3, 4, 5]),
+        // Mirrored.
+        (2, (3, 2), [2, 1, 0, 5, 4, 3]),
+        // Upside down.
+        (3, (3, 2), [5, 4, 3, 2, 1, 0]),
+        (4, (3, 2), [3, 4, 5, 0, 1, 2]),
+        // Laid on its side: 5 about one diagonal, 7 about the other, 6 a
+        // quarter to the right and 8 to the left.
+        (5, (2, 3), [0, 3, 1, 4, 2, 5]),
+        (6, (2, 3), [3, 0, 4, 1, 5, 2]),
+        (7, (2, 3), [5, 2, 4, 1, 3, 0]),
+        (8, (2, 3), [2, 5, 1, 4, 0, 3]),
+    ];
+    for (turn, size, order) in turns {
+        let found = shown(file, turn, WIDE);
+        assert_eq!((found.width, found.height), size, "turn {turn}");
+        let right = order.map(|at| opaque(RGB[at]));
+        assert_eq!(found.pixels, right, "turn {turn}");
+    }
+    for other in [0, 9, 255] {
+        assert_eq!(shown(file, other, WIDE), shown(file, 1, WIDE), "{other}");
+    }
+}
