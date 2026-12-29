@@ -14,3 +14,16 @@ mod mouse_select_common;
 mod none;
 
 use draw_common::mouse_common;
+
+#[cfg(feature = "pictures")]
+mod refused;
+#[cfg(feature = "pictures")]
+mod shown;
+
+/// `lines` with `first` before the first and `others` before the others.
+fn inside(lines: &str, first: &str, others: &str) -> String {
+    let lines = lines.lines().enumerate();
+    lines
+        .map(|(n, line)| format!("{}{line}\n", if n == 0 { first } else { others }))
+        .collect()
+}
