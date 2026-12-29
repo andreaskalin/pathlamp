@@ -19,6 +19,10 @@ use crate::{MAX_IMAGE_PIXELS, NotDrawn};
 /// that are not text or a profile, which it leaves.
 const PNG_CHUNK_BYTES: usize = 16 << 20;
 
+/// The most scans of a JPEG: each goes through the whole picture. What
+/// programs write has some 10.
+const MAX_JPEG_SCANS: usize = 30;
+
 /// The picture of a PNG, 16 bits a channel made 8.
 pub(super) fn png(bytes: &[u8]) -> Result<Source, NotDrawn> {
     let limits = png::Limits {
@@ -95,7 +99,8 @@ pub(super) fn jpeg(bytes: &[u8]) -> Result<Source, NotDrawn> {
     // Its own limits on the sides say no less than that the file is wrong.
     let options = DecoderOptions::default()
         .set_max_width(u16::MAX.into())
-        .set_max_height(u16::MAX.into());
+        .set_max_height(u16::MAX.into())
+        .jpeg_set_max_scans(MAX_JPEG_SCANS);
     let mut decoder = JpegDecoder::new_with_options(ZCursor::new(bytes), options);
     decoder.decode_headers().map_err(|_| NotDrawn::Invalid)?;
     let info = decoder.info().ok_or(NotDrawn::Invalid)?;
@@ -116,11 +121,10 @@ pub(super) fn jpeg(bytes: &[u8]) -> Result<Source, NotDrawn> {
 
 /// The picture of a WebP; of an animation the first frame, on a clear screen.
 pub(super) fn webp(bytes: &[u8]) -> Result<Source, NotDrawn> {
-    super::webp::lossless_within(bytes)?;
+    super::webp::judge(bytes)?;
     let mut decoder = WebPDecoder::new(Cursor::new(bytes)).map_err(|_| NotDrawn::Invalid)?;
     let (width, height) = decoder.dimensions();
     within(width, height)?;
-    super::webp::lossy_within(bytes)?;
     let size = decoder.output_buffer_size().ok_or(NotDrawn::TooLarge)?;
     let mut data = vec![0; size];
     decoder

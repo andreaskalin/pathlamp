@@ -48,7 +48,7 @@ pub const MAX_IMAGE_PIXELS: u64 = 40_000_000;
 /// The longest chunk of a WebP that is decoded as a lossless picture, in
 /// bytes: a longer one is [`NotDrawn::TooLarge`]. What it costs to decode
 /// one grows with the codes its bytes hold.
-pub const MAX_LOSSLESS_BYTES: usize = 2 << 20;
+pub const MAX_LOSSLESS_BYTES: usize = 3 << 19;
 
 /// The characters a diagram is drawn with.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -151,9 +151,11 @@ pub struct ImageBitmap {
 /// Why a diagram, a formula or an image was not drawn.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum NotDrawn {
-    /// A kind of diagram that is not drawn as text.
+    /// A kind of diagram that is not drawn as text, or of image that is not
+    /// decoded.
     Unsupported,
-    /// Not a diagram, one with an error in it, or one with nothing to draw.
+    /// Not a diagram or an image, one with an error in it, or a diagram with
+    /// nothing to draw.
     Invalid,
     /// Over a limit on its size or on the work it takes, wider than any
     /// drawing can be, or with a line that finds no way past its nodes.
@@ -249,11 +251,14 @@ pub fn formula_line_bitmap(set: &FormulaSvg, look: PictureLook) -> Result<Bitmap
 /// [`MAX_BITMAP_SIDE`], and has a pixel at least each way.
 ///
 /// Another kind of file, and every file without the feature `pictures`, is
-/// [`NotDrawn::Unsupported`]; a damaged one [`NotDrawn::Invalid`]; one over
-/// [`MAX_IMAGE_BYTES`], [`MAX_IMAGE_SIDE`], [`MAX_IMAGE_PIXELS`] or
-/// [`MAX_LOSSLESS_BYTES`]
-/// [`NotDrawn::TooLarge`], before there is memory for it. A large one takes
-/// much longer than a frame, so a client calls this in a job.
+/// [`NotDrawn::Unsupported`]; a damaged one [`NotDrawn::Invalid`], as are a
+/// WebP whose chunks are not in one of the usual forms and a JPEG of more than
+/// 30 scans; one over [`MAX_IMAGE_BYTES`], [`MAX_IMAGE_SIDE`],
+/// [`MAX_IMAGE_PIXELS`] or [`MAX_LOSSLESS_BYTES`] [`NotDrawn::TooLarge`],
+/// before there is memory for it. A JPEG that is cut short still gives a
+/// picture, unlike the other kinds, and that is meant: its decoder makes what
+/// it can of what is there. A large image takes much longer than a frame, so a
+/// client calls this in a job.
 pub fn image_bitmap(bytes: &[u8], turn: u8, room: (u32, u32)) -> Result<ImageBitmap, NotDrawn> {
     #[cfg(feature = "pictures")]
     return image::bitmap(bytes, turn, room);

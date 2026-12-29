@@ -550,7 +550,7 @@ fn a_webp_of_another_form_is_invalid() {
         ),
         (
             "lossy and lossless",
-            extended(0, 16, &[(b"VP8 ", &lossy), (b"VP8L", &long)]),
+            extended(0, 16, &[(b"VP8 ", &lossy), (b"VP8L", &small)]),
         ),
         (
             "alpha and lossless",
@@ -561,7 +561,7 @@ fn a_webp_of_another_form_is_invalid() {
             extended(
                 ALPHA,
                 16,
-                &[(b"ALPH", &raw), (b"ALPH", &long_alpha), (b"VP8 ", &lossy)],
+                &[(b"ALPH", &raw), (b"ALPH", &raw), (b"VP8 ", &lossy)],
             ),
         ),
         (
@@ -730,16 +730,16 @@ fn progressive_jpeg_of_scans(scans: usize) -> Vec<u8> {
     [&one[..start], &scan.repeat(scans), &[0xFF, 0xD9]].concat()
 }
 
-/// A sequential JPEG of `scans` scans, of one ink after another.
+/// A sequential JPEG of `scans` scans: all but the last three of the first
+/// ink, since none is read once every ink has had one.
 fn sequential_jpeg_of_scans(scans: usize) -> Vec<u8> {
     let four = jpeg_of_four_scans(64, 64);
     let start = four.windows(2).position(|at| at == [0xFF, 0xDA]).unwrap();
     let all = &four[start..four.len() - 2];
     let each = all.len() / 4;
-    let mut jpeg = four[..start].to_vec();
-    jpeg.extend(all.chunks(each).cycle().take(scans).flatten());
-    jpeg.extend([0xFF, 0xD9]);
-    jpeg
+    let (first, others) = all.split_at(each);
+    let first = first.repeat(scans - 3);
+    [&four[..start], &first, others, &[0xFF, 0xD9]].concat()
 }
 
 /// Each scan goes through the whole picture, so their number is its time.
