@@ -20,6 +20,8 @@ mod copy;
 #[cfg(feature = "pictures")]
 mod links;
 #[cfg(feature = "pictures")]
+mod quiet;
+#[cfg(feature = "pictures")]
 mod refused;
 #[cfg(feature = "pictures")]
 mod search;
