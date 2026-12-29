@@ -12,7 +12,7 @@ unmerged (windows-file-links waits for Andreas, P115).
 
 **`main` may be pushed again** (Andreas, 2026-12-28): only `main`, no tags. 0.2.2 still has the fault of table-padding-cost (one very wide table cell: 128 kB take
 1.3 GB); the notice, the release notes and `CHANGELOG.md` name it, and 0.3 brings the mend. Pushed 12-28 with GitHub's run after it: see how that ended.
-* `release-0.2.2` and the worktree `release-021` are the orchestrating session's, do not touch. `CHANGELOG.md` has 0.2.1 and 0.2.2.
+* The branch `release-0.2.2` is the orchestrating session's. `CHANGELOG.md` has 0.2.1 and 0.2.2.
 * Every probe and test gets a HOME and XDG folders of its own.
 
 **The security stories stay with the orchestrating session** ("Pathlamp session orchestration"); the 0.3 session is back since 08:20
