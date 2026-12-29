@@ -37,7 +37,7 @@ one of them runs Apple's Terminal and takes pictures: macOS 15 only, `--backgrou
 
 The orchestrator's scripts (red checks, full `ci`, cargo for agents, filing a story, reading GitHub's logs): `untracked/tools/orchestrator`.
 Per story: writer, `xtask red`, implementer, diff read, opus review for the view or the
-history, `main` merged in, `red` and full `ci`, merge, "Verified" paragraph, push.
+history, `main` merged in, `red` and `ci --affected`, merge, "Verified" paragraph; full `ci` on `main`, push.
 
 ## Now
 
