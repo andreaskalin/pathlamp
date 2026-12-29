@@ -264,8 +264,9 @@ Run **zellij 0.45.1 or later** on the remote host. Reasons:
 
 * Focus events on attach were fixed in 0.45.1 (#5527) [V]. This
   matters when you reattach to a session after a dropped connection.
-* Kitty graphics arrived in 0.45.0 (PR #5428) [V]. pathlamp does not
-  show images yet; this is for later.
+* Kitty graphics arrived in 0.45.0 (PR #5428) [V]. pathlamp draws
+  formulas and shows the images of a markdown document with them; in an older
+  zellij both are text.
 * Zellij fixed fragmented input on slow ssh connections in 0.45.0
   (#5320) [V].
 
