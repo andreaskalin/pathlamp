@@ -16,9 +16,10 @@
 //! cancelled, and only for the very text that was given to the job: one
 //! that ends late changes nothing. A job that failed or was cancelled
 //! leaves the text as the document it is, and nothing starts another but
-//! a new opening.
+//! a new opening; that it failed is remembered as long ([`has_failed`]).
 
 use std::collections::HashMap;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
 use pathlamp_command::Registry;
@@ -63,6 +64,8 @@ pub enum OtherView {
 struct Running {
     number: u64,
     reading: Reading,
+    /// Set when the job ends in an error.
+    failed: Arc<AtomicBool>,
 }
 
 /// A parsed document that took the place of its text.
@@ -102,6 +105,15 @@ pub fn reading<'r>(registry: &'r Registry, path: &str) -> Option<&'r Reading> {
     let running = registry.state::<Readings>()?.running.get(path)?;
     let state = registry.state::<Jobs>()?.table().state(running.number);
     (state == Some(State::Running)).then_some(&running.reading)
+}
+
+/// Whether the open document at `path` is the plain text of a file whose job
+/// failed.
+pub(crate) fn has_failed(registry: &Registry, path: &str) -> bool {
+    let running = registry
+        .state::<Readings>()
+        .and_then(|readings| readings.running.get(path));
+    running.is_some_and(|running| running.failed.load(Ordering::SeqCst))
 }
 
 /// Whether the document at `path` came to `revision` when it was parsed, and
@@ -156,6 +168,9 @@ pub(crate) fn start(registry: &mut Registry, path: &str, threshold: usize) {
     };
     let job = jobs.spawn(COMMAND, work).job;
     let number = number(&job).expect("a job's id has a number");
+    let failed = Arc::new(AtomicBool::new(false));
+    let told = Arc::clone(&failed);
+    jobs.when_failed(number, Box::new(move || told.store(true, Ordering::SeqCst)));
     let of = path.to_owned();
     jobs.after(
         number,
@@ -173,6 +188,7 @@ pub(crate) fn start(registry: &mut Registry, path: &str, threshold: usize) {
             Running {
                 number,
                 reading: Reading { job, other_view },
+                failed,
             },
         );
     }
