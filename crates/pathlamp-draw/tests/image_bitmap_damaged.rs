@@ -28,6 +28,10 @@ const FILES: &[&[u8]] = &[
     include_bytes!("images/lossy.webp"),
     include_bytes!("images/lossy-alpha.webp"),
     include_bytes!("images/offset.webp"),
+    include_bytes!("images/about-lossy.webp"),
+    include_bytes!("images/about-lossless.webp"),
+    include_bytes!("images/about-moving-lossy.webp"),
+    include_bytes!("images/about-moving-lossless.webp"),
 ];
 
 thread_local! {
