@@ -253,6 +253,13 @@ impl Written {
         self.md.push_str(s);
     }
 
+    /// Note `shown`, which is added round an image and is no source.
+    fn added(&mut self, shown: &str) {
+        self.span();
+        let span = self.spans.last_mut().expect("a span");
+        span.extend(shown.chars().map(|c| (c, 0..0)));
+    }
+
     /// Write `written`, shown as `shown` from all of it but its first
     /// `skip` bytes.
     fn shown(&mut self, written: &str, shown: &str, skip: usize) {
@@ -324,6 +331,7 @@ impl Written {
                 self.markup(&format!("]({target})"));
             }
             Piece::Image(alt, target) => {
+                self.added("[image: ");
                 self.span();
                 self.markup("![");
                 for part in alt {
@@ -337,6 +345,7 @@ impl Written {
                     }
                 }
                 self.markup(&format!("]({target})"));
+                self.added("]");
             }
         }
     }
@@ -411,7 +420,7 @@ proptest! {
             for col in col..next {
                 prop_assert_eq!(
                     l.map.to_source(Cell { line: 0, col }),
-                    Some(g.characters[0].start),
+                    Some(&g.characters[0]).filter(|r| !r.is_empty()).map(|r| r.start),
                     "{:?}: column {} of {:?}",
                     md,
                     col,

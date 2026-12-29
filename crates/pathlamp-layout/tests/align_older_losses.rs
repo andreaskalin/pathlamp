@@ -13,21 +13,40 @@ use std::ops::Range;
 /// against `want`: each grapheme shown with the range of `md` it came
 /// from. Graphemes with the same range are the parts of one entity.
 /// Every cell maps to the start of its grapheme's source, and every
-/// offset of that source to the first cell shown from it.
+/// offset of that source to the first cell shown from it. Of an image,
+/// which `md` then starts with, the `[image: ` and `]` round the alt text
+/// have no source and are not in `want`.
 fn maps_at(md: &str, want: &[(&str, Range<usize>)]) {
     let l = lay(&doc(md));
     assert_eq!(l.lines.len(), 1, "{md:?} is one line");
-    let line = cells(&l.lines[0]);
+    let mut line = cells(&l.lines[0]);
+    let mut end = l.map.units(0).map(|u| u.col + u.width).max().unwrap_or(0);
+    if md.starts_with("![") {
+        // What follows the image is its last grapheme, `z`, if anything is.
+        let close = line.iter().rposition(|(_, g)| g == "]").expect("a `]`");
+        let mut added: Vec<(usize, String)> = line.drain(close..=close).collect();
+        added.extend(line.drain(..8));
+        let text: String = added.iter().map(|(_, g)| g.as_str()).collect();
+        assert_eq!(text, "][image: ", "{md:?} shown");
+        for &(col, _) in &added {
+            assert_eq!(l.map.to_source(Cell { line: 0, col }), None, "{md:?}");
+        }
+        // The column after the alt text is that of the `]`.
+        if close - 8 == line.len() {
+            end = added[0].0;
+        }
+    }
     let got: Vec<&str> = line.iter().map(|(_, g)| g.as_str()).collect();
     let shown: Vec<&str> = want.iter().map(|(g, _)| *g).collect();
     assert_eq!(got, shown, "{md:?} shown");
 
-    let end = l.map.units(0).map(|u| u.col + u.width).max().unwrap_or(0);
     let got: Vec<(&str, Vec<Option<usize>>)> = line
         .iter()
         .enumerate()
         .map(|(i, (col, g))| {
+            // A `]` taken out leaves a gap, which is not the grapheme's.
             let next = line.get(i + 1).map_or(end, |&(c, _)| c);
+            let next = next.min(col + pathlamp_text::width_of(g, Default::default()).max(1));
             let offsets = (*col..next)
                 .map(|col| l.map.to_source(Cell { line: 0, col }))
                 .collect();
