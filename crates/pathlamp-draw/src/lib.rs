@@ -45,6 +45,11 @@ pub const MAX_IMAGE_SIDE: u32 = 16_384;
 /// The most pixels of an image that is decoded.
 pub const MAX_IMAGE_PIXELS: u64 = 40_000_000;
 
+/// The longest chunk of a WebP that is decoded as a lossless picture, in
+/// bytes: a longer one is [`NotDrawn::TooLarge`]. What it costs to decode
+/// one grows with the codes its bytes hold.
+pub const MAX_LOSSLESS_BYTES: usize = 2 << 20;
+
 /// The characters a diagram is drawn with.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Glyphs {
@@ -245,7 +250,8 @@ pub fn formula_line_bitmap(set: &FormulaSvg, look: PictureLook) -> Result<Bitmap
 ///
 /// Another kind of file, and every file without the feature `pictures`, is
 /// [`NotDrawn::Unsupported`]; a damaged one [`NotDrawn::Invalid`]; one over
-/// [`MAX_IMAGE_BYTES`], [`MAX_IMAGE_SIDE`] or [`MAX_IMAGE_PIXELS`]
+/// [`MAX_IMAGE_BYTES`], [`MAX_IMAGE_SIDE`], [`MAX_IMAGE_PIXELS`] or
+/// [`MAX_LOSSLESS_BYTES`]
 /// [`NotDrawn::TooLarge`], before there is memory for it. A large one takes
 /// much longer than a frame, so a client calls this in a job.
 pub fn image_bitmap(bytes: &[u8], turn: u8, room: (u32, u32)) -> Result<ImageBitmap, NotDrawn> {

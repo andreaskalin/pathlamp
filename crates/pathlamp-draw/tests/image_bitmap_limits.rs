@@ -9,14 +9,12 @@ use std::alloc::{GlobalAlloc, Layout, System};
 use std::cell::Cell;
 
 use pathlamp_draw::{
-    MAX_IMAGE_BYTES, MAX_IMAGE_PIXELS, MAX_IMAGE_SIDE, NotDrawn, image_bitmap, panic_on,
+    MAX_IMAGE_BYTES, MAX_IMAGE_PIXELS, MAX_IMAGE_SIDE, MAX_LOSSLESS_BYTES, NotDrawn, image_bitmap,
+    panic_on,
 };
 
-/// The most memory a decoding may have at once, the file not counted. The
-/// worst measured is a sequential JPEG of inks in four scans, 724 MiB. A
-/// lossless WebP is the exception: the library has no limit on the codes it
-/// keeps, and one of 23 MB was measured to take 1,169 MiB.
-const MOST_MEMORY: isize = 768 << 20;
+/// The most memory a decoding may have at once, the file not counted.
+const MOST_MEMORY: isize = 832 << 20;
 
 /// Far more than a file takes that is refused by its header.
 const LITTLE: isize = 2 << 20;
@@ -265,6 +263,281 @@ fn jpeg_of_four_scans(width: u16, height: u16) -> Vec<u8> {
     }
     jpeg.extend([0xFF, 0xD9]);
     jpeg
+}
+
+/// The bits of a lossless picture, the lowest of each byte first.
+#[derive(Default)]
+struct Bits {
+    bytes: Vec<u8>,
+    count: usize,
+}
+
+impl Bits {
+    fn put(&mut self, value: u32, bits: usize) {
+        for bit in 0..bits {
+            if self.count % 8 == 0 {
+                self.bytes.push(0);
+            }
+            let last = self.bytes.len() - 1;
+            self.bytes[last] |= ((value >> bit & 1) as u8) << (self.count % 8);
+            self.count += 1;
+        }
+    }
+
+    /// A tree of one symbol, which takes no bits to read.
+    fn single(&mut self, symbol: u8) {
+        self.put(0b101, 3);
+        self.put(u32::from(symbol), 8);
+    }
+
+    /// The five trees of a picture that is all of one value, after no cache of
+    /// colours.
+    fn flat(&mut self) {
+        self.put(0, 1);
+        for _ in 0..5 {
+            self.single(0);
+        }
+    }
+
+    /// The start of a tree that is given by the lengths of its codes, which
+    /// have the lengths `of` in a tree of their own.
+    fn lengths(&mut self, of: &[(u8, u32)], symbols: u32) {
+        // The order in which the format names them.
+        const ORDER: [u8; 19] = [
+            17, 18, 0, 1, 2, 3, 4, 5, 16, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15,
+        ];
+        let named = ORDER
+            .iter()
+            .rposition(|name| of.iter().any(|(s, _)| s == name));
+        let named = named.map_or(4, |at| (at + 1).max(4));
+        self.put(0, 1);
+        self.put(named as u32 - 4, 4);
+        for name in &ORDER[..named] {
+            let length = of.iter().find(|(s, _)| s == name).map_or(0, |&(_, l)| l);
+            self.put(length, 3);
+        }
+        // So many symbols are given; the rest have no code.
+        self.put(1, 1);
+        self.put(5, 3);
+        self.put(symbols - 2, 12);
+    }
+
+    /// A Huffman code, its first bit first.
+    fn code(&mut self, code: u32, bits: usize) {
+        for bit in (0..bits).rev() {
+            self.put(code >> bit & 1, 1);
+        }
+    }
+
+    /// Five trees with the largest tables for their bits: the first of the
+    /// 2,328 symbols that a cache of 2,048 colours makes, 2,048 codes of 11
+    /// bits, for 6 KiB of tables; the others of the lengths 1, 2, … 10, 10,
+    /// for 2 KiB each.
+    fn costly_group(&mut self) {
+        self.lengths(&[(11, 1)], 2_048);
+        let of: [(u8, u32); 10] =
+            std::array::from_fn(|at| (at as u8 + 1, if at < 6 { 3 } else { 4 }));
+        for _ in 0..4 {
+            self.lengths(&of, 11);
+            for length in (1..=10).chain([10]) {
+                let at = length - 1;
+                if at < 6 {
+                    self.code(at, 3);
+                } else {
+                    self.code(12 + at - 6, 4);
+                }
+            }
+        }
+    }
+}
+
+/// The costliest lossless picture known, of `side` by `side` without alpha, in
+/// a chunk of at most `most` bytes: a predictor and a colour transform in
+/// blocks of 4, and as many groups of codes as there is room for, up to the
+/// 65,536 there may be. The last, which all its pixels use, is of single codes.
+fn costly_lossless(side: u32, most: usize) -> Vec<u8> {
+    let mut group = Bits::default();
+    group.costly_group();
+    let groups = ((most - 200) * 8 / group.count).min(65_536) as u32;
+    let mut bits = Bits::default();
+    bits.put(0x2F, 8);
+    bits.put(side - 1, 14);
+    bits.put(side - 1, 14);
+    // No alpha, version 0.
+    bits.put(0, 4);
+    for transform in [0, 1] {
+        bits.put(1, 1);
+        bits.put(transform, 2);
+        bits.put(0, 3);
+        bits.flat();
+    }
+    bits.put(0, 1);
+    // A cache of 2^11 colours.
+    bits.put(1, 1);
+    bits.put(11, 4);
+    // Groups by blocks of 4, all of which name the last.
+    bits.put(1, 1);
+    bits.put(0, 3);
+    bits.put(0, 1);
+    let [low, high] = ((groups - 1) as u16).to_le_bytes();
+    for symbol in [low, high, 0, 0, 0] {
+        bits.single(symbol);
+    }
+    for _ in 1..groups {
+        for at in 0..group.count {
+            bits.put(u32::from(group.bytes[at / 8] >> (at % 8) & 1), 1);
+        }
+    }
+    for _ in 0..5 {
+        bits.single(0);
+    }
+    assert!(bits.bytes.len() <= most);
+    bits.bytes
+}
+
+/// The same as the data of a compressed `ALPH`, which has no size of its own.
+fn costly_alpha(side: u32, most: usize) -> Vec<u8> {
+    let lossless = costly_lossless(side, most - 1);
+    // Signature, sides and version are the first five bytes.
+    [&[1], &lossless[5..]].concat()
+}
+
+/// A lossy picture of `width` by `height` whose partitions are all zeros,
+/// which a decoder reads as a whole picture.
+fn flat_lossy(width: u16, height: u16) -> Vec<u8> {
+    let first: u32 = 500_000;
+    let [a, b, c, _] = (0x10 | first << 5).to_le_bytes();
+    let mut data = vec![a, b, c, 0x9D, 0x01, 0x2A];
+    data.extend(width.to_le_bytes());
+    data.extend(height.to_le_bytes());
+    data.resize(data.len() + 3 * first as usize, 0);
+    data
+}
+
+/// The data of an `ANMF` that holds `chunks` as a frame of all the screen.
+fn frame(side: u32, chunks: &[(&[u8; 4], &[u8])]) -> Vec<u8> {
+    let mut data = [u24(0), u24(0), u24(side - 1), u24(side - 1), u24(0)].concat();
+    data.push(0);
+    for (kind, chunk) in chunks {
+        riff_chunk(&mut data, kind, chunk);
+    }
+    data
+}
+
+const ALPHA: u8 = 0x10;
+const ANIMATION: u8 = 0x02;
+
+/// A WebP of `side` by `side` with `flags`, then `chunks`.
+fn extended(flags: u8, side: u32, chunks: &[(&[u8; 4], &[u8])]) -> Vec<u8> {
+    let mut all = vec![(b"VP8X", vp8x(flags, side, side))];
+    all.extend(chunks.iter().map(|&(kind, data)| (kind, data.to_vec())));
+    webp(&all)
+}
+
+/// Each place where a library decodes a lossless stream, with one of `side`
+/// by `side` in a chunk of `most` bytes.
+fn lossless_places(side: u32, most: usize) -> [(&'static str, Vec<u8>); 6] {
+    let lossless = costly_lossless(side, most);
+    let alpha = costly_alpha(side, most);
+    let lossy = flat_lossy(side as u16, side as u16);
+    let moving = |chunks: &[(&[u8; 4], &[u8])], flags| {
+        let frame = frame(side, chunks);
+        extended(
+            ANIMATION | flags,
+            side,
+            &[(b"ANIM", &[0; 6]), (b"ANMF", &frame)],
+        )
+    };
+    [
+        ("alone", webp(&[(b"VP8L", lossless.clone())])),
+        ("extended", extended(0, side, &[(b"VP8L", &lossless)])),
+        (
+            "alpha",
+            extended(ALPHA, side, &[(b"ALPH", &alpha), (b"VP8 ", &lossy)]),
+        ),
+        ("frame", moving(&[(b"VP8L", &lossless)], 0)),
+        (
+            "frame with alpha flag",
+            moving(&[(b"VP8L", &lossless)], ALPHA),
+        ),
+        (
+            "alpha of a frame",
+            moving(&[(b"ALPH", &alpha), (b"VP8 ", &lossy)], ALPHA),
+        ),
+    ]
+}
+
+#[test]
+fn a_lossless_chunk_over_the_limit_is_too_large_wherever_it_is_decoded() {
+    for (place, bytes) in lossless_places(16, MAX_LOSSLESS_BYTES + 1_000) {
+        // The chunk is some hundred bytes over what it may be at most.
+        refused(place, &bytes);
+    }
+}
+
+#[test]
+fn the_costliest_lossless_picture_at_the_limit_stays_within_the_memory() {
+    let places = lossless_places(6_320, MAX_LOSSLESS_BYTES);
+    // Those with alpha take more: 891 MiB beside a lossy picture and 834 MiB
+    // as or in a frame.
+    let held = places
+        .into_iter()
+        .filter(|(place, _)| !place.contains("alpha"));
+    for (place, bytes) in held {
+        let (given, most) = decoded(&bytes);
+        eprintln!("{place}: {given:?}, {} MiB", most >> 20);
+        assert_eq!(given, Ok((850, 850)), "{place}");
+        assert!(most < MOST_MEMORY, "{most} bytes: {place}");
+    }
+}
+
+/// The library takes the first chunk of a kind, and without `VP8X` the first
+/// chunk alone.
+#[test]
+fn a_lossless_chunk_that_is_not_decoded_is_not_judged() {
+    let long = vec![0; MAX_LOSSLESS_BYTES + 1];
+    let small = costly_lossless(16, 1_000);
+    let second = extended(0, 16, &[(b"VP8L", &small), (b"VP8L", &long)]);
+    assert_eq!(decoded(&second).0, Ok((16, 16)));
+    let first = extended(0, 16, &[(b"VP8L", &long), (b"VP8L", &small)]);
+    refused("the first of two", &first);
+    let misplaced = webp(&[(b"VP8 ", flat_lossy(16, 16)), (b"VP8L", long.clone())]);
+    assert_eq!(decoded(&misplaced).0, Ok((16, 16)));
+}
+
+/// What is beyond the length of a chunk is not read.
+#[test]
+fn a_chunk_that_says_less_than_there_is_is_read_no_further() {
+    let mut bytes = webp(&[(b"VP8L", costly_lossless(16, MAX_LOSSLESS_BYTES + 1_000))]);
+    bytes[16..20].copy_from_slice(&100u32.to_le_bytes());
+    let (given, most) = decoded(&bytes);
+    assert_eq!(given, Err(NotDrawn::Invalid));
+    assert!(most < LITTLE, "{most} bytes");
+}
+
+/// A library reads the flags and the size of the screen where they are,
+/// whatever length `VP8X` says it has, and goes on after that length.
+#[test]
+fn a_header_of_no_length_hides_no_chunk() {
+    let mut bytes = b"RIFF\0\0\0\0WEBPVP8X\0\0\0\0".to_vec();
+    // Read as a chunk: a name of zeros and a length of 256.
+    bytes.extend(vp8x(0, 257, 257));
+    bytes.resize(20 + 8 + 256, 0);
+    let lossless = costly_lossless(257, MAX_LOSSLESS_BYTES + 1_000);
+    riff_chunk(&mut bytes, b"VP8L", &lossless);
+    let length = (bytes.len() - 8) as u32;
+    bytes[4..8].copy_from_slice(&length.to_le_bytes());
+    refused("after a header of no length", &bytes);
+}
+
+#[test]
+fn an_alpha_that_is_not_compressed_may_be_longer() {
+    let side = 1_600;
+    let alpha = vec![0; 1 + 1_600 * 1_600];
+    assert!(alpha.len() > MAX_LOSSLESS_BYTES);
+    let lossy = flat_lossy(side as u16, side as u16);
+    let bytes = extended(ALPHA, side, &[(b"ALPH", &alpha), (b"VP8 ", &lossy)]);
+    assert_eq!(decoded(&bytes).0, Ok((850, 850)));
 }
 
 #[test]
