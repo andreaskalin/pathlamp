@@ -6,8 +6,8 @@
 //! `search.prev` and cancelling put the location somewhere without a
 //! history entry, where a followed link, `nav.back`, a mark and `nav.goto`
 //! push or step one. Accepting a search is the one search that pushes an
-//! entry (the place the search began at, and the match); the prompt says
-//! it was a search ([`crate::prompt::take_searched`]).
+//! entry (the place the search began at, and the match); the session says
+//! it was a search (`Session::search_accepted`), however it was accepted.
 //!
 //! **The place a search began at** ([`Origin`]) is the one the view showed
 //! then, and there is one rule for it, with the cursor mode on or off,
@@ -246,7 +246,7 @@ fn numbers(list: &Value) -> (u64, usize) {
 pub(crate) fn classify(session: &mut Session) -> Option<Searched> {
     let list = session.dispatch("nav.history", json!({})).ok();
     let now = list.as_ref().map(numbers);
-    let searched = crate::prompt::take_searched(session);
+    let searched = session.search_accepted();
     let typing = crate::prompt::is_searching(session);
     let live = session.search_number();
     let returned = session.search_returned();

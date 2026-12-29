@@ -674,6 +674,15 @@ impl Session {
         self.open().search_returned()
     }
 
+    /// Whether the last command that moved the location accepted a search
+    /// (`search.accept`, or the search prompt's repeat of one): a jump in
+    /// the history that a view follows as a search all the same. Not part
+    /// of the command API.
+    #[doc(hidden)]
+    pub fn search_accepted(&self) -> bool {
+        self.open().search_accepted()
+    }
+
     /// What the searches have done: a client that shows something for as long
     /// as a search does sees with it what has changed. Not part of the
     /// command API.

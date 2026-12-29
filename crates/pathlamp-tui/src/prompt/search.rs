@@ -195,9 +195,6 @@ pub(super) fn accept(ctx: &mut Context<'_, PromptState>, line: &str) -> Result<A
             Err(error) => return Err(refused(ctx, error)),
         }
         ctx.state_mut().accept(line);
-        if kind == PromptKind::Search {
-            ctx.state_mut().searched = true;
-        }
     } else if kind == PromptKind::Search {
         repeat(ctx)?;
     }
@@ -235,15 +232,11 @@ fn repeat(ctx: &mut Context<'_, PromptState>) -> Result<(), Error> {
     let view = ctx.other_state::<ViewState>();
     let from = view.and_then(|view| view.search_took_at(number?));
     match repeat_search(ctx.registry_mut(), backward, from) {
-        Ok(()) => {
-            ctx.state_mut().searched = true;
-            Ok(())
-        }
-        Err(error) if is_put_back(&error) => Err(error),
-        Err(error) => {
+        Err(error) if !is_put_back(&error) => {
             close(ctx);
             Err(refused(ctx, error))
         }
+        done => done,
     }
 }
 

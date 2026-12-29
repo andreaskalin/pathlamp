@@ -213,6 +213,9 @@ pub(crate) struct Open {
     /// began, and the generation at which it did
     /// ([`search_returned`](Open::search_returned)).
     returned: Option<(u64, u64)>,
+    /// The `moved` of the last jump that accepted a search
+    /// ([`search_accepted`](Open::search_accepted)).
+    accepted_at: Option<u64>,
     /// What the searches have done ([`search_trail`](Open::search_trail)).
     trail: SearchTrail,
     /// How many searches have been numbered ([`LiveSearch::number`]).
@@ -646,6 +649,18 @@ impl Open {
     pub(crate) fn search_returned(&self) -> Option<u64> {
         let (number, at) = self.returned?;
         (at == self.moved).then_some(number)
+    }
+
+    /// Jumps to the match at `destination`, which accepts a search.
+    pub(crate) fn jump_to_accepted(&mut self, destination: Location) -> &Location {
+        self.jump_in_open(destination);
+        self.accepted_at = Some(self.moved);
+        self.location.as_ref().expect("it was just set")
+    }
+
+    /// Whether the last move was such a jump.
+    pub(crate) fn search_accepted(&self) -> bool {
+        self.accepted_at == Some(self.moved)
     }
 
     /// Moves the cursor within the current document to `location`
