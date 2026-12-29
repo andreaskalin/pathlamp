@@ -132,7 +132,8 @@ fn a_server_that_stops_ends_the_wait_without_an_answer() {
     viewer.server.shutdown();
     // Under the five seconds after which it gives a connection up.
     assert!(began.elapsed() < Duration::from_secs(4));
-    assert_eq!(script.rest(), [String::new(); 0]);
+    let rest = script.rest();
+    assert!(rest.is_empty(), "{rest:?}");
 }
 
 /// A server whose loop is the test's: `doc.open` starts the job `j1`, the
