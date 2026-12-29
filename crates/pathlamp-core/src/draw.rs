@@ -351,12 +351,14 @@ impl Drawings {
             if look.is_some() {
                 drawings.drop_over(document, &screen);
             }
+            let mut are_new = false;
             if shows.images {
+                are_new = drawings.renew_images_beside(document, on_screen);
                 drawings.drop_images_over(document, on_screen);
             }
             let drawn = drawings.make(document, text_only);
             let begun = drawings.begin_missing(document, on_screen, &screen, look, jobs);
-            (drawn, came || begun)
+            (drawn, came || begun || are_new)
         })
         .unwrap_or_default()
     }
@@ -383,6 +385,18 @@ impl Drawings {
         if over {
             known.change().drop_over(limit, screen);
         }
+    }
+
+    /// Has the images of `document` that have changed and are not `on_screen` take
+    /// their new sizes, all at once. Whether there were any.
+    fn renew_images_beside(&mut self, document: &Document, on_screen: &[DrawnId]) -> bool {
+        let known = self.of.get_mut(&document.path);
+        let known = known.expect("the diagrams were found out before");
+        let new = known.images.new_beside(on_screen);
+        if !new.is_empty() {
+            known.change().images.renew_those(&new);
+        }
+        !new.is_empty()
     }
 
     /// Drops the bitmaps of the images of `document` over their limit.

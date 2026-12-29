@@ -23,9 +23,12 @@
 //! text until one of them answers.
 //!
 //! **A reload looks again.** Each file that is known is looked at once more, when
-//! all others are known. One that has changed is shown as it was until the new
-//! picture is there, with its new size; one that is the same stays as it is. A
-//! file that is another at each look is text after [`MOST_CHANGES`].
+//! all others are known, and what a job saw before the reload does not count as
+//! that look. One that is the same stays as it is. One that has changed and is on
+//! the screen is shown as it was until the new picture is there, with its new
+//! size; those beside the screen take their new sizes together, since each time
+//! is a layout. A file that is another at each look is text after
+//! [`MOST_CHANGES`].
 //!
 //! **A limit in bytes.** Beside those on the screen the bitmaps of a document
 //! have a limit; over it, those go first that nothing shows now, then those
@@ -119,7 +122,8 @@ enum Known {
 #[derive(Debug)]
 struct Name {
     known: Known,
-    /// The one that has taken its place, until there is a picture of that.
+    /// The one that has taken its place, until there is a picture of that or
+    /// this is not on the screen.
     next: Option<Key>,
     /// Whether it was known before a reload and is to be looked at again.
     is_old: bool,
@@ -134,6 +138,13 @@ impl Name {
             next: None,
             is_old: false,
             changes: 0,
+        }
+    }
+
+    /// Has it lead to the file that has taken the place of its own.
+    fn renew(&mut self) {
+        if let Some(next) = self.next.take() {
+            self.known = Known::File(next);
         }
     }
 
@@ -157,6 +168,11 @@ struct Image {
 }
 
 impl Image {
+    /// Whether the decoder has said what it is.
+    fn is_decoded(&self) -> bool {
+        self.is_refused || !self.pictures.is_empty()
+    }
+
     /// Its picture for `room`, if it is there.
     fn picture(&self, room: &Room) -> Option<&Arc<Bitmap>> {
         let mut pictures = self.pictures.iter();
@@ -168,7 +184,22 @@ impl Image {
 /// A job that reads a [`Batch`].
 struct Running {
     number: u64,
+    read: Read,
+}
+
+/// What is read by a thread, and maybe was before the document was reloaded.
+struct Read {
     batch: Claim,
+    is_stale: bool,
+}
+
+impl Read {
+    fn of(batch: &Arc<Batch>) -> Read {
+        Read {
+            batch: batch.claim(),
+            is_stale: false,
+        }
+    }
 }
 
 /// An image that is to be read: its place among the images, its file, and what
@@ -217,7 +248,7 @@ pub(super) struct Images {
     blocked: Blocked,
     running: Option<Running>,
     /// The batches whose reader was left behind with a file.
-    late: Vec<Claim>,
+    late: Vec<Read>,
     /// Whether a bitmap that is shown somewhere was dropped for the limit.
     is_full: bool,
     /// Whether a job was not started, for the reader of another document.
@@ -286,15 +317,20 @@ impl Images {
 
     /// Takes over what `before` knows of each file that is named here too, with
     /// the job that reads one. What could not be shown is looked at again, and
-    /// stays text while it is; and so is all else, and stays what it is. `limit` is that of [`Images::over`]. Returns the
-    /// number of the job if it reads none.
+    /// stays text while it is; and so is all else, and stays what it is. `limit`
+    /// is that of [`Images::over`]. Returns the number of the job if it reads
+    /// none.
     pub(super) fn take_over(&mut self, mut before: Images, limit: usize) -> Option<u64> {
         let is_here = |file: &Arc<str>| self.names.contains_key(file);
-        let reads_one = |running: &mut Running| running.batch.answers().any(|(f, ..)| is_here(f));
+        let reads_one = |r: &mut Running| r.read.batch.answers().any(|(f, ..)| is_here(f));
         self.running = before.running.take_if(reads_one);
         let late = before.late.into_iter();
-        let is_late = |batch: &Claim| batch.hung().is_none_or(|n| is_here(batch.file(n)));
+        let is_late = |read: &Read| (read.batch.hung()).is_none_or(|n| is_here(read.batch.file(n)));
         self.late = late.filter(is_late).collect();
+        let running = self.running.iter_mut().map(|running| &mut running.read);
+        for read in running.chain(&mut self.late) {
+            read.is_stale = true;
+        }
         for (name, now) in &mut self.names {
             let Some(old) = before.names.remove(name) else {
                 continue;
@@ -405,37 +441,39 @@ impl Images {
 
     /// Whether a read that hung has ended.
     pub(super) fn has_late(&self) -> bool {
-        self.late.iter().any(|batch| batch.has_ended())
+        self.late.iter().any(|read| read.batch.has_ended())
     }
 
     /// Takes what a job that has ended found, and what reads that hung did;
     /// `state` is that of a job.
     pub(super) fn settle(&mut self, state: impl Fn(u64) -> Option<State>) {
         let ended = |r: &mut Running| state(r.number) != Some(State::Running);
-        if let Some(Running { number, batch }) = self.running.take_if(ended) {
+        if let Some(Running { number, read }) = self.running.take_if(ended) {
             // What such a job did not come to is not started again and again.
             let given_up = matches!(state(number), Some(State::Cancelled | State::Error));
-            for (file, wanted, found) in batch.answers() {
+            for (file, wanted, found) in read.batch.answers() {
                 match found {
-                    Some(found) => self.keep(file, wanted, found.as_ref()),
+                    Some(found) => self.take(file, wanted, found.as_ref(), read.is_stale),
                     None if given_up => self.give_up(file, wanted),
                     None => {}
                 }
             }
-            if batch.hung().is_some() {
-                self.late.push(batch);
+            if read.batch.hung().is_some() {
+                self.late.push(read);
             }
         }
         // Also of the one that has just come here: nobody would tell of it.
-        let ended: Vec<Claim> = self.late.extract_if(.., |b| b.has_ended()).collect();
-        for batch in &ended {
+        let has_ended = |read: &mut Read| read.batch.has_ended();
+        let ended: Vec<Read> = self.late.extract_if(.., has_ended).collect();
+        for Read { batch, is_stale } in &ended {
             // The rest of its files was left to another.
             let nth = batch.left_behind_at();
             let answer = nth.and_then(|nth| batch.answers().nth(nth));
             if let Some((file, wanted, Some(found))) = answer {
-                self.keep(file, wanted, found.as_ref());
+                self.take(file, wanted, found.as_ref(), *is_stale);
             }
         }
+        self.renew();
         self.forget_files();
     }
 
@@ -449,6 +487,60 @@ impl Images {
         } else {
             *name = Name::of(Known::Text);
         }
+    }
+
+    /// Takes what was `found` of `file`, of which that was `wanted`. If it
+    /// `is_stale`, it was before a reload, and the file is still to be looked at
+    /// for that: whether it is there is not known from this.
+    fn take(&mut self, file: &str, wanted: &Wanted, found: Option<&Seen>, is_stale: bool) {
+        if found.is_some() || !is_stale {
+            self.keep(file, wanted, found);
+        }
+        let name = self.names.get_mut(file).filter(|_| is_stale);
+        if let Some(name) = name {
+            match name.known {
+                Known::File(_) => name.is_old = true,
+                _ => *name = Name::of(Known::Nothing),
+            }
+        }
+    }
+
+    /// Has every name lead to the file that has taken the place of its own, if
+    /// there is something to show of that: it may have come by another name.
+    fn renew(&mut self) {
+        for name in self.names.values_mut() {
+            let next = name.next.as_ref().map(|key| &self.files[key]);
+            if next.is_some_and(Image::is_decoded) {
+                name.renew();
+            }
+        }
+    }
+
+    /// The names whose file another has taken the place of, and that are nowhere
+    /// `on_screen`.
+    pub(super) fn new_beside(&self, on_screen: &[DrawnId]) -> HashSet<Arc<str>> {
+        let is_new = |name: &Name| name.next.is_some();
+        if !self.names.values().any(is_new) {
+            return HashSet::new();
+        }
+        let screen = self.screen(on_screen);
+        let (mut new, mut seen) = (HashSet::new(), HashSet::new());
+        for (nth, (_, file)) in self.places.iter().enumerate() {
+            if screen.distance(nth) == 0 {
+                seen.insert(file);
+            } else if is_new(&self.names[file]) {
+                new.insert(file);
+            }
+        }
+        new.difference(&seen).map(|file| Arc::clone(file)).collect()
+    }
+
+    /// Has the names among `files` show the new ones, with an empty room until
+    /// there is a picture.
+    pub(super) fn renew_those(&mut self, files: &HashSet<Arc<str>>) {
+        let names = self.names.iter_mut();
+        let those = names.filter(|(file, _)| files.contains(*file));
+        those.for_each(|(_, name)| name.renew());
     }
 
     /// Keeps what was `found` of `file`, of which that was `wanted`.
@@ -490,7 +582,7 @@ impl Images {
             *name = Name::of(Known::Text);
             return;
         }
-        let is_shown = image.is_refused || !image.pictures.is_empty();
+        let is_shown = image.is_decoded();
         let has_picture = |key: &Key| {
             let old = self.files.get(key);
             *key != seen.key && old.is_some_and(|old| !old.pictures.is_empty())
@@ -666,7 +758,7 @@ impl Images {
         let wanted = files.iter().map(|m| (Arc::clone(&m.file), m.wanted));
         let wanted = wanted.collect();
         let batch = Arc::new(Batch::new(&self.root, wanted, on_screen, means, readers));
-        let claim = batch.claim();
+        let read = Read::of(&batch);
         let work: Work = Box::new(move |_| {
             batch.attend();
             Ok(Value::Null)
@@ -674,7 +766,7 @@ impl Images {
         let job = jobs.spawn_own(COMMAND, work);
         self.running = Some(Running {
             number: number(&job.job).expect("a job's id has a number"),
-            batch: claim,
+            read,
         });
         true
     }
@@ -705,7 +797,7 @@ mod tests {
         let batch = batch(&images, &mut Readers::default());
         images.running = Some(Running {
             number: 1,
-            batch: batch.claim(),
+            read: Read::of(&batch),
         });
         (images, batch)
     }
@@ -733,7 +825,7 @@ mod tests {
         let batch = batch(&images, &mut Readers::default());
         images.running = Some(Running {
             number: 1,
-            batch: batch.claim(),
+            read: Read::of(&batch),
         });
         batch.attend();
         images.settle(|_| Some(State::Done));
