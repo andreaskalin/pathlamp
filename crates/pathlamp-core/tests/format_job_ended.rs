@@ -5,7 +5,7 @@
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Condvar, Mutex};
 
-use pathlamp_core::{Format, Session};
+use pathlamp_core::{Format, Looked, Session};
 use serde_json::json;
 
 /// A gate a held worker waits at until the test opens it.
@@ -161,5 +161,27 @@ fn another_max_line_gets_a_job_of_its_own() {
         let mut ended = ended(end);
         max_line(&mut ended.session, 2_097_152);
         a_new_job_makes_the_plan(&mut ended, end);
+    }
+}
+
+fn formatting_jobs(session: &mut Session) -> usize {
+    let list = session.dispatch("job.list", json!({})).unwrap();
+    let jobs = list["jobs"].as_array().unwrap().iter();
+    jobs.filter(|job| job["command"] == "doc.format").count()
+}
+
+#[test]
+fn a_look_says_that_the_job_ended_and_starts_none() {
+    for end in [End::Cancel, End::Fail] {
+        let mut ended = ended(end);
+        for _ in 0..2 {
+            let looked = ended.session.look_at_format();
+            assert!(matches!(looked, Looked::Ended), "{end:?}: {looked:?}");
+        }
+        assert_eq!(formatting_jobs(&mut ended.session), 1, "{end:?}");
+        max_line(&mut ended.session, 2_097_152);
+        let looked = ended.session.look_at_format();
+        assert!(matches!(looked, Looked::Unknown), "{end:?}: {looked:?}");
+        assert_eq!(formatting_jobs(&mut ended.session), 1, "{end:?}");
     }
 }
