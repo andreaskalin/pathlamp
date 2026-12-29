@@ -1,10 +1,12 @@
 //! Which image files a document may have opened.
 
-use std::io::Read;
+use std::cell::RefCell;
+use std::fs::File;
+use std::io::{self, Read};
 use std::path::{Path, PathBuf};
 
 use pathlamp_fs::ImageRoot;
-use pathlamp_platform::beneath::Disk;
+use pathlamp_platform::beneath::{Disk, Node, Tree};
 
 /// A folder with files whose content is their own path below it.
 struct Folder {
@@ -105,4 +107,89 @@ fn the_root_is_the_git_folder_else_the_working_directory_else_the_document_s_own
     let above = |target| folder.read_in("g/d/a.md", &folder.top, none, target);
     assert_eq!(above("../x.png").as_deref(), Some("g/x.png"));
     assert_eq!(above("../../w/img/x.png"), None);
+}
+
+/// The disk, and every path that was asked about.
+#[derive(Default)]
+struct Recording {
+    seen: RefCell<Vec<PathBuf>>,
+}
+
+impl Recording {
+    fn record(&self, path: &Path) {
+        self.seen.borrow_mut().push(path.to_path_buf());
+    }
+}
+
+impl Tree for Recording {
+    fn canonicalize(&self, path: &Path) -> io::Result<PathBuf> {
+        self.record(path);
+        Disk.canonicalize(path)
+    }
+
+    fn node(&self, path: &Path) -> io::Result<Node> {
+        self.record(path);
+        Disk.node(path)
+    }
+
+    fn open(&self, root: &Path, below: &Path) -> io::Result<File> {
+        self.record(&root.join(below));
+        Disk.open(root, below)
+    }
+}
+
+#[test]
+fn a_path_that_is_out_as_written_is_not_looked_at() {
+    let folder = Folder::new(&["p/.git", "p/docs/a.md", "p/docs/x.png", "out.png"]);
+    let absolute_out = folder.path("out.png");
+    let none = Path::new("/nowhere");
+    let tree = Recording::default();
+    let root = ImageRoot::of(&tree, &folder.path("p/docs/a.md"), none, None).unwrap();
+    tree.seen.borrow_mut().clear();
+    for target in [
+        "../../out.png",
+        "../../p/docs/x.png",
+        "/../out.png",
+        "x/../../../out.png",
+        "%2e%2e/%2e%2e/out.png",
+        "..%2f..%2fout.png",
+        "%2F%2Fserver/x.png",
+        "//server/x.png",
+        r"\\server\x.png",
+        "C:x.png",
+        "a:b",
+        "file:x.png",
+        "file:///etc/passwd",
+        "https://example.org/x.png",
+        "data:image/png;base64,AAAA",
+        "~/x.png",
+        "~",
+        "x%00.png",
+        "x\0.png",
+        "",
+        "?raw=true",
+        ".",
+        "x.png/",
+        "..?raw=true",
+    ] {
+        assert!(root.open(&tree, target).is_none(), "{target:?}");
+        assert_eq!(*tree.seen.borrow(), Vec::<PathBuf>::new(), "{target:?}");
+    }
+    // An absolute path is one below the root: nothing else is looked at.
+    for target in [absolute_out.to_str().unwrap(), "/net/host/x.png"] {
+        assert!(root.open(&tree, target).is_none(), "{target}");
+    }
+    let seen = tree.seen.take();
+    assert!(!seen.is_empty());
+    for path in seen {
+        assert!(path.starts_with(folder.path("p")), "{path:?}");
+    }
+}
+
+#[test]
+fn a_colon_that_begins_no_scheme_is_part_of_a_name() {
+    let folder = Folder::new(&["a.md", "10:30.png", "my shot 10:30.png", "d/a:b.png"]);
+    for name in ["10:30.png", "my shot 10:30.png", "d/a:b.png"] {
+        assert_eq!(folder.read("a.md", name).as_deref(), Some(name));
+    }
 }
