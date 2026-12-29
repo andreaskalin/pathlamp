@@ -32,9 +32,14 @@ opt-level = 3
 [profile.dev.package.mathra]
 opt-level = 1
 
-# Not optimised, decoding the largest lossless WebP takes the tests of the
-# limits of images most of a minute.
+# Not optimised, decoding the largest pictures (and building them, in the
+# tests) takes the tests of the limits of images most of a minute. Assertions
+# and overflow checks stay on.
 [profile.dev.package.image-webp]
+opt-level = 2
+[profile.dev.package.pathlamp-draw]
+opt-level = 2
+[profile.dev.package.zune-jpeg]
 opt-level = 2
 
 # Versions from the Stack table in docs/architecture.md. A crate opts in
