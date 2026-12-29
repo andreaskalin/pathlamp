@@ -291,3 +291,67 @@ fn only_a_regular_file_is_opened() {
         assert_eq!(folder.read("a.md", target), None, "{target}");
     }
 }
+
+/// The disk, where something is exchanged between the look and the open.
+#[cfg(unix)]
+struct Exchanging<F: Fn()> {
+    exchange: F,
+}
+
+#[cfg(unix)]
+impl<F: Fn()> Tree for Exchanging<F> {
+    fn canonicalize(&self, path: &Path) -> io::Result<PathBuf> {
+        Disk.canonicalize(path)
+    }
+
+    fn node(&self, path: &Path) -> io::Result<Node> {
+        Disk.node(path)
+    }
+
+    fn open(&self, root: &Path, below: &Path) -> io::Result<File> {
+        (self.exchange)();
+        Disk.open(root, below)
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn what_is_put_in_the_way_after_the_look_is_not_opened() {
+    // The path that is exchanged, and what for a link out of the root.
+    for (exchanged, out) in [
+        ("p/d/e/x.png", "out/d/e/x.png"),
+        ("p/d/e", "out/d/e"),
+        ("p/d", "out/d"),
+        ("p", "out"),
+    ] {
+        let folder = Folder::new(&["p/.git", "p/a.md", "p/d/e/x.png", "out/d/e/x.png"]);
+        let root =
+            ImageRoot::of(&Disk, &folder.path("p/a.md"), Path::new("/nowhere"), None).unwrap();
+        let tree = Exchanging {
+            exchange: || {
+                std::fs::rename(folder.path(exchanged), folder.path("aside")).unwrap();
+                link(&folder, exchanged, folder.path(out));
+            },
+        };
+        let image = root.open(&tree, "d/e/x.png");
+        assert!(image.is_none(), "{exchanged}");
+    }
+}
+
+/// A pipe that takes the place of the file is not waited for.
+#[cfg(unix)]
+#[test]
+fn a_pipe_put_in_the_way_after_the_look_is_not_opened() {
+    let folder = Folder::new(&["a.md", "x.png"]);
+    let root = ImageRoot::of(&Disk, &folder.path("a.md"), Path::new("/nowhere"), None).unwrap();
+    let tree = Exchanging {
+        exchange: || {
+            std::fs::remove_file(folder.path("x.png")).unwrap();
+            let made = std::process::Command::new("mkfifo")
+                .arg(folder.path("x.png"))
+                .status();
+            assert!(made.unwrap().success());
+        },
+    };
+    assert!(root.open(&tree, "x.png").is_none());
+}
