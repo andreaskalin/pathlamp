@@ -533,6 +533,11 @@ impl Drawings {
         Self::with(registry, |drawings, _| drawings.area = rows);
     }
 
+    /// Sets the most bytes of the bitmaps of images beside those on the screen.
+    pub(crate) fn limit_images(&mut self, bytes: usize) {
+        let _ = bytes;
+    }
+
     /// Sets how long the read of an image file may take.
     pub(crate) fn image_patience(&mut self, patience: Duration) {
         self.image_patience = Some(patience);

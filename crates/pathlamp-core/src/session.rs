@@ -1010,6 +1010,16 @@ impl Session {
             .hold_images(hook);
     }
 
+    /// Sets the most bytes of the bitmaps of images that are kept for a document
+    /// beside those on the screen. For a test. Not part of the command API.
+    #[doc(hidden)]
+    pub fn limit_images(&mut self, bytes: usize) {
+        self.registry
+            .state_mut::<Drawings>()
+            .expect("the drawing slot is inserted at registration")
+            .limit_images(bytes);
+    }
+
     /// Sets how long the read of an image file may take before it counts as one
     /// that never ends. For a test. Not part of the command API.
     #[doc(hidden)]
