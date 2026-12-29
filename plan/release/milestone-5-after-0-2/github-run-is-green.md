@@ -36,6 +36,10 @@ so that a red job means a new fault.
 * **Run 52301517915** (the same commit, scheduled) ended with only the two Macs failing: the same two tests, and on the Intel Mac once `sighup_ends_a_viewer_whose_terminal_takes_nothing` in `crates/pathlamp/tests/stuck_terminal.rs`: the viewer ran on after 8 s, where it gives the terminal up after 1.5 s. It passed there in the run before.
   Slow or held up is not known; the test now tells the state of the process, whether the socket file is gone, and whether it ends once the terminal reads again.
 
+* **Run 52343752663** (a18844ec, 2026-12-28): every Linux job (linux-musl too) and windows pass; macos-arm64 got no machine. The Intel Mac failed in two tests, both faults of the tests, mended in 38fd07d8:
+  * `q_ends_the_viewer_and_the_pipe_of_a_command_that_never_ends`: no process of the command was left, so it had ended. Probably macOS' bash 3.2 writes what the failed `printf` left in its buffer into the next file, so that the file held more than the number that the test read. The test reads the last word now, and tells what the file held.
+  * `an_ordinary_pattern_costs_at_most_about_twice_one_run_over_the_text`: `needle` took 1.4 times the reference in run 52162614827 and 2.8 times in this one, so it is noise and not another ratio on that machine. `thread_time` reads `/proc` and so measures the time passed on macOS. The two are now measured in turns, the fastest of seven each; the bound stays. If it fails once more, `thread_time` gets the thread's CPU time there.
+
 ## Acceptance criteria
 
 - [ ] Each failure above has its cause written here, and a mend or a reason.

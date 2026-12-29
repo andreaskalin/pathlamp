@@ -60,7 +60,7 @@ fn plain_of(rest: &str) -> Option<String> {
 /// written. It drops dots and spaces at the end, takes `/` for a
 /// separator and `.` and `..` for directories, and gives a device for its
 /// name, whatever extension follows.
-fn is_literal(name: &str) -> bool {
+pub fn is_literal(name: &str) -> bool {
     !name.is_empty() && !name.ends_with(['.', ' ']) && !name.contains('/') && !is_device(name)
 }
 

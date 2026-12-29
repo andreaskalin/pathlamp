@@ -18,5 +18,5 @@ so that following it does not make every key wait.
 
 ## Execution notes
 
-* **Crates:** pathlamp-core, pathlamp-tui. **Split roles** (P100). After large-file-parsed-beside-the-loop.
-* **Points:** 3. **Model:** opus.
+* **Crates:** pathlamp-core, pathlamp-tui. **Split roles** (P129: the main loop). After large-file-parsed-beside-the-loop.
+* **Points:** 3. **Model:** opus (cross-cutting: core, viewer, jobs).

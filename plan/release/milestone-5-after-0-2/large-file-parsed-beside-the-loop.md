@@ -29,6 +29,17 @@ so that I can go back at once.
   * A session without a loop (`run`) parses at once, as today. A session with a loop that is asked by a command within it (a key, a user command) gets the first result.
 * **Split 2026-12-28:** this story is the opening in the core and the viewer. Beside it: formatting-word-on-the-status-line (first, by itself), large-file-answers-a-script and large-file-read-again.
 
+* **Adjusted 2026-12-29 (orchestrator), all of it settled:**
+  * **Which commands:** `doc.open` and `nav.goto` with a path, and what the viewer opens by them (the command line, the file finder, the directory pane). What follows a link, goes to a mark or a symbol, or steps back to a closed document parses at once as today, for it may need a heading (`load_noted`, and `load_typed` at the link commands in `crates/pathlamp-core/src/commands/nav.rs`). A story of its own when this one stands.
+  * **Which sessions:** those that stream standard input (`is_streaming`: a change poster is set). All others parse at once.
+  * **Which files:** over 256 KiB (`INLINE_BYTES` of `crates/pathlamp-core/src/format.rs` is the same size for the same reason), whose kind is not plain text by its name and first bytes; plain text needs no parser. Standard input and pipes are not part of this.
+  * **The first document** has the text, the path and the tab width, kind `text`, revision 1. `doc.info`, `doc.open` and `doc.list` say `complete: false` and `job`, the id of the job `doc.read`; both are gone when it is parsed (`complete` stays as it is for standard input). `nav.goto` returns the location as today.
+  * **The exchange** happens where the outcome of a job is taken in (`settle` in `crates/pathlamp-core/src/session.rs`), through `replace`: revision 2, `doc.reloaded` without `line`. The viewer says no "reloaded" for it, and following does not move.
+  * **What waits for revision 2:** highlighting, formatting (`reading…` first, then `formatting…`), the outline, the search for links that are not written as such, and the drawings: a job for revision 1 would be thrown away. The marks of git need not wait. A command that asks meanwhile (`doc.outline`, `sym.outline`) is answered for the text there is, with `complete: false` where its answer has that field.
+  * **Again while it runs:** `doc.open` of the same path answers with the same job. `doc.reload`, and a change on the disk, cancel the job and parse at once as today, until large-file-read-again.
+  * **A failure:** the job ends without a document. `complete: false` is gone and the kind stays `text`; the message line has the job's error. Not tried again before the next reload or opening after a close.
+  * **A cancel** (`job.cancel`) is as a failure, without a message.
+  * **Tests** hold the job by a hook, `Session::hold_reading`, as `hold_formatting` does; no test depends on the machine's speed but the one budget test: with the job held, `doc.open` of 10 MB of CSV returns within 6 times what reading the file and making a `TextStore` of it takes.
 * **To measure at the adjustment:** the plan of a JSON Lines file is made on the main loop at any size (`crates/pathlamp-core/src/format.rs`; some 30 ms for each MiB in a debug build). If that is over a frame for 10 MB in a release build, it goes to the same job.
 
 ## Acceptance criteria
@@ -42,6 +53,5 @@ so that I can go back at once.
 
 ## Execution notes
 
-* **Crates:** pathlamp-core, pathlamp-tui. **Split roles** (P100). A contract change: the orchestrator
-  settles it first. After large-tables-open.
-* **Points:** 5. **Model:** opus.
+* **Crates:** pathlamp-core, pathlamp-tui. **Split roles** (P129: the main loop). The contract is settled above and changed by the orchestrator.
+* **Points:** 5. **Model:** opus, both (cross-cutting: core, viewer, jobs).
