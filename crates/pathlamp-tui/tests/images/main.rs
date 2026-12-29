@@ -27,6 +27,8 @@ mod search;
 mod shown;
 #[cfg(feature = "pictures")]
 mod waiting;
+#[cfg(feature = "pictures")]
+mod walk;
 
 /// `lines` with `first` before the first and `others` before the others.
 fn inside(lines: &str, first: &str, others: &str) -> String {
