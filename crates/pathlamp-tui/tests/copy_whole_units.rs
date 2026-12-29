@@ -107,6 +107,62 @@ fn a_quoted_line_break_at_the_end_of_a_selection_is_copied_whole() {
     }
 }
 
+// Characters selected with `v`, and with the mouse.
+
+#[test]
+fn a_doubled_quote_at_the_end_of_a_selection_is_copied_whole() {
+    let pair = ("a,", "\"\"\"\n");
+    both_ways("t.csv", QUOTES, "char", pair, "a,\"say \"\"hi\"\"");
+    // Of the pair alone, and of one that is not at the end of its row.
+    both_ways("t.csv", QUOTES, "char", ("\"\"hi", "\"\"hi"), "\"\"");
+    let text = "k,v,w\na,\"x\"\"\",tail\n";
+    both_ways("t.csv", text, "char", ("x", "\"\"\""), "x\"\"");
+}
+
+#[test]
+fn an_entity_at_the_end_of_a_selection_is_copied_whole() {
+    let text = "tail &amp;\n\nlast\n";
+    both_ways("t.md", text, "char", ("tail", "&amp;"), "tail &amp;");
+    both_ways("t.md", text, "char", ("&amp;", "&amp;"), "&amp;");
+    both_ways("t.md", TABLE, "char", ("a |", "&lt;"), "a | x &lt;");
+}
+
+/// A viewer on the record view of [`QUOTES`]'s row, and the ends of its
+/// value.
+fn record() -> (EventLoop, TempDir, usize, usize) {
+    let (mut view, dir) = viewer("t.csv", QUOTES);
+    ok(&mut view, "view.cursor", json!({ "line": 2 }));
+    ok(&mut view, "view.record", json!({ "enabled": true }));
+    let from = QUOTES.find("say").unwrap();
+    let to = QUOTES.find("\"\"\"").unwrap();
+    (view, dir, from, to)
+}
+
+#[test]
+fn the_record_view_copies_a_doubled_quote_whole() {
+    for mode in ["char", "line"] {
+        for back in [false, true] {
+            let (mut view, _dir, from, to) = record();
+            let (from, to) = if back { (to, from) } else { (from, to) };
+            let got = yanked(&mut view, mode, from, to);
+            assert_eq!(got, "say \"\"hi\"\"", "{mode} {back}");
+        }
+    }
+}
+
+#[test]
+fn a_drag_of_the_mouse_to_a_doubled_quote_takes_both() {
+    for back in [false, true] {
+        let (mut view, _dir) = viewer("t.csv", QUOTES);
+        let start = cell_of(&mut view, "say", 0);
+        let quote = cell_of(&mut view, "hi\"", 2);
+        let (from, to) = if back { (quote, start) } else { (start, quote) };
+        drag(&mut view, from, to);
+        let got = selected(&mut view);
+        assert_eq!(got.as_deref(), Some("say \"\"hi\"\""), "{back}");
+    }
+}
+
 /// What a CSV field or a markdown line is written with, a character or a
 /// word each.
 const CSV_ATOMS: [&str; 7] = ["word", " ", "\"\"", "&amp;", "\n", "\r\n", "x"];
