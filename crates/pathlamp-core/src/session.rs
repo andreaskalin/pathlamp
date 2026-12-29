@@ -14,7 +14,7 @@ use serde_json::Value;
 use pathlamp_keymap::Key;
 
 use pathlamp_layout::{BlockId, DrawnId, Glyphs};
-use pathlamp_model::{Document, Location};
+use pathlamp_model::{Document, DocumentKind, Location};
 use pathlamp_platform::regular::with_time_of_its_own;
 use pathlamp_platform::sight::Sight;
 use pathlamp_text::WidthOptions;
@@ -427,6 +427,17 @@ impl Session {
         self.open().current().map(|document| &**document)
     }
 
+    /// What `doc.outline` has for the open markdown document at `path`, when
+    /// the job that parsed the file made it: as a result of the command a
+    /// large document's takes the loop several frames. Not part of the command
+    /// API.
+    #[doc(hidden)]
+    pub fn headings_made(&self, path: &str) -> Option<Arc<Vec<pathlamp_markdown::Heading>>> {
+        let document = self.open().get(path)?;
+        let made = || crate::reading::headings(&self.registry, path);
+        (document.kind == DocumentKind::Markdown).then(made)?
+    }
+
     /// Whether `doc.outline` may have headings for the document at `path`:
     /// false for an open one that is known to have none, so that a client
     /// need not ask. Not part of the command API.
@@ -608,7 +619,7 @@ impl Session {
     /// up in the file system. Not part of the command API.
     #[doc(hidden)]
     pub fn heading_trail(&self) -> Vec<String> {
-        let trail = commands::heading_trail(self.open()).into_iter();
+        let trail = commands::heading_trail(&self.registry).into_iter();
         trail.map(|heading| heading.text).collect()
     }
 

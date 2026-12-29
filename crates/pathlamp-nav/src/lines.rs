@@ -455,7 +455,7 @@ fn nearest(places: &[u32], to: usize) -> impl Iterator<Item = usize> + '_ {
 /// the same line at the top as one that has it.
 fn common_lines(old: &TextStore, new: &TextStore) -> (usize, usize) {
     let (a, b) = (old.text(), new.text());
-    if a == b {
+    if old.is_same(new) || a == b {
         return (old.line_count(), old.line_count());
     }
     let top = common_start(a.as_bytes(), b.as_bytes());

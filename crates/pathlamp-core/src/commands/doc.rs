@@ -864,8 +864,14 @@ fn replace(registry: &mut Registry, document: Document) -> Result<ReloadInfo, Er
         open.get(&path)
             .and_then(|old| pathlamp_nav::first_differing_line(&old.text, &document.text))
     };
-    let old_headings = old_headings(registry, &path);
-    let new_headings = new_headings(registry, &document);
+    let parsed = (open_in(registry).get(&path)).is_some_and(|old| old.text.is_same(&document.text));
+    let (old_headings, new_headings) = if parsed {
+        // Each place in the text is where it was: none is looked for.
+        Default::default()
+    } else {
+        let old_headings = old_headings(registry, &path);
+        (old_headings, new_headings(registry, &document))
+    };
     let (document, stage) = open_in(registry)
         .reload(document, &old_headings, &new_headings)
         .ok_or_else(|| not_open(&path))?;

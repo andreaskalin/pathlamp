@@ -742,7 +742,8 @@ impl DocView {
         self.uris.get_mut().clear();
         let shown = self.shown.as_deref();
         let same = shown.is_some_and(|shown| {
-            shown.path == document.path && shown.text.text() == document.text.text()
+            shown.path == document.path
+                && (shown.text.is_same(&document.text) || shown.text.text() == document.text.text())
         });
         let mut other = self
             .other
@@ -2795,14 +2796,16 @@ pub fn follow(session: &mut Session) {
                 }
                 // Block ids are index paths: a mode stays with its id
                 // for as long as the new text has a block of it.
-                let mut ids = std::collections::HashSet::new();
-                let blocks = document.as_ref().map_or(&[][..], |d| &d.blocks[..]);
-                let mut stack: Vec<_> = blocks.iter().collect();
-                while let Some(block) = stack.pop() {
-                    ids.insert(block.id.clone());
-                    stack.extend(block.children.iter());
+                if !shown.options.block_modes.is_empty() {
+                    let mut ids = std::collections::HashSet::new();
+                    let blocks = document.as_ref().map_or(&[][..], |d| &d.blocks[..]);
+                    let mut stack: Vec<_> = blocks.iter().collect();
+                    while let Some(block) = stack.pop() {
+                        ids.insert(block.id.clone());
+                        stack.extend(block.children.iter());
+                    }
+                    shown.options.block_modes.retain(|id, _| ids.contains(id));
                 }
-                shown.options.block_modes.retain(|id, _| ids.contains(id));
                 // It has its places in the text, which is the same.
                 if !parsed {
                     shown.selection = None;
@@ -2834,8 +2837,11 @@ pub fn follow(session: &mut Session) {
             }
             match document {
                 Some(document) => {
+                    let old = shown.shown.clone();
                     let document = shown.take_document(document, written);
                     show_document!(shown, document, glyphs);
+                    // Mostly the last of it but the session's.
+                    pathlamp_core::drop_aside(old);
                     shown.take_drawings(drawings, drawn_for);
                     shown.restart();
                     shown.identity = Some((current.id, current.edition));
@@ -3141,7 +3147,7 @@ pub(crate) fn reweave(session: &mut Session) {
     }
     view.reported = view.active().position();
     // The view held the last of the replaced document but this.
-    drop_aside(old);
+    pathlamp_core::drop_aside(old);
 }
 
 /// `written`, a document as it is written, with the links of `document`,
@@ -3152,16 +3158,6 @@ fn relinked(
 ) -> Option<std::sync::Arc<pathlamp_core::Document>> {
     pathlamp_core::relink(std::sync::Arc::get_mut(&mut written)?, document);
     Some(written)
-}
-
-/// Drops `value` on a thread of its own, so that freeing it costs the
-/// main loop nothing: a large document took 1.6-1.7 ms to drop in a
-/// release build, a tenth of a frame.
-fn drop_aside<T: Send + 'static>(value: T) {
-    // Should no thread start, the value is dropped here, as before.
-    let _ = std::thread::Builder::new()
-        .name("drop".into())
-        .spawn(move || drop(value));
 }
 
 /// Brings the view's layout options up to date with the session's
@@ -3744,22 +3740,6 @@ mod tests {
                 proptest::prop_assert_eq!(is_wider(&line, columns), width > columns);
             }
         }
-    }
-
-    #[test]
-    fn drop_aside_drops_the_value_off_the_calling_thread() {
-        struct Noted(std::sync::mpsc::Sender<std::thread::ThreadId>);
-        impl Drop for Noted {
-            fn drop(&mut self) {
-                let _ = self.0.send(std::thread::current().id());
-            }
-        }
-        let (sender, dropped) = std::sync::mpsc::channel();
-        drop_aside(Noted(sender));
-        let on = dropped
-            .recv_timeout(std::time::Duration::from_secs(10))
-            .expect("the value is dropped");
-        assert_ne!(on, std::thread::current().id());
     }
 
     fn state(view: &DocView) -> (Layout, usize, usize) {

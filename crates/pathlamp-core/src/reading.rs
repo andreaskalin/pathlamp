@@ -23,9 +23,12 @@ use std::sync::{Arc, Mutex};
 
 use pathlamp_command::Registry;
 use pathlamp_data::Kind;
+use pathlamp_markdown::Heading;
+use pathlamp_model::{Document, DocumentKind};
 use pathlamp_text::TextStore;
 use serde_json::json;
 
+use crate::aside::drop_aside;
 use crate::commands::{Open, exchange, other_view, parse_text};
 use crate::format::INLINE_BYTES;
 use crate::jobs::{Jobs, State, Work, number};
@@ -62,15 +65,21 @@ struct Running {
     reading: Reading,
 }
 
+/// A parsed document that took the place of its text.
+struct Exchanged {
+    revision: u64,
+    /// The headings of a markdown document; none of any other.
+    headings: Arc<Vec<Heading>>,
+}
+
 /// The jobs that parse the open documents, by path.
 #[derive(Default)]
 pub(crate) struct Readings {
     /// Until its document is parsed, closed or replaced; the job may have
     /// ended without a document.
     running: HashMap<String, Running>,
-    /// The revision at which the parsed document took the place of the
-    /// text, until that is closed or replaced.
-    exchanged: HashMap<String, u64>,
+    /// What took the place of the text, until it is closed or replaced.
+    exchanged: HashMap<String, Exchanged>,
     hold: Option<Hold>,
 }
 
@@ -101,7 +110,18 @@ pub fn reading<'r>(registry: &'r Registry, path: &str) -> Option<&'r Reading> {
 #[doc(hidden)]
 pub fn was_exchanged(registry: &Registry, path: &str, revision: u64) -> bool {
     let readings = registry.state::<Readings>();
-    readings.is_some_and(|readings| readings.exchanged.get(path) == Some(&revision))
+    readings.is_some_and(|readings| {
+        let exchanged = readings.exchanged.get(path);
+        exchanged.is_some_and(|exchanged| exchanged.revision == revision)
+    })
+}
+
+/// The headings of the open markdown document at `path`, which its job made:
+/// making those of a large one takes several frames. `None` for a document
+/// that no job parsed.
+pub(crate) fn headings(registry: &Registry, path: &str) -> Option<Arc<Vec<Heading>>> {
+    let exchanged = registry.state::<Readings>()?.exchanged.get(path)?;
+    Some(Arc::clone(&exchanged.headings))
 }
 
 /// Starts the job that parses the document at `path`, just opened as plain
@@ -124,8 +144,9 @@ pub(crate) fn start(registry: &mut Registry, path: &str, threshold: usize) {
             }
             let mut document = parse_text(&path, text, threshold);
             document.tab_width = tab_width;
+            let headings = Arc::new(headings_of(&document));
             if !worker.is_cancelled() {
-                *parsed.lock().unwrap_or_else(|e| e.into_inner()) = Some(document);
+                *parsed.lock().unwrap_or_else(|e| e.into_inner()) = Some((document, headings));
             }
             Ok(json!({ "path": path }))
         })
@@ -139,9 +160,9 @@ pub(crate) fn start(registry: &mut Registry, path: &str, threshold: usize) {
     jobs.after(
         number,
         Box::new(move |registry, result| {
-            let document = parsed.lock().unwrap_or_else(|e| e.into_inner()).take();
-            if let Some(document) = document {
-                take_in(registry, &of, &text, document);
+            let parsed = parsed.lock().unwrap_or_else(|e| e.into_inner()).take();
+            if let Some(parsed) = parsed {
+                take_in(registry, &of, &text, parsed);
             }
             result
         }),
@@ -157,20 +178,34 @@ pub(crate) fn start(registry: &mut Registry, path: &str, threshold: usize) {
     }
 }
 
-/// Puts `document`, parsed from `text`, in the place of the open document
-/// at `path`, when that still is this text.
-fn take_in(registry: &mut Registry, path: &str, text: &TextStore, document: crate::Document) {
-    let open = registry.state::<Open>().and_then(|open| open.get(path));
-    if !open.is_some_and(|open| open.text.is_same(text)) {
-        return;
+fn headings_of(document: &Document) -> Vec<Heading> {
+    if document.kind != DocumentKind::Markdown {
+        return Vec::new();
     }
+    pathlamp_markdown::outline(document)
+}
+
+/// Puts the document `parsed` from `text`, with its headings, in the place of
+/// the open document at `path`, when that still is this text.
+fn take_in(
+    registry: &mut Registry,
+    path: &str,
+    text: &TextStore,
+    (document, headings): (Document, Arc<Vec<Heading>>),
+) {
+    let open = registry.state::<Open>().and_then(|open| open.get(path));
+    let Some(old) = open.filter(|open| open.text.is_same(text)).cloned() else {
+        return;
+    };
     if let Some(readings) = registry.state_mut::<Readings>() {
         readings.running.remove(path);
     }
     let revision = exchange(registry, document);
     if let (Some(revision), Some(readings)) = (revision, registry.state_mut::<Readings>()) {
-        readings.exchanged.insert(path.to_owned(), revision);
+        let exchanged = Exchanged { revision, headings };
+        readings.exchanged.insert(path.to_owned(), exchanged);
     }
+    drop_aside(old);
 }
 
 /// Cancels the job that parses the document at `path`, which is closed or

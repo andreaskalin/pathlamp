@@ -11,6 +11,9 @@ use pathlamp_text::TextStore;
 /// shorter text's last when its lines are a prefix of the other's.
 /// `None` when every line is the same in both.
 pub fn first_differing_line(old: &TextStore, new: &TextStore) -> Option<usize> {
+    if old.is_same(new) {
+        return None;
+    }
     let (old_count, new_count) = (old.line_count(), new.line_count());
     let shared = old_count.min(new_count);
     for line in 1..=shared {

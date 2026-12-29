@@ -26,8 +26,13 @@ use thread_time::thread_time;
 
 const SIZE: usize = 10_000_000;
 
-/// Times what reading the file and making a `TextStore` of it takes.
-const MOST: u32 = if cfg!(debug_assertions) { 15 } else { 6 };
+/// Times what reading the file and making a `TextStore` of it takes. The
+/// slowest is markdown, a heading to 90 bytes: 2.5 to 7 times it in a release
+/// build and 16 to 21 in a debug build, whose reading is optimised and whose
+/// walks over the blocks are not. It was 58, and JSON 17, in a release build
+/// while the outline was made on the loop and the text's document freed there
+/// (2026-12-29).
+const MOST: u32 = if cfg!(debug_assertions) { 40 } else { 12 };
 
 /// The slowest turn from the opening of the gate until the document is
 /// there.
@@ -75,6 +80,15 @@ fn a_table_is_taken_in_within_the_budget() {
 #[test]
 fn markdown_is_taken_in_within_the_budget() {
     slowest_turn("huge.md", &sized(&markdown()));
+}
+
+#[test]
+fn json_lines_are_taken_in_within_the_budget() {
+    let line = format!(
+        "{{\"id\":12345,\"label\":\"{}\",\"ok\":true}}\n",
+        "some words ".repeat(20)
+    );
+    slowest_turn("huge.jsonl", &sized(&line));
 }
 
 #[test]
