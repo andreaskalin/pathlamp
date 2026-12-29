@@ -18,6 +18,8 @@ use draw_common::mouse_common;
 #[cfg(feature = "pictures")]
 mod copy;
 #[cfg(feature = "pictures")]
+mod ink;
+#[cfg(feature = "pictures")]
 mod late;
 #[cfg(feature = "pictures")]
 mod links;
