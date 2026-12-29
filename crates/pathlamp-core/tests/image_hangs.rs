@@ -33,6 +33,8 @@ fn client(text: &str, names: &[&'static str]) -> Client {
 fn assert_others_go_on(step: ImageStep) {
     let text = format!("{}{OTHERS}", paragraphs(["hangs.png", "a.png", "b.png"]));
     let mut client = client(&text, &["hangs.png", "a.png", "b.png"]);
+    // All on the screen, so that a reader has no other reason to end.
+    client.on_screen = client.images().into_iter().map(|(id, _)| id).collect();
     client.door.hold("hangs.png", step);
     client.turn_until(|client, sizes| {
         let is_there = |file: &str| client.bitmap(file).is_some();

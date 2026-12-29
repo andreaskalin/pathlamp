@@ -221,13 +221,20 @@ fn a_file_that_is_another_at_each_look_is_text_until_a_reload() {
     assert!(client.bitmap("a.png").is_some());
 }
 
+/// Has the file at `path` be one that was written at that time.
+fn written_at(path: &std::path::Path, time: SystemTime) {
+    let file = std::fs::File::options().write(true).open(path);
+    file.unwrap().set_modified(time).unwrap();
+}
+
 /// Three changes with a rest between them are not three in a row.
 #[test]
 fn a_file_that_changes_now_and_then_stays_a_picture() {
     let mut client = Client::of("![a](a.png)\n", &[("a.png", png(1000, 100))]);
     client.finish();
     for n in 1..6 {
-        write(&client.path("a.png"), &png(1000 + n, 100));
+        let later = SystemTime::now() + Duration::from_secs(10 * n);
+        written_at(&client.path("a.png"), later);
         client.width -= 1;
         client.finish();
         let made = pixels(&client.bitmap("a.png").expect("it is shown"));
@@ -242,11 +249,8 @@ fn a_file_with_another_time_is_another_file() {
     let mut client = Client::of("![a](a.png)\n", &[("a.png", png(1000, 100))]);
     client.finish();
     let before = client.bitmap("a.png").unwrap();
-    let file = std::fs::File::options()
-        .write(true)
-        .open(client.path("a.png"));
     let later = SystemTime::now() + Duration::from_secs(10);
-    file.unwrap().set_modified(later).unwrap();
+    written_at(&client.path("a.png"), later);
     client.width = 40;
     client.finish();
     client.width = 82;
