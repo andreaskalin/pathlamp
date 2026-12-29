@@ -127,19 +127,22 @@ fn take(v: &mut Viewer, step: &Step) {
     }
 }
 
+/// A viewer on [`text`], 60 by 16, with pictures.
+fn opened(lead: &str, above: usize) -> Viewer {
+    let setup = Setup {
+        size: Size {
+            width: 60,
+            height: 16,
+        },
+        pictures: Some(Pictures::of([(HIGH, (7, 4)), (LOW, (4, 2))])),
+        ..Setup::default()
+    };
+    viewer(&text(lead, above), setup)
+}
+
 /// Takes `steps` in both viewers, with `lead` and without.
 fn assert_same(lead: &str, above: usize, steps: &[Step]) -> Result<(), TestCaseError> {
-    let mut twins = [lead, ""].map(|lead| {
-        let setup = Setup {
-            size: Size {
-                width: 60,
-                height: 16,
-            },
-            pictures: Some(Pictures::of([(HIGH, (7, 4)), (LOW, (4, 2))])),
-            ..Setup::default()
-        };
-        viewer(&text(lead, above), setup)
-    });
+    let mut twins = [lead, ""].map(|lead| opened(lead, above));
     for (n, step) in steps.iter().enumerate() {
         let [with, without] = twins.each_mut().map(|v| {
             take(v, step);
@@ -184,6 +187,32 @@ fn drawings_turned_on_again_after_a_reload_give_the_same_rows_below_a_definition
     };
     let steps = [Step::Key("j"), draw(false), Step::Reload(1), draw(true)];
     assert_same("[a]: b\n", 0, &steps).unwrap();
+}
+
+/// The match the session is at is in a formula whose room begins above the
+/// screen, which the cursor's row is one of.
+#[test]
+fn a_cursor_taken_up_after_a_scroll_is_on_the_screen() {
+    let find = json!({"pattern": "x", "mode": "regex"});
+    let scroll = json!({"unit": "line", "count": 7});
+    for lead in ["[a]: b\n", ""] {
+        for take_up in ["v", "V", "space"] {
+            let steps = [
+                Step::Command("search.start", find.clone()),
+                Step::Command("view.scroll", scroll.clone()),
+                Step::Key(take_up),
+            ];
+            let mut v = opened(lead, 0);
+            for step in &steps {
+                take(&mut v, step);
+            }
+            settle(&mut v.view);
+            let at = ok(&mut v.view, "view.cursor", json!({}));
+            let first = top(&mut v.view);
+            assert!(at["index"].as_u64() >= Some(first), "{take_up}: {at}, {first}");
+            assert_same(lead, 0, &steps).unwrap();
+        }
+    }
 }
 
 proptest! {
