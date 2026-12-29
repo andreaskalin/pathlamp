@@ -17,8 +17,8 @@
 //! * otherwise `text`.
 //!
 //! No picture of an image is drawn, so it says that it is one: its alt
-//! text is shown as `[image: alt]`, and as `[image]` when nothing of it
-//! would be seen. What is added round the alt text is of the image's class
+//! text is shown as `[image: alt]`, and as `[image]` when nothing of it is
+//! shown. What is added round the alt text is of the image's class
 //! and link, and is no source. An image within an image adds nothing.
 //!
 //! A leaf inside a link or an image, or a link leaf itself, carries the
@@ -254,7 +254,7 @@ fn image<'s>(
         style,
     };
     let start = span.source.start.offset;
-    if is_blank_text(span) {
+    if shows_nothing(span) {
         f(added("[image]", start));
     } else {
         f(added("[image: ", start));
@@ -263,9 +263,9 @@ fn image<'s>(
     }
 }
 
-/// Whether nothing of the text of `span` would be seen.
-fn is_blank_text(span: &Span) -> bool {
-    span.text.trim_matches(' ').is_empty() && span.children.iter().all(is_blank_text)
+/// Whether nothing at all is shown of `span`, blanks included.
+fn shows_nothing(span: &Span) -> bool {
+    span.text.is_empty() && span.children.iter().all(shows_nothing)
 }
 
 /// The class of `span`, which is directly in a span of class `around`, or
