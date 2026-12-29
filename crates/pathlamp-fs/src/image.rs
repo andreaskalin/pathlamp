@@ -1,6 +1,6 @@
 //! Image kinds and pixel dimensions, read from a file's header only. No
-//! image is decoded: PNG `IHDR`, a JPEG start-of-frame marker and the GIF
-//! logical screen descriptor hold the size, and nothing else is looked at.
+//! image is decoded: PNG `IHDR`, a JPEG start-of-frame marker, the GIF
+//! logical screen descriptor and the first chunk of a WebP hold the size.
 
 use std::io::{self, Read};
 use std::path::Path;
@@ -23,7 +23,7 @@ pub fn is_image(path: &Path) -> bool {
 }
 
 /// The pixel width and height of the image whose first bytes are
-/// `header`: PNG, JPEG or GIF. `None` when the format is another one or
+/// `header`: PNG, JPEG, GIF or WebP. `None` when the format is another one or
 /// the header is not (or not fully) there.
 pub fn image_size(header: &[u8]) -> Option<(u32, u32)> {
     if header.starts_with(b"\x89PNG\r\n\x1a\n") {
@@ -32,6 +32,8 @@ pub fn image_size(header: &[u8]) -> Option<(u32, u32)> {
         gif(header)
     } else if header.starts_with(&[0xFF, 0xD8]) {
         jpeg(header)
+    } else if header.starts_with(b"RIFF") && header.get(8..12) == Some(b"WEBP") {
+        webp(header)
     } else {
         None
     }
@@ -104,6 +106,41 @@ fn jpeg(header: &[u8]) -> Option<(u32, u32)> {
             return None;
         }
         i += length;
+    }
+}
+
+/// The first chunk of a RIFF file of the kind `WEBP` says which of the
+/// three it is: a lossy picture, a lossless one, or the extended format,
+/// which has the size of its canvas.
+fn webp(header: &[u8]) -> Option<(u32, u32)> {
+    let data = header.get(20..)?;
+    match header.get(12..16)? {
+        // A key frame: three bytes of tag, a start code, and 14 bits each.
+        b"VP8 " => {
+            let frame = data.get(..10)?;
+            if frame[0] & 1 != 0 || frame[3..6] != [0x9D, 0x01, 0x2A] {
+                return None;
+            }
+            let side = |at| u16::from_le_bytes([frame[at], frame[at + 1]]) & 0x3FFF;
+            dimensions(side(6).into(), side(8).into())
+        }
+        // A signature, then 14 bits each of a side less one, a bit for
+        // alpha and a version that is 0.
+        b"VP8L" => {
+            let start = data.get(..5)?;
+            let bits = u32::from_le_bytes([start[1], start[2], start[3], start[4]]);
+            if start[0] != 0x2F || bits >> 29 != 0 {
+                return None;
+            }
+            dimensions((bits & 0x3FFF) + 1, ((bits >> 14) & 0x3FFF) + 1)
+        }
+        // Flags, three bytes, and 24 bits each of a side less one.
+        b"VP8X" => {
+            let canvas = data.get(..10)?;
+            let side = |at| u32::from_le_bytes([canvas[at], canvas[at + 1], canvas[at + 2], 0]) + 1;
+            dimensions(side(4), side(7))
+        }
+        _ => None,
     }
 }
 
