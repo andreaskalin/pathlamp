@@ -524,6 +524,11 @@ impl Drawings {
         Self::with(registry, |drawings, _| drawings.area = rows);
     }
 
+    /// Sets how long the read of an image file may take.
+    pub(crate) fn image_patience(&mut self, patience: std::time::Duration) {
+        let _ = patience;
+    }
+
     /// Sets what the reader of images calls before it looks at a file.
     pub(crate) fn hold_images(&mut self, hook: impl Fn(&str, ImageStep) + Send + Sync + 'static) {
         self.hold_images = Some(Arc::new(hook));

@@ -18,7 +18,7 @@ use pathlamp_text::WidthOptions;
 use serde_json::json;
 
 /// What does not come within this never does.
-pub const TIMEOUT: Duration = Duration::from_secs(60);
+pub const TIMEOUT: Duration = Duration::from_secs(20);
 
 pub const CELL: (u16, u16) = (10, 20);
 

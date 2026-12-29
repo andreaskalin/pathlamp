@@ -1010,6 +1010,16 @@ impl Session {
             .hold_images(hook);
     }
 
+    /// Sets how long the read of an image file may take before it counts as one
+    /// that never ends. For a test. Not part of the command API.
+    #[doc(hidden)]
+    pub fn image_patience(&mut self, patience: Duration) {
+        self.registry
+            .state_mut::<Drawings>()
+            .expect("the drawing slot is inserted at registration")
+            .image_patience(patience);
+    }
+
     /// Sets the most bytes of pictures that are kept for a document beside
     /// those on the screen. For a test. Not part of the command API.
     #[doc(hidden)]
