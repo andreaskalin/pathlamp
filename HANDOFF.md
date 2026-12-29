@@ -12,16 +12,16 @@ unmerged (windows-file-links waits for Andreas, P115).
 
 **`main` may be pushed again** (Andreas, 2026-12-28): only `main`, no tags. 0.2.2 still has the fault of table-padding-cost (one very wide table cell: 128 kB take
 1.3 GB); the notice, the release notes and `CHANGELOG.md` name it, and 0.3 brings the mend. Pushed last: 5e62344a on 12-29 (what a full `ci` covers); GitHub's run 52527951512 is of b92b4ca6, a new one after it has ended.
-* The branch `release-0.2.2` is the orchestrating session's. `CHANGELOG.md` has 0.2.1 and 0.2.2.
+* The branch `release-0.2.2` is the tag `v0.2.2`; its worktree is gone. `CHANGELOG.md` has 0.2.1 and 0.2.2.
 * Every probe and test gets a HOME and XDG folders of its own.
 
-**The security stories stay with "Pathlamp session orchestration".** Last full `ci`: 732364e9d, 12-29, 14,240 passed; code merged after it is not pushed.
+**The security stories (term 6: socket-answers-escaped, no-contact-through-links) are this session's from 12-30**; the orchestrating session has ended. Last full `ci`: 732364e9d, 12-29, 14,240 passed; code merged after it is not pushed.
 
 **Two sessions work here.** The other one has 0.4; its state is in
 `plan/markdown/milestone-6-diagrams-maths-images/notes.md` (its name may change: see `ListAgents`):
 the worktree `../pathlamp-wt/as-written`; mermaid-diagrams, picture-capability and picture-output are in
-`main`. The third, "Pathlamp session orchestration", has stepped back until the next release (12-29): write to it only for that or a security matter;
-questions go to Andreas directly, here. mathra issue 317 had no answer on 12-29.
+`main`. There is no third session any more (12-29): questions, releases and security matters go to Andreas directly, here.
+The report mathra issue 317 had no answer on 12-29; if one comes, draft a reply that Andreas reads first.
 Agreed: over both sessions **one full `ci` or one series of `red` checks at a time**, asked for by message (at
 a load of 107 timing tests fail); builds without debug information; the 0.4 session pushes nothing, `main`
 is pushed from here; who edits `plan/README.md` says so.
@@ -62,7 +62,8 @@ history, `main` merged in, `red` and `ci --affected`, merge, "Verified" paragrap
 * **Waiting for CI runs:** suite-fits-the-runners-disk (merged; the three Linux jobs); copy-advice-over-ssh and the macOS part of git-waits-on-a-pipe and git-child-keeps-the-output (merged; the job `macos`); long-line-budgets-on-runners (five in a row, from the first run on
   `main` after 2026-12-25); tags-hostile-on-runners (five in a row, from run 51637303209); daily-ci-only-after-a-change (one full run, one skipped); continued-without-a-stop (a look in zellij: Andreas);
   stdin-pipe-test-macos (one on an arm64 Mac).
-* **For Andreas to try:** `untracked/demos-2026-12-26.md`, ten minutes. When it suits: codegraph on
+* **For Andreas to try:** `untracked/demos-2026-12-26.md`, ten minutes; then `demos-pictures-2026-12-28.md` (kitty and zellij), `demos-arrows-2026-12-26.md` (asks about
+  the light theme), and `demos-written-`, `demos-copy-`, `demos-search-colours-`, `demos-formulas-*`. He may delete his private repository `pathlamp-private-check`. When it suits: codegraph on
   Windows (question 15 of code 3's notes).
 * **Questions for Andreas:** may c642fa30 (term 6, socket-answers-escaped: a low fault that 0.2.2 has too) be pushed before a release mends it (the rule after P125)? Asked 12-29. **Until then push nothing that holds c642fa30.** Answered 12-29: the weekly stress run may run in the afternoon; `main` was pushed with P129 as it stands.
 * **Waiting for Andreas ("later"):** release 5's record-view-scroll and the try in Ptyxis; all of
