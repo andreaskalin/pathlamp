@@ -1,10 +1,10 @@
 //! The files of images: each kind read by its library, and the PNG written.
 //!
-//! The only module that names `png`.
+//! The only module that names `gif` and `png`.
 
 use std::io::Cursor;
 
-use super::source::{Form, Source};
+use super::source::{Form, Part, Source};
 use crate::NotDrawn;
 
 /// The picture of a PNG, 16 bits a channel made 8.
@@ -25,11 +25,44 @@ pub(super) fn png(bytes: &[u8]) -> Result<Source, NotDrawn> {
         // `EXPAND` makes the palette colours.
         png::ColorType::Indexed => return Err(NotDrawn::Invalid),
     };
+    Ok(Source::whole(frame.width, frame.height, form, data))
+}
+
+/// The first frame of a GIF, at its place on the screen of the file. It is
+/// read as places in its palette, a byte a pixel.
+pub(super) fn gif(bytes: &[u8]) -> Result<Source, NotDrawn> {
+    let mut options = gif::DecodeOptions::new();
+    options.set_color_output(gif::ColorOutput::Indexed);
+    let mut decoder = options.read_info(bytes).map_err(|_| NotDrawn::Invalid)?;
+    let (width, height) = (decoder.width().into(), decoder.height().into());
+    let frame = decoder.next_frame_info().map_err(|_| NotDrawn::Invalid)?;
+    let frame = frame.ok_or(NotDrawn::Invalid)?;
+    let held = Part {
+        left: frame.left.into(),
+        top: frame.top.into(),
+        width: frame.width.into(),
+        height: frame.height.into(),
+    };
+    let clear = frame.transparent.map(usize::from);
+    let palette = decoder.palette().map_err(|_| NotDrawn::Invalid)?;
+    let mut colours = Box::new([[0; 4]; 256]);
+    for (colour, rgb) in colours.iter_mut().zip(palette.chunks_exact(3)) {
+        *colour = [rgb[0], rgb[1], rgb[2], 255];
+    }
+    if let Some(clear) = clear {
+        colours[clear] = [0; 4];
+    }
+    let mut data = vec![0; decoder.buffer_size()];
+    decoder
+        .read_into_buffer(&mut data)
+        .map_err(|_| NotDrawn::Invalid)?;
     Ok(Source {
-        width: frame.width,
-        height: frame.height,
-        form,
+        width,
+        height,
+        form: Form::Indexed(colours),
+        shown: held,
         data,
+        held,
     })
 }
 

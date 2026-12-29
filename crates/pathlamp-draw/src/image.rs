@@ -25,6 +25,8 @@ pub(crate) fn bitmap(bytes: &[u8], turn: u8, room: (u32, u32)) -> Result<ImageBi
 fn decoded(bytes: &[u8]) -> Result<source::Source, NotDrawn> {
     if bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
         codec::png(bytes)
+    } else if bytes.starts_with(b"GIF87a") || bytes.starts_with(b"GIF89a") {
+        codec::gif(bytes)
     } else {
         Err(NotDrawn::Unsupported)
     }
