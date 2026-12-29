@@ -151,3 +151,26 @@ fn the_lines_of_ctl_batch_after_doc_open_are_about_the_parsed_document() {
     let answers = answers(session.runtime.path(), &batch, &script(&path));
     are_about_the_parsed(&answers, 2);
 }
+
+/// Whose document is parsed at once, at its first revision, as before.
+#[test]
+fn run_and_run_batch_parse_a_large_file_at_once() {
+    let project = Project::new();
+    let path = project.file("big.md", &markdown());
+    let runtime = common::scratch("cl-lfs-", "/pathlamp/t1.sock");
+    let open = ["run", "doc.open", &format!("path={path}")];
+    let opened = only(answers(runtime.path(), &open, &[]));
+    assert_whole(&opened, "markdown", 1);
+    let batch = answers(runtime.path(), &["run", "--batch"], &script(&path));
+    are_about_the_parsed(&batch, 1);
+}
+
+#[test]
+fn ctl_doc_open_of_standard_input_waits_for_nothing() {
+    let session = Session::start();
+    let opened = session.ctl(&["doc.open", "path=-"]);
+    assert_eq!(opened["path"], "-");
+    assert_whole(&opened, "text", 1);
+    let location = session.ctl(&["nav.goto", "path=-"]);
+    assert_eq!(location["path"], "-");
+}
