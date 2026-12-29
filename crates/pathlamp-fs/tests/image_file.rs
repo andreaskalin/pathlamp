@@ -7,6 +7,7 @@ use std::path::{Path, PathBuf};
 
 use pathlamp_fs::ImageRoot;
 use pathlamp_platform::beneath::{Disk, Node, Tree};
+use pathlamp_platform::paths;
 
 /// A folder with files whose content is their own path below it.
 struct Folder {
@@ -20,7 +21,7 @@ impl Folder {
             .prefix("pl-image-")
             .tempdir()
             .unwrap();
-        let top = std::fs::canonicalize(temp.path()).unwrap();
+        let top = paths::canonicalize(temp.path()).unwrap();
         for name in files {
             let path = top.join(name);
             std::fs::create_dir_all(path.parent().unwrap()).unwrap();
@@ -78,6 +79,7 @@ fn an_ordinary_document_shows_its_images() {
     }
 }
 
+#[cfg(unix)]
 #[test]
 fn a_name_with_a_question_mark_is_the_file_of_that_name() {
     let folder = Folder::new(&["a.md", "x.png", "x.png?1"]);
@@ -184,6 +186,7 @@ fn a_path_that_is_out_as_written_is_not_looked_at() {
     }
 }
 
+#[cfg(unix)]
 #[test]
 fn a_colon_that_begins_no_scheme_is_part_of_a_name() {
     let folder = Folder::new(&["a.md", "10:30.png", "my shot 10:30.png", "d/a:b.png"]);

@@ -363,6 +363,27 @@ pub fn open_seen(path: &Path, looked: &Metadata, patience: &Patience) -> Result<
     Ok(file)
 }
 
+/// Opens the regular file `below` the directory `root`, for reading, when
+/// no part of `below` is a symbolic link: a path that the caller has
+/// followed itself is opened as it was judged, or not at all. `below` has
+/// names only, no `..`.
+///
+/// On a Unix each part is opened in the one before it, `root` too is not a
+/// link, and a link that was put in the way since the caller looked is not
+/// gone through. What is left: the directories above `root` are found by
+/// their names, and a directory that is moved out of `root` while this
+/// goes through it is still read.
+///
+/// On Windows the file is opened by its name, and then asked where it is:
+/// one that is not below `root` is closed and refused. What is left: the
+/// look and the open went where a link that was put in the way leads, to
+/// another server too, before that.
+pub fn open_below(root: &Path, below: &Path) -> Result<File, Unread> {
+    let file = imp::open_below(root, below, &Patience::default())?;
+    is_regular(&file.metadata()?)?;
+    Ok(file)
+}
+
 /// Whether `path` leads to the device that is always empty (`/dev/null`),
 /// which people name to say that there is no file.
 pub fn is_null_device(path: &Path) -> bool {
@@ -371,9 +392,66 @@ pub fn is_null_device(path: &Path) -> bool {
 
 #[cfg(unix)]
 mod imp {
-    use std::fs::OpenOptions;
+    use std::ffi::CString;
+    use std::fs::{File, OpenOptions};
+    use std::io;
+    use std::os::fd::{AsRawFd, FromRawFd};
+    use std::os::unix::ffi::OsStrExt;
     use std::os::unix::fs::OpenOptionsExt;
-    use std::path::Path;
+    use std::path::{Component, Path};
+
+    use super::Patience;
+
+    /// A directory that is only gone through needs no right to read it,
+    /// where the system can say so.
+    #[cfg(target_os = "linux")]
+    const THROUGH: libc::c_int = libc::O_PATH | libc::O_DIRECTORY | libc::O_NOFOLLOW;
+    #[cfg(not(target_os = "linux"))]
+    const THROUGH: libc::c_int = libc::O_RDONLY | libc::O_DIRECTORY | libc::O_NOFOLLOW;
+
+    pub fn open_below(root: &Path, below: &Path, patience: &Patience) -> io::Result<File> {
+        let mut at = OpenOptions::new()
+            .read(true)
+            .custom_flags(THROUGH)
+            .open(root)?;
+        let mut parts = below.components().peekable();
+        while let Some(part) = parts.next() {
+            let Component::Normal(name) = part else {
+                return Err(io::ErrorKind::InvalidInput.into());
+            };
+            let name = CString::new(name.as_bytes())?;
+            if parts.peek().is_some() {
+                at = open_in(&at, &name, THROUGH)?;
+                continue;
+            }
+            let last = libc::O_RDONLY | libc::O_NOFOLLOW | libc::O_NONBLOCK | libc::O_NOCTTY;
+            loop {
+                match open_in(&at, &name, last) {
+                    Err(error) if error.kind() == io::ErrorKind::WouldBlock && patience.wait() => {}
+                    result => return result,
+                }
+            }
+        }
+        // `below` names nothing: the root itself.
+        Err(io::ErrorKind::IsADirectory.into())
+    }
+
+    fn open_in(directory: &File, name: &CString, flags: libc::c_int) -> io::Result<File> {
+        // SAFETY: the descriptor is open for as long as `directory` is
+        // borrowed, and `name` is a string that ends in a NUL.
+        let opened = unsafe {
+            libc::openat(
+                directory.as_raw_fd(),
+                name.as_ptr(),
+                flags | libc::O_CLOEXEC,
+            )
+        };
+        if opened < 0 {
+            return Err(io::Error::last_os_error());
+        }
+        // SAFETY: a new descriptor that nothing else has.
+        Ok(unsafe { File::from_raw_fd(opened) })
+    }
 
     pub const READ_OF_A_DIRECTORY: i32 = libc::EISDIR;
 
@@ -391,8 +469,45 @@ mod imp {
 
 #[cfg(windows)]
 mod imp {
-    use std::fs::OpenOptions;
-    use std::path::Path;
+    use std::ffi::OsString;
+    use std::fs::{File, OpenOptions};
+    use std::io;
+    use std::os::windows::ffi::OsStringExt;
+    use std::os::windows::io::AsRawHandle;
+    use std::path::{Path, PathBuf};
+
+    use windows_sys::Win32::Storage::FileSystem::GetFinalPathNameByHandleW;
+
+    use super::Patience;
+
+    pub fn open_below(root: &Path, below: &Path, patience: &Patience) -> io::Result<File> {
+        let file = super::open_within(&root.join(below), patience)?;
+        if crate::paths::below(&where_is(&file)?, root).is_none() {
+            return Err(io::ErrorKind::PermissionDenied.into());
+        }
+        Ok(file)
+    }
+
+    /// The path of an open file, with every link followed.
+    fn where_is(file: &File) -> io::Result<PathBuf> {
+        let mut path = vec![0_u16; 512];
+        loop {
+            let room = u32::try_from(path.len()).unwrap_or(u32::MAX);
+            // SAFETY: the handle is open for as long as `file` is borrowed,
+            // and `path` has the room that is said.
+            let length = unsafe {
+                GetFinalPathNameByHandleW(file.as_raw_handle(), path.as_mut_ptr(), room, 0)
+            } as usize;
+            if length == 0 {
+                return Err(io::Error::last_os_error());
+            }
+            // With too little room it is what there has to be.
+            if length < path.len() {
+                return Ok(OsString::from_wide(&path[..length]).into());
+            }
+            path.resize(length, 0);
+        }
+    }
 
     /// `ERROR_ACCESS_DENIED`, which the open gives.
     pub const READ_OF_A_DIRECTORY: i32 = 5;

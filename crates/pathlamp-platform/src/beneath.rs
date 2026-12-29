@@ -54,6 +54,6 @@ impl Tree for Disk {
     }
 
     fn open(&self, root: &Path, below: &Path) -> io::Result<File> {
-        Ok(crate::regular::open(&root.join(below))?)
+        Ok(crate::regular::open_below(root, below)?)
     }
 }
