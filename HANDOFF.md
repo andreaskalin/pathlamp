@@ -41,13 +41,15 @@ history, `main` merged in, `red` and `ci --affected`, merge, "Verified" paragrap
 
 ## Now
 
+**Andreas shuts the machine down on 12-29 at 21:00 Swedish time (20:00 UTC).** By 20:45: all committed, nothing running.
+
 * **Phases 1 to 4 (0.2) are closed.** Phase 5 (0.3) has release 4 (installing without cargo), release 5
   (after 0.2.0; **new findings go there**) and term 6 (platforms) open.
 * **In progress, worktrees in `../pathlamp-wt/`:**
   * All merges of 12-28 and 12-29 (up to 0071fee2) are reviewed and ticked.
   * `large-file` (branch `rel5-large-file`, large-file-parsed-beside-the-loop): settled 12-29, the contract is on the branch; tests written, approved and proven red; implemented (c73c2c3c) and reviewed; five mends (R1 to R5 in the story) are done (86f698ab), `main` is merged in (1a2282f0); an agent (sonnet) runs the suites and brings tests in line; the reds bbf129a8, 2ab59cd6, 2766dce7, f2493932, c94a217e, fc76f016 are still to be proven. To be merged together with large-file-answers-a-script.
-  * `large-script` (branch `rel5-large-file-script`, on top of `rel5-large-file`, large-file-answers-a-script): settled, the contract is on the branch; the implementer (opus) works.
-  * github-run-is-green: run 52343752663 (12-28) failed only in two tests on the Intel Mac, faults of the tests, mended since; run 52527951512 (12-29) is to show it.
+  * `large-script` (branch `rel5-large-file-script`, on top of `rel5-large-file`, large-file-answers-a-script): built; on it also the two test limits for GitHub (sonnet). Then one opus review of the mends R1 to R5 and this, one full `ci`, one merge.
+  * github-run-is-green: run 52527951512 (12-29) has the Intel Mac green; two tests with too short limits are left (in the story, "To do": a small job for sonnet). A run of 5e62344a was started 12-29, 16:00 UTC.
   * A mutation test of pathlamp-term, stopped now, in `mutants`: `untracked/mutants-2026-12-27-term/run.sh`, 14 parts, `progress.txt`; make a file
     `stop` there before a `ci` or a series of `red`, wait for the part to end, and start it again after.
   * No report from an agent? See `git log` and `git status` in its worktree, and start a new one on the story file.
@@ -62,7 +64,7 @@ history, `main` merged in, `red` and `ci --affected`, merge, "Verified" paragrap
   stdin-pipe-test-macos (one on an arm64 Mac).
 * **For Andreas to try:** `untracked/demos-2026-12-26.md`, ten minutes. When it suits: codegraph on
   Windows (question 15 of code 3's notes).
-* **Questions for Andreas:** none open. Answered 12-29: the weekly stress run may run in the afternoon; `main` was pushed with P129 as it stands.
+* **Questions for Andreas:** may c642fa30 (term 6, socket-answers-escaped: a low fault that 0.2.2 has too) be pushed before a release mends it (the rule after P125)? Asked 12-29. **Until then push nothing that holds c642fa30.** Answered 12-29: the weekly stress run may run in the afternoon; `main` was pushed with P129 as it stands.
 * **Waiting for Andreas ("later"):** release 5's record-view-scroll and the try in Ptyxis; all of
   release 4 (release-builds, release-pipeline, packages, user-guide-install); term 6's windows-file-links.
 
