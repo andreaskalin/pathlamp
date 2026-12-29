@@ -3,18 +3,25 @@
 
 mod codec;
 mod source;
+mod turn;
+
+use turn::Turn;
 
 use crate::{ImageBitmap, NotDrawn, net};
 
 /// See [`image_bitmap`](crate::image_bitmap).
-pub(crate) fn bitmap(bytes: &[u8], _turn: u8, _room: (u32, u32)) -> Result<ImageBitmap, NotDrawn> {
+pub(crate) fn bitmap(bytes: &[u8], turn: u8, _room: (u32, u32)) -> Result<ImageBitmap, NotDrawn> {
     let made = net::caught(|| {
         let source = decoded(bytes)?;
-        let (width, height) = (source.width, source.height);
-        let mut pixels = Vec::new();
-        for y in 0..height {
-            for x in 0..width {
-                pixels.extend(source.pixel(x, y));
+        let turn = Turn::new(turn);
+        let stored = (source.width, source.height);
+        let (width, height) = turn.sides(stored);
+        let mut pixels = vec![0; width as usize * height as usize * 4];
+        for y in 0..stored.1 {
+            for x in 0..stored.0 {
+                let (across, down) = turn.shown((x, y), stored);
+                let at = (down as usize * width as usize + across as usize) * 4;
+                pixels[at..at + 4].copy_from_slice(&source.pixel(x, y));
             }
         }
         let png = codec::write(&pixels, width, height)?;
