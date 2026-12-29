@@ -12,20 +12,25 @@
 //! the height of the area and the cell. Many files are one job, since each time
 //! that sizes come the document is laid out.
 //!
+//! **Then the picture.** An image is decoded for its room, one to a job, those
+//! on the screen first and then the nearest to it. The room is there already, so
+//! nothing moves when the picture comes. One that the decoder refuses goes back
+//! to its text and has no room again while its file is the same.
+//!
 //! **By file.** What is known is known of a file with its stamp ([`Key`]), under
 //! whatever names the document has it.
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::{Arc, OnceLock};
 
-use pathlamp_draw::{CellPixels, MAX_BITMAP_SIDE, fitted};
+use pathlamp_draw::{Bitmap, CellPixels, MAX_BITMAP_SIDE, fitted};
 use pathlamp_fs::ImageShape;
 use pathlamp_layout::{self as layout, BlockId, DrawnId, PictureSize};
 use serde_json::Value;
 
 use super::COMMAND;
 use super::formulas::{Screen, order};
-use super::image_reader::{Batch, Hold, Key, Root};
+use super::image_reader::{Batch, Hold, Key, Root, Seen, Wanted};
 use crate::jobs::{Jobs, State, Work, number};
 
 /// The most images of a document that are looked for.
@@ -39,21 +44,43 @@ pub(super) struct Frame {
     pub(super) rows: u16,
 }
 
+/// The room of an image.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(super) struct Room {
+    pub(super) cells: PictureSize,
+    /// The size of its picture in pixels.
+    pixels: (u32, u32),
+    /// What that is made to fit.
+    pub(super) within: (u32, u32),
+}
+
+impl Room {
+    /// Whether an image has the same picture in `other`.
+    fn is_as(&self, other: &Room) -> bool {
+        (self.cells, self.pixels) == (other.cells, other.pixels)
+    }
+}
+
 impl Frame {
     /// The room of an image of `size` pixels where a picture has `cols`
     /// columns.
-    fn room(self, size: (u32, u32), cols: usize) -> PictureSize {
+    fn room(self, size: (u32, u32), cols: usize) -> Room {
         let cell = [self.cell.width, self.cell.height].map(|side| u32::from(side).max(1));
         let most = |cells: usize, cell: u32| {
             let cells = cells.clamp(1, usize::from(PictureSize::MOST));
             (cells as u32 * cell).min(MAX_BITMAP_SIDE)
         };
         let rows = usize::from(self.rows) * 3 / 4;
-        let (width, height) = fitted(size, (most(cols, cell[0]), most(rows, cell[1])));
-        // No more than the most there are, which is a `u16`.
-        PictureSize {
-            cols: width.div_ceil(cell[0]) as u16,
-            rows: height.div_ceil(cell[1]) as u16,
+        let within = (most(cols, cell[0]), most(rows, cell[1]));
+        let pixels = fitted(size, within);
+        Room {
+            // No more than the most there are, which is a `u16`.
+            cells: PictureSize {
+                cols: pixels.0.div_ceil(cell[0]) as u16,
+                rows: pixels.1.div_ceil(cell[1]) as u16,
+            },
+            pixels,
+            within,
         }
     }
 }
@@ -72,6 +99,19 @@ enum Known {
 /// An image file.
 struct Image {
     shape: ImageShape,
+    /// Its pictures, each for a room.
+    pictures: Vec<(Room, Arc<Bitmap>)>,
+    /// Whether the decoder refuses it.
+    is_refused: bool,
+}
+
+impl Image {
+    /// Its picture for `room`, if it is there.
+    fn picture(&self, room: &Room) -> Option<&Arc<Bitmap>> {
+        let mut pictures = self.pictures.iter();
+        let found = pictures.find(|(of, _)| of.is_as(room));
+        found.map(|(_, bitmap)| bitmap)
+    }
 }
 
 /// A job that reads a [`Batch`].
@@ -80,10 +120,33 @@ struct Running {
     batch: Arc<Batch>,
 }
 
-/// An image that is to be read: its place among the images, and its file.
+/// An image that is to be read: its place among the images, its file, and what
+/// is wanted of that.
 pub(super) struct Missing {
     nth: usize,
     file: Arc<str>,
+    wanted: Wanted,
+}
+
+/// What is `missing` that is read next: the sizes on the `screen`, with all
+/// other sizes behind them, then the pictures there, the other sizes, and the
+/// other pictures, which are one at a time. The nearest are first. With them how
+/// many are on the screen.
+fn next<'a>(missing: &'a [Missing], screen: &Screen) -> (Vec<&'a Missing>, usize) {
+    let far = |missing: &Missing| (screen.distance(missing.nth), missing.nth);
+    let (mut sizes, pictures): (Vec<&Missing>, Vec<&Missing>) =
+        missing.iter().partition(|m| m.wanted == Wanted::Size);
+    sizes.sort_by_cached_key(|missing| far(missing));
+    let mut taken = HashSet::new();
+    sizes.retain(|missing| taken.insert(&missing.file));
+    let on_screen = sizes.partition_point(|missing| far(missing).0 == 0);
+    let picture = pictures.into_iter().min_by_key(|missing| far(missing));
+    match picture {
+        Some(picture) if on_screen == 0 && (sizes.is_empty() || far(picture).0 == 0) => {
+            (vec![picture], 1)
+        }
+        _ => (sizes, on_screen),
+    }
 }
 
 /// The images of one revision of a document.
@@ -140,11 +203,13 @@ impl Images {
     }
 
     /// Takes over what `before` knows of each file that is named here too, with
-    /// the job that reads one. What could not be shown is looked at again.
-    /// Returns the number of the job if it reads none.
+    /// the job that reads one. What could not be shown is looked at again, and
+    /// stays text while it is. Returns the number of the job if it reads none.
     pub(super) fn take_over(&mut self, mut before: Images) -> Option<u64> {
         for (name, known) in &mut self.names {
-            if let Some(Known::File(key)) = before.names.remove(name) {
+            if let Some(Known::File(key)) = before.names.remove(name)
+                && !before.files[&key].is_refused
+            {
                 *known = Known::File(key);
             }
         }
@@ -153,7 +218,7 @@ impl Images {
         self.frame = before.frame;
         let is_here = |running: &mut Running| {
             let mut files = running.batch.files.iter();
-            files.any(|file| self.names.contains_key(file))
+            files.any(|(file, _)| self.names.contains_key(file))
         };
         self.running = before.running.take_if(is_here);
         self.forget_files();
@@ -178,32 +243,55 @@ impl Images {
         };
         // What such a job did not come to is not started again and again.
         let given_up = matches!(state(number), Some(State::Cancelled | State::Error));
-        for (file, found) in batch.files.iter().zip(&batch.found) {
-            let Some(known) = self.names.get_mut(file) else {
-                continue;
-            };
+        for ((file, wanted), found) in batch.files.iter().zip(&batch.found) {
             match found.get() {
-                Some(Some(seen)) => {
-                    *known = Known::File(seen.key.clone());
-                    let image = Image { shape: seen.shape };
-                    self.files.entry(seen.key.clone()).or_insert(image);
-                }
-                Some(None) => *known = Known::Text,
-                None if given_up => *known = Known::Text,
+                Some(found) => self.keep(file, wanted, found.as_ref()),
+                None if given_up => self.keep(file, wanted, None),
                 None => {}
             }
         }
         self.forget_files();
     }
 
-    /// Forgets the files that no name leads to.
+    /// Keeps what was `found` of `file`, of which that was `wanted`.
+    fn keep(&mut self, file: &str, wanted: &Wanted, found: Option<&Seen>) {
+        let Some(known) = self.names.get_mut(file) else {
+            return;
+        };
+        let Some(seen) = found else {
+            *known = Known::Text;
+            return;
+        };
+        *known = Known::File(seen.key.clone());
+        let image = self.files.entry(seen.key.clone()).or_insert(Image {
+            shape: seen.shape,
+            pictures: Vec::new(),
+            is_refused: false,
+        });
+        match (wanted, &seen.picture) {
+            (Wanted::Picture { room, .. }, Some(Ok(bitmap))) => {
+                image.pictures.retain(|(of, _)| !of.is_as(room));
+                image.pictures.push((*room, Arc::clone(bitmap)));
+            }
+            (_, Some(Err(_))) => {
+                image.pictures.clear();
+                image.is_refused = true;
+            }
+            _ => {}
+        }
+    }
+
+    /// Forgets the files that no name leads to, but for those that the decoder
+    /// refuses: one that is looked at again is to have no room before it is
+    /// refused again.
     fn forget_files(&mut self) {
         let named = self.names.values().filter_map(|known| match known {
             Known::File(key) => Some(key),
             _ => None,
         });
         let named: HashSet<&Key> = named.collect();
-        self.files.retain(|key, _| named.contains(key));
+        let files = &mut self.files;
+        files.retain(|key, image| image.is_refused || named.contains(key));
     }
 
     /// Adds to `drawn` the size of each image whose size is known, for its room
@@ -215,12 +303,20 @@ impl Images {
     ) -> Vec<Missing> {
         let mut missing = Vec::new();
         for (nth, (id, file)) in self.places.iter().enumerate() {
-            if let Some(room) = self.room(id, file, rooms) {
-                drawn.push((id.clone(), layout::Drawing::Picture(room)));
+            let wanted = if let Some((image, room)) = self.shown(id, file, rooms) {
+                drawn.push((id.clone(), layout::Drawing::Picture(room.cells)));
+                if image.picture(&room).is_some() {
+                    continue;
+                }
+                let shape = image.shape;
+                Wanted::Picture { shape, room }
             } else if self.frame.is_some() && self.names[file] == Known::Nothing {
-                let file = Arc::clone(file);
-                missing.push(Missing { nth, file });
-            }
+                Wanted::Size
+            } else {
+                continue;
+            };
+            let file = Arc::clone(file);
+            missing.push(Missing { nth, file, wanted });
         }
         missing
     }
@@ -234,33 +330,55 @@ impl Images {
         drawn: &mut layout::Drawings,
     ) {
         for (id, file) in &now.places {
-            if let Some(room) = self.room(id, file, rooms) {
-                drawn.insert(id.clone(), layout::Drawing::Picture(room));
+            if let Some((_, room)) = self.shown(id, file, rooms) {
+                drawn.insert(id.clone(), layout::Drawing::Picture(room.cells));
             }
         }
     }
 
-    /// The room of `id`, an image of `file`, in its block among `rooms`, if it
-    /// has one.
-    fn room(
+    /// The bitmap of `id`, for its room among `rooms`, if it is there.
+    pub(super) fn bitmap(
+        &self,
+        rooms: &BTreeMap<BlockId, usize>,
+        id: &DrawnId,
+    ) -> Option<Arc<Bitmap>> {
+        let (image, room) = self.shown(id, self.file(id)?, rooms)?;
+        image.picture(&room).cloned()
+    }
+
+    /// The file of the image `id`, if it is among them.
+    fn file(&self, id: &DrawnId) -> Option<&Arc<str>> {
+        let found = self.places.binary_search_by(|(of, _)| order(of, id));
+        found.ok().map(|nth| &self.places[nth].1)
+    }
+
+    /// The image that `file` is and its room as `id`, in the block of that among
+    /// `rooms`, if it has one.
+    fn shown(
         &self,
         id: &DrawnId,
         file: &str,
         rooms: &BTreeMap<BlockId, usize>,
-    ) -> Option<PictureSize> {
+    ) -> Option<(&Image, Room)> {
         let Known::File(key) = self.names.get(file)? else {
             return None;
         };
         let cols = *rooms.get(&id.block)?;
-        Some(self.frame?.room(self.files[key].shape.size, cols))
+        let image = self.files.get(key).filter(|image| !image.is_refused)?;
+        Some((image, self.frame?.room(image.shape.size, cols)))
     }
 
     /// Whether it is known that the image `id` cannot be shown.
     pub(super) fn cannot_be_drawn(&self, id: &DrawnId) -> bool {
-        let found = self.places.binary_search_by(|(of, _)| order(of, id));
         // One that is not among them is one too many.
-        let Ok(nth) = found else { return true };
-        self.frame.is_none() || self.names[&self.places[nth].1] == Known::Text
+        let Some(file) = self.file(id).filter(|_| self.frame.is_some()) else {
+            return true;
+        };
+        match &self.names[file] {
+            Known::Nothing => false,
+            Known::Text => true,
+            Known::File(key) => self.files[key].is_refused,
+        }
     }
 
     /// Where `on_screen` is among them.
@@ -268,8 +386,8 @@ impl Images {
         Screen::of(&self.places, on_screen)
     }
 
-    /// Starts the job of those `missing`, those nearest to the `screen` first,
-    /// unless there is one. Whether it did.
+    /// Starts the job of what is wanted [`next`] of those `missing`, unless there
+    /// is one. Whether it did.
     pub(super) fn begin(
         &mut self,
         missing: &[Missing],
@@ -280,19 +398,14 @@ impl Images {
         if self.running.is_some() || missing.is_empty() {
             return false;
         }
-        let mut nearest: Vec<_> = missing
-            .iter()
-            .map(|m| (screen.distance(m.nth), m))
-            .collect();
-        nearest.sort_by_key(|(distance, missing)| (*distance, missing.nth));
-        let mut taken = HashSet::new();
-        nearest.retain(|(_, missing)| taken.insert(&missing.file));
+        let (files, on_screen) = next(missing, screen);
+        let wanted = files.iter().map(|m| (Arc::clone(&m.file), m.wanted));
         let batch = Arc::new(Batch {
             root: Arc::clone(&self.root),
             hold,
-            on_screen: nearest.partition_point(|(distance, _)| *distance == 0),
-            found: nearest.iter().map(|_| OnceLock::new()).collect(),
-            files: nearest.iter().map(|(_, m)| Arc::clone(&m.file)).collect(),
+            files: wanted.collect(),
+            on_screen,
+            found: files.iter().map(|_| OnceLock::new()).collect(),
         });
         let reads = Arc::clone(&batch);
         let work: Work = Box::new(move |worker| {

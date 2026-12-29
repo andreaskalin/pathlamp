@@ -4,18 +4,21 @@
 //! has is told but its size and its picture.
 
 use std::fs::{File, Metadata};
-use std::io;
+use std::io::{self, Read, Seek};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, OnceLock};
 use std::time::{Duration, Instant, SystemTime};
 
-use pathlamp_draw::{MAX_IMAGE_BYTES, MAX_IMAGE_PIXELS, MAX_IMAGE_SIDE};
+use pathlamp_draw::{
+    Bitmap, MAX_IMAGE_BYTES, MAX_IMAGE_PIXELS, MAX_IMAGE_SIDE, NotDrawn, image_bitmap,
+};
 use pathlamp_fs::{ImageFile, ImageRoot, ImageShape, image_shape_in};
 use pathlamp_platform::beneath::{Disk, Node, Tree};
 use pathlamp_platform::fs::{Identity, identity_of};
 
 use super::ImageStep;
+use super::images::Room;
 use crate::commands::home_dir;
 use crate::stream::{STDIN, place_of};
 
@@ -53,6 +56,18 @@ impl Key {
 pub(super) struct Seen {
     pub(super) key: Key,
     pub(super) shape: ImageShape,
+    /// Its picture for the room that was asked for, or why the decoder refuses
+    /// it; `None` when none was asked for, or for a file of another shape.
+    pub(super) picture: Option<Result<Arc<Bitmap>, NotDrawn>>,
+}
+
+/// What is to be found out of a file.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(super) enum Wanted {
+    /// Which it is, and its size.
+    Size,
+    /// That, and its picture for a room that is for an image of this shape.
+    Picture { shape: ImageShape, room: Room },
 }
 
 /// Where the images of a document may be, found out by the first reader that
@@ -110,17 +125,36 @@ impl Tree for InDirectory<'_> {
     }
 }
 
+/// All that `file` has, unless that is more than an image may have: it can have
+/// grown since it was looked at.
+fn read(file: File) -> Option<Vec<u8>> {
+    let most = MAX_IMAGE_BYTES as u64;
+    let length = file.metadata().ok()?.len().min(most);
+    let mut bytes = Vec::with_capacity(length as usize + 1);
+    file.take(most + 1).read_to_end(&mut bytes).ok()?;
+    (bytes.len() <= MAX_IMAGE_BYTES).then_some(bytes)
+}
+
 /// What a job is to read, and what it has found.
 pub(super) struct Batch {
     pub(super) root: Arc<Root>,
     pub(super) hold: Option<Hold>,
-    /// The files as the document names them.
-    pub(super) files: Vec<Arc<str>>,
+    /// The files as the document names them, and what is wanted of each.
+    pub(super) files: Vec<(Arc<str>, Wanted)>,
     /// How many of them, the first ones, are on the screen.
     pub(super) on_screen: usize,
     /// What there is of each, in the same order: `None` for what cannot be
     /// shown.
     pub(super) found: Vec<OnceLock<Option<Seen>>>,
+}
+
+impl Wanted {
+    fn step(&self) -> ImageStep {
+        match self {
+            Wanted::Size => ImageStep::Size,
+            Wanted::Picture { .. } => ImageStep::Picture,
+        }
+    }
 }
 
 impl Batch {
@@ -132,15 +166,18 @@ impl Batch {
             0 => LONGEST,
             _ => LONGEST_ON_SCREEN,
         };
-        for (n, (file, found)) in self.files.iter().zip(&self.found).enumerate() {
+        for (n, ((file, wanted), found)) in self.files.iter().zip(&self.found).enumerate() {
             let is_enough = n >= self.on_screen.max(1) && begun.elapsed() >= longest;
             if is_enough || is_cancelled.load(Ordering::SeqCst) {
                 return;
             }
             if let Some(hold) = &self.hold {
-                hold(file, ImageStep::Size);
+                hold(file, wanted.step());
             }
-            let _ = found.set(self.look_at(file).map(|(_, seen)| seen));
+            let _ = found.set(match wanted {
+                Wanted::Size => self.look_at(file).map(|(_, seen)| seen),
+                Wanted::Picture { shape, room } => self.decode(file, *shape, *room),
+            });
         }
     }
 
@@ -158,8 +195,32 @@ impl Batch {
         if pixels == 0 || pixels > MAX_IMAGE_PIXELS || width.max(height) > MAX_IMAGE_SIDE {
             return None;
         }
-        let key = Key::of(path, &metadata);
-        Some((file, Seen { key, shape }))
+        let seen = Seen {
+            key: Key::of(path, &metadata),
+            shape,
+            picture: None,
+        };
+        Some((file, seen))
+    }
+
+    /// Looks at `file`, and decodes it for `room` if it still has the `shape`
+    /// that the room is for.
+    fn decode(&self, file: &str, shape: ImageShape, room: Room) -> Option<Seen> {
+        let (mut file, mut seen) = self.look_at(file)?;
+        if seen.shape != shape {
+            return Some(seen);
+        }
+        file.rewind().ok()?;
+        let bytes = read(file)?;
+        let made = image_bitmap(&bytes, shape.turn, room.within);
+        seen.picture = Some(made.map(|made| {
+            Arc::new(Bitmap {
+                png: made.png,
+                cols: room.cells.cols,
+                rows: room.cells.rows,
+            })
+        }));
+        Some(seen)
     }
 }
 

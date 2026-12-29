@@ -536,13 +536,14 @@ impl Drawings {
         if self.bitmaps_withheld {
             return None;
         }
-        self.formulas_look()?;
         let known = self.of.get(&document.path)?;
         let rooms = known.rooms.as_ref()?;
         if known.revision != document.revision {
             return None;
         }
-        known.formulas.bitmap(&rooms.cells, id)
+        let look = self.formulas_look();
+        let formula = look.and_then(|_| known.formulas.bitmap(&rooms.cells, id));
+        formula.or_else(|| known.images.bitmap(&rooms.cells, id))
     }
 
     /// Gives no bitmap from now on, or again, for the tests: the sizes stay
