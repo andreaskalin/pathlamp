@@ -30,6 +30,7 @@ mod waiting;
 #[cfg(feature = "pictures")]
 mod walk;
 
+#[cfg(feature = "pictures")]
 /// `lines` with `first` before the first and `others` before the others.
 fn inside(lines: &str, first: &str, others: &str) -> String {
     let lines = lines.lines().enumerate();
