@@ -25,7 +25,9 @@
 //!   `[start of the cluster at the lower end, end of the cluster at the
 //!   higher end)`. A cluster is a grapheme cluster, so a range never
 //!   splits a character, an emoji sequence or a combining mark from its
-//!   base.
+//!   base. Nor what is written for one character of the text shown: the
+//!   end is after both quotes of a doubled one, after all of an entity
+//!   ([`DocView::chars_between`]).
 //! * **Line mode** covers whole rows as drawn (`docs/decisions.md`,
 //!   P48), from the row that shows one end to the row that shows the
 //!   other ([`DocView::row_source`]): a row's first character to its
@@ -113,6 +115,13 @@ pub(crate) struct Source {
     empty: OnceCell<Vec<usize>>,
     /// The long gap between two texts of a table row that was read last.
     pub(crate) gap: RefCell<Option<LongGap>>,
+}
+
+/// Whether `written`, which the layout shows as one thing, writes one
+/// character: a doubled quote of a delimited file, an entity of markdown.
+/// A fence, a picture and a drawing are shown as one thing too, and are not.
+fn writes_one_character(written: &str) -> bool {
+    written == "\"\"" || written.starts_with('&') && written.ends_with(';')
 }
 
 impl Source {
@@ -443,6 +452,34 @@ impl DocView {
         found.unwrap_or_else(|| source.line_around(offset))
     }
 
+    /// The characters from the one at the lower of two offsets to the one
+    /// at the higher, both included, the higher one to its end as it is
+    /// written ([`DocView::written_end`]): what a selection by characters
+    /// covers.
+    pub(crate) fn chars_between(&self, source: &Source, a: usize, b: usize) -> Range<usize> {
+        let range = source.between(a, b);
+        range.start..range.end.max(self.written_end(a.max(b)))
+    }
+
+    /// Where what is written for the character at `offset` ends, when the
+    /// layout shows that as one thing and it is one character written with
+    /// several ([`writes_one_character`]). `offset` itself when not.
+    fn written_end(&self, offset: usize) -> usize {
+        let written = |layout: &Layout, _| {
+            let cell = layout.map.to_cell(offset)?;
+            let mut units = layout.map.sources(cell.line, cell.col..cell.col + 1);
+            let unit = units.next()?;
+            let text = self.text.as_ref()?.text().get(unit.clone())?;
+            (unit.contains(&offset) && writes_one_character(text)).then_some(unit.end)
+        };
+        let found = if self.holds_offset(offset) {
+            written(&self.layout, self.window.clone())
+        } else {
+            self.aside(offset, written).flatten()
+        };
+        found.unwrap_or(offset)
+    }
+
     /// What the row an end of a selection by rows is on contributes: the
     /// empty range at `offset` for a spacer, which shows no source, else
     /// the source of the row that shows it ([`DocView::row_around`]).
@@ -487,10 +524,10 @@ impl DocView {
         (free, free_spacer): (usize, bool),
     ) -> Range<usize> {
         match selection.mode {
-            Mode::Char => source.between(selection.anchor, free),
+            Mode::Char => self.chars_between(source, selection.anchor, free),
             Mode::Line if self.record_view().is_some() => self
                 .record_rows(source, selection.anchor, free)
-                .unwrap_or_else(|| source.between(selection.anchor, free)),
+                .unwrap_or_else(|| self.chars_between(source, selection.anchor, free)),
             Mode::Line => {
                 let (a, b) = (
                     self.contribution(source, selection.anchor, selection.anchor_spacer),
@@ -515,7 +552,7 @@ impl DocView {
         let (a, b) = (line_of(a)?, line_of(b)?);
         let start = value_places(layout, a.min(b)).next()?.offset;
         let last = value_places(layout, a.max(b)).last()?.offset;
-        Some(start..source.cluster(last).end)
+        Some(start..source.cluster(last).end.max(self.written_end(last)))
     }
 
     /// `low..high` narrowed to the record's values it covers, from the

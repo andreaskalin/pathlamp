@@ -11,11 +11,11 @@ Updated 2026-12-29, 15:00 UTC. **pathlamp 0.2.2 is on crates.io** (tag `v0.2.2`,
 unmerged (windows-file-links waits for Andreas, P115).
 
 **`main` may be pushed again** (Andreas, 2026-12-28): only `main`, no tags. 0.2.2 still has the fault of table-padding-cost (one very wide table cell: 128 kB take
-1.3 GB); the notice, the release notes and `CHANGELOG.md` name it, and 0.3 brings the mend. Pushed last: b92b4ca6 on 12-29 (what a full `ci` covers), GitHub's run 52527951512.
+1.3 GB); the notice, the release notes and `CHANGELOG.md` name it, and 0.3 brings the mend. Pushed last: 5e62344a on 12-29 (what a full `ci` covers); GitHub's run 52527951512 is of b92b4ca6, a new one after it has ended.
 * The branch `release-0.2.2` is the orchestrating session's. `CHANGELOG.md` has 0.2.1 and 0.2.2.
 * Every probe and test gets a HOME and XDG folders of its own.
 
-**The security stories stay with "Pathlamp session orchestration".** Last full `ci`: 0071fee2a, 12-29, 14,126 passed; code merged after it is not pushed.
+**The security stories stay with "Pathlamp session orchestration".** Last full `ci`: 732364e9d, 12-29, 14,240 passed; code merged after it is not pushed.
 
 **Two sessions work here.** The other one has 0.4; its state is in
 `plan/markdown/milestone-6-diagrams-maths-images/notes.md` (its name may change: see `ListAgents`):
@@ -45,10 +45,8 @@ history, `main` merged in, `red` and `ci --affected`, merge, "Verified" paragrap
   (after 0.2.0; **new findings go there**) and term 6 (platforms) open.
 * **In progress, worktrees in `../pathlamp-wt/`:**
   * All merges of 12-28 and 12-29 (up to 0071fee2) are reviewed and ticked.
-  * `large-file` (branch `rel5-large-file`, large-file-parsed-beside-the-loop): settled 12-29, the contract is on the branch; tests written, approved and proven red; implemented (c73c2c3c) and reviewed; five mends (R1 to R5 in the story) in work (opus). To be merged together with large-file-answers-a-script.
-  * `large-script` (branch `rel5-large-file-script`, on top of `rel5-large-file`, large-file-answers-a-script): settled, the contract is on the branch; the implementer (opus) when a place for a building agent is free.
-  * `far-column` (branch `rel5-records`): blank-past-column-65535 was mended by 990847c1 already, 8 guards wait for a merge (71a72e5a); on top record-leftovers and copy-ends-with-the-whole-pair, one implementer (sonnet).
-    Watch `a_reload_of_a_changed_file_starts_one_more` (`status_formatting_retry.rs`): failed once at load 10-13 on 12-29, passed when run again.
+  * `large-file` (branch `rel5-large-file`, large-file-parsed-beside-the-loop): settled 12-29, the contract is on the branch; tests written, approved and proven red; implemented (c73c2c3c) and reviewed; five mends (R1 to R5 in the story) are done (86f698ab), `main` is merged in (1a2282f0); an agent (sonnet) runs the suites and brings tests in line; the reds bbf129a8, 2ab59cd6, 2766dce7, f2493932, c94a217e, fc76f016 are still to be proven. To be merged together with large-file-answers-a-script.
+  * `large-script` (branch `rel5-large-file-script`, on top of `rel5-large-file`, large-file-answers-a-script): settled, the contract is on the branch; the implementer (opus) works.
   * github-run-is-green: run 52343752663 (12-28) failed only in two tests on the Intel Mac, faults of the tests, mended since; run 52527951512 (12-29) is to show it.
   * A mutation test of pathlamp-term, stopped now, in `mutants`: `untracked/mutants-2026-12-27-term/run.sh`, 14 parts, `progress.txt`; make a file
     `stop` there before a `ci` or a series of `red`, wait for the part to end, and start it again after.

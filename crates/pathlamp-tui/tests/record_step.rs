@@ -354,3 +354,34 @@ fn the_keys_leave_the_record_context_with_the_record_view() {
     feed(&mut view, "j");
     assert!(row_shown(&mut view).is_some(), "stepping rows again");
 }
+
+#[test]
+fn a_step_of_no_rows_leaves_the_cursor_and_the_screen() {
+    let text: String = (1..=2000).map(|n| format!("r{n},x\n")).collect();
+    for record in [true, false] {
+        for line in [1, 1000, 2000] {
+            let (mut view, _tmp) = viewing_file(
+                "t.csv",
+                &text,
+                Size {
+                    width: 40,
+                    height: 12,
+                },
+                false,
+            );
+            ok(
+                &mut view,
+                "view.goto",
+                json!({"target": "line", "value": line}),
+            );
+            ok(&mut view, "view.record", json!({"enabled": record}));
+            let before = (place(&mut view), screen(&mut view));
+            step(&mut view, 0);
+            assert_eq!(
+                (place(&mut view), screen(&mut view)),
+                before,
+                "{record} {line}"
+            );
+        }
+    }
+}
