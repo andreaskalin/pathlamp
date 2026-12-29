@@ -13,6 +13,7 @@ so that a slow disk or a large photograph never holds a key.
 * **Store:** by file, its stamp and its room, with 32 MB of its own beside what is on the screen. Sizes stay when bitmaps go. Everything goes through `Kept::change`.
 * **From the review of which-image-may-open:** `ImageRoot::of` is made once for a document, with an absolute path, and with a home directory also when `HOME` is not set; `open` does not say that a file is an image, the decoder does;
   an image whose path goes through 40 long links takes half a second in a debug build, so a document has a limit on how many images are looked for beside the screen.
+* **Decided 2026-12-29:** a read that has not answered in 5 seconds counts as hung; at most 1,000 images of a document are looked for; sizes that are ready together come in together; an image that the decoder refuses goes back to its text.
 * **The switch:** `view.images`, default on, for image files alone; `view.draw` off turns all off (P126).
 
 ## Acceptance criteria
