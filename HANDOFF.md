@@ -6,12 +6,12 @@ whole; it answers "status?".
 **Rules for this file.** Rewrite it at the end of every session, under 120 lines; never append.
 What a session did goes to `plan/journal.md`, one dated entry, newest first. Progress bars: `python3 plan/status.py`, never here.
 
-Updated 2026-12-29, 15:00 UTC. **pathlamp 0.2.2 is on crates.io** (tag `v0.2.2`, `f3203e12`), its notice GHSA-9rq2-mxqr-fxr7 is public;
+Updated 2026-12-29, 19:00 UTC. **pathlamp 0.2.2 is on crates.io** (tag `v0.2.2`, `f3203e12`), its notice GHSA-9rq2-mxqr-fxr7 is public;
 0.2.1 is only a tag; RustSec gets no notice. `main` is far ahead: the journal of 12-26 has what. The branch `file-links` is old and stays
 unmerged (windows-file-links waits for Andreas, P115).
 
 **`main` may be pushed again** (Andreas, 2026-12-28): only `main`, no tags. 0.2.2 still has the fault of table-padding-cost (one very wide table cell: 128 kB take
-1.3 GB); the notice, the release notes and `CHANGELOG.md` name it, and 0.3 brings the mend. Pushed last: 5e62344a on 12-29 (what a full `ci` covers); GitHub's run 52527951512 is of b92b4ca6, a new one after it has ended.
+1.3 GB); the notice, the release notes and `CHANGELOG.md` name it, and 0.3 brings the mend. Pushed last: 5e62344a on 12-29 (what a full `ci` covers); GitHub's run 52557251391 is of it.
 * The branch `release-0.2.2` is the tag `v0.2.2`; its worktree is gone. `CHANGELOG.md` has 0.2.1 and 0.2.2.
 * Every probe and test gets a HOME and XDG folders of its own.
 
@@ -41,25 +41,24 @@ history, `main` merged in, `red` and `ci --affected`, merge, "Verified" paragrap
 
 ## Now
 
-**Andreas shuts the machine down on 12-29 at 21:00 Swedish time (20:00 UTC).** By 20:45: all committed, nothing running.
+The machine was shut down on the evening of 12-29: nothing runs, no agent is alive, all worktrees are clean.
 
 * **Phases 1 to 4 (0.2) are closed.** Phase 5 (0.3) has release 4 (installing without cargo), release 5
   (after 0.2.0; **new findings go there**) and term 6 (platforms) open.
 * **In progress, worktrees in `../pathlamp-wt/`:**
   * All merges of 12-28 and 12-29 (up to 0071fee2) are reviewed and ticked.
-  * `large-file` (branch `rel5-large-file`, large-file-parsed-beside-the-loop): settled 12-29, the contract is on the branch; tests written, approved and proven red; implemented (c73c2c3c) and reviewed; five mends (R1 to R5 in the story) are done (86f698ab), `main` is merged in (1a2282f0); an agent (sonnet) runs the suites and brings tests in line; the reds bbf129a8, 2ab59cd6, 2766dce7, f2493932, c94a217e, fc76f016 are still to be proven. To be merged together with large-file-answers-a-script.
-  * **State 12-29, 19:55:** `rel5-large-file` (2c5a3294) holds all: both stories, the test limits for GitHub, `main` of the evening. Full `ci` green at 01c1ceaf (14,505; after it one test limit only); reds proven. The review ended early, no fault but four open points, first ten large files at once: "Reviewed 2026-12-29" in large-file-answers-a-script. **Next: those four, then merge**, tick both stories, demo section, release binary. Probes: `sock.py` and `zz_walk_mender.rs` in the orchestrator's tools, `probes/large-file/`.
+  * **Do first: the large file.** `../pathlamp-wt/large-file` (branch `rel5-large-file`, 2c5a3294) holds large-file-parsed-beside-the-loop, large-file-answers-a-script, three test limits for GitHub and `main` up to 9ad40308e. Full `ci` green at 01c1ceaf (14,505; after it one test limit only), all reds proven, the joint's diff read. The review ended early: no fault, but four open points under "Reviewed 2026-12-29" in large-file-answers-a-script, the first being ten large files at once. **Settle those four, merge `main` in, `ci`, merge**; then tick both stories, demo section, release binary. Probes: `sock.py`, `zz_walk_mender.rs` in `untracked/tools/orchestrator/probes/large-file/`. The worktree `large-script` is contained in it and may go.
   * github-run-is-green: run 52557251391 (5e62344a) is green but for one time limit on the Intel Mac (`document_held_once.rs`), mended in `rel5-large-file` with the two before; `macos-arm64` had no machine. Next: a run after the large file is pushed.
   * A mutation test of pathlamp-term, stopped now, in `mutants`: `untracked/mutants-2026-12-27-term/run.sh`, 14 parts, `progress.txt`; make a file
     `stop` there before a `ci` or a series of `red`, wait for the part to end, and start it again after.
   * No report from an agent? See `git log` and `git status` in its worktree, and start a new one on the story file.
-* **Ready to do, release 5:** large-file-answers-a-script, large-file-read-again (P128, designed),
+* **Ready to do, release 5:** socket-answers-escaped (term 6; after the large file is merged), large-file-read-again (P128, designed),
   record-of-empty-cells, long-line-formatted-in-less-memory, long-list-measured,
   back-to-the-row-in-a-changed-file, lower-screen-keeps-cursor,
   heading-letter-over-reload, prompt-over-several-reloads, long-line-reload-cost,
   page-down-in-a-large-markdown, exchange-in-scrolled-markdown, switch-keeps-the-screen, prompt-over-a-record and filter-key-in-vi (last).
 * **Waits for comrak 1.5.0** (mended there): code-spans-after-an-open-one.
-* **Waiting for CI runs:** suite-fits-the-runners-disk (merged; the three Linux jobs); copy-advice-over-ssh and the macOS part of git-waits-on-a-pipe and git-child-keeps-the-output (merged; the job `macos`); long-line-budgets-on-runners (five in a row, from the first run on
+* **Waiting for CI runs** (not yet compared with the runs 52527951512 and 52557251391, whose Linux jobs and `macos` ran whole; do that and tick what holds): suite-fits-the-runners-disk (merged; the three Linux jobs); copy-advice-over-ssh and the macOS part of git-waits-on-a-pipe and git-child-keeps-the-output (merged; the job `macos`); long-line-budgets-on-runners (five in a row, from the first run on
   `main` after 2026-12-25); tags-hostile-on-runners (five in a row, from run 51637303209); daily-ci-only-after-a-change (one full run, one skipped); continued-without-a-stop (a look in zellij: Andreas);
   stdin-pipe-test-macos (one on an arm64 Mac).
 * **For Andreas to try:** `untracked/demos-2026-12-26.md`, ten minutes; then `demos-pictures-2026-12-28.md` (kitty and zellij), `demos-arrows-2026-12-26.md` (asks about
