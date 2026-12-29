@@ -459,3 +459,124 @@ fn the_top_of_a_disk_is_no_root_for_its_git() {
         assert!(root.open(&GitAtTheTop, "../x.png").is_none());
     }
 }
+
+/// A document that lies in the home directory shows what lies right
+/// beside it, and nothing in a folder is looked at.
+#[cfg(unix)]
+#[test]
+fn a_document_in_the_home_directory_shows_only_what_is_beside_it() {
+    let folder = Folder::new(&["h/a.md", "h/x.png", "h/secret/x.png", "u.md", "h.png"]);
+    link(&folder, "h/folder", "secret");
+    link(&folder, "h/into.png", "secret/x.png");
+    link(&folder, "h/through.png", "secret/../x.png");
+    link(&folder, "h/absolute.png", folder.path("h/secret/x.png"));
+    link(&folder, "h/beside.png", folder.path("h/x.png"));
+    let home = folder.path("h");
+    for (from, beside) in [("h/a.md", "h/x.png"), ("u.md", "h.png")] {
+        let tree = Recording::default();
+        let none = Path::new("/nowhere");
+        let root = ImageRoot::of(&tree, &folder.path(from), none, Some(&home)).unwrap();
+        tree.seen.borrow_mut().clear();
+        let name = Path::new(beside).file_name().unwrap().to_str().unwrap();
+        let found = root.open(&tree, name).map(|image| image.path);
+        assert_eq!(found, Some(folder.path(beside)), "{from}");
+        for target in [
+            "secret/x.png",
+            "h/x.png",
+            "h/secret/x.png",
+            "folder/x.png",
+            "into.png",
+            "through.png",
+            "absolute.png",
+            "../x.png",
+        ] {
+            assert!(root.open(&tree, target).is_none(), "{from}: {target}");
+        }
+        // Nothing but what lies in the document's own directory.
+        let dir = folder.path(from).parent().unwrap().to_owned();
+        for path in tree.seen.take() {
+            assert_eq!(path.parent(), Some(dir.as_path()), "{from}: {path:?}");
+        }
+    }
+    assert_eq!(
+        folder
+            .read_in("h/a.md", &home, &home, "beside.png")
+            .as_deref(),
+        Some("h/x.png")
+    );
+}
+
+/// A tree with nothing in it but folders, for a document at the top of the
+/// disk: nothing there is made or asked.
+#[derive(Default)]
+struct Bare {
+    seen: RefCell<Vec<PathBuf>>,
+}
+
+impl Tree for Bare {
+    fn canonicalize(&self, path: &Path) -> io::Result<PathBuf> {
+        Ok(path.to_path_buf())
+    }
+
+    fn node(&self, path: &Path) -> io::Result<Node> {
+        if path.ends_with(".git") {
+            return Err(io::ErrorKind::NotFound.into());
+        }
+        self.seen.borrow_mut().push(path.to_path_buf());
+        Ok(Node::Directory)
+    }
+
+    fn open(&self, _root: &Path, _below: &Path) -> io::Result<File> {
+        Err(io::ErrorKind::NotFound.into())
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn a_document_at_the_top_of_a_disk_has_no_folder_looked_at() {
+    let tree = Bare::default();
+    let readme = Path::new("/README.md");
+    let root = ImageRoot::of(&tree, readme, Path::new("/"), None).unwrap();
+    assert!(root.open(&tree, "/net/host/x.png").is_none());
+    assert!(root.open(&tree, "net/host/x.png").is_none());
+    assert_eq!(tree.seen.take(), Vec::<PathBuf>::new());
+}
+
+#[test]
+fn a_relative_document_is_one_in_the_working_directory() {
+    let folder = Folder::new(&["p/.git", "p/docs/a.md", "p/x.png"]);
+    let cwd = folder.path("p");
+    let root = ImageRoot::of(&Disk, Path::new("docs/a.md"), &cwd, None).unwrap();
+    assert!(root.open(&Disk, "../x.png").is_some());
+}
+
+#[test]
+fn a_name_without_a_suffix_is_looked_for_once() {
+    let folder = Folder::new(&["a.md"]);
+    let tree = Recording::default();
+    let none = Path::new("/nowhere");
+    let root = ImageRoot::of(&tree, &folder.path("a.md"), none, None).unwrap();
+    tree.seen.borrow_mut().clear();
+    assert!(root.open(&tree, "gone%20.png").is_none());
+    assert_eq!(*tree.seen.borrow(), [folder.path("gone .png")]);
+}
+
+/// A directory that may be gone through and not listed is a root as any.
+#[cfg(unix)]
+#[test]
+fn a_root_that_cannot_be_read_shows_its_images() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let folder = Folder::new(&["p/a.md", "p/d/x.png"]);
+    let allow = |mode| {
+        let mode = std::fs::Permissions::from_mode(mode);
+        std::fs::set_permissions(folder.path("p"), mode).unwrap();
+    };
+    let root = ImageRoot::of(&Disk, &folder.path("p/a.md"), Path::new("/nowhere"), None).unwrap();
+    allow(0o111);
+    let found = root.open(&Disk, "d/x.png");
+    allow(0o755);
+    // Elsewhere than on Linux the system cannot say that it only goes
+    // through.
+    assert_eq!(found.is_some(), cfg!(target_os = "linux"));
+}
