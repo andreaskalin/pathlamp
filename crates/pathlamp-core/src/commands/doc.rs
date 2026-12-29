@@ -654,7 +654,10 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              document, with `complete` false and `job`, the job `doc.read` \
              that parses it; when that is done the parsed document takes its \
              place, one revision higher, and `doc.reloaded` is published. A \
-             job that fails or is cancelled leaves the text. \
+             job that fails or is cancelled leaves the text. On a socket \
+             the connection waits for that job, as for `job.wait`, and the \
+             answer is the info of the parsed document; a request in an \
+             array is answered at once. \
              Publishes `doc.opened` with the path.",
         ),
         {
