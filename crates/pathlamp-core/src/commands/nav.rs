@@ -233,7 +233,7 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              does) and returns `kind` `directory` and the `location`; an \
              image (by extension) is not opened and returns `kind` `image`, \
              its `path`, and `width` and `height` in pixels when its \
-             header (PNG, JPEG or GIF; only a bounded prefix is read) \
+             header (PNG, JPEG, GIF or WebP, with the turn of EXIF; no more than 64 kB of it is read) \
              gives them, else omitted; a binary file is refused, error \
              1003 `fs.binary_file`, with `path`, `text` and \
              `document_kind` in the error data; any other file returns \
