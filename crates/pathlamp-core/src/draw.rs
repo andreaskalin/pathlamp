@@ -126,6 +126,17 @@ impl Given {
     }
 }
 
+/// What the reader of a document's images begins to do with a file. Not part of
+/// the command API.
+#[doc(hidden)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ImageStep {
+    /// To find out its size.
+    Size,
+    /// To decode it.
+    Picture,
+}
+
 /// What a worker has while it draws: the hook to call first, and what its
 /// thread is counted by.
 #[derive(Clone)]
@@ -460,6 +471,16 @@ impl Drawings {
                 }
             }
         });
+    }
+
+    /// The client shows images in an area of so many `rows`, or none.
+    pub(crate) fn show_images(registry: &mut Registry, rows: Option<u16>) {
+        let _ = (registry, rows);
+    }
+
+    /// Sets what the reader of images calls before it looks at a file.
+    pub(crate) fn hold_images(&mut self, hook: impl Fn(&str, ImageStep) + Send + Sync + 'static) {
+        let _ = hook;
     }
 
     /// The bitmap of `id` in `document`, in the room it had when its drawings
