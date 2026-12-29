@@ -63,6 +63,7 @@ history, `main` merged in, `red` and `ci --affected`, merge, "Verified" paragrap
   stdin-pipe-test-macos (one on an arm64 Mac).
 * **For Andreas to try:** `untracked/demos-2026-12-26.md`, ten minutes. When it suits: codegraph on
   Windows (question 15 of code 3's notes).
+* **`main` is tested (0071fee2a) and not pushed since 0681ee114:** P129 in `docs/decisions.md` (commit bbc9a0629) says what the agents cost, which a push makes public for good. Asked 12-29.
 * **Questions for Andreas:** may the weekly stress run (due 12-30, some hours of load) run by day while they are at the machine? Asked 12-29; tell the 0.4 session the answer. Answered 12-28: P128, a large file is shown as plain text while it is parsed, with `reading…` on the status line.
 * **Waiting for Andreas ("later"):** release 5's record-view-scroll and the try in Ptyxis; all of
   release 4 (release-builds, release-pipeline, packages, user-guide-install); term 6's windows-file-links.
