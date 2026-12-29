@@ -72,7 +72,7 @@ fn png(header: &[u8]) -> Option<(u32, u32)> {
         return None;
     }
     let size = dimensions(be32(&header[16..20]), be32(&header[20..24]))?;
-    let mut at = 33;
+    let mut at: usize = 33;
     while let Some(chunk) = header.get(at..at.saturating_add(8)) {
         let length = usize::try_from(be32(chunk)).unwrap_or(usize::MAX);
         match &chunk[4..] {

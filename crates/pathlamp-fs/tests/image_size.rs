@@ -6,6 +6,7 @@ use std::io::{self, Cursor, Read, Seek, SeekFrom};
 
 use pathlamp_fs::{HEADER_BYTES, image_size, image_size_in};
 use proptest::prelude::*;
+use proptest::sample::Index;
 
 #[test]
 fn the_size_of_each_kind_of_file_is_the_decoder_s() {
@@ -227,6 +228,80 @@ fn the_turn_after_a_large_picture_is_found_with_no_more_read() {
             let size = image_size_in(&mut source).unwrap();
             assert_eq!(size, Some((30, 40)), "{format:?} {picture}");
             assert!(source.read <= HEADER_BYTES, "{}", source.read);
+        }
+    }
+}
+
+proptest! {
+    /// A file that is cut gives no size, or the size of the whole file. A
+    /// PNG that ends before its EXIF chunk begins may give the size it has
+    /// unturned: nothing says that a turn was to come.
+    #[test]
+    fn a_cut_file_gives_no_wrong_size(
+        format in format(),
+        (w, h) in (1..=u16::MAX, 1..=u16::MAX),
+        turn in 1..=8u16,
+        big in any::<bool>(),
+        picture in 0..100usize,
+        cut in any::<Index>(),
+    ) {
+        let bytes = file(format, w, h, &exif(big, turn), picture);
+        let cut = &bytes[..cut.index(bytes.len())];
+        let size = image_size(cut);
+        let exif_begins = |kind: &[u8]| cut.windows(4).any(|four| four == kind);
+        let unturned = matches!(format, Format::Png) && !exif_begins(b"eXIf");
+        prop_assert!(
+            size.is_none()
+                || size == Some(shown(w, h, turn))
+                || unturned && size == Some((w.into(), h.into())),
+            "{size:?} of {} bytes", cut.len()
+        );
+    }
+
+    #[test]
+    fn a_changed_file_gives_a_size_or_none_within_what_may_be_read(
+        format in format(),
+        picture in 0..100usize,
+        changes in proptest::collection::vec((any::<Index>(), any::<u8>()), 1..12),
+    ) {
+        let mut bytes = file(format, 640, 480, &exif(false, 6), picture);
+        for (at, byte) in changes {
+            let at = at.index(bytes.len());
+            bytes[at] = byte;
+        }
+        let mut source = Counting {
+            source: Cursor::new(bytes),
+            read: 0,
+        };
+        let size = image_size_in(&mut source).unwrap();
+        prop_assert!(size.is_none_or(|(w, h)| w > 0 && h > 0));
+        prop_assert!(source.read <= HEADER_BYTES);
+    }
+
+    #[test]
+    fn a_damaged_signature_gives_none(format in format(), at in 0..4usize, bits in 1..=u8::MAX) {
+        let mut bytes = file(format, 640, 480, &exif(false, 1), 10);
+        // A JPEG has two bytes of signature.
+        let at = if matches!(format, Format::Jpeg) { at % 2 } else { at };
+        bytes[at] ^= bits;
+        prop_assert_eq!(image_size(&bytes), None);
+    }
+}
+
+#[test]
+fn a_real_file_that_is_cut_gives_no_wrong_size() {
+    let files: [(&[u8], (u32, u32)); 6] = [
+        (include_bytes!("images/turned.jpg"), (3, 5)),
+        (include_bytes!("images/progressive.jpg"), (3, 5)),
+        (include_bytes!("images/plain.gif"), (5, 3)),
+        (include_bytes!("images/lossless.webp"), (5, 3)),
+        (include_bytes!("images/turned.webp"), (3, 5)),
+        (include_bytes!("images/turned-lossless.webp"), (5, 3)),
+    ];
+    for (bytes, whole) in files {
+        for length in 0..bytes.len() {
+            let size = image_size(&bytes[..length]);
+            assert!(size.is_none() || size == Some(whole), "{length}: {size:?}");
         }
     }
 }
