@@ -226,6 +226,52 @@ fn a_drag_upwards_goes_on_in_markdown() {
     assert!(start(&during) < start(&before), "{during}");
 }
 
+/// The cell where `needle` begins on the screen, by characters.
+#[track_caller]
+fn cell_of(view: &mut EventLoop, needle: &str) -> Cell {
+    let rows = rows(view);
+    let found = rows.iter().enumerate().find_map(|(y, row)| {
+        let at = row.find(needle)?;
+        Some((row[..at].chars().count(), y))
+    });
+    let (x, y) = found.unwrap_or_else(|| panic!("no {needle:?}: {rows:#?}"));
+    (u16::try_from(x).unwrap(), u16::try_from(y).unwrap())
+}
+
+/// The button is held over the exchange and let go on the last character of
+/// `shown`, which the parsed document draws for what ends in `written`: the
+/// range takes all of that.
+#[track_caller]
+fn a_drag_held_ends_whole(name: &str, text: &str, pressed: &str, shown: &str, written: &str) {
+    let (_tmp, path) = project(name, text);
+    let (mut view, held) = with_mouse(&path, WIDE);
+    let press = cell_of(&mut view, pressed);
+    drags(&mut view, press, (press.0 + 1, press.1));
+    exchange(&mut view, &held);
+    let (x, y) = cell_of(&mut view, shown);
+    let to = (x + u16::try_from(shown.chars().count() - 1).unwrap(), y);
+    drags(&mut view, press, to);
+    lets_go(&mut view, press, to);
+    let selected = selected(&mut view);
+    let got = selected["text"].as_str().unwrap();
+    assert!(
+        got.starts_with(pressed) && got.ends_with(written),
+        "{got:?}"
+    );
+}
+
+#[test]
+fn a_drag_held_that_ends_on_a_doubled_quote_takes_both() {
+    let text = format!("k,said\n1,\"say \"\"hi\"\"\"\n{}", csv());
+    a_drag_held_ends_whole("big.csv", &text, "said", "say \"hi\"", "hi\"\"");
+}
+
+#[test]
+fn a_drag_held_that_ends_on_an_entity_takes_all_of_it() {
+    let text = format!("# Top\n\nfish &amp; chips\n\n{}", markdown());
+    a_drag_held_ends_whole("big.md", &text, "Top", "fish &", "fish &amp;");
+}
+
 /// By lines a row of the screen is selected, which is part of a line that is
 /// wrapped: the same part in the table, whose rows are others, until a motion
 /// selects by those.
