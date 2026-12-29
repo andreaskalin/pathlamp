@@ -6,7 +6,7 @@ whole; it answers "status?".
 **Rules for this file.** Rewrite it at the end of every session, under 120 lines; never append.
 What a session did goes to `plan/journal.md`, one dated entry, newest first. Progress bars: `python3 plan/status.py`, never here.
 
-Updated 2026-12-28, 18:20 UTC. **pathlamp 0.2.2 is on crates.io** (tag `v0.2.2`, `f3203e12`), its notice GHSA-9rq2-mxqr-fxr7 is public;
+Updated 2026-12-29, 10:40 UTC. **pathlamp 0.2.2 is on crates.io** (tag `v0.2.2`, `f3203e12`), its notice GHSA-9rq2-mxqr-fxr7 is public;
 0.2.1 is only a tag; RustSec gets no notice. `main` is far ahead: the journal of 12-26 has what. The branch `file-links` is old and stays
 unmerged (windows-file-links waits for Andreas, P115).
 
@@ -46,14 +46,14 @@ history, `main` merged in, `red` and `ci --affected`, merge, "Verified" paragrap
 * **In progress, worktrees in `../pathlamp-wt/`:**
   * Merged 12-28 (1fb949497, `ci` 13,976 passed) and pushed: new-pipe-known-under-musl, kept-lines-are-moved, pane-click-keeps-its-listing. All merges of 12-28 are reviewed.
   * Merged 12-28 (4cea5b6f, `ci` 14,071 passed): formatting-word-on-the-status-line, with formula-speed of the 0.4 session.
-  * `wrapped-listing` (branch `rel5-wrapped-listing`, click-in-a-changed-listing-with-wrapped-names): tests written, approved and proven red (528e51cf7); next an implementer (opus), a short review with random clicks (`untracked/tools/orchestrator/probes/pane-review`), `ci`.
-  * github-run-is-green: **run 52343752663** (a18844ecb, 12-28 17:06 UTC): read its end first (`gh run view`, then `ghread.py` in `untracked/tools/orchestrator`). By 18:30 all had passed but linux-musl and `macos`, which still ran;
-    `macos-arm64` got no machine. Two tests on the Macs tell more now: the command that stands still after `q` (`q_ends_the_viewer_and_the_pipe_of_a_command_that_never_ends`) and `sighup_ends_a_viewer_whose_terminal_takes_nothing`.
-    `main` is pushed up to 0681ee114, code of the `ci` above; the scheduled run (04:17 UTC) tests it.
+  * `wrapped-listing` (branch `rel5-wrapped-listing`, click-in-a-changed-listing-with-wrapped-names): the implementer (sonnet); then a short review, and the full `ci` together with `mac-tests`, merge, push `main`, GitHub's run.
+  * `mac-tests` (branch `rel5-mac-tests`, 38fd07d8): two tests that failed on the Intel Mac, mended; waits for that `ci`.
+  * `large-file` (branch `rel5-large-file`, large-file-parsed-beside-the-loop): settled 12-29, the contract is on the branch; the test writer (opus). To be merged together with large-file-answers-a-script.
+  * github-run-is-green: run 52343752663 (12-28) passed but for two tests on the Intel Mac, both faults of the tests; `macos-arm64` got no machine. A new run after the next push.
   * A mutation test of pathlamp-term, stopped now, in `mutants`: `untracked/mutants-2026-12-27-term/run.sh`, 14 parts, `progress.txt`; make a file
     `stop` there before a `ci` or a series of `red`, wait for the part to end, and start it again after.
   * No report from an agent? See `git log` and `git status` in its worktree, and start a new one on the story file.
-* **Ready to do, release 5:** large-file-parsed-beside-the-loop with large-file-answers-a-script, large-file-read-again (P128, designed),
+* **Ready to do, release 5:** large-file-answers-a-script, large-file-read-again (P128, designed),
   long-line-formatted-in-less-memory, long-list-measured, blank-past-column-65535 (probably mended by wrap-off-in-results: test it),
   back-to-the-row-in-a-changed-file, lower-screen-keeps-cursor,
   heading-letter-over-reload, prompt-over-several-reloads, long-line-reload-cost,
@@ -78,7 +78,7 @@ history, `main` merged in, `red` and `ci --affected`, merge, "Verified" paragrap
    search-only-what-is-shown.
 3. The ready list, in its order.
 4. `cargo mutants` over release 2's and term 5's changed code: never run as a whole.
-5. Weekly stress: next due 2026-12-30. Watch `format_large_job.rs`: it stalled once under load on 12-27, unexplained (each test has a real file watcher). And three that failed together once in the red check of d013d4b5
+5. Weekly stress: next due 2026-12-30, but no stress, soak or mutation run before the orchestrating session writes that Andreas allows it (12-29: they are at the machine). Watch `format_large_job.rs`: it stalled once under load on 12-27, unexplained (each test has a real file watcher). And three that failed together once in the red check of d013d4b5
    (12-28, evidence lost), and never since in 2,100 cases and 78 runs on two crowded cores: `a_walk_without_a_move_ends_as_a_view_opened_now`, `what_is_kept_when_drawings_come_is_what_a_fresh_layout_makes`, `enter_held_down_in_the_list_sends_once_and_follows_no_link`.
 6. A change to the view or the history is reviewed **before** its merge,
    with random sequences compared with `main`: each has found something.
