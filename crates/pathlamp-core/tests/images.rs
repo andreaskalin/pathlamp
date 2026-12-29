@@ -8,6 +8,7 @@ mod images_common;
 
 use images_common::{Client, damaged, look, paragraphs, png, sizes, write};
 use pathlamp_core::ImageStep::{self, Picture, Size};
+use serde_json::json;
 
 /// With cells of 10 by 20 pixels, 80 columns for a picture and an area of 40
 /// rows, of which it may take 30.
@@ -214,4 +215,24 @@ fn a_reader_that_panics_at_a_file_has_that_one_be_text_and_no_other() {
     client.finish();
     assert_eq!(client.drawn(), ["a.png", "d.png"]);
     assert!(client.cannot("b.png") && client.cannot("c.png"));
+}
+
+/// Its reads are not begun again and again, but by a reload.
+#[test]
+fn a_job_that_is_cancelled_leaves_its_images_text_until_a_reload() {
+    let names = ["a.png", "b.png"];
+    let text = paragraphs(names);
+    let mut client = Client::of(&text, &names.map(|name| (name, png(30, 30))));
+    client.door.hold("a.png", Size);
+    client.ask();
+    client.door.wait_for(1);
+    let job = json!({"job": client.session.jobs_as_known()[0].0});
+    client.session.dispatch("job.cancel", job).unwrap();
+    assert!(client.finish().is_empty());
+    assert!(names.iter().all(|file| client.cannot(file)));
+    assert_eq!(client.door.of(Size), ["a.png"]);
+    client.door.let_go("a.png");
+    client.reload(&text);
+    client.turn_until(|client, _| client.bitmap("b.png").is_some());
+    assert!(client.bitmap("a.png").is_some());
 }

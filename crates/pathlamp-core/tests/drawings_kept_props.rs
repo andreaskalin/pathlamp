@@ -71,16 +71,18 @@ const NAMES: [&str; 2] = ["a.md", "b.md"];
 
 /// One that no room makes smaller, one that the width does and one that the
 /// height does, one that the decoder refuses, and one that is not there.
+/// Each may be written again, and is another then.
 const IMAGES: [&str; 5] = ["small.png", "wide.png", "tall.png", "damaged.png", "no.png"];
 
-fn image_files() -> &'static [(&'static str, Vec<u8>)] {
-    static FILES: OnceLock<[(&str, Vec<u8>); 4]> = OnceLock::new();
+/// The files there are, as they are at first and as others.
+fn image_files() -> &'static [(&'static str, [Vec<u8>; 2])] {
+    static FILES: OnceLock<[(&str, [Vec<u8>; 2]); 4]> = OnceLock::new();
     FILES.get_or_init(|| {
         [
-            (IMAGES[0], png(20, 30)),
-            (IMAGES[1], png(300, 20)),
-            (IMAGES[2], png(20, 400)),
-            (IMAGES[3], damaged(50, 60)),
+            (IMAGES[0], [png(20, 30), png(35, 45)]),
+            (IMAGES[1], [png(300, 20), damaged(300, 25)]),
+            (IMAGES[2], [png(20, 400), png(25, 300)]),
+            (IMAGES[3], [damaged(50, 60), png(50, 60)]),
         ]
     })
 }
@@ -174,6 +176,8 @@ enum Step {
     /// The reads of this image wait from now on, or go on.
     HoldImage(usize, ImageStep),
     LetGo(usize),
+    /// This image is written again, as the other that it can be.
+    Write(usize),
     /// What is read next of the images takes too long.
     Hang,
 }
@@ -215,6 +219,7 @@ fn any_step() -> impl Strategy<Value = Step> {
         3 => (0..IMAGES.len(), any_image_step()).prop_map(|(of, step)| Step::HoldImage(of, step)),
         3 => (0..IMAGES.len()).prop_map(Step::LetGo),
         3 => Just(Step::Hang),
+        3 => (0..IMAGES.len() - 1).prop_map(Step::Write),
     ]
 }
 
@@ -237,6 +242,8 @@ struct Walk {
     draw: bool,
     images: bool,
     height: Option<u16>,
+    /// Which each of the image files is.
+    files: [usize; 4],
     given: [Option<u16>; 2],
     /// Whether a job of the document has failed or was cancelled, after which
     /// what it had stays its source.
@@ -253,10 +260,6 @@ impl Walk {
     fn new(text: String, other: String) -> Walk {
         let mut client = Client::of(&text, LOOKS[0]);
         let first = client.document.clone();
-        let dir = Path::new(&first.path).parent().unwrap();
-        for (name, bytes) in image_files() {
-            write(&dir.join(name), bytes);
-        }
         client.session.image_patience(LONG);
         client.session.show_images(HEIGHTS[0]);
         client.open(NAMES[1], &other);
@@ -273,12 +276,21 @@ impl Walk {
             draw: true,
             images: true,
             height: HEIGHTS[0],
+            files: [0; 4],
             given: [None; 2],
             given_up: false,
         };
         walk.watch_images();
         walk.open();
+        (0..4).for_each(|of| walk.write(of));
         walk
+    }
+
+    /// Writes the image file `of` as it is to be now.
+    fn write(&self, of: usize) {
+        let dir = Path::new(&self.client.document.path).parent().unwrap();
+        let (name, bytes) = &image_files()[of];
+        write(&dir.join(name), &bytes[self.files[of]]);
     }
 
     /// Has the readers of images stand at the door.
@@ -445,6 +457,10 @@ impl Walk {
             Step::LimitImages(limit) => self.client.session.limit_images(IMAGE_LIMITS[*limit]),
             Step::HoldImage(of, step) => self.door.hold(IMAGES[*of], *step),
             Step::LetGo(of) => self.door.let_go(IMAGES[*of]),
+            Step::Write(of) => {
+                self.files[*of] = 1 - self.files[*of];
+                self.write(*of);
+            }
             Step::Hang => {
                 self.finish_held();
                 for (of, step) in IMAGES.iter().flat_map(|of| {
@@ -511,6 +527,8 @@ impl Walk {
         fresh.play(&Step::Draw(self.draw));
         fresh.play(&Step::Images(self.images));
         fresh.height = self.height;
+        fresh.files = self.files;
+        (0..4).for_each(|of| fresh.write(of));
         fresh.client.session.show_images(self.height);
         fresh.look = self.look;
         fresh.client.show(self.look);
@@ -531,6 +549,9 @@ impl Walk {
         if self.given_up {
             return;
         }
+        // For the images that were written again.
+        self.finish_held();
+        self.play(&Step::Again);
         self.client.on_screen = self.blocks();
         let right = self.right();
         // The thread of a job that is cancelled may hold others up still, and

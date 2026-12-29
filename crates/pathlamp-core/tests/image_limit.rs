@@ -95,3 +95,19 @@ fn the_images_and_the_formulas_have_each_their_own_limit() {
     assert!(client.bitmap("1.png").is_some());
     assert!(formula(&client, "b9").is_none());
 }
+
+/// Another height may have made room.
+#[test]
+fn after_a_new_height_they_are_decoded_beforehand_again() {
+    let (mut client, bytes) = client("");
+    client.session.limit_images(bytes);
+    client.on_screen = screen(&["b2"]);
+    client.finish();
+    assert!(there(&client).len() < NAMES.len(), "the premise");
+    client.session.limit_images(bytes * 10);
+    client.finish();
+    assert!(there(&client).len() < NAMES.len(), "it stays full");
+    client.session.show_images(Some(41));
+    client.finish();
+    assert_eq!(there(&client), NAMES);
+}

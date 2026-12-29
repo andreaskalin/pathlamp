@@ -7,6 +7,7 @@ mod images_common;
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, Ordering};
+use std::time::{Duration, SystemTime};
 
 use images_common::{Client, damaged, look, paragraphs, pixels, png, sizes, write};
 use pathlamp_core::ImageStep::{Picture, Size};
@@ -218,4 +219,38 @@ fn a_file_that_is_another_at_each_look_is_text_until_a_reload() {
     client.reload("more\n\n![a](a.png)\n");
     client.finish();
     assert!(client.bitmap("a.png").is_some());
+}
+
+/// Three changes with a rest between them are not three in a row.
+#[test]
+fn a_file_that_changes_now_and_then_stays_a_picture() {
+    let mut client = Client::of("![a](a.png)\n", &[("a.png", png(1000, 100))]);
+    client.finish();
+    for n in 1..6 {
+        write(&client.path("a.png"), &png(1000 + n, 100));
+        client.width -= 1;
+        client.finish();
+        let made = pixels(&client.bitmap("a.png").expect("it is shown"));
+        assert_eq!(made.0, (client.width as u32 - 2) * 10);
+    }
+}
+
+/// It is as long as it was and in the same place, but was written again: what is
+/// kept of it for other rooms is of the old one.
+#[test]
+fn a_file_with_another_time_is_another_file() {
+    let mut client = Client::of("![a](a.png)\n", &[("a.png", png(1000, 100))]);
+    client.finish();
+    let before = client.bitmap("a.png").unwrap();
+    let file = std::fs::File::options()
+        .write(true)
+        .open(client.path("a.png"));
+    let later = SystemTime::now() + Duration::from_secs(10);
+    file.unwrap().set_modified(later).unwrap();
+    client.width = 40;
+    client.finish();
+    client.width = 82;
+    client.finish();
+    assert!(!Arc::ptr_eq(&client.bitmap("a.png").unwrap(), &before));
+    assert_eq!(client.door.of(Picture).len(), 3);
 }

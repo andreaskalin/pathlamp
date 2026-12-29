@@ -113,14 +113,14 @@ impl Root {
     }
 
     fn get(&self) -> Option<&ImageRoot> {
-        self.found.get_or_init(|| self.find()).as_ref()
+        self.found.get_or_init(|| self.find(home_dir())).as_ref()
     }
 
     /// `None` where no directory can be said to be the project's: without a
     /// known home directory one could be taken for it that has all of
     /// somebody's files.
-    fn find(&self) -> Option<ImageRoot> {
-        let home = home_dir().filter(|home| home.is_absolute())?;
+    fn find(&self, home: Option<PathBuf>) -> Option<ImageRoot> {
+        let home = home.filter(|home| home.is_absolute())?;
         let (cwd, own) = (std::env::current_dir().ok()?, Path::new(&self.of));
         let place = cwd.join(place_of(own));
         if self.of == STDIN || place != cwd.join(own) {
@@ -507,7 +507,56 @@ impl Batch {
 
 #[cfg(test)]
 mod tests {
+    use pathlamp_draw::CellPixels;
+
+    use super::super::images::Frame;
     use super::*;
+
+    #[test]
+    fn without_a_known_home_directory_no_file_may_be_opened() {
+        let root = Root::new("src/draw.rs");
+        assert!(root.find(Some("/nowhere".into())).is_some());
+        assert!(root.find(None).is_none());
+        assert!(root.find(Some("nowhere".into())).is_none());
+    }
+
+    /// Decoding may take much of the memory there is. One that waits for its
+    /// turn does nothing when nobody wants it any more.
+    #[test]
+    fn a_picture_is_decoded_when_no_other_is() {
+        let dir = tempfile::tempdir().unwrap();
+        let (document, image) = (dir.path().join("a.md"), dir.path().join("a.jpg"));
+        std::fs::write(&document, "").unwrap();
+        let jpeg = include_bytes!("../../../pathlamp-draw/tests/images/colour.jpg");
+        std::fs::write(&image, jpeg).unwrap();
+        let shape = image_shape_in(&mut File::open(&image).unwrap());
+        let shape = shape.unwrap().unwrap();
+        let cell = CellPixels {
+            width: 10,
+            height: 20,
+        };
+        let room = Frame { cell, rows: 40 }.room(shape.size, 80);
+        let means = Means {
+            hold: None,
+            patience: PATIENCE,
+            wake: Arc::new(|| {}),
+        };
+        let mut readers = Readers::default();
+        let root = Arc::new(Root::new(document.to_str().unwrap()));
+        let files = vec![("a.jpg".into(), Wanted::Picture { shape, room })];
+        let batch = Arc::new(Batch::new(&root, files, 1, means, &mut readers));
+        let other = readers.decoding.lock().unwrap();
+        let (tell, told) = mpsc::channel();
+        let reader = Arc::clone(&batch);
+        let reader = thread::spawn(move || reader.read(&tell));
+        assert!(matches!(told.recv(), Ok(Told::Decodes)));
+        // Time enough for one that did not wait.
+        thread::sleep(Duration::from_millis(50));
+        drop(batch.claim());
+        drop(other);
+        reader.join().unwrap();
+        assert!(batch.found[0].get().unwrap().is_none());
+    }
 
     /// The tests run in the directory of the crate.
     #[test]

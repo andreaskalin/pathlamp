@@ -83,7 +83,7 @@ impl Room {
 impl Frame {
     /// The room of an image of `size` pixels where a picture has `cols`
     /// columns.
-    fn room(self, size: (u32, u32), cols: usize) -> Room {
+    pub(super) fn room(self, size: (u32, u32), cols: usize) -> Room {
         let cell = [self.cell.width, self.cell.height].map(|side| u32::from(side).max(1));
         let most = |cells: usize, cell: u32| {
             let cells = cells.clamp(1, usize::from(PictureSize::MOST));
@@ -687,18 +687,21 @@ mod tests {
 
     const FILE: &str = "a.png";
 
+    fn batch(images: &Images, readers: &mut Readers) -> Arc<Batch> {
+        let means = Means {
+            hold: None,
+            patience: Duration::from_secs(60),
+            wake: Arc::new(|| {}),
+        };
+        let files = vec![(FILE.into(), Wanted::Size)];
+        Arc::new(Batch::new(&images.root, files, 1, means, readers))
+    }
+
     /// The images of a document with one, and the job that is to read its size,
     /// of which nobody has started the thread.
     fn read_by_none() -> (Images, Arc<Batch>) {
         let mut images = Images::of("/nowhere/a.md", vec![("b1".into(), FILE)]);
-        let means = Means {
-            hold: None,
-            patience: Duration::ZERO,
-            wake: Arc::new(|| {}),
-        };
-        let files = vec![(FILE.into(), Wanted::Size)];
-        let batch = Batch::new(&images.root, files, 1, means, &mut Readers::default());
-        let batch = Arc::new(batch);
+        let batch = batch(&images, &mut Readers::default());
         images.running = Some(Running {
             number: 1,
             batch: batch.claim(),
@@ -714,6 +717,45 @@ mod tests {
         images.settle(|_| Some(State::Done));
         assert_eq!(images.names[FILE].known, Known::Nothing);
         assert!(images.late.is_empty());
+    }
+
+    /// The bitmaps of a long session would come to be many.
+    #[test]
+    fn a_file_that_no_name_leads_to_is_forgotten() {
+        let dir = tempfile::tempdir().unwrap();
+        let png = include_bytes!("../../../pathlamp-draw/tests/images/colour.jpg");
+        std::fs::write(dir.path().join(FILE), png).unwrap();
+        std::fs::write(dir.path().join("a.md"), "").unwrap();
+        let path = dir.path().join("a.md");
+        let path = path.to_str().unwrap();
+        let mut images = Images::of(path, vec![("b1".into(), FILE)]);
+        let batch = batch(&images, &mut Readers::default());
+        images.running = Some(Running {
+            number: 1,
+            batch: batch.claim(),
+        });
+        batch.attend();
+        images.settle(|_| Some(State::Done));
+        assert_eq!(images.files.len(), 1);
+        let mut now = Images::of(path, vec![("b1".into(), "other.png")]);
+        now.take_over(images, 0);
+        assert!(now.files.is_empty());
+    }
+
+    /// Where the files of a document may be is found out on its own disk, and
+    /// that may hang: then none of its files can be read, and those of others.
+    #[test]
+    fn a_document_whose_root_hangs_has_all_its_files_blocked() {
+        let images = Images::of("/nowhere/a.md", vec![("b1".into(), FILE)]);
+        let mut readers = Readers::default();
+        let batch = batch(&images, &mut readers);
+        assert!(!readers.hanging().of("/nowhere/a.md").has("b.png"));
+        batch.leave_behind(0);
+        assert!(readers.hanging().of("/nowhere/a.md").has("b.png"));
+        assert!(!readers.hanging().of("/nowhere/b.md").has(FILE));
+        assert!(readers.has_room());
+        batch.end();
+        assert!(!readers.hanging().of("/nowhere/a.md").has(FILE));
     }
 
     /// It ended when it was given up on, before the loop has turned.
