@@ -48,6 +48,6 @@ fn no_bitmap_is_made() {
 #[test]
 fn every_image_is_unsupported() {
     let png = include_bytes!("images/rgb.png");
-    let given = image_bitmap(png, 1, (80, 80));
+    let given = image_bitmap(png, 1, (80, 80), (10, 20));
     assert_eq!(given, Err(NotDrawn::Unsupported));
 }
