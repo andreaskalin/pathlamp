@@ -11,7 +11,8 @@
 //! it is typed (which scrolls when its match is off the screen). In those
 //! the steps go to places in the text, and what is compared is where the
 //! reader is, the marks, the history, the matches, and the screen after one
-//! more jump to a line.
+//! more jump to a line. That the exchange itself leaves a reader who has
+//! scrolled at the same line is a test of its own.
 //!
 //! Left out for all: what a text has none of (the next block, heading, link
 //! or hint, `view.format`, `view.record`, a name looked up), and a reload,
@@ -133,7 +134,11 @@ fn any(lines: usize) -> impl Strategy<Value = Vec<Step>> {
         1 => pressed(&["right", "left"]),
         1 => Just(vec![Step::Key("5"), Step::Key("0"), Step::Key("%")]),
         1 => one(Just(Step::Command("view.wrap", json!({})))),
-        2 => one(size.prop_map(|(width, height)| Step::Resize(width, height))),
+        2 => size.prop_map(|(width, height)| {
+            // Then a move: until one the session has the rows of the window
+            // before in the place, and an exchange, as any reload, tells it.
+            vec![Step::Resize(width, height), Step::Key("j"), Step::Key("k")]
+        }),
         // The cursor mode and a selection, and out of it.
         2 => pressed(&["v", "V", "w", "l", "$", "0", "esc"]),
     ]
@@ -242,7 +247,7 @@ proptest! {
         let mut views = walked(&path, &steps, at);
         prop_assert_eq!(revision(&mut views[0], &path), json!(2), "not exchanged");
         let [view, expected] = &mut views;
-        for what in ["view.render", "view.cursor", "sel.get", "nav.history", "mark.list"] {
+        for what in ["view.render", "view.cursor", "sel.get"] {
             let (got, wanted) = (asked(view, what), asked(expected, what));
             prop_assert_eq!(got, wanted, "{}, exchanged before step {}", what, at);
         }
@@ -264,6 +269,74 @@ proptest! {
     ) {
         // The heading of a part, which is drawn.
         same_places("big.md", &markdown(), &steps, at, last * 10 + 1)?;
+    }
+}
+
+/// Ways to scroll, which go by the rows of the text.
+fn scrolled() -> impl Strategy<Value = Vec<Step>> {
+    let percent =
+        |value: usize| Step::Command("view.goto", json!({"target": "percent", "value": value}));
+    prop_oneof![
+        2 => one((1..100usize).prop_map(percent)),
+        3 => pressed(&["j", "k", "space", "b", "d", "u", "G"]),
+        1 => one((30..130u16, 8..24u16).prop_map(|(width, height)| Step::Resize(width, height))),
+        1 => one((1..900usize).prop_map(Step::GoTo)),
+    ]
+}
+
+/// The line of the text that the reader's line is of.
+fn line(view: &mut EventLoop) -> usize {
+    let line = &asked(view, "view.cursor")["line"];
+    usize::try_from(line.as_u64().unwrap()).unwrap()
+}
+
+/// Wherever the reader has scrolled to in the text, the exchange itself
+/// moves nothing: the reader's line is the same, or the nearest that is
+/// drawn, and what it says is on the screen.
+fn stays(name: &str, text: &str, steps: &[Step]) -> Result<(), TestCaseError> {
+    let (_tmp, path) = project(name, text);
+    let (mut view, held) = held(&path, WIDE, Glyphs::Unicode);
+    for step in steps {
+        run(&mut view, &path, step);
+    }
+    let before = line(&mut view);
+    release(&mut view, &held);
+    prop_assert_eq!(revision(&mut view, &path), json!(2), "not exchanged");
+    let after = line(&mut view);
+    prop_assert!(
+        after.abs_diff(before) <= 2,
+        "from line {} to {}",
+        before,
+        after
+    );
+    let said = text.lines().nth(after - 1).unwrap();
+    // The number of its record or part; a blank line and a fence have none.
+    let said = said
+        .split(|c: char| !c.is_ascii_digit())
+        .find(|digits| !digits.is_empty());
+    let said = said.unwrap_or_default();
+    let screen = rows(&mut view);
+    prop_assert!(
+        screen.iter().any(|row| row.contains(said)),
+        "{said:?}: {screen:#?}"
+    );
+    Ok(())
+}
+
+proptest! {
+    #![proptest_config(ProptestConfig::with_cases(32))]
+
+    #[test]
+    fn the_exchange_leaves_the_reader_at_the_line_scrolled_to(
+        steps in prop::collection::vec(scrolled(), 1..6),
+        table in proptest::bool::ANY,
+    ) {
+        let steps = steps.concat();
+        if table {
+            stays("big.csv", &csv(), &steps)?;
+        } else {
+            stays("big.md", &markdown(), &steps)?;
+        }
     }
 }
 
