@@ -39,6 +39,10 @@ so that a red job means a new fault.
 * **Run 52343752663** (a18844ec, 2026-12-28): every Linux job (linux-musl too) and windows pass; macos-arm64 got no machine. The Intel Mac failed in two tests, both faults of the tests, mended in 38fd07d8:
   * `q_ends_the_viewer_and_the_pipe_of_a_command_that_never_ends`: no process of the command was left, so it had ended. Probably macOS' bash 3.2 writes what the failed `printf` left in its buffer into the next file, so that the file held more than the number that the test read. The test reads the last word now, and tells what the file held.
   * `an_ordinary_pattern_costs_at_most_about_twice_one_run_over_the_text`: `needle` took 1.4 times the reference in run 52162614827 and 2.8 times in this one, so it is noise and not another ratio on that machine. `thread_time` reads `/proc` and so measures the time passed on macOS. The two are now measured in turns, the fastest of seven each; the bound stays. If it fails once more, `thread_time` gets the thread's CPU time there.
+* **Run 52527951512** (b92b4ca6, 2026-12-29) and the daily run 52521615808 (0681ee11): the Intel Mac passes with the two tests mended; `macos-arm64` got a machine in the daily run (13,997 passed) and none in the other. What failed:
+  * The race of failed-formatting-started-again, in linux-musl and in linux-glibc of the daily run; mended in 5e62344a.
+  * `a_slow_terminal_takes_everything_at_its_pace` (`crates/pathlamp-ptytest/tests/harness.rs`, arm64 Mac): nearly all had been read when its 10 s were over; a pause of 5 ms takes longer there. **To do:** a limit of 60 s for this one.
+  * `an_answer_that_comes_after_the_index_shows_its_own_list` (`crates/pathlamp-core/tests/sym_calls.rs`, linux-no-tree-sitter): codegraph is held by the test until the index is made, and has 5 s (`TIMEOUT` in `commands/providers/codegraph.rs`); the runner took longer. **To do:** the test sets the limit, by a hook as the jobs have, and so do the others that hold codegraph.
 
 ## Acceptance criteria
 

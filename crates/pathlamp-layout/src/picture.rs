@@ -1,6 +1,7 @@
 //! The room of a picture: what a block with a picture in
-//! [`drawings`](crate::LayoutOptions::drawings) is laid out as, and a formula
-//! on lines of its own in a paragraph ([`crate::formula`]).
+//! [`drawings`](crate::LayoutOptions::drawings) is laid out as, and in a
+//! paragraph a formula on lines of its own ([`crate::formula`]) or an image on
+//! one ([`crate::image`]).
 //!
 //! As many rows as the picture has, each as wide as it and [`EDGES`], the
 //! blank column at each side. They are blanks, with what the containers put
@@ -9,13 +10,14 @@
 //! line from any other is its [`picture`](crate::Line::picture), not its text.
 //! The source of every row is all that the picture is of, its marks included, and the
 //! row's one unit maps to it, the blank columns too: no cell of a picture is
-//! from one character of the source. The first row of a formula that begins its
+//! from one character of the source. The first row of one that begins its
 //! paragraph has the source before it there as well, which its unit has not.
 
 use crate::builder::Builder;
+use crate::inline::IMAGE;
 use crate::map::Unit;
 use crate::{DrawnId, PictureSize, Run};
-use pathlamp_model::{Block, BlockKind};
+use pathlamp_model::{Block, BlockKind, Span, SpanKind};
 use pathlamp_text::Range as SourceRange;
 
 /// The blank columns beside a picture, one at each side.
@@ -39,16 +41,20 @@ pub(crate) fn lay_out(b: &mut Builder<'_>, block: &Block, size: PictureSize) {
     );
 }
 
-/// Lays the formula `of` in a paragraph, whose source is `source`, out as the
+/// Lays `of`, which is `span` in a paragraph, a formula or an image, out as the
 /// room of a picture of `size`. The source of its first row starts at `start`.
-pub(crate) fn lay_out_formula(
+pub(crate) fn lay_out_span(
     b: &mut Builder<'_>,
     of: &DrawnId,
-    source: SourceRange,
+    span: &Span,
     start: usize,
     size: PictureSize,
 ) {
-    rows(b, of, source, start, "math.block", size);
+    let class = match span.kind {
+        SpanKind::Math => "math.block",
+        _ => IMAGE,
+    };
+    rows(b, of, span.source, start, class, size);
 }
 
 fn rows(

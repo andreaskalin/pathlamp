@@ -314,7 +314,8 @@ pub(super) struct Formulas {
     is_full: bool,
 }
 
-/// The formulas that are on the screen, by their place in the document.
+/// The formulas, or the images, that are on the screen, by their place in the
+/// document.
 pub(super) struct Screen {
     on: HashSet<usize>,
     /// From the first of them to the last, or where they would be.
@@ -322,8 +323,31 @@ pub(super) struct Screen {
 }
 
 impl Screen {
-    /// How far the formula `nth` is from the screen; 0 when it is on it.
-    fn distance(&self, nth: usize) -> usize {
+    /// Where `on_screen` is among `places`, each beside what is there: a block,
+    /// with all that is in its text, and a place in that text, with what begins
+    /// there, if anything does.
+    pub(super) fn of<T>(places: &[(DrawnId, T)], on_screen: &[DrawnId]) -> Screen {
+        let ranges = on_screen.iter().map(|id| {
+            let last = DrawnId {
+                block: id.block.clone(),
+                span: id.span.or(Some(usize::MAX)),
+            };
+            let start = places.partition_point(|(of, _)| order(of, id).is_lt());
+            let there = |(of, _): &(DrawnId, T)| order(of, &last).is_le();
+            start..start + places[start..].partition_point(there)
+        });
+        let ranges: Vec<Range<usize>> = ranges.collect();
+        Screen {
+            on: ranges.iter().cloned().flatten().collect(),
+            range: Range {
+                start: ranges.iter().map(|range| range.start).min().unwrap_or(0),
+                end: ranges.iter().map(|range| range.end).max().unwrap_or(0),
+            },
+        }
+    }
+
+    /// How far the one `nth` is from the screen; 0 when it is on it.
+    pub(super) fn distance(&self, nth: usize) -> usize {
         if self.on.contains(&nth) {
             return 0;
         }
@@ -358,7 +382,7 @@ fn nearest<'a>(missing: &'a [Missing], screen: &Screen) -> impl Iterator<Item = 
 }
 
 /// How `a` and `b` follow each other in the document.
-fn order(a: &DrawnId, b: &DrawnId) -> Ordering {
+pub(super) fn order(a: &DrawnId, b: &DrawnId) -> Ordering {
     fn path(id: &DrawnId) -> impl Iterator<Item = usize> {
         let steps = id.block.trim_start_matches('b').split('.');
         steps.map(|step| step.parse().unwrap_or(0))
@@ -466,28 +490,9 @@ impl Formulas {
         pictures.map(Picture::bytes).sum()
     }
 
-    /// Where `on_screen` is among the formulas: a block, with all formulas in
-    /// its text, and a place in that text, which has the formula that begins
-    /// there, if one does.
+    /// Where `on_screen` is among the formulas.
     pub(super) fn screen(&self, on_screen: &[DrawnId]) -> Screen {
-        let ranges = on_screen.iter().map(|id| {
-            let last = DrawnId {
-                block: id.block.clone(),
-                span: id.span.or(Some(usize::MAX)),
-            };
-            let before = |(of, _): &(DrawnId, usize)| order(of, id).is_lt();
-            let start = self.places.partition_point(before);
-            let there = |(of, _): &(DrawnId, usize)| order(of, &last).is_le();
-            start..start + self.places[start..].partition_point(there)
-        });
-        let ranges: Vec<Range<usize>> = ranges.collect();
-        Screen {
-            on: ranges.iter().cloned().flatten().collect(),
-            range: Range {
-                start: ranges.iter().map(|range| range.start).min().unwrap_or(0),
-                end: ranges.iter().map(|range| range.end).max().unwrap_or(0),
-            },
-        }
+        Screen::of(&self.places, on_screen)
     }
 
     /// Whether the pictures, which are so many `bytes`, are over `limit`

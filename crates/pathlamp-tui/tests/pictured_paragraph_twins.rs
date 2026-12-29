@@ -127,19 +127,22 @@ fn take(v: &mut Viewer, step: &Step) {
     }
 }
 
+/// A viewer on [`text`], 60 by 16, with pictures.
+fn opened(lead: &str, above: usize) -> Viewer {
+    let setup = Setup {
+        size: Size {
+            width: 60,
+            height: 16,
+        },
+        pictures: Some(Pictures::of([(HIGH, (7, 4)), (LOW, (4, 2))])),
+        ..Setup::default()
+    };
+    viewer(&text(lead, above), setup)
+}
+
 /// Takes `steps` in both viewers, with `lead` and without.
 fn assert_same(lead: &str, above: usize, steps: &[Step]) -> Result<(), TestCaseError> {
-    let mut twins = [lead, ""].map(|lead| {
-        let setup = Setup {
-            size: Size {
-                width: 60,
-                height: 16,
-            },
-            pictures: Some(Pictures::of([(HIGH, (7, 4)), (LOW, (4, 2))])),
-            ..Setup::default()
-        };
-        viewer(&text(lead, above), setup)
-    });
+    let mut twins = [lead, ""].map(|lead| opened(lead, above));
     for (n, step) in steps.iter().enumerate() {
         let [with, without] = twins.each_mut().map(|v| {
             take(v, step);
@@ -156,6 +159,101 @@ fn the_screen_left_on_an_opened_formula_begins_with_its_first_row_again() {
     let find = json!({"pattern": "x", "mode": "regex"});
     let steps = [Step::Command("search.start", find), Step::Away(24)];
     assert_same("[a]: b\n", 0, &steps).unwrap();
+}
+
+/// A selection begun while a command searches, and the search then accepted,
+/// which takes the session to the match on the second line of the document
+/// with the definition and on its first without.
+#[test]
+fn a_search_accepted_while_selecting_marks_the_same_below_a_definition() {
+    let find = json!({"pattern": "x", "mode": "regex"});
+    let steps = [
+        Step::Command("search.start", find),
+        Step::Key("V"),
+        Step::Command("search.accept", json!({})),
+    ];
+    assert_same("[a]: b\n", 0, &steps).unwrap();
+}
+
+/// The cursor is on the second row of the first formula's room, and is there
+/// again, on the same row of the screen, when drawings are on again. Between
+/// the two the document is reloaded with its source shown, where the row
+/// begins with the definition, which is drawn nowhere.
+#[test]
+fn drawings_turned_on_again_after_a_reload_give_the_same_rows_below_a_definition() {
+    let draw = |on: bool| {
+        let params = json!({"name": "view.draw", "value": on});
+        Step::Command("config.set", params)
+    };
+    let steps = [Step::Key("j"), draw(false), Step::Reload(1), draw(true)];
+    assert_same("[a]: b\n", 0, &steps).unwrap();
+}
+
+/// The match the session is at is in a formula whose room begins above the
+/// screen or on it, and the cursor's row is one of that room: `v` leaves it on
+/// its row of the screen, as `V` and `sel.start` do.
+#[test]
+fn a_cursor_taken_up_after_a_scroll_is_on_the_screen() {
+    let find = json!({"pattern": "x", "mode": "regex"});
+    let start = json!({"mode": "char"});
+    for lead in ["[a]: b\n", ""] {
+        for count in [5, 7] {
+            for take_up in [
+                Step::Key("v"),
+                Step::Key("V"),
+                Step::Command("sel.start", start.clone()),
+            ] {
+                let scroll = json!({"unit": "line", "count": count});
+                let steps = [
+                    Step::Command("search.start", find.clone()),
+                    Step::Command("view.scroll", scroll),
+                    take_up.clone(),
+                ];
+                let mut v = opened(lead, 0);
+                take(&mut v, &steps[0]);
+                take(&mut v, &steps[1]);
+                settle(&mut v.view);
+                let before = screen_row(&mut v.view);
+                take(&mut v, &steps[2]);
+                settle(&mut v.view);
+                assert_eq!(screen_row(&mut v.view), before, "{count} {take_up:?}");
+                assert_same(lead, 0, &steps).unwrap();
+            }
+        }
+    }
+}
+
+/// A row that shows two formulas and begins with the definition is that of the
+/// first, also where drawings were off for a reload.
+#[test]
+fn a_row_of_two_formulas_is_the_first_ones_again() {
+    let mut twins = ["[a]: b\n", ""].map(|lead| {
+        let formulas = format!("{lead}$${HIGH}$$\nbelow\n$${LOW}$$\n\n");
+        let text = format!("{formulas}{}", paragraphs(0..20));
+        let setup = Setup {
+            size: Size {
+                width: 60,
+                height: 16,
+            },
+            pictures: Some(Pictures::of([(HIGH, (7, 4)), (LOW, (4, 2))])),
+            ..Setup::default()
+        };
+        viewer(&text, setup)
+    });
+    let [with, without] = twins.each_mut().map(|v| {
+        let off = json!({"name": "view.draw", "value": false});
+        let on = json!({"name": "view.draw", "value": true});
+        take(v, &Step::Key("j"));
+        settle(&mut v.view);
+        let row = screen_row(&mut v.view);
+        take(v, &Step::Command("config.set", off));
+        take(v, &Step::Reload(1));
+        take(v, &Step::Command("config.set", on));
+        settle(&mut v.view);
+        assert_eq!(screen_row(&mut v.view), row, "the row it was on");
+        seen(v)
+    });
+    assert_eq!(with, without);
 }
 
 proptest! {

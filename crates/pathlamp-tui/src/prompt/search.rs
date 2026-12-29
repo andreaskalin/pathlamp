@@ -120,12 +120,19 @@ fn start(ctx: &mut Context<'_, PromptState>, backward: bool, restart: bool) -> R
         // What the session knows is left as it is, for Escape: a location
         // with no view shows its text when it is gone back to.
         if let Some((told, known)) = place {
+            // A column cursor that has not moved is where the session is, or
+            // where the session's place put it: beside a match that is drawn
+            // nowhere (in a link's address, a blank line without a row). The
+            // session stays there, so the new search begins at the last match,
+            // as `n` goes on from it and as in vim.
             let params = match told.offset {
-                _ if moved || !known => told.params(),
-                Some(offset) => json!({ "offset": offset }),
-                None => json!({ "line": told.line }),
+                _ if moved || !known => Some(told.params()),
+                Some(_) => None,
+                None => Some(json!({ "line": told.line })),
             };
-            ctx.dispatch("nav.update", params)?;
+            if let Some(params) = params {
+                ctx.dispatch("nav.update", params)?;
+            }
         }
     }
     let direction = if backward { "backward" } else { "forward" };
@@ -195,9 +202,6 @@ pub(super) fn accept(ctx: &mut Context<'_, PromptState>, line: &str) -> Result<A
             Err(error) => return Err(refused(ctx, error)),
         }
         ctx.state_mut().accept(line);
-        if kind == PromptKind::Search {
-            ctx.state_mut().searched = true;
-        }
     } else if kind == PromptKind::Search {
         repeat(ctx)?;
     }
@@ -235,15 +239,11 @@ fn repeat(ctx: &mut Context<'_, PromptState>) -> Result<(), Error> {
     let view = ctx.other_state::<ViewState>();
     let from = view.and_then(|view| view.search_took_at(number?));
     match repeat_search(ctx.registry_mut(), backward, from) {
-        Ok(()) => {
-            ctx.state_mut().searched = true;
-            Ok(())
-        }
-        Err(error) if is_put_back(&error) => Err(error),
-        Err(error) => {
+        Err(error) if !is_put_back(&error) => {
             close(ctx);
             Err(refused(ctx, error))
         }
+        done => done,
     }
 }
 

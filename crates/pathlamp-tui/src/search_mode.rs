@@ -6,8 +6,8 @@
 //! `search.prev` and cancelling put the location somewhere without a
 //! history entry, where a followed link, `nav.back`, a mark and `nav.goto`
 //! push or step one. Accepting a search is the one search that pushes an
-//! entry (the place the search began at, and the match); the prompt says
-//! it was a search ([`crate::prompt::take_searched`]).
+//! entry (the place the search began at, and the match); the session says
+//! it was a search (`Session::search_accepted`), however it was accepted.
 //!
 //! **The place a search began at** ([`Origin`]) is the one the view showed
 //! then, and there is one rule for it, with the cursor mode on or off,
@@ -246,7 +246,7 @@ fn numbers(list: &Value) -> (u64, usize) {
 pub(crate) fn classify(session: &mut Session) -> Option<Searched> {
     let list = session.dispatch("nav.history", json!({})).ok();
     let now = list.as_ref().map(numbers);
-    let searched = crate::prompt::take_searched(session);
+    let searched = session.search_accepted();
     let typing = crate::prompt::is_searching(session);
     let live = session.search_number();
     let returned = session.search_returned();
@@ -629,7 +629,14 @@ impl ViewState {
         let rows = self.active_rows().ok()?;
         let shown = self.active_mut();
         let character = shown.position()?.offset;
-        let character = character.filter(|_| !shown.is_drawn(shown.cursor));
+        // Nor is the cursor on a start that is drawn nowhere (a comma of a CSV
+        // file, a blank line without a row): it stands beside it.
+        let map = &shown.layout.map;
+        let drawn = map
+            .to_cell(start.offset)
+            .and_then(|cell| map.to_source(cell));
+        let beside = line == start.line && drawn != Some(start.offset);
+        let character = character.filter(|_| !beside && !shown.is_drawn(shown.cursor));
         let offset = character.unwrap_or(start.offset);
         let here = (line, offset) == (start.line, start.offset);
         if shown.path.as_deref() != Some(path) || (shown.revision() == revision && !here) {

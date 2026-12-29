@@ -141,9 +141,6 @@ pub struct PromptState {
     applied: bool,
     /// Whether the `pick` context is on it, above `prompt`.
     applied_pick: bool,
-    /// Whether a search was accepted and the view has not caught up
-    /// with its jump yet ([`crate::search_mode`]).
-    searched: bool,
     /// What the line last run asked, when its answer was not complete
     /// ([`crate::indexing`]).
     asked: Option<Noted>,
@@ -1102,13 +1099,6 @@ pub(crate) fn take_asked(session: &mut Session) -> Option<Noted> {
 /// The job that the line `prompt.accept` last ran has started.
 pub(crate) fn take_started(session: &mut Session) -> Option<String> {
     session.state_mut::<PromptState>()?.started.take()
-}
-
-/// Whether a search was accepted since this was last asked.
-pub(crate) fn take_searched(session: &mut Session) -> bool {
-    session
-        .state_mut::<PromptState>()
-        .is_some_and(|prompt| std::mem::take(&mut prompt.searched))
 }
 
 /// Puts the `prompt` context on top of the key stack while a prompt is

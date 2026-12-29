@@ -1,14 +1,12 @@
 # Notes of milestone 6: diagrams, mathematics and images
 
-## Where the work is (2026-12-28, 18:30 UTC, before the machine was shut down)
+## Where the work is
 
 Written so that a fresh session can go on from here.
 
-**Who.** Three sessions: "Pathlamp session orchestration" (questions for Andreas,
-gives out the build turn for now), the one of release 5 (`HANDOFF.md`, the
-journal, security mends), and this one,
-0.4. **Nobody pushes `main` or a branch** until the orchestrating session says so;
-merging into local `main` goes on. Andreas travels: demos are collected for him.
+**Who.** Two sessions work: the one of release 5 ("Crates.io publish rate limits": `HANDOFF.md`, the
+journal, security mends; it alone pushes `main`), and this one, 0.4. "Pathlamp session orchestration" has stepped back until the
+next release: questions go to Andreas directly. The two tell each other when a `ci` begins and ends.
 
 **Done and on `main`:** drawing-study, diagram-text-crate, picture-capability,
 picture-output (not called by the viewer yet), mermaid-diagrams,
@@ -61,16 +59,16 @@ Asked of Andreas in the demo (`untracked/demos-pictures-2026-12-28.md`, section 
 
 **Merged 2026-12-28, 18:14 UTC (4cea5b6f): long-paragraph-few-layouts and screen-full-of-pictures**, with formatting-word-on-the-status-line of release 5 (`ci` 14,071 passed; three stress rounds on one CPU, 415 tests a round, passed). The reviews' probes: `untracked/review-probes-long`, `untracked/review-probes-screen`.
 
-**Nothing is in work** and no worktree of this session has anything that is not on `main`. `../pathlamp-wt/red` is this session's worktree for red checks.
+**Where it is, 2026-12-29, 16:50 UTC** (the machine is shut down at 20:00 UTC that day). `../pathlamp-wt/red` is this session's worktree for red checks.
 **To begin with:**
 * **Merged 2026-12-29: which-image-may-open** (e5f816af). The review's probes: `untracked/review-probes-which-image`.
 * **Merged 2026-12-29: image-without-a-picture and image-bitmap** (4bfeb476). The probes: `untracked/review-probes-image-text`, `untracked/review-probes-image-bitmap`.
+* **Merged 2026-12-29: images-in-the-core, search-in-a-selection-below-a-definition, drawings-on-again-after-a-reload and cursor-taken-up-is-on-the-screen** (ab7508096; `ci --affected` 14,324 passed). The probes: `untracked/review-probes-image-core`, `untracked/review-probes-search-marks`. No release before images-in-the-terminal is done: docs/configuration.md says already what it shows.
+* **In work: images-in-the-terminal**, branch and worktree `image-view`. The tests are done (up to 5a2c87e72). `red` is proven for ten commits; left are 8d197c208, 309c7f739 and 60a155042 (`red.sh image-view-2 …`, with 100 GB free). An implementer (opus) began 2026-12-29, 17:15 UTC, with `untracked/briefs/images-in-the-terminal-impl.md`; what it has is on the branch, unfinished parts as `wip:`. **Then** a review by a fresh agent, stress before the merge, a look in kitty and zellij, a demo section, and `target/release/pathlamp` built anew.
+* **After it:** changed-image-drawn-again (3 points, sonnet), then the mutants of the milestone.
 * The weekly stress run may run in the afternoon (told by the release 5 session, 2026-12-29); it plans one for 2026-12-30 after noon and writes before and after. No stress, soak or mutation run beside it.
-* search-in-a-selection-below-a-definition: branch and worktree `search-marks`, brief `untracked/briefs/search-marks-impl.md`.
-* images-in-the-core: branch and worktree `image-core`, brief `untracked/briefs/images-in-the-core-impl.md`; then a review with an eye on threads.
-* Then image-bitmap, images-in-the-core, images-in-the-terminal, changed-image-drawn-again; and search-in-a-selection-below-a-definition (its seed: `untracked/seeds`).
 * The demo (`untracked/demos-pictures-2026-12-28.md`) has section 8 on both stories, tried in kitty and zellij. Sections 5 and 7 have not been tried in zellij. The script: `untracked/milestone-6-scripts/demo-speed.sh`.
-* Scripts: `untracked/milestone-6-scripts` (`red.sh`, `pl-orch-ci.sh`, `stress.sh`; the README there says how).
+* Scripts: `untracked/milestone-6-scripts` (`red.sh`, `ci-affected.sh`, `pl-orch-ci.sh`, `stress.sh`; the README there says how).
 
 **Questions for Andreas**, with the default taken; nothing waits for them:
 * The questions in the demo (`untracked/demos-pictures-2026-12-28.md`, section 6). Defaults: raised formulas yes, tiny limits of sums kept, a lone `x` up to 5 % smaller yes, the underline of a selected one is good enough, an underline for a formula in a link yes. None is built yet.

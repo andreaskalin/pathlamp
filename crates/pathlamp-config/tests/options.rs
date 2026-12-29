@@ -200,6 +200,23 @@ fn view_draw_says_that_it_is_for_diagrams_and_formulas() {
     );
 }
 
+/// The switch of the image files alone: `view.draw` turns them off too.
+#[test]
+fn view_images_is_a_described_boolean_on_by_default() {
+    let mut options = Options::builtin();
+    let listed = options.list();
+    let info = listed.iter().find(|option| option.name == "view.images");
+    let info = info.expect("view.images is listed");
+    assert_eq!(info.default, json!(true));
+    for said in ["image files", "`view.draw`", "no image file is looked at"] {
+        assert!(info.description.contains(said), "{}", info.description);
+    }
+    assert!(options.set("view.images", json!("no")).is_err());
+    assert!(!options.toggle("view.images").unwrap());
+    assert_eq!(options.get("view.images").unwrap(), &json!(false));
+    assert_eq!(options.get("view.draw").unwrap(), &json!(true));
+}
+
 #[test]
 fn copy_on_select_is_a_described_boolean_that_starts_off() {
     let options = Options::builtin();

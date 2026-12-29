@@ -24,7 +24,7 @@ pub fn special(metadata: &Metadata) -> Option<Special> {
 }
 
 /// What tells a file from every other, by whatever path it is found.
-#[derive(Clone, PartialEq, Eq, Debug)]
+#[derive(Clone, PartialEq, Eq, Hash, Debug)]
 pub struct Identity {
     device: u64,
     inode: u64,
@@ -38,6 +38,13 @@ pub struct Identity {
 /// Windows.
 pub fn identity_at(path: impl AsRef<Path>) -> Option<Identity> {
     imp::identity_at(path.as_ref())
+}
+
+/// The identity of the open file that `metadata` was asked of, to be compared
+/// with others from here alone: the time of birth is not known by it with every
+/// C library. `None` where [`identity_at`] gives none.
+pub fn identity_of(metadata: &Metadata) -> Option<Identity> {
+    imp::of_metadata(metadata)
 }
 
 /// The identity of what standard input is, without a read of it; `None`
@@ -122,6 +129,10 @@ mod imp {
     }
 
     pub fn stdin_identity() -> Option<Identity> {
+        None
+    }
+
+    pub fn of_metadata(_metadata: &Metadata) -> Option<Identity> {
         None
     }
 }

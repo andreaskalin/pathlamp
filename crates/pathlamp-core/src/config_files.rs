@@ -221,6 +221,13 @@ impl ConfigLoad {
             .unwrap_or(true)
     }
 
+    /// Whether image files are shown: `view.images`, and `view.draw`, which
+    /// turns off all that is drawn.
+    pub(crate) fn shows_images(&self) -> bool {
+        let shows = self.options.get("view.images").ok();
+        self.draws_diagrams() && shows.and_then(|value| value.as_bool()).unwrap_or(true)
+    }
+
     /// Reads every file again. What `config.set` changed is kept; a file
     /// that is broken now contributes only what is valid in it.
     pub fn reload(&mut self) {

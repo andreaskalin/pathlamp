@@ -71,7 +71,7 @@ pub(crate) use doc::{
     publish_entered,
 };
 pub use editor::EditorEnv;
-pub(crate) use fs::fallback_root;
+pub(crate) use fs::{fallback_root, home_dir};
 pub use git::GitLimits;
 pub(crate) use git::set_limits as set_git_limits;
 pub(crate) use git_marks::{hold as hold_git_marks, marked_kind, sync as sync_marks};

@@ -9,6 +9,7 @@ use pathlamp_model::{Document, DocumentKind};
 use super::open::Open;
 use super::{hooks, keys, open_with, send, user};
 use crate::config_files::{ConfigIssue, ConfigLoad};
+use crate::draw::Drawings;
 use crate::highlight::Highlights;
 use crate::index::Indexing;
 use crate::jobs::Jobs;
@@ -149,6 +150,21 @@ fn release_woven_when_off(ctx: &mut Context<'_, ConfigLoad>) {
     }
 }
 
+/// Stops the reads of image files when the options `view.images` and
+/// `view.draw` let none be shown any more.
+fn stop_images_when_off(ctx: &mut Context<'_, ConfigLoad>) {
+    if ctx.state_mut().shows_images() {
+        return;
+    }
+    let drawings = ctx.other_state::<Drawings>();
+    let stopped = drawings.map_or_else(Vec::new, Drawings::turn_images_off);
+    if let Some(jobs) = ctx.other_state::<Jobs>() {
+        for number in stopped {
+            jobs.cancel(number);
+        }
+    }
+}
+
 /// The same after a reload. When the files are not those that were in
 /// effect, the jobs that began under the old rules are cancelled, and
 /// the highlighting of each open `source` document that had a job is
@@ -235,6 +251,7 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             ctx.state_mut().options.set(&p.name, p.value)?;
             keys::follow_profile_option(ctx);
             release_woven_when_off(ctx);
+            stop_images_when_off(ctx);
             Ok::<Empty, Error>(Empty {})
         },
     )?;
@@ -250,6 +267,7 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
         |ctx: &mut Context<'_, ConfigLoad>, p: NameParams| {
             let value = ctx.state_mut().options.toggle(&p.name)?;
             release_woven_when_off(ctx);
+            stop_images_when_off(ctx);
             Ok::<_, Error>(value)
         },
     )?;
@@ -333,6 +351,7 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
         |ctx: &mut Context<'_, ConfigLoad>, _: NoParams| {
             ctx.state_mut().reload();
             release_woven_when_off(ctx);
+            stop_images_when_off(ctx);
             user::reload(ctx);
             hooks::reload(ctx);
             open_with::reload(ctx);
