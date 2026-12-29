@@ -12,6 +12,9 @@ were open then and are done now: the plan's checkboxes and
 
 ## Sessions
 
+**2026-12-29, before noon. What a Mac said, and a click that counts rows.** GitHub's musl job is green. The Intel Mac's two failures were faults of the tests: a command that seemed to stand still had ended, and a cost was measured with other programs' time in it. click-in-a-changed-listing-with-wrapped-names is merged, the first
+story by P129's new way of working from its implementer on. large-file-parsed-beside-the-loop is settled, and its tests are being written.
+
 **2026-12-28, evening. What scrolls less and copies less.** new-pipe-known-under-musl, kept-lines-are-moved and pane-click-keeps-its-listing are merged in one `ci`, and `main` is pushed. A slide of a wide table takes a third of its time. large-file-parsed-beside-the-loop is designed and split in four;
 the test writer of the smallest, a word on the status line, found that a formatting job that fails is started again for ever. Both were mended and merged two hours later, in the `ci` of the 0.4 session. Andreas shut the machine down at 19:00 UTC.
 

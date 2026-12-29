@@ -16,7 +16,7 @@ unmerged (windows-file-links waits for Andreas, P115).
 * Every probe and test gets a HOME and XDG folders of its own.
 
 **The security stories stay with the orchestrating session** ("Pathlamp session orchestration"); the 0.3 session is back since 08:20
-UTC and has the rest of release 5. Last full `ci`: 269ea3a58, 12-28, 17:59 UTC (the 0.4 session, with our story in it).
+UTC and has the rest of release 5. Last full `ci`: 0071fee2a, 12-29, 14,126 passed.
 
 **Two sessions work here.** The other one has 0.4; its state is in
 `plan/markdown/milestone-6-diagrams-maths-images/notes.md` (its name may change: see `ListAgents`):
@@ -47,9 +47,7 @@ history, `main` merged in, `red` and `ci --affected`, merge, "Verified" paragrap
 * **In progress, worktrees in `../pathlamp-wt/`:**
   * Merged 12-28 (1fb949497, `ci` 13,976 passed) and pushed: new-pipe-known-under-musl, kept-lines-are-moved, pane-click-keeps-its-listing. All merges of 12-28 are reviewed.
   * Merged 12-28 (4cea5b6f, `ci` 14,071 passed): formatting-word-on-the-status-line, with formula-speed of the 0.4 session.
-  * `wrapped-listing` (branch `rel5-wrapped-listing`, click-in-a-changed-listing-with-wrapped-names): the implementer (sonnet); then a short review, and the full `ci` together with `mac-tests`, merge, push `main`, GitHub's run.
-  * `mac-tests` (branch `rel5-mac-tests`, 38fd07d8): two tests that failed on the Intel Mac, mended; waits for that `ci`.
-  * `large-file` (branch `rel5-large-file`, large-file-parsed-beside-the-loop): settled 12-29, the contract is on the branch; the test writer (opus). To be merged together with large-file-answers-a-script.
+  * `large-file` (branch `rel5-large-file`, large-file-parsed-beside-the-loop): settled 12-29, the contract is on the branch; tests written and approved, red checks run in `red-a`; the implementer (opus). To be merged together with large-file-answers-a-script.
   * github-run-is-green: run 52343752663 (12-28) passed but for two tests on the Intel Mac, both faults of the tests; `macos-arm64` got no machine. A new run after the next push.
   * A mutation test of pathlamp-term, stopped now, in `mutants`: `untracked/mutants-2026-12-27-term/run.sh`, 14 parts, `progress.txt`; make a file
     `stop` there before a `ci` or a series of `red`, wait for the part to end, and start it again after.
@@ -65,6 +63,7 @@ history, `main` merged in, `red` and `ci --affected`, merge, "Verified" paragrap
   stdin-pipe-test-macos (one on an arm64 Mac).
 * **For Andreas to try:** `untracked/demos-2026-12-26.md`, ten minutes. When it suits: codegraph on
   Windows (question 15 of code 3's notes).
+* **`main` is tested (0071fee2a) and not pushed since 0681ee114:** P129 in `docs/decisions.md` (commit bbc9a0629) says what the agents cost, which a push makes public for good. Asked 12-29.
 * **Questions for Andreas:** may the weekly stress run (due 12-30, some hours of load) run by day while they are at the machine? Asked 12-29; tell the 0.4 session the answer. Answered 12-28: P128, a large file is shown as plain text while it is parsed, with `reading…` on the status line.
 * **Waiting for Andreas ("later"):** release 5's record-view-scroll and the try in Ptyxis; all of
   release 4 (release-builds, release-pipeline, packages, user-guide-install); term 6's windows-file-links.

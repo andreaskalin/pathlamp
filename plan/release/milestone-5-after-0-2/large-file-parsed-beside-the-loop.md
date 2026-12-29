@@ -40,6 +40,13 @@ so that I can go back at once.
   * **A failure:** the job ends without a document. `complete: false` is gone and the kind stays `text`; the message line has the job's error. Not tried again before the next reload or opening after a close.
   * **A cancel** (`job.cancel`) is as a failure, without a message.
   * **Tests** hold the job by a hook, `Session::hold_reading`, as `hold_formatting` does; no test depends on the machine's speed but the one budget test: with the job held, `doc.open` of 10 MB of CSV returns within 6 times what reading the file and making a `TextStore` of it takes.
+* **Tests written 2026-12-29** (branch `rel5-large-file`, 881dfbf5 to 79245948: 88 red, 12 guards; a rough implementation, not kept, met them all). **Settled with them (orchestrator):**
+  * A selection stays at its offsets over the exchange, for the text is the same; over any other new revision it ends as today.
+  * An accepted search keeps stepping; `search.matches` is empty after the exchange as after a reload today.
+  * `view.format` and `=` while the file is read: the choice is kept for the document that comes, as P122 keeps it, and the answer has `formatted` false, `reason` `pending` and `job`, the job that reads. Without a test yet: the implementer writes it first.
+  * After a failure or a cancel, `doc.open` without a close keeps the text; `doc.reload` parses at once.
+  * The turn that takes the parsed document in is on the loop: with 24 MiB of JSON it took 1.7 s in a debug build of the rough code. It is measured by its parts for 10 MB in a release build; what need not be done there (the comparison of a text with itself, the end of the old document) is not done or goes to the worker. Aim: some frames.
+  * Tests of others that open a large file and mean the parsed one wait for the job `doc.read` first (30 unit tests in `window_tests` and 13 programs of pathlamp-tui); nothing they assert is weakened.
 * **To measure at the adjustment:** the plan of a JSON Lines file is made on the main loop at any size (`crates/pathlamp-core/src/format.rs`; some 30 ms for each MiB in a debug build). If that is over a frame for 10 MB in a release build, it goes to the same job.
 
 ## Acceptance criteria
