@@ -56,6 +56,7 @@ use crate::highlight::{Highlights, symbol_source};
 use crate::index::Indexing;
 use crate::jobs::{Handle, Jobs, State, id, number};
 use crate::links::Known;
+use crate::reading;
 use crate::symbols::{Definition, Outline, Source};
 
 mod calls;
@@ -84,6 +85,9 @@ pub(super) enum Data {
 
 /// What an outline was asked of.
 pub(super) enum Asked {
+    /// An open document that is the text of a large file, which a job parses:
+    /// its outline is not known yet, and none is made of the text.
+    Unparsed,
     /// A `source` document, open or not: its outline.
     Source(Outline),
     /// A JSON, JSON Lines or XML document: its outline is its keys or
@@ -110,6 +114,14 @@ pub(super) fn asked(context: &mut Context<'_, Open>, path: Option<&str>) -> Resu
         None => Some(current(open)?),
         Some(path) => open_document(open, path),
     };
+    let named = named.cloned();
+    if let Some(document) = &named
+        && reading::job(context.registry_mut(), &document.path).is_some()
+    {
+        return Ok(Asked::Unparsed);
+    }
+    let named = named.as_ref();
+    let open = context.state_mut();
     if let Some(document) = named
         && let Some(kind) = data_kind(document)
     {
@@ -1615,10 +1627,13 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              carries the result. Asking starts the job when none is \
              running for the revision, once for a document and revision, \
              and cancels one that still works on the text before a \
-             reload. A file that is not open is extracted at once.",
+             reload. While a large file is still being parsed (see \
+             `doc.open`) `complete` is false and no job is started. A file \
+             that is not open is extracted at once.",
         ),
         |context: &mut Context<'_, Open>, p: OutlineParams| {
             Ok(match asked(context, p.path.as_deref())? {
+                Asked::Unparsed => Outline::pending(Source::None),
                 Asked::Source(outline) => outline,
                 Asked::Other(_) | Asked::Data(_) => Outline::complete(&[], Source::None),
             })

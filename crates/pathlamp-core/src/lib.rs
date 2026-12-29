@@ -19,6 +19,7 @@ mod in_turns;
 mod index;
 pub mod jobs;
 mod links;
+mod reading;
 pub mod runtime;
 mod searcher;
 mod session;

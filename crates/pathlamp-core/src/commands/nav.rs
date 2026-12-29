@@ -16,12 +16,13 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use super::doc::{
-    STDIN, as_markdown, current_with_links, load_noted, load_typed, long_line_threshold,
-    opens_by_name, parse_file, refuse_special, special_file, stored_links,
+    Loaded, STDIN, as_markdown, current_with_links, load_noted, load_opened, load_typed,
+    long_line_threshold, opens_by_name, parse_file, refuse_special, special_file, stored_links,
 };
 use super::fs::{project_root, resolve_path, resolve_target, resolve_written};
 use super::open::{Open, Resolution, Written};
 use super::search::{Entry, flat, results_document};
+use crate::reading;
 use crate::stream::leads_to_pipe;
 
 #[derive(Deserialize, JsonSchema)]
@@ -197,7 +198,8 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              beyond what has arrived is error -32602 \
              `nav.invalid_position`. A pipe is opened so too. The path of an open document that is \
              no file (a results list, the help, what a git command made) \
-             is that document, as to `doc.open`. Returns the location.",
+             is that document, as to `doc.open`. A large file is parsed by a \
+             job there too. Returns the location.",
         ),
         |context: &mut Context<'_, Open>, p: GotoParams| {
             let threshold = long_line_threshold(context);
@@ -207,9 +209,13 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             } else {
                 resolve_path(open, &p.path).to_string_lossy().into_owned()
             };
-            let document = load_typed(open, threshold, &path)?;
+            let Loaded { document, unparsed } = load_opened(open, threshold, &path)?;
             let pos = position(&document.text, p.offset, p.line, p.col)?.unwrap_or(START);
-            Ok::<Location, Error>(open.jump(document, pos).clone())
+            let location = open.jump(document, pos).clone();
+            if unparsed {
+                reading::start(context.registry_mut(), &location.path, threshold);
+            }
+            Ok::<Location, Error>(location)
         },
     )?;
     registry.register_with_context(

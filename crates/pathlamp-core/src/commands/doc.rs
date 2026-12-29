@@ -36,6 +36,7 @@ use crate::format::{Formats, INLINE_BYTES};
 use crate::highlight::{Highlights, symbol_source};
 use crate::jobs::{Handle, Jobs, State};
 use crate::links::{self, Known, Links};
+use crate::reading::{self, Readings};
 use crate::stream::{Taken, leads_to_pipe, names_stdin};
 use crate::symbols::Outline;
 use crate::watch::Watch;
@@ -78,6 +79,14 @@ pub(super) struct DocInfo {
     /// then `text`; absent for any other.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     parse_failed: bool,
+    /// False while the document is the plain text of a large file that the
+    /// job `job` parses, and, in `doc.info` of standard input and a pipe,
+    /// until the stream has ended (then true); absent for any other.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    complete: Option<bool>,
+    /// The job that parses the file, while it runs.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    job: Option<String>,
 }
 
 impl DocInfo {
@@ -88,7 +97,28 @@ impl DocInfo {
             revision: document.revision,
             blocks: document.blocks.len(),
             parse_failed: document.parse_failed,
+            complete: None,
+            job: None,
         }
+    }
+
+    /// [`DocInfo::of`] a document that is open in `registry`, with the job
+    /// that parses it.
+    pub(super) fn of_open(registry: &Registry, document: &Document) -> Self {
+        let job = reading::job(registry, &document.path).map(str::to_owned);
+        DocInfo {
+            complete: job.is_some().then_some(false),
+            job,
+            ..DocInfo::of(document)
+        }
+    }
+
+    /// Of every open document, the most recently opened last.
+    pub(super) fn of_all(registry: &Registry) -> Vec<Self> {
+        let open = registry.state::<Open>().into_iter();
+        open.flat_map(Open::documents)
+            .map(|document| DocInfo::of_open(registry, document))
+            .collect()
     }
 }
 
@@ -143,7 +173,8 @@ struct OutlineResult {
     /// `source` document, its definitions.
     headings: Vec<OutlineHeading>,
     /// False while an open `source` document's symbols are still being
-    /// extracted: `headings` is empty until they are.
+    /// extracted, or a large file is still being parsed: `headings` is
+    /// empty until they are.
     complete: bool,
 }
 
@@ -286,6 +317,7 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
     registry.insert_state(Highlights::new(bus.clone()))?;
     registry.insert_state(Links::default())?;
     registry.insert_state(Formats::default())?;
+    registry.insert_state(Readings::default())?;
     registry.insert_state(Drawings::default())?;
     registry.insert_state(DataOutlines::new(bus.clone()))?;
     registry.insert_state(Watch::default())?;
@@ -416,7 +448,9 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              for the revision, or, while one runs for the text before a \
              reload, when that one has ended: until it is collected the \
              result has the written links and `complete` false, and \
-             `doc.finished` says when it is done. Otherwise (a `path`, a \
+             `doc.finished` says when it is done. While a large file is still \
+             being parsed (see `doc.open`) there are none, and `complete` is \
+             false. Otherwise (a `path`, a \
              session with no loop, the option `nav.implicit_links` off) \
              `complete` is true at once. A job looks again, once, when the session's \
              index of the project is there or another. With `check`, each link also has \
@@ -482,10 +516,18 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              `complete` is false, with no headings, while an open source \
              document's symbols, or a large data document's keys or \
              elements, are still being extracted; `sym.upgraded` says when \
-             they are. Asking starts that, as `sym.outline` does.",
+             they are. Asking starts that, as `sym.outline` does. So it is \
+             while a large file is still being parsed (see `doc.open`), of \
+             any kind, until `doc.reloaded`.",
         ),
         |context: &mut Context<'_, Open>, p: OutlineParams| {
             let document = match asked(context, p.path.as_deref())? {
+                Asked::Unparsed => {
+                    return Ok(OutlineResult {
+                        complete: false,
+                        ..no_headings()
+                    });
+                }
                 Asked::Source(outline) => return Ok(definitions_as_headings(outline)),
                 Asked::Data(data) => return data_headings(context, data),
                 Asked::Other(Some(document)) if document.kind == DocumentKind::Markdown => document,
@@ -603,7 +645,13 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              is not watched and takes no bookmark. A socket and a device are \
              1003 `doc.unreadable`. A \
              directory opens as a `directory` document, as `dir.open` \
-             makes it. Publishes `doc.opened` with the path.",
+             makes it. In a session with a change poster a file of more than \
+             256 KiB that is not plain text opens at once as a `text` \
+             document, with `complete` false and `job`, the job `doc.read` \
+             that parses it; when that is done the parsed document takes its \
+             place, one revision higher, and `doc.reloaded` is published. A \
+             job that fails or is cancelled leaves the text. \
+             Publishes `doc.opened` with the path.",
         ),
         {
             let bus = bus.clone();
@@ -614,11 +662,15 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
                     let document = super::dir::open_path(open, &bus, &p.path)?;
                     return Ok(DocInfo::of(&document));
                 }
-                let document = load_typed(open, threshold, &p.path)?;
-                let info = DocInfo::of(open.open(document));
+                let Loaded { document, unparsed } = load_opened(open, threshold, &p.path)?;
+                let document = Arc::clone(open.open(document));
                 open.take_entered();
-                bus.publish("doc.opened", json!({"path": info.path}));
-                Ok(info)
+                let registry = context.registry_mut();
+                if unparsed {
+                    reading::start(registry, &document.path, threshold);
+                }
+                bus.publish("doc.opened", json!({"path": document.path}));
+                Ok(DocInfo::of_open(registry, &document))
             }
         },
     )?;
@@ -658,7 +710,6 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              more of it has arrived.",
         ),
         {
-            let bus = bus.clone();
             move |context: &mut Context<'_, Open>, p: OptionalPath| {
                 let threshold = long_line_threshold(context);
                 let open = context.state_mut();
@@ -667,7 +718,7 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
                     None => current(open)?.path.clone(),
                 };
                 if path == STDIN || open.is_pipe(&path) {
-                    return reload_stream(context, &path, threshold, &bus);
+                    return reload_stream(context, &path, threshold);
                 }
                 let document = open.get(&path).ok_or_else(|| not_open(&path))?;
                 if !open.has_file(document) {
@@ -676,7 +727,7 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
                 let watched = context
                     .other_state::<Watch>()
                     .is_some_and(|w| w.is_active());
-                let (document, read) = match parse_stamped(&path, threshold, watched) {
+                let (decoded, read) = match read_stamped(&path, watched) {
                     Ok(read) => read,
                     Err(unread) => {
                         if let Some(changes) = context.other_state::<Changes>() {
@@ -691,7 +742,8 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
                 if let (Some(read), Some(watch)) = (read, context.other_state::<Watch>()) {
                     watch.note_read(&path, read);
                 }
-                replace(context, &bus, document)
+                let document = parse_decoded(&path, decoded, threshold);
+                replace(context.registry_mut(), document)
             }
         },
     )?;
@@ -703,7 +755,8 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             "Closes an open document; without `path`, the current one. If it \
              was current, the most recently opened remaining document becomes \
              current, or none. Its highlighting, its detection of implicit \
-             links and its `dir.preview`, if running, are cancelled. \
+             links, the job that parses it and its `dir.preview`, if \
+             running, are cancelled. \
              A document with no file or directory to open again (standard \
              input, a pipe, the help, a results list, what a git command made) also \
              leaves the history: its entries are removed, and when the \
@@ -720,9 +773,10 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
                 None => current(open)?.path.clone(),
             };
             if open.close(&path) {
+                reading::stop(context.registry_mut(), &path);
                 cancel_highlighting(context, &path);
                 cancel_detection(context, &path);
-                cancel_formatting(context, &path);
+                cancel_formatting(context.registry_mut(), &path);
                 cancel_drawing(context, &path);
                 super::preview::cancel(context, &path);
                 super::sym::forget_list(context.registry_mut(), &path);
@@ -733,16 +787,16 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             }
         },
     )?;
-    registry.register_with_state(
+    registry.register_with_context(
         CommandSpec::new(
             "doc.list",
             Layer::Session,
             Stability::Unstable,
             "Lists the open documents, the most recently opened last.",
         ),
-        |open: &mut Open, _: NoParams| {
+        |context: &mut Context<'_, Open>, _: NoParams| {
             Ok(ListResult {
-                documents: open.documents().iter().map(|d| DocInfo::of(d)).collect(),
+                documents: DocInfo::of_all(context.registry_mut()),
             })
         },
     )?;
@@ -756,7 +810,9 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              true for a markdown file on which the parser failed, whose kind \
              is then `text`, and absent for any other. For standard input \
              (`-`) and a pipe also `complete`: false until the stream has \
-             ended.",
+             ended. For a large file that is still being parsed (see \
+             `doc.open`) `complete` is false and `job` is the job that does \
+             it; both are absent once that has ended.",
         ),
         |context: &mut Context<'_, Open>, p: OptionalPath| {
             let open = context.state_mut();
@@ -767,29 +823,23 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
                 }
                 None => current(open)?,
             };
-            let info = DocInfo::of(document);
-            let complete = open.streams().is_complete(&info.path);
+            let document = Arc::clone(document);
+            let streamed = open.streams().is_complete(&document.path);
+            let mut info = DocInfo::of_open(context.registry_mut(), &document);
+            info.complete = info.complete.or(streamed);
             let unwatched = context
                 .other_state::<Watch>()
                 .and_then(|watch| watch.failure(&info.path).map(str::to_owned));
-            Ok(StreamInfo {
-                info,
-                complete,
-                unwatched,
-            })
+            Ok(WatchInfo { info, unwatched })
         },
     )
 }
 
-/// What `doc.info` says: the info, and for standard input and a pipe
-/// whether the stream has ended.
+/// What `doc.info` says: the info, and whether the file is watched.
 #[derive(Serialize, JsonSchema)]
-struct StreamInfo {
+struct WatchInfo {
     #[serde(flatten)]
     info: DocInfo,
-    /// Standard input and pipes only: false until the stream has ended.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    complete: Option<bool>,
     /// Why the file is not watched for changes, so that it is shown
     /// without live reload (`inotify watch limit reached`, or the
     /// system's own text). Absent when it is watched, and for what is
@@ -802,24 +852,20 @@ pub(super) use crate::stream::STDIN;
 
 /// Replaces the open document of `document`'s path by it, one revision
 /// higher, re-anchoring what points into it, and publishes
-/// `doc.reloaded`.
-fn replace(
-    context: &mut Context<'_, Open>,
-    bus: &pathlamp_command::Bus,
-    document: Document,
-) -> Result<ReloadInfo, Error> {
+/// `doc.reloaded`. The job that parses the document replaced is cancelled.
+fn replace(registry: &mut Registry, document: Document) -> Result<ReloadInfo, Error> {
     let path = document.path.clone();
-    let open = context.state_mut();
+    reading::stop(registry, &path);
+    let open = open_in(registry);
     let line = if path == STDIN || open.is_pipe(&path) {
         None
     } else {
         open.get(&path)
             .and_then(|old| pathlamp_nav::first_differing_line(&old.text, &document.text))
     };
-    let old_headings = old_headings(context, &path);
-    let new_headings = new_headings(context, &document);
-    let (document, stage) = context
-        .state_mut()
+    let old_headings = old_headings(registry, &path);
+    let new_headings = new_headings(registry, &document);
+    let (document, stage) = open_in(registry)
         .reload(document, &old_headings, &new_headings)
         .ok_or_else(|| not_open(&path))?;
     let info = ReloadInfo {
@@ -834,13 +880,26 @@ fn replace(
     if let Some(line) = line {
         data["line"] = json!(line);
     }
-    if let Some(changes) = context.other_state::<Changes>() {
+    if let Some(changes) = registry.state_mut::<Changes>() {
         changes.note_reload(&info.info.path, line);
     }
-    cancel_formatting(context, &info.info.path);
-    Drawings::reloaded(context.registry_mut(), &info.info.path);
-    bus.publish("doc.reloaded", data);
+    cancel_formatting(registry, &info.info.path);
+    Drawings::reloaded(registry, &info.info.path);
+    registry.bus().publish("doc.reloaded", data);
     Ok(info)
+}
+
+/// Puts `document`, a large file that its job has parsed, in the place of
+/// its text.
+pub(crate) fn exchange(registry: &mut Registry, document: Document) {
+    // It fails for a document that is not open, which has no job.
+    let _ = replace(registry, document);
+}
+
+fn open_in(registry: &mut Registry) -> &mut Open {
+    registry
+        .state_mut::<Open>()
+        .expect("the open documents are inserted at registration")
 }
 
 /// The document to open standard input or the pipe `name` with: in a
@@ -897,7 +956,6 @@ fn reload_stream(
     context: &mut Context<'_, Open>,
     name: &str,
     threshold: usize,
-    bus: &pathlamp_command::Bus,
 ) -> Result<ReloadInfo, Error> {
     let open = context.state_mut();
     if !open.streams().is_open(name) {
@@ -909,7 +967,7 @@ fn reload_stream(
     match open.streams_mut().take(name) {
         Some(taken) => {
             let document = stream_parse(open, name, taken, threshold);
-            replace(context, bus, document)
+            replace(context.registry_mut(), document)
         }
         None => open
             .get(name)
@@ -948,30 +1006,85 @@ pub(super) fn load(open: &Open, threshold: usize, path: &str) -> Result<Arc<Docu
     parse(open, &key, threshold)
 }
 
-/// [`load`] for a document about to be opened. Standard input and a pipe
-/// come from their stream, started if it was not, in a session that
-/// streams them, also when the pipe has left the disk since, or is typed by
-/// another name than the first time.
+/// A document about to be opened.
+pub(super) struct Loaded {
+    pub(super) document: Arc<Document>,
+    /// Whether it is the plain text of a large file that needs a parser: a
+    /// job is to be started for it once it is open ([`reading::start`]).
+    pub(super) unparsed: bool,
+}
+
+/// The document of the typed `path` for `doc.open` and `nav.goto`, which
+/// leave the parsing of a large file to a job in a session that streams;
+/// else as [`load_typed`] gives it.
+pub(super) fn load_opened(open: &mut Open, threshold: usize, path: &str) -> Result<Loaded, Error> {
+    let whole = |document| Loaded {
+        document,
+        unparsed: false,
+    };
+    let key = match typed(open, threshold, path)? {
+        Typed::Loaded(document) => return Ok(whole(document)),
+        Typed::File(key) => key,
+    };
+    let decoded = read_noted(open, &key)?;
+    let (text, _) = &decoded;
+    let unparsed = open.streams().is_streaming()
+        && reading::is_large(text)
+        && Parser::of(&key, text.text()) != Parser::Plain;
+    if !unparsed {
+        return Ok(whole(parse_decoded(&key, decoded, threshold).into()));
+    }
+    let (text, tab_width) = decoded;
+    let document = Document {
+        tab_width,
+        ..Document::from_text(&*key, text)
+    };
+    Ok(Loaded {
+        document: document.into(),
+        unparsed,
+    })
+}
+
+/// [`load`] for a document about to be opened, parsed at once.
 pub(super) fn load_typed(
     open: &mut Open,
     threshold: usize,
     path: &str,
 ) -> Result<Arc<Document>, Error> {
+    match typed(open, threshold, path)? {
+        Typed::Loaded(document) => Ok(document),
+        Typed::File(key) => load_file(open, threshold, &key),
+    }
+}
+
+/// What a typed path names.
+enum Typed {
+    /// A document that is open, or standard input or a pipe.
+    Loaded(Arc<Document>),
+    /// The file at this key, still to be read.
+    File(String),
+}
+
+/// What the typed `path` names, about to be opened. Standard input and a pipe
+/// come from their stream, started if it was not, in a session that
+/// streams them, also when the pipe has left the disk since, or is typed by
+/// another name than the first time.
+fn typed(open: &mut Open, threshold: usize, path: &str) -> Result<Typed, Error> {
     if let Some(open_already) = open_document(open, path) {
-        return Ok(Arc::clone(open_already));
+        return Ok(Typed::Loaded(Arc::clone(open_already)));
     }
     // `-` is no path: the file `./-` has no part in it.
     if !names_stdin(path)
         && let Some(name) = open.held(&absolute(path))
     {
-        return load_stream(open, threshold, &name);
+        return load_stream(open, threshold, &name).map(Typed::Loaded);
     }
     let key = resolve(path)?;
     if key == STDIN || leads_to_pipe(&key) {
         open.streams_mut().renew(&key);
-        return load_stream(open, threshold, &key);
+        return load_stream(open, threshold, &key).map(Typed::Loaded);
     }
-    load_file(open, threshold, &key)
+    Ok(Typed::File(key))
 }
 
 /// The document at `path`, about to be opened, that nobody typed now: the
@@ -1021,13 +1134,20 @@ pub fn check_untyped(registry: &Registry, path: &str) -> Result<(), Error> {
     refuse_special(Path::new(path), path)
 }
 
-/// The file at `key` read and parsed. What was read of it is kept in
-/// `open` for the watch of it, which compares with that.
+/// The file at `key` read and parsed, see [`read_noted`].
 fn load_file(open: &mut Open, threshold: usize, key: &str) -> Result<Arc<Document>, Error> {
-    let (document, read) = parse_stamped(key, threshold, open.is_watching())
-        .map_err(|unread| unread_error(key, unread))?;
+    let decoded = read_noted(open, key)?;
+    Ok(parse_decoded(key, decoded, threshold).into())
+}
+
+/// The text of the file at `key`, about to be opened, and its tab width.
+/// What was read of it is kept in `open` for the watch of it, which compares
+/// with that.
+fn read_noted(open: &mut Open, key: &str) -> Result<Decoded, Error> {
+    let (decoded, read) =
+        read_stamped(key, open.is_watching()).map_err(|unread| unread_error(key, unread))?;
     open.note_file(key, read);
-    Ok(document.into())
+    Ok(decoded)
 }
 
 /// Whether the document at `path` may have headings, as far as is known
@@ -1181,22 +1301,22 @@ fn draw_block(
 /// `source` document's highlighting job has extracted, named as
 /// `doc.outline` names them; none while that job has not run, and none
 /// for any other kind.
-fn old_headings(context: &mut Context<'_, Open>, path: &str) -> Vec<Heading> {
-    let sources = context.other_state::<Highlights>().map(|h| h.sources());
-    let depth = outline_depth(context);
-    let outlines = context.other_state::<DataOutlines>().cloned();
-    let Some(document) = context.state_mut().get(path) else {
+fn old_headings(registry: &mut Registry, path: &str) -> Vec<Heading> {
+    let sources = registry.state_mut::<Highlights>().map(|h| h.sources());
+    let depth = outline_depth(registry);
+    let outlines = registry.state_mut::<DataOutlines>().cloned();
+    let Some(document) = open_in(registry).get(path) else {
         return Vec::new();
     };
     if let (Some(kind), Some(outlines)) = (data_kind(document), outlines) {
         let (revision, text) = (document.revision, document.text.clone());
-        return data_anchors(context, &outlines, (path, revision), &text, kind, depth);
+        return data_anchors(registry, &outlines, (path, revision), &text, kind, depth);
     }
     let (Some(sources), DocumentKind::Source) = (sources, document.kind) else {
         return markdown_headings(document);
     };
     let (revision, source) = (document.revision, symbol_source(document, &sources));
-    let Some(highlights) = context.other_state::<Highlights>() else {
+    let Some(highlights) = registry.state_mut::<Highlights>() else {
         return Vec::new();
     };
     definitions_as_headings(highlights.outline(path, revision, source))
@@ -1210,9 +1330,9 @@ fn old_headings(context: &mut Context<'_, Open>, path: &str) -> Vec<Heading> {
 }
 
 /// The depth of `format.outline_depth`.
-fn outline_depth(context: &mut Context<'_, Open>) -> u8 {
-    context
-        .other_state::<ConfigLoad>()
+fn outline_depth(registry: &mut Registry) -> u8 {
+    registry
+        .state_mut::<ConfigLoad>()
         .map_or(DEFAULT_DEPTH, |c| c.outline_depth())
 }
 
@@ -1220,15 +1340,15 @@ fn outline_depth(context: &mut Context<'_, Open>) -> u8 {
 /// what was made, or made now when the text is small; none for a large
 /// one that has no outline yet.
 fn data_anchors(
-    context: &mut Context<'_, Open>,
+    registry: &mut Registry,
     outlines: &DataOutlines,
     (path, revision): (&str, u64),
     text: &TextStore,
     kind: Kind,
     depth: u8,
 ) -> Vec<Heading> {
-    let known = context
-        .other_state::<Jobs>()
+    let known = registry
+        .state_mut::<Jobs>()
         .and_then(|jobs| outlines.known(jobs, path, revision, depth));
     let items = match known {
         Some(Outlined::Ready(items)) => items,
@@ -1248,14 +1368,14 @@ fn data_anchors(
 /// The headings of the new revision of a reloaded document as
 /// re-anchoring takes them: a markdown document's, or a small data
 /// document's keys or elements.
-fn new_headings(context: &mut Context<'_, Open>, document: &Document) -> Vec<Heading> {
+fn new_headings(registry: &mut Registry, document: &Document) -> Vec<Heading> {
     let (Some(kind), true) = (
         data_kind(document),
         document.text.text().len() <= INLINE_BYTES,
     ) else {
         return markdown_headings(document);
     };
-    let depth = outline_depth(context);
+    let depth = outline_depth(registry);
     items_of(&document.text, kind, depth)
         .iter()
         .map(|item| Heading {
@@ -1296,17 +1416,17 @@ fn cancel_drawing(context: &mut Context<'_, Open>, path: &str) {
 /// Drops what was made of the document at `path` as formatted data
 /// (it was closed or reloaded) and cancels the job making its plan, if
 /// one is running.
-fn cancel_formatting(context: &mut Context<'_, Open>, path: &str) {
-    let stopped = context
-        .other_state::<Formats>()
+fn cancel_formatting(registry: &mut Registry, path: &str) {
+    let stopped = registry
+        .state_mut::<Formats>()
         .and_then(|formats| formats.close(path));
-    if let (Some(n), Some(jobs)) = (stopped, context.other_state::<Jobs>()) {
+    if let (Some(n), Some(jobs)) = (stopped, registry.state_mut::<Jobs>()) {
         jobs.cancel(n);
     }
-    let stopped = context
-        .other_state::<DataOutlines>()
+    let stopped = registry
+        .state_mut::<DataOutlines>()
         .and_then(|outlines| outlines.close(path));
-    if let (Some(n), Some(jobs)) = (stopped, context.other_state::<Jobs>()) {
+    if let (Some(n), Some(jobs)) = (stopped, registry.state_mut::<Jobs>()) {
         jobs.cancel(n);
     }
 }
@@ -1573,6 +1693,12 @@ fn current_with_implicit_links(
     context: &mut Context<'_, Open>,
     enabled: bool,
 ) -> Result<(Arc<Document>, bool), Error> {
+    let path = current(context.state_mut())?.path.clone();
+    if reading::job(context.registry_mut(), &path).is_some() {
+        // The text has none, and is not parsed here to look for them.
+        let open = context.state_mut();
+        return Ok((Arc::clone(current(open)?), false));
+    }
     let open = context.state_mut();
     let document = markdown_of(open, None)?;
     let key = open
@@ -1845,14 +1971,14 @@ pub(super) fn read_file(path: &str) -> Result<TextStore, Error> {
 /// returns the tab width the `.editorconfig` gives the file. The
 /// `.editorconfig` files are read again on every call. The errors are
 /// those of [`read_file`].
-fn read_as_declared(path: &str) -> Result<(TextStore, Option<u8>), Error> {
+fn read_as_declared(path: &str) -> Result<Decoded, Error> {
     let bytes = read_bytes(path).map_err(|unread| unread_error(path, unread))?;
     Ok(decode(path, &bytes))
 }
 
 /// [`read_as_declared`] for the pipe `path`, which the reader typed: its
 /// writer is waited for.
-fn read_pipe(path: &str) -> Result<(TextStore, Option<u8>), Error> {
+fn read_pipe(path: &str) -> Result<Decoded, Error> {
     let bytes = regular::open_pipe(Path::new(path))
         .and_then(regular::read_all)
         .map_err(|unread| unread_error(path, unread))?;
@@ -1920,7 +2046,7 @@ pub(super) fn read_prefix(path: &str, cap: usize) -> Result<(TextStore, Option<u
 
 /// `bytes` of the file `path` as text: Latin-1 when its
 /// `.editorconfig` says so, else UTF-8; and the tab width it gives.
-fn decode(path: &str, bytes: &[u8]) -> (TextStore, Option<u8>) {
+fn decode(path: &str, bytes: &[u8]) -> Decoded {
     let declared = pathlamp_fs::editorconfig(std::path::Path::new(path));
     let text = if declared.latin1 {
         TextStore::from_latin1(bytes)
@@ -2017,32 +2143,30 @@ pub(super) fn parse_file(path: &str, threshold: usize) -> Result<Document, Error
     Ok(parse_decoded(path, read_as_declared(path)?, threshold))
 }
 
+/// The text of a file, and the tab width its `.editorconfig` gives it.
+type Decoded = (TextStore, Option<u8>);
+
 /// The document of a file whose text and tab width are `decoded`.
-fn parse_decoded(path: &str, decoded: (TextStore, Option<u8>), threshold: usize) -> Document {
+fn parse_decoded(path: &str, decoded: Decoded, threshold: usize) -> Document {
     let (text, tab_width) = decoded;
     let mut document = parse_text(path, text, threshold);
     document.tab_width = tab_width;
     document
 }
 
-/// [`parse_file`], and what was read: the stamp the file had just before the
-/// read, so that a write during or after it is a change to the stamp, and
-/// a hash of the very bytes the document was parsed from. No read for a
-/// file that cannot be examined, or when nothing is `watched`: the read would be dropped, and a racy one is not hashed
-/// for nothing.
-fn parse_stamped(
-    path: &str,
-    threshold: usize,
-    watched: bool,
-) -> Result<(Document, Option<Read>), Unread> {
+/// Reads a file and decodes it, and says what was read: the stamp the file
+/// had just before the read, so that a write during or after it is a change
+/// to the stamp, and a hash of the very bytes that were decoded. No read for a
+/// file that cannot be examined, or when nothing is `watched`: the read would
+/// be dropped, and a racy one is not hashed for nothing.
+fn read_stamped(path: &str, watched: bool) -> Result<(Decoded, Option<Read>), Unread> {
     let started = SystemTime::now();
     let stamp = pathlamp_fs::stamp_of(Path::new(path));
     let bytes = read_bytes(path)?;
     let read = stamp
         .filter(|_| watched)
         .map(|stamp| Read::of(stamp, &bytes, started));
-    let document = parse_decoded(path, decode(path, &bytes), threshold);
-    Ok((document, read))
+    Ok((decode(path, &bytes), read))
 }
 
 /// Parses `text` as a document of `kind`, which was found already.
@@ -2057,19 +2181,45 @@ fn parse_as(kind: DocumentKind, path: &str, text: TextStore, threshold: usize) -
     }
 }
 
-pub(super) fn parse_text(path: &str, text: TextStore, threshold: usize) -> Document {
-    if pathlamp_source::is_table(path) {
-        pathlamp_source::parse_table(path, text)
-    } else if is_markdown(path, text.text()) {
-        pathlamp_markdown::parse(path, text)
-    } else if pathlamp_source::has_sgr(text.text()) {
-        // Coloured input (P58): its SGR colours become span styles,
-        // whatever the file's extension says.
-        pathlamp_source::parse_ansi(path, text)
-    } else if pathlamp_source::is_source(path, text.text()) {
-        pathlamp_source::parse(path, text, threshold)
-    } else {
-        Document::from_text(path, text)
+/// What a file is parsed with.
+#[derive(Clone, Copy, PartialEq)]
+enum Parser {
+    Table,
+    Markdown,
+    /// Coloured input (P58): its SGR colours become span styles, whatever
+    /// the file's extension says.
+    Coloured,
+    Source,
+    /// None: it is plain text.
+    Plain,
+}
+
+impl Parser {
+    /// The one for the file `path`, told by its name and the first bytes of
+    /// its `text`.
+    fn of(path: &str, text: &str) -> Parser {
+        if pathlamp_source::is_table(path) {
+            Parser::Table
+        } else if is_markdown(path, text) {
+            Parser::Markdown
+        } else if pathlamp_source::has_sgr(text) {
+            Parser::Coloured
+        } else if pathlamp_source::is_source(path, text) {
+            Parser::Source
+        } else {
+            Parser::Plain
+        }
+    }
+}
+
+/// Parses `text` as what the file `path` is.
+pub(crate) fn parse_text(path: &str, text: TextStore, threshold: usize) -> Document {
+    match Parser::of(path, text.text()) {
+        Parser::Table => pathlamp_source::parse_table(path, text),
+        Parser::Markdown => pathlamp_markdown::parse(path, text),
+        Parser::Coloured => pathlamp_source::parse_ansi(path, text),
+        Parser::Source => pathlamp_source::parse(path, text, threshold),
+        Parser::Plain => Document::from_text(path, text),
     }
 }
 

@@ -31,6 +31,7 @@ use crate::highlight;
 use crate::index::Indexing;
 use crate::jobs::{self, Handle, Jobs, State};
 use crate::links::{self, Links};
+use crate::reading::Readings;
 use crate::state::StateDir;
 use crate::watch::Watch;
 
@@ -939,8 +940,10 @@ impl Session {
     /// holds a job with it. Not part of the command API.
     #[doc(hidden)]
     pub fn hold_reading(&mut self, hook: impl Fn() + Send + Sync + 'static) {
-        // Until the story's implementation there is no such job.
-        drop(hook);
+        self.registry
+            .state_mut::<Readings>()
+            .expect("the reading slot is inserted at registration")
+            .hold(hook);
     }
 
     /// Sets a hook that every drawing job's worker calls once, on its
