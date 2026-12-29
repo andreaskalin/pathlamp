@@ -14,6 +14,12 @@ so that I see it where it is.
 * **Also here:** `view.record_step count=0` moves the cursor, from record 1000 to 1002 at the top of the screen: it
   falls through to a scroll by lines. Settled: it does nothing.
 
+* **Settled 2026-12-29 (orchestrator):** a table has no change marks at all today (`marked_kind` in
+  `crates/pathlamp-core/src/commands/git_marks.rs`; the test `a_table_file_gets_no_job`). The question of git 2
+  (question 10) was about markdown only, and `docs/configuration.md` promises marks for every open file of the work tree:
+  a table gets them, as source and text do. Going to the next change does not exist for marks; `view.goto target=line` is
+  tested instead.
+
 ## Acceptance criteria
 
 - [ ] A changed, an added and a deleted line in a quoted field mark the rows that show them, also after a wrap and a
@@ -22,5 +28,5 @@ so that I see it where it is.
 
 ## Execution notes
 
-* **Crates:** pathlamp-tui. One implementer, test-first, and a fresh reviewer (P129). After further-rows-of-a-record.
+* **Crates:** pathlamp-tui, pathlamp-core. One implementer, test-first, and a fresh reviewer (P129). After further-rows-of-a-record.
 * **Points:** 1. **Model:** sonnet.
