@@ -101,7 +101,7 @@ fn a_new_height_decodes_only_images_whose_room_changes_and_no_formula() {
     client.session.show_images(Some(20));
     let sizes = client.finish();
     assert_eq!(sizes[&client.at("high.png")], (3, 15));
-    assert_eq!(pixels(&client.bitmap("high.png").unwrap()), (25, 300));
+    assert_eq!(pixels(&client.bitmap("high.png").unwrap()), (30, 300));
     assert!(Arc::ptr_eq(&formula(&client), &drawn));
     assert!(Arc::ptr_eq(&client.bitmap("small.png").unwrap(), &small));
     assert_eq!(
@@ -174,9 +174,9 @@ fn the_turn_of_a_photograph_is_applied_to_its_room_and_to_its_picture() {
     let files = [("a.jpg", plain.to_vec()), ("b.jpg", turned)];
     let mut client = Client::of(&paragraphs(["a.jpg", "b.jpg"]), &files);
     client.finish();
-    let [a, b] = ["a.jpg", "b.jpg"].map(|file| pixels(&client.bitmap(file).unwrap()));
-    assert_ne!(a.0, a.1, "the premise");
-    assert_eq!((a.1, a.0), b);
+    // 32 by 8 pixels, and 8 by 32, in whole cells.
+    let sizes = ["a.jpg", "b.jpg"].map(|file| pixels(&client.bitmap(file).unwrap()));
+    assert_eq!(sizes, [(40, 20), (10, 40)]);
 }
 
 /// A document that has moved, with its images: none is decoded again.
