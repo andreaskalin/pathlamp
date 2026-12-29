@@ -53,17 +53,17 @@ impl ImageRoot {
     }
 
     /// The file of the image `target`, as written in the document, when it
-    /// may be opened. A `?query` is taken off when there is no file with
-    /// the name as written.
+    /// may be opened. A `?query` or a `#fragment` is taken off when there
+    /// is no file with the name as written.
     ///
     /// The path is judged as text first: nothing is looked at for one that
     /// is not below the root as written. Then links are followed here, one
     /// step at a time, and a step that leaves the root refuses the file,
     /// also when a later one would come back.
     pub fn open(&self, tree: &dyn Tree, target: &str) -> Option<ImageFile> {
-        let without_query = target.split('?').next().unwrap_or_default();
+        let without_suffix = target.split(['?', '#']).next().unwrap_or_default();
         match self.walk(tree, &percent_decode(target)) {
-            Err(Miss::NoFile) => self.walk(tree, &percent_decode(without_query)),
+            Err(Miss::NoFile) => self.walk(tree, &percent_decode(without_suffix)),
             walked => walked,
         }
         .ok()
