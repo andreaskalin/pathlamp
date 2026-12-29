@@ -2,10 +2,12 @@
 //! reader follows it, an image when the document is opened, so a document
 //! from somebody else must not reach outside its project.
 
+use std::collections::VecDeque;
+use std::ffi::OsString;
 use std::fs::File;
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 
-use pathlamp_platform::beneath::Tree;
+use pathlamp_platform::beneath::{Node, Tree};
 use pathlamp_platform::os::{Os, current_os};
 use pathlamp_platform::paths;
 
@@ -53,19 +55,93 @@ impl ImageRoot {
     /// The file of the image `target`, as written in the document, when it
     /// may be opened. A `?query` is taken off when there is no file with
     /// the name as written.
+    ///
+    /// The path is judged as text first: nothing is looked at for one that
+    /// is not below the root as written. Then links are followed here, one
+    /// step at a time, and a step that leaves the root refuses the file,
+    /// also when a later one would come back.
     pub fn open(&self, tree: &dyn Tree, target: &str) -> Option<ImageFile> {
         let without_query = target.split('?').next().unwrap_or_default();
-        self.open_name(tree, &percent_decode(target))
-            .or_else(|| self.open_name(tree, &percent_decode(without_query)))
+        match self.walk(tree, &percent_decode(target)) {
+            Err(Miss::NoFile) => self.walk(tree, &percent_decode(without_query)),
+            walked => walked,
+        }
+        .ok()
     }
 
-    fn open_name(&self, tree: &dyn Tree, name: &str) -> Option<ImageFile> {
-        let written = self.root.join(written(current_os(), &self.dir, name)?);
-        let path = tree.canonicalize(&written).ok()?;
-        let below = paths::below(&path, &self.root)?;
-        let file = tree.open(&self.root, below).ok()?;
-        Some(ImageFile { path, file })
+    fn walk(&self, tree: &dyn Tree, name: &str) -> Result<ImageFile, Miss> {
+        let written = written(current_os(), &self.dir, name).ok_or(Miss::NoFile)?;
+        let mut ahead: VecDeque<OsString> = steps(&written);
+        // What has been gone through, all of it directories and no links.
+        let mut below = PathBuf::new();
+        let mut links = 0;
+        while let Some(step) = ahead.pop_front() {
+            if step == ".." {
+                if !below.pop() {
+                    return Err(Miss::Refused);
+                }
+                continue;
+            }
+            if step
+                .to_str()
+                .is_some_and(|name| !is_name(current_os(), name))
+            {
+                return Err(Miss::Refused);
+            }
+            let next = below.join(&step);
+            match tree.node(&self.root.join(&next)) {
+                Ok(Node::Directory) => below = next,
+                Ok(Node::File) if ahead.is_empty() => {
+                    let file = tree.open(&self.root, &next).map_err(|_| Miss::Refused)?;
+                    let path = self.root.join(next);
+                    return Ok(ImageFile { path, file });
+                }
+                Ok(Node::Link(target)) => {
+                    links += 1;
+                    if links > LINKS_AT_MOST {
+                        return Err(Miss::Refused);
+                    }
+                    // One with a root or a drive begins again at the top.
+                    let from_the_top = target.has_root()
+                        || matches!(target.components().next(), Some(Component::Prefix(_)));
+                    let target = match from_the_top {
+                        true => {
+                            let rest = paths::below(&target, &self.root).ok_or(Miss::Refused)?;
+                            below.clear();
+                            rest
+                        }
+                        false => &target,
+                    };
+                    let mut steps = steps(target);
+                    steps.append(&mut ahead);
+                    ahead = steps;
+                }
+                Ok(Node::File | Node::Other) => return Err(Miss::Refused),
+                Err(_) => return Err(Miss::NoFile),
+            }
+        }
+        // The end is a directory.
+        Err(Miss::Refused)
     }
+}
+
+/// How many links one path may go through, as Linux has it.
+const LINKS_AT_MOST: usize = 40;
+
+/// Why a name gives no file.
+enum Miss {
+    /// There is nothing of that name, or it names nothing.
+    NoFile,
+    /// There is something, and it is not to be read.
+    Refused,
+}
+
+/// The names of `path`, `..` among them.
+fn steps(path: &Path) -> VecDeque<OsString> {
+    path.components()
+        .filter(|part| matches!(part, Component::Normal(_) | Component::ParentDir))
+        .map(|part| part.as_os_str().to_owned())
+        .collect()
 }
 
 /// Where `name`, written in a document of the directory `dir` below the
