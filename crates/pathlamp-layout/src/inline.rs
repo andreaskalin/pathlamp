@@ -16,8 +16,14 @@
 //!   link, and the theme draws it as one);
 //! * otherwise `text`.
 //!
+//! No picture of an image is drawn, so it says that it is one: its alt
+//! text is shown as `[image: alt]`, and as `[image]` when nothing of it
+//! would be seen. What is added round the alt text is of the image's class
+//! and link, and is no source. An image within an image adds nothing.
+//!
 //! A leaf inside a link or an image, or a link leaf itself, carries the
-//! link's id. A hard `break` span ends the line. A soft one is one
+//! link's id. All of an image within a link carries that link's, not the
+//! one to its file, since that is what the author offers to follow. A hard `break` span ends the line. A soft one is one
 //! space unit whose source is the line ending, so wrapping joins the
 //! lines around it; with [`LayoutOptions::join_lines`] off, and always in
 //! an image, it ends the line as a hard one does.
@@ -102,6 +108,11 @@ pub(crate) fn spans(b: &mut Builder<'_>, text: &str, spans: &[Span]) {
             Shows::Space => b.push(" ", source, style.class, style.link),
             Shows::Break => b.break_line(source.start, source.end),
             Shows::Picture(cols) => b.push_picture(cols, source, style.class, style.link),
+            Shows::Added { text, at } => {
+                for g in graphemes(text) {
+                    b.push_unmapped(g, at, style.class, style.link);
+                }
+            }
             Shows::Text => {
                 let aligned = if is_written {
                     as_written(&s.text, source.start)
@@ -119,7 +130,7 @@ pub(crate) fn spans(b: &mut Builder<'_>, text: &str, spans: &[Span]) {
 }
 
 /// A span without spans in it, or a formula with a picture, and what a line
-/// has of it.
+/// has of it; or what a line has round the alt text of an image.
 pub(crate) struct Part<'s> {
     pub span: &'s Span,
     pub shows: Shows,
@@ -145,6 +156,9 @@ pub(crate) enum Shows {
     Break,
     /// The place of a picture, so many cells.
     Picture(usize),
+    /// Text that is no source, round the alt text of the image that the
+    /// span is; `at` is the source offset of what follows it.
+    Added { text: &'static str, at: usize },
 }
 
 /// Calls `f` with the parts of `spans` in order, `joins_lines` saying
@@ -171,8 +185,14 @@ fn walk<'s>(
     f: &mut dyn FnMut(Part<'s>),
 ) {
     for span in spans {
-        let link = span.link.as_ref().map(|l| l.id.as_str()).or(style.link);
         let in_image = style.class == IMAGE;
+        let own = span.link.as_ref().map(|l| l.id.as_str());
+        // A link round an image wins over the one to its file.
+        let link = if span.kind == SpanKind::Image {
+            style.link.or(own)
+        } else {
+            own.or(style.link)
+        };
         if span.kind == SpanKind::Break {
             let joined = span.is_soft_break() && joins_lines && !in_image;
             f(Part {
@@ -193,16 +213,59 @@ fn walk<'s>(
                 shows: Shows::Picture(cols),
                 style,
             });
-        } else if span.children.is_empty() {
-            f(Part {
-                span,
-                shows: Shows::Text,
-                style,
-            });
+        } else if span.kind == SpanKind::Image && !in_image {
+            image(span, joins_lines, pictures, style, f);
         } else {
-            walk(&span.children, joins_lines, pictures, style, f);
+            content(span, joins_lines, pictures, style, f);
         }
     }
+}
+
+/// The text of `span`, or the parts of the spans in it.
+fn content<'s>(
+    span: &'s Span,
+    joins_lines: bool,
+    pictures: &Fitting,
+    style: Style<'s>,
+    f: &mut dyn FnMut(Part<'s>),
+) {
+    if span.children.is_empty() {
+        f(Part {
+            span,
+            shows: Shows::Text,
+            style,
+        });
+    } else {
+        walk(&span.children, joins_lines, pictures, style, f);
+    }
+}
+
+/// The parts of an image: its alt text and what says that it is one.
+fn image<'s>(
+    span: &'s Span,
+    joins_lines: bool,
+    pictures: &Fitting,
+    style: Style<'s>,
+    f: &mut dyn FnMut(Part<'s>),
+) {
+    let added = |text, at| Part {
+        span,
+        shows: Shows::Added { text, at },
+        style,
+    };
+    let start = span.source.start.offset;
+    if is_blank_text(span) {
+        f(added("[image]", start));
+    } else {
+        f(added("[image: ", start));
+        content(span, joins_lines, pictures, style, f);
+        f(added("]", span.source.end.offset));
+    }
+}
+
+/// Whether nothing of the text of `span` would be seen.
+fn is_blank_text(span: &Span) -> bool {
+    span.text.trim_matches(' ').is_empty() && span.children.iter().all(is_blank_text)
 }
 
 /// The class of `span`, which is directly in a span of class `around`, or

@@ -804,11 +804,12 @@ impl<'a> Builder<'a> {
     }
 
     /// Add one grapheme `g` that is shown but is no text of the source,
-    /// styled `class`, inside a line (the space after a key's colon in
-    /// formatted data): its cells map to no source offset. `at` is the
-    /// source offset of what follows it, where a line it starts starts.
-    pub fn push_unmapped(&mut self, g: &str, at: usize, class: &str) {
-        self.push_item(g, at..at, class, None, None, false);
+    /// styled `class` and part of link `link`, inside a line (the space
+    /// after a key's colon in formatted data, the marks round an image's
+    /// alt text): its cells map to no source offset. `at` is the source
+    /// offset of what follows it, where a line it starts starts.
+    pub fn push_unmapped(&mut self, g: &str, at: usize, class: &str, link: Option<&str>) {
+        self.push_item(g, at..at, class, link, None, false);
     }
 
     fn push_item(
