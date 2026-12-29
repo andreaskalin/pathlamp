@@ -3,6 +3,7 @@
 //! their EXIF turn applied.
 
 use pathlamp_fs::image_size;
+use proptest::prelude::*;
 
 #[test]
 fn the_size_of_each_kind_of_file_is_the_decoder_s() {
@@ -16,5 +17,175 @@ fn the_size_of_each_kind_of_file_is_the_decoder_s() {
     ];
     for (kind, bytes) in files {
         assert_eq!(image_size(bytes), Some((5, 3)), "{kind}");
+    }
+}
+
+#[test]
+fn a_photograph_that_exif_turns_has_its_sides_as_it_is_shown() {
+    let files: [(&str, &[u8], (u32, u32)); 5] = [
+        ("turned.png, 6", include_bytes!("images/turned.png"), (3, 5)),
+        ("turned.jpg, 8", include_bytes!("images/turned.jpg"), (3, 5)),
+        (
+            "progressive.jpg, 5",
+            include_bytes!("images/progressive.jpg"),
+            (3, 5),
+        ),
+        (
+            "turned.webp, 7",
+            include_bytes!("images/turned.webp"),
+            (3, 5),
+        ),
+        (
+            "turned-lossless.webp, 3",
+            include_bytes!("images/turned-lossless.webp"),
+            (5, 3),
+        ),
+    ];
+    for (file, bytes, size) in files {
+        assert_eq!(image_size(bytes), Some(size), "{file}");
+    }
+}
+
+/// How a file of a built image is put together.
+#[derive(Debug, Clone, Copy)]
+enum Format {
+    Png,
+    Jpeg,
+    Lossy,
+    Lossless,
+}
+
+/// A TIFF block whose first directory has the turn `turn` after another
+/// entry, in the byte order `big`.
+fn exif(big: bool, turn: u16) -> Vec<u8> {
+    let short = |v: u16| {
+        if big {
+            v.to_be_bytes()
+        } else {
+            v.to_le_bytes()
+        }
+    };
+    let long = |v: u32| {
+        if big {
+            v.to_be_bytes()
+        } else {
+            v.to_le_bytes()
+        }
+    };
+    let mut block = if big { b"MM" } else { b"II" }.to_vec();
+    block.extend(short(42));
+    block.extend(long(8));
+    block.extend(short(2));
+    for (tag, value) in [(0x0100, 77), (0x0112, turn)] {
+        block.extend(short(tag));
+        block.extend(short(3));
+        block.extend(long(1));
+        block.extend(short(value));
+        block.extend([0, 0]);
+    }
+    block.extend(long(0));
+    block
+}
+
+fn riff_chunk(out: &mut Vec<u8>, kind: &[u8; 4], data: &[u8]) {
+    out.extend(kind);
+    out.extend((data.len() as u32).to_le_bytes());
+    out.extend(data);
+    out.resize(out.len() + data.len() % 2, 0);
+}
+
+/// A file of `format` and `w` × `h` with the EXIF block `block`, its
+/// picture of `picture` bytes.
+fn file(format: Format, w: u16, h: u16, block: &[u8], picture: usize) -> Vec<u8> {
+    match format {
+        Format::Png => {
+            let mut png = b"\x89PNG\r\n\x1a\n".to_vec();
+            let mut chunk = |kind: &[u8; 4], data: &[u8]| {
+                png.extend((data.len() as u32).to_be_bytes());
+                png.extend(kind);
+                png.extend(data);
+                png.extend([0; 4]);
+            };
+            let mut header = u32::from(w).to_be_bytes().to_vec();
+            header.extend(u32::from(h).to_be_bytes());
+            header.extend([8, 2, 0, 0, 0]);
+            chunk(b"IHDR", &header);
+            chunk(b"gAMA", &[0; 4]);
+            chunk(b"eXIf", block);
+            chunk(b"IDAT", &vec![0; picture]);
+            png
+        }
+        Format::Jpeg => {
+            let mut jpeg = vec![0xFF, 0xD8];
+            let mut segment = |marker: u8, data: &[u8]| {
+                jpeg.extend([0xFF, marker]);
+                jpeg.extend((data.len() as u16 + 2).to_be_bytes());
+                jpeg.extend(data);
+            };
+            // XMP is an APP1 too.
+            segment(0xE1, b"http://ns.adobe.com/xap/1.0/\0<x/>");
+            segment(0xE1, &[b"Exif\0\0", block].concat());
+            let mut frame = vec![8];
+            frame.extend(h.to_be_bytes());
+            frame.extend(w.to_be_bytes());
+            frame.extend([3; 10]);
+            segment(0xC0, &frame);
+            jpeg
+        }
+        Format::Lossy | Format::Lossless => {
+            let mut chunks = b"WEBP".to_vec();
+            let mut canvas = vec![0x08, 0, 0, 0];
+            canvas.extend(&(u32::from(w) - 1).to_le_bytes()[..3]);
+            canvas.extend(&(u32::from(h) - 1).to_le_bytes()[..3]);
+            riff_chunk(&mut chunks, b"VP8X", &canvas);
+            let kind = match format {
+                Format::Lossy => b"VP8 ",
+                _ => b"VP8L",
+            };
+            riff_chunk(&mut chunks, kind, &vec![0; picture]);
+            riff_chunk(&mut chunks, b"EXIF", block);
+            let mut webp = b"RIFF".to_vec();
+            webp.extend((chunks.len() as u32).to_le_bytes());
+            webp.extend(chunks);
+            webp
+        }
+    }
+}
+
+fn format() -> impl Strategy<Value = Format> {
+    prop_oneof![
+        Just(Format::Png),
+        Just(Format::Jpeg),
+        Just(Format::Lossy),
+        Just(Format::Lossless),
+    ]
+}
+
+/// The size `w` × `h` as it is shown after the turn `turn`: the last four
+/// of the eight lay the picture on its side.
+fn shown(w: u16, h: u16, turn: u16) -> (u32, u32) {
+    match turn {
+        5..=8 => (h.into(), w.into()),
+        _ => (w.into(), h.into()),
+    }
+}
+
+proptest! {
+    #[test]
+    fn every_turn_in_either_byte_order_gives_the_size_as_shown(
+        format in format(),
+        (w, h) in (1..=u16::MAX, 1..=u16::MAX),
+        turn in 0..=9u16,
+        big in any::<bool>(),
+        prefixed in any::<bool>(),
+        picture in 0..100usize,
+    ) {
+        let mut block = exif(big, turn);
+        // Some put the mark of a JPEG before the block everywhere.
+        if prefixed && !matches!(format, Format::Jpeg) {
+            block.splice(0..0, *b"Exif\0\0");
+        }
+        let bytes = file(format, w, h, &block, picture);
+        prop_assert_eq!(image_size(&bytes), Some(shown(w, h, turn)));
     }
 }
