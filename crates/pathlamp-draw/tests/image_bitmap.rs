@@ -35,7 +35,7 @@ fn grey(level: u8) -> [u8; 4] {
 
 #[track_caller]
 fn shown(bytes: &[u8], turn: u8, room: (u32, u32)) -> Pixels {
-    let made = image_bitmap(bytes, turn, room).unwrap_or_else(|why| panic!("{why:?}"));
+    let made = image_bitmap(bytes, turn, room, (1, 1)).unwrap_or_else(|why| panic!("{why:?}"));
     let pixels = png_pixels::read(&made.png).unwrap();
     let size = (made.width as usize, made.height as usize);
     assert_eq!((pixels.width, pixels.height), size);
@@ -244,7 +244,7 @@ fn an_animated_webp_gives_its_first_frame_at_its_place_on_a_clear_background() {
 #[test]
 fn a_file_of_another_kind_is_unsupported() {
     for bytes in [&b""[..], b"BM\0\0", b"<svg/>", b"RIFF\0\0\0\0WAVE"] {
-        let given = image_bitmap(bytes, 1, WIDE);
+        let given = image_bitmap(bytes, 1, WIDE, (1, 1));
         assert_eq!(given, Err(NotDrawn::Unsupported), "{bytes:?}");
     }
 }
@@ -342,7 +342,7 @@ fn a_webp_with_all_that_comes_beside_a_picture_is_read() {
         include_bytes!("images/about-moving-lossless.webp"),
     ];
     for file in files {
-        let found = pathlamp_draw::image_bitmap(file, 1, WIDE);
+        let found = pathlamp_draw::image_bitmap(file, 1, WIDE, (1, 1));
         assert!(found.is_ok(), "{:?}", found.err());
     }
 }

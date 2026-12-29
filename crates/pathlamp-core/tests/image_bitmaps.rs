@@ -29,7 +29,7 @@ fn the_size_is_known_before_the_image_is_decoded_and_the_room_stays() {
     assert_eq!(client.known(), drawn);
     let bitmap = client.bitmap("a.png").unwrap();
     assert_eq!((bitmap.cols, bitmap.rows), (80, 23));
-    let right = image_bitmap(&file, 1, (800, 600)).unwrap();
+    let right = image_bitmap(&file, 1, (800, 600), (10, 20)).unwrap();
     assert!(bitmap.png == right.png);
     client.finish();
     let again = client.bitmap("a.png").unwrap();

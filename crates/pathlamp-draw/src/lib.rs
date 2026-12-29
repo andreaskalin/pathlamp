@@ -250,7 +250,8 @@ pub fn formula_line_bitmap(set: &FormulaSvg, look: PictureLook) -> Result<Bitmap
 /// first frame. `turn` is the orientation of its EXIF block, 1 to 8 (any
 /// other value is 1), and is applied before the room is. The picture keeps
 /// its proportions to a pixel, is never larger than the image nor than
-/// [`MAX_BITMAP_SIDE`], and has a pixel at least each way.
+/// [`MAX_BITMAP_SIDE`], and has a pixel at least each way. `cell` is the
+/// size of a cell of the terminal in pixels, width and height.
 ///
 /// Another kind of file, and every file without the feature `pictures`, is
 /// [`NotDrawn::Unsupported`]; a damaged one [`NotDrawn::Invalid`], as are a
@@ -261,7 +262,13 @@ pub fn formula_line_bitmap(set: &FormulaSvg, look: PictureLook) -> Result<Bitmap
 /// picture, unlike the other kinds, and that is meant: its decoder makes what
 /// it can of what is there. A large image takes much longer than a frame, so a
 /// client calls this in a job.
-pub fn image_bitmap(bytes: &[u8], turn: u8, room: (u32, u32)) -> Result<ImageBitmap, NotDrawn> {
+pub fn image_bitmap(
+    bytes: &[u8],
+    turn: u8,
+    room: (u32, u32),
+    cell: (u32, u32),
+) -> Result<ImageBitmap, NotDrawn> {
+    let _ = cell;
     #[cfg(feature = "pictures")]
     return image::bitmap(bytes, turn, room);
     #[cfg(not(feature = "pictures"))]

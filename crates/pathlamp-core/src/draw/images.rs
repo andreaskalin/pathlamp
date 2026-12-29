@@ -74,6 +74,8 @@ pub(super) struct Room {
     pixels: (u32, u32),
     /// What that is made to fit.
     pub(super) within: (u32, u32),
+    /// The size of a cell in pixels.
+    pub(super) cell: (u32, u32),
 }
 
 impl Room {
@@ -103,6 +105,7 @@ impl Frame {
             },
             pixels,
             within,
+            cell: (cell[0], cell[1]),
         }
     }
 }
