@@ -629,8 +629,13 @@ impl ViewState {
         let rows = self.active_rows().ok()?;
         let shown = self.active_mut();
         let character = shown.position()?.offset;
-        // Nor is the cursor beside a blank line without a row on it.
-        let beside = line == start.line && shown.is_beside_blank(line);
+        // Nor is the cursor on a start that is drawn nowhere (a comma of a CSV
+        // file, a blank line without a row): it stands beside it.
+        let map = &shown.layout.map;
+        let drawn = map
+            .to_cell(start.offset)
+            .and_then(|cell| map.to_source(cell));
+        let beside = line == start.line && drawn != Some(start.offset);
         let character = character.filter(|_| !beside && !shown.is_drawn(shown.cursor));
         let offset = character.unwrap_or(start.offset);
         let here = (line, offset) == (start.line, start.offset);

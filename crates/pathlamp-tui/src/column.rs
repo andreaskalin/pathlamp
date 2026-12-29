@@ -76,6 +76,7 @@ use crate::inline_pictures::column_at;
 use crate::mouse::markup_only;
 use crate::style::{cell_style, overlaid, theme_style};
 use crate::view::{DocView, ViewState, run_width};
+use crate::window::drawing_rows;
 
 /// Where the column cursor stands.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -364,18 +365,18 @@ impl DocView {
     /// Turns the column cursor on, on the first place of the cursor
     /// line, or on the search match that starts at the offset `mark`; in
     /// the record view on the record's first value character. One that is
-    /// on already stays where it is.
+    /// on already stays where it is. Whether it was put on `mark`.
     ///
     /// # Errors
     ///
     /// `1002 view.no_value` in a record that has no value character: the
     /// cursor stays off.
-    pub(crate) fn column_on(&mut self, mark: Option<usize>) -> Result<(), Error> {
+    pub(crate) fn column_on(&mut self, mark: Option<usize>) -> Result<bool, Error> {
         if self.record_without_value() {
             return Err(crate::record::no_value());
         }
         if self.column.is_some() || self.column_to_first_value() {
-            return Ok(());
+            return Ok(false);
         }
         if let Some(offset) = self.character_left() {
             self.column = Some(offset);
@@ -384,10 +385,11 @@ impl DocView {
         {
             let (line, col) = source.line_col(mark);
             self.place_column(line, col);
+            return Ok(true);
         } else {
             self.column = Some(self.row_start());
         }
-        Ok(())
+        Ok(false)
     }
 
     /// The offset of the first place of the cursor's row, or without one of
@@ -541,19 +543,22 @@ impl ViewState {
     fn column_on(&mut self, mark: Option<usize>) -> Result<(), Error> {
         let rows = self.active_rows()?;
         let shown = self.active_mut();
-        let top = shown.global_top();
-        let was_off = shown.column.is_none();
-        let on = shown.column_on(mark);
+        let (top, before) = (shown.global_top(), shown.global_cursor());
+        let marked = shown.column_on(mark)?;
         let mut cursor = shown.global_cursor();
-        // A match in a drawing is on each of its rows, and the first may be
-        // above the screen: the cursor stands on the nearest row of it, as in
-        // vim.
-        if was_off && mark.is_some() {
-            cursor = cursor.clamp(top, top + rows.saturating_sub(1));
+        // A match in a drawing is on each of its rows, and it is put on the
+        // first. A cursor on one of them on the screen stays there; else it
+        // takes the nearest row of the screen, as in vim.
+        if marked {
+            let base = shown.base;
+            let room = drawing_rows(&shown.layout, cursor - base);
+            let stays = (top..top + rows).contains(&before)
+                && room.is_some_and(|room| (room.start + base..room.end + base).contains(&before));
+            cursor = if stays { before } else { cursor.max(top) };
         }
         // The window slid to the mark: it holds the screen again.
         shown.place(top, cursor);
-        on
+        Ok(())
     }
 }
 

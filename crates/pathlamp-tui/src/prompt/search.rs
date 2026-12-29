@@ -121,8 +121,10 @@ fn start(ctx: &mut Context<'_, PromptState>, backward: bool, restart: bool) -> R
         // with no view shows its text when it is gone back to.
         if let Some((told, known)) = place {
             // A column cursor that has not moved is where the session is, or
-            // where the session's place put it: beside a match on a blank line
-            // without a row, say. The session stays there.
+            // where the session's place put it: beside a match that is drawn
+            // nowhere (in a link's address, a blank line without a row). The
+            // session stays there, so the new search begins at the last match,
+            // as `n` goes on from it and as in vim.
             let params = match told.offset {
                 _ if moved || !known => Some(told.params()),
                 Some(_) => None,
