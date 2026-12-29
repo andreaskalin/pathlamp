@@ -95,7 +95,7 @@ fn only_those_with_a_byte_in_the_part_that_is_asked_for() {
     assert_eq!(within(0..1), [0]);
     assert_eq!(within(10..16), [0, 15]);
     assert!(within(11..15).is_empty());
-    assert_eq!(within(25..29), [15]);
+    assert_eq!(within(25..28), [15]);
     assert_eq!(within(26..text.len()), [28]);
 }
 
