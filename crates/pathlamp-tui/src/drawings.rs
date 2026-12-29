@@ -259,7 +259,12 @@ impl DocView {
             return as_drawable(picture.of.clone());
         }
         as_drawable(line.block.as_str().into()).or_else(|| {
-            let (id, _) = place_at(document, self.text_at_cursor()?)?;
+            // A row can begin with source that is drawn nowhere (a link
+            // definition): the first character it draws from there says.
+            let at = self.text_at_cursor()?;
+            let drawn = self.places(self.cursor).map(|unit| unit.offset);
+            let shown = drawn.filter(|&offset| offset >= at).min();
+            let (id, _) = place_at(document, shown.unwrap_or(at))?;
             as_drawable(id)
         })
     }
