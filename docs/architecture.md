@@ -438,6 +438,10 @@ Line   { runs: [Run { text, class, style?, link? }], source: Range, block: Block
   is the formula alone. Its `DrawnId` has the place of the span. What is
   said of a drawn block, of its selection, its source and its search, holds for
   such a formula alone and not for the paragraph round it.
+- An image of a file may have a picture in the same way, when it is alone on its
+  line in a paragraph (from its start or a break, to a break or its end), or all
+  that a link there is of; the room's source is then the whole link. Any other
+  image is its text, `[image: alt]`, whose added part has no source.
 - Any other `math` span may have a picture one row high, in a paragraph, a
   heading, a table cell, a link or emphasis: it is then one unit of its line, blank, as
   wide as the picture, with no blank column of its own beside it, and never
@@ -569,6 +573,14 @@ All terminal knowledge lives in `pathlamp-term`.
   are made beforehand. The size of a dropped one is still known, so nothing
   moves: its room is empty until it is made again, which begins when it comes
   on the screen.
+- The images of a document are read and decoded by one worker of their own,
+  never on the loop, one at a time, and have 32 MB of their own. First the size
+  is read from the header, and the image has its room; then the picture is made
+  for it. A file that does not answer in 5 seconds leaves its thread behind,
+  three of them at most: its image is text, and the others go on with a new
+  one. Which files may be opened is judged by `pathlamp_fs::ImageRoot` at each
+  open (P126), and a file is read from that one handle. With `view.images` or
+  `view.draw` off, or a client that shows no images, none is looked at.
 - A client with something to send between frames does it in
   `FrontEnd::between_frames`, called after each turn and after the first frame.
   It writes for a few milliseconds at most and says when it wants to be called
