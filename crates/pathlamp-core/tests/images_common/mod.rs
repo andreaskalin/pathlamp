@@ -49,7 +49,8 @@ struct Watched {
 pub struct Door(Arc<(Mutex<Watched>, Condvar)>);
 
 impl Door {
-    fn come(&self, file: &str, step: ImageStep) {
+    /// What a reader does before each step.
+    pub fn come(&self, file: &str, step: ImageStep) {
         let (watched, changed) = &*self.0;
         let mut watched = watched.lock().unwrap();
         watched.begun.push((file.to_owned(), step));
