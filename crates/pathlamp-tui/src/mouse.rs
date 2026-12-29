@@ -35,7 +35,8 @@
 //!   directory pane, whose cursor is the session's, with the layout line of
 //!   the listing, as in the document, and it scrolls nothing either: taking
 //!   the focus shows the document's place in the listing, so the place the
-//!   pane had is told and gone back to after it ([`back_to_place`]);
+//!   pane had is told and gone back to after it, and in a listing made anew
+//!   the entry clicked keeps its row on the screen ([`back_to_place`]);
 //!   `view.goto
 //!   target=line` on the heading's line in the table of contents,
 //!   whose selection follows the reading position; `pane.move index`
@@ -887,16 +888,16 @@ fn dir_click(run: &mut Gesture<'_>, clicked: &Clicked, row: usize) {
         let index = view.dir().global_top() + row;
         run.run("view.cursor", json!({ "index": index }));
     } else {
-        back_to_place(run, clicked);
+        back_to_place(run, clicked, row);
     }
 }
 
 /// Puts the directory pane back on the place it had, with the cursor on the
-/// entry clicked: the session is told the place and goes to it, as to any in
-/// the history. The entry is found by its path, for the directory may have
+/// entry clicked, on row `row` of the pane: the session is told the place and
+/// goes to it, as to any in the history. The entry is found by its path, for the directory may have
 /// been listed anew, and the row clicked stays where it was on the screen:
 /// the top is as many rows above it, whatever the entries between take.
-fn back_to_place(run: &mut Gesture<'_>, clicked: &Clicked) {
+fn back_to_place(run: &mut Gesture<'_>, clicked: &Clicked, row: usize) {
     let listing = run.session.current_plain();
     let line = listing
         .zip(clicked.path.as_deref())
@@ -907,8 +908,7 @@ fn back_to_place(run: &mut Gesture<'_>, clicked: &Clicked) {
     let mut place = clicked.place;
     place.line = line;
     let dir = run.view().active_mut();
-    let row = dir.locate_from(line) + clicked.within;
-    let top = row.saturating_sub(place.rows.cursor_row.unwrap_or(0));
+    let top = (dir.locate_from(line) + clicked.within).saturating_sub(row);
     let top_line = dir.reach(top).and_then(|at| dir.line_source(at));
     let Some(top_line) = top_line.map(|shown| shown.line) else {
         return;
