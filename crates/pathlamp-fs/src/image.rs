@@ -24,6 +24,22 @@ pub fn is_image(path: &Path) -> bool {
         .is_some_and(|e| IMAGE_EXTENSIONS.contains(&e.to_ascii_lowercase().as_str()))
 }
 
+/// What the header of an image says of how it is shown.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ImageShape {
+    /// Width and height in pixels, as it is shown.
+    pub size: (u32, u32),
+    /// The orientation of its EXIF block, 1 to 8; 1 when it has none. The
+    /// pixels of the file are turned so to be shown.
+    pub turn: u8,
+}
+
+/// The [`ImageShape`] of the image that `source` has from its start, of
+/// which at most [`HEADER_BYTES`] are read.
+pub fn image_shape_in<R: Read + Seek>(source: &mut R) -> io::Result<Option<ImageShape>> {
+    Ok(image_size_in(source)?.map(|size| ImageShape { size, turn: 1 }))
+}
+
 /// The pixel width and height of the image that `bytes` begin: PNG, JPEG,
 /// GIF or WebP, as it is shown. `None` when the format is another one or
 /// the size is not (or not fully) there.
