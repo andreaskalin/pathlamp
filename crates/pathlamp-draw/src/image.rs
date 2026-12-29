@@ -10,19 +10,26 @@ mod webp;
 use turn::Turn;
 
 use crate::{
-    ImageBitmap, MAX_IMAGE_BYTES, MAX_IMAGE_PIXELS, MAX_IMAGE_SIDE, NotDrawn, forced, net,
+    ImageBitmap, MAX_BITMAP_SIDE, MAX_IMAGE_BYTES, MAX_IMAGE_PIXELS, MAX_IMAGE_SIDE, NotDrawn,
+    forced, net,
 };
 
 /// See [`image_bitmap`](crate::image_bitmap).
-pub(crate) fn bitmap(bytes: &[u8], turn: u8, room: (u32, u32)) -> Result<ImageBitmap, NotDrawn> {
-    if bytes.len() > MAX_IMAGE_BYTES {
+pub(crate) fn bitmap(
+    bytes: &[u8],
+    turn: u8,
+    room: (u32, u32),
+    cell: (u32, u32),
+) -> Result<ImageBitmap, NotDrawn> {
+    if bytes.len() > MAX_IMAGE_BYTES || cell.0.max(cell.1) > MAX_BITMAP_SIDE {
         return Err(NotDrawn::TooLarge);
     }
     let made = net::caught(|| {
         forced::check_file(bytes);
         let source = decoded(bytes)?;
-        let (pixels, width, height) = scale::turned(&source, Turn::new(turn), room);
+        let (pixels, width, height) = scale::turned(&source, Turn::new(turn), room, cell);
         let png = codec::write(&pixels, width, height)?;
+        let png = png.into();
         Ok(ImageBitmap { png, width, height })
     });
     made.unwrap_or(Err(NotDrawn::Invalid))

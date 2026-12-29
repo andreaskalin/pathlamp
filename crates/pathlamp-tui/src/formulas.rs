@@ -81,6 +81,10 @@ struct Kept {
     picture: Picture,
 }
 
+/// The bytes at each end of a PNG that its hash is made of. The last ones have
+/// the sums of all that is before them, and a photograph has megabytes.
+const HASHED: usize = 4096;
+
 /// What a picture is made of, to look for the picture by: two are equal when
 /// all their bytes are. The hash is made once, with this, so that no frame
 /// goes through the bytes of all that it shows.
@@ -93,7 +97,12 @@ struct Drawn {
 impl Drawn {
     fn new(bitmap: Arc<Bitmap>) -> Drawn {
         let mut hasher = DefaultHasher::new();
-        (&bitmap.png, bitmap.cols, bitmap.rows).hash(&mut hasher);
+        let png = &bitmap.png;
+        let ends = [
+            &png[..png.len().min(HASHED)],
+            &png[png.len().saturating_sub(HASHED)..],
+        ];
+        (ends, png.len(), bitmap.cols, bitmap.rows).hash(&mut hasher);
         let hash = hasher.finish();
         Drawn { bitmap, hash }
     }
@@ -284,7 +293,7 @@ pub fn refresh(session: &mut Session) {
 fn new_picture(bitmap: &Bitmap, cell: CellPixels) -> Picture {
     let pixels = |cells: u16, each: u16| u32::from(cells) * u32::from(each);
     Picture::new(
-        bitmap.png.clone(),
+        Arc::clone(&bitmap.png),
         pixels(bitmap.cols, cell.width),
         pixels(bitmap.rows, cell.height),
     )
@@ -327,7 +336,7 @@ mod tests {
     #[test]
     fn two_drawings_with_the_same_hash_and_other_bytes_are_two() {
         let drawn = |byte| {
-            let png = vec![byte; 9];
+            let png = vec![byte; 9].into();
             let (cols, rows) = (3, 1);
             let drawn = Drawn::new(Arc::new(Bitmap { png, cols, rows }));
             Drawn { hash: 1, ..drawn }
