@@ -286,6 +286,9 @@ fn view_of(session: &mut Session) -> &mut ViewState {
 }
 
 #[cfg(test)]
+mod record_tests;
+
+#[cfg(test)]
 mod tests {
     use pathlamp_text::{Pos, Range};
 
