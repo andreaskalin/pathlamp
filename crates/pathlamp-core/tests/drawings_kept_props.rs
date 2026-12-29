@@ -183,6 +183,9 @@ enum Step {
     LetGo(usize),
     /// This image is written again, as one of what it can be, or is gone.
     Write(usize, usize),
+    /// The same between two reloads, of which the second comes before what was
+    /// read for the first is taken.
+    WriteBetween(usize, usize),
     /// What is read next of the images takes too long.
     Hang,
 }
@@ -224,6 +227,7 @@ fn any_step() -> impl Strategy<Value = Step> {
         3 => (0..IMAGES.len(), any_image_step()).prop_map(|(of, step)| Step::HoldImage(of, step)),
         3 => (0..IMAGES.len()).prop_map(Step::LetGo),
         3 => Just(Step::Hang),
+        3 => (0..IMAGES.len() - 1, 0..3usize).prop_map(|(of, which)| Step::WriteBetween(of, which)),
         3 => (0..IMAGES.len() - 1, 0..3usize).prop_map(|(of, which)| Step::Write(of, which)),
     ]
 }
@@ -249,6 +253,8 @@ struct Walk {
     height: Option<u16>,
     /// Which each of the image files is; one that is neither is gone.
     files: [usize; 4],
+    /// Whether one was written since each document was read last.
+    written: [bool; 2],
     given: [Option<u16>; 2],
     /// Whether a job of the document has failed or was cancelled, after which
     /// what it had stays its source.
@@ -282,6 +288,7 @@ impl Walk {
             images: true,
             height: HEIGHTS[0],
             files: [0; 4],
+            written: [false; 2],
             given: [None; 2],
             given_up: false,
         };
@@ -392,9 +399,12 @@ impl Walk {
             }
             Step::Reload(parts) => {
                 self.texts[self.shown] = text_of(parts);
+                self.play(&Step::Again);
+            }
+            Step::Again => {
+                self.written[self.shown] = false;
                 self.client.reload(&self.texts[self.shown]);
             }
-            Step::Again => self.client.reload(&self.texts[self.shown]),
             Step::Other => {
                 self.shown = 1 - self.shown;
                 self.open();
@@ -468,7 +478,17 @@ impl Walk {
             Step::LetGo(of) => self.door.let_go(IMAGES[*of]),
             Step::Write(of, which) => {
                 self.files[*of] = *which;
+                self.written = [true; 2];
                 self.write(*of);
+            }
+            Step::WriteBetween(of, which) => {
+                self.finish_held();
+                self.play(&Step::Again);
+                self.turn();
+                // Enough for some small files, and no matter if it is not.
+                std::thread::sleep(Duration::from_millis(2));
+                self.play(&Step::Write(*of, *which));
+                self.play(&Step::Again);
             }
             Step::Hang => {
                 self.finish_held();
@@ -558,8 +578,10 @@ impl Walk {
         if self.given_up {
             return;
         }
-        // For the images that were written again, whatever is read now.
-        self.play(&Step::Again);
+        // Not otherwise: it would mend what the last reload did wrong.
+        if self.written[self.shown] {
+            self.play(&Step::Again);
+        }
         self.client.on_screen = self.blocks();
         let right = self.right();
         // The thread of a job that is cancelled may hold others up still, and
