@@ -421,7 +421,7 @@ Line   { runs: [Run { text, class, style?, link? }], source: Range, block: Block
   row, indented by depth, each row mapping to the part of the line it
   shows; a row never spans two source lines (code 6).
 - `LayoutOptions::drawings` has by `DrawnId` (a block, and for a formula
-  within a paragraph the place of its span in the block) a drawing: `Text`,
+  or an image within a paragraph the place of its span in the block) a drawing: `Text`,
   the rows of a diagram, or `Picture`, a size in cells and nothing else.
 - A block with a picture is laid out as a room: as many rows as the picture
   has, with no frame and no fence, and one blank column at each side. Each such
@@ -579,7 +579,8 @@ All terminal knowledge lives in `pathlamp-term`.
   for it. A file that does not answer in 5 seconds leaves its thread behind,
   three of them at most: its image is text, and the others go on with a new
   one. Which files may be opened is judged by `pathlamp_fs::ImageRoot` at each
-  open (P126), and a file is read from that one handle. With `view.images` or
+  open (P126), and a file is read from that one handle. A reload looks
+  at each again and reads those that have changed. With `view.images` or
   `view.draw` off, or a client that shows no images, none is looked at.
 - A client with something to send between frames does it in
   `FrontEnd::between_frames`, called after each turn and after the first frame.
