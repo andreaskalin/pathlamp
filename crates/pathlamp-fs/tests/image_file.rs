@@ -385,3 +385,77 @@ fn a_name_with_a_number_sign_is_the_file_of_that_name() {
         assert_eq!(folder.read("a.md", name).as_deref(), Some(name));
     }
 }
+
+#[test]
+fn the_home_directory_and_what_is_above_it_are_no_root() {
+    let folder = Folder::new(&[
+        "u/.git",
+        "u/h/.git",
+        "u/h/x.png",
+        "u/h/down/a.md",
+        "u/h/down/y.png",
+        "u/h/p/.git",
+        "u/h/p/d/a.md",
+        "u/h/p/x.png",
+    ]);
+    let home = folder.path("u/h");
+    let none = Path::new("/nowhere");
+    let read = |from: &str, cwd: &Path, target| folder.read_in(from, cwd, &home, target);
+    // A `.git` in the home directory, as of one's dotfiles.
+    assert_eq!(read("u/h/down/a.md", none, "../x.png"), None);
+    assert_eq!(
+        read("u/h/down/a.md", none, "y.png").as_deref(),
+        Some("u/h/down/y.png")
+    );
+    // A project below the home directory is one still.
+    assert_eq!(
+        read("u/h/p/d/a.md", none, "../x.png").as_deref(),
+        Some("u/h/p/x.png")
+    );
+    // Then the working directory is the root, as with no `.git`: one below
+    // the home directory, not one above it.
+    std::fs::remove_file(folder.path("u/h/p/.git")).unwrap();
+    let project = folder.path("u/h/p");
+    assert_eq!(
+        read("u/h/p/d/a.md", &project, "../x.png").as_deref(),
+        Some("u/h/p/x.png")
+    );
+    for above in [folder.path("u"), folder.top.clone()] {
+        assert_eq!(read("u/h/down/a.md", &above, "../x.png"), None, "{above:?}");
+    }
+    // A `.git` above the home directory does not count either.
+    std::fs::remove_file(folder.path("u/h/.git")).unwrap();
+    assert_eq!(read("u/h/down/a.md", none, "../x.png"), None);
+}
+
+/// The disk, with a `.git` at the top of it.
+struct GitAtTheTop;
+
+impl Tree for GitAtTheTop {
+    fn canonicalize(&self, path: &Path) -> io::Result<PathBuf> {
+        Disk.canonicalize(path)
+    }
+
+    fn node(&self, path: &Path) -> io::Result<Node> {
+        if path.ends_with(".git") && path.parent().is_some_and(|top| top.parent().is_none()) {
+            return Ok(Node::Directory);
+        }
+        Disk.node(path)
+    }
+
+    fn open(&self, root: &Path, below: &Path) -> io::Result<File> {
+        Disk.open(root, below)
+    }
+}
+
+#[test]
+fn the_top_of_a_disk_is_no_root_for_its_git() {
+    let folder = Folder::new(&["p/d/a.md", "p/x.png", "p/d/y.png"]);
+    let from = folder.path("p/d/a.md");
+    let none = Path::new("/nowhere");
+    for home in [None, Some(none)] {
+        let root = ImageRoot::of(&GitAtTheTop, &from, none, home).unwrap();
+        assert!(root.open(&GitAtTheTop, "y.png").is_some());
+        assert!(root.open(&GitAtTheTop, "../x.png").is_none());
+    }
+}
