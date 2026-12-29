@@ -219,7 +219,8 @@ fn written(os: Os, dir: &Path, name: &str) -> Option<PathBuf> {
 /// Whether `step`, a part of a path or of what a link says, may be gone
 /// through on `os`.
 fn is_step(os: Os, step: &OsStr) -> bool {
-    step.to_str().is_none_or(|name| is_name(os, name))
+    step.to_str()
+        .map_or(os != Os::Windows, |name| is_name(os, name))
 }
 
 /// Whether `name`, one part of a path, is taken on `os` as it is written.
