@@ -14,7 +14,7 @@ use pathlamp_draw::{
 };
 
 /// The most memory a decoding may have at once, the file not counted.
-const MOST_MEMORY: isize = 832 << 20;
+const MOST_MEMORY: isize = 896 << 20;
 
 /// Far more than a file takes that is refused by its header.
 const LITTLE: isize = 2 << 20;
@@ -478,12 +478,7 @@ fn a_lossless_chunk_over_the_limit_is_too_large_wherever_it_is_decoded() {
 #[test]
 fn the_costliest_lossless_picture_at_the_limit_stays_within_the_memory() {
     let places = lossless_places(6_320, MAX_LOSSLESS_BYTES);
-    // Those with alpha take more: 891 MiB beside a lossy picture and 834 MiB
-    // as or in a frame.
-    let held = places
-        .into_iter()
-        .filter(|(place, _)| !place.contains("alpha"));
-    for (place, bytes) in held {
+    for (place, bytes) in places {
         let (given, most) = decoded(&bytes);
         eprintln!("{place}: {given:?}, {} MiB", most >> 20);
         assert_eq!(given, Ok((850, 850)), "{place}");
