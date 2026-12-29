@@ -59,13 +59,61 @@ impl ImageRoot {
     }
 
     fn open_name(&self, tree: &dyn Tree, name: &str) -> Option<ImageFile> {
-        let written = match name.strip_prefix('/') {
-            Some(below_root) => self.root.join(below_root),
-            None => self.root.join(&self.dir).join(name),
-        };
+        let written = self.root.join(written(&self.dir, name)?);
         let path = tree.canonicalize(&written).ok()?;
         let below = paths::below(&path, &self.root)?;
         let file = tree.open(&self.root, below).ok()?;
         Some(ImageFile { path, file })
     }
+}
+
+/// Where `name`, written in a document of the directory `dir` below the
+/// root, leads below the root, by its text alone; `None` when that is not
+/// below the root, or is no name of a file at all. `..` is applied to the
+/// text, as in an address.
+fn written(dir: &Path, name: &str) -> Option<PathBuf> {
+    let two_separators = name
+        .bytes()
+        .take(2)
+        .filter(|byte| matches!(byte, b'/' | b'\\'))
+        .count()
+        == 2;
+    // What ends so is a directory.
+    let last = name.rsplit('/').next().unwrap_or_default();
+    let no_file = matches!(last, "" | "." | "..");
+    if no_file || name.contains('\0') || two_separators || has_scheme(name) {
+        return None;
+    }
+    let mut below = match name.starts_with('/') {
+        true => PathBuf::new(),
+        false => dir.to_path_buf(),
+    };
+    let mut names = name.split('/').peekable();
+    // Nothing is expanded, so `~/x` would name what nobody means.
+    if names.peek() == Some(&"~") {
+        return None;
+    }
+    for name in names {
+        match name {
+            "" | "." => {}
+            ".." => {
+                if !below.pop() {
+                    return None;
+                }
+            }
+            name => below.push(name),
+        }
+    }
+    Some(below)
+}
+
+/// Whether `name` begins as an address does, `https:` or `file:`. A drive,
+/// `C:`, does too.
+fn has_scheme(name: &str) -> bool {
+    name.split_once(':').is_some_and(|(scheme, _)| {
+        scheme.starts_with(|c: char| c.is_ascii_alphabetic())
+            && scheme
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || matches!(c, '+' | '.' | '-'))
+    })
 }

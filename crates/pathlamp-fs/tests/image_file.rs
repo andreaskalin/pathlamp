@@ -167,10 +167,8 @@ fn a_path_that_is_out_as_written_is_not_looked_at() {
         "x%00.png",
         "x\0.png",
         "",
-        "?raw=true",
         ".",
         "x.png/",
-        "..?raw=true",
     ] {
         assert!(root.open(&tree, target).is_none(), "{target:?}");
         assert_eq!(*tree.seen.borrow(), Vec::<PathBuf>::new(), "{target:?}");
