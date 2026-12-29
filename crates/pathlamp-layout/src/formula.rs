@@ -16,22 +16,23 @@ use std::sync::Arc;
 
 use pathlamp_model::{Block, BlockKind, Span, SpanKind};
 
-use crate::{Drawing, Drawings, DrawnId};
+use crate::{Drawing, Drawings, DrawnId, image};
 
-/// The formulas on lines of their own in `block`, a block of the document's
-/// `text`, that have a byte in `within`, in order, each with its place among
-/// the block's spans. None for a block that is no paragraph. Only the spans
-/// there are looked at.
+/// What may have a room in `block`, a block of the document's `text`, in order,
+/// each with its place among the block's spans: the formulas on lines of their
+/// own, and the images ([`crate::image`]). None for a block that is no
+/// paragraph.
 pub(crate) fn placed<'a>(
     text: &'a str,
     block: &'a Block,
-    within: Range<usize>,
 ) -> impl Iterator<Item = (usize, &'a Span)> {
     let spans = match block.kind {
         BlockKind::Paragraph => &block.spans[..],
         _ => &[],
     };
-    spans_in(spans, within).filter(move |(nth, _)| is_on_lines_of_its_own(text, spans, *nth))
+    spans.iter().enumerate().filter(move |(nth, _)| {
+        is_on_lines_of_its_own(text, spans, *nth) || image::target_alone(spans, *nth).is_some()
+    })
 }
 
 /// A formula within the text of a block.
@@ -75,23 +76,6 @@ pub fn formulas_in<'a>(text: &'a str, block: &'a Block, within: Range<usize>) ->
         }
     }
     found
-}
-
-/// An image that may have a picture: one alone on its line in a paragraph.
-#[derive(Debug, Clone, PartialEq)]
-pub struct Image<'a> {
-    /// What a drawing of it is of.
-    pub id: DrawnId,
-    /// The image, or the link that it is all of.
-    pub span: &'a Span,
-    /// The file it names, as written.
-    pub target: &'a str,
-}
-
-/// The images in the text of `block` that may have a picture, in order.
-pub fn images_in(block: &Block) -> impl Iterator<Item = Image<'_>> {
-    let _ = block;
-    std::iter::empty()
 }
 
 /// The spans with a byte in `within`, each with its place among `spans`.
@@ -216,7 +200,7 @@ impl Fitting {
     }
 }
 
-/// What a drawing of the formula `span` in `block` is of.
+/// What a drawing of the formula or image `span` in `block` is of.
 pub(crate) fn id_of(block: &Block, span: &Span) -> DrawnId {
     DrawnId {
         block: block.id.clone(),
@@ -235,7 +219,8 @@ fn is_on_lines_of_its_own(text: &str, spans: &[Span], nth: usize) -> bool {
         && (after.is_empty() || after.starts_with(['\n', '\r']))
 }
 
-/// Whether `span` is blanks that are written beside a formula on its line.
+/// Whether `span` is blanks that are written beside a formula or an image on
+/// its line.
 pub(crate) fn is_blank(span: &Span) -> bool {
     let is_blank = |c| matches!(c, ' ' | '\t');
     span.kind == SpanKind::Text && span.children.is_empty() && span.text.chars().all(is_blank)

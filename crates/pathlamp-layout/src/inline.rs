@@ -286,7 +286,7 @@ pub fn span_class<'s>(span: &'s Span, around: &'s str) -> &'s str {
 }
 
 /// The class of all that an image shows.
-const IMAGE: &str = "image";
+pub(crate) const IMAGE: &str = "image";
 
 /// The class of a link inside a span of class `enclosing`: that class
 /// when it is emphasis, strong or strike, else `link`.

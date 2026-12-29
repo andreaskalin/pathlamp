@@ -135,6 +135,7 @@ mod format;
 mod formula;
 mod heading;
 mod heights;
+mod image;
 mod inline;
 mod list;
 mod map;
@@ -152,8 +153,9 @@ mod tokens;
 mod wrap;
 
 pub use code::{CodeLine, code_line, code_lines};
-pub use formula::{Formula, Image, formulas_in, images_in};
+pub use formula::{Formula, formulas_in};
 pub use heights::{BlockHeight, Heights, heights, heights_blocks};
+pub use image::{Image, images_in};
 pub use inline::span_class;
 pub use map::{Cell, LineUnit, PositionMap};
 pub use parts::layout_in_parts;
@@ -756,8 +758,8 @@ pub fn layout_block(
 /// in a document laid out at `width` columns ([`LayoutOptions::drawings`]):
 /// the cells between the borders of a code block's frame, which a drawing of
 /// that width does not widen, and for a formula, in a fence or not, and for a
-/// paragraph with formulas on lines of their own ([`Formula::has_lines`])
-/// those of a picture whose room is no wider than the layout. 1 where there is
+/// paragraph with formulas on lines of their own ([`Formula::has_lines`]) or
+/// images that may have a picture ([`images_in`]) those of a picture whose room is no wider than the layout. 1 where there is
 /// no place for that. A block that is not there, or is of another kind, has
 /// none. The text of a paragraph, which can be a megabyte, is not laid out for
 /// it: the room is what the containers leave.
@@ -839,8 +841,8 @@ fn top_level(id: &str) -> &str {
 
 /// Lay out one block, at any depth, into the builder: the dispatch.
 pub(crate) fn lay_out_block(b: &mut Builder<'_>, text: &str, block: &Block) {
-    let mut formulas = formula::placed(text, block, 0..usize::MAX);
-    if matches!(block.kind, BlockKind::Math { .. }) || formulas.next().is_some() {
+    let mut placed = formula::placed(text, block);
+    if matches!(block.kind, BlockKind::Math { .. }) || placed.next().is_some() {
         b.code_rooms.push((block.id.clone(), picture::room(b)));
     }
     if let Some(size) = b.picture(&block.id.as_str().into()) {

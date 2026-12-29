@@ -10,11 +10,11 @@
 //! paragraph's end. Whitespace dropped at a wrap belongs to
 //! the source of the line it ends.
 //!
-//! A formula on lines of its own ([`crate::formula`]) that has a picture is
-//! the room of it. The text above ends at the break before it, and that below
+//! A formula on lines of its own ([`crate::formula`]) or an image on one
+//! ([`crate::image`]) that has a picture is the room of it. The text above ends at the break before it, and that below
 //! begins after the break behind it, soft or hard, whatever `join_lines` says:
 //! each is laid out as if it were alone. Where no text is above the first
-//! formula there are no rows above its room, and the room's first row has the
+//! of them there are no rows above its room, and the room's first row has the
 //! source from where the paragraph begins: the link definitions there, and the
 //! line of a task's box.
 
@@ -38,7 +38,7 @@ pub(crate) fn lay_out(b: &mut Builder<'_>, text: &str, block: &Block) {
             None if is_first => start = block.source.start.offset,
             None => {}
         }
-        picture::lay_out_formula(b, &formula::id_of(block, span), span.source, start, size);
+        picture::lay_out_span(b, &formula::id_of(block, span), span, start, size);
         rest = below;
     }
     if let Some(Rest { spans, start }) = rest {
@@ -47,14 +47,13 @@ pub(crate) fn lay_out(b: &mut Builder<'_>, text: &str, block: &Block) {
     b.clear_wrap();
 }
 
-/// The formulas of `block` that are laid out as rooms: the place of the span of
-/// each, and the size of its picture.
+/// The formulas and images of `block` that are laid out as rooms: the place of
+/// the span of each, and the size of its picture.
 fn drawn(b: &Builder<'_>, text: &str, block: &Block) -> Vec<(usize, PictureSize)> {
     if !b.has_drawings() {
         return Vec::new();
     }
-    let formulas = formula::placed(text, block, 0..usize::MAX);
-    formulas
+    formula::placed(text, block)
         .filter_map(|(nth, span)| Some((nth, b.picture(&formula::id_of(block, span))?)))
         .collect()
 }
@@ -68,14 +67,14 @@ struct Rest<'s> {
 }
 
 impl<'s> Rest<'s> {
-    /// The spans above the formula that is the span `nth` of `block`, with their
-    /// source, and what is below the formula. `None` for either where there is
-    /// no line of text. Before the first formula a line of blanks is none: that
+    /// The spans above the span `nth` of `block`, which has a room, with their
+    /// source, and what is below it. `None` for either where there is
+    /// no line of text. Before the first room a line of blanks is none: that
     /// is where a task's box is. Further down it has its row.
     fn around(self, block: &'s Block, nth: usize) -> (Option<Rows<'s>>, Option<Self>) {
         let from = block.spans.len() - self.spans.len();
         let is_text = |span: &Span| !formula::is_blank(span);
-        // What is beside the formula is a break, or nothing.
+        // What is beside the room is a break, or nothing.
         let before = block.spans[from..nth].iter().rposition(is_text);
         let has_row = |at: &usize| from > 0 || block.spans[..*at].iter().any(is_text);
         let before = before.filter(has_row);

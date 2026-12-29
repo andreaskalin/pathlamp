@@ -123,7 +123,7 @@ fn an_image_is_no_formula() {
 #[test]
 fn the_text_ends_above_the_room_and_goes_on_under_it() {
     let document = doc("above\n[![a](i.png)](url)\nbelow\n");
-    let source = 6..28;
+    let source = 6..24;
     for join_lines in [true, false] {
         let l = drawn(&document, join_lines);
         let blank = " ".repeat(8);
