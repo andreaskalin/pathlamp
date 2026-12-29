@@ -5,9 +5,7 @@
 //! it is highlighted, and no more is made.
 //!
 //! All times are measured here: what `.` costs more than `~`, which
-//! matches nothing, against the full list. The sideways scroll is to
-//! column 30,000 and not to the middle of the line: a row is not drawn
-//! past column 65,535 today.
+//! matches nothing, against the full list.
 
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
