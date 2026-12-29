@@ -64,8 +64,8 @@ Asked of Andreas in the demo (`untracked/demos-pictures-2026-12-28.md`, section 
 **Nothing is in work** and no worktree of this session has anything that is not on `main`. `../pathlamp-wt/red` is this session's worktree for red checks.
 **To begin with:**
 * **Merged 2026-12-29: which-image-may-open** (e5f816af). The review's probes: `untracked/review-probes-which-image`.
-* image-without-a-picture: its tests are written (branch and worktree `image-text`), its implementer has `untracked/briefs/image-text-impl.md`; then a review with an eye on the source map.
-* image-bitmap: branch and worktree `image-bitmap`, brief `untracked/briefs/image-bitmap-impl.md`; a review by a fresh agent, the bytes are hostile.
+* **Merged 2026-12-29: image-without-a-picture and image-bitmap** (4bfeb476). The probes: `untracked/review-probes-image-text`, `untracked/review-probes-image-bitmap`.
+* images-in-the-core: branch and worktree `image-core`, brief `untracked/briefs/images-in-the-core-impl.md`; then a review with an eye on threads.
 * Then image-bitmap, images-in-the-core, images-in-the-terminal, changed-image-drawn-again; and search-in-a-selection-below-a-definition (its seed: `untracked/seeds`).
 * The demo (`untracked/demos-pictures-2026-12-28.md`) has section 8 on both stories, tried in kitty and zellij. Sections 5 and 7 have not been tried in zellij. The script: `untracked/milestone-6-scripts/demo-speed.sh`.
 * Scripts: `untracked/milestone-6-scripts` (`red.sh`, `pl-orch-ci.sh`, `stress.sh`; the README there says how).
