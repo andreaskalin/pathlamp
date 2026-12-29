@@ -127,6 +127,13 @@ mathra = { version = "=1.12.0", default-features = false, features = ["chem"] }
 # The bitmap of a formula, for pathlamp-draw alone. It has no features: no
 # fonts of the system and no other kinds of pictures.
 resvg = { version = "0.51", default-features = false }
+# The files of images, for pathlamp-draw alone, one decoder for each kind.
+# None has its default features: those of zune-jpeg are its SIMD, which
+# holds its `unsafe`, and the loggers.
+gif = { version = "0.14", default-features = false, features = ["std"] }
+image-webp = { version = "0.2", default-features = false }
+png = { version = "0.18", default-features = false }
+zune-jpeg = { version = "0.5", default-features = false, features = ["std"] }
 # Windows only, in pathlamp-platform: the shell's `open` (`ShellExecuteW`)
 # for `spawn::shell_open`, and COM initialised for it. Already in the
 # tree through crossterm; the same version, so there is no second copy.

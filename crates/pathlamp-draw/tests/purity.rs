@@ -5,12 +5,20 @@
 
 use std::path::{Path, PathBuf};
 
-/// The library that sets formulas, the one that paints them, and that of
-/// diagrams.
-const LIBRARIES: [&str; 3] = ["mathra", "resvg", "vt-mermaid"];
+/// The library that sets formulas, the one that paints them, that of
+/// diagrams, and those that read and write image files.
+const LIBRARIES: [&str; 7] = [
+    "gif",
+    "image-webp",
+    "mathra",
+    "png",
+    "resvg",
+    "vt-mermaid",
+    "zune-jpeg",
+];
 
 /// What these bring that could be named in their place.
-const WITHIN_THEM: [&str; 5] = ["ttf-parser", "usvg", "tiny-skia", "tiny-skia-path", "png"];
+const WITHIN_THEM: [&str; 4] = ["ttf-parser", "usvg", "tiny-skia", "tiny-skia-path"];
 const IO_MODULES: &[&str] = &["std::fs", "std::io", "std::net", "std::process", "std::env"];
 
 fn crate_dir() -> &'static Path {
@@ -87,11 +95,18 @@ fn no_other_crate_names_a_library() {
 
 /// So that each can be replaced by changing one module.
 #[test]
-fn one_module_names_each_library_of_formulas() {
+fn one_module_names_each_library_of_pictures() {
     let mut files = Vec::new();
     sources(&crate_dir().join("src"), &mut files);
-    for library in ["mathra::", "resvg::"] {
-        let naming = files.iter().filter(|(_, text)| text.contains(library));
+    let libraries = ["mathra::", "resvg::", "png::"];
+    for library in libraries {
+        // Not `bitmap::png(`, which is a path of this crate.
+        let names = |text: &str| {
+            let at = text.match_indices(library);
+            let mut before = at.map(|(at, _)| &text[..at]);
+            before.any(|before| !before.ends_with("::"))
+        };
+        let naming = files.iter().filter(|(_, text)| names(text));
         let naming: Vec<_> = naming.map(|(path, _)| path.display()).collect();
         assert_eq!(naming.len(), 1, "{library} {naming:?}");
     }

@@ -10,15 +10,26 @@ readme = false
 exclude = ["/tests", "/proptest-regressions"]
 
 [dependencies]
+gif = { workspace = true, optional = true }
+image-webp = { workspace = true, optional = true }
 mathra = { workspace = true, optional = true }
+png = { workspace = true, optional = true }
 pathlamp-text.workspace = true
 resvg = { workspace = true, optional = true }
 vt-mermaid.workspace = true
+zune-jpeg = { workspace = true, optional = true }
 
 [features]
-# Formulas as SVGs and bitmaps. Off by default in this library, so a user of the crate
+# Formulas as SVGs and bitmaps, and image files as bitmaps. Off by default in this library, so a user of the crate
 # opts in; the binary crate `pathlamp` enables it by default.
-pictures = ["dep:mathra", "dep:resvg"]
+pictures = [
+    "dep:gif",
+    "dep:image-webp",
+    "dep:mathra",
+    "dep:png",
+    "dep:resvg",
+    "dep:zune-jpeg",
+]
 
 [dev-dependencies]
 proptest.workspace = true

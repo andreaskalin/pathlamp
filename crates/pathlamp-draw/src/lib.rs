@@ -12,6 +12,8 @@ mod bitmap;
 mod forced;
 #[cfg(feature = "pictures")]
 mod formula;
+#[cfg(feature = "pictures")]
+mod image;
 mod mermaid;
 mod net;
 mod stand_in;
@@ -31,6 +33,16 @@ pub const MAX_TEX: usize = 4 * 1024;
 /// The longest side of a [`Bitmap`], in pixels. What would be longer is
 /// [`NotDrawn::TooLarge`] before there is memory for it.
 pub const MAX_BITMAP_SIDE: u32 = 4096;
+
+/// The longest image file that is read, in bytes. A longer one is
+/// [`NotDrawn::TooLarge`].
+pub const MAX_IMAGE_BYTES: usize = 64 << 20;
+
+/// The longest side of an image that is decoded, in pixels.
+pub const MAX_IMAGE_SIDE: u32 = 16_384;
+
+/// The most pixels of an image that is decoded.
+pub const MAX_IMAGE_PIXELS: u64 = 40_000_000;
 
 /// The characters a diagram is drawn with.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -120,7 +132,17 @@ pub struct Bitmap {
     pub rows: u16,
 }
 
-/// Why a diagram or a formula was not drawn.
+/// An image file as a picture.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ImageBitmap {
+    /// A PNG of [`width`](Self::width) by [`height`](Self::height) pixels,
+    /// 8 bits a channel, with red, green, blue and alpha.
+    pub png: Vec<u8>,
+    pub width: u32,
+    pub height: u32,
+}
+
+/// Why a diagram, a formula or an image was not drawn.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum NotDrawn {
     /// A kind of diagram that is not drawn as text.
@@ -207,6 +229,30 @@ pub fn formula_line_bitmap(set: &FormulaSvg, look: PictureLook) -> Result<Bitmap
     #[cfg(not(feature = "pictures"))]
     {
         let _ = (set, look);
+        Err(NotDrawn::Unsupported)
+    }
+}
+
+/// Decodes the image file `bytes` and makes it no larger than the pixels
+/// `room`, width and height.
+///
+/// PNG, GIF, WebP and JPEG, told by their first bytes; of an animation the
+/// first frame. `turn` is the orientation of its EXIF block, 1 to 8 (any
+/// other value is 1), and is applied before the room is. The picture keeps
+/// its proportions to a pixel, is never larger than the image nor than
+/// [`MAX_BITMAP_SIDE`], and has a pixel at least each way.
+///
+/// Another kind of file, and every file without the feature `pictures`, is
+/// [`NotDrawn::Unsupported`]; a damaged one [`NotDrawn::Invalid`]; one over
+/// [`MAX_IMAGE_BYTES`], [`MAX_IMAGE_SIDE`] or [`MAX_IMAGE_PIXELS`]
+/// [`NotDrawn::TooLarge`], before there is memory for it. A large one takes
+/// much longer than a frame, so a client calls this in a job.
+pub fn image_bitmap(bytes: &[u8], turn: u8, room: (u32, u32)) -> Result<ImageBitmap, NotDrawn> {
+    #[cfg(feature = "pictures")]
+    return image::bitmap(bytes, turn, room);
+    #[cfg(not(feature = "pictures"))]
+    {
+        let _ = (bytes, turn, room);
         Err(NotDrawn::Unsupported)
     }
 }
