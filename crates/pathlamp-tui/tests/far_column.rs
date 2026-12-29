@@ -6,6 +6,9 @@
 //! before the columns shown were copied from it. A line is drawn from its
 //! first column shown since sideways-reach-cost, so these are guards.
 
+#[path = "../../../test-support/whole_file.rs"]
+mod whole_file;
+
 use std::cell::RefCell;
 use std::sync::mpsc;
 
@@ -17,6 +20,7 @@ use pathlamp_tui::mouse::source_offset;
 use pathlamp_tui::{Client, Event, EventLoop, Size, Viewing};
 use proptest::test_runner::{Config, TestRunner};
 use serde_json::{Value, json};
+use whole_file::read_whole;
 
 const WIDTH: usize = 40;
 
@@ -72,6 +76,9 @@ fn chopped(source: &str, line: usize, kind: &str) -> (EventLoop, tempfile::TempD
     };
     let mut view = EventLoop::new(session, Client::new_virtual(caps()), size);
     view.open(path.to_str().unwrap(), Glyphs::Unicode).unwrap();
+    // A line past column 65,535 may make a large file: its block is that
+    // of the parsed document.
+    read_whole(&mut view);
     ok(&mut view, "view.cursor", json!({ "line": line }));
     let wrap = ok(&mut view, "view.wrap", json!({ "enabled": false }));
     assert_eq!(wrap["kind"], kind, "the premise");
