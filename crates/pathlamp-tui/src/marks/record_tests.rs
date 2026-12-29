@@ -6,7 +6,6 @@
 use std::collections::BTreeSet;
 
 use pathlamp_core::Session;
-use pathlamp_layout::Glyphs;
 use serde_json::{Value, json};
 
 use crate::view::{Size, ViewState, render_screen};
