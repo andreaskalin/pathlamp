@@ -34,19 +34,30 @@ impl ImageRoot {
     /// For the document `from`, read in the working directory `cwd` by the
     /// user whose home directory is `home`. The root is the nearest
     /// directory above the document with a `.git`; else the working
-    /// directory, when the document is below it and it is neither the top
-    /// of a disk nor the home directory; else the document's own.
+    /// directory, when the document is below it; else the document's own.
+    /// The top of a disk, the home directory and a directory above it are
+    /// all of somebody's files and no project: neither a `.git` there nor
+    /// working there makes one the root.
     pub fn of(tree: &dyn Tree, from: &Path, cwd: &Path, home: Option<&Path>) -> Option<ImageRoot> {
         let document = tree.canonicalize(from).ok()?;
         let dir = document.parent()?;
         let home = home.and_then(|home| tree.canonicalize(home).ok());
+        let may_be_root = |root: &Path| {
+            root.parent().is_some()
+                && !home
+                    .as_ref()
+                    .is_some_and(|home| paths::below(home, root).is_some())
+        };
+        // The nearest `.git` ends the search, whether it counts or not.
         let git = dir
             .ancestors()
-            .find(|above| tree.node(&above.join(".git")).is_ok());
-        let working = tree.canonicalize(cwd).ok().filter(|cwd| {
-            cwd.parent().is_some() && home.as_ref() != Some(cwd) && paths::below(dir, cwd).is_some()
-        });
-        let root = git.map(Path::to_path_buf).or(working);
+            .find(|above| tree.node(&above.join(".git")).is_ok())
+            .filter(|git| may_be_root(git));
+        let working = || {
+            let cwd = tree.canonicalize(cwd).ok()?;
+            (may_be_root(&cwd) && paths::below(dir, &cwd).is_some()).then_some(cwd)
+        };
+        let root = git.map(Path::to_path_buf).or_else(working);
         let root = root.unwrap_or_else(|| dir.to_path_buf());
         let dir = paths::below(dir, &root)?.to_path_buf();
         Some(ImageRoot { root, dir })
