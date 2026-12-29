@@ -78,7 +78,9 @@ impl Door {
         let watched = self.0.0.lock().unwrap();
         let few = |w: &mut Watched| w.begun.len() < count;
         let (watched, waited) = self.0.1.wait_timeout_while(watched, TIMEOUT, few).unwrap();
-        assert!(!waited.timed_out(), "{count} steps: {:?}", watched.begun);
+        let begun = watched.begun.clone();
+        drop(watched);
+        assert!(!waited.timed_out(), "{count} steps: {begun:?}");
     }
 
     pub fn begun(&self) -> Vec<(String, ImageStep)> {
@@ -264,6 +266,12 @@ impl Client {
 
     pub fn bitmap(&self, file: &str) -> Option<Arc<Bitmap>> {
         self.session.bitmap(&self.document, &self.at(file))
+    }
+
+    /// The bitmap as soon as the client has been given what is known.
+    pub fn known_bitmap(&mut self, file: &str) -> Option<Arc<Bitmap>> {
+        self.known();
+        self.bitmap(file)
     }
 
     pub fn cannot(&self, file: &str) -> bool {
