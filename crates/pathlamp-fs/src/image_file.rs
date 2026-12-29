@@ -6,6 +6,7 @@ use std::fs::File;
 use std::path::{Path, PathBuf};
 
 use pathlamp_platform::beneath::Tree;
+use pathlamp_platform::os::{Os, current_os};
 use pathlamp_platform::paths;
 
 use crate::percent_decode;
@@ -59,7 +60,7 @@ impl ImageRoot {
     }
 
     fn open_name(&self, tree: &dyn Tree, name: &str) -> Option<ImageFile> {
-        let written = self.root.join(written(&self.dir, name)?);
+        let written = self.root.join(written(current_os(), &self.dir, name)?);
         let path = tree.canonicalize(&written).ok()?;
         let below = paths::below(&path, &self.root)?;
         let file = tree.open(&self.root, below).ok()?;
@@ -71,7 +72,7 @@ impl ImageRoot {
 /// root, leads below the root, by its text alone; `None` when that is not
 /// below the root, or is no name of a file at all. `..` is applied to the
 /// text, as in an address.
-fn written(dir: &Path, name: &str) -> Option<PathBuf> {
+fn written(_os: Os, dir: &Path, name: &str) -> Option<PathBuf> {
     let two_separators = name
         .bytes()
         .take(2)
@@ -116,4 +117,59 @@ fn has_scheme(name: &str) -> bool {
                 .chars()
                 .all(|c| c.is_ascii_alphanumeric() || matches!(c, '+' | '.' | '-'))
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn below(os: Os, name: &str) -> Option<String> {
+        written(os, Path::new("docs"), name).map(|path| path.to_str().unwrap().replace('\\', "/"))
+    }
+
+    #[test]
+    fn windows_refuses_a_server_a_device_and_a_stream() {
+        for name in [
+            r"\\server\x.png",
+            r"\/server/x.png",
+            r"\\?\C:\x.png",
+            r"\\.\pipe\x",
+            "C:x.png",
+            r"C:\x.png",
+            "nul",
+            "img/CON.png",
+            r"img\com1.png",
+            "img/aux.d/x.png",
+            "img/x.png:stream",
+            "./x.png::$DATA",
+            "x.png.",
+            "x.png ",
+            "img /x.png",
+            r"..\..\x.png",
+            ".. /x.png",
+            r"~\x.png",
+        ] {
+            assert_eq!(below(Os::Windows, name), None, "{name:?}");
+        }
+    }
+
+    #[test]
+    fn windows_takes_a_backslash_for_a_separator() {
+        for (name, path) in [
+            (r"img\x.png", "docs/img/x.png"),
+            (r"..\img\x.png", "img/x.png"),
+            (r"\img\x.png", "img/x.png"),
+            ("console.png", "docs/console.png"),
+        ] {
+            assert_eq!(below(Os::Windows, name).as_deref(), Some(path), "{name:?}");
+        }
+    }
+
+    #[test]
+    fn elsewhere_these_are_names() {
+        for name in ["nul", "x.png.", r"img\x.png", "img/x.png:1"] {
+            let path = format!("docs/{}", name.replace('\\', "/"));
+            assert_eq!(below(Os::Unix, name), Some(path), "{name:?}");
+        }
+    }
 }
