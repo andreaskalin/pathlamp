@@ -22,5 +22,5 @@ so that I can work on a picture beside the text.
 * **Depends on:** images-in-the-terminal.
 * **Commands:** none new.
 * **Points:** 3.
-* **Split roles** (P100).
-* **Model:** opus.
+* **One implementer**, test-first (P129).
+* **Model:** sonnet: well specified.

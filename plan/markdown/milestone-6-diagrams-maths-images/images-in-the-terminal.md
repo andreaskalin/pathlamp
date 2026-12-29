@@ -31,5 +31,5 @@ so that I see what the text talks about.
 * **Depends on:** images-in-the-core, image-without-a-picture.
 * **Commands:** none new.
 * **Points:** 5.
-* **Split roles** (P100). Stress before the merge; looked at in kitty and in zellij.
-* **Model:** opus.
+* **Split roles** (P129): the main loop sends the pictures. Stress before the merge; looked at in kitty and in zellij.
+* **Model:** opus: cross-cutting (layout, viewer, core, terminal).

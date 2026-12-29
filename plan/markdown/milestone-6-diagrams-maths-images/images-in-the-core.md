@@ -27,5 +27,5 @@ so that a slow disk or a large photograph never holds a key.
 * **Depends on:** which-image-may-open, image-bitmap.
 * **Commands:** none new.
 * **Points:** 5.
-* **Split roles** (P100).
-* **Model:** opus.
+* **One implementer**, test-first (P129).
+* **Model:** opus: cross-cutting (core, configuration, layout, threads).

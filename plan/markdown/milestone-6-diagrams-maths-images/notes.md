@@ -94,6 +94,8 @@ it can panic and that hostile TeX can take it 145 ms; and that a formula on reve
 What was decided is in each story. If 0.4 is to be shorter, formula-in-a-paragraph can be left out.
 
 **How a story goes here:**
+* **Changed 2026-12-29** (P129, `docs/execution-guide.md`): only stories that touch sanitising, the source map or the main loop have a separate test writer; sonnet unless the story
+  names a reason for opus; `ci --affected` for a story, the full `ci` on `main` before a push. Where the lines below say otherwise, this holds.
 * Contract by the orchestrator on the story's branch, then a brief for an opus test
   writer, who makes `red:` commits; the orchestrator reads them; an opus
   implementer, who may not change them; the orchestrator reads the diff; an opus
