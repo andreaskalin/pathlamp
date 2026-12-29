@@ -32,16 +32,11 @@ fn text() -> TextStore {
     TextStore::from_bytes(text.as_bytes())
 }
 
-/// The fastest of three runs, each finding `matches` matches.
-fn fastest(matches: usize, mut run: impl FnMut() -> usize) -> Duration {
-    (0..3)
-        .map(|_| {
-            let (found, took) = thread_time(&mut run);
-            assert_eq!(found, matches);
-            took
-        })
-        .min()
-        .expect("three runs")
+/// How long `run`, which finds `matches` matches, takes.
+fn time_of(matches: usize, run: impl FnOnce() -> usize) -> Duration {
+    let (found, took) = thread_time(run);
+    assert_eq!(found, matches);
+    took
 }
 
 #[test]
@@ -54,7 +49,7 @@ fn an_ordinary_pattern_costs_at_most_about_twice_one_run_over_the_text() {
         r"\s+needle",
         r#"needle[^"]*"[^"]*""#,
     ] {
-        let reference = fastest(100, || {
+        let one_run = || {
             regex::RegexBuilder::new(pattern)
                 .case_insensitive(true)
                 .multi_line(true)
@@ -65,14 +60,20 @@ fn an_ordinary_pattern_costs_at_most_about_twice_one_run_over_the_text() {
                 // iterator's own `count` looks only for the ends.
                 .filter(|found| !found.is_empty())
                 .count()
-        });
+        };
         let query = Query {
             pattern: pattern.into(),
             mode: Mode::Regex,
             ..Query::default()
         };
 
-        let search = fastest(100, || find(&text, &query).unwrap().len());
+        // The fastest of some runs of each, in turns: a processor that is
+        // slower for a while is so for both.
+        let (mut search, mut reference) = (Duration::MAX, Duration::MAX);
+        for _ in 0..7 {
+            reference = reference.min(time_of(100, one_run));
+            search = search.min(time_of(100, || find(&text, &query).unwrap().len()));
+        }
 
         println!("{pattern}: {search:?}, one run {reference:?}");
         assert!(
