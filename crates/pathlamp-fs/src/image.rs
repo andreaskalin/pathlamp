@@ -2,7 +2,7 @@
 //! image is decoded: PNG `IHDR`, a JPEG start-of-frame marker, the GIF
 //! logical screen descriptor and the first chunk of a WebP hold the size.
 
-use std::io::{self, Read};
+use std::io::{self, Cursor, Read, Seek, SeekFrom};
 use std::path::Path;
 
 use pathlamp_platform::regular;
@@ -32,21 +32,32 @@ pub fn image_size(header: &[u8]) -> Option<(u32, u32)> {
         gif(header)
     } else if header.starts_with(&[0xFF, 0xD8]) {
         jpeg(header)
-    } else if header.starts_with(b"RIFF") && header.get(8..12) == Some(b"WEBP") {
-        webp(header)
+    } else if is_webp(header) {
+        // Reading from the bytes themselves does not fail.
+        webp(header, &mut Cursor::new(header)).ok().flatten()
     } else {
         None
     }
 }
 
-/// Reads at most [`HEADER_BYTES`] of the regular file at `path` and
-/// returns its [`image_size`].
-pub fn image_size_of(path: &Path) -> io::Result<Option<(u32, u32)>> {
+/// The [`image_size`] of the image that `source` has from its start, of
+/// which at most [`HEADER_BYTES`] are read.
+pub fn image_size_in<R: Read + Seek>(source: &mut R) -> io::Result<Option<(u32, u32)>> {
     let mut header = Vec::with_capacity(HEADER_BYTES);
-    regular::open(path)?
-        .take(HEADER_BYTES as u64)
+    source.take(WEBP_HEADER).read_to_end(&mut header)?;
+    // The rest of a WebP is gone through from chunk to chunk.
+    if is_webp(&header) {
+        return webp(&header, source);
+    }
+    source
+        .take(HEADER_BYTES as u64 - WEBP_HEADER)
         .read_to_end(&mut header)?;
     Ok(image_size(&header))
+}
+
+/// [`image_size_in`] of the regular file at `path`.
+pub fn image_size_of(path: &Path) -> io::Result<Option<(u32, u32)>> {
+    image_size_in(&mut regular::open(path)?)
 }
 
 fn be32(bytes: &[u8]) -> u32 {
@@ -62,13 +73,13 @@ fn png(header: &[u8]) -> Option<(u32, u32)> {
     }
     let size = dimensions(be32(&header[16..20]), be32(&header[20..24]))?;
     let mut at = 33;
-    while let Some(chunk) = header.get(at..at + 8) {
+    while let Some(chunk) = header.get(at..at.saturating_add(8)) {
         let length = usize::try_from(be32(chunk)).unwrap_or(usize::MAX);
         match &chunk[4..] {
             b"IDAT" | b"IEND" => break,
             b"eXIf" => {
-                let data = header.get(at + 8..)?;
-                return Some(turned(size, &data[..length.min(data.len())]));
+                let exif = header.get(at + 8..)?.get(..length.min(EXIF_READ))?;
+                return Some(turned(size, exif));
             }
             _ => at = at.saturating_add(length).saturating_add(12),
         }
@@ -132,55 +143,87 @@ fn jpeg(header: &[u8]) -> Option<(u32, u32)> {
     }
 }
 
+/// The bytes of a WebP that hold its size, in whichever kind.
+const WEBP_HEADER: u64 = 30;
+
+/// How many chunks of a WebP, the frames of an animation among them, are
+/// gone through to find its EXIF block.
+const CHUNKS_AT_MOST: usize = 512;
+
+/// How much of an EXIF block is read: the first directory comes first.
+const EXIF_READ: usize = 4096;
+
+fn is_webp(header: &[u8]) -> bool {
+    header.starts_with(b"RIFF") && header.get(8..12) == Some(b"WEBP")
+}
+
 /// The first chunk of a RIFF file of the kind `WEBP` says which of the
 /// three it is: a lossy picture, a lossless one, or the extended format,
-/// which has the size of its canvas.
-fn webp(header: &[u8]) -> Option<(u32, u32)> {
-    let data = header.get(20..)?;
-    match header.get(12..16)? {
+/// which has the size of its canvas. `header` is the start of the file
+/// that `source` has.
+fn webp<R: Read + Seek>(header: &[u8], source: &mut R) -> io::Result<Option<(u32, u32)>> {
+    let Some(data) = header.get(20..) else {
+        return Ok(None);
+    };
+    Ok(match header.get(12..16) {
         // A key frame: three bytes of tag, a start code, and 14 bits each.
-        b"VP8 " => {
-            let frame = data.get(..10)?;
+        Some(b"VP8 ") => data.get(..10).and_then(|frame| {
             if frame[0] & 1 != 0 || frame[3..6] != [0x9D, 0x01, 0x2A] {
                 return None;
             }
             let side = |at| u16::from_le_bytes([frame[at], frame[at + 1]]) & 0x3FFF;
             dimensions(side(6).into(), side(8).into())
-        }
+        }),
         // A signature, then 14 bits each of a side less one, a bit for
         // alpha and a version that is 0.
-        b"VP8L" => {
-            let start = data.get(..5)?;
+        Some(b"VP8L") => data.get(..5).and_then(|start| {
             let bits = u32::from_le_bytes([start[1], start[2], start[3], start[4]]);
             if start[0] != 0x2F || bits >> 29 != 0 {
                 return None;
             }
             dimensions((bits & 0x3FFF) + 1, ((bits >> 14) & 0x3FFF) + 1)
-        }
-        // Flags, three bytes, and 24 bits each of a side less one. The
-        // EXIF chunk that a flag promises comes after the picture.
-        b"VP8X" => {
-            let canvas = data.get(..10)?;
+        }),
+        // Flags, three bytes, and 24 bits each of a side less one.
+        Some(b"VP8X") => {
+            let Some(canvas) = data.get(..10) else {
+                return Ok(None);
+            };
             let side = |at| u32::from_le_bytes([canvas[at], canvas[at + 1], canvas[at + 2], 0]) + 1;
-            let size = dimensions(side(4), side(7))?;
-            if canvas[0] & 0x08 == 0 {
-                return Some(size);
-            }
-            let mut at = 30;
-            loop {
-                let chunk = header.get(at..at + 8)?;
-                let length = u32::from_le_bytes([chunk[4], chunk[5], chunk[6], chunk[7]]);
-                let length = usize::try_from(length).unwrap_or(usize::MAX);
-                if &chunk[..4] == b"EXIF" {
-                    let data = header.get(at + 8..)?;
-                    return Some(turned(size, &data[..length.min(data.len())]));
-                }
-                // A chunk of an odd length has a byte after it.
-                at = at.saturating_add(length).saturating_add(8 + length % 2);
+            match dimensions(side(4), side(7)) {
+                Some(size) if canvas[0] & 0x08 != 0 => webp_turned(size, source)?,
+                size => size,
             }
         }
         _ => None,
+    })
+}
+
+/// `size` as the extended WebP that `source` has is shown, which says it
+/// has an EXIF chunk; `None` when the chunk it promises is not there. It
+/// comes after the picture, so only the name and length of each chunk on
+/// the way are read.
+fn webp_turned<R: Read + Seek>(size: (u32, u32), source: &mut R) -> io::Result<Option<(u32, u32)>> {
+    // The first chunk after `VP8X`, which is ten bytes long.
+    let mut at = WEBP_HEADER;
+    for _ in 0..CHUNKS_AT_MOST {
+        source.seek(SeekFrom::Start(at))?;
+        let mut chunk = [0; 8];
+        match source.read_exact(&mut chunk) {
+            Err(error) if error.kind() == io::ErrorKind::UnexpectedEof => return Ok(None),
+            read => read?,
+        }
+        let length = u32::from_le_bytes([chunk[4], chunk[5], chunk[6], chunk[7]]);
+        if &chunk[..4] == b"EXIF" {
+            let wanted = usize::try_from(length).map_or(EXIF_READ, |l| l.min(EXIF_READ));
+            let mut exif = Vec::with_capacity(wanted);
+            source.take(wanted as u64).read_to_end(&mut exif)?;
+            return Ok((exif.len() == wanted).then(|| turned(size, &exif)));
+        }
+        // A chunk of an odd length has a byte after it.
+        at += 8 + u64::from(length) + u64::from(length % 2);
     }
+    // So many frames are those of an animation, which nothing turns.
+    Ok(Some(size))
 }
 
 /// What a JPEG writes before its EXIF block, and some others do too.

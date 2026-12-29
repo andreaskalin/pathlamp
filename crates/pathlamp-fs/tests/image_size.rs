@@ -2,7 +2,9 @@
 //! written by Pillow 12.1, and the sizes here are what it decodes them to,
 //! their EXIF turn applied.
 
-use pathlamp_fs::image_size;
+use std::io::{self, Cursor, Read, Seek, SeekFrom};
+
+use pathlamp_fs::{HEADER_BYTES, image_size, image_size_in};
 use proptest::prelude::*;
 
 #[test]
@@ -187,5 +189,44 @@ proptest! {
         }
         let bytes = file(format, w, h, &block, picture);
         prop_assert_eq!(image_size(&bytes), Some(shown(w, h, turn)));
+    }
+}
+
+/// A source that counts what is read of it.
+struct Counting {
+    source: Cursor<Vec<u8>>,
+    read: usize,
+}
+
+impl Read for Counting {
+    fn read(&mut self, buffer: &mut [u8]) -> io::Result<usize> {
+        let read = self.source.read(buffer)?;
+        self.read += read;
+        Ok(read)
+    }
+}
+
+impl Seek for Counting {
+    fn seek(&mut self, to: SeekFrom) -> io::Result<u64> {
+        self.source.seek(to)
+    }
+}
+
+/// The turn of a WebP stands after its picture, however large that is.
+#[test]
+fn the_turn_after_a_large_picture_is_found_with_no_more_read() {
+    for format in [Format::Lossy, Format::Lossless] {
+        for picture in [1_000, HEADER_BYTES - 40, HEADER_BYTES, 1_000_001] {
+            // An EXIF block that is itself longer than all that is read.
+            let mut block = exif(false, 6);
+            block.resize(3 * HEADER_BYTES, 0);
+            let mut source = Counting {
+                source: Cursor::new(file(format, 40, 30, &block, picture)),
+                read: 0,
+            };
+            let size = image_size_in(&mut source).unwrap();
+            assert_eq!(size, Some((30, 40)), "{format:?} {picture}");
+            assert!(source.read <= HEADER_BYTES, "{}", source.read);
+        }
     }
 }
