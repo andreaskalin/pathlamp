@@ -54,7 +54,7 @@
 //! * `resize`: `view.resize`, the virtual client's size.
 //! * `results`: the results of a project search: the status line while
 //!   it runs.
-//! * `formulas`: the pictures of formulas: what they are made for, and
+//! * `formulas`: the pictures of formulas and images: what they are made for, and
 //!   those kept for the screen and near it.
 //! * `rooms`: the rooms of a document's pictures, and what is cut out of
 //!   them.

@@ -364,12 +364,12 @@ pub enum BlockMode {
     Scroll,
 }
 
-/// What a drawing is of: a block, or a formula within a paragraph. In the
+/// What a drawing is of: a block, or a formula or image within a paragraph. In the
 /// order of the block ids, those of a block together.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct DrawnId {
     pub block: BlockId,
-    /// For a formula within a paragraph, where in the block's source its
+    /// For a formula or image within a paragraph, where in the block's source its
     /// span begins; `None` for a drawing of the whole block.
     pub span: Option<usize>,
 }
@@ -535,8 +535,9 @@ pub struct LayoutOptions {
     /// its own frame, as wide as the drawing needs. A block with a picture
     /// is laid out as the picture's room: as many rows as it has, blank and
     /// without a frame, each with a [`Line::picture`]; and so is a formula
-    /// on lines of its own in a paragraph ([`Formula::has_lines`]),
-    /// between the rows of the text round it. Any other formula within text
+    /// on lines of its own in a paragraph ([`Formula::has_lines`]) and an
+    /// image alone on its line there ([`images_in`]), between the rows of
+    /// the text round it, the cells of the image's being of its link. Any other formula within text
     /// ([`formulas_in`]) with a picture one row high has it within its line
     /// ([`Line::inline`]); one of another height is not used, and outside a
     /// table one wider than a whole line neither. A block or formula without

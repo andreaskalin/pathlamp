@@ -966,14 +966,27 @@ palette, which is for the source alone.
 
 ## Images
 
-`view.images` (true by default) is the switch for the image files that a
-markdown document refers to:
+An image file that a markdown document refers to is shown as a picture where
+the terminal can show one, as for formulas above, when the image is alone on its
+line in a paragraph, also in a list, a quote or a footnote. Everywhere else it is
+text, `[image: alt]`. `pathlamp render` and `pathlamp serve --headless` always
+give the text. A picture has the size of its image in pixels, but is no wider than
+the text and no higher than three quarters of the rows the document has. The text
+is shown until the size is known, and then an empty space until the picture is
+there; the view stays on its place.
+
+A picture is a link as its text is: `Tab`, the link hints and a click follow the
+link round the image, or lead to the image file if there is none. It is selected
+and copied whole, as its source, and a search that leads into its alternative
+text or its address shows it as text until the search is cleared.
+
+`view.images` (true by default) is the switch:
 
 ```toml
 view.images = false
 ```
 
-shows them as text, `[image: alt]`, and looks at none of them, not even
+shows all images as text and looks at no file, not even
 whether it is there; `config.set` and `config.toggle name=view.images` change
 it in a running viewer. `view.draw = false` turns them off as well, with the
 diagrams and the formulas.

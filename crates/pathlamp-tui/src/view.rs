@@ -3314,15 +3314,15 @@ fn render_body(view: &ViewState, size: Size) -> Screen {
             if text.is_empty() && first < cols.start && col <= cols.start {
                 continue;
             }
-            // The room of an image is of a link that nothing on the screen says:
-            // it is no text, and a terminal would mark the cells of its own.
+            // Of the link that the room of an image has nothing is drawn: what
+            // the terminal does with a hyperlink, and the focus, are for text.
             let is_link = run.link.is_some() && line.picture.is_none();
             let mut style = view.theme.resolve_run(&run.class, is_link);
             if let Some(span) = &run.style {
                 style = crate::style::with_span_style(style, span);
             }
             let over = |mut style: Style| {
-                if record.is_none() && run.link.is_some() && run.link == area.focus {
+                if record.is_none() && is_link && run.link == area.focus {
                     style = overlaid(style, &focused);
                 }
                 if record.is_none() && index == area.cursor {
@@ -3355,7 +3355,7 @@ fn render_body(view: &ViewState, size: Size) -> Screen {
                 target.link(start, y, end - start, &uri);
             }
             rooms.mark(&mut target.buffer, origin, y, start..end);
-            if record.is_none() && run.link.is_some() && run.link == area.focus {
+            if record.is_none() && is_link && run.link == area.focus {
                 crate::rooms::underline(&mut target.buffer, y, start..end);
             }
             let hint = run

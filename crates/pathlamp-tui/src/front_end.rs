@@ -38,8 +38,8 @@
 //! * A markdown document shown is asked for its implicit links once
 //!   per revision, and laid out again, keeping the view, in the turn
 //!   that collects the detection job ([`crate::implicit`]).
-//! * The diagrams and formulas of the document shown are asked for, at a
-//!   resize too, and it is laid out again when a drawing has come
+//! * The diagrams, formulas and images of the document shown are asked for,
+//!   at a resize too, and it is laid out again when a drawing has come
 //!   ([`crate::drawings`]). What the terminal has answered is taken before
 //!   that, and before a present.
 //! * What a finished user command or hook said is told in the status
@@ -59,7 +59,7 @@
 //!   most 64 KiB ([`crate::prompt::paste`]); with no prompt open it
 //!   changes nothing else. A paste the terminal's decoder cut goes in
 //!   the same way, and the status line says it was cut.
-//! * A present takes the pictures of the formulas on the screen
+//! * A present takes the pictures of the formulas and images on the screen
 //!   ([`crate::formulas`]), renders the view once and hands it to the
 //!   client, which writes only what changed, or everything after a resume or
 //!   resize.

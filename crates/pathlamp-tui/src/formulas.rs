@@ -1,9 +1,10 @@
-//! The formulas of a markdown document as pictures: what they are made for,
-//! and those the terminal is given.
+//! The formulas and images of a markdown document as pictures: what they are
+//! made for, and those the terminal is given.
 //!
-//! The core draws them, in the ink and for the cells the client says
+//! The core draws the formulas, in the ink and for the cells the client says
 //! ([`tell`], `Session::show_pictures`), with the diagrams
-//! ([`crate::drawings`]), and the layout has a room for each. The core gives a
+//! ([`crate::drawings`]), and reads the images for the height of the document
+//! area (`Session::show_images`). The layout has a room for each. The core gives a
 //! PNG, and a terminal knows a picture by an id of its own, so each bitmap is
 //! made a [`Picture`] once and kept while it may be seen again
 //! ([`refresh`]): one made anew would be sent anew.
@@ -60,7 +61,7 @@ pub(crate) struct Terminal {
 /// The picture there is of a formula of a document, as a test gives it.
 type Given = Arc<dyn Fn(&Document, &DrawnId) -> Option<Picture> + Send + Sync>;
 
-/// What a view knows of the pictures of formulas.
+/// What a view knows of the pictures of formulas and images.
 #[derive(Default)]
 pub(crate) struct Formulas {
     /// `None` while no client has told.
@@ -69,15 +70,15 @@ pub(crate) struct Formulas {
     told: Option<PictureLook>,
     /// The height it was told that images are shown in; `None` for no images.
     rows: Option<u16>,
-    /// The pictures of the formulas on the screen or near it.
+    /// The pictures on the screen or near it.
     kept: HashMap<DrawnId, Kept>,
     given: Option<Given>,
 }
 
-/// The picture of a formula.
+/// The picture of a formula or an image.
 #[derive(Clone)]
 struct Kept {
-    /// The text the formula is in.
+    /// The text it is in.
     of: Edition,
     drawn: Drawn,
     picture: Picture,
