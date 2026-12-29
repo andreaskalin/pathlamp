@@ -25,7 +25,6 @@ use pathlamp_core::ImageStep;
 use pathlamp_tui::EventLoop;
 use pathlamp_tui::Viewing;
 use pathlamp_tui::view::render_screen;
-use serde_json::json;
 
 /// A global allocator that counts, per thread, the bytes allocated.
 struct Counting;
