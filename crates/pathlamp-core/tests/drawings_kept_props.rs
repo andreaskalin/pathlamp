@@ -74,9 +74,12 @@ const NAMES: [&str; 2] = ["a.md", "b.md"];
 /// Each may be written again, and is another then.
 const IMAGES: [&str; 5] = ["small.png", "wide.png", "tall.png", "damaged.png", "no.png"];
 
-/// The files there are, as they are at first and as others.
-fn image_files() -> &'static [(&'static str, [Vec<u8>; 2])] {
-    static FILES: OnceLock<[(&str, [Vec<u8>; 2]); 4]> = OnceLock::new();
+/// A file with what is in it at first and as the other one.
+type ImageFile = (&'static str, [Vec<u8>; 2]);
+
+/// The files there are.
+fn image_files() -> &'static [ImageFile; 4] {
+    static FILES: OnceLock<[ImageFile; 4]> = OnceLock::new();
     FILES.get_or_init(|| {
         [
             (IMAGES[0], [png(20, 30), png(35, 45)]),

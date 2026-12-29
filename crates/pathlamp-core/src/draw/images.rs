@@ -462,8 +462,9 @@ impl Images {
         };
         let is_another = !name.keys().any(|key| *key == seen.key);
         // Written twice within the time that a stamp can tell, it has two shapes.
-        self.files
-            .retain(|key, image| *key != seen.key || image.shape == seen.shape);
+        if (self.files.get(&seen.key)).is_some_and(|image| image.shape != seen.shape) {
+            self.files.remove(&seen.key);
+        }
         let image = self.files.entry(seen.key.clone()).or_insert(Image {
             shape: seen.shape,
             pictures: Vec::new(),

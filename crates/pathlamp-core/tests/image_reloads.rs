@@ -100,18 +100,23 @@ fn a_file_that_is_put_back_has_its_old_picture() {
 
 /// Each turn after a job may be a layout, and there are five hundred.
 #[test]
-fn many_are_looked_at_again_in_a_few_jobs() {
+fn many_are_looked_at_again_in_a_few_turns() {
     let names: Vec<String> = (0..500).map(|n| format!("{n}.png")).collect();
     let bytes = png(20, 20);
     let files: Vec<_> = names.iter().map(|n| (n.as_str(), bytes.clone())).collect();
     let text = paragraphs(names.iter().map(String::as_str));
     let mut client = Client::of(&text, &files);
     client.finish();
-    let before = client.session.jobs_as_known().len();
     client.reload(&text);
-    client.finish();
+    let mut turns = 1;
+    while client.ask().1 || client.session.drawings_under_way(&client.document) {
+        turns += 1;
+        if client.running() > 0 {
+            client.wait();
+        }
+    }
     assert_eq!(client.door.of(Size).len(), 1000);
     assert_eq!(client.door.of(Picture).len(), 500);
-    let jobs = client.session.jobs_as_known().len() - before;
-    assert!(jobs <= 25, "{jobs} jobs");
+    // A job reads for half a second.
+    assert!(turns <= 25, "{turns} turns");
 }
