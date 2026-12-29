@@ -23,6 +23,11 @@ fn paragraphs() -> String {
     repeated(|n| format!("# Part {n}\nWords of *part* {n}.\n\nMore of {n}.\n\n"))
 }
 
+fn marked_row(row: &str) -> bool {
+    // A blank row may have one: it is cut after the mark.
+    row.starts_with('~') || row.contains("│~")
+}
+
 /// A viewer on a file whose line 2 was changed since the commit, which is
 /// being read, its mark shown.
 struct Marked {
@@ -69,9 +74,7 @@ impl Marked {
 
     /// How many rows have a mark.
     fn marks(&mut self) -> usize {
-        // A blank row may have one: it is cut after the mark.
-        let marked = |row: &&String| row.starts_with('~') || row.contains("│~");
-        self.text().iter().filter(marked).count()
+        self.text().iter().filter(|row| marked_row(row)).count()
     }
 
     fn marks_come(&mut self) {
@@ -117,13 +120,20 @@ fn the_marks_of_the_parsed_document_take_their_place() {
     assert_eq!(file.marks(), 0);
 }
 
-/// A table has no change marks, also one that was parsed at once.
+/// A table has marks too, on the rows of the records that changed: here
+/// the first under the header, which is line 2 of the text.
 #[test]
-fn no_marks_stay_on_a_table() {
+fn the_marks_stay_on_a_table_until_its_own_come() {
     let mut file = marked("big.csv", &csv());
+    file.marking.close();
     release(&mut file.view, &file.held);
     assert_eq!(current(&mut file.view), (json!("table"), json!(2)));
-    assert_eq!(file.marks(), 0);
+    let exchanged = file.text();
+    let changed: Vec<&String> = exchanged.iter().filter(|row| marked_row(row)).collect();
+    assert_eq!(changed.len(), 1, "{exchanged:#?}");
+    assert!(changed[0].contains("name1 "), "{exchanged:#?}");
+    file.marks_come();
+    assert_eq!(file.text(), exchanged);
 }
 
 /// The marks of a text that was read again are not known until its job ends.

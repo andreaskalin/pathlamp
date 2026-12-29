@@ -98,7 +98,7 @@ use tempfile::TempDir;
 
 use crate::front_end::Viewing;
 use crate::{Client, Event, EventLoop, Size};
-use whole_file::read_whole;
+pub(crate) use whole_file::read_whole;
 
 /// The lines of the large document.
 const LINES: usize = 100_000;
