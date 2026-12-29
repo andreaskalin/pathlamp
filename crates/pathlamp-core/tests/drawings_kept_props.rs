@@ -107,7 +107,7 @@ struct Part {
     which: usize,
 }
 
-const FORMS: usize = 11;
+const FORMS: usize = 12;
 
 fn text_of(parts: &[Part]) -> String {
     let part = |part: &Part| -> String {
@@ -128,6 +128,8 @@ fn text_of(parts: &[Part]) -> String {
             7 => format!("{image}\n\n"),
             8 => format!("so\n{image}\nis ${tex}$\n\n"),
             9 => format!("> [{image}](a.md)\n\n"),
+            // Another name of the same file.
+            11 => format!("![i](./{})\n\n", IMAGES[part.which % IMAGES.len()]),
             10 => format!("{image} {image}\n\n"),
             _ => unreachable!("one of the forms"),
         }
@@ -179,8 +181,8 @@ enum Step {
     /// The reads of this image wait from now on, or go on.
     HoldImage(usize, ImageStep),
     LetGo(usize),
-    /// This image is written again, as the other that it can be.
-    Write(usize),
+    /// This image is written again, as one of what it can be, or is gone.
+    Write(usize, usize),
     /// What is read next of the images takes too long.
     Hang,
 }
@@ -222,7 +224,7 @@ fn any_step() -> impl Strategy<Value = Step> {
         3 => (0..IMAGES.len(), any_image_step()).prop_map(|(of, step)| Step::HoldImage(of, step)),
         3 => (0..IMAGES.len()).prop_map(Step::LetGo),
         3 => Just(Step::Hang),
-        3 => (0..IMAGES.len() - 1).prop_map(Step::Write),
+        3 => (0..IMAGES.len() - 1, 0..3usize).prop_map(|(of, which)| Step::Write(of, which)),
     ]
 }
 
@@ -245,7 +247,7 @@ struct Walk {
     draw: bool,
     images: bool,
     height: Option<u16>,
-    /// Which each of the image files is.
+    /// Which each of the image files is; one that is neither is gone.
     files: [usize; 4],
     given: [Option<u16>; 2],
     /// Whether a job of the document has failed or was cancelled, after which
@@ -293,7 +295,11 @@ impl Walk {
     fn write(&self, of: usize) {
         let dir = Path::new(&self.client.document.path).parent().unwrap();
         let (name, bytes) = &image_files()[of];
-        write(&dir.join(name), &bytes[self.files[of]]);
+        match bytes.get(self.files[of]) {
+            Some(bytes) => write(&dir.join(name), bytes),
+            // It may be gone already.
+            None => drop(std::fs::remove_file(dir.join(name))),
+        }
     }
 
     /// Has the readers of images stand at the door.
@@ -460,8 +466,8 @@ impl Walk {
             Step::LimitImages(limit) => self.client.session.limit_images(IMAGE_LIMITS[*limit]),
             Step::HoldImage(of, step) => self.door.hold(IMAGES[*of], *step),
             Step::LetGo(of) => self.door.let_go(IMAGES[*of]),
-            Step::Write(of) => {
-                self.files[*of] = 1 - self.files[*of];
+            Step::Write(of, which) => {
+                self.files[*of] = *which;
                 self.write(*of);
             }
             Step::Hang => {
@@ -552,8 +558,7 @@ impl Walk {
         if self.given_up {
             return;
         }
-        // For the images that were written again.
-        self.finish_held();
+        // For the images that were written again, whatever is read now.
         self.play(&Step::Again);
         self.client.on_screen = self.blocks();
         let right = self.right();
