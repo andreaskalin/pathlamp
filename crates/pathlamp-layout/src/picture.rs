@@ -6,7 +6,9 @@
 //! As many rows as the picture has, each as wide as it and [`EDGES`], the
 //! blank column at each side. They are blanks, with what the containers put
 //! before a block's rows and nothing else: no frame, no fence, no gutter, and
-//! no wrapping where the picture is wider than the layout. What tells such a
+//! no wrapping where the picture is wider than the layout. The cells of an
+//! image's picture, and not the blank columns beside it, are of its link, or of
+//! that round it, on every row. What tells such a
 //! line from any other is its [`picture`](crate::Line::picture), not its text.
 //! The source of every row is all that the picture is of, its marks included, and the
 //! row's one unit maps to it, the blank columns too: no cell of a picture is
@@ -37,6 +39,7 @@ pub(crate) fn lay_out(b: &mut Builder<'_>, block: &Block, size: PictureSize) {
         block.source,
         start,
         class,
+        None,
         size,
     );
 }
@@ -54,7 +57,9 @@ pub(crate) fn lay_out_span(
         SpanKind::Math => "math.block",
         _ => IMAGE,
     };
-    rows(b, of, span.source, start, class, size);
+    // That round an image, if there is one, is of the span as well.
+    let link = span.link.as_ref().map(|link| link.id.as_str());
+    rows(b, of, span.source, start, class, link, size);
 }
 
 fn rows(
@@ -63,16 +68,22 @@ fn rows(
     source: SourceRange,
     first: usize,
     class: &str,
+    link: Option<&str>,
     size: PictureSize,
 ) {
     let (start, end) = (source.start.offset, source.end.offset);
-    let cells = usize::from(size.cols) + EDGES;
+    let cols = usize::from(size.cols);
+    let cells = cols + EDGES;
+    let blank = |cells: usize, link: Option<&str>| Run {
+        text: " ".repeat(cells),
+        class: class.to_string(),
+        link: link.map(str::to_owned),
+        style: None,
+    };
     for row in 0..usize::from(size.rows) {
-        let blanks = Run {
-            text: " ".repeat(cells),
-            class: class.to_string(),
-            link: None,
-            style: None,
+        let blanks = match link {
+            Some(_) => vec![blank(1, None), blank(cols, link), blank(1, None)],
+            None => vec![blank(cells, None)],
         };
         let unit = Unit::single(0, cells, Some(start..end));
         let from = if row == 0 { first } else { start };

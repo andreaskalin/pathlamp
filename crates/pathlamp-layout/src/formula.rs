@@ -79,7 +79,10 @@ pub fn formulas_in<'a>(text: &'a str, block: &'a Block, within: Range<usize>) ->
 }
 
 /// The spans with a byte in `within`, each with its place among `spans`.
-fn spans_in(spans: &[Span], within: Range<usize>) -> impl Iterator<Item = (usize, &Span)> {
+pub(crate) fn spans_in(
+    spans: &[Span],
+    within: Range<usize>,
+) -> impl Iterator<Item = (usize, &Span)> {
     let first = spans.partition_point(|span| span.source.end.offset <= within.start);
     let end = within.end;
     let there = spans.iter().enumerate().skip(first);

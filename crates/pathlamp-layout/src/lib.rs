@@ -155,7 +155,7 @@ mod wrap;
 pub use code::{CodeLine, code_line, code_lines};
 pub use formula::{Formula, formulas_in};
 pub use heights::{BlockHeight, Heights, heights, heights_blocks};
-pub use image::{Image, images_in};
+pub use image::{Image, images_in, images_within};
 pub use inline::span_class;
 pub use map::{Cell, LineUnit, PositionMap};
 pub use parts::layout_in_parts;

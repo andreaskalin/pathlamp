@@ -6,10 +6,12 @@
 //! This is the one place that decides, for the layout and for whoever has the
 //! pictures made.
 
+use std::ops::Range;
+
 use pathlamp_model::{Block, BlockKind, Span, SpanKind};
 
 use crate::DrawnId;
-use crate::formula::{id_of, is_blank};
+use crate::formula::{id_of, is_blank, spans_in};
 
 /// An image that may have a picture.
 #[derive(Debug, Clone, PartialEq)]
@@ -24,11 +26,17 @@ pub struct Image<'a> {
 
 /// The images in the text of `block` that may have a picture, in order.
 pub fn images_in(block: &Block) -> impl Iterator<Item = Image<'_>> {
+    images_within(block, 0..usize::MAX)
+}
+
+/// Those of [`images_in`] that have a byte in `within`. It costs what the spans
+/// there do.
+pub fn images_within(block: &Block, within: Range<usize>) -> impl Iterator<Item = Image<'_>> {
     let spans = match block.kind {
         BlockKind::Paragraph => &block.spans[..],
         _ => &[],
     };
-    spans.iter().enumerate().filter_map(move |(nth, span)| {
+    spans_in(spans, within).filter_map(move |(nth, span)| {
         let target = target_alone(spans, nth)?;
         let id = id_of(block, span);
         Some(Image { id, span, target })
