@@ -66,7 +66,7 @@ pane, press Ctrl-Z and quit, and nothing is left on the screen.
 * [x] [What is in a task is read with the task's own indent](milestone-6-diagrams-maths-images/task-has-its-own-indent.md) — 2 pts
 * [ ] [A search accepted while selecting marks the same below a link definition](milestone-6-diagrams-maths-images/search-in-a-selection-below-a-definition.md) — 1 pts
 * [ ] [An image without a picture says that it is one](milestone-6-diagrams-maths-images/image-without-a-picture.md) — 2 pts
-* [ ] [An image file is opened only from the project](milestone-6-diagrams-maths-images/which-image-may-open.md) — 4 pts
+* [x] [An image file is opened only from the project](milestone-6-diagrams-maths-images/which-image-may-open.md) — 4 pts
 * [ ] [An image file becomes a bitmap within limits](milestone-6-diagrams-maths-images/image-bitmap.md) — 5 pts
 * [ ] [The core has the images of a document](milestone-6-diagrams-maths-images/images-in-the-core.md) — 5 pts
 * [ ] [Images are shown where the terminal can](milestone-6-diagrams-maths-images/images-in-the-terminal.md) — 5 pts
