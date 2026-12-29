@@ -508,11 +508,13 @@ fn a_document_in_the_home_directory_shows_only_what_is_beside_it() {
 
 /// A tree with nothing in it but folders, for a document at the top of the
 /// disk: nothing there is made or asked.
+#[cfg(unix)]
 #[derive(Default)]
 struct Bare {
     seen: RefCell<Vec<PathBuf>>,
 }
 
+#[cfg(unix)]
 impl Tree for Bare {
     fn canonicalize(&self, path: &Path) -> io::Result<PathBuf> {
         Ok(path.to_path_buf())
