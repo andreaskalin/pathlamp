@@ -129,6 +129,46 @@ fn each_turn_of_exif_is_applied() {
     }
 }
 
+/// The first pictures of files of 5 by 4 whose first frame, of 3 by 2, is at
+/// (`left`, `top`): nothing round it.
+fn framed((left, top): (usize, usize), size: (usize, usize)) -> Vec<[u8; 4]> {
+    let mut pixels = vec![[0; 4]; size.0 * size.1];
+    for (at, colour) in RGB.into_iter().enumerate() {
+        let (x, y) = (left + at % 3, top + at / 3);
+        if x < size.0 && y < size.1 {
+            pixels[y * size.0 + x] = opaque(colour);
+        }
+    }
+    pixels
+}
+
+#[test]
+fn a_gif_gives_its_first_frame_at_its_place_on_a_clear_background() {
+    let six = RGB.map(opaque);
+    gives("plain", include_bytes!("images/plain.gif"), (3, 2), &six);
+    // The first pixel of the frame has the colour that is clear.
+    let mut right = framed((1, 1), (5, 4));
+    right[5 + 1] = [0; 4];
+    let file = include_bytes!("images/offset.gif");
+    gives_seen("offset", file, (5, 4), &right);
+    // What is outside the screen of the file is cut off.
+    let mut small = file.to_vec();
+    small[6..10].copy_from_slice(&[3, 0, 2, 0]);
+    let mut right = framed((1, 1), (3, 2));
+    right[3 + 1] = [0; 4];
+    gives_seen("outside", &small, (3, 2), &right);
+}
+
+#[test]
+fn an_interlaced_gif_gives_its_rows_in_order() {
+    let found = shown(include_bytes!("images/interlaced.gif"), 1, WIDE);
+    assert_eq!((found.width, found.height), (2, 16));
+    for (at, pixel) in found.pixels.iter().enumerate() {
+        let row = (at / 2) as u8;
+        assert_eq!(*pixel, [row * 16, 0, 255 - row * 16, 255], "row {row}");
+    }
+}
+
 /// A PNG of `width` by `height` pixels of red, green, blue and alpha.
 fn png_of((width, height): (u32, u32), pixels: &[[u8; 4]]) -> Vec<u8> {
     let mut file = Vec::new();
