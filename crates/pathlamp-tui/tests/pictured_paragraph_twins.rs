@@ -190,32 +190,66 @@ fn drawings_turned_on_again_after_a_reload_give_the_same_rows_below_a_definition
 }
 
 /// The match the session is at is in a formula whose room begins above the
-/// screen, which the cursor's row is one of.
+/// screen or on it, and the cursor's row is one of that room: `v` leaves it on
+/// its row of the screen, as `V` and `sel.start` do.
 #[test]
 fn a_cursor_taken_up_after_a_scroll_is_on_the_screen() {
     let find = json!({"pattern": "x", "mode": "regex"});
-    let scroll = json!({"unit": "line", "count": 7});
+    let start = json!({"mode": "char"});
     for lead in ["[a]: b\n", ""] {
-        for take_up in ["v", "V", "space"] {
-            let steps = [
-                Step::Command("search.start", find.clone()),
-                Step::Command("view.scroll", scroll.clone()),
-                Step::Key(take_up),
-            ];
-            let mut v = opened(lead, 0);
-            for step in &steps {
-                take(&mut v, step);
+        for count in [5, 7] {
+            for take_up in [
+                Step::Key("v"),
+                Step::Key("V"),
+                Step::Command("sel.start", start.clone()),
+            ] {
+                let scroll = json!({"unit": "line", "count": count});
+                let steps = [
+                    Step::Command("search.start", find.clone()),
+                    Step::Command("view.scroll", scroll),
+                    take_up.clone(),
+                ];
+                let mut v = opened(lead, 0);
+                take(&mut v, &steps[0]);
+                take(&mut v, &steps[1]);
+                settle(&mut v.view);
+                let before = screen_row(&mut v.view);
+                take(&mut v, &steps[2]);
+                settle(&mut v.view);
+                assert_eq!(screen_row(&mut v.view), before, "{count} {take_up:?}");
+                assert_same(lead, 0, &steps).unwrap();
             }
-            settle(&mut v.view);
-            let at = ok(&mut v.view, "view.cursor", json!({}));
-            let first = top(&mut v.view);
-            assert!(
-                at["index"].as_u64() >= Some(first),
-                "{take_up}: {at}, {first}"
-            );
-            assert_same(lead, 0, &steps).unwrap();
         }
     }
+}
+
+/// A row that shows two formulas and begins with the definition is that of the
+/// first, also where drawings were off for a reload.
+#[test]
+fn a_row_of_two_formulas_is_the_first_ones_again() {
+    let mut twins = ["[a]: b\n", ""].map(|lead| {
+        let formulas = format!("{lead}$${HIGH}$$\nbelow\n$${LOW}$$\n\n");
+        let text = format!("{formulas}{}", paragraphs(0..20));
+        let setup = Setup {
+            size: Size {
+                width: 60,
+                height: 16,
+            },
+            pictures: Some(Pictures::of([(HIGH, (7, 4)), (LOW, (4, 2))])),
+            ..Setup::default()
+        };
+        viewer(&text, setup)
+    });
+    let [with, without] = twins.each_mut().map(|v| {
+        let off = json!({"name": "view.draw", "value": false});
+        let on = json!({"name": "view.draw", "value": true});
+        take(v, &Step::Key("j"));
+        take(v, &Step::Command("config.set", off));
+        take(v, &Step::Reload(1));
+        take(v, &Step::Command("config.set", on));
+        seen(v)
+    });
+    assert_eq!(with, without);
 }
 
 proptest! {
