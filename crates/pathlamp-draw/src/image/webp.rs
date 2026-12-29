@@ -2,12 +2,14 @@
 
 use super::source::Part;
 use super::within;
-use crate::NotDrawn;
+use crate::{MAX_LOSSLESS_BYTES, NotDrawn};
 
-/// The chunks of `bytes`, what follows the twelve bytes a WebP begins with:
-/// the name of each and what it holds, or as much of it as is there.
+/// The flag of `VP8X` for an animation.
+const ANIMATION: u8 = 0x02;
+
+/// The chunks that `bytes` are, one after another from their start: the name of each and what it holds, or as much of it as is there.
 fn chunks(bytes: &[u8]) -> impl Iterator<Item = (&[u8], &[u8])> {
-    let mut rest = bytes.get(12..).unwrap_or_default();
+    let mut rest = bytes;
     std::iter::from_fn(move || {
         let (head, after) = rest.split_at_checked(8)?;
         let length = u32::from_le_bytes([head[4], head[5], head[6], head[7]]) as usize;
@@ -17,9 +19,60 @@ fn chunks(bytes: &[u8]) -> impl Iterator<Item = (&[u8], &[u8])> {
     })
 }
 
+/// What follows the twelve bytes a WebP begins with.
+fn after_header(bytes: &[u8]) -> &[u8] {
+    bytes.get(12..).unwrap_or_default()
+}
+
+/// What the first chunk of the name `name` in `bytes` holds.
+fn find<'a>(bytes: &'a [u8], name: &[u8]) -> Option<&'a [u8]> {
+    let found = chunks(bytes).find(|&(found, _)| found == name);
+    found.map(|(_, data)| data)
+}
+
+/// Whether what the library reads of `bytes` as lossless streams is short
+/// enough: what it keeps of their codes grows with their bytes, and it has no
+/// limit of its own. It reads no further than a chunk says it is, takes the
+/// first chunk of a name, without `VP8X` the first chunk alone, and of an
+/// animation the first chunk of the first frame.
+pub(super) fn lossless_within(bytes: &[u8]) -> Result<(), NotDrawn> {
+    let all = after_header(bytes);
+    let Some(first) = chunks(all).next() else {
+        return Ok(());
+    };
+    if first.0 != b"VP8X" {
+        return short(first);
+    }
+    // The flags are where they are, whatever length the header says.
+    if bytes.get(20).is_some_and(|flags| flags & ANIMATION != 0) {
+        // A frame has 16 bytes of its own before its chunks.
+        let frame = find(all, b"ANMF").and_then(|frame| frame.get(16..));
+        let inner = frame.and_then(|frame| chunks(frame).next());
+        return inner.map_or(Ok(()), short);
+    }
+    // Both, though one may be left alone: the library does not look past the
+    // length of the file that its header says, and this does.
+    let each = [b"VP8L", b"ALPH"].map(|name| Some((&name[..], find(all, name)?)));
+    each.into_iter().flatten().try_for_each(short)
+}
+
+/// Whether a chunk, if it is a lossless stream, is short enough. The first
+/// byte of `ALPH` says whether it is one.
+fn short((name, data): (&[u8], &[u8])) -> Result<(), NotDrawn> {
+    let lossless = match name {
+        b"VP8L" => true,
+        b"ALPH" => data.first().is_some_and(|how| how & 3 == 1),
+        _ => false,
+    };
+    if lossless && data.len() > MAX_LOSSLESS_BYTES {
+        return Err(NotDrawn::TooLarge);
+    }
+    Ok(())
+}
+
 /// Where the first frame of an animation is on the screen.
 pub(super) fn first_frame(bytes: &[u8]) -> Option<Part> {
-    let (_, frame) = chunks(bytes).find(|(name, _)| *name == b"ANMF")?;
+    let frame = find(after_header(bytes), b"ANMF")?;
     let number = |at: usize| {
         let bytes = frame.get(at..at + 3)?;
         Some(u32::from_le_bytes([bytes[0], bytes[1], bytes[2], 0]))

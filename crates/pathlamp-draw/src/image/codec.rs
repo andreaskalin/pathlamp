@@ -116,6 +116,7 @@ pub(super) fn jpeg(bytes: &[u8]) -> Result<Source, NotDrawn> {
 
 /// The picture of a WebP; of an animation the first frame, on a clear screen.
 pub(super) fn webp(bytes: &[u8]) -> Result<Source, NotDrawn> {
+    super::webp::lossless_within(bytes)?;
     let mut decoder = WebPDecoder::new(Cursor::new(bytes)).map_err(|_| NotDrawn::Invalid)?;
     let (width, height) = decoder.dimensions();
     within(width, height)?;
