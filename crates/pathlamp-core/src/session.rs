@@ -934,6 +934,15 @@ impl Session {
             .hold(hook);
     }
 
+    /// Sets a hook that the worker of every job that parses a large file
+    /// (`doc.read`) calls once, on its own thread, before it parses. A test
+    /// holds a job with it. Not part of the command API.
+    #[doc(hidden)]
+    pub fn hold_reading(&mut self, hook: impl Fn() + Send + Sync + 'static) {
+        // Until the story's implementation there is no such job.
+        drop(hook);
+    }
+
     /// Sets a hook that every drawing job's worker calls once, on its
     /// own thread, before it draws. A test holds a job with it. Not part
     /// of the command API.
