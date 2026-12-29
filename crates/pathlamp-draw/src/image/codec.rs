@@ -70,7 +70,7 @@ pub(super) fn gif(bytes: &[u8]) -> Result<Source, NotDrawn> {
     let clear = frame.transparent.map(usize::from);
     let palette = decoder.palette().map_err(|_| NotDrawn::Invalid)?;
     let mut colours = Box::new([[0; 4]; 256]);
-    for (colour, rgb) in colours.iter_mut().zip(palette.chunks_exact(3)) {
+    for (colour, rgb) in colours.iter_mut().zip(palette.as_chunks::<3>().0) {
         *colour = [rgb[0], rgb[1], rgb[2], 255];
     }
     if let Some(clear) = clear {
