@@ -629,7 +629,9 @@ impl ViewState {
         let rows = self.active_rows().ok()?;
         let shown = self.active_mut();
         let character = shown.position()?.offset;
-        let character = character.filter(|_| !shown.is_drawn(shown.cursor));
+        // Nor is the cursor beside a blank line without a row on it.
+        let beside = line == start.line && shown.is_beside_blank(line);
+        let character = character.filter(|_| !beside && !shown.is_drawn(shown.cursor));
         let offset = character.unwrap_or(start.offset);
         let here = (line, offset) == (start.line, start.offset);
         if shown.path.as_deref() != Some(path) || (shown.revision() == revision && !here) {

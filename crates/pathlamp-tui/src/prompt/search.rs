@@ -120,12 +120,17 @@ fn start(ctx: &mut Context<'_, PromptState>, backward: bool, restart: bool) -> R
         // What the session knows is left as it is, for Escape: a location
         // with no view shows its text when it is gone back to.
         if let Some((told, known)) = place {
+            // A column cursor that has not moved is where the session is, or
+            // where the session's place put it: beside a match on a blank line
+            // without a row, say. The session stays there.
             let params = match told.offset {
-                _ if moved || !known => told.params(),
-                Some(offset) => json!({ "offset": offset }),
-                None => json!({ "line": told.line }),
+                _ if moved || !known => Some(told.params()),
+                Some(_) => None,
+                None => Some(json!({ "line": told.line })),
             };
-            ctx.dispatch("nav.update", params)?;
+            if let Some(params) = params {
+                ctx.dispatch("nav.update", params)?;
+            }
         }
     }
     let direction = if backward { "backward" } else { "forward" };
