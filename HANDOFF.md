@@ -64,8 +64,7 @@ history, `main` merged in, `red` and `ci --affected`, merge, "Verified" paragrap
   stdin-pipe-test-macos (one on an arm64 Mac).
 * **For Andreas to try:** `untracked/demos-2026-12-26.md`, ten minutes. When it suits: codegraph on
   Windows (question 15 of code 3's notes).
-* **`main` is tested (0071fee2a) and not pushed since 0681ee114:** P129 in `docs/decisions.md` (commit bbc9a0629) says what the agents cost, which a push makes public for good. Asked 12-29.
-* **Questions for Andreas:** may the weekly stress run (due 12-30, some hours of load) run by day while they are at the machine? Asked 12-29; tell the 0.4 session the answer. Answered 12-28: P128, a large file is shown as plain text while it is parsed, with `reading…` on the status line.
+* **Questions for Andreas:** none open. Answered 12-29: the weekly stress run may run in the afternoon; `main` was pushed with P129 as it stands.
 * **Waiting for Andreas ("later"):** release 5's record-view-scroll and the try in Ptyxis; all of
   release 4 (release-builds, release-pipeline, packages, user-guide-install); term 6's windows-file-links.
 
@@ -79,7 +78,7 @@ history, `main` merged in, `red` and `ci --affected`, merge, "Verified" paragrap
    search-only-what-is-shown.
 3. The ready list, in its order.
 4. `cargo mutants` over release 2's and term 5's changed code: never run as a whole.
-5. Weekly stress: next due 2026-12-30, but no stress, soak or mutation run before Andreas has answered the question above. Watch `format_large_job.rs`: it stalled once under load on 12-27, unexplained (each test has a real file watcher). And three that failed together once in the red check of d013d4b5
+5. Weekly stress: next due 2026-12-30, in the afternoon (Andreas, 12-29). Watch `format_large_job.rs`: it stalled once under load on 12-27, unexplained (each test has a real file watcher). And three that failed together once in the red check of d013d4b5
    (12-28, evidence lost), and never since in 2,100 cases and 78 runs on two crowded cores: `a_walk_without_a_move_ends_as_a_view_opened_now`, `what_is_kept_when_drawings_come_is_what_a_fresh_layout_makes`, `enter_held_down_in_the_list_sends_once_and_follows_no_link`.
 6. A change to the view or the history is reviewed **before** its merge,
    with random sequences compared with `main`: each has found something.
