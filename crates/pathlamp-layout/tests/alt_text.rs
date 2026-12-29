@@ -1,5 +1,6 @@
 //! What an image shows of its alt text, and the source of each character:
-//! the markup in it renders nothing, and what follows it is not lost.
+//! the markup in it renders nothing, and what follows it is not lost. The
+//! `[image: ` and `]` round it have no source.
 
 mod common;
 
@@ -39,68 +40,84 @@ fn alt_starts(md: &str, shown: &[&str], starts: &str) {
 fn a_code_span() {
     alt_starts(
         "![a `b\nc` d``](y)``e](y)",
-        &["a b c d](y)e"],
+        &["[image: a b c d](y)e]"],
         "  ^^ ^^^ ^^  ^^^^  ^",
     );
-    alt_starts("![x`  a ` b](y)", &["x a b"], "  ^  ^^  ^^");
+    alt_starts("![x`  a ` b](y)", &["[image: x a b]"], "  ^  ^^  ^^");
 }
 
 #[test]
 fn an_image() {
-    alt_starts("![![x](x)x](y)", &["xx"], "    ^    ^");
-    alt_starts("![[a![b](c) c](u)](y)", &["ab c"], "   ^  ^    ^^");
-    alt_starts("![[a![](b)](u)b](y)", &["ab"], "   ^          ^");
+    alt_starts("![![x](x)x](y)", &["[image: xx]"], "    ^    ^");
+    alt_starts("![[a![b](c) c](u)](y)", &["[image: ab c]"], "   ^  ^    ^^");
+    alt_starts("![[a![](b)](u)b](y)", &["[image: ab]"], "   ^          ^");
 }
 
 #[test]
 fn a_reference() {
-    alt_starts("![r[r][r] r](y)\n\n[r]: u", &["rr r"], "  ^ ^    ^^");
+    alt_starts(
+        "![r[r][r] r](y)\n\n[r]: u",
+        &["[image: rr r]"],
+        "  ^ ^    ^^",
+    );
     alt_starts(
         "![r[r][] r![r][r]r[r]&lt;](y)\n\n[r]: u",
-        &["rr rrrr<"],
+        &["[image: rr rrrr<]"],
         "  ^ ^   ^^  ^    ^ ^ ^",
     );
     // Not defined, so text.
-    alt_starts("![[a][r]&lt;](y)", &["[a][r]<"], "  ^^^^^^^");
-    alt_starts("![[[a] b](u)&lt;](y)", &["[a] b<"], "   ^^^^^    ^");
+    alt_starts("![[a][r]&lt;](y)", &["[image: [a][r]<]"], "  ^^^^^^^");
+    alt_starts(
+        "![[[a] b](u)&lt;](y)",
+        &["[image: [a] b<]"],
+        "   ^^^^^    ^",
+    );
 }
 
 #[test]
 fn a_reference_to_a_footnote_shows_nothing() {
     let l = lay("![a[^r]r](y)\n\n[^r]: b", true);
-    assert_eq!(texts(&l)[0], "ar");
+    assert_eq!(texts(&l)[0], "[image: ar]");
     let starts: Vec<usize> = l.map.units(0).map(|u| u.offset).collect();
     assert_eq!(starts, [2, 7]);
 }
 
 #[test]
 fn an_autolink() {
-    alt_starts("![<xy:b>>](y)", &["xy:b>"], "   ^^^^ ^");
+    alt_starts("![<xy:b>>](y)", &["[image: xy:b>]"], "   ^^^^ ^");
     alt_starts(
         "![<x-y://[a](b)`_&amp;[c`>>](y)",
-        &["x-y://[a](b)`_&[c`>"],
+        &["[image: x-y://[a](b)`_&[c`>]"],
         "   ^^^^^^^^^^^^^^^    ^^^ ^",
     );
-    alt_starts("![<a.b@c.d>>](y)", &["a.b@c.d>"], "   ^^^^^^^ ^");
-    alt_starts("![<a: [b](u)>&copy;](y)", &["<a: b>©"], "  ^^^^ ^    ^^");
+    alt_starts("![<a.b@c.d>>](y)", &["[image: a.b@c.d>]"], "   ^^^^^^^ ^");
+    alt_starts(
+        "![<a: [b](u)>&copy;](y)",
+        &["[image: <a: b>©]"],
+        "  ^^^^ ^    ^^",
+    );
 }
 
 #[test]
 fn emphasis() {
     alt_starts(
         "![*a* _b_ ~~c~~ **d*e](y)",
-        &["a b c **d*e"],
+        &["[image: a b c **d*e]"],
         "   ^ ^ ^ ^  ^  ^^^^^^",
     );
-    alt_starts("![**\\*&copy;b** c](y)", &["*©b c"], "     ^^     ^  ^^");
-    alt_starts("![***\\*a**](y)", &["**a"], "  ^   ^^");
+    alt_starts(
+        "![**\\*&copy;b** c](y)",
+        &["[image: *©b c]"],
+        "     ^^     ^  ^^",
+    );
+    alt_starts("![***\\*a**](y)", &["[image: **a]"], "  ^   ^^");
 }
 
 #[test]
 fn markup_in_a_tag_is_text() {
     alt_starts(
         "![&copy;<a b=\"[x](y)\">c](z)",
-        &["©<a b=\"[x](y)\">c"],
+        &["[image: ©<a b=\"[x](y)\">c]"],
         "  ^     ^^^^^^^^^^^^^^^",
     );
 }
@@ -110,7 +127,7 @@ fn a_line_ending_ends_the_line_also_where_lines_are_joined() {
     let md = "x ![a \r\n\\>&copy;\\\n[b](u)*  \n\t*c*](y)";
     for join in [true, false] {
         let l = lay(md, join);
-        assert_eq!(texts(&l), ["x a", ">©", "b*", "c"], "join {join}");
+        assert_eq!(texts(&l), ["x [image: a", ">©", "b*", "c]"], "join {join}");
         let starts: Vec<usize> = (0..4)
             .flat_map(|line| l.map.units(line).map(|u| u.offset).collect::<Vec<_>>())
             .collect();
@@ -134,8 +151,8 @@ fn all_of_an_image_has_its_class_and_link() {
         runs,
         [
             ("x ", "strong", false),
-            ("a b c <i> d", "image", true),
-            ("e", "image", true)
+            ("[image: a b c <i> d", "image", true),
+            ("e]", "image", true)
         ]
     );
 }
@@ -146,7 +163,7 @@ fn an_escaped_pipe_in_a_table_cell() {
     let l = lay(md, true);
     let line = texts(&l)
         .iter()
-        .position(|t| t.contains("a|b|cd e"))
+        .position(|t| t.contains("[image: a|b|cd] e"))
         .unwrap();
     let cells: Vec<&str> = l
         .map

@@ -61,6 +61,8 @@ pub(crate) struct Item {
     /// Whether it starts a grapheme cluster of its own: it does not join
     /// the grapheme before it.
     pub new_cluster: bool,
+    /// Whether it maps to its source: not what is added round an image.
+    pub mapped: bool,
 }
 
 impl Item {

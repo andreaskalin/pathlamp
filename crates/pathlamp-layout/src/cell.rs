@@ -281,6 +281,7 @@ fn units<'s>(b: &Builder<'_>, spans: &'s [Span], f: &mut dyn FnMut(Unit<'s>)) ->
         &mut |part| match part.shows {
             Shows::Text => units.text(&part.span.text, b.width_options()),
             Shows::Picture(cols) => units.unit(Unit::Picture(cols), false),
+            Shows::Added { text, .. } => units.text(text, b.width_options()),
             Shows::Space => units.unit(Unit::Plain(" "), true),
             Shows::Break => units.unit(Unit::End, true),
         },

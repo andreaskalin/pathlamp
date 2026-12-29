@@ -18,10 +18,10 @@ so that a small hostile file cannot take my machine.
 
 ## Acceptance criteria
 
-- [ ] Each format in its kinds (grey, palette, alpha, 16 bits, interlaced, progressive, CMYK, animated, all turns of EXIF) gives the pixels expected.
-- [ ] Damaged files, 2,000,000,000 pixels a side, a small file that unpacks to 1 GB and a progressive JPEG at the limit give an answer or a reason, within a limit of memory of 896 MiB and tested in a process of its own.
-- [ ] A bitmap is never larger than its box nor than the image, and keeps its proportions to a pixel: a property.
-- [ ] The time for 12 megapixels and the growth of the binary are measured and written here; `cargo deny check` passes.
+- [x] Each format in its kinds (grey, palette, alpha, 16 bits, interlaced, progressive, CMYK, animated, all turns of EXIF) gives the pixels expected.
+- [x] Damaged files, 2,000,000,000 pixels a side, a small file that unpacks to 1 GB and a progressive JPEG at the limit give an answer or a reason, within a limit of memory of 896 MiB and tested in a process of its own.
+- [x] A bitmap is never larger than its box nor than the image, and keeps its proportions to a pixel: a property.
+- [x] The time for 12 megapixels and the growth of the binary are measured and written here; `cargo deny check` passes.
 
 ## Execution notes
 
@@ -31,3 +31,15 @@ so that a small hostile file cannot take my machine.
 * **Points:** 5.
 * **One implementer**, test-first (P129).
 * **Model:** sonnet: well specified.
+
+## As built
+
+* pathlamp-draw `image_bitmap(bytes, turn, room)` gives a PNG that fits the room, or why not; pathlamp-fs `image_shape_in` gives the size and the turn from the header.
+* image/webp.rs judges the form of a WebP before the library sees it; image/scale.rs averages over areas; image/codec.rs is the only module that names the decoders (`png`, `gif`, `image-webp`, `zune-jpeg` 0.5.18).
+* The PNG is not padded to whole cells, and a room has at most 4,096 pixels a side.
+* A cut JPEG gives a picture, other cut files do not.
+
+**Measured,** release: 12 megapixels to 1,700 x 850 as JPEG 123 ms, PNG 123 ms, WebP 324 ms, of which some 74 for the scaling. The costliest files found: 787 MiB (WebP with alpha), 729 (JPEG of four inks in four scans), 217 (PNG), 103 (GIF); up to 2.2 s, and one WebP 4.9 s on a loaded machine. The binary grows by 847 kB.
+
+**Verified** 2026-12-29 by the orchestrator: the diff of the sources read; `red` proven for ten red commits. `ci --affected` of both stories together ran everything at 469febd98: 14,208 passed, and one test of xtask failed, which said that the build has no decoder of images; it was brought up to date, and all steps after the tests passed (4bfeb476).
+An opus review got past the limits of WebP in three ways; since then the form is judged, and its second round found nothing in four million random files, where the same attack on the code before found 24. 308 files have the pixels of Pillow. 633 ordinary WebP files are taken.

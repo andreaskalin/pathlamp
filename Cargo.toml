@@ -32,6 +32,16 @@ opt-level = 3
 [profile.dev.package.mathra]
 opt-level = 1
 
+# Not optimised, decoding the largest pictures (and building them, in the
+# tests) takes the tests of the limits of images most of a minute. Assertions
+# and overflow checks stay on.
+[profile.dev.package.image-webp]
+opt-level = 2
+[profile.dev.package.pathlamp-draw]
+opt-level = 2
+[profile.dev.package.zune-jpeg]
+opt-level = 2
+
 # Versions from the Stack table in docs/architecture.md. A crate opts in
 # with `name.workspace = true`; every resolved crate needs a line in
 # THIRD-PARTY.md.
@@ -127,6 +137,13 @@ mathra = { version = "=1.12.0", default-features = false, features = ["chem"] }
 # The bitmap of a formula, for pathlamp-draw alone. It has no features: no
 # fonts of the system and no other kinds of pictures.
 resvg = { version = "0.51", default-features = false }
+# The files of images, for pathlamp-draw alone, one decoder for each kind.
+# None has its default features: those of zune-jpeg are its SIMD, which
+# holds its `unsafe`, and the loggers.
+gif = { version = "0.14", default-features = false, features = ["std"] }
+image-webp = { version = "0.2", default-features = false }
+png = { version = "0.18", default-features = false }
+zune-jpeg = { version = "0.5", default-features = false, features = ["std"] }
 # Windows only, in pathlamp-platform: the shell's `open` (`ShellExecuteW`)
 # for `spawn::shell_open`, and COM initialised for it. Already in the
 # tree through crossterm; the same version, so there is no second copy.
