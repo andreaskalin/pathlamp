@@ -772,10 +772,13 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             let rows = view.active_rows()?;
             let margin = view.effective_margin(rows);
             let count = p.count.unwrap_or(1);
-            let shown = view.active_mut();
-            let stepped = shown.record && shown.step_record_row(count, rows, margin);
-            if !stepped {
-                crate::motion::scroll_lines(view, count)?;
+            // A step of no rows is none: a scroll of no lines would still
+            // bring the cursor inside the margin.
+            if count != 0 {
+                let shown = view.active_mut();
+                if !(shown.record && shown.step_record_row(count, rows, margin)) {
+                    crate::motion::scroll_lines(view, count)?;
+                }
             }
             let shown = view.active();
             Ok::<_, Error>(StepResult {
