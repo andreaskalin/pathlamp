@@ -8,7 +8,7 @@
 #[path = "../../../test-support/png_pixels.rs"]
 mod png_pixels;
 
-use pathlamp_draw::{MAX_BITMAP_SIDE, image_bitmap};
+use pathlamp_draw::{MAX_BITMAP_SIDE, NotDrawn, image_bitmap};
 use png_pixels::Pixels;
 use proptest::prelude::*;
 
@@ -239,6 +239,14 @@ fn an_animated_webp_gives_its_first_frame_at_its_place_on_a_clear_background() {
     gives_seen("without the flag of alpha", file, (6, 4), &right);
     let file = include_bytes!("images/offset-alpha.webp");
     gives_seen("with it", file, (6, 4), &right);
+}
+
+#[test]
+fn a_file_of_another_kind_is_unsupported() {
+    for bytes in [&b""[..], b"BM\0\0", b"<svg/>", b"RIFF\0\0\0\0WAVE"] {
+        let given = image_bitmap(bytes, 1, WIDE);
+        assert_eq!(given, Err(NotDrawn::Unsupported), "{bytes:?}");
+    }
 }
 
 /// A PNG of `width` by `height` pixels of red, green, blue and alpha.

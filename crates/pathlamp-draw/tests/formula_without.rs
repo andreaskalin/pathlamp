@@ -1,11 +1,12 @@
-//! Without the feature `pictures` no formula is drawn, and none is looked at
-//! (markdown 6, formula-svg and formula-bitmaps).
+//! Without the feature `pictures` no formula is drawn and no image decoded,
+//! and none is looked at (markdown 6, formula-svg, formula-bitmaps and
+//! image-bitmap).
 
 #![cfg(not(feature = "pictures"))]
 
 use pathlamp_draw::{
     CellPixels, FormulaSvg, Ink, NotDrawn, PictureLook, formula_bitmap, formula_line_bitmap,
-    formula_svg, is_drawing,
+    formula_svg, image_bitmap, is_drawing,
 };
 
 #[test]
@@ -42,4 +43,11 @@ fn no_bitmap_is_made() {
     let given = formula_line_bitmap(&set, PictureLook { cell, ink });
     assert_eq!(given, Err(NotDrawn::Unsupported));
     assert!(!is_drawing());
+}
+
+#[test]
+fn every_image_is_unsupported() {
+    let png = include_bytes!("images/rgb.png");
+    let given = image_bitmap(png, 1, (80, 80));
+    assert_eq!(given, Err(NotDrawn::Unsupported));
 }
