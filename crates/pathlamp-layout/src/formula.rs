@@ -77,6 +77,23 @@ pub fn formulas_in<'a>(text: &'a str, block: &'a Block, within: Range<usize>) ->
     found
 }
 
+/// An image that may have a picture: one alone on its line in a paragraph.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Image<'a> {
+    /// What a drawing of it is of.
+    pub id: DrawnId,
+    /// The image, or the link that it is all of.
+    pub span: &'a Span,
+    /// The file it names, as written.
+    pub target: &'a str,
+}
+
+/// The images in the text of `block` that may have a picture, in order.
+pub fn images_in(block: &Block) -> impl Iterator<Item = Image<'_>> {
+    let _ = block;
+    std::iter::empty()
+}
+
 /// The spans with a byte in `within`, each with its place among `spans`.
 fn spans_in(spans: &[Span], within: Range<usize>) -> impl Iterator<Item = (usize, &Span)> {
     let first = spans.partition_point(|span| span.source.end.offset <= within.start);

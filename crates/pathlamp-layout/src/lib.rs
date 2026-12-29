@@ -152,7 +152,7 @@ mod tokens;
 mod wrap;
 
 pub use code::{CodeLine, code_line, code_lines};
-pub use formula::{Formula, formulas_in};
+pub use formula::{Formula, Image, formulas_in, images_in};
 pub use heights::{BlockHeight, Heights, heights, heights_blocks};
 pub use inline::span_class;
 pub use map::{Cell, LineUnit, PositionMap};
