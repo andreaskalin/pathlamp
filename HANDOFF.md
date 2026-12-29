@@ -21,7 +21,8 @@ UTC and has the rest of release 5. Last full `ci`: 269ea3a58, 12-28, 17:59 UTC (
 **Two sessions work here.** The other one has 0.4; its state is in
 `plan/markdown/milestone-6-diagrams-maths-images/notes.md` (its name may change: see `ListAgents`):
 the worktree `../pathlamp-wt/as-written`; mermaid-diagrams, picture-capability and picture-output are in
-`main`. A third session orchestrates both ("Pathlamp session orchestration") and takes questions to Andreas.
+`main`. The third, "Pathlamp session orchestration", has stepped back until the next release (12-29): write to it only for that or a security matter;
+questions go to Andreas directly, here. mathra issue 317 had no answer on 12-29.
 Agreed: over both sessions **one full `ci` or one series of `red` checks at a time**, asked for by message (at
 a load of 107 timing tests fail); builds without debug information; the 0.4 session pushes nothing, `main`
 is pushed from here; who edits `plan/README.md` says so.
@@ -64,7 +65,7 @@ history, `main` merged in, `red` and `ci --affected`, merge, "Verified" paragrap
   stdin-pipe-test-macos (one on an arm64 Mac).
 * **For Andreas to try:** `untracked/demos-2026-12-26.md`, ten minutes. When it suits: codegraph on
   Windows (question 15 of code 3's notes).
-* **Questions for Andreas:** none open. Answered 12-28: P128, a large file is shown as plain text while it is parsed, with `reading…` on the status line.
+* **Questions for Andreas:** may the weekly stress run (due 12-30, some hours of load) run by day while they are at the machine? Asked 12-29; tell the 0.4 session the answer. Answered 12-28: P128, a large file is shown as plain text while it is parsed, with `reading…` on the status line.
 * **Waiting for Andreas ("later"):** release 5's record-view-scroll and the try in Ptyxis; all of
   release 4 (release-builds, release-pipeline, packages, user-guide-install); term 6's windows-file-links.
 
@@ -78,7 +79,7 @@ history, `main` merged in, `red` and `ci --affected`, merge, "Verified" paragrap
    search-only-what-is-shown.
 3. The ready list, in its order.
 4. `cargo mutants` over release 2's and term 5's changed code: never run as a whole.
-5. Weekly stress: next due 2026-12-30, but no stress, soak or mutation run before the orchestrating session writes that Andreas allows it (12-29: they are at the machine). Watch `format_large_job.rs`: it stalled once under load on 12-27, unexplained (each test has a real file watcher). And three that failed together once in the red check of d013d4b5
+5. Weekly stress: next due 2026-12-30, but no stress, soak or mutation run before Andreas has answered the question above. Watch `format_large_job.rs`: it stalled once under load on 12-27, unexplained (each test has a real file watcher). And three that failed together once in the red check of d013d4b5
    (12-28, evidence lost), and never since in 2,100 cases and 78 runs on two crowded cores: `a_walk_without_a_move_ends_as_a_view_opened_now`, `what_is_kept_when_drawings_come_is_what_a_fresh_layout_makes`, `enter_held_down_in_the_list_sends_once_and_follows_no_link`.
 6. A change to the view or the history is reviewed **before** its merge,
    with random sequences compared with `main`: each has found something.
