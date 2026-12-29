@@ -49,10 +49,13 @@ fn a_photograph_that_exif_turns_has_its_sides_as_it_is_shown() {
     }
 }
 
+/// A file's name, its bytes, its size as shown and its turn.
+type Turned = (&'static str, &'static [u8], (u32, u32), u8);
+
 /// The turn is what a decoder is given with the bytes of the file.
 #[test]
 fn the_shape_of_a_photograph_has_its_turn_beside_its_size() {
-    let files: [(&str, &[u8], (u32, u32), u8); 7] = [
+    let files: [Turned; 7] = [
         ("plain.png", include_bytes!("images/plain.png"), (5, 3), 1),
         ("plain.gif", include_bytes!("images/plain.gif"), (5, 3), 1),
         ("turned.png", include_bytes!("images/turned.png"), (3, 5), 6),
