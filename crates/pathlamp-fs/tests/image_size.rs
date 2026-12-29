@@ -305,3 +305,102 @@ fn a_real_file_that_is_cut_gives_no_wrong_size() {
         }
     }
 }
+
+/// A PNG of 40 × 30 with `parts` chunks of picture, `between` bytes each,
+/// and the turn 6 after them.
+fn png_turned_late(parts: usize, between: usize) -> Vec<u8> {
+    let mut png = file(Format::Png, 40, 30, &exif(false, 6), 0);
+    // Without its `eXIf` and `IDAT`: the signature, `IHDR` and `gAMA`.
+    png.truncate(8 + 25 + 16);
+    let mut chunk = |kind: &[u8; 4], data: &[u8]| {
+        png.extend((data.len() as u32).to_be_bytes());
+        png.extend(kind);
+        png.extend(data);
+        png.extend([0; 4]);
+    };
+    for _ in 0..parts {
+        chunk(b"IDAT", &vec![0; between]);
+    }
+    chunk(b"eXIf", &exif(false, 6));
+    chunk(b"IEND", &[]);
+    png
+}
+
+fn counted(bytes: Vec<u8>) -> (Option<(u32, u32)>, usize) {
+    let mut source = Counting {
+        source: Cursor::new(bytes),
+        read: 0,
+    };
+    let size = image_size_in(&mut source).unwrap();
+    (size, source.read)
+}
+
+#[test]
+fn a_png_is_turned_by_what_comes_after_its_picture_or_far_into_it() {
+    for (parts, between) in [(1, 10), (3, HEADER_BYTES), (1_000, 100)] {
+        let (size, read) = counted(png_turned_late(parts, between));
+        assert_eq!(size, Some((30, 40)), "{parts} × {between}");
+        assert!(read <= HEADER_BYTES, "{read}");
+    }
+    // A large profile before the turn, too.
+    let mut png = file(Format::Png, 40, 30, &exif(false, 6), 0);
+    let mut profile = (3 * HEADER_BYTES as u32).to_be_bytes().to_vec();
+    profile.extend(b"iCCP");
+    profile.resize(profile.len() + 3 * HEADER_BYTES + 4, 0);
+    png.splice(33..33, profile);
+    let (size, read) = counted(png);
+    assert_eq!(size, Some((30, 40)));
+    assert!(read <= HEADER_BYTES, "{read}");
+}
+
+/// However many parts it has, no more is read, and the turn is given up.
+#[test]
+fn a_png_of_endless_parts_has_its_size_unturned() {
+    let (size, read) = counted(png_turned_late(100_000, 0));
+    assert_eq!(size, Some((40, 30)));
+    assert!(read <= HEADER_BYTES, "{read}");
+}
+
+#[test]
+fn a_jpeg_has_its_size_after_large_blocks() {
+    let jpeg = file(Format::Jpeg, 40, 30, &exif(false, 6), 0);
+    // Two blocks of a profile, and one of XMP, before and after the EXIF.
+    for at in [2, jpeg.len() - 19] {
+        let mut large = jpeg.clone();
+        for marker in [0xE2, 0xE2, 0xE1] {
+            let mut segment = vec![0xFF, marker, 0xFF, 0xFF];
+            segment.resize(2 + 0xFFFF, 0);
+            large.splice(at..at, segment);
+        }
+        let (size, read) = counted(large.clone());
+        assert_eq!(size, Some((30, 40)), "{at}");
+        assert_eq!(image_size(&large), Some((30, 40)), "{at}");
+        assert!(read <= HEADER_BYTES, "{read}");
+    }
+}
+
+/// Fill bytes and empty segments without end.
+#[test]
+fn a_jpeg_of_no_frame_is_not_read_past_the_limit() {
+    for filler in [&[0xFF_u8][..], &[0], &[0xFF, 0xE2, 0, 2]] {
+        let mut jpeg = vec![0xFF, 0xD8];
+        jpeg.extend(filler.iter().cycle().take(4 * HEADER_BYTES));
+        let (size, read) = counted(jpeg);
+        assert_eq!(size, None, "{filler:?}");
+        assert!(read <= HEADER_BYTES, "{read}");
+    }
+}
+
+#[test]
+fn a_webp_that_promises_exif_and_has_none_has_its_size() {
+    for format in [Format::Lossy, Format::Lossless] {
+        let mut webp = file(format, 40, 30, &exif(false, 6), 100);
+        let at = webp.windows(4).position(|four| four == b"EXIF").unwrap();
+        webp.truncate(at);
+        let whole = webp.len() as u32 - 8;
+        webp[4..8].copy_from_slice(&whole.to_le_bytes());
+        assert_eq!(image_size(&webp), Some((40, 30)), "{format:?}");
+        // One that is shorter than it says is cut, and may have had one.
+        assert_eq!(image_size(&webp[..webp.len() - 1]), None, "{format:?}");
+    }
+}
