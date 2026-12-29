@@ -986,10 +986,10 @@ text or its address shows it as text until the search is cleared.
 view.images = false
 ```
 
-shows all images as text and looks at no file, not even
-whether it is there; `config.set` and `config.toggle name=view.images` change
-it in a running viewer. `view.draw = false` turns them off as well, with the
-diagrams and the formulas.
+shows all images as text and looks at no file, not even whether it is there;
+`config.set` and `config.toggle name=view.images` change it in a running
+viewer. `view.draw = false` turns them off as well, with the diagrams and the
+formulas.
 
 An image file is opened without asking, so only one within the document's
 project is: a PNG, JPEG, GIF or WebP, of which an animation gives its first
