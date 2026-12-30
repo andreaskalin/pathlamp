@@ -135,3 +135,19 @@ fn a_character_that_turns_the_text_around_is_escaped_in_the_answer() {
     assert_eq!(answer["result"]["path"], path);
     assert!(!line.contains(['\u{202e}', '\u{7f}']), "{line:?}");
 }
+
+/// What a terminal only shows stays as it is, as in the loop's own answers.
+#[test]
+fn a_harmless_character_is_not_escaped_in_the_answer() {
+    let viewer = Viewer::new();
+    let path = viewer.project.file("bigé.csv", &csv());
+    let mut script = viewer.client();
+    script.send(1, "doc.open", json!({ "path": path }));
+    viewer.gate.wait_arrived(1);
+    viewer.gate.open();
+    let line = script.line();
+    let answer: serde_json::Value = serde_json::from_str(&line).unwrap();
+    assert_whole(&answer["result"], "table", 2);
+    assert_eq!(answer["result"]["path"], path);
+    assert!(line.contains("bigé.csv"), "{line:?}");
+}
