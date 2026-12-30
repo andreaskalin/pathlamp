@@ -249,3 +249,20 @@ fn a_file_name_with_a_control_and_a_newline_never_reaches_the_command_as_one() {
         other => panic!("{other:?}: {output:?}"),
     }
 }
+
+#[test]
+fn the_link_of_a_listed_file_with_a_hash_sign_in_its_name_is_handed_over() {
+    let scratch = Scratch::new();
+    let listed = scratch.0.path().join("listed");
+    fs::create_dir(&listed).unwrap();
+    fs::write(listed.join("c#"), "x\n").unwrap();
+    let _viewer = view(&scratch, "y9", &listed, &[]);
+    scratch.ok(
+        "y9",
+        "view.goto",
+        json!({"target": "link", "direction": "next"}),
+    );
+    scratch.yank("y9", "link");
+    let wanted = fs::canonicalize(listed.join("c#")).unwrap();
+    assert_eq!(scratch.handed(), wanted.to_str().unwrap().as_bytes());
+}
