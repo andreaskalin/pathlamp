@@ -18,7 +18,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize, Serializer};
 use serde_json::json;
 
-use pathlamp_nav::{Found, Heading};
+use pathlamp_nav::{ComparedLines, Found, Heading};
 use pathlamp_platform::fs::{Special, special};
 use pathlamp_platform::paths;
 use pathlamp_platform::regular::{self, Refusal, Unread};
@@ -31,7 +31,7 @@ use crate::config_files::ConfigLoad;
 use crate::data_outline::{
     DEFAULT_DEPTH, DataOutlines, Item, Outlined, Slugs, data_kind, items_of,
 };
-use crate::draw::{self, Drawings};
+use crate::draw::{self, Diagrams, Drawings};
 use crate::format::{Formats, INLINE_BYTES};
 use crate::highlight::{Highlights, symbol_source};
 use crate::jobs::{Handle, Jobs, State};
@@ -875,8 +875,8 @@ struct WatchInfo {
 
 pub(super) use crate::stream::STDIN;
 
-/// What a reload needs of the texts and the markdown headings of the old and
-/// the new document, and of nothing else: a job works it out beside the loop.
+/// What a reload needs of the old and the new document alone: a job works it
+/// out beside the loop.
 pub(crate) struct Compared {
     /// The text that was open.
     old: TextStore,
@@ -885,6 +885,9 @@ pub(crate) struct Compared {
     /// has them.
     old_headings: Option<Vec<Heading>>,
     new_headings: Vec<Heading>,
+    lines: ComparedLines,
+    /// What there is to draw in the new document.
+    diagrams: Diagrams,
 }
 
 impl Compared {
@@ -900,6 +903,8 @@ impl Compared {
             line: pathlamp_nav::first_differing_line(&old.text, &new.text),
             old_headings: is_markdown.then(|| markdown_headings(old)),
             new_headings: headings.iter().map(place_of_heading).collect(),
+            lines: ComparedLines::whole(&old.text, &new.text),
+            diagrams: Diagrams::of(new),
         }
     }
 }
@@ -952,10 +957,12 @@ fn replace(
     let old = open.get(&path).ok_or_else(|| not_open(&path))?.text.clone();
     let streamed = path == STDIN || open.is_pipe(&path);
     let compared = compared.filter(|compared| compared.old.is_same(&old));
+    let (mut lines, mut diagrams) = (None, None);
     let (line, old_headings, new_headings) = if old.is_same(&document.text) {
         // Each place in the text is where it was: none is looked for.
         Default::default()
     } else if let Some(compared) = compared {
+        (lines, diagrams) = (Some(compared.lines), Some(compared.diagrams));
         let old_headings = compared.old_headings;
         let old_headings = old_headings.unwrap_or_else(|| old_headings_of(registry, &path));
         (compared.line, old_headings, compared.new_headings)
@@ -969,7 +976,7 @@ fn replace(
         )
     };
     let (document, stage) = open_in(registry)
-        .reload(document, &old_headings, &new_headings)
+        .reload_compared(document, lines, &old_headings, &new_headings)
         .ok_or_else(|| not_open(&path))?;
     let info = ReloadInfo {
         info: DocInfo::of(document),
@@ -984,7 +991,7 @@ fn replace(
         data["line"] = json!(line);
     }
     cancel_formatting(registry, &info.info.path);
-    Drawings::reloaded(registry, &info.info.path);
+    Drawings::reloaded(registry, &info.info.path, diagrams);
     registry.bus().publish("doc.reloaded", data);
     Ok(info)
 }
