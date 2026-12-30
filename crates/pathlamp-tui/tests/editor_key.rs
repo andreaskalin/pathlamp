@@ -1,7 +1,8 @@
 //! `E` is `user.open_editor` in every shipped profile, on the virtual
-//! client: the binding, its label on the key sheet, and what it says in
-//! the help, which is no file. No test here presses `E` on a file, which
-//! would start the reader's own editor: that is tested on the real
+//! client (less has its own `v` too): the binding, its label on the key
+//! sheet, and what it says in the help, which is no file. No test here
+//! presses `E` on a file, which would start the reader's own editor: that
+//! is tested on the real
 //! binary (`crates/pathlamp/tests/editor_key.rs`).
 
 use std::sync::mpsc;
@@ -81,11 +82,13 @@ fn capital_e_in_the_document_is_open_in_editor_in_every_profile() {
 }
 
 #[test]
-fn the_key_sheet_has_capital_e_open_in_editor_in_every_profile() {
+fn the_key_sheet_has_open_in_editor_in_every_profile() {
     for profile in PROFILE_NAMES {
         let (mut view, _tmp) = viewing(profile);
         ok(&mut view, "help.open", json!({}));
         let rows = screen(&mut view);
+        // The sheet has one key for a command: less's own, where it has one.
+        let key = if profile == "less" { "v" } else { "E" };
         // The key, then its label: cells of the sheet's table.
         assert!(
             rows.iter().any(|row| {
@@ -93,7 +96,7 @@ fn the_key_sheet_has_capital_e_open_in_editor_in_every_profile() {
                     row[..at]
                         .split(|c: char| c.is_whitespace() || c == '│' || c == '|')
                         .rfind(|word| !word.is_empty())
-                        == Some("E")
+                        == Some(key)
                 })
             }),
             "{profile}: {:#?}",

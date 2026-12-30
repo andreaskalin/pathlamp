@@ -462,10 +462,9 @@ mod less_profile {
     }
 
     #[test]
-    fn ctrl_z_suspends_and_the_editor_key_is_unbound() {
+    fn ctrl_z_suspends_v_is_the_editor_and_z_is_unbound() {
         assert_eq!(fed("ctrl-z"), ["term.suspend"]);
-        for keys in ["v", "z"] {
-            assert!(fed(keys).is_empty(), "{keys}");
-        }
+        assert_eq!(fed("v"), ["user.open_editor"]);
+        assert!(fed("z").is_empty());
     }
 }
