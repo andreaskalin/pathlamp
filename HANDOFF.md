@@ -15,7 +15,7 @@ unmerged (windows-file-links waits for Andreas, P115).
 * The branch `release-0.2.2` is the tag `v0.2.2`; its worktree is gone. `CHANGELOG.md` has 0.2.1 and 0.2.2.
 * Every probe and test gets a HOME and XDG folders of its own.
 
-**The security stories (term 6: socket-answers-escaped, no-contact-through-links) are this session's from 12-30**; the orchestrating session has ended. Last full `ci`: dac0df71, 12-30, 14,509 passed, whose code is `main` at 81f87822; not pushed (the question on c642fa30 below).
+**The security stories (term 6: no-contact-through-links, session-name-in-messages; socket-answers-escaped is merged) are this session's from 12-30**; the orchestrating session has ended. Last full `ci`: 326dc1ac, 12-30, 14,522 passed, whose code is `main` with socket-answers-escaped merged; not pushed (the question on c642fa30 below).
 
 **Two sessions work here.** The other one has 0.4; its state is in
 `plan/markdown/milestone-6-diagrams-maths-images/notes.md` (its name may change: see `ListAgents`):
@@ -51,7 +51,8 @@ The large file is merged (81f87822). No agent of this session runs; the 0.4 sess
   * A mutation test of pathlamp-term, stopped now, in `mutants`: `untracked/mutants-2026-12-27-term/run.sh`, 14 parts, `progress.txt`; make a file
     `stop` there before a `ci` or a series of `red`, wait for the part to end, and start it again after.
   * No report from an agent? See `git log` and `git status` in its worktree, and start a new one on the story file.
-* **Ready to do, release 5:** socket-answers-escaped (term 6; in work in `../pathlamp-wt/socket-escaped`), session-name-in-messages (term 6), large-file-read-again (P128, designed),
+* **In work: large-file-read-again** (release 5), in `../pathlamp-wt/large-again` (branch `rel5-large-read-again`): split roles, first the failing tests, then `xtask red`, then the implementer (opus, both).
+* **Ready to do, release 5:** session-name-in-messages (term 6),
   record-of-empty-cells, long-line-formatted-in-less-memory, long-list-measured,
   back-to-the-row-in-a-changed-file, lower-screen-keeps-cursor,
   heading-letter-over-reload, prompt-over-several-reloads, long-line-reload-cost,
@@ -63,7 +64,7 @@ The large file is merged (81f87822). No agent of this session runs; the 0.4 sess
 * **For Andreas to try:** `untracked/demos-2026-12-26.md`, ten minutes; then `demos-pictures-2026-12-28.md` (kitty and zellij), `demos-arrows-2026-12-26.md` (asks about
   the light theme), and `demos-written-`, `demos-copy-`, `demos-search-colours-`, `demos-formulas-*`. He may delete his private repository `pathlamp-private-check`. When it suits: codegraph on
   Windows (question 15 of code 3's notes).
-* **Questions for Andreas:** may c642fa30 (term 6, socket-answers-escaped: a low fault that 0.2.2 has too) be pushed before a release mends it (the rule after P125)? Asked 12-29. **Until then push nothing that holds c642fa30.** Answered 12-29: the weekly stress run may run in the afternoon; `main` was pushed with P129 as it stands.
+* **Questions for Andreas:** may c642fa30 (term 6, socket-answers-escaped: a low fault that 0.2.2 has too; mended in `main` 12-30) be pushed before a release has the mend (the rule after P125)? Asked 12-29 and 12-30. **Until then push nothing that holds c642fa30.** Answered 12-29: the weekly stress run may run in the afternoon; `main` was pushed with P129 as it stands.
 * **Waiting for Andreas ("later"):** release 5's record-view-scroll and the try in Ptyxis; all of
   release 4 (release-builds, release-pipeline, packages, user-guide-install); term 6's windows-file-links.
 
