@@ -26,6 +26,13 @@ so that following it does not make every key wait.
     `doc.read` of a reload is that answer. In an array of requests it answers at once, with `job`. The orchestrator changes `docs/command-signatures.md` and the scripting guide with the story.
   * **Tests** hold the job with `Session::hold_reading`. `large_file_guards.rs` and others that say a reload parses at once are changed by the test writer, each named in the report.
   * **Points 5, was 3:** the change feed and the socket's answer were not counted.
+* **Tests written 2026-12-30** (3a037a10 to f0636a8a: 77 new and 7 changed fail without the story; a throwaway implementation met them). **Settled with them (orchestrator):**
+  * **`doc.reload` on a socket whose job ends without a document** is an error: the job's own after a failure, 1005 `job.cancelled` after a cancel or a close. The old document's info would look like a reload that worked.
+  * **`doc.open` and `nav.goto` on a socket wait only for a first opening**, whose document is a stand-in of kind `text`. While a file is read *again* they answer at once: the old document is whole.
+  * **"Once for a change":** two changes give two `user.changed`, the last with the last line; the first may have either.
+  * **A reader's or a script's reload that joins the watcher's job** is told as one that was asked for: "reloaded", also when no line differs.
+  * **A file that is removed** is told at once, as today, unless an earlier change to it still waits: then after that.
+  * **The turn of the exchange** is measured by its parts for 10 MB in a release build. Comparing the two texts, making the headings and what else needs only the two texts belongs on the worker, checked against the document that is open at the exchange. What is left and larger than some frames is reported, not hidden.
 
 ## Acceptance criteria
 
