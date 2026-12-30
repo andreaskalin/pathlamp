@@ -584,7 +584,8 @@ fn a_deleted_last_record_marks_the_last_row() {
     assert_eq!(rows, ["- bob │ two"]);
 }
 
-// A record whose cells are all empty is on its own line, and so is its mark.
+// A record whose cells are all empty is on its own line, and an empty line
+// between records is marked on the row after it.
 
 /// The marked rows of the screen, each as its number and its mark. The
 /// header of a table that is not wrapped is row 1, the divider row 2 and
@@ -702,5 +703,78 @@ fn a_row_of_empty_cells_wider_than_the_window_has_its_mark() {
         viewer.ok("view.wrap", json!({ "enabled": wrap }));
         let rows = viewer.screen();
         assert_eq!(marked_at(&rows), [(4, '~')], "wrap {wrap}: {rows:#?}");
+    }
+}
+
+// An empty line between records has no row: its mark is on the row after it,
+// on the last row at the end.
+
+#[test]
+fn an_added_empty_line_is_marked_on_the_row_after_it() {
+    let full = "h,i\na,b\nc,d\n";
+    assert_marks(
+        "tui-marks-added-line",
+        "t.csv",
+        &[
+            (full, "h,i\na,b\n\nc,d\n", &[(4, '+')]),
+            (full, "h,i\n\na,b\nc,d\n", &[(3, '+')]),
+            (full, "h,i\na,b\n\n\n\nc,d\n", &[(4, '+')]),
+            // Above the first record.
+            (full, "\nh,i\na,b\nc,d\n", &[(1, '+')]),
+            // At the end, on the last row.
+            (full, "h,i\na,b\nc,d\n\n", &[(4, '+')]),
+            (full, "h,i\na,b\nc,d\n\n\n", &[(4, '+')]),
+            (
+                "h,i\r\na,b\r\nc,d\r\n",
+                "h,i\r\na,b\r\n\r\nc,d\r\n",
+                &[(4, '+')],
+            ),
+            // The row after is an empty record.
+            ("h,i\na,b\n,\n", "h,i\na,b\n\n,\n", &[(4, '+')]),
+            // Changed beats added.
+            (full, "h,i\na,b\n\nc,D\n", &[(4, '~')]),
+        ],
+    );
+}
+
+#[test]
+fn a_removed_empty_line_is_marked_on_the_row_after_it() {
+    let two = "h,i\na,b\n\n\nc,d\n";
+    assert_marks(
+        "tui-marks-removed-line",
+        "t.csv",
+        &[
+            // One of two: the line that follows the removal is empty.
+            (two, "h,i\na,b\n\nc,d\n", &[(4, '-')]),
+            // At the end, on the last row.
+            ("h,i\na,b\nc,d\n\n\n", "h,i\na,b\nc,d\n\n", &[(4, '-')]),
+            ("h,i\na,b\nc,d\n\n", "h,i\na,b\nc,d\n", &[(4, '-')]),
+        ],
+    );
+}
+
+/// The one empty line of a long table is above its row 256, 257 or 258:
+/// where its second piece begins, and beside it.
+#[test]
+fn an_added_empty_line_is_marked_in_a_long_table() {
+    let records: Vec<String> = (1..=600).map(|i| format!("r{i},v\n")).collect();
+    let committed = format!("h,i\n{}", records.concat());
+    for above in [255, 256, 257] {
+        let mut changed = records.clone();
+        changed.insert(above - 1, "\n".to_owned());
+        let changed = format!("h,i\n{}", changed.concat());
+        let name = format!("tui-marks-added-line-long-{above}");
+        let repo = repo_with(&name, "t.csv", &committed, &changed);
+        let path = repo.path("t.csv");
+        let mut viewer = Viewer::new(&path, SIZE);
+        viewer.ask_and_show(&path);
+        // The line of record `above`, after the header and the empty line.
+        viewer.ok("view.goto", json!({"target": "line", "value": above + 2}));
+        let rows = viewer.screen();
+        let found: Vec<_> = marked(&rows)
+            .iter()
+            .map(|row| row.split_whitespace().take(2).collect::<Vec<_>>().join(" "))
+            .collect();
+        assert_eq!(found, [format!("+ r{above}")], "{rows:#?}");
     }
 }
