@@ -583,3 +583,124 @@ fn a_deleted_last_record_marks_the_last_row() {
     let rows = marked_table("tui-marks-table-last", "t.csv", TABLE, &changed);
     assert_eq!(rows, ["- bob │ two"]);
 }
+
+// A record whose cells are all empty is on its own line, and so is its mark.
+
+/// The marked rows of the screen, each as its number and its mark. The
+/// header of a table that is not wrapped is row 1, the divider row 2 and
+/// the rows under it from 3 on.
+fn marked_at(rows: &[String]) -> Vec<(usize, char)> {
+    // The status line is no row of the document.
+    (1..rows.len() - 1)
+        .filter_map(|i| {
+            let mark = rows[i].chars().next()?;
+            "+~-".contains(mark).then_some((i, mark))
+        })
+        .collect()
+}
+
+/// A file as committed, as changed, and the rows marked for it.
+type Marked<'a> = (&'a str, &'a str, &'a [(usize, char)]);
+
+/// The marked rows of each file as changed, against the ones expected.
+#[track_caller]
+fn assert_marks(name: &str, file: &str, cases: &[Marked]) {
+    let wrong: Vec<_> = cases
+        .iter()
+        .enumerate()
+        .filter_map(|(i, &(committed, changed, expected))| {
+            let repo = repo_with(&format!("{name}-{i}"), file, committed, changed);
+            let path = repo.path(file);
+            let mut viewer = Viewer::new(&path, SIZE);
+            viewer.ask_and_show(&path);
+            let rows = viewer.screen();
+            let found = marked_at(&rows);
+            (found != expected)
+                .then(|| format!("{changed:?}: {found:?}, not {expected:?}\n{rows:#?}"))
+        })
+        .collect();
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+#[test]
+fn a_record_that_became_empty_is_marked_on_its_row() {
+    let full = "h,i\na,b\nc,d\ne,f\ng,h\n";
+    assert_marks(
+        "tui-marks-emptied",
+        "t.csv",
+        &[
+            (full, "h,i\n,\nc,d\ne,f\ng,h\n", &[(3, '~')]),
+            (full, "h,i\na,b\n,\ne,f\ng,h\n", &[(4, '~')]),
+            (full, "h,i\na,b\nc,d\ne,f\n,\n", &[(6, '~')]),
+            (full, "h,i\na,b\n,\n,\ng,h\n", &[(4, '~'), (5, '~')]),
+            (full, ",\na,b\nc,d\ne,f\ng,h\n", &[(1, '~')]),
+            (full, "h,i\na,b\n\"\",\"\"\ne,f\ng,h\n", &[(4, '~')]),
+            // No newline ends the file.
+            ("h,i\na,b\nc,d", "h,i\na,b\n,", &[(4, '~')]),
+            ("h,i\r\na,b\r\nc,d\r\n", "h,i\r\n,\r\nc,d\r\n", &[(3, '~')]),
+        ],
+    );
+}
+
+#[test]
+fn an_added_empty_record_is_marked_on_its_row() {
+    let full = "h,i\na,b\nc,d\n";
+    assert_marks(
+        "tui-marks-added-empty",
+        "t.csv",
+        &[
+            (full, "h,i\n,\na,b\nc,d\n", &[(3, '+')]),
+            (full, "h,i\na,b\n,\n,\nc,d\n", &[(4, '+'), (5, '+')]),
+            (full, "h,i\na,b\nc,d\n,\n", &[(5, '+')]),
+        ],
+    );
+}
+
+#[test]
+fn a_record_removed_before_an_empty_one_marks_the_empty_row() {
+    let full = "h,i\na,b\nc,d\n,\ne,f\n";
+    assert_marks(
+        "tui-marks-removed-before-empty",
+        "t.csv",
+        &[(full, "h,i\na,b\n,\ne,f\n", &[(4, '-')])],
+    );
+}
+
+#[test]
+fn an_empty_row_of_a_markdown_table_has_its_mark() {
+    let full = "| h | i |\n|---|---|\n| a | b |\n| c | d |\n| e | f |\n";
+    let first = full.replace("| a | b |", "|   |   |");
+    let last = full.replace("| e | f |", "|   |   |");
+    let two = first.replace("| c | d |", "|   |   |");
+    let header = full.replace("| h | i |", "|   |   |");
+    let quoted = |text: &str| text.lines().map(|l| format!("> {l}\n")).collect::<String>();
+    assert_marks(
+        "tui-marks-empty-markdown",
+        "t.md",
+        &[
+            (full, &first, &[(3, '~')]),
+            (full, &last, &[(5, '~')]),
+            (full, &two, &[(3, '~'), (4, '~')]),
+            (full, &header, &[(1, '~')]),
+            (&quoted(full), &quoted(&two), &[(3, '~'), (4, '~')]),
+        ],
+    );
+}
+
+#[test]
+fn a_row_of_empty_cells_wider_than_the_window_has_its_mark() {
+    let header = vec!["name"; 30].join(",");
+    let full = vec!["v"; 30].join(",");
+    let empty = ",".repeat(29);
+    let committed = format!("{header}\n{full}\n{full}\n");
+    let changed = format!("{header}\n{full}\n{empty}\n");
+    let repo = repo_with("tui-marks-empty-wide", "t.csv", &committed, &changed);
+    let path = repo.path("t.csv");
+    let mut viewer = Viewer::new(&path, SIZE);
+    viewer.ask_and_show(&path);
+    for wrap in [false, true] {
+        viewer.ok("view.wrap", json!({ "enabled": wrap }));
+        let rows = viewer.screen();
+        assert_eq!(marked_at(&rows), [(4, '~')], "wrap {wrap}: {rows:#?}");
+    }
+}
