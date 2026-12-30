@@ -1,0 +1,80 @@
+//! What a script gets on a socket when the job of its `doc.reload` ends
+//! without a document, and what does not wait for such a job (release 5,
+//! large-file-read-again).
+
+mod large_file_socket;
+
+use std::sync::atomic::Ordering;
+
+use large_file_socket::*;
+use serde_json::{Value, json};
+
+/// A viewer on a table that is parsed, at revision 2; its next jobs are held.
+fn parsed() -> (Viewer, String, Client) {
+    let viewer = Viewer::new();
+    let path = viewer.project.file("big.csv", &csv());
+    let mut script = viewer.client();
+    script.send(1, "doc.open", json!({ "path": path }));
+    viewer.gate.wait_arrived(1);
+    viewer.gate.release(1);
+    assert_whole(&script.result(1), "table", 2);
+    viewer.forget_asked();
+    (viewer, path, script)
+}
+
+/// The kind of the error that answers the request 2.
+#[track_caller]
+fn refused(script: &mut Client) -> (Value, Value) {
+    let answer = script.answer(2);
+    assert_eq!(answer.get("result"), None, "{answer}");
+    let error = &answer["error"];
+    (error["code"].clone(), error["data"]["kind"].clone())
+}
+
+/// The old document's info would look like a reload that worked.
+#[test]
+fn a_job_that_fails_or_is_cancelled_is_the_error_of_the_reload() {
+    let (viewer, path, mut script) = parsed();
+    script.send(2, "doc.reload", json!({ "path": path }));
+    viewer.gate.wait_arrived(2);
+    viewer.broken.store(true, Ordering::SeqCst);
+    viewer.gate.release(1);
+    assert_eq!(refused(&mut script).1, "job.panicked");
+    viewer.broken.store(false, Ordering::SeqCst);
+
+    viewer.forget_asked();
+    script.send(2, "doc.reload", json!({ "path": path }));
+    viewer.until_it_waits(&mut script);
+    let mut other = viewer.client();
+    let info = other.call(3, "doc.info", json!({ "path": path }));
+    other.call(4, "job.cancel", json!({"job": info["job"]}));
+    assert_eq!(refused(&mut script), (json!(1005), json!("job.cancelled")));
+}
+
+/// A change came while the job ran, which is read when that has failed.
+#[test]
+fn after_a_job_that_fails_the_remembered_reload_is_the_answer() {
+    let (viewer, path, mut script) = parsed();
+    script.send(2, "doc.reload", json!({ "path": path }));
+    viewer.gate.wait_arrived(2);
+    viewer.project.file("big.csv", &format!("{}1,2\n", csv()));
+    viewer.reader_runs("doc.reload", &path);
+    viewer.broken.store(true, Ordering::SeqCst);
+    viewer.gate.release(1);
+    // The job of the remembered one has come.
+    viewer.gate.wait_arrived(3);
+    viewer.broken.store(false, Ordering::SeqCst);
+    viewer.gate.open();
+    assert_whole(&script.result(2), "table", 3);
+}
+
+/// The document that is open is whole.
+#[test]
+fn opening_and_going_to_a_file_that_is_read_again_is_answered_at_once() {
+    let (viewer, path, mut script) = parsed();
+    let info = viewer.reader_runs("doc.reload", &path);
+    assert!(info["job"].is_string(), "{info}");
+    assert_eq!(script.call(2, "doc.open", json!({ "path": path })), info);
+    let there = script.call(3, "nav.goto", json!({"path": path, "line": 7}));
+    assert_eq!(there["pos"]["line"], 7, "{there}");
+}
