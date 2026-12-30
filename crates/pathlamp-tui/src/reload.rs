@@ -20,6 +20,9 @@
 //! not claim a change that did not happen. The reload key and a
 //! command someone waits for still say `reloaded`.
 //!
+//! Nor does the exchange of a large file's text for the document that its job
+//! has parsed: nothing was read again, though it is published as a reload.
+//!
 //! A reload of a file that is gone fails (`1001`) and publishes nothing:
 //! the document stays and nothing is said, for it would flash on every
 //! atomic save the watcher's debounce did not cover. When the file has
@@ -101,7 +104,12 @@ pub(crate) fn refresh(session: &mut Session) {
         view_of(session).set_message(leased);
         return;
     }
-    let Some(event) = events.iter().rfind(|event| event.data["path"] == path) else {
+    let reloaded = |event: &&Published| {
+        let revision = event.data["revision"].as_u64().unwrap_or_default();
+        event.data["path"] == path
+            && !pathlamp_core::was_exchanged(session.registry(), &path, revision)
+    };
+    let Some(event) = events.iter().rfind(reloaded) else {
         if automatic {
             refused(session, path);
         }

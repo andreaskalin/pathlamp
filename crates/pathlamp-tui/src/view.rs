@@ -345,6 +345,9 @@ pub(crate) struct DocView {
     /// change the reader asked for, and keeps the place and the sideways
     /// scroll ([`ViewState::resume_document_format`]).
     pub(crate) format_renewed: bool,
+    /// The job that still parses the document shown, which is the text of
+    /// a large file ([`crate::reading::refresh`]).
+    pub(crate) reading: Option<pathlamp_core::Reading>,
     /// The place kept over the last new layout of the text, with where
     /// the view stood after it ([`crate::held`]). Ends at a jump or a
     /// goto, also to where the view stands, or when another document is
@@ -463,6 +466,8 @@ pub(crate) struct DocView {
     /// The selection, if any ([`crate::selection`]); it ends when the
     /// view shows another document or revision.
     pub(crate) selection: Option<crate::selection::Selection>,
+    /// Where a drag that goes on was pressed.
+    pub(crate) press: Option<crate::mouse::Press>,
     /// How often a document was made as it is written; for tests.
     #[cfg(test)]
     pub(crate) made: usize,
@@ -739,7 +744,8 @@ impl DocView {
         self.uris.get_mut().clear();
         let shown = self.shown.as_deref();
         let same = shown.is_some_and(|shown| {
-            shown.path == document.path && shown.text.text() == document.text.text()
+            shown.path == document.path
+                && (shown.text.is_same(&document.text) || shown.text.text() == document.text.text())
         });
         let mut other = self
             .other
@@ -984,6 +990,7 @@ impl DocView {
         self.identity = None;
         self.text = None;
         self.selection = None;
+        self.press = None;
         self.column = None;
         self.path = None;
         self.marks = None;
@@ -2251,17 +2258,23 @@ impl ViewState {
     /// [`Self::set_document_format`] for the end of the job that made
     /// the plan. After a reload the reader asked for nothing: the view
     /// stays on its place, the one it had before the reload unless the
-    /// reader has moved since.
+    /// reader has moved since. So does the selection.
     pub(crate) fn resume_document_format(
         &mut self,
         asked: bool,
         made: &pathlamp_core::Format,
     ) -> Result<(), Error> {
-        if !self.area.format_renewed {
-            return self.set_document_format(asked, made);
+        let free_end = self.area.free_end();
+        self.area.keep_press();
+        if self.area.format_renewed {
+            self.doc_rows()?;
+            self.lay_out_in_place(|view| view.area.choose_format(asked, made));
+        } else {
+            self.set_document_format(asked, made)?;
         }
-        self.doc_rows()?;
-        self.lay_out_in_place(|view| view.area.choose_format(asked, made));
+        if let Some(free_end) = free_end {
+            self.area.put_free_end(free_end, false);
+        }
         Ok(())
     }
 
@@ -2548,6 +2561,10 @@ pub fn follow(session: &mut Session) {
     let generated = current.as_ref().is_some_and(Current::is_generated);
     let mut searched_from = None;
     let mut began = None;
+    let mut free_end = None;
+    let marks = current
+        .as_ref()
+        .and_then(|c| crate::marks::wanted(session, Some(&c.path), Some(c.edition)));
     let view = view_state(session);
     view.shown = Some(generation);
     let mut told = view.reported;
@@ -2583,9 +2600,6 @@ pub fn follow(session: &mut Session) {
     if kind_is("help") && view.area.id() != current.as_ref().map(|c| c.id.as_str()) {
         view.put_aside();
     }
-    let marks = current
-        .as_ref()
-        .and_then(|c| view.change_marks.of(Some(&c.path), Some(c.edition)));
     // A move within the document the area shows, in the edition it
     // shows and with its change marks (a search as it is typed, `n`, a
     // mark): the layout and its height pass stay, and only the place
@@ -2616,6 +2630,19 @@ pub fn follow(session: &mut Session) {
         let same = left.is_of(edition);
         Some((left, place, text, same))
     });
+    // The text shown is the new document's too: it has been parsed.
+    let parsed = current
+        .as_ref()
+        .zip(document.as_ref())
+        .is_some_and(|(c, d)| {
+            let shown = view_state(session).active();
+            shown.id() == Some(c.id.as_str())
+                && shown.edition() != Some(c.edition)
+                && shown
+                    .shown
+                    .as_ref()
+                    .is_some_and(|shown| shown.text.is_same(&d.text))
+        });
     // A reload of a document to be formatted has its plan made again; the
     // reader's choice holds when the text was no data meanwhile.
     let renewed = current
@@ -2623,7 +2650,8 @@ pub fn follow(session: &mut Session) {
         .filter(|c| {
             let view = view_state(session);
             let shown = view.active();
-            view.choices.of(&c.path).unwrap_or(shown.format_asked)
+            !parsed
+                && view.choices.of(&c.path).unwrap_or(shown.format_asked)
                 && shown.id() == Some(c.id.as_str())
                 && shown.edition() != Some(c.edition)
         })
@@ -2641,12 +2669,13 @@ pub fn follow(session: &mut Session) {
         }
         _ => Default::default(),
     };
-    // A document that is not the one shown starts as the reader chose for
-    // it, else as `format.auto` says.
+    // A document that is not the one shown, or has been parsed now, starts as
+    // the reader chose for it, else as `format.auto` says.
     let started = current
         .as_ref()
         .filter(|c| {
-            c.kind != "directory" && view_state(session).active().id() != Some(c.id.as_str())
+            let another = view_state(session).active().id() != Some(c.id.as_str());
+            c.kind != "directory" && (another || parsed)
         })
         .map(|_| crate::format::start(session));
     // What the searches have done, and the match the last one led to, if the
@@ -2684,6 +2713,7 @@ pub fn follow(session: &mut Session) {
                 // results wrapped.
                 shown.options.wrap_lines = is_results || (shown.wrap_default() && !is_directory);
                 shown.reset_format();
+                shown.press = None;
                 if let Some(Some(made)) = &started {
                     shown.renew_format(made);
                 }
@@ -2704,6 +2734,10 @@ pub fn follow(session: &mut Session) {
                 }
             } else if revised {
                 // The screen as the reader left it, before the layout goes.
+                if parsed {
+                    free_end = shown.free_end();
+                    shown.keep_press();
+                }
                 if !jumped {
                     // A motion in the same catch-up as the reload was made
                     // in the text the view shows still, and the session has
@@ -2767,21 +2801,31 @@ pub fn follow(session: &mut Session) {
                     let held = from.and_then(|from| shown.held_place(from));
                     searched_from = pos.zip(held).map(|from| (from, hscroll));
                 }
-                if let Some(made) = &renewed {
+                if let Some(made) = started
+                    .as_ref()
+                    .and_then(Option::as_ref)
+                    .or(renewed.as_ref())
+                {
                     shown.renew_format(made);
                     shown.format_renewed = shown.format_pending.is_some();
                 }
                 // Block ids are index paths: a mode stays with its id
                 // for as long as the new text has a block of it.
-                let mut ids = std::collections::HashSet::new();
-                let blocks = document.as_ref().map_or(&[][..], |d| &d.blocks[..]);
-                let mut stack: Vec<_> = blocks.iter().collect();
-                while let Some(block) = stack.pop() {
-                    ids.insert(block.id.clone());
-                    stack.extend(block.children.iter());
+                if !shown.options.block_modes.is_empty() {
+                    let mut ids = std::collections::HashSet::new();
+                    let blocks = document.as_ref().map_or(&[][..], |d| &d.blocks[..]);
+                    let mut stack: Vec<_> = blocks.iter().collect();
+                    while let Some(block) = stack.pop() {
+                        ids.insert(block.id.clone());
+                        stack.extend(block.children.iter());
+                    }
+                    shown.options.block_modes.retain(|id, _| ids.contains(id));
                 }
-                shown.options.block_modes.retain(|id, _| ids.contains(id));
-                shown.selection = None;
+                // It has its places in the text, which is the same.
+                if !parsed {
+                    shown.selection = None;
+                    shown.press = None;
+                }
                 placed = shown.column.is_some() && !jumped;
             } else {
                 began = shown.search_origin(moved, back);
@@ -2810,7 +2854,10 @@ pub fn follow(session: &mut Session) {
             match document {
                 Some(document) => {
                     let document = shown.take_document(document, written);
+                    let old = shown.shown.clone();
                     show_document!(shown, document, glyphs);
+                    // Mostly the last of it but the session's.
+                    pathlamp_core::drop_aside(old);
                     shown.take_drawings(drawings, drawn_for);
                     shown.restart();
                     shown.identity = Some((current.id, current.edition));
@@ -2987,6 +3034,9 @@ pub fn follow(session: &mut Session) {
             stayed |= !typing && view.active().hscroll != restored.unwrap_or(0);
         }
     }
+    if let Some(free_end) = free_end {
+        view.active_mut().put_free_end(free_end, jumped);
+    }
     if view.area.format_invalid != reason {
         view.take_back(reason);
     }
@@ -3116,7 +3166,7 @@ pub(crate) fn reweave(session: &mut Session) {
     }
     view.reported = view.active().position();
     // The view held the last of the replaced document but this.
-    drop_aside(old);
+    pathlamp_core::drop_aside(old);
 }
 
 /// `written`, a document as it is written, with the links of `document`,
@@ -3127,16 +3177,6 @@ fn relinked(
 ) -> Option<std::sync::Arc<pathlamp_core::Document>> {
     pathlamp_core::relink(std::sync::Arc::get_mut(&mut written)?, document);
     Some(written)
-}
-
-/// Drops `value` on a thread of its own, so that freeing it costs the
-/// main loop nothing: a large document took 1.6-1.7 ms to drop in a
-/// release build, a tenth of a frame.
-fn drop_aside<T: Send + 'static>(value: T) {
-    // Should no thread start, the value is dropped here, as before.
-    let _ = std::thread::Builder::new()
-        .name("drop".into())
-        .spawn(move || drop(value));
 }
 
 /// Brings the view's layout options up to date with the session's
@@ -3613,7 +3653,7 @@ pub fn register(registry: &mut Registry) -> Result<(), RegisterError> {
                     rows: u16::try_from(view.doc_rows()?).unwrap_or(u16::MAX),
                 },
                 panes: view.pane_infos(),
-                format: crate::format::info(&view.area),
+                format: crate::format::info(view),
             })
         },
     )
@@ -3721,22 +3761,6 @@ mod tests {
                 proptest::prop_assert_eq!(is_wider(&line, columns), width > columns);
             }
         }
-    }
-
-    #[test]
-    fn drop_aside_drops_the_value_off_the_calling_thread() {
-        struct Noted(std::sync::mpsc::Sender<std::thread::ThreadId>);
-        impl Drop for Noted {
-            fn drop(&mut self) {
-                let _ = self.0.send(std::thread::current().id());
-            }
-        }
-        let (sender, dropped) = std::sync::mpsc::channel();
-        drop_aside(Noted(sender));
-        let on = dropped
-            .recv_timeout(std::time::Duration::from_secs(10))
-            .expect("the value is dropped");
-        assert_ne!(on, std::thread::current().id());
     }
 
     fn state(view: &DocView) -> (Layout, usize, usize) {

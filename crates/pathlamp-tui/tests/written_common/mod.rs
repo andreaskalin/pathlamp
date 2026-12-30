@@ -12,6 +12,9 @@
 #[path = "../no_watch/mod.rs"]
 pub mod no_watch;
 
+#[path = "../../../../test-support/whole_file.rs"]
+mod whole_file;
+
 use std::cell::RefCell;
 use std::path::PathBuf;
 use std::sync::mpsc;
@@ -27,6 +30,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use tempfile::TempDir;
+pub use whole_file::read_whole;
 
 pub const SIZE: Size = Size {
     width: 60,
@@ -149,6 +153,7 @@ pub fn viewer_in(
     view.open(dir.join(files[0].0).to_str().unwrap(), Glyphs::Unicode)
         .unwrap();
     view.draw().unwrap();
+    read_whole(&mut view);
     Viewer {
         view,
         dir,

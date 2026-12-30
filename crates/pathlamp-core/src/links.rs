@@ -125,19 +125,11 @@ pub(crate) struct Links {
 type Aside = Arc<dyn Fn(Arc<Document>) + Send + Sync>;
 
 /// Frees `doc` off the calling thread: the `aside` hook takes it when
-/// set, else a thread of its own drops it (in place when none starts).
+/// set, else [`drop_aside`](crate::aside::drop_aside).
 fn drop_aside(aside: &Option<Aside>, doc: Arc<Document>) {
-    if let Some(aside) = aside {
-        aside(doc);
-        return;
-    }
-    let slot = Arc::new(Mutex::new(Some(doc)));
-    let taken = Arc::clone(&slot);
-    let spawned = std::thread::Builder::new()
-        .name("drop".into())
-        .spawn(move || drop(taken.lock().unwrap_or_else(|e| e.into_inner()).take()));
-    if spawned.is_err() {
-        drop(slot.lock().unwrap_or_else(|e| e.into_inner()).take());
+    match aside {
+        Some(aside) => aside(doc),
+        None => crate::aside::drop_aside(doc),
     }
 }
 

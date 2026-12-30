@@ -12,6 +12,9 @@
 #[path = "../no_watch/mod.rs"]
 pub mod no_watch;
 
+#[path = "../../../../test-support/whole_file.rs"]
+mod whole_file;
+
 use std::path::{Path, PathBuf};
 use std::sync::mpsc;
 
@@ -22,6 +25,7 @@ use pathlamp_term::{Caps, ColorDepth, Overrides, detect};
 use pathlamp_tui::{Client, Event, EventLoop, Size, Viewing};
 use serde_json::{Value, json};
 use tempfile::TempDir;
+pub use whole_file::read_whole;
 
 /// Capabilities with a mouse (`mouse`), or a terminal that cannot report one.
 pub fn caps(mouse: bool) -> Caps {
@@ -64,6 +68,7 @@ pub fn viewing_path(path: &Path, size: Size, mouse: bool) -> EventLoop {
     event_loop
         .open(path.to_str().unwrap(), Glyphs::Unicode)
         .unwrap();
+    read_whole(&mut event_loop);
     event_loop.draw().unwrap();
     event_loop
 }

@@ -553,7 +553,10 @@ fn a_slow_terminal_takes_everything_at_its_pace() {
     });
     let start = Instant::now();
     harness.send_keys("\r").unwrap();
-    assert!(harness.wait_exit(TIMEOUT).unwrap().success());
+    // A limit of its own: each of the pauses takes longer than asked on
+    // a loaded runner (an arm64 Mac), all of them more than `TIMEOUT`.
+    let limit = Duration::from_secs(60);
+    assert!(harness.wait_exit(limit).unwrap().success());
     assert!(harness.output().len() >= LONG);
     // One of the pauses may have begun before.
     assert!(start.elapsed() >= Duration::from_millis(5) * (LONG as u32 / 1000 - 1));

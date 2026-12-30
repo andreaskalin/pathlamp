@@ -11,6 +11,7 @@ use pathlamp_layout::Glyphs;
 use pathlamp_term::{ColorDepth, Overrides, detect};
 use serde_json::{Value, json};
 
+use crate::window_tests::read_whole;
 use crate::{Client, Event, EventLoop, Size, Viewing};
 
 type Hook = Box<dyn FnOnce(&mut Session)>;
@@ -83,6 +84,8 @@ fn a_job_that_ends_between_is_the_only_one(text: String) {
     let mut view = EventLoop::new(session, Client::new_virtual(caps), size);
     view.open(path.to_str().unwrap(), Glyphs::Unicode).unwrap();
     view.draw().unwrap();
+    // The job that formats is for the parsed document.
+    read_whole(&mut view);
     let jobs = formatting_jobs(&mut view);
     assert_eq!(jobs.len(), 1, "{jobs:?}");
 

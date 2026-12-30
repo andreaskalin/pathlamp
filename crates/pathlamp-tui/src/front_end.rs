@@ -403,6 +403,7 @@ fn catch_up(session: &mut Session, coloured: Option<bool>) {
     crate::indexing::reask(session);
     crate::help::fit(session);
     view::follow(session);
+    crate::reading::refresh(session);
     crate::prompt::give_back(session);
     crate::indexing::fill(session);
     view::follow_config(session);
@@ -604,6 +605,7 @@ impl Viewing for EventLoop {
         view_of(session).glyphs = glyphs;
         view::follow_config(session);
         view::follow(session);
+        crate::reading::refresh(session);
         crate::breadcrumbs::refresh(session);
         crate::tokens::listen(self);
         crate::indexing::listen(self);

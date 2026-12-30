@@ -43,7 +43,7 @@ use pathlamp_layout::Glyphs;
 use serde_json::{Value, json};
 use tempfile::TempDir;
 
-use super::{Size, copied, dispatch, mouse_caps, ok};
+use super::{Size, copied, dispatch, mouse_caps, ok, read_whole};
 use crate::front_end::Viewing;
 use crate::view::{DocView, render_screen};
 use crate::{Client, Event, EventLoop, Screen};
@@ -90,6 +90,7 @@ impl Viewer {
         prepare(view.view_mut().area_mut());
         view.open(path.to_str().unwrap(), Glyphs::Unicode).unwrap();
         view.draw().unwrap();
+        read_whole(&mut view);
         Viewer {
             view,
             size,

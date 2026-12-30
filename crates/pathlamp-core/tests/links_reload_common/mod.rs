@@ -51,6 +51,11 @@ impl Gate {
         }
     }
 
+    /// How many workers have come to the gate.
+    pub fn arrived(&self) -> usize {
+        self.state().arrived
+    }
+
     /// Waits until `count` jobs have come to the gate.
     pub fn wait_arrived(&self, count: usize) {
         let state = self.state();

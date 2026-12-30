@@ -16,12 +16,13 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use super::doc::{
-    STDIN, as_markdown, current_with_links, load_noted, load_typed, long_line_threshold,
-    opens_by_name, parse_file, refuse_special, special_file, stored_links,
+    Loaded, STDIN, as_markdown, current_with_links, load_noted, load_opened, load_typed,
+    long_line_threshold, opens_by_name, parse_file, refuse_special, special_file, stored_links,
 };
 use super::fs::{project_root, resolve_path, resolve_target, resolve_written};
 use super::open::{Open, Resolution, Written};
 use super::search::{Entry, flat, results_document};
+use crate::reading;
 use crate::stream::leads_to_pipe;
 
 #[derive(Deserialize, JsonSchema)]
@@ -197,7 +198,9 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              beyond what has arrived is error -32602 \
              `nav.invalid_position`. A pipe is opened so too. The path of an open document that is \
              no file (a results list, the help, what a git command made) \
-             is that document, as to `doc.open`. Returns the location.",
+             is that document, as to `doc.open`. A large file is parsed by a \
+             job there too, for which a socket's connection waits. Returns \
+             the location.",
         ),
         |context: &mut Context<'_, Open>, p: GotoParams| {
             let threshold = long_line_threshold(context);
@@ -207,9 +210,13 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             } else {
                 resolve_path(open, &p.path).to_string_lossy().into_owned()
             };
-            let document = load_typed(open, threshold, &path)?;
+            let Loaded { document, unparsed } = load_opened(open, threshold, &path)?;
             let pos = position(&document.text, p.offset, p.line, p.col)?.unwrap_or(START);
-            Ok::<Location, Error>(open.jump(document, pos).clone())
+            let location = open.jump(document, pos).clone();
+            if unparsed {
+                reading::start(context.registry_mut(), &location.path, threshold);
+            }
+            Ok::<Location, Error>(location)
         },
     )?;
     registry.register_with_context(
@@ -365,7 +372,7 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
                 .clone())
         },
     )?;
-    registry.register_with_state(
+    registry.register_with_context(
         CommandSpec::new(
             "nav.breadcrumbs",
             Layer::Session,
@@ -381,7 +388,7 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              a cursor above the first heading. With no document open, error \
              1001.",
         ),
-        |open: &mut Open, _: NoParams| breadcrumbs(open),
+        |context: &mut Context<'_, Open>, _: NoParams| breadcrumbs(context.registry_mut()),
     )?;
     registry.register_with_state(
         CommandSpec::new(
@@ -490,9 +497,10 @@ fn has_heading(path: &std::path::Path, current: &Document, slug: &str) -> bool {
 
 /// `nav.breadcrumbs`: the path to the current document and the headings
 /// enclosing the cursor.
-fn breadcrumbs(open: &Open) -> Result<Breadcrumbs, Error> {
-    let document = open
-        .current()
+fn breadcrumbs(registry: &Registry) -> Result<Breadcrumbs, Error> {
+    let document = registry
+        .state::<Open>()
+        .and_then(Open::current)
         .ok_or_else(|| Error::not_found("nav.no_document", "no document is open"))?;
     let path = std::path::absolute(&document.path).unwrap_or_else(|_| document.path.clone().into());
     let root = project_root(&path);
@@ -509,15 +517,17 @@ fn breadcrumbs(open: &Open) -> Result<Breadcrumbs, Error> {
         .collect();
     Ok(Breadcrumbs {
         segments,
-        heading_trail: heading_trail(open),
+        heading_trail: heading_trail(registry),
     })
 }
 
 /// The headings enclosing the cursor in the current document, outermost
 /// first: the part of `nav.breadcrumbs` that changes as the cursor moves
 /// in it.
-pub(crate) fn heading_trail(open: &Open) -> Vec<TrailHeading> {
-    let mut trail: Vec<TrailHeading> = Vec::new();
+pub(crate) fn heading_trail(registry: &Registry) -> Vec<TrailHeading> {
+    let Some(open) = registry.state::<Open>() else {
+        return Vec::new();
+    };
     // A markdown or help document is held as parsed, so its headings
     // are read from it, not from the text parsed again: that took a
     // long document most of a second at every cursor line.
@@ -525,23 +535,24 @@ pub(crate) fn heading_trail(open: &Open) -> Vec<TrailHeading> {
         .current()
         .filter(|d| matches!(d.kind, DocumentKind::Markdown | DocumentKind::Help))
     else {
-        return trail;
+        return Vec::new();
     };
+    let headings = reading::headings(registry, &document.path)
+        .unwrap_or_else(|| Arc::new(pathlamp_markdown::outline(document)));
     let cursor = open.location().map_or(0, |l| l.pos.offset);
-    for heading in pathlamp_markdown::outline(document)
-        .into_iter()
-        .take_while(|h| h.pos.offset <= cursor)
-    {
+    let mut trail: Vec<&pathlamp_markdown::Heading> = Vec::new();
+    for heading in headings.iter().take_while(|h| h.pos.offset <= cursor) {
         while trail.last().is_some_and(|t| t.level >= heading.level) {
             trail.pop();
         }
-        trail.push(TrailHeading {
-            level: heading.level,
-            text: heading.text,
-            slug: heading.slug,
-        });
+        trail.push(heading);
     }
-    trail
+    let trail = trail.into_iter().map(|heading| TrailHeading {
+        level: heading.level,
+        text: heading.text.clone(),
+        slug: heading.slug.clone(),
+    });
+    trail.collect()
 }
 
 /// The name to look up when the link `id` of the document `current` is

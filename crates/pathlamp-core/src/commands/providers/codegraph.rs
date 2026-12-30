@@ -36,7 +36,8 @@ use super::super::user::{Waited, wait_for};
 /// The program's name, looked up on `PATH`.
 const PROGRAM: &str = "codegraph";
 
-/// How long one run has.
+/// How long one run has. A session may be given another limit
+/// ([`crate::Session::set_codegraph_limit`]).
 const TIMEOUT: Duration = Duration::from_secs(5);
 
 /// The most output kept of the program's standard output: a longer one
@@ -46,7 +47,7 @@ const OUTPUT_LIMIT: usize = 1 << 20;
 /// The provider of the canonical `root`, if it has a `.codegraph/`
 /// directory of its own (not a link to anywhere else) and the program
 /// is found on `PATH`; never on Windows ([`program_on`]).
-pub(super) fn of(root: &Path) -> Option<Arc<dyn Provider>> {
+pub(super) fn of(root: &Path, limit: Option<Duration>) -> Option<Arc<dyn Provider>> {
     let index = std::fs::symlink_metadata(root.join(".codegraph")).ok()?;
     if !index.is_dir() {
         return None;
@@ -56,6 +57,7 @@ pub(super) fn of(root: &Path) -> Option<Arc<dyn Provider>> {
     Some(Arc::new(Codegraph {
         root: root.to_owned(),
         program,
+        limit: limit.unwrap_or(TIMEOUT),
     }))
 }
 
@@ -73,6 +75,8 @@ fn program_on(os: Os, path: Option<&OsStr>) -> Option<PathBuf> {
 struct Codegraph {
     root: PathBuf,
     program: PathBuf,
+    /// How long each run has.
+    limit: Duration,
 }
 
 impl Provider for Codegraph {
@@ -151,12 +155,12 @@ impl Codegraph {
             own_group: true,
         })
         .map_err(|error| format!("could not start: {error}"))?;
-        match wait_for(&mut running, Some(Instant::now() + TIMEOUT), || false)
+        match wait_for(&mut running, Some(Instant::now() + self.limit), || false)
             .map_err(|error| format!("waiting for the program: {error}"))?
         {
             Waited::Ended => {}
             Waited::Overdue | Waited::Cancelled => {
-                return Err(format!("timed out after {} s", TIMEOUT.as_secs()));
+                return Err(format!("timed out after {} s", self.limit.as_secs()));
             }
         }
         let finished = running

@@ -1149,7 +1149,9 @@ of 16 every level; at most 2000 entries are listed, and a last entry
 afterwards, but not to one you have used `view.format` on: that choice
 is kept while the viewer runs. The outline of a
 document larger than 256 KiB is made by a job, as its plan is: the pane
-is empty until it is done.
+is empty until it is done. A file of that size is itself parsed by a job
+when you open it: until then the status line says `reading…`, the pane is empty
+and the text is shown as written, whatever `format.auto` says.
 
 A line is laid out whole, as one block, and a line of a megabyte gives
 tens of thousands of rows, so a document with a line longer than

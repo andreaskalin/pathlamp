@@ -12,7 +12,7 @@ mod written_common;
 use choice_common::*;
 use pathlamp_term::ColorDepth;
 use serde_json::json;
-use written_common::{SIZE, Viewer, viewer_in};
+use written_common::{SIZE, Viewer, read_whole, viewer_in};
 
 /// Enough for over [`JOB_BYTES`] in either kind.
 const RECORDS: usize = 9000;
@@ -36,6 +36,7 @@ fn viewer(data: Data, auto: &str) -> (Viewer, Gate) {
     gate.close();
     let doc = v.path(&data.name());
     v.ok("doc.open", json!({"path": doc}));
+    read_whole(&mut v.view);
     (v, gate)
 }
 

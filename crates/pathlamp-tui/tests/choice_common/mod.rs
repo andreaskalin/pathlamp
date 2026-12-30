@@ -11,7 +11,7 @@ use std::sync::{Arc, Condvar, Mutex};
 use pathlamp_tui::Size;
 use serde_json::{Value, json};
 
-use crate::written_common::{SIZE, Viewer, viewer_with};
+use crate::written_common::{SIZE, Viewer, read_whole, viewer_with};
 
 /// The size over which a job makes the plan (`INLINE_BYTES` of the core).
 pub const JOB_BYTES: usize = 256 * 1024;
@@ -113,7 +113,7 @@ pub fn choose(v: &mut Viewer, enabled: bool) -> Value {
 
 pub type Step = (&'static str, Value);
 
-/// The steps with `$DOC` as the path of the file `name`, `$OTHER` as the
+/// The steps, a large file read whole before the next, with `$DOC` as the path of the file `name`, `$OTHER` as the
 /// path of another one and `$DIR` as their directory.
 pub fn walk(v: &mut Viewer, name: &str, steps: &[Step]) {
     let (doc, other) = (v.path(name), v.path("other.md"));
@@ -123,6 +123,7 @@ pub fn walk(v: &mut Viewer, name: &str, steps: &[Step]) {
         let params = params.replace("$DOC", &doc).replace("$OTHER", &other);
         let params = params.replace("$DIR", &dir);
         v.ok(method, serde_json::from_str(&params).unwrap());
+        read_whole(&mut v.view);
     }
 }
 

@@ -49,6 +49,7 @@ fn closing_and_opening_the_file_starts_one_more() {
         ok(view, "doc.open", json!({"path": other}));
         ok(view, "doc.close", json!({"path": path}));
         ok(view, "doc.open", json!({"path": path}));
+        read_whole(view);
     });
 }
 

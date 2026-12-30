@@ -85,14 +85,16 @@ fn the_first_drawing_of_a_table_allocates_at_most_a_quarter_of_the_reading() {
             alone.dispatch("doc.open", json!({ "path": path })).unwrap();
         });
         let client = Client::new_virtual(caps(ColorDepth::Rgb));
-        let mut view = EventLoop::new(session(), client, SIZE);
-        // The reading, and all there is to do until the first frame is drawn.
-        let both = allocated(|| {
+        // Parsed before there is a viewer, which would leave that to a job.
+        let mut read = session();
+        read.dispatch("doc.open", json!({ "path": path })).unwrap();
+        let mut view = EventLoop::new(read, client, SIZE);
+        // All there is to do until the first frame is drawn.
+        let drawing = allocated(|| {
             view.open(path, Glyphs::Unicode).unwrap();
             view.draw().unwrap();
         });
         assert!(rows(&mut view).iter().any(|row| row.contains("cell 0 1")));
-        let drawing = both - reading;
         let said = format!(
             "{name}: read with {reading} bytes, drawn with {drawing}, {:.2} of that",
             drawing as f64 / reading as f64

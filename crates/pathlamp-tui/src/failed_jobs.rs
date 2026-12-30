@@ -4,7 +4,8 @@
 //! fails at once ([`crate::front_end`]).
 //!
 //! The client keeps the id of each such job from the answer of the command
-//! ([`keys_ran`]) until the job has ended, and hears of the end by the
+//! ([`keys_ran`]), and that of the job that reads the file shown
+//! ([`crate::reading`]), until the job has ended, and hears of the end by the
 //! session's `job.finished` events, for which it is subscribed only while it
 //! keeps an id. So nothing is said of a job that nobody asked for (the
 //! change marks, the indexing), nor of one that another client started. A
@@ -65,7 +66,7 @@ pub(crate) fn keys_ran(session: &mut Session, ran: &[Ran]) {
 /// Keeps `job` while it runs. Its end has been published already when it
 /// ended between the command and this, as in the course of a gesture: then
 /// it is told now, and there is nothing to keep.
-fn keep(session: &mut Session, job: String) {
+pub(crate) fn keep(session: &mut Session, job: String) {
     let runs = |(id, _, state): &(String, String, State)| *id == job && *state == State::Running;
     if !session.jobs_as_known().iter().any(runs) {
         let status = session.dispatch("job.status", json!({ "job": job }));

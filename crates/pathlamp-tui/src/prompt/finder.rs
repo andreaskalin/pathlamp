@@ -29,7 +29,10 @@
 //! position is under selected, else the best match first. It starts no
 //! job; a `source` document whose definitions are still being extracted
 //! answers `complete: false`, and the finder asks again on the
-//! `sym.upgraded` that follows. `prompt.accept` goes to the line of the
+//! `sym.upgraded` that follows. It asks again too when a large file, which
+//! has no headings while it is read, has been parsed. Where the list was
+//! empty the heading that the reading position is under is selected then.
+//! `prompt.accept` goes to the line of the
 //! selected heading with `nav.goto`, in the current document.
 
 use std::path::Path;
@@ -84,17 +87,22 @@ pub(crate) struct Finder {
 /// missed.
 pub(crate) struct Events(Receiver<Published>);
 
-/// The `sym.upgraded` events, for a heading finder that waits for the
-/// definitions of a source document.
-pub(crate) struct Upgrades(Receiver<Published>);
+/// What a heading finder waits for: the `sym.upgraded` events, for the
+/// definitions of a source document, and the `doc.reloaded` events, for a
+/// large file that has been parsed.
+pub(crate) struct Upgrades {
+    symbols: Receiver<Published>,
+    documents: Receiver<Published>,
+}
 
 /// Registers the slots that listen for the walk's events and for the
-/// symbols of a source document.
+/// headings that come later.
 pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
     let events = registry.bus().subscribe_in_process("search.*");
     registry.insert_state(Events(events))?;
-    let upgrades = registry.bus().subscribe_in_process("sym.upgraded");
-    registry.insert_state(Upgrades(upgrades))
+    let symbols = registry.bus().subscribe_in_process("sym.upgraded");
+    let documents = registry.bus().subscribe_in_process("doc.reloaded");
+    registry.insert_state(Upgrades { symbols, documents })
 }
 
 /// How many rows the list has on a screen of `height` rows: a third of
@@ -418,9 +426,7 @@ pub(crate) fn refresh(session: &mut Session) {
         return;
     };
     let events: Vec<Published> = events.0.try_iter().collect();
-    let upgraded = session
-        .state_mut::<Upgrades>()
-        .is_some_and(|upgrades| upgrades.0.try_iter().count() > 0);
+    let upgraded = are_upgraded(session);
     let Some(prompt) = session.state_mut::<PromptState>() else {
         return;
     };
@@ -489,19 +495,44 @@ pub(crate) fn refresh(session: &mut Session) {
     }
 }
 
+/// Whether a document has headings since the last turn that it had not: its
+/// symbols arrived, or its file has been parsed.
+fn are_upgraded(session: &mut Session) -> bool {
+    let Some(upgrades) = session.state_mut::<Upgrades>() else {
+        return false;
+    };
+    let symbols = upgrades.symbols.try_iter().count() > 0;
+    let reloaded: Vec<Published> = upgrades.documents.try_iter().collect();
+    let is_parsed = |event: &Published| {
+        let path = event.data["path"].as_str();
+        let revision = event.data["revision"].as_u64();
+        path.zip(revision).is_some_and(|(path, revision)| {
+            pathlamp_core::was_exchanged(session.registry(), path, revision)
+        })
+    };
+    symbols || reloaded.iter().any(is_parsed)
+}
+
 /// Asks `search.headings` again with the line as it is, the selection
-/// staying on its row: the definitions of a source document arrived.
+/// staying on its row, or in a list that was empty, with nothing typed, on
+/// the heading that the reading position is under: the definitions of a
+/// source document arrived, or a large file has been parsed.
 fn ask_headings_again(session: &mut Session) {
-    let pattern = session
+    let prompt = session
         .state_mut::<PromptState>()
-        .expect("checked by the caller")
-        .text()
-        .to_owned();
+        .expect("checked by the caller");
+    let pattern = prompt.text().to_owned();
+    let first = pattern.is_empty() && prompt.finder.list.is_empty();
+    let under = session
+        .state_mut::<ViewState>()
+        .filter(|_| first)
+        .and_then(|view| view.active().position())
+        .map(|position| position.line);
     if let Ok(found) = session.dispatch("search.headings", json!({ "pattern": pattern })) {
         let prompt = session
             .state_mut::<PromptState>()
             .expect("checked by the caller");
-        prompt.finder.take_headings(&found, false, None);
+        prompt.finder.take_headings(&found, false, under);
         let line = prompt.line_view();
         if let Some(view) = session.state_mut::<ViewState>() {
             view.prompt = line;
