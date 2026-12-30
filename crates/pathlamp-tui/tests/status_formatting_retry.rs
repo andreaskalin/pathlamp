@@ -39,6 +39,7 @@ fn a_reload_of_a_changed_file_starts_one_more() {
     starts_one_more(|view, path| {
         std::fs::write(path, format!("{}\n", large_json())).unwrap();
         ok(view, "doc.reload", json!({}));
+        read_whole(view);
     });
 }
 
