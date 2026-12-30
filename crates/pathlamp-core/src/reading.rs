@@ -17,10 +17,16 @@
 //! that ends late changes nothing. A job that failed or was cancelled
 //! leaves the text as the document it is, and nothing starts another but
 //! a new opening; that it failed is remembered as long ([`has_failed`]).
+//!
+//! **How many run.** A parse that has begun goes on when its job is
+//! cancelled, so files opened and closed one after another would all be in
+//! memory together. [`AT_ONCE`] of them are parsed at a time; the other jobs
+//! wait for a turn ([`Turns`]), and one that is cancelled meanwhile parses
+//! nothing.
 
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Condvar, Mutex};
 
 use pathlamp_command::Registry;
 use pathlamp_data::Kind;
@@ -37,6 +43,9 @@ use crate::jobs::{Jobs, State, Work, number};
 /// The command of the job that parses; not dispatchable, as `doc.format`
 /// is.
 const COMMAND: &str = "doc.read";
+
+/// How many files are parsed at a time.
+const AT_ONCE: usize = 4;
 
 /// What a worker calls before it parses; a test holds it.
 type Hold = Arc<dyn Fn() + Send + Sync>;
@@ -58,6 +67,36 @@ pub enum OtherView {
     Rendered,
     /// Data, as rows.
     Rows(Kind),
+}
+
+/// The turns of the workers that parse: how many have one now.
+#[derive(Default)]
+struct Turns {
+    taken: Mutex<usize>,
+    given_back: Condvar,
+}
+
+/// A worker's turn, given back when it is dropped, by a panic too.
+struct Turn<'a>(&'a Turns);
+
+impl Turns {
+    /// Waits until fewer than [`AT_ONCE`] workers have a turn.
+    fn take(&self) -> Turn<'_> {
+        let taken = self.taken.lock().unwrap_or_else(|e| e.into_inner());
+        let mut taken = self
+            .given_back
+            .wait_while(taken, |taken| *taken >= AT_ONCE)
+            .unwrap_or_else(|e| e.into_inner());
+        *taken += 1;
+        Turn(self)
+    }
+}
+
+impl Drop for Turn<'_> {
+    fn drop(&mut self) {
+        *self.0.taken.lock().unwrap_or_else(|e| e.into_inner()) -= 1;
+        self.0.given_back.notify_one();
+    }
 }
 
 /// The job of a reading.
@@ -84,6 +123,7 @@ pub(crate) struct Readings {
     /// What took the place of the text, until it is closed or replaced.
     exchanged: HashMap<String, Exchanged>,
     hold: Option<Hold>,
+    turns: Arc<Turns>,
 }
 
 impl Readings {
@@ -144,13 +184,18 @@ pub(crate) fn start(registry: &mut Registry, path: &str, threshold: usize) {
         return;
     };
     let other_view = other_view(path, text.text());
-    let hold = registry
-        .state::<Readings>()
-        .and_then(|readings| readings.hold.clone());
+    let Some(readings) = registry.state::<Readings>() else {
+        return;
+    };
+    let (hold, turns) = (readings.hold.clone(), Arc::clone(&readings.turns));
     let parsed = Arc::new(Mutex::new(None));
     let work: Work = {
         let (path, text, parsed) = (path.to_owned(), text.clone(), Arc::clone(&parsed));
         Box::new(move |worker| {
+            let _turn = turns.take();
+            if worker.is_cancelled() {
+                return Ok(json!({ "path": path }));
+            }
             if let Some(hold) = hold {
                 hold();
             }

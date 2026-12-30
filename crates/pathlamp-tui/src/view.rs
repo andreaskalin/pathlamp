@@ -2265,6 +2265,7 @@ impl ViewState {
         made: &pathlamp_core::Format,
     ) -> Result<(), Error> {
         let free_end = self.area.free_end();
+        self.area.keep_press();
         if self.area.format_renewed {
             self.doc_rows()?;
             self.lay_out_in_place(|view| view.area.choose_format(asked, made));
@@ -2733,7 +2734,10 @@ pub fn follow(session: &mut Session) {
                 }
             } else if revised {
                 // The screen as the reader left it, before the layout goes.
-                free_end = parsed.then(|| shown.free_end()).flatten();
+                if parsed {
+                    free_end = shown.free_end();
+                    shown.keep_press();
+                }
                 if !jumped {
                     // A motion in the same catch-up as the reload was made
                     // in the text the view shows still, and the session has

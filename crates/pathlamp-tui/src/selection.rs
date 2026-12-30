@@ -650,14 +650,20 @@ impl DocView {
         })
     }
 
-    /// Puts the free end of the selection where it was, though the cursor's
-    /// row may begin with another character now; the next motion moves it.
-    /// One was made meanwhile when the reader `jumped` to another place: it
-    /// is there. A drag that goes on keeps the character pressed.
-    pub(crate) fn put_free_end(&mut self, was: FreeEnd, jumped: bool) {
+    /// The same text is laid out anew, by no motion of the reader: a drag that
+    /// goes on keeps the character pressed, with a selection or, after Esc,
+    /// without.
+    pub(crate) fn keep_press(&mut self) {
         if let Some(press) = &mut self.press {
             press.kept = true;
         }
+    }
+
+    /// Puts the free end of the selection where it was, though the cursor's
+    /// row may begin with another character now; the next motion moves it.
+    /// One was made meanwhile when the reader `jumped` to another place: it
+    /// is there.
+    pub(crate) fn put_free_end(&mut self, was: FreeEnd, jumped: bool) {
         let Some(end) = self.end() else { return };
         let there = if self.column.is_some() {
             was.cursor == Some(end)
