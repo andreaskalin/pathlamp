@@ -186,7 +186,7 @@ fn escape_leaves_the_document_as_it_was() {
 }
 
 #[test]
-fn enter_on_an_empty_line_closes_the_prompt_and_leaves_the_document() {
+fn enter_on_an_empty_line_with_no_filter_closes_the_prompt_and_leaves_the_document() {
     let (mut view, _tmp) = viewing();
     key(&mut view, "j j");
     let before = state(&mut view);
@@ -194,6 +194,140 @@ fn enter_on_an_empty_line_closes_the_prompt_and_leaves_the_document() {
     let fed = key(&mut view, "enter");
     assert!(fed["dispatched"][0]["error"].is_null(), "{fed}");
     assert_ne!(last_row(&mut view), "&", "the prompt is closed");
+    assert_eq!(state(&mut view), before);
+}
+
+/// `&` and the keys of `pattern`, then Enter.
+fn filter(view: &mut EventLoop, pattern: &str) {
+    ampersand(view);
+    if !pattern.is_empty() {
+        key(view, pattern);
+    }
+    key(view, "enter");
+}
+
+/// The source line of the cursor.
+fn cursor_line(view: &mut EventLoop) -> u64 {
+    ok(view, "view.cursor", json!({}))["line"].as_u64().unwrap()
+}
+
+/// Asserts that the whole of `file` is shown, at `line` of it.
+fn assert_unfiltered(view: &mut EventLoop, file: &str, line: u64) {
+    assert_eq!(at(view).0, file);
+    assert_eq!(cursor_line(view), line);
+    let text = TEXT.lines().nth(usize::try_from(line).unwrap() - 1).unwrap();
+    let rows = screen(view);
+    assert!(rows.iter().any(|row| row.contains(text)), "{rows:?}");
+    // A line that no filter here kept: its neighbour in the file.
+    let near = TEXT.lines().nth(usize::try_from(line).unwrap()).unwrap();
+    assert!(rows.iter().any(|row| row.contains(near)), "{rows:?}");
+}
+
+#[test]
+fn an_empty_line_on_a_filtered_list_shows_the_file_at_the_line_of_the_cursor() {
+    let (mut view, _tmp) = viewing();
+    let (file, _) = at(&mut view);
+    filter(&mut view, "^ b");
+    key(&mut view, "j");
+    filter(&mut view, "");
+    assert_unfiltered(&mut view, &file, 6);
+    assert_ne!(last_row(&mut view), "&", "the prompt is closed");
+}
+
+#[test]
+fn back_from_the_unfiltered_file_is_the_list_at_the_same_line() {
+    let (mut view, _tmp) = viewing();
+    filter(&mut view, "^ b");
+    key(&mut view, "j");
+    filter(&mut view, "");
+    key(&mut view, "left");
+    assert_eq!(listed(&mut view), ["bravo", "beta", "banana"]);
+    assert_eq!(cursor_line(&mut view), 2);
+}
+
+#[test]
+fn an_empty_line_takes_off_two_and_three_filters_at_once() {
+    for patterns in [&["a", "b"][..], &["a", "b", "t a"]] {
+        let (mut view, _tmp) = viewing();
+        let (file, _) = at(&mut view);
+        for pattern in patterns {
+            filter(&mut view, pattern);
+        }
+        if patterns.len() == 2 {
+            assert_eq!(listed(&mut view), ["rhubarb", "bravo", "beta", "banana"]);
+            key(&mut view, "j j");
+        } else {
+            assert_eq!(listed(&mut view), ["beta"]);
+        }
+        filter(&mut view, "");
+        assert_unfiltered(&mut view, &file, 6);
+    }
+}
+
+#[test]
+fn an_entry_of_a_filtered_filtered_list_opens_the_file_at_its_line() {
+    let (mut view, _tmp) = viewing();
+    let (file, _) = at(&mut view);
+    filter(&mut view, "a");
+    filter(&mut view, "^ b");
+    assert_eq!(listed(&mut view), ["bravo", "beta", "banana"]);
+    ok(&mut view, "view.cursor", json!({"line": 3}));
+    ok(&mut view, "view.follow", json!({}));
+    assert_eq!(at(&mut view), (file, 9));
+}
+
+#[test]
+fn an_empty_line_on_a_list_with_no_match_shows_the_file() {
+    let (mut view, _tmp) = viewing();
+    let (file, _) = at(&mut view);
+    filter(&mut view, "a");
+    filter(&mut view, "z z z");
+    filter(&mut view, "");
+    assert_eq!(at(&mut view).0, file);
+}
+
+#[test]
+fn a_file_closed_meanwhile_is_opened_again() {
+    let (mut view, _tmp) = viewing();
+    let (file, _) = at(&mut view);
+    filter(&mut view, "^ b");
+    key(&mut view, "j");
+    ok(&mut view, "doc.close", json!({"path": file}));
+    filter(&mut view, "");
+    assert_unfiltered(&mut view, &file, 6);
+}
+
+#[test]
+fn a_file_cut_short_meanwhile_is_shown_all_the_same() {
+    let (mut view, _tmp) = viewing();
+    let (file, _) = at(&mut view);
+    filter(&mut view, "^ b");
+    key(&mut view, "j j");
+    std::fs::write(&file, "alpha\nrhubarb\n").unwrap();
+    ok(&mut view, "doc.reload", json!({"path": file}));
+    filter(&mut view, "");
+    assert_eq!(at(&mut view).0, file);
+}
+
+#[test]
+fn with_a_pane_focused_an_empty_line_shows_the_file_too() {
+    let (mut view, _tmp) = viewing();
+    let (file, _) = at(&mut view);
+    filter(&mut view, "^ b");
+    ok(&mut view, "pane.toggle", json!({"name": "dir"}));
+    ok(&mut view, "pane.focus", json!({"name": "dir"}));
+    filter(&mut view, "");
+    assert_eq!(at(&mut view).0, file);
+}
+
+#[test]
+fn escape_on_a_filtered_list_leaves_it() {
+    let (mut view, _tmp) = viewing();
+    filter(&mut view, "^ b");
+    key(&mut view, "j");
+    let before = state(&mut view);
+    ampersand(&mut view);
+    key(&mut view, "esc");
     assert_eq!(state(&mut view), before);
 }
 

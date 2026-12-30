@@ -529,6 +529,29 @@ fn following_a_filtered_entry_opens_the_source_at_its_line_and_pushes_history() 
 }
 
 #[test]
+fn filtering_a_filtered_list_links_to_the_file_it_was_made_of() {
+    let mut session = Session::new();
+    call(
+        &mut session,
+        "search.filter_lines",
+        json!({"path": fixture(), "pattern": "markless"}),
+    );
+    let (line, text) = markless_lines()[2].clone();
+    let result = call(
+        &mut session,
+        "search.filter_lines",
+        json!({"pattern": text, "mode": "plain", "case": "sensitive"}),
+    );
+    assert_eq!(
+        result["document"]["blocks"][0]["spans"][0]["link"]["target"],
+        json!(format!("{}:{line}", fixture()))
+    );
+    let followed = call(&mut session, "nav.follow", json!({"link": "l1"}));
+    assert_eq!(followed["location"]["path"], json!(fixture()));
+    assert_eq!(followed["location"]["pos"]["line"], line);
+}
+
+#[test]
 fn filter_lines_on_the_current_document_needs_no_path() {
     let mut session = at(1, 1, 0);
     let result = call(
