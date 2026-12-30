@@ -605,9 +605,9 @@ there is no picture, you see its text, `[image: alt]`. pathlamp opens only
 files within the project of the document, and fetches nothing from the network.
 The [configuration guide](configuration.md#images) has the size limits.
 
-A picture is a link: `tab` moves to it, and `enter` follows the link round it,
-or leads to the image file if there is none. When it has the focus, the left
-and right edge of the picture are highlighted. A picture is selected and copied
+A picture is a link: `tab` moves to it, and `enter` follows the link round it.
+With no link round it there is nothing to open, and `enter` changes nothing.
+When it has the focus, the left and right edge of the picture are highlighted. A picture is selected and copied
 as a whole: you get its markdown. The key `=` shows the file
 [as it is written](#markdown-as-it-is-written), with no pictures, and
 `config.toggle name=view.images` turns images off and on.
