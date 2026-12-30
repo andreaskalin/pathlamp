@@ -165,7 +165,7 @@ pub fn run(
                 SocketError::AlreadyRunning { .. } | SocketError::InvalidName { .. }
             ) =>
         {
-            eprintln!("pathlamp: {error}");
+            crate::say("pathlamp", &error);
             return Ok(1);
         }
         Err(error) => Binding::Failed(format!("no control socket: {error}")),
@@ -210,9 +210,12 @@ pub fn run(
     if let Some(bound) = bound.as_mut()
         && !bound.server.shutdown()
     {
-        eprintln!(
-            "pathlamp: the socket at {} did not stop accepting; leaving it behind",
-            bound.server.path().display()
+        crate::say(
+            "pathlamp",
+            &format!(
+                "the socket at {} did not stop accepting; leaving it behind",
+                bound.server.path().display()
+            ),
         );
     }
     shown.and(left).and(discarded).map(|()| 0)
