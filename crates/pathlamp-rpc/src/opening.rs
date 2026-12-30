@@ -135,7 +135,7 @@ fn opened(
 /// document had `revision` then, once no job reads it.
 fn reloaded(
     mut job: String,
-    revision: Option<u64>,
+    mut revision: Option<u64>,
     wait: impl Fn(&str) -> Option<Outcome>,
     info: impl Fn() -> Option<Outcome>,
 ) -> Option<Outcome> {
@@ -143,6 +143,7 @@ fn reloaded(
         let error = match wait(&job)? {
             Ok(result) => match reading_job(&result) {
                 Some(next) => {
+                    revision = result["revision"].as_u64();
                     job = next;
                     continue;
                 }
