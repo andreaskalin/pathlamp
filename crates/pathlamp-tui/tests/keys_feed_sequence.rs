@@ -169,12 +169,14 @@ fn an_unknown_parameter_is_refused_with_one_key_and_with_several() {
 
 /// The single-key bindings of the shipped profiles the property feeds:
 /// those of the contexts a key can leave one in, but not the ones that
-/// end the session or hand the terminal to another program.
+/// end the session or hand the terminal to another program in any of them
+/// (`v` of less selects in the cursor mode and opens the editor outside it).
 fn pool(profile: &str) -> Vec<String> {
     let _cwd = work_directory();
     let (_dir, path) = file("pool.txt", THREE);
     let mut view = viewer(&path, profile);
     let mut keys = Vec::new();
+    let mut never = Vec::new();
     for context in ["document", "cursor", "select"] {
         let effective = ok(&mut view, "keys.effective", json!({ "context": context }));
         for binding in effective["bindings"].as_array().unwrap() {
@@ -191,11 +193,14 @@ fn pool(profile: &str) -> Vec<String> {
             // reports, "indexing" or the result, depends on timing: two
             // sessions fed alike can differ, whatever the keys before.
             let looks_up = method.starts_with("sym.");
-            if !notation.contains(' ') && !notation.contains('<') && !hands_over && !looks_up {
+            if hands_over {
+                never.push(notation.to_owned());
+            } else if !notation.contains(' ') && !notation.contains('<') && !looks_up {
                 keys.push(notation.to_owned());
             }
         }
     }
+    keys.retain(|key| !never.contains(key));
     keys.sort();
     keys.dedup();
     keys
