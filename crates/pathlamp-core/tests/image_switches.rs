@@ -54,7 +54,8 @@ fn a_job_that_reads_stops_when_they_are_turned_off() {
         let option = params["name"].as_str().unwrap().to_owned();
         client.set(&option, true);
         client.door.hold("b.png", Size);
-        client.turn_until(|client, _| client.door.begun().len() > 1);
+        // That a reader begins wakes nobody.
+        client.turn_until_it_is_so(|client| client.door.begun().len() > 1);
         // Another job begins anew.
         let looked = client.door.of(Size);
         assert_eq!(looked[..2], ["a.png", "a.png"], "{command} {params}");
