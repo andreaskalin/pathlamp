@@ -127,7 +127,7 @@ fn without_a_size_in_its_header_only_the_file_is_said() {
 #[test]
 fn a_file_name_cannot_write_to_the_terminal_or_break_the_line() {
     let png = image("green.png", (100, 80));
-    let files = [("a\u{1b}]0;x\u{7}\nb.png", png), (".git/HEAD", Vec::new())];
+    let files = [("a\u{1b}]0;x\u{7}\nb.png", png)];
     let mut v = as_text("[x](a%1B]0;x%07%0Ab.png)\n", &files, SCREEN);
     key(&mut v.view, "tab");
     key(&mut v.view, "enter");
