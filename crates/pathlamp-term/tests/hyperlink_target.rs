@@ -213,3 +213,11 @@ fn a_styled_link_has_its_hyperlink_inside_its_style() {
         "\x1b[1m\x1b]8;;https://e.com/\x1b\\docs\x1b]8;;\x1b\\\x1b[0m"
     );
 }
+
+#[test]
+fn an_escaped_hash_sign_is_part_of_the_name() {
+    assert_eq!(
+        in_docs("c%23/a.md#my%23part").as_deref(),
+        Some("file://box/home/u/my%20docs/c%23/a.md")
+    );
+}
