@@ -1366,6 +1366,7 @@ dependencies = [
  "pathlamp-command",
  "pathlamp-core",
  "pathlamp-platform",
+ "pathlamp-text",
  "proptest",
  "schemars",
  "serde",

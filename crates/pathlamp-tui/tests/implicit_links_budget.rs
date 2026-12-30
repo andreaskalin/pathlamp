@@ -24,6 +24,8 @@
 mod in_turns;
 #[path = "../../../test-support/thread_time.rs"]
 mod thread_time;
+#[path = "../../../test-support/whole_file.rs"]
+mod whole_file;
 
 use in_turns::in_turns;
 use std::sync::mpsc::{self, Receiver};
@@ -36,6 +38,7 @@ use pathlamp_layout::Glyphs;
 use pathlamp_term::{Caps, ColorDepth, Overrides, detect};
 use pathlamp_tui::{Client, Event, EventLoop, Size, Viewing};
 use serde_json::{Value, json};
+use whole_file::read_whole;
 
 /// The bound on one turn, with all the view does in it.
 const BUDGET: Duration = if cfg!(debug_assertions) {
@@ -306,6 +309,8 @@ fn the_turn_that_weaves_the_implicit_links_into_a_large_document_stays_within_a_
 fn the_turn_that_shows_the_implicit_links_far_down_a_large_document_stays_within_the_budget() {
     let round = || {
         let (mut view, tmp, finished) = viewer(true, false);
+        // The jump is far down in the parsed document.
+        read_whole(&mut view);
         ok(
             &mut view,
             "view.goto",

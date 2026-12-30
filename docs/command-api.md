@@ -61,6 +61,9 @@ them.
   Commands run from one request (a batch, the lines a user command prints,
   the keys of `keys.feed`) behave as the same commands sent one at a time:
   each sees what the one before it left, the view's part included.
+  One thing differs in a batch array: nothing is waited for between its
+  commands, so `doc.open` of a large file that a job parses is answered at
+  once, with `complete` false and `job`.
 - Transport: a Unix stream socket. On Windows, a named pipe.
 - No TCP listener, ever, in the core.
 - **A request line is at most 1 MiB** (1 048 576 bytes, the line
@@ -120,8 +123,9 @@ The dispatcher's own kinds:
 Unknown parameters are an error, never silently ignored, so a typo
 such as `cuont=3` fails loudly.
 
-JSON the core writes (results, responses, errors) escapes DEL, the C1
-controls and the bidi controls as `\uXXXX`, in addition to what JSON
+All JSON pathlamp writes (results, responses, errors, and every line
+on the socket, events too) escapes DEL, the C1 controls, the bidi
+controls and the tag characters as `\uXXXX`, in addition to what JSON
 already escapes, so no output can move a terminal. A `--raw` string is
 sanitised.
 

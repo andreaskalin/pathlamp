@@ -5,6 +5,7 @@
 //!
 //! This is where the pure crates meet I/O: commands read files here.
 
+mod aside;
 mod commands;
 pub mod config_files;
 mod data_outline;
@@ -19,6 +20,7 @@ mod in_turns;
 mod index;
 pub mod jobs;
 mod links;
+mod reading;
 pub mod runtime;
 mod searcher;
 mod session;
@@ -32,6 +34,8 @@ mod watch;
 pub mod wire;
 mod written;
 
+#[doc(hidden)]
+pub use aside::drop_aside;
 pub use commands::{
     ChangeSink, Edition, EditorEnv, FilledList, GitLimits, Handoff, Handover, KeyFeed, Opener,
     PairedSend, PaneJob, PaneRow, PaneSend, Ran, Register, RenameError, Renamer, SearchTrail,
@@ -46,7 +50,11 @@ pub use format::{Format, Formats, Looked};
 pub use pathlamp_command as command;
 pub use pathlamp_draw::{Bitmap, CellPixels, Ink, PictureLook};
 pub use pathlamp_fs::{Change, ChangeKind, LeftOut, Read, Stamp};
+#[doc(hidden)]
+pub use pathlamp_markdown::Heading;
 pub use pathlamp_model::Document;
+#[doc(hidden)]
+pub use reading::{OtherView, Reading, reading, was_exchanged};
 pub use session::Session;
 pub use stream::{leads_to_pipe, names_stdin, place_of};
 pub use watch::{FileWatcher, WatcherFactory};

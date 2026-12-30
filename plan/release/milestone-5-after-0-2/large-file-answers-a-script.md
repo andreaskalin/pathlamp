@@ -20,10 +20,37 @@ so that what I ask next is about the parsed document, as today.
 
 ## Acceptance criteria
 
-- [ ] `ctl doc.open`, `doc.reload` and `nav.goto path=` of a file over the size answer with the parsed document's info, and `doc.blocks` after it has its blocks; meanwhile the viewer answers a key and another connection.
-- [ ] Nothing changes for a file under the size, nor for `run` and `run --batch`.
+- [x] `ctl doc.open`, `doc.reload` and `nav.goto path=` of a file over the size answer with the parsed document's info, and `doc.blocks` after it has its blocks; meanwhile the viewer answers a key and another connection.
+- [x] Nothing changes for a file under the size, nor for `run` and `run --batch`.
 
 ## Execution notes
 
 * **Crates:** pathlamp-rpc, pathlamp. **Split roles** (P129: the main loop). In one merge with large-file-parsed-beside-the-loop, so that no state of `main` answers scripts too early.
 * **Points:** 3. **Model:** opus (the socket).
+
+## Reviewed 2026-12-29 and 2026-12-30
+
+An opus review of 598525dc (this story, and the mends R1 to R5 of
+large-file-parsed-beside-the-loop) found no fault, and left four points:
+
+- [x] **Ten large files opened at once** ended a debug `serve` under 4 GB of address space. No runaway: ten
+  markdown files of 4.2 MB take 4.5 GB at the peak in a release build, and 3.3 GB on the old `main`, whose address space
+  (4.7 GB) was over that limit too. But a parse goes on when its job is cancelled, so files opened and closed one after
+  another were all in memory together. Now four are parsed at a time (`AT_ONCE` in `crates/pathlamp-core/src/reading.rs`):
+  24 files opened and closed take 1.5 GB at the peak and not 2.0. For files that stay open it changes nothing.
+- [x] **The walk over the mends:** 240 walks (Rust, CSV, markdown, JSON; 60 each) beside a twin; every run passed.
+- [x] **The end while scripts wait:** a viewer with 30 waiting connections ended 0.3 s after `q`, a `serve` 1.7 to 2.8 s after
+  SIGTERM; the connections are closed, those whose file was ready are answered. The 30 waiting threads took no measurable CPU.
+- [x] **A drag over the exchange:** after Esc in the middle of a drag the range still begins at the character pressed
+  (mended). A button pressed before the exchange whose first motion comes after it begins at what the cell shows then:
+  accepted, for the viewer is told of a press by the first motion only, and more needs a new event of the runtime.
+
+A second opus review, of these two mends, found nothing that blocks. **Accepted from it:** a file waits
+for its turn behind parses of closed files (four very large ones closed just before; the viewer answers meanwhile);
+after Esc and a jump by key with the button still held, the range begins at the character pressed, as it does with a selection.
+
+Decided: a selection kept over the exchange stays the same text after a resize or another
+wrapping (less has no such case; the text is what the reader chose). Not measured: one more
+`doc.info` for each `nav.goto` on a socket.
+
+**Verified 2026-12-30:** all red commits proven; full `ci` green at dac0df71 (14,509 passed); merged as 81f87822, together with large-file-parsed-beside-the-loop.

@@ -5,6 +5,9 @@
 //! which is one row. The bytes allocated are counted, so this is the only
 //! test of the program.
 
+#[path = "../../../test-support/whole_file.rs"]
+mod whole_file;
+
 use std::alloc::{GlobalAlloc, Layout, System};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc;
@@ -14,6 +17,7 @@ use pathlamp_layout::Glyphs;
 use pathlamp_term::{Caps, ColorDepth, Overrides, detect};
 use pathlamp_tui::{Client, Event, EventLoop, Size, Viewing};
 use serde_json::{Value, json};
+use whole_file::read_whole;
 
 static LIVE: AtomicUsize = AtomicUsize::new(0);
 static PEAK: AtomicUsize = AtomicUsize::new(0);
@@ -135,6 +139,7 @@ fn viewer(path: &std::path::Path) -> EventLoop {
     };
     let mut view = EventLoop::new(session, Client::new_virtual(caps()), size);
     view.open(path.to_str().unwrap(), Glyphs::Unicode).unwrap();
+    read_whole(&mut view);
     view.draw().unwrap();
     view
 }

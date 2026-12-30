@@ -350,6 +350,35 @@ The first call prints the handle. Three ways to follow it:
 * **`job.cancel job=j1`** stops a job. `job.list` lists the running
   jobs and the finished ones still kept.
 
+### Large files
+
+A viewer shows a file of more than 256 KiB as plain text at once and
+parses it in a job. A script need not know: over the
+socket `doc.open` and `nav.goto` are answered when that job has ended,
+so the info is that of the parsed document, and `doc.blocks` after it
+gives its blocks. So it is with `ctl`, and with the lines of
+`ctl --batch`, where the next line waits too. The viewer goes on with
+its keys and other connections meanwhile, and there is no time limit.
+`pathlamp run` has always parsed the file when it answers.
+
+* **When the file is not parsed after all**, the answer to `doc.open`
+  has the kind `text`; with `parse_failed` true the job failed, without
+  it somebody cancelled the job. When somebody closes the file before
+  it is parsed, the answer is error 1005: the job was cancelled.
+* **In an array of requests** nothing is waited for, since the viewer
+  answers the whole array at once: `doc.open` of a large file then has
+  `complete` false and `job`, the id of the job. Send one request to a
+  line instead, or wait as below.
+* **A file that the reader has opened** may still be read when a script
+  asks about it. The answer is then about the plain text. A script that
+  needs the parsed document asks `doc.info` first; when that has
+  `complete` false and `job`, `job.wait` of that job returns when the
+  file is parsed. (`complete` false without `job` is standard input or a
+  pipe that has not ended.) `doc.open` of the same path waits too, but
+  moves the reader to the start of the file.
+
+### Events of a job
+
 Progress and results also arrive as events: `search.progressed` and
 `search.finished`, and `job.finished` for any job. A handle is short
 lived, so keep its text only as long as you need it. The scripts do

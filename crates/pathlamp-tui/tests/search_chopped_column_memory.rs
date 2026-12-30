@@ -3,6 +3,9 @@
 //! for those of its line. The bytes allocated are counted, so this is the
 //! only test of the program.
 
+#[path = "../../../test-support/whole_file.rs"]
+mod whole_file;
+
 use std::alloc::{GlobalAlloc, Layout, System};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc;
@@ -12,6 +15,7 @@ use pathlamp_layout::Glyphs;
 use pathlamp_term::{Caps, ColorDepth, Overrides, detect};
 use pathlamp_tui::{Client, Event, EventLoop, Size, Viewing};
 use serde_json::{Value, json};
+use whole_file::read_whole;
 
 static LIVE: AtomicUsize = AtomicUsize::new(0);
 static PEAK: AtomicUsize = AtomicUsize::new(0);
@@ -94,6 +98,7 @@ fn v_on_an_unwrapped_line_of_a_megabyte_asks_for_one_match() {
     };
     let mut view = EventLoop::new(session, Client::new_virtual(caps()), size);
     view.open(path.to_str().unwrap(), Glyphs::Unicode).unwrap();
+    read_whole(&mut view);
     ok(&mut view, "view.cursor", json!({ "line": 2 }));
     ok(&mut view, "view.wrap", json!({ "enabled": false }));
     view.draw().unwrap();

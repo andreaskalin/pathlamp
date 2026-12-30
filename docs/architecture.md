@@ -109,7 +109,7 @@ A Cargo workspace under `crates/`. Dependencies point downwards only.
 | `pathlamp-config` | Options registry, TOML loading, profile layering | command |
 | `pathlamp-keymap` | Key notation, sequences, contexts, layered resolution | `pathlamp-command` (the nearest known name, for a misspelt context, key or modifier) |
 | `pathlamp-core` | `Session`: wires the libraries above into registered commands | all of the above, and ext (P69) |
-| `pathlamp-rpc` | Wire framing, socket server, client | command, platform |
+| `pathlamp-rpc` | Wire framing, socket server, client | command, platform, text |
 | `pathlamp-ext` | User commands as external programs, hooks, the editor table, the open-with rules, and the calls and templates of a send | command, text |
 | `pathlamp-term` | Capabilities, queries, style degradation, terminal lifecycle, clipboard and hyperlink output | theme, platform, text |
 | `pathlamp-tui` | The terminal front-end | core, keymap, term, layout, theme, nav, text (to sanitise what a pane draws itself, tui 12 pane-rows), data (the text a copy of a formatted view shows, code 6), platform (to start the program the reader configured for external URLs; P44) |

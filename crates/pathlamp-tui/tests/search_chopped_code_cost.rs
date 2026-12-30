@@ -7,6 +7,9 @@
 //! All times are measured here: what `.` costs more than `~`, which
 //! matches nothing, against the full list.
 
+#[path = "../../../test-support/whole_file.rs"]
+mod whole_file;
+
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
@@ -15,6 +18,7 @@ use pathlamp_layout::Glyphs;
 use pathlamp_term::{Caps, ColorDepth, Overrides, detect};
 use pathlamp_tui::{Client, Event, EventLoop, Size, Viewing};
 use serde_json::{Value, json};
+use whole_file::read_whole;
 
 const WIDTH: u16 = 60;
 const HEIGHT: u16 = 8;
@@ -157,6 +161,7 @@ fn a_dot_on_an_unwrapped_line_of_a_code_block_costs_little_of_the_full_list() {
     };
     let mut view = EventLoop::new(session, Client::new_virtual(caps()), size);
     view.open(path.to_str().unwrap(), Glyphs::Unicode).unwrap();
+    read_whole(&mut view);
     ok(&mut view, "view.cursor", json!({ "line": 2 }));
     let wrap = ok(&mut view, "view.wrap", json!({ "enabled": false }));
     assert_eq!(

@@ -16,7 +16,6 @@
 
 mod mouse_common;
 mod turn_budget;
-
 use std::time::{Duration, Instant};
 
 use mouse_common::*;
@@ -173,6 +172,7 @@ fn a_json_lines_file_of_20_mib_is_formatted_with_no_job_and_scrolls_within_the_b
     let text = log(20 * 1024 * 1024);
     within(BOUND, |turns| {
         let (mut view, _dir) = viewing("big.jsonl", &text, &[never()]);
+        read_whole(&mut view);
         let result = turn(turns, &mut view, "view.format", json!({"enabled": true}));
         assert_eq!(result["formatted"], json!(true), "{result}");
         assert_eq!(result.get("job"), None, "no job: {result}");

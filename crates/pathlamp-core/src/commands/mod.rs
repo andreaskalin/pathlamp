@@ -66,12 +66,15 @@ pub(crate) fn drain_changes(registry: &mut Registry) -> bool {
     follow::act(registry, &published);
     !published.is_empty()
 }
-pub(crate) use doc::{carry_out_asks, may_have_outline, note_reads, parse, publish_entered};
+pub(crate) use doc::{
+    carry_out_asks, exchange, may_have_outline, note_reads, other_view, parse, parse_text,
+    publish_entered,
+};
 pub use editor::EditorEnv;
 pub(crate) use fs::{fallback_root, home_dir};
 pub use git::GitLimits;
 pub(crate) use git::set_limits as set_git_limits;
-pub(crate) use git_marks::{hold as hold_git_marks, sync as sync_marks};
+pub(crate) use git_marks::{hold as hold_git_marks, marked_kind, sync as sync_marks};
 pub(crate) use hooks::{act, apply as apply_hooks, rest, run as run_hooks};
 pub use keys::{KeyFeed, Ran};
 pub(crate) use keys::{

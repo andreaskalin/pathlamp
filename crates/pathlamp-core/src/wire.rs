@@ -1,5 +1,5 @@
 //! JSON-RPC 2.0 framing, one message per line, and the one function
-//! that turns any JSON pathlamp emits into text: [`encode`].
+//! that turns any JSON the core emits into text: [`encode`].
 //!
 //! [`handle_line`] takes one request line (an object, or a batch array)
 //! and gives the response line, or `None` when there is nothing to
@@ -7,7 +7,7 @@
 //! and a socket server frame messages identically.
 
 use pathlamp_command::Error;
-use pathlamp_text::is_unsafe;
+use pathlamp_text::escape_json;
 use serde::Serialize;
 use serde_json::{Map, Value};
 
@@ -111,25 +111,12 @@ fn call(session: &mut Session, request: &mut Map<String, Value>) -> Result<Value
 /// Serialises `value` as one line of JSON that is safe to write to a
 /// terminal. serde_json escapes C0 controls but writes DEL, the C1
 /// controls (U+0080–U+009F), the bidi embedding, override and isolate
-/// characters and the tag characters (U+E0000–U+E007F) raw; here every
-/// `is_unsafe` character becomes a `\uXXXX` escape too (a surrogate pair
-/// above the BMP). Such characters can only occur inside
-/// JSON strings, so the escaping is lossless for a JSON reader.
+/// characters and the tag characters (U+E0000–U+E007F) raw;
+/// [`escape_json`] makes those `\uXXXX` escapes too.
 ///
-/// Every JSON pathlamp writes, results and errors alike, goes through
+/// Every JSON the core writes, results and errors alike, goes through
 /// this function.
 pub fn encode<T: Serialize + ?Sized>(value: &T) -> String {
     let json = serde_json::to_string(value).expect("a JSON value always serialises");
-    let mut out = String::with_capacity(json.len());
-    for c in json.chars() {
-        if is_unsafe(c) {
-            let mut units = [0u16; 2];
-            for unit in c.encode_utf16(&mut units) {
-                out.push_str(&format!("\\u{unit:04x}"));
-            }
-        } else {
-            out.push(c);
-        }
-    }
-    out
+    escape_json(&json)
 }

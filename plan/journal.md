@@ -12,6 +12,11 @@ were open then and are done now: the plan's checkboxes and
 
 ## Sessions
 
+**2026-12-30, morning. A large file no longer holds the viewer.** The four open points of the large file's review are settled, and large-file-parsed-beside-the-loop and large-file-answers-a-script are merged. The memory of ten files at once was mostly the documents themselves; the
+real fault beside it was that a closed file went on being parsed, so four are parsed at a time now. Then socket-answers-escaped: everything the server writes goes through one writer that escapes. New story: session-name-in-messages.
+
+* **2026-12-29, evening:** large-file-answers-a-script is built, and joined with large-file-parsed-beside-the-loop and `main` in one branch; full `ci` green. Not merged: its review ended early at the shutdown and left four points (in the story). GitHub's run of 5e62344a: green but for a time limit on the Intel Mac, mended in the branch like two before it.
+
 **2026-12-29, afternoon. A test that failed now and then was right.** Tests of formatting failed once each in four runs, and it was a race: a job that failed between two questions was started again (failed-formatting-started-again). Merged with it: change marks in CSV files, on the row that changed, and
 copies that end with the whole of `""`; blank-past-column-65535 was mended before it was begun. large-file-parsed-beside-the-loop is built; its review found five faults, of which follow mode at line 1 was the worst, and they are mended. New stories: record-of-empty-cells, exchange-in-scrolled-markdown.
 

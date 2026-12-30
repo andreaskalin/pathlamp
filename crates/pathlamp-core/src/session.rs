@@ -14,7 +14,7 @@ use serde_json::Value;
 use pathlamp_keymap::Key;
 
 use pathlamp_layout::{BlockId, DrawnId, Glyphs};
-use pathlamp_model::{Document, Location};
+use pathlamp_model::{Document, DocumentKind, Location};
 use pathlamp_platform::regular::with_time_of_its_own;
 use pathlamp_platform::sight::Sight;
 use pathlamp_text::WidthOptions;
@@ -31,6 +31,7 @@ use crate::highlight;
 use crate::index::Indexing;
 use crate::jobs::{self, Handle, Jobs, State};
 use crate::links::{self, Links};
+use crate::reading::Readings;
 use crate::state::StateDir;
 use crate::watch::Watch;
 
@@ -426,6 +427,17 @@ impl Session {
         self.open().current().map(|document| &**document)
     }
 
+    /// What `doc.outline` has for the open markdown document at `path`, when
+    /// the job that parsed the file made it: as a result of the command a
+    /// large document's takes the loop several frames. Not part of the command
+    /// API.
+    #[doc(hidden)]
+    pub fn headings_made(&self, path: &str) -> Option<Arc<Vec<pathlamp_markdown::Heading>>> {
+        let document = self.open().get(path)?;
+        let made = || crate::reading::headings(&self.registry, path);
+        (document.kind == DocumentKind::Markdown).then(made)?
+    }
+
     /// Whether `doc.outline` may have headings for the document at `path`:
     /// false for an open one that is known to have none, so that a client
     /// need not ask. Not part of the command API.
@@ -448,6 +460,21 @@ impl Session {
     #[doc(hidden)]
     pub fn edition_of(&self, path: &str) -> Option<Edition> {
         self.open().edition_of(path)
+    }
+
+    /// The edition of the open document at `path` before this one, when its
+    /// change marks are those of this one: the document of a large file that
+    /// has been parsed has the text it had. `None` for any other, and for a
+    /// kind that has no marks. Not part of the command API.
+    #[doc(hidden)]
+    pub fn edition_marked_alike(&self, path: &str) -> Option<Edition> {
+        let mut edition = self.edition_of(path)?;
+        let marked = commands::marked_kind(self.open().get(path)?.kind);
+        if !marked || !crate::was_exchanged(&self.registry, path, edition.revision) {
+            return None;
+        }
+        edition.revision -= 1;
+        Some(edition)
     }
 
     /// The current document as formatted data (`view.format`): made
@@ -607,7 +634,7 @@ impl Session {
     /// up in the file system. Not part of the command API.
     #[doc(hidden)]
     pub fn heading_trail(&self) -> Vec<String> {
-        let trail = commands::heading_trail(self.open()).into_iter();
+        let trail = commands::heading_trail(&self.registry).into_iter();
         trail.map(|heading| heading.text).collect()
     }
 
@@ -943,6 +970,17 @@ impl Session {
             .hold(hook);
     }
 
+    /// Sets a hook that the worker of every job that parses a large file
+    /// (`doc.read`) calls once, on its own thread, before it parses. A test
+    /// holds a job with it. Not part of the command API.
+    #[doc(hidden)]
+    pub fn hold_reading(&mut self, hook: impl Fn() + Send + Sync + 'static) {
+        self.registry
+            .state_mut::<Readings>()
+            .expect("the reading slot is inserted at registration")
+            .hold(hook);
+    }
+
     /// Sets a hook that every drawing job's worker calls once, on its
     /// own thread, before it draws. A test holds a job with it. Not part
     /// of the command API.
@@ -1241,6 +1279,17 @@ impl Session {
     #[doc(hidden)]
     pub fn set_git_limits(&mut self, limits: crate::GitLimits) {
         commands::set_git_limits(&mut self.registry, limits);
+    }
+
+    /// Sets how long each run of codegraph may take, for the questions
+    /// asked from now on. A test that holds codegraph gives a longer
+    /// limit with it. Not part of the command API.
+    #[doc(hidden)]
+    pub fn set_codegraph_limit(&mut self, limit: std::time::Duration) {
+        self.registry
+            .state_mut::<Providers>()
+            .expect("the providers slot is inserted at registration")
+            .limit_codegraph(limit);
     }
 
     /// Sets a hook that every job making the outline of a data document

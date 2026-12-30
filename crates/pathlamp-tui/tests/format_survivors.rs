@@ -36,6 +36,7 @@ fn opened(path: &std::path::Path, options: &[(&str, Value)], hold: bool) -> Even
     };
     let mut view = EventLoop::new(session, Client::new_virtual(caps(false)), size);
     view.open(path.to_str().unwrap(), Glyphs::Unicode).unwrap();
+    read_whole(&mut view);
     view.draw().unwrap();
     view
 }
@@ -146,6 +147,7 @@ fn counting(text: &str) -> (EventLoop, Arc<AtomicUsize>, tempfile::TempDir) {
     };
     let mut view = EventLoop::new(session, Client::new_virtual(caps(false)), size);
     view.open(path.to_str().unwrap(), Glyphs::Unicode).unwrap();
+    read_whole(&mut view);
     view.draw().unwrap();
     (view, started, dir)
 }

@@ -107,6 +107,7 @@ mod pane_filter;
 mod pane_rows;
 mod place;
 pub mod prompt;
+mod reading;
 mod record;
 mod redraw;
 mod reload;

@@ -8,7 +8,7 @@ mod mouse_common;
 
 use std::path::PathBuf;
 
-use mouse_common::{caps, no_watch, screen};
+use mouse_common::{caps, no_watch, read_whole, screen};
 use pathlamp_core::Session;
 use pathlamp_layout::Glyphs;
 use pathlamp_tui::{Client, Event, EventLoop, Size, Viewing};
@@ -82,6 +82,7 @@ impl Viewer {
         let size = Size { width, height };
         let mut view = EventLoop::new(session, Client::new_virtual(caps(false)), size);
         view.open(doc.to_str().unwrap(), Glyphs::Unicode).unwrap();
+        read_whole(&mut view);
         view.draw().unwrap();
         Self {
             view,

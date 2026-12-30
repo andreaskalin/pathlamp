@@ -151,6 +151,30 @@ fn doc_open_over_the_socket_changes_the_screen() {
         .unwrap();
 }
 
+/// What a script asks after `doc.open` is about the parsed document, and so
+/// is what the reader sees by then (release 5, large-file-answers-a-script).
+#[test]
+fn a_large_file_opened_over_the_socket_is_parsed_when_it_is_answered() {
+    let runtime = RuntimeDir::new();
+    let file = fixture("fixtures/markdown/blocks.md");
+    let harness = view(&runtime, "--session big", &file);
+    let row = |n: usize| format!("{n},name of {n},some words\n");
+    let rows: String = (0..12_000).map(row).collect();
+    let large = runtime.0.path().join("big.csv");
+    fs::write(&large, format!("id,name,words\n{rows}")).unwrap();
+    let mut client = connect(&runtime.socket("big"));
+    let opened = client.call("doc.open", json!({"path": large}));
+    assert_eq!(opened["kind"], "table", "{opened}");
+    assert_eq!(opened.get("job"), None, "{opened}");
+    harness
+        .wait_for(
+            |s| s.contains("name of 3") && !s.contains("2,name of 2"),
+            TIMEOUT,
+        )
+        .unwrap();
+    quit(&harness);
+}
+
 #[test]
 fn view_scroll_over_the_socket_scrolls_the_view_the_j_key_does() {
     let runtime = RuntimeDir::new();

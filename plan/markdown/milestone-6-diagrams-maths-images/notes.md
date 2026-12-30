@@ -1,14 +1,12 @@
 # Notes of milestone 6: diagrams, mathematics and images
 
-## Where the work is (2026-12-28, 18:30 UTC, before the machine was shut down)
+## Where the work is
 
 Written so that a fresh session can go on from here.
 
-**Who.** Three sessions: "Pathlamp session orchestration" (questions for Andreas,
-gives out the build turn for now), the one of release 5 (`HANDOFF.md`, the
-journal, security mends), and this one,
-0.4. **Nobody pushes `main` or a branch** until the orchestrating session says so;
-merging into local `main` goes on. Andreas travels: demos are collected for him.
+**Who.** Two sessions work: the one of release 5 ("Crates.io publish rate limits": `HANDOFF.md`, the
+journal, security mends; it alone pushes `main`), and this one, 0.4. "Pathlamp session orchestration" has stepped back until the
+next release: questions go to Andreas directly. The two tell each other when a `ci` begins and ends.
 
 **Done and on `main`:** drawing-study, diagram-text-crate, picture-capability,
 picture-output (not called by the viewer yet), mermaid-diagrams,
@@ -61,17 +59,19 @@ Asked of Andreas in the demo (`untracked/demos-pictures-2026-12-28.md`, section 
 
 **Merged 2026-12-28, 18:14 UTC (4cea5b6f): long-paragraph-few-layouts and screen-full-of-pictures**, with formatting-word-on-the-status-line of release 5 (`ci` 14,071 passed; three stress rounds on one CPU, 415 tests a round, passed). The reviews' probes: `untracked/review-probes-long`, `untracked/review-probes-screen`.
 
-**Nothing is in work** and no worktree of this session has anything that is not on `main`. `../pathlamp-wt/red` is this session's worktree for red checks.
+**Where it is, 2026-12-29, 16:50 UTC** (the machine is shut down at 20:00 UTC that day). `../pathlamp-wt/red` is this session's worktree for red checks.
 **To begin with:**
 * **Merged 2026-12-29: which-image-may-open** (e5f816af). The review's probes: `untracked/review-probes-which-image`.
 * **Merged 2026-12-29: image-without-a-picture and image-bitmap** (4bfeb476). The probes: `untracked/review-probes-image-text`, `untracked/review-probes-image-bitmap`.
+* **Merged 2026-12-29: images-in-the-core, search-in-a-selection-below-a-definition, drawings-on-again-after-a-reload and cursor-taken-up-is-on-the-screen** (ab7508096; `ci --affected` 14,324 passed). The probes: `untracked/review-probes-image-core`, `untracked/review-probes-search-marks`. No release before images-in-the-terminal is done: docs/configuration.md says already what it shows.
+* **In work: images-in-the-terminal**, branch and worktree `image-view`, implemented up to 13e1683a5, the diff read by the orchestrator. `red` is proven for all 15 commits (a1ca7c4bb by hand with `--test images quiet`: from 202a941bb up to 4b31ab3cb the test picture_output of pathlamp-term does not compile). All test programs of core, draw, layout, term and tui pass with `pictures`, the PTY tests of pictures too; clippy and the workspace check without default features are clean. Left, in this order:
+  1. Done 2026-12-30: the crates without `pictures` (8,486 passed) and the workspace check with default features are clean. The measurements are done (`/var/tmp/pl-image-view-impl/measure`, figures in photograph-comes-while-scrolling): nothing is changed for them in this story.
+  2. A review by a fresh agent (opus, `untracked/briefs/images-in-the-terminal-review.md`), begun 2026-12-30, 07:10 UTC, and its mends. What it finds as it goes: `/var/tmp/pl-image-view-review/findings.md`.
+  3. Stress of the tests it touches, `ci --affected`, the merge; a look in kitty and zellij; a demo section, and `target/release/pathlamp` built anew.
+* **After it:** changed-image-drawn-again (3 points, sonnet), photograph-comes-while-scrolling (3 points), then the mutants of the milestone.
 * The weekly stress run may run in the afternoon (told by the release 5 session, 2026-12-29); it plans one for 2026-12-30 after noon and writes before and after. No stress, soak or mutation run beside it.
-* search-in-a-selection-below-a-definition, drawings-on-again-after-a-reload, cursor-taken-up-is-on-the-screen: branch and worktree `search-marks`, reviewed once, its mends under way.
-* images-in-the-core: branch and worktree `image-core`, reviewed twice, mended, `red` proven for nine commits. It gets one `ci --affected` together with `search-marks`, then the merge.
-* images-in-the-terminal: branch and worktree `image-view`, which stands on `image-core`; its test writer has `untracked/briefs/images-in-the-terminal-tests.md`. Its tests are committed up to 8d197c208 and still to be run once more: with the throwaway implementation (`/var/tmp/pl-image-view-tests/throwaway.patch`, not to be committed), without it for the reds, and fmt, clippy and the workspace check. The implementer has `untracked/briefs/images-in-the-terminal-impl.md`.
-* Then image-bitmap, images-in-the-core, images-in-the-terminal, changed-image-drawn-again; and search-in-a-selection-below-a-definition (its seed: `untracked/seeds`).
 * The demo (`untracked/demos-pictures-2026-12-28.md`) has section 8 on both stories, tried in kitty and zellij. Sections 5 and 7 have not been tried in zellij. The script: `untracked/milestone-6-scripts/demo-speed.sh`.
-* Scripts: `untracked/milestone-6-scripts` (`red.sh`, `pl-orch-ci.sh`, `stress.sh`; the README there says how).
+* Scripts: `untracked/milestone-6-scripts` (`red.sh`, `ci-affected.sh`, `pl-orch-ci.sh`, `stress.sh`; the README there says how).
 
 **Questions for Andreas**, with the default taken; nothing waits for them:
 * The questions in the demo (`untracked/demos-pictures-2026-12-28.md`, section 6). Defaults: raised formulas yes, tiny limits of sums kept, a lone `x` up to 5 % smaller yes, the underline of a selected one is good enough, an underline for a formula in a link yes. None is built yet.

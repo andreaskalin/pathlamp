@@ -25,6 +25,7 @@ use std::sync::Arc;
 use std::sync::mpsc::Receiver;
 use std::time::{Duration, Instant};
 
+pub use gate::read_whole;
 use pathlamp_core::command::Event as Published;
 use pathlamp_layout::Glyphs;
 use pathlamp_model::{Block, BlockKind, Document};
@@ -110,6 +111,7 @@ pub fn viewer_prepared(
     view.open(dir.join(files[0].0).to_str().unwrap(), Glyphs::Unicode)
         .unwrap();
     view.draw().unwrap();
+    read_whole(&mut view);
     Viewer {
         view,
         dir,

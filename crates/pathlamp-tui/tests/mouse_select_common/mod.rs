@@ -21,6 +21,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use tempfile::TempDir;
 
+use crate::mouse_common::read_whole;
 pub use crate::mouse_common::*;
 
 /// The cap of one `clip.copy`, as the real command has it.
@@ -103,6 +104,7 @@ pub fn selecting_path(path: &Path, width: u16, height: u16) -> EventLoop {
     event_loop
         .open(path.to_str().unwrap(), Glyphs::Unicode)
         .unwrap();
+    read_whole(&mut event_loop);
     event_loop.draw().unwrap();
     event_loop
 }

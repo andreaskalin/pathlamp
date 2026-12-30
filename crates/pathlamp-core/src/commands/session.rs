@@ -196,10 +196,11 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
                 .other_state::<SocketSlot>()
                 .and_then(|slot| slot.0.as_ref().map(|socket| socket.name.clone()))
                 .unwrap_or_else(|| std::process::id().to_string());
+            let documents = DocInfo::of_all(ctx.registry_mut());
             let open = ctx.state_mut();
             Ok::<_, Error>(InfoResult {
                 name,
-                documents: open.documents().iter().map(|d| DocInfo::of(d)).collect(),
+                documents,
                 current: open.current().map(|d| d.path.clone()),
                 root: default_root(open).to_string_lossy().into_owned(),
                 location: open.location().cloned(),

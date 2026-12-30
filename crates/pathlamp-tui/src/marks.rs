@@ -16,7 +16,9 @@
 //! The area draws a mark column only while it shows a document whose
 //! edition has marks, and the option `git.marks` is on: a new text has
 //! none until its own job has finished, so the marks of another one are
-//! never drawn. The column is one cell before the line numbers, or
+//! never drawn. (The parsed document of a large file has the text that was
+//! shown before it, and so its marks, until its own come: [`wanted`].) The
+//! column is one cell before the line numbers, or
 //! the cell and a space when there are none; a row is marked by the
 //! source lines that begin on it, `changed` beating `added` beating
 //! `removed`, so a continuation row of a wrapped line is blank. Changing
@@ -219,13 +221,34 @@ pub(crate) fn refresh(session: &mut Session) {
         let edition = path.and_then(|path| session.edition_of(path));
         view_of(session).change_marks.take(&event.data, edition);
     }
+    let area = view_of(session).area();
+    let (path, edition) = (area.path.clone(), area.edition());
+    let wanted = wanted(session, path.as_deref(), edition);
     let view = view_of(session);
     let area = view.area();
-    let wanted = view.change_marks.of(area.path.as_deref(), area.edition());
     if wanted == area.marks || area.hints.is_some() {
         return;
     }
     view.set_area_marks(wanted);
+}
+
+/// The marks to draw for the document `path` in `edition` ([`Marks::of`]):
+/// its own, or while those have not come the ones of the same text in the
+/// edition before it, or after.
+pub(crate) fn wanted(
+    session: &mut Session,
+    path: Option<&str>,
+    edition: Option<Edition>,
+) -> Option<FileMarks> {
+    let (path, edition) = (path?, edition?);
+    let alike = session.edition_marked_alike(path);
+    let alike = alike.zip(session.edition_of(path));
+    let alike = alike.filter(|(before, now)| edition == *before || edition == *now);
+    let alike = alike.map(|(before, now)| if edition == now { before } else { now });
+    let marks = &view_of(session).change_marks;
+    let of = |edition| marks.of(Some(path), Some(edition));
+    let found = of(edition).or_else(|| of(alike?))?;
+    Some(FileMarks { edition, ..found })
 }
 
 /// The columns the mark column takes: one cell before the line

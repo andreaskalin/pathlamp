@@ -7,15 +7,20 @@
 #[path = "../no_watch/mod.rs"]
 mod no_watch;
 
+#[path = "../../../../test-support/whole_file.rs"]
+mod whole_file;
+
 use std::sync::mpsc;
 use std::sync::{Arc, Condvar, Mutex};
 use std::time::{Duration, Instant};
 
+pub use no_watch::unwatched;
 use pathlamp_core::Session;
 use pathlamp_layout::Glyphs;
 use pathlamp_term::{Caps, ColorDepth, Overrides, detect};
 use pathlamp_tui::{Client, Event, EventLoop, Size, Viewing};
 use serde_json::{Value, json};
+pub use whole_file::read_whole;
 
 pub const SIZE: Size = Size {
     width: 70,
@@ -83,7 +88,7 @@ impl Gate {
 pub fn session() -> Session {
     let mut session = Session::with_extensions(&[pathlamp_tui::register]);
     session.set_cache_dir(None);
-    no_watch::unwatched(&mut session);
+    unwatched(&mut session);
     session
 }
 
@@ -103,6 +108,7 @@ pub fn caps(color: ColorDepth) -> Caps {
 pub fn viewing(session: Session, path: &str, color: ColorDepth) -> EventLoop {
     let mut view = EventLoop::new(session, Client::new_virtual(caps(color)), SIZE);
     view.open(path, Glyphs::Unicode).unwrap();
+    read_whole(&mut view);
     view.draw().unwrap();
     view
 }

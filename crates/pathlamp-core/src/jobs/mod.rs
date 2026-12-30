@@ -23,7 +23,8 @@
 //! [`Jobs::when_done`]. It runs on the main thread, wherever the job's
 //! outcome is collected, before the job's `finished` events, and only
 //! for a job that ends `done`: a cancelled or failed job's hook is
-//! dropped unrun.
+//! dropped unrun. [`Jobs::when_failed`] leaves one for a job that ends in
+//! an error.
 //!
 //! **What a finished job does with the registry.** A hook needs only
 //! what it captured; a job whose result is to be acted on with commands
@@ -147,7 +148,7 @@ pub(crate) type Work = Box<dyn FnOnce(&Worker) -> Result<Value, Error> + Send>;
 /// Called by a worker after it sends its outcome.
 type Waker = Box<dyn Fn() + Send>;
 
-/// What [`Jobs::when_done`] is given.
+/// What [`Jobs::when_done`] and [`Jobs::when_failed`] are given.
 pub(crate) type Done = Box<dyn FnOnce() + Send>;
 
 /// What [`Jobs::after`] is given: called on the main thread with the
@@ -183,6 +184,8 @@ pub(crate) struct Jobs {
     table: Table,
     /// What to run when a job is collected `done`, by job number.
     done: HashMap<u64, Done>,
+    /// What to run when a job is collected with an error, by job number.
+    failed: HashMap<u64, Done>,
     /// What to run with each collected progress, by job number.
     progressed: HashMap<u64, Progressed>,
     /// What to run with the registry when a job ends with a result, by
@@ -203,6 +206,7 @@ impl Jobs {
         Jobs {
             table: Table::default(),
             done: HashMap::new(),
+            failed: HashMap::new(),
             progressed: HashMap::new(),
             follow: HashMap::new(),
             ready: Vec::new(),
@@ -315,6 +319,12 @@ impl Jobs {
         self.done.insert(number, hook);
     }
 
+    /// Leaves `hook` to run on the main thread when the outcome of the
+    /// running job `number` is collected and is an error.
+    pub(crate) fn when_failed(&mut self, number: u64, hook: Done) {
+        self.failed.insert(number, hook);
+    }
+
     /// Leaves `follow` to run on the main thread with the registry when
     /// the running job `number` ends with a result; see [`follow_up`].
     pub(crate) fn after(&mut self, number: u64, follow: FollowUp) {
@@ -352,13 +362,18 @@ impl Jobs {
         }
     }
 
-    /// Records the outcome of job `number`, runs its `when_done` hook,
+    /// Records the outcome of job `number`, runs the hook left for it,
     /// and publishes that it finished; nothing when it had finished
     /// already.
     fn finish(&mut self, number: u64, outcome: Result<Value, Error>) {
-        let hook = self.done.remove(&number);
+        let (done, failed) = (self.done.remove(&number), self.failed.remove(&number));
         if let Some(status) = self.table.finish(number, outcome) {
-            if let (State::Done, Some(hook)) = (status.state, hook) {
+            let hook = if status.state == State::Done {
+                done
+            } else {
+                failed
+            };
+            if let Some(hook) = hook {
                 hook();
             }
             self.publish_finished(&status);
@@ -468,6 +483,7 @@ pub(crate) fn follow_up(registry: &mut Registry) -> bool {
         if !running {
             if let Some(jobs) = registry.state_mut::<Jobs>() {
                 jobs.done.remove(&number);
+                jobs.failed.remove(&number);
             }
             continue;
         }

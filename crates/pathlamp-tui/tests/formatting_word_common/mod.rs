@@ -11,6 +11,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Instant;
 
+pub use job_gate_common::read_whole;
 pub use job_gate_common::{Gate, ok, rows, session, settle};
 use pathlamp_core::Session;
 use pathlamp_layout::Glyphs;
@@ -83,6 +84,7 @@ fn open(session: Session, path: &Path, size: Size, glyphs: Glyphs) -> EventLoop 
     let mut view = EventLoop::new(session, Client::new_virtual(caps), size);
     view.open(path.to_str().unwrap(), glyphs).unwrap();
     view.draw().unwrap();
+    read_whole(&mut view);
     view
 }
 

@@ -33,11 +33,11 @@
 use std::collections::{BTreeSet, HashMap};
 use std::sync::mpsc::Receiver;
 
-use pathlamp_core::Session;
 use pathlamp_core::command::Event as Published;
 use pathlamp_core::command::{
     CommandSpec, Empty, Error, Layer, RegisterError, Registry, Stability,
 };
+use pathlamp_core::{Heading, Session};
 use ratatui::buffer::Buffer;
 use schemars::JsonSchema;
 use serde::Deserialize;
@@ -93,10 +93,7 @@ impl Toc {
     /// `path`; none for a result that is not one (a document with no
     /// outline).
     pub(crate) fn load(&mut self, path: Option<String>, outline: Option<&Value>) {
-        self.path = path;
-        self.filter.clear();
-        self.kept = None;
-        self.entries = outline
+        let entries = outline
             .and_then(|o| o["headings"].as_array())
             .map(|headings| {
                 headings
@@ -116,6 +113,27 @@ impl Toc {
                     .collect()
             })
             .unwrap_or_default();
+        self.take(path, entries);
+    }
+
+    /// Takes the headings of the markdown document at `path`, which the
+    /// session has made.
+    fn load_made(&mut self, path: Option<String>, headings: &[Heading]) {
+        let entry = |heading: &Heading| Entry {
+            level: heading.level,
+            slug: heading.slug.clone(),
+            text: heading.text.clone(),
+            line: heading.pos.line,
+            offset: heading.pos.offset,
+        };
+        self.take(path, headings.iter().map(entry).collect());
+    }
+
+    fn take(&mut self, path: Option<String>, entries: Vec<Entry>) {
+        self.path = path;
+        self.filter.clear();
+        self.kept = None;
+        self.entries = entries;
     }
 
     fn collapsed(&self) -> Option<&BTreeSet<String>> {
@@ -339,6 +357,10 @@ pub(crate) fn refresh(session: &mut Session) {
         // By path: the current document is another one while the
         // directory pane has the focus.
         let path = shown.as_deref();
+        if let Some(made) = path.and_then(|path| session.headings_made(path)) {
+            view_of(session).toc.load_made(shown, &made);
+            return;
+        }
         let outline = if path.is_none_or(|path| session.may_have_outline(path)) {
             let asked = session.dispatch("doc.outline", json!({ "path": shown }));
             asked.ok()
