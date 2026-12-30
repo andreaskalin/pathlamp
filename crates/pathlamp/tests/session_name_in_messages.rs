@@ -270,3 +270,114 @@ fn an_unknown_generate_kind_is_said_sanitised() {
     assert_eq!(code, 2, "{stderr:?}");
     assert_plain(&stderr, &["unknown --generate kind", PLAIN]);
 }
+
+// Guards: these pass before the story.
+
+#[test]
+fn a_session_name_that_is_no_file_name_is_refused_in_plain_text() {
+    let rig = Rig::new();
+    let name = format!("a/{HOSTILE}");
+    let served = rig.run(&["serve", "--headless", "--size", "80x24", "--session", &name]);
+    let viewed = rig.view(&rig.runtime(), &["--session", &name, "README.md"]);
+    for (code, stderr) in [served, viewed] {
+        assert_eq!(code, 1, "{stderr:?}");
+        assert_plain(&stderr, &["invalid session name", "a/n\\u{1b}"]);
+    }
+}
+
+#[test]
+fn a_usage_error_holds_no_raw_argument() {
+    let rig = Rig::new();
+    let flag = format!("--{HOSTILE}");
+    for args in [
+        &[flag.as_str()][..],
+        &["serve", "--headless", "--size", HOSTILE],
+        &["run", "doc.info", HOSTILE],
+        &["ctl", "doc.info", HOSTILE],
+    ] {
+        let (code, stderr) = rig.run(args);
+        assert_eq!(code, 2, "{args:?}: {stderr:?}");
+        assert_plain(&stderr, &["n^["]);
+    }
+}
+
+#[test]
+fn ctl_names_a_session_it_cannot_find_sanitised() {
+    let rig = Rig::new();
+    let socket = rig.root.join(HOSTILE);
+    for args in [
+        ["ctl", "--session", HOSTILE, "doc.info"],
+        ["ctl", "--socket", socket.to_str().unwrap(), "doc.info"],
+    ] {
+        let (code, stderr) = rig.run(&args);
+        assert_eq!(code, 3, "{stderr:?}");
+        assert_plain(&stderr, &["pathlamp ctl: ", PLAIN]);
+    }
+}
+
+#[test]
+fn a_command_error_on_stderr_escapes_what_it_names() {
+    let rig = Rig::new();
+    let path = format!("path={HOSTILE}");
+    let _holder = rig.serve(&rig.runtime(), "t1");
+    for args in [
+        &["render", HOSTILE][..],
+        &["run", "doc.open", &path],
+        &["ctl", "--session", "t1", "doc.open", &path],
+    ] {
+        let (code, stderr) = rig.run(args);
+        assert_eq!(code, 1, "{args:?}: {stderr:?}");
+        assert_plain(&stderr, &["\\u001b\\u007f\\u009b\\u202e"]);
+    }
+    let (code, stderr) = rig.view(&rig.runtime(), &["--no-socket", HOSTILE]);
+    assert_eq!(code, 1, "{stderr:?}");
+    assert_plain(&stderr, &["\\u001b\\u007f\\u009b\\u202e"]);
+}
+
+#[test]
+fn the_viewer_says_a_bad_pattern_sanitised() {
+    let rig = Rig::new();
+    let pattern = format!("+/({HOSTILE}");
+    let (code, stderr) = rig.view(&rig.runtime(), &["--no-socket", &pattern, "README.md"]);
+    assert_eq!(code, 2, "{stderr:?}");
+    assert_plain(&stderr, &["pathlamp: +/(", "n^["]);
+}
+
+/// The parser's failure is forced by a hook of debug builds.
+#[cfg(debug_assertions)]
+#[test]
+fn a_file_the_parser_failed_on_is_named_sanitised() {
+    let rig = Rig::new();
+    let name = format!("{HOSTILE}.md");
+    fs::write(rig.root.join(&name), "a mark\n").unwrap();
+    let mut command = rig.command(&["render", &name]);
+    command.env("PATHLAMP_DEBUG_PARSER_PANICS_ON", "a mark");
+    let (code, stderr) = rig.finish(command);
+    assert_eq!(code, 0, "{stderr:?}");
+    assert_plain(&stderr, &["pathlamp: ", PLAIN]);
+}
+
+#[test]
+fn a_settings_file_left_out_is_named_sanitised() {
+    let rig = Rig::new();
+    let project = rig.root.join(HOSTILE);
+    fs::create_dir_all(project.join(".git")).unwrap();
+    // No file to read, so it is left out with a message.
+    std::os::unix::fs::symlink("/dev/tty", project.join(".gitignore")).unwrap();
+    fs::write(project.join("a.rs"), "fn main() {}\n").unwrap();
+    let mut command = rig.command(&["run", "--wait", "search.files", "pattern="]);
+    command.current_dir(&project);
+    let (code, stderr) = rig.finish(command);
+    assert_eq!(code, 0, "{stderr:?}");
+    assert_plain(&stderr, &["pathlamp: ", PLAIN, ".gitignore"]);
+}
+
+#[test]
+fn a_configuration_issue_names_its_file_sanitised() {
+    let rig = Rig::new();
+    let config = rig.root.join(format!("{HOSTILE}.toml"));
+    fs::write(&config, "not = [toml").unwrap();
+    let (code, stderr) = rig.run(&["--config", config.to_str().unwrap(), "run", "doc.info"]);
+    assert_nothing_raw(&stderr);
+    assert!(stderr.contains(PLAIN), "{code}: {stderr:?}");
+}
