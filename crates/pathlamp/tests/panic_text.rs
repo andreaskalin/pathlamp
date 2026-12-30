@@ -13,7 +13,11 @@ use std::path::PathBuf;
 use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
 
+use pathlamp_command::{CommandSpec, Error, Layer, RegisterError, Registry, Stability};
+use pathlamp_core::Session;
+use pathlamp_core::jobs::Worker;
 use pathlamp_text::sanitise_line;
+use serde_json::{Value, json};
 
 const TIMEOUT: Duration = Duration::from_secs(20);
 
@@ -176,4 +180,71 @@ fn a_backtrace_asked_for_follows_the_sanitised_text() {
     assert_nothing_raw(&stderr);
     let said = format!("\n{}\nstack backtrace:\n", sanitise_line(HOSTILE));
     assert!(stderr.contains(&said), "{stderr:?}");
+}
+
+// Guards: these pass before the story.
+
+#[test]
+fn a_panic_in_every_mode_ends_it_and_says_where_and_what() {
+    in_every_mode(|stderr| {
+        for part in [PLACE, "before", "]0;pwned", "after"] {
+            assert!(stderr.contains(part), "no {part:?} in {stderr:?}");
+        }
+    });
+}
+
+#[test]
+fn a_panic_in_serve_leaves_no_socket_file() {
+    let rig = Rig::new();
+    let args = ["serve", "--headless", "--size", "80x24", "--session", "t"];
+    let (code, stderr) = rig.finish(rig.command("serve", &args));
+    assert_eq!(code, PANICKED, "{stderr:?}");
+    // The hook's place is after binding, so the folder was made.
+    let dir = rig.root.join("r/pathlamp");
+    assert!(dir.is_dir(), "{stderr:?}");
+    assert!(!dir.join("t.sock").exists(), "{stderr:?}");
+}
+
+/// Standard error that takes nothing does not change how a panic ends.
+#[cfg(target_os = "linux")]
+#[test]
+fn a_panic_with_no_room_on_standard_error_ends_with_the_same_status() {
+    let rig = Rig::new();
+    let mut shell = common::command("/bin/sh");
+    shell
+        .args(["-c", "exec \"$0\" \"$@\" 2>/dev/full"])
+        .arg(env!("CARGO_BIN_EXE_pathlamp"))
+        .args(["run", "doc.info"]);
+    let (code, _) = rig.finish(rig.isolated(shell, "mode"));
+    assert_eq!(code, PANICKED);
+}
+
+#[derive(serde::Deserialize, schemars::JsonSchema)]
+struct NoParams {}
+
+/// A job command whose worker panics.
+fn panicking_job(registry: &mut Registry) -> Result<(), RegisterError> {
+    pathlamp_core::jobs::register(
+        registry,
+        CommandSpec::new(
+            "test.panic",
+            Layer::Primitive,
+            Stability::Internal,
+            "Panics.",
+        ),
+        |_: NoParams| {
+            Ok::<_, Error>(|_: &Worker| -> Result<Value, Error> { panic!("a job panics") })
+        },
+    )
+}
+
+#[test]
+fn a_panic_that_a_job_catches_is_the_jobs_error() {
+    let mut session = Session::with_extensions(&[panicking_job]);
+    let handle = session.dispatch("test.panic", json!({})).unwrap();
+    let job = handle["job"].as_str().unwrap().to_owned();
+    let error = session.wait_job(&job, Some(TIMEOUT)).unwrap_err();
+    let told = serde_json::to_value(&error).unwrap();
+    assert_eq!(told["data"]["kind"], "job.panicked", "{told}");
+    assert_eq!(told["message"], "the job's worker panicked", "{told}");
 }
