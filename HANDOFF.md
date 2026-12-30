@@ -51,7 +51,7 @@ The large file is merged (81f87822). No agent of this session runs; the 0.4 sess
   * A mutation test of pathlamp-term, stopped now, in `mutants`: `untracked/mutants-2026-12-27-term/run.sh`, 14 parts, `progress.txt`; make a file
     `stop` there before a `ci` or a series of `red`, wait for the part to end, and start it again after.
   * No report from an agent? See `git log` and `git status` in its worktree, and start a new one on the story file.
-* **Ready to do, release 5:** socket-answers-escaped (term 6; **first**), large-file-read-again (P128, designed),
+* **Ready to do, release 5:** socket-answers-escaped (term 6; in work in `../pathlamp-wt/socket-escaped`), session-name-in-messages (term 6), large-file-read-again (P128, designed),
   record-of-empty-cells, long-line-formatted-in-less-memory, long-list-measured,
   back-to-the-row-in-a-changed-file, lower-screen-keeps-cursor,
   heading-letter-over-reload, prompt-over-several-reloads, long-line-reload-cost,
