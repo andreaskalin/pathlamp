@@ -268,8 +268,7 @@ struct DrawParams {
 #[derive(Deserialize, JsonSchema)]
 struct LinksParams {
     /// The markdown file whose links to list; `-` is standard input, as
-    /// `doc.text` reads it. Omitted: the current document. Parsed as markdown whatever the extension. `range` is
-    /// not implemented yet and is rejected as an unknown parameter.
+    /// `doc.text` reads it. Omitted: the current document. Parsed as markdown whatever the extension.
     #[serde(default)]
     path: Option<String>,
     /// Ask the link resolver whether each link's target exists, and
@@ -277,6 +276,11 @@ struct LinksParams {
     /// looked at. Default false.
     #[serde(default)]
     check: bool,
+    /// Only the links that share a character with this range, by `offset`
+    /// or `line`/`col` bounds with `end` exclusive, or begin where it
+    /// does: an empty range gives the link at that place. Omitted: all.
+    #[serde(default)]
+    range: Option<RangeSpec>,
 }
 
 #[derive(Serialize, JsonSchema)]
@@ -475,6 +479,10 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
         ),
         |context: &mut Context<'_, Open>, p: LinksParams| {
             let (document, complete) = with_implicit_links(context, p.path.as_deref())?;
+            let within = match &p.range {
+                Some(spec) => Some(resolve_range(&document.text, spec)?),
+                None => None,
+            };
             let open = context.state_mut();
             let resolver = if p.check {
                 Some(open.link_resolver().ok_or_else(|| {
@@ -492,6 +500,7 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             collect_blocks(
                 &document.blocks,
                 check.as_ref().map(|c| c as Check<'_>),
+                within,
                 &mut links,
             );
             Ok(LinksResult { links, complete })
@@ -607,9 +616,7 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             let text = match p.range {
                 None => store.text(),
                 Some(spec) => {
-                    let range = store.resolve_range(&spec).map_err(|e| {
-                        Error::invalid_params("doc.invalid_range", format!("invalid range: {e}"))
-                    })?;
+                    let range = resolve_range(&store, &spec)?;
                     &store.text()[range.start.offset..range.end.offset]
                 }
             };
@@ -2439,19 +2446,39 @@ type Check<'a> = &'a dyn Fn(&Link) -> Resolution;
 
 /// The links of `blocks` with their spans' ranges, in the order of
 /// [`Document::links`].
-fn collect_blocks(blocks: &[Block], check: Option<Check<'_>>, out: &mut Vec<LinkEntry>) {
+fn collect_blocks(
+    blocks: &[Block],
+    check: Option<Check<'_>>,
+    within: Option<Range>,
+    out: &mut Vec<LinkEntry>,
+) {
     for b in blocks {
-        collect_spans(&b.spans, check, out);
+        collect_spans(&b.spans, check, within, out);
         for cell in b.rows.iter().flatten() {
-            collect_spans(cell, check, out);
+            collect_spans(cell, check, within, out);
         }
-        collect_blocks(&b.children, check, out);
+        collect_blocks(&b.children, check, within, out);
     }
 }
 
-fn collect_spans(spans: &[Span], check: Option<Check<'_>>, out: &mut Vec<LinkEntry>) {
+/// Whether `source` shares a character with `range` or begins where it
+/// does.
+fn in_range(source: Range, range: Range) -> bool {
+    let (from, to) = (range.start.offset, range.end.offset);
+    let (start, end) = (source.start.offset, source.end.offset);
+    start == from || (start < to && from < end)
+}
+
+fn collect_spans(
+    spans: &[Span],
+    check: Option<Check<'_>>,
+    within: Option<Range>,
+    out: &mut Vec<LinkEntry>,
+) {
     for s in spans {
-        if let Some(link) = &s.link {
+        if let Some(link) = &s.link
+            && within.is_none_or(|range| in_range(s.source, range))
+        {
             let checked = check.map(|check| check(link));
             let unchecked = checked.as_ref().is_some_and(|c| c.unchecked);
             out.push(LinkEntry {
@@ -2464,8 +2491,14 @@ fn collect_spans(spans: &[Span], check: Option<Check<'_>>, out: &mut Vec<LinkEnt
                 unchecked: unchecked.then_some(true),
             });
         }
-        collect_spans(&s.children, check, out);
+        collect_spans(&s.children, check, within, out);
     }
+}
+
+fn resolve_range(store: &TextStore, spec: &RangeSpec) -> Result<Range, Error> {
+    store
+        .resolve_range(spec)
+        .map_err(|e| Error::invalid_params("doc.invalid_range", format!("invalid range: {e}")))
 }
 
 /// Hands the watch what was read of the files opened since the last

@@ -326,9 +326,77 @@ fn links_of_a_missing_file_is_1001_not_found() {
 }
 
 #[test]
-fn links_rejects_unimplemented_parameters() {
-    let error = dispatch("doc.links", json!({"path": "a.md", "range": {}})).unwrap_err();
-    assert_eq!(error.code(), code::INVALID_PARAMS);
+fn links_with_a_range_are_those_that_share_a_character_with_it_or_begin_where_it_does() {
+    let tmp = tempfile::tempdir().unwrap();
+    let path = tmp.path().join("ranged.md");
+    std::fs::write(&path, "[a](a.md) [b](b.md)\n\n- [c](c.md)\n- [d](d.md)\n").unwrap();
+    let targets = |start: Value, end: Value| -> Vec<String> {
+        let params = json!({"path": path, "range": {"start": start, "end": end}});
+        let result = dispatch("doc.links", params).unwrap();
+        let links = result["links"].as_array().unwrap();
+        links
+            .iter()
+            .map(|link| link["target"].as_str().unwrap().to_owned())
+            .collect()
+    };
+    let at = |line: u64, col: u64| json!({"line": line, "col": col});
+    // An empty range: the link at that place, or none.
+    assert_eq!(targets(at(1, 1), at(1, 1)), ["a.md"]);
+    assert_eq!(targets(at(1, 3), at(1, 3)), ["a.md"]);
+    assert_eq!(targets(at(1, 10), at(1, 10)), Vec::<String>::new());
+    assert_eq!(targets(at(4, 3), at(4, 3)), ["d.md"]);
+    // A longer one: every link it cuts into, and no neighbour it only touches.
+    assert_eq!(targets(at(1, 1), at(1, 11)), ["a.md"]);
+    assert_eq!(targets(at(1, 9), at(3, 4)), ["a.md", "b.md", "c.md"]);
+}
+
+#[test]
+fn links_with_a_range_reach_into_a_tables_cell_and_are_checked() {
+    let tmp = tempfile::tempdir().unwrap();
+    let path = tmp.path().join("table.md");
+    let text = "| a | b |\n|---|---|\n| [c](c.md) | [d](table.md) |\n\n[e](e.md)\n";
+    std::fs::write(&path, text).unwrap();
+    let range = json!({"start": {"line": 3, "col": 16}, "end": {"line": 3, "col": 17}});
+    let params = json!({"path": path, "range": range, "check": true});
+    let result = dispatch("doc.links", params).unwrap();
+    let links = result["links"].as_array().unwrap();
+    assert_eq!(links.len(), 1, "{result}");
+    assert_eq!(links[0]["target"], "table.md");
+    assert_eq!(links[0]["broken"], false);
+}
+
+#[test]
+fn links_with_a_range_are_those_of_a_results_document_too() {
+    let tmp = tempfile::tempdir().unwrap();
+    let path = tmp.path().join("lines.txt");
+    std::fs::write(&path, "one\ntwo\nthree\n").unwrap();
+    let mut session = Session::new();
+    session
+        .dispatch("search.filter_lines", json!({"path": path, "pattern": "t"}))
+        .unwrap();
+    let at = json!({"line": 2});
+    let params = json!({"range": {"start": at, "end": at}});
+    let result = session.dispatch("doc.links", params).unwrap();
+    let links = result["links"].as_array().unwrap();
+    assert_eq!(links.len(), 1, "{result}");
+    let target = links[0]["target"].as_str().unwrap();
+    assert!(target.ends_with("lines.txt:3:1"), "{target}");
+}
+
+#[test]
+fn links_with_a_range_that_ends_before_it_starts_is_invalid() {
+    let path = fixture("markdown/outline.md");
+    let range = json!({"start": {"line": 2}, "end": {"line": 1}});
+    let error = dispatch("doc.links", json!({"path": path, "range": range})).unwrap_err();
+    assert_eq!(error.kind(), "doc.invalid_range");
+}
+
+#[test]
+fn links_with_a_range_outside_the_text_is_invalid() {
+    let path = fixture("markdown/outline.md");
+    let range = json!({"start": {"line": 100_000}, "end": {"line": 100_000}});
+    let error = dispatch("doc.links", json!({"path": path, "range": range})).unwrap_err();
+    assert_eq!(error.kind(), "doc.invalid_range");
 }
 
 #[test]

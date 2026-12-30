@@ -186,13 +186,38 @@ fn marks_bind_a_typed_character() {
 
 #[test]
 fn unbound_keys_dispatch_nothing() {
-    // `v` (editor) waits for its command; there is no bare `z` (ctrl-z
-    // suspends, P11); a lone `esc` is only a prefix.
-    for keys in ["v", "z", "esc"] {
+    // There is no bare `z` (ctrl-z suspends, P11); a lone `esc` is only
+    // a prefix.
+    for keys in ["z", "esc"] {
         assert!(resolve(Context::Document, keys).is_empty(), "{keys}");
     }
-    for context in [Context::Toc, Context::Dir, Context::Results] {
-        assert!(resolve(context, "v").is_empty());
+}
+
+#[test]
+fn v_is_the_editor_but_in_the_cursor_mode() {
+    for context in [
+        Context::Document,
+        Context::Toc,
+        Context::Dir,
+        Context::Results,
+        Context::Select,
+    ] {
+        assert_eq!(resolve(context, "v"), ["user.open_editor"], "{context}");
+    }
+    assert_eq!(resolve(Context::Cursor, "v"), ["sel.start mode=char"]);
+}
+
+#[test]
+fn a_selection_has_y_and_esc_which_is_no_prefix_there() {
+    assert_eq!(resolve(Context::Select, "y"), ["sel.yank target=selection"]);
+    // `esc` clears and that is all: the key after it is itself.
+    assert_eq!(
+        less_layers().bindings(Context::Select).lookup(&ks("esc")),
+        Lookup::Command("sel.clear")
+    );
+    for (key, command) in [("f", "view.scroll unit=page"), ("n", "search.next")] {
+        let keys = format!("esc {key}");
+        assert_eq!(resolve(Context::Select, &keys), ["sel.clear", command]);
     }
 }
 

@@ -4,6 +4,13 @@ What a user notices in each version of pathlamp, newest first.
 
 ## 0.3.0 (not released)
 
+* **`&` with an empty line shows the whole file again, as in `less`.** It closed the prompt and left the filtered list.
+  Now it goes to the file, at the line you were on in the list, however many filters you had made on top of each other;
+  `left` goes back to the list. The entries of a list filtered twice now open the file too.
+* **`doc.links` takes a `range`** and lists the links there, as its documentation said it would.
+* **In the less profile `y` copies what you selected with the mouse.** It scrolled a line up and copied nothing. Now
+  `y` copies a selection and `esc` ends it, as in the vi profile. With a selection `esc` does only that: press it
+  again for `esc u`, `esc v` and the other `esc` keys. `v` opens the editor, as in `less`.
 * **A hit opens its file, whatever the file is called.** Enter in a list of results, and `pathlamp FILE:LINE`, failed
   or opened another file for names such as `c#/a.txt` or `My%20notes.md`. In a markdown link, `%23` and `%3A` are now
   a `#` and a `:` of the file's name, no longer the start of a heading or a line.

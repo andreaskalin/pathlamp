@@ -6,14 +6,17 @@
 # vi and emacs profiles. `t` (less: the next tag) goes to the definition
 # of the name at the cursor, also in the cursor mode, where the cursor
 # is exactly on a name: that mode has no till motion here (`f <char>`
-# and `h` do it), since `t` and `T` are less's tag keys. `v` (editor)
-# and `T` (the previous tag) are left unbound until the commands exist.
+# and `h` do it), since `t` and `T` are less's tag keys (`T`, less's
+# previous tag, lists the references). `v` opens the editor, as `E` of
+# the base layer does; in the cursor mode it is the selection.
 # `esc u` clears the search highlight, `esc v` enters the cursor mode,
 # `esc f` opens the file finder, `esc t` the heading finder, `esc /`
 # searches the project and `esc n` and `esc p` step to its next and
 # previous result (less's own `ESC-n` searches across files); they are
 # the only esc-prefixed sequences, and a lone `esc` does nothing in the
-# document.
+# document. With a selection (`select`, below) `y` copies it and `esc`
+# ends it, and that is all: the key after it is itself, and the
+# sequences are reached once there is no selection (`esc esc u`).
 # `&` asks for a pattern and shows only the lines that match it.
 # `tab` and `shift-tab` select a link on the screen; `enter` follows it,
 # and opens the entry in a list of results or a directory (`link`,
@@ -53,6 +56,7 @@ document = [
     ["&", "prompt.open kind=lines"],
     ["t", "sym.definition"],
     ["T", "sym.references"],
+    ["v", "user.open_editor"],
     ["S", "view.send"],
     ["m <char>", "mark.set name={char}"],
     ["' <char>", "mark.jump name={char}"],
@@ -70,6 +74,13 @@ document = [
     ["ctrl-l", "view.redraw"],
     ["M", "term.mouse toggle=true"],
     ["ctrl-z", "term.suspend"],
+]
+
+# A selection, as the mouse makes one; without one `y` is a line up, as
+# in less. The rest falls through to `document`.
+select = [
+    ["y", "sel.yank target=selection"],
+    ["esc", "sel.clear"],
 ]
 
 # There is something to follow: a link selected and on the screen, or an

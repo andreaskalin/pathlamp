@@ -700,7 +700,13 @@ something to follow: it follows the link you selected with `tab` or
 in a list of results or a directory; `j` and `e` still go a line down.
 `&` there asks for a pattern, a regular expression as after `/`,
 and shows only the lines that match it; from any profile that is
-`:prompt.open kind=lines`. In the emacs profile, `ctrl-n` and `ctrl-p` are aliases of the
+`:prompt.open kind=lines`. `&` there searches the list again, and `&`
+with an empty line gives the whole file back, at the line you are on;
+`left` returns to the list. With a selection, as you make one with the
+mouse, `y` copies it and `esc` ends it; without one `y` is a line up.
+With a selection `esc` only ends it; `esc u`, `esc v` and the others work
+once there is none. `v` opens the file in your editor, as `E` does in every
+profile; in the cursor mode it starts a selection. In the emacs profile, `ctrl-n` and `ctrl-p` are aliases of the
 vi motions, and `D` and `R` are the definition and the references.
 The full tables of the three profiles are in the [key sheet](keys.md).
 Inside the program, `f1` shows the same sheet for your profile.
