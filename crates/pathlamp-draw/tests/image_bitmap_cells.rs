@@ -10,7 +10,7 @@ mod png_pixels;
 #[path = "../../../test-support/png_writer.rs"]
 mod png_writer;
 
-use pathlamp_draw::{MAX_BITMAP_SIDE, image_bitmap};
+use pathlamp_draw::{MAX_BITMAP_SIDE, NotDrawn, image_bitmap};
 use png_pixels::Pixels;
 use png_writer::png;
 use proptest::prelude::*;
@@ -87,6 +87,17 @@ fn with_what_is_added_no_side_is_over_the_limit() {
             (0, right.1 - 1)
         };
         assert_ne!(bitmap.at(last.0, last.1), [0; 4], "{size:?}");
+    }
+}
+
+/// A cell is the least there is of a bitmap, so one over the longest side,
+/// wide or high, leaves no bitmap to make.
+#[test]
+fn a_cell_over_the_longest_side_is_too_large() {
+    let file = image(3, 3);
+    for cell in [(MAX_BITMAP_SIDE + 1, 20), (10, MAX_BITMAP_SIDE + 1)] {
+        let why = image_bitmap(&file, 1, WIDE, cell).map(|made| (made.width, made.height));
+        assert_eq!(why, Err(NotDrawn::TooLarge), "{cell:?}");
     }
 }
 
