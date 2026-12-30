@@ -82,6 +82,7 @@ fn a_reload_of_a_formatted_file_says_formatting_and_not_formatted() {
     gate.close();
     std::fs::write(&path, format!("{text}\n")).unwrap();
     ok(&mut view, "doc.reload", json!({}));
+    read_whole(&mut view);
     says_it(&mut view);
     release(&mut view, &gate);
     has_the_rows(&mut view);

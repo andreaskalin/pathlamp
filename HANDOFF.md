@@ -20,7 +20,7 @@ unmerged (windows-file-links waits for Andreas, P115).
 **Two sessions work here.** The other one has 0.4; its state is in
 `plan/markdown/milestone-6-diagrams-maths-images/notes.md` (its name may change: see `ListAgents`):
 the worktree `../pathlamp-wt/as-written`; mermaid-diagrams, picture-capability and picture-output are in
-`main`. There is no third session any more (12-29): questions, releases and security matters go to Andreas directly, here.
+`main`. A third session, "pathlamp orchestrator", guides Andreas through the demos (12-30): it reports findings by message and edits nothing. Else there is none (12-29): questions, releases and security matters go to Andreas directly, here.
 The report mathra issue 317 had no answer on 12-29; if one comes, draft a reply that Andreas reads first.
 Agreed: over both sessions **one full `ci` or one series of `red` checks at a time**, asked for by message (at
 a load of 107 timing tests fail); builds without debug information; the 0.4 session pushes nothing, `main`
@@ -51,8 +51,8 @@ The large file is merged, opening (81f87822) and reading again (9a98e753). The 0
   * A mutation test of pathlamp-term, stopped now, in `mutants`: `untracked/mutants-2026-12-27-term/run.sh`, 14 parts, `progress.txt`; make a file
     `stop` there before a `ci` or a series of `red`, wait for the part to end, and start it again after.
   * No report from an agent? See `git log` and `git status` in its worktree, and start a new one on the story file.
-* **In work:** the weekly stress run on `main` (from 12:36 UTC); then panic-text-is-plain.
-* **Ready to do, release 5:** panic-text-is-plain (term 6), typed-command-keeps-its-message, follow-moves-to-the-second-write, marks-in-the-record-view, long-line-formatted-in-less-memory, long-list-measured,
+* **In work:** the weekly stress run on `main` (from 12:36 UTC, `untracked/stress-2026-12-30.txt`, worktree `stress`), and panic-text-is-plain (term 6, `../pathlamp-wt/panic-text`, branch `term6-panic-text`): tests written, the mend being made; `red` and `ci` after the stress run.
+* **Ready to do, release 5:** hit-in-a-path-with-a-hash-sign (in work, `../pathlamp-wt/hash-paths`), less-profile-copies-a-mouse-selection, empty-filter-line-shows-the-whole-file, cursor-line-seen-on-an-empty-line, empty-entry-seen-in-a-selection, pane-list-names-its-columns, filtered-hits-open-their-files, typed-command-keeps-its-message, follow-moves-to-the-second-write, marks-in-the-record-view, highlights-stay-when-a-stream-grows, marks-of-a-wholly-changed-file, long-line-formatted-in-less-memory, long-list-measured,
   back-to-the-row-in-a-changed-file, lower-screen-keeps-cursor,
   heading-letter-over-reload, prompt-over-several-reloads, long-line-reload-cost,
   page-down-in-a-large-markdown, exchange-in-scrolled-markdown, switch-keeps-the-screen, prompt-over-a-record and filter-key-in-vi (last).
@@ -63,18 +63,14 @@ The large file is merged, opening (81f87822) and reading again (9a98e753). The 0
 * **For Andreas to try:** `untracked/demos-2026-12-26.md`, ten minutes; then `demos-pictures-2026-12-28.md` (kitty and zellij), `demos-arrows-2026-12-26.md` (asks about
   the light theme), and `demos-written-`, `demos-copy-`, `demos-search-colours-`, `demos-formulas-*`. He may delete his private repository `pathlamp-private-check`. When it suits: codegraph on
   Windows (question 15 of code 3's notes).
-* **Questions for Andreas:** may c642fa30 (term 6, socket-answers-escaped: a low fault that 0.2.2 has too; mended in `main` 12-30) be pushed before a release has the mend (the rule after P125)? Asked 12-29 and 12-30. **Until then push nothing that holds c642fa30.** Answered 12-29: the weekly stress run may run in the afternoon; `main` was pushed with P129 as it stands.
+* **Questions for Andreas:** may c642fa30 (term 6, socket-answers-escaped: a low fault that 0.2.2 has too; mended in `main` 12-30) be pushed before a release has the mend (the rule after P125)? Asked 12-29 and 12-30. **Until then push nothing that holds c642fa30.** Answered 12-29: the weekly stress run may run in the afternoon; `main` was pushed with P129 as it stands. Two on `S`, the send key, put to him by "pathlamp orchestrator" (12-30), build neither before he answers: shall typing in the list of panes match the title too (a program sets it, so a pane can call itself `claude`), and shall `V` with `S` on a wrapped line send the whole line, not the row (P48)?
 * **Waiting for Andreas ("later"):** release 5's record-view-scroll and the try in Ptyxis; all of
   release 4 (release-builds, release-pipeline, packages, user-guide-install); term 6's windows-file-links.
 
 ## Next
 
 1. The above, in that order.
-2. The daily opus review: only what had none before its merge (the parser's was
-   done 12-26: no regression, three stories): comrak-1 (the whole upgrade), align-older-losses,
-   file-named-dash, follow-hit-in-stdin, marks-after-reopen,
-   changed-line-with-new-number, search-matching-linear,
-   search-only-what-is-shown.
+2. The daily opus review: only what had none before its merge. Left: comrak-1 (the whole upgrade; the parser itself was done 12-26). The other seven were read on 12-30: three stories, and nothing wrong in their own code.
 3. The ready list, in its order.
 4. `cargo mutants` over release 2's and term 5's changed code: never run as a whole.
 5. Weekly stress: next due 2026-12-30, in the afternoon (Andreas, 12-29). Watch `format_large_job.rs`: it stalled once under load on 12-27, unexplained (each test has a real file watcher). And three that failed together once in the red check of d013d4b5

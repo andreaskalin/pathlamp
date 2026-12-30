@@ -129,6 +129,7 @@ fn the_turns_of_formatting_an_indented_file_of_24_mib_stay_within_the_budget() {
     let text = indented(24 * 1024 * 1024);
     within(BOUND, |turns| {
         let (mut view, _dir) = viewing("big.json", &text, &[never()]);
+        read_whole(&mut view);
         let result = turn(turns, &mut view, "view.format", json!({"enabled": true}));
         assert_eq!(result["reason"], json!("pending"), "{result}");
         let mut slowest = Duration::ZERO;
