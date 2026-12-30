@@ -219,6 +219,15 @@ fn number(text: &str) -> Option<usize> {
     text.parse().ok()
 }
 
+/// Whether `path` starts with a Windows drive, on any system.
+fn is_on_a_drive(path: &str) -> bool {
+    matches!(path.as_bytes(), [drive, b':', b'\\', ..] if drive.is_ascii_alphabetic())
+        || matches!(
+            Path::new(path).components().next(),
+            Some(Component::Prefix(_))
+        )
+}
+
 /// A file name that a `:line` may follow: not empty and not just a
 /// Windows drive letter (`C:12`).
 fn is_name(name: &str) -> bool {
@@ -299,9 +308,10 @@ fn canonical_lossy(sight: &Sight, path: &Path) -> PathBuf {
 }
 
 /// `path` and, if given, a position, as a link target that [`resolve`]
-/// reads back as the same: `%` and `#` are percent-encoded. A position is written `:<line>:<col>`; without one,
-/// the colon of a name that ends as a position does (`app:8080`) is
-/// encoded too.
+/// reads back as the same: `%` and `#` are percent-encoded. A position
+/// is written `:<line>:<col>`; without one, the colon of a name that
+/// ends as a position does (`app:8080`) is encoded too. A relative path
+/// that would read as a URL or a drive gets `./` before it.
 pub fn target_of(path: &str, pos: Option<LinePos>) -> String {
     let mut out = String::with_capacity(path.len());
     for c in path.chars() {
@@ -311,12 +321,15 @@ pub fn target_of(path: &str, pos: Option<LinePos>) -> String {
             c => out.push(c),
         }
     }
+    // A colon before the first separator ends what reads as a scheme,
+    // and a position puts one behind a name of letters (`http:3:1`).
+    let first = out.split(std::path::is_separator).next();
+    let letters = pos.is_some() && out.bytes().all(|b| b.is_ascii_alphabetic());
+    if (letters || first.is_some_and(|name| name.contains(':'))) && !is_on_a_drive(path) {
+        out.insert_str(0, "./");
+    }
     match pos {
-        Some(LinePos { line, col }) => {
-            // `C:12` names a drive, not line 12 of a file `C`.
-            let beside = if is_name(&out) { "" } else { "./" };
-            format!("{beside}{out}:{line}:{col}")
-        }
+        Some(LinePos { line, col }) => format!("{out}:{line}:{col}"),
         None => {
             if split_suffix(&out).2.is_some()
                 && let Some(colon) = out.rfind(':')
