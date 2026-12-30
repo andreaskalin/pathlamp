@@ -606,7 +606,8 @@ files within the project of the document, and fetches nothing from the network.
 The [configuration guide](configuration.md#images) has the size limits.
 
 A picture is a link: `tab` moves to it, and `enter` follows the link round it.
-With no link round it there is nothing to open, and `enter` changes nothing.
+With no link round it there is nothing to open: the status line says what the
+file is, as `green.png: image, 100 x 80`.
 When it has the focus, the left and right edge of the picture are highlighted. A picture is selected and copied
 as a whole: you get its markdown. The key `=` shows the file
 [as it is written](#markdown-as-it-is-written), with no pictures, and
