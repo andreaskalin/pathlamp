@@ -10,9 +10,11 @@ so that the agent never gets half a line because my window is narrow.
 * **Decided** (Andreas, 2026-12-30, P130; asked by the session that led the demos): "Ja, absolut! Om man har markerat hela raden ska det inte spela någon roll vad som är synligt."
 * **Settled:** a selection made by lines is sent as the whole lines of the source that its rows show, first and last included. The template's `path:line` is that of the first of them. One made by characters is sent as it is, also when it happens to cover a row.
 * `V` marks and moves by the row still (P48). Whether the marking shall show the whole line as well is not decided; the sent text is said on the status line as today.
-* In a joined paragraph a row holds parts of several source lines: all of them are sent whole. In a reflowed table and the record view: the source line of each row. To look at first: `V` over a frame, a spacer, a results list.
+* In a joined paragraph a row holds parts of several source lines: all of them are sent whole. In a reflowed table: the source line of each row. To look at first: `V` over a frame, a spacer, a results list.
 * **`y` too** (Andreas, 2026-12-30): `sel.yank target=selection` of a selection made by lines copies the same whole lines. `sel.get` says what is marked and also what is taken, or only one of them: a text for the contract is proposed first.
-* **A formatted view** (`view.format`: JSON, XML) keeps to its rows, for sending and copying: a file of one long line would else be sent whole for one row marked. A record view and a table: the source line of each row.
+* **A formatted view** (`view.format`: JSON, XML) keeps to its rows, for sending and copying: a file of one long line would else be sent whole for one row marked. The record view too: a row there is a field, and its whole value is taken (changed 2026-12-30, when it was seen built). A table: the source line of each row.
+* **A triple click** marks a line as `V` does, so it takes whole lines too; a double click and a drag are by characters.
+* **What a script sees:** `sel.get` says what is marked, as before, and in `taken` (`range`, `text`) what is copied and sent, when that is something else.
 * `user.send` and `prompt.open kind=panes` render the same template from the selection: the same text by every way, so a script sees it too. Texts for `docs/command-signatures.md` are proposed, not written, by the implementer.
 
 ## Acceptance criteria
