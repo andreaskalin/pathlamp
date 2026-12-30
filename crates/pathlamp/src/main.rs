@@ -2,6 +2,9 @@
 //! which runs commands in a transient core and exits, `pathlamp caps`
 //! `pathlamp render` and `pathlamp serve --headless`.
 
+// `eprintln!` writes what it is given raw: see `say`.
+#![deny(clippy::print_stderr)]
+
 use std::io::{self, IsTerminal, Write};
 use std::process::ExitCode;
 use std::time::Duration;
@@ -378,7 +381,7 @@ fn generate_file(kind: &str) -> ExitCode {
         generate::render(&command, kind)
     };
     let Some(text) = text else {
-        eprintln!("pathlamp: unknown --generate kind `{kind}`");
+        say("pathlamp", &format!("unknown --generate kind `{kind}`"));
         return ExitCode::from(USAGE_ERROR as u8);
     };
     exit_code(io::stdout().write_all(&text).map(|()| 0))
@@ -645,8 +648,7 @@ fn print_lines(path: &str, rendered: &render::Rendered) -> io::Result<()> {
     write_text(&mut io::stdout(), &text)?;
     if rendered.parse_failed {
         let said = format!("{path}: {}", pathlamp_tui::PARSE_FAILED);
-        // With stderr closed there is nobody to tell.
-        let _ = write_text(&mut io::stderr(), &error_line(&said));
+        say("pathlamp", &said);
     }
     Ok(())
 }
@@ -657,8 +659,7 @@ fn exit_code(result: io::Result<i32>) -> ExitCode {
     let code = match result {
         Err(error) if error.kind() == io::ErrorKind::BrokenPipe => 0,
         Err(error) => {
-            // A failing write here has nowhere left to report to.
-            let _ = write_text(&mut io::stderr(), &error_line(&error));
+            say("pathlamp", &error);
             1
         }
         Ok(code) => code,
@@ -666,18 +667,25 @@ fn exit_code(result: io::Result<i32>) -> ExitCode {
     ExitCode::from(u8::try_from(code).unwrap_or(1))
 }
 
-/// The one line said on stderr for `message`: an error that ends
-/// pathlamp, or a settings file left out.
-fn error_line(message: &impl std::fmt::Display) -> String {
-    raw_line(&format!("pathlamp: {message}").replace(['\n', '\r'], " "))
+/// Says `message` on stderr, as [`error_line`] writes it. Every message
+/// that holds an argument, a path or an error goes through here or is
+/// sanitised where it is written: `eprintln!` would write it raw.
+fn say(speaker: &str, message: &impl std::fmt::Display) {
+    // A failing write here has nowhere left to report to.
+    let _ = write_text(&mut io::stderr(), &error_line(speaker, message));
+}
+
+/// The one sanitised line for `message`, behind who says it (`pathlamp`,
+/// `pathlamp serve`).
+fn error_line(speaker: &str, message: &impl std::fmt::Display) -> String {
+    raw_line(&format!("{speaker}: {message}").replace(['\n', '\r'], " "))
 }
 
 /// Has `session` say on stderr which of a project's settings files are
 /// left out: for a session without a screen of its own.
 pub fn tell_left_out(session: &mut Session) {
     session.set_left_out_teller(|line| {
-        // With stderr closed there is nobody to tell.
-        let _ = write_text(&mut io::stderr(), &error_line(&line));
+        say("pathlamp", &line);
     });
 }
 
@@ -951,7 +959,7 @@ mod debug_hooks {
                 allow_mouse();
                 // The panic hook `enter` installs restores the terminal.
                 if let Err(error) = lifecycle::enter() {
-                    eprintln!("pathlamp: {error}");
+                    crate::say("pathlamp", &error);
                     return Some(ExitCode::FAILURE);
                 }
                 panic!("forced by --debug-panic");
@@ -977,7 +985,7 @@ mod debug_hooks {
         allow_mouse();
         pathlamp_markdown::panic_on(MARK);
         if let Err(error) = lifecycle::enter() {
-            eprintln!("pathlamp: {error}");
+            crate::say("pathlamp", &error);
             return ExitCode::FAILURE;
         }
         let parse = || pathlamp_markdown::parse("a.md", TextStore::from_bytes(MARK.as_bytes()));
@@ -1009,7 +1017,7 @@ mod debug_hooks {
         match held.and(left) {
             Ok(()) => ExitCode::SUCCESS,
             Err(error) => {
-                eprintln!("pathlamp: {error}");
+                crate::say("pathlamp", &error);
                 ExitCode::FAILURE
             }
         }
@@ -1028,11 +1036,13 @@ mod tests {
     #[test]
     fn an_error_line_is_one_sanitised_line_with_the_prefix() {
         let error = io::Error::other("cannot read a\u{1b}[31mb\nc");
-        let line = error_line(&error);
+        let line = error_line("pathlamp", &error);
         assert!(line.starts_with("pathlamp: cannot read a"), "{line:?}");
         assert!(line.ends_with('\n'));
         assert_eq!(line.matches('\n').count(), 1, "{line:?}");
         assert!(!line.contains('\u{1b}'), "{line:?}");
+        let served = error_line("pathlamp serve", &error);
+        assert!(served.starts_with("pathlamp serve: cannot "), "{served:?}");
     }
 
     /// The help of the top level and of every subcommand, rendered at
