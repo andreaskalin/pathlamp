@@ -8,7 +8,7 @@ What a user notices in each version of pathlamp, newest first.
   the raw lines got DEL, C1 controls, bidi controls and tag characters unescaped: those of a viewed file in the answers
   of `job.wait` and in events, and its own in the answers of `events.subscribe` and `events.unsubscribe`. `pathlamp ctl`
   was not affected. Now all of them are escaped.
-* **Messages about a session, a socket path or an unknown option value are safe to print.** A session name or a path
+* **Messages about a session or its socket are safe to print.** A session name or a path
   that holds control characters was written to standard error as it was, and could clear or colour your terminal.
 
 ## 0.2.2 (2026-12-28)
