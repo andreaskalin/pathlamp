@@ -119,6 +119,19 @@ fn assert_selected(
     range: &Range<usize>,
     what: &str,
 ) {
+    let copies = text[range.clone()].to_owned();
+    assert_copies(v, text, source, range, &copies, what);
+}
+
+/// [`assert_selected`], where `y` copies `copies`.
+fn assert_copies(
+    v: &mut Viewer,
+    text: &str,
+    source: &Range<usize>,
+    range: &Range<usize>,
+    copies: &str,
+    what: &str,
+) {
     let view = &mut v.view;
     let got = sel_range(view).map(|(start, end)| start..end);
     let of = |range: &Range<usize>| text[range.clone()].to_owned();
@@ -136,7 +149,11 @@ fn assert_selected(
     assert_eq!(files_on(view), ["green.png"], "{what}: {text:?}");
     // Which ends the selection.
     ok(view, "sel.yank", json!({"target": "selection"}));
-    assert_eq!(copied().last(), Some(&of(range)), "{what}: {text:?}");
+    assert_eq!(
+        copied().last().map(String::as_str),
+        Some(copies),
+        "{what}: {text:?}"
+    );
 }
 
 #[test]
@@ -243,7 +260,10 @@ fn a_double_and_a_triple_click_beside_it_select_it() {
             for count in [2, 3] {
                 clicks(&mut v, (col, row), count);
                 let what = format!("{count} clicks at ({col}, {row})");
-                assert_selected(&mut v, text, &source, &source, &what);
+                // Three clicks take the whole line, its end included.
+                let end = if count == 3 { "\n" } else { "" };
+                let copies = format!("{}{end}", &text[source.clone()]);
+                assert_copies(&mut v, text, &source, &source, &copies, &what);
                 ok(&mut v.view, "sel.clear", json!({}));
             }
         }

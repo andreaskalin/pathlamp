@@ -229,7 +229,14 @@ fn two_and_three_clicks_on_any_part_of_it_select_the_block() {
                 assert!(sel_range(&mut v.view).is_some(), "nothing: {what}");
                 assert_selected(&mut v, text, block.clone(), &what);
                 key(&mut v.view, "y");
-                assert_eq!(copied().last().unwrap(), &text[block.clone()], "{what}");
+                // Three clicks take whole lines, a quote's mark and the
+                // line end included.
+                let line = text[..block.start].rfind('\n').map_or(0, |end| end + 1);
+                let taken = match count {
+                    3 => line..block.end + 1,
+                    _ => block.clone(),
+                };
+                assert_eq!(copied().last().unwrap(), &text[taken], "{what}");
                 ok(&mut v.view, "sel.clear", json!({}));
             }
         }
