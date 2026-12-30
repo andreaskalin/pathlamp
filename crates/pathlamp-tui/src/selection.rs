@@ -42,6 +42,13 @@
 //!   source and contributes the empty range at the offset it stands
 //!   for, which the selection remembers for its ends: one by rows of
 //!   spacers alone is empty, and `sel.get` and `sel.yank` say so.
+//! * **What is taken** ([`taken`]), to copy or to send, is what is
+//!   marked, but for a selection made by lines: that takes the whole
+//!   lines of the source that its rows show, first and last included,
+//!   so that how wide the view is makes no difference (P130). In the
+//!   record view that is the record's source line, not its values. A
+//!   formatted view keeps to its rows, since its file may be one line.
+//!   What is painted is what is marked.
 //! * **A drawing is selected whole** ([`crate::drawings`]): a range that
 //!   has any of the source of a block shown as one has all of it, fences
 //!   included, and by lines the whole lines it is on. The ends stay where
@@ -310,6 +317,14 @@ impl Source {
         let index = self.line_index(offset.min(self.len()));
         self.line_text(index + 1)
             .expect("an index from line_index is a line")
+    }
+
+    /// The bytes of the lines that have a byte of `range`, which is not
+    /// empty, the last one's terminator included.
+    fn whole_lines(&self, range: &Range<usize>) -> Range<usize> {
+        let first = self.line_index(range.start);
+        let last = self.line_index(range.end - 1);
+        self.starts[first]..self.line_span(last).end
     }
 
     /// The bytes of the lines `range` is on, without the last one's
@@ -866,6 +881,15 @@ impl DocView {
         (!nothing).then_some(range)
     }
 
+    /// The whole lines a selection by lines takes for `marked`, what it
+    /// covers; `None` when what is marked is what is taken: by characters,
+    /// and in a formatted view.
+    fn lines_taken(&self, marked: &Range<usize>) -> Option<Range<usize>> {
+        let by_lines = self.selecting() == Some(Mode::Line) && self.options.format.is_none();
+        let source = self.text.as_ref().filter(|_| by_lines)?;
+        Some(source.whole_lines(marked))
+    }
+
     /// The source range between the ends of the selection: what `sel.set`
     /// makes the same selection of, whatever is shown as a drawing.
     pub(crate) fn selected_ends(&self) -> Option<Range<usize>> {
@@ -988,6 +1012,17 @@ struct Got {
     range: RangeOut,
     /// The source text of the range, sanitised as `doc.text` returns it.
     text: String,
+    /// What is copied and sent, when that is not `range` and `text`: the
+    /// whole source lines of a selection made by lines.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    taken: Option<TakenOut>,
+}
+
+#[derive(Serialize, JsonSchema)]
+struct TakenOut {
+    range: RangeOut,
+    /// The source text of the range, sanitised as `doc.text` returns it.
+    text: String,
 }
 
 fn range_out(source: &Source, range: &Range<usize>) -> RangeOut {
@@ -1075,6 +1110,29 @@ pub(crate) fn selection_text(
         });
     }
     Ok(lines.join("\n"))
+}
+
+/// What is taken of the selection, to copy it or to send it.
+pub(crate) struct Taken {
+    pub(crate) range: Range<usize>,
+    pub(crate) text: String,
+}
+
+/// What is taken of the selection that covers `marked`: the whole lines of
+/// one made by lines ([`DocView::lines_taken`]), else what is marked, with
+/// its text ([`selection_text`]).
+pub(crate) fn taken(
+    context: &mut Context<'_, ViewState>,
+    marked: &Range<usize>,
+) -> Result<Taken, Error> {
+    let (range, text) = match context.state_mut().area().lines_taken(marked) {
+        Some(lines) => {
+            let text = range_text(context, Shown::Area, &lines)?;
+            (lines, text)
+        }
+        None => (marked.clone(), selection_text(context, marked)?),
+    };
+    Ok(Taken { range, text })
 }
 
 /// Registers the `sel.*` commands of the keyboard selection.
@@ -1245,7 +1303,12 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              values' parts, one per line, as `sel.start` says. A selection \
              that has any of the source of a block shown as a drawing \
              (`view.draw`) has the block's whole source, fences included, \
-             and by lines the whole lines it is on. Error 1002 \
+             and by lines the whole lines it is on. `sel.yank` and \
+             `user.send` take what is selected, but of a selection by lines \
+             the whole source lines that its rows show (not in a formatted \
+             view, `view.format`): when that is more than `range` and \
+             `text`, or in the record view something else, it is at \
+             `taken` (`range`, `text`). Error 1002 \
              (sel.none) without a selection, or with one of that mark \
              alone.",
         ),
@@ -1255,7 +1318,16 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             let source = area.text.as_ref().expect("shown checked");
             let range = range_out(source, &selected);
             let text = selection_text(context, &selected)?;
-            Ok::<_, Error>(Got { range, text })
+            let whole = taken(context, &selected)?;
+            let other = whole.range != selected || whole.text != text;
+            let taken = other.then(|| {
+                let source = context.state_mut().area().text.as_ref();
+                TakenOut {
+                    range: range_out(source.expect("shown checked"), &whole.range),
+                    text: whole.text,
+                }
+            });
+            Ok::<_, Error>(Got { range, text, taken })
         },
     )?;
     registry.register_with_state(

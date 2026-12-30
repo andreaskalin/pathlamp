@@ -17,8 +17,7 @@ use serde_json::{Value, json};
 
 /// Four rows at 40 columns, the second line of [`TEXT`].
 const LONG: &str = "one two three four five six seven eight nine ten eleven twelve \
-thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty twentyone \
-twentytwo twentythree";
+thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty";
 
 fn text() -> String {
     format!("first\n{LONG}\nthird\nfourth\n")
@@ -67,6 +66,8 @@ fn y_on_any_row_of_a_wrapped_line_copies_the_whole_line_once() {
 #[test]
 fn y_on_several_rows_copies_whole_lines_and_none_twice() {
     let (mut view, _dir) = selecting(&text(), "doc.txt", 40, 20);
+    rows(&mut view, 5, 5);
+    assert_eq!(selected(&mut view).unwrap(), "third\n", "the long line has four rows");
     rows(&mut view, 1, 3);
     assert_eq!(yanked(&mut view), format!("{LONG}\n"));
     rows(&mut view, 3, 5);
