@@ -37,7 +37,9 @@ use schemars::JsonSchema;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use crate::window_tests::oracle::selection::{Shown, no_document, none, range_text, shown, taken_range};
+use crate::window_tests::oracle::selection::{
+    Shown, no_document, none, range_text, shown, taken_range,
+};
 use crate::window_tests::oracle::view::{DocView, ViewState};
 
 #[derive(Deserialize, JsonSchema, Clone, Copy, PartialEq)]

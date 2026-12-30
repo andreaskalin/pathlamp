@@ -67,7 +67,11 @@ fn y_on_any_row_of_a_wrapped_line_copies_the_whole_line_once() {
 fn y_on_several_rows_copies_whole_lines_and_none_twice() {
     let (mut view, _dir) = selecting(&text(), "doc.txt", 40, 20);
     rows(&mut view, 5, 5);
-    assert_eq!(selected(&mut view).unwrap(), "third\n", "the long line has four rows");
+    assert_eq!(
+        selected(&mut view).unwrap(),
+        "third\n",
+        "the long line has four rows"
+    );
     rows(&mut view, 1, 3);
     assert_eq!(yanked(&mut view), format!("{LONG}\n"));
     rows(&mut view, 3, 5);
@@ -84,7 +88,10 @@ fn where_nothing_wraps_what_is_copied_is_what_is_marked() {
     rows(&mut view, 1, 2);
     let marked = selected(&mut view).unwrap();
     assert_eq!(marked, format!("{LONG}\nthird\n"));
-    assert!(got(&mut view).get("taken").is_none(), "nothing else is taken");
+    assert!(
+        got(&mut view).get("taken").is_none(),
+        "nothing else is taken"
+    );
     assert_eq!(yanked(&mut view), marked);
 }
 
@@ -181,8 +188,16 @@ fn a_markdown_item_is_taken_with_its_marker_and_blocks_with_what_is_between() {
     ok(&mut view, "view.column", json!({ "enabled": false }));
     ok(&mut view, "view.cursor", json!({ "line": 3 }));
     ok(&mut view, "sel.start", json!({ "mode": "line" }));
-    ok(&mut view, "view.goto", json!({ "target": "row", "direction": "next" }));
-    ok(&mut view, "view.goto", json!({ "target": "row", "direction": "next" }));
+    ok(
+        &mut view,
+        "view.goto",
+        json!({ "target": "row", "direction": "next" }),
+    );
+    ok(
+        &mut view,
+        "view.goto",
+        json!({ "target": "row", "direction": "next" }),
+    );
     assert_eq!(yanked(&mut view), file[item..item + LONG.len() + 3]);
     ok(&mut view, "view.cursor", json!({ "line": 3 }));
     ok(&mut view, "sel.start", json!({ "mode": "line" }));
@@ -195,7 +210,10 @@ fn a_joined_paragraph_is_taken_with_every_source_line_its_row_shows() {
     let file = "alpha beta\ngamma delta\nepsilon\n";
     let (mut view, _dir) = selecting(file, "doc.md", 16, 20);
     rows(&mut view, 0, 0);
-    assert!(selected(&mut view).unwrap().contains('\n'), "a row of two lines");
+    assert!(
+        selected(&mut view).unwrap().contains('\n'),
+        "a row of two lines"
+    );
     assert_eq!(yanked(&mut view), "alpha beta\ngamma delta\n");
 }
 
