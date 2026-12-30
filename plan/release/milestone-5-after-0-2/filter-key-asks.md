@@ -12,7 +12,7 @@ so that I can filter a file without writing a command.
   the focused pane, and fails with the document focused.
 * **Settled by the orchestrator:** a kind of its own, `prompt.open kind=lines`, with `&` before its
   line; on accept `search.filter_lines` with `mode=regex`, also with a pane focused. An error keeps
-  the prompt open, as in `/`. An empty line closes it and changes nothing.
+  the prompt open, as in `/`. An empty line closes it and changes nothing. (Changed 2026-12-30 by empty-filter-line-shows-the-whole-file: as in less.)
 * The less profile has no key that opens an entry of the list it gives: less-follows-links.
 * `crates/pathlamp-keymap/tests/less.rs` has the wrong command in its table: a test that a key is
   bound does not say that the key works. Are there others, in any profile, that need a parameter
