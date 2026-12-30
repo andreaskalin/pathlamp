@@ -16,7 +16,10 @@
 //! while the feed runs. A change to a document the file watcher
 //! watches waits for its reload (held); one whose file the file
 //! watcher does not watch, or whose reload has not come within
-//! [`HOLD`], is reloaded by the drain itself.
+//! [`HOLD`], is reloaded by the drain itself. While a job reads the file
+//! (`crate::reading`) the change waits for as long as that takes, and its
+//! reload is where the job's document is taken in. When the file is not read
+//! after all, the change is published without a wait ([`note_unread`]).
 //!
 //! Shipped in the `user` namespace (`user::SHIPPED`): a declaration
 //! `[commands.changes]` replaces it.
@@ -338,8 +341,8 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              in place when it is already current. While watching, each \
              change is published as `user.changed` (`path`, `kind`, `line`: \
              1 for a file that is not open, the line its reload found for \
-             an open document, published after that `doc.reloaded`; none \
-             for `removed`). Files the project's ignore rules match make no \
+             an open document, published after that `doc.reloaded`, however \
+             long a job parses the file for it; none for `removed`). Files the project's ignore rules match make no \
              change. 1004 `changes.unwatchable` when the root cannot be \
              watched. A declaration `[commands.changes]` replaces this \
              command.",
@@ -582,4 +585,77 @@ fn limit(config: Option<&ConfigLoad>) -> usize {
         .and_then(|value| value.as_u64())
         .unwrap_or(pathlamp_config::DEFAULT_CHANGES_LIMIT);
     usize::try_from(limit.max(1)).unwrap_or(usize::MAX)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    struct Tree;
+
+    impl TreeWatch for Tree {
+        fn is_scanning(&self) -> bool {
+            false
+        }
+
+        fn unwatched(&self) -> Option<String> {
+            None
+        }
+    }
+
+    /// A feed that is watching, and a moment some time ago.
+    fn feed() -> (Changes, Instant) {
+        let changes = Changes {
+            running: Some(Running {
+                watcher: Box::new(Tree),
+                queue: Arc::default(),
+                active: Arc::default(),
+                wake: Arc::new(|| {}),
+            }),
+            ..Changes::default()
+        };
+        let long_ago = Instant::now() - Duration::from_millis(500);
+        (changes, long_ago)
+    }
+
+    const PATH: &str = "/a.md";
+
+    #[test]
+    fn every_change_from_before_the_read_is_in_the_reload() {
+        let (mut changes, arrived) = feed();
+        let read = arrived + Duration::from_millis(100);
+        changes.note_reload(PATH, Some(3), read);
+        for _ in 0..3 {
+            assert_eq!(changes.line_of(PATH, arrived), Some(Some(3)));
+        }
+        // It was told with those: a later one waits for its own.
+        let later = read + Duration::from_millis(1);
+        assert_eq!(changes.line_of(PATH, later), None);
+    }
+
+    #[test]
+    fn one_change_that_is_told_after_its_reload_is_in_it() {
+        let (mut changes, read) = feed();
+        changes.note_reload(PATH, Some(3), read);
+        let later = Instant::now();
+        assert_eq!(changes.line_of("/b.md", later), None);
+        assert_eq!(changes.line_of(PATH, later), Some(Some(3)));
+        assert_eq!(changes.line_of(PATH, later), None);
+        changes.note_reload(PATH, Some(3), read);
+        assert_eq!(changes.line_of(PATH, later + 2 * HOLD), None, "too late");
+    }
+
+    #[test]
+    fn a_file_that_is_not_read_again_keeps_the_line_that_was_not_told() {
+        let (mut changes, read) = feed();
+        changes.note_reload(PATH, Some(3), read);
+        let arrived = [(); 2].map(|()| Instant::now());
+        changes.note_unread(PATH);
+        for arrived in arrived {
+            assert_eq!(changes.line_of(PATH, arrived), Some(Some(3)));
+        }
+        let next = Instant::now();
+        changes.note_unread(PATH);
+        assert_eq!(changes.line_of(PATH, next), Some(None));
+    }
 }

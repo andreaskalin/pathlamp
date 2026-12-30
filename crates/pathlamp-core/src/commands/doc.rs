@@ -27,6 +27,7 @@ use super::changes::{Changes, note_unread};
 use super::fallback_root;
 use super::open::{Open, Resolution};
 use super::sym::{Asked, Data, asked};
+use crate::aside::drop_aside;
 use crate::config_files::ConfigLoad;
 use crate::data_outline::{
     DEFAULT_DEPTH, DataOutlines, Item, Outlined, Slugs, data_kind, items_of,
@@ -656,7 +657,8 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              job that fails or is cancelled leaves the text. On a socket \
              the connection waits for that job, as for `job.wait`, and the \
              answer is the info of the parsed document; a request in an \
-             array is answered at once. \
+             array is answered at once, and so is one for a file that is \
+             open and only read again. \
              Publishes `doc.opened` with the path.",
         ),
         {
@@ -702,7 +704,18 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              differs from the revision before, the shorter text's end when \
              one is a prefix of the other; absent when no line differs and \
              for standard input and a pipe), and publishes `doc.reloaded` with the \
-             path, the new revision, the stage and the line. A file that \
+             path, the new revision, the stage and the line. In a session \
+             with a change poster a text of more than 256 KiB that is not \
+             plain is parsed by a job, `doc.read`: the document that is open \
+             stays as it is until then, and the answer is its info with \
+             `complete` false and `job`, whose result is the answer above. A \
+             reload that comes while a job reads the file answers with that \
+             job, and the file is read once more when it has ended, whose \
+             result then has the next `job`; `job.cancel` drops that too. A \
+             job that fails or is cancelled leaves the document. On a socket \
+             the connection waits until no job reads the file, as for \
+             `job.wait`, and a job that ends without a document is its \
+             error; a request in an array is answered at once. A file that \
              cannot be read leaves the document as it was and reports the \
              error of `doc.open`; so does one that has become a named pipe, \
              a socket or a device, which is not opened. `-`, and a directory, results or help \
@@ -836,8 +849,9 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              `text`, and absent for any other. For standard input \
              (`-`) and a pipe also `complete`: false until the stream has \
              ended. For a large file that is still being parsed (see \
-             `doc.open`) `complete` is false and `job` is the job that does \
-             it; both are absent once that has ended.",
+             `doc.open`), or parsed again since it changed (see \
+             `doc.reload`), `complete` is false and `job` is the job that \
+             does it; both are absent once that has ended.",
         ),
         |context: &mut Context<'_, Open>, p: OptionalPath| {
             let open = context.state_mut();
@@ -983,6 +997,10 @@ fn replace(
         stage: stage.map(pathlamp_nav::Stage::name),
         line,
     };
+    if diagrams.is_some() {
+        // Of a large text: hundreds of thousands.
+        drop_aside((old_headings, new_headings));
+    }
     let mut data = json!({"path": info.info.path, "revision": info.info.revision});
     if let Some(stage) = info.stage {
         data["stage"] = json!(stage);
