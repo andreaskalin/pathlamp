@@ -13,7 +13,7 @@ so that the next `S` sends what I marked.
 * **If they cannot be had** (Andreas agreed to it): a click always leaves the selection as it is. The same in a terminal that never sent one, where it cannot be told apart.
 * The mode is asked for and given back by pathlamp-term with the others: at the end, on suspend, for an external program and after a panic. The two sequences must never reach the document as keys.
 * A drag, a double click and a triple click make a new selection, as today. A click on a link follows it, as today, unless it only brings the focus back.
-* **Not here:** what the wheel does to a selection, a question to Andreas.
+* **Not here:** the wheel, in wheel-leaves-a-selection.
 
 ## Acceptance criteria
 
