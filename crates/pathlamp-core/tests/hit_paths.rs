@@ -251,3 +251,37 @@ fn enter_in_the_list_of_a_name_that_is_several_files_opens_the_file() {
         hit(&mut session, &link, &project.path(&file), Some(3));
     }
 }
+
+// The list of several files on the command line: each as typed, and
+// absolute.
+#[test]
+fn enter_on_a_file_of_the_command_lines_list_opens_it() {
+    let (project, wanted) = hard_names();
+    project.write("files/heading.md", "# A\n\n## Part\n");
+    let mut session = Session::new();
+    let mut entries: Vec<(String, String)> = wanted
+        .iter()
+        .flat_map(|file| {
+            [(file.clone(), project.path(file)), {
+                let typed = format!("{file}:3");
+                let target = project.path(&typed);
+                (typed, target)
+            }]
+        })
+        .collect();
+    entries.push(("part".to_owned(), project.path("files/heading.md#part")));
+    session.open_list("results:args", &entries);
+    for file in &wanted {
+        let link = link_where(&mut session, |line| line == file);
+        hit(&mut session, &link, &project.path(file), Some(1));
+        let link = link_where(&mut session, |line| line == format!("{file}:3"));
+        hit(&mut session, &link, &project.path(file), Some(3));
+    }
+    let link = link_where(&mut session, |line| line == "part");
+    hit(
+        &mut session,
+        &link,
+        &project.path("files/heading.md"),
+        Some(3),
+    );
+}

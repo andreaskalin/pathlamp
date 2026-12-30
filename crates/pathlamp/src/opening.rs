@@ -186,6 +186,36 @@ mod tests {
     }
 
     #[test]
+    fn an_existing_file_is_that_file_with_or_without_its_line_whatever_it_is_called() {
+        let dir = tempfile::Builder::new()
+            .prefix("pathlamp-hard-")
+            .tempdir()
+            .unwrap();
+        // Beside them, what the names could be cut or decoded to.
+        for decoy in ["c", "a b.txt", "a", "a#b", "app"] {
+            std::fs::write(dir.path().join(decoy), "x\n").unwrap();
+        }
+        std::fs::create_dir(dir.path().join("c#")).unwrap();
+        let mut session = Session::new();
+        for name in ["c#/a.txt", "a%20b.txt", "a%23b", "app:8080", "#L3"] {
+            let path = dir.path().join(name);
+            std::fs::write(&path, "1\n2\n3\n").unwrap();
+            let path = path.to_str().unwrap();
+            for (suffix, target) in [
+                ("", None),
+                (":3", Some(Target::Line { line: 3, col: 1 })),
+                (":3:2", Some(Target::Line { line: 3, col: 2 })),
+            ] {
+                let arg = format!("{path}{suffix}");
+
+                let opening = request(&[&arg]).locate(&mut session).remove(0);
+
+                assert_eq!((opening.path.as_str(), opening.target), (path, target));
+            }
+        }
+    }
+
+    #[test]
     fn dash_is_not_split_at_a_line_suffix() {
         let mut session = Session::new();
         let opening = request(&["-"]).locate(&mut session).remove(0);
