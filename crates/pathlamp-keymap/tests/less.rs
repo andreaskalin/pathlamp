@@ -186,14 +186,67 @@ fn marks_bind_a_typed_character() {
 
 #[test]
 fn unbound_keys_dispatch_nothing() {
-    // `v` (editor) waits for its command; there is no bare `z` (ctrl-z
-    // suspends, P11); a lone `esc` is only a prefix.
-    for keys in ["v", "z", "esc"] {
+    // There is no bare `z` (ctrl-z suspends, P11); a lone `esc` is only
+    // a prefix.
+    for keys in ["z", "esc"] {
         assert!(resolve(Context::Document, keys).is_empty(), "{keys}");
     }
-    for context in [Context::Toc, Context::Dir, Context::Results] {
-        assert!(resolve(context, "v").is_empty());
+}
+
+#[test]
+fn v_is_the_editor_but_in_the_cursor_mode() {
+    for context in [
+        Context::Document,
+        Context::Toc,
+        Context::Dir,
+        Context::Results,
+        Context::Select,
+    ] {
+        assert_eq!(resolve(context, "v"), ["user.open_editor"], "{context}");
     }
+    assert_eq!(resolve(Context::Cursor, "v"), ["sel.start mode=char"]);
+}
+
+/// The sequences `esc` begins in the document.
+const ESC: [(&str, &str); 7] = [
+    ("u", "search.clear"),
+    ("v", "view.column enabled=true"),
+    ("/", "prompt.open kind=project"),
+    ("f", "prompt.open kind=files"),
+    ("t", "prompt.open kind=headings"),
+    ("n", "view.goto target=result direction=next"),
+    ("p", "view.goto target=result direction=prev"),
+];
+
+#[test]
+fn a_selection_has_y_and_esc_and_keeps_the_esc_sequences() {
+    assert_eq!(
+        resolve(Context::Select, "y"),
+        ["sel.yank target=selection"]
+    );
+    // `esc` clears at once, and what follows completes the sequence.
+    assert_eq!(resolve(Context::Select, "esc"), ["sel.clear"]);
+    for (key, command) in ESC {
+        let keys = format!("esc {key}");
+        assert_eq!(resolve(Context::Select, &keys), ["sel.clear", command]);
+    }
+    assert_eq!(
+        resolve(Context::Select, "esc j"),
+        ["sel.clear", "view.scroll unit=line"]
+    );
+}
+
+#[test]
+fn every_esc_sequence_of_the_document_is_one_of_a_selection() {
+    let under = |context| -> Vec<(String, String)> {
+        less_layers()
+            .effective(context)
+            .into_iter()
+            .filter(|e| e.notation().starts_with("esc "))
+            .map(|e| (e.notation(), e.command))
+            .collect()
+    };
+    assert_eq!(under(Context::Select), under(Context::Document));
 }
 
 #[test]

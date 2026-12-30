@@ -495,9 +495,8 @@ fn less_rows_are_tagged_profile_less_and_inherited_rows_base() {
     for keys in ["f1", "down", "pgdn", "q"] {
         assert_eq!(find(&bindings, keys).unwrap().1, "base", "{keys}");
     }
-    for keys in ["v", "z"] {
-        assert!(find(&bindings, keys).is_none(), "{keys}");
-    }
+    assert_eq!(find(&bindings, "v").unwrap().0, "user.open_editor");
+    assert!(find(&bindings, "z").is_none());
     assert!(
         bindings
             .iter()

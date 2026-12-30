@@ -386,6 +386,35 @@ mod tests {
     }
 
     #[test]
+    fn a_lone_esc_that_is_also_a_prefix_resolves_at_once_and_stays_one() {
+        let b = bindings(&[("esc", "clear"), ("esc u", "undo"), ("j", "down")]);
+        let mut r = Resolver::new();
+        assert_eq!(r.feed(&b, k("esc")), [resolved("clear", None, "esc")]);
+        assert_eq!(feed1(&mut r, &b, k("u")), resolved("undo", None, "esc u"));
+        // A key that does not continue it starts from nothing.
+        r.feed(&b, k("esc"));
+        assert_eq!(feed1(&mut r, &b, k("j")), resolved("down", None, "j"));
+        // So does another `esc`: nothing is left to cancel.
+        r.feed(&b, k("esc"));
+        assert_eq!(r.feed(&b, k("esc")), [resolved("clear", None, "esc")]);
+        // No timer is owed, and a timeout runs nothing again.
+        assert_eq!(r.timeout(), None);
+        assert!(r.is_empty());
+    }
+
+    #[test]
+    fn a_reset_drops_typed_keys_but_not_the_prefix_of_an_esc_that_has_run() {
+        let b = bindings(&[("esc", "clear"), ("esc u", "undo"), ("g g", "top")]);
+        let mut r = Resolver::new();
+        r.feed(&b, k("g"));
+        r.reset();
+        assert!(r.is_empty());
+        r.feed(&b, k("esc"));
+        r.reset();
+        assert_eq!(feed1(&mut r, &b, k("u")), resolved("undo", None, "esc u"));
+    }
+
+    #[test]
     fn sequence_without_bare_prefix_resolves_immediately() {
         let b = bindings(&[("g g", "view.top")]);
         let mut r = Resolver::new();
