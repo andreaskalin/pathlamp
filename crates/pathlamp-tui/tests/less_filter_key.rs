@@ -248,6 +248,21 @@ fn back_from_the_unfiltered_file_is_the_list_at_the_same_line() {
     assert_eq!(cursor_line(&mut view), 2);
 }
 
+/// An empty line of the file is an entry with no text, and a link all the
+/// same.
+#[test]
+fn an_empty_entry_leads_to_its_line_too() {
+    let (mut view, _tmp) = viewing();
+    let (file, _) = at(&mut view);
+    std::fs::write(&file, "one\n\ntwo\n\nthree\n").unwrap();
+    ok(&mut view, "doc.reload", json!({"path": file}));
+    filter(&mut view, "^ $");
+    key(&mut view, "j");
+    filter(&mut view, "");
+    assert_eq!(at(&mut view).0, file);
+    assert_eq!(cursor_line(&mut view), 4);
+}
+
 #[test]
 fn an_empty_line_takes_off_two_and_three_filters_at_once() {
     for patterns in [&["a", "b"][..], &["a", "b", "t a"]] {
