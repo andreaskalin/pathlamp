@@ -27,6 +27,18 @@ so that a viewed file cannot reach my terminal through pathlamp.
   beside `is_unsafe`; `wire::encode` and `pathlamp-rpc` both call it. `pathlamp-rpc` gets
   `pathlamp-text` as a dependency: the orchestrator changes the crate table with the story.
 
+* **Adjusted 2026-12-30 (orchestrator)**, after large-file-answers-a-script:
+  * `crates/pathlamp-rpc/src/opening.rs` writes answers too, with an escape of its own (`ascii`, of every
+    character that is not ASCII). It goes, and its answers go through the one function.
+  * **The name:** `pathlamp_text::escape_json(json: &str) -> String`, of a finished JSON text: each
+    `is_unsafe` character but a line feed or a tab between values becomes `\uXXXX`, one over U+FFFF a
+    surrogate pair, as `wire::encode` does it today; its tests move along.
+  * **The one place in `pathlamp-rpc`** is `write_line`, through which every line goes, so that a new
+    answer cannot forget it. What the loop has encoded already passes unchanged: escaping twice is escaping once
+    (a property).
+  * Requests that `pathlamp-rpc` sends to its own loop are no lines on the socket and stay as they are; the
+    lines a client (`client.rs`) sends too.
+
 ## Acceptance criteria
 
 - [ ] Over a real socket, a job whose result, and one whose error, holds DEL, U+009B,
