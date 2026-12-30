@@ -131,7 +131,7 @@ fn a_set_that_begins_inside_a_quote_in_the_record_view_takes_it_whole() {
     ok(&mut view, "view.record", json!({}));
     set(&mut view, 9, 11);
     assert_eq!(sel_range(&mut view), Some((8, 11)));
-    assert_eq!(selected(&mut view), Some("\"".to_owned() + "b"));
+    assert_eq!(selected(&mut view), Some(CSV[8..11].to_owned()));
 }
 
 /// Guards: an end at the edge of a written character, or in markup that is

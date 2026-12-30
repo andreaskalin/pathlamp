@@ -688,6 +688,27 @@ fn an_empty_row_of_a_markdown_table_has_its_mark() {
     );
 }
 
+/// Its text begins behind a `|`, a `,` or a quote, and the line does not.
+#[test]
+fn a_changed_first_row_is_marked_and_not_the_rule_above_it() {
+    let table = "| h | i |\n|---|---|\n| a | b |\n| c | d |\n";
+    let first = table.replace("| a |", "| x |");
+    assert_marks(
+        "tui-marks-first-markdown",
+        "t.md",
+        &[(table, &first, &[(3, '~')])],
+    );
+    let csv = "h,i\na,b\nc,d\n";
+    assert_marks(
+        "tui-marks-first-csv",
+        "t.csv",
+        &[
+            (csv, "h,i\n,b\nc,d\n", &[(3, '~')]),
+            (csv, "h,i\n\"x\",b\nc,d\n", &[(3, '~')]),
+        ],
+    );
+}
+
 #[test]
 fn a_row_of_empty_cells_wider_than_the_window_has_its_mark() {
     let header = vec!["name"; 30].join(",");
