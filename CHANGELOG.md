@@ -4,6 +4,9 @@ What a user notices in each version of pathlamp, newest first.
 
 ## 0.3.0 (not released)
 
+* **A hit opens its file, whatever the file is called.** Enter in a list of results, and `pathlamp FILE:LINE`, failed
+  or opened another file for names such as `c#/a.txt` or `My%20notes.md`. In a markdown link, `%23` is now a `#` of the
+  file's name.
 * **Lines read straight from the control socket are safe to print.** A program that reads the socket itself and prints
   the raw lines got DEL, C1 controls, bidi controls and tag characters unescaped: those of a viewed file in the answers
   of `job.wait` and in events, and its own in the answers of `events.subscribe` and `events.unsubscribe`. `pathlamp ctl`

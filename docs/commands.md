@@ -484,7 +484,7 @@ Resolves a link `target` written in the file `from` to a path. A relative target
 | Parameter | Required | Type | Default | Description |
 | --- | --- | --- | --- | --- |
 | `from` | yes | string | - | The file the target was written in. |
-| `target` | yes | string | - | A link target as written in the document, such as `architecture.md`, `file.md#usage`, `file.md#L10` or `file.rs:12:5`. Percent-escapes are decoded. |
+| `target` | yes | string | - | A link target as written in the document, such as `architecture.md`, `file.md#usage`, `file.md#L10` or `file.rs:12:5`. Percent-escapes are decoded, after that suffix is split off: `%23` is a `#` of the file's name. |
 
 Result: object {anchor, exists, outside_root, path, pos}
 
