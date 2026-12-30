@@ -52,7 +52,7 @@ The large file is merged, opening (81f87822) and reading again (9a98e753). The 0
     `stop` there before a `ci` or a series of `red`, wait for the part to end, and start it again after.
   * No report from an agent? See `git log` and `git status` in its worktree, and start a new one on the story file.
 * **In work:** four stories in one branch, `rel5-less-demo` (`../pathlamp-wt/less-demo`): panic-text-is-plain (term 6), hit-in-a-path-with-a-hash-sign, less-profile-copies-a-mouse-selection, empty-filter-line-shows-the-whole-file; built and reviewed, their 15 red checks and one full `ci` run from 16:40 UTC, then merge, tick, demos, a release build (ask "pathlamp orchestrator" first). send-takes-whole-lines is being built on top of it (`rel5-whole-lines`, in `../pathlamp-wt/hash-paths`).
-* **Ready to do, release 5:** click-ends-a-selection and wheel-leaves-a-selection (decided by Andreas), cursor-line-seen-on-an-empty-line, empty-entry-seen-in-a-selection, pane-list-names-its-columns, pane-list-matches-what-it-shows, filtered-hits-open-their-files, selection-in-the-help-is-copied, typed-command-keeps-its-message, follow-moves-to-the-second-write, marks-in-the-record-view, highlights-stay-when-a-stream-grows, marks-of-a-wholly-changed-file, long-line-formatted-in-less-memory, long-list-measured,
+* **Ready to do, release 5:** click-ends-a-selection and wheel-leaves-a-selection (decided by Andreas), cursor-line-seen-on-an-empty-line, empty-entry-seen-in-a-selection, pane-list-names-its-columns, pane-list-matches-what-it-shows, filtered-hits-open-their-files, selection-in-the-help-is-copied, footnote-in-deep-emphasis-is-shown, nul-is-no-white-space, typed-command-keeps-its-message, follow-moves-to-the-second-write, marks-in-the-record-view, highlights-stay-when-a-stream-grows, marks-of-a-wholly-changed-file, long-line-formatted-in-less-memory, long-list-measured,
   back-to-the-row-in-a-changed-file, lower-screen-keeps-cursor,
   heading-letter-over-reload, prompt-over-several-reloads, long-line-reload-cost,
   page-down-in-a-large-markdown, exchange-in-scrolled-markdown, switch-keeps-the-screen, prompt-over-a-record and filter-key-in-vi (last).
@@ -70,7 +70,7 @@ The large file is merged, opening (81f87822) and reading again (9a98e753). The 0
 ## Next
 
 1. The above, in that order.
-2. The daily opus review: only what had none before its merge. Left: comrak-1 (the whole upgrade; the parser itself was done 12-26). The other seven were read on 12-30: three stories, and nothing wrong in their own code.
+2. The daily opus review: only what had none before its merge. Nothing is left: comrak-1, the last, was read on 12-30 (two old faults, both filed).
 3. The ready list, in its order.
 4. `cargo mutants` over release 2's and term 5's changed code: never run as a whole.
 5. Weekly stress: next due 2027-01-06, in the afternoon (Andreas, 12-29). On 12-30 four hours gave 3 of 10 rounds beside two builders; 3 failures, all of tests that did not wait for a large file, mended. Watch `format_large_job.rs`: it stalled once under load on 12-27, unexplained (each test has a real file watcher). And three that failed together once in the red check of d013d4b5
