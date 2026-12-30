@@ -94,7 +94,7 @@ fn answer(
         }
         Err(error) => json!({"jsonrpc": "2.0", "id": id, "error": error}),
     };
-    Some(ascii(&answer))
+    Some(answer.to_string())
 }
 
 /// The job that parses the file `info` is of, while it runs.
@@ -103,22 +103,4 @@ fn reading_job(info: &Value) -> Option<String> {
         return None;
     }
     info.get("job")?.as_str().map(str::to_owned)
-}
-
-/// `value` as one line of JSON that is safe to write to a terminal: every
-/// character that is not printable ASCII is escaped, which only strings
-/// have. The core's `encode` leaves the harmless ones as they are; this
-/// crate does not know which they are.
-fn ascii(value: &Value) -> String {
-    let mut line = String::new();
-    for c in value.to_string().chars() {
-        if matches!(c, ' '..='~') {
-            line.push(c);
-            continue;
-        }
-        for unit in c.encode_utf16(&mut [0; 2]) {
-            line.push_str(&format!("\\u{unit:04x}"));
-        }
-    }
-    line
 }

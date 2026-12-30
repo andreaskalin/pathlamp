@@ -18,7 +18,7 @@ about terminals and platforms go here.
 ## Stories
 
 * [ ] [A link on the disk does not lead a listing to somebody's server](milestone-6-after-0-2/no-contact-through-links.md) — 3 pts (found 2026-12-25; security; split roles)
-* [ ] [Every line on the socket is escaped](milestone-6-after-0-2/socket-answers-escaped.md) — 2 pts (found 2026-12-29; security, low; in 0.3; split roles)
+* [x] [Every line on the socket is escaped](milestone-6-after-0-2/socket-answers-escaped.md) — 2 pts (found 2026-12-29; security, low; in 0.3; split roles)
 * [ ] [A session's name cannot move the terminal in a message](milestone-6-after-0-2/session-name-in-messages.md) — 1 pt (found 2026-12-30 by the review of socket-answers-escaped; security, low; split roles)
 * [ ] [Links to files work in Windows Terminal](milestone-6-after-0-2/windows-file-links.md) — 2 pts (found 2026-12-25 by the review of the Windows viewer; after 0.2.0, P115; after windows-open-runs-nothing; split roles)
 * [ ] [A program ended on Windows takes what it started with it](milestone-6-after-0-2/windows-ends-the-whole-tree.md) — 3 pts (found 2026-12-25 by windows-programs-found; split roles)

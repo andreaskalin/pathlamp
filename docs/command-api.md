@@ -123,8 +123,9 @@ The dispatcher's own kinds:
 Unknown parameters are an error, never silently ignored, so a typo
 such as `cuont=3` fails loudly.
 
-JSON the core writes (results, responses, errors) escapes DEL, the C1
-controls and the bidi controls as `\uXXXX`, in addition to what JSON
+All JSON pathlamp writes (results, responses, errors, and every line
+on the socket, events too) escapes DEL, the C1 controls, the bidi
+controls and the tag characters as `\uXXXX`, in addition to what JSON
 already escapes, so no output can move a terminal. A `--raw` string is
 sanitised.
 

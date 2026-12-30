@@ -11,12 +11,14 @@
 //! nothing.
 
 mod cut;
+mod json;
 mod names;
 mod sanitise;
 mod store;
 mod width;
 
 pub use cut::cut_middle;
+pub use json::escape_json;
 pub use names::{Place, Sought, places_alone};
 pub use sanitise::{
     PASTE_LIMIT, PasteLine, Piece, is_unsafe, is_unsafe_in_url, paste_line, pieces, sanitise,

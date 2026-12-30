@@ -27,16 +27,28 @@ so that a viewed file cannot reach my terminal through pathlamp.
   beside `is_unsafe`; `wire::encode` and `pathlamp-rpc` both call it. `pathlamp-rpc` gets
   `pathlamp-text` as a dependency: the orchestrator changes the crate table with the story.
 
+* **Adjusted 2026-12-30 (orchestrator)**, after large-file-answers-a-script:
+  * `crates/pathlamp-rpc/src/opening.rs` writes answers too, with an escape of its own (`ascii`, of every
+    character that is not ASCII). It goes, and its answers go through the one function.
+  * **The name:** `pathlamp_text::escape_json(json: &str) -> String`, of a finished JSON text: each
+    `is_unsafe` character but a line feed or a tab between values becomes `\uXXXX`, one over U+FFFF a
+    surrogate pair, as `wire::encode` does it today; its tests move along.
+  * **The one place in `pathlamp-rpc`** is the server's writer (`Writer::send`, over the `write_line` that the client shares), through which every line goes, so that a new
+    answer cannot forget it. What the loop has encoded already passes unchanged: escaping twice is escaping once
+    (a property).
+  * Requests that `pathlamp-rpc` sends to its own loop are no lines on the socket and stay as they are; the
+    lines a client (`client.rs`) sends too.
+
 ## Acceptance criteria
 
-- [ ] Over a real socket, a job whose result, and one whose error, holds DEL, U+009B,
+- [x] Over a real socket, a job whose result, and one whose error, holds DEL, U+009B,
       U+202E and U+E0041: the line of `job.wait` has none of them raw, and parses to the
       same value.
-- [ ] The same for an event's data, and for a subscribe answer that repeats the `id`.
-- [ ] Property: for any JSON value, the escaped text has no `is_unsafe` character and
+- [x] The same for an event's data, and for a subscribe answer that repeats the `id`.
+- [x] Property: for any JSON value, the escaped text has no `is_unsafe` character and
       parses to the same value.
-- [ ] No line is written to the socket that has not gone through the one function.
-- [ ] `CHANGELOG.md` names it.
+- [x] No line is written to the socket that has not gone through the one function.
+- [x] `CHANGELOG.md` names it.
 
 ## Execution notes
 
@@ -44,3 +56,5 @@ so that a viewed file cannot reach my terminal through pathlamp.
   sanitising).
 * **Points:** 2. **Model:** sonnet (both).
 * After what release 5 has in work in `wait.rs` and `lib.rs` is merged.
+
+**Verified 2026-12-30:** both red commits proven; opus review: no path found by which a viewed file reaches the socket or standard output raw, three wordings mended, one older fault filed as session-name-in-messages; full `ci` green at 326dc1ac, only wording after it.
