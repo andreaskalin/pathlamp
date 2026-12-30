@@ -1485,13 +1485,6 @@ fn measured_apart(text: &str) -> impl Iterator<Item = &str> {
 /// bar on top and the status line at the bottom.
 const CHROME_ROWS: usize = 2;
 
-/// `path` as the viewer writes it in a line of its own: relative to the
-/// project root `root` when it is below it.
-pub(crate) fn shown_path(root: Option<&std::path::Path>, path: &std::path::Path) -> String {
-    let relative = root.and_then(|root| paths::below(path, root));
-    relative.unwrap_or(path).to_string_lossy().into_owned()
-}
-
 /// The view of the client attached to the session.
 pub struct ViewState {
     /// The attached client's size; `None` while no client is attached.
@@ -1775,7 +1768,12 @@ impl ViewState {
         let shown = self.dir();
         let block = &shown.layout.lines.get(shown.cursor)?.block;
         let path = shown.entries.get(block)?.path.as_deref()?;
-        Some(shown_path(self.project_root.as_deref(), path))
+        let relative = self
+            .project_root
+            .as_deref()
+            .and_then(|root| paths::below(path, root))
+            .unwrap_or(path);
+        Some(relative.to_string_lossy().into_owned())
     }
 
     /// The document area's view, whatever is current.

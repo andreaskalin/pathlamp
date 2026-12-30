@@ -273,19 +273,20 @@ pub(crate) fn follow_from_here(
 
 /// Says in the message line what the image file is that `followed`, a result of
 /// `nav.follow`, names: `green.png: image, 100 x 80`, without the size where
-/// the header of the file gives none. The path is relative to the project root,
-/// as that of an entry of the directory pane.
+/// the header of the file gives none. The name is without its directories, so
+/// that a long path does not push the size off the line.
 fn tell_image(context: &mut Context<'_, ViewState>, followed: &Value) {
-    let root = context.dispatch("fs.root", json!({})).ok();
-    let root = root.as_ref().and_then(|answer| answer["root"].as_str());
-    let path = followed["path"].as_str().unwrap_or_default();
-    let path = crate::view::shown_path(root.map(Path::new), Path::new(path));
+    let path = Path::new(followed["path"].as_str().unwrap_or_default());
+    let name = path
+        .file_name()
+        .unwrap_or(path.as_os_str())
+        .to_string_lossy();
     let size = followed["width"]
         .as_u64()
         .zip(followed["height"].as_u64())
         .map(|(width, height)| format!(", {width} x {height}"))
         .unwrap_or_default();
-    let message = format!("{path}: image{size}");
+    let message = format!("{name}: image{size}");
     context.state_mut().set_message(Some(message));
 }
 
@@ -315,6 +316,8 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              of `nav.follow`; an external URL is then copied, handed to \
              the reader's program or asked about, as the option \
              `nav.external_open` says, and the message line tells which. \
+             An image file is not opened: the message line says its name \
+             and its size in pixels. \
              With no link focused in a directory \
              document it calls `dir.enter` on the entry under the cursor \
              instead; in a results document it follows the first link on \

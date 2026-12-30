@@ -539,11 +539,19 @@ fn followed_unindexed(ran: &[Ran]) -> Option<String> {
     ))
 }
 
-/// Whether a key's last command followed a link to an external URL or to
-/// an image: the follow has set the message line then, and it stays.
+/// Whether a key's last command followed a link and told of it in the message
+/// line, which then stays: any follow of an external URL, and a follow of an
+/// image by the view (`view.follow`, or a hint typed), which `nav.follow`
+/// alone says nothing of.
 fn told_by_follow(ran: &[Ran]) -> bool {
-    matches!(ran.last(), Some((_, Ok(result)))
-        if result["kind"] == "external" || result["kind"] == "image")
+    let Some((command, Ok(result))) = ran.last() else {
+        return false;
+    };
+    let by_the_view = matches!(
+        command.split_whitespace().next(),
+        Some("view.follow" | "hints.type")
+    );
+    result["kind"] == "external" || (result["kind"] == "image" && by_the_view)
 }
 
 /// Whether a key's last command was `view.send`, which sees to the message

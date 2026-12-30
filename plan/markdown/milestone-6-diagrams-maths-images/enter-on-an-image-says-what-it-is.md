@@ -7,7 +7,7 @@ so that I know that the key was taken and what the file is.
 ## Refinement
 
 * Found 2026-12-30 while images-in-the-terminal was mended; older than that story. `nav.follow` answers `kind: "image"` with the path and the size in pixels, and the viewer shows nothing: `enter`, a hint and a click all seem dead.
-* The status line says it, as `green.png: image, 100 x 80`; without the size where the header does not give one. The path as the status line writes others, made safe for the terminal as they are.
+* The status line says it, as `green.png: image, 100 x 80`; without the size where the header does not give one. The file's name alone, so that a long path does not push the size off the line (the review, 2026-12-30).
 * No program is started for the file: that is a choice for Andreas, as for an external link (P44), and not part of this story.
 
 ## Acceptance criteria

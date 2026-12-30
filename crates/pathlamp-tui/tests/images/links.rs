@@ -14,13 +14,9 @@ use crate::image_common::*;
 
 const SCREEN: (u16, u16) = (60, 24);
 
-/// 10 by 4 cells, in a directory that is its project, so that the status line
-/// names it without the directory's own name.
-fn green() -> [(&'static str, Vec<u8>); 2] {
-    [
-        ("green.png", image("green.png", (100, 80))),
-        (".git/HEAD", Vec::new()),
-    ]
+/// 10 by 4 cells.
+fn green() -> [(&'static str, Vec<u8>); 1] {
+    [("green.png", image("green.png", (100, 80)))]
 }
 
 /// Each with the link round it, whose file it leads to.

@@ -977,8 +977,8 @@ there; the view stays on its place.
 
 A picture is a link as its text is: `Tab`, the link hints and a click follow the
 link round the image. If there is none they lead to the image file, which is not
-opened: the viewer stays where it is and its status line says the path and the
-size in pixels, as `green.png: image, 100 x 80`, and a script is told both
+opened: the viewer stays where it is and its status line says the file's name and
+its size in pixels, as `green.png: image, 100 x 80`, and a script is told both
 (`nav.follow`). A link of ordinary text to an image file does the same. With the
 focus on it, the left and right edge of the picture are highlighted. It is selected
 and copied whole, as its source, and a search that leads into its alternative

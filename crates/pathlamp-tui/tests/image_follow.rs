@@ -18,12 +18,9 @@ const SCREEN: (u16, u16) = (80, 24);
 
 const SAID: &str = "green.png: image, 100 x 80";
 
-/// The image, 100 by 80 pixels, in a directory that is its project.
-fn files() -> [(&'static str, Vec<u8>); 2] {
-    [
-        ("green.png", image("green.png", (100, 80))),
-        (".git/HEAD", Vec::new()),
-    ]
+/// The image, 100 by 80 pixels.
+fn files() -> [(&'static str, Vec<u8>); 1] {
+    [("green.png", image("green.png", (100, 80)))]
 }
 
 fn plain(text: &str) -> Viewer {
@@ -122,10 +119,7 @@ fn an_image_within_a_link_still_follows_the_link() {
 
 #[test]
 fn without_a_size_in_its_header_only_the_file_is_said() {
-    let files = [
-        ("bad.png", b"\x89PNG\r\n\x1a\n".to_vec()),
-        (".git/HEAD", Vec::new()),
-    ];
+    let files = [("bad.png", b"\x89PNG\r\n\x1a\n".to_vec())];
     let mut v = as_text("[x](bad.png)\n", &files, SCREEN);
     entered(&mut v, "bad.png: image");
 }
@@ -193,7 +187,6 @@ fn a_key_bound_to_nav_follow_leaves_no_old_message() {
     let files = [
         ("green.png", image("green.png", (100, 80))),
         ("red.png", image("red.png", (100, 80))),
-        (".git/HEAD", Vec::new()),
     ];
     let mut v = as_text("[x](green.png)\n\n[y](red.png)\n", &files, SCREEN);
     let links = ok(&mut v.view, "doc.links", json!({}))["links"].clone();
