@@ -6,7 +6,7 @@ whole; it answers "status?".
 **Rules for this file.** Rewrite it at the end of every session, under 120 lines; never append.
 What a session did goes to `plan/journal.md`, one dated entry, newest first. Progress bars: `python3 plan/status.py`, never here.
 
-Updated 2026-12-30, 12:00 UTC. **pathlamp 0.2.2 is on crates.io** (tag `v0.2.2`, `f3203e12`), its notice GHSA-9rq2-mxqr-fxr7 is public;
+Updated 2026-12-30, 12:36 UTC. **pathlamp 0.2.2 is on crates.io** (tag `v0.2.2`, `f3203e12`), its notice GHSA-9rq2-mxqr-fxr7 is public;
 0.2.1 is only a tag; RustSec gets no notice. `main` is far ahead: the journal of 12-26 has what. The branch `file-links` is old and stays
 unmerged (windows-file-links waits for Andreas, P115).
 
@@ -15,7 +15,7 @@ unmerged (windows-file-links waits for Andreas, P115).
 * The branch `release-0.2.2` is the tag `v0.2.2`; its worktree is gone. `CHANGELOG.md` has 0.2.1 and 0.2.2.
 * Every probe and test gets a HOME and XDG folders of its own.
 
-**The security stories (term 6: no-contact-through-links, panic-text-is-plain; the two before them are merged) are this session's from 12-30**; the orchestrating session has ended. Last full `ci`: 2298b9ee, 12-30, 14,644 passed, whose code is `main` with session-name-in-messages merged (e2f73e688); not pushed (the question on c642fa30 below).
+**The security stories (term 6: no-contact-through-links, panic-text-is-plain; the two before them are merged) are this session's from 12-30**; the orchestrating session has ended. Last full `ci`: 9c2ae498, 12-30, 14,769 passed, whose code is `main` with record-of-empty-cells and the images merged (4f29ee906); not pushed (the question on c642fa30 below).
 
 **Two sessions work here.** The other one has 0.4; its state is in
 `plan/markdown/milestone-6-diagrams-maths-images/notes.md` (its name may change: see `ListAgents`):
@@ -51,8 +51,7 @@ The large file is merged, opening (81f87822) and reading again (9a98e753). The 0
   * A mutation test of pathlamp-term, stopped now, in `mutants`: `untracked/mutants-2026-12-27-term/run.sh`, 14 parts, `progress.txt`; make a file
     `stop` there before a `ci` or a series of `red`, wait for the part to end, and start it again after.
   * No report from an agent? See `git log` and `git status` in its worktree, and start a new one on the story file.
-* **In work: record-of-empty-cells** (release 5), in `../pathlamp-wt/empty-cells` (branch `rel5-empty-cells`): built, reviewed and mended (the review's one finding: a key was slow in a file of empty rows). Its red commits are proven. Left: one full `ci` after the
-  stress run of 0.4 (the last one failed only on a test at fault, mended in 1f942f78), then the merge, the ticks and the demo. The walks of the review: `untracked/tools/orchestrator/probes/empty-cells`.
+* **In work:** the weekly stress run on `main` (from 12:36 UTC); then panic-text-is-plain.
 * **Ready to do, release 5:** panic-text-is-plain (term 6), typed-command-keeps-its-message, follow-moves-to-the-second-write, marks-in-the-record-view, long-line-formatted-in-less-memory, long-list-measured,
   back-to-the-row-in-a-changed-file, lower-screen-keeps-cursor,
   heading-letter-over-reload, prompt-over-several-reloads, long-line-reload-cost,

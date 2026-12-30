@@ -60,7 +60,7 @@ published moves on in the same way.
 * [x] [The further rows of a wrapped table row are the lines they show](milestone-5-after-0-2/further-rows-of-a-record.md) — 5 pts (found 2026-12-26 by the review of csv-breaks-and-quotes; older; split roles)
 * [x] [A change mark in a long record is on the row that changed](milestone-5-after-0-2/record-leftovers.md) — 1 pts (found 2026-12-27 by further-rows-of-a-record; older; split roles)
 * [x] [A formatting job that failed is never started again by itself](milestone-5-after-0-2/failed-formatting-started-again.md) — 1 pts (found by two agents' runs 2026-12-29: a race that starts a failed job again)
-* [ ] [A record whose cells are all empty is on its own line](milestone-5-after-0-2/record-of-empty-cells.md) — 2 pts (found by the implementer of record-leftovers 2026-12-29: an all-empty record counts as the line before)
+* [x] [A record whose cells are all empty is on its own line](milestone-5-after-0-2/record-of-empty-cells.md) — 2 pts (found by the implementer of record-leftovers 2026-12-29: an all-empty record counts as the line before)
 * [ ] [The record view marks a changed field](milestone-5-after-0-2/marks-in-the-record-view.md) — 2 pts (found by the test writer of record-of-empty-cells 2026-12-30)
 * [x] [A row copied by `V` ends with both quotes of its last pair](milestone-5-after-0-2/copy-ends-with-the-whole-pair.md) — 1 pts (found 2026-12-26 by further-rows-of-a-record; split roles)
 * [x] [A table is measured without being laid out](milestone-5-after-0-2/table-measured-without-layout.md) — 5 pts (large-tables-open, 1 of 5; after csv-breaks-and-quotes; split roles)
