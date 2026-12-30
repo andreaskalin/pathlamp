@@ -27,8 +27,10 @@
 
 use pathlamp_core::command::{Context, Error};
 use pathlamp_core::{
-    filter_fault, is_put_back, repeat_search, search_number, type_search, typed_fault,
+    check_untyped, filter_fault, is_put_back, repeat_search, search_number, type_search,
+    typed_fault,
 };
+use pathlamp_nav::split_position;
 use pathlamp_platform::paths;
 use serde_json::{Value, json};
 
@@ -238,9 +240,8 @@ const FILTERED: &str = "results:filter_lines:";
 
 /// Enter on an empty line of the prompt for the lines that match: on a
 /// list that it made, goes to what was filtered, at the line of the
-/// cursor's entry (`nav.follow`), however many filters lie on top of each
-/// other. With no entry there, or one whose line is gone, to its start
-/// (`nav.goto`). Any other document stays as it is.
+/// cursor's entry, however many filters lie on top of each other. Any
+/// other document stays as it is.
 fn unfilter(ctx: &mut Context<'_, PromptState>) -> Result<(), Error> {
     let view = ctx.other_state::<ViewState>();
     let beside_dir = view.is_some_and(|view| {
@@ -256,6 +257,8 @@ fn unfilter(ctx: &mut Context<'_, PromptState>) -> Result<(), Error> {
         return Ok(());
     }
     let file = path.trim_start_matches(FILTERED).to_owned();
+    // Nobody typed the path now: a pipe in the file's place is not read.
+    check_untyped(ctx.registry_mut(), &file)?;
     // An entry is a line of the list, and each has its link: asked for by
     // itself, as a list can be long.
     let line = ctx.dispatch("view.cursor", json!({}))?["line"].take();
@@ -264,9 +267,38 @@ fn unfilter(ctx: &mut Context<'_, PromptState>) -> Result<(), Error> {
     let links = ctx.dispatch("doc.links", json!({ "range": { "start": at, "end": at } }));
     let link = links
         .ok()
-        .and_then(|links| links["links"][0]["id"].as_str().map(str::to_owned));
-    if let Some(link) = link
-        && ctx.dispatch("nav.follow", json!({ "link": link })).is_ok()
+        .and_then(|mut links| links["links"].get_mut(0).map(Value::take));
+    let Some(link) = link else {
+        return go_to_filtered(ctx, &file, None);
+    };
+    // The entry's link goes there, but is refused for some files, and
+    // for an image's name answers without going anywhere.
+    if let Some(id) = link["id"].as_str() {
+        let followed = ctx.dispatch("nav.follow", json!({ "link": id }));
+        if followed.is_ok_and(|followed| followed["kind"] == "location") {
+            return Ok(());
+        }
+    }
+    go_to_filtered(ctx, &file, link["target"].as_str().and_then(line_of))
+}
+
+/// The line a link's `target` names.
+fn line_of(target: &str) -> Option<u64> {
+    let (_, position) = split_position(target);
+    position.split(':').nth(1)?.parse().ok()
+}
+
+/// Goes to `file` at `line`, and without a line when there is none or
+/// the file no longer has it.
+fn go_to_filtered(
+    ctx: &mut Context<'_, PromptState>,
+    file: &str,
+    line: Option<u64>,
+) -> Result<(), Error> {
+    if let Some(line) = line
+        && ctx
+            .dispatch("nav.goto", json!({ "path": file, "line": line }))
+            .is_ok()
     {
         return Ok(());
     }

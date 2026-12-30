@@ -465,8 +465,10 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              prompt open. An empty line on a list that \
              `search.filter_lines` made goes to what was filtered, under \
              all the filters, at the line of the entry at the cursor \
-             (`nav.follow`), or to its start with no entry there or one \
-             whose line is gone (`nav.goto`); on any other document it \
+             (`nav.follow`, or `nav.goto` where following it goes \
+             nowhere), or to its start with no entry there or one whose \
+             line is gone; a named pipe in the file's place is refused, \
+             with the prompt open. On any other document it \
              changes nothing. `find` and `filter` \
              work on the focused pane (error 1002, pane.no_focus, when \
              none has focus): `filter` calls `pane.filter` as the line \
