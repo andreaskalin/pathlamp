@@ -178,7 +178,7 @@ fn hinted(view: &mut EventLoop) -> Vec<(String, u64)> {
             let target = label["target"].as_str().unwrap();
             (
                 label["label"].as_str().unwrap().to_owned(),
-                target.rsplit_once(':').unwrap().1.parse().unwrap(),
+                target.rsplit(':').nth(1).unwrap().parse().unwrap(),
             )
         })
         .collect()
