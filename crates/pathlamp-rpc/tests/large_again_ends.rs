@@ -119,6 +119,55 @@ fn a_directory_in_the_place_of_the_file_is_an_error() {
     });
 }
 
+/// The text of the second job was read after the request, so a file that
+/// never stops changing keeps no script waiting.
+#[test]
+fn a_file_that_changes_during_every_job_is_answered_after_the_second() {
+    let (viewer, path, mut script) = parsed();
+    let change = |row: &str| {
+        let text = format!("{}{row}\n", csv());
+        viewer.project.file("big.csv", &text);
+        viewer.reader_runs("doc.reload", &path);
+        text.lines().count()
+    };
+    script.send(2, "doc.reload", json!({ "path": path }));
+    viewer.until_it_waits(&mut script);
+    let line = change("1,first");
+    viewer.gate.release(1);
+    viewer.gate.wait_arrived(3);
+    assert!(
+        !script.has_answer(),
+        "its text may be older than the request"
+    );
+    change("2,second");
+    viewer.gate.release(1);
+    // The third job is held.
+    viewer.gate.wait_arrived(4);
+    let reloaded = script.result(2);
+    assert_whole(&reloaded, "table", 4);
+    assert_eq!(reloaded["line"], line, "{reloaded}");
+    let info = script.call(3, "doc.info", json!({ "path": path }));
+    assert_eq!(info["revision"], 4, "{info}");
+    assert!(info["job"].is_string(), "{info}");
+}
+
+/// Its own text was read, whatever became of the file since.
+#[test]
+fn a_file_that_is_gone_after_the_second_job_is_no_error() {
+    let (viewer, path, mut script) = parsed();
+    script.send(2, "doc.reload", json!({ "path": path }));
+    viewer.until_it_waits(&mut script);
+    viewer.reader_runs("doc.reload", &path);
+    viewer.gate.release(1);
+    viewer.gate.wait_arrived(3);
+    viewer.reader_runs("doc.reload", &path);
+    std::fs::remove_file(&path).unwrap();
+    viewer.gate.release(1);
+    let reloaded = script.result(2);
+    assert_whole(&reloaded, "table", 4);
+    assert_eq!(reloaded.get("unread"), None, "{reloaded}");
+}
+
 /// The document that is open is whole.
 #[test]
 fn opening_and_going_to_a_file_that_is_read_again_is_answered_at_once() {
