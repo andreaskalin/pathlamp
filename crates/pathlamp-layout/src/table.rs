@@ -847,14 +847,13 @@ pub(crate) fn lay_out_record(b: &mut Builder<'_>, text: &str, block: &Block, row
     let widest = labels.iter().flatten().map(|l| l.width).max().unwrap_or(0);
     let label_width = label_width.max(widest);
     let value_width = b.width().saturating_sub(label_width + bar + 2).max(1);
+    // Where an empty value is: looked for once, however many there are.
+    let row_end = record_end(text, b.is_delimited(), block, row);
     for (c, label) in labels.iter_mut().enumerate() {
         let mut value = wrap_cell(b, text, id, cell(values, c), value_width);
         let (start, end) = match (cell(values, c).first(), cell(values, c).last()) {
             (Some(first), Some(last)) => (first.source.start.offset, last.source.end.offset),
-            _ => {
-                let at = record_end(text, b.is_delimited(), block, row);
-                (at, at)
-            }
+            _ => (row_end, row_end),
         };
         for k in 0..label.len().max(value.len()) {
             let mut line = Row::with_room(b.width_options(), 6);
