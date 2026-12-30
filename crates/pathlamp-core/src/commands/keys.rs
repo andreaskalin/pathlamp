@@ -600,11 +600,7 @@ fn follow_option(state: &mut KeysState, name: &str) {
 /// Keeps the bindings a pending sequence started with, so that a change
 /// of layers does not reach it.
 fn freeze_pending(state: &mut KeysState) {
-    // An `esc` that has run goes on by the bindings of the next key.
-    if !state.resolver.pending().is_empty()
-        && !state.resolver.has_run()
-        && state.in_flight.is_none()
-    {
+    if !state.resolver.pending().is_empty() && state.in_flight.is_none() {
         state.in_flight = Some(state.layers.bindings_in(&state.contexts.chain()));
     }
 }

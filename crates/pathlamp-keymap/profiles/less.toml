@@ -15,7 +15,8 @@
 # previous result (less's own `ESC-n` searches across files); they are
 # the only esc-prefixed sequences, and a lone `esc` does nothing in the
 # document. With a selection (`select`, below) `y` copies it and `esc`
-# ends it, at once, and the sequences are reached as without one.
+# ends it, and that is all: the key after it is itself, and the
+# sequences are reached once there is no selection (`esc esc u`).
 # `&` asks for a pattern and shows only the lines that match it.
 # `tab` and `shift-tab` select a link on the screen; `enter` follows it,
 # and opens the entry in a list of results or a directory (`link`,
@@ -76,18 +77,10 @@ document = [
 ]
 
 # A selection, as the mouse makes one; without one `y` is a line up, as
-# in less. The `esc` rows of `document` are here too: a binding of `esc`
-# alone would hide them. The rest falls through to `document`.
+# in less. The rest falls through to `document`.
 select = [
     ["y", "sel.yank target=selection"],
     ["esc", "sel.clear"],
-    ["esc u", "search.clear"],
-    ["esc v", "view.column enabled=true"],
-    ["esc /", "prompt.open kind=project"],
-    ["esc f", "prompt.open kind=files"],
-    ["esc t", "prompt.open kind=headings"],
-    ["esc n", "view.goto target=result direction=next"],
-    ["esc p", "view.goto target=result direction=prev"],
 ]
 
 # There is something to follow: a link selected and on the screen, or an

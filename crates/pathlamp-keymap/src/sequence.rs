@@ -167,11 +167,7 @@ pub enum Outcome {
 /// bindings say, since it was started where digits are counts. Digits
 /// after a sequence key are ordinary keys. `esc` with anything pending
 /// cancels it; otherwise it is looked
-/// up like any key. A lone `esc` that is both a binding and a prefix
-/// waits for no timeout: it is typed by hand before the key that follows
-/// it, so the binding resolves at once and `esc` stays the start of a
-/// sequence. A key that does not continue it, another `esc` too, starts
-/// from nothing. A key that neither completes nor continues a
+/// up like any key. A key that neither completes nor continues a
 /// sequence resets everything, count included, and is not re-fed,
 /// except after a `Both` pending (see [`feed`](Resolver::feed)).
 #[derive(Debug, Clone)]
@@ -180,8 +176,6 @@ pub struct Resolver {
     count: Option<u32>,
     keys: Vec<Key>,
     fallback: Option<String>,
-    /// The pending `esc` has resolved already, and only begins.
-    ran: bool,
 }
 
 impl Default for Resolver {
@@ -202,25 +196,14 @@ impl Resolver {
             count: None,
             keys: Vec::new(),
             fallback: None,
-            ran: false,
         }
     }
 
     /// Drops any pending count and keys. The caller does this whenever
     /// the active context changes, so a half-typed sequence from one
     /// pane cannot complete in another.
-    ///
-    /// An `esc` that has run already stays a prefix: nothing of it waits
-    /// to run, and its command is often what changes the context.
     pub fn reset(&mut self) {
-        if !self.ran {
-            self.clear();
-        }
-    }
-
-    /// Whether what is pending is an `esc` whose binding has run already.
-    pub fn has_run(&self) -> bool {
-        self.ran
+        self.clear();
     }
 
     /// How long the event loop waits when [`Outcome::Pending`] asks for it.
@@ -250,15 +233,6 @@ impl Resolver {
                 let mut out = vec![Outcome::Resolved(self.take(command))];
                 out.extend(self.feed(bindings, key));
                 return out;
-            }
-        }
-        if self.ran {
-            self.ran = false;
-            self.keys.push(key);
-            let continues = !esc && bindings.lookup(&self.keys) != Lookup::Unbound;
-            self.keys.pop();
-            if !continues {
-                self.clear();
             }
         }
         vec![self.feed_one(bindings, key, esc)]
@@ -291,15 +265,6 @@ impl Resolver {
             Lookup::Command(command) => {
                 let command = command.to_string();
                 Outcome::Resolved(self.take(command))
-            }
-            Lookup::Both(command) if esc && self.keys.len() == 1 => {
-                let command = substitute_char(command.to_string(), None);
-                self.ran = true;
-                Outcome::Resolved(Resolution {
-                    command,
-                    count: self.count.take(),
-                    keys: self.keys.clone(),
-                })
             }
             Lookup::Both(command) => {
                 self.fallback = Some(command.to_string());
@@ -358,7 +323,6 @@ impl Resolver {
         self.count = None;
         self.keys.clear();
         self.fallback = None;
-        self.ran = false;
     }
 
     fn take(&mut self, command: String) -> Resolution {
@@ -419,35 +383,6 @@ mod tests {
         let mut out = r.feed(b, key);
         assert_eq!(out.len(), 1, "expected one outcome: {out:?}");
         out.remove(0)
-    }
-
-    #[test]
-    fn a_lone_esc_that_is_also_a_prefix_resolves_at_once_and_stays_one() {
-        let b = bindings(&[("esc", "clear"), ("esc u", "undo"), ("j", "down")]);
-        let mut r = Resolver::new();
-        assert_eq!(r.feed(&b, k("esc")), [resolved("clear", None, "esc")]);
-        assert_eq!(feed1(&mut r, &b, k("u")), resolved("undo", None, "esc u"));
-        // A key that does not continue it starts from nothing.
-        r.feed(&b, k("esc"));
-        assert_eq!(feed1(&mut r, &b, k("j")), resolved("down", None, "j"));
-        // So does another `esc`: nothing is left to cancel.
-        r.feed(&b, k("esc"));
-        assert_eq!(r.feed(&b, k("esc")), [resolved("clear", None, "esc")]);
-        // No timer is owed, and a timeout runs nothing again.
-        assert_eq!(r.timeout(), None);
-        assert!(r.is_empty());
-    }
-
-    #[test]
-    fn a_reset_drops_typed_keys_but_not_the_prefix_of_an_esc_that_has_run() {
-        let b = bindings(&[("esc", "clear"), ("esc u", "undo"), ("g g", "top")]);
-        let mut r = Resolver::new();
-        r.feed(&b, k("g"));
-        r.reset();
-        assert!(r.is_empty());
-        r.feed(&b, k("esc"));
-        r.reset();
-        assert_eq!(feed1(&mut r, &b, k("u")), resolved("undo", None, "esc u"));
     }
 
     #[test]

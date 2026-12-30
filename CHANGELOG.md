@@ -8,10 +8,8 @@ What a user notices in each version of pathlamp, newest first.
   Now it goes to the file, at the line you were on in the list, however many filters you had made on top of each other;
   `left` goes back to the list. The entries of a list filtered twice now open the file too.
 * **In the less profile `y` copies what you selected with the mouse.** It scrolled a line up and copied nothing. Now
-  `y` copies a selection and `esc` ends it, as in the vi profile, and `esc u`, `esc v` and the other `esc` keys work
-  with a selection too. `v` opens the editor, as in `less`. In a configuration of your own, a key sequence that
-  starts with a bound `esc` no longer waits for a timeout: the binding of `esc` runs at once, and the key that
-  follows still completes the sequence.
+  `y` copies a selection and `esc` ends it, as in the vi profile. With a selection `esc` does only that: press it
+  again for `esc u`, `esc v` and the other `esc` keys. `v` opens the editor, as in `less`.
 * **Lines read straight from the control socket are safe to print.** A program that reads the socket itself and prints
   the raw lines got DEL, C1 controls, bidi controls and tag characters unescaped: those of a viewed file in the answers
   of `job.wait` and in events, and its own in the answers of `events.subscribe` and `events.unsubscribe`. `pathlamp ctl`

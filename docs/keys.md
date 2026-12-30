@@ -1578,13 +1578,6 @@ The tables are what `pathlamp run keys.effective format=markdown context=CONTEXT
 | `ctrl-z` | `term.suspend` | profile:less |
 | `end` | `view.goto target=bottom` | base |
 | `esc` | `sel.clear` | profile:less |
-| `esc /` | `prompt.open kind=project` | profile:less |
-| `esc f` | `prompt.open kind=files` | profile:less |
-| `esc n` | `view.goto target=result direction=next` | profile:less |
-| `esc p` | `view.goto target=result direction=prev` | profile:less |
-| `esc t` | `prompt.open kind=headings` | profile:less |
-| `esc u` | `search.clear` | profile:less |
-| `esc v` | `view.column enabled=true` | profile:less |
 | `g` | `view.goto target=line value=1` | profile:less |
 | `home` | `view.goto target=top` | base |
 | `left` | `nav.back` | base |
