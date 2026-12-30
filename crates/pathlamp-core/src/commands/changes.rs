@@ -344,8 +344,8 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              (`created`, `modified` or `removed`) and `line`, at most the \
              option `changes.limit`, the oldest dropping off. With no \
              `state` it also opens `results:user.changes` as the current \
-             document, one line per entry linking to `path:line`, refreshed \
-             in place when it is already current. While watching, each \
+             document, one line per entry linking to that line of the file, \
+             refreshed in place when it is already current. While watching, each \
              change is published as `user.changed` (`path`, `kind`, `line`: \
              1 for a file that is not open, the line its reload found for \
              an open document, published after that `doc.reloaded`, however \

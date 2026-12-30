@@ -2964,7 +2964,7 @@ program for each.
 
 `pathlamp ctl user.changes`, with no `state`, returns the changes, most
 recent first, and opens them as `results:user.changes`, one line per
-change linking to `path:line`; calling it again refreshes that list in
+change linking to that line of the file; calling it again refreshes that list in
 place. The result also says `watching`, and `unwatched` with the reason
 when the watcher could not watch part of the tree (for instance, a
 directory beyond the system's limit of watches). A root that cannot be
