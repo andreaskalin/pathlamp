@@ -243,12 +243,6 @@ pub fn job<'r>(registry: &'r Registry, path: &str) -> Option<&'r str> {
     running(registry, path).map(|running| &*running.reading.job)
 }
 
-/// When the job that reads the file at `path` was given its text, while it
-/// runs.
-pub(crate) fn read_at(registry: &Registry, path: &str) -> Option<Instant> {
-    running(registry, path).map(|running| running.read)
-}
-
 /// Whether the open document at `path` is the plain text of a file whose job
 /// failed.
 pub(crate) fn has_failed(registry: &Registry, path: &str) -> bool {

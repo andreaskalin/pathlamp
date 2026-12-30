@@ -183,11 +183,13 @@ impl Changes {
     /// The line of the reload noted for `path` that counts for a change that
     /// arrived at `arrived`: any change from before the file was read is in
     /// that text. One that arrived later, but not long after the reload, is
-    /// the one it was for when no other was. `None` when the change is in no
-    /// reload yet.
-    fn line_of(&mut self, path: &str, arrived: Instant) -> Option<Option<usize>> {
+    /// the one it was for when no other was and the file is not `reading`
+    /// again, for that text has it. `None` when the change is in no reload
+    /// yet.
+    fn line_of(&mut self, path: &str, arrived: Instant, reading: bool) -> Option<Option<usize>> {
         let noted = self.reloads.get_mut(path)?;
-        if arrived > noted.read && (noted.told || noted.at + HOLD < arrived) {
+        let is_late = reading || noted.told || noted.at + HOLD < arrived;
+        if arrived > noted.read && is_late {
             return None;
         }
         noted.told = true;
@@ -533,14 +535,11 @@ fn decide(registry: &mut Registry, pending: &Pending, path: &str) -> Verdict {
 }
 
 /// The line to publish the change `pending` to `path` with, once its reload
-/// has been made. One that arrived after a job was given the text it reads is
-/// in none before.
+/// has been made.
 fn line_of(registry: &mut Registry, pending: &Pending, path: &str) -> Option<Option<usize>> {
-    if reading::read_at(registry, path).is_some_and(|read| pending.arrived > read) {
-        return None;
-    }
+    let reading = reading::job(registry, path).is_some();
     let changes = registry.state_mut::<Changes>()?;
-    let line = changes.line_of(path, pending.arrived)?;
+    let line = changes.line_of(path, pending.arrived, reading)?;
     Some(Some(line.unwrap_or(1)))
 }
 
@@ -626,11 +625,11 @@ mod tests {
         let read = arrived + Duration::from_millis(100);
         changes.note_reload(PATH, Some(3), read);
         for _ in 0..3 {
-            assert_eq!(changes.line_of(PATH, arrived), Some(Some(3)));
+            assert_eq!(changes.line_of(PATH, arrived, false), Some(Some(3)));
         }
         // It was told with those: a later one waits for its own.
         let later = read + Duration::from_millis(1);
-        assert_eq!(changes.line_of(PATH, later), None);
+        assert_eq!(changes.line_of(PATH, later, false), None);
     }
 
     #[test]
@@ -638,11 +637,24 @@ mod tests {
         let (mut changes, read) = feed();
         changes.note_reload(PATH, Some(3), read);
         let later = Instant::now();
-        assert_eq!(changes.line_of("/b.md", later), None);
-        assert_eq!(changes.line_of(PATH, later), Some(Some(3)));
-        assert_eq!(changes.line_of(PATH, later), None);
+        assert_eq!(changes.line_of("/b.md", later, false), None);
+        assert_eq!(changes.line_of(PATH, later, false), Some(Some(3)));
+        assert_eq!(changes.line_of(PATH, later, false), None);
         changes.note_reload(PATH, Some(3), read);
-        assert_eq!(changes.line_of(PATH, later + 2 * HOLD), None, "too late");
+        assert_eq!(
+            changes.line_of(PATH, later + 2 * HOLD, false),
+            None,
+            "too late"
+        );
+    }
+
+    #[test]
+    fn while_the_file_is_read_a_later_change_waits_for_that_text() {
+        let (mut changes, read) = feed();
+        changes.note_reload(PATH, Some(3), read);
+        let later = Instant::now();
+        assert_eq!(changes.line_of(PATH, later, true), None);
+        assert_eq!(changes.line_of(PATH, read, true), Some(Some(3)));
     }
 
     #[test]
@@ -652,10 +664,10 @@ mod tests {
         let arrived = [(); 2].map(|()| Instant::now());
         changes.note_unread(PATH);
         for arrived in arrived {
-            assert_eq!(changes.line_of(PATH, arrived), Some(Some(3)));
+            assert_eq!(changes.line_of(PATH, arrived, false), Some(Some(3)));
         }
         let next = Instant::now();
         changes.note_unread(PATH);
-        assert_eq!(changes.line_of(PATH, next), Some(None));
+        assert_eq!(changes.line_of(PATH, next, false), Some(None));
     }
 }
