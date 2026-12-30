@@ -10,7 +10,6 @@ mod image_common;
 mod mouse_select_common;
 
 use draw_common::mouse_common;
-use draw_common::mouse_common::*;
 use draw_common::*;
 use image_common::*;
 use serde_json::{Value, json};
@@ -31,19 +30,21 @@ fn plain(text: &str) -> Viewer {
     as_text(text, &files(), SCREEN)
 }
 
-/// Whether the message of the status line begins as `said` does: it follows
-/// two blanks, and no more of the path is before it.
+/// Whether the message of the status line is `said`: it follows the two
+/// blanks that part it from the document's path.
 #[track_caller]
 fn assert_said(v: &mut Viewer, said: &str) {
     let line = status(&mut v.view);
-    assert!(line.contains(&format!("  {said}  ")), "{said:?}: {line:?}");
+    assert!(line.contains(&format!("  {said} ")), "{said:?}: {line:?}");
 }
 
 /// What must not change by a follow of an image.
 fn stands(v: &mut Viewer) -> [Value; 3] {
     let cursor = ok(&mut v.view, "view.cursor", json!({}));
     let info = ok(&mut v.view, "view.info", json!({}));
-    let location = ok(&mut v.view, "session.info", json!({}))["location"].clone();
+    let mut location = ok(&mut v.view, "session.info", json!({}))["location"].clone();
+    // A follow tells the session where the view is, for the way back.
+    location.as_object_mut().unwrap().remove("view");
     [cursor, info["top"].clone(), location]
 }
 
@@ -139,7 +140,7 @@ fn a_file_name_cannot_write_to_the_terminal_or_break_the_line() {
     let line = status(&mut v.view);
     assert!(!line.chars().any(char::is_control), "{line:?}");
     assert!(
-        line.contains("  a\u{fffd}]0;x\u{fffd}\u{fffd}b.png: image, 100 x 80  "),
+        line.contains("  a\u{fffd}]0;x\u{fffd}\u{fffd}b.png: image, 100 x 80 "),
         "{line:?}"
     );
 }

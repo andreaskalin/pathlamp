@@ -150,8 +150,8 @@ impl FrontEnd for Client {
             view.set_message(Some(message.to_owned()));
         } else if let Some(told) = followed_unindexed(ran) {
             view_of(session).set_message(Some(told));
-        } else if external(ran) {
-            // The external URL policy told what it did (`crate::external`).
+        } else if told_by_follow(ran) {
+            // `view.follow` told what there is to tell (`crate::link`).
         } else if sends(ran) {
             // It cleared the message, or was dropped (`crate::send`).
         } else if let Some(told) = toggled(ran) {
@@ -539,10 +539,11 @@ fn followed_unindexed(ran: &[Ran]) -> Option<String> {
     ))
 }
 
-/// Whether a key's last command followed a link to an external URL:
-/// the policy has set the message line then, and it stays.
-fn external(ran: &[Ran]) -> bool {
-    matches!(ran.last(), Some((_, Ok(result))) if result["kind"] == "external")
+/// Whether a key's last command followed a link to an external URL or to
+/// an image: the follow has set the message line then, and it stays.
+fn told_by_follow(ran: &[Ran]) -> bool {
+    matches!(ran.last(), Some((_, Ok(result)))
+        if result["kind"] == "external" || result["kind"] == "image")
 }
 
 /// Whether a key's last command was `view.send`, which sees to the message
