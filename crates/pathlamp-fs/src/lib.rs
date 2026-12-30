@@ -297,3 +297,12 @@ fn canonical_lossy(sight: &Sight, path: &Path) -> PathBuf {
     }
     current
 }
+
+/// `path` and, if given, a position, as a link target that [`resolve`]
+/// reads back as the same.
+pub fn target_of(path: &str, pos: Option<LinePos>) -> String {
+    match pos {
+        Some(pos) => format!("{path}:{}:{}", pos.line, pos.col),
+        None => path.to_owned(),
+    }
+}
