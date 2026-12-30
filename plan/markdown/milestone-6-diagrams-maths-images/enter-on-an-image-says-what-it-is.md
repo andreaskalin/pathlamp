@@ -12,10 +12,10 @@ so that I know that the key was taken and what the file is.
 
 ## Acceptance criteria
 
-- [ ] `enter`, a hint and a click on an image that no link is round show the file and its size in the status line, with a picture on the screen and with the text.
-- [ ] A link of ordinary text that leads to an image file does the same.
-- [ ] An image with a link round it follows that link as before.
-- [ ] The sentences on it in `docs/user-guide.md` and `docs/configuration.md` ("Images") say so.
+- [x] `enter`, a hint and a click on an image that no link is round show the file and its size in the status line, with a picture on the screen and with the text.
+- [x] A link of ordinary text that leads to an image file does the same.
+- [x] An image with a link round it follows that link as before.
+- [x] The sentences on it in `docs/user-guide.md` and `docs/configuration.md` ("Images") say so.
 
 ## Execution notes
 
@@ -24,3 +24,5 @@ so that I know that the key was taken and what the file is.
 * **Commands:** none new.
 * **Points:** 1.
 * **Model:** sonnet.
+
+**Verified** 2026-12-30 by the orchestrator: the diffs read; both red commits proven; a review by reading, its findings mended test-first; `ci --affected` together with images-in-the-terminal. That a command typed at the prompt loses its message is older: typed-command-keeps-its-message, release 5.
