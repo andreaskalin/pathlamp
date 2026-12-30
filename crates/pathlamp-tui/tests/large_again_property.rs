@@ -87,10 +87,13 @@ fn steps() -> impl Strategy<Value = Vec<Step>> {
     prop::collection::vec(step(), 0..5).prop_map(|steps| steps.concat())
 }
 
-/// Lines put in at `at`, and one taken away further down.
+/// Lines put in at `at`, and one taken away further down: not one of the very
+/// long ones, without which the file is small and read at once.
 fn changed(text: &str, at: usize, lines: usize) -> String {
     let mut all: Vec<&str> = text.split_inclusive('\n').collect();
-    all.remove(at + 200);
+    let is_short = |line: &&str| line.len() < 1_000;
+    let away = at + 200 + all[at + 200..].iter().position(is_short).unwrap();
+    all.remove(away);
     all.splice(at..at, vec!["// put in\n"; lines]);
     all.concat()
 }
