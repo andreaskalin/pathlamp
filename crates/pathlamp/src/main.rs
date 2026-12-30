@@ -968,7 +968,7 @@ mod debug_hooks {
             }
             [flag] if flag == "--debug-panic" => {
                 allow_mouse();
-                // The panic hook `enter` installs restores the terminal.
+                // Once entered, the panic hook restores the terminal.
                 if let Err(error) = lifecycle::enter() {
                     crate::say("pathlamp", &error);
                     return Some(ExitCode::FAILURE);
