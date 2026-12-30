@@ -28,3 +28,8 @@ so that the agent never gets half a line because my window is narrow.
 
 * **Crates:** pathlamp-tui, perhaps pathlamp-core. One implementer, test-first, and a fresh reviewer.
 * **Points:** 3. **Model:** sonnet.
+* **Texts for `docs/command-signatures.md`**, accepted, to be written there at the merge:
+  * `sel.get`, result: `range`, `text` (what is marked) and `taken?` (`range`, `text`): what `sel.yank` copies and `user.send` sends, present only when it differs. A selection by lines takes the whole source lines that its rows show, the last one's line end included; one by characters, and any in a formatted view or the record view, is taken as marked, but for a value of the record view, which is taken whole.
+  * `sel.yank`: `target=selection` copies `sel.get`'s `taken.text` where there is one, else its `text`.
+  * `user.send`: the selection is `sel.get`'s `taken` where present, else its `range` and `text`; `{line}` is the first line of that.
+  * What a triple click needs (`sel.set`), as the implementer's report proposes it.
