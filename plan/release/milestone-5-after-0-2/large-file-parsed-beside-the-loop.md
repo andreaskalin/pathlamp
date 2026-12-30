@@ -60,14 +60,16 @@ so that I can go back at once.
 
 ## Acceptance criteria
 
-- [ ] While a file of 10 MB is opened, in a viewer, a key is answered within some frames, by a budget test with a number set at the adjustment; the first screen shows its text.
-- [ ] When it is parsed the view has the parsed document at the same place in the text, with the selection, the marks, the history and a search in progress as after a reload; random steps in between end as with a document parsed at once (a property test).
-- [ ] While it lasts the status line says `reading…`; the word goes away with the exchange, without a key, and never costs a message or the pending keys a column (80 columns, and a narrow window).
-- [ ] When the parsing fails the reader keeps the plain text, the word is gone and the message line says that it failed; it is not tried again before the next open or reload.
-- [ ] Closed or left while it is parsed: the job of a closed document is cancelled; one of a document that is not current any more is finished and taken over.
-- [ ] `run`, and a file under the size, are as today.
+- [x] While a file of 10 MB is opened, in a viewer, a key is answered within some frames, by a budget test with a number set at the adjustment; the first screen shows its text.
+- [x] When it is parsed the view has the parsed document at the same place in the text, with the selection, the marks, the history and a search in progress as after a reload; random steps in between end as with a document parsed at once (a property test).
+- [x] While it lasts the status line says `reading…`; the word goes away with the exchange, without a key, and never costs a message or the pending keys a column (80 columns, and a narrow window).
+- [x] When the parsing fails the reader keeps the plain text, the word is gone and the message line says that it failed; it is not tried again before the next open or reload.
+- [x] Closed or left while it is parsed: the job of a closed document is cancelled; one of a document that is not current any more is finished and taken over.
+- [x] `run`, and a file under the size, are as today.
 
 ## Execution notes
 
 * **Crates:** pathlamp-core, pathlamp-tui. **Split roles** (P129: the main loop). The contract is settled above and changed by the orchestrator.
 * **Points:** 5. **Model:** opus, both (cross-cutting: core, viewer, jobs).
+
+**Verified 2026-12-30:** R1 to R5 mended and walked over (240 random walks beside a twin, every run passed); full `ci` green at dac0df71 (14,509 passed); merged as 81f87822. The last open points of the reviews are in large-file-answers-a-script. Left for exchange-in-scrolled-markdown: the stop at the exchange for a reader far down in a large markdown file.

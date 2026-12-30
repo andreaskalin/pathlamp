@@ -6,7 +6,7 @@ whole; it answers "status?".
 **Rules for this file.** Rewrite it at the end of every session, under 120 lines; never append.
 What a session did goes to `plan/journal.md`, one dated entry, newest first. Progress bars: `python3 plan/status.py`, never here.
 
-Updated 2026-12-29, 19:00 UTC. **pathlamp 0.2.2 is on crates.io** (tag `v0.2.2`, `f3203e12`), its notice GHSA-9rq2-mxqr-fxr7 is public;
+Updated 2026-12-30, 06:40 UTC. **pathlamp 0.2.2 is on crates.io** (tag `v0.2.2`, `f3203e12`), its notice GHSA-9rq2-mxqr-fxr7 is public;
 0.2.1 is only a tag; RustSec gets no notice. `main` is far ahead: the journal of 12-26 has what. The branch `file-links` is old and stays
 unmerged (windows-file-links waits for Andreas, P115).
 
@@ -15,7 +15,7 @@ unmerged (windows-file-links waits for Andreas, P115).
 * The branch `release-0.2.2` is the tag `v0.2.2`; its worktree is gone. `CHANGELOG.md` has 0.2.1 and 0.2.2.
 * Every probe and test gets a HOME and XDG folders of its own.
 
-**The security stories (term 6: socket-answers-escaped, no-contact-through-links) are this session's from 12-30**; the orchestrating session has ended. Last full `ci`: 732364e9d, 12-29, 14,240 passed; code merged after it is not pushed.
+**The security stories (term 6: socket-answers-escaped, no-contact-through-links) are this session's from 12-30**; the orchestrating session has ended. Last full `ci`: dac0df71, 12-30, 14,509 passed, whose code is `main` at 81f87822; not pushed (the question on c642fa30 below).
 
 **Two sessions work here.** The other one has 0.4; its state is in
 `plan/markdown/milestone-6-diagrams-maths-images/notes.md` (its name may change: see `ListAgents`):
@@ -41,18 +41,17 @@ history, `main` merged in, `red` and `ci --affected`, merge, "Verified" paragrap
 
 ## Now
 
-The machine was shut down on the evening of 12-29: nothing runs, no agent is alive, all worktrees are clean.
+The large file is merged (81f87822). No agent of this session runs; the 0.4 session tests in `../pathlamp-wt/image-view` and is told before a full `ci` or the weekly stress run.
 
 * **Phases 1 to 4 (0.2) are closed.** Phase 5 (0.3) has release 4 (installing without cargo), release 5
   (after 0.2.0; **new findings go there**) and term 6 (platforms) open.
 * **In progress, worktrees in `../pathlamp-wt/`:**
   * All merges of 12-28 and 12-29 (up to 0071fee2) are reviewed and ticked.
-  * **Do first: the large file.** `../pathlamp-wt/large-file` (branch `rel5-large-file`, 2c5a3294) holds large-file-parsed-beside-the-loop, large-file-answers-a-script, three test limits for GitHub and `main` up to 9ad40308e. Full `ci` green at 01c1ceaf (14,505; after it one test limit only), all reds proven, the joint's diff read. The review ended early: no fault, but four open points under "Reviewed 2026-12-29" in large-file-answers-a-script, the first being ten large files at once. **Settle those four, merge `main` in, `ci`, merge**; then tick both stories, demo section, release binary. Probes: `sock.py`, `zz_walk_mender.rs` in `untracked/tools/orchestrator/probes/large-file/`. The worktree `large-script` is contained in it and may go.
-  * github-run-is-green: run 52557251391 (5e62344a) is green but for one time limit on the Intel Mac (`document_held_once.rs`), mended in `rel5-large-file` with the two before; `macos-arm64` had no machine. Next: a run after the large file is pushed.
+  * github-run-is-green: run 52557251391 (5e62344a) is green but for one time limit on the Intel Mac (`document_held_once.rs`), mended in `main` with the two before; `macos-arm64` had no machine. Next: a run after the next push.
   * A mutation test of pathlamp-term, stopped now, in `mutants`: `untracked/mutants-2026-12-27-term/run.sh`, 14 parts, `progress.txt`; make a file
     `stop` there before a `ci` or a series of `red`, wait for the part to end, and start it again after.
   * No report from an agent? See `git log` and `git status` in its worktree, and start a new one on the story file.
-* **Ready to do, release 5:** socket-answers-escaped (term 6; after the large file is merged), large-file-read-again (P128, designed),
+* **Ready to do, release 5:** socket-answers-escaped (term 6; **first**), large-file-read-again (P128, designed),
   record-of-empty-cells, long-line-formatted-in-less-memory, long-list-measured,
   back-to-the-row-in-a-changed-file, lower-screen-keeps-cursor,
   heading-letter-over-reload, prompt-over-several-reloads, long-line-reload-cost,
