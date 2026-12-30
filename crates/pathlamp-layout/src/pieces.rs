@@ -59,7 +59,7 @@
 use std::collections::{BTreeMap, HashMap};
 use std::ops::Range;
 
-use pathlamp_model::{Block, BlockKind, Document};
+use pathlamp_model::{Block, BlockKind, Document, DocumentKind};
 use pathlamp_text::{Pos, WidthOptions, grapheme_boundary_at_or_after};
 
 use crate::builder::Builder;
@@ -121,6 +121,9 @@ struct Cut {
 struct Rows {
     /// The first row of each piece.
     firsts: Vec<FirstRow>,
+    /// Where the source of the first row of each starts, see
+    /// [`table::PieceStart::at`].
+    ats: Vec<usize>,
     /// What each is laid out by.
     planned: Planned,
 }
@@ -257,13 +260,15 @@ pub fn pieces_with_tables(
         if !matches!(block.kind, BlockKind::Table { .. }) {
             return Some((cut_line(text, block, options)?, None));
         }
-        let starts = table::piece_starts(block);
+        let delimited = document.kind == DocumentKind::Table;
+        let starts = table::piece_starts(text, delimited, block);
         if starts.len() < 2 {
             return None;
         }
         let b = block_builder(document, index, width, options, glyphs);
         let planned = Planned::of(&b, text, block)?;
         let firsts = starts.iter().map(|start| start.row).collect();
+        let ats = starts.iter().map(|start| start.at).collect();
         let pos = |at| {
             document
                 .text
@@ -271,7 +276,12 @@ pub fn pieces_with_tables(
                 .unwrap_or(block.source.start)
         };
         let starts = starts.into_iter().map(|start| pos(start.offset)).collect();
-        Some((starts, Some(Rows { firsts, planned })))
+        let rows = Rows {
+            firsts,
+            ats,
+            planned,
+        };
+        Some((starts, Some(rows)))
     });
     let tables = cut.cuts.iter().filter(|cut| cut.rows.is_some());
     let mut tables = tables.map(|cut| &document.blocks[cut.block].id).peekable();
@@ -504,9 +514,9 @@ fn build_piece<'a>(
         spacing::blank_lines(&mut b, &block.id, previous, block, gap);
     }
     if let Some(rows) = &cut.rows {
-        let start = piece.start.offset;
+        let of_piece = rows.of_piece(block, k);
         rows.planned
-            .lay_out(&mut b, text, block, rows.of_piece(block, k), start);
+            .lay_out(&mut b, text, block, of_piece, rows.ats[k]);
     } else {
         b.set_position(piece.start);
         fallback::source_piece(&mut b, text, block, piece.bytes.clone());

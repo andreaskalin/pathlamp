@@ -308,25 +308,36 @@ const PIECE_ROWS: usize = 512;
 /// Where a piece of a table starts.
 pub(crate) struct PieceStart {
     pub row: FirstRow,
-    /// The offset of the row's text, for the first piece that of the table.
+    /// The offset of the row's text, for the first piece that of the table,
+    /// and for a row without text the end of the text above it.
     pub offset: usize,
+    /// Where the source of the row itself starts, which its layout takes: for
+    /// a row without text that is its own line ([`cells_source`]).
+    pub at: usize,
 }
 
-/// Where the pieces of the table `block` start. A piece has
+/// Where the pieces of the table `block` of `text` start, `delimited` being
+/// whether it is a delimited file. A piece has
 /// as many rows as fit [`PIECE_CELLS`] cells and [`PIECE_BYTES`] of source up
 /// to the start of the next piece, at least one and at most [`PIECE_ROWS`].
-pub(crate) fn piece_starts(block: &Block) -> Vec<PieceStart> {
+pub(crate) fn piece_starts(text: &str, delimited: bool, block: &Block) -> Vec<PieceStart> {
     let end = block.source.end.offset;
-    // The last row with text.
-    let mut text = None;
+    // The last row with text, and where it ends.
+    let mut with_text = None;
+    let mut above = block.source.start.offset;
     let mut starts: Vec<PieceStart> = Vec::new();
     let mut cells = 0;
-    let mut sources = row_sources(block).peekable();
+    let mut rows = row_sources(text, delimited, block);
     for (i, row) in block.rows.iter().enumerate() {
-        let from = sources.next().map_or(end, |(start, _)| start);
-        let next = sources.peek().map_or(end, |&(start, _)| start);
+        let at = rows.next().map_or(end, |(start, _)| start);
+        let (from, to) = text_source(row).unwrap_or((above, above));
+        let next = block
+            .rows
+            .get(i + 1)
+            .map_or(end, |row| text_source(row).map_or(to, |(start, _)| start));
+        above = to;
         if row.iter().any(|cell| !cell.is_empty()) {
-            text = Some(i);
+            with_text = Some(i);
         }
         let fits = starts.last().is_some_and(|last| {
             i - last.row.row < PIECE_ROWS
@@ -340,8 +351,12 @@ pub(crate) fn piece_starts(block: &Block) -> Vec<PieceStart> {
             } else {
                 from
             };
-            let row = FirstRow { row: i, text };
-            starts.push(PieceStart { row, offset });
+            let row = FirstRow {
+                row: i,
+                text: with_text,
+            };
+            let at = if i == 0 { offset } else { at };
+            starts.push(PieceStart { row, offset, at });
             cells = 0;
         }
         cells += row.len();
@@ -350,10 +365,10 @@ pub(crate) fn piece_starts(block: &Block) -> Vec<PieceStart> {
 }
 
 /// The source of each row of the table `block`, see [`cells_source`].
-fn row_sources(block: &Block) -> impl Iterator<Item = (usize, usize)> {
+fn row_sources(text: &str, delimited: bool, block: &Block) -> impl Iterator<Item = (usize, usize)> {
     let mut at = block.source.start.offset;
-    block.rows.iter().map(move |row| {
-        let source = cells_source(row, at);
+    block.rows.iter().enumerate().map(move |(i, row)| {
+        let source = cells_source(text, delimited, row, i, at);
         at = source.1;
         source
     })
@@ -646,7 +661,7 @@ impl Planned {
     }
 
     /// Lay out the rows `rows` of the table `block`, the header with the
-    /// divider under it. `at` is the end of the source of the rows before.
+    /// divider under it. `at` is where the source of the first starts.
     pub fn lay_out(
         &self,
         b: &mut Builder<'_>,
@@ -709,8 +724,8 @@ pub(crate) fn lay_out(b: &mut Builder<'_>, text: &str, block: &Block) {
 }
 
 /// Lay out row `i` of the table `block` by `plan`, the header with the
-/// divider under it. `at` is the end of the source of the rows before, that
-/// of the row is returned.
+/// divider under it. `at` is the end of the source of the rows before, or
+/// where that of this one starts; the end of it is returned.
 fn lay_out_row(
     b: &mut Builder<'_>,
     text: &str,
@@ -729,7 +744,8 @@ fn lay_out_row(
         .zip(&plan.widths)
         .map(|(spans, &width)| Cell::of(b, text, block, plan, spans, width))
         .collect();
-    let (start, end) = cells_source(row, at);
+    let delimited = b.is_delimited();
+    let (start, end) = cells_source(text, delimited, row, i, at);
     let height = cells.iter().map(Cell::height).max().unwrap_or(1);
     let scrolls = plan.table.stage == TableStage::Scroll;
     for k in 0..height {
@@ -769,10 +785,9 @@ fn lay_out_row(
         b.place_pictures(line.inline, prefix);
     }
     if i == 0 {
-        let next = block
-            .rows
-            .get(1)
-            .map_or(block.source.end.offset, |r| cells_source(r, end).0);
+        let next = block.rows.get(1).map_or(block.source.end.offset, |r| {
+            cells_source(text, delimited, r, 1, end).0
+        });
         let divider = plan
             .widths
             .iter()
@@ -837,7 +852,7 @@ pub(crate) fn lay_out_record(b: &mut Builder<'_>, text: &str, block: &Block, row
         let (start, end) = match (cell(values, c).first(), cell(values, c).last()) {
             (Some(first), Some(last)) => (first.source.start.offset, last.source.end.offset),
             _ => {
-                let at = cells_source(values, block.source.end.offset).1;
+                let at = record_end(text, b.is_delimited(), block, row);
                 (at, at)
             }
         };
@@ -1035,13 +1050,71 @@ fn padding(align: Alignment, extra: usize) -> (usize, usize) {
     }
 }
 
-/// The source range of a row's cells; `at` if it has no text.
-fn cells_source(row: &[Vec<Span>], at: usize) -> (usize, usize) {
-    let spans = || row.iter().flatten();
-    match (spans().next(), spans().last()) {
-        (Some(first), Some(last)) => (first.source.start.offset, last.source.end.offset),
-        _ => (at, at),
+/// Where the first text of a row's cells starts and the last ends; `None`
+/// for a row without any.
+fn text_source(row: &[Vec<Span>]) -> Option<(usize, usize)> {
+    let mut spans = row.iter().flatten();
+    let first = spans.next()?;
+    let last = spans.next_back().unwrap_or(first);
+    Some((first.source.start.offset, last.source.end.offset))
+}
+
+/// The source range of row `i` of a table of `text`, `delimited` being
+/// whether it is a delimited file: that of its text. A row without any is on
+/// its whole line ([`empty_row`]), `at` being as there.
+fn cells_source(
+    text: &str,
+    delimited: bool,
+    row: &[Vec<Span>],
+    i: usize,
+    at: usize,
+) -> (usize, usize) {
+    text_source(row).unwrap_or_else(|| empty_row(text, delimited, i, at))
+}
+
+/// The line of row `i` of a table, whose cells are all empty, without its
+/// end. `at` is where the row before ends, and the row on a later line; or it
+/// is the start of the row's own line, where a piece of the table starts. The
+/// header's line is the one of `at`, where the table starts. A delimited file
+/// has no row on an empty line, and markdown the delimiter line under the
+/// header.
+fn empty_row(text: &str, delimited: bool, i: usize, at: usize) -> (usize, usize) {
+    let bytes = text.as_bytes();
+    let ends = |at: usize| matches!(bytes.get(at), Some(b'\n' | b'\r'));
+    let line_end = |at: usize| {
+        let found = text[at..].find(['\n', '\r']);
+        found.map_or(text.len(), |found| at + found)
+    };
+    let next_line = |at: usize| {
+        let end = line_end(at);
+        let two = usize::from(bytes[end..].starts_with(b"\r\n"));
+        text.len().min(end + 1 + two)
+    };
+    let mut start = at;
+    let starts_line = at == 0 || (ends(at - 1) && !bytes[at - 1..].starts_with(b"\r\n"));
+    if i > 0 && !starts_line {
+        start = next_line(start);
+        if delimited {
+            while ends(start) {
+                start += 1;
+            }
+        } else if i == 1 {
+            start = next_line(start);
+        }
     }
+    (start, line_end(start))
+}
+
+/// Where the source of row `row` of the table `block`, which it has, ends.
+fn record_end(text: &str, delimited: bool, block: &Block, row: usize) -> usize {
+    // A row with text says where it is; those without are counted on from it.
+    let has_text = |row: &Vec<Vec<Span>>| row.iter().any(|cell| !cell.is_empty());
+    let from = block.rows[..=row].iter().rposition(has_text).unwrap_or(0);
+    let rows = block.rows.iter().enumerate().take(row + 1).skip(from);
+    let start = block.source.start.offset;
+    rows.fold(start, |at, (i, row)| {
+        cells_source(text, delimited, row, i, at).1
+    })
 }
 
 /// A cell's spans as runs and units, laid out like a paragraph that

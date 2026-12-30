@@ -551,22 +551,6 @@ impl DocView {
         Some((line, source.line_text(line)?.start))
     }
 
-    /// The last row with text above row `row` of the table that is cut whose
-    /// text is at offset `at`, when row `row` starts a piece and has none:
-    /// asked of the document, for the window may not hold it.
-    pub(crate) fn text_above(&self, at: usize, row: usize) -> Option<usize> {
-        let document = self.shown.as_deref()?;
-        let starts = |offset| {
-            let blocks = &document.blocks;
-            blocks.partition_point(|block| block.source.start.offset <= offset)
-        };
-        let block = starts(at).checked_sub(1)?;
-        self.pieces
-            .first_row(self.pieces.of_row(block, row))
-            .filter(|first| first.row == row)?
-            .text
-    }
-
     /// The source of the top-level table that offset `at` is in; `None`
     /// anywhere else.
     pub(crate) fn table_at(&self, at: usize) -> Option<Range<usize>> {

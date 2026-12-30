@@ -14,10 +14,8 @@
 //!   map ([`Lines::holds`]);
 //! * one that draws nothing (a break left it empty) shows what the nearest line
 //!   of the same table row does that draws something;
-//! * the row of a record whose cells are all empty has no place in the
-//!   document: the layout has it at the end of the last row with text. Its
-//!   source line is counted from there, also when a window of a long table
-//!   does not hold that row ([`DocView::text_above`]);
+//! * the row of a record whose cells are all empty draws nothing: the layout
+//!   has it on its line, and that is what it shows;
 //! * the rule under a table's header, which has the header's row number, shows
 //!   what the layout says, like any line that is of no table.
 //!
@@ -132,7 +130,7 @@ impl Lines<'_> {
         let nearest = above.into_iter().chain(below);
         match nearest.min_by_key(|at| at.abs_diff(index)) {
             Some(nearest) => self.shows(nearest),
-            None => Some(self.empty_record(index).unwrap_or(as_laid_out)),
+            None => Some(as_laid_out),
         }
     }
 
@@ -140,32 +138,6 @@ impl Lines<'_> {
     fn drawn(&self, index: usize) -> Option<Range<usize>> {
         let units = self.layout.map.sources(index, 0..usize::MAX);
         units.reduce(|all, unit| all.start.min(unit.start)..all.end.max(unit.end))
-    }
-
-    /// The source line of the record of line `index`, whose cells are all
-    /// empty: so many after the last record with text as there are records
-    /// from that to this.
-    fn empty_record(&self, index: usize) -> Option<LineSource> {
-        let table = self.table_lines(index)?;
-        let line = &self.layout.lines[index];
-        let at = line.source.start;
-        let starts_above = |i: usize| self.layout.lines[i].source.start.offset < at.offset;
-        let first = partition_point(table.start..index, starts_above);
-        // The last record with text, which starts before `at`: above the
-        // layout, when that begins with one of the empty ones.
-        let from = match first.checked_sub(1).filter(|last| *last >= table.start) {
-            Some(last) => self.layout.lines[last].row,
-            None => {
-                let begins = self.layout.lines[table.start].row?;
-                self.view.text_above(at.offset, begins)
-            }
-        };
-        let row = line.row?;
-        let number = record_without_text(self.source, self.view.delimited, at.line, from, row);
-        Some(LineSource {
-            line: number,
-            bytes: self.source.line_text(number)?,
-        })
     }
 
     /// The source of a line of a table row, selected as a whole, that draws
@@ -292,14 +264,8 @@ impl Lines<'_> {
     /// them, which have no row of their own.
     fn record_text(&self, first: usize) -> Option<Range<usize>> {
         let row = &self.layout.lines[first].source;
-        let (start, end) = if row.start.offset == row.end.offset {
-            let line = self.shows(first)?.line;
-            (line, line)
-        } else {
-            (row.start.line, row.end.line)
-        };
-        let end = self.source.line_text(end)?.end;
-        let start = self.source.line_text(start)?.start;
+        let end = self.source.line_text(row.end.line)?.end;
+        let start = self.source.line_text(row.start.line)?.start;
         if !self.view.delimited {
             return Some(start..end);
         }
