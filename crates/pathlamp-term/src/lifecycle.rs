@@ -43,7 +43,8 @@
 //! restore routine writes the kept messages, in order, to standard
 //! error once the terminal is given back (by [`leave`], the panic of the
 //! entering thread, a signal, or a suspend). Any other panic writes its
-//! message at once, after the kept ones. Code that must run on a panic
+//! message at once, after the kept ones, and so does every panic of a
+//! program that never entered. Code that must run on a panic
 //! registers it with [`on_panic`] instead of chaining a hook of its own.
 //! A panic that the program catches and goes on after, one of the markdown
 //! parser, is none of these: the hook does nothing ([`caught_panics`]).
@@ -890,7 +891,8 @@ fn on_panic_hook(info: &panic::PanicHookInfo<'_>) {
     } else {
         // Not waited for. Whether the terminal stays entered is unknown
         // while the lock is held, so the message is kept, the safe side.
-        try_lock().is_none_or(|state| state.entered)
+        // Not where nobody ever entered: nothing would write it then.
+        OWNER.get().is_some() && try_lock().is_none_or(|state| state.entered)
     };
     run_cleanups();
     let message = panics::message(info);
