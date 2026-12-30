@@ -208,6 +208,26 @@ fn a_drag_goes_on_in_coloured_output() {
     a_drag_goes_on("big.log", &coloured(), (12, 4), (14, 12));
 }
 
+/// Esc ends the selection and not the drag: a motion after the exchange
+/// selects from the character pressed, as one before it does.
+#[test]
+fn a_drag_goes_on_when_its_selection_was_cleared_before_the_exchange() {
+    let (_tmp, path) = project("big.md", &markdown());
+    let (mut view, held) = with_mouse(&path, WIDE);
+    // The parsed document draws no `*`: another character is there then.
+    let press = cell_of(&mut view, "part* 0");
+    drags(&mut view, press, (press.0 + 2, press.1));
+    let before = selected(&mut view);
+    key(&mut view, "esc");
+    let none = view.session_mut().dispatch("sel.get", json!({}));
+    assert!(none.is_err(), "the premise: {none:?}");
+    exchange(&mut view, &held);
+    drags(&mut view, press, (12, 12));
+    let during = selected(&mut view);
+    let start = |selected: &Value| selected["range"]["start"].clone();
+    assert_eq!(start(&during), start(&before), "{during}");
+}
+
 /// Upwards: the character pressed is the last of the range.
 #[test]
 fn a_drag_upwards_goes_on_in_markdown() {
