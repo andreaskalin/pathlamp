@@ -13,6 +13,10 @@
 //! Each connection has its own thread and is served in order: one line
 //! is read, delivered, and answered before the next is read.
 //!
+//! Every line the server writes, the loop's answers and its own, goes
+//! through one writer, which escapes what a terminal would act on
+//! ([`escape_json`]).
+//!
 //! # Events
 //!
 //! `events.subscribe` and `events.unsubscribe` are connection-level
@@ -79,6 +83,7 @@ use std::time::Duration;
 use pathlamp_command::{Bus, Error as CommandError, MAX_REQUEST_LINE, SubscriptionId};
 use pathlamp_platform::dirs;
 use pathlamp_platform::ipc::{self, Listener, Stream};
+use pathlamp_text::escape_json;
 use unicode_normalization::UnicodeNormalization;
 
 use lines::{Line, read_bounded_line, request_too_large_response};
@@ -545,12 +550,24 @@ fn accept(
     }
 }
 
+/// The server's end of a connection, to write to.
+struct Writer(Stream);
+
+impl Writer {
+    /// Writes the finished JSON text `json` as one line, safe to write to a
+    /// terminal. Everything the server sends goes through here.
+    fn send(&mut self, json: &str) -> io::Result<()> {
+        write_line(&mut self.0, &escape_json(json))
+    }
+}
+
 /// The connection's writer, shared by the serving thread (replies) and
 /// the event forwarders (notifications). Whole lines are written under
 /// the lock, so they never interleave.
-type Writer = Arc<Mutex<Stream>>;
+type SharedWriter = Arc<Mutex<Writer>>;
 
-/// Writes one line and its newline, then flushes. Shared with the client.
+/// Writes one line and its newline, then flushes, the line as it is: for
+/// the client. The server writes through [`Writer::send`].
 fn write_line(writer: &mut Stream, line: &str) -> io::Result<()> {
     let mut bytes = Vec::with_capacity(line.len() + 1);
     bytes.extend_from_slice(line.as_bytes());
@@ -566,7 +583,7 @@ fn write_line(writer: &mut Stream, line: &str) -> io::Result<()> {
 /// is delivered with its invalid bytes replaced, so it still gets the
 /// parse error the wire layer gives.
 fn serve(stream: Stream, sink: &dyn Sink, bus: Option<Bus>, stop: &AtomicBool) -> io::Result<()> {
-    let writer: Writer = Arc::new(Mutex::new(stream.try_clone()?));
+    let writer: SharedWriter = Arc::new(Mutex::new(Writer(stream.try_clone()?)));
     let mut reader = BufReader::new(stream);
     let mut events = bus.map(|bus| Events::new(bus, Arc::clone(&writer)));
     let mut line = Vec::new();
@@ -574,7 +591,7 @@ fn serve(stream: Stream, sink: &dyn Sink, bus: Option<Bus>, stop: &AtomicBool) -
         match read_bounded_line(&mut reader, &mut line, MAX_REQUEST_LINE)? {
             Line::Eof => return Ok(()),
             Line::TooLong => {
-                write_line(&mut lock_plain(&writer), &request_too_large_response())?;
+                lock_plain(&writer).send(&request_too_large_response())?;
                 continue;
             }
             Line::Complete => {}
@@ -606,7 +623,7 @@ fn serve(stream: Stream, sink: &dyn Sink, bus: Option<Bus>, stop: &AtomicBool) -
             }
         };
         if let Some(response) = response {
-            write_line(&mut lock_plain(&writer), &response)?;
+            lock_plain(&writer).send(&response)?;
         }
     }
 }
@@ -614,7 +631,7 @@ fn serve(stream: Stream, sink: &dyn Sink, bus: Option<Bus>, stop: &AtomicBool) -
 /// One connection's event subscriptions.
 struct Events {
     bus: Bus,
-    writer: Writer,
+    writer: SharedWriter,
     /// The subscribed patterns, one forwarder each.
     active: Vec<Forwarder>,
 }
@@ -636,7 +653,7 @@ impl Drop for Events {
 }
 
 impl Events {
-    fn new(bus: Bus, writer: Writer) -> Events {
+    fn new(bus: Bus, writer: SharedWriter) -> Events {
         Events {
             bus,
             writer,
@@ -690,7 +707,7 @@ impl Events {
                     // Checked under the writer lock: once `events.unsubscribe`
                     // has replied, nothing more is written for it.
                     if !flag.load(Ordering::SeqCst)
-                        || write_line(&mut writer, &notification.to_string()).is_err()
+                        || writer.send(&notification.to_string()).is_err()
                     {
                         return;
                     }

@@ -2,6 +2,13 @@
 
 What a user notices in each version of pathlamp, newest first.
 
+## 0.3.0 (not released)
+
+* **Lines read straight from the control socket are safe to print.** A program that reads the socket itself and prints
+  the raw lines got DEL, C1 controls and bidi controls from a viewed file unescaped in the answers of `job.wait`, in
+  events and in the answers of `events.subscribe` and `events.unsubscribe`; `pathlamp ctl` was not affected. Now all of
+  them are escaped.
+
 ## 0.2.2 (2026-12-28)
 
 * **A named pipe that you open by its path no longer stops the viewer.** pathlamp took its own reading of the pipe for a
