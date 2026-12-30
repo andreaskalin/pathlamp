@@ -62,3 +62,178 @@ fn a_markdown_link_with_an_escaped_hash_sign_goes_to_the_heading() {
     assert_eq!(followed["location"]["path"], project.path("c#/a.md"));
     assert_eq!(followed["location"]["pos"]["line"], 5);
 }
+
+/// What a link target could read something into, and the file of the
+/// shortened name that lies beside it.
+const NAMES: [(&str, &[&str]); 5] = [
+    ("c#", &["c"]),
+    ("a%20b.txt", &["a b.txt"]),
+    ("a%23b", &["a", "a#b"]),
+    ("app:8080", &["app"]),
+    ("#L3", &["L3"]),
+];
+
+/// The files of [`NAMES`], each as a file under `files` and as a
+/// directory under `dirs`, and the decoys. Line 3 of each file defines
+/// `needle`.
+fn hard_names() -> (Project, Vec<String>) {
+    let project = Project::new();
+    let mut wanted = Vec::new();
+    for (name, decoys) in NAMES {
+        for file in [format!("files/{name}"), format!("dirs/{name}/in.txt")] {
+            project.write(&file, "x\ny\nfn needle() {}\n");
+            wanted.push(file);
+        }
+        for decoy in decoys {
+            project.write(&format!("files/{decoy}"), "x\ny\nz\n");
+            project.write(&format!("dirs/{decoy}/in.txt"), "x\ny\nz\n");
+        }
+    }
+    (project, wanted)
+}
+
+/// The id and the target of the first link on each line of the current
+/// document, by the line's text.
+fn links_by_line(session: &mut Session) -> Vec<(String, String)> {
+    let text = call(session, "doc.text", json!({}))["text"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let lines: Vec<&str> = text.split('\n').collect();
+    call(session, "doc.links", json!({}))["links"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|link| {
+            let line = link["source"]["start"]["line"].as_u64().unwrap() as usize;
+            (
+                lines[line - 1].to_owned(),
+                link["id"].as_str().unwrap().to_owned(),
+            )
+        })
+        .collect()
+}
+
+/// Follows `link`, checks where that went, and goes back to the list.
+fn hit(session: &mut Session, link: &str, path: &str, line: Option<u64>) {
+    let followed = call(session, "nav.follow", json!({"link": link}));
+    assert_eq!(followed["location"]["path"], path, "{followed}");
+    if let Some(line) = line {
+        assert_eq!(followed["location"]["pos"]["line"], line, "{followed}");
+    }
+    call(session, "nav.back", json!({}));
+}
+
+/// The link of the line of the current document that `wanted` picks.
+fn link_where(session: &mut Session, wanted: impl Fn(&str) -> bool) -> String {
+    let links = links_by_line(session);
+    links
+        .iter()
+        .find(|(line, _)| wanted(line))
+        .unwrap_or_else(|| panic!("no such line: {links:?}"))
+        .1
+        .clone()
+}
+
+#[test]
+fn enter_on_a_filtered_line_opens_the_file_at_the_line() {
+    let (project, wanted) = hard_names();
+    for file in wanted {
+        let mut session = Session::new();
+        let path = project.path(&file);
+        call(
+            &mut session,
+            "search.filter_lines",
+            json!({"path": path, "pattern": "needle"}),
+        );
+        let link = link_where(&mut session, |line| line.contains("needle"));
+        hit(&mut session, &link, &path, Some(3));
+    }
+}
+
+#[test]
+fn enter_on_a_hit_of_a_project_search_opens_the_file_at_the_line() {
+    let (project, wanted) = hard_names();
+    let mut session = Session::new();
+    let handle = call(
+        &mut session,
+        "search.tree",
+        json!({"pattern": "needle", "path": project.root.to_str().unwrap()}),
+    );
+    session
+        .wait_job(handle["job"].as_str().unwrap(), None)
+        .unwrap();
+    for file in &wanted {
+        let path = project.path(file);
+        // The file's line, then the line of its hit below it.
+        let links = links_by_line(&mut session);
+        let at = links
+            .iter()
+            .position(|(line, _)| line == file)
+            .unwrap_or_else(|| panic!("{file}: {links:?}"));
+        hit(&mut session, &links[at].1, &path, None);
+        hit(&mut session, &links[at + 1].1, &path, Some(3));
+    }
+}
+
+#[test]
+fn enter_on_a_symbol_or_a_reference_opens_the_file_at_the_line() {
+    let (project, wanted) = hard_names();
+    let tags: String = wanted
+        .iter()
+        .map(|file| format!("needle\t{file}\t3;\"\tf\n"))
+        .collect();
+    project.write("tags", &tags);
+    for command in ["sym.definition", "sym.references"] {
+        let mut session = Session::new();
+        call(
+            &mut session,
+            "doc.open",
+            json!({"path": project.path("files/c")}),
+        );
+        let handle = call(&mut session, "sym.index", json!({}));
+        session
+            .wait_job(handle["job"].as_str().unwrap(), None)
+            .unwrap();
+        let result = call(&mut session, command, json!({"name": "needle"}));
+        if let Some(job) = result["job"].as_str() {
+            session.wait_job(job, None).unwrap();
+        }
+        for file in &wanted {
+            let link = link_where(&mut session, |line| {
+                line.starts_with(&format!("{file}:3: "))
+            });
+            hit(&mut session, &link, &project.path(file), Some(3));
+        }
+    }
+}
+
+#[test]
+fn enter_on_an_entry_of_a_directory_listing_opens_that_entry() {
+    let (project, _) = hard_names();
+    let mut session = Session::new();
+    call(
+        &mut session,
+        "doc.open",
+        json!({"path": project.path("files")}),
+    );
+    for (name, _) in NAMES {
+        let link = link_where(&mut session, |line| line == name);
+        hit(&mut session, &link, &project.path(&format!("files/{name}")), None);
+    }
+}
+
+#[test]
+fn enter_in_the_list_of_a_name_that_is_several_files_opens_the_file() {
+    let (project, _) = hard_names();
+    project.write("index.md", "see in.txt:3\n");
+    let mut session = Session::new();
+    call(&mut session, "doc.open", json!({"path": project.path("index.md")}));
+    let link = link_where(&mut session, |line| line.contains("in.txt"));
+    call(&mut session, "nav.follow", json!({"link": link}));
+    for (name, _) in NAMES {
+        let file = format!("dirs/{name}/in.txt");
+        let link = link_where(&mut session, |line| line == file);
+        hit(&mut session, &link, &project.path(&file), Some(3));
+    }
+}

@@ -268,6 +268,10 @@ mod tests {
             place("/p/100%25/a:b.rs:12:3"),
             Some(("/p/100%/a:b.rs".to_owned(), 12, 3))
         );
+        assert_eq!(
+            place("/p/c%23/a%0Ab:12:3"),
+            Some(("/p/c#/a\nb".to_owned(), 12, 3))
+        );
         assert_eq!(place("/p/a.rs"), None);
         assert_eq!(place("/p/a.rs:x:3"), None);
     }

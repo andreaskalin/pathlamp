@@ -17,7 +17,7 @@
 //! changed file in git's order, `XY path` with the two status columns
 //! as git prints them and the path relative to the repository's root;
 //! each line but a deleted file's links to the file's absolute path,
-//! `%` escaped as `%25`, then `:1:1`; and `entries[]` with the file's
+//! `%` escaped as `%25` and `#` as `%23`, then `:1:1`; and `entries[]` with the file's
 //! absolute `path`, `status`, `staged` and `unstaged` (and `old_path`
 //! for a rename only).
 
@@ -104,10 +104,10 @@ fn target_on(session: &mut Session, line: usize) -> Option<String> {
         .map(|(_, _, target)| target)
 }
 
-/// The link target of `path`, an absolute path: `%` escaped, then
-/// `:1:1`, so a name ending in `:<digits>` stays the name.
+/// The link target of `path`, an absolute path: `%` and `#` escaped,
+/// then `:1:1`, so a name ending in `:<digits>` stays the name.
 fn target(path: &str) -> String {
-    format!("{}:1:1", path.replace('%', "%25"))
+    format!("{}:1:1", path.replace('%', "%25").replace('#', "%23"))
 }
 
 fn current_path(session: &mut Session) -> Value {
@@ -129,6 +129,37 @@ fn three_changes(name: &str) -> Repo {
     repo.git(&["add", "b-staged.txt"]);
     repo.write("c-untracked.md", b"# new\n");
     repo
+}
+
+#[test]
+fn enter_on_a_changed_file_opens_it_whatever_it_is_called() {
+    let mut repo = Repo::new("hard-names");
+    let names = ["#L3", "a%20b.txt", "a%23b", "app:8080", "c#/a.txt"];
+    // Beside them, what the names could be cut to.
+    for decoy in ["c", "a b.txt", "a", "a#b", "app"] {
+        repo.write(decoy, b"decoy\n");
+    }
+    repo.commit("Add decoys");
+    for name in names {
+        fs::create_dir_all(repo.root().join("c#")).unwrap();
+        repo.write(name, b"new\n");
+    }
+    let mut session = session_at(&repo, "c");
+    listed(&mut session);
+    let shown = lines(&mut session);
+    for name in names {
+        let line = shown
+            .iter()
+            .position(|line| line.ends_with(&format!(" {name}")))
+            .unwrap_or_else(|| panic!("{name}: {shown:?}"));
+        let (_, id, _) = links(&mut session)
+            .into_iter()
+            .find(|(on, _, _)| *on == line + 1)
+            .unwrap();
+        let followed = call(&mut session, "nav.follow", json!({"link": id}));
+        assert_eq!(followed["location"]["path"], repo.path(name), "{shown:?}");
+        call(&mut session, "nav.back", json!({}));
+    }
 }
 
 // Criterion 1: one modified, one staged and one untracked file.
