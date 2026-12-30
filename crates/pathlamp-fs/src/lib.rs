@@ -83,9 +83,11 @@ pub enum Ask {
 ///
 /// A relative target is tried against `from`'s directory first, then
 /// against the project root: the nearest ancestor of `from` that contains
-/// `.git`, else `fallback_root`. The target is percent-decoded, then a
-/// `#L<n>`, `#<slug>` or `:<line>[:<col>]` suffix is split off. A target
-/// that matches nothing is still returned, with `exists` false.
+/// `.git`, else `fallback_root`. As in a URL, a `#L<n>`, `#<slug>` or
+/// `:<line>[:<col>]` suffix is split off the target as written, and only
+/// then are the path and the slug percent-decoded, so that `%23` is a `#`
+/// of the name. A target that matches nothing is still returned, with
+/// `exists` false.
 ///
 /// A target on another server than `from`'s directory is not looked at
 /// and comes back `unchecked`: on Windows a look alone contacts that
@@ -120,8 +122,9 @@ pub fn resolve_for(
     base: &Path,
     fallback_root: &Path,
 ) -> Resolved {
-    let decoded = percent_decode(target);
-    let (name, anchor, pos) = split_suffix(&decoded);
+    let (name, anchor, pos) = split_suffix(target);
+    let name = percent_decode(name);
+    let name = name.as_str();
 
     let from_dir = from.parent().unwrap_or(Path::new(""));
     let refused = |path: &Path, base: &Path| {
@@ -177,16 +180,18 @@ pub fn resolve_for(
     }
 }
 
-/// Splits `#L<digits>`, `#<text>` or `:<digits>[:<digits>]` off the end.
+/// Splits `#L<digits>`, `#<text>` or `:<digits>[:<digits>]` off the end;
+/// the fragment is percent-decoded, the name is as written.
 fn split_suffix(target: &str) -> (&str, Option<String>, Option<LinePos>) {
     if let Some((name, fragment)) = target.split_once('#') {
+        let fragment = percent_decode(fragment);
         if let Some(digits) = fragment.strip_prefix('L')
             && let Some(line) = number(digits)
         {
             return (name, None, Some(LinePos { line, col: 1 }));
         }
         if !fragment.is_empty() {
-            return (name, Some(fragment.to_owned()), None);
+            return (name, Some(fragment), None);
         }
         return (name, None, None);
     }

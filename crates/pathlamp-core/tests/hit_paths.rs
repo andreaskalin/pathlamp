@@ -49,7 +49,7 @@ impl Project {
 #[test]
 fn a_markdown_link_with_an_escaped_hash_sign_goes_to_the_heading() {
     let project = Project::new();
-    project.write("index.md", "[go](c%23/a.md#my%20part)\n");
+    project.write("index.md", "[go](c%23/a.md#my%2Dpart)\n");
     project.write("c#/a.md", "# A\n\ntext\n\n## My part\n");
     project.write("c", "shortened\n");
     let mut session = Session::new();
