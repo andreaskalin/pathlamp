@@ -607,9 +607,14 @@ fn follow(
         Arc::clone(current.expect("the link was found in the current document"))
     } else {
         if !resolved.exists {
+            // A list's target is encoded, so its path is what is named.
+            let named = match current.kind {
+                DocumentKind::Results => flat(&path),
+                _ => link.target.clone(),
+            };
             return Err(Error::not_found(
                 "nav.no_target",
-                format!("the target `{}` does not exist", link.target),
+                format!("the target `{named}` does not exist"),
             ));
         }
         if resolved.path.is_dir() {
@@ -715,14 +720,18 @@ fn several(
 }
 
 /// `typed`, a path as the reader gave it, as a link target: the file of
-/// that name, whole or before its `:LINE`, else what stands before a `#`
-/// as a path and the rest as a fragment.
+/// that name, whole or before its `:LINE`. One that is not there keeps
+/// the position written after it, and a `#` with no separator after it
+/// begins a fragment.
 fn list_target(typed: &str) -> String {
     if let Some((file, position)) = named_file(typed) {
         return format!("{}{position}", pathlamp_nav::encode_path(file));
     }
-    let (path, fragment) = typed.split_at(typed.find('#').unwrap_or(typed.len()));
-    format!("{}{fragment}", pathlamp_nav::encode_path(path))
+    let (path, position) = pathlamp_nav::split_position(typed);
+    let name = path.rfind(std::path::is_separator).map_or(0, |at| at + 1);
+    let cut = path[name..].find('#').map_or(path.len(), |at| name + at);
+    let (path, fragment) = path.split_at(cut);
+    format!("{}{fragment}{position}", pathlamp_nav::encode_path(path))
 }
 
 /// Makes the `results` document `id` current as a jump: one line per
