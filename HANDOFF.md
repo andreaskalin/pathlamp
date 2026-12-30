@@ -15,7 +15,7 @@ unmerged (windows-file-links waits for Andreas, P115).
 * The branch `release-0.2.2` is the tag `v0.2.2`; its worktree is gone. `CHANGELOG.md` has 0.2.1 and 0.2.2.
 * Every probe and test gets a HOME and XDG folders of its own.
 
-**The security stories (term 6: no-contact-through-links, panic-text-is-plain; the two before them are merged) are this session's from 12-30**; the orchestrating session has ended. Last full `ci`: 9c2ae498, 12-30, 14,769 passed, whose code is `main` with record-of-empty-cells and the images merged (4f29ee906); not pushed (the question on c642fa30 below).
+**The security stories of term 6 are this session's from 12-30**; no-contact-through-links is left. Last full `ci`: 6a03298d8, 12-30, 14,833 passed, whose code is `main` with the four stories merged; not pushed (the question on c642fa30 below).
 
 **Two sessions work here.** The other one has 0.4; its state is in
 `plan/markdown/milestone-6-diagrams-maths-images/notes.md` (its name may change: see `ListAgents`):
@@ -41,7 +41,7 @@ history, `main` merged in, `red` and `ci --affected`, merge, "Verified" paragrap
 
 ## Now
 
-The large file is merged, opening (81f87822) and reading again (9a98e753). The 0.4 session runs its stress run from 12:00 UTC; after it comes the weekly one on `main`. It is told before a full `ci` or a stress run.
+The large file is merged, opening (81f87822) and reading again (9a98e753). The 0.4 session is told before a full `ci` or a stress run.
 
 * **Phases 1 to 4 (0.2) are closed.** Phase 5 (0.3) has release 4 (installing without cargo), release 5
   (after 0.2.0; **new findings go there**) and term 6 (platforms) open.
@@ -51,8 +51,8 @@ The large file is merged, opening (81f87822) and reading again (9a98e753). The 0
   * A mutation test of pathlamp-term, stopped now, in `mutants`: `untracked/mutants-2026-12-27-term/run.sh`, 14 parts, `progress.txt`; make a file
     `stop` there before a `ci` or a series of `red`, wait for the part to end, and start it again after.
   * No report from an agent? See `git log` and `git status` in its worktree, and start a new one on the story file.
-* **In work:** the weekly stress run on `main` (from 12:36 UTC, `untracked/stress-2026-12-30.txt`, worktree `stress`), and panic-text-is-plain (term 6, `../pathlamp-wt/panic-text`, branch `term6-panic-text`): tests written, the mend being made; `red` and `ci` after the stress run.
-* **Ready to do, release 5:** hit-in-a-path-with-a-hash-sign (in work, `../pathlamp-wt/hash-paths`), less-profile-copies-a-mouse-selection, empty-filter-line-shows-the-whole-file, cursor-line-seen-on-an-empty-line, empty-entry-seen-in-a-selection, pane-list-names-its-columns, filtered-hits-open-their-files, typed-command-keeps-its-message, follow-moves-to-the-second-write, marks-in-the-record-view, highlights-stay-when-a-stream-grows, marks-of-a-wholly-changed-file, long-line-formatted-in-less-memory, long-list-measured,
+* **In work:** send-takes-whole-lines (P130; `rel5-whole-lines`, in `../pathlamp-wt/hash-paths`): built; then its review, red checks and `ci`. Merged 12-30 in one `ci`: panic-text-is-plain, hit-in-a-path-with-a-hash-sign, less-profile-copies-a-mouse-selection, empty-filter-line-shows-the-whole-file. The 0.4 session runs its stress from 12-31 12:00 UTC: no `ci` or `red` here then.
+* **Ready to do, release 5:** click-ends-a-selection and wheel-leaves-a-selection (decided by Andreas), cursor-line-seen-on-an-empty-line, empty-entry-seen-in-a-selection, pane-list-names-its-columns, pane-list-matches-what-it-shows, filtered-hits-open-their-files, selection-in-the-help-is-copied, footnote-in-deep-emphasis-is-shown, nul-is-no-white-space, typed-command-keeps-its-message, follow-moves-to-the-second-write, marks-in-the-record-view, highlights-stay-when-a-stream-grows, marks-of-a-wholly-changed-file, long-line-formatted-in-less-memory, long-list-measured,
   back-to-the-row-in-a-changed-file, lower-screen-keeps-cursor,
   heading-letter-over-reload, prompt-over-several-reloads, long-line-reload-cost,
   page-down-in-a-large-markdown, exchange-in-scrolled-markdown, switch-keeps-the-screen, prompt-over-a-record and filter-key-in-vi (last).
@@ -63,17 +63,17 @@ The large file is merged, opening (81f87822) and reading again (9a98e753). The 0
 * **For Andreas to try:** `untracked/demos-2026-12-26.md`, ten minutes; then `demos-pictures-2026-12-28.md` (kitty and zellij), `demos-arrows-2026-12-26.md` (asks about
   the light theme), and `demos-written-`, `demos-copy-`, `demos-search-colours-`, `demos-formulas-*`. He may delete his private repository `pathlamp-private-check`. When it suits: codegraph on
   Windows (question 15 of code 3's notes).
-* **Questions for Andreas:** may c642fa30 (term 6, socket-answers-escaped: a low fault that 0.2.2 has too; mended in `main` 12-30) be pushed before a release has the mend (the rule after P125)? Asked 12-29 and 12-30. **Until then push nothing that holds c642fa30.** Answered 12-29: the weekly stress run may run in the afternoon; `main` was pushed with P129 as it stands. Two on `S`, the send key, put to him by "pathlamp orchestrator" (12-30), build neither before he answers: shall typing in the list of panes match the title too (a program sets it, so a pane can call itself `claude`), and shall `V` with `S` on a wrapped line send the whole line, not the row (P48)?
+* **Questions for Andreas:** may c642fa30 (term 6, socket-answers-escaped: a low fault that 0.2.2 has too; mended in `main` 12-30) be pushed before a release has the mend (the rule after P125)? Asked 12-29 and 12-30. **Until then push nothing that holds c642fa30.** Answered 12-29: the weekly stress run may run in the afternoon; `main` was pushed with P129 as it stands. Shall any other move end the choice of a link made with `tab` (less-follows-links settled that it stays), which moves, and in vi and emacs too? Put to him by "pathlamp orchestrator" (12-30, demo 8). With the answer comes one story: that, `esc` which ends the choice, and in less the key after a lone `esc` that is swallowed (`tab`, `esc`, `tab`).
 * **Waiting for Andreas ("later"):** release 5's record-view-scroll and the try in Ptyxis; all of
   release 4 (release-builds, release-pipeline, packages, user-guide-install); term 6's windows-file-links.
 
 ## Next
 
 1. The above, in that order.
-2. The daily opus review: only what had none before its merge. Left: comrak-1 (the whole upgrade; the parser itself was done 12-26). The other seven were read on 12-30: three stories, and nothing wrong in their own code.
+2. The daily opus review: only what had none before its merge. Nothing is left: comrak-1, the last, was read on 12-30 (two old faults, both filed).
 3. The ready list, in its order.
 4. `cargo mutants` over release 2's and term 5's changed code: never run as a whole.
-5. Weekly stress: next due 2026-12-30, in the afternoon (Andreas, 12-29). Watch `format_large_job.rs`: it stalled once under load on 12-27, unexplained (each test has a real file watcher). And three that failed together once in the red check of d013d4b5
+5. Weekly stress: next due 2027-01-06, in the afternoon (Andreas, 12-29). On 12-30 four hours gave 3 of 10 rounds beside two builders; 3 failures, all of tests that did not wait for a large file, mended. Watch `format_large_job.rs`: it stalled once under load on 12-27, unexplained (each test has a real file watcher). And three that failed together once in the red check of d013d4b5
    (12-28, evidence lost), and never since in 2,100 cases and 78 runs on two crowded cores: `a_walk_without_a_move_ends_as_a_view_opened_now`, `what_is_kept_when_drawings_come_is_what_a_fresh_layout_makes`, `enter_held_down_in_the_list_sends_once_and_follows_no_link`.
 6. A change to the view or the history is reviewed **before** its merge,
    with random sequences compared with `main`: each has found something.

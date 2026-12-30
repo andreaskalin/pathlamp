@@ -12,10 +12,11 @@ so that a fault in pathlamp cannot let a file move my terminal.
 
 ## Acceptance criteria
 
-- [ ] A forced panic whose text holds ESC, DEL, U+009B and U+202E, in `serve`, `run`, `render` and `ctl`: stderr has none of them raw, still names the place in the source, and the exit code is as before.
-- [ ] A panic that a job catches is told as before.
+- [x] A forced panic whose text holds ESC, DEL, U+009B and U+202E, in `serve`, `run`, `render` and `ctl`: stderr has none of them raw, still names the place in the source, and the exit code is as before.
+- [x] A panic that a job catches is told as before.
 
 ## Execution notes
 
 * **Crates:** pathlamp, pathlamp-term. **Split roles** (P129: sanitising).
 * **Points:** 1. **Model:** sonnet (both).
+* **Verified 2026-12-30:** full `ci` at 6a03298d8 for four stories together, 14,833 passed, 0 failed; red commits 02a53a640 and 01cae81c8 proven. Known limits: a panic message of several lines becomes one line, as in the viewer before; there is no hint on RUST_BACKTRACE; two panics at once after the viewer has left the terminal can keep one message.

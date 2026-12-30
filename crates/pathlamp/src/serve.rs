@@ -76,6 +76,8 @@ pub fn run(session_name: Option<String>, size: Size) -> io::Result<i32> {
         Ok(server) => server,
         Err(error) => return fail(&error),
     };
+    #[cfg(debug_assertions)]
+    crate::debug_hooks::panic_at("serve");
     if let Some(signals) = signals {
         let closer = event_loop.sender();
         thread::spawn(move || {
