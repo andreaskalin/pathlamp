@@ -2,7 +2,8 @@
 //! lines of the source that its rows show (release 5,
 //! send-takes-whole-lines; `docs/decisions.md`, P130). What `V` marks
 //! stays what `sel.get` says at `range` and `text`; what is taken is at
-//! `taken`, when it is something else. One by characters is taken as
+//! `taken`, when it is something else. In the record view a row is a
+//! field's: its whole value is taken. One by characters is taken as
 //! marked, and a formatted view keeps to its rows. The send key is in
 //! `whole_lines_send.rs`.
 
@@ -217,14 +218,47 @@ fn a_joined_paragraph_is_taken_with_every_source_line_its_row_shows() {
     assert_eq!(yanked(&mut view), "alpha beta\ngamma delta\n");
 }
 
-#[test]
-fn a_row_of_the_record_view_is_taken_with_its_source_line() {
-    let (mut view, _dir) = selecting("name,city\nAnn,Oslo\n", "doc.csv", 40, 20);
+/// A viewer on the record view of a CSV row whose second field takes
+/// several rows at 20 columns.
+fn record() -> (EventLoop, tempfile::TempDir) {
+    let csv = "k,v,w\na,one two three four five six seven,z\n";
+    let (mut view, dir) = selecting(csv, "doc.csv", 20, 20);
     ok(&mut view, "view.cursor", json!({ "line": 2 }));
     ok(&mut view, "view.record", json!({}));
-    ok(&mut view, "sel.start", json!({ "mode": "line" }));
-    assert_eq!(selected(&mut view).unwrap(), "Ann");
-    assert_eq!(yanked(&mut view), "Ann,Oslo\n");
+    ok(&mut view, "view.column", json!({ "enabled": true }));
+    (view, dir)
+}
+
+/// `V` on the record line `down` lines below the first.
+fn field_rows(view: &mut EventLoop, down: usize) {
+    for _ in 0..down {
+        key(view, "j");
+    }
+    key(view, "V");
+}
+
+#[test]
+fn a_row_of_the_record_view_is_taken_as_the_whole_value_it_is_on() {
+    const VALUE: &str = "one two three four five six seven";
+    for down in [1, 2] {
+        let (mut view, _dir) = record();
+        field_rows(&mut view, down);
+        let got = got(&mut view);
+        let row = got["text"].as_str().unwrap();
+        assert!(VALUE.contains(row) && row != VALUE, "a row: {got}");
+        assert_eq!(got["taken"]["text"], VALUE, "{got}");
+        assert_eq!(yanked(&mut view), VALUE, "row {down}");
+    }
+}
+
+#[test]
+fn the_fields_marked_are_taken_one_per_line() {
+    let (mut view, _dir) = record();
+    field_rows(&mut view, 0);
+    assert_eq!(selected(&mut view).unwrap(), "a");
+    assert!(got(&mut view).get("taken").is_none(), "nothing wraps there");
+    key(&mut view, "j");
+    assert_eq!(yanked(&mut view), "a\none two three four five six seven");
 }
 
 #[test]

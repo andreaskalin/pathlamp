@@ -3,7 +3,7 @@
 //! only, never a label, the separator or padding; it is painted on the
 //! value cells shown selected, and its text is the selected part of each
 //! value, in the order shown, one value per line, no line end after the
-//! last; `y` of one by lines copies the record's source line. Turning the record view on or off, or another row shown, clears
+//! last. Turning the record view on or off, or another row shown, clears
 //! it.
 //!
 //! The viewer is 40 columns by 12 rows: the breadcrumbs bar, 10 rows of
@@ -365,12 +365,11 @@ fn shift_v_j_selects_the_first_two_record_lines_values() {
     assert_eq!(painted(&view), wanted);
     assert_eq!(selected(&mut view).as_deref(), Some("Alice\nStockholm"));
     press(&mut view, "y");
-    // By lines the record's source line is copied, not the values alone.
-    assert_eq!(copied(), ["| Alice | Stockholm | 42 |\n"]);
+    assert_eq!(copied(), ["Alice\nStockholm"]);
 }
 
 #[test]
-fn a_line_selection_on_a_wrapped_values_second_line_is_that_line_only() {
+fn a_line_selection_on_a_wrapped_values_second_line_marks_that_line_and_takes_the_value() {
     let (mut view, _tmp) = wrapped_record();
     column_on(&mut view);
     presses(&mut view, &["j", "j"]);
@@ -378,8 +377,7 @@ fn a_line_selection_on_a_wrapped_values_second_line_is_that_line_only() {
     assert_eq!(painted_in(&view, NARROW), run(4, 5, 17));
     assert_eq!(selected(&mut view).as_deref(), Some("four five six"));
     yank(&mut view);
-    let line = WRAPPED.lines().find(|line| line.contains("four five six"));
-    assert_eq!(copied(), [format!("{}\n", line.unwrap())]);
+    assert_eq!(copied(), ["one two three four five six"]);
 }
 
 // ---- the mouse ----------------------------------------------------------

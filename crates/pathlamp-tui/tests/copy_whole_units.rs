@@ -147,12 +147,7 @@ fn the_record_view_copies_a_doubled_quote_whole() {
             let (mut view, _dir, from, to) = record();
             let (from, to) = if back { (to, from) } else { (from, to) };
             let got = yanked(&mut view, mode, from, to);
-            // By rows the record's line of the file is taken whole.
-            let expected = match mode {
-                "line" => "a,\"say \"\"hi\"\"\"\n",
-                _ => "say \"\"hi\"\"",
-            };
-            assert_eq!(got, expected, "{mode} {back}");
+            assert_eq!(got, "say \"\"hi\"\"", "{mode} {back}");
         }
     }
 }
