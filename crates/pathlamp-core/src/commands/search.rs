@@ -7,6 +7,7 @@ use std::path::Path;
 use std::sync::Arc;
 
 use pathlamp_command::{CommandSpec, Error, Layer, NoParams, RegisterError, Registry, Stability};
+use pathlamp_fs::{LinePos, target_of};
 use pathlamp_model::{
     Document, DocumentKind, INITIAL_REVISION, Link, LinkKind, Location, Span, SpanKind,
 };
@@ -703,7 +704,13 @@ fn filter_lines(open: &mut Open, p: FilterParams) -> Result<Filtered, Error> {
         .iter()
         .map(|l| Entry {
             text: l.text.clone(),
-            target: Some(format!("{path}:{}", l.line)),
+            target: Some(target_of(
+                &path,
+                Some(LinePos {
+                    line: l.line,
+                    col: 1,
+                }),
+            )),
         })
         .collect();
     let document = results_document(format!("results:filter_lines:{path}"), &entries);

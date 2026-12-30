@@ -26,7 +26,7 @@
 //! [`step`] takes the match so many further on or back: with none kept,
 //! or one the next search no longer lists, `next` counts from before
 //! the first and `prev` from after the last. It goes there with
-//! `nav.goto`, the path with `%25` made `%` again: a jump, one history
+//! `nav.goto`, the path percent-decoded: a jump, one history
 //! entry, the matched file current, the list never current in between,
 //! as `nav.follow` would have it, which takes links of the current
 //! document only.
@@ -70,7 +70,7 @@ fn place(target: &str) -> Option<(String, usize, usize)> {
     let mut parts = target.rsplitn(3, ':');
     let col = parts.next()?.parse().ok()?;
     let line = parts.next()?.parse().ok()?;
-    let path = parts.next()?.replace("%25", "%");
+    let path = pathlamp_nav::percent_decode(parts.next()?);
     Some((path, line, col))
 }
 

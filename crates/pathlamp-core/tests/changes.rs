@@ -266,7 +266,11 @@ fn enter_on_a_change_opens_the_file_whatever_it_is_called() {
     for name in names {
         project.write(name, "x\n");
         let path = project.path(name);
-        deliver(&mut session, &tree, vec![change(&path, ChangeKind::Modified)]);
+        deliver(
+            &mut session,
+            &tree,
+            vec![change(&path, ChangeKind::Modified)],
+        );
     }
     for name in names {
         list(&mut session);
@@ -625,7 +629,10 @@ fn two_changes_are_listed_most_recent_first_and_open_the_results_document() {
     assert_eq!(shown.len(), 2, "one line per entry: {shown:?}");
     assert!(shown[0].contains("c.txt"), "{shown:?}");
     assert!(shown[1].contains("b.txt"), "{shown:?}");
-    assert_eq!(targets(&mut session), [format!("{c}:1:1"), format!("{b}:1:1")]);
+    assert_eq!(
+        targets(&mut session),
+        [format!("{c}:1:1"), format!("{b}:1:1")]
+    );
 }
 
 #[test]

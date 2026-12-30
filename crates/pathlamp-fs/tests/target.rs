@@ -49,8 +49,6 @@ proptest! {
         path.extend(&names);
         let path = path.to_str().unwrap();
         let target = target_of(path, pos);
-        prop_assert!(!target.chars().any(char::is_control), "{target:?}");
-
         let resolved = resolve(&target, &nowhere().join("list"), &nowhere());
 
         prop_assert_eq!(&resolved.path, Path::new(path), "{}", target);

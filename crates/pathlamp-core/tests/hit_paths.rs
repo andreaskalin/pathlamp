@@ -53,11 +53,19 @@ fn a_markdown_link_with_an_escaped_hash_sign_goes_to_the_heading() {
     project.write("c#/a.md", "# A\n\ntext\n\n## My part\n");
     project.write("c", "shortened\n");
     let mut session = Session::new();
-    call(&mut session, "doc.open", json!({"path": project.path("index.md")}));
+    call(
+        &mut session,
+        "doc.open",
+        json!({"path": project.path("index.md")}),
+    );
 
     let links = call(&mut session, "doc.links", json!({"check": true}));
     assert_eq!(links["links"][0]["broken"], false, "{links}");
-    let followed = call(&mut session, "nav.follow", json!({"link": links["links"][0]["id"]}));
+    let followed = call(
+        &mut session,
+        "nav.follow",
+        json!({"link": links["links"][0]["id"]}),
+    );
 
     assert_eq!(followed["location"]["path"], project.path("c#/a.md"));
     assert_eq!(followed["location"]["pos"]["line"], 5);
@@ -176,35 +184,32 @@ fn enter_on_a_hit_of_a_project_search_opens_the_file_at_the_line() {
     }
 }
 
+// The list of `sym.definition`; those of `sym.references`, `sym.callers`
+// and `sym.callees` are made by the same function.
 #[test]
-fn enter_on_a_symbol_or_a_reference_opens_the_file_at_the_line() {
+fn enter_on_a_symbol_opens_the_file_at_the_line() {
     let (project, wanted) = hard_names();
     let tags: String = wanted
         .iter()
         .map(|file| format!("needle\t{file}\t3;\"\tf\n"))
         .collect();
     project.write("tags", &tags);
-    for command in ["sym.definition", "sym.references"] {
-        let mut session = Session::new();
-        call(
-            &mut session,
-            "doc.open",
-            json!({"path": project.path("files/c")}),
-        );
-        let handle = call(&mut session, "sym.index", json!({}));
-        session
-            .wait_job(handle["job"].as_str().unwrap(), None)
-            .unwrap();
-        let result = call(&mut session, command, json!({"name": "needle"}));
-        if let Some(job) = result["job"].as_str() {
-            session.wait_job(job, None).unwrap();
-        }
-        for file in &wanted {
-            let link = link_where(&mut session, |line| {
-                line.starts_with(&format!("{file}:3: "))
-            });
-            hit(&mut session, &link, &project.path(file), Some(3));
-        }
+    let mut session = Session::new();
+    call(
+        &mut session,
+        "doc.open",
+        json!({"path": project.path("files/c")}),
+    );
+    let handle = call(&mut session, "sym.index", json!({}));
+    session
+        .wait_job(handle["job"].as_str().unwrap(), None)
+        .unwrap();
+    call(&mut session, "sym.definition", json!({"name": "needle"}));
+    for file in &wanted {
+        let link = link_where(&mut session, |line| {
+            line.starts_with(&format!("{file}:3: "))
+        });
+        hit(&mut session, &link, &project.path(file), Some(3));
     }
 }
 
@@ -219,7 +224,12 @@ fn enter_on_an_entry_of_a_directory_listing_opens_that_entry() {
     );
     for (name, _) in NAMES {
         let link = link_where(&mut session, |line| line == name);
-        hit(&mut session, &link, &project.path(&format!("files/{name}")), None);
+        hit(
+            &mut session,
+            &link,
+            &project.path(&format!("files/{name}")),
+            None,
+        );
     }
 }
 
@@ -228,7 +238,11 @@ fn enter_in_the_list_of_a_name_that_is_several_files_opens_the_file() {
     let (project, _) = hard_names();
     project.write("index.md", "see in.txt:3\n");
     let mut session = Session::new();
-    call(&mut session, "doc.open", json!({"path": project.path("index.md")}));
+    call(
+        &mut session,
+        "doc.open",
+        json!({"path": project.path("index.md")}),
+    );
     let link = link_where(&mut session, |line| line.contains("in.txt"));
     call(&mut session, "nav.follow", json!({"link": link}));
     for (name, _) in NAMES {

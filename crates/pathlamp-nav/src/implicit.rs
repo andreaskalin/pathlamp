@@ -142,11 +142,13 @@ pub fn suffix_matches(name: &str, files: &[String]) -> Vec<String> {
 }
 
 /// `path` as a link target that `fs.resolve` reads back as the same
-/// path: `%` and control characters percent-encoded.
+/// path ([`pathlamp_fs::target_of`]), with control characters
+/// percent-encoded too.
 pub fn encode_path(path: &str) -> String {
-    let mut out = String::with_capacity(path.len());
-    for c in path.chars() {
-        if c == '%' || c.is_control() {
+    let target = pathlamp_fs::target_of(path, None);
+    let mut out = String::with_capacity(target.len());
+    for c in target.chars() {
+        if c.is_control() {
             let mut bytes = [0; 4];
             for byte in c.encode_utf8(&mut bytes).bytes() {
                 out.push_str(&format!("%{byte:02X}"));

@@ -225,9 +225,9 @@ fn is_name(name: &str) -> bool {
     !name.is_empty() && !(name.len() == 1 && name.as_bytes()[0].is_ascii_alphabetic())
 }
 
-/// `%XX` sequences replaced by their bytes. If the result is not UTF-8
-/// the text is returned as it was.
-fn percent_decode(text: &str) -> String {
+/// `%XX` sequences replaced by their bytes, as in the path of a target.
+/// If the result is not UTF-8 the text is returned as it was.
+pub fn percent_decode(text: &str) -> String {
     let bytes = text.as_bytes();
     let mut out = Vec::with_capacity(bytes.len());
     let mut i = 0;
@@ -299,20 +299,16 @@ fn canonical_lossy(sight: &Sight, path: &Path) -> PathBuf {
 }
 
 /// `path` and, if given, a position, as a link target that [`resolve`]
-/// reads back as the same: `%`, `#` and control characters are
-/// percent-encoded. A position is written `:<line>:<col>`; without one,
+/// reads back as the same: `%` and `#` are percent-encoded. A position is written `:<line>:<col>`; without one,
 /// the colon of a name that ends as a position does (`app:8080`) is
 /// encoded too.
 pub fn target_of(path: &str, pos: Option<LinePos>) -> String {
     let mut out = String::with_capacity(path.len());
     for c in path.chars() {
-        if c == '%' || c == '#' || c.is_control() {
-            let mut bytes = [0; 4];
-            for byte in c.encode_utf8(&mut bytes).bytes() {
-                out.push_str(&format!("%{byte:02X}"));
-            }
-        } else {
-            out.push(c);
+        match c {
+            '%' => out.push_str("%25"),
+            '#' => out.push_str("%23"),
+            c => out.push(c),
         }
     }
     match pos {

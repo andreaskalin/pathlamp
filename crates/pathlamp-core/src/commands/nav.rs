@@ -19,7 +19,7 @@ use super::doc::{
     Loaded, STDIN, as_markdown, current_with_links, load_noted, load_opened, load_typed,
     long_line_threshold, opens_by_name, parse_file, refuse_special, special_file, stored_links,
 };
-use super::fs::{project_root, resolve_path, resolve_target, resolve_written};
+use super::fs::{project_root, resolve_path, resolve_target, resolve_written, target_in};
 use super::open::{Open, Resolution, Written};
 use super::search::{Entry, flat, results_document};
 use crate::reading;
@@ -444,7 +444,7 @@ fn resolve_link(sight: &Sight, link: &Link, written: Written<'_>) -> Resolution 
         };
     }
     let implicit = link.kind == LinkKind::ImplicitPath;
-    let resolved = resolve_written(sight, &link.target, written);
+    let resolved = resolve_written(sight, &target_in(document, link), written);
     if resolved.unchecked {
         return Resolution {
             exists: implicit,
@@ -594,7 +594,7 @@ fn follow(
     let resolved = resolve_target(
         open.sight(),
         Ask::Reader,
-        &link.target,
+        &target_in(current, link),
         std::path::Path::new(&current.path),
     );
     let path = resolved.path.to_string_lossy().into_owned();

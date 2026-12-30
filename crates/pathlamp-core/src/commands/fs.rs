@@ -1,11 +1,13 @@
 //! `fs.*`: queries on the filesystem. Only `fs.root` reads session state
 //! (the current document).
 
+use std::borrow::Cow;
 use std::io;
 use std::path::{Path, PathBuf};
 
 use pathlamp_command::{CommandSpec, Context, Error, Layer, RegisterError, Registry, Stability};
-use pathlamp_fs::{Ask, Resolved};
+use pathlamp_fs::{Ask, Resolved, target_of};
+use pathlamp_model::{Document, Link};
 use pathlamp_platform::paths;
 use pathlamp_platform::sight::Sight;
 use schemars::JsonSchema;
@@ -22,7 +24,8 @@ const ROOT_VARIABLE: &str = "PATHLAMP_ROOT";
 struct ResolveParams {
     /// A link target as written in the document, such as
     /// `architecture.md`, `file.md#usage`, `file.md#L10` or
-    /// `file.rs:12:5`. Percent-escapes are decoded.
+    /// `file.rs:12:5`. Percent-escapes are decoded, after that suffix
+    /// is split off: `%23` is a `#` of the file's name.
     target: String,
     /// The file the target was written in.
     from: String,
@@ -91,6 +94,17 @@ pub(super) fn resolve_target(sight: &Sight, ask: Ask, target: &str, from: &Path)
         false => place_of(from),
     };
     pathlamp_fs::resolve_in(sight, ask, target, &place, &fallback_root())
+}
+
+/// The target of `link` in `document` as [`resolve_target`] reads one. A
+/// directory listing links to its entries' absolute paths as they are.
+pub(super) fn target_in<'a>(document: &Document, link: &'a Link) -> Cow<'a, str> {
+    let listed = document.kind == pathlamp_model::DocumentKind::Directory
+        && Path::new(&link.target).is_absolute();
+    match listed {
+        true => Cow::Owned(target_of(&link.target, None)),
+        false => Cow::Borrowed(&link.target),
+    }
 }
 
 /// [`resolve_target`] of a target from where it is `written`: only the
