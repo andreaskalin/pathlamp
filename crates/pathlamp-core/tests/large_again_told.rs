@@ -1,11 +1,13 @@
 //! Which text a change of a large file is told with, when jobs read the file
 //! one after another (release 5, large-file-read-again): that of a job whose
-//! text has the change, and no earlier one.
+//! text has the change, and no earlier one; and at once when the job of an
+//! opening ends without a document.
 
 mod large_again_common;
 
 use std::io;
 use std::path::Path;
+use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex};
 
 use large_again_common::*;
@@ -161,4 +163,61 @@ fn one_change_for_two_writes_is_told_with_the_text_that_has_both() {
     assert_eq!(follower.told(), [reloaded(json!(300))]);
     assert_eq!(follower.at(), 1);
     follower.comes_to(700);
+}
+
+/// On a file that is parsed for the first time, by a job that is held.
+fn opening() -> Follower {
+    Follower::on(|path| {
+        let mut reader = Reader::held();
+        assert_reading(&reader.open(path));
+        reader
+    })
+}
+
+fn cancel(reader: &mut Reader) {
+    let (job, _) = reader.jobs(READ).remove(0);
+    reader.call("job.cancel", json!({ "job": job }));
+    reader.gate.release(1);
+}
+
+fn fail(reader: &mut Reader) {
+    reader.gate.wait_arrived(1);
+    reader.broken.store(true, Ordering::SeqCst);
+    release_one(reader);
+    reader.broken.store(false, Ordering::SeqCst);
+}
+
+/// The change that waited for the job of the opening is told, and no job
+/// starts by itself; the next change is read.
+#[test]
+fn a_change_is_told_when_the_opening_ends_without_a_document() {
+    for end in [cancel, fail] {
+        let mut follower = opening();
+        follower.write(300);
+        follower.tell();
+        assert_eq!(follower.told(), []);
+        end(&mut follower.reader);
+        assert_eq!(follower.told(), [changed(1)]);
+        assert_eq!(follower.reader.states(READ).len(), 1, "read again");
+        follower.write(700);
+        follower.tell();
+        assert_eq!(follower.reader.events("user.changed"), none(), "unread");
+        follower.reload();
+        // The text that is open is the first one: it differs from line 300 on.
+        follower.comes_to(300);
+    }
+}
+
+/// Guard. No change waited, so the first one is read as well.
+#[test]
+fn the_first_change_after_an_opening_without_a_document_is_read() {
+    for end in [cancel, fail] {
+        let mut follower = opening();
+        end(&mut follower.reader);
+        follower.write(300);
+        follower.tell();
+        assert_eq!(follower.reader.events("user.changed"), none(), "unread");
+        follower.reload();
+        follower.comes_to(300);
+    }
 }
