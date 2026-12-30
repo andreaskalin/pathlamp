@@ -242,6 +242,18 @@ impl Client {
         }
     }
 
+    /// Turns until `done` says so, for what comes to be with no wake.
+    #[track_caller]
+    pub fn turn_until_it_is_so(&mut self, done: impl Fn(&Client) -> bool) {
+        let begun = Instant::now();
+        while !done(self) {
+            assert!(begun.elapsed() < TIMEOUT, "never: {:?}", self.door.begun());
+            self.ask();
+            self.wakes.recv_timeout(Duration::from_millis(5)).ok();
+            self.session.collect_jobs();
+        }
+    }
+
     /// Turns until nothing is under way. Not for one that hangs.
     #[track_caller]
     pub fn finish(&mut self) -> Sizes {
