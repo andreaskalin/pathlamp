@@ -345,7 +345,10 @@ fn a_triple_click_dragged_on_marks_rows_and_takes_whole_lines() {
     let below = (at.0 + 3, at.1 + 3);
     triple_drag(&mut view, at, below);
     let marked = selected(&mut view).unwrap();
-    assert!(marked.starts_with(&row) && marked.ends_with("third"), "{marked:?}");
+    assert!(
+        marked.starts_with(&row) && marked.ends_with("third"),
+        "{marked:?}"
+    );
     assert_eq!(yanked(&mut view), format!("{LONG}\nthird\n"));
     // Upward too, and a drag after it is by characters again.
     ok(&mut view, "sel.clear", json!({}));
@@ -378,7 +381,11 @@ fn a_triple_click_copies_the_whole_line_when_a_release_copies() {
 fn sel_set_by_lines_marks_the_range_and_takes_its_lines() {
     let (mut view, _dir) = selecting(&text(), "doc.txt", 40, 20);
     let range = json!({ "start": { "offset": 10 }, "end": { "offset": 14 } });
-    ok(&mut view, "sel.set", json!({ "range": range, "mode": "line" }));
+    ok(
+        &mut view,
+        "sel.set",
+        json!({ "range": range, "mode": "line" }),
+    );
     assert_eq!(selected(&mut view).unwrap(), LONG[4..8]);
     assert_eq!(yanked(&mut view), format!("{LONG}\n"));
     ok(&mut view, "sel.set", json!({ "range": range }));

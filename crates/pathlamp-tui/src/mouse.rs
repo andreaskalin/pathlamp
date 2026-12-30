@@ -61,7 +61,11 @@
 //!   cursor and scrolls nothing.
 //! * **A double click and a triple click** select the word under the
 //!   cell and the row it is on ([`click_range`]) with `sel.set`, and
-//!   copy as the release of a drag does. A click is the second or third
+//!   copy as the release of a drag does. A word is selected by
+//!   characters, a row as one made by lines (`mode=line`, P48), so that
+//!   it is taken as the whole source lines; and a triple click that is
+//!   dragged on selects the rows from the one pressed to the pointer's,
+//!   the same way ([`drags_rows`]). A click is the second or third
 //!   of a multi-click when the left button clicked the same cell no
 //!   more than [`MULTI_CLICK_INTERVAL`] before, by the client's clock
 //!   (`Client::now`), so the first click acts at once and nothing
@@ -103,7 +107,7 @@ use serde_json::{Value, json};
 use crate::Client;
 use crate::client::LastClick;
 use crate::record::record_places;
-use crate::selection::Source;
+use crate::selection::{Mode, Source};
 use crate::view::{DocView, Position, ViewState, line_width};
 use crate::window::drawing_rows;
 use crate::{dir_pane, history};
@@ -636,6 +640,7 @@ pub(crate) fn handle(client: &mut Client, session: &mut Session, gesture: Mouse)
         full: None,
         left: false,
     };
+    let lines = drags_rows(run.client, gesture);
     let count = match gesture {
         Mouse::Click { col, row, .. }
             if matches!(hit(run.view(), col, row), Hit::Document(Some(_))) =>
@@ -658,7 +663,7 @@ pub(crate) fn handle(client: &mut Client, session: &mut Session, gesture: Mouse)
         Mouse::Wheel { down, col, row } => wheel(&mut run, down, col, row),
         Mouse::Motion { from, to, .. } => {
             let kept = press.filter(|press| press.kept && press.cell == from);
-            let dragged = select(&mut run, from, to, kept);
+            let dragged = select(&mut run, from, to, kept, lines);
             let area = run.view().area_mut();
             area.press = kept.or_else(|| {
                 let (at, _) = dragged?.ends(area.text.as_ref()?);
@@ -669,11 +674,11 @@ pub(crate) fn handle(client: &mut Client, session: &mut Session, gesture: Mouse)
         Mouse::Drag { from, to, .. } => {
             let mode = run.view().area().column.is_some();
             let kept = press.filter(|press| press.kept && press.cell == from);
-            if let Some(dragged) = select(&mut run, from, to, kept) {
+            if let Some(dragged) = select(&mut run, from, to, kept, lines) {
                 if copies_on_select(run.session) {
                     copy_selection(&mut run);
                 } else if mode {
-                    anchor_drag(&mut run, &dragged);
+                    anchor_drag(&mut run, &dragged, lines);
                 }
             }
         }
@@ -745,6 +750,28 @@ impl Gesture<'_> {
     }
 }
 
+/// Whether `gesture` drags a triple click on, and so selects rows: its
+/// press was the third click on its cell, which is told when it first
+/// moves, no more than [`MULTI_CLICK_INTERVAL`] after the second. Remembers
+/// it for the motions that follow and the release.
+fn drags_rows(client: &mut Client, gesture: Mouse) -> bool {
+    let (from, goes_on) = match gesture {
+        Mouse::Motion { from, .. } => (from, true),
+        Mouse::Drag { from, .. } => (from, false),
+        _ => {
+            client.row_drag = None;
+            return false;
+        }
+    };
+    let at = client.now();
+    let third = client.last_click.is_some_and(|last| {
+        last.cell == from && last.count == 2 && at.saturating_sub(last.at) <= MULTI_CLICK_INTERVAL
+    });
+    let rows = third || client.row_drag == Some(from);
+    client.row_drag = (rows && goes_on).then_some(from);
+    rows
+}
+
 /// Which click of a multi-click the left click at `cell` is, from the
 /// client's clock: the one after the last if that was at the same cell
 /// no longer than [`MULTI_CLICK_INTERVAL`] ago and not the third,
@@ -767,8 +794,8 @@ fn counted(client: &mut Client, cell: (u16, u16)) -> u8 {
 }
 
 /// The second and third click of a multi-click select the word under
-/// the cell and the row it is on ([`click_range`]), as a drag selects,
-/// and copy it as the release of a drag does. The first click has done
+/// the cell, as a drag selects, and the row it is on ([`click_range`]),
+/// as a selection made by lines, and copy it as the release of a drag does. The first click has done
 /// its part; a cell that shows nothing of the source changes nothing.
 fn multi_click(run: &mut Gesture<'_>, at: (u16, u16), count: u8) {
     let Some(range) = click_range(run.view(), at, count) else {
@@ -787,7 +814,7 @@ fn multi_click(run: &mut Gesture<'_>, at: (u16, u16), count: u8) {
             run.run("view.cursor", json!({ "line": line, "col": col }));
         }
     }
-    if set_selection(run, &range) && copies_on_select(run.session) {
+    if set_selection(run, &range, count == 3) && copies_on_select(run.session) {
         copy_selection(run);
     }
 }
@@ -803,7 +830,7 @@ fn last_char(source: &Source, range: &Range<usize>) -> usize {
 /// Makes the selection a drag has made the cursor
 /// mode's: anchored at the press, the cursor, and with it the free end,
 /// at the release, whichever way the drag went.
-fn anchor_drag(run: &mut Gesture<'_>, dragged: &Dragged) {
+fn anchor_drag(run: &mut Gesture<'_>, dragged: &Dragged, lines: bool) {
     let Some(source) = run.view().area().text.as_ref() else {
         return;
     };
@@ -812,7 +839,8 @@ fn anchor_drag(run: &mut Gesture<'_>, dragged: &Dragged) {
     let at = |(line, col): (usize, usize)| json!({ "line": line, "col": col });
     run.run("sel.clear", json!({}));
     run.run("view.cursor", at(press));
-    run.run("sel.start", json!({ "mode": "char" }));
+    let mode = if lines { "line" } else { "char" };
+    run.run("sel.start", json!({ "mode": mode }));
     run.run("view.cursor", at(release));
 }
 
@@ -1015,6 +1043,7 @@ fn select(
     from: (u16, u16),
     to: (u16, u16),
     kept: Option<Press>,
+    lines: bool,
 ) -> Option<Dragged> {
     dragged(run.view(), from, to, kept)?;
     if run.view().panes.focused_context().is_some()
@@ -1026,18 +1055,33 @@ fn select(
     }
     // Leaving a pane may have changed what the view shows: the cells
     // are asked about in the view as it is now.
-    let dragged = dragged(run.view(), from, to, kept)?;
-    set_selection(run, &dragged.range).then_some(dragged)
+    let mut dragged = dragged(run.view(), from, to, kept)?;
+    if lines {
+        dragged.range = run.view().area().rows_of(dragged.range);
+    }
+    set_selection(run, &dragged.range, lines).then_some(dragged)
 }
 
-/// Makes `range` the selection with `sel.set`, unless it is already.
-/// Returns whether it is the selection now.
-fn set_selection(run: &mut Gesture<'_>, range: &Range<usize>) -> bool {
-    if run.view().area().selected_ends().as_ref() == Some(range) {
+/// Makes `range` the selection with `sel.set`, one made by `lines` or by
+/// characters, unless it is already. Returns whether it is the selection
+/// now.
+fn set_selection(run: &mut Gesture<'_>, range: &Range<usize>, lines: bool) -> bool {
+    let area = run.view().area();
+    let by_lines = area.selecting() == Some(Mode::Line);
+    if by_lines == lines && area.selected_ends().as_ref() == Some(range) {
         return true;
     }
+    run.run("sel.set", set_params(range, lines)).is_some()
+}
+
+/// The parameters of the `sel.set` that selects `range`.
+fn set_params(range: &Range<usize>, lines: bool) -> Value {
     let range = json!({ "start": { "offset": range.start }, "end": { "offset": range.end } });
-    run.run("sel.set", json!({ "range": range })).is_some()
+    if lines {
+        json!({ "range": range, "mode": "line" })
+    } else {
+        json!({ "range": range })
+    }
 }
 
 /// Whether the release of a drag copies the selection
@@ -1055,15 +1099,16 @@ fn copies_on_select(session: &mut Session) -> bool {
 /// release. A copy that fails leaves the selection as it is, and the
 /// message line says why.
 fn copy_selection(run: &mut Gesture<'_>) {
-    let Some(range) = run.view().area().selected_ends() else {
+    let area = run.view().area();
+    let lines = area.selecting() == Some(Mode::Line);
+    let Some(range) = area.selected_ends() else {
         return;
     };
     if run
         .run("sel.yank", json!({ "target": "selection" }))
         .is_some()
     {
-        let range = json!({ "start": { "offset": range.start }, "end": { "offset": range.end } });
-        run.run_quietly("sel.set", json!({ "range": range }));
+        run.run_quietly("sel.set", set_params(&range, lines));
     }
 }
 

@@ -428,10 +428,11 @@ that the window wraps takes several rows, and `V` marks one of them, but
 show, such as the marker of a list item. It is the same for every line
 that a marked row shows a part of. In the record view a row is a
 field's, not a line of the file: there each value marked is taken whole,
-also when it takes several rows and only one is marked. A selection by characters (`v`,
-or a drag with the mouse) is taken as it is marked, and so are the rows
-of [a formatted file](#formatted-json-and-xml), since the file may be
-one long line.
+also when it takes several rows and only one is marked. A triple click
+selects a line as `V` does, also when you drag on from it. A selection
+by characters (`v`, or a drag with the mouse) is taken as it is marked,
+and so are the rows of [a formatted file](#formatted-json-and-xml),
+since the file may be one long line.
 
 A diagram that is shown as a drawing is selected as a whole. As soon as the
 selection touches it, by keys or with the mouse, it is highlighted with its

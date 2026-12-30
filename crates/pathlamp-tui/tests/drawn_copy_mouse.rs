@@ -123,7 +123,10 @@ fn a_double_and_a_triple_click_on_a_drawing_select_its_block() {
             }
             clicks(&mut v, (4, frame.row + 1), count);
             key(&mut v.view, "y");
-            assert_eq!(copied().last(), Some(&block(source)), "{count} clicks");
+            // Three clicks take whole lines, line end included.
+            let mut expected = block(source);
+            expected.push_str(if count == 3 { "\n" } else { "" });
+            assert_eq!(copied().last(), Some(&expected), "{count} clicks");
         }
     }
 }

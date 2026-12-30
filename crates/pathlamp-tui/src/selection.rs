@@ -42,6 +42,10 @@
 //!   source and contributes the empty range at the offset it stands
 //!   for, which the selection remembers for its ends: one by rows of
 //!   spacers alone is empty, and `sel.get` and `sel.yank` say so.
+//! * **A range given as one made by lines** (`sel.set mode=line`, which is
+//!   how a triple click selects) is marked as it was given, by characters,
+//!   and taken as a selection by lines. Once the free end moves it is a
+//!   selection by rows like any other.
 //! * **What is taken** ([`taken`]), to copy or to send, is what is
 //!   marked, but for a selection made by lines: that takes the whole
 //!   lines of the source that its rows show, first and last included,
@@ -408,7 +412,9 @@ pub(crate) enum Mode {
 /// ([`DocView::record_shown`]), `None` outside the record view. `kept` is
 /// what a selection by rows covered in the layout before this one, while
 /// its free end is where it was put ([`DocView::put_free_end`]): the rows
-/// are others now.
+/// are others now. A selection by lines with a range given for it
+/// (`sel.set mode=line`) keeps that too, and `as_given` says so: it is no
+/// rows, and a drawing widens it as one by characters.
 #[derive(Debug, Clone)]
 pub(crate) struct Selection {
     mode: Mode,
@@ -419,6 +425,7 @@ pub(crate) struct Selection {
     parked: (usize, bool),
     made_in: Option<(String, usize)>,
     kept: Option<Range<usize>>,
+    as_given: bool,
 }
 
 impl Selection {
@@ -573,8 +580,11 @@ impl DocView {
         if range.is_empty() {
             return range;
         }
+        let put = free == (selection.free, selection.free_spacer);
+        let given = selection.as_given && selection.kept.is_some() && put;
         self.with_drawings(range, |drawing, in_line| match selection.mode {
             Mode::Char => drawing,
+            Mode::Line if given => drawing,
             Mode::Line if in_line => drawing,
             Mode::Line => {
                 let lines = source.lines_around(&drawing);
@@ -882,6 +892,18 @@ impl DocView {
         (!nothing).then_some(range)
     }
 
+    /// `range`, which is not empty, out to the whole of the rows its first
+    /// and its last character are on: what a triple click that is dragged
+    /// on selects.
+    pub(crate) fn rows_of(&self, range: Range<usize>) -> Range<usize> {
+        let Some(source) = self.text.as_ref() else {
+            return range;
+        };
+        let first = self.row_around(source, range.start);
+        let last = self.row_around(source, source.cluster(range.end - 1).start);
+        first.start.min(range.start)..last.end.max(range.end)
+    }
+
     /// What a selection by lines takes for `marked`, what it covers: the
     /// whole source lines, and in the record view the whole values. `None`
     /// when what is marked is what is taken: by characters, and in a
@@ -1009,6 +1031,9 @@ struct ExtendParams {
 struct SetParams {
     /// The selection, in either order; not empty.
     range: RangeParam,
+    /// How it was made; default `char`. With `line` the range is marked
+    /// as given, and copied and sent as the whole lines it is on.
+    mode: Option<ModeParam>,
 }
 
 #[derive(Serialize, JsonSchema, Clone, Copy)]
@@ -1234,6 +1259,7 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
                 parked: area.end().unwrap_or((free, free_spacer)),
                 made_in,
                 kept: None,
+                as_given: false,
             });
             Ok::<_, Error>(Empty {})
         },
@@ -1269,6 +1295,7 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
                 free_spacer: false,
                 parked,
                 kept: None,
+                as_given: false,
                 ..selection
             };
             let source = area.text.as_ref().expect("shown checked");
@@ -1286,8 +1313,12 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             Stability::Unstable,
             "Selects the `range` (`start` and `end`, each an `offset`, or a \
              `line` and `col`; in either order; the end exclusive) with no \
-             prior `sel.start`, by character. The range is widened to \
-             whole characters. Error -32602 for a position outside the text \
+             prior `sel.start`. The range is widened to whole characters. \
+             With `mode` char, the default, it is a selection by \
+             characters; with line, one made by lines, marked as given: \
+             `sel.yank` and `user.send` take the whole lines it is on, as \
+             of a triple click (`sel.get`'s `taken`); once its free end \
+             moves it is by rows. Error -32602 for a position outside the text \
              (sel.bad_position) or an empty range (sel.empty_range).",
         ),
         |view: &mut ViewState, p: SetParams| {
@@ -1307,15 +1338,18 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             let (low, high) = area.values_in(source, low, high);
             let start = source.cluster(low).start;
             let last = source.cluster(high - 1).start;
+            let lines = matches!(p.mode, Some(ModeParam::Line));
+            let kept = lines.then(|| area.chars_between(source, start, last));
             let selection = Selection {
-                mode: Mode::Char,
+                mode: if lines { Mode::Line } else { Mode::Char },
                 anchor: start,
                 anchor_spacer: false,
                 free: last,
                 free_spacer: false,
                 parked: area.end().unwrap_or((0, false)),
                 made_in: area.record_shown(),
-                kept: None,
+                kept,
+                as_given: lines,
             };
             area.selection = Some(selection);
             Ok(Empty {})
