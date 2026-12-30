@@ -1184,3 +1184,35 @@ fn draw(row: u16, text: &str) -> io::Result<()> {
     execute!(stdout, MoveTo(0, row), Print(text))?;
     stdout.flush()
 }
+
+#[cfg(test)]
+mod tests {
+    use std::process::Command;
+
+    use super::*;
+
+    /// Set in the process that panics.
+    const CHILD: &str = "PATHLAMP_TERM_TEST_PANIC_BESIDE_THE_LOCK";
+
+    /// The hook is the process's and writes to standard error itself, so
+    /// the panic is in a process of its own: this test binary again.
+    #[test]
+    fn a_panic_beside_the_lock_is_written_when_nobody_has_entered() {
+        if std::env::var_os(CHILD).is_some() {
+            install_panic_hook();
+            let _held = lock();
+            let panicked = thread::spawn(|| panic!("panics beside the lock")).join();
+            assert!(panicked.is_err());
+            return;
+        }
+        let name = "lifecycle::tests::a_panic_beside_the_lock_is_written_when_nobody_has_entered";
+        let child = Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", name])
+            .env(CHILD, "1")
+            .output()
+            .unwrap();
+        assert!(child.status.success(), "{child:?}");
+        let stderr = String::from_utf8_lossy(&child.stderr);
+        assert!(stderr.contains("panics beside the lock"), "{child:?}");
+    }
+}
