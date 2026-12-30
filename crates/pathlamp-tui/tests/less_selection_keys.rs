@@ -16,7 +16,11 @@ fn dragged(profile: &str) -> (EventLoop, TempDir) {
     let text: String = (1..=30).map(|n| format!("word-{n} tail\n")).collect();
     let (mut view, tmp) = selecting_wide(&text, "doc.txt");
     ok(&mut view, "keys.profile", json!({"name": profile}));
-    ok(&mut view, "view.scroll", json!({"unit": "line", "count": 10}));
+    ok(
+        &mut view,
+        "view.scroll",
+        json!({"unit": "line", "count": 10}),
+    );
     drag_word(&mut view);
     (view, tmp)
 }

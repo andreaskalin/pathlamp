@@ -220,10 +220,7 @@ const ESC: [(&str, &str); 7] = [
 
 #[test]
 fn a_selection_has_y_and_esc_and_keeps_the_esc_sequences() {
-    assert_eq!(
-        resolve(Context::Select, "y"),
-        ["sel.yank target=selection"]
-    );
+    assert_eq!(resolve(Context::Select, "y"), ["sel.yank target=selection"]);
     // `esc` clears at once, and what follows completes the sequence.
     assert_eq!(resolve(Context::Select, "esc"), ["sel.clear"]);
     for (key, command) in ESC {
