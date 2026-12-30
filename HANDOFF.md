@@ -51,8 +51,8 @@ The large file is merged, opening (81f87822) and reading again (9a98e753). The 0
   * A mutation test of pathlamp-term, stopped now, in `mutants`: `untracked/mutants-2026-12-27-term/run.sh`, 14 parts, `progress.txt`; make a file
     `stop` there before a `ci` or a series of `red`, wait for the part to end, and start it again after.
   * No report from an agent? See `git log` and `git status` in its worktree, and start a new one on the story file.
-* **In work:** the weekly stress run on `main` (from 12:36 UTC); then panic-text-is-plain.
-* **Ready to do, release 5:** panic-text-is-plain (term 6), typed-command-keeps-its-message, follow-moves-to-the-second-write, marks-in-the-record-view, long-line-formatted-in-less-memory, long-list-measured,
+* **In work:** the weekly stress run on `main` (from 12:36 UTC, `untracked/stress-2026-12-30.txt`, worktree `stress`), and panic-text-is-plain (term 6, `../pathlamp-wt/panic-text`, branch `term6-panic-text`): tests written, the mend being made; `red` and `ci` after the stress run.
+* **Ready to do, release 5:** hit-in-a-path-with-a-hash-sign, typed-command-keeps-its-message, follow-moves-to-the-second-write, marks-in-the-record-view, highlights-stay-when-a-stream-grows, marks-of-a-wholly-changed-file, long-line-formatted-in-less-memory, long-list-measured,
   back-to-the-row-in-a-changed-file, lower-screen-keeps-cursor,
   heading-letter-over-reload, prompt-over-several-reloads, long-line-reload-cost,
   page-down-in-a-large-markdown, exchange-in-scrolled-markdown, switch-keeps-the-screen, prompt-over-a-record and filter-key-in-vi (last).
@@ -70,11 +70,7 @@ The large file is merged, opening (81f87822) and reading again (9a98e753). The 0
 ## Next
 
 1. The above, in that order.
-2. The daily opus review: only what had none before its merge (the parser's was
-   done 12-26: no regression, three stories): comrak-1 (the whole upgrade), align-older-losses,
-   file-named-dash, follow-hit-in-stdin, marks-after-reopen,
-   changed-line-with-new-number, search-matching-linear,
-   search-only-what-is-shown.
+2. The daily opus review: only what had none before its merge. Left: comrak-1 (the whole upgrade; the parser itself was done 12-26). The other seven were read on 12-30: three stories, and nothing wrong in their own code.
 3. The ready list, in its order.
 4. `cargo mutants` over release 2's and term 5's changed code: never run as a whole.
 5. Weekly stress: next due 2026-12-30, in the afternoon (Andreas, 12-29). Watch `format_large_job.rs`: it stalled once under load on 12-27, unexplained (each test has a real file watcher). And three that failed together once in the red check of d013d4b5

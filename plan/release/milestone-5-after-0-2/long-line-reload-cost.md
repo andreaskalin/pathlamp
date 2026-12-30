@@ -18,6 +18,8 @@ so that the viewer answers my keys.
   the 16-byte seeds (`next` in `crates/pathlamp-nav/src/runs.rs`); a limit on the
   work, after which the place is told by the line alone. Find first where the 21 s
   of the search go.
+* **Read 2026-12-30, not measured:** the view makes a comparison of its own (`character` in `crates/pathlamp-tui/src/view.rs`), so in cursor mode, on a line that was changed and moved, it hashes every old line of a file of 100 MB
+  (`Index::outside` in `crates/pathlamp-nav/src/lines.rs`) on the main loop: perhaps 0.1 to 0.3 s. One comparison per reload mends that too.
 * Also here: a character counts as kept when only its first bytes are the same
   (`🏽` on `👍`; 4 of 17.6 million places).
 
