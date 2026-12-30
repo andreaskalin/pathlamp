@@ -1,0 +1,26 @@
+# Enter on an image says what it is
+
+As a reader
+I want an answer when I press `enter` on an image that no link is round
+so that I know that the key was taken and what the file is.
+
+## Refinement
+
+* Found 2026-12-30 while images-in-the-terminal was mended; older than that story. `nav.follow` answers `kind: "image"` with the path and the size in pixels, and the viewer shows nothing: `enter`, a hint and a click all seem dead.
+* The status line says it, as `green.png: image, 100 x 80`; without the size where the header does not give one. The path as the status line writes others, made safe for the terminal as they are.
+* No program is started for the file: that is a choice for Andreas, as for an external link (P44), and not part of this story.
+
+## Acceptance criteria
+
+- [ ] `enter`, a hint and a click on an image that no link is round show the file and its size in the status line, with a picture on the screen and with the text.
+- [ ] A link of ordinary text that leads to an image file does the same.
+- [ ] An image with a link round it follows that link as before.
+- [ ] The sentences on it in `docs/user-guide.md` and `docs/configuration.md` ("Images") say so.
+
+## Execution notes
+
+* **Crates:** pathlamp-tui.
+* **Depends on:** images-in-the-terminal.
+* **Commands:** none new.
+* **Points:** 1.
+* **Model:** sonnet.
