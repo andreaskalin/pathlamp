@@ -309,8 +309,15 @@ proptest! {
             );
         }
 
+        // By lines the record's source line is taken.
+        let selected = ok(&mut view, "sel.get", json!({}));
+        let taken = selected["taken"]["text"].as_str();
+        if let Some(taken) = taken {
+            prop_assert_eq!(taken, format!("{}\n", &text[line_start..line_end]));
+        }
+        let expected = taken.map_or(got, str::to_owned);
         ok(&mut view, "sel.yank", json!({"target": "selection"}));
-        prop_assert_eq!(copied().last().cloned(), Some(got));
+        prop_assert_eq!(copied().last().cloned(), Some(expected));
     }
 }
 

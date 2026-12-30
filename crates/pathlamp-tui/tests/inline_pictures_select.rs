@@ -210,10 +210,11 @@ fn by_lines_it_is_a_part_of_its_line() {
 }
 
 /// A line of the file that is wrapped over three rows, with the formula at each
-/// place of the middle one: `V` takes what the row shows, the formula whole, and
-/// no more of the line; on the row above it does not take the formula.
+/// place of the middle one: `V` marks what the row shows, the formula whole,
+/// and no more of the line; on the row above it does not mark the formula. `y`
+/// copies the whole line.
 #[test]
-fn by_lines_a_row_of_a_wrapped_line_is_what_it_shows() {
+fn by_lines_a_row_of_a_wrapped_line_is_marked_and_the_line_copied() {
     let (above, below) = ("aaaa bbbb cccc dddd", "hhhh iiii");
     for middle in [
         "$x$ eeee ffff gggg",
@@ -255,7 +256,7 @@ fn by_lines_a_row_of_a_wrapped_line_is_what_it_shows() {
                 assert_eq!(lit.contains(&cell), selected.contains('$'), "{what}");
             }
             key(&mut v.view, "y");
-            assert_eq!(copied().pop().unwrap(), selected, "{what}");
+            assert_eq!(copied().pop().unwrap(), text, "{what}");
             ok(&mut v.view, "sel.clear", json!({}));
         }
     }
