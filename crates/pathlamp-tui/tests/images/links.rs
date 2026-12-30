@@ -14,9 +14,13 @@ use crate::image_common::*;
 
 const SCREEN: (u16, u16) = (60, 24);
 
-/// 10 by 4 cells.
-fn green() -> [(&'static str, Vec<u8>); 1] {
-    [("green.png", image("green.png", (100, 80)))]
+/// 10 by 4 cells, in a directory that is its project, so that the status line
+/// names it without the directory's own name.
+fn green() -> [(&'static str, Vec<u8>); 2] {
+    [
+        ("green.png", image("green.png", (100, 80))),
+        (".git/HEAD", Vec::new()),
+    ]
 }
 
 /// Each with the link round it, whose file it leads to.
@@ -184,9 +188,10 @@ fn a_click_on_an_image_without_a_link_does_what_one_on_its_text_does() {
     let said = |v: &mut Viewer, at: (u16, u16)| {
         click(&mut v.view, at.0, at.1);
         let after = status(&mut v.view);
-        let name = v.dir.path().file_name().unwrap().to_str().unwrap();
+        // Before it is the directory, which no other viewer has, cut to fit.
+        let from_the_name = after[after.find("doc.md").unwrap()..].to_owned();
         // The click gives it the focus.
-        (after.replace(name, "DIR"), follow(&mut v.view))
+        (from_the_name, follow(&mut v.view))
     };
     let right = said(&mut plain, (col, row));
     assert_eq!(right.1["kind"], "image", "the premise: {right:?}");
