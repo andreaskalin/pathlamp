@@ -16,6 +16,7 @@ so that enter never follows a link I have left behind.
   * "Navigates": what moves the cursor line, the page or the document (scrolling keys, `:N`, a search and its next match, a mark, the contents pane, a followed link, a click). Not: `y`, `S`, opening and closing a prompt or the help, a reload that finds the link again. It is a rule of the commands, so `ctl` sees it too.
   * `esc` ends the choice and does what it is bound to beside it: in vi and emacs it clears the search highlight in the same press. In less it is the start of a sequence, and ends the choice at once, when it is pressed.
   * **A swallowed key** (found with it, seen in tmux): in less `tab`, `esc`, `tab`: the second `tab` does nothing, since `esc tab` is bound to nothing. After a lone `esc` a key that begins no sequence with it acts as itself. For `esc` only: after `m`, `g` or a count a wrong key resets, as today.
+* Its rules go where click-ends-a-selection put the rules for a selection ("The rules in one place" there). The choice is set and cleared in six files today (`hints.rs`, `link.rs`, `mouse.rs`, `opened.rs`, `view.rs`, `waiting.rs`).
 * To look at first: which command ends the choice (a new one, or a value of an existing one; proposed for the contract, not written), and how the end of a pending `esc` reaches it without a `cfg` of the profile's name; the tests of tab-selects-what-is-seen and less-follows-links that hold the old rule.
 
 ## Acceptance criteria

@@ -19,6 +19,7 @@ so that the next `S` sends what I marked.
   3. Any other click while something is selected ends the selection.
   4. Inside tmux (`TMUX` set) a click leaves the selection as it is, since the viewer cannot tell whether tmux says what it must; the same in a terminal that has sent no focus event since the start (Andreas agreed to this).
 * The mode is asked for and given back by pathlamp-term with the others: at the end, on suspend, for an external program and after a panic. The two sequences must never reach the document as keys.
+* **The rules in one place** (Andreas, 2026-12-30): what ends or keeps a selection, and later a chosen link, is asked of one small function in pathlamp-tui ("does this event end it?"), begun here and used by wheel-leaves-a-selection and moving-on-ends-the-choice-of-a-link too, so that options are easy to add in 0.6. No option and no configuration now. What is no rule of behaviour (another document, a reload) may stay where it is. If it makes this story clearly larger, only the rules of this story go there, and the story says so.
 * A drag, a double click and a triple click make a new selection, as today. A click on a link follows it, as today, unless it only brings the focus back.
 * **Not here:** the wheel, in wheel-leaves-a-selection.
 
