@@ -1,6 +1,7 @@
 //! The drawn blocks that a search has *opened*: shown as their source, so
 //! that the match in them can be seen. A formula on lines of its own in a
-//! paragraph is one here, and so is an image that may have a picture, and the paragraph round it is not.
+//! paragraph is one here, and so is an image that may have a picture, and
+//! the paragraph round it is not.
 //!
 //! Which blocks are open follows from what the searches have done
 //! ([`SearchTrail`]) alone:

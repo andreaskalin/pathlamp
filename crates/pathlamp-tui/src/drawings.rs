@@ -4,13 +4,13 @@
 //!
 //! The core draws them, by jobs (`Session::drawings`), and the layout
 //! puts them in their frames, and makes the rooms of the pictures
-//! (`LayoutOptions::drawings`). The client asks
-//! for those of the document and the width shown after every dispatch and
-//! at every resize, and lays the document out again when they are others
-//! than it has ([`ViewState::show_drawings`]): the end of a job wakes the loop, and that turn's frame
-//! shows the drawing. The view stays on the place it shows
-//! ([`crate::held`]), as over every new layout the reader did not ask
-//! for.
+//! (`LayoutOptions::drawings`). The client asks for those of the document
+//! and the width shown after every dispatch and at every resize, and lays
+//! the document out again when they are others than it has
+//! ([`ViewState::show_drawings`]): the end of a job wakes the loop, and
+//! that turn's frame shows the drawing. The view stays on the place it
+//! shows ([`crate::held`]), as over every new layout the reader did not
+//! ask for.
 //!
 //! **A frame between two layouts.** Every drawing that comes may lay the
 //! document out, and has the next ones started, which may come before the
@@ -35,8 +35,8 @@
 //! has all of a drawing or nothing ([`DocView::with_drawings`]).
 //!
 //! What is drawn is a block, or a formula on lines of its own or an image alone
-//! on its line in a paragraph, whose other rows are text: a [`DrawnId`] says which, and [`place_at`] finds
-//! the one at an offset. A row of such a one is known by its
+//! on its line in a paragraph, whose other rows are text: a [`DrawnId`]
+//! says which, and [`place_at`] finds the one at an offset. A row of such a one is known by its
 //! `Line::picture`, since its block is the paragraph. Any other formula within
 //! text has its picture within its line ([`crate::inline_pictures`]), and
 //! its row is one of text: a selection takes it whole, but not the lines it is

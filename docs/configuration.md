@@ -976,7 +976,8 @@ is shown until the size is known, and then an empty space until the picture is
 there; the view stays on its place.
 
 A picture is a link as its text is: `Tab`, the link hints and a click follow the
-link round the image, or lead to the image file if there is none. It is selected
+link round the image, or lead to the image file if there is none. With the focus
+on it, the left and right edge of the picture are highlighted. It is selected
 and copied whole, as its source, and a search that leads into its alternative
 text or its address shows it as text until the search is cleared.
 
