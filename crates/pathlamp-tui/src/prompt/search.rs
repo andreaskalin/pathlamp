@@ -204,6 +204,10 @@ pub(super) fn accept(ctx: &mut Context<'_, PromptState>, line: &str) -> Result<A
         ctx.state_mut().accept(line);
     } else if kind == PromptKind::Search {
         repeat(ctx)?;
+    } else if kind == PromptKind::Lines
+        && let Err(error) = unfilter(ctx)
+    {
+        return Err(refused(ctx, error));
     }
     ctx.state_mut().origin = None;
     close(ctx);
@@ -227,6 +231,43 @@ fn filter_lines(ctx: &mut Context<'_, PromptState>, line: &str) -> Result<Value,
         ctx.dispatch("pane.focus", json!({ "name": "document" }))?;
     }
     ctx.dispatch("search.filter_lines", params)
+}
+
+/// What the id of a list made by `search.filter_lines` begins with.
+const FILTERED: &str = "results:filter_lines:";
+
+/// Enter on an empty line of the prompt for the lines that match: on a
+/// list that it made, goes to what was filtered, at the line of the
+/// cursor's entry (`nav.follow`), however many filters lie on top of each
+/// other. With no entry there, or one whose line is gone, to its start
+/// (`nav.goto`). Any other document stays as it is.
+fn unfilter(ctx: &mut Context<'_, PromptState>) -> Result<(), Error> {
+    let view = ctx.other_state::<ViewState>();
+    let beside_dir = view.is_some_and(|view| {
+        let listed = |(path, _): (String, _)| path.starts_with(FILTERED);
+        view.dir_shown() && view.area_file().is_some_and(listed)
+    });
+    if beside_dir {
+        ctx.dispatch("pane.focus", json!({ "name": "document" }))?;
+    }
+    let info = ctx.dispatch("session.info", json!({}))?;
+    let path = info["location"]["path"].as_str().unwrap_or_default();
+    if !path.starts_with(FILTERED) {
+        return Ok(());
+    }
+    let file = path.trim_start_matches(FILTERED).to_owned();
+    // An entry is a line of the list, and each has its link.
+    let cursor = ctx.dispatch("view.cursor", json!({}))?;
+    let entry = cursor["line"].as_u64().and_then(|line| line.checked_sub(1));
+    let entry = entry.and_then(|entry| usize::try_from(entry).ok());
+    let links = ctx.dispatch("doc.links", json!({}))?;
+    if let Some(link) = entry.and_then(|entry| links["links"][entry]["id"].as_str())
+        && ctx.dispatch("nav.follow", json!({ "link": link })).is_ok()
+    {
+        return Ok(());
+    }
+    ctx.dispatch("nav.goto", json!({ "path": file }))?;
+    Ok(())
 }
 
 /// Enter on an empty search line: the last search accepted in the document

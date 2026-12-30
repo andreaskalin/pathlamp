@@ -4,6 +4,9 @@ What a user notices in each version of pathlamp, newest first.
 
 ## 0.3.0 (not released)
 
+* **`&` with an empty line shows the whole file again, as in `less`.** It closed the prompt and left the filtered list.
+  Now it goes to the file, at the line you were on in the list, however many filters you had made on top of each other;
+  `left` goes back to the list. The entries of a list filtered twice now open the file too.
 * **In the less profile `y` copies what you selected with the mouse.** It scrolled a line up and copied nothing. Now
   `y` copies a selection and `esc` ends it, as in the vi profile, and `esc u`, `esc v` and the other `esc` keys work
   with a selection too. `v` opens the editor, as in `less`. In a configuration of your own, a key sequence that

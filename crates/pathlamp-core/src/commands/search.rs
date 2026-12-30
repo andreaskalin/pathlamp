@@ -8,7 +8,7 @@ use std::sync::Arc;
 
 use pathlamp_command::{CommandSpec, Error, Layer, NoParams, RegisterError, Registry, Stability};
 use pathlamp_model::{
-    Document, DocumentKind, INITIAL_REVISION, Link, LinkKind, Location, Span, SpanKind,
+    Block, Document, DocumentKind, INITIAL_REVISION, Link, LinkKind, Location, Span, SpanKind,
 };
 use pathlamp_search::{
     Direction, Matcher, PatternError, Query, Reached, Session, matching_lines, overlapping,
@@ -297,7 +297,9 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              a document of kind `results` with one `line` block per \
              matching line, in source order, over text of those lines. \
              Each block has a link span to `<path>:<line>`, which \
-             `nav.follow` opens at that line. `mode`, `case` and `word` \
+             `nav.follow` opens at that line. In a list made of such a \
+             list the links are that list's own, so they still lead to \
+             what was filtered first. `mode`, `case` and `word` \
              are as `text.search` takes them; omitted, they are those of \
              a search in progress on the file (`mode=regex` for that of \
              an open search prompt), else the defaults. The \
@@ -674,22 +676,39 @@ fn resolve_ranges(
     Ok(ranges)
 }
 
+/// What the id of a list made by `search.filter_lines` begins with,
+/// before the path of what was filtered.
+const FILTERED: &str = "results:filter_lines:";
+
+/// The targets of the links of `document`, line by line, when it is a
+/// filtered list: a list of its lines links where they do.
+fn listed_targets(document: &Document) -> Option<Vec<Option<String>>> {
+    let target = |block: &Block| {
+        let link = block.spans.iter().find_map(|span| span.link.as_ref());
+        link.map(|link| link.target.clone())
+    };
+    let listed = document.path.starts_with(FILTERED);
+    listed.then(|| document.blocks.iter().map(target).collect())
+}
+
 fn filter_lines(open: &mut Open, p: FilterParams) -> Result<Filtered, Error> {
-    let (path, text) = match &p.path {
+    let (path, text, targets) = match &p.path {
         Some(given) => {
             if let Some(document) = doc::open_document(open, given) {
-                (document.path.clone(), document.text.clone())
+                let targets = listed_targets(document);
+                (document.path.clone(), document.text.clone(), targets)
             } else {
                 let path = doc::resolve(given)?;
                 let text = doc::read(open, &path)?;
-                (path, text)
+                (path, text, None)
             }
         }
         None => {
             let document = open
                 .current()
                 .ok_or_else(|| Error::not_found("nav.no_document", "no document is open"))?;
-            (document.path.clone(), document.text.clone())
+            let targets = listed_targets(document);
+            (document.path.clone(), document.text.clone(), targets)
         }
     };
     let live = open
@@ -703,10 +722,13 @@ fn filter_lines(open: &mut Open, p: FilterParams) -> Result<Filtered, Error> {
         .iter()
         .map(|l| Entry {
             text: l.text.clone(),
-            target: Some(format!("{path}:{}", l.line)),
+            target: match &targets {
+                Some(listed) => listed.get(l.line - 1).cloned().flatten(),
+                None => Some(format!("{path}:{}", l.line)),
+            },
         })
         .collect();
-    let document = results_document(format!("results:filter_lines:{path}"), &entries);
+    let document = results_document(format!("{FILTERED}{path}"), &entries);
     // The lines of a generated document are those of what it was made for.
     let project = open.project_of(&path).or_else(|| Path::new(&path).parent());
     match project.map(Path::to_path_buf) {

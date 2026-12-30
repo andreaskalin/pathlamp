@@ -215,7 +215,10 @@ fn cursor_line(view: &mut EventLoop) -> u64 {
 fn assert_unfiltered(view: &mut EventLoop, file: &str, line: u64) {
     assert_eq!(at(view).0, file);
     assert_eq!(cursor_line(view), line);
-    let text = TEXT.lines().nth(usize::try_from(line).unwrap() - 1).unwrap();
+    let text = TEXT
+        .lines()
+        .nth(usize::try_from(line).unwrap() - 1)
+        .unwrap();
     let rows = screen(view);
     assert!(rows.iter().any(|row| row.contains(text)), "{rows:?}");
     // A line that no filter here kept: its neighbour in the file.

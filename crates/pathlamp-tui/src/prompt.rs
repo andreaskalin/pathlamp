@@ -462,7 +462,12 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              regular expression as in the `search` prompt, on the document \
              also when a pane has focus. It records where the view is as \
              `command` does, a refusal stays on the status line with the \
-             prompt open, and an empty line changes nothing. `find` and `filter` \
+             prompt open. An empty line on a list that \
+             `search.filter_lines` made goes to what was filtered, under \
+             all the filters, at the line of the entry at the cursor \
+             (`nav.follow`), or to its start with no entry there or one \
+             whose line is gone (`nav.goto`); on any other document it \
+             changes nothing. `find` and `filter` \
              work on the focused pane (error 1002, pane.no_focus, when \
              none has focus): `filter` calls `pane.filter` as the line \
              changes, and `prompt.abort` clears the filter; `find` calls \

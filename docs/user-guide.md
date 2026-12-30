@@ -700,7 +700,9 @@ something to follow: it follows the link you selected with `tab` or
 in a list of results or a directory; `j` and `e` still go a line down.
 `&` there asks for a pattern, a regular expression as after `/`,
 and shows only the lines that match it; from any profile that is
-`:prompt.open kind=lines`. With a selection, as you make one with the
+`:prompt.open kind=lines`. `&` there searches the list again, and `&`
+with an empty line gives the whole file back, at the line you are on;
+`left` returns to the list. With a selection, as you make one with the
 mouse, `y` copies it and `esc` ends it; without one `y` is a line up.
 `esc u`, `esc v` and the others work either way. `v` opens the file in your
 editor, as `E` does in every profile; in the cursor mode it starts a
