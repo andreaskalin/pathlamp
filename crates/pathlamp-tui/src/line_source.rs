@@ -14,10 +14,8 @@
 //!   map ([`Lines::holds`]);
 //! * one that draws nothing (a break left it empty) shows what the nearest line
 //!   of the same table row does that draws something;
-//! * the row of a record whose cells are all empty has no place in the
-//!   document: the layout has it at the end of the last row with text. Its
-//!   source line is counted from there, also when a window of a long table
-//!   does not hold that row ([`DocView::text_above`]);
+//! * the row of a record whose cells are all empty draws nothing: the layout
+//!   has it on its line, and that is what it shows;
 //! * the rule under a table's header, which has the header's row number, shows
 //!   what the layout says, like any line that is of no table.
 //!
@@ -132,7 +130,7 @@ impl Lines<'_> {
         let nearest = above.into_iter().chain(below);
         match nearest.min_by_key(|at| at.abs_diff(index)) {
             Some(nearest) => self.shows(nearest),
-            None => Some(self.empty_record(index).unwrap_or(as_laid_out)),
+            None => Some(as_laid_out),
         }
     }
 
@@ -140,32 +138,6 @@ impl Lines<'_> {
     fn drawn(&self, index: usize) -> Option<Range<usize>> {
         let units = self.layout.map.sources(index, 0..usize::MAX);
         units.reduce(|all, unit| all.start.min(unit.start)..all.end.max(unit.end))
-    }
-
-    /// The source line of the record of line `index`, whose cells are all
-    /// empty: so many after the last record with text as there are records
-    /// from that to this.
-    fn empty_record(&self, index: usize) -> Option<LineSource> {
-        let table = self.table_lines(index)?;
-        let line = &self.layout.lines[index];
-        let at = line.source.start;
-        let starts_above = |i: usize| self.layout.lines[i].source.start.offset < at.offset;
-        let first = partition_point(table.start..index, starts_above);
-        // The last record with text, which starts before `at`: above the
-        // layout, when that begins with one of the empty ones.
-        let from = match first.checked_sub(1).filter(|last| *last >= table.start) {
-            Some(last) => self.layout.lines[last].row,
-            None => {
-                let begins = self.layout.lines[table.start].row?;
-                self.view.text_above(at.offset, begins)
-            }
-        };
-        let row = line.row?;
-        let number = record_without_text(self.source, self.view.delimited, at.line, from, row);
-        Some(LineSource {
-            line: number,
-            bytes: self.source.line_text(number)?,
-        })
     }
 
     /// The source of a line of a table row, selected as a whole, that draws
@@ -292,14 +264,8 @@ impl Lines<'_> {
     /// them, which have no row of their own.
     fn record_text(&self, first: usize) -> Option<Range<usize>> {
         let row = &self.layout.lines[first].source;
-        let (start, end) = if row.start.offset == row.end.offset {
-            let line = self.shows(first)?.line;
-            (line, line)
-        } else {
-            (row.start.line, row.end.line)
-        };
-        let end = self.source.line_text(end)?.end;
-        let start = self.source.line_text(start)?.start;
+        let end = self.source.line_text(row.end.line)?.end;
+        let start = self.source.line_text(row.start.line)?.start;
         if !self.view.delimited {
             return Some(start..end);
         }
@@ -348,34 +314,53 @@ impl Lines<'_> {
         pieces
     }
 
-    /// The source lines that start on line `index` of a table row written over
-    /// several source lines and drawn on several layout lines, in runs of a
-    /// first and a last line: those whose start is of the line's text
-    /// ([`Self::pieces_of_record`]), and on the row's first line its first.
-    /// `None` for any other line, which starts what its range says.
+    /// The source lines that start on line `index` of a table, in runs of a
+    /// first and a last line: on a row's first line those of the row, and on
+    /// the further lines of a row written over several source lines those
+    /// whose start is of the line's text ([`Self::pieces_of_record`]). The
+    /// rule under the header starts the delimiter line of markdown. In a
+    /// delimited file an empty line between records has no row and is one of
+    /// the row after it, and those at the end are of the last. `None` for a
+    /// line of no table, which starts what its range says.
     pub(crate) fn starting_on(&self, index: usize) -> Option<Vec<(usize, usize)>> {
-        if !self.is_of_record(index) {
-            return None;
+        let line = self.layout.lines.get(index)?;
+        line.row?;
+        let delimited = self.view.delimited;
+        if !of_record(line) {
+            let under = line.source.start.line + 1;
+            let delimiter = (!delimited).then_some((under, under));
+            return Some(delimiter.into_iter().collect());
         }
         let row = table_row_lines(self.layout, index)?;
         let whole = &self.layout.lines[row.start].source;
-        if row.len() == 1 || whole.end.line == whole.start.line {
-            return None;
+        let (first, last) = (whole.start.line, whole.end.line);
+        let of_first = index == row.start;
+        let mut starting = Vec::new();
+        if row.len() == 1 || last == first {
+            starting.extend(of_first.then_some((first, last)));
+        } else {
+            starting.extend(of_first.then_some((first, first)));
+            starting.extend(
+                self.pieces_of_record(index)
+                    .into_iter()
+                    .filter_map(|piece| {
+                        let at = self.source.line_at(piece.start);
+                        let starts = self.source.line_text(at)?.start;
+                        let from = at + usize::from(starts < piece.start);
+                        let to = self.source.line_at(piece.end - 1);
+                        let from = from.max(first + 1);
+                        (from <= to).then_some((from, to))
+                    }),
+            );
         }
-        let first = whole.start.line;
-        let of_first = (index == row.start).then_some((first, first));
-        let further = self
-            .pieces_of_record(index)
-            .into_iter()
-            .filter_map(|piece| {
-                let at = self.source.line_at(piece.start);
-                let starts = self.source.line_text(at)?.start;
-                let from = at + usize::from(starts < piece.start);
-                let to = self.source.line_at(piece.end - 1);
-                let from = from.max(first + 1);
-                (from <= to).then_some((from, to))
-            });
-        Some(of_first.into_iter().chain(further).collect())
+        if delimited && of_first {
+            let above = self.source.empty_from(first);
+            starting.extend((above < first).then_some((above, first - 1)));
+            if self.source.ends_empty(last) {
+                starting.push((last + 1, usize::MAX));
+            }
+        }
+        Some(starting)
     }
 
     /// Whether the text at source `offset` is on line `index`: of a table row,

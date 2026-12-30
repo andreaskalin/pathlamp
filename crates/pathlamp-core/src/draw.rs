@@ -1292,7 +1292,9 @@ pub fn is_within_a_line(document: &Document, id: &DrawnId) -> bool {
 
 /// All that has a byte in `within` of `document` and is something to draw
 /// ([`drawable`]), in order, with the source of each: blocks, at any depth, and
-/// the formulas and images in their text. Not part of the command API.
+/// the formulas and images in their text. None but in markdown, and there it
+/// costs what the text in `within` does: the viewer asks for each row of each
+/// frame. Not part of the command API.
 #[doc(hidden)]
 pub fn drawables(document: &Document, within: Range<usize>) -> Vec<(DrawnId, Range<usize>)> {
     fn of(
@@ -1323,7 +1325,9 @@ pub fn drawables(document: &Document, within: Range<usize>) -> Vec<(DrawnId, Ran
         }
     }
     let mut found = Vec::new();
-    of(document.text.text(), &document.blocks, &within, &mut found);
+    if document.kind == DocumentKind::Markdown {
+        of(document.text.text(), &document.blocks, &within, &mut found);
+    }
     found
 }
 
