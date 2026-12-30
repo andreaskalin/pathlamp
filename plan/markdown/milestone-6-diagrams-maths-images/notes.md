@@ -70,7 +70,7 @@ Asked of Andreas in the demo (`untracked/demos-pictures-2026-12-28.md`, section 
      Decided by the orchestrator: the two edge columns of the room are reversed on every row (`docs/architecture.md` on the branch). In work by a sonnet agent on `image-view`, with a test for a cell higher than 4096 pixels and the texts. The layout is no slower than `main`'s.
      That pictures are sent again after a resize or three pages away is in photograph-comes-while-scrolling. The review's probes: `untracked/review-probes-image-view`.
   3. Stress of the tests it touches, `ci --affected`, the merge; a look in kitty and zellij; a demo section, and `target/release/pathlamp` built anew.
-* **After it:** changed-image-drawn-again (3 points, sonnet), photograph-comes-while-scrolling (3 points), then the mutants of the milestone.
+* **After it:** changed-image-drawn-again (3 points, sonnet), enter-on-an-image-says-what-it-is (1 point, sonnet), photograph-comes-while-scrolling (3 points), then the mutants of the milestone.
 * The weekly stress run may run in the afternoon (told by the release 5 session, 2026-12-29); it plans one for 2026-12-30 after noon and writes before and after. No stress, soak or mutation run beside it.
 * The demo (`untracked/demos-pictures-2026-12-28.md`) has section 8 on both stories, tried in kitty and zellij. Sections 5 and 7 have not been tried in zellij. The script: `untracked/milestone-6-scripts/demo-speed.sh`.
 * Scripts: `untracked/milestone-6-scripts` (`red.sh`, `ci-affected.sh`, `pl-orch-ci.sh`, `stress.sh`; the README there says how).
