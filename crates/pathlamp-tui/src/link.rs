@@ -29,6 +29,8 @@
 //! followed from the results of a project search is kept for
 //! `view.goto target=result` ([`crate::results`]).
 
+use std::path::Path;
+
 use pathlamp_core::command::{
     CommandSpec, Context, Error, Layer, NoParams, RegisterError, Registry, Stability,
 };
@@ -269,13 +271,34 @@ pub(crate) fn follow_from_here(
     crate::results::following(context, link, |context| follow_link(context, link))
 }
 
+/// Says in the message line what the image file is that `followed`, a result of
+/// `nav.follow`, names: `green.png: image, 100 x 80`, without the size where
+/// the header of the file gives none. The name is without its directories, so
+/// that a long path does not push the size off the line.
+fn tell_image(context: &mut Context<'_, ViewState>, followed: &Value) {
+    let path = Path::new(followed["path"].as_str().unwrap_or_default());
+    let name = path
+        .file_name()
+        .unwrap_or(path.as_os_str())
+        .to_string_lossy();
+    let size = followed["width"]
+        .as_u64()
+        .zip(followed["height"].as_u64())
+        .map(|(width, height)| format!(", {width} x {height}"))
+        .unwrap_or_default();
+    let message = format!("{name}: image{size}");
+    context.state_mut().set_message(Some(message));
+}
+
 /// Calls `nav.follow` with `link`; an external URL goes to the external
-/// URL policy.
+/// URL policy, and of an image the message line says what it is.
 fn follow_link(context: &mut Context<'_, ViewState>, link: &str) -> Result<Value, Error> {
     let result = context.dispatch("nav.follow", json!({ "link": link }))?;
     if result["kind"] == "external" {
         let url = result["url"].as_str().unwrap_or_default().to_owned();
         crate::external::follow(context, &url);
+    } else if result["kind"] == "image" {
+        tell_image(context, &result);
     }
     Ok(result)
 }
@@ -293,6 +316,8 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              of `nav.follow`; an external URL is then copied, handed to \
              the reader's program or asked about, as the option \
              `nav.external_open` says, and the message line tells which. \
+             An image file is not opened: the message line says its name \
+             and its size in pixels. \
              With no link focused in a directory \
              document it calls `dir.enter` on the entry under the cursor \
              instead; in a results document it follows the first link on \

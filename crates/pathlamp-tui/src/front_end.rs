@@ -38,8 +38,8 @@
 //! * A markdown document shown is asked for its implicit links once
 //!   per revision, and laid out again, keeping the view, in the turn
 //!   that collects the detection job ([`crate::implicit`]).
-//! * The diagrams and formulas of the document shown are asked for, at a
-//!   resize too, and it is laid out again when a drawing has come
+//! * The diagrams, formulas and images of the document shown are asked for,
+//!   at a resize too, and it is laid out again when a drawing has come
 //!   ([`crate::drawings`]). What the terminal has answered is taken before
 //!   that, and before a present.
 //! * What a finished user command or hook said is told in the status
@@ -59,7 +59,7 @@
 //!   most 64 KiB ([`crate::prompt::paste`]); with no prompt open it
 //!   changes nothing else. A paste the terminal's decoder cut goes in
 //!   the same way, and the status line says it was cut.
-//! * A present takes the pictures of the formulas on the screen
+//! * A present takes the pictures of the formulas and images on the screen
 //!   ([`crate::formulas`]), renders the view once and hands it to the
 //!   client, which writes only what changed, or everything after a resume or
 //!   resize.
@@ -150,8 +150,8 @@ impl FrontEnd for Client {
             view.set_message(Some(message.to_owned()));
         } else if let Some(told) = followed_unindexed(ran) {
             view_of(session).set_message(Some(told));
-        } else if external(ran) {
-            // The external URL policy told what it did (`crate::external`).
+        } else if told_by_follow(ran) {
+            // `view.follow` told what there is to tell (`crate::link`).
         } else if sends(ran) {
             // It cleared the message, or was dropped (`crate::send`).
         } else if let Some(told) = toggled(ran) {
@@ -539,10 +539,19 @@ fn followed_unindexed(ran: &[Ran]) -> Option<String> {
     ))
 }
 
-/// Whether a key's last command followed a link to an external URL:
-/// the policy has set the message line then, and it stays.
-fn external(ran: &[Ran]) -> bool {
-    matches!(ran.last(), Some((_, Ok(result))) if result["kind"] == "external")
+/// Whether a key's last command followed a link and told of it in the message
+/// line, which then stays: any follow of an external URL, and a follow of an
+/// image by the view (`view.follow`, or a hint typed), which `nav.follow`
+/// alone says nothing of.
+fn told_by_follow(ran: &[Ran]) -> bool {
+    let Some((command, Ok(result))) = ran.last() else {
+        return false;
+    };
+    let by_the_view = matches!(
+        command.split_whitespace().next(),
+        Some("view.follow" | "hints.type")
+    );
+    result["kind"] == "external" || (result["kind"] == "image" && by_the_view)
 }
 
 /// Whether a key's last command was `view.send`, which sees to the message

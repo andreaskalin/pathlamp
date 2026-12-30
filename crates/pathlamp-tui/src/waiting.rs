@@ -1,10 +1,10 @@
 //! What of the drawings that are known is laid out: the one place that decides.
 //!
-//! A top-level block is laid out whole, and its formulas come a hundred at a
-//! time. So in one with more than [`FEW`] of them those that come while they are
-//! not on the screen *wait*: they are known ([`DocView::drawings`]) but not laid
-//! out (`LayoutOptions::drawings`), and are shown as their source. All that wait
-//! in a block come
+//! A top-level block is laid out whole, and its formulas and images come a
+//! hundred at a time. So in one with more than [`FEW`] of them those that come
+//! while they are not on the screen *wait*: they are known
+//! ([`DocView::drawings`]) but not laid out (`LayoutOptions::drawings`), and are
+//! shown as their source. All that wait in a block come
 //!
 //! * when one of them is on the screen;
 //! * when they are as many as those that the block has laid out, and [`FEW`] at
@@ -12,8 +12,8 @@
 //! * when no more drawings are under way for the document;
 //! * when the block is laid out for any other reason.
 //!
-//! Nothing else waits: no diagram, no formula in a block with fewer, and none
-//! that is laid out and has another picture now, or none any more.
+//! Nothing else waits: no diagram, no formula or image in a block with fewer,
+//! and none that is laid out and has another picture now, or none any more.
 //!
 //! **What is kept.** The drawings laid out are those known but for the ones that
 //! wait and the ones of open blocks ([`crate::opened`]), and [`Waiting`] has
@@ -35,7 +35,7 @@ use crate::opened::Opened;
 use crate::view::{DocView, ViewState};
 use crate::window::{Kept, changes};
 
-/// So many formulas in a top-level block never wait, and fewer that wait are no
+/// So many formulas and images in a top-level block never wait, and fewer that wait are no
 /// reason to lay it out.
 const FEW: usize = 200;
 
@@ -49,8 +49,8 @@ pub(crate) struct Waiting {
     blocks: BTreeMap<BlockId, BTreeSet<DrawnId>>,
     /// Those of the open blocks, as the layout has them.
     open: BTreeSet<DrawnId>,
-    /// Whether a top-level block of the document has more than [`FEW`] formulas,
-    /// for those that were asked about. Another text begins with none
+    /// Whether a top-level block of the document has more than [`FEW`] formulas
+    /// and images, for those that were asked about. Another text begins with none
     /// ([`DocView::take_drawings`]).
     long: HashMap<BlockId, bool>,
     /// Whether the text was laid out for another width, for which no drawing is
@@ -137,7 +137,7 @@ fn top(id: &DrawnId) -> &str {
 }
 
 /// Whether the top-level block `id` of `document` has more than [`FEW`]
-/// formulas. A block too short for that is not looked into.
+/// formulas and images. A block too short for that is not looked into.
 fn is_long(document: &Document, id: &str, known: &mut HashMap<BlockId, bool>) -> bool {
     // The id of a block is its path: `b3` is the third.
     let nth = id.strip_prefix('b').and_then(|nth| nth.parse().ok());
@@ -152,13 +152,13 @@ fn is_long(document: &Document, id: &str, known: &mut HashMap<BlockId, bool>) ->
     if let Some(known) = known.get(id) {
         return *known;
     }
-    let is_formula = |id: &DrawnId| {
+    let is_picture = |id: &DrawnId| {
         id.span.is_some()
             || pathlamp_core::drawable(document, id.clone()) == Some(Drawable::Formula)
     };
     let there = pathlamp_core::drawables(document, source).into_iter();
-    let formulas = there.filter(|(id, _)| is_formula(id));
-    let is_long = formulas.take(FEW + 1).count() > FEW;
+    let pictures = there.filter(|(id, _)| is_picture(id));
+    let is_long = pictures.take(FEW + 1).count() > FEW;
     known.insert(id.to_owned(), is_long);
     is_long
 }
@@ -521,6 +521,41 @@ mod tests {
         view.show_drawings(known.clone(), false);
         assert!(view.area().options.drawings.is_same(&known));
         assert!(view.area().waiting.blocks.is_empty());
+    }
+
+    /// Of a paragraph that is long only by both together.
+    #[test]
+    fn images_wait_as_formulas_do_and_come_with_them_with_the_place_kept() {
+        let both: String = (0..110)
+            .map(|n| format!("so $x_{{{n}}}$ is\\\n![a](i{n}.png)\\\n"))
+            .collect();
+        let text = format!("{}{both}end\n", "words\\\n".repeat(30));
+        for (goes_there, under_way) in [(true, true), (false, false)] {
+            let mut session = shown(&text);
+            let known = pictures(&mut session, |n| n < 150);
+            let show = |session: &mut Session, under_way| {
+                view_state(session).show_drawings(known.clone(), under_way);
+            };
+            show(&mut session, true);
+            assert_eq!(count(&mut session), (0, 150), "the premise");
+            let area = view_state(&mut session).area();
+            let document = area.document_shown().unwrap();
+            let waiting = area.waiting.blocks.values().flatten();
+            let of = waiting.map(|id| pathlamp_core::drawable(&document, id.clone()));
+            let images = of.filter(|of| *of == Some(Drawable::Image)).count();
+            assert_eq!(images, 75, "every other one is an image");
+            // The line of an image, or of the words above them all.
+            let line = if goes_there { 90 } else { 12 };
+            run(
+                &mut session,
+                "view.goto",
+                json!({"target": "line", "value": line}),
+            );
+            let before = place_of(&mut session);
+            show(&mut session, under_way);
+            assert_eq!(count(&mut session), (150, 0), "{goes_there}");
+            assert_eq!(place_of(&mut session), before, "{goes_there}");
+        }
     }
 
     #[test]

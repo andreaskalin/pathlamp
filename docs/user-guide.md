@@ -595,6 +595,24 @@ just inside the dollar signs, but for `$$` that begin a line and end one.
 `\$` is always a dollar sign, and in code there are no formulas. `\(…\)` and
 `\[…\]` are not read.
 
+## Images in markdown
+
+An image in a markdown file is shown as a picture when it is alone on its line
+in a paragraph, also in a list, a quote or a footnote, and your terminal can
+show pictures, as for formulas above. A PNG, JPEG, GIF or WebP file can be
+shown; of an animation you see the first picture. Everywhere else, and where
+there is no picture, you see its text, `[image: alt]`. pathlamp opens only
+files within the project of the document, and fetches nothing from the network.
+The [configuration guide](configuration.md#images) has the size limits.
+
+A picture is a link: `tab` moves to it, and `enter` follows the link round it.
+With no link round it there is nothing to open: the status line says what the
+file is, as `green.png: image, 100 x 80`.
+When it has the focus, the left and right edge of the picture are highlighted. A picture is selected and copied
+as a whole: you get its markdown. The key `=` shows the file
+[as it is written](#markdown-as-it-is-written), with no pictures, and
+`config.toggle name=view.images` turns images off and on.
+
 ## Markdown as it is written
 
 A markdown file opens rendered: a link shows its text and not its target,

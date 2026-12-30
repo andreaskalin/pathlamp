@@ -1113,13 +1113,16 @@ fn wheel(run: &mut Gesture<'_>, down: bool, col: u16, row: u16) {
 /// focus, as it has when `enter` follows it, and `nav.follow` runs. An
 /// external URL opens nothing and is `view.follow`'s to deal with, the
 /// way `enter` goes: the external URL policy copies it, starts the
-/// reader's program or asks. What the message line says is theirs: the
-/// error, or what the policy told.
+/// reader's program or asks. An image opens nothing either, and goes the
+/// same way, for `view.follow` says what it is. What the message line says
+/// is theirs: the error, or what was told.
 fn follow(run: &mut Gesture<'_>, link: String, index: usize) {
     let generation = run.session.generation();
     run.view().active_mut().focus = Some(link.clone());
     let followed = run.run("nav.follow", json!({ "link": link }));
-    if followed.is_some_and(|result| result["kind"] == "external") {
+    let not_opened =
+        |result: serde_json::Value| result["kind"] == "external" || result["kind"] == "image";
+    if followed.is_some_and(not_opened) {
         run.run("view.follow", json!({}));
     }
     run.tell();

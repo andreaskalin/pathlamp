@@ -966,17 +966,34 @@ palette, which is for the source alone.
 
 ## Images
 
-`view.images` (true by default) is the switch for the image files that a
-markdown document refers to:
+An image file that a markdown document refers to is shown as a picture where
+the terminal can show one, as for formulas above, when the image is alone on its
+line in a paragraph, also in a list, a quote or a footnote. Everywhere else it is
+text, `[image: alt]`. `pathlamp render` and `pathlamp serve --headless` always
+give the text. A picture has the size of its image in pixels, but is no wider than
+the text and no higher than three quarters of the rows the document has. The text
+is shown until the size is known, and then an empty space until the picture is
+there; the view stays on its place.
+
+A picture is a link as its text is: `Tab`, the link hints and a click follow the
+link round the image. If there is none they lead to the image file, which is not
+opened: the viewer stays where it is and its status line says the file's name and
+its size in pixels, as `green.png: image, 100 x 80`, and a script is told both
+(`nav.follow`). A link of ordinary text to an image file does the same. With the
+focus on it, the left and right edge of the picture are highlighted. It is selected
+and copied whole, as its source, and a search that leads into its alternative
+text or its address shows it as text until the search is cleared.
+
+`view.images` (true by default) is the switch:
 
 ```toml
 view.images = false
 ```
 
-shows them as text, `[image: alt]`, and looks at none of them, not even
-whether it is there; `config.set` and `config.toggle name=view.images` change
-it in a running viewer. `view.draw = false` turns them off as well, with the
-diagrams and the formulas.
+shows all images as text and looks at no file, not even whether it is there;
+`config.set` and `config.toggle name=view.images` change it in a running
+viewer. `view.draw = false` turns them off as well, with the diagrams and the
+formulas.
 
 An image file is opened without asking, so only one within the document's
 project is: a PNG, JPEG, GIF or WebP, of which an animation gives its first

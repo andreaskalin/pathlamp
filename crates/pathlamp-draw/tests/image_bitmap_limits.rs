@@ -81,7 +81,7 @@ static ALLOCATOR: Counting = Counting;
 fn decoded(bytes: &[u8]) -> (Result<(u32, u32), NotDrawn>, isize) {
     let before = NOW.get();
     MOST.set(before);
-    let given = image_bitmap(bytes, 1, (1_700, 850)).map(|made| (made.width, made.height));
+    let given = image_bitmap(bytes, 1, (1_700, 850), (1, 1)).map(|made| (made.width, made.height));
     (given, MOST.get() - before)
 }
 

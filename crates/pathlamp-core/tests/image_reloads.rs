@@ -242,6 +242,6 @@ fn a_changed_file_is_renewed_under_all_its_names() {
     });
     assert_eq!(
         made.collect::<Vec<_>>(),
-        [(800, 112), (780, 109), (800, 112)]
+        [(800, 120), (780, 120), (800, 120)]
     );
 }

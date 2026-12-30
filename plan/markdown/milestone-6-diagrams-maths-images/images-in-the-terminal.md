@@ -19,12 +19,12 @@ so that I see what the text talks about.
 
 ## Acceptance criteria
 
-- [ ] An image file a document refers to is shown where the terminal can show pictures, and as `[image: alt]` with its link elsewhere; in a list, a quote and a footnote too.
-- [ ] An image on the network, a missing file, one outside the project, a directory and a named pipe show the text; nothing is fetched and nothing hangs.
-- [ ] `Tab`, a hint and a click on the picture follow its link, or that round it.
-- [ ] Scrolling, resizing, panes and Ctrl-Z leave no remains (PTY test on the placements).
-- [ ] While a 12-megapixel photograph is decoded and sent, a key is answered in the next frame.
-- [ ] A walk with images, formulas and diagrams shows in the end what a fresh viewer does.
+- [x] An image file a document refers to is shown where the terminal can show pictures, and as `[image: alt]` with its link elsewhere; in a list, a quote and a footnote too.
+- [x] An image on the network, a missing file, one outside the project, a directory and a named pipe show the text; nothing is fetched and nothing hangs.
+- [x] `Tab`, a hint and a click on the picture follow its link, or that round it.
+- [x] Scrolling, resizing, panes and Ctrl-Z leave no remains (PTY test on the placements).
+- [x] While a 12-megapixel photograph is decoded and sent, a key is answered in the next frame.
+- [x] A walk with images, formulas and diagrams shows in the end what a fresh viewer does.
 
 ## Execution notes
 
@@ -34,3 +34,11 @@ so that I see what the text talks about.
 * **Points:** 5.
 * **Split roles** (P129): the main loop sends the pictures. Stress before the merge; looked at in kitty and in zellij.
 * **Model:** opus: cross-cutting (layout, viewer, core, terminal).
+
+## As built
+
+* The room of an image has its link on every row (pathlamp-layout `picture.rs`), and its bitmap is padded to whole cells (pathlamp-draw `fit.rs`). The loop shares the PNG with the terminal's picture and copies none.
+* The focus of a picture's link: the two columns beside it are reversed on every row, also while the room is empty. The cursor's line is not marked on a picture, as for formulas; the status line says where it is.
+* A picture that is more than a screen away, and every one at a resize, is sent again: in photograph-comes-while-scrolling.
+
+**Verified** 2026-12-30 by the orchestrator: the diffs read; `red` proven for all red commits (a1ca7c4bb by hand); an opus review (600 walks, slow lines, sizes, 16 mutations) with its one fault mended test-first; `ci --affected` with `main` in it, 14,734 passed; the crates without `pictures`, 8,486 passed; five stress rounds on one CPU, 515 tests each; looked at in kitty and zellij on a hidden screen.
