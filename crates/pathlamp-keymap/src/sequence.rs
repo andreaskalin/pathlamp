@@ -167,7 +167,11 @@ pub enum Outcome {
 /// bindings say, since it was started where digits are counts. Digits
 /// after a sequence key are ordinary keys. `esc` with anything pending
 /// cancels it; otherwise it is looked
-/// up like any key. A key that neither completes nor continues a
+/// up like any key. A lone `esc` that is both a binding and a prefix
+/// waits for no timeout: it is typed by hand before the key that follows
+/// it, so the binding resolves at once and `esc` stays the start of a
+/// sequence. A key that does not continue it, another `esc` too, starts
+/// from nothing. A key that neither completes nor continues a
 /// sequence resets everything, count included, and is not re-fed,
 /// except after a `Both` pending (see [`feed`](Resolver::feed)).
 #[derive(Debug, Clone)]
@@ -176,6 +180,8 @@ pub struct Resolver {
     count: Option<u32>,
     keys: Vec<Key>,
     fallback: Option<String>,
+    /// The pending `esc` has resolved already, and only begins.
+    ran: bool,
 }
 
 impl Default for Resolver {
@@ -196,14 +202,25 @@ impl Resolver {
             count: None,
             keys: Vec::new(),
             fallback: None,
+            ran: false,
         }
     }
 
     /// Drops any pending count and keys. The caller does this whenever
     /// the active context changes, so a half-typed sequence from one
     /// pane cannot complete in another.
+    ///
+    /// An `esc` that has run already stays a prefix: nothing of it waits
+    /// to run, and its command is often what changes the context.
     pub fn reset(&mut self) {
-        self.clear();
+        if !self.ran {
+            self.clear();
+        }
+    }
+
+    /// Whether what is pending is an `esc` whose binding has run already.
+    pub fn has_run(&self) -> bool {
+        self.ran
     }
 
     /// How long the event loop waits when [`Outcome::Pending`] asks for it.
@@ -233,6 +250,15 @@ impl Resolver {
                 let mut out = vec![Outcome::Resolved(self.take(command))];
                 out.extend(self.feed(bindings, key));
                 return out;
+            }
+        }
+        if self.ran {
+            self.ran = false;
+            self.keys.push(key);
+            let continues = !esc && bindings.lookup(&self.keys) != Lookup::Unbound;
+            self.keys.pop();
+            if !continues {
+                self.clear();
             }
         }
         vec![self.feed_one(bindings, key, esc)]
@@ -265,6 +291,15 @@ impl Resolver {
             Lookup::Command(command) => {
                 let command = command.to_string();
                 Outcome::Resolved(self.take(command))
+            }
+            Lookup::Both(command) if esc && self.keys.len() == 1 => {
+                let command = substitute_char(command.to_string(), None);
+                self.ran = true;
+                Outcome::Resolved(Resolution {
+                    command,
+                    count: self.count.take(),
+                    keys: self.keys.clone(),
+                })
             }
             Lookup::Both(command) => {
                 self.fallback = Some(command.to_string());
@@ -323,6 +358,7 @@ impl Resolver {
         self.count = None;
         self.keys.clear();
         self.fallback = None;
+        self.ran = false;
     }
 
     fn take(&mut self, command: String) -> Resolution {
