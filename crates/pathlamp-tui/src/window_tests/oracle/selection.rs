@@ -651,10 +651,11 @@ pub(crate) fn range_text(
 }
 
 /// What is taken of the selection that covers `marked`: of one made by
-/// lines, the whole source lines it is on.
+/// lines, the whole source lines it is on. Not in the record view, whose
+/// rows are fields.
 pub(crate) fn taken_range(view: &ViewState, marked: &Range<usize>) -> Range<usize> {
     let area = view.area();
-    let by_lines = area.selecting() == Some(Mode::Line);
+    let by_lines = area.selecting() == Some(Mode::Line) && area.record_view().is_none();
     match area.text.as_ref().filter(|_| by_lines) {
         Some(source) => {
             let first = source.line_index(marked.start);

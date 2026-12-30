@@ -309,8 +309,22 @@ proptest! {
             );
         }
 
+        // By lines a value marked in part is taken whole.
+        let selected = ok(&mut view, "sel.get", json!({}));
+        let taken = selected["taken"]["text"].as_str();
+        if let Some(taken) = taken {
+            let marked: Vec<&str> = got.split('\n').collect();
+            let whole: Vec<&str> = taken.split('\n').collect();
+            prop_assert_eq!(marked.len(), whole.len(), "{:?} of {:?}", got, taken);
+            for (part, value) in marked.iter().zip(&whole) {
+                prop_assert!(value.contains(part), "{got:?} of {taken:?}");
+                let cell = cells.iter().any(|cell| cell == value);
+                prop_assert!(cell, "{value:?} is no whole value: {cells:?}");
+            }
+        }
+        let expected = taken.map_or_else(|| got.clone(), str::to_owned);
         ok(&mut view, "sel.yank", json!({"target": "selection"}));
-        prop_assert_eq!(copied().last().cloned(), Some(got));
+        prop_assert_eq!(copied().last().cloned(), Some(expected));
     }
 }
 

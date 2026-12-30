@@ -45,10 +45,11 @@
 //! * **What is taken** ([`taken`]), to copy or to send, is what is
 //!   marked, but for a selection made by lines: that takes the whole
 //!   lines of the source that its rows show, first and last included,
-//!   so that how wide the view is makes no difference (P130). In the
-//!   record view that is the record's source line, not its values. A
-//!   formatted view keeps to its rows, since its file may be one line.
-//!   What is painted is what is marked.
+//!   so that how wide the view is makes no difference (P130). A row of
+//!   the record view is a field's and no line of the file: there the
+//!   values marked are taken whole, one per line. A formatted view
+//!   keeps to its rows, since its file may be one line. What is painted
+//!   is what is marked.
 //! * **A drawing is selected whole** ([`crate::drawings`]): a range that
 //!   has any of the source of a block shown as one has all of it, fences
 //!   included, and by lines the whole lines it is on. The ends stay where
@@ -881,13 +882,35 @@ impl DocView {
         (!nothing).then_some(range)
     }
 
-    /// The whole lines a selection by lines takes for `marked`, what it
-    /// covers; `None` when what is marked is what is taken: by characters,
-    /// and in a formatted view.
-    fn lines_taken(&self, marked: &Range<usize>) -> Option<Range<usize>> {
+    /// What a selection by lines takes for `marked`, what it covers: the
+    /// whole source lines, and in the record view the whole values. `None`
+    /// when what is marked is what is taken: by characters, and in a
+    /// formatted view.
+    fn taken_by_lines(&self, marked: &Range<usize>) -> Option<Range<usize>> {
         let by_lines = self.selecting() == Some(Mode::Line) && self.options.format.is_none();
         let source = self.text.as_ref().filter(|_| by_lines)?;
-        Some(source.whole_lines(marked))
+        Some(match self.record_view() {
+            Some(_) => self.whole_values(source, marked),
+            None => source.whole_lines(marked),
+        })
+    }
+
+    /// `marked` out to the first and the last character the record shows
+    /// of each value it has a part of.
+    fn whole_values(&self, source: &Source, marked: &Range<usize>) -> Range<usize> {
+        let Some(record) = self.record_view() else {
+            return marked.clone();
+        };
+        let touched = |value: &&Range<usize>| value.start < marked.end && marked.start < value.end;
+        let values: Vec<_> = record.values.iter().flatten().filter(touched).collect();
+        let layout = &record.layout;
+        record_places(layout, layout.lines.len())
+            .map(|(_, unit)| unit.offset)
+            .filter(|offset| values.iter().any(|value| value.contains(offset)))
+            .fold(marked.clone(), |all, offset| {
+                let end = source.cluster(offset).end.max(self.written_end(offset));
+                all.start.min(offset)..all.end.max(end)
+            })
     }
 
     /// The source range between the ends of the selection: what `sel.set`
@@ -1118,19 +1141,26 @@ pub(crate) struct Taken {
     pub(crate) text: String,
 }
 
-/// What is taken of the selection that covers `marked`: the whole lines of
-/// one made by lines ([`DocView::lines_taken`]), else what is marked, with
-/// its text ([`selection_text`]).
+/// What is taken of the selection that covers `marked`: of one made by
+/// lines, the whole lines or values ([`DocView::taken_by_lines`]), else
+/// what is marked, with its text ([`selection_text`]; of whole lines, the
+/// source text).
 pub(crate) fn taken(
     context: &mut Context<'_, ViewState>,
     marked: &Range<usize>,
 ) -> Result<Taken, Error> {
-    let (range, text) = match context.state_mut().area().lines_taken(marked) {
-        Some(lines) => {
+    let area = context.state_mut().area();
+    let in_record = area.record_view().is_some();
+    let (range, text) = match area.taken_by_lines(marked) {
+        Some(lines) if !in_record => {
             let text = range_text(context, Shown::Area, &lines)?;
             (lines, text)
         }
-        None => (marked.clone(), selection_text(context, marked)?),
+        wider => {
+            let range = wider.unwrap_or_else(|| marked.clone());
+            let text = selection_text(context, &range)?;
+            (range, text)
+        }
     };
     Ok(Taken { range, text })
 }
@@ -1157,9 +1187,9 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              text (`sel.get`) is the selected part of each \
              value, in the order shown, one value per line, an empty value \
              between two selected ones an empty line, no line end after \
-             the last; `sel.yank` takes that of a selection by characters, \
-             and of one by lines the record's source line (`sel.get`'s \
-             `taken`). Error 1006 \
+             the last. Of a selection by lines `sel.yank` takes each of \
+             those values whole (`sel.get`'s `taken`, where a value is on \
+             several rows). Error 1006 \
              (view.no_client) when no client is attached, 1002 \
              (sel.no_document) when no text is shown, 1002 \
              (view.no_value) in a record with no value character.",
@@ -1307,9 +1337,10 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              (`view.draw`) has the block's whole source, fences included, \
              and by lines the whole lines it is on. `sel.yank` and \
              `user.send` take what is selected, but of a selection by lines \
-             the whole source lines that its rows show (not in a formatted \
-             view, `view.format`): when that is more than `range` and \
-             `text`, or in the record view something else, it is at \
+             the whole source lines that its rows show (in the record view \
+             the whole of each value marked; in a formatted view, \
+             `view.format`, what is marked): when that is not `range` and \
+             `text`, it is at \
              `taken` (`range`, `text`). Error 1002 \
              (sel.none) without a selection, or with one of that mark \
              alone.",

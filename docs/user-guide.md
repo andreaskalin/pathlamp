@@ -420,16 +420,15 @@ back at the start of what you copied. The selection is still there while
 typed after `:` can use it.
 Selecting and copying work in the record view (`x`) too: a selection
 there covers the values only, never the column names, and `y` copies
-the selected part of each value, one per line, when the selection is one
-by characters.
+the selected part of each value, one per line.
 
 Lines that you select with `V` are copied, and sent, whole. A long line
 that the window wraps takes several rows, and `V` marks one of them, but
 `y` and `S` take the whole line of the file, with what the rows do not
 show, such as the marker of a list item. It is the same for every line
-that a marked row shows a part of. In the record view that is the line
-of the file that holds the record, as it is written there, and not only
-the values marked. A selection by characters (`v`,
+that a marked row shows a part of. In the record view a row is a
+field's, not a line of the file: there each value marked is taken whole,
+also when it takes several rows and only one is marked. A selection by characters (`v`,
 or a drag with the mouse) is taken as it is marked, and so are the rows
 of [a formatted file](#formatted-json-and-xml), since the file may be
 one long line.

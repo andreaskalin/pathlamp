@@ -1225,7 +1225,7 @@ pub(super) fn register_send(registry: &mut Registry) -> Result<(), RegisterError
             Stability::Unstable,
             "Sends the selection, put in a template, to a terminal: renders the template \
              with the selection (`sel.get`, its `taken` where it has one: of a selection by \
-             lines, the whole source lines) and the document's values (`{path}`, `{line}`, \
+             lines, the whole source lines, in the record view the whole values) and the document's values (`{path}`, `{line}`, \
              `{language}`; a line feed at the end of the selection is left out where the \
              template goes on with one), and sends it through `user.send_<target>`, whose text is made safe \
              there and only there. `target` and `template` default to the last used in this \

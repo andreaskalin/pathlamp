@@ -6,15 +6,15 @@
 //!
 //! * **`selection`** is what is taken of the selection
 //!   ([`crate::selection::taken`]): of one made by lines, the whole
-//!   source lines.
+//!   source lines, in the record view the whole values.
 //! * **`selection`** and **`line`** are source ranges, and their text is
 //!   what `doc.text` returns for the range
 //!   ([`crate::selection::range_text`]): sanitised, with its tabs and
 //!   line ends. The line is the source line the cursor is on, without
 //!   its terminator, so it has no gutter, line number or frame; on a
 //!   drawing it is the lines its block is on. In the record view the
-//!   text of a selection by characters is the selected part of each
-//!   value, one per line ([`crate::selection::selection_text`]).
+//!   selection's text is the selected part of each value, one per line
+//!   ([`crate::selection::selection_text`]).
 //!   In a formatted view (`view.format`) with `format.copy = shown`
 //!   the text of both is the rows as the view shows them
 //!   ([`DocView::formatted_text`]), sanitised the same way; `line` is
@@ -289,7 +289,7 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              result (`bytes`, `truncated`); the message line says how much \
              was copied. `selection`: the text `sel.get` returns, or its \
              `taken.text` where it has one (of a selection by lines, the \
-             whole source lines), after which the selection ends and the column cursor goes off \
+             whole source lines, in the record view the whole values), after which the selection ends and the column cursor goes off \
              (`view.column`): it leaves the session's cursor and the view at \
              the start of the selection, or where they are when that is the \
              end it was extended to; error 1002 (sel.none) without one. \

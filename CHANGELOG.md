@@ -6,7 +6,7 @@ What a user notices in each version of pathlamp, newest first.
 
 * **Lines selected with `V` are sent and copied whole.** In a narrow window `V` marks one row of a long line, and `S`
   or `y` took only that row, cut in the middle of a word. Now they take every line of the file that a marked row shows
-  a part of, from its start to its end. In the record view that is the file's line, not the value marked. A selection by
+  a part of, from its start to its end. In the record view they take each value marked whole. A selection by
   characters or with the mouse is taken as marked, and so are the rows of a formatted JSON or XML file. A script finds
   the lines at `taken` in what `sel.get` answers; a declared command with `stdin = "selection"` gets them too.
 * **`&` with an empty line shows the whole file again, as in `less`.** It closed the prompt and left the filtered list.
