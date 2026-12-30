@@ -253,6 +253,41 @@ fn targets(session: &mut Session) -> Vec<String> {
         .collect()
 }
 
+#[test]
+fn enter_on_a_change_opens_the_file_whatever_it_is_called() {
+    let project = Project::new();
+    let names = ["c#/a.txt", "a%20b.txt", "a%23b", "app:8080", "#L3"];
+    // Beside them, what the names could be cut to.
+    for decoy in ["c", "a b.txt", "a", "a#b", "app"] {
+        project.write(decoy, "decoy\n");
+    }
+    let (mut session, tree) = session(&project, Files::Watched);
+    start(&mut session);
+    for name in names {
+        project.write(name, "x\n");
+        let path = project.path(name);
+        deliver(
+            &mut session,
+            &tree,
+            vec![change(&path, ChangeKind::Modified)],
+        );
+    }
+    for name in names {
+        list(&mut session);
+        let shown = lines(&mut session);
+        let line = shown
+            .iter()
+            .position(|line| line.ends_with(&format!("{name}:1")))
+            .unwrap_or_else(|| panic!("{name}: {shown:?}"));
+        let followed = call(
+            &mut session,
+            "nav.follow",
+            json!({"link": format!("l{}", line + 1)}),
+        );
+        assert_eq!(followed["location"]["path"], project.path(name));
+    }
+}
+
 // Starting, stopping, listing.
 
 #[test]
@@ -594,7 +629,10 @@ fn two_changes_are_listed_most_recent_first_and_open_the_results_document() {
     assert_eq!(shown.len(), 2, "one line per entry: {shown:?}");
     assert!(shown[0].contains("c.txt"), "{shown:?}");
     assert!(shown[1].contains("b.txt"), "{shown:?}");
-    assert_eq!(targets(&mut session), [format!("{c}:1"), format!("{b}:1")]);
+    assert_eq!(
+        targets(&mut session),
+        [format!("{c}:1:1"), format!("{b}:1:1")]
+    );
 }
 
 #[test]

@@ -506,7 +506,7 @@ fn filter_lines_returns_a_results_document_with_an_entry_per_matching_line() {
     for (block, (line, _)) in blocks.iter().zip(&expected) {
         assert_eq!(
             block["spans"][0]["link"]["target"],
-            json!(format!("{}:{line}", fixture()))
+            json!(format!("{}:{line}:1", fixture()))
         );
     }
     assert_eq!(call(&mut session, "doc.info", json!({}))["kind"], "results");

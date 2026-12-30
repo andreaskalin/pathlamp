@@ -24,7 +24,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use pathlamp_command::{CommandSpec, Context, Error, Layer, RegisterError, Registry, Stability};
-use pathlamp_fs::{FileTypes, WalkOptions};
+use pathlamp_fs::{FileTypes, LinePos, WalkOptions, target_of};
 use pathlamp_model::DocumentKind;
 use pathlamp_platform::paths;
 use pathlamp_search::{MatchedLine, Matcher, tree};
@@ -224,19 +224,24 @@ impl Growth {
             ) else {
                 continue;
             };
-            let at = paths::join(&self.base, path)
-                .to_string_lossy()
-                .replace('%', "%25");
+            let at = paths::join(&self.base, path);
+            let at = at.to_string_lossy();
             if self.file.as_deref() != Some(path) {
                 self.entries.push(Entry {
                     text: path.to_owned(),
-                    target: Some(at.clone()),
+                    target: Some(target_of(&at, None)),
                 });
                 self.file = Some(path.to_owned());
             }
             self.entries.push(Entry {
                 text: format!("  {line}: {text}"),
-                target: Some(format!("{at}:{line}:{col}")),
+                target: Some(target_of(
+                    &at,
+                    Some(LinePos {
+                        line: line as usize,
+                        col: col as usize,
+                    }),
+                )),
             });
         }
     }

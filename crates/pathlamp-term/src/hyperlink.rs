@@ -157,8 +157,8 @@ pub fn file_uri(host: &str, path: &Path) -> String {
 /// a hyperlink to; `None` when it names nothing a terminal could open.
 ///
 /// A target with a scheme is returned as it stands. Any other target is
-/// a path, read as `fs.resolve` reads one: percent-decoded, and without
-/// its `#fragment`. A relative path is joined to `directory`; the result
+/// a path, read as `fs.resolve` reads one: without its `#fragment`, and
+/// then percent-decoded. A relative path is joined to `directory`; the result
 /// is the [`file_uri`] of the path on `host`. An anchor (`#section`), a
 /// network-path reference (`//host/path`), the empty target and a
 /// relative path with a `directory` that is not absolute are `None`.
@@ -173,8 +173,10 @@ pub fn candidate(target: &str, directory: &Path, host: &str) -> Option<String> {
     if target.starts_with("//") {
         return None;
     }
-    let decoded = percent_decoded(target);
-    let name = decoded.split_once('#').map_or(&*decoded, |(name, _)| name);
+    // The fragment is cut from the target as written, as in a URL.
+    let written = target.split_once('#').map_or(target, |(name, _)| name);
+    let name = percent_decoded(written);
+    let name = name.as_str();
     if name.is_empty() {
         return None;
     }

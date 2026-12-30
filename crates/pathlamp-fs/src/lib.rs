@@ -83,9 +83,11 @@ pub enum Ask {
 ///
 /// A relative target is tried against `from`'s directory first, then
 /// against the project root: the nearest ancestor of `from` that contains
-/// `.git`, else `fallback_root`. The target is percent-decoded, then a
-/// `#L<n>`, `#<slug>` or `:<line>[:<col>]` suffix is split off. A target
-/// that matches nothing is still returned, with `exists` false.
+/// `.git`, else `fallback_root`. As in a URL, a `#L<n>`, `#<slug>` or
+/// `:<line>[:<col>]` suffix is split off the target as written, and only
+/// then are the path and the slug percent-decoded, so that `%23` is a `#`
+/// of the name. A target that matches nothing is still returned, with
+/// `exists` false.
 ///
 /// A target on another server than `from`'s directory is not looked at
 /// and comes back `unchecked`: on Windows a look alone contacts that
@@ -120,8 +122,9 @@ pub fn resolve_for(
     base: &Path,
     fallback_root: &Path,
 ) -> Resolved {
-    let decoded = percent_decode(target);
-    let (name, anchor, pos) = split_suffix(&decoded);
+    let (name, anchor, pos) = split_suffix(target);
+    let name = percent_decode(name);
+    let name = name.as_str();
 
     let from_dir = from.parent().unwrap_or(Path::new(""));
     let refused = |path: &Path, base: &Path| {
@@ -177,16 +180,18 @@ pub fn resolve_for(
     }
 }
 
-/// Splits `#L<digits>`, `#<text>` or `:<digits>[:<digits>]` off the end.
+/// Splits `#L<digits>`, `#<text>` or `:<digits>[:<digits>]` off the end;
+/// the fragment is percent-decoded, the name is as written.
 fn split_suffix(target: &str) -> (&str, Option<String>, Option<LinePos>) {
     if let Some((name, fragment)) = target.split_once('#') {
+        let fragment = percent_decode(fragment);
         if let Some(digits) = fragment.strip_prefix('L')
             && let Some(line) = number(digits)
         {
             return (name, None, Some(LinePos { line, col: 1 }));
         }
         if !fragment.is_empty() {
-            return (name, Some(fragment.to_owned()), None);
+            return (name, Some(fragment), None);
         }
         return (name, None, None);
     }
@@ -214,15 +219,24 @@ fn number(text: &str) -> Option<usize> {
     text.parse().ok()
 }
 
+/// Whether `path` starts with a Windows drive, on any system.
+fn is_on_a_drive(path: &str) -> bool {
+    matches!(path.as_bytes(), [drive, b':', b'\\', ..] if drive.is_ascii_alphabetic())
+        || matches!(
+            Path::new(path).components().next(),
+            Some(Component::Prefix(_))
+        )
+}
+
 /// A file name that a `:line` may follow: not empty and not just a
 /// Windows drive letter (`C:12`).
 fn is_name(name: &str) -> bool {
     !name.is_empty() && !(name.len() == 1 && name.as_bytes()[0].is_ascii_alphabetic())
 }
 
-/// `%XX` sequences replaced by their bytes. If the result is not UTF-8
-/// the text is returned as it was.
-fn percent_decode(text: &str) -> String {
+/// `%XX` sequences replaced by their bytes, as in the path of a target.
+/// If the result is not UTF-8 the text is returned as it was.
+pub fn percent_decode(text: &str) -> String {
     let bytes = text.as_bytes();
     let mut out = Vec::with_capacity(bytes.len());
     let mut i = 0;
@@ -291,4 +305,38 @@ fn canonical_lossy(sight: &Sight, path: &Path) -> PathBuf {
         }
     }
     current
+}
+
+/// `path` and, if given, a position, as a link target that [`resolve`]
+/// reads back as the same: `%` and `#` are percent-encoded. A position
+/// is written `:<line>:<col>`; without one, the colon of a name that
+/// ends as a position does (`app:8080`) is encoded too. A relative path
+/// that would read as a URL or a drive gets `./` before it.
+pub fn target_of(path: &str, pos: Option<LinePos>) -> String {
+    let mut out = String::with_capacity(path.len());
+    for c in path.chars() {
+        match c {
+            '%' => out.push_str("%25"),
+            '#' => out.push_str("%23"),
+            c => out.push(c),
+        }
+    }
+    // A colon before the first separator ends what reads as a scheme,
+    // and a position puts one behind a name of letters (`http:3:1`).
+    let first = out.split(std::path::is_separator).next();
+    let letters = pos.is_some() && out.bytes().all(|b| b.is_ascii_alphabetic());
+    if (letters || first.is_some_and(|name| name.contains(':'))) && !is_on_a_drive(path) {
+        out.insert_str(0, "./");
+    }
+    match pos {
+        Some(LinePos { line, col }) => format!("{out}:{line}:{col}"),
+        None => {
+            if split_suffix(&out).2.is_some()
+                && let Some(colon) = out.rfind(':')
+            {
+                out.replace_range(colon..=colon, "%3A");
+            }
+            out
+        }
+    }
 }

@@ -1,9 +1,8 @@
 //! Where `pathlamp` opens a file: the `+N` and `+/PATTERN` arguments and
 //! the `FILE:LINE[:COL]` form.
 
-use std::path::Path;
-
 use pathlamp_core::Session;
+use pathlamp_core::named_file;
 use serde_json::json;
 
 /// The path standing for standard input.
@@ -93,6 +92,14 @@ fn plus_target(arg: &str, spec: &str) -> Result<Target, String> {
     Err(format!("{arg}: expected +LINE or +/PATTERN"))
 }
 
+/// The place that `position`, `:LINE` or `:LINE:COL`, names.
+fn line_and_column(position: &str) -> Option<Target> {
+    let mut numbers = position.split(':').skip(1).map(str::parse);
+    let line = numbers.next()?.ok()?;
+    let col = numbers.next().unwrap_or(Ok(1)).ok()?;
+    Some(Target::Line { line, col })
+}
+
 /// The file and the position `fs.resolve` finds in `file`, when it
 /// names a file that exists.
 fn suffix(session: &mut Session, file: &str) -> Option<(String, Option<Target>)> {
@@ -112,8 +119,9 @@ fn suffix(session: &mut Session, file: &str) -> Option<(String, Option<Target>)>
 
 impl Request {
     /// The files and the places to open them at, in the order given.
-    /// A file that exists under the name as written is that file;
-    /// otherwise `fs.resolve` splits a `:LINE[:COL]` suffix off. The `+`
+    /// A file that exists under the name as written, or without its
+    /// `:LINE[:COL]` suffix, is that file; otherwise `fs.resolve` reads
+    /// the name as a link target. The `+`
     /// argument applies to the first file only, and wins over its
     /// suffix.
     pub fn locate(self, session: &mut Session) -> Vec<Opening> {
@@ -128,10 +136,13 @@ impl Request {
 
 /// `file` and the place to open it at.
 fn locate_one(session: &mut Session, file: String, plus: Option<Target>) -> Opening {
-    let split = if file == STDIN || Path::new(&file).exists() {
-        None
-    } else {
-        suffix(session, &file)
+    let split = match named_file(&file) {
+        _ if file == STDIN => None,
+        Some((_, "")) => None,
+        Some((path, position)) if path != STDIN => {
+            line_and_column(position).map(|target| (path.to_owned(), Some(target)))
+        }
+        _ => suffix(session, &file),
     };
     match split {
         Some((path, suffix)) => Opening {
@@ -183,6 +194,52 @@ mod tests {
         let opening = request(&[&name]).locate(&mut Session::new()).remove(0);
         assert_eq!(opening.path, name);
         assert_eq!(opening.target, None);
+    }
+
+    #[test]
+    fn an_existing_file_is_that_file_with_or_without_its_line_whatever_it_is_called() {
+        let dir = tempfile::Builder::new()
+            .prefix("pathlamp-hard-")
+            .tempdir()
+            .unwrap();
+        // Beside them, what the names could be cut or decoded to.
+        for decoy in ["c", "a b.txt", "a", "a#b", "app"] {
+            std::fs::write(dir.path().join(decoy), "x\n").unwrap();
+        }
+        std::fs::create_dir(dir.path().join("c#")).unwrap();
+        let mut session = Session::new();
+        for name in ["c#/a.txt", "a%20b.txt", "a%23b", "app:8080", "#L3"] {
+            let path = dir.path().join(name);
+            std::fs::write(&path, "1\n2\n3\n").unwrap();
+            let path = path.to_str().unwrap();
+            for (suffix, target) in [
+                ("", None),
+                (":3", Some(Target::Line { line: 3, col: 1 })),
+                (":3:2", Some(Target::Line { line: 3, col: 2 })),
+            ] {
+                let arg = format!("{path}{suffix}");
+
+                let opening = request(&[&arg]).locate(&mut session).remove(0);
+
+                assert_eq!((opening.path.as_str(), opening.target), (path, target));
+            }
+        }
+    }
+
+    #[test]
+    fn a_file_that_is_not_there_is_not_cut_at_a_directory_with_a_hash_sign() {
+        let dir = tempfile::Builder::new()
+            .prefix("pathlamp-gone-")
+            .tempdir()
+            .unwrap();
+        std::fs::write(dir.path().join("c"), "x\n").unwrap();
+        for typed in ["c#/gone.txt", "c#/gone.txt:3"] {
+            let arg = dir.path().join(typed).to_string_lossy().into_owned();
+
+            let opening = request(&[&arg]).locate(&mut Session::new()).remove(0);
+
+            assert_eq!((opening.path, opening.target), (arg, None));
+        }
     }
 
     #[test]

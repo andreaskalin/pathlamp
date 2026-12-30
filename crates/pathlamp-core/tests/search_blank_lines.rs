@@ -217,7 +217,7 @@ fn filter_lines_gives_the_empty_lines_each_with_its_link() {
             let filtered = call(&mut session, "search.filter_lines", regex("^$"));
 
             let id = filtered["document"]["path"].as_str().unwrap().to_owned();
-            let wanted: Vec<String> = lines.iter().map(|l| format!("{path}:{l}")).collect();
+            let wanted: Vec<String> = lines.iter().map(|l| format!("{path}:{l}:1")).collect();
             assert_eq!(targets(&mut session, &id), wanted, "{text:?} {end:?}");
         }
     }

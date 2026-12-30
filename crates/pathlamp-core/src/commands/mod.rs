@@ -71,6 +71,7 @@ pub(crate) use doc::{
     parse_text, publish_entered, reload_parsed,
 };
 pub use editor::EditorEnv;
+pub use fs::named_file;
 pub(crate) use fs::{fallback_root, home_dir};
 pub use git::GitLimits;
 pub(crate) use git::set_limits as set_git_limits;

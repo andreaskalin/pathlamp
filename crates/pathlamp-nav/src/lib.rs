@@ -49,6 +49,7 @@ pub use implicit::{
 pub use lines::Lines as ComparedLines;
 pub use marks::{InvalidName, Marks, PREVIOUS};
 pub use matching::{Direction, filter_indices, find, matches};
+pub use pathlamp_fs::percent_decode;
 pub use visited::{Visit, Visited};
 
 /// The URL schemes a link target may have to count as an external URL
