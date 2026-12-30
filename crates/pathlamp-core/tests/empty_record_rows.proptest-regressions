@@ -1,0 +1,7 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc aef55a99aebb29ae15fb64c7ba9a0943a1ba203b14ff69145932533b942953a3 # shrinks to table = Written { path: "t.csv", text: "\"\"\n\"\"", lines: [1, 2] }
