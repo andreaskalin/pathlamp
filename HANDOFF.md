@@ -52,7 +52,7 @@ The large file is merged, opening (81f87822) and reading again (9a98e753). The 0
     `stop` there before a `ci` or a series of `red`, wait for the part to end, and start it again after.
   * No report from an agent? See `git log` and `git status` in its worktree, and start a new one on the story file.
 * **In work: record-of-empty-cells** (release 5), in `../pathlamp-wt/empty-cells` (branch `rel5-empty-cells`): split roles; the failing tests are being written (sonnet).
-* **Ready to do, release 5:** panic-text-is-plain (term 6), typed-command-keeps-its-message, follow-moves-to-the-second-write, long-line-formatted-in-less-memory, long-list-measured,
+* **Ready to do, release 5:** panic-text-is-plain (term 6), typed-command-keeps-its-message, follow-moves-to-the-second-write, marks-in-the-record-view, long-line-formatted-in-less-memory, long-list-measured,
   back-to-the-row-in-a-changed-file, lower-screen-keeps-cursor,
   heading-letter-over-reload, prompt-over-several-reloads, long-line-reload-cost,
   page-down-in-a-large-markdown, exchange-in-scrolled-markdown, switch-keeps-the-screen, prompt-over-a-record and filter-key-in-vi (last).
