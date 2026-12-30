@@ -212,6 +212,7 @@ fn a_reload_cancels_the_job_and_the_view_goes_on_as_written() {
     let old = result["job"].as_str().unwrap().to_owned();
     std::fs::write(dir.path().join("big.json"), format!("{text}\n")).unwrap();
     ok(&mut view, "doc.reload", json!({}));
+    read_whole(&mut view);
     let status = ok(&mut view, "job.status", json!({"job": old}));
     assert_eq!(status["state"], json!("cancelled"), "{status}");
     // The view asked for the rows still and has a new job.

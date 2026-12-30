@@ -365,14 +365,22 @@ its keys and other connections meanwhile, and there is no time limit.
   has the kind `text`; with `parse_failed` true the job failed, without
   it somebody cancelled the job. When somebody closes the file before
   it is parsed, the answer is error 1005: the job was cancelled.
+* **`doc.reload` waits in the same way** and answers with the new
+  revision, `stage` and `line`. The text it tells of was read after the
+  request; when the file changes again meanwhile, that is not waited
+  for. When the file cannot be read, or its job fails or is cancelled,
+  the answer is an error and the old document stays.
+* **While a file is read again** `doc.info` has `complete` false and
+  `job` too, but the document is whole: the one from before the change.
+  `doc.open` and `nav.goto` do not wait then.
 * **In an array of requests** nothing is waited for, since the viewer
   answers the whole array at once: `doc.open` of a large file then has
   `complete` false and `job`, the id of the job. Send one request to a
   line instead, or wait as below.
 * **A file that the reader has opened** may still be read when a script
   asks about it. The answer is then about the plain text. A script that
-  needs the parsed document asks `doc.info` first; when that has
-  `complete` false and `job`, `job.wait` of that job returns when the
+  needs the parsed document asks `doc.info` first; when that has the
+  kind `text`, `complete` false and `job`, `job.wait` of that job returns when the
   file is parsed. (`complete` false without `job` is standard input or a
   pipe that has not ended.) `doc.open` of the same path waits too, but
   moves the reader to the start of the file.

@@ -424,6 +424,7 @@ fn reloaded_with_the_job_held() -> (TempDir, EventLoop, Gate, Whole) {
     set_gate(&gate, false);
     let at = path.to_str().unwrap().to_owned();
     ok(&mut view, "doc.reload", json!({"path": at}));
+    read_whole(&mut view);
     assert!(view.view_mut().area().format_pending.is_some());
     (dir, view, gate, before)
 }

@@ -231,7 +231,7 @@ struct Rooms {
 }
 
 /// The diagrams and formulas of one revision of a document.
-struct Diagrams {
+pub(crate) struct Diagrams {
     revision: u64,
     /// Each block in document order, and the place in `texts` of its
     /// source.
@@ -747,8 +747,8 @@ impl Drawings {
 
     /// The open document at `path` was reloaded: what is known of the
     /// texts that are gone is dropped, and the jobs drawing them are
-    /// cancelled.
-    pub(crate) fn reloaded(registry: &mut Registry, path: &str) {
+    /// cancelled. What there is to draw in it was `listed` before, if so.
+    pub(crate) fn reloaded(registry: &mut Registry, path: &str, listed: Option<Diagrams>) {
         let known = |slot: &Drawings| slot.of.contains_key(path);
         if !registry.state::<Drawings>().is_some_and(known) {
             return;
@@ -756,7 +756,13 @@ impl Drawings {
         let Some(document) = registry.state::<Open>().and_then(|open| open.get(path)) else {
             return;
         };
-        let now = Diagrams::of(document);
+        let now = match listed {
+            Some(listed) => Diagrams {
+                revision: document.revision,
+                ..listed
+            },
+            None => Diagrams::of(document),
+        };
         Self::with(registry, |drawings, jobs| drawings.revise(path, now, jobs));
     }
 
@@ -882,7 +888,7 @@ impl Drawings {
 
 impl Diagrams {
     /// The diagrams of `document`, of which nothing is known.
-    fn of(document: &Document) -> Diagrams {
+    pub(crate) fn of(document: &Document) -> Diagrams {
         let (mut found, mut formulas, mut images) = (Vec::new(), Vec::new(), Vec::new());
         let text = document.text.text();
         each_block(&document.blocks, &mut |block| match &block.kind {

@@ -9,7 +9,7 @@ use std::fs;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::mpsc::{self, Receiver};
+use std::sync::mpsc::{self, Receiver, Sender};
 use std::time::{Duration, Instant};
 
 use pathlamp_core::command::{Error, Event};
@@ -125,6 +125,7 @@ pub struct Reader {
     pub broken: Arc<AtomicBool>,
     /// The paths the change poster was called with.
     pub posted: Receiver<String>,
+    post: Sender<String>,
     events: Receiver<Event>,
 }
 
@@ -146,20 +147,28 @@ impl Reader {
             assert!(!breaks.load(Ordering::SeqCst), "the test fails this job");
         });
         let (post, posted) = mpsc::channel();
-        if streams {
-            session.set_job_waker(|| {});
-            session.set_change_poster(move |path| {
-                let _ = post.send(path);
-            });
-        }
         let events = session.registry().bus().subscribe_in_process("*");
-        Reader {
+        let mut reader = Reader {
             session,
             gate,
             broken,
             posted,
+            post,
             events,
+        };
+        if streams {
+            reader.stream();
         }
+        reader
+    }
+
+    /// Gives the session a loop and a change poster, if it had none.
+    pub fn stream(&mut self) {
+        let post = self.post.clone();
+        self.session.set_job_waker(|| {});
+        self.session.set_change_poster(move |path| {
+            let _ = post.send(path);
+        });
     }
 
     /// With a loop and a change poster; every `doc.read` job is held.
@@ -246,6 +255,11 @@ impl Reader {
             revision: 0,
             ..(*document).clone()
         }
+    }
+
+    /// Every event since the last call of this or of [`Reader::events`].
+    pub fn every_event(&mut self) -> Vec<Event> {
+        self.events.try_iter().collect()
     }
 
     /// The data of the events of `name` since the last call, which drops

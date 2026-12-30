@@ -10,7 +10,7 @@ use std::sync::Arc;
 use pathlamp_command::{Error, Registry};
 use pathlamp_fs::{Read, SortKey};
 use pathlamp_model::{Document, DocumentKind, Link, Location, View};
-use pathlamp_nav::{CursorMemory, Heading, HistoryStack, Marks, Stage};
+use pathlamp_nav::{ComparedLines, CursorMemory, Heading, HistoryStack, Marks, ReAnchor, Stage};
 use pathlamp_platform::sight::Sight;
 use pathlamp_text::{Pos, PosSpec};
 
@@ -518,7 +518,19 @@ impl Open {
     /// changing nothing, when no such document is open.
     pub(crate) fn reload(
         &mut self,
+        document: Document,
+        old_headings: &[Heading],
+        new_headings: &[Heading],
+    ) -> Option<(&Arc<Document>, Option<Stage>)> {
+        self.reload_compared(document, None, old_headings, new_headings)
+    }
+
+    /// [`reload`](Open::reload) with the lines of the two texts, when they were
+    /// compared before.
+    pub(crate) fn reload_compared(
+        &mut self,
         mut document: Document,
+        compared: Option<ComparedLines>,
         old_headings: &[Heading],
         new_headings: &[Heading],
     ) -> Option<(&Arc<Document>, Option<Stage>)> {
@@ -530,7 +542,7 @@ impl Open {
         let old = std::mem::replace(&mut self.documents[index], Arc::new(document));
         let new = &self.documents[index];
         self.leased.remove(&new.path);
-        let places = pathlamp_nav::ReAnchor::new(&old.text, &new.text, old_headings, new_headings);
+        let places = ReAnchor::with(compared, &old.text, &new.text, old_headings, new_headings);
         let staged = |location: &Location| places.location(location);
         let re_anchor = |location: &Location| staged(location).0;
         self.history.map_path(&old.path, re_anchor);

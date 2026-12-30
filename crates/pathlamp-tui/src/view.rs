@@ -348,6 +348,9 @@ pub(crate) struct DocView {
     /// The job that still parses the document shown, which is the text of
     /// a large file ([`crate::reading::refresh`]).
     pub(crate) reading: Option<pathlamp_core::Reading>,
+    /// The job that reads the file of the document shown again, which is
+    /// whole meanwhile ([`crate::reading::refresh`]).
+    pub(crate) reading_again: Option<String>,
     /// The place kept over the last new layout of the text, with where
     /// the view stood after it ([`crate::held`]). Ends at a jump or a
     /// goto, also to where the view stands, or when another document is

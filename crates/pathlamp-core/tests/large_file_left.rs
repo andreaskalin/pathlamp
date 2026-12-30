@@ -87,36 +87,48 @@ fn left_for_another_document_the_file_is_exchanged_all_the_same() {
     assert_eq!(back["pos"]["line"], 640);
 }
 
-/// What the reader has after a `doc.reload` of the file with a new text,
-/// while the job of the old text is held and when that has ended.
+/// What the reader has after a `doc.reload` of the file with a new text at
+/// its end, while the job of the old text is held, and when it has ended:
+/// that text is taken in first, and then the new one.
 #[track_caller]
-fn has_the_new_text(reader: &mut Reader, path: &str, new: &str) {
+fn has_the_new_text(reader: &mut Reader, path: &str, opened: &Value, new: &str) {
+    reader.turn_often();
+    assert_eq!(&reader.info(path), opened);
+    assert_eq!(reader.states(READ), ["running"]);
+    assert_eq!(reader.events("doc.reloaded"), none());
+    reader.release();
     for _ in 0..2 {
-        assert_whole(&reader.info(path), "table", 2);
+        assert_whole(&reader.info(path), "table", 3);
         assert!(reader.document().text.text() == new, "the old text");
-        assert_eq!(reader.states(READ), ["cancelled"]);
-        reader.release();
+        assert_eq!(reader.states(READ), ["done", "done"]);
         reader.turn_often();
     }
-    assert_eq!(reader.events("doc.reloaded").len(), 1);
+    let reloaded = reader.events("doc.reloaded");
+    let line = new.lines().count();
+    assert_eq!(
+        reloaded,
+        [
+            json!({"path": path, "revision": 2, "stage": "exact"}),
+            json!({"path": path, "revision": 3, "stage": "exact", "line": line}),
+        ]
+    );
 }
 
 #[test]
-fn a_reload_cancels_the_job_and_parses_the_new_text_at_once() {
-    let (project, mut reader, path, _) = held("big.csv", &csv());
+fn a_reload_waits_for_the_job_and_then_the_new_text_is_parsed() {
+    let (project, mut reader, path, opened) = held("big.csv", &csv());
     let new = format!("{}last,row,x,1,y\n", csv());
     project.file("big.csv", &new);
     reader.events("");
-    let reloaded = reader.call("doc.reload", json!({}));
-    assert_whole(&reloaded, "table", 2);
-    has_the_new_text(&mut reader, &path, &new);
+    assert_eq!(reader.call("doc.reload", json!({})), opened);
+    has_the_new_text(&mut reader, &path, &opened, &new);
 }
 
 /// The watcher sees that the file is another than the one read, and what it
 /// posts is a reload.
 #[test]
-fn a_change_on_the_disk_cancels_the_job_and_parses_the_new_text_at_once() {
-    let (project, mut reader, path, _) = held("big.csv", &csv());
+fn a_change_on_the_disk_waits_for_the_job_and_then_the_new_text_is_parsed() {
+    let (project, mut reader, path, opened) = held("big.csv", &csv());
     let new = format!("{}last,row,x,1,y\n", csv());
     // By a rename, so that no half written file is seen.
     project.file("new.tmp", &new);
@@ -127,8 +139,9 @@ fn a_change_on_the_disk_cancels_the_job_and_parses_the_new_text_at_once() {
         .expect("no change seen");
     assert_eq!(posted, path);
     reader.events("");
-    reader.call("doc.reload", json!({ "path": posted }));
-    has_the_new_text(&mut reader, &path, &new);
+    let reloaded = reader.call("doc.reload", json!({ "path": posted }));
+    assert_eq!(reloaded, opened);
+    has_the_new_text(&mut reader, &path, &opened, &new);
 }
 
 /// A file that is gone for a moment, as when a program saves it by a

@@ -23,8 +23,7 @@
 //! [`Jobs::when_done`]. It runs on the main thread, wherever the job's
 //! outcome is collected, before the job's `finished` events, and only
 //! for a job that ends `done`: a cancelled or failed job's hook is
-//! dropped unrun. [`Jobs::when_failed`] leaves one for a job that ends in
-//! an error.
+//! dropped unrun.
 //!
 //! **What a finished job does with the registry.** A hook needs only
 //! what it captured; a job whose result is to be acted on with commands
@@ -36,7 +35,9 @@
 //! as it checks a request, then finishes the job with the result the
 //! follow-up returns, publishing its `finished` events. The session
 //! calls it after collecting, after waiting and after every dispatch. A
-//! cancelled or failed job's follow-up is dropped unrun.
+//! cancelled or failed job's follow-up is dropped unrun, but one left with
+//! [`Jobs::after_end`] runs for a job that failed too, and makes its
+//! outcome.
 //!
 //! **Progress collected like completion.** A worker's progress is
 //! published from its own thread as it reports it, unless the job was
@@ -148,7 +149,7 @@ pub(crate) type Work = Box<dyn FnOnce(&Worker) -> Result<Value, Error> + Send>;
 /// Called by a worker after it sends its outcome.
 type Waker = Box<dyn Fn() + Send>;
 
-/// What [`Jobs::when_done`] and [`Jobs::when_failed`] are given.
+/// What [`Jobs::when_done`] is given.
 pub(crate) type Done = Box<dyn FnOnce() + Send>;
 
 /// What [`Jobs::after`] is given: called on the main thread with the
@@ -156,20 +157,28 @@ pub(crate) type Done = Box<dyn FnOnce() + Send>;
 /// finishes with.
 pub(crate) type FollowUp = Box<dyn FnOnce(&mut Registry, Value) -> Value + Send>;
 
+/// What a job came to.
+pub(crate) type Outcome = Result<Value, Error>;
+
+/// What [`Jobs::after_end`] is given: a [`FollowUp`] that is called with the
+/// job's outcome, an error too, and returns the one the job finishes with.
+pub(crate) type EndFollowUp = Box<dyn FnOnce(&mut Registry, Outcome) -> Outcome + Send>;
+
+/// A follow-up that waits for its job to end.
+struct Follow {
+    run: EndFollowUp,
+    /// Whether it is run for a job that failed.
+    failed_too: bool,
+}
+
 /// What [`Jobs::on_progress`] is given: called with each `progress`.
 pub(crate) type Progressed = Box<dyn FnMut(&Value) + Send>;
 
 /// What a worker sends down the channel: progress to collect, or its
 /// outcome.
 enum Report {
-    Progress {
-        number: u64,
-        progress: Value,
-    },
-    Done {
-        number: u64,
-        outcome: Result<Value, Error>,
-    },
+    Progress { number: u64, progress: Value },
+    Done { number: u64, outcome: Outcome },
 }
 
 /// Calls the waker, if one is set.
@@ -184,16 +193,13 @@ pub(crate) struct Jobs {
     table: Table,
     /// What to run when a job is collected `done`, by job number.
     done: HashMap<u64, Done>,
-    /// What to run when a job is collected with an error, by job number.
-    failed: HashMap<u64, Done>,
     /// What to run with each collected progress, by job number.
     progressed: HashMap<u64, Progressed>,
-    /// What to run with the registry when a job ends with a result, by
-    /// job number.
-    follow: HashMap<u64, FollowUp>,
-    /// The jobs whose results are in and whose follow-ups are to run,
+    /// What to run with the registry when a job ends, by job number.
+    follow: HashMap<u64, Follow>,
+    /// The jobs whose outcomes are in and whose follow-ups are to run,
     /// in the order collected.
-    ready: Vec<(u64, FollowUp, Value)>,
+    ready: Vec<(u64, EndFollowUp, Outcome)>,
     completions: Receiver<Report>,
     sender: Sender<Report>,
     waker: Arc<Mutex<Option<Waker>>>,
@@ -206,7 +212,6 @@ impl Jobs {
         Jobs {
             table: Table::default(),
             done: HashMap::new(),
-            failed: HashMap::new(),
             progressed: HashMap::new(),
             follow: HashMap::new(),
             ready: Vec::new(),
@@ -319,16 +324,21 @@ impl Jobs {
         self.done.insert(number, hook);
     }
 
-    /// Leaves `hook` to run on the main thread when the outcome of the
-    /// running job `number` is collected and is an error.
-    pub(crate) fn when_failed(&mut self, number: u64, hook: Done) {
-        self.failed.insert(number, hook);
-    }
-
     /// Leaves `follow` to run on the main thread with the registry when
     /// the running job `number` ends with a result; see [`follow_up`].
     pub(crate) fn after(&mut self, number: u64, follow: FollowUp) {
-        self.follow.insert(number, follow);
+        let run: EndFollowUp =
+            Box::new(|registry, outcome| outcome.map(|result| follow(registry, result)));
+        let failed_too = false;
+        self.follow.insert(number, Follow { run, failed_too });
+    }
+
+    /// Leaves `run` to run on the main thread with the registry when the
+    /// running job `number` ends by itself, with a result or an error; see
+    /// [`follow_up`].
+    pub(crate) fn after_end(&mut self, number: u64, run: EndFollowUp) {
+        let failed_too = true;
+        self.follow.insert(number, Follow { run, failed_too });
     }
 
     /// Cancels the running job `number`, publishing that it finished;
@@ -354,26 +364,22 @@ impl Jobs {
             Report::Done { number, outcome } => (number, outcome),
         };
         self.progressed.remove(&number);
-        match (outcome, self.follow.remove(&number)) {
-            (Ok(result), Some(follow)) if self.table.state(number) == Some(State::Running) => {
-                self.ready.push((number, follow, result));
+        let running = self.table.state(number) == Some(State::Running);
+        match self.follow.remove(&number) {
+            Some(follow) if running && (outcome.is_ok() || follow.failed_too) => {
+                self.ready.push((number, follow.run, outcome));
             }
-            (outcome, _) => self.finish(number, outcome),
+            _ => self.finish(number, outcome),
         }
     }
 
     /// Records the outcome of job `number`, runs the hook left for it,
     /// and publishes that it finished; nothing when it had finished
     /// already.
-    fn finish(&mut self, number: u64, outcome: Result<Value, Error>) {
-        let (done, failed) = (self.done.remove(&number), self.failed.remove(&number));
+    fn finish(&mut self, number: u64, outcome: Outcome) {
+        let done = self.done.remove(&number);
         if let Some(status) = self.table.finish(number, outcome) {
-            let hook = if status.state == State::Done {
-                done
-            } else {
-                failed
-            };
-            if let Some(hook) = hook {
+            if let Some(hook) = done.filter(|_| status.state == State::Done) {
                 hook();
             }
             self.publish_finished(&status);
@@ -410,7 +416,7 @@ impl Jobs {
 
     /// Waits on this thread for job `job` to finish, applying outcomes
     /// as they arrive, until `deadline` (`None`: no limit), and returns
-    /// what `job.wait` would. `None` when the job's result is in and its
+    /// what `job.wait` would. `None` when the job's outcome is in and its
     /// follow-up is to run: the caller runs [`follow_up`] and waits
     /// again. For a session with no loop and no socket
     /// (`pathlamp run --wait`), whose process may block.
@@ -464,7 +470,7 @@ fn namespace(command: &str) -> &str {
     command.split('.').next().unwrap_or(command)
 }
 
-/// Runs the follow-ups of the jobs whose results are in, with
+/// Runs the follow-ups of the jobs whose outcomes are in, with
 /// `registry`, then finishes those jobs. Returns whether any ran.
 /// A follow-up that starts another job with a follow-up leaves it for a
 /// later call; a job cancelled while its follow-up waited has it
@@ -475,7 +481,7 @@ pub(crate) fn follow_up(registry: &mut Registry) -> bool {
     };
     let ready = std::mem::take(&mut jobs.ready);
     let mut ran = false;
-    for (number, follow, result) in ready {
+    for (number, follow, outcome) in ready {
         let running = registry
             .state::<Jobs>()
             .and_then(|jobs| jobs.table.state(number))
@@ -483,14 +489,13 @@ pub(crate) fn follow_up(registry: &mut Registry) -> bool {
         if !running {
             if let Some(jobs) = registry.state_mut::<Jobs>() {
                 jobs.done.remove(&number);
-                jobs.failed.remove(&number);
             }
             continue;
         }
-        let result = with_time_of_its_own(|| follow(registry, result));
+        let outcome = with_time_of_its_own(|| follow(registry, outcome));
         ran = true;
         if let Some(jobs) = registry.state_mut::<Jobs>() {
-            jobs.finish(number, Ok(result));
+            jobs.finish(number, outcome);
         }
     }
     ran
@@ -818,6 +823,36 @@ mod tests {
             names(&events.lock().unwrap()),
             ["job.finished", "test.finished"]
         );
+    }
+
+    #[test]
+    fn a_follow_up_of_the_end_runs_for_a_failed_job_which_runs_until_then() {
+        let (mut registry, wakes, events) = registry();
+        let handle = slot(&mut registry).spawn(
+            "test.followed",
+            Box::new(|_| Err(Error::not_found("test.failed", "failed"))),
+        );
+        let ran: Arc<Mutex<Vec<bool>>> = Arc::default();
+        let record = Arc::clone(&ran);
+        slot(&mut registry).after_end(
+            number(&handle.job).unwrap(),
+            Box::new(move |registry, outcome| {
+                record.lock().unwrap().push(outcome.is_err());
+                registry.dispatch("test.count", Value::Null).unwrap();
+                outcome
+            }),
+        );
+        wakes
+            .recv_timeout(TIMEOUT)
+            .expect("completion wakes the loop");
+        slot(&mut registry).collect();
+        assert_eq!(state_of(&mut registry, &handle.job), State::Running);
+        assert_eq!(names(&events), [] as [&str; 0]);
+        assert!(follow_up(&mut registry));
+        assert_eq!(*ran.lock().unwrap(), [true]);
+        assert_eq!(registry.state::<Counted>().unwrap().0, 1);
+        assert_eq!(state_of(&mut registry, &handle.job), State::Error);
+        assert_eq!(names(&events), ["job.finished", "test.finished"]);
     }
 
     #[test]

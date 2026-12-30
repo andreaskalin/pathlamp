@@ -6,7 +6,7 @@ whole; it answers "status?".
 **Rules for this file.** Rewrite it at the end of every session, under 120 lines; never append.
 What a session did goes to `plan/journal.md`, one dated entry, newest first. Progress bars: `python3 plan/status.py`, never here.
 
-Updated 2026-12-30, 06:40 UTC. **pathlamp 0.2.2 is on crates.io** (tag `v0.2.2`, `f3203e12`), its notice GHSA-9rq2-mxqr-fxr7 is public;
+Updated 2026-12-30, 09:20 UTC. **pathlamp 0.2.2 is on crates.io** (tag `v0.2.2`, `f3203e12`), its notice GHSA-9rq2-mxqr-fxr7 is public;
 0.2.1 is only a tag; RustSec gets no notice. `main` is far ahead: the journal of 12-26 has what. The branch `file-links` is old and stays
 unmerged (windows-file-links waits for Andreas, P115).
 
@@ -15,7 +15,7 @@ unmerged (windows-file-links waits for Andreas, P115).
 * The branch `release-0.2.2` is the tag `v0.2.2`; its worktree is gone. `CHANGELOG.md` has 0.2.1 and 0.2.2.
 * Every probe and test gets a HOME and XDG folders of its own.
 
-**The security stories (term 6: no-contact-through-links, session-name-in-messages; socket-answers-escaped is merged) are this session's from 12-30**; the orchestrating session has ended. Last full `ci`: 326dc1ac, 12-30, 14,522 passed, whose code is `main` with socket-answers-escaped merged; not pushed (the question on c642fa30 below).
+**The security stories (term 6: no-contact-through-links, session-name-in-messages; socket-answers-escaped is merged) are this session's from 12-30**; the orchestrating session has ended. Last full `ci`: 172547a1, 12-30, 14,629 passed, whose code is `main` with large-file-read-again merged (9a98e753); not pushed (the question on c642fa30 below).
 
 **Two sessions work here.** The other one has 0.4; its state is in
 `plan/markdown/milestone-6-diagrams-maths-images/notes.md` (its name may change: see `ListAgents`):
@@ -41,7 +41,7 @@ history, `main` merged in, `red` and `ci --affected`, merge, "Verified" paragrap
 
 ## Now
 
-The large file is merged (81f87822). No agent of this session runs; the 0.4 session tests in `../pathlamp-wt/image-view` and is told before a full `ci` or the weekly stress run.
+The large file is merged, opening (81f87822) and reading again (9a98e753). The 0.4 session runs its stress run from 12:00 UTC; after it comes the weekly one on `main`. It is told before a full `ci` or a stress run.
 
 * **Phases 1 to 4 (0.2) are closed.** Phase 5 (0.3) has release 4 (installing without cargo), release 5
   (after 0.2.0; **new findings go there**) and term 6 (platforms) open.
@@ -51,9 +51,8 @@ The large file is merged (81f87822). No agent of this session runs; the 0.4 sess
   * A mutation test of pathlamp-term, stopped now, in `mutants`: `untracked/mutants-2026-12-27-term/run.sh`, 14 parts, `progress.txt`; make a file
     `stop` there before a `ci` or a series of `red`, wait for the part to end, and start it again after.
   * No report from an agent? See `git log` and `git status` in its worktree, and start a new one on the story file.
-* **In work: large-file-read-again** (release 5), in `../pathlamp-wt/large-again` (branch `rel5-large-read-again`): split roles, first the failing tests, then `xtask red`, then the implementer (opus, both).
-* **Ready to do, release 5:** session-name-in-messages (term 6),
-  record-of-empty-cells, long-line-formatted-in-less-memory, long-list-measured,
+* **In work: session-name-in-messages** (term 6), in `../pathlamp-wt/session-name` (branch `term6-session-name`): split roles; the failing tests are being written (sonnet).
+* **Ready to do, release 5:** record-of-empty-cells, typed-command-keeps-its-message, follow-moves-to-the-second-write, long-line-formatted-in-less-memory, long-list-measured,
   back-to-the-row-in-a-changed-file, lower-screen-keeps-cursor,
   heading-letter-over-reload, prompt-over-several-reloads, long-line-reload-cost,
   page-down-in-a-large-markdown, exchange-in-scrolled-markdown, switch-keeps-the-screen, prompt-over-a-record and filter-key-in-vi (last).

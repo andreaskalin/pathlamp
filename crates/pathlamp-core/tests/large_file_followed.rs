@@ -98,10 +98,11 @@ impl Follower {
         self.reader.session.collect_jobs();
     }
 
-    /// The file watcher's reload, which comes after.
+    /// The file watcher's reload, which comes after, and its job.
     fn reload(&mut self) {
         let path = self.path.clone();
         self.reader.call("doc.reload", json!({ "path": path }));
+        self.reader.settle(READ);
         self.reader.session.collect_jobs();
     }
 
