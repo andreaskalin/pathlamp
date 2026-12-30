@@ -36,14 +36,19 @@ so that following it does not make every key wait.
 
 ## Acceptance criteria
 
-- [ ] While a file of 10 MB is read again a key is answered within some frames (the budget of the first story), and the old document is shown until the new one is there.
-- [ ] Ten changes in a row while a job runs give one job more, and the last text is shown.
-- [ ] The place, the selection, the marks and following end as after a reload today; random steps in between end as with a reload at once (a property test).
-- [ ] `user.changed` comes once for a change, after `doc.reloaded` and with its line, also when the parsing takes longer than a second.
-- [ ] A failure and a cancel leave the old document, and the next change is read.
-- [ ] `ctl doc.reload` answers with the new revision, `stage` and `line`, and `doc.blocks` after it has the new blocks.
+- [x] While a file of 10 MB is read again a key is answered within some frames (the budget of the first story), and the old document is shown until the new one is there.
+- [x] Ten changes in a row while a job runs give one job more, and the last text is shown.
+- [x] The place, the selection, the marks and following end as after a reload today; random steps in between end as with a reload at once (a property test).
+- [x] `user.changed` comes once for a change, after `doc.reloaded` and with its line, also when the parsing takes longer than a second.
+- [x] A failure and a cancel leave the old document, and the next change is read.
+- [x] `ctl doc.reload` answers with the new revision, `stage` and `line`, and `doc.blocks` after it has the new blocks.
 
 ## Execution notes
 
 * **Crates:** pathlamp-core, pathlamp-tui. **Split roles** (P129: the main loop). After large-file-parsed-beside-the-loop.
 * **Points:** 5. **Model:** opus (cross-cutting: core, viewer, jobs).
+
+**Verified 2026-12-30:** all twelve red commits proven; full `ci` green at 172547a1 (14,629 passed); merged as 9a98e753. A review before the merge found four faults and the orchestrator a fifth, mended with a red commit each: a change told before the
+text that has it; a script's `doc.reload` that seemed to work when the second job failed, or when the file was gone; a cancelled opening started again by the feed; a script that waited without end for a file written all the time (it waits for one further job at most).
+Random walks after the mends: change feed on a large file 556, on small files 886 (last marks and history as before the story), viewer beside a twin that reloads at once 115 and, with the feed and following, 118: none bad. Release build, 11.6 MB of markdown: a key takes 2 to 56 ms while the
+file is read again, a socket request at most 0.43 s (the turn of the exchange), ten changes in half a second give two revisions. Known: the exchange takes 1.4 to 1.7 s for a reader in the middle of 10 MB (exchange-in-scrolled-markdown).
