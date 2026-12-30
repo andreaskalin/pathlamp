@@ -1,0 +1,280 @@
+//! A selection made by lines is taken, to copy and to send, as the whole
+//! lines of the source that its rows show (release 5,
+//! send-takes-whole-lines; `docs/decisions.md`, P130). What `V` marks
+//! stays what `sel.get` says at `range` and `text`; what is taken is at
+//! `taken`, when it is something else. One by characters is taken as
+//! marked, and a formatted view keeps to its rows. The send key is in
+//! `whole_lines_send.rs`.
+
+mod column_motions_common;
+mod mouse_common;
+mod mouse_select_common;
+
+use mouse_select_common::*;
+use pathlamp_tui::EventLoop;
+use proptest::prelude::*;
+use serde_json::{Value, json};
+
+/// Four rows at 40 columns, the second line of [`TEXT`].
+const LONG: &str = "one two three four five six seven eight nine ten eleven twelve \
+thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty twentyone \
+twentytwo twentythree";
+
+fn text() -> String {
+    format!("first\n{LONG}\nthird\nfourth\n")
+}
+
+/// Selects by rows from the row of layout line `from` to that of `to`,
+/// as `V` and the cursor's motions do.
+fn rows(view: &mut EventLoop, from: usize, to: usize) {
+    ok(view, "sel.clear", json!({}));
+    ok(view, "view.column", json!({ "enabled": false }));
+    ok(view, "view.cursor", json!({ "index": from }));
+    ok(view, "sel.start", json!({ "mode": "line" }));
+    ok(view, "view.cursor", json!({ "index": to }));
+}
+
+/// What `y` copies of the selection.
+fn yanked(view: &mut EventLoop) -> String {
+    ok(view, "sel.yank", json!({ "target": "selection" }));
+    copied().pop().expect("copied")
+}
+
+fn got(view: &mut EventLoop) -> Value {
+    ok(view, "sel.get", json!({}))
+}
+
+/// The text a send would deliver.
+fn send_text(view: &mut EventLoop) -> String {
+    let params = json!({ "target": "zellij", "pane": "terminal_4", "dry": true });
+    ok(view, "user.send", params)["text"]
+        .as_str()
+        .unwrap()
+        .to_owned()
+}
+
+#[test]
+fn y_on_any_row_of_a_wrapped_line_copies_the_whole_line_once() {
+    let (mut view, _dir) = selecting(&text(), "doc.txt", 40, 20);
+    let whole = format!("{LONG}\n");
+    for row in [1, 2, 4] {
+        rows(&mut view, row, row);
+        assert_ne!(selected(&mut view).unwrap(), whole, "row {row} marks a row");
+        assert_eq!(yanked(&mut view), whole, "row {row}");
+    }
+}
+
+#[test]
+fn y_on_several_rows_copies_whole_lines_and_none_twice() {
+    let (mut view, _dir) = selecting(&text(), "doc.txt", 40, 20);
+    rows(&mut view, 1, 3);
+    assert_eq!(yanked(&mut view), format!("{LONG}\n"));
+    rows(&mut view, 3, 5);
+    assert_eq!(yanked(&mut view), format!("{LONG}\nthird\n"));
+    rows(&mut view, 5, 3);
+    assert_eq!(yanked(&mut view), format!("{LONG}\nthird\n"));
+    rows(&mut view, 0, 2);
+    assert_eq!(yanked(&mut view), format!("first\n{LONG}\n"));
+}
+
+#[test]
+fn where_nothing_wraps_what_is_copied_is_what_is_marked() {
+    let (mut view, _dir) = selecting(&text(), "doc.txt", 200, 20);
+    rows(&mut view, 1, 2);
+    let marked = selected(&mut view).unwrap();
+    assert_eq!(marked, format!("{LONG}\nthird\n"));
+    assert!(got(&mut view).get("taken").is_none(), "nothing else is taken");
+    assert_eq!(yanked(&mut view), marked);
+}
+
+#[test]
+fn chopped_long_lines_are_taken_whole_as_before() {
+    let (mut view, _dir) = selecting(&text(), "doc.txt", 40, 20);
+    toggle(&mut view, "view.wrap");
+    rows(&mut view, 1, 1);
+    assert_eq!(yanked(&mut view), format!("{LONG}\n"));
+}
+
+#[test]
+fn a_selection_by_characters_or_by_a_drag_is_copied_as_marked() {
+    let (mut view, _dir) = selecting(&text(), "doc.txt", 40, 20);
+    // All of the first row of the long line, by characters.
+    rows(&mut view, 1, 1);
+    let row = selected(&mut view).unwrap();
+    set(&mut view, 6, 6 + row.len());
+    assert!(got(&mut view).get("taken").is_none());
+    assert_eq!(yanked(&mut view), row);
+    ok(&mut view, "view.column", json!({ "enabled": false }));
+    drag(&mut view, (2, 2), (8, 3));
+    let marked = selected(&mut view).unwrap();
+    assert!(!marked.contains(LONG), "{marked}");
+    assert!(got(&mut view).get("taken").is_none());
+    assert_eq!(yanked(&mut view), marked);
+}
+
+#[test]
+fn sel_get_says_what_is_marked_and_what_is_taken() {
+    let (mut view, _dir) = selecting(&text(), "doc.txt", 40, 20);
+    rows(&mut view, 2, 2);
+    let got = got(&mut view);
+    assert_ne!(got["range"]["start"]["offset"], json!(6), "{got}");
+    assert!(LONG.contains(got["text"].as_str().unwrap()), "{got}");
+    let end = 6 + LONG.len() + 1;
+    assert_eq!(
+        got["taken"],
+        json!({
+            "range": {
+                "start": { "offset": 6, "line": 2, "col": 1 },
+                "end": { "offset": end, "line": 3, "col": 1 },
+            },
+            "text": format!("{LONG}\n"),
+        })
+    );
+}
+
+#[test]
+fn user_send_renders_the_whole_line_and_its_number() {
+    let (mut view, _dir) = selecting(&text(), "doc.txt", 40, 20);
+    rows(&mut view, 3, 3);
+    let sent = send_text(&mut view);
+    assert!(sent.contains(&format!("\n\n{LONG}\n\n")), "{sent}");
+    assert!(sent.ends_with("doc.txt:2"), "{sent}");
+}
+
+#[test]
+fn a_crlf_file_and_a_last_line_without_an_end() {
+    let file = format!("first\r\n{LONG}\r\n{LONG}");
+    let (mut view, _dir) = selecting(&file, "doc.txt", 40, 20);
+    rows(&mut view, 2, 2);
+    assert_eq!(yanked(&mut view), format!("{LONG}\r\n"));
+    rows(&mut view, 6, 6);
+    assert_eq!(yanked(&mut view), LONG);
+}
+
+#[test]
+fn double_width_characters_are_taken_with_their_line() {
+    let wide = "日本語の文章です".repeat(8);
+    let (mut view, _dir) = selecting(&format!("a\n{wide}\nb\n"), "doc.txt", 40, 20);
+    rows(&mut view, 2, 2);
+    assert_eq!(yanked(&mut view), format!("{wide}\n"));
+}
+
+#[test]
+fn a_line_laid_out_in_pieces_is_taken_whole() {
+    let line = "word ".repeat(6000);
+    let (mut view, _dir) = selecting(&format!("a\n{line}\nb\n"), "doc.txt", 40, 20);
+    rows(&mut view, 300, 300);
+    assert_eq!(yanked(&mut view), format!("{line}\n"));
+}
+
+#[test]
+fn a_markdown_item_is_taken_with_its_marker_and_blocks_with_what_is_between() {
+    let file = format!("# Title\n\n- {LONG}\n\n{LONG}\n");
+    let (mut view, _dir) = selecting(&file, "doc.md", 40, 30);
+    rows(&mut view, 0, 0);
+    let title = yanked(&mut view);
+    assert_eq!(title, "# Title\n");
+    // From a row inside the item to one inside the paragraph.
+    let item = file.find("- ").unwrap();
+    let paragraph = file.rfind(LONG).unwrap();
+    ok(&mut view, "view.column", json!({ "enabled": false }));
+    ok(&mut view, "view.cursor", json!({ "line": 3 }));
+    ok(&mut view, "sel.start", json!({ "mode": "line" }));
+    ok(&mut view, "view.goto", json!({ "target": "row", "direction": "next" }));
+    ok(&mut view, "view.goto", json!({ "target": "row", "direction": "next" }));
+    assert_eq!(yanked(&mut view), file[item..item + LONG.len() + 3]);
+    ok(&mut view, "view.cursor", json!({ "line": 3 }));
+    ok(&mut view, "sel.start", json!({ "mode": "line" }));
+    ok(&mut view, "view.cursor", json!({ "line": 5 }));
+    assert_eq!(yanked(&mut view), file[item..], "to {paragraph}");
+}
+
+#[test]
+fn a_joined_paragraph_is_taken_with_every_source_line_its_row_shows() {
+    let file = "alpha beta\ngamma delta\nepsilon\n";
+    let (mut view, _dir) = selecting(file, "doc.md", 16, 20);
+    rows(&mut view, 0, 0);
+    assert!(selected(&mut view).unwrap().contains('\n'), "a row of two lines");
+    assert_eq!(yanked(&mut view), "alpha beta\ngamma delta\n");
+}
+
+#[test]
+fn a_row_of_the_record_view_is_taken_with_its_source_line() {
+    let (mut view, _dir) = selecting("name,city\nAnn,Oslo\n", "doc.csv", 40, 20);
+    ok(&mut view, "view.cursor", json!({ "line": 2 }));
+    ok(&mut view, "view.record", json!({}));
+    ok(&mut view, "sel.start", json!({ "mode": "line" }));
+    assert_eq!(selected(&mut view).unwrap(), "Ann");
+    assert_eq!(yanked(&mut view), "Ann,Oslo\n");
+}
+
+#[test]
+fn a_formatted_view_keeps_to_its_rows() {
+    let (mut view, _dir) = selecting("{\"a\":1,\"b\":2,\"c\":3}\n", "doc.json", 40, 20);
+    ok(&mut view, "view.format", json!({ "enabled": true }));
+    rows(&mut view, 2, 2);
+    let marked = selected(&mut view).unwrap();
+    assert!(!marked.contains("\"a\""), "{marked}");
+    assert!(got(&mut view).get("taken").is_none());
+    assert_eq!(yanked(&mut view), marked);
+}
+
+/// A line of words, some of double width, some long enough to wrap.
+fn line() -> impl Strategy<Value = String> {
+    let word = prop_oneof![
+        "[a-z]{1,9}",
+        Just("日本".to_owned()),
+        Just("**b**".to_owned()),
+        Just("é\t".to_owned()),
+    ];
+    let marker = prop::sample::select(&["", "", "- ", "> ", "# ", "|"][..]);
+    (marker, prop::collection::vec(word, 0..14))
+        .prop_map(|(marker, words)| format!("{marker}{}", words.join(" ")))
+}
+
+proptest! {
+    #![proptest_config(ProptestConfig::with_cases(96))]
+
+    #[test]
+    fn what_is_taken_is_a_run_of_whole_lines_that_holds_what_is_marked(
+        lines in prop::collection::vec(line(), 1..8),
+        crlf in any::<bool>(),
+        ended in any::<bool>(),
+        markdown in any::<bool>(),
+        width in 8..60u16,
+        from in 0..40usize,
+        to in 0..40usize,
+    ) {
+        let end = if crlf { "\r\n" } else { "\n" };
+        let mut file = lines.join(end);
+        if ended {
+            file.push_str(end);
+        }
+        let name = if markdown { "doc.md" } else { "doc.txt" };
+        let (mut view, _dir) = selecting(&file, name, width, 12);
+        if dispatch(&mut view, "view.cursor", json!({ "index": from })).is_err()
+            || dispatch(&mut view, "sel.start", json!({ "mode": "line" })).is_err()
+        {
+            return Ok(());
+        }
+        let _ = dispatch(&mut view, "view.cursor", json!({ "index": to }));
+        let Ok(got) = dispatch(&mut view, "sel.get", json!({})) else {
+            return Ok(());
+        };
+        let taken = got.get("taken").unwrap_or(&got).clone();
+        let offset = |of: &Value, at: &str| {
+            usize::try_from(of["range"][at]["offset"].as_u64().unwrap()).unwrap()
+        };
+        let (start, stop) = (offset(&taken, "start"), offset(&taken, "end"));
+        let bytes = file.as_bytes();
+        prop_assert!(start == 0 || bytes[start - 1] == b'\n', "{got}");
+        prop_assert!(stop == file.len() || bytes[stop - 1] == b'\n', "{got}");
+        prop_assert!(start <= offset(&got, "start") && offset(&got, "end") <= stop, "{got}");
+        // No line is taken that nothing marked is on.
+        prop_assert!(!file[start..offset(&got, "start")].contains('\n'), "{got}");
+        let after = &file[offset(&got, "end")..stop];
+        prop_assert!(!after.trim_end_matches(['\r', '\n']).contains('\n'), "{got}");
+        prop_assert_eq!(taken["text"].as_str().unwrap(), &file[start..stop]);
+        prop_assert_eq!(yanked(&mut view), &file[start..stop]);
+    }
+}
