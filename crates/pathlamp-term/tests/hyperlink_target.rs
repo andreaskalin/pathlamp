@@ -4,8 +4,8 @@
 //!
 //! * A target with a scheme is a candidate as it stands; whether it may
 //!   be a hyperlink is decided when it is written.
-//! * Any other target is a path: percent-decoded as `fs.resolve` decodes
-//!   it, its `#fragment` dropped, joined to the document's directory,
+//! * Any other target is a path: its `#fragment` dropped, then
+//!   percent-decoded, as `fs.resolve` does, joined to the document's directory,
 //!   and made a `file://HOST/PATH` URI. A target that names no file (an
 //!   anchor, a network-path reference, the empty string) and a path that
 //!   cannot be made absolute are no candidate.
