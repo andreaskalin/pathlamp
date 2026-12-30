@@ -94,7 +94,7 @@ use serde_json::json;
 use unicode_segmentation::UnicodeSegmentation;
 
 use crate::column::places_in;
-use crate::line_source::LongGap;
+use crate::line_source::{LongGap, partition_point};
 use crate::record::{pieces, record_places, value_places};
 use crate::style::{cell_style, overlaid, theme_style};
 use crate::view::{DocView, ViewState, line_width};
@@ -173,11 +173,7 @@ impl Source {
     /// The line that is `count` lines after `line`, both from 1, with empty
     /// lines not counted.
     pub(crate) fn written_after(&self, line: usize, count: usize) -> usize {
-        let empty = self.empty.get_or_init(|| {
-            let lines = 1..=self.starts.len();
-            let empty = |line: &usize| self.line_text(*line).is_some_and(|text| text.is_empty());
-            lines.filter(empty).collect()
-        });
+        let empty = self.empty_lines();
         let after = &empty[empty.partition_point(|&empty| empty <= line)..];
         // Each empty line up to the one looked for puts it a line further on.
         let (mut low, mut high) = (0, after.len());
@@ -190,6 +186,37 @@ impl Source {
             }
         }
         line + if count == 0 { 0 } else { count + low }
+    }
+
+    /// The empty lines, from 1, in order: found when first asked for.
+    fn empty_lines(&self) -> &[usize] {
+        self.empty.get_or_init(|| {
+            let lines = 1..=self.starts.len();
+            let empty = |line: &usize| self.line_text(*line).is_some_and(|text| text.is_empty());
+            lines.filter(empty).collect()
+        })
+    }
+
+    /// The first of the run of empty lines right above line `line`, from 1;
+    /// `line` itself when the one above it is not empty.
+    pub(crate) fn empty_from(&self, line: usize) -> usize {
+        let empty = self.empty_lines();
+        let above = empty.partition_point(|&empty| empty < line);
+        // In a run, a line and its place among the empty ones rise together.
+        let apart = |at: usize| line - empty[at] > above - at;
+        let run = partition_point(0..above, apart);
+        empty
+            .get(run)
+            .filter(|_| run < above)
+            .copied()
+            .unwrap_or(line)
+    }
+
+    /// Whether every line after line `line`, from 1, is empty.
+    pub(crate) fn ends_empty(&self, line: usize) -> bool {
+        let empty = self.empty_lines();
+        let after = empty.len() - empty.partition_point(|&empty| empty <= line);
+        after == self.starts.len().saturating_sub(line)
     }
 
     /// The line, from 1, that `offset` is on.

@@ -21,7 +21,12 @@
 //! column is one cell before the line numbers, or
 //! the cell and a space when there are none; a row is marked by the
 //! source lines that begin on it, `changed` beating `added` beating
-//! `removed`, so a continuation row of a wrapped line is blank. Changing
+//! `removed`, so a continuation row of a wrapped line is blank. In a table
+//! they are what [`Lines::starting_on`] says.
+//!
+//! [`Lines::starting_on`]: crate::line_source::Lines::starting_on
+//!
+//! Changing
 //! whether the column shows lays the document out again in place, but
 //! not while the link hints show: then it waits for the first turn
 //! after they end.
@@ -259,7 +264,7 @@ pub(crate) fn width(numbered: bool) -> usize {
 
 /// Draws the mark of row `y` at column `x`: the strongest kind of the
 /// source lines that begin on `line`, else nothing. Those are `starting`,
-/// where the row is one of a record ([`Lines::starting_on`]), and else what
+/// where the row is one of a table ([`Lines::starting_on`]), and else what
 /// `line` shows and `previous` does not.
 ///
 /// [`Lines::starting_on`]: crate::line_source::Lines::starting_on

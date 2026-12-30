@@ -314,34 +314,53 @@ impl Lines<'_> {
         pieces
     }
 
-    /// The source lines that start on line `index` of a table row written over
-    /// several source lines and drawn on several layout lines, in runs of a
-    /// first and a last line: those whose start is of the line's text
-    /// ([`Self::pieces_of_record`]), and on the row's first line its first.
-    /// `None` for any other line, which starts what its range says.
+    /// The source lines that start on line `index` of a table, in runs of a
+    /// first and a last line: on a row's first line those of the row, and on
+    /// the further lines of a row written over several source lines those
+    /// whose start is of the line's text ([`Self::pieces_of_record`]). The
+    /// rule under the header starts the delimiter line of markdown. In a
+    /// delimited file an empty line between records has no row and is one of
+    /// the row after it, and those at the end are of the last. `None` for a
+    /// line of no table, which starts what its range says.
     pub(crate) fn starting_on(&self, index: usize) -> Option<Vec<(usize, usize)>> {
-        if !self.is_of_record(index) {
-            return None;
+        let line = self.layout.lines.get(index)?;
+        line.row?;
+        let delimited = self.view.delimited;
+        if !of_record(line) {
+            let under = line.source.start.line + 1;
+            let delimiter = (!delimited).then_some((under, under));
+            return Some(delimiter.into_iter().collect());
         }
         let row = table_row_lines(self.layout, index)?;
         let whole = &self.layout.lines[row.start].source;
-        if row.len() == 1 || whole.end.line == whole.start.line {
-            return None;
+        let (first, last) = (whole.start.line, whole.end.line);
+        let of_first = index == row.start;
+        let mut starting = Vec::new();
+        if row.len() == 1 || last == first {
+            starting.extend(of_first.then_some((first, last)));
+        } else {
+            starting.extend(of_first.then_some((first, first)));
+            starting.extend(
+                self.pieces_of_record(index)
+                    .into_iter()
+                    .filter_map(|piece| {
+                        let at = self.source.line_at(piece.start);
+                        let starts = self.source.line_text(at)?.start;
+                        let from = at + usize::from(starts < piece.start);
+                        let to = self.source.line_at(piece.end - 1);
+                        let from = from.max(first + 1);
+                        (from <= to).then_some((from, to))
+                    }),
+            );
         }
-        let first = whole.start.line;
-        let of_first = (index == row.start).then_some((first, first));
-        let further = self
-            .pieces_of_record(index)
-            .into_iter()
-            .filter_map(|piece| {
-                let at = self.source.line_at(piece.start);
-                let starts = self.source.line_text(at)?.start;
-                let from = at + usize::from(starts < piece.start);
-                let to = self.source.line_at(piece.end - 1);
-                let from = from.max(first + 1);
-                (from <= to).then_some((from, to))
-            });
-        Some(of_first.into_iter().chain(further).collect())
+        if delimited && of_first {
+            let above = self.source.empty_from(first);
+            starting.extend((above < first).then_some((above, first - 1)));
+            if self.source.ends_empty(last) {
+                starting.push((last + 1, usize::MAX));
+            }
+        }
+        Some(starting)
     }
 
     /// Whether the text at source `offset` is on line `index`: of a table row,
