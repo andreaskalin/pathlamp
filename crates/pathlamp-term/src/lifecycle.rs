@@ -17,8 +17,8 @@
 //! Every way pathlamp ends goes through the same restore routine:
 //!
 //! * a normal quit calls [`leave`];
-//! * a panic on the thread that first called [`enter`] runs the hook it
-//!   installs, which restores the terminal and then writes the message
+//! * a panic on the thread that first called [`enter`] runs the hook of
+//!   this module, which restores the terminal and then writes the message
 //!   (and a backtrace, when `RUST_BACKTRACE` asks for one) to standard
 //!   error, on the main screen. A panic on any other thread (a job, a
 //!   watcher) leaves the terminal as it is: the program survives it and
@@ -37,13 +37,17 @@
 //!
 //! The hook writes a panic's message itself, every line sanitised as one
 //! row of text, and never calls the hook it replaces: the default hook
-//! would write the payload raw, and a payload can quote file content.
+//! would write the payload raw, and a payload can quote file content. It
+//! is installed by [`caught_panics`], first in the program, so that a
+//! panic is written the same way whether or not the terminal is ever
+//! entered; [`enter`] and [`on_panic`] install it where nobody did.
 //! While the terminal is entered, a panic on another thread than the
 //! one that entered writes nothing at all: its message is kept, and the
 //! restore routine writes the kept messages, in order, to standard
 //! error once the terminal is given back (by [`leave`], the panic of the
 //! entering thread, a signal, or a suspend). Any other panic writes its
-//! message at once, after the kept ones. Code that must run on a panic
+//! message at once, after the kept ones, and so does every panic of a
+//! program that never entered. Code that must run on a panic
 //! registers it with [`on_panic`] instead of chaining a hook of its own.
 //! A panic that the program catches and goes on after, one of the markdown
 //! parser, is none of these: the hook does nothing ([`caught_panics`]).
@@ -141,9 +145,9 @@ use crate::{mouse, panics, pictures, query, suspend, title};
 /// the mouse and whether reporting is wanted now (see [`crate::mouse`]),
 /// which modes [`configure`] wants (restoring undoes those in
 /// [`TAKEN`]), what the terminal has of the pictures (see
-/// [`crate::pictures`]), and whether the panic hook and the signal
-/// thread exist yet (they are set up once, by the first [`enter`], and
-/// stay for the life of the process).
+/// [`crate::pictures`]), and whether the signal threads exist yet (they
+/// are set up once, by the first [`enter`], with the panic hook if it is
+/// not installed yet, and stay for the life of the process).
 pub(crate) struct State {
     pub(crate) entered: bool,
     pub(crate) suspended: bool,
@@ -834,8 +838,8 @@ static ON_PANIC: Mutex<Vec<Cleanup>> = Mutex::new(Vec::new());
 /// thread's panic runs them: a cleanup can run on two threads at once,
 /// and runs again on every panic, so it must be idempotent. It must not use
 /// the terminal, whose lock the panicking thread may hold. It also installs
-/// the panic hook, if [`enter`] has not yet, so the cleanup runs before
-/// the terminal is first entered too.
+/// the panic hook, if nothing has yet, so the cleanup runs before the
+/// terminal is first entered too.
 ///
 /// This replaces a hook of one's own: a hook that chained to the one
 /// before it would end at the default hook, which writes the panic's
@@ -851,20 +855,14 @@ pub fn on_panic(cleanup: impl Fn() + Send + Sync + 'static) {
 /// What [`caught_panics`] was given.
 static IS_CAUGHT: OnceLock<fn() -> bool> = OnceLock::new();
 
-/// Has every panic hook do nothing for a panic that the program catches and
-/// goes on after: `is_caught` says so of the calling thread, in the hook.
+/// Installs the panic hook of this module (see its documentation), and has
+/// it do nothing for a panic that the program catches and goes on after:
+/// `is_caught` says so of the calling thread, in the hook.
 ///
-/// Called once, first in the program: until [`enter`] or [`on_panic`]
-/// installs the hook of this module, the one that is there stays,
-/// behind the same question.
+/// Called once, first in the program.
 pub fn caught_panics(is_caught: fn() -> bool) {
     let _ = IS_CAUGHT.set(is_caught);
-    let hook = panic::take_hook();
-    panic::set_hook(Box::new(move |info| {
-        if !is_caught() {
-            hook(info);
-        }
-    }));
+    install_panic_hook();
 }
 
 /// Installs the panic hook, once per process. It replaces the hook
@@ -890,7 +888,8 @@ fn on_panic_hook(info: &panic::PanicHookInfo<'_>) {
     } else {
         // Not waited for. Whether the terminal stays entered is unknown
         // while the lock is held, so the message is kept, the safe side.
-        try_lock().is_none_or(|state| state.entered)
+        // Not where nobody ever entered: nothing would write it then.
+        OWNER.get().is_some() && try_lock().is_none_or(|state| state.entered)
     };
     run_cleanups();
     let message = panics::message(info);
@@ -1183,4 +1182,36 @@ fn draw(row: u16, text: &str) -> io::Result<()> {
     let mut stdout = io::stdout();
     execute!(stdout, MoveTo(0, row), Print(text))?;
     stdout.flush()
+}
+
+#[cfg(test)]
+mod tests {
+    use std::process::Command;
+
+    use super::*;
+
+    /// Set in the process that panics.
+    const CHILD: &str = "PATHLAMP_TERM_TEST_PANIC_BESIDE_THE_LOCK";
+
+    /// The hook is the process's and writes to standard error itself, so
+    /// the panic is in a process of its own: this test binary again.
+    #[test]
+    fn a_panic_beside_the_lock_is_written_when_nobody_has_entered() {
+        if std::env::var_os(CHILD).is_some() {
+            install_panic_hook();
+            let _held = lock();
+            let panicked = thread::spawn(|| panic!("panics beside the lock")).join();
+            assert!(panicked.is_err());
+            return;
+        }
+        let name = "lifecycle::tests::a_panic_beside_the_lock_is_written_when_nobody_has_entered";
+        let child = Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", name])
+            .env(CHILD, "1")
+            .output()
+            .unwrap();
+        assert!(child.status.success(), "{child:?}");
+        let stderr = String::from_utf8_lossy(&child.stderr);
+        assert!(stderr.contains("panics beside the lock"), "{child:?}");
+    }
 }

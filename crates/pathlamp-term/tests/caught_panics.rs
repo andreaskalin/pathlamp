@@ -1,6 +1,7 @@
-//! `lifecycle::caught_panics`: for a panic that the program says it
-//! catches neither the hook that was there nor the one of the lifecycle
-//! does anything. The hook is the process's, so this file has one test.
+//! `lifecycle::caught_panics`: it installs the hook of the lifecycle in
+//! place of the one that was there, and for a panic that the program says
+//! it catches that hook does nothing. The hook is the process's, so this
+//! file has one test.
 
 use std::cell::Cell;
 use std::panic;
@@ -24,17 +25,15 @@ fn counted(counter: &AtomicUsize, caught: bool) -> usize {
 }
 
 #[test]
-fn no_hook_does_anything_for_a_panic_that_is_caught_and_each_does_for_another() {
+fn the_hook_of_the_lifecycle_replaces_the_one_there_and_skips_caught_panics() {
     panic::set_hook(Box::new(|_| {
         HOOKED.fetch_add(1, Ordering::SeqCst);
     }));
     lifecycle::caught_panics(|| CATCHES.get());
-    for _ in 0..2 {
-        assert_eq!(counted(&HOOKED, true), 0, "the hook that was there");
-        assert_eq!(counted(&HOOKED, false), 1, "the hook that was there");
+    for caught in [true, false] {
+        assert_eq!(counted(&HOOKED, caught), 0, "the hook that was there");
     }
 
-    // This installs the hook of the lifecycle.
     lifecycle::on_panic(|| {
         CLEANED.fetch_add(1, Ordering::SeqCst);
     });

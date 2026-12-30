@@ -488,6 +488,11 @@ fn main() -> ExitCode {
         background,
         ..Overrides::default()
     });
+    #[cfg(debug_assertions)]
+    {
+        debug_hooks::panic_on_a_thread();
+        debug_hooks::panic_at("mode");
+    }
     exit_code(match (mode, file) {
         (Some(Mode::Run(args)), _) => run(args),
         (Some(Mode::Caps), _) => caps(),
@@ -927,6 +932,11 @@ fn write_text(out: &mut impl Write, text: &str) -> io::Result<()> {
 /// `PATHLAMP_DEBUG_SLOW_END` set, the last work before a signal ends `run`
 /// or `serve` takes so many milliseconds longer.
 ///
+/// `PATHLAMP_DEBUG_PANIC=PLACE:TEXT` forces a panic with TEXT outside the
+/// viewer. PLACE is `start` (before the arguments are read), `mode` (before
+/// the subcommand runs), `thread` (there, on a thread of its own, after
+/// which the program goes on) or `serve` (the socket is bound).
+///
 /// `--no-query` may come with either. The viewer (tui milestone 1)
 /// brings the real full-screen mode and may retire `--debug-hold`.
 #[cfg(debug_assertions)]
@@ -945,6 +955,7 @@ mod debug_hooks {
         if let Ok(mark) = std::env::var("PATHLAMP_DEBUG_FORMULA_PANICS_ON") {
             pathlamp_draw::panic_on(&mark);
         }
+        panic_at("start");
         // `args_os`: an argument that is not UTF-8 is clap's to report.
         let args: Vec<_> = std::env::args_os()
             .skip(1)
@@ -957,7 +968,7 @@ mod debug_hooks {
             }
             [flag] if flag == "--debug-panic" => {
                 allow_mouse();
-                // The panic hook `enter` installs restores the terminal.
+                // Once entered, the panic hook restores the terminal.
                 if let Err(error) = lifecycle::enter() {
                     crate::say("pathlamp", &error);
                     return Some(ExitCode::FAILURE);
@@ -969,6 +980,26 @@ mod debug_hooks {
             }
             _ => None,
         }
+    }
+
+    /// Panics if `PATHLAMP_DEBUG_PANIC` names `place`.
+    pub fn panic_at(place: &str) {
+        if let Some(text) = forced_at(place) {
+            panic!("{text}");
+        }
+    }
+
+    /// The same on a thread of its own, for the place `thread`.
+    pub fn panic_on_a_thread() {
+        if let Some(text) = forced_at("thread") {
+            let _ = std::thread::spawn(move || panic!("{text}")).join();
+        }
+    }
+
+    fn forced_at(place: &str) -> Option<String> {
+        let told = std::env::var("PATHLAMP_DEBUG_PANIC").ok()?;
+        let text = told.strip_prefix(place)?.strip_prefix(':')?;
+        Some(text.to_owned())
     }
 
     /// Waits as long as `PATHLAMP_DEBUG_SLOW_END` says.
