@@ -175,3 +175,39 @@ mod with_a_picture {
         assert_no_history(&mut v);
     }
 }
+
+/// At 80 columns, as every test here.
+#[test]
+fn a_long_path_does_not_push_the_size_off_the_line() {
+    let deep = "a-directory-with-a-very-long-name-for-the-pictures-of-the-release/\
+                and-one-more-below-it-that-is-long-too/overview.png";
+    let files = [(deep, image("green.png", (100, 80)))];
+    let mut v = as_text(&format!("[x]({deep})\n"), &files, SCREEN);
+    entered(&mut v, "overview.png: image, 100 x 80");
+}
+
+/// A key bound to the session's `nav.follow` says nothing of an image, so
+/// what was said before it goes.
+#[test]
+fn a_key_bound_to_nav_follow_leaves_no_old_message() {
+    let files = [
+        ("green.png", image("green.png", (100, 80))),
+        ("red.png", image("red.png", (100, 80))),
+        (".git/HEAD", Vec::new()),
+    ];
+    let mut v = as_text("[x](green.png)\n\n[y](red.png)\n", &files, SCREEN);
+    let links = ok(&mut v.view, "doc.links", json!({}))["links"].clone();
+    let second = links[1]["id"].as_str().unwrap().to_owned();
+    let bound = json!({
+        "context": "link",
+        "keys": "z",
+        "command": format!("nav.follow link={second}"),
+    });
+    ok(&mut v.view, "keys.bind", bound);
+    key(&mut v.view, "tab");
+    key(&mut v.view, "enter");
+    assert_said(&mut v, SAID);
+    key(&mut v.view, "z");
+    let line = status(&mut v.view);
+    assert!(!line.contains(": image"), "{line:?}");
+}
