@@ -12,6 +12,9 @@ so that a list of results is of use.
 * **Settled:** as in a URL, the fragment is cut from the target as written, and only then are the parts decoded. So a markdown link to `c%23/a.md` works too. The lists write `%25` and `%23` and always `:LINE:COL`, through one function.
 * **On the command line** `pathlamp 'c#/a.txt:3'` (`suffix` in `crates/pathlamp/src/opening.rs`) has the same fault: an argument that is an existing file, whole or without its `:LINE`, is that file.
 
+* **Added by the review 2026-12-30** (seen in a release build): in a project with a directory called `https:` a plain `x.md` in the text, found by its name's end, was followed as a web address. A target written for a file is never one: a relative path with a `:` in its first part gets `./`.
+* **A script sees** the targets of a list with `%` and `#` encoded and mostly with `:LINE:COL`; `docs/command-signatures.md` says so (`doc.links`). `%23` and `%3A` in a markdown link are characters of the name.
+
 ## Acceptance criteria
 
 - [ ] Enter on a hit opens the file at the hit's line in every list, for files and directories called `c#`, `a%20b.txt`, `a%23b`, `app:8080`, `#L3`; beside each lies a file with the shortened name, and it is not opened.
