@@ -41,6 +41,7 @@ use super::open::Open;
 use super::search::{Entry, results_document};
 use crate::config_files::ConfigLoad;
 use crate::jobs::Jobs;
+use crate::reading;
 use crate::watch::Watch;
 
 const NAME: &str = "user.changes";
@@ -95,7 +96,11 @@ struct Pending {
 /// A reload seen while the feed ran: the line it found.
 struct Noted {
     line: Option<usize>,
+    /// When the file was read for it.
+    read: Instant,
     at: Instant,
+    /// Whether a change was told with it.
+    told: bool,
 }
 
 /// A change that was published, as the list shows it.
@@ -154,31 +159,46 @@ impl Default for Changes {
 }
 
 impl Changes {
-    /// A reload of `path` found `line` as the first line that changed
-    /// (`None`: none, or the reload failed). Kept only while the feed
-    /// runs.
-    pub(super) fn note_reload(&mut self, path: &str, line: Option<usize>) {
+    /// A reload of `path`, whose file was read at `read`, found `line` as the
+    /// first line that changed (`None`: none, or the reload failed). Kept
+    /// only while the feed runs.
+    pub(super) fn note_reload(&mut self, path: &str, line: Option<usize>, read: Instant) {
         if self.running.is_none() {
             return;
         }
         let now = Instant::now();
         self.reloads.retain(|_, noted| noted.at + HOLD * 2 > now);
-        self.reloads
-            .insert(path.to_owned(), Noted { line, at: now });
+        let noted = Noted {
+            line,
+            read,
+            at: now,
+            told: false,
+        };
+        self.reloads.insert(path.to_owned(), noted);
     }
 
-    /// The reload noted for `path` that counts for a change that
-    /// arrived at `arrived`: noted since, or not long before. `None`
-    /// for `arrived`: any.
-    fn take_reload(&mut self, path: &str, arrived: Option<Instant>) -> Option<Noted> {
-        let counts = self
-            .reloads
-            .get(path)
-            .is_some_and(|noted| arrived.is_none_or(|arrived| noted.at + HOLD >= arrived));
-        if counts {
-            self.reloads.remove(path)
-        } else {
-            None
+    /// The line of the reload noted for `path` that counts for a change that
+    /// arrived at `arrived`: any change from before the file was read is in
+    /// that text. One that arrived later, but not long after the reload, is
+    /// the one it was for when no other was. `None` when the change is in no
+    /// reload yet.
+    fn line_of(&mut self, path: &str, arrived: Instant) -> Option<Option<usize>> {
+        let noted = self.reloads.get_mut(path)?;
+        if arrived > noted.read && (noted.told || noted.at + HOLD < arrived) {
+            return None;
+        }
+        noted.told = true;
+        Some(noted.line)
+    }
+
+    /// The file at `path` will not be read again for the changes there are:
+    /// they are published without a wait, with the line of the last reload
+    /// when that has not been told.
+    fn note_unread(&mut self, path: &str) {
+        let now = Instant::now();
+        match self.reloads.get_mut(path) {
+            Some(noted) if !noted.told && noted.at + HOLD >= now => noted.read = now,
+            _ => self.note_reload(path, None, now),
         }
     }
 
@@ -489,11 +509,11 @@ fn decide(registry: &mut Registry, pending: &Pending, path: &str) -> Verdict {
     if !open_file {
         return Verdict::Publish(Some(1));
     }
-    let Some(changes) = registry.state_mut::<Changes>() else {
-        return Verdict::Publish(Some(1));
-    };
-    if let Some(noted) = changes.take_reload(path, Some(pending.arrived)) {
-        return Verdict::Publish(Some(noted.line.unwrap_or(1)));
+    if let Some(line) = line_of(registry, pending, path) {
+        return Verdict::Publish(line);
+    }
+    if reading::job(registry, path).is_some() {
+        return Verdict::Wait;
     }
     let watched = registry
         .state::<Watch>()
@@ -501,12 +521,35 @@ fn decide(registry: &mut Registry, pending: &Pending, path: &str) -> Verdict {
     if watched && pending.arrived.elapsed() < HOLD {
         return Verdict::Wait;
     }
-    // The reload notes its line, also when it fails.
+    // The reload notes its line, also when it fails; or a job does, later.
     let _ = with_time_of_its_own(|| registry.dispatch("doc.reload", json!({"path": path})));
-    let noted = registry
-        .state_mut::<Changes>()
-        .and_then(|changes| changes.take_reload(path, None));
-    Verdict::Publish(Some(noted.and_then(|noted| noted.line).unwrap_or(1)))
+    if reading::job(registry, path).is_some() {
+        return Verdict::Wait;
+    }
+    Verdict::Publish(line_of(registry, pending, path).unwrap_or(Some(1)))
+}
+
+/// The line to publish the change `pending` to `path` with, once its reload
+/// has been made. One that arrived after a job was given the text it reads is
+/// in none before.
+fn line_of(registry: &mut Registry, pending: &Pending, path: &str) -> Option<Option<usize>> {
+    if reading::read_at(registry, path).is_some_and(|read| pending.arrived > read) {
+        return None;
+    }
+    let changes = registry.state_mut::<Changes>()?;
+    let line = changes.line_of(path, pending.arrived)?;
+    Some(Some(line.unwrap_or(1)))
+}
+
+/// The file at `path` was not read again: what changed in it is published
+/// without a wait, unless a job reads it still.
+pub(crate) fn note_unread(registry: &mut Registry, path: &str) {
+    if reading::job(registry, path).is_some() {
+        return;
+    }
+    if let Some(changes) = registry.state_mut::<Changes>() {
+        changes.note_unread(path);
+    }
 }
 
 /// Records the change in the list and publishes it.
