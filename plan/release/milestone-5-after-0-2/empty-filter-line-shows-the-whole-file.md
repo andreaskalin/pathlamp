@@ -15,11 +15,12 @@ so that it is as in less.
 
 ## Acceptance criteria
 
-- [ ] `&err`, enter, `j`, `&`, enter: the whole file, with the line that was the current one in the list on the screen; the same after two and three filters, for a file and for standard input.
-- [ ] With no filter: the prompt closes and nothing changes, the history of places included.
-- [ ] Escape in the prompt does what it does today.
+- [x] `&err`, enter, `j`, `&`, enter: the whole file, with the line that was the current one in the list on the screen; the same after two and three filters, for a file and for standard input.
+- [x] With no filter: the prompt closes and nothing changes, the history of places included.
+- [x] Escape in the prompt does what it does today.
 
 ## Execution notes
 
 * **Crates:** pathlamp-tui, perhaps pathlamp-core. One implementer, test-first, and a fresh reviewer.
 * **Points:** 2. **Model:** sonnet.
+* **Verified 2026-12-30:** full `ci` at 6a03298d8 for four stories together, 14,833 passed, 0 failed; red commits 4301f9018, 2ebe95044 and e0a43eb92 proven; its review found three points in the way back to the file, mended. Enter on the empty line in a list of 200,000 lines: 24 ms (release build), 220 before `doc.links` took a range.

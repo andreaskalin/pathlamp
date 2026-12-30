@@ -14,11 +14,12 @@ so that it does not scroll away from what I selected.
 
 ## Acceptance criteria
 
-- [ ] In the less profile: drag, `y`: copied, the text stands still, and the selection ends as it does in vi; without a selection `y` goes a line up.
-- [ ] `esc` clears the selection; the key after it is an ordinary key; `esc u`, `esc v` and the others work once there is no selection.
-- [ ] `v` opens the editor as `E` does. The tests of the shipped bindings pass; `docs/keys.md` is generated again and `docs/user-guide.md` is right.
+- [x] In the less profile: drag, `y`: copied, the text stands still, and the selection ends as it does in vi; without a selection `y` goes a line up.
+- [x] `esc` clears the selection; the key after it is an ordinary key; `esc u`, `esc v` and the others work once there is no selection.
+- [x] `v` opens the editor as `E` does. The tests of the shipped bindings pass; `docs/keys.md` is generated again and `docs/user-guide.md` is right.
 
 ## Execution notes
 
 * **Crates:** pathlamp-keymap, pathlamp-tui (tests). One implementer, test-first.
 * **Points:** 1. **Model:** sonnet.
+* **Verified 2026-12-30:** full `ci` at 6a03298d8 for four stories together, 14,833 passed, 0 failed; red commits c32329a58 and 9c7a78251 proven. The emacs profile did not have the fault. In the help a selection is still not copied (selection-in-the-help-is-copied). `v` reached a real editor from a test with random keys: its pool leaves such keys out now.

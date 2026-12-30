@@ -17,12 +17,13 @@ so that a list of results is of use.
 
 ## Acceptance criteria
 
-- [ ] Enter on a hit opens the file at the hit's line in every list, for files and directories called `c#`, `a%20b.txt`, `a%23b`, `app:8080`, `#L3`; beside each lies a file with the shortened name, and it is not opened.
-- [ ] Property: for a random path and line, what the lists' function writes is resolved to the same path and line.
-- [ ] A markdown link with `%23` in the path and `#heading` after it goes to the heading; links as they are written today go where they went.
-- [ ] The command line opens such files, with and without `:LINE`.
+- [x] Enter on a hit opens the file at the hit's line in every list, for files and directories called `c#`, `a%20b.txt`, `a%23b`, `app:8080`, `#L3`; beside each lies a file with the shortened name, and it is not opened.
+- [x] Property: for a random path and line, what the lists' function writes is resolved to the same path and line.
+- [x] A markdown link with `%23` in the path and `#heading` after it goes to the heading; links as they are written today go where they went.
+- [x] The command line opens such files, with and without `:LINE`.
 
 ## Execution notes
 
 * **Crates:** pathlamp-fs, pathlamp-core, pathlamp. One implementer, test-first, and a fresh reviewer.
 * **Points:** 3. **Model:** sonnet.
+* **Verified 2026-12-30:** full `ci` at 6a03298d8 for four stories together, 14,833 passed, 0 failed; seven red commits proven, ed0240af2 to 2d0d91f9c. Its review found five points; four are mended, and that `%23` and `%3A` are characters of the name is meant. Not tried on Windows.

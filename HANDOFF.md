@@ -15,7 +15,7 @@ unmerged (windows-file-links waits for Andreas, P115).
 * The branch `release-0.2.2` is the tag `v0.2.2`; its worktree is gone. `CHANGELOG.md` has 0.2.1 and 0.2.2.
 * Every probe and test gets a HOME and XDG folders of its own.
 
-**The security stories (term 6: no-contact-through-links, panic-text-is-plain; the two before them are merged) are this session's from 12-30**; the orchestrating session has ended. Last full `ci`: 9c2ae498, 12-30, 14,769 passed, whose code is `main` with record-of-empty-cells and the images merged (4f29ee906); not pushed (the question on c642fa30 below).
+**The security stories of term 6 are this session's from 12-30**; no-contact-through-links is left. Last full `ci`: 6a03298d8, 12-30, 14,833 passed, whose code is `main` with the four stories merged; not pushed (the question on c642fa30 below).
 
 **Two sessions work here.** The other one has 0.4; its state is in
 `plan/markdown/milestone-6-diagrams-maths-images/notes.md` (its name may change: see `ListAgents`):
@@ -51,7 +51,7 @@ The large file is merged, opening (81f87822) and reading again (9a98e753). The 0
   * A mutation test of pathlamp-term, stopped now, in `mutants`: `untracked/mutants-2026-12-27-term/run.sh`, 14 parts, `progress.txt`; make a file
     `stop` there before a `ci` or a series of `red`, wait for the part to end, and start it again after.
   * No report from an agent? See `git log` and `git status` in its worktree, and start a new one on the story file.
-* **In work:** four stories in one branch, `rel5-less-demo` (`../pathlamp-wt/less-demo`): panic-text-is-plain (term 6), hit-in-a-path-with-a-hash-sign, less-profile-copies-a-mouse-selection, empty-filter-line-shows-the-whole-file; built and reviewed, their 15 red checks and one full `ci` run from 16:40 UTC, then merge, tick, demos, a release build (ask "pathlamp orchestrator" first). send-takes-whole-lines is being built on top of it (`rel5-whole-lines`, in `../pathlamp-wt/hash-paths`).
+* **In work:** send-takes-whole-lines (P130; `rel5-whole-lines`, in `../pathlamp-wt/hash-paths`): built; then its review, red checks and `ci`. Merged 12-30 in one `ci`: panic-text-is-plain, hit-in-a-path-with-a-hash-sign, less-profile-copies-a-mouse-selection, empty-filter-line-shows-the-whole-file. The 0.4 session runs its stress from 12-31 12:00 UTC: no `ci` or `red` here then.
 * **Ready to do, release 5:** click-ends-a-selection and wheel-leaves-a-selection (decided by Andreas), cursor-line-seen-on-an-empty-line, empty-entry-seen-in-a-selection, pane-list-names-its-columns, pane-list-matches-what-it-shows, filtered-hits-open-their-files, selection-in-the-help-is-copied, footnote-in-deep-emphasis-is-shown, nul-is-no-white-space, typed-command-keeps-its-message, follow-moves-to-the-second-write, marks-in-the-record-view, highlights-stay-when-a-stream-grows, marks-of-a-wholly-changed-file, long-line-formatted-in-less-memory, long-list-measured,
   back-to-the-row-in-a-changed-file, lower-screen-keeps-cursor,
   heading-letter-over-reload, prompt-over-several-reloads, long-line-reload-cost,
